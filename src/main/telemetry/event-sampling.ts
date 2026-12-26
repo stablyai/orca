@@ -9,16 +9,42 @@ import {
 import type { Store } from '../persistence/loading-store/store'
 
 export const HEALTH_SAMPLE_RATE = 0.05
-const HEALTH_SAMPLE_THRESHOLD = 500
-const HEALTH_SAMPLE_BUCKETS = 10_000
+const INSTALL_SAMPLE_BUCKETS = 10_000
+const CHAT_ACCOUNT_SWITCH_SAMPLE_RATE = 0.2
 
-/** Stable 5% per-install sample, salted with `health:` so it stays independent of other cohorts. */
-export function isHealthSampled(installId: string | null | undefined): boolean {
+function isInstallSampled(
+  installId: string | null | undefined,
+  cohort: string,
+  rate: number
+): boolean {
   if (!installId) {
     return false
   }
-  const digest = createHash('sha256').update(`health:${installId}`).digest()
-  return digest.readUInt32BE(0) % HEALTH_SAMPLE_BUCKETS < HEALTH_SAMPLE_THRESHOLD
+  const digest = createHash('sha256').update(`${cohort}:${installId}`).digest()
+  return digest.readUInt32BE(0) % INSTALL_SAMPLE_BUCKETS < rate * INSTALL_SAMPLE_BUCKETS
+}
+
+/** Stable 5% per-install sample, salted with `health:` so it stays independent of other cohorts. */
+export function isHealthSampled(installId: string | null | undefined): boolean {
+  return isInstallSampled(installId, 'health', HEALTH_SAMPLE_RATE)
+}
+
+export function telemetryInstallSampleRate(
+  name: EventName,
+  props: Readonly<Record<string, unknown>>,
+  installId: string
+): 0 | 0.2 | undefined {
+  if (
+    props?.surface === 'chat' &&
+    (name === 'automatic_account_switch_attempt' ||
+      name === 'automatic_account_switch_limit_reached' ||
+      name === 'automatic_account_switch_continued')
+  ) {
+    return isInstallSampled(installId, 'chat-account-switch', CHAT_ACCOUNT_SWITCH_SAMPLE_RATE)
+      ? CHAT_ACCOUNT_SWITCH_SAMPLE_RATE
+      : 0
+  }
+  return undefined
 }
 
 // Low-volume protected milestones: never sampled and exempt from the shared session ceiling.
