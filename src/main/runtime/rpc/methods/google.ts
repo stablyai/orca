@@ -32,7 +32,7 @@ import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { isAgentRpcCaller, rpcCallerOperationKey } from '../callers/rpc-caller-identity'
 import { googleCallerAccount } from '../google-caller-api'
-import { botGoogleAccess } from '../../../../shared/google/google-bot-accounts'
+import { botGoogleAccess, googleEmailKey } from '../../../../shared/google/google-bot-accounts'
 import { tellBotCardAnswer } from './bots-offer-answer'
 
 const GOOGLE_UNAVAILABLE = 'Google is not available on this computer. Update Orca on it.'
@@ -79,7 +79,7 @@ export function googleConnectedLine(account: string, defaultAccount: string | nu
   if (!defaultAccount) {
     return `Connected Google account ${account}.`
   }
-  return account === defaultAccount
+  return googleEmailKey(account) === googleEmailKey(defaultAccount)
     ? `Connected Google account ${account} (now the default).`
     : `Connected Google account ${account} (the default stays ${defaultAccount}).`
 }
@@ -291,7 +291,10 @@ export const GOOGLE_METHODS = [
         if (!connect) {
           throw new InvalidArgumentError(GOOGLE_UNAVAILABLE)
         }
-        if (!(await connect.accounts()).some((entry) => entry.email === account)) {
+        const accountKey = googleEmailKey(account)
+        if (
+          !(await connect.accounts()).some((entry) => googleEmailKey(entry.email) === accountKey)
+        ) {
           throw new InvalidArgumentError(`${account} isn't connected on this computer.`)
         }
         // Read now, not at the click: the sign-in can take minutes.
