@@ -43,6 +43,7 @@ export function createRuntimeRpcParts({
   wsPort = DEFAULT_WS_PORT,
   preferPinnedWsPort = false,
   requirePinnedWsPort = false,
+  listenPortSetting,
   exposeNetworkByDefault = false,
   pinnedBindHost,
   serveNetworkSources,
@@ -123,6 +124,7 @@ export function createRuntimeRpcParts({
     {
       enableWebSocket,
       port: wsPort,
+      listenPortSetting,
       preferPinnedPort: preferPinnedWsPort,
       requirePinnedPort: requirePinnedWsPort,
       exposeNetworkByDefault,
@@ -131,7 +133,7 @@ export function createRuntimeRpcParts({
       webClientRoot,
       userDataPath
     },
-    { identity, admission, sockets, transports, metadata }
+    { identity, admission, sockets, transports, metadata, notices }
   )
 
   const dispatchAborts = new WebSocketDispatchAborts()

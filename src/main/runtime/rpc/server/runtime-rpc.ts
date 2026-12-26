@@ -1,6 +1,7 @@
 // Why: the single security boundary for the bundled CLI — auth-token enforcement, metadata publication, transport orchestration.
 import type { BotShareProvisionPhoneParams } from '../../../../shared/bots/sharing/bot-share-phone'
 import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
+import type { ListenPortStatus } from '../../../../shared/remote-runtime/pairing/listen-port'
 import {
   ORCAD_IDLE_STOP_CLOSE_CODE,
   ORCAD_IDLE_STOP_CLOSE_REASON,
@@ -19,6 +20,7 @@ import type {
 } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import type { PushUnregisterOutbox } from '../../push/push-unregister-outbox'
+import type { PinnedPortUnavailableError } from '../transports/websocket/ws-transport'
 import type { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import type { AccountPhone, DeviceOrcaAccount, PairedDeviceTypist } from './pairing/device-entry'
@@ -100,6 +102,15 @@ export class OrcaRuntimeRpcServer implements BotShareDevices {
   // The host the listener answers on right now, before any widening; null until it starts.
   getBoundWebSocketHost(): string | null {
     return this.parts.listener.bound
+  }
+
+  getPinnedPortError(): PinnedPortUnavailableError | null {
+    return this.parts.listener.pinnedPortError
+  }
+
+  /** Null for `orca serve`, whose port comes from its flags. */
+  getListenPortStatus(): ListenPortStatus | null {
+    return this.parts.listener.portStatus()
   }
 
   getWebSocketEndpoint = (): string | null => this.parts.transports.webSocketEndpoint()

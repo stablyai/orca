@@ -1,3 +1,4 @@
+import type { ListenPortStatus } from '../../../../shared/remote-runtime/pairing/listen-port'
 import {
   createServeNetworkSourceGuard,
   type ServeNetworkSourceOptions
@@ -9,12 +10,16 @@ import {
   writeWsFallbackPort,
   wsFallbackPortLadder
 } from '../transports/websocket/ws-fallback-port-store'
-import { WebSocketTransport } from '../transports/websocket/ws-transport'
+import {
+  PinnedPortUnavailableError,
+  WebSocketTransport
+} from '../transports/websocket/ws-transport'
 import type { ClientAdmission } from './client-admission'
 import type { ClientSockets } from './client-sockets'
 import type { LiveTransports } from './live-transports'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { HostPairingIdentity } from './pairing/host-pairing-identity'
+import type { PairingNotices } from './pairing/pairing-notices'
 import type { RuntimeMetadataPublication } from './runtime-metadata-publication'
 import {
   formatWsEndpoint,
@@ -27,6 +32,8 @@ type ServingWebSocket = { transport: WebSocketTransport; endpoint: string }
 type WebSocketListenerOptions = {
   enableWebSocket: boolean
   port: number
+  /** Desktop only: the user's Listening port; undefined under `orca serve`. */
+  listenPortSetting: number | null | undefined
   preferPinnedPort: boolean
   requirePinnedPort: boolean
   exposeNetworkByDefault: boolean
@@ -47,6 +54,9 @@ export class WebSocketListener {
   private stopping = false
   // Rebind swaps transports inside session wiring so captured relay sockets remain attached.
   private detachFromSockets: (() => void) | null = null
+  private pinnedPortFailure: PinnedPortUnavailableError | null = null
+  private readonly port: number
+  private readonly requirePinnedPort: boolean
 
   constructor(
     private readonly options: WebSocketListenerOptions,
@@ -56,12 +66,18 @@ export class WebSocketListener {
       sockets: Pick<ClientSockets, 'ensureWiring'>
       transports: Pick<LiveTransports, 'findWebSocket' | 'replaceWebSocket' | 'dropWebSocket'>
       metadata: Pick<RuntimeMetadataPublication, 'write'>
+      notices: Pick<PairingNotices, 'pairedDevicesChanged'>
     }
-  ) {}
+  ) {
+    const { listenPortSetting } = options
+    this.port = listenPortSetting ?? options.port
+    this.requirePinnedPort = options.requirePinnedPort || typeof listenPortSetting === 'number'
+  }
 
   start(deviceRegistry: DeviceRegistry): Promise<ServingWebSocket> {
     const host = this.initialBindHost()
-    const { userDataPath, port, preferPinnedPort, requirePinnedPort } = this.options
+    const { port, requirePinnedPort } = this
+    const { userDataPath, preferPinnedPort } = this.options
     this.sourceGuard = createServeNetworkSourceGuard({
       options: this.options.networkSources,
       bindHost: host,
@@ -80,7 +96,8 @@ export class WebSocketListener {
 
   /** Keeps the port the first listener got, so paired clients find it there after a restart. */
   rememberStartedPort(transport: WebSocketTransport): void {
-    const { userDataPath, port } = this.options
+    const { port } = this
+    const { userDataPath } = this.options
     if (port !== 0 && transport.resolvedPort !== port) {
       writeWsFallbackPort(userDataPath, transport.resolvedPort)
     } else if (transport.persistedFallbackFailed) {
@@ -108,6 +125,28 @@ export class WebSocketListener {
     return this.boundHost
   }
 
+  get usesDesktopSetting(): boolean {
+    return this.options.listenPortSetting !== undefined
+  }
+
+  get pinnedPortError(): PinnedPortUnavailableError | null {
+    return this.pinnedPortFailure
+  }
+
+  /** Null for `orca serve`, whose port comes from its flags. */
+  portStatus(): ListenPortStatus | null {
+    const { listenPortSetting, port } = this.options
+    if (listenPortSetting === undefined) {
+      return null
+    }
+    return {
+      pinnedPort: listenPortSetting,
+      defaultPort: port,
+      boundPort: this.host.transports.findWebSocket()?.transport.resolvedPort ?? null,
+      pinnedPortUnavailable: this.pinnedPortFailure !== null
+    }
+  }
+
   // LAN opt-in rebinds loopback and disconnects local clients; reuse their already-issued port so all endpoints can reconnect (STA-2370).
   async ensureNetworkExposure(): Promise<void> {
     // A pinned bind is the operator's exposure choice: never widen it; offers advertise only what it answers.
@@ -125,6 +164,8 @@ export class WebSocketListener {
     if (!this.exposure) {
       this.exposure = this.widen().finally(() => {
         this.exposure = null
+        // Settings re-reads the listening port, which a rebind can move even when no device changes.
+        this.host.notices.pairedDevicesChanged({ labelOnly: true })
       })
     }
     return this.exposure
@@ -145,7 +186,8 @@ export class WebSocketListener {
       widened = await this.listen({
         host: WS_BIND_HOST_ALL_INTERFACES,
         port: previousPort,
-        preferPinnedPort: true
+        preferPinnedPort: true,
+        requirePinnedPort: this.requirePinnedPort
       })
     } catch (error) {
       // Failed wide bind must restore loopback on the same port, retain retry state, then propagate failure; never advertise unserved LAN.
@@ -157,7 +199,7 @@ export class WebSocketListener {
     this.host.transports.replaceWebSocket(index, widened)
     try {
       // Persist any fallback port so paired endpoints match it on restart (STA-1511).
-      if (this.options.port !== 0 && widened.transport.resolvedPort !== this.options.port) {
+      if (this.port !== 0 && widened.transport.resolvedPort !== this.port) {
         writeWsFallbackPort(this.options.userDataPath, widened.transport.resolvedPort)
       }
       this.host.metadata.write()
@@ -177,7 +219,8 @@ export class WebSocketListener {
       restored = await this.listen({
         host: WS_BIND_HOST_LOOPBACK,
         port: previousPort,
-        preferPinnedPort: true
+        preferPinnedPort: true,
+        requirePinnedPort: this.requirePinnedPort
       })
     } catch (recoveryError) {
       // If loopback recovery also fails, drop dead WS metadata; Unix still serves until restart.
@@ -242,7 +285,7 @@ export class WebSocketListener {
       ...(options.fallbackPort !== undefined ? { fallbackPort: options.fallbackPort } : {}),
       ...(options.preferPinnedPort ? { preferPinnedPort: true } : {}),
       ...(options.requirePinnedPort ? { requirePinnedPort: true } : {}),
-      fallbackLadder: wsFallbackPortLadder(this.options.port)
+      fallbackLadder: wsFallbackPortLadder(this.port)
     })
     const wiring = this.host.sockets.ensureWiring(deviceRegistry, e2eeKeypair, botShareDevices)
     this.detachFromSockets = wiring.attachTransport(wsTransport, (ws) =>
@@ -255,8 +298,12 @@ export class WebSocketListener {
       // Detach listeners that failed to bind so session wiring never retains dead revocation targets.
       this.detachFromSockets?.()
       this.detachFromSockets = null
+      if (error instanceof PinnedPortUnavailableError) {
+        this.pinnedPortFailure = error
+      }
       throw error
     }
+    this.pinnedPortFailure = null
     this.boundHost = options.host
     return {
       transport: wsTransport,

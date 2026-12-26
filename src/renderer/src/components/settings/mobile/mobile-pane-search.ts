@@ -55,7 +55,8 @@ export const getMobilePaneSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.mobile.pane.search.4a0c826f3d', 'code'],
       ['auto.components.settings.mobile.pane.search.e518cbd61c', 'pair'],
       ['auto.components.settings.mobile.pane.search.ad08035c5f', 'phone'],
-      ['auto.components.settings.mobile.pane.search.2128a21096', 'scan']
+      ['auto.components.settings.mobile.pane.search.2128a21096', 'scan'],
+      ['settings.listenPort.label', 'Listening port']
     ])
   },
   {

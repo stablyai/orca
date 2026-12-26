@@ -43,6 +43,8 @@ export type OrcaRuntimeRpcServerOptions = {
   preferPinnedWsPort?: boolean
   // Strict port pins refuse occupied ports instead of silently moving (#26603).
   requirePinnedWsPort?: boolean
+  /** Desktop only: the user's Listening port. A number pins that port; null keeps `wsPort` and its fallbacks. */
+  listenPortSetting?: number | null
   // Only explicit serve opt-in and E2E expose at startup; desktop widens when network pairing requires it (STA-2370).
   exposeNetworkByDefault?: boolean
   /** Explicit address pins govern the whole process: override startup exposure and reconnect defaults, and refuse pairing-time widening. Loopback must survive pairing and restart. */

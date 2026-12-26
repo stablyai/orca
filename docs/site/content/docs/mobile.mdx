@@ -186,7 +186,7 @@ For Orca Relay and sign-in, allow outbound TCP port `443` from the desktop and p
 
 Allow WebSocket upgrades and long-lived connections to both `relay.onorca.dev` and the Relay cells. Cell assignments can change, so allow the cell hostname pattern as well as the director. Relay uses outbound connections; it does not need an inbound port or router port forwarding.
 
-For a direct LAN or Tailscale connection, allow the paired desktop's listening port instead. The default is `6768`, but a desktop using another port needs that port allowed. **Settings → Troubleshooting** shows the paired endpoint's port in its firewall advice.
+For a direct LAN or Tailscale connection, allow the paired desktop's listening port instead. The default is `6768`, but a desktop using another port needs that port allowed. To keep the desktop on one port, set **Listening port** in its **Settings → Mobile**. **Settings → Troubleshooting** shows the paired endpoint's port in its firewall advice.
 
 ### Crash reports
 

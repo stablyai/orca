@@ -234,6 +234,8 @@ export function registerMobileHandlers(
     return { revoked }
   })
 
+  ipc.handle('mobile:getListenPortStatus', () => rpcServer.getListenPortStatus())
+
   ipc.handle('mobile:getWindowsFirewallStatus', (_event, args?: { address?: string }) => {
     const port = getWebSocketPort(rpcServer.getWebSocketEndpoint())
     return inspectWindowsMobileFirewall(port, args?.address, firewallEnvironment)
