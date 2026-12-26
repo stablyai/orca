@@ -14,6 +14,9 @@ export function buildRehydrateSequences(modes: TerminalModes): string {
   if (modes.applicationCursor) {
     seqs.push('\x1b[?1h')
   }
+  if (modes.focusReporting === true) {
+    seqs.push('\x1b[?1004h')
+  }
   // Input mirrors consume XTMODKEYS to preserve modified Enter; xterm ignores it.
   if (modes.modifyOtherKeys !== undefined) {
     seqs.push(`\x1b[>4;${modes.modifyOtherKeys}m`)
