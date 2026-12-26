@@ -1,5 +1,7 @@
 import { agentMessageSenderName } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { parseBotAvatar } from '../../../../../shared/bot-avatar'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { isTerminalHandle } from '#shared/terminal/terminal-handle-prefix'
 import type { PeerMailSender } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 
 export type PeerMailSenderSnapshotInput = Omit<PeerMailSender, 'bot'> & {
@@ -37,7 +39,8 @@ function boundedId(value: string | null | undefined): string | undefined {
 }
 
 /** The card's sender for mail from a paired Orca, kept on the message: its label is the party, named by
- *  what that Orca sent. Display only; the sender's fields grant nothing here. */
+ *  what that Orca sent. The sender's fields grant nothing: a click opens only on the Orca this one
+ *  verified the mail came from, through a host this window already has. */
 export function peerMailSenderSnapshot(
   label: string,
   sender: PeerMailSenderSnapshotInput | undefined,
@@ -57,6 +60,16 @@ export function peerMailSenderSnapshot(
   const botId = !teammate && !selfClaimed && sender.bot ? boundedId(sender.bot.id) : undefined
   const botHostId =
     !teammate && !selfClaimed && sender.bot && ownId && resolvedHostId ? resolvedHostId : undefined
+  const { address } = sender
+  const verifiedHostId = boundedId(options?.verifiedHostId)
+  // Only a verified id names where the link opens; the wire's own claim could name another Orca.
+  const origin =
+    !teammate && address && opensOnItsOrca(address)
+      ? {
+          address,
+          ...(ownId && verifiedHostId && verifiedHostId !== ownId ? { verifiedHostId } : {})
+        }
+      : undefined
   return JSON.stringify({
     version: 1,
     sender: {
@@ -68,9 +81,14 @@ export function peerMailSenderSnapshot(
       ...(botId ? { botId } : {}),
       ...(botHostId ? { botHostId } : {}),
       ...(teammate ? { teammate: true } : {}),
-      ...(host ? { host } : {})
+      ...(host ? { host } : {}),
+      ...(origin ? { origin } : {})
     }
   })
+}
+
+function opensOnItsOrca(address: string): boolean {
+  return parseOrcaSessionAddress(address) !== null || isTerminalHandle(address)
 }
 
 const EMOJI = /^\p{Extended_Pictographic}/u

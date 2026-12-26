@@ -41,13 +41,17 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
       const payload = PeerMailRelayPayload.safeParse(safeJson(item.payload))
       if (payload.success) {
         const stripBotIdentity = workspaceTeammateOf(ctx) !== null
-        const stored = storePeerReply(runtime, db, conversation, item.messageId, payload.data, {
-          verifiedHostId:
-            !stripBotIdentity && conversation.environment_id
-              ? clientEnvironmentParts(conversation.environment_id)?.installationId
-              : undefined,
-          stripBotIdentity
-        })
+        // The id a computer pulls asks under is its own claim: it names its bots, never where a link opens.
+        const hostId = clientEnvironmentParts(conversation.environment_id ?? '')?.installationId
+        const { sender } = payload.data
+        const stored = storePeerReply(
+          runtime,
+          db,
+          conversation,
+          item.messageId,
+          sender && hostId ? { ...payload.data, sender: { ...sender, hostId } } : payload.data,
+          { stripBotIdentity }
+        )
         if (stored) {
           returned = true
           runtime.notifyMessageArrived(stored.to_handle, stored.type)

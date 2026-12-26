@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { readAgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { peerMailSenderSnapshot } from './peer-mail-sender-snapshot'
+import {
+  peerMailSenderSnapshot,
+  type PeerMailSenderSnapshotOptions
+} from './peer-mail-sender-snapshot'
 
 function parseSnapshot(json: string | undefined) {
   expect(json).toBeDefined()
@@ -53,5 +56,27 @@ describe('peerMailSenderSnapshot', () => {
     )
     expect(sender?.botId).toBe('bot_pixel')
     expect(sender?.botHostId).toBe('install_verified_studio')
+  })
+
+  it('opens a sender only on the Orca its mail was verified to come from, never the one it names', () => {
+    const chat = 'orca_session_id:0d31576f-309e-42f7-8cf4-7e79e47a2cc2'
+    const originOf = (address: string, options?: PeerMailSenderSnapshotOptions) =>
+      parseSnapshot(
+        peerMailSenderSnapshot(
+          'label',
+          { name: 'Lead', computer: 'Box', address, hostId: 'install_a' },
+          options
+        )
+      )?.origin
+    const own = { ownInstallationId: 'install_b' }
+    expect(originOf(chat, own)).toEqual({ address: chat })
+    expect(originOf('term_a1', { ...own, verifiedHostId: 'install_v' })).toEqual({
+      verifiedHostId: 'install_v',
+      address: 'term_a1'
+    })
+    expect(originOf(chat, { ...own, verifiedHostId: 'install_b' })).toEqual({ address: chat })
+    expect(originOf(chat, { verifiedHostId: 'install_v' })).toEqual({ address: chat })
+    expect(originOf(chat, { ...own, teammate: true })).toBeUndefined()
+    expect(originOf('dispatch:ctx_1', own)).toBeUndefined()
   })
 })
