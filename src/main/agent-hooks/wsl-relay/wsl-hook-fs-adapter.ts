@@ -171,7 +171,7 @@ export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrappe
       callVoid(WSL_HOOK_FS_METHODS.rename, { src, dst }, callback)
     },
     rename(src: string, dst: string, callback: SftpCallback): void {
-      callVoid(WSL_HOOK_FS_METHODS.rename, { src, dst }, callback)
+      callVoid(WSL_HOOK_FS_METHODS.rename, { src, dst, overwrite: false }, callback)
     },
     unlink(path: string, callback: SftpCallback): void {
       callVoid(WSL_HOOK_FS_METHODS.unlink, { path }, callback)
