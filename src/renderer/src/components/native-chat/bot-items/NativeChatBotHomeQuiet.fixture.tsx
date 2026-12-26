@@ -14,7 +14,7 @@ import {
 } from '../appearance/native-chat-appearance-style'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { NativeChatComposer } from '../composer/NativeChatComposer'
-import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { useBotItemOpenRequest } from '@/components/bots/items/bot-item-open'
 import type { NativeChatMessageListHandle } from '../messages/actions/use-native-chat-reveal-latest'

@@ -15,6 +15,7 @@ import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { activeUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-disposition'
@@ -92,17 +93,44 @@ export async function queuePauseUsageLimitCut(
 }
 
 /** The resumable pause clients see. They show a usage limit as its own wait, not a pause; a
- *  person's Stop still shows over it. */
-export function visibleQueuePauseOverUsageLimit(
+ *  person's Stop still shows over it. `limitOnly`: nothing but that limit holds the queue. */
+export function pauseOverUsageLimit(
   cut: HostUsageLimitCut | null,
   pauses: readonly DerivedQueuePause[],
   cards: readonly QueuedMessageRow[],
   record: AgentSessionRecord | null
-): DerivedQueuePause | null {
-  return visibleResumableQueuePause(
-    activeUsageLimitCut(record, cut) ? pauses.filter((pause) => !pause.usageLimit) : pauses,
+): { pause: DerivedQueuePause | null; limitOnly: boolean } {
+  const limited = activeUsageLimitCut(record, cut) !== null
+  const pause = visibleResumableQueuePause(
+    limited ? pauses.filter((each) => !each.usageLimit) : pauses,
     cards
   )
+  return limited && !pause
+    ? { pause: visibleResumableQueuePause(pauses, cards), limitOnly: true }
+    : { pause, limitOnly: false }
+}
+
+const limitHeldLists = new WeakMap<AgentSessionQueuedMessage[], AgentSessionQueuedMessage[]>()
+
+/** The same list keeps the same marked list, so an unchanged queue publishes nothing. `sources`
+ *  names the list that differs only in its first card, whose other marked cards are reused. */
+export function markLimitHeld(
+  list: AgentSessionQueuedMessage[],
+  sources: WeakMap<AgentSessionQueuedMessage[], AgentSessionQueuedMessage[]>
+): AgentSessionQueuedMessage[] {
+  const known = limitHeldLists.get(list)
+  if (known) {
+    return known
+  }
+  const mark = (card: AgentSessionQueuedMessage) => ({ ...card, limitHeld: true as const })
+  const source = sources.get(list)
+  const others = source && markLimitHeld(source, sources)
+  const marked = others ? [mark(list[0]!), ...others.slice(1)] : list.map(mark)
+  if (others) {
+    sources.set(marked, others)
+  }
+  limitHeldLists.set(list, marked)
+  return marked
 }
 
 export function canSteerStructuredQueuedMessage(

@@ -1,21 +1,37 @@
 // Orca's own move must not take a project from a phone that only sees it through another computer,
 // nor wait forever for a phone that is long gone.
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 import { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
 import { DEVICE_REGISTRY_FILENAME } from '../../runtime/rpc/server/pairing/mobile-pairing-files'
-import { relayedPhoneHold } from './wsl-move-relayed-phones'
+import { PhoneHoldStart } from './wsl-move-phone-hold-start'
+import { relayedPhoneHold, type RelayedPhoneRegistry } from './wsl-move-relayed-phones'
 
 const DAY = 24 * 60 * 60_000
 let dir: string
+let holdStart: PhoneHoldStart
+const hold = (registry: RelayedPhoneRegistry | null, now: number) =>
+  relayedPhoneHold(registry, now, holdStart)
+/** What the next launch finds. */
+const relaunch = async (): Promise<void> => {
+  await holdStart.settled()
+  holdStart = new PhoneHoldStart(dir)
+  await holdStart.loaded
+}
 
-beforeEach(() => {
+beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orca-relayed-phones-'))
+  holdStart = new PhoneHoldStart(dir)
+  await holdStart.loaded
 })
-afterEach(() => removeTreeSync(dir))
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  removeTreeSync(dir)
+})
 
 function pairedDesktop(registry: DeviceRegistry) {
   const desktop = registry.addDevice('Desktop', 'runtime')
@@ -28,8 +44,8 @@ it('holds for a phone of another computer until it has been away a month', () =>
   const [phone] = registry.upsertDelegatedMobileDevices(pairedDesktop(registry), [
     { phoneKey: 'phone', name: 'Pixel' }
   ])
-  expect(relayedPhoneHold(registry, phone.lastSeenAt + 29 * DAY)).toBe('relayed-phone')
-  expect(relayedPhoneHold(registry, phone.lastSeenAt + 31 * DAY)).toBeNull()
+  expect(hold(registry, phone.lastSeenAt + 29 * DAY)).toBe('relayed-phone')
+  expect(hold(registry, phone.lastSeenAt + 31 * DAY)).toBeNull()
 })
 
 it('does not hold for paired computers, their own clients or phones paired directly', () => {
@@ -39,7 +55,7 @@ it('does not hold for paired computers, their own clients or phones paired direc
   registry.upsertDelegatedMobileDevices(pairedDesktop(registry), [
     { phoneKey: 'laptop', name: 'Laptop', scope: 'runtime' }
   ])
-  expect(relayedPhoneHold(registry, direct.pairedAt)).toBeNull()
+  expect(hold(registry, direct.pairedAt)).toBeNull()
 })
 
 it('does not hold for a phone whose computer is no longer paired', () => {
@@ -52,11 +68,76 @@ it('does not hold for a phone whose computer is no longer paired', () => {
   writeFileSync(join(dir, DEVICE_REGISTRY_FILENAME), JSON.stringify(rows))
   const registry = new DeviceRegistry(dir)
   expect(registry.getDevice(phone.deviceId)).not.toBeNull()
-  expect(relayedPhoneHold(registry, phone.lastSeenAt)).toBeNull()
+  expect(hold(registry, phone.lastSeenAt)).toBeNull()
 })
 
-it('holds while the paired devices are not known', () => {
-  expect(relayedPhoneHold(null, 0)).toBe('relayed-phone-unreadable')
-  writeFileSync(join(dir, DEVICE_REGISTRY_FILENAME), '{')
-  expect(relayedPhoneHold(new DeviceRegistry(dir), 0)).toBe('relayed-phone-unreadable')
+it.each([
+  ['are not loaded', () => null],
+  [
+    'cannot be read',
+    () => {
+      writeFileSync(join(dir, DEVICE_REGISTRY_FILENAME), '{')
+      return new DeviceRegistry(dir)
+    }
+  ]
+])('holds a month, over launches, while the paired devices %s', async (_name, read) => {
+  expect(hold(read(), 0)).toBe('relayed-phone-unreadable')
+  await relaunch()
+  expect(hold(read(), 29 * DAY)).toBe('relayed-phone-unreadable')
+  await relaunch()
+  expect(hold(read(), 31 * DAY)).toBeNull()
+  // Read once, the next time starts over.
+  rmSync(join(dir, DEVICE_REGISTRY_FILENAME), { force: true })
+  expect(hold(new DeviceRegistry(dir), 32 * DAY)).toBeNull()
+  await relaunch()
+  expect(hold(read(), 33 * DAY)).toBe('relayed-phone-unreadable')
+})
+
+it('holds a month for a phone dated by a clock that was ahead', async () => {
+  const registry = new DeviceRegistry(dir)
+  const [phone] = registry.upsertDelegatedMobileDevices(pairedDesktop(registry), [
+    { phoneKey: 'phone', name: 'Pixel' }
+  ])
+  const now = phone.lastSeenAt - 400 * DAY
+  expect(hold(registry, now)).toBe('relayed-phone')
+  await relaunch()
+  // Each launch asks before the pairing server has loaded the list.
+  expect(hold(null, now + 29 * DAY)).toBe('relayed-phone-unreadable')
+  expect(hold(registry, now + 29 * DAY)).toBe('relayed-phone')
+  await relaunch()
+  expect(hold(registry, now + 31 * DAY)).toBeNull()
+})
+
+it('holds on for a phone that signs in again after a clock that was ahead dated it', async () => {
+  const start = Date.UTC(2030, 0, 1)
+  vi.useFakeTimers({ toFake: ['Date'], now: start + 400 * DAY })
+  const paired = new DeviceRegistry(dir)
+  const [{ deviceId }] = paired.upsertDelegatedMobileDevices(pairedDesktop(paired), [
+    { phoneKey: 'phone', name: 'Pixel' }
+  ])
+  paired.updateLastSeen(deviceId)
+  for (const day of [0, 1, 15, 29]) {
+    vi.setSystemTime(start + day * DAY)
+    const registry = new DeviceRegistry(dir)
+    expect(hold(registry, start + day * DAY)).toBe('relayed-phone')
+    registry.updateLastSeenDeferred(deviceId)
+    registry.flushPendingLastSeen()
+    await relaunch()
+  }
+  vi.setSystemTime(start + 31 * DAY)
+  expect(hold(new DeviceRegistry(dir), start + 31 * DAY)).toBe('relayed-phone')
+  expect(hold(new DeviceRegistry(dir), start + 60 * DAY)).toBeNull()
+})
+
+it('keeps the start of a hold over launches on Windows', async () => {
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
+  expect(hold(null, 0)).toBe('relayed-phone-unreadable')
+  await relaunch()
+  expect(hold(null, 31 * DAY)).toBeNull()
+})
+
+it('holds no longer than a month when the hold itself began under a clock that was ahead', () => {
+  expect(hold(null, 500 * DAY)).toBe('relayed-phone-unreadable')
+  expect(hold(null, 0)).toBe('relayed-phone-unreadable')
+  expect(hold(null, 31 * DAY)).toBeNull()
 })
