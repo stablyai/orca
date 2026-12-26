@@ -107,11 +107,29 @@ export function useMobileMarkdownFileLinkOpener({
       committedScopeRef.current.scopeKey === capturedScope &&
       committedScopeRef.current.client === capturedClient
 
-    void resolveMobileMarkdownHostFileLink(
-      capturedClient,
-      params,
-      splitFilePathLineSuffix(pathText)
-    ).then(
+    const target = splitFilePathLineSuffix(pathText)
+    const resolve = (rootRelative: boolean) =>
+      resolveMobileMarkdownHostFileLink(capturedClient, params, { ...target, rootRelative })
+    // GitHub reads `/docs/a.md` in a workspace document from the repository root, and so does desktop.
+    // Without such a file the path stays one on the host's disk, so real absolute paths still open.
+    const fromRepositoryRoot =
+      params.source !== 'terminalArtifact' && params.relativePath && /^\/(?![\\/])/.test(pathText)
+    const resolved = fromRepositoryRoot
+      ? resolve(true).then(async (fromRoot) => {
+          if (
+            fromRoot.ok ||
+            fromRoot.kind === 'directory' ||
+            fromRoot.kind === 'timeout' ||
+            !isStillCurrent()
+          ) {
+            return fromRoot
+          }
+          const fromDisk = await resolve(false)
+          // A failed root lookup says more than a miss on the disk path.
+          return fromDisk.ok || fromRoot.kind !== 'error' ? fromDisk : fromRoot
+        })
+      : resolve(false)
+    void resolved.then(
       (result) => {
         if (!isStillCurrent()) {
           return
