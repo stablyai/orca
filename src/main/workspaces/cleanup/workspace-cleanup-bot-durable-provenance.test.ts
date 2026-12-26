@@ -463,6 +463,13 @@ describe('bot durable provenance, paired-server fail-closed, host-scoped meta, a
     const evalHeld = () => runPass(wtHeld, 'refs/heads/bot/item-held', heldOpts)
     // A settled, released dispatch's open item no longer holds the checkout; owed mail does.
     expect(await evalHeld()).toEqual(DEL)
+    // Only the bot rule holds a closed PR it can't recheck; a branch with an open PR stays as well.
+    const stalePr: PrCache = {
+      'repo-1::bot/item-held': { data: { ...BASE_PR, state: 'closed' }, fetchedAt: 0 }
+    }
+    expect(
+      await runPass(wtHeld, 'refs/heads/bot/item-held', { ...heldOpts, prCache: stalePr })
+    ).toEqual(keep('open-pr'))
     items.ownerStatus({ uids: [item.uid], to: 'done' }, { kind: 'owner' })
     expect(await evalHeld()).toEqual(HOLD)
     expect(await retire('rheld')).toBe('skipped')
