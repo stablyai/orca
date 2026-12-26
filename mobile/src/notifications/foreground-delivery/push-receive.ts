@@ -1,5 +1,5 @@
 import { wasPushDismissed } from '../dismissal/push-dismissal-watermarks'
-import { botAccessRequestIdOfNotice } from '../../../../src/shared/bots/bot-access-request'
+import { botAccessRequestIdOfNotice } from '../../../../src/shared/bots/access/bot-access-request'
 import { dismissPresentedPushNotification } from '../dismissal/push-tray-dismissal'
 import { shouldSuppressNotificationWhileViewing } from '../delivery-policy/notification-viewing-policy'
 import { loadPushNotificationsEnabled } from '../../storage/preferences'
@@ -7,6 +7,7 @@ import { loadHostCatalog } from '../../host-catalog/host-store'
 import { resolveHostIdForFingerprint } from '../payload-identity/push-host-fingerprint'
 import { readOrcaPushPayload, type OrcaPushPayload } from '../payload-identity/push-payload'
 import type { NotificationBehavior } from 'expo-notifications'
+import { Platform } from 'react-native'
 import { readNativeNotificationData } from '../payload-identity/native-notification-data'
 import {
   loadNotificationDeliveryPreferences,
@@ -46,10 +47,27 @@ function claimForegroundPush(payload: OrcaPushPayload): boolean {
   return true
 }
 
+function foregroundBadgeBehavior(): boolean {
+  // iOS clears the badge on open, including when a push arrives while it is open.
+  return Platform.OS !== 'ios'
+}
+
 export async function foregroundNotificationBehavior(notification: {
-  request: Parameters<typeof readNativeNotificationData>[0]
+  request: Parameters<typeof readNativeNotificationData>[0] & {
+    content: { title?: string | null; body?: string | null }
+  }
 }): Promise<NotificationBehavior> {
-  const data = readNativeNotificationData(notification.request)
+  const { request } = notification
+  // The gateway's icon-count update carries no text and nothing to present.
+  if (isRemotePushTrigger(request.trigger) && !request.content.title && !request.content.body) {
+    return {
+      shouldShowBanner: false,
+      shouldShowList: false,
+      shouldPlaySound: false,
+      shouldSetBadge: foregroundBadgeBehavior()
+    }
+  }
+  const data = readNativeNotificationData(request)
   const payload = readOrcaPushPayload(data)
   const preferences = await loadNotificationDeliveryPreferences()
   // Preserve unknown notifications; recognized pushes fail closed when eligibility/dismissal checks cannot complete.
@@ -61,7 +79,7 @@ export async function foregroundNotificationBehavior(notification: {
     shouldShowBanner: !suppressed,
     shouldShowList: !suppressed,
     shouldPlaySound: !suppressed && preferences.sound,
-    shouldSetBadge: false
+    shouldSetBadge: foregroundBadgeBehavior()
   }
 }
 

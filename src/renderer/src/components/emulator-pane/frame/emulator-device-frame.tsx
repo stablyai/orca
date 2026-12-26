@@ -5,13 +5,17 @@ import {
   useRef,
   useState,
   type PointerEvent,
+  type RefObject,
   type WheelEvent
 } from 'react'
 import {
   fitDeviceFrameToPane,
+  resolveMirroredDisplayGeometry,
   resolveVisualStreamGeometry,
   resolveDeviceFrameKind,
+  type DeviceFrameStyle,
   type EmulatorDeviceVisualOrientation,
+  type EmulatorStreamOrientation,
   type StreamSize
 } from './emulator-device-frame-layout'
 import {
@@ -24,13 +28,17 @@ import {
   type EmulatorGesturePoint,
   type PointerSample
 } from '../input/emulator-screen-gesture'
+import { useEmulatorStreamStatus } from './use-emulator-stream-status'
 import { PhoneHardwareButtons } from './emulator-phone-hardware-buttons'
 import { EmulatorScreenSurface } from '../streaming/emulator-screen-surface'
 import { useEmulatorControlStream } from '../streaming/use-emulator-control-stream'
-import { scrcpyDeviceIdFromStreamUrl } from '../streaming/emulator-scrcpy-stream-url'
-import { useEmulatorPaneSize } from './use-emulator-pane-size'
+import { scrcpyDeviceIdFromStreamUrl } from '@/lib/simulator/runtime/emulator-scrcpy-stream-url'
+import { cn } from '@/lib/class-names'
+import { useElementSize } from '@/hooks/use-element-size'
 import { useEmulatorScreenKeyboard } from '../input/use-emulator-screen-keyboard'
+import type { EmulatorKeyboardCapture } from '../input/emulator-keyboard-submenu'
 import { useWindowStreamVisible as useEmulatorStreamWindowVisible } from '../../../lib/window-activity/use-window-stream-visibility'
+import { createHeldTouchWheelGuard } from '../input/held-touch-wheel-guard'
 import { useEmulatorWheelGesture } from '../input/use-emulator-wheel-gesture'
 
 type EmulatorDeviceFrameProps = {
@@ -43,6 +51,10 @@ type EmulatorDeviceFrameProps = {
   loading: boolean
   isLive: boolean
   visualOrientation: EmulatorDeviceVisualOrientation
+  reportedOrientationRef: RefObject<EmulatorStreamOrientation | null>
+  uprightStreamSizeRef: RefObject<StreamSize | null>
+  keyboardCaptureRef: RefObject<EmulatorKeyboardCapture | null>
+  frameStyle: DeviceFrameStyle
   /** False when backgrounded; parks the stream with the pane's visibility. */
   isActive: boolean
   onTap: (x: number, y: number) => void
@@ -67,35 +79,45 @@ export function EmulatorDeviceFrame({
   loading,
   isLive,
   visualOrientation,
+  reportedOrientationRef,
+  uprightStreamSizeRef,
+  keyboardCaptureRef,
+  frameStyle,
   isActive,
   onTap,
   onGesture,
   onStreamLost
 }: EmulatorDeviceFrameProps) {
-  const { paneRef, paneSize } = useEmulatorPaneSize()
+  const { ref: paneRef, size: paneSize } = useElementSize<HTMLDivElement>()
   const pointerSamplesRef = useRef<PointerSample[] | null>(null)
   const activePointerIdRef = useRef<number | null>(null)
   const liveTouchRef = useRef(false)
   const liveTouchEdgeRef = useRef<number | undefined>(undefined)
   const lastTouchPointRef = useRef<EmulatorScreenPoint | null>(null)
-  const [streamError, setStreamError] = useState(false)
-  const [streamSize, setStreamSize] = useState<StreamSize | null>(null)
-  const [prevStream, setPrevStream] = useState({ previewUrl, streamKey })
-  if (prevStream.previewUrl !== previewUrl || prevStream.streamKey !== streamKey) {
-    setPrevStream({ previewUrl, streamKey })
-    setStreamError(false)
-    setStreamSize(null)
-  }
+  const { streamError, streamSize, handleStreamSize, handleStreamError } = useEmulatorStreamStatus({
+    previewUrl,
+    streamKey,
+    uprightStreamSizeRef,
+    onStreamLost
+  })
   const canInteract = isLive && !loading && !streamError
   const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
-  const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId)
+  const controlStream = useEmulatorControlStream(
+    wsUrl,
+    canInteract,
+    scrcpyDeviceId,
+    reportedOrientationRef
+  )
   const { connected, reportedOrientation, sendTouch } = controlStream
   const visualStreamGeometry = useMemo(
-    () => resolveVisualStreamGeometry(streamSize, visualOrientation, reportedOrientation),
-    [reportedOrientation, streamSize, visualOrientation]
+    () =>
+      scrcpyDeviceId
+        ? resolveMirroredDisplayGeometry(streamSize, visualOrientation)
+        : resolveVisualStreamGeometry(streamSize, visualOrientation, reportedOrientation),
+    [reportedOrientation, scrcpyDeviceId, streamSize, visualOrientation]
   )
   // serve-sim takes touches in raw panel coordinates, so input undoes the picture's turn.
-  const inputRotation = scrcpyDeviceId ? 0 : visualStreamGeometry.streamRotation
+  const inputRotation = visualStreamGeometry.streamRotation
   const {
     enableKeyboardCapture,
     handleBlur,
@@ -105,7 +127,12 @@ export function EmulatorDeviceFrame({
     keyboardProxyRef,
     onKeyboardProxyCompositionEnd,
     onKeyboardProxyInput
-  } = useEmulatorScreenKeyboard({ ...controlStream, canInteract, worktreeId })
+  } = useEmulatorScreenKeyboard({
+    ...controlStream,
+    canInteract,
+    captureRef: keyboardCaptureRef,
+    worktreeId
+  })
 
   const mapEventToScreenPoint = useCallback(
     (event: ScreenCoordinateEvent): EmulatorScreenPoint | null =>
@@ -125,6 +152,7 @@ export function EmulatorDeviceFrame({
     [onGesture]
   )
 
+  const [dropsWheelForHeldTouch] = useState(createHeldTouchWheelGuard)
   const { cancel: cancelWheelGesture, queue: queueWheelGesture } =
     useEmulatorWheelGesture(sendTouch)
   useEffect(cancelWheelGesture, [cancelWheelGesture, canInteract, connected, inputRotation, wsUrl])
@@ -298,36 +326,27 @@ export function EmulatorDeviceFrame({
         return
       }
       event.preventDefault()
+      if (dropsWheelForHeldTouch(activePointerIdRef.current !== null, event.timeStamp)) {
+        return
+      }
       queueWheelGesture(delta)
     },
-    [canInteract, inputRotation, queueWheelGesture, visualStreamGeometry]
+    [canInteract, dropsWheelForHeldTouch, inputRotation, queueWheelGesture, visualStreamGeometry]
   )
-
-  const handleStreamSize = useCallback((size: NonNullable<StreamSize>) => {
-    setStreamError(false)
-    setStreamSize((current) =>
-      current?.width === size.width && current.height === size.height ? current : size
-    )
-  }, [])
-
-  const handleStreamError = useCallback(() => {
-    setStreamError(true)
-    onStreamLost?.()
-  }, [onStreamLost])
 
   // Park inactive tabs and hidden windows to avoid frame IPC/decode churn, including over SSH, without detaching sessions.
   const windowVisibleForStream = useEmulatorStreamWindowVisible()
   const showStream = isActive && isLive && windowVisibleForStream && Boolean(previewUrl)
   const streamAspectRatio = streamSize ? streamSize.width / streamSize.height : 9 / 19
-  // Physical orientation follows successful rotate requests even if portrait-locked apps keep portrait pixels.
+  // An iOS simulator's orientation follows successful rotate requests even if portrait-locked apps keep portrait pixels.
   const screenAspectRatio = visualStreamGeometry.aspectRatio
   const frameKind = useMemo(
     () => resolveDeviceFrameKind(deviceName, streamAspectRatio),
     [deviceName, streamAspectRatio]
   )
   const frameLayout = useMemo(
-    () => fitDeviceFrameToPane(paneSize, screenAspectRatio, frameKind),
-    [frameKind, screenAspectRatio, paneSize]
+    () => fitDeviceFrameToPane(paneSize, screenAspectRatio, frameKind, frameStyle),
+    [frameKind, frameStyle, screenAspectRatio, paneSize]
   )
 
   return (
@@ -343,10 +362,15 @@ export function EmulatorDeviceFrame({
           height: frameLayout ? `${frameLayout.height}px` : undefined
         }}
       >
-        {frameLayout?.kind === 'phone' ? <PhoneHardwareButtons layout={frameLayout} /> : null}
+        {frameLayout?.kind === 'phone' && frameStyle !== 'none' ? (
+          <PhoneHardwareButtons layout={frameLayout} />
+        ) : null}
         <div
           data-orca-emulator-frame="true"
-          className="relative overflow-hidden bg-black shadow-lg ring-1 ring-black/25"
+          className={cn(
+            'relative overflow-hidden bg-black',
+            frameStyle !== 'none' && 'shadow-lg ring-1 ring-black/25'
+          )}
           style={{
             left: frameLayout ? `${frameLayout.hardwareOutset}px` : undefined,
             width: frameLayout ? `${frameLayout.shellWidth}px` : '100%',

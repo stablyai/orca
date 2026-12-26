@@ -8,7 +8,7 @@ export function getOptionalServePort(flags: Map<string, string | boolean>): stri
   if (typeof rawPort !== 'string' || rawPort.length === 0) {
     throw new RuntimeClientError('invalid_argument', 'Missing value for --port.')
   }
-  const port = Number(rawPort)
+  const port = rawPort.trim().length > 0 ? Number(rawPort) : Number.NaN
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new RuntimeClientError('invalid_argument', `Invalid --port value: ${rawPort}`)
   }

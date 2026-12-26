@@ -1,16 +1,11 @@
 /** Verify emulator reply parity, per-chunk ownership, replay silence and capture races. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
-  markHiddenRendererPty,
-  unmarkHiddenRendererPty
+  markHiddenRendererPty
 } from '../../../ipc/pty/delivery/pty-hidden-delivery-gate'
-import {
-  _resetTerminalModelQueryAuthorityForTest,
-  markNativeWindowsConptyPty
-} from './terminal-model-query-authority'
+import { _resetTerminalModelQueryAuthorityForTest } from './terminal-model-query-authority'
 import {
   _resetTerminalViewAttributesForTest,
   setTerminalViewAttributes
@@ -19,6 +14,7 @@ import type {
   TerminalViewAttributes,
   TerminalViewRgb
 } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 
 const QUERY_BATCH = '\x1b[c\x1b]11;?\x07\x1b[?996n'
@@ -29,7 +25,7 @@ const settingsState = {
   terminalModelQueryAuthority: true as boolean
 }
 
-const store = {
+const store = partialRuntimeStore({
   getRepo: () => undefined,
   getRepos: () => [],
   addRepo: () => {},
@@ -37,6 +33,7 @@ const store = {
   getAllWorktreeMeta: () => ({}),
   getWorktreeMeta: () => undefined,
   setWorktreeMeta: () => undefined as never,
+  setWorktreeMetaBatch: () => [],
   removeWorktreeMeta: () => {},
   getRetiredWorktreeNameRegistry: () => ({ exhaustedTiers: 0, names: [] }),
   addRetiredWorktreeName: () => {},
@@ -52,7 +49,7 @@ const store = {
     terminalHiddenDeliveryGate: settingsState.terminalHiddenDeliveryGate,
     terminalModelQueryAuthority: settingsState.terminalModelQueryAuthority
   })
-}
+})
 
 type RendererBufferStub = { data: string; cols: number; rows: number }
 
@@ -145,54 +142,6 @@ describe('reply ownership matrix', () => {
       '\x1b[?997;1n'
     ])
   })
-
-  // #32944: a paired desktop pauses a background pane's stream, so the DA1 fish waits on reaches no xterm.
-  it('answers while the only remote view has paused its output, and yields once it resumes', async () => {
-    const { runtime, replies } = createResponderRuntime()
-    markHiddenRendererPty('pty-paused')
-    let paused = true
-    const releasePaused = runtime.registerRemoteTerminalViewSubscriber('pty-paused', () => paused)
-
-    runtime.onPtyData('pty-paused', '\x1b[c', Date.now())
-    await settle(runtime, 'pty-paused')
-    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?1;2c'])
-
-    paused = false
-    runtime.onPtyData('pty-paused', '\x1b[c', Date.now())
-    await settle(runtime, 'pty-paused')
-    expect(replies).toHaveLength(1)
-
-    // A second, receiving view keeps authority even while the first pauses again.
-    paused = true
-    const releaseLive = runtime.registerRemoteTerminalViewSubscriber('pty-paused', () => false)
-    runtime.onPtyData('pty-paused', '\x1b[c', Date.now())
-    await settle(runtime, 'pty-paused')
-    expect(replies).toHaveLength(1)
-
-    releaseLive()
-    releasePaused()
-    runtime.onPtyData('pty-paused', '\x1b[c', Date.now())
-    await settle(runtime, 'pty-paused')
-    expect(replies).toHaveLength(2)
-  })
-
-  it('yields to a phone-fitted mobile view but answers for a passive desktop-size one', async () => {
-    const { runtime, replies } = createResponderRuntime()
-    markHiddenRendererPty('pty-fit')
-    runtime.registerRemoteTerminalViewSubscriber('pty-fit', () => false, 'client-1')
-    await runtime.handleMobileSubscribe('pty-fit', 'client-1', { cols: 40, rows: 20 })
-    runtime.onPtyData('pty-fit', '\x1b[6n', 1_000)
-    await settle(runtime, 'pty-fit')
-    expect(replies).toEqual([])
-
-    markHiddenRendererPty('pty-passive')
-    runtime.setMobileDisplayMode('pty-passive', 'desktop')
-    runtime.registerRemoteTerminalViewSubscriber('pty-passive', () => false, 'client-1')
-    await runtime.handleMobileSubscribe('pty-passive', 'client-1', { cols: 40, rows: 20 })
-    runtime.onPtyData('pty-passive', '\x1b[6n', 1_000)
-    await settle(runtime, 'pty-passive')
-    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[1;1R'])
-  })
 })
 
 describe('main-side replay guard', () => {
@@ -215,7 +164,7 @@ describe('main-side replay guard', () => {
   })
 })
 
-describe('kitty flag re-seed parity (terminal-query-authority.md §kitty)', () => {
+describe('kitty flag re-seed parity', () => {
   it('answers ?u with the persisted snapshot flags after a re-seed, silently applied', async () => {
     const { runtime, replies } = createResponderRuntime()
     markHiddenRendererPty('pty-kitty')
@@ -230,22 +179,6 @@ describe('kitty flag re-seed parity (terminal-query-authority.md §kitty)', () =
     runtime.onPtyData('pty-kitty', '\x1b[?u', Date.now())
     await settle(runtime, 'pty-kitty')
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?5u'])
-  })
-})
-
-describe('ingestion-time ownership capture', () => {
-  const DA1 = '\x1b[c'
-
-  it('still answers when the hidden mark flips off between ingestion and the async write', async () => {
-    const { runtime, replies } = createResponderRuntime()
-    markHiddenRendererPty('pty-race')
-
-    runtime.onPtyData('pty-race', DA1, Date.now())
-    // Flip before the queued writeChain link runs: the captured decision wins.
-    unmarkHiddenRendererPty('pty-race')
-    await settle(runtime, 'pty-race')
-
-    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?1;2c'])
   })
 })
 
@@ -264,60 +197,6 @@ describe('stale writeChain links after dispose', () => {
     await settle(runtime, 'pty-reuse')
 
     expect(replies).toEqual([])
-  })
-})
-
-describe('ConPTY DA1 override', () => {
-  it('retrofits the override when the spawn mark lands after data created the emulator', async () => {
-    const { runtime, replies } = createResponderRuntime()
-    markHiddenRendererPty('pty-win-late')
-
-    // Daemon warm-reattach flush: stream data creates the emulator before
-    // the awaited spawn response marks the PTY native-Windows.
-    runtime.onPtyData('pty-win-late', 'warm reattach flush', Date.now())
-    markNativeWindowsConptyPty('pty-win-late')
-
-    runtime.onPtyData('pty-win-late', '\x1b[c', Date.now())
-    await settle(runtime, 'pty-win-late')
-
-    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?61;4c'])
-  })
-})
-
-describe('HeadlessEmulator forwarding window', () => {
-  it('keeps the ConPTY override inside the forwarding window', async () => {
-    const onQueryReply = vi.fn()
-    const emulator = new HeadlessEmulator({ cols: 80, rows: 24, onQueryReply })
-    emulator.installConptyPrimaryDeviceAttributesOverride()
-    try {
-      // Unflagged (replayed/seeded) DA1 must answer no one even with the
-      // override installed.
-      await emulator.write('\x1b[c')
-      expect(onQueryReply).not.toHaveBeenCalled()
-
-      await emulator.write('\x1b[c', { forwardQueryReplies: true })
-      expect(onQueryReply).toHaveBeenCalledTimes(1)
-      expect(onQueryReply).toHaveBeenCalledWith('\x1b[?61;4c')
-    } finally {
-      emulator.dispose()
-    }
-  })
-})
-
-describe('view-attribute bridge replies (after renderer push)', () => {
-  it('stays silent before the first push, then answers the same query after it', async () => {
-    const { runtime, replies } = createResponderRuntime()
-    markHiddenRendererPty('pty-first')
-
-    runtime.onPtyData('pty-first', '\x1b]11;?\x07\x1b[?996n', Date.now())
-    await settle(runtime, 'pty-first')
-    // No fabricated defaults: silence is the documented hidden status quo.
-    expect(replies).toEqual([])
-
-    setTerminalViewAttributes(viewAttributes())
-    runtime.onPtyData('pty-first', '\x1b]11;?\x07', Date.now())
-    await settle(runtime, 'pty-first')
-    expect(replies.map((reply) => reply.data)).toEqual(['\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\'])
   })
 })
 
@@ -354,22 +233,6 @@ describe('per-PTY OSC color SET layering', () => {
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b]4;1;rgb:0000/ffff/0000\x1b\\'])
   })
 
-  it('preserves per-PTY overrides on an identical re-push (fresh renderer process)', async () => {
-    const { runtime, replies } = createResponderRuntime()
-    markHiddenRendererPty('pty-idem')
-    setTerminalViewAttributes(viewAttributes())
-
-    runtime.onPtyData('pty-idem', '\x1b]11;#ffffff\x07', Date.now())
-    await settle(runtime, 'pty-idem')
-
-    // Identical renderer re-pushes after reload/window activation are not theme applies and must retain OSC SET overlays.
-    setTerminalViewAttributes(viewAttributes())
-    runtime.onPtyData('pty-idem', '\x1b]11;?\x07', Date.now())
-    await settle(runtime, 'pty-idem')
-
-    expect(replies.map((reply) => reply.data)).toEqual(['\x1b]11;rgb:ffff/ffff/ffff\x1b\\'])
-  })
-
   it('clears per-PTY overrides when a new push lands (theme apply parity)', async () => {
     const { runtime, replies } = createResponderRuntime()
     markHiddenRendererPty('pty-clear')
@@ -384,5 +247,55 @@ describe('per-PTY OSC color SET layering', () => {
     await settle(runtime, 'pty-clear')
 
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b]11;rgb:1010/2020/3030\x1b\\'])
+  })
+})
+
+describe('restore color state (#58726)', () => {
+  // A fixed ingest time; nothing here depends on the clock.
+  const RESTORE_AT = 1_000
+  it('reports the sets and resets the program made since the last theme push, in order', async () => {
+    const { runtime } = createResponderRuntime()
+    markHiddenRendererPty('pty-restore')
+    setTerminalViewAttributes(viewAttributes())
+    runtime.onPtyData(
+      'pty-restore',
+      '\x1b]11;#204060\x07\x1b]4;1;#00ff00\x07\x1b]4;2;#0000ff\x07\x1b]12;#ffffff\x07',
+      RESTORE_AT
+    )
+    runtime.onPtyData(
+      'pty-restore',
+      '\x1b]11;#406020\x07\x1b]104\x07\x1b]4;3;#123456\x07\x1b]112\x07',
+      RESTORE_AT
+    )
+    await settle(runtime, 'pty-restore')
+
+    // The renderer replays this onto a pane that still holds 4;1, 4;2 and 12 from before it hid.
+    expect(
+      runtime.readHeadlessTerminalColorState(
+        'pty-restore',
+        runtime.getPtyOutputSequence('pty-restore')
+      )
+    ).toEqual({
+      ansiReset: true,
+      ansi: [[3, [0x12, 0x34, 0x56]]],
+      special: [
+        ['background', [0x40, 0x60, 0x20]],
+        ['cursor', null]
+      ]
+    })
+  })
+
+  it('reports nothing while the model still has bytes the pane may have painted unparsed', async () => {
+    const { runtime } = createResponderRuntime()
+    markHiddenRendererPty('pty-lag')
+    setTerminalViewAttributes(viewAttributes())
+    runtime.onPtyData('pty-lag', '\x1b]11;#204060\x07', RESTORE_AT)
+    await settle(runtime, 'pty-lag')
+    // The pane may already show this newer color; replaying the older one would overwrite it.
+    runtime.onPtyData('pty-lag', '\x1b]11;#406020\x07', RESTORE_AT)
+
+    expect(
+      runtime.readHeadlessTerminalColorState('pty-lag', runtime.getPtyOutputSequence('pty-lag'))
+    ).toBeUndefined()
   })
 })

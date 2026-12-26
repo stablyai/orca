@@ -16,6 +16,12 @@ import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import { botAnswerOf } from './bot-request-outcome'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
+import { clientEnvironmentParts } from '../../../../orchestration/federation/client-asks/client-ask-environment'
+import { clientReplyConversation } from '../../../../orchestration/federation/client-asks/client-reply-conversation'
+import { queueClientItem } from '../../../../orchestration/federation/client-asks/client-ask-queue'
+import type { ClientReplyPayload } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { z } from 'zod'
+import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
 
 const NOTHING_SENT = { effectsApplied: false } as const
 
@@ -31,7 +37,7 @@ export async function replyOverPeerMail(args: {
 }): Promise<unknown> {
   const { runtime, original, route, params } = args
   const db = runtime.getOrchestrationDb()
-  const conversation = db.getPeerMailConversation(route.conversation_id)
+  const conversation = db.peerMail.getPeerMailConversation(route.conversation_id)
   if (!conversation) {
     throw new OrchestrationError(
       'request_mismatch',
@@ -41,7 +47,7 @@ export async function replyOverPeerMail(args: {
   }
   const replier = args.orchestrationCaller?.address ?? params.from ?? original.to_handle
   const id = peerMailMessageId(args.orchestrationMutation)
-  const subject = original.subject.startsWith('Re: ') ? original.subject : `Re: ${original.subject}`
+  const subject = replySubject(original.subject)
   const threadId = original.thread_id ?? original.id
   const senderLabel = peerMailSenderLabel(runtime, replier)
 
@@ -63,11 +69,12 @@ export async function replyOverPeerMail(args: {
         subject,
         body: params.body,
         threadId,
+        replyTo: original.id,
         sender,
-        // Refuses a second answer to a bot request, before the original is marked read.
+        // Refuses a group room's second answer, before the original is marked read.
         ...botAnswerOf(db, original)
       })
-      db.markAsRead([original.id], { kind: 'reply' })
+      db.inbox.markAsRead([original.id], { kind: 'reply' })
     })
     return recordReceiptBeforeNudge(
       args.recordMutationReceipt,
@@ -85,27 +92,59 @@ export async function replyOverPeerMail(args: {
       NOTHING_SENT
     )
   }
+  const clientParts = clientEnvironmentParts(environmentId)
+  if (clientParts !== null) {
+    const current = clientReplyConversation(runtime, conversation, clientParts)
+    // A paired computer pulls it as it pulls asks, and gives it to its agent with no consent step.
+    queueClientItem(db, {
+      conversationId: current.conversation_id,
+      messageId: id,
+      kind: 'client_reply',
+      payload: {
+        senderLabel,
+        to: route.remote_party,
+        subject,
+        body: params.body,
+        threadId,
+        replyTo: original.id,
+        sender: peerMailSender(runtime, replier)
+      } satisfies z.infer<typeof ClientReplyPayload>
+    })
+    db.inbox.markAsRead([original.id], { kind: 'reply' })
+    return recordReceiptBeforeNudge(
+      args.recordMutationReceipt,
+      { message: { id, subject }, to: original.from_handle },
+      () => notifyPeerMailQueued(db.db),
+      { kind: 'messages', targets: [] }
+    )
+  }
   const server = await requirePeerMailServer(runtime, environmentId)
   // After a re-pair the server no longer knows the old conversation; continue it under the new pairing.
-  const current = db.openHomePeerMailConversation({
+  const current = db.peerMail.openHomePeerMailConversation({
     environmentId,
     peerFingerprint: peerMailPairing(server),
     localParty: conversation.local_party ?? '',
     localPaneKey: conversation.local_pane_key
   })
-  await deliverPeerMail(runtime, server, current, {
+  const held = await deliverPeerMail(runtime, server, current, {
     id,
     to: route.remote_party,
     senderLabel,
     subject,
     body: params.body,
     threadId,
+    replyTo: original.id,
     sender: peerMailSender(runtime, replier)
   })
-  db.markAsRead([original.id], { kind: 'reply' })
+  db.inbox.markAsRead([original.id], { kind: 'reply' })
   return recordReceiptBeforeNudge(
     args.recordMutationReceipt,
-    { message: { id, subject }, to: original.from_handle, server: server.name },
+    {
+      message: { id, subject },
+      to: original.from_handle,
+      server: server.name,
+      ...(held.length > 0 ? { warnings: held } : {})
+    },
     () => runtime.ensureOrchestrationPeerMailRelay(server.environmentId),
     { kind: 'federation', environmentId: server.environmentId }
   )

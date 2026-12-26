@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import {
   isWslShellName,
   type LocalWindowsTerminalRuntimeOptions
@@ -21,11 +22,16 @@ import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import {
-  holdPassiveRestoreOfStoppedWslDistro,
-  wslHoldReadAnchor as wslHoldReadAnchorNow
+  holdSpawnStartOfStoppedWslDistro,
+  unnamedWslShellHoldDistro
 } from '../../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
 import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import { wslUncDirectoryExistsAsync } from '../../../wsl/filesystem/unc-path-access'
+import {
+  isWindowsGitBashShell,
+  resolveAvailableWindowsTerminalShell
+} from '../../../../shared/shell/launch/windows-terminal-shell'
+import { isGitBashAvailableAsync } from '../../../pty/shell-startup/git-bash'
 import { getCodexSelectionTargetForPty } from './codex-home'
 import { probeLocalStartupCwdDirectory } from './startup-cwd-directory-exists'
 
@@ -51,6 +57,8 @@ export type PtySpawnStartupTarget = {
   terminalRuntimeOptions: LocalWindowsTerminalRuntimeOptions
   expectedWslDistro: string | null
   codexSelectionTarget: CodexAccountSelectionTarget
+  /** Resolved once for local Windows Git Bash spawns so later spawn steps reuse it. */
+  gitBashAvailable?: boolean
   /** Set when this hold read the running list: the provider hold reuses that read, not another spawn's. */
   wslHoldReadAnchor?: number
 }
@@ -60,6 +68,7 @@ type PtySpawnStartupArgs = {
   cwd: string | undefined
   /** Its worktree can imply the WSL distro. */
   sessionId: string | undefined
+  connectionId?: string | null
   shellOverride: string | undefined
   /** The PTY an agent launch's command was quoted for. */
   plannedPty?: LocalWindowsTerminalRuntimeOptions
@@ -90,7 +99,7 @@ export async function resolvePtySpawnStartupTarget(
         ? source.workspace
         : resolvePlainTerminalWorkspace(
             source.store,
-            args.worktreeId,
+            args.worktreeId && physicalWorkspaceOf(args.worktreeId),
             source.connectionId,
             source.workspace
           )
@@ -105,56 +114,79 @@ export async function resolvePtySpawnStartupTarget(
         ) => resolveTerminalStartupCwd(workspace.path, cwd, fallback)
       }
     : args
-  const terminalRuntimeOptions =
-    args.plannedPty ??
-    resolveLocalPtyOptions(
-      args.getSettings?.(),
-      args.preAdopted
-        ? undefined
-        : source.kind === 'sent'
-          ? source.projectRuntime
-          : resolvePlainTerminalProjectRuntime(
-              source.store,
-              args.worktreeId,
-              workspace,
-              source.tabId,
-              source.connectionId
-            ),
-      args.shellOverride,
-      process.env.COMSPEC || 'powershell.exe'
-    )
-  const heldWslDistro =
-    args.wslStartHold && !args.preAdopted
-      ? resolveWslSessionContext({
-          cwd: args.cwd,
-          sessionId: args.sessionId,
-          shellOverride: terminalRuntimeOptions.shellOverride,
-          terminalWindowsWslDistro: terminalRuntimeOptions.terminalWindowsWslDistro
-        })?.distro
-      : undefined
-  // The provider hold reuses this read (and only this spawn's) through the anchor.
-  const wslHoldReadAnchor = heldWslDistro ? wslHoldReadAnchorNow() : undefined
-  if (args.wslStartHold && wslHoldReadAnchor !== undefined) {
-    // E9: whichever provider runs (daemon, degraded or off), and before the cwd probe's `wsl.exe`.
-    await holdPassiveRestoreOfStoppedWslDistro(
-      { ...args.wslStartHold, wslHoldReadAnchor },
-      heldWslDistro
-    )
-  }
-  const startup = args.preAdopted
-    ? {
+  const isRemoteConnection = Boolean(
+    args.connectionId ?? (source.kind === 'store' ? source.connectionId : undefined)
+  )
+  const rawTerminalRuntimeOptions = args.plannedPty
+    ? args.plannedPty
+    : resolveLocalPtyOptions(
+        args.getSettings?.(),
+        args.preAdopted
+          ? undefined
+          : source.kind === 'sent'
+            ? source.projectRuntime
+            : resolvePlainTerminalProjectRuntime(
+                source.store,
+                args.worktreeId && physicalWorkspaceOf(args.worktreeId),
+                workspace,
+                source.tabId,
+                source.connectionId
+              ),
+        args.shellOverride,
+        { deferGitBashFallback: true }
+      )
+  const startHold = args.wslStartHold && !args.preAdopted ? args.wslStartHold : undefined
+  const namedWslDistro = startHold
+    ? resolveWslSessionContext({
         cwd: args.cwd,
-        startupCwdFallback: undefined,
-        correctStartupCwd: undefined
-      }
-    : await resolveStartupCwdWithFallback(startupArgs, terminalRuntimeOptions)
+        sessionId: args.sessionId,
+        ...rawTerminalRuntimeOptions
+      })?.distro
+    : undefined
+  // A WSL shell naming no distro, before the distro list is known, still lands in the default.
+  const heldWslDistro =
+    namedWslDistro ??
+    (process.platform === 'win32' && isWslShellName(rawTerminalRuntimeOptions.shellOverride)
+      ? await unnamedWslShellHoldDistro(startHold)
+      : undefined)
+  // Holds a passive start of a stopped distro, whichever provider runs (daemon, degraded or off), and before the cwd probe's `wsl.exe`.
+  const wslHoldReadAnchor = await holdSpawnStartOfStoppedWslDistro(
+    args.wslStartHold && !args.preAdopted ? { ...args.wslStartHold, cwd: args.cwd } : undefined,
+    heldWslDistro
+  )
+  // An attach needs no folder check, whose `wsl.exe` would boot the distro the hold let it past.
+  const startup = args.preAdopted
+    ? { cwd: args.cwd }
+    : args.wslStartHold?.attachOnly
+      ? { cwd: startupArgs.resolveStartupCwd(args.worktreeId, args.cwd) }
+      : await resolveStartupCwdWithFallback(startupArgs, rawTerminalRuntimeOptions)
   const expectedWslDistro =
     resolveWslSessionContext({
       cwd: startup.cwd,
       sessionId: args.sessionId,
-      shellOverride: terminalRuntimeOptions.shellOverride,
-      terminalWindowsWslDistro: terminalRuntimeOptions.terminalWindowsWslDistro
+      ...rawTerminalRuntimeOptions
     })?.distro ?? null
+  const codexSelectionTarget = getCodexSelectionTargetForPty(
+    rawTerminalRuntimeOptions.shellOverride,
+    startup.cwd,
+    expectedWslDistro
+  )
+  // Check Git Bash only for local Windows host shells after SSH and WSL routing settle.
+  const rawShellOverride = rawTerminalRuntimeOptions.shellOverride
+  const gitBashAvailable =
+    process.platform === 'win32' &&
+    !isRemoteConnection &&
+    expectedWslDistro === null &&
+    codexSelectionTarget.runtime !== 'wsl' &&
+    isWindowsGitBashShell(rawShellOverride)
+      ? await isGitBashAvailableAsync()
+      : undefined
+  const resolvedShellOverride =
+    resolveAvailableWindowsTerminalShell(rawShellOverride, gitBashAvailable) ?? rawShellOverride
+  const terminalRuntimeOptions =
+    resolvedShellOverride === rawShellOverride
+      ? rawTerminalRuntimeOptions
+      : { ...rawTerminalRuntimeOptions, shellOverride: resolvedShellOverride }
   return {
     ...startup,
     requestedCwd: startup.startupCwdFallback
@@ -162,12 +194,9 @@ export async function resolvePtySpawnStartupTarget(
       : startup.cwd,
     terminalRuntimeOptions,
     expectedWslDistro,
+    ...(gitBashAvailable === undefined ? {} : { gitBashAvailable }),
     ...(wslHoldReadAnchor === undefined ? {} : { wslHoldReadAnchor }),
-    codexSelectionTarget: getCodexSelectionTargetForPty(
-      terminalRuntimeOptions.shellOverride,
-      startup.cwd,
-      expectedWslDistro
-    )
+    codexSelectionTarget
   }
 }
 
@@ -181,8 +210,10 @@ export function startupCwdFallbackOutcome(
     : undefined
 }
 
-async function resolveStartupCwdWithFallback(
-  { worktreeId, resolveStartupCwd, ...args }: PtySpawnStartupArgs,
+type StartupCwdArgs = Pick<PtySpawnStartupArgs, 'cwd' | 'worktreeId' | 'resolveStartupCwd'>
+
+export async function resolveStartupCwdWithFallback(
+  { worktreeId, resolveStartupCwd, ...args }: StartupCwdArgs,
   runtimeOptions: LocalWindowsTerminalRuntimeOptions
 ): Promise<
   Pick<

@@ -1,6 +1,6 @@
 import { GitHubImageTextarea } from '@/components/github/GitHubImageTextarea'
 import type { GitHubImageIntake } from '@/components/github/use-github-image-uploads'
-import { CornerDownRight, GitPullRequestArrow, Sparkles } from 'lucide-react'
+import { CornerDownRight, GitPullRequestArrow } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -10,6 +10,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { LocalizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { CreateHostedReviewBasePicker } from './CreateHostedReviewBasePicker'
 import { CreateHostedReviewComposerMessage } from './CreateHostedReviewComposerMessage'
+import { CreateHostedReviewFieldSkeleton } from './CreateHostedReviewFieldSkeleton'
 import {
   COMPOSER_CHECKBOX_CLASS,
   COMPOSER_FIELD_CLASS,
@@ -93,48 +94,55 @@ export function CreateHostedReviewComposerFields({
             '{{value0}} title',
             { value0: copy.titleLabel }
           )}
-          value={title}
+          aria-busy={generating || undefined}
+          // The skeleton stands in for the seeded title; the locked field keeps its revision untouched.
+          value={generating ? '' : title}
           disabled={fieldsLocked}
           onChange={(event) => setTitle(event.target.value)}
-          placeholder={t('auto.components.right.sidebar.SourceControl.7d6a8f0082', 'Title')}
+          placeholder={
+            generating
+              ? undefined
+              : t('auto.components.right.sidebar.SourceControl.7d6a8f0082', 'Title')
+          }
           className={cn(COMPOSER_FIELD_CLASS, 'px-2 font-medium')}
         />
+        {generating ? <CreateHostedReviewFieldSkeleton variant="title" /> : null}
 
-        <GitHubImageTextarea
-          imageUpload={imageUpload}
-          aria-label={t(
-            'auto.components.right.sidebar.SourceControl.a8873e1d62',
-            '{{value0}} description',
-            { value0: copy.titleLabel }
-          )}
-          rows={6}
-          value={body}
-          disabled={fieldsLocked}
-          onValueChange={setBody}
-          placeholder={t(
-            'auto.components.right.sidebar.SourceControl.a0dc20fc93',
-            'Description (optional)'
-          )}
-          className={cn(COMPOSER_TEXTAREA_CLASS, 'min-h-[7rem] resize-y scrollbar-sleek')}
-        />
-
-        {generating ? (
-          // Explain the locked title/description fields before generated replacements arrive.
-          <div
-            className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-md bg-background/40"
-            aria-hidden="true"
-          >
-            <div className="pointer-events-auto flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1 text-[11px] text-muted-foreground shadow-xs">
-              <Sparkles className="size-3 animate-pulse text-foreground" />
-              <span>
-                {t(
+        <div className="relative">
+          <GitHubImageTextarea
+            imageUpload={imageUpload}
+            aria-label={t(
+              'auto.components.right.sidebar.SourceControl.a8873e1d62',
+              '{{value0}} description',
+              { value0: copy.titleLabel }
+            )}
+            aria-busy={generating || undefined}
+            rows={6}
+            value={body}
+            disabled={fieldsLocked}
+            onValueChange={setBody}
+            placeholder={t(
+              'auto.components.right.sidebar.SourceControl.a0dc20fc93',
+              'Description (optional)'
+            )}
+            className={cn(
+              COMPOSER_TEXTAREA_CLASS,
+              'min-h-[7rem] resize-y scrollbar-sleek',
+              // Hide the seeded body under the skeleton without touching its value or image tracking.
+              generating && 'text-transparent placeholder:text-transparent'
+            )}
+          />
+          {generating ? <CreateHostedReviewFieldSkeleton variant="description" /> : null}
+          {/* One announcement for the whole generation; outside space-y so it adds no gap. */}
+          <span role="status" className="sr-only">
+            {generating
+              ? t(
                   'auto.components.right.sidebar.SourceControl.9484270f45',
                   'Generating title & description…'
-                )}
-              </span>
-            </div>
-          </div>
-        ) : null}
+                )
+              : null}
+          </span>
+        </div>
       </div>
 
       <CreateHostedReviewBasePicker

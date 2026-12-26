@@ -1,4 +1,3 @@
-import '@/lib/source-control/graph/git-graph-tab'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import {
   isSyncPushStageError,
@@ -6,7 +5,7 @@ import {
 } from '@/lib/source-control/remote/source-control-remote-error'
 import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlActionError } from './action-error'
-import type { RemoteOpKind } from '../review/source-control-primary-action-types'
+import type { RemoteOpKind } from '@/lib/source-control/actions/source-control-primary-action-types'
 
 export function resolveRemoteActionError(kind: RemoteOpKind, error: unknown): string {
   return resolveRemoteOperationErrorMessage(error, {

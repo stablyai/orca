@@ -1,7 +1,34 @@
 import { delimiter, win32 as pathWin32 } from 'node:path'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
+import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 
 export const SHELL_PATH_DELIMITER = '__ORCA_SHELL_PATH__'
+
+export function parseCapturedPath(stdout: string, pathDelimiter: string): string[] {
+  // Why: rc-file banners and colored prompts can leak escapes into the captured output.
+  const cleaned = stripAnsiEscapeSequences(stdout)
+  const first = cleaned.indexOf(SHELL_PATH_DELIMITER)
+  if (first === -1) {
+    return []
+  }
+  const second = cleaned.indexOf(SHELL_PATH_DELIMITER, first + SHELL_PATH_DELIMITER.length)
+  if (second === -1) {
+    return []
+  }
+  const value = cleaned.slice(first + SHELL_PATH_DELIMITER.length, second).trim()
+  if (!value) {
+    return []
+  }
+  // Preserve first-match-wins shell order while deduplicating.
+  return [
+    ...new Set(
+      value
+        .split(pathDelimiter)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    )
+  ]
+}
 
 /** Own session on POSIX so an `-i` probe can't take the launching terminal's foreground; Windows `detached` opens a console. */
 export function shellProbeDetached(): boolean {

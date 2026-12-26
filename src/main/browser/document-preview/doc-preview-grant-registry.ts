@@ -3,17 +3,15 @@ import { posix, win32 } from 'node:path'
 import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
 import { parseDocPreviewUrl } from '../../../shared/document-preview/doc-preview-scheme'
 
-export type DocPreviewOwner =
-  | { kind: 'ssh'; connectionId: string }
-  | {
-      kind: 'runtime'
-      environmentId: string
-      worktreeSelector: string
-      /** File reads are scoped to this root on the runtime host. */
-      worktreeRoot: string
-      /** Outside-workspace documents use the host's file grants instead of workspace reads. */
-      fileAccess?: 'terminal-artifact'
-    }
+export type DocPreviewOwner = {
+  kind: 'runtime'
+  environmentId: string
+  worktreeSelector: string
+  /** File reads are scoped to this root on the runtime host. */
+  worktreeRoot: string
+  /** Outside-workspace documents use the host's file grants instead of workspace reads. */
+  fileAccess?: 'terminal-artifact'
+}
 
 export type DocPreviewGrant = {
   id: string
@@ -26,6 +24,9 @@ export type DocPreviewGrant = {
   entryRelativePath: string
   /** Stable tool target across grant replacements for the same preview page. */
   browserPageId: string
+  /** Minted from a person's gesture and not yet loaded: its entry load may wake an idle relayed
+   *  WSL host, once (doc-preview-read-intent.ts). */
+  openWakePending: boolean
 }
 
 const grantsById = new Map<string, DocPreviewGrant>()
@@ -53,6 +54,7 @@ export function mintDocPreviewGrant(params: {
   root: string
   entryRelativePath: string
   browserPageId: string
+  wake?: boolean
 }): DocPreviewGrant {
   const requestBase = normalizeRootPath(params.requestBase ?? params.root)
   const root = normalizeRootPath(params.root)
@@ -67,7 +69,8 @@ export function mintDocPreviewGrant(params: {
     root,
     authorizedRoots: [],
     entryRelativePath: params.entryRelativePath.replace(/\\/g, '/'),
-    browserPageId: params.browserPageId
+    browserPageId: params.browserPageId,
+    openWakePending: params.wake === true
   }
   grantsById.set(grant.id, grant)
   return grant

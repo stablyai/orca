@@ -1,5 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
 import type { WatcherCancellationTracker } from './parcel-watcher-cancellation-tracker'
+import { cancelInterruptedWatcherSubscribe } from './parcel-watcher-interrupted-cancellation'
 import {
   handleWatcherHostMessage,
   type PendingWatcherUnsubscribe,
@@ -10,9 +11,9 @@ import {
   startInterruptedSubscribeTimeout,
   startPendingSubscribeTimeout
 } from './parcel-watcher-pending-subscribe'
-import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
-import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
-import type { WatcherProcessSubscriptionRecord } from '../parcel-watcher-process-subscription'
+import { WatcherProcessFailure } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
+import type { WatcherToHostMessage } from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
+import type { WatcherProcessSubscriptionRecord } from '../../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 
 type WatcherSupervisorMessageContext = {
   records: Map<number, WatcherProcessSubscriptionRecord>
@@ -23,14 +24,24 @@ type WatcherSupervisorMessageContext = {
     record: WatcherProcessSubscriptionRecord,
     error: WatcherProcessFailure
   ) => void
-  cancelInterruptedSubscribe: (
-    record: WatcherProcessSubscriptionRecord,
-    error: WatcherProcessFailure
-  ) => void
-  restartAfterCancelledSubscribe: (child: ChildProcess | null) => void
+  restartAfterCancelledSubscribe: (child: ChildProcess | null) => Promise<void>
   terminateUnavailableChild: (child: ChildProcess | null) => void
   shouldReportTerminalError: () => boolean
   killWatcherChildIfIdle: () => void
+}
+
+function cancelInterrupted(
+  context: WatcherSupervisorMessageContext,
+  record: WatcherProcessSubscriptionRecord,
+  error: WatcherProcessFailure
+): void {
+  cancelInterruptedWatcherSubscribe({
+    record,
+    error,
+    records: context.records,
+    reportTerminalError: reportWatcherTerminalError,
+    restartChild: () => context.restartAfterCancelledSubscribe(context.child)
+  })
 }
 
 export function handleWatcherSupervisorMessage(
@@ -41,9 +52,7 @@ export function handleWatcherSupervisorMessage(
   if (message.op === 'subscribe-started') {
     if (record) {
       startPendingSubscribeTimeout(record, (error) => context.cancelPendingSubscribe(record, error))
-      startInterruptedSubscribeTimeout(record, (error) =>
-        context.cancelInterruptedSubscribe(record, error)
-      )
+      startInterruptedSubscribeTimeout(record, (error) => cancelInterrupted(context, record, error))
     }
     return
   }
@@ -56,7 +65,7 @@ export function handleWatcherSupervisorMessage(
     }
     if (record.interrupted && record.crawlStarted) {
       // Recovery has no pending caller, but its unready replacement must also reject late acks.
-      context.cancelInterruptedSubscribe(record, error)
+      cancelInterrupted(context, record, error)
       return
     }
   }

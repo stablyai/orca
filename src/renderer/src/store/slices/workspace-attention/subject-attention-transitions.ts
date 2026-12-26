@@ -11,11 +11,8 @@ import { paneKeyTabId } from './workspace-live-markers'
 // reference. Removal never touches the workspace flag.
 
 type MarkerRecord = Record<string, StoredAgentAttentionUnread>
-type Markers = Pick<
-  AppState,
-  'unreadTerminalTabs' | 'unreadTerminalPanes' | 'unreadAgentCompletionPanes'
->
-type PaneMarkers = Pick<Markers, 'unreadTerminalPanes' | 'unreadAgentCompletionPanes'>
+type Markers = Pick<AppState, 'unreadTerminalTabs' | 'unreadAgentCompletionPanes'>
+type PaneMarkers = Pick<Markers, 'unreadAgentCompletionPanes'>
 
 function paneKeysOfTabs(record: MarkerRecord, tabIds: ReadonlySet<string>): Set<string> {
   return new Set(
@@ -26,34 +23,34 @@ function paneKeysOfTabs(record: MarkerRecord, tabIds: ReadonlySet<string>): Set<
   )
 }
 
-/** Closed, slept or purged tabs drop every layer. */
-export function removeTabsAttention(s: Markers, tabIds: Iterable<string>): Markers {
+/** Closed, slept or purged tabs drop every layer. A chat's pane markers sit under its conversation
+ *  address, not its tab id, so chat callers name those pane tab parts separately. */
+export function removeTabsAttention(
+  s: Markers,
+  tabIds: Iterable<string>,
+  paneTabIds?: Iterable<string>
+): Markers {
   const removed = new Set(tabIds)
+  const paneTabs = paneTabIds === undefined ? removed : new Set(paneTabIds)
   return {
     unreadTerminalTabs: omitRecordKeys(s.unreadTerminalTabs, removed),
-    unreadTerminalPanes: removePaneKeys(
-      s.unreadTerminalPanes,
-      paneKeysOfTabs(s.unreadTerminalPanes, removed)
-    ),
     unreadAgentCompletionPanes: removePaneKeys(
       s.unreadAgentCompletionPanes,
-      paneKeysOfTabs(s.unreadAgentCompletionPanes, removed)
+      paneKeysOfTabs(s.unreadAgentCompletionPanes, paneTabs)
     )
   }
 }
 
-/** Hibernated or retired panes drop their pane and completion layers; the tab marker stays. */
+/** Hibernated or retired panes drop their completion layer; the tab marker stays. */
 export function removePanesAttention(s: Markers, paneKeys: ReadonlySet<string>): PaneMarkers {
   return {
-    unreadTerminalPanes: removePaneKeys(s.unreadTerminalPanes, paneKeys),
     unreadAgentCompletionPanes: removePaneKeys(s.unreadAgentCompletionPanes, paneKeys)
   }
 }
 
-/** A pane authority moving to a new key carries its pane and completion layers along. */
+/** A pane authority moving to a new key carries its completion layer along. */
 export function movePaneAttention(s: Markers, fromPaneKey: string, toPaneKey: string): PaneMarkers {
   return {
-    unreadTerminalPanes: movePaneKeyedRecord(s.unreadTerminalPanes, fromPaneKey, toPaneKey),
     unreadAgentCompletionPanes: movePaneKeyedRecord(
       s.unreadAgentCompletionPanes,
       fromPaneKey,

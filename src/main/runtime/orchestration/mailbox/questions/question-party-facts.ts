@@ -8,6 +8,7 @@ import {
   readAgentSessionRecordStore,
   resolveLineageRunningSession
 } from '../../addressing/session-lineage/structured-session-lineage'
+import { resolveStructuredWorkerIdentityForRoot } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 
@@ -19,11 +20,18 @@ export type QuestionPartyReads = {
   /** The chat a structured delivery pass would send this mailbox's mail to now, if it can take it. */
   chatReceiving(mailbox: string): string | null
   chatHandingOver(mailbox: string): boolean
-  /** A live terminal agent: its pty, panes, whether a person is being asked, and its hook phase. */
-  terminal(
-    handle: string
-  ): { ptyId: string; paneKeys: readonly string[]; asking: boolean; working: boolean } | null
+  /** A live terminal agent: its pty, panes, whether a person is being asked, whether delivery would
+   *  type into it now (an agent that exited to its shell would not), and its hook phase. */
+  terminal(handle: string): {
+    ptyId: string
+    paneKeys: readonly string[]
+    asking: boolean
+    takesInput: boolean
+    working: boolean
+  } | null
   terminalHandingOver(ptyId: string): boolean
+  /** False while the bot list isn't loaded. */
+  botDeleted(botId: string): boolean
 }
 
 function openDispatchMailboxes(db: OrchestrationDb, column: string, ids: string[]): string[] {
@@ -51,32 +59,39 @@ export async function readQuestionPartyFacts(
       const live = reads.liveSession(root)
       running.set(party, (await reads.chatRunning(live)) === true)
       const ids = [...new Set([root, live])]
+      // Mail can name a structured worker by its own handle, which reaches the same chat.
+      const worker = resolveStructuredWorkerIdentityForRoot(root, db)
       const runs = ids.flatMap((id) =>
         isOrcaSessionId(id)
-          ? db
-              .runsBoundToCoordinator({ orcaSessionId: id, paneKey: null, terminalHandle: null })
+          ? db.runs
+              .runsBoundToCoordinator({
+                orcaSessionId: id,
+                paneKey: worker?.paneKey ?? null,
+                terminalHandle: worker?.handle ?? null
+              })
               .map((run) => `run:${run.id}`)
           : []
       )
-      const all = [
+      const all = new Set([
+        ...(worker ? [worker.handle] : []),
         ...ids.map((id) => `${ORCA_SESSION_ADDRESS_PREFIX}${id}`),
         ...runs,
         ...openDispatchMailboxes(db, 'assignee_orca_session_id', ids)
-      ]
+      ])
       mailboxes.set(
         party,
-        all.filter((mailbox) => reads.chatReceiving(mailbox) === live)
+        [...all].filter((mailbox) => reads.chatReceiving(mailbox) === live)
       )
     } else if (party.startsWith('terminal:')) {
       const handle = party.slice('terminal:'.length)
       const terminal = reads.terminal(handle)
       running.set(party, terminal?.working === true)
-      if (terminal && !terminal.asking) {
+      if (terminal && !terminal.asking && terminal.takesInput) {
         ptys.set(party, terminal.ptyId)
         mailboxes.set(party, [
           handle,
           ...terminal.paneKeys.flatMap((paneKey) =>
-            db.runsBoundToPane(paneKey).map((run) => `run:${run.id}`)
+            db.runs.runsBoundToPane(paneKey).map((run) => `run:${run.id}`)
           ),
           ...openDispatchMailboxes(db, 'assignee_handle', [handle])
         ])
@@ -90,13 +105,14 @@ export async function readQuestionPartyFacts(
       const ptyId = ptys.get(party)
       return ptyId ? reads.terminalHandingOver(ptyId) : reads.chatHandingOver(mailbox)
     },
-    dispatchParty: (dispatchId) => dispatchParty(db, dispatchId)
+    dispatchParty: (dispatchId) => dispatchParty(db, dispatchId),
+    botDeleted: (botId) => reads.botDeleted(botId)
   }
 }
 
 /** The taker key a Dispatch's worker takes mail as: its chat's lineage root, or its terminal. */
 export function dispatchParty(db: OrchestrationDb, dispatchId: string): string | null {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (dispatch?.assignee_orca_session_id) {
     return mailTakerKey(sessionMailTaker(dispatch.assignee_orca_session_id))
   }

@@ -5,17 +5,18 @@ import {
   type AnyExtension,
   type Editor
 } from '@tiptap/core'
-import StarterKit from '@tiptap/starter-kit'
 import { RichMarkdownTrailingParagraph } from './rich-markdown-trailing-paragraph'
 import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
-import Image from '@tiptap/extension-image'
-import Placeholder from '@tiptap/extension-placeholder'
+import { RichMarkdownImage } from '../links/rich-markdown-linked-image'
+import { RichMarkdownPlaceholder } from './rich-markdown-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
-import { RichMarkdownTable } from '../tables/rich-markdown-table'
-import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
-import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
+import { createRichMarkdownTable, richMarkdownTableCells } from '../tables/rich-markdown-table'
+import { TableRow } from '@tiptap/extension-table'
+import { BlockMath } from '@tiptap/extension-mathematics'
+import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
+import { RichMarkdownInlineMath, typesetMathOnceMounted } from './rich-markdown-inline-math'
 import { RichMarkdownClipboardLinkOrigin } from '../clipboard/rich-markdown-clipboard-link-origin'
 import {
   acquireLocalImageSrcLease,
@@ -41,11 +42,14 @@ import { createRichMarkdownAnnotationHighlightExtension } from '../review/rich-m
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownHtmlSuperscriptLink } from '../citations/rich-markdown-html-superscript-link'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
+import { RichMarkdownListKeymap } from '../lists/rich-markdown-list-keymap'
+import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
-import { RichMarkdownParagraph } from './rich-markdown-paragraph'
+import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
+import { RichMarkdownParagraph, RichMarkdownUnindentedParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
-import { richMarkdownLowlight } from '../code-blocks/rich-markdown-lowlight-instance'
 import { documentResourceAccess } from '@/lib/files/access/local-file-access'
 import { attachRichMarkdownImageErrorLink } from '../images/rich-markdown-image-error-link'
 import {
@@ -63,6 +67,7 @@ export function createRichMarkdownExtensions({
   includePlaceholder = false,
   allowBase64Images = true,
   imageErrorLink = false,
+  hidesIndentation = false,
   htmlSuperscriptLinks = false,
   htmlSuperscriptLinkContext
 }: {
@@ -70,6 +75,7 @@ export function createRichMarkdownExtensions({
   includePlaceholder?: boolean
   allowBase64Images?: boolean
   imageErrorLink?: boolean
+  hidesIndentation?: boolean
   htmlSuperscriptLinks?: boolean
   htmlSuperscriptLinkContext?: RichMarkdownHtmlSuperscriptLinkContext
 }): AnyExtension[] {
@@ -78,15 +84,21 @@ export function createRichMarkdownExtensions({
   }
   const extensions: AnyExtension[] = [
     // Eligibility and live editing must share extensions or a document deemed safe could still lose syntax on save.
-    StarterKit.configure({
+    ...starterKitWithEmphasisShortcuts({
       link: false,
       code: false,
       codeBlock: false,
       orderedList: false,
+      listItem: false,
+      listKeymap: false,
+      heading: false,
       paragraph: false,
       trailingNode: false
     }),
-    RichMarkdownParagraph,
+    RichMarkdownListKeymap,
+    RichMarkdownListItem,
+    hidesIndentation ? RichMarkdownUnindentedParagraph : RichMarkdownParagraph,
+    RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,
     RichMarkdownCodeBlockLowlight.extend({
@@ -97,17 +109,15 @@ export function createRichMarkdownExtensions({
         })
       }
     }).configure({
-      lowlight: richMarkdownLowlight,
       defaultLanguage: null
     }),
     RichMarkdownLink.configure({
       openOnClick: false,
-      autolink: true,
-      linkOnPaste: true
+      autolink: true
     }),
     RichMarkdownClipboardLinkOrigin,
     // Load local images through IPC/blob URLs so dev-server cross-origin restrictions cannot block file URLs.
-    Image.extend({
+    RichMarkdownImage.extend({
       addStorage() {
         return {
           contextVersion: 0,
@@ -131,6 +141,8 @@ export function createRichMarkdownExtensions({
           // Undo preflight's block, middle-aligned images so text keeps flowing around them as before.
           img.style.display = 'inline-block'
           img.style.verticalAlign = 'baseline'
+          // Why: the wrapper's line-height: 0 would clip a broken image's alt text.
+          img.style.lineHeight = 'normal'
           let renderedAttributeNames = new Set<string>()
           const syncImageAttributes = (attributes: Record<string, unknown>): void => {
             const nextNames = new Set<string>()
@@ -166,19 +178,27 @@ export function createRichMarkdownExtensions({
             releaseImageLease = undefined
             const fp = this.storage.filePath as string
             const runtimeContext = readRichMarkdownImageRuntimeContext(this.storage)
-            const contextVersionAtLoad = getImageContextVersion(this.storage)
             if (src && fp) {
               const access = documentResourceAccess(fp)
-              releaseImageLease = acquireLocalImageSrcLease(
+              const lease = acquireLocalImageSrcLease(
                 src,
                 fp,
                 undefined,
                 runtimeContext,
-                access
+                access,
+                (cachedSrc) => {
+                  // The new load ignores the read that just ended, so show its picture here.
+                  if (cachedSrc && img.src !== cachedSrc) {
+                    img.src = cachedSrc
+                  }
+                  loadImage(currentSrc)
+                }
               )
+              releaseImageLease = lease
               void loadLocalImageSrc(src, fp, undefined, runtimeContext, access).then(
                 (resolved) => {
-                  if (currentSrc !== src || currentContextVersion !== contextVersionAtLoad) {
+                  // Every reload, including one for a new context, takes a new lease.
+                  if (releaseImageLease !== lease || currentSrc !== src) {
                     return
                   }
                   if (resolved) {
@@ -255,22 +275,14 @@ export function createRichMarkdownExtensions({
     }),
     RichMarkdownOrderedList,
     RichMarkdownTaskList,
-    RichMarkdownTaskItem.configure({
-      nested: true
-    }),
+    RichMarkdownTaskItem.configure({ nested: true }),
     ...createOrcaDetailsExtensions(),
-    RichMarkdownTable.configure({
-      resizable: false
-    }),
+    createRichMarkdownTable(htmlSuperscriptLinks),
     TableRow,
-    TableHeader,
-    TableCell,
-    InlineMath.configure({
-      katexOptions: {
-        throwOnError: false
-      }
-    }),
+    ...richMarkdownTableCells,
+    RichMarkdownInlineMath,
     BlockMath.extend({
+      ...typesetMathOnceMounted,
       markdownTokenizer:
         BlockMath.config.markdownTokenizer &&
         typeof BlockMath.config.markdownTokenizer !== 'function'
@@ -280,10 +292,7 @@ export function createRichMarkdownExtensions({
             }
           : BlockMath.config.markdownTokenizer
     }).configure({
-      katexOptions: {
-        displayMode: true,
-        throwOnError: false
-      }
+      katexOptions: { ...MARKDOWN_MATH_KATEX_SETTINGS, displayMode: true, throwOnError: false }
     }),
     createRichMarkdownLiteral(codec.transport),
     ...(htmlSuperscriptLinks
@@ -303,12 +312,7 @@ export function createRichMarkdownExtensions({
   ]
 
   if (includePlaceholder) {
-    extensions.push(
-      Placeholder.configure({
-        includeChildren: true,
-        placeholder: getRichMarkdownPlaceholder
-      })
-    )
+    extensions.push(RichMarkdownPlaceholder.configure({ placeholder: getRichMarkdownPlaceholder }))
   }
 
   return extensions

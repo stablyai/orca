@@ -1,14 +1,21 @@
-import { clampLinearSearchLimit } from '../../../../shared/linear/agent-access'
 import { clampLinearIssueListLimit } from '../../../../shared/linear/issue-read-limits'
+import { requireConnectedWorkspaces } from '../../../linear/issues/context/linear-connected-workspaces'
+import { readLinearIssueContext } from '../../../linear/issues/context/read-issue-context'
+import { searchLinearIssuesForAgents } from '../../../linear/issues/context/issue-context-resolution'
+import type {
+  LinearIssueRequest,
+  LinearIssueListFilter,
+  LinearErrorCode
+} from '../../../../shared/linear/agent-access'
 import { listIssues as listLinearIssues } from '../../../linear/issues/linear-issue-listing'
-import { listMcpIssues } from '../../../linear/issues/mcp-issue-list'
+import { sanitizeLinearErrorMessage } from '../../../linear/issues/context/linear-access-errors'
 import { listProjects as listLinearProjects } from '../../../linear/projects/linear-project-queries'
+import { clampLinearSearchLimit } from '../../../../shared/linear/agent-access'
+import { listMcpIssues } from '../../../linear/issues/mcp-issue-list'
 import {
   getTeamMembersOrThrow as getLinearTeamMembersOrThrow,
   listTeamsForAgent as listLinearTeamsForAgent
 } from '../../../linear/teams/linear-team-queries'
-import { sanitizeLinearErrorMessage } from '../../../linear/issues/context/linear-access-errors'
-import type { LinearIssueListFilter } from '../../../../shared/linear/agent-access'
 import type {
   LinearIssueListResult,
   LinearProjectListResult,
@@ -21,22 +28,41 @@ import type {
   LinearMcpIssueListRequest,
   LinearMcpIssueListResult
 } from '../../../../shared/linear/mcp-issue-list'
-import { RuntimeLinearContextCommands } from './runtime-linear-context-commands'
 import { linearPriorityLabel } from '../../../../shared/linear/priority-label'
+import { mapLinearReadFailure } from './linear-read-failure'
+import { resolveLinearTeamInput } from './linear-team-resolution'
+import { getLinearTeamLabelsForWrite } from './linear-label-resolution'
+import { getLinearTeamStatesForWrite } from './linear-state-resolution'
+import { RuntimeLinearCommandBase } from './runtime-linear-command-base'
 
-export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
+export class RuntimeLinearReadCommands extends RuntimeLinearCommandBase {
+  async linearSearchForAgents(args: {
+    query: string
+    limit?: number
+    workspaceId?: (string & {}) | 'all'
+  }): ReturnType<typeof searchLinearIssuesForAgents> {
+    return searchLinearIssuesForAgents(args)
+  }
+
+  linearIssueContext(request: LinearIssueRequest): ReturnType<typeof readLinearIssueContext> {
+    return readLinearIssueContext(request, (context) => this.linearResolveCurrentIssue(context))
+  }
+
   async linearTeamListForAgents(params: {
     workspaceId?: (string & {}) | 'all'
   }): Promise<LinearTeamListResult> {
     try {
       const result = await listLinearTeamsForAgent(params.workspaceId)
+      if (result.teams.length === 0 && result.errors.length === 0) {
+        await requireConnectedWorkspaces()
+      }
       const workspaceErrors = result.errors.map((error) => ({
         workspace: { id: error.workspaceId, name: error.workspaceName ?? error.workspaceId },
-        code: this.linearWorkspaceErrorCode(error.type),
+        code: linearWorkspaceErrorCode(error.type),
         message: sanitizeLinearErrorMessage(error.message)
       }))
       return {
-        teams: result.teams.map((team) => this.linearTeamSummary(team)),
+        teams: result.teams.map((team) => linearTeamSummary(team)),
         meta: {
           workspaceId: params.workspaceId,
           returned: result.teams.length,
@@ -45,7 +71,7 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
         }
       }
     } catch (error) {
-      throw this.mapLinearReadFailure(error)
+      throw mapLinearReadFailure(error)
     }
   }
 
@@ -53,20 +79,16 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
     teamInput: string
     workspaceId?: string
   }): Promise<LinearTeamMembersResult> {
-    const team = await this.resolveLinearTeamInput(params.teamInput, params.workspaceId)
+    const team = await resolveLinearTeamInput(params.teamInput, params.workspaceId)
     try {
       const members = await getLinearTeamMembersOrThrow(team.id, team.workspaceId)
       return {
-        team: this.linearTeamSummary(team),
-        members: members.map((member) => ({
-          id: member.id,
-          displayName: member.displayName,
-          avatarUrl: member.avatarUrl
-        })),
+        team: linearTeamSummary(team),
+        members,
         meta: { workspaceId: team.workspaceId, returned: members.length }
       }
     } catch (error) {
-      throw this.mapLinearReadFailure(error)
+      throw mapLinearReadFailure(error)
     }
   }
 
@@ -74,10 +96,10 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
     teamInput: string
     workspaceId?: string
   }): Promise<LinearTeamStatesResult> {
-    const team = await this.resolveLinearTeamInput(params.teamInput, params.workspaceId)
-    const states = await this.getLinearTeamStatesForWrite(team.id, team.workspaceId)
+    const team = await resolveLinearTeamInput(params.teamInput, params.workspaceId)
+    const states = await getLinearTeamStatesForWrite(team.id, team.workspaceId)
     return {
-      team: this.linearTeamSummary(team),
+      team: linearTeamSummary(team),
       states: states.map((state) => ({
         id: state.id,
         name: state.name,
@@ -93,10 +115,10 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
     teamInput: string
     workspaceId?: string
   }): Promise<LinearTeamLabelsResult> {
-    const team = await this.resolveLinearTeamInput(params.teamInput, params.workspaceId)
-    const labels = await this.getLinearTeamLabelsForWrite(team.id, team.workspaceId)
+    const team = await resolveLinearTeamInput(params.teamInput, params.workspaceId)
+    const labels = await getLinearTeamLabelsForWrite(team.id, team.workspaceId)
     return {
-      team: this.linearTeamSummary(team),
+      team: linearTeamSummary(team),
       labels: labels.map((label) => ({ id: label.id, name: label.name, color: label.color })),
       meta: { workspaceId: team.workspaceId, returned: labels.length }
     }
@@ -127,10 +149,13 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
       }))
       const workspaceErrors = (result.errors ?? []).map((error) => ({
         workspace: { id: error.workspaceId, name: error.workspaceName ?? error.workspaceId },
-        code: this.linearWorkspaceErrorCode(error.type),
+        code: linearWorkspaceErrorCode(error.type),
         message: sanitizeLinearErrorMessage(error.message)
       }))
       const hasMore = result.hasMore === true || result.items.length > projects.length
+      if (projects.length === 0 && !hasMore && !result.errors?.length) {
+        await requireConnectedWorkspaces()
+      }
       return {
         projects,
         truncated: hasMore,
@@ -145,7 +170,7 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
         }
       }
     } catch (error) {
-      throw this.mapLinearReadFailure(error)
+      throw mapLinearReadFailure(error)
     }
   }
 
@@ -162,7 +187,7 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
     // An omitted limit lists every match; an explicit one keeps its clamp.
     const limit = params.limit === undefined ? null : clampLinearIssueListLimit(params.limit)
     const team = params.teamInput
-      ? await this.resolveLinearTeamInput(params.teamInput, params.workspaceId)
+      ? await resolveLinearTeamInput(params.teamInput, params.workspaceId)
       : null
     const workspaceId = team?.workspaceId ?? params.workspaceId
     try {
@@ -171,6 +196,9 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
         summaryOnly: true,
         signal
       })
+      if (result.items.length === 0 && !result.hasMore && !result.errors?.length) {
+        await requireConnectedWorkspaces()
+      }
       return {
         issues: result.items.map((issue) => ({
           id: issue.id,
@@ -195,20 +223,20 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
         meta: {
           filter,
           workspaceId,
-          ...(team ? { team: this.linearTeamSummary(team) } : {}),
+          ...(team ? { team: linearTeamSummary(team) } : {}),
           limit,
           returned: result.items.length,
           hasMore: result.hasMore === true,
           partial: (result.errors?.length ?? 0) > 0,
           workspaceErrors: (result.errors ?? []).map((error) => ({
             workspace: { id: error.workspaceId, name: error.workspaceName ?? error.workspaceId },
-            code: this.linearWorkspaceErrorCode(error.type),
+            code: linearWorkspaceErrorCode(error.type),
             message: sanitizeLinearErrorMessage(error.message)
           }))
         }
       }
     } catch (error) {
-      throw this.mapLinearReadFailure(error)
+      throw mapLinearReadFailure(error)
     }
   }
 
@@ -216,7 +244,45 @@ export class RuntimeLinearReadCommands extends RuntimeLinearContextCommands {
     try {
       return await listMcpIssues(params)
     } catch (error) {
-      throw this.mapLinearReadFailure(error)
+      throw mapLinearReadFailure(error)
     }
+  }
+}
+
+function linearWorkspaceErrorCode(type: string): LinearErrorCode {
+  if (type === 'auth') {
+    return 'linear_auth_expired'
+  }
+  if (type === 'network') {
+    return 'linear_network_error'
+  }
+  if (type === 'rate_limited') {
+    return 'linear_rate_limited'
+  }
+  return 'linear_write_failed'
+}
+
+function linearTeamSummary(team: {
+  id: string
+  name: string
+  key: string
+  url?: string
+  workspaceId?: string
+  workspaceName?: string
+}): {
+  id: string
+  name: string
+  key: string
+  url?: string
+  workspace?: { id: string; name: string }
+} {
+  return {
+    id: team.id,
+    name: team.name,
+    key: team.key,
+    ...(team.url ? { url: team.url } : {}),
+    ...(team.workspaceId
+      ? { workspace: { id: team.workspaceId, name: team.workspaceName ?? team.workspaceId } }
+      : {})
   }
 }

@@ -1,0 +1,109 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
+import { fakePorts, ready, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
+import { createWslMoveOrchestratorStore } from './wsl-move-orchestrator-store'
+import { WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS } from './wsl-move-orchestrator-transitions'
+
+describe("the bridge move prompt's Not now and Don't ask again", () => {
+  let userDataPath: string
+  let ports: Fake
+  const running: WslMoveOrchestrator[] = []
+  const start = (): WslMoveOrchestrator => {
+    const store = createWslMoveOrchestratorStore(userDataPath, () => 42)
+    ports = fakePorts({ load: store.load, save: store.save })
+    const orchestrator = new WslMoveOrchestrator(ports)
+    running.push(orchestrator)
+    return orchestrator
+  }
+
+  beforeEach(() => {
+    userDataPath = mkdtempSync(join(tmpdir(), 'wsl-move-prompt-choice-'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+  })
+  afterEach(async () => {
+    for (const orchestrator of running.splice(0)) {
+      await orchestrator.whenIdle()
+      orchestrator.dispose()
+    }
+    vi.restoreAllMocks()
+    rmSync(userDataPath, { recursive: true, force: true })
+  })
+
+  it('records each choice for its own distro, across a restart, without moving anything', async () => {
+    const first = start()
+    await first.userAction('Ubuntu', 'decline')
+    await first.userAction('Debian', 'not-now')
+    await first.whenIdle()
+    // Recording a choice never previews or starts a move.
+    expect(ports.preview).not.toHaveBeenCalled()
+    expect(ports.start).not.toHaveBeenCalled()
+    expect(stateOf(first, 'Ubuntu')).toEqual({
+      kind: 'parked',
+      reason: 'declined',
+      cause: 'not-asked'
+    })
+    expect(stateOf(first, 'Debian')).toEqual({
+      kind: 'parked',
+      reason: 'not-now',
+      until: ports.now() + WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
+    })
+    // A third distro the user answered nothing for has no state against it.
+    expect(stateOf(first, 'Alpine')).toBeUndefined()
+    first.dispose()
+
+    const second = start()
+    await second.whenIdle()
+    expect(stateOf(second, 'Ubuntu')).toMatchObject({ reason: 'declined', cause: 'not-asked' })
+    expect(stateOf(second, 'Debian')).toMatchObject({ reason: 'not-now' })
+  })
+
+  it('records a choice made while a step for the distro runs, and that step stands down', async () => {
+    const orchestrator = start()
+    let answer: (preview: Awaited<ReturnType<Fake['preview']>>) => void = () => {}
+    vi.mocked(ports.preview).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    const step = orchestrator.trigger('Ubuntu', 'connect')
+    await vi.waitFor(() => expect(ports.preview).toHaveBeenCalled())
+    const reply = await orchestrator.userAction('Ubuntu', 'decline')
+    answer(ready('Ubuntu'))
+    await step
+    expect(reply.record.state).toMatchObject({ reason: 'declined', cause: 'not-asked' })
+    expect(ports.start).not.toHaveBeenCalled()
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ cause: 'not-asked' })
+  })
+
+  it('tells a waiting preview that Not now came, so it starts no host', async () => {
+    const orchestrator = start()
+    let answer: (preview: Awaited<ReturnType<Fake['preview']>>) => void = () => {}
+    vi.mocked(ports.preview).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    const step = orchestrator.userAction('Ubuntu', 'retry')
+    await vi.waitFor(() => expect(ports.preview).toHaveBeenCalled())
+    const stillWanted = vi.mocked(ports.preview).mock.calls[0]?.[3]
+    expect(stillWanted?.()).toBe(true)
+    await orchestrator.userAction('Ubuntu', 'not-now')
+    expect(stillWanted?.()).toBe(false)
+    answer(ready('Ubuntu'))
+    await step
+  })
+
+  it('keeps a decline made while the step awaits the host Remove check', async () => {
+    const orchestrator = start()
+    let settle: (pending: boolean) => void = () => {}
+    vi.mocked(ports.hostRemovalPending).mockImplementation(
+      () => new Promise<boolean>((resolve) => (settle = resolve))
+    )
+    const step = orchestrator.trigger('Ubuntu', 'connect')
+    await vi.waitFor(() => expect(ports.hostRemovalPending).toHaveBeenCalled())
+    await orchestrator.userAction('Ubuntu', 'decline')
+    // A pending Remove would park the stale record over the decline, losing its cause.
+    settle(true)
+    await step
+    expect(ports.preview).not.toHaveBeenCalled()
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({
+      reason: 'declined',
+      cause: 'not-asked'
+    })
+  })
+})

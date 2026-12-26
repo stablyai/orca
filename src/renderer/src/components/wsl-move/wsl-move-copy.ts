@@ -2,14 +2,15 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { wslMoveHostUpdateRequiredMessage } from './wsl-move-host-copy'
+import { wslMovePauseFailedMessage } from './wsl-move-pause-failed-copy'
 import {
+  WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL,
   WSL_MOVE_MAPPED_DRIVE_UNVERIFIABLE_DETAIL,
-  type WslMoveBlockerKind,
   type WslMoveProgressStep,
   type WslMoveRefusal
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 
-/** Decision C, verbatim from the design. */
+/** Moving a project leaves its existing chats local. */
 export function wslMoveChatsStayCopy(t: Translate = translate): string {
   return t(
     'wslMove.preview.chatsStay',
@@ -28,6 +29,14 @@ export function wslMoveBrowserLoginsNotCarried(reason: string, t: Translate = tr
         'wslMove.preview.browserLoginsNotCarried',
         'Browser sign-ins won’t carry over to this host. Sign in again in its browser tabs after the move.'
       )
+}
+
+/** The preview's note for phones another computer connects; it can't show them this one's WSL hosts. */
+export function wslMoveRelayedPhonesCopy(t: Translate = translate): string {
+  return t(
+    'wslMove.preview.relayedPhones',
+    'Phones connected through another computer won’t see these projects after the move.'
+  )
 }
 
 export function wslMoveRefusalMessage(
@@ -132,17 +141,32 @@ export function wslMoveRefusalMessage(
         )
       )
     case 'wsl_move_pause_failed':
-      return t(
-        'wslMove.refusal.pauseFailed',
-        'Orca could not pause the terminals in these projects, so nothing was moved. Paused terminals start again when you open them. Try again.'
-      )
+      return wslMovePauseFailedMessage(refusal, t)
     case 'wsl_move_scope_changed':
+      if (refusal.detail === WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL) {
+        return t(
+          'wslMove.refusal.earlierMoveWaitsForText',
+          'This move did not start. Orca is still finishing an earlier move into {{distro}}, which waits for unsaved changes in the files below. Save or undo those changes, then try again. If a file is not open, reopen the changes view where you edited it, such as All Changes. Restarting Orca also finishes the earlier move, but can discard these changes.',
+          { distro }
+        )
+      }
+      if (refusal.detail === 'unsaved-text-not-kept') {
+        return t(
+          'wslMove.refusal.unsavedTextNotKept',
+          'Nothing was moved, because the move could not keep the unsaved changes in the files below. Save or undo those changes, then try again. If a file is not open, reopen the changes view where you edited it, such as All Changes. Restarting Orca also lets the move start, but can discard these changes.'
+        )
+      }
       return t(
         'wslMove.refusal.scopeChanged',
         'A project changed while the move was getting ready, so nothing was moved. Check the projects and try again.'
       )
     case 'wsl_move_cancelled':
-      return t('wslMove.refusal.cancelled', 'Move cancelled. Nothing was moved.')
+      return refusal.afterPause
+        ? t(
+            'wslMove.refusal.cancelledAfterPause',
+            'Move cancelled. Nothing was moved. Paused terminals start again when you open them.'
+          )
+        : t('wslMove.refusal.cancelled', 'Move cancelled. Nothing was moved.')
     case 'wsl_move_finished_earlier_move':
       return t(
         'wslMove.refusal.finishedEarlierMove',
@@ -169,101 +193,6 @@ export function wslMoveStepLabel(step: WslMoveProgressStep, t: Translate = trans
   }
 }
 
-export function wslMoveBlockerTitle(
-  kind: WslMoveBlockerKind,
-  n: number,
-  t: Translate = translate
-): string {
-  const one = n === 1
-  switch (kind) {
-    case 'agent-working':
-      return one
-        ? t('wslMove.blocker.agentWorkingOne', 'An agent is working or waiting for an answer')
-        : t(
-            'wslMove.blocker.agentWorkingMany',
-            '{{n}} agents are working or waiting for an answer',
-            { n }
-          )
-    case 'process-running':
-      return one
-        ? t('wslMove.blocker.processRunningOne', 'A terminal is running a program')
-        : t('wslMove.blocker.processRunningMany', '{{n}} terminals are running a program', {
-            n
-          })
-    case 'agent-not-resumable':
-      return one
-        ? t('wslMove.blocker.agentNotResumableOne', 'An agent cannot be resumed after the move')
-        : t(
-            'wslMove.blocker.agentNotResumableMany',
-            '{{n}} agents cannot be resumed after the move',
-            { n }
-          )
-    case 'unverifiable':
-      return one
-        ? t('wslMove.blocker.unverifiableOne', 'Orca cannot check a terminal right now')
-        : t('wslMove.blocker.unverifiableMany', 'Orca cannot check {{n}} terminals right now', {
-            n
-          })
-    case 'automation-running':
-      return one
-        ? t('wslMove.blocker.automationRunningOne', 'An automation run is active')
-        : t('wslMove.blocker.automationRunningMany', '{{n}} automation runs are active', {
-            n
-          })
-    case 'dispatch-running':
-      return one
-        ? t('wslMove.blocker.dispatchRunningOne', 'An agent task is in progress')
-        : t('wslMove.blocker.dispatchRunningMany', '{{n}} agent tasks are in progress', {
-            n
-          })
-    case 'scrollback-too-large':
-      return one
-        ? t(
-            'wslMove.blocker.scrollbackTooLargeOne',
-            'A terminal has too much output history to move'
-          )
-        : t(
-            'wslMove.blocker.scrollbackTooLargeMany',
-            '{{n}} terminals have too much output history to move',
-            { n }
-          )
-  }
-}
-
-/** What the user can do about a blocker kind, given the actions main offers for it. */
-export function wslMoveBlockerHint(kind: WslMoveBlockerKind, t: Translate = translate): string {
-  switch (kind) {
-    case 'agent-working':
-      return t(
-        'wslMove.blockerHint.agentWorking',
-        'Let it finish, or stop it in its terminal, then check again.'
-      )
-    case 'process-running':
-      return t(
-        'wslMove.blockerHint.processRunning',
-        'Stop the program (for example a dev server or editor), then check again.'
-      )
-    case 'agent-not-resumable':
-      return t(
-        'wslMove.blockerHint.agentNotResumable',
-        'Exit the agent in its terminal, then check again.'
-      )
-    case 'unverifiable':
-      return t(
-        'wslMove.blockerHint.unverifiable',
-        'Wait a moment, then check again. Nothing is stopped to make the move happen.'
-      )
-    case 'automation-running':
-    case 'dispatch-running':
-      return t('wslMove.blockerHint.wait', 'Wait for it to finish, then check again.')
-    case 'scrollback-too-large':
-      return t(
-        'wslMove.blockerHint.scrollbackTooLarge',
-        'Clear the terminal output in those terminals, then check again.'
-      )
-  }
-}
-
 /** 7f's reasons the host's browser starts signed out; an unknown one reads generically. */
 export function wslMoveBrowserLoginsNotCopied(reason: string, t: Translate = translate): string {
   switch (reason) {
@@ -284,16 +213,4 @@ export function wslMoveBrowserLoginsNotCopied(reason: string, t: Translate = tra
         'Browser logins were not copied to the host. Sign in again in the host’s browser tabs.'
       )
   }
-}
-
-export function formatWslMoveBytes(bytes: number): string {
-  // A small move read "0.0 MB of 0.0 MB".
-  if (bytes < 1024) {
-    return `${Math.max(0, Math.round(bytes))} B`
-  }
-  if (bytes < 1024 * 1024) {
-    return `${Math.round(bytes / 1024)} KB`
-  }
-  const megabytes = bytes / (1024 * 1024)
-  return megabytes >= 10 ? `${Math.round(megabytes)} MB` : `${megabytes.toFixed(1)} MB`
 }

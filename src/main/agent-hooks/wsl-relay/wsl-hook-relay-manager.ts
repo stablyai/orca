@@ -21,6 +21,7 @@ import { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexe
 import type { MultiplexerTransport } from '../../ssh/protocol/ssh-multiplexer-transport-writer'
 import { AGENT_HOOK_REQUEST_REPLAY_METHOD } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { sanitizeWslHookInstanceKey } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   recordManagedWslCodexHome,
   wslRuntimeHomePathsEqual
@@ -63,7 +64,7 @@ export class WslHookRelayManager {
       return
     }
     await this.ensureInternal(distro, codexHomePath ?? undefined, launchKind).catch((err) => {
-      const detail = err instanceof Error ? err.message : String(err)
+      const detail = errorMessage(err)
       this.deps.warn(`[agent-hooks] WSL hook relay ensure failed: ${detail}`)
     })
   }
@@ -124,7 +125,7 @@ export class WslHookRelayManager {
       return
     }
     // Before the state check, so concurrent ensures still join one start. A passive restore's env
-    // prep ensures the relay before its hold (#35813): its wsl.exe must not start the distro (E9).
+    // prep ensures the relay before its hold (#35813): its wsl.exe must not start the distro.
     if ((await this.deps.blockedForExec(distro)) || this.disposed) {
       return
     }
@@ -196,6 +197,7 @@ export class WslHookRelayManager {
       version: bundle.version,
       io: this.deps,
       isDisposed: () => this.disposed || this.states.get(key) !== state,
+      isBlocked: async () => Boolean(await this.deps.blockedForExec(distro, { fresh: true })),
       onChild: (child) => {
         state.child = child
       },
@@ -214,7 +216,7 @@ export class WslHookRelayManager {
       state.child?.kill()
       state.mux?.dispose()
       if (state.phase !== 'failed') {
-        this.markFailed(state, err instanceof Error ? err.message : String(err), {
+        this.markFailed(state, errorMessage(err), {
           cooldownBaseMs: FAILURE_COOLDOWN_BASE_MS
         })
       }

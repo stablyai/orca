@@ -1,0 +1,79 @@
+import React from 'react'
+import { Minus, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { minimizeGitHubInstall } from '@/lib/bot-github-install-record'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useTranslate } from '@/i18n/use-translate'
+
+/** "@login · Not you?" on one line; the login truncates, Not you? starts over with another account.
+ *  `who` names every linked login when there are several, and then there is no Not you?. */
+export function GitHubSignedInLine({
+  who,
+  onNotYou
+}: {
+  who: string
+  onNotYou: (() => void) | null
+}): React.JSX.Element {
+  const t = useTranslate()
+  const signedInAs = t('bots.connect.signedInAs', 'Signed in as {{who}}', { who })
+  return (
+    <span className="flex min-w-0 items-center gap-1 whitespace-nowrap">
+      {/* relative: the sr-only text is clipped here instead of widening the dialog. */}
+      <span className="relative min-w-0 truncate" title={signedInAs}>
+        <span aria-hidden>{who}</span>
+        <span className="sr-only">{signedInAs}</span>
+      </span>
+      {onNotYou ? (
+        <>
+          <span aria-hidden>·</span>
+          <Button variant="link-muted" size="inlineText" onClick={onNotYou}>
+            {t('bots.connect.notYou', 'Not you?')}
+          </Button>
+        </>
+      ) : null}
+    </span>
+  )
+}
+
+/** The corner button can minimize setup to the pill or end it, depending on the step. */
+export function GitHubSetupCorner({
+  minimize,
+  onEnd
+}: {
+  minimize: boolean
+  onEnd: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  if (!minimize) {
+    return (
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className="-my-1 -mr-1.5 shrink-0"
+        aria-label={t('auto.components.ui.dialog.f26c4baeda', 'Close')}
+        onClick={onEnd}
+      >
+        <X className="size-4" />
+      </Button>
+    )
+  }
+  const label = t('auto.components.ui.dialog.minimize', 'Minimize')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="-my-1 -mr-1.5 shrink-0"
+          aria-label={label}
+          onClick={minimizeGitHubInstall}
+        >
+          <Minus className="size-3.5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { redactString, redactValue } from './redactor'
+import { redactSpan, redactString, redactValue } from './redactor'
 
 describe('redactor — labeled key-value', () => {
   it.each([
@@ -84,6 +84,36 @@ describe('redactor — complete credential spans', () => {
   })
 })
 
+describe('redactor — JSON web tokens', () => {
+  // The token shape the scan must keep matching exactly.
+  const JWT_SHAPE = /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g
+
+  it('matches the same spans as the token shape', () => {
+    // No ':', '=' or labels in this alphabet, so only the token rule can change the text.
+    const alphabet = ['eyJ', 'e', 'y', 'J', '.', 'a', '0', '_', '-', ' ', 'é']
+    let seed = 7
+    const next = () => {
+      seed = (seed * 48271) % 2147483647
+      return seed
+    }
+    let redacted = 0
+    for (let sample = 0; sample < 5000; sample++) {
+      let text = ''
+      const length = next() % 120
+      for (let index = 0; index < length; index++) {
+        text +=
+          next() % 2 === 0 ? 'abcdefghij'.slice(0, next() % 11) : alphabet[next() % alphabet.length]
+      }
+      const expected = text.replace(JWT_SHAPE, '[redacted:jwt]')
+      expect(redactString(text)).toBe(expected)
+      redacted += expected === text ? 0 : 1
+    }
+    expect(redacted).toBeGreaterThan(100)
+    const fakeToken = `eyJ${'FAKEheader'.repeat(2)}.${'FAKEpayload'.repeat(2)}.${'FAKEsig'.repeat(2)}`
+    expect(redactString(`aeyJx ${fakeToken}.tail`)).toBe('aeyJx [redacted:jwt].tail')
+  })
+})
+
 describe('redactor — attribute-key blocklist', () => {
   it('drops compound structured secret-bearing keys with plain values', () => {
     const out = redactValue({
@@ -118,5 +148,150 @@ describe('redactor — attribute-key blocklist', () => {
     expect(out).not.toHaveProperty('DB_PASSWORD')
     expect(out).not.toHaveProperty('serverSecretKey')
     expect(out).toHaveProperty('keep', 'ok')
+  })
+})
+
+describe('redactor — server-mode path redaction', () => {
+  it('strips structured and embedded local paths in server mode while preserving local client mode and URLs', () => {
+    const sample = {
+      attributes: {
+        cwd: '/Users/alice/work/secret-repo',
+        'worktree.path': 'C:\\Users\\alice\\orca\\private-app',
+        targetPath: '\\\\wsl$\\Ubuntu\\home\\alice\\repo',
+        socketPath: '/tmp/orca-alice/daemon.sock',
+        'git.common_dir_hash': 'a1b2c3d4e5f67890',
+        endpoint: 'https://orca.dev/v1/feedback',
+        note: "ENOENT '/Users/alice/My Projects/secret-repo/file.ts' via file:///Users/alice/repo and ~/secrets/key and C:/Users/alice/repo and %USERPROFILE%\\orca"
+      }
+    }
+
+    // Local client mode keeps paths intact for self-debugging.
+    expect(redactValue(sample, 'client')).toMatchObject({
+      attributes: {
+        cwd: '/Users/alice/work/secret-repo',
+        'worktree.path': 'C:\\Users\\alice\\orca\\private-app'
+      }
+    })
+
+    // Server mode strips all structured and embedded paths while keeping hashes and HTTPS URLs.
+    const serverOut = redactValue(sample, 'server')
+    expect(serverOut).toMatchObject({
+      attributes: {
+        cwd: '[redacted:path]',
+        'worktree.path': '[redacted:path]',
+        targetPath: '[redacted:path]',
+        socketPath: '[redacted:path]',
+        'git.common_dir_hash': 'a1b2c3d4e5f67890',
+        endpoint: 'https://orca.dev/v1/feedback'
+      }
+    })
+    const serializedServer = JSON.stringify(serverOut)
+    expect(serializedServer).not.toContain('alice')
+    expect(serializedServer).not.toContain('secret-repo')
+    expect(serializedServer).not.toContain('USERPROFILE')
+    expect(serializedServer).toContain('ENOENT')
+
+    // Idempotent across repeated server redaction passes.
+    expect(redactValue(serverOut, 'server')).toEqual(serverOut)
+
+    // Span exit causes also strip embedded paths in server mode.
+    const span = redactSpan(
+      {
+        name: 'git.exec',
+        traceId: 't1',
+        spanId: 's1',
+        kind: 'internal',
+        startTimeUnixNano: '1',
+        endTimeUnixNano: '2',
+        durationMs: 1,
+        attributes: { cwd: '/Users/alice/private-repo' },
+        events: [],
+        exit: { _tag: 'Failure', cause: 'Error: spawn git ENOENT in /Users/alice/private-repo' }
+      },
+      'server'
+    )
+    expect(span.attributes.cwd).toBe('[redacted:path]')
+    expect(span.exit.cause).toBe('Error: spawn git ENOENT in [redacted:path]')
+  })
+
+  it.each([
+    {
+      name: 'unquoted //wsl.localhost and //wsl$ roots',
+      input: 'open //wsl.localhost/Ubuntu/home/alice/secret.txt and //wsl$/Debian/home/bob/x now',
+      expected: 'open [redacted:path] and [redacted:path] now'
+    },
+    {
+      name: "Orca's own //wsl/<distro> alias",
+      input: 'remap //wsl/ubuntu/home/alice/repo done',
+      expected: 'remap [redacted:path] done'
+    },
+    {
+      name: 'quoted roots with spaces',
+      input:
+        'read "//wsl.localhost/Ubuntu/My Docs/alice/secret.txt" and \'//wsl/ubuntu/My Docs/b.txt\' done',
+      expected: 'read [redacted:path] and [redacted:path] done'
+    },
+    {
+      name: 'escaped spaces',
+      input: 'read //wsl.localhost/Ubuntu/My\\ Docs/alice/secret.txt done',
+      expected: 'read [redacted:path] done'
+    },
+    {
+      name: 'label:// refusal codes',
+      input: 'folder_workspace_path_missing://wsl.localhost/Ubuntu/home/alice/repo',
+      expected: 'folder_workspace_path_missing:[redacted:path]'
+    },
+    {
+      name: 'lookalike hosts and https URLs',
+      input:
+        'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca',
+      expected:
+        'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca'
+    }
+  ])('redacts forward-slash WSL paths in server mode: $name', ({ input, expected }) => {
+    const once = redactString(input, 'server')
+    expect(once).toBe(expected)
+    expect(redactString(once, 'server')).toBe(once)
+  })
+
+  it('redacts whole Windows and space-containing home paths without touching tilde prose', () => {
+    const input =
+      'read ~\\acme\\secret.txt and "~/My Notes/a.txt", \'~\\My Docs\\b.txt\', `~/My Notes/c.txt` and ~/My\\ Notes/d.txt'
+    const once = redactString(input, 'server')
+    expect(once).toBe(
+      'read [redacted:path] and [redacted:path], [redacted:path], [redacted:path] and [redacted:path]'
+    )
+    expect(redactString(once, 'server')).toBe(once)
+
+    const prose = 'bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
+    expect(redactString(prose, 'server')).toBe(prose)
+  })
+})
+
+describe('redactor — environment lines', () => {
+  it.each([
+    [
+      'HTTP_PROXY=\nError: ECONNREFUSED 127.0.0.1:8080',
+      'HTTP_PROXY=\nError: ECONNREFUSED 127.0.0.1:8080'
+    ],
+    ['EMPTY_VAR=   \nError: missing config', 'EMPTY_VAR=   \nError: missing config'],
+    ['FOO=\nBAR=secret2', 'FOO=\nBAR=[redacted:env-value]'],
+    [
+      'API_FOO=secret1\r\nAPI_BAR=secret2',
+      'API_FOO=[redacted:env-value]\r\nAPI_BAR=[redacted:env-value]'
+    ],
+    [
+      'API_FOO=secret1\rAPI_BAR=secret2',
+      'API_FOO=[redacted:env-value]\rAPI_BAR=[redacted:env-value]'
+    ],
+    ['ok\n   \nSECRET_VALUE=topsecret', 'ok\n   \nSECRET_VALUE=[redacted:env-value]'],
+    ['ok\n\nSECRET_VALUE=topsecret', 'ok\n\nSECRET_VALUE=[redacted:env-value]'],
+    ['\nSECRET_VALUE=topsecret', '\nSECRET_VALUE=[redacted:env-value]'],
+    ['FOO\n=not_an_env_assignment', 'FOO\n=not_an_env_assignment'],
+    ['\u00a0SECRET_VALUE=topsecret', 'SECRET_VALUE=[redacted:env-value]'],
+    ['ok\u2028SECRET_VALUE=topsecret', 'ok\u2028SECRET_VALUE=[redacted:env-value]']
+  ])('keeps line boundaries and skips empty .env assignments %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
   })
 })

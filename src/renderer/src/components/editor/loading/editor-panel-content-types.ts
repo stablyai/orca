@@ -57,9 +57,14 @@ export type FileContent = {
 }
 
 export type DiffContent = GitDiffResult & {
+  encodingKey?: string
+  /** Set when the diff read failed; the cache must not keep it. */
+  loadError?: string
   /** Superseded by an external change; still rendered until the lazy reload lands. */
   isStale?: boolean
 }
+
+export type OutstandingDiffRead = { generation: number; encodingKey?: string }
 
 export type InFlightContentRead<T> = {
   externalEventGeneration?: number
@@ -78,6 +83,8 @@ export type UseEditorPanelFileContentLoaderParams = {
   fileLoadRetryAttemptsRef: MutableRefObject<Record<string, number>>
   fileReadGenerationCounterRef: MutableRefObject<number>
   fileReadGenerationRef: MutableRefObject<Record<string, number>>
+  /** The loader itself, for reading again. */
+  loadFileContentRef: MutableRefObject<EditorPanelFileContentLoader | null>
   openFilesRef: MutableRefObject<OpenFile[]>
   outstandingFileReadsRef: MutableRefObject<Record<string, number>>
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>

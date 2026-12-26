@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
   CURSOR_MODELS_BUCKET_NAME,
   CURSOR_ON_DEMAND_BUCKET_NAME,
@@ -8,47 +9,54 @@ import type {
   RateLimitBucket,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { parseUsageNumber } from '../usage-number'
 
 const MONTHLY_WINDOW_MINUTES = 43_200
 
-const cursorPoolSchema = z
-  .object({
-    enabled: z.unknown(),
-    used: z.unknown(),
-    limit: z.unknown(),
-    totalPercentUsed: z.unknown(),
-    autoPercentUsed: z.unknown(),
-    apiPercentUsed: z.unknown()
-  })
-  .partial()
+const cursorPoolSchema = lazyZodSchema(() =>
+  z
+    .object({
+      enabled: z.unknown(),
+      used: z.unknown(),
+      limit: z.unknown(),
+      totalPercentUsed: z.unknown(),
+      autoPercentUsed: z.unknown(),
+      apiPercentUsed: z.unknown()
+    })
+    .partial()
+)
 
-const cursorUsageSummarySchema = z
-  .object({
-    billingCycleStart: z.unknown(),
-    billingCycleEnd: z.unknown(),
-    membershipType: z.unknown(),
-    isUnlimited: z.unknown(),
-    // The dashboard sends null for absent pools; optional-only schemas would reject the entire valid response.
-    individualUsage: z
-      .object({
-        plan: cursorPoolSchema.nullish(),
-        // Team-limited accounts report the member's included allowance as `overall`.
-        overall: cursorPoolSchema.nullish(),
-        onDemand: cursorPoolSchema.nullish()
-      })
-      .partial()
-      .nullish()
-  })
-  .partial()
+const cursorUsageSummarySchema = lazyZodSchema(() =>
+  z
+    .object({
+      billingCycleStart: z.unknown(),
+      billingCycleEnd: z.unknown(),
+      membershipType: z.unknown(),
+      isUnlimited: z.unknown(),
+      // The dashboard sends null for absent pools; optional-only schemas would reject the entire valid response.
+      individualUsage: z
+        .object({
+          plan: cursorPoolSchema.nullish(),
+          // Team-limited accounts report the member's included allowance as `overall`.
+          overall: cursorPoolSchema.nullish(),
+          onDemand: cursorPoolSchema.nullish()
+        })
+        .partial()
+        .nullish()
+    })
+    .partial()
+)
 
 type CursorPool = z.infer<typeof cursorPoolSchema>
 export type CursorUsageSummary = z.infer<typeof cursorUsageSummarySchema>
 
-const cursorCurrentPeriodSchema = z.object({
-  billingCycleStart: z.unknown(),
-  billingCycleEnd: z.unknown(),
-  planUsage: cursorPoolSchema
-})
+const cursorCurrentPeriodSchema = lazyZodSchema(() =>
+  z.object({
+    billingCycleStart: z.unknown(),
+    billingCycleEnd: z.unknown(),
+    planUsage: cursorPoolSchema
+  })
+)
 
 /** Accepts the raw dashboard body; an unrecognised shape maps to "nothing reported". */
 export function parseCursorUsageSummary(data: unknown): CursorUsageSummary {
@@ -61,17 +69,6 @@ export type CursorUsageMapping = {
   buckets: RateLimitBucket[]
   planType: string | null
   isUnlimited: boolean
-}
-
-function finiteNumber(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value
-  }
-  if (typeof value !== 'string' || !value.trim()) {
-    return null
-  }
-  const parsed = Number(value)
-  return Number.isFinite(parsed) ? parsed : null
 }
 
 export function parseCursorTimestampMs(value: unknown): number | null {
@@ -128,12 +125,12 @@ function poolPercent(
   if (!pool) {
     return null
   }
-  const used = finiteNumber(pool.used)
-  const limit = finiteNumber(pool.limit)
+  const used = parseUsageNumber(pool.used)
+  const limit = parseUsageNumber(pool.limit)
   if (used !== null && limit !== null && limit > 0) {
     return (used / limit) * 100
   }
-  return finiteNumber(pool[percentField])
+  return parseUsageNumber(pool[percentField])
 }
 
 export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageMapping {
@@ -152,11 +149,11 @@ export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageM
   // Team-owned zero pools must not imply healthy quota or suppress legacy fallback.
   const planEnabled = plan?.enabled !== false
   const buckets: RateLimitBucket[] = []
-  const cursorModels = planEnabled ? finiteNumber(plan?.autoPercentUsed) : null
+  const cursorModels = planEnabled ? parseUsageNumber(plan?.autoPercentUsed) : null
   if (cursorModels !== null) {
     buckets.push({ name: CURSOR_MODELS_BUCKET_NAME, ...toWindow(cursorModels) })
   }
-  const otherModels = planEnabled ? finiteNumber(plan?.apiPercentUsed) : null
+  const otherModels = planEnabled ? parseUsageNumber(plan?.apiPercentUsed) : null
   if (otherModels !== null) {
     buckets.push({ name: CURSOR_OTHER_MODELS_BUCKET_NAME, ...toWindow(otherModels) })
   }
@@ -171,7 +168,7 @@ export function mapCursorUsageSummary(summary: CursorUsageSummary): CursorUsageM
 
   // The raw base allowance can report 100% while the actual plan still has capacity.
   const planPercent = planEnabled
-    ? (finiteNumber(plan?.totalPercentUsed) ?? poolPercent(plan, 'totalPercentUsed'))
+    ? (parseUsageNumber(plan?.totalPercentUsed) ?? poolPercent(plan, 'totalPercentUsed'))
     : null
   const membership = summary.membershipType
   return {
@@ -227,11 +224,13 @@ function addOneMonthUtc(startMs: number): number {
   )
 }
 
-const legacyBucketSchema = z
-  .object({ numRequests: z.unknown(), maxRequestUsage: z.unknown() })
-  .partial()
+const legacyBucketSchema = lazyZodSchema(() =>
+  z.object({ numRequests: z.unknown(), maxRequestUsage: z.unknown() }).partial()
+)
 
-const legacyQuotaSchema = z.record(z.string(), z.union([legacyBucketSchema, z.unknown()]))
+const legacyQuotaSchema = lazyZodSchema(() =>
+  z.record(z.string(), z.union([legacyBucketSchema, z.unknown()]))
+)
 
 /** Older plans meter per-model requests instead of currency allowance. */
 export function mapCursorLegacyRequestQuota(payload: unknown): RateLimitWindow | null {
@@ -245,8 +244,8 @@ export function mapCursorLegacyRequestQuota(payload: unknown): RateLimitWindow |
     if (!entry.success) {
       continue
     }
-    const limit = finiteNumber(entry.data.maxRequestUsage)
-    const used = finiteNumber(entry.data.numRequests)
+    const limit = parseUsageNumber(entry.data.maxRequestUsage)
+    const used = parseUsageNumber(entry.data.numRequests)
     if (limit === null || limit <= 0 || used === null) {
       continue
     }

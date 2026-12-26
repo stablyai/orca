@@ -1,6 +1,6 @@
 // One level under a bot in the `@` list: its chats this chat can mail now, and how a picked one reads.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { botMentionsAt } from '../../../../shared/bots/bot-mention-context'
+import { botMentionsAt } from '../../../../shared/bots/turns/bot-mention-context'
 
 /** One of a bot's chats, as its row in the bot's Activity panel shows it. */
 export type NativeChatMentionChat = {
@@ -51,21 +51,6 @@ export type NativeChatBotChatPicker = {
   pick: (botId: string, chatId: string) => NativeChatBotChatPick
   /** The picked chat's title as it reads now, looked up by id. */
   title: (botId: string, chatId: string) => ReactNode
-}
-
-/** Chats whose title or second line holds every word typed, in list order; spaces separate words. */
-export function filterNativeChatMentionChats(
-  chats: readonly NativeChatMentionChat[],
-  filter: string
-): readonly NativeChatMentionChat[] {
-  const words = filter.toLowerCase().split(/\s+/).filter(Boolean)
-  if (words.length === 0) {
-    return chats
-  }
-  return chats.filter((chat) => {
-    const text = chat.search.toLowerCase()
-    return words.every((word) => text.includes(word))
-  })
 }
 
 /** The draft's chat pills, kept checked: the first one Send can't carry, and which pill's chat list

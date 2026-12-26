@@ -1,3 +1,4 @@
+import { nativeChatListlessModellessOptions } from '../../../native-chat/input/session-options/native-chat-session-option-values-without-model'
 import type {
   AgentSessionOptionCatalog,
   CatalogModel,
@@ -29,18 +30,7 @@ import { listedModelDescribing } from '../model-catalog/structured-agent-session
 import { structuredAgentSessionPermissionDescriptor } from '../permissions/structured-agent-session-permission-option'
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
-
-/** Unpickable placeholder cannot become a launch selection before a real model answer. */
-const PROVIDER_DEFAULT_MODEL_PLACEHOLDER: SessionOptionDescriptor = {
-  id: 'model',
-  label: 'Model',
-  category: 'model',
-  kind: { type: 'select', choices: [] },
-  valueSource: 'unknown',
-  transport: 'agent-session',
-  settable: false,
-  disabledReason: 'available-after-session-start'
-}
+import { modelPlaceholder } from './structured-agent-session-model-placeholder'
 
 /** A session that lists no models picks one itself; display-only, so Send never captures it. */
 const AGENT_CHOSEN_MODEL: SessionOptionDescriptor = {
@@ -223,27 +213,24 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
   const drawn = drawnModelControls(state)
   // Wait for host labels instead of flashing built-in names the answer may replace.
   if (!drawn) {
-    return [PROVIDER_DEFAULT_MODEL_PLACEHOLDER]
+    return [modelPlaceholder(state)]
   }
   const { catalog, models, shown, controlsModelId, isCliDefault, controls, values } = drawn
-  const snapshot =
-    models.length === 0
-      ? []
-      : nativeChatSessionOptionDescriptors({
-          agent: state.record.agent,
-          catalog,
-          models,
-          legacyInventory: catalog.models,
-          mode: 'live',
-          modelLabel: 'Model',
-          liveTransport: 'agent-session',
-          model: shown,
-          controls,
-          values,
-          modelIsCliDefault: isCliDefault
-        })
+  const snapshot = nativeChatSessionOptionDescriptors({
+    agent: state.record.agent,
+    catalog,
+    models,
+    legacyInventory: catalog.models,
+    mode: 'live',
+    modelLabel: 'Model',
+    liveTransport: 'agent-session',
+    model: shown,
+    controls: models.length === 0 ? nativeChatListlessModellessOptions(catalog) : controls,
+    values,
+    modelIsCliDefault: isCliDefault
+  })
   if (snapshot.length === 0 && state.catalogSource !== 'live') {
-    return [PROVIDER_DEFAULT_MODEL_PLACEHOLDER]
+    return [modelPlaceholder(state)]
   }
   const shownSnapshot = withUnlistedEffort(
     catalog,
@@ -253,7 +240,9 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
     snapshot,
     state.record.agent
   )
-  return snapshot.length === 0 ? [AGENT_CHOSEN_MODEL, ...shownSnapshot] : shownSnapshot
+  return snapshot.length === 0 || models.length === 0
+    ? [AGENT_CHOSEN_MODEL, ...shownSnapshot]
+    : shownSnapshot
 }
 
 /** The pill and the checked row name the fallback; an unlisted one is named like the agent's listed rows. */

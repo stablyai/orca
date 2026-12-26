@@ -1,25 +1,99 @@
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { ArrowRight, BookOpen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../../orca-profiles/OrcaSignInProgress'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import {
+  getHostSettingUnsupportedNote,
+  getHostSettingUpdateFailedMessage,
+  useHostSetting
+} from '../../host-scope/use-host-setting'
+import { usePickedSettingsHostName } from '../../host-scope/setting-scope-label'
+import { getLocalExecutionHostLabel } from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
 
 type HowToStep = { key: string; title: string; description: string }
 
-export function ShareSkillsSettingsPane(): React.JSX.Element {
+export function ShareSkillsSettingsPane({
+  hostScope
+}: {
+  hostScope: SettingsHostScope
+}): React.JSX.Element {
   const t = useTranslate()
-  const openSkillsPage = useAppStore((state) => state.openSkillsPage)
-  const openSkillsSharedLinks = useAppStore((state) => state.openSkillsSharedLinks)
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
+  const openSkillsPage = appStoreActions.openSkillsPage
+  const openSkillsSharedLinks = appStoreActions.openSkillsSharedLinks
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const signedIn = authStatus?.state === 'connected'
   const isWebClient = isWebClientLocation()
-  const agentSharingEnabled = settings?.agentSkillSharingEnabled === true
+  const hostLabel = usePickedSettingsHostName() ?? getLocalExecutionHostLabel()
+  // The host that runs an agent or the CLI checks its own switch, so the row edits that host's.
+  const {
+    setting: agentSharing,
+    readOnly: agentSharingReadOnly,
+    update: updateAgentSharing
+  } = useHostSetting({
+    owner: hostScope.target,
+    available: hostScope.available,
+    settingKey: 'agentSkillSharingEnabled',
+    localSettings: settings ?? {},
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const localTeamBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.skillSharing)
+  // A remote host publishes under its own account and applies that team's rules itself.
+  const teamBlocked = localTeamBlocked && !runtimeTargetEnvironmentId(hostScope.target)
+  const agentSharingEnabled = !teamBlocked && agentSharing.state === 'ready' && agentSharing.value
+  const canChangeAgentSharing =
+    !teamBlocked &&
+    !isWebClient &&
+    hostScope.available &&
+    agentSharing.state === 'ready' &&
+    !agentSharingReadOnly
+
+  function agentSharingDescription(): string {
+    if (teamBlocked) {
+      return t('settings.shareSkills.teamDisabled', 'Skill sharing is turned off by your team.')
+    }
+    if (isWebClient) {
+      return t(
+        'auto.components.settings.shareSkills.allowAgentPublishingWebDescription',
+        'Desktop only. Open Settings → Share Skills on the host device to change this setting.'
+      )
+    }
+    if (!hostScope.available || agentSharing.state === 'error') {
+      return t(
+        'settings.shareSkills.hostReadFailed',
+        'Couldn’t load skill publishing settings from {{host}}.',
+        { host: hostLabel }
+      )
+    }
+    if (agentSharing.state === 'unsupported') {
+      return t(
+        'settings.shareSkills.hostUnsupported',
+        '{{host}} needs a newer Orca to share skills. Update Orca on {{host}}.',
+        {
+          host: hostLabel
+        }
+      )
+    }
+    if (agentSharingReadOnly) {
+      return getHostSettingUnsupportedNote(hostLabel, t)
+    }
+    return t(
+      'auto.components.settings.shareSkills.allowAgentPublishingDescription',
+      'Let commands publish named skills. Off by default because folders may contain scripts, settings or secrets.'
+    )
+  }
 
   useOrcaProfileAuthStatusRefresh()
 
@@ -59,12 +133,12 @@ export function ShareSkillsSettingsPane(): React.JSX.Element {
   ]
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup
         title={t('auto.components.settings.shareSkills.linkTitle', 'Unlisted skill links')}
         description={t(
           'auto.components.settings.shareSkills.linkDescription',
-          'Shared bundles are not searchable or listed in Orca. The link is the credential, so send it only to people you trust.'
+          'Bundles are unlisted. Anyone with the link has access, so share it only with people you trust.'
         )}
       >
         <SettingsSwitchRow
@@ -72,20 +146,14 @@ export function ShareSkillsSettingsPane(): React.JSX.Element {
             'auto.components.settings.shareSkills.allowAgentPublishing',
             'Allow agents and the Orca CLI to publish skill links'
           )}
-          description={
-            isWebClient
-              ? t(
-                  'auto.components.settings.shareSkills.allowAgentPublishingWebDescription',
-                  'Desktop only. Open Settings → Share Skills on the host device to change this setting.'
-                )
-              : t(
-                  'auto.components.settings.shareSkills.allowAgentPublishingDescription',
-                  'Let commands publish explicitly named installed skills. Skill folders can contain scripts, configuration, or secrets, so this is off by default.'
-                )
-          }
+          description={agentSharingDescription()}
           checked={agentSharingEnabled}
-          disabled={isWebClient}
-          onChange={() => void updateSettings({ agentSkillSharingEnabled: !agentSharingEnabled })}
+          disabled={!canChangeAgentSharing}
+          onChange={() => {
+            if (canChangeAgentSharing) {
+              void updateAgentSharing(!agentSharingEnabled)
+            }
+          }}
         />
 
         {!isWebClient ? (
@@ -95,6 +163,7 @@ export function ShareSkillsSettingsPane(): React.JSX.Element {
               'auto.components.settings.shareSkills.showButtonDescription',
               'Show the Skills shortcut in the sidebar.'
             )}
+            setting="showSkillsButton"
             checked={settings?.showSkillsButton === true}
             onChange={() => void updateSettings({ showSkillsButton: !settings?.showSkillsButton })}
           />
@@ -102,7 +171,7 @@ export function ShareSkillsSettingsPane(): React.JSX.Element {
 
         {!signedIn ? (
           <section data-settings-row="" className="flex flex-wrap items-center gap-4 py-3">
-            <div className="min-w-0 flex-1 space-y-1">
+            <div className="min-w-0 grow basis-48 space-y-1">
               <h3 className="text-sm font-medium">
                 {t('auto.components.settings.shareSkills.signInTitle', 'Sign in to share skills')}
               </h3>

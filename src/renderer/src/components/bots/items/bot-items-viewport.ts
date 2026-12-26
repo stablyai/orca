@@ -3,10 +3,11 @@
 // so groups add no scroll listeners or observers of their own, and with no group reading it nothing listens.
 import { useMemo } from 'react'
 import { flushSync } from 'react-dom'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import {
   isDocumentVisibilityProvenStale,
   registerStaleDocumentVisibilityRecovery
-} from '../../terminal-pane/viewport/visibility/stale-document-visibility'
+} from '@/lib/window-activity/stale-document-visibility'
 
 /** Marks the scroller an Items list windows against, so the list finds it as it mounts. */
 export const BOT_ITEMS_SCROLLER_ATTR = 'data-bot-items-scroller'
@@ -103,15 +104,13 @@ function listenTo(
   document.addEventListener('visibilitychange', shown)
   const stopStale = registerStaleDocumentVisibilityRecovery(notify)
   // The list's height moves a group below one that folds, grows or shrinks.
-  const resized = new ResizeObserver(notify)
-  resized.observe(scroller)
-  if (list) {
-    resized.observe(list)
-  }
+  const stopObserving = observeElementsResize(list ? [scroller, list] : [scroller], notify)
+  // Schedule an initial measure in case the shared observer already watches these elements.
+  notify()
   return () => {
     scroller.removeEventListener('scroll', scrolled)
     document.removeEventListener('visibilitychange', shown)
-    resized.disconnect()
+    stopObserving()
     stopStale()
     if (frame !== null) {
       cancelAnimationFrame(frame)
@@ -130,11 +129,13 @@ function createViewport(): BotItemsViewport {
   let frameBox: BotItemsViewportBox | null = null
   let stop: (() => void) | null = null
   let flushed = false
+  let layoutPending = false
   let frameScrollOnly = false
   const onFrame = (scrollOnly = false, fromFrame = false): void => {
     if (scroller) {
+      frameScrollOnly = scrollOnly && !layoutPending
+      layoutPending = false
       frameBox = readBox(scroller)
-      frameScrollOnly = scrollOnly
       const changes: (() => void)[] = []
       listeners.forEach((listener) => {
         const change = listener()
@@ -166,6 +167,7 @@ function createViewport(): BotItemsViewport {
       return () => {
         listeners.delete(listener)
         if (listeners.size === 0) {
+          layoutPending = false
           listen()
         }
       }
@@ -173,7 +175,15 @@ function createViewport(): BotItemsViewport {
     flush: () => {
       // Every group changing in one commit flushes; the first measures them all, after every change is in.
       // Before the scroller attaches there is nothing to measure; its attach measures.
-      if (flushed || !scroller || listeners.size === 0 || botItemsDocumentHidden()) {
+      if (!scroller || listeners.size === 0) {
+        return
+      }
+      if (botItemsDocumentHidden()) {
+        // A scroll can arrive before visibility recovers. It must measure the new layout.
+        layoutPending = true
+        return
+      }
+      if (flushed) {
         return
       }
       flushed = true
@@ -184,6 +194,9 @@ function createViewport(): BotItemsViewport {
     },
     attach: (nextScroller, nextList) => {
       if (nextScroller !== scroller || nextList !== list) {
+        if (nextScroller !== scroller) {
+          layoutPending = false
+        }
         scroller = nextScroller
         list = nextList
         listen()
