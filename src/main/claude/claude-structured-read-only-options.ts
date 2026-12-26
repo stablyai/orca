@@ -37,7 +37,13 @@ function preToolUse(mode: ReadOnlySessionMode): HookCallback {
   }
 }
 
-export const claudeReadOnlyPreToolUse: HookCallback = preToolUse('look-around')
+/** Claude adds the resource tools with any server that has resources, past an empty `tools`. */
+const MANAGED_MCP_DISALLOWED_TOOLS = [
+  'mcp__*',
+  'ListMcpResourcesTool',
+  'ReadMcpResourceTool',
+  'ReadMcpResourceDirTool'
+]
 
 export type ClaudeReadOnlyOptions = Pick<
   ClaudeAgentSdkOptions,
@@ -45,9 +51,12 @@ export type ClaudeReadOnlyOptions = Pick<
 >
 
 /** Read-only runs never save a transcript on disk; a reply-only run also gets no built-in tools,
- *  no MCP servers from any config, and none of the hooks the user's settings or plugins configure. */
+ *  no MCP servers from any config, and none of the hooks the user's settings or plugins configure.
+ *  Claude refuses strict MCP while an enterprise managed-mcp.json exists, so then its servers load
+ *  but their tools are denied. */
 export function claudeReadOnlyOptions(
-  mode: ReadOnlySessionMode = 'look-around'
+  mode: ReadOnlySessionMode = 'look-around',
+  { managedMcp = false }: { managedMcp?: boolean } = {}
 ): ClaudeReadOnlyOptions {
   const guarded = {
     hooks: { PreToolUse: [{ hooks: [preToolUse(mode)] }] },
@@ -58,8 +67,10 @@ export function claudeReadOnlyOptions(
     ? guarded
     : {
         ...guarded,
+        ...(managedMcp
+          ? { disallowedTools: [...guarded.disallowedTools, ...MANAGED_MCP_DISALLOWED_TOOLS] }
+          : { strictMcpConfig: true }),
         tools: [],
-        strictMcpConfig: true,
         settings: { disableAllHooks: true }
       }
 }

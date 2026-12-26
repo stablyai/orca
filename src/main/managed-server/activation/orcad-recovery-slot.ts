@@ -168,6 +168,31 @@ export async function stopOrcadSlot(
   )
 }
 
+/** Kills a Bun server that outlasts its stop, once the host shows the PID still runs this slot; never a Node one. */
+export async function stopOrcadSlotKillingStuckBun(
+  options: OrcadSlotOptions,
+  remoteDir: string,
+  expectedPid: number | undefined
+): Promise<OrcadStopOutcome> {
+  const stopped = await stopOrcadSlot(options, remoteDir, true, expectedPid)
+  if (stopped !== 'still-running' || expectedPid === undefined || options.host.os !== 'linux') {
+    return stopped
+  }
+  // Its own command: one that waited out the stop first could reach the exec timeout.
+  return parseOrcadStopOutcome(
+    await execOrcadRemote(
+      options,
+      stopOrcadCommand(options.host, remoteDir, {
+        waitSeconds: 0,
+        justLaunched: true,
+        expectedPid,
+        nodePath: options.nodePath,
+        killBunAfterWait: true
+      })
+    )
+  )
+}
+
 type OrcadSlotQuiescence = 'exited' | 'other-slot-serving'
 
 /** Prove candidate exit before replacing state and rule out another running slot, unless it already serves. Missing PID files prove nothing: SSH may drop after nohup but before $! is recorded, so inspect data-root ownership. */
@@ -204,7 +229,9 @@ export async function quiesceInterruptedOrcadSlot(
     }
   }
   if (!exited && stopped === 'no-pid' && remoteDir !== null) {
-    exited = (await dataRootOwnerAdmission(options, remoteDir)).decision === 'proceed'
+    // The launched slot's own runtime may be what broke, so the other slot's can answer instead.
+    const runtimeDirs = [remoteDir, ...(otherSlot ? [otherSlot.remoteDir] : [])]
+    exited = await dataRootOwnersClear(options, runtimeDirs)
   }
   if (!exited) {
     throw new OrcadActiveReadinessError(
@@ -237,12 +264,25 @@ export async function slotProvenStopped(
   options: OrcadSlotOptions,
   remoteDir: string,
   /** Slots whose runtime may read the owner records when this slot's own runtime is what broke. */
-  fallbackRuntimeDirs: readonly string[] = []
+  fallbackRuntimeDirs: readonly string[] = [],
+  ownRuntimeAnswers = true
 ): Promise<boolean> {
   if (!orcadLivenessProvenExited(await slotLiveness(options, remoteDir))) {
     return false
   }
-  for (const dir of [remoteDir, ...fallbackRuntimeDirs]) {
+  return dataRootOwnersClear(
+    options,
+    ownRuntimeAnswers || fallbackRuntimeDirs.length === 0
+      ? [remoteDir, ...fallbackRuntimeDirs]
+      : fallbackRuntimeDirs
+  )
+}
+
+async function dataRootOwnersClear(
+  options: OrcadSlotOptions,
+  runtimeDirs: readonly string[]
+): Promise<boolean> {
+  for (const dir of runtimeDirs) {
     const output = await execOrcadRemote(
       options,
       initialOrcadActivationAdmissionCommand(

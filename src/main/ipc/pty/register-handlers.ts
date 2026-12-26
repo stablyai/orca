@@ -7,9 +7,9 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import { LocalPtyProvider } from '../../providers/local-pty/local-pty-provider'
 import { DegradedDaemonPtyProvider } from '../../daemon/providers/routing/degraded-daemon-pty-provider'
 import type { TerminalStartupCwdMissingDirFallback } from '../../../shared/shell/launch/terminal-startup-cwd'
-import { localProvider } from './provider/registry'
+import { localProvider } from '../../providers/pty/registry'
 import { finishPtyShutdown } from './provider/liveness'
-import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from './host-env/types'
+import type { GetSelectedCodexHomePath, PrepareClaudeAuth } from '../../pty/host-env/types'
 import { installPtyInspectIpcHandlers } from './ipc/inspect'
 import { clearPtyIpcChannels } from './ipc/clear-pty-ipc-channels'
 import { installPtyCodexSharedServerIpcHandler } from './ipc/codex-shared-server'
@@ -30,7 +30,7 @@ import { installPtySnapshotIpcHandlers } from './ipc/snapshot'
 import {
   assertWorkspaceAcceptsNewPty as assertWorkspaceAcceptsNewPtyImpl,
   resolvePtySpawnStartupCwd as resolvePtySpawnStartupCwdImpl
-} from './host-env/spawn-cwd'
+} from '../../pty/host-env/spawn-cwd'
 import {
   setInvalidatePendingPtyDrainPolicy,
   setInvalidatePendingPtyDrainPriority
@@ -61,7 +61,7 @@ import {
   reconcileSharedRuntimeResumeHome,
   resolveCodexResumeLaunch,
   stripSequencedStartupResumeArgv
-} from './host-env/codex-resume'
+} from '../../pty/host-env/codex-resume'
 import { ensureLinuxTerminalOrcaCliShimDir } from '../../cli/launchers/linux-terminal-orca-cli-shim'
 import { bindTerminalPaneStatusLifecycle } from './pane/terminal-pane-status-lifecycle'
 

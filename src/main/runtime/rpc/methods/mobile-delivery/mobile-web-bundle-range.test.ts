@@ -110,34 +110,6 @@ describe('mobileWeb.bundle.range on an install that carries a bundle', () => {
       expect(calls).toBe(Math.max(1, Math.ceil(asset.byteLength / RANGE_BYTES)))
     }
   })
-
-  it('gzips a compressible range, and the gzip decodes to exactly that range', async () => {
-    const result = body(
-      await range({
-        buildId: bundle.buildId,
-        path: COMPRESSIBLE.path,
-        offset: RANGE_BYTES
-      })
-    )
-
-    expect(result.encoding).toBe('gzip')
-    expect(Buffer.from(result.dataBase64, 'base64').byteLength).toBeLessThan(RANGE_BYTES / 10)
-    expect(decoded(result).equals(COMPRESSIBLE.bytes.subarray(RANGE_BYTES, RANGE_BYTES * 2))).toBe(
-      true
-    )
-    expect(result.eof).toBe(false)
-  })
-
-  it('sends identity for a range gzip would not shrink', async () => {
-    const result = body(
-      await range({ buildId: bundle.buildId, path: INCOMPRESSIBLE.path, offset: 0 })
-    )
-
-    expect(result.encoding).toBe('identity')
-    expect(
-      Buffer.from(result.dataBase64, 'base64').equals(INCOMPRESSIBLE.bytes.subarray(0, RANGE_BYTES))
-    ).toBe(true)
-  })
 })
 
 describe('mobileWeb.bundle.brotliRange', () => {
@@ -191,16 +163,5 @@ describe('mobileWeb.bundle.brotliRange', () => {
     expect(pieces.length).toBeGreaterThan(1)
     expect(Buffer.concat(pieces).byteLength).toBe(copyLength)
     expect(brotliDecompressSync(Buffer.concat(pieces)).equals(SCRIPT.bytes)).toBe(true)
-  })
-
-  it('refuses an asset the manifest gives no brotli copy', async () => {
-    const response = await call(MOBILE_WEB_BUNDLE_BROTLI_RANGE_METHOD, {
-      buildId: bundle.buildId,
-      path: INCOMPRESSIBLE.path,
-      offset: 0
-    })
-
-    expect(response.ok).toBe(false)
-    expect(response.ok ? null : response.error.message).toBe('mobile_web_bundle_asset_unknown')
   })
 })

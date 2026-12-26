@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpDialect, AcpDialectNotification } from './acp-dialect'
 
 const skillMetaSchema = lazyZodSchema(() =>
@@ -81,9 +82,28 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   }
 }
 
+const KIRO_UNAUTHENTICATED_ERROR_TYPE = 'ModelRegistryUnauthenticatedError'
+
+// Kiro CLI reports every model error on -32000 with data.{errorType, retryErrorType}.
+function nonAuthServerError(error: AcpAgentError): boolean {
+  if (
+    error.code !== -32000 ||
+    typeof error.data !== 'object' ||
+    error.data === null ||
+    Array.isArray(error.data) ||
+    !('retryErrorType' in error.data) ||
+    typeof error.data.retryErrorType !== 'string'
+  ) {
+    return false
+  }
+  return !('errorType' in error.data) || error.data.errorType !== KIRO_UNAUTHENTICATED_ERROR_TYPE
+}
+
 export const KIRO_ACP_DIALECT: AcpDialect = {
   normalizeToolUpdate,
   notification: contextUsage,
+  nonAuthServerError,
+  reopenRefusedKeepSession: nonAuthServerError,
   skillDescription: (command) =>
     skillMetaSchema.safeParse(command).success ? command.description : null,
   // Kiro runs user hooks only for ACP clients that opt in at initialize, as its own TUI does.

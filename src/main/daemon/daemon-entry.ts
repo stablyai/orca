@@ -2,7 +2,7 @@ import {
   claimHostMallocTunables,
   dropInheritedOrcaIdentityEnv,
   withHostProcessBootstrap
-} from '../ipc/pty/host-env/host-process-bootstrap'
+} from '../pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -50,10 +50,12 @@ import {
   uncaughtExceptionLogDetails
 } from './pty-subprocess/daemon-native-pty-exception'
 import { startDaemonScopeDeathWatch } from './process-scopes/daemon-scope-death-watch'
+import { holdWindowsParentProcess } from '../windows/windows-host-job'
 import { isWindowsProcessTableAvailable } from '../windows/windows-process-table'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
+import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
 
 async function main(): Promise<void> {
   withHostProcessBootstrap('daemon-entry', (host) => {
@@ -62,6 +64,7 @@ async function main(): Promise<void> {
   })
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
+  holdWindowsParentProcess()
   setDaemonProcessName()
 
   const {
@@ -89,8 +92,7 @@ async function main(): Promise<void> {
   // Log writes are async; every exit, including process.exit below, flushes the queued tail.
   process.once('exit', () => daemonLog.close())
   const daemonScope = ownFreshDaemonScope(freshDaemonScope === true, launchNonce)
-  const log = (event: string, details?: Record<string, unknown>): void =>
-    daemonLog.log(event, details)
+  const log: typeof daemonLog.log = (event, details) => daemonLog.log(event, details)
   const processCeiling = initializeTerminalScopes(daemonScope, log)
   // Relayed chat agents join the terminal slice too, so a heavy one cannot starve the daemon.
   installProviderOwnerScope((file, args, env) => wrapProviderOwnerInTerminalScope(file, args, env))
@@ -153,10 +155,7 @@ async function main(): Promise<void> {
 
   const finishHostShutdown = (): void => {
     // Keep the original deadline while the PTY host detaches, even after the server has closed.
-    void shutdownSharedRustPtyHostClient().finally(() => {
-      shutdownDeadline.cancel()
-      process.exit(0)
-    })
+    void shutdownSharedRustPtyHostClient().finally(() => shutdownDeadline.finish())
   }
 
   const shutdown = async (reason: string): Promise<void> => {
@@ -174,8 +173,7 @@ async function main(): Promise<void> {
     } catch (err) {
       daemonLog.log('shutdown-error', { message: (err as Error)?.message })
     } finally {
-      shutdownDeadline.cancel()
-      process.exit(0)
+      shutdownDeadline.finish()
     }
   }
 
@@ -300,6 +298,7 @@ async function main(): Promise<void> {
     onShutdownRequested: beginShutdown,
     onParkWithoutExit: () => shutdownDeadline.cancel()
   })
+  shutdownDeadline.exitIfStarted()
   deathWatch?.start()
 
   reportDaemonReady(readyIdentity, daemonLog)
@@ -309,6 +308,7 @@ async function main(): Promise<void> {
     void warmDetachedRustPtyHost()
   }
   warmWindowsConptyOnce()
+  startIdleMallocTrim()
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.
   if (process.platform === 'win32') {
     daemonLog.log('windows-process-table', { native: isWindowsProcessTableAvailable() })

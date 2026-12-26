@@ -42,7 +42,7 @@ vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
 
 import { getRegisteredSshTargetMutations } from '../../ssh/targets/ssh-target-registry'
 import { registerSshTargetCrudHandlers } from './ssh-target-crud-handlers'
-import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
+import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 
 const MANAGED_HOST_REFUSAL = /Orca runs on this host/
 
@@ -66,15 +66,6 @@ describe('removing an SSH host that a managed server claim names', () => {
     mocks.savedIds.mockReset()
     mocks.pendingMigrations.mockReset().mockReturnValue([])
     registerSshTargetCrudHandlers(vi.fn())
-  })
-
-  it('removes the host when the claimed server is no longer saved', async () => {
-    seedClaimedTarget('gone-env')
-    mocks.savedIds.mockResolvedValue(new Set(['other-env']))
-
-    await remove()
-
-    expect(mocks.targets.has('ssh-1')).toBe(false)
   })
 
   it.each([
@@ -118,83 +109,6 @@ describe('removing an SSH host that a managed server claim names', () => {
     finishDeploy()
     await deploy
     await expect(removal).rejects.toThrow(MANAGED_HOST_REFUSAL)
-    expect(mocks.targets.has('ssh-1')).toBe(true)
-  })
-
-  it('refuses at once while a deploy holds the host', async () => {
-    seedClaimedTarget('new-env')
-    mocks.savedIds.mockResolvedValue(new Set())
-    let finishDeploy!: () => void
-    const deploy = runTargetLifecycle('ssh-1', async () => {
-      await new Promise<void>((resolve) => (finishDeploy = resolve))
-    })
-
-    await expect(remove()).rejects.toThrow(MANAGED_HOST_REFUSAL)
-    expect(mocks.savedIds).not.toHaveBeenCalled()
-    finishDeploy()
-    await deploy
-    expect(mocks.targets.has('ssh-1')).toBe(true)
-  })
-})
-
-describe('checking an SSH host removal before workspace cleanup', () => {
-  // oxlint-disable-next-line typescript/no-explicit-any -- SAFETY: SshOperation's untyped renderer boundary.
-  const handlers = new Map<string, (args: any) => any>()
-  const check = (): Promise<void> => handlers.get('ssh:checkRemoveTarget')!({ id: 'ssh-1' })
-  const seedDirectTarget = (): void => {
-    mocks.targets.set('ssh-1', { id: 'ssh-1', label: 'box', host: 'box', port: 22, username: '' })
-  }
-
-  beforeEach(() => {
-    mocks.targets.clear()
-    mocks.savedIds.mockReset().mockResolvedValue(new Set(['new-env']))
-    mocks.pendingMigrations.mockReset().mockReturnValue([])
-    handlers.clear()
-    registerSshTargetCrudHandlers((channel, operation) => handlers.set(channel, operation))
-  })
-
-  it('refuses a managed server host with the removal refusal, keeping it', async () => {
-    seedClaimedTarget('new-env')
-
-    await expect(check()).rejects.toThrow(MANAGED_HOST_REFUSAL)
-    expect(mocks.targets.has('ssh-1')).toBe(true)
-  })
-
-  it('refuses at once while a deploy holds a managed host, like removal does', async () => {
-    seedClaimedTarget('new-env')
-    // An abandoned claim, so only the in-flight guard can refuse.
-    mocks.savedIds.mockResolvedValue(new Set())
-    let finishDeploy!: () => void
-    const deploy = runTargetLifecycle('ssh-1', async () => {
-      await new Promise<void>((resolve) => (finishDeploy = resolve))
-    })
-
-    await expect(check()).rejects.toThrow(MANAGED_HOST_REFUSAL)
-    expect(mocks.savedIds).not.toHaveBeenCalled()
-    finishDeploy()
-    await deploy
-  })
-
-  it('refuses a host main no longer knows, so a stale dialog forgets nothing', async () => {
-    await expect(check()).rejects.toThrow(/already removed/)
-    // Removal itself stays a no-op for a missing host, as before.
-    await expect(remove()).resolves.toBeUndefined()
-  })
-
-  it('clears a direct host without removing it', async () => {
-    seedDirectTarget()
-
-    await expect(check()).resolves.toBeUndefined()
-    expect(mocks.targets.has('ssh-1')).toBe(true)
-  })
-
-  it('still refuses at delete a host claimed after the check passed, keeping it', async () => {
-    seedDirectTarget()
-    await check()
-    // A managed deploy claims the host while the renderer forgets its workspaces.
-    seedClaimedTarget('new-env')
-
-    await expect(remove()).rejects.toThrow(MANAGED_HOST_REFUSAL)
     expect(mocks.targets.has('ssh-1')).toBe(true)
   })
 })

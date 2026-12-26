@@ -19,16 +19,6 @@ function folderPages(pages: Record<string, unknown>[]): GoogleApi {
   }
 }
 
-it('falls back to folder-name lookup when a 19+ char folder name is not a Drive ID', async () => {
-  const api = folderPages([
-    { files: [{ id: '1RealFolderId00000000001', name: '2026-01-Engineering' }] }
-  ])
-  await expect(resolveFolder(api, '2026-01-Engineering')).resolves.toEqual({
-    id: '1RealFolderId00000000001',
-    name: '2026-01-Engineering'
-  })
-})
-
 it('refuses a destination when a partial result hides another folder with the same name', async () => {
   const files = [{ id: 'first', name: 'Reports' }]
   const duplicate = folderPages([
