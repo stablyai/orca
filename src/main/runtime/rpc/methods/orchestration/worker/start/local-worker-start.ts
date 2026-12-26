@@ -268,6 +268,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       runtime,
       structuredSession,
       workerChat: Boolean(workerChat),
+      inStartupTerminal: Boolean(placement.inStartupTerminal),
       setupStage,
       readiness,
       timeoutMs,

@@ -15,6 +15,7 @@ import {
 } from '#shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { RetainedSourcePartitionExclusionCache } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
+import { MovedSourceWorkspaceCache } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-moved-source-workspaces'
 import {
   failedWorktreeRemovals,
   pendingWorktreeRemovals
@@ -54,6 +55,7 @@ export class SavedSessionsPart implements SavedSessions {
   })
 
   private readonly retainedSourceExclusions = new RetainedSourcePartitionExclusionCache()
+  private readonly movedSourceWorkspaces = new MovedSourceWorkspaceCache()
 
   constructor(private readonly deps: SavedSessionsDeps) {
     const { host, records, ptyHost, tabs } = deps
@@ -118,6 +120,13 @@ export class SavedSessionsPart implements SavedSessions {
     return this.workspaceSessions.tryGetHostId(worktreeId)
   }
 
+  layoutStreamHostIdOf(worktreeId: string): WorkspaceSessionPartitionId | null {
+    const hostId = this.findSessionHostId(worktreeId)
+    const isMoved =
+      hostId && this.movedSourceWorkspaces.has(this.deps.host.store, hostId, worktreeId)
+    return isMoved ? null : hostId
+  }
+
   findExecutionHostId(worktreeId: string): ExecutionHostId | null {
     const partition = this.findSessionHostId(worktreeId)
     return partition && executionHostOfPartition(partition)
@@ -160,6 +169,7 @@ export class SavedSessionsPart implements SavedSessions {
 
   refreshRetainedSourcePartitionExclusions(invalidate: (hostId: ExecutionHostId) => void): void {
     this.retainedSourceExclusions.refresh(this.deps.host.store, invalidate)
+    this.movedSourceWorkspaces.refresh(this.deps.host.store, invalidate)
   }
 
   hasExactPersistedTerminalSurfaceIdentity(expected: ExactPersistedTerminalSurface): boolean {

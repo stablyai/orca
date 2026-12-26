@@ -273,7 +273,7 @@ export function createManagedRollbackRecorder(
 ) {
   let undo: (() => void) | undefined
   return {
-    beforeCommit: (stillIdle) => {
+    beforeCommit: (stillIdle: () => boolean) => {
       const at = deps.now()
       const cd = resolveCooldown()
       if (!stillIdle() || !current() || (!onward && cd.resetAt <= at)) {
@@ -290,7 +290,11 @@ export function createManagedRollbackRecorder(
       }
     },
     rollback: () => undo?.(),
-    watchTimeout: (selectP, expectedId, sameHost) =>
+    watchTimeout: (
+      selectP: Parameters<typeof onTimedOutSelect>[0],
+      expectedId: string,
+      sameHost: () => boolean
+    ) =>
       onTimedOutSelect(selectP, expectedId, (ok) => {
         if (!ok && sameHost()) {
           undo?.()
