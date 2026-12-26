@@ -30696,6 +30696,17 @@
       "changeSettingToo": "只變更「工作樹位置」還不夠：上方列出的其他資料夾也在 {{distro}} 之外。",
       "changeSetting": "請在專案設定中將「工作樹位置」改為 {{distro}} 內的資料夾，或將其清空。然後再重新檢查。",
       "openSettings": "開啟專案設定"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "部分分頁和未儲存的編輯內容會留在這台電腦上。此資料夾可用時，它們就會回來。",
+      "folderMissing": "部分分頁會留在這台電腦上。此資料夾可用時，它們就會回來。",
+      "hostOutdated": "在 {{distro}} 主機更新之前，部分分頁會留在這台電腦上。",
+      "notTaken": "部分分頁會留在這台電腦上。",
+      "textAtNextStart": "此工作區中未儲存的編輯內容會在下次啟動 Orca 時開啟。",
+      "outputKept": "其終端機分頁會以新的 shell 開啟。先前的輸出會留在這台電腦上。",
+      "chatsKept": "其聊天位於側邊欄的「已移至 WSL 主機」下。",
+      "close": "關閉",
+      "hostHasTabs": "部分分頁會留在這台電腦上，因為此工作區已有自己的分頁。若要帶過來其終端機和瀏覽器分頁，請關閉這裡的所有分頁，然後重新啟動 Orca。"
     }
   },
   "automations": {
