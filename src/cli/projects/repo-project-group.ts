@@ -97,10 +97,8 @@ export async function moveRepoToProjectGroup(
   serverFlag?: string,
   options: { connectionId?: string | null; priorWrite?: 'added' | 'updated' } = {}
 ): Promise<RuntimeRpcSuccess<{ repo: Record<string, unknown> }>> {
-  const connectionId =
-    typeof options.connectionId === 'string' && options.connectionId.length > 0
-      ? options.connectionId
-      : undefined
+  // Omission searches every connection. Explicit null selects a repo with no connection.
+  const { connectionId } = options
   const moved = await client
     .call<{ repo: Record<string, unknown> }>('projectGroup.moveProject', {
       repo: repoSelector,
@@ -125,17 +123,23 @@ export async function moveRepoToProjectGroup(
     typeof moved.result.repo.projectGroupId === 'string' ? moved.result.repo.projectGroupId : null
   if (actualGroupId !== expectedGroupId) {
     const listCommand = groupListCommand(serverFlag)
+    const saved = options.priorWrite ? `Repo ${repoSelector} was ${options.priorWrite}, but ` : ''
     const message =
       group === null
-        ? `Project group removal was not saved for ${repoSelector}. Update Orca on that host.`
-        : options.priorWrite === 'added'
-          ? `Repo ${repoSelector} was added, but could not be moved into project group "${group.name}" (${group.id}). Run \`${listCommand}\` to check existing groups.`
+        ? options.priorWrite
+          ? `${saved}its group could not be cleared. Update Orca on that host.`
+          : `Project group removal was not saved for ${repoSelector}. Update Orca on that host.`
+        : options.priorWrite
+          ? `${saved}could not be moved into project group "${group.name}" (${group.id}). Run \`${listCommand}\` to check existing groups.`
           : `Repo ${repoSelector} could not be moved into project group "${group.name}" (${group.id}). Run \`${listCommand}\` to check existing groups.`
     throw new RuntimeClientError('incompatible_runtime', message, {
       repo: repoSelector,
       expectedGroupId,
       actualGroupId,
-      nextSteps: [`Run \`${listCommand}\` to check existing project groups.`]
+      nextSteps: [
+        ...(options.priorWrite ? ['Retry only the group change with orca repo set.'] : []),
+        `Run \`${listCommand}\` to check existing project groups.`
+      ]
     })
   }
   return moved

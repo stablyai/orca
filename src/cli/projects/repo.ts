@@ -1,4 +1,3 @@
-import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   RuntimeRepoList,
@@ -102,13 +101,16 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         throw error
       })
     if (targetGroup !== undefined) {
-      const connectionId = getRepoRoutingConnectionId(result.result.repo)
+      const { connectionId } = result.result.repo
       const moved = await moveRepoToProjectGroup(
         client,
         repoMoveSelectorFromRow(result.result.repo, resolvedPath),
         targetGroup,
         serverFlag,
-        { connectionId, priorWrite: 'added' }
+        {
+          connectionId: typeof connectionId === 'string' ? connectionId : null,
+          priorWrite: 'added'
+        }
       )
       printResult(moved, json, formatRepoShow)
       return
@@ -198,13 +200,16 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
       return
     }
     if (hasGroupChange) {
-      const connectionId = getRepoRoutingConnectionId(finalResult.result.repo)
+      const { connectionId } = finalResult.result.repo
       finalResult = await moveRepoToProjectGroup(
         client,
         repoMoveSelectorFromRow(finalResult.result.repo, repo),
         targetGroup ?? null,
         serverFlag,
-        { connectionId, priorWrite: 'updated' }
+        {
+          connectionId: typeof connectionId === 'string' ? connectionId : null,
+          priorWrite: 'updated'
+        }
       )
     }
     printResult(finalResult, json, formatRepoShow)
