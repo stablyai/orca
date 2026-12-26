@@ -20,6 +20,7 @@ import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retr
 import type { UsageReadingsStore } from '../readings/usage-readings-store'
 import { createRateLimitServiceParts } from './rate-limit-service-parts'
 import { isWithinRefetchLimit } from './failure-backoff'
+import { withoutResetWindows } from './service-result-policy'
 import type * as config from './service-types'
 import type { AccountStreamUsage } from './usage-state-publisher'
 
@@ -217,6 +218,22 @@ export class RateLimitService {
 
   usageReadingAccount(provider: 'claude' | 'codex'): UsageReadingSource | null {
     return this.parts.accountRequests.readingSource(provider)
+  }
+
+  /** This login's kept reading. Take it before saving the selection, which can prune the row. */
+  inactiveReading(
+    provider: 'claude' | 'codex',
+    login: { id: string; lastAuthenticatedAt: number }
+  ): ProviderRateLimits | null {
+    const { inactiveClaude, inactiveCodex } = this.parts
+    const reading = (provider === 'claude' ? inactiveClaude : inactiveCodex).cache.get(login.id)
+    const slot = reading?.usageMetadata?.readingAccount
+    return reading?.status === 'ok' &&
+      slot?.runtime === 'host' &&
+      slot.accountId === login.id &&
+      reading.updatedAt >= login.lastAuthenticatedAt
+      ? withoutResetWindows(reading, Date.now())
+      : null
   }
 
   cachedAccountUsage(provider: 'claude' | 'codex', forSwitch = false) {

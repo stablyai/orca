@@ -1,3 +1,4 @@
+import type { AccountChangeOptions } from '../../rate-limits/service/selected-account-refresh'
 import { bindCodexUser, codexLoginFields, savedCodexUser } from '../credentials/saved-codex-user'
 import { isDeepStrictEqual } from 'node:util'
 import type {
@@ -207,6 +208,10 @@ export class CodexAccountSelection {
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeCodexManagedAccountIdsByRuntime: nextSelection
     }
+    const incoming =
+      beforeCommit && accountId
+        ? this.dependencies.rateLimits.inactiveReading('codex', this.requireAccount(accountId))
+        : null
     this.saveSettings(patch)
     try {
       await this.dependencies.configMirror.safeSyncToManagedHomes()
@@ -223,7 +228,7 @@ export class CodexAccountSelection {
       this.startQuotaRefresh(
         outgoingAccountId ?? hostSystemDefaultUsageId('codex', effectiveTarget),
         effectiveTarget,
-        beforeCommit ? { skipFetch: true } : undefined
+        beforeCommit ? { skipFetch: true, incoming } : undefined
       )
     }
     return this.snapshot()
@@ -238,7 +243,7 @@ export class CodexAccountSelection {
   private adoptManagedHomeIdentities(): void {
     const settings = this.dependencies.store.getSettings()
     let learnedUserId = false
-    let labelChanged = false
+    const relabeled: string[] = []
     const accounts = settings.codexManagedAccounts.map((account) => {
       // WSL homes are read over UNC, which can block when the distro is stopped.
       if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
@@ -268,18 +273,20 @@ export class CodexAccountSelection {
       console.warn(
         '[codex-accounts] Managed home holds a different Codex login; updating its label'
       )
-      labelChanged = true
+      relabeled.push(account.id)
       return {
         ...account,
         ...codexLoginFields(identity, account.lastAuthenticatedAt),
         updatedAt: Date.now()
       }
     })
-    if (labelChanged || learnedUserId) {
+    if (relabeled.length > 0 || learnedUserId) {
       this.dependencies.store.updateSettings(
         { codexManagedAccounts: accounts },
-        { notifyListeners: labelChanged }
+        { notifyListeners: relabeled.length > 0 }
       )
+      // The cached usage is the replaced login's.
+      relabeled.forEach((id) => this.dependencies.rateLimits.evictInactiveCodexCache(id))
     }
   }
 
@@ -305,7 +312,7 @@ export class CodexAccountSelection {
   private startQuotaRefresh(
     outgoingAccountId: string | null | undefined,
     target: CodexAccountSelectionTarget | undefined,
-    options?: { skipFetch?: boolean }
+    options?: AccountChangeOptions
   ): void {
     void this.dependencies.rateLimits
       .refreshForCodexAccountChange(outgoingAccountId, target, options)
