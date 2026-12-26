@@ -1,10 +1,10 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import {
   cloudChatThreadPath,
-  isMissingFile,
   parseCloudChatThread,
   type CloudChatThread
 } from './cloud-chat-thread'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 /**
  * Which cloud conversation each chat session continues. A chat session exists before its first
@@ -22,7 +22,7 @@ export class CloudChatThreadStore {
     try {
       return parseCloudChatThread(readFileSync(path, 'utf8'))
     } catch (error) {
-      if (isMissingFile(error)) {
+      if (isFileMissing(error)) {
         return null
       }
       throw error

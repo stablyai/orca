@@ -45,6 +45,3 @@ export function parseCloudChatThread(text: string): CloudChatThread {
     end: isEnd(end) ? end : null
   }
 }
-
-export const isMissingFile = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && error.code === 'ENOENT'

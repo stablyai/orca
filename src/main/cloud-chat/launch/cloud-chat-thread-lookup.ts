@@ -5,11 +5,11 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import {
   cloudChatThreadPath,
   cloudChatThreadsDirectory,
-  isMissingFile,
   parseCloudChatThread
 } from '../bridge/cloud-chat-thread'
 import type { CloudChatTurnEnd } from '../bridge/cloud-chat-turn'
 import { claudeCloudSessionUrl, isClaudeCloudSessionId } from '../claude/claude-cloud-session-id'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 /** The page of a cloud conversation; null where the vendor's CLI never names one. */
 const THREAD_URL: Record<CloudChatAgent, ((threadId: string) => string | null) | null> = {
@@ -40,7 +40,7 @@ export async function readCloudChatThread(
     const { threadId, end } = parseCloudChatThread(await readFile(path, 'utf8'))
     return { url: threadId && (THREAD_URL[record.provider]?.(threadId) ?? null), end }
   } catch (error) {
-    if (!isMissingFile(error)) {
+    if (!isFileMissing(error)) {
       console.warn('[cloud-chat] could not read a cloud conversation', error)
     }
     return none
