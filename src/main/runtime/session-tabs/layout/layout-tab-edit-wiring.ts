@@ -1,5 +1,4 @@
 import { AgentGeneratedTabTitles } from '../../terminal/layout/agent-generated-tab-titles'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { botHomeSessionId } from '../chat/bot-home-snapshot'
 import { createRuntimeChatTabLayoutQueue } from '../chat/startup-chat-tab-batch'
 import type {
@@ -15,12 +14,11 @@ import { SavedHeadlessTabs } from './saved-headless-tabs'
 export function createLayoutTabEdits(
   deps: Pick<
     SessionTabListsDeps,
-    'window' | 'host' | 'records' | 'sessions' | 'agents' | 'layout' | 'chatHost'
+    'mainSurfaces' | 'window' | 'host' | 'records' | 'sessions' | 'agents' | 'layout' | 'chatHost'
   >,
   tabs: SessionTabLists
 ) {
-  const { window, host, records, sessions, agents, layout, chatHost } = deps
-  const mainSurfaces = () => startedMainTerminalSurfaces(host.service)
+  const { mainSurfaces, window, host, records, sessions, agents, layout, chatHost } = deps
   const applyLayoutCommand: SessionTabLists['editorTabHost']['applyLayoutCommand'] = (command) =>
     layout.applyLayoutCommand(command)
 
@@ -31,7 +29,7 @@ export function createLayoutTabEdits(
   })
 
   const mainLayoutTabMoves = new MainLayoutTabMoves({
-    mainSurfaces,
+    mainSurfaces: () => mainSurfaces.started,
     readWorkspace: (worktreeId) => {
       const hostId = sessions.findSessionHostId(worktreeId)
       const partition = hostId ? layout.workspaceLayoutReads.readPartition(hostId) : undefined
@@ -44,7 +42,7 @@ export function createLayoutTabEdits(
   })
 
   const mainLayoutRenames = new MainLayoutRenames({
-    mainSurfaces,
+    mainSurfaces: () => mainSurfaces.started,
     livePtyOfHandle: (handle) => records.getLivePtyForHandle(handle)?.pty ?? null,
     liveLeafOfHandle: (handle) => records.getLiveLeafForHandle(handle).leaf,
     getPty: (ptyId) => records.ptysById.get(ptyId),
@@ -58,8 +56,7 @@ export function createLayoutTabEdits(
   const savedHeadlessTabs = new SavedHeadlessTabs({
     getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
     setWorkspaceSessionForWorktree: (worktreeId, session) =>
-      sessions.setWorkspaceSessionForWorktree(worktreeId, session),
-    canSave: () => Boolean(host.store?.parts?.sessionSnapshots?.setWorkspaceSession)
+      sessions.setWorkspaceSessionForWorktree(worktreeId, session)
   })
 
   const queueChatTabChanges = createRuntimeChatTabLayoutQueue({

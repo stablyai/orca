@@ -364,7 +364,9 @@ it('guards nested A -> B -> C before deleting any child (CLI and desktop IPC), w
       { path: outer.path, head: outer.head, branch: outer.branch }
     ]
     await expect(
-      runtime.removeManagedWorktreeWithNested(`id:${outer.id}`, approved, { force: true })
+      runtime.parts.workspaceRemoval.nestedWorktreeRemoval.remove(`id:${outer.id}`, approved, {
+        force: true
+      })
     ).rejects.toThrow(
       'Cannot remove nested-b: child workspace nested-c has a running worker (task task-nested).'
     )

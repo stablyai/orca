@@ -4,6 +4,7 @@ import { readProviderRelayDetachPolicy } from '../provider-relay-detach-policy'
 import {
   ProviderRelayDetachedCap,
   RELAY_DETACHED_CAP_MS,
+  RELAY_JOB_RECHECK_MS,
   type CappableRelay
 } from '../provider-relay-detached-cap'
 import { CODEX_RELAY_WORK_MARKERS } from '../../../codex/app-server/codex-app-server-relay'
@@ -19,7 +20,13 @@ function relay(
     relayId: id,
     live: true,
     attachedClientId: null,
-    idleStopPolicy: { finished: false, unaccounted: false, onlyWaiting: false, ...state },
+    idleStopPolicy: {
+      finished: false,
+      unaccounted: false,
+      onlyWaiting: false,
+      detachedJobs: async () => 'none',
+      ...state
+    },
     stoppedBy: null,
     close: vi.fn(async () => {})
   }
@@ -90,6 +97,30 @@ describe('a detached agent with output no app took', () => {
     await vi.advanceTimersByTimeAsync(RELAY_DETACHED_CAP_MS)
     expect(asking.stoppedBy).toBe('cap')
     expect(turning.close).not.toHaveBeenCalled()
+    cap.stop()
+  })
+
+  it('is kept past the cap while a job it left behind runs, and stopped once that ends', async () => {
+    let now = 0
+    const cap = new ProviderRelayDetachedCap(
+      () => {},
+      () => now
+    )
+    const advance = async (ms: number) => {
+      now += ms
+      await vi.advanceTimersByTimeAsync(ms)
+    }
+    let jobs: 'running' | 'none' = 'running'
+    const held = relay('held', { tracking: true, unread: true, finished: true })
+    held.idleStopPolicy.detachedJobs = async () => jobs
+    cap.detached(held)
+    cap.idleUnread(held)
+    await advance(RELAY_DETACHED_CAP_MS)
+    expect(held.close).not.toHaveBeenCalled()
+    jobs = 'none'
+    await advance(RELAY_JOB_RECHECK_MS)
+    expect(held.stoppedBy).toBe('cap-finished')
+    expect(held.close).toHaveBeenCalledTimes(1)
     cap.stop()
   })
 

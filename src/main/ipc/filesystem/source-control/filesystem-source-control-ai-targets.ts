@@ -14,7 +14,7 @@ import {
   isLocalPathInCurrentWorktreeCatalog,
   listRepoWorktreeGraph
 } from '../../../workspaces/catalog/repo-worktrees'
-import { resolveAuthorizedPath } from '../access/filesystem-auth'
+import { resolveAuthorizedPath } from '../../../filesystem/access/filesystem-auth'
 import { comparableLocalPath } from '../../../filesystem/comparable-local-path'
 import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { splitWorktreeId } from '../../../../shared/worktree/id'

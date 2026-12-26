@@ -25,6 +25,7 @@ import {
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import type { CodexSession } from './codex-structured-session-state'
+import { sleep } from '#shared/timers/sleep'
 
 export type CodexProviderInvocationDeps = CodexStructuredInvocationDeps & {
   resolveLaunchArgs: () => Promise<string[]> | string[]
@@ -60,8 +61,6 @@ const RENAME_TIMEOUT_MS = 15_000
 const EMPTY_ROLLOUT = /\brollout at .+ is empty\b/i
 const EMPTY_ROLLOUT_RETRY_DELAYS_MS = [50, 200] as const
 
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-
 async function setThreadName(
   request: CodexAppServerRpc['request'],
   threadId: string,
@@ -75,7 +74,7 @@ async function setThreadName(
       if (!(error instanceof Error) || !EMPTY_ROLLOUT.test(error.message)) {
         throw error
       }
-      await wait(delay)
+      await sleep(delay)
     }
   }
   await request('thread/name/set', { threadId, name }, { timeoutMs: RENAME_TIMEOUT_MS })

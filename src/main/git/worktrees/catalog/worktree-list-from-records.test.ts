@@ -138,6 +138,9 @@ it.skipIf(process.platform === 'win32')(
     renameSync(record, `${record}.kept`)
     symlinkSync('gitdir', record)
     await expect(recorded()).rejects.toThrow(WorktreeRecordsUnreadableError)
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
+    expect(await mayWorktreeWorkStartDistro(repo)).toBe('unconfirmed')
+    vi.unstubAllGlobals()
     wslHere.installed = false
     expect(await recorded()).toBeNull()
     renameSync(`${record}.kept`, record)

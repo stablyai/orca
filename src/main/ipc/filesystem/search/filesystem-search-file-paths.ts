@@ -28,7 +28,7 @@ import {
 } from '../../../../shared/ripgrep/ripgrep-process-availability'
 import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveBundledRipgrepWslRouting } from '../../../ripgrep/bundled-ripgrep-wsl-routing'
-import { resolveAuthorizedPath } from '../access/filesystem-auth'
+import { resolveAuthorizedPath } from '../../../filesystem/access/filesystem-auth'
 import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { FILE_INVENTORY_MAX_PATH_BYTES } from '../../../../shared/file-listing/file-inventory-budget'
 import { isUtf8ByteLengthWithinLimit } from '../../../../shared/text/utf8-byte-limits'

@@ -71,6 +71,8 @@ export const fsApi = {
   }): Promise<LocalFileContent> => ipcRenderer.invoke('fs:readFile', args),
   readPreviewRange: (args: { url: string; offset: number; length: number }): Promise<Uint8Array> =>
     ipcRenderer.invoke('fs:readPreviewRange', args),
+  forgetPreviewRevision: (args: { url: string }): Promise<void> =>
+    ipcRenderer.invoke('fs:forgetPreviewRevision', args),
   grantRuntimeFilePreview: (
     args: RemoteFilePreviewAddress
   ): Promise<{
@@ -237,6 +239,7 @@ export const fsApi = {
     useRegex?: boolean
     includePattern?: string
     excludePattern?: string
+    includeSkipsIgnored?: boolean
     maxResults?: number
     searchLane?: 'sidebar' | 'navigation' | 'quick-open'
     connectionId?: string

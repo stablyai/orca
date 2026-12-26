@@ -343,7 +343,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         stage: 'input_accepted',
         state: 'ready'
       })
-      const worker = runtime.capturePaneRestartWorker({
+      const worker = runtime.parts.recovery.capturePaneRestartWorker({
         agent: 'claude',
         pty: runtime.parts.records.ptysById.get(PTY_ID)!,
         paneKey: PANE_KEY,

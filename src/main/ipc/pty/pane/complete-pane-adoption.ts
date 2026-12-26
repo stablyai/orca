@@ -62,7 +62,7 @@ export async function completePaneAdoption(
   }
   const cachedBeforeAttach = ptySizes.get(owner.ptyId)
   const claim = runtime?.beginPtyRegistration?.(owner.ptyId, owner.runtimeIncarnationId)
-  runtime?.preparePtyExecutionContext?.(owner.ptyId, null, {
+  runtime?.parts.ptyHost.ptyExecutionContexts.prepare(owner.ptyId, null, {
     preserveExisting: true
   })
   const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
@@ -82,7 +82,10 @@ export async function completePaneAdoption(
     }
     incarnationId = result.incarnationId
     const assertClaim = () => {
-      if (claim && !runtime?.narrowPtyRegistration(result.id, claim, result.incarnationId)) {
+      if (
+        claim &&
+        !runtime?.parts.ptyHost.ptyRegistrationClaims.narrow(result.id, claim, result.incarnationId)
+      ) {
         throw new PaneOwnerContentionError()
       }
     }
@@ -104,7 +107,7 @@ export async function completePaneAdoption(
     if (result.wslDistro && !args.connectionId) {
       wslLocalPtyPresence.noteLive(result.id, result.wslDistro)
     }
-    runtime?.preparePtyExecutionContext?.(result.id, result.wslDistro ?? null, {
+    runtime?.parts.ptyHost.ptyExecutionContexts.prepare(result.id, result.wslDistro ?? null, {
       preserveExisting: result.wslDistro === undefined
     })
     admitPtySpawnOwnership(runtime, result)

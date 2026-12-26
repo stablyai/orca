@@ -6,6 +6,7 @@ const MAX_CARD_WALK_DEPTH = 12
 const MAX_TABLE_COLUMNS = 50
 const CARD_FONT = /<font\b[^<>]*>|<\/font>/gi
 const CARD_CHILD_ARRAY_KEYS = ['fields', 'elements', 'columns', 'actions'] as const
+type CardLine = string | { tableRow: string }
 
 /** `text` with the address its link hides: `label (href)`, or `text` alone when that already shows it. */
 export function larkTextWithAddress(text: string, linkHref: unknown): string {
@@ -71,7 +72,7 @@ function tableCellText(value: unknown, type: unknown): string {
   return tableText(value)
 }
 
-function collectTableLines(table: LarkRawRecord, lines: string[]): void {
+function collectTableLines(table: LarkRawRecord, lines: CardLine[]): void {
   if (!Array.isArray(table.columns) || !Array.isArray(table.rows)) {
     return
   }
@@ -95,14 +96,14 @@ function collectTableLines(table: LarkRawRecord, lines: string[]): void {
     const cells = columns.map(({ name, type }) => tableCellText(row[name], type))
     if (cells.some(Boolean)) {
       if (lines.length === start && columns.some((column) => column.label)) {
-        lines.push(columns.map((column) => column.label).join(' | '))
+        lines.push({ tableRow: columns.map((column) => column.label).join(' | ') })
       }
-      lines.push(cells.join(' | '))
+      lines.push({ tableRow: cells.join(' | ') })
     }
   }
 }
 
-function collectCardLines(node: unknown, lines: string[], depth: number): void {
+function collectCardLines(node: unknown, lines: CardLine[], depth: number): void {
   if (depth > MAX_CARD_WALK_DEPTH) {
     return
   }
@@ -164,7 +165,10 @@ function collectCardLines(node: unknown, lines: string[], depth: number): void {
 export const isOriginalLarkCard2 = (content = ''): boolean => /"schema":\s*"2\.0"/.test(content)
 
 /** Extracts text from a Feishu interactive card (Card 1.0/2.0 nested elements or 2D im/v1/messages read-back). */
-export function extractLarkCardText(content: string | undefined): string {
+export function extractLarkCardText(
+  content: string | undefined,
+  render?: (text: string, formatName: (name: string, offset: number) => string) => string
+): string {
   try {
     const parsed = content ? asLarkRecord(JSON.parse(content)) : null
     if (!parsed) {
@@ -172,9 +176,30 @@ export function extractLarkCardText(content: string | undefined): string {
     }
     // A live event carries a card only as a picture, and the card as its bot wrote it in user_dsl.
     const written = asLarkString(parsed.user_dsl)
-    const lines: string[] = []
+    const lines: CardLine[] = []
     collectCardLines(written ? JSON.parse(written) : parsed, lines, 0)
-    return lines.length > 0 ? lines.join('\n') : '[card]'
+    if (!lines.length) {
+      return '[card]'
+    }
+    const text = lines.map((line) => (typeof line === 'string' ? line : line.tableRow)).join('\n')
+    if (!render) {
+      return text
+    }
+    // Match offsets refer to the original text, even when a previous name changed its length.
+    let index = 0
+    let start = 0
+    return render(text, (name, offset) => {
+      while (index < lines.length) {
+        const line = lines[index]
+        const end = start + (typeof line === 'string' ? line.length : line.tableRow.length)
+        if (offset <= end) {
+          return typeof line === 'string' ? name : tableText(name)
+        }
+        start = end + 1
+        index++
+      }
+      return name
+    })
   } catch {
     return '[card]'
   }

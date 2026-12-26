@@ -25,7 +25,7 @@ import type {
   RuntimeDesktopHostPorts,
   RuntimePairedEnvironmentsHostPort,
   RuntimePtyHostPort
-} from './runtime-desktop-host-ports'
+} from '../host/runtime-desktop-host-ports'
 
 export type SharedRuntimeConstructionOptions = {
   store: RuntimeStore

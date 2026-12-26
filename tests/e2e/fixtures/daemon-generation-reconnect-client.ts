@@ -217,9 +217,9 @@ function createRuntimeClosePath(
     const storedLeafCount =
       stored?.tabs.filter((tab) => tab.type === 'terminal' && tab.parentTabId === PARENT_TAB_ID)
         .length ?? 0
-    if (!records.tabs.has(PARENT_TAB_ID) || storedLeafCount !== surfaces.length) {
+    if (!records.windowTabs.has(PARENT_TAB_ID) || storedLeafCount !== surfaces.length) {
       throw new Error(
-        `Runtime close precondition drifted: parent=${records.tabs.has(PARENT_TAB_ID)} leaves=${storedLeafCount}`
+        `Runtime close precondition drifted: parent=${records.windowTabs.has(PARENT_TAB_ID)} leaves=${storedLeafCount}`
       )
     }
     return {

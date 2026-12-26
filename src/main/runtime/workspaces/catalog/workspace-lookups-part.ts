@@ -52,8 +52,7 @@ export class WorkspaceLookupsPart implements Lookups {
   readonly workspaceSelectors = new WorkspaceSelectorLookup(
     {
       getStore: () => this.deps.host.store,
-      validateExplicitWorktreeId: (selector) =>
-        this.getValidatedExplicitWorktreeIdSelector(selector),
+      validateExplicitWorktreeId: (id) => this.getValidatedExplicitWorktreeIdSelector(id),
       listResolvedWorktrees: () => this.listResolvedWorktrees()
     },
     this.worktreeCatalog,
@@ -74,6 +73,7 @@ export class WorkspaceLookupsPart implements Lookups {
     selectRepos: (selector) => this.workspaceSelectors.selectRepos(selector),
     // listDetected prunes metadata, so its scans carry the pre-scan hygiene claim.
     scanRepo: (repo) => this.worktreeCatalog.listRepo(repo, undefined, { claimsHygiene: true }),
+    events: () => this.deps.events(),
     listKnownHostIds: () => this.deps.records.terminalHostScope.knownHostIds()
   })
 
@@ -105,7 +105,7 @@ export class WorkspaceLookupsPart implements Lookups {
       cachedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees,
       scanWorktrees: () => this.listResolvedWorktrees(),
       resolveRepo: (selector) => this.resolveRepoSelector(selector),
-      getOrchestrationDbIfAvailable: () => deps.orchestration.getOrchestrationDbIfAvailable(),
+      openedDb: () => deps.orchestration.openedDb,
       openAgentSessionRecordStore: () => deps.host.openAgentSessionRecordStore(),
       listRepos: () => this.listRepos()
     })

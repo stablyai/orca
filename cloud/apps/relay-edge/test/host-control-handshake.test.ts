@@ -175,7 +175,6 @@ describe('host control handshake', () => {
       }
       return put(k, v)
     }
-    Reflect.set(h.relay, 'connsCache', null)
     // The first proof saves its seat, then waits on its splice bookkeeping.
     const first = h.prove(seating)
     await vi.waitFor(() => expect(held).toBe(true))

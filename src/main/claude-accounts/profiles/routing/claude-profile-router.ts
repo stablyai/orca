@@ -47,7 +47,7 @@ import {
   isSameClaudeLogin,
   type ClaudeFolderLogin
 } from '../../sign-in/claude-account-folder'
-import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 
 export type ClaudeProfileRouterSettings = Pick<
   GlobalSettings,
@@ -63,6 +63,7 @@ export type ClaudeProfileRouterSettings = Pick<
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
 export class ClaudeProfileRouter {
   readonly pointerPath: string
+  readonly saveAccounts = (rows: ClaudeManagedAccount[]) => this.args.saveAccounts?.(rows)
   private readonly setup: profileLifecycle.ClaudeProfileSetup
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
@@ -72,6 +73,7 @@ export class ClaudeProfileRouter {
   constructor(
     private readonly args: {
       getSettings: () => ClaudeProfileRouterSettings
+      saveAccounts?: (rows: ClaudeManagedAccount[]) => void
       dataRoot: string
       userHome?: string
       env?: NodeJS.ProcessEnv

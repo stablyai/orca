@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/github/comments/pr-comment-diff-hunk'
 import { restReviewCommentLocation } from './rest-review-comment-location'
 import { viewerAuthorship } from '../../../source-control/comment-viewer-authorship'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 const commentSchema = lazyZodSchema(() =>
   z.object({
@@ -126,17 +127,12 @@ async function mapGraphQLComment(
 }
 
 type ReviewMarkdownParser = { parse(value: string): { children: Nodes[] } }
-let reviewMarkdownLoader: Promise<ReviewMarkdownParser> | null = null
 
-function loadReviewMarkdownParser(): Promise<ReviewMarkdownParser> {
-  reviewMarkdownLoader ??= Promise.all([import('unified'), import('remark-parse')])
-    .then(([{ unified }, { default: remarkParse }]) => unified().use(remarkParse))
-    .catch((error: unknown) => {
-      reviewMarkdownLoader = null
-      throw error
-    })
-  return reviewMarkdownLoader
-}
+const loadReviewMarkdownParser = memoizeSuccessfulLoad((): Promise<ReviewMarkdownParser> =>
+  Promise.all([import('unified'), import('remark-parse')]).then(
+    ([{ unified }, { default: remarkParse }]) => unified().use(remarkParse)
+  )
+)
 
 async function hasVisibleReviewBody(body: string | null | undefined): Promise<boolean> {
   if (!body?.trim()) {

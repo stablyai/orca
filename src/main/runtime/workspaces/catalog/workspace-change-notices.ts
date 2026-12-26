@@ -9,7 +9,7 @@ import type { WorkspaceCleanupRunFinishedEvent } from '#shared/workspace-cleanup
 import { composeWorktreeId } from '#shared/worktree/id'
 import type { WorktreeSortOrderUpdate } from '#shared/worktree/metadata/sort-order-update'
 import type { WorkspaceMetadataSet } from '#shared/worktree/metadata/workspace-metadata-set'
-import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../../../ipc/worktrees/creation/worktree-base-directory-watcher'
+import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../../../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 import { wakeFolderRepoGitUpgradeWatch } from '../../../workspaces/catalog/folder-repo-git-upgrade-wake'
 import { markWorktreeCatalogRefreshAnnounced } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'

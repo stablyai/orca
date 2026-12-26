@@ -48,7 +48,8 @@ export function createStructuredAgentSessionHostContexts(
       serialize: (sessionId, task) => read().serialize(sessionId, task),
       openProviderChild: host.eventRecovery.openProviderChild,
       openConversation: host.conversationDelivery.open,
-      trackPendingGoneRunRepair: host.conversationDelivery.pendingGoneRunRepairs.track
+      trackPendingGoneRunRepair: host.conversationDelivery.pendingGoneRunRepairs.track,
+      awaitKeptRun: (id, open) => host.conversationDelivery.keptOpens.adopted(id, open, true)
     }
   }
 

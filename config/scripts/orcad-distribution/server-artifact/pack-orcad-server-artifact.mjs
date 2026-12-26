@@ -17,7 +17,7 @@ import { c as createTar } from 'tar'
 import {
   ORCAD_NODE_RUNTIME_DIR_PREFIX,
   ORCAD_RUNTIMES_DIRNAME,
-  ORCAD_SERVER_ENTRY_FILENAME,
+  ORCAD_LAUNCHER_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
   ORCAD_VERSION_FILENAME,
@@ -206,7 +206,7 @@ exec "$root/${SLOT_DIR}/orcad" --config=/dev/null --no-env-file "$root/${SLOT_DI
 function selectionEntryScript(standalone = false) {
   const selectionExpr = standalone
     ? `{ kind: 'orcad', runtime: join(slot, 'orcad'), entry: '', version }`
-    : `{ kind: 'orcad', runtime: process.execPath, entry: join(slot, ${JSON.stringify(ORCAD_SERVER_ENTRY_FILENAME)}), version }`
+    : `{ kind: 'orcad', runtime: process.execPath, entry: join(slot, ${JSON.stringify(ORCAD_LAUNCHER_FILENAME)}), version }`
   return `'use strict'
 // Answers \`orca serve\`'s runtime question for the server-only artifact (src/shared/orcad-local-serve-selection.ts).
 const { readFileSync } = require('node:fs')

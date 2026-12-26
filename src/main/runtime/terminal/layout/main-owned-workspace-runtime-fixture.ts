@@ -90,6 +90,8 @@ export async function setupMainOwnedWorkspace(
     withRuntimePaneAdmission({
       getRepos: () => [REPO],
       getProjectGroups: () => [],
+      getWorktreeMeta: () => undefined,
+      getAllWorktreeMeta: () => ({}),
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
       getWorkspaceSession: () => current,
       getWorkspaceSessionHostIds: () => ['local'],
@@ -151,8 +153,7 @@ export async function setupMainOwnedWorkspace(
         if (updates.mobileAutoRestoreFitMs !== undefined) {
           mobileAutoRestoreFitMs = updates.mobileAutoRestoreFitMs
         }
-      },
-      flushOrThrow: () => undefined
+      }
     })
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a close, rename and sleep reach.

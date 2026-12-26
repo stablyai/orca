@@ -22,8 +22,8 @@ import { partialRuntimeStore } from '../../runtime/construction/test-context/run
 import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence
-} from './workspace-cleanup-bot-holds'
-import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-holds'
+import { readBotOrchestrationSnapshot } from './scan/workspace-cleanup-bot-orchestration'
 import { checkPersistedChatsExist } from './workspace-cleanup-bot-usage-limit'
 
 vi.mock(

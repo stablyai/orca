@@ -189,6 +189,8 @@ export class BotItemsStore {
   markMailSent: BotItemMailOutbox['markMailSent'] = (...args) => this.mail.markMailSent(...args)
   owedCommentAttachmentUploads: BotItemMailOutbox['owedCommentAttachmentUploads'] = (...args) =>
     this.mail.owedCommentAttachmentUploads(...args)
+  commentAttachmentUploads: BotItemMailOutbox['commentAttachmentUploads'] = (...args) =>
+    this.mail.commentAttachmentUploads(...args)
 
   // Pull requests bots watch
   prWatchByPr = (prSubject: string) => this.prWatches.byPr(prSubject)

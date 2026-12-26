@@ -4,7 +4,7 @@ import { onWatcherChildCapacityAvailable } from '../../../filesystem/watcher-pro
 import {
   type LocalWatcherCapacityRetry,
   watcherLifecycleState
-} from './filesystem-watcher-lifecycle-state'
+} from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 import {
   clearLocalCapacityRetry,
   registerWatcherSenderCleanup
@@ -13,7 +13,7 @@ import { isWatcherRemovalInProgressError } from '../../../workspaces/removal/wat
 import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-change-event'
 import { CRASH_FUSE_COOLDOWN_INITIAL_MS } from '../../../filesystem/watcher-process/parcel-watcher-crash-fuse'
 import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watcher-pause-state'
-import { getLocalWatcherRoot } from './filesystem-watcher-paths'
+import { getLocalWatcherRoot } from '../../../filesystem/local-watchers/filesystem-watcher-paths'
 import { startCrashFuseResync } from './filesystem-watcher-crash-fuse-resync'
 
 export type SubscribeLocalWatcher = (worktreePath: string, sender: WebContents) => Promise<void>

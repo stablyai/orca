@@ -94,7 +94,9 @@ function openServerFrames(
     })
   const awaited = trackAwaitedServerFrames(
     environmentId,
-    (key) => translator.serverLayout(key) !== undefined && owns(key) && !handover.keepsOnMirror(key)
+    (key) =>
+      translator.serverLayout(key) !== undefined && owns(key) && !handover.keepsOnMirror(key),
+    (key) => (translator.serverLayout(key)?.tabs.length ?? 0) > 0
   )
   /** Per connection: a workspace a refusal kept on the mirror tries again on the next one. */
   let handover = startHandover()

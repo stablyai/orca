@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as WorktreeRecords from '../../git/worktrees/catalog/worktree-list-from-records'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
-import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
+import { scanWorkspaceCleanup } from './scan/workspace-cleanup-scan'
 import { evaluateWorkspaceCleanup } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import {
   getDefaultWorkspaceCleanupRules,
@@ -23,13 +23,26 @@ import {
   runCleanupScenario
 } from './workspace-cleanup-removal-scenario.test-fixture'
 
-const linked = vi.hoisted((): { held: false | 'stopped' | 'unconfirmed' } => ({ held: false }))
+const linked = vi.hoisted(
+  (): { held: false | 'stopped' | 'unconfirmed'; repoStopped: boolean } => ({
+    held: false,
+    repoStopped: false
+  })
+)
 
-vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => ({
-  ...(await importOriginal<typeof WslGate>()),
-  blockedWslDistroForPath: async (path: string) =>
-    path.includes('stopped') ? { distro: 'Ubuntu', state: 'stopped' } : null
-}))
+vi.mock('../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => {
+  const actual = await importOriginal<typeof WslGate>()
+  return {
+    ...actual,
+    blockedWslDistroForPath: async (path: string) =>
+      path.includes('stopped') ? { distro: 'Ubuntu', state: 'stopped' } : null,
+    assertWslUncPathRunning: async () => {
+      if (linked.repoStopped) {
+        throw new actual.WslDistroStoppedError('Ubuntu')
+      }
+    }
+  }
+})
 vi.mock('../../git/worktrees/catalog/worktree-list-from-records', async (importOriginal) => ({
   ...(await importOriginal<typeof WorktreeRecords>()),
   mayWorktreeWorkStartDistro: async () => linked.held
@@ -40,6 +53,7 @@ const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-distro-')))
 afterEach(() => {
   vi.useRealTimers()
   linked.held = false
+  linked.repoStopped = false
   disposeCleanupScenarios()
   rmSync(root, { recursive: true, force: true })
 })
@@ -134,4 +148,20 @@ it.each([
   expect(waiting.outcome).toMatchObject({ outcome: 'kept', keepCause })
   const asked = await runCleanupScenario({ ...scenario, branch: 'bot/clicked', trigger: 'run-now' })
   expect(asked.outcome.outcome).toBe('removed')
+})
+
+it('names the reason for a project stored inside a stopped distro', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  linked.repoStopped = true
+  const { outcome } = await runCleanupScenario({
+    pr: makePR({ state: 'merged' }),
+    branch: 'inside',
+    trigger: 'hourly',
+    lastActivityAt: NOW - 31 * 24 * 60 * 60 * 1000,
+    rules: {
+      ...getDefaultWorkspaceCleanupRules(),
+      inactive: { enabled: true, afterDays: 30, action: 'delete' }
+    }
+  })
+  expect(outcome).toMatchObject({ outcome: 'kept', keepCause: 'wsl-stopped' })
 })

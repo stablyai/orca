@@ -152,7 +152,7 @@ describe.skipIf(process.platform === 'win32')(
       if (onLoss) {
         adapter.onWriteUnavailable((payload) => {
           onLoss()
-          runtime.notePtyEndpointLoss(payload.id, payload.lostConnection)
+          runtime.parts.recovery.notePtyEndpointLoss(payload.id, payload.lostConnection)
         })
       }
     }

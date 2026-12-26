@@ -165,7 +165,10 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     onSenderCleanupRegistered
   } = opts
   registrar.handle('stats:summary', () => services.stats.getSummary())
-  registerAgentHookHandlers(registrar, runtime, { getPtyIdForPaneKey })
+  registerAgentHookHandlers(registrar, runtime, {
+    getPtyIdForPaneKey,
+    restartOffers: runtime.parts.recovery.terminalWorkerRestartOffers
+  })
   let listVerdictsSenderId: number | null = null
   registrar.removeAllListeners?.('agentStatus:listVerdicts')
   registrar.on('agentStatus:listVerdicts', (event, update: AgentListVerdictUpdate | null) => {

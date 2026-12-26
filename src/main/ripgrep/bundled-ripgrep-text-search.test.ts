@@ -134,6 +134,11 @@ it('searches one folder without its git-ignored files or a link out of the root'
   writeFileSync(join(root, '-', 'dash.txt'), 'a = 1;\n')
   expect(await files('-/**')).toEqual(['-/dash.txt'])
   expect(await files('link/**')).toEqual([])
+  // A typed path keeps to .gitignore too, unless only ignored files match.
+  expect(await files('./pkgs')).toEqual(['pkgs/[app]/own.txt'])
+  writeFileSync(join(root, '.gitignore'), 'dist/\nown.txt\n')
+  expect(await files('./pkgs')).toEqual(['pkgs/[app]/dist/built.txt', 'pkgs/[app]/own.txt'])
+  writeFileSync(join(root, '.gitignore'), 'dist/\n')
   expect(await files('missing/**')).toEqual([])
   writeFileSync(join(root, '.git', 'config'), 'a = 1;\n')
   expect(await files('.git/**')).toEqual([])

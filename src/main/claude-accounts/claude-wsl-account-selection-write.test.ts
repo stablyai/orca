@@ -92,6 +92,7 @@ const select = (id: string) => {
 
 const startService = () =>
   new ClaudeRuntimeAuthService({
+    updateSettings: vi.fn(),
     getSettings: () => ({
       ...getDefaultSettings(wsl.home),
       claudeManagedAccounts: [account('a'), account('b')],

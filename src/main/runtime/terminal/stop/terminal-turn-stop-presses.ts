@@ -5,10 +5,8 @@ import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { writeOrchestrationPointerWithSettlement } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-pty-write'
 import type { AgentPromptLifecycles } from '../input/agent-prompt-lifecycles'
 import type { TerminalInput, TerminalInputDeps } from '../input/terminal-input-contract'
-import {
-  type LaunchedAgentForeground,
-  readExactAgentForeground
-} from '../wait/launched-agent-foreground'
+import { readExactAgentForeground } from '../wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground-verdict'
 import { selectTurnStopHookStart } from './terminal-turn-stop-antigravity'
 import { TerminalTurnStops, type TerminalTurnStopTarget } from './terminal-turn-stops'
 

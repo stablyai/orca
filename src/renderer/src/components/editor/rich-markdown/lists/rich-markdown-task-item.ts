@@ -1,6 +1,7 @@
 import { InputRule, renderNestedMarkdownContent } from '@tiptap/core'
 import { TaskItem } from '@tiptap/extension-list'
 import { NodeRange } from '@tiptap/pm/model'
+import { separateFromTextAbove } from './rich-markdown-list-item-child'
 
 export const RichMarkdownTaskItem = TaskItem.extend({
   addInputRules() {
@@ -57,6 +58,7 @@ export const RichMarkdownTaskItem = TaskItem.extend({
       node,
       {
         ...helpers,
+        renderChild: helpers.renderChild && separateFromTextAbove(node, helpers.renderChild),
         renderChildren(children) {
           const markdown = helpers.renderChildren(children)
           return Array.isArray(children) && children.length === 1 && children[0] === mainContent

@@ -1,4 +1,3 @@
-import { mainSurfacesPtysForPane } from '../../terminal/surface/main-terminal-surfaces'
 import { ConversationInOtherTerminal } from '../../terminal/launch/conversation-in-other-terminal'
 import { MobileChatForkCreation } from '../../terminal/launch/mobile-terminal-chat-fork-create'
 import type { ChatTabsDeps } from './chat-tabs-contract'
@@ -41,6 +40,7 @@ function createModelCatalogFolder({
 }
 
 function createConversationInOtherTerminal({
+  mainSurfaces,
   host,
   records,
   ptyHost,
@@ -51,7 +51,7 @@ function createConversationInOtherTerminal({
     getAgentRowsForProviderSession: (agent, session) =>
       agents.getAgentRowsForProviderSession(agent, session),
     getPtyForPane: (paneKey) => records.getPtyRecordForPaneKey(paneKey),
-    getSavedLayoutPtys: (paneKey) => mainSurfacesPtysForPane(host.service, paneKey),
+    getSavedLayoutPtys: (paneKey) => mainSurfaces.ptysForPane(paneKey),
     readProcessStartedAt: (ptyId, incarnationId) =>
       records.terminalRunFacts.readProcessStartedAt(ptyId, incarnationId),
     getLaunchResult: (ptyId) => launches().getTerminalLaunchResult(ptyId),

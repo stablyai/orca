@@ -263,6 +263,7 @@ export function useFileSearchRunner({
                   useRegex: activeSearchState?.useRegex ?? false,
                   includePattern: activeSearchState?.includePattern || undefined,
                   excludePattern: activeSearchState?.excludePattern || undefined,
+                  includeSkipsIgnored: true,
                   maxResults: SEARCH_MAX_RESULTS
                 },
                 controller.signal

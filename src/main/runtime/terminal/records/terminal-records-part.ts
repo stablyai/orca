@@ -8,8 +8,7 @@ import { PtyLifecycleGenerations } from '../lifecycle/pty-lifecycle-generations'
 import type { TerminalSpawnCommit } from '../lifecycle/terminal-run-facts'
 import { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import { TerminalListHostScope } from '../query/terminal-list-host-scope'
-import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
-import { mainDecidesLeafLiveness } from '../surface/main-terminal-surfaces'
+import { mainPaneRecordFacts } from '../surface/main-pane-record-change'
 import { PaneStartFacts } from '../surface/pane-start-facts'
 import { leafPaneKey } from './leaf-pane-key'
 import { indexLeavesByPty } from './leaves-by-pty'
@@ -93,7 +92,7 @@ export class TerminalRecordsPart implements Records {
   get leaves() {
     return this.terminalIdentity.leaves
   }
-  get tabs() {
+  get windowTabs() {
     return this.terminalIdentity.tabs
   }
   get graphSequence() {
@@ -284,11 +283,7 @@ export class TerminalRecordsPart implements Records {
     if (!prior?.connected && connected) {
       this.deps.registry().onPtyConnectedLive(pty.ptyId)
     }
-    noteMainPaneRecordChange(this.deps.host.service, prior, pty)
-  }
-
-  mainDecidesLiveness(worktreeId: string): boolean {
-    return mainDecidesLeafLiveness(this.deps.host.service, worktreeId)
+    this.deps.mainSurfaces.terminalRecordChanged(prior, pty)
   }
 
   getTerminalTopologyRevision(worktreeId: string): number {

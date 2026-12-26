@@ -96,6 +96,7 @@ const SHARED_PACKAGE_PREFIXES = [
   'src/main/index.ts',
   'src/main/node-runtime/',
   'src/main/orcad/native-runtime/',
+  'src/main/pty/node-pty-spawn-helper.ts',
   'src/main/startup/cli-launch/',
   'src/main/startup/configure-process.ts',
   'src/main/startup/main-process-preflight',
@@ -144,6 +145,7 @@ export const LINUX_PACKAGE_PREFIXES = [
   // The Linux package job also exercises AppImage launch, daemon teardown, and watchdog startup.
   'src/main/daemon/',
   'src/main/hang-watchdog/',
+  'src/main/host/host-shutdown-state.ts',
   'src/main/orcad/orcad-local-serve-selection-entry.ts',
   'src/main/orcad/runtime-launch/',
   'src/main/orcad/serve-startup/',
@@ -154,6 +156,7 @@ export const LINUX_PACKAGE_PREFIXES = [
   'src/main/startup/quit/',
   'src/main/startup/serve-launch/',
   'src/main/server/',
+  'src/main/system/linux-rttime-limit.ts',
   'src/main/updater/linux-package/',
   'src/shared/remote-runtime/serve-supervisor/'
 ]
@@ -209,6 +212,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/windows-dpapi/current-user-unprotect.win32.test.ts',
   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
   'src/main/git/worktrees/removal/detached-worktree-removal-real-git.test.ts',
+  'src/main/text-generation/execution/source-control-agent-launch.win32.test.ts',
   'src/main/cli/wsl/wsl-cli-powershell-boundary.test.ts',
   'src/main/orca-profiles/profile-index-store.test.ts',
   'src/shared/secure-storage/secure-path-windows-acl.win32.test.ts',
@@ -294,6 +298,8 @@ const WINDOWS_BOUNDARY_PREFIXES = [
   'src/main/runtime/rpc/server/pairing/',
   'src/main/ssh/remote-exec/ssh-remote-powershell',
   'src/main/ssh/system-transport/system-ssh-termination',
+  'src/main/text-generation/execution/source-control-agent-launch',
+  'src/main/text-generation/execution/source-control-agent-termination',
   'src/main/windows/',
   'src/shared/agent-launch/startup/setup-agent-sequencing',
   'src/shared/agent-launch/startup/windows-powershell-prompt-quotes',

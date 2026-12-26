@@ -14,8 +14,7 @@ import {
 import type { PRRefreshEventPublisher } from './pr-refresh-event-publisher'
 import type { PRRefreshPacing } from './pr-refresh-pacing'
 import type { PRRefreshQueue, PRRefreshQueueEntry } from './pr-refresh-queue'
-import { rowsToReadTogether } from './pr-refresh-row-group'
-import { readPRsTogether } from '../../client/lookup/pull-request-sidebar-batch'
+import { PRRefreshRowGroup, rowsToReadTogether } from './pr-refresh-row-group'
 import { PRWatchJobRunner } from './pr-refresh-watch-jobs'
 import { prRefreshRateLimitPausedUntil } from './pr-refresh-rate-limit-gate'
 import {
@@ -33,6 +32,7 @@ export type PRRefreshRegistrationCheck = (candidate: GitHubPRRefreshCandidate) =
 
 export class PRRefreshQueueDrainer {
   private draining = false
+  private readonly rowGroup = new PRRefreshRowGroup(() => this.schedule())
   registrationCheck: PRRefreshRegistrationCheck | null = null
   readonly watchJobs: PRWatchJobRunner
   readonly hostedJobs: HostedPRReadJobs
@@ -78,7 +78,7 @@ export class PRRefreshQueueDrainer {
     try {
       for (;;) {
         // One selection per decision: pruning closed windows may leave no work at all.
-        const ordered = this.scheduler.ordered()
+        const ordered = this.rowGroup.startable(this.scheduler.ordered())
         let next = ordered[0]
         if (!next) {
           return
@@ -108,7 +108,7 @@ export class PRRefreshQueueDrainer {
         }
 
         const together = rowsToReadTogether(next, ordered, this.pacing.remainingBudget())
-        await readPRsTogether(together.map((entry) => () => this.run(entry)))
+        await this.rowGroup.start(together.map((entry) => () => this.run(entry)))
       }
     } finally {
       this.draining = false

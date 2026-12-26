@@ -19,16 +19,11 @@ import {
   structuredWorkerRecordIsCurrent
 } from './structured-worker-identity'
 
-type SessionTabReader = Pick<
-  NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
-  'getPersistedVisibleSessionTabIndex'
-> &
-  Partial<
-    Pick<
-      NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
-      'getSessionTabId' | 'isSessionTabVisible' | 'deps'
-    >
-  >
+type SessionHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
+type SessionTabReader = Partial<Pick<SessionHost, 'deps'>> & {
+  tabs: Pick<SessionHost['tabs'], 'getPersistedVisibleSessionTabIndex'> &
+    Partial<Pick<SessionHost['tabs'], 'getSessionTabId' | 'isSessionTabVisible'>>
+}
 
 type CustodySource =
   | ReturnType<typeof captureStructuredWorkerTabVisibility>
@@ -69,7 +64,7 @@ export function structuredSessionTabRetired(
     if (typeof host.deps?.store?.isSessionTabRetired === 'function') {
       return host.deps.store.isSessionTabRetired(sessionId)
     }
-    const index = host.getPersistedVisibleSessionTabIndex?.()
+    const index = host.tabs.getPersistedVisibleSessionTabIndex?.()
     return index?.present === true && !index.sessionIds.includes(sessionId)
   } catch {
     return false
@@ -110,10 +105,10 @@ function structuredSessionTabListed(
 ): boolean {
   try {
     return (
-      (host.getSessionTabId && host.isSessionTabVisible
-        ? host.getSessionTabId(sessionId) !== null && host.isSessionTabVisible(sessionId)
-        : (host.getPersistedVisibleSessionTabIndex?.().sessionIds.includes(sessionId) ?? false)) ||
-      readTeammateListsChat(host, sessionId, workspaceId)
+      (host.tabs.getSessionTabId && host.tabs.isSessionTabVisible
+        ? host.tabs.getSessionTabId(sessionId) !== null && host.tabs.isSessionTabVisible(sessionId)
+        : (host.tabs.getPersistedVisibleSessionTabIndex?.().sessionIds.includes(sessionId) ??
+          false)) || readTeammateListsChat(host, sessionId, workspaceId)
     )
   } catch {
     return false
@@ -293,7 +288,7 @@ export function captureStructuredWorkerTabVisibility() {
     isListed: (sessionId: string, workspaceId: string): boolean => {
       if (!listed) {
         try {
-          listed = new Set(host?.getPersistedVisibleSessionTabIndex?.().sessionIds ?? [])
+          listed = new Set(host?.tabs.getPersistedVisibleSessionTabIndex?.().sessionIds ?? [])
         } catch {
           listed = new Set()
         }
