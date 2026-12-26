@@ -50,10 +50,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       return
     }
     const pending = pendingAccountMove(record)
-    const from =
-      !host.moveSession(id)?.child && pending && pick.hasAccount(pending.accountId)
-        ? pending.accountId
-        : source
+    const from = pending && pick.hasAccount(pending.accountId) ? pending.accountId : source
     if (from === accountId) {
       return
     }
