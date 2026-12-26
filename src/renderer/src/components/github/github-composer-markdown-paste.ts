@@ -32,7 +32,7 @@ const PLUS_LINE = /^\+/m
 const NEXT_INLINE_TEXT = /\n(?=[ \t>]*(?:\n|\||[-*+] |\d{1,9}[.)] |#{1,6} ))/
 const INLINE_MARKERS = /[*~<]+|(?<!\w)_|_(?!\w)/g
 // Keeps those scans of all texts, and the ones that write them back, within a 16 ms frame.
-const MAX_MARKER_SCAN = 800_000
+const MAX_MARKER_SCAN = 400_000
 
 /** Editor handlers that insert pasted Markdown as Markdown; "Paste as plain text" stays literal. */
 function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
