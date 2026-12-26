@@ -49,6 +49,7 @@ const questionRequestSchema = lazyZodSchema(() =>
       .min(1)
   })
 )
+const backgroundTaskOutputSchema = lazyZodSchema(() => z.object({ isBackground: z.literal(true) }))
 const planRequestSchema = lazyZodSchema(() =>
   z.object({ plan: z.string().nullish(), overview: z.string().nullish() })
 )
@@ -245,6 +246,11 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   detachedReplies: Object.fromEntries(REPORTS.map((method) => [method, {}])),
   normalizeToolUpdate,
   diffNullOldTextIsNewFile: true,
+  // Without a `subagents` capability, Cursor ends the prompt while background Tasks run and never reports their end.
+  toolIdleWork: (update) =>
+    update.status === 'completed' && backgroundTaskOutputSchema.safeParse(update.rawOutput).success
+      ? { endsUnreported: true }
+      : undefined,
   notification: (method, params) =>
     acpReplyNoticeFailure(method, params, BILLING_NOTICE) ??
     acpReplyNoticeFailure(

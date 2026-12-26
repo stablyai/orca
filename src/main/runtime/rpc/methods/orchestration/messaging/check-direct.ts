@@ -56,8 +56,8 @@ export async function checkDirectMailbox(args: {
             runId: args.runId
           })
         : (showAll
-            ? db.getAllMessagesForHandle(handle, undefined, typeFilter, args.runId)
-            : db.getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
+            ? db.inbox.getAllMessagesForHandle(handle, undefined, typeFilter, args.runId)
+            : db.inbox.getUnreadMessages(handle, typeFilter, { excludeRunOwnedDirect: true })
           ).filter((message) => args.runId === undefined || message.run_id === args.runId)
     if (
       consumeUnread &&
@@ -100,7 +100,7 @@ export async function checkDirectMailbox(args: {
   }
   const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
   for (;;) {
-    // Abort on socket close to release the long-poll slot immediately.
+    // Abort on socket close to release the waiter immediately.
     const waitResult = await runtime.waitForMessage(handle, {
       typeFilter,
       timeoutMs: deadline === undefined ? undefined : Math.max(0, deadline - Date.now()),

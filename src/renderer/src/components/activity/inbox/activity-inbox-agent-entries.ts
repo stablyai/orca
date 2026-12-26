@@ -4,9 +4,8 @@ import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
-import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
 import { activityInboxKind, isActivityInboxToDo } from './activity-inbox'
-import { botOfWorkspace } from './activity-inbox-bot-workspace'
+import { botOfWorkspace, isBotWorkspace } from './activity-inbox-bot-workspace'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
 export type AgentEntry = Extract<ActivityInboxEntry, { kind: 'agent' }>
@@ -21,16 +20,12 @@ function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgen
     return { entry: null, hidden: false }
   }
   const state = useAppStore.getState()
-  const bot = botOfWorkspace(state, bots, thread.worktree)
   // A bot's finished turns are its own work, not news to you; what it needs from you, and a failure only you
-  // can fix, are. Matches the rail dot's id-based fallback when the workspace is unknown to the store.
+  // can fix, are. The rail dot asks the same.
   if (
     kind === 'outcome' &&
     activityThreadStatusId(thread) !== 'failed' &&
-    (bot !== null ||
-      (bots.length > 0 &&
-        findBotByWorkspace(bots, thread.worktree.id) !== null &&
-        state.getKnownWorktreeById(thread.worktree.id) === undefined))
+    isBotWorkspace(state, bots, thread.worktree)
   ) {
     return { entry: null, hidden: true }
   }
@@ -46,7 +41,7 @@ function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgen
       ask: kind === 'ask',
       read: !thread.unread,
       ...(todo ? { todo: true as const } : {}),
-      bot
+      bot: botOfWorkspace(state, bots, thread.worktree)
     }
   }
 }

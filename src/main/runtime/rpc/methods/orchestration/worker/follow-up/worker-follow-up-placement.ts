@@ -41,6 +41,8 @@ export type WorkerFollowUp = {
   acceptedBy?: { callerFingerprint: string; requestId: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
   takesMailOf?: string
+  /** The Dispatch whose answered question starts this follow-up, checked again in the claim. */
+  answersDispatch?: string
   /** Appended to the Task when a reopen falls back to a fresh agent. */
   earlierWork?: string
 }
@@ -151,7 +153,7 @@ export async function reopenWorkerChat(
   // A chat Orca's release left asleep stays Orca's; an external chat or a tab the user brought back stays theirs.
   const userOpened =
     externalCustody ||
-    (host.isSessionTabVisible(sessionId) &&
+    (host.tabs.isSessionTabVisible(sessionId) &&
       host.deps.store.getRecord(sessionId)?.sleptAt === undefined)
   await publishChatTabInBackground(runtime, host, sessionId)
   return {
@@ -218,10 +220,10 @@ export function prepareRetainedWorkerChat(
       }
     },
     assertStarting: (dispatchId) => {
-      const custody = db.getWorkerTerminalResourceByOwner(dispatchId)
+      const custody = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
       if (
-        db.getWorkerDispatch(dispatchId)?.state !== 'starting' ||
-        db.getDispatchContextById(dispatchId)?.status !== 'pending' ||
+        db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'starting' ||
+        db.dispatches.getDispatchContextById(dispatchId)?.status !== 'pending' ||
         custody?.id !== selected.resourceId ||
         custody.ownership_state !== 'owned'
       ) {
@@ -238,5 +240,5 @@ export function workerChatTabVisible(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   running: RunningStructuredSession
 ): boolean {
-  return running.lineage.some((sessionId) => host.isSessionTabVisible(sessionId))
+  return running.lineage.some((sessionId) => host.tabs.isSessionTabVisible(sessionId))
 }

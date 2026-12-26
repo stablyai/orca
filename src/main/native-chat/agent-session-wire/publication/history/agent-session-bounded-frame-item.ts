@@ -1,7 +1,7 @@
 import {
   dshTodoInput,
   isDshTodoWriteName
-} from '../../../../../shared/native-chat/input/task-lists/native-chat-task-list'
+} from '#shared/native-chat/input/task-lists/native-chat-task-list'
 import type {
   AgentJournalRenderItem,
   AgentJournalStatusItem,

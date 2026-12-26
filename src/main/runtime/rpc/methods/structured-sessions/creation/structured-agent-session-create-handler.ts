@@ -1,5 +1,5 @@
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
-import { isHostShuttingDown } from '../../../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../../../host/host-shutdown-state'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
   callerTabPerson,
@@ -46,7 +46,7 @@ import {
 async function resolveClientSuppliedAttach(params: z.infer<typeof AttachParams>, ctx: RpcContext) {
   await ensureHostInstalled(ctx, params.agent)
   const host = requireHost(ctx, params.agent)
-  if (!host.supportsCreate(params.location, params.agent)) {
+  if (!host.reads.supportsCreate(params.location, params.agent)) {
     throw agentSessionRefusalError('structured_agent_session_unsupported', {
       reason: 'hostUnsupported'
     })
@@ -246,7 +246,7 @@ export async function handleStructuredAgentSessionCreateSupport(
     }
     // Validate the handoff before the client closes the terminal or opens the chat.
     // Check active workers and live writers first so a refusal never reads or caches transcripts.
-    await ctx.runtime.assertStructuredAdoptionTerminalWritersExited(
+    await ctx.runtime.parts.chatHost.cliWriterGuard.assertAdoptionWritersExited(
       params.agent,
       params.resumeFrom.providerSessionId,
       params.resumeFrom.closingPaneKeys

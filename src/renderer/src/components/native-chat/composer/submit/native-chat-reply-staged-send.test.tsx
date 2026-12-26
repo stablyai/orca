@@ -5,12 +5,12 @@
 // message it answered.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
-import { hydrateNativeChatComposerDrafts } from '../../drafts/native-chat-composer-draft-load'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
-} from '../../drafts/native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { useNativeChatDraft } from '../../drafts/use-native-chat-draft'
 import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
@@ -19,16 +19,16 @@ import {
   readNativeChatReplyTarget,
   resetNativeChatReplyTargetsForTests,
   setNativeChatReplyTarget
-} from '../reply/native-chat-reply-target'
+} from '@/store/native-chat/replies/native-chat-reply-target'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   resetStructuredAgentSessionSendsForTests,
   sendStructuredAgentSessionMessage,
   stopStructuredAgentSessionSends
-} from '../../session/structured/delivery/structured-agent-session-message-sender'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { getStructuredAgentSessionPendingSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 
@@ -56,7 +56,7 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-support', () => ({
   structuredAgentSessionHostSupports: vi.fn(async () => true)
 }))
-vi.mock('../../drafts/native-chat-draft-attachment-staging', async (load) => ({
+vi.mock('@/store/native-chat/drafts/native-chat-draft-attachment-staging', async (load) => ({
   ...(await load<object>()),
   hasNativeChatStagedFiles: () => true,
   // A remote host keeps staged files elsewhere: preparing rewrites their paths in the message.
@@ -75,7 +75,7 @@ vi.mock('../../drafts/native-chat-draft-attachment-staging', async (load) => ({
       })
   })
 }))
-vi.mock('@/components/native-chat/telemetry/native-chat-telemetry', () => ({
+vi.mock('@/lib/agent-session/telemetry/native-chat-telemetry', () => ({
   emitNativeChatMessageSent: vi.fn()
 }))
 
@@ -286,11 +286,11 @@ describe('a staged reply while its upload is pending', () => {
       clearNativeChatComposerDraftsForTests()
       vi.resetModules()
       const [draftLoad, draftReset, draftStorage, draftStore, staging] = await Promise.all([
-        import('../../drafts/native-chat-composer-draft-load'),
-        import('../../drafts/native-chat-draft-reset'),
-        import('../../drafts/native-chat-composer-draft-storage'),
-        import('../../drafts/native-chat-composer-draft-store'),
-        import('../../drafts/native-chat-draft-attachment-staging')
+        import('@/store/native-chat/drafts/native-chat-composer-draft-load'),
+        import('@/store/native-chat/drafts/native-chat-draft-reset'),
+        import('@/store/native-chat/drafts/native-chat-composer-draft-storage'),
+        import('@/store/native-chat/drafts/native-chat-composer-draft-store'),
+        import('@/store/native-chat/drafts/native-chat-draft-attachment-staging')
       ])
       try {
         draftStorage.setNativeChatComposerDraftStorageForTests(

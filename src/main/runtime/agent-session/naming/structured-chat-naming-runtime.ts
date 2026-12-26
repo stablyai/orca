@@ -4,7 +4,7 @@ import {
   BOT_HOME_NAME,
   botHomeOfSession,
   legacyTeammateHomeNames
-} from '../../../../shared/bots/bot-home-of'
+} from '../../../../shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
@@ -73,12 +73,14 @@ export function structuredChatNamingDeps(
     getSettings: () => getStore().getSettings(),
     readFirstPrompt: async (sessionId, hostStartedAt) => {
       const host = getStructuredAgentSessionHost()
-      return host ? host.namingPrompt(sessionId, hostStartedAt) : ''
+      return host ? host.reads.namingPrompt(sessionId, hostStartedAt) : ''
     },
     readJournalFirstPrompt: async (sessionId) => {
       const host = getStructuredAgentSessionHost()
-      return host ? host.namingPrompt(sessionId) : ''
+      return host ? host.reads.namingPrompt(sessionId) : ''
     },
+    readOwnTitle: async (sessionId) =>
+      (await getStructuredAgentSessionHost()?.deps.adapter.readOwnTitle?.(sessionId)) ?? null,
     workerTaskTitle: runtime.workerTaskTitle,
     isWorkerChat: runtime.isWorkerChat,
     isBotHomeChat: (record) => {

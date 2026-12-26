@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup, BotGroupRemoteMember } from '../../../../../shared/bots/bot-group'
+import type { BotGroup, BotGroupRemoteMember } from '../../../../../shared/bots/groups/bot-group'
 import { savedRemoteMemberBot } from '../../../../../shared/bots/groups/bot-group-roster'
 import {
   parseRoutableExecutionHostId,

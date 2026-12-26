@@ -1,14 +1,14 @@
 /** Stores mail to a bot with Orca's record of the request beside it, after the checks pass. */
 
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
-import { loadGroupMember } from '../../../../../bots/bot-group-runtime-registry'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
+import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
-import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
+import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
 import {
   failureHeldChat,
   heldChatSentNext,
   type HeldChat
-} from '../../../../../bots/bot-held-chat-request'
+} from '../../../../../bots/chats/bot-held-chat-request'
 import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
 import { botRequestPayload } from '../../../../../bots/requests/bot-request-view'
@@ -34,7 +34,7 @@ import {
   type ActingMail
 } from './bot-recipient'
 import { exposeMessage } from './mailbox-message-receipt'
-import { botChatMailReachNow } from '../../bots-chats'
+import { botChatMailReachNow } from '../../bots-chat-reach'
 import { resolveItem } from '../../bots-items-write-support'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
@@ -200,7 +200,7 @@ async function admitBotRequestMail(
   const blockedReceipt = (
     blocked: Exclude<BotRequestAdmission, { kind: 'sent' }>
   ): { sent: false; receipt: unknown } => {
-    const earlier = db.getMessageById(blocked.messageId)
+    const earlier = db.inbox.getMessageById(blocked.messageId)
     return {
       sent: false,
       receipt: {
@@ -216,14 +216,20 @@ async function admitBotRequestMail(
   if (blocked) {
     return blockedReceipt(blocked).receipt
   }
-  // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
   const questionLinked =
     record.fromBotId !== null &&
     record.fromBotId === record.toBotId &&
     record.purpose === 'handoff' &&
     record.answersRequest !== undefined &&
     db.botRequests.getBotRequest(record.answersRequest)?.purpose === 'question'
-  const payload = botRequestPayload(record, messageId, args.from, args.images, questionLinked)
+  const payload = botRequestPayload(
+    record,
+    messageId,
+    args.from,
+    args.images,
+    questionLinked,
+    params.payload
+  )
   const request = {
     ...key,
     fromBotId: record.fromBotId,
@@ -241,7 +247,7 @@ async function admitBotRequestMail(
             db,
             handle: address,
             senderRunId: args.senderRunId,
-            senderCoordinates: (runId) => db.getCoordinatedRun(args.sender, runId) !== undefined
+            senderCoordinates: (id) => db.runs.getCoordinatedRun(args.sender, id) !== undefined
           })
     if (!recipient.ok) {
       throw new OrchestrationError(recipient.code, recipient.message)
@@ -271,7 +277,7 @@ async function admitBotRequestMail(
       return blockedReceipt(admission)
     }
     const { message } = admission
-    room?.groups.noteMailed(groupScope?.operationId, target.id)
+    room?.groups.noteMailed(groupScope, target.id, message.id)
     card.write({ messageId: message.id })
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,

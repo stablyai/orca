@@ -83,7 +83,7 @@ it('rejects untrusted callers before consulting either consent handler’s store
     }
   ]
   const read = vi.spyOn(store, 'getSettings')
-  const runner = vi.spyOn(runtime, 'agentCliAutoUpdate')
+  const runner = vi.spyOn(runtime.parts.commands, 'agentCliAutoUpdate')
   for (const ctx of blocked) {
     expect(receiptStatus(ctx)).toEqual({})
     await expect(receipts.handler(undefined, ctx)).rejects.toThrow('desktop app')
