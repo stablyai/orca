@@ -20,7 +20,7 @@ const PLACEHOLDER_RE = /\{\{[^}]+\}\}/g
 const KEY_LITERAL_SCAN_ROOT = 'src'
 const KEY_LITERAL_RE = /['"`]([A-Za-z][\w-]*(?:\.[\w-]+)+)['"`]/g
 const DYNAMIC_KEY_HEAD_RE =
-  /\b(?:t|translate\w*)\s*(?:!\s*)?(?:\?\.\s*)?\(\s*(?:`([A-Za-z][\w-]*\.[\w.-]*)\$\{|['"]([A-Za-z][\w-]*\.[\w.-]*)['"]\s*\+)/g
+  /(?<![\p{ID_Continue}$\u200C\u200D])(?:t|translate\w*)\s*(?:!\s*)?(?:\?\.\s*)?\(\s*(?:`([A-Za-z][\w-]*\.[\w.-]*)\$\{|['"]([A-Za-z][\w-]*\.[\w.-]*)['"]\s*\+)/gu
 // i18next resolves `key_one` etc. from the base key at runtime.
 const PLURAL_SUFFIX_RE = /_(?:zero|one|two|few|many|other)$/
 
