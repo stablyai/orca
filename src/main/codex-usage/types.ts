@@ -1,4 +1,5 @@
 import type { CodexUsageRawUsage } from './codex-usage-token-delta'
+import type { SessionDailyProjection } from '../usage/reporting/session-daily-projection'
 
 /** Store long-context subsets as counts so pricing changes can reprice history without rescanning. */
 export type CodexLongContextTokens = {
@@ -101,6 +102,7 @@ export type CodexUsageSession = {
 } & CodexLongContextTokens
 
 export type CodexUsageDailyAggregate = {
+  sessionId?: string
   day: string
   model: string | null
   projectKey: string
@@ -128,6 +130,7 @@ export type CodexUsagePersistedFile = CodexUsageProcessedFile & {
 }
 
 export type CodexUsagePersistedState = {
+  sessionDaily?: SessionDailyProjection
   schemaVersion: number
   worktreeFingerprint: string | null
   processedFiles: CodexUsagePersistedFile[]

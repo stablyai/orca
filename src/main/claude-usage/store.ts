@@ -31,6 +31,9 @@ import {
 import { totalClaudeTokens } from './claude-billable-tokens'
 import { buildRecentSessions } from './claude-usage-session-rows'
 import { resolveAutomationRunUsage } from './claude-usage-automation-attribution'
+import { queryBotUsage } from '../usage/reporting/bot-usage-query'
+import { validSessionDailyProjection } from '../usage/reporting/session-daily-projection'
+import type { BotUsageQueryInput } from '../../shared/agent-usage/analytics/bot-usage'
 import {
   parseClaudeUsageReport,
   readClaudeUsageReportFile,
@@ -59,7 +62,16 @@ function getDefaultState(): ClaudeUsagePersistedState {
 
 function normalizePersistedState(state: ClaudeUsagePersistedState): ClaudeUsagePersistedState {
   if (state.schemaVersion === 6 || state.schemaVersion === SCHEMA_VERSION) {
-    return state
+    return {
+      ...state,
+      sessionDaily: validSessionDailyProjection(
+        state.sessionDaily,
+        'claude',
+        state.sessions,
+        state.dailyAggregates,
+        state.scanState
+      )
+    }
   }
   // Scanner changes invalidate totals, but preserving enabled keeps existing tracking on.
   const defaults = getDefaultState()
@@ -115,6 +127,17 @@ export class ClaudeUsageStore extends UsageProviderStoreLifecycle<
       projectBreakdown: buildBreakdown(this.state, scope, range, 'project'),
       recentSessions: buildRecentSessions(this.state, scope, range, recentSessionLimit)
     }
+  }
+
+  async getBotUsage(query: BotUsageQueryInput) {
+    await this.whenLoaded()
+    return queryBotUsage(
+      'claude',
+      this.state.dailyAggregates,
+      this.getScanState(),
+      query,
+      this.state.sessionDaily
+    )
   }
 
   async getSummary(scope: ClaudeUsageScope, range: ClaudeUsageRange): Promise<ClaudeUsageSummary> {

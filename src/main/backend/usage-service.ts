@@ -12,6 +12,7 @@ import {
 import type { UsageStoreHost } from '../usage/usage-store-host'
 import { stopUsageScanWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
 import type { UsageProviderKey } from '../../shared/backend/backend-service-contract'
+import { BotUsageQuery } from '../../shared/agent-usage/analytics/bot-usage'
 import type { ProviderApiSpend } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 
 const rangeSchema = lazyZodSchema(() =>
@@ -179,6 +180,12 @@ export function createUsageService(host: UsageStoreHost) {
       }
     )
   })
+  handlers.set('claudeUsage:getBotUsage', (raw) =>
+    stores.claudeUsage.getBotUsage(BotUsageQuery.parse(raw))
+  )
+  handlers.set('codexUsage:getBotUsage', (raw) =>
+    stores.codexUsage.getBotUsage(BotUsageQuery.parse(raw))
+  )
   let accepting = true
   const active = new Set<Promise<unknown>>()
   const stop = async (): Promise<void> => {

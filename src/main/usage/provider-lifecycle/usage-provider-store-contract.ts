@@ -1,4 +1,5 @@
 import type { AgentTokenDay } from '../reporting/token-usage/agent-token-usage'
+import type { SessionDailyProjection } from '../reporting/session-daily-projection'
 import type { AgentTokenProvider } from '../../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import type { UsageScanWorktreeRef } from './usage-provider-contract'
 import type {
@@ -15,6 +16,7 @@ type UsageProviderScanState = {
 }
 
 export type UsageProviderStoreState<SourceKey extends string> = {
+  sessionDaily?: SessionDailyProjection
   schemaVersion: number
   worktreeFingerprint: string | null
   sessions: unknown[]
@@ -48,7 +50,9 @@ export type UsageProviderStoreLifecycleConfig<
   scan: (
     worktrees: UsageScanWorktreeRef[],
     sourceCache: UsageSourceCacheRef
-  ) => Promise<Pick<State, 'sessions' | 'dailyAggregates'>>
+  ) => Promise<
+    Pick<State, 'sessions' | 'dailyAggregates'> & { sessionDaily?: SessionDailyProjection }
+  >
   splitCacheFile: (request: UsageCacheSplitRequest) => Promise<UsageCacheSplitResult>
 }
 

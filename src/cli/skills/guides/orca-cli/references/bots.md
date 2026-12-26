@@ -23,6 +23,10 @@ Open a guide with `ORCA skills get orca-cli --reference <name>` only when the co
 | Setup & import | `google-setup`, `composio`, `bot-import` | Setting up Google from scratch, Composio apps/events, or importing a bot from another app |
 | Workers | `ORCA skills get orchestration` | Multi-worker specs, task DAGs, `--on <server>`, and worker recovery |
 
+## Bot token usage
+
+`ORCA bot usage --bot <name> --from <YYYY-MM-DD> --to <YYYY-MM-DD> [--json]` reads cached Stats & Usage aggregates, with chat, worker and background-session detail. Dates select inclusive persisted calendar-day buckets; their historical timezone is unverified, and the current host timezone is shown separately. Without `--bot`, run from the bot's own chat. Only native Claude and Codex sessions on that host are currently attributed. It never refreshes usage, enables tracking or runs inference. API-equivalent estimates are not billing or subscription quota. Coverage is always partial: imported/forked history, uncertain or shared workers, missing records and providers, old aggregates without session identity, SSH/WSL and paired workers remain explicitly excluded. `--environment` queries a different host independently; do not sum copied histories across hosts.
+
 ## Leaving a thread (`--leave-thread`)
 
 When the person asking you in a Slack, Discord, Feishu/Lark, or Telegram group thread directly wants you to leave it (stop following, stop listening, go quiet here, in any words or language):

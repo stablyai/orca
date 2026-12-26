@@ -7,6 +7,23 @@ import { Callout } from '@/components/docs/prose'
 
 The `orca` CLI talks to a running Orca runtime. Use it when a shell script or agent needs to inspect worktrees, launch terminals, open files, automate the built-in browser, or report progress back into Orca.
 
+## Bot token usage
+
+```bash
+orca bot usage --bot reviewer --from 2026-12-01 --to 2026-12-07
+orca bot usage --bot reviewer --from 2026-12-01 --to 2026-12-07 --json
+```
+
+Reads existing Stats & Usage aggregates for one bot, with a measured total and details by chat, worker and background session. Both dates select inclusive persisted calendar-day buckets. The host's current timezone is displayed separately: older buckets do not prove their original timezone, so `aggregationTimezone` is null. From a bot's chat, `--bot` can be omitted. The query never enables tracking, refreshes providers, scans transcripts, runs inference or updates credentials.
+
+Currently Claude and Codex are supported. Fresh input, cache reads, cache writes and output are disjoint; reasoning is a reported subset of output and is never added again. Costs reuse the local Stats price tables, including long-context pricing. An unknown price leaves the estimate unknown and shows the priced subtotal separately. API-equivalent estimates are neither actual charges nor subscription quota.
+
+Coverage is always partial. Legacy daily aggregates have no session identity until the next normal Stats scan. Missing records, imported/forked provider sessions and workers without exclusive attribution are excluded rather than guessed. A worker with usage predating its dispatch is also excluded. Unmatched host usage includes other bots and non-bot sessions; it is never included in the selected bot's total. With no attributed measurements, tokens are unavailable rather than zero. Disabled tracking can still expose an explicitly dated cached measurement.
+
+The command reads only native sessions on the selected host. `--environment` queries another host separately. SSH, WSL and paired-worker consumption is excluded from the local report, and no automatic cross-host sum is made. Do not add reports from hosts with copied transcript histories: their source records may overlap. Worker ancestry follows the existing dispatch graph to depth eight. Folder workspaces require no Git repository.
+
+Session/day details are a compact, derived projection in the existing report; Stats retains its ordinary daily aggregates. The host expands only requested session details. `unmatchedHostUsageScope: "host-range-minus-selected-bot"` is a host remainder, including other bots, personal sessions and unresolved ownership. It is not an amount owed by the selected bot. Coverage and temporal ownership remain unverified; these reports are not suitable for enforcing budgets. See the [accounting and performance assessment](https://github.com/stablyai/orca/blob/main/docs/bug-reproductions/bot-usage/README.md).
+
 ## Verify the runtime
 
 Register the CLI under [Settings → General → Orca CLI](/docs/settings), then check that it can reach Orca.

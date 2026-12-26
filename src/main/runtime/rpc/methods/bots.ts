@@ -30,6 +30,7 @@ import {
 } from '../../../bots/chat-tree/bot-chat-tree-host'
 import { BOT_LIST_METHOD } from './bots-list'
 import { BOT_CREATE_METHOD } from './bots-create'
+import { BOT_USAGE_METHOD } from './bots-usage'
 import { updateBot } from './bots-update'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
 import { BOT_CHATS_METHODS, botChatsSummary, readBotChatsNow } from './bots-chats'
@@ -70,6 +71,7 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
 
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
+  BOT_USAGE_METHOD,
   BOT_LIST_METHOD,
   defineMethod({
     name: 'bots.roster',

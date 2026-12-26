@@ -6,6 +6,7 @@ import {
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
+import type { SessionDailyProjection } from '../reporting/session-daily-projection'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
 import type { MuseUsageDailyAggregate, MuseUsageSession } from '../../muse-usage/types'
@@ -52,6 +53,7 @@ export function scanClaudeUsageFilesViaWorker(
   profileDirs: string[]
 ): Promise<{
   sessions: ClaudeUsageSession[]
+  sessionDaily?: SessionDailyProjection
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
   return scanClaudeUsageOnWorker(
@@ -67,6 +69,7 @@ export function scanCodexUsageFilesViaWorker(
   sourceCache: UsageSourceCacheRef
 ): Promise<{
   sessions: CodexUsageSession[]
+  sessionDaily?: SessionDailyProjection
   dailyAggregates: CodexUsageDailyAggregate[]
 }> {
   return scanCodexUsageOnWorker((body) => getSharedClient().scan(body), worktrees, sourceCache)

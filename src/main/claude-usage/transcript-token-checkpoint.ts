@@ -7,6 +7,7 @@ import type {
   ClaudeUsageTokenTotals,
   ClaudeUsageTurnProjection
 } from './types'
+import { usageDailyAggregateKey } from '../usage/rollups/usage-rollup-records'
 import { addLongContext } from './claude-billable-tokens'
 import { longContextTurnTokens } from './claude-model-pricing'
 
@@ -137,10 +138,6 @@ function maximaTotals(row: Readonly<ClaudeUsageTokenMaxima>): ClaudeUsageTokenTo
   }
 }
 
-function dailyKey(day: string, model: string | null, projectKey: string): string {
-  return [day, model ?? 'unknown', projectKey].join('::')
-}
-
 export function applyTokenCorrection(
   correction: ClaudeUsageTokenCorrection,
   sessions: Map<string, ClaudeUsageSession>,
@@ -154,7 +151,7 @@ export function applyTokenCorrection(
   const location = session?.locationBreakdown.find(
     (entry) => entry.locationKey === projection.projectKey
   )
-  const aggregate = daily.get(dailyKey(projection.day, projection.model, projection.projectKey))
+  const aggregate = daily.get(usageDailyAggregateKey(projection))
   if (!session || !location || !aggregate) {
     throw new Error('Claude usage checkpoint does not match its cached projection.')
   }

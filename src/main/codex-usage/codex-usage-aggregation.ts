@@ -7,6 +7,7 @@ export const codexUsageAggregation = createUsageEventAggregation<
   CodexUsageAttributedEvent,
   CodexUsageMetric
 >({
+  sessionDaily: true,
   metric: {
     empty: () => ({
       hasInferredPricing: false,

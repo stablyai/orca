@@ -14,6 +14,7 @@ import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
 import {
   readAgentSessionRecordStore,
+  readOpenedAgentSessionRecords,
   type AgentSessionRecordReader
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -82,7 +83,7 @@ function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatT
   }
 }
 
-async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
+export async function readBotChatBase(host: BotChatTreeHost, bot: Bot) {
   const store = await host.sessionRecords()
   const inputs = readBotChatInputs(host, bot)
   // The index keeps the base between reads; without one, a read builds it from every record.
@@ -317,7 +318,7 @@ export function runtimeBotChatTreeIndex(runtime: OrcaRuntimeService): BotChatTre
   const activity = runtimeBotActivityHost(runtime)
   return createBotChatTreeIndex({
     bots: () => runtime.bots.list(),
-    records: readAgentSessionRecordStore,
+    records: readOpenedAgentSessionRecords,
     db: () => runtime.getOrchestrationDb(),
     backgroundRuns: runtime.lookAround,
     inputs: (bot) => readBotChatInputs(activity, bot),
