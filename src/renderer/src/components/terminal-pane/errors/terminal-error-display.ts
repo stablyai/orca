@@ -72,6 +72,13 @@ const SOURCE_RESTORE_REQUIRED = tokenPattern(
 // The pane's saved session is owned by another host connection, e.g. an older build's relay tab.
 const OWNER_HOST_MISMATCH = tokenPattern('terminal_pane_owner_host_mismatch')
 
+// Worded by legacy-wsl-runtime-auth-inspect-outcome.ts: WSL did not answer a login check step in time.
+const WSL_LOGIN_CHECK_TIMEOUT = /Legacy WSL auth drain \w+ failed \(timeout\)/
+
+export function isWslLoginCheckTimeout(error: string): boolean {
+  return WSL_LOGIN_CHECK_TIMEOUT.test(error)
+}
+
 export type TerminalPaneErrorCode = 'ssh-connect-failed'
 export type TerminalPaneErrorOptions = {
   code?: TerminalPaneErrorCode
