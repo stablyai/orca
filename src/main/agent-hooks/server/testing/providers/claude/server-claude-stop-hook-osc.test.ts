@@ -168,3 +168,34 @@ it('saves the held turn with its reply when Orca quits', async () => {
     lastAssistantMessage: REPLY
   })
 })
+
+it('holds a Stop relayed from a remote host the same way', () => {
+  const relay = (hookEventName: string, state: 'working' | 'done', lastAssistantMessage?: string) =>
+    server.ingestRemote(
+      {
+        paneKey: PANE,
+        tabId: 'tab-1',
+        worktreeId: 'wt-1',
+        source: 'claude',
+        hookEventName,
+        payload: {
+          state,
+          prompt: 'remote work',
+          agentType: 'claude',
+          lastAssistantMessage,
+          mainAgent: { state, stateStartedAt: Date.now() }
+        }
+      },
+      'ssh-1'
+    )
+  relay('UserPromptSubmit', 'working')
+  osc('working')
+  relay('Stop', 'done', REPLY)
+  expect(row()).toMatchObject({ state: 'working', connectionId: 'ssh-1' })
+  osc('done')
+  expect(row()).toMatchObject({
+    state: 'done',
+    connectionId: 'ssh-1',
+    lastAssistantMessage: REPLY
+  })
+})
