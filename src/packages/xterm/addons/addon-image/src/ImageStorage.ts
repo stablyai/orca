@@ -34,14 +34,14 @@ class ImageTileInfo {
 export class ImageStorage implements IDisposable {
   // storage
   private _images: Map<number, IImageSpec> = new Map();
+  // Clients may upload several images before they print the placeholder cells that show them.
+  private readonly _awaitingCells: Set<number> = new Set();
   // Keyed by line object, so rows follow scroll regions, line inserts and scrollback like cells do.
   private readonly _placedRows: WeakMap<IBufferLine, IPlacedRow[]> = new WeakMap();
   private readonly _trimListeners: Map<'alternate' | 'normal', IDisposable> = new Map();
   private _insertTrims = false;
   // last used id
   private _lastId = 0;
-  // last evicted id
-  private _lowestId = 0;
   // whether a full clear happened before
   private _fullyCleared = false;
   // whether render should do a full clear
@@ -55,6 +55,7 @@ export class ImageStorage implements IDisposable {
   public onImageDeleted: ((storageId: number) => void) | undefined;
   // Placeholder cells carry image references in text and colors, not tile attributes.
   public onRenderLine: ((line: IBufferLine, row: number, cols: number) => void) | undefined;
+  public onCollectVisibleImages: ((line: IBufferLine, cols: number, ids: Set<number>) => void) | undefined;
 
   constructor(
     private _terminal: ITerminalExt,
@@ -96,7 +97,7 @@ export class ImageStorage implements IDisposable {
       throw RangeError('invalid storageLimit, should be at least 0.5 MB and not exceed 1G');
     }
     this._pixelLimit = (value / 4 * 1000000) >>> 0;
-    this._evictOldest(0);
+    this._evictImages(0);
   }
 
   public getUsage(): number {
@@ -120,6 +121,7 @@ export class ImageStorage implements IDisposable {
     const spec = this._images.get(id);
     if (!spec) return;
     this._images.delete(id);
+    this._awaitingCells.delete(id);
     // FIXME: really ugly workaround to get bitmaps deallocated :(
     if (window.ImageBitmap && spec.orig instanceof ImageBitmap) {
       spec.orig.close();
@@ -166,6 +168,38 @@ export class ImageStorage implements IDisposable {
     const ids = new Set<number>();
     for (let y = 0; y < this._terminal.rows; ++y) {
       for (const placed of this._rowsOn(buffer.lines.get(buffer.ybase + y))) ids.add(placed.imageId);
+    }
+    return ids;
+  }
+
+  public get isAwaitingCells(): boolean {
+    return this._awaitingCells.size > 0;
+  }
+
+  /** Stop waiting for the images whose placeholder cells are on `line`. */
+  public settleAwaitingCells(line: IBufferLine, cols: number): void {
+    if (!this.isAwaitingCells) return;
+    const shown = new Set<number>();
+    this.onCollectVisibleImages?.(line, cols, shown);
+    for (const id of shown) this._awaitingCells.delete(id);
+  }
+
+  /** Images the (maybe scrolled up) viewport shows or is about to show. */
+  public getVisibleImages(): Set<number> {
+    const { lines, ydisp } = this._terminal._core.buffer;
+    const cols = this._terminal.cols;
+    const ids = new Set<number>(this._awaitingCells);
+    for (let y = ydisp; y < ydisp + this._terminal.rows; ++y) {
+      const line = lines.get(y);
+      if (!line) break;
+      this.onCollectVisibleImages?.(line, cols, ids);
+      for (const placed of this._rowsOn(line)) {
+        if (placed.col < cols) ids.add(placed.imageId);
+      }
+      for (let x = 0; x < cols; ++x) {
+        const payload = line.getExtended(x)?.payload;
+        if (payload instanceof ImageTileInfo) ids.add(payload.imageId);
+      }
     }
     return ids;
   }
@@ -244,7 +278,7 @@ export class ImageStorage implements IDisposable {
 
   public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts): number {
     // never allow storage to exceed memory limit
-    this._evictOldest(img.width * img.height);
+    this._evictImages(img.width * img.height);
 
     let cellSize = this._renderer.cellSize;
     if (cellSize.width === -1 || cellSize.height === -1) {
@@ -264,6 +298,7 @@ export class ImageStorage implements IDisposable {
       layer: opts.layer,
       zIndex: opts.zIndex
     });
+    this._awaitingCells.add(imageId);
     this.onImageAdded?.();
     return imageId;
   }
@@ -285,7 +320,7 @@ export class ImageStorage implements IDisposable {
    */
   public addImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts): number {
     // never allow storage to exceed memory limit
-    this._evictOldest(img.width * img.height);
+    this._evictImages(img.width * img.height);
 
     // calc rows x cols needed to display the image
     let cellSize = this._renderer.cellSize;
@@ -632,21 +667,22 @@ export class ImageStorage implements IDisposable {
 
   // TODO: Do we need some blob offloading tricks here to avoid early eviction?
   // also see https://stackoverflow.com/questions/28307789/is-there-any-limitation-on-javascript-max-blob-size
-  private _evictOldest(room: number): number {
-    const used = this._getStoredPixels();
-    let current = used;
-    while (this._pixelLimit < current + room && this._images.size) {
-      const spec = this._images.get(++this._lowestId);
-      if (spec && spec.orig) {
+  // Orca: oldest off-screen images go first, visible ones only when that is not enough (#23547).
+  private _evictImages(room: number): void {
+    let current = this._getStoredPixels();
+    if (current + room <= this._pixelLimit) return;
+    const visible = this.getVisibleImages();
+    for (const evictVisible of [false, true]) {
+      for (const [id, spec] of this._images) {
+        if (current + room <= this._pixelLimit) return;
+        if (visible.has(id) !== evictVisible || !spec.orig) continue;
         current -= spec.orig.width * spec.orig.height;
         if (spec.actual && spec.orig !== spec.actual) {
           current -= spec.actual.width * spec.actual.height;
         }
-        spec.marker?.dispose();
-        this._delImg(this._lowestId);
+        this.deleteImage(id);
       }
     }
-    return used - current;
   }
 
   private _writeToCell(line: IBufferLine, x: number, imageId: number, tileId: number): void {
