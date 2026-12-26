@@ -104,7 +104,8 @@ export async function installedVersion(
     return null
   }
   versions.set(cli.program, { stamp, version, at: Date.now(), brand })
-  return direct && brand !== agent ? null : version
+  // Losing idle authority invalidates the offer, not the observation a waiting check needs.
+  return direct && (brand !== agent || !cli.directCurrent?.()) ? null : version
 }
 
 export function forgetInstalledVersion(cli: OwnAgentCli, aliases = false): void {

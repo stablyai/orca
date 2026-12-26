@@ -60,6 +60,7 @@ export type OwnAgentCli = {
   command: string
   /** Read as a chat's version check reads it. */
   version: { prefixArgs: readonly string[]; env: Record<string, string> }
+  directCurrent?: () => boolean
   /** Recheck a direct install. Only post-update verification allows binary replacement. */
   resolveDirect?: (phase?: 'cached' | 'after' | 'stamp') => Promise<OwnAgentCli | null>
   /** The folder holding the installed file, when this account can't write to it. */

@@ -164,6 +164,7 @@ async function directAutoOffer(
       return
     }
     const current = () => revision === loginShellEnvironmentRevision() && valid()
+    cli.directCurrent = current
     cli.resolveDirect = async (phase) => {
       if (phase !== 'stamp') {
         if (revision !== loginShellEnvironmentRevision()) {
@@ -187,7 +188,7 @@ async function directAutoOffer(
           return null
         }
       }
-      return (await sameDirectFile(install)) && current() ? cli : null
+      return (await sameDirectFile(install)) && (phase === 'stamp' || current()) ? cli : null
     }
     const version = await installedVersion(agent, cli)
     return version ? { cli, version } : undefined
