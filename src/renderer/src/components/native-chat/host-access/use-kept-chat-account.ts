@@ -55,10 +55,11 @@ function useClaudeAccountsKey(target: RuntimeClientTarget, watching: boolean): s
     ''
   )
   const [remote, setRemote] = useState(0)
-  useEffect(() => {
-    const changed = (): void => setRemote((count) => count + 1)
-    return watching && host ? keptAccountsChanged.on(changed, host) : undefined
-  }, [watching, host])
+  useEffect(
+    () =>
+      watching && host ? keptAccountsChanged.on(() => setRemote((n) => n + 1), host) : undefined,
+    [watching, host]
+  )
   return host ? String(remote) : local
 }
 
