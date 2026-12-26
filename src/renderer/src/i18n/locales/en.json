@@ -23725,6 +23725,7 @@
         "permissionAcceptEditsAntigravityDescription": "Approves file edits; asks for the rest",
         "permissionAuto": "Approve for me",
         "permissionAutoDescription": "Reviews approval requests for you",
+        "permissionAutoCommandCodeDescription": "Runs only what its policy already allows; denies the rest",
         "permissionFullAccess": "Full access",
         "permissionAgentSettings": "{{agent}} settings",
         "permissionAgentSettingsUsedHint": "Uses your {{agent}} permission settings.",

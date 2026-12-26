@@ -146,17 +146,18 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
 
   prompt: Conn['prompt'] = (p, m, r, rej, busy) =>
     leaseRpc.sendLeasePrompt(this.prompts, this.invoke, this.sessionId(), p, m, r, rej, busy)
-  cancel: Conn['cancel'] = (options = {}) => {
-    if (!this.started || this.leaseClosed) {
-      return Promise.reject(
-        this.started ? new AcpConnectionClosedError() : new Error('ACP session has not started')
-      )
-    }
-    const notify = (method: string, params: unknown) => this.host.notify(method, params)
-    return leaseRpc.sendLeaseCancel(this.prompts, notify, this.started.sessionId, options)
-  }
+  cancel: Conn['cancel'] = (options = {}) =>
+    leaseRpc.sendLeaseCancelForLease(
+      this.prompts,
+      (m, p) => this.host.notify(m, p),
+      this.started,
+      this.leaseClosed,
+      options
+    )
   setModel: Conn['setModel'] = (id, m, t = null, r) =>
     leaseRpc.sendLeaseSetModel(this.invoke, this.sessionId(), id, m, r, t)
+  setMode: Conn['setMode'] = (modeId, meta, timeoutMs = null, received) =>
+    leaseRpc.sendLeaseSetMode(this.invoke, this.sessionId(), modeId, meta, received, timeoutMs)
   setConfigOption: Conn['setConfigOption'] = (id, v, m, r, t = null) =>
     leaseRpc.sendLeaseSetConfigOption(this.invoke, this.sessionId(), id, v, m, r, t)
   requestExtension: Conn['requestExtension'] = (m, p, t = 30_000) => (
