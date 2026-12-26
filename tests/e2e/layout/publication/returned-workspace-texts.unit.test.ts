@@ -49,6 +49,7 @@ const SECOND = 'second'
 const mocks = vi.hoisted(() => ({
   recoveredCopies: new Array<string>(),
   refuse: (): void => {},
+  copyCreated: Promise.resolve(),
   subscribe: (
     _onFrame: (frame: WorkspaceLayoutChangeFrame) => void
   ): { close: () => void; redraw: () => void } => ({ close() {}, redraw() {} })
@@ -72,6 +73,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
 vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
   createUntitledMarkdownFile: async (path: string, worktreeId: string) => {
     mocks.recoveredCopies.push(path)
+    await mocks.copyCreated
     const relativePath = `recovered-${mocks.recoveredCopies.length}.txt`
     return {
       filePath: `${path}/${relativePath}`,
@@ -308,6 +310,7 @@ beforeEach(async () => {
   patches.length = 0
   mocks.recoveredCopies.length = 0
   redraws = 0
+  mocks.copyCreated = Promise.resolve()
   vi.stubGlobal('window', {
     api: {
       worktrees: {},
@@ -710,4 +713,36 @@ it('recovers a text when the host refuses to send its layouts', async () => {
     mocks.refuse()
   })
   await vi.waitFor(() => expect(mocks.recoveredCopies).toHaveLength(2))
+})
+
+it('keeps a text whose own tab closes while another waiting text opens', async () => {
+  let finishCopy = (): void => {}
+  mocks.copyCreated = new Promise((resolve) => (finishCopy = resolve))
+  const waiting = (relativePath: string, dirtyDraftContent: string) => ({
+    filePath: `/away/${relativePath}`,
+    relativePath,
+    worktreeId: AWAY,
+    language: 'plaintext',
+    runtimeEnvironmentId: ENV,
+    dirtyDraftContent
+  })
+  useAppStore.setState({
+    activeWorktreeId: HERE,
+    activeWorkspaceExecutionHostId: HOST,
+    workspaceSessionReady: true,
+    strandedEditorDrafts: { [AWAY]: [waiting('a.txt', 'typed'), waiting('b.txt', 'other')] }
+  })
+  recoverStrandedEditorDrafts()
+  await settle()
+  hostPublishes({ key: HERE, withFile: false })
+  hostLists(HERE)
+  await settle()
+  finishCopy()
+  await vi.waitFor(() => expect(shownTexts().waiting).toEqual([]))
+  await settle()
+  expect(keptTexts(AWAY)).toEqual(['typed'])
+
+  hostPublishes({ key: HERE, withFile: false }, { key: AWAY, withFile: true })
+  hostLists(HERE, AWAY)
+  await vi.waitFor(() => expect(shownTexts().tabs).toContainEqual([FILE, 'typed']))
 })
