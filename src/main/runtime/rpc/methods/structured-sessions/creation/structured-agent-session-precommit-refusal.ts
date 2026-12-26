@@ -3,6 +3,7 @@
 
 import {
   AGENT_SESSION_WIRE_REFUSAL_CODES,
+  agentSessionRefusalError,
   agentSessionRefusalFromReference,
   isAgentSessionRefusalError,
   refuse,
@@ -38,6 +39,19 @@ function wireRefusalCode(error: unknown): AgentSessionWireRefusalCode | null {
   return null
 }
 
+function wslOfflineDetails(error: unknown) {
+  const wslOffline = wslOfflineOf(error)
+  return wslOffline ? { reason: 'launchPreparationFailed' as const, wslOffline } : null
+}
+
+/** A code-less offline refusal reads to clients as an unreachable host; the coded one names the reason. */
+export function rethrowWslOfflineCoded(error: unknown): never {
+  const offline = wslOfflineDetails(error)
+  throw offline
+    ? agentSessionRefusalError('agent_session_operation_invalid', offline, errorMessage(error))
+    : error
+}
+
 const PRECOMMIT_REFUSAL_MESSAGE = 'Orca cannot open a structured agent chat for this workspace.'
 
 function precommitRefusal(error: unknown, agent?: string): AgentSessionWireRefusal {
@@ -54,13 +68,9 @@ function precommitRefusal(error: unknown, agent?: string): AgentSessionWireRefus
       ? { ...refusal, createAttemptRefusedBeforeCommit: true }
       : refusal
   }
-  const wslOffline = wslOfflineOf(error)
-  if (wslOffline) {
-    return refuse(
-      'agent_session_operation_invalid',
-      { reason: 'launchPreparationFailed', wslOffline },
-      errorMessage(error)
-    )
+  const offline = wslOfflineDetails(error)
+  if (offline) {
+    return refuse('agent_session_operation_invalid', offline, errorMessage(error))
   }
   const code = wireRefusalCode(error)
   if (code) {
