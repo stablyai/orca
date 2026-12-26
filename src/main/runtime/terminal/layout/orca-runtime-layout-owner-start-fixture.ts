@@ -102,8 +102,7 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
         }
         return change.value
       },
-      getSettings: () => ({}),
-      flushOrThrow: () => undefined
+      getSettings: () => ({})
     })
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a default-tab create reaches.

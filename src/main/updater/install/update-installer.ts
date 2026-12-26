@@ -1,5 +1,5 @@
 import { withUpdaterSpan } from '../../observability/instrumentation'
-import { runWithLaunchPath } from '../../startup/shell-environment/hydrate-shell-path'
+import { runWithLaunchPath } from '../../shell-environment/hydrate-shell-path'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import {

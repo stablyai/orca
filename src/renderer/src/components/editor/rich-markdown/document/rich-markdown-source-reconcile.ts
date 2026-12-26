@@ -81,11 +81,21 @@ export function reconcileSerializedMarkdown({
   if (mergedLf === null) {
     return restoreEol(editedLf, eol)
   }
+  let reopenedEdit: string | null | undefined
   const provedSource = (sourceLf: string): string | null => {
     const reconciledLf = preserveSingleTrailingNewline ? `${sourceLf}\n` : sourceLf
-    // Reject placements whose reparsed document differs from the canonical edit.
+    // Reject placements that open unlike the canonical edit, which may itself reopen changed.
     const reparsed = roundTrip(reconciledLf)
-    return reparsed !== null && toLf(reparsed) === toLf(editedLf) ? reconciledLf : null
+    if (reparsed === null) {
+      return null
+    }
+    if (toLf(reparsed) !== editedLf) {
+      reopenedEdit ??= roundTrip(editedLf)
+      if (reparsed !== reopenedEdit) {
+        return null
+      }
+    }
+    return reconciledLf
   }
   const matchedLf = matchInsertedListMarkers(mergedLf, mergeOurs)
   const provedLf =

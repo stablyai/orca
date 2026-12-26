@@ -25,6 +25,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.activate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLinkActivateTab,
     handler: async (params, context) => {
       const { runtime, clientKind, clientCapabilities } = context
@@ -107,6 +108,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.move',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: MoveTab,
     handler: async (params, context) => {
       const { runtime, clientCapabilities, clientKind } = context
@@ -149,6 +154,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.updatePaneLayout',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: UpdatePaneLayout,
     handler: async (params, context) => {
       const { runtime, clientCapabilities, clientKind } = context
@@ -174,6 +183,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.movePaneToNewTab',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: MovePaneToNewTab,
     handler: async (params, context) => {
       const { runtime, clientCapabilities, clientKind } = context
@@ -201,6 +214,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.setTabProps',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: SetTabProps,
     handler: async (params, context) => {
       const { runtime, clientCapabilities, clientKind } = context

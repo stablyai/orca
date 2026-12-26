@@ -1,5 +1,5 @@
 import { defineMethod } from '../../core'
-import { ownerOnly } from '../bots-caller-gates'
+import { ownerOnly } from '../bots/access/caller-gates'
 import { refuseWindowsDriveGitMembers } from '../../../repositories/windows-drive-folder-exemption'
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
 import { getHostProjectSecretBindingStore } from '../../../../credentials/project-secrets/host-project-secret-binding-store'

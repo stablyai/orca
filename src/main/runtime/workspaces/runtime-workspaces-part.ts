@@ -152,7 +152,7 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
 
   /** The tabs the window last saved for one of this host's workspaces, desktop-only ones included. */
   savedTabsForWorktree(worktreeId: string): readonly Tab[] {
-    const session = this.deps.host.store?.getWorkspaceSession?.(
+    const session = this.deps.host.store?.getWorkspaceSession(
       this.deps.sessions.sessionHostIdOf(worktreeId)
     )
     return session?.unifiedTabs?.[worktreeId] ?? []

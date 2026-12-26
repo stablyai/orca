@@ -8207,7 +8207,7 @@
           "21ea00bfa8": "Cache",
           "a8b7487ff7": "Ausgabe",
           "faf3444859": "Eingabe",
-          "0f03975d59": "Runden",
+          "0f03975d59": "Durchgänge",
           "1afc25eb06": "Modell",
           "c17bed0416": "Projekt",
           "01476891c7": "Zuletzt aktiv",
@@ -8219,8 +8219,8 @@
           "0f394c24e3": "Nach Modell",
           "51ae85fa00": "Die Cache-Wiederverwendungsrate wird als Cache-Lese-Token / (Eingabe-Token + Cache-Lese-Token) berechnet.",
           "b26d4ddb58": "Geschätzte Kosten bei API-Nutzung",
-          "0f3e696ca9": "Sitzungen / Runden",
-          "8cc23be4a3": "Runden ohne Cache-Lesen",
+          "0f3e696ca9": "Sitzungen / Durchgänge",
+          "8cc23be4a3": "Durchgänge ohne Cache-Lesen",
           "1634c4f404": "Cache-Wiederverwendungsrate",
           "b786fb4a70": "Cache-Schreiben",
           "268cf0af51": "Cache-Lesen",
@@ -8352,7 +8352,7 @@
           "da62578d9d": "Nutzung",
           "0eb31e79ee": "Orca IDE",
           "960324e9b8": "Ereignisse",
-          "6adac63cfe": "Dialogschritte"
+          "6adac63cfe": "Durchgänge"
         },
         "StatsPane": {
           "42d3e0bdf7": "Anbieter der Nutzungsanalyse: {{value0}}",
@@ -8441,7 +8441,7 @@
               "f6df0d7d6d": "Mehr",
               "1dd166c920": "Weniger",
               "52d9221dc0": "Wärmekarte der jüngsten Token-Aktivität",
-              "c424eb3f8e": "Bester Wert:",
+              "c424eb3f8e": "Bester Tag:",
               "69e2b50427": "Tägliche Intensität",
               "3a795542fa": "Kombinierte Token-Verteilung",
               "e65084cb4b": "Denkprozesse",
@@ -8460,8 +8460,8 @@
               "tokenTotal": "{{tokens}} Token",
               "sessionCount_one": "{{formatted}} Sitzung",
               "sessionCount_other": "{{formatted}} Sitzungen",
-              "turnCount_one": "{{formatted}} Dialogschritt",
-              "turnCount_other": "{{formatted}} Dialogschritte",
+              "turnCount_one": "{{formatted}} Durchgang",
+              "turnCount_other": "{{formatted}} Durchgänge",
               "eventCount_one": "{{formatted}} Ereignis",
               "eventCount_other": "{{formatted}} Ereignisse"
             }
@@ -8474,7 +8474,7 @@
         "GrokUsagePane": {
           "g8h9i0j1k2": "Grok-Nutzung",
           "b2d3e4f5c6": "Wöchentliche Abonnement-Credits aus Grok CLI OAuth (~/.grok/auth.json). Gleiche Quelle wie in der Statusleiste.",
-          "c3e4f5a6b7": "Unter „Konten“ einrichten",
+          "c3e4f5a6b7": "Unter „Konten bei KI-Anbietern“ einrichten",
           "h9i0j1k2l3": " • {{value0}}",
           "i0j1k2l3m4": "Grok-Nutzungsdaten aktualisieren",
           "d4f5a6b7c8": "Aktualisieren",
@@ -8496,7 +8496,7 @@
         "usageFormatters": {
           "notScannedYet": "Noch nicht gescannt",
           "updatedAt": "Aktualisiert: {{time}}",
-          "unknownLocation": "Unbekannter Standort"
+          "unknownLocation": "Unbekannter Speicherort"
         },
         "StatsHostScope": {
           "remoteCaption": "Statistiken und Nutzung erfasst auf {{value0}}. Aktivieren und Aktualisieren wirken auf {{value0}}.",
@@ -10846,7 +10846,7 @@
           "3f1bdf3cb4": "Der Umgebungstext ist zu groß, um sicher analysiert zu werden.",
           "codexSessionSource": "Codex-Unterhaltungen importieren aus",
           "codexSessionSourceInfo": "Informationen zum Import von Codex-Unterhaltungen",
-          "codexSessionSourceTooltip": "Solange der Verlauf kontoübergreifend geteilt wird, kopiert Orca die Unterhaltungen dieses Codex-Home-Verzeichnisses nach ~/.codex, damit /resume sie anzeigt. Beiträge, die nach dem Kopieren in diesem Ordner hinzukommen, erreichen die Kopie nicht.",
+          "codexSessionSourceTooltip": "Solange der Verlauf kontoübergreifend geteilt wird, kopiert Orca die Unterhaltungen dieses Codex-Home-Verzeichnisses nach ~/.codex, damit /resume sie anzeigt. Durchgänge, die nach dem Kopieren in diesem Ordner hinzukommen, erreichen die Kopie nicht.",
           "noAgentsDetected": "Keine Agenten erkannt. Falls einer installiert ist, hat die Erkennung möglicherweise das Zeitlimit überschritten.",
           "9f30095d49": "Agentenberechtigungen"
         },
@@ -12166,7 +12166,7 @@
           "dbceaa8840": "Einstellungen suchen",
           "60f8a673a7": "Zur App zurückkehren",
           "6503182299": "Checkliste für den Einstieg",
-          "82db1b7de4": "Einrichtungscheckliste, {{value0}} von {{value1}} erledigt. Einrichtungsanleitung anzeigen.",
+          "82db1b7de4": "Checkliste für den Einstieg, {{value0}} von {{value1}} erledigt. Einrichtungsanleitung anzeigen.",
           "df38d612b7": "Noch keine Projekte hinzugefügt.",
           "progressComplete": "{{value0}}/{{value1}} abgeschlossen"
         },
@@ -12248,7 +12248,7 @@
           "755c6a1a0d": "Bestätigen",
           "a7bcf206b1": "Wird gelöscht",
           "ba9ad2d4cd": "Aktualisierungsdatum unbekannt",
-          "568d7e1e49": "Aktualisiert {{value0}}",
+          "568d7e1e49": "Aktualisiert am {{value0}}",
           "d7b3f0bdc3": "{{value0}} Verzeichnisse",
           "9d3c087fc0": "1 Verzeichnis",
           "8deb7024ab": "Sparse-Vorlagen werden geladen…",
@@ -12553,7 +12553,7 @@
           "target_aria": "Designmodus des Terminals",
           "target_dark": "Dunkel",
           "target_light": "Hell",
-          "match_dark_mode": "An dunklen Modus angleichen",
+          "match_dark_mode": "Dunklen Modus übernehmen",
           "light_preview_description": "Zeigt das tatsächlich verwendete Erscheinungsbild des Terminals im hellen Modus.",
           "dark_preview_description": "Zeigt das tatsächlich verwendete Erscheinungsbild des Terminals im dunklen Modus.",
           "3ebb499929": "Vorschau des dunklen Modus",
@@ -12618,10 +12618,10 @@
           "8abdab9f7c": "Jetzt neu starten",
           "907131d741": "Wird neu gestartet…",
           "605a35d600": "Wird vom Terminal-Renderer noch nicht angewendet — xterm.js hat keine Farboption für fetten Text. Ein gespeicherter Wert bleibt erhalten.",
-          "color_overrides_dark_description": "Einzelne Farben des dunklen Terminal-Themes anpassen.",
-          "color_overrides_light_description": "Einzelne Farben des hellen Terminal-Themes anpassen.",
-          "reset_dark_color_overrides": "Farbanpassungen des dunklen Themes zurücksetzen",
-          "reset_light_color_overrides": "Farbanpassungen des hellen Themes zurücksetzen",
+          "color_overrides_dark_description": "Einzelne Farben des dunklen Terminal-Designs anpassen.",
+          "color_overrides_light_description": "Einzelne Farben des hellen Terminal-Designs anpassen.",
+          "reset_dark_color_overrides": "Farbanpassungen des dunklen Designs zurücksetzen",
+          "reset_light_color_overrides": "Farbanpassungen des hellen Designs zurücksetzen",
           "44c6f429e9": "Vertikaler Innenabstand",
           "8a4b23b3c4": "Helles Blau",
           "2e5ea3f11b": "Helles Weiß",
@@ -14868,10 +14868,10 @@
           "wsl": "WSL",
           "loadingWsl": "WSL wird geladen",
           "selectDistro": "Distribution auswählen",
-          "windowsDescription": "Windows verwenden, sofern ein Projekt keine andere Laufzeit festlegt.",
+          "windowsDescription": "Windows verwenden, sofern ein Projekt keine andere Laufzeitumgebung festlegt.",
           "wslUnavailable": "WSL ist auf diesem Computer nicht verfügbar.",
           "distroRequired": "Eine WSL-Distribution auswählen, bevor Projekte WSL übernehmen können.",
-          "wslDescription": "{{value0}} in WSL verwenden, sofern ein Projekt keine andere Laufzeit festlegt."
+          "wslDescription": "{{value0}} in WSL verwenden, sofern ein Projekt keine andere Laufzeitumgebung festlegt."
         },
         "MobileEmulatorSdkStatus": {
           "027cbf668a": "Android SDK",
@@ -24316,7 +24316,7 @@
         "set": "Ziel",
         "paused": "Ziel pausiert",
         "blocked": "Ziel blockiert",
-        "limited": "Ziel eingeschränkt",
+        "limited": "Ziel: Limit erreicht",
         "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
         "checks_one": "{{count}} Prüfung",
         "checks_other": "{{count}} Prüfungen",
@@ -24388,7 +24388,7 @@
       "visualImageNotAnImage": "Keine Bilddatei",
       "visualImageTooLarge": "Bild zu groß",
       "visualImageUnavailable": "Bild nicht verfügbar",
-      "visualShareImagesLeftOut": "Einige Bilder passen nicht in die geteilte Kopie und werden als Platzhalter angezeigt: {{names}}",
+      "visualShareImagesLeftOut": "Einige Bilder können nicht in die geteilte Kopie aufgenommen werden und erscheinen als Platzhalter: {{names}}",
       "visualLoading": "Visualisierung wird geladen",
       "visualOpenInNewTab": "In neuem Tab öffnen",
       "promptSuggestion": {
@@ -24403,7 +24403,7 @@
         "sendHint": "Diese Nachricht jetzt senden",
         "delete": "Löschen",
         "moveChanged": "Die Warteschlange hat sich vor dem Verschieben geändert. Erneut versuchen, die Nachricht zu ziehen.",
-        "reorderHint": "Zum Umsortieren ziehen oder die Pfeiltasten Up und Down verwenden.",
+        "reorderHint": "Zum Umsortieren ziehen oder die Pfeiltasten nach oben und unten verwenden.",
         "reorderMessage": "Nachricht umsortieren",
         "editMessage": "Nachricht bearbeiten",
         "showFullMessage": "Vollständige Nachricht anzeigen",
@@ -24446,7 +24446,7 @@
         "sendAll": "Alle senden",
         "switchesTo": "Wechselt zu {{agent}}"
       },
-      "thought": "Gedanke",
+      "thought": "Nachgedacht",
       "thoughtForDuration": "{{duration}} nachgedacht",
       "explicitChatWsl": "Chat ist in WSL nicht verfügbar. Den Agenten stattdessen in einem Terminal öffnen.",
       "explicitChatWslAddHost": "Chat ist in einem unter Windows geöffneten WSL-Ordner nicht verfügbar. Die Distribution als WSL-Host hinzufügen (Projekt hinzufügen → Remote-Host hinzufügen → WSL-Distribution hinzufügen), um dort zu chatten, oder den Agenten in einem Terminal öffnen.",
@@ -24487,7 +24487,7 @@
       },
       "resumeCommand": {
         "description": "Agenten-Sitzungsverlauf öffnen",
-        "argumentHint": "[search]",
+        "argumentHint": "[Suche]",
         "workspaceUnavailable": "Der Arbeitsbereich dieses Chats ist noch nicht geladen. /resume gleich erneut versuchen.",
         "replace": "Ersetzen",
         "replaceDescription": "Wenn „{{title}}“ hier fortgesetzt wird, wird die aktuelle Arbeit von {{agent}} in diesem Chat gestoppt.",
@@ -24656,7 +24656,7 @@
         "ompMarketplace": "Plugins aus Marktplätzen verwalten",
         "ompPlugins": "Plugins verwalten",
         "ompReloadPlugins": "Alle Plugins neu laden",
-        "ompForce": "Im nächsten Zug ein bestimmtes Werkzeug erzwingen",
+        "ompForce": "Im nächsten Durchgang ein bestimmtes Werkzeug erzwingen",
         "ompAutoresearch": "Integrierten Autoresearch-Modus umschalten oder off / clear bzw. eine Zielnachricht übergeben.",
         "ompGreen": "Einen Prompt erzeugen, der CI-Fehler bearbeitet, bis der Branch grün ist",
         "ompReview": "Interaktives Code-Review starten",
@@ -24871,14 +24871,14 @@
         "retry": "Erneut versuchen",
         "resetFailed": "Die Codex-Limits konnten nicht zurückgesetzt werden. Erneut versuchen.",
         "confirmReset": "Für {{account}} wird ein Credit zum Zurücksetzen des Codex-Ratenlimits verbraucht. Das aktuelle Nutzungslimit wird sofort zurückgesetzt.",
-        "sharedAccount": "Aktuell geteiltes Konto",
+        "sharedAccount": "Aktuelles geteiltes Konto",
         "outcome": {
           "reset": "Die Codex-Limits wurden zurückgesetzt.",
           "nothingToReset": "Derzeit gibt es nichts zurückzusetzen.",
           "noCredit": "Für dieses Konto ist kein Codex-Credit zum Zurücksetzen mehr übrig.",
           "alreadyRedeemed": "Dieser Credit zum Zurücksetzen wurde bereits verwendet."
         },
-        "noQuota": "Für dieses Konto ist kein Kontingent verfügbar.",
+        "noQuota": "Für dieses Konto sind keine Kontingentdaten verfügbar.",
         "claudeAccount": "Claude-Konto",
         "googleAccount": "Gespeichertes Google-Konto",
         "customAuth": "API-Schlüssel oder benutzerdefinierter Endpunkt",
@@ -24984,7 +24984,7 @@
         "due": "Fällig: {{time}}",
         "dueRan": "fällig {{due}}, ausgeführt {{ran}}",
         "reused": "Erneut verwendet: {{what}}",
-        "reusedFrom": "Erneut verwendetes Ereignis: {{what}} · von {{time}}",
+        "reusedFrom": "Erneut verwendetes Ereignis: {{what}} · eingetreten: {{time}}",
         "whatOn": "{{what}} in {{where}}",
         "whatIn": "{{what}} in {{where}}",
         "whatAt": "{{what}} · {{where}}",
@@ -25072,10 +25072,10 @@
         "paused": "Pausiert",
         "replied": "{{actor}} hat geantwortet",
         "rowAccessibleName": "{{label}}: {{name}}. {{details}}",
-        "thenAt": "Läuft einmal um {{time}}",
+        "thenAt": "Läuft einmal: {{time}}",
         "thenLine": "Danach",
         "thenOnce": "Läuft einmal, sobald es eintritt",
-        "thenOnceBy": "Läuft einmal; um {{time}}, falls bis dahin nichts eintritt",
+        "thenOnceBy": "Läuft einmal; falls nichts eintritt: {{time}}",
         "until": "Bis {{time}}",
         "updatedAutomation": "Automatisierung aktualisiert",
         "waiting": "Wartet",
@@ -25209,7 +25209,7 @@
         "notConnected": "Nicht verbunden",
         "pairedComputer": "Gekoppelter Computer",
         "waitingForYou": "Wartet auf dich",
-        "waitingOn": "Wartet auf Genehmigung an {{computer}}"
+        "waitingOn": "Wartet auf Genehmigung ({{computer}})"
       },
       "dock": {
         "label": "Nachrichtenfeld und Abfragen"
@@ -25239,7 +25239,7 @@
         "stopping": "Wird gestoppt…",
         "clear": "Entfernen",
         "endedNoDetails": "Keine Fehlerdetails verfügbar.",
-        "endedSavingNoChat": "Speichert noch. Gleich erneut.",
+        "endedSavingNoChat": "Wird noch gespeichert. Versuche es gleich erneut.",
         "endedFinishedNoChat": "Lauf beendet; kein Chat da.",
         "showMore": "Mehr anzeigen",
         "showLess": "Weniger anzeigen",
@@ -25316,9 +25316,9 @@
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",
-        "keyAndSecret": "Schlüssel und Signing Secret",
+        "keyAndSecret": "Schlüssel und Signatur-Secret",
         "copiedReceipt": "✓ URL kopiert",
-        "signingSecret": "Signing Secret",
+        "signingSecret": "Signatur-Secret",
         "addSecret": "Hinzufügen…",
         "noSecret": "Keines",
         "sampleCall": "Beispielaufruf",
@@ -25414,7 +25414,7 @@
         "statusCanContinueNowAutoScheduled": "{{agent}} kann jetzt fortfahren. Die automatische Fortsetzung ist geplant. Öffne zum Abbrechen „Weitere Aktionen“.",
         "statusAccountOutOfQuotaAuto": "Das Kontingent für {{account}} ist bis {{time}} aufgebraucht. Automatische Fortsetzung dieses Chats durch Orca: {{autoTime}}.",
         "statusUnnamedAccountOutOfQuotaAuto": "Das Kontingent für dieses Konto ist bis {{time}} aufgebraucht. Automatische Fortsetzung dieses Chats durch Orca: {{autoTime}}.",
-        "continueAutomatically": "Automatisch fortfahren",
+        "continueAutomatically": "Automatisch fortsetzen",
         "switchingAutomatically": "Konten werden automatisch gewechselt",
         "continuesAt": "Fortsetzung: {{time}}",
         "switchAccountsAutomatically": "Konten automatisch wechseln",
@@ -25422,9 +25422,9 @@
         "resumeOnResetAt": "Bei Zurücksetzung der Nutzung fortsetzen ({{time}})"
       },
       "usageLimitAutoContinue": {
-        "cancelFailed": "Das automatische Fortsetzen konnte nicht abgebrochen werden. Erneut versuchen.",
+        "cancelFailed": "Das automatische Fortsetzen konnte nicht abgebrochen werden. Versuche es erneut.",
         "scheduled": "Automatische Fortsetzung dieses Chats durch Orca: {{time}}.",
-        "resumeFailed": "Automatisches Fortfahren konnte nicht wieder aktiviert werden. Erneut versuchen."
+        "resumeFailed": "Das automatische Fortsetzen konnte nicht wieder aktiviert werden. Versuche es erneut."
       },
       "botRequest": {
         "notSentTo": "Nicht gesendet an",
@@ -25535,7 +25535,7 @@
         "keepEditing": "Weiter bearbeiten",
         "markLabel": "Notiz {{number}}: {{text}}",
         "markUnadded": "Notiz {{number}}, noch nicht hinzugefügt",
-        "mediaLabel": "Medium. Klicke, um eine Stelle zu markieren, oder ziehe, um einen Bereich zu umrahmen; Eingabe markiert die Mitte.",
+        "mediaLabel": "Medium. Klicke, um eine Stelle zu markieren, oder ziehe, um einen Bereich zu umrahmen; Enter markiert die Mitte.",
         "newNote": "Neue Notiz",
         "notAdded": "Notiz {{number}} ist noch nicht hinzugefügt.",
         "notSaved": "Deine Änderung an Notiz {{number}} ist nicht gespeichert.",
@@ -25597,7 +25597,7 @@
         "videoAttached": "Notizen zu Bildern sind für angehängte Videos nicht verfügbar.",
         "openInEditorAddsNotes": "Im Editor öffnen und Notizen zur Nachricht hinzufügen",
         "copyNotes": "Notizen kopieren",
-        "notesCopied": "Notizen kopiert. Verwerfen schließt, ohne sie zur Nachricht hinzuzufügen.",
+        "notesCopied": "Notizen kopiert. „Verwerfen“ schließt, ohne sie zur Nachricht hinzuzufügen.",
         "notesCopyFailed": "Die Notizen konnten nicht kopiert werden.",
         "controls": "Bildsteuerung",
         "removed": "{{count}} entfernt",
@@ -30444,7 +30444,7 @@
     "confirm": "Git for Windows verwenden",
     "blocker": {
       "notWsl": "Dieses Projekt führt Git bereits unter Windows aus.",
-      "repair": "Behebe zuerst die WSL-Laufzeit dieses Projekts: Seine Distribution fehlt oder WSL ist nicht verfügbar.",
+      "repair": "Behebe zuerst das Problem mit der WSL-Laufzeitumgebung dieses Projekts: Die WSL-Distribution fehlt oder WSL ist nicht verfügbar.",
       "notWindowsDrive": "Ein Ordner dieses Projekts liegt nicht auf einem Windows-Laufwerk.",
       "gitMissing": "Git for Windows ist nicht installiert. Installiere es von git-scm.com und versuche es dann erneut.",
       "wslWorktrees": "WSL-Git hat diese Arbeitsbereiche erstellt. Git for Windows kann sie nicht lesen: {{paths}}. Wähle „Reparieren“, um sie auf Windows-Pfade umzustellen. Danach kann git in WSL-Terminals sie nicht mehr verwenden, genau wie bei Arbeitsbereichen, die Git for Windows erstellt hat. Alternativ kannst du die Arbeitsbereiche entfernen oder das Projekt weiterhin mit WSL-Git nutzen.",
@@ -30733,12 +30733,12 @@
   },
   "stats": {
     "usageBreakdown": {
-      "turns_one": "{{count}} Dialogschritt",
+      "turns_one": "{{count}} Durchgang",
       "events_one": "{{count}} Ereignis",
       "sessions_one": "{{count}} Sitzung",
       "events_other": "{{count}} Ereignisse",
       "sessions_other": "{{count}} Sitzungen",
-      "turns_other": "{{count}} Dialogschritte"
+      "turns_other": "{{count}} Durchgänge"
     }
   },
   "github": {
@@ -30896,7 +30896,7 @@
       "noSchedule": "Nur bei Ereignissen",
       "onEvents": "Wenn etwas passiert…",
       "letBotReact": "{{name}} reagieren lassen",
-      "letBotReactHelp": "Jedes Ergebnis startet eine Runde, damit {{name}} darauf reagieren kann.",
+      "letBotReactHelp": "Jedes Ergebnis startet einen Durchgang, damit {{name}} darauf reagieren kann.",
       "runsInUntitledChat": "Ein unbenannter Chat",
       "agent": "Agent",
       "agentInChat": "Agent dieses Chats",
@@ -36409,6 +36409,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Starte Orca neu, um ein Fenster zu öffnen. Wenn du „Später“ wählst, läuft Orca ohne Fenster weiter.",
     "title": "Orca wurde auf der Festplatte aktualisiert",
     "message": "Orca wurde auf diesem Computer aktualisiert, während es lief.",
     "detailWithVersions": "Version {{installedVersion}} ist jetzt installiert, aber dieses Fenster führt noch {{runningVersion}} aus. Bis Orca neu gestartet wird, lassen sich manche Bereiche und Dateien möglicherweise nicht öffnen.",

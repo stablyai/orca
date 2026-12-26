@@ -4,10 +4,11 @@ import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 
-/** A folder's entries; none when it doesn't exist. */
+/** A folder's entries by name (Bun lists them unsorted); none when it doesn't exist. */
 export async function readEntries(path: string) {
   try {
-    return await readdir(path, { withFileTypes: true })
+    const entries = await readdir(path, { withFileTypes: true })
+    return entries.sort((left, right) => (left.name < right.name ? -1 : 1))
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return []

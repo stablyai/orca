@@ -27,7 +27,7 @@ export type LiveTerminalPlacementPorts = {
     workspaceIds: ReadonlySet<string>
   } | null>
   ptys: () => Iterable<PlacementPty>
-  /** A spawn still binding its pane (its workspace's spawn lock is held): not proven to have none. */
+  /** A spawn still binding its pane (its workspace's spawn lock is held), or a close still stopping it: not proven to have none. */
   isStillBinding: (pty: PlacementPty) => boolean
   paneOf: PtyPaneOf
   hostIds: () => readonly ExecutionHostId[]

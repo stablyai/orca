@@ -10,14 +10,11 @@ export async function persistLocalQuitResumeRecords(
   resume: Pick<AgentResumePart, 'inResumeRecordOrder' | 'quitResumeRecordsFor'>,
   store: RuntimeStore | undefined
 ): Promise<void> {
-  if (!store?.getWorkspaceSession) {
+  if (!store) {
     return
   }
   await resume.inResumeRecordOrder(async () => {
-    const session = store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
-    if (!session) {
-      return
-    }
+    const session = store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
     const records = resume.quitResumeRecordsFor(session)
     if (records.length === 0) {
       return

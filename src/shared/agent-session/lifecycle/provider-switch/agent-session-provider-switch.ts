@@ -18,6 +18,7 @@ import { unlistedModelLabel } from '../../options/model-catalog/model-id-label'
 import { listedModelDescribing } from '../../options/model-catalog/structured-agent-session-listed-model'
 import type { StructuredAgentSessionTargetSelection } from '../../requests/structured-agent-session-send-mutation'
 import { isRecord } from '../../../validation/record'
+import { isNonNegativeSafeInteger } from '../../../validation/non-negative-safe-integer'
 
 export const AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION = 'harness-switched' as const
 export const AGENT_SESSION_MODEL_SWITCHED_PRESENTATION = 'model-switched' as const
@@ -215,13 +216,10 @@ const isStr = (v: unknown, max: number): v is string =>
   typeof v === 'string' && v.length > 0 && v.length <= max
 const isOptModel = (v: unknown): v is string | undefined =>
   v === undefined || isStr(v, MAX_OPTION_KEY_OR_VALUE)
-const isNonNegInt = (v: unknown): v is number =>
-  typeof v === 'number' && Number.isSafeInteger(v) && v >= 0
-
 export function isAgentSessionChangeOrigin(v: unknown): v is AgentSessionChangeOrigin {
   const okId = (id: unknown) => isStr(id, MAX_DIVIDER_ID_LENGTH)
   const vias: readonly unknown[] = [undefined, 'composer', 'settings', 'cli']
-  if (!isRecord(v) || !isNonNegInt(v.at) || !vias.includes(v.via)) {
+  if (!isRecord(v) || !isNonNegativeSafeInteger(v.at) || !vias.includes(v.via)) {
     return false
   }
   const by = v.by
@@ -322,7 +320,7 @@ export function hasValidOptionalProviderSwitchFields(record: {
     (record.stagedTargetSelection === undefined ||
       isStructuredAgentSessionTargetSelection(record.stagedTargetSelection)) &&
     (record.defaultSwitchDismissedAt === undefined ||
-      isNonNegInt(record.defaultSwitchDismissedAt)) &&
+      isNonNegativeSafeInteger(record.defaultSwitchDismissedAt)) &&
     (record.pendingModelChange === undefined ||
       isAgentSessionPendingModelChange(record.pendingModelChange))
   )

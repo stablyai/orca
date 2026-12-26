@@ -14,6 +14,11 @@ import {
   resolveClientAutomationWorkspaceProvenance
 } from '../../../../automations/ownership/workspace-provenance'
 import type { AgentLaunchWorkspaceFactory } from '../../../../agent-launch/agent-launch-surface-factories'
+import {
+  trackWorktreeCreateRefusal,
+  type WorktreeCreateRefusal
+} from '../../../../agent-launch/agent-launch-not-started'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { combineLaunchWarnings } from '../../../../agent-launch/agent-launch-warnings'
 import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
@@ -38,7 +43,8 @@ const STRUCTURED_SETUP_WAIT_TIMEOUT_MS = 60_000
 
 export function agentLaunchWorkspaceFactory(
   context: RpcContext,
-  agent: TuiAgent
+  agent: TuiAgent,
+  refusal: WorktreeCreateRefusal = trackWorktreeCreateRefusal()
 ): AgentLaunchWorkspaceFactory {
   return {
     createFolderWorkspace: agentLaunchFolderWorkspaceCreator(context, agent),
@@ -69,7 +75,7 @@ export function agentLaunchWorkspaceFactory(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: already validated by `AgentLaunch`; the executor only removed the reserved agent fields, so the rest of the payload is the parsed shape.
       const params = create as WorktreeCreateParams
       const { runtime } = context
-      const repo = await runtime.showRepo(worktreeCreateRepoSelector(params))
+      const repo = await runtime.showRepo(worktreeCreateRepoSelector(params)).catch(refusal.rethrow)
       const automationProvenance =
         resolveAutomationWorkspaceProvenance({
           authority: runtime,
@@ -126,7 +132,12 @@ export function agentLaunchWorkspaceFactory(
           // Record the launch's agent on the workspace even when it has no startup terminal.
           createdWithAgent: agent,
           ...(promisedAgentChat ? { promisedAgentChat } : {}),
-          ...(onWorkspaceCreated ? { onWorkspaceCreated } : {}),
+          onWorkspaceCreated: (worktreeId) => {
+            refusal.onEffectLeft()
+            onWorkspaceCreated?.(worktreeId)
+          },
+          onUnregisteredCheckoutLeft: refusal.onEffectLeft,
+          onUnregisteredBranchLeft: refusal.onEffectLeft,
           // Chats have no startup command to sequence after setup; provision setup synchronously and return its completion token.
           awaitTerminalProvisioning: true,
           observeSetupCompletion: true
@@ -155,7 +166,11 @@ export function agentLaunchWorkspaceFactory(
         }
       } catch (error) {
         releaseAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
-        throw error
+        if (isFolderRepo(repo)) {
+          // Its rollback does not report what it could not remove.
+          throw error
+        }
+        return refusal.rethrow(error)
       }
     }
   }

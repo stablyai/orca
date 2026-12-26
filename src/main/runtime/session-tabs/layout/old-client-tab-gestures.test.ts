@@ -148,6 +148,7 @@ async function close(model: WorkspaceLayoutModel, name: Sample) {
           return applied
         },
         stop: async () => ({ stopped: false }),
+        whileClosing: (_ptyIds, close) => close(),
         remoteSessionIdOf: () => undefined
       },
       {

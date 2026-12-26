@@ -18,6 +18,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
     name: 'session.tabs.close',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CloseTab,
     handler: async (params, context) => {
       const tabTarget = await resolveSessionTabTarget(params, context, {
@@ -120,6 +121,10 @@ export const SESSION_TAB_CLOSE_METHODS = [
     name: 'session.tabs.closeLifecycle',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
+    },
     params: CloseLifecycleTab,
     handler: async (params, context) => {
       // The caller's own list, as every other session-tab write resolves it.
@@ -187,6 +192,7 @@ export const SESSION_TAB_CLOSE_METHODS = [
     name: 'session.tabs.reopenClosed',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: WorktreeTabSelector,
     handler: async (params, { runtime, pairedDeviceId, clientKind, callerScope }) =>
       runtime.parts.tabEdits.reopenClosedSessionTab(params.worktree, {

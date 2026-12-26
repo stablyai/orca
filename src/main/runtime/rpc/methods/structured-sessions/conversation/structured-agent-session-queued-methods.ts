@@ -32,6 +32,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageUpdate',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: QueuedMessageUpdateParams,
     handler: async (params, ctx) => {
       // A changed card is the editor's words now: it posts as whoever typed the edit.
@@ -50,6 +51,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageEditHold',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: QueuedMessageEditHoldParams,
     handler: async (params, ctx) => {
       // Releasing a lease is cleanup: no admission condition may strand it until its deadline.
@@ -64,6 +66,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageSend',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: QueuedMessageSendParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queued.queuedMessageSend(
@@ -75,6 +78,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessagesSendAll',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: QueuedMessagesSendAllParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queued.queuedMessagesSendAll(
@@ -86,6 +90,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageDelete',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: QueuedMessageActionParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queued.queuedMessageDelete(
@@ -97,6 +102,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessageMove',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: QueuedMessageMoveParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queued.queuedMessageMove(
@@ -108,6 +114,7 @@ export const STRUCTURED_AGENT_SESSION_QUEUED_METHODS = [
     name: 'agentSession.queuedMessagesResume',
     permission: 'workspace',
     share: SHARE_BY_ENVELOPE_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: QueuedMessagesResumeParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).queued.queuedMessagesResume(

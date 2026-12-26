@@ -109,8 +109,8 @@ it.each([
     })
     const prompts: string[] = []
     const saved = () =>
-      store.getWorkspaceSession?.('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
-        ?.providerSession.id
+      store.getWorkspaceSession('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]?.providerSession
+        .id
     let checkpoint: string | undefined
     const controller = runtime.parts.ptyHost.ptyController!
     controller.prepareCodexAccountRestart = async ({ stop }) => {
@@ -248,7 +248,7 @@ it.each([
     }
     if (scenario === 'drag' || scenario === 'stop failed') {
       const key = scenario === 'drag' ? dragged : PANE_KEY
-      expect(store.getWorkspaceSession!('local').sleepingAgentSessionsByPaneKey).toMatchObject({
+      expect(store.getWorkspaceSession('local').sleepingAgentSessionsByPaneKey).toMatchObject({
         [key]: { paneKey: key, origin: 'live', capturedAt: 1 }
       })
       if (stage === 'stop_failed') {
@@ -256,7 +256,7 @@ it.each([
       }
     } else if (scenario === 'idle' || scenario === 'failed create') {
       expect(
-        store.getWorkspaceSession!('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
+        store.getWorkspaceSession('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
       ).toMatchObject({
         origin: stage === 'stopped' ? 'worktree-sleep' : 'live',
         launchConfig

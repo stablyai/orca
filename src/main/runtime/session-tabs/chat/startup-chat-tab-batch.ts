@@ -44,8 +44,8 @@ export function filterRestorableStartupChatTabChanges(
   if (changes.size === 0) {
     return []
   }
-  const localUnified = store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.unifiedTabs
-  const loadValidRepoIds = store?.parts?.layoutCommands?.getLoadValidRepoIds?.()
+  const localUnified = store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).unifiedTabs
+  const loadValidRepoIds = store?.parts.layoutCommands?.getLoadValidRepoIds?.()
   const registeredRepoIds =
     loadValidRepoIds ?? (store?.getRepos ? new Set(store.getRepos().map((repo) => repo.id)) : null)
   const canRestoreOpen = (worktreeId: string): boolean => {
@@ -184,7 +184,7 @@ export async function applyQueuedChatTabBatch(
     ) => Promise<T & { frameSeq: number }>
   }
 ): Promise<boolean> {
-  const layouts = host.store?.parts?.layoutCommands
+  const layouts = host.store?.parts.layoutCommands
   if (typeof layouts?.applyChatTabBatch !== 'function') {
     return false
   }

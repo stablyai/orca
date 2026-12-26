@@ -1,5 +1,5 @@
 // Mirror of cloud/packages/connector-contract/src/slack-card.ts for the machine side
-// (the CLI project keeps rootDir at src/). No test compares the two: change both.
+// (the CLI project keeps rootDir at src/). connector-slack-card-mirror.test.ts compares the two: change both.
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 import {

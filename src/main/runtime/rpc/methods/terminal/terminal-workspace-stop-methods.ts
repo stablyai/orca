@@ -36,6 +36,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
     name: 'terminal.stop',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalStop,
     handler: async (params, { runtime, callerScope }) =>
       runtime.parts.stops.stopTerminalsForWorktree(params.worktree, {
@@ -46,6 +47,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
     name: 'terminal.closeAll',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalCloseAll,
     handler: async (params, { runtime, callerScope }) => {
       const list = await callerTerminalList(runtime, params.worktree, callerScope)
@@ -67,6 +69,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
     name: 'terminal.sleep',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalSleep,
     handler: async (params, { runtime, callerScope }) => {
       const list = await callerTerminalList(runtime, params.worktree, callerScope)
@@ -88,6 +91,7 @@ export const TERMINAL_WORKSPACE_STOP_METHODS = [
     name: 'terminal.stopExact',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalStopExact,
     handler: async (params, { runtime }) =>
       runtime.parts.stops.stopExactTerminalsForWorktree(params.worktree, params.expectedPtyIds, {

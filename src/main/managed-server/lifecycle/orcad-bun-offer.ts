@@ -13,7 +13,7 @@ import {
   findBunLinuxServer,
   type PackedOrcadSlot
 } from '../../orcad/bun-linux-server/bun-linux-server-delivery'
-import { linuxServerSelection } from '../../runtime/linux-server-selection'
+import { linuxServerSelection } from '../../bun-runtime/linux-server-selection'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
 import { readOrcadRuntimeFallbackState } from '../activation/orcad-runtime-fallback-store'
 import type { OrcadHostTarget } from '../install/orcad-host-transport'

@@ -39,19 +39,15 @@ export async function commitRuntimeSessionEdit(
   await commitWorkspaceSessionEditOnStore(
     () => {
       const store = getStore()
-      const read = store?.getWorkspaceSession?.bind(store)
-      const snapshots = store?.parts?.sessionSnapshots
-      const writeFull = snapshots?.setWorkspaceSession?.bind(snapshots)
-      const runDurableMutation = store?.runDurableMutation?.bind(store)
-      if (!read || !writeFull || !runDurableMutation) {
+      if (!store) {
         return null
       }
-      const writePatch = snapshots?.patchWorkspaceSession?.bind(snapshots)
+      const snapshots = store.parts.sessionSnapshots
       return {
-        read,
-        writeFull,
-        ...(writePatch ? { writePatch } : {}),
-        runDurableMutation
+        read: store.getWorkspaceSession.bind(store),
+        writeFull: snapshots.setWorkspaceSession.bind(snapshots),
+        writePatch: snapshots.patchWorkspaceSession.bind(snapshots),
+        runDurableMutation: store.runDurableMutation.bind(store)
       }
     },
     hostId,
