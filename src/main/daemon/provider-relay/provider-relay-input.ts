@@ -1,4 +1,4 @@
-import { ProviderRelayRefusedError } from '../protocol/provider-relay-refusal'
+import { ProviderRelayError } from '../protocol/provider-relay-error'
 
 export const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff
 
@@ -24,7 +24,7 @@ export class ProviderRelayInput {
     const split = isHighSurrogate(joined.charCodeAt(joined.length - 1))
     const data = split ? joined.slice(0, -1) : joined
     if (this.stdin.writableLength + Buffer.byteLength(data) > MAX_QUEUED_INPUT_BYTES) {
-      throw new ProviderRelayRefusedError('relay_input_full')
+      throw new ProviderRelayError('relay_input_full')
     }
     this.carry = split ? joined.slice(-1) : ''
     return data

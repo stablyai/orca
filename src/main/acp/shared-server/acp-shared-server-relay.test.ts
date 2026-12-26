@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DaemonRequestTimeoutError } from '../../daemon/protocol/daemon-errors'
-import { ProviderRelayRefusedError } from '../../daemon/protocol/provider-relay-refusal'
+import { ProviderRelayError } from '../../daemon/protocol/provider-relay-error'
 import type { ProviderRelayInfo } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import { DaemonClientListeners } from '../../daemon/transport/client/daemon-client-listener-registry'
@@ -185,7 +185,7 @@ function createFakeRelayDaemon(
               treeCloseUnproven: true
             })
           )
-          throw new ProviderRelayRefusedError('relay_spawn_unproven')
+          throw new ProviderRelayError('relay_spawn_unproven')
         }
         if (options.spawnMode === 'refused') {
           return { refused: 'unavailable' }
@@ -200,7 +200,7 @@ function createFakeRelayDaemon(
         const relay = relays.get(relayId)
         await options.onBeforeAttachReply?.(relayId, relay?.chatKey ?? '')
         if (!relay) {
-          throw new ProviderRelayRefusedError('relay_not_found')
+          throw new ProviderRelayError('relay_not_found')
         }
         relay.attached = true
         return {

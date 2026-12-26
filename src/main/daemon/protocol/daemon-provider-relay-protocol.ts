@@ -156,7 +156,7 @@ export type ProviderRelayRequest =
    * with `cut`.
    */
   | { id: string; type: 'relayAck'; payload: ProviderRelayAckPayload }
-  /** Several relays' acks in one request; `results` answers each in order, `{ error }` for a refused one. */
+  /** Several acks in one request; `results` answers each, `{ error, relayErrorCode? }` if refused. */
   | { id: string; type: 'relayAcks'; payload: { acks: ProviderRelayAckPayload[] } }
   | {
       id: string

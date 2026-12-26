@@ -5,7 +5,7 @@ import {
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import { DaemonConnectionLostError, DaemonProtocolError } from '../daemon/protocol/daemon-errors'
-import { decodeProviderRelayRefusal } from '../daemon/protocol/provider-relay-refusal'
+import { decodeProviderRelayError } from '../daemon/protocol/provider-relay-error'
 
 /** How often streaming relays ack, together: one timer per daemon connection, not one per chat. */
 export const RELAY_ACK_CADENCE_MS = 1_000
@@ -127,7 +127,7 @@ export class ProviderRelayAckBatch {
           if (result === undefined || typeof error === 'string') {
             const message = typeof error === 'string' ? error : 'Relay ack unanswered'
             reject(
-              decodeProviderRelayRefusal(message, jsonProperty(result, 'relayRefusal')) ??
+              decodeProviderRelayError(message, jsonProperty(result, 'relayErrorCode')) ??
                 new DaemonProtocolError(message)
             )
           } else {

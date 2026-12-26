@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import type { ProviderRelayInfo } from '../daemon/protocol/daemon-provider-relay-protocol'
-import { ProviderRelayRefusedError } from '../daemon/protocol/provider-relay-refusal'
+import { ProviderRelayError } from '../daemon/protocol/provider-relay-error'
 import { providerRelayChannel } from './provider-relay-channel'
 import { stopListedDedicatedProviderRelay } from './provider-relay-chat-drop'
 import {
@@ -49,7 +49,7 @@ function fakeDaemonClient(
       if (type === 'relayClose' && payload?.relayId) {
         closeCalls.push(payload.relayId)
         if (options.closeThrows) {
-          throw new ProviderRelayRefusedError('relay_not_found')
+          throw new ProviderRelayError('relay_not_found')
         }
         const result = options.closeResult ?? { closed: !options.closeLeavesLive }
         if (!options.closeLeavesLive && result.closed !== false) {

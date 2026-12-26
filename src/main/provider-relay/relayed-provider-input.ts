@@ -1,6 +1,6 @@
 import { Writable } from 'node:stream'
 import { RELAY_WRITE_CHUNK_CHARS } from '../daemon/protocol/daemon-provider-relay-protocol'
-import { readProviderRelayRefusal } from '../daemon/protocol/provider-relay-refusal'
+import { readProviderRelayErrorCode } from '../daemon/protocol/provider-relay-error'
 
 export type RelayState = 'attaching' | 'attached' | 'reattaching' | 'detached' | 'exited'
 
@@ -41,7 +41,7 @@ async function sendRelayedInput(target: RelayedInputTarget, data: string): Promi
       await target.write(data)
       return
     } catch (error) {
-      if (readProviderRelayRefusal(error) === 'relay_input_full') {
+      if (readProviderRelayErrorCode(error) === 'relay_input_full') {
         await backoff.wait()
         continue
       }

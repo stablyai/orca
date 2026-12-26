@@ -1,6 +1,6 @@
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
-import { ProviderRelayRefusedError } from '../protocol/provider-relay-refusal'
+import { ProviderRelayError } from '../protocol/provider-relay-error'
 import type { ProviderRelaySpawnResult } from '../protocol/daemon-provider-relay-protocol'
 import type { ProviderRelay } from './provider-relay'
 import { closeRelayForRemoval } from './provider-relay-close-state'
@@ -29,7 +29,7 @@ export function observeProviderRelaySpawn(
     child.off('error', onError)
     if (!acceptsWork() || (fenced && (started === false || child.pid === undefined))) {
       if (fenced && !(await closeRelayForRemoval(relay, undefined, false)).closed) {
-        throw new ProviderRelayRefusedError('relay_spawn_unproven')
+        throw new ProviderRelayError('relay_spawn_unproven')
       }
       return publish({ refused: 'unavailable' })
     }
@@ -42,7 +42,7 @@ export function observeProviderRelaySpawn(
         (!(await ownsJob()) || !acceptsWork())
       ) {
         if (!(await closeRelayForRemoval(relay, undefined, false)).closed) {
-          throw new ProviderRelayRefusedError('relay_spawn_unproven')
+          throw new ProviderRelayError('relay_spawn_unproven')
         }
         return publish({ refused: 'unavailable' })
       }

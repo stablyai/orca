@@ -3,9 +3,9 @@ import { expect, it, vi } from 'vitest'
 import { answerDaemonControlRequest } from '../server/daemon-control-request'
 import { DaemonPendingRequests } from '../transport/client/daemon-client-pending-requests'
 import type { RpcResponse } from './daemon-rpc-contract'
-import { ProviderRelayRefusedError, readProviderRelayRefusal } from './provider-relay-refusal'
+import { ProviderRelayError, readProviderRelayErrorCode } from './provider-relay-error'
 
-const REFUSALS = [
+const ERRORS = [
   ['relay_not_found', 'Relay not found'],
   ['relay_not_attached', 'Relay not attached to this client'],
   ['relay_input_full', 'Relay input is full'],
@@ -33,21 +33,21 @@ function appError(reply: object): Promise<unknown> {
   })
 }
 
-// A misread refusal starts a second agent beside a live one, or never reopens a finished chat.
-it.each(REFUSALS)('keeps %s across released and current daemons', async (refusal, sentence) => {
-  const current = await daemonReply(new ProviderRelayRefusedError(refusal))
-  expect(current).toEqual({ id: '1', ok: false, error: sentence, relayRefusal: refusal })
+// A misread code starts a second agent beside a live one, or never reopens a finished chat.
+it.each(ERRORS)('keeps %s across released and current daemons', async (code, sentence) => {
+  const current = await daemonReply(new ProviderRelayError(code))
+  expect(current).toEqual({ id: '1', ok: false, error: sentence, relayErrorCode: code })
   const released = { id: '1', ok: false, error: sentence }
 
-  for (const reply of [current, released, { ...released, relayRefusal: 'from_a_newer_daemon' }]) {
+  for (const reply of [current, released, { ...released, relayErrorCode: 'from_a_newer_daemon' }]) {
     const error = await appError(reply)
-    expect(readProviderRelayRefusal(error)).toBe(refusal)
+    expect(readProviderRelayErrorCode(error)).toBe(code)
     expect(error).toMatchObject({ name: 'DaemonProtocolError', message: sentence })
   }
 })
 
-it('reads no refusal from any other failure', async () => {
+it('reads no code from any other failure', async () => {
   const reply = await daemonReply(new Error('Relay not found: r-1'))
   expect(reply).toEqual({ id: '1', ok: false, error: 'Relay not found: r-1' })
-  expect(readProviderRelayRefusal(await appError(reply))).toBeUndefined()
+  expect(readProviderRelayErrorCode(await appError(reply))).toBeUndefined()
 })

@@ -1,5 +1,5 @@
 import { DaemonConnectionLostError } from '../daemon/protocol/daemon-errors'
-import { readProviderRelayRefusal } from '../daemon/protocol/provider-relay-refusal'
+import { readProviderRelayErrorCode } from '../daemon/protocol/provider-relay-error'
 import type { ProviderRelayDetachPolicy } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 
@@ -34,7 +34,7 @@ export async function sendRelayedProviderDetach(
         (connectionGeneration === undefined ||
           channel.client?.getAuthenticatedConnectionGeneration?.() === connectionGeneration) &&
         !(error instanceof DaemonConnectionLostError) &&
-        readProviderRelayRefusal(error) !== 'relay_not_found'
+        readProviderRelayErrorCode(error) !== 'relay_not_found'
       if (!retryable) {
         throw error
       }
