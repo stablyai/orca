@@ -1,9 +1,17 @@
+import { inFlightKey } from './mobile-native-chat-send-key'
 import { useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
 import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
+import { consumeMobileNativeChatDraftAnnotations } from '../annotations/mobile-native-chat-draft-annotations'
+import {
+  readInFlightSendAnnotations,
+  recordInFlightSendAnnotations,
+  retireInFlightSendAnnotations,
+  settleInFlightSendAnnotations
+} from '../annotations/mobile-native-chat-in-flight-annotations'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import type { MobileNativeChatSendOrigin } from '../../transcript/sending/mobile-native-chat-pending-echo'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
@@ -61,11 +69,18 @@ export function beginMobileNativeChatInFlightSend(
   const inputs = readMobileNativeChatDraftInputs(scope)
   const queued = extra.intent?.queued
   const carried = queued ?? extra.intent?.carried
+  const sessionId = origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null
   const id = queued?.id ?? createUuidV4()
+  const identity = { id, kind, sessionId }
+  const key = inFlightKey(scope, identity)
+  if (inFlightSends.has(key)) {
+    return null
+  }
   const targetSelection = extra.intent?.targetSelection ?? queued?.targetSelection
   // A composer send goes back to the box, which can't hold a mode; only a queued one keeps its own.
   const queuedMode = kind === 'structured' && queued ? extra.intent : undefined
-  inFlightSends.set(id, {
+  const carriedAnnotations = queued ? undefined : extra.intent?.annotations
+  inFlightSends.set(key, {
     scope,
     held: true,
     // Only the composer's chips: a queued message's own chips were never in the box.
@@ -78,10 +93,24 @@ export function beginMobileNativeChatInFlightSend(
       id,
       kind,
       text,
+      ...(carriedAnnotations
+        ? {
+            submittedNotes: carriedAnnotations.items.map(({ id, updatedAt }) => ({ id, updatedAt }))
+          }
+        : {}),
+      ...(carriedAnnotations && !origin.omitFromHistory
+        ? { legacyText: carriedAnnotations.composerText.trim() }
+        : {}),
       skills: queued?.skills ?? inputs.skills,
       images: (carried?.images ?? []).map(({ path }) => ({ path })),
       files: savedMobileNativeChatFiles(carried?.files ?? []),
-      sessionId: origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null,
+      sessionId,
+      omitFromHistory: Boolean(
+        carriedAnnotations ||
+        extra.intent?.omitFromHistory ||
+        queued?.omitFromHistory ||
+        (!queued && origin.omitFromHistory)
+      ),
       ...(extra.clientMessageId === undefined ? {} : { clientMessageId: extra.clientMessageId }),
       ...(extra.command ? { command: true } : {}),
       ...(queuedMode?.alternate ? { alternate: true } : {}),
@@ -92,14 +121,30 @@ export function beginMobileNativeChatInFlightSend(
       ...(targetSelection ? { targetSelection } : {})
     }
   })
-  saveMobileNativeChatDraft(scope, 'immediate')
-  return id
+  saveMobileNativeChatDraft(scope, 'immediate', false, !!carriedAnnotations?.items.length)
+  if (carriedAnnotations && carriedAnnotations.items.length > 0) {
+    recordInFlightSendAnnotations(
+      scope,
+      identity,
+      carriedAnnotations.composerText,
+      carriedAnnotations.items
+    )
+  }
+  return key
+}
+
+export function holdSubmittedAnnotations(key: string | null): void {
+  const entry = key ? readMobileNativeChatInFlightSend(key) : null
+  const submitted = entry?.send.annotations
+  if (entry && submitted?.length) {
+    consumeMobileNativeChatDraftAnnotations(entry.scope, submitted)
+  }
 }
 
 /** The outcome is known (sent, refused, or handed back): the saved copy goes. */
 export function settleMobileNativeChatInFlightSend(
   id: string | null,
-  outcome: 'sent' | 'kept' = 'kept'
+  outcome: 'sent' | 'kept' | 'queued' = 'kept'
 ): void {
   const entry = id ? inFlightSends.get(id) : undefined
   if (!entry || !id) {
@@ -107,13 +152,17 @@ export function settleMobileNativeChatInFlightSend(
   }
   inFlightSends.delete(id)
   const carried = entry.carriedIds
+  const carriedAnnotations = settleInFlightSendAnnotations(entry.scope, entry.send)
   // A sent send's chips leave the box in the same write, so a kill can't bring them back as a draft.
-  if (outcome === 'sent' && carried && carried.size > 0) {
+  if (outcome !== 'kept' && carried && carried.size > 0) {
     updateMobileNativeChatDraftInputs(entry.scope, (inputs) => ({
       ...inputs,
       images: inputs.images.filter((image) => !carried.has(image.id)),
       files: inputs.files.filter((file) => !carried.has(file.id))
     }))
+  }
+  if (outcome !== 'kept' && carriedAnnotations && carriedAnnotations.length > 0) {
+    consumeMobileNativeChatDraftAnnotations(entry.scope, carriedAnnotations)
   }
   saveMobileNativeChatDraft(entry.scope, 'immediate')
 }
@@ -121,12 +170,12 @@ export function settleMobileNativeChatInFlightSend(
 /** Saved sends nobody is waiting on yet; the caller now holds them until it settles or releases them. */
 export function claimMobileNativeChatInFlightSends(
   matches: (scope: string, send: MobileNativeChatInFlightSend) => boolean
-): MobileNativeChatInFlightSend[] {
-  const claimed: MobileNativeChatInFlightSend[] = []
-  for (const entry of inFlightSends.values()) {
+): (MobileNativeChatInFlightSend & { key: string })[] {
+  const claimed: (MobileNativeChatInFlightSend & { key: string })[] = []
+  for (const [key, entry] of inFlightSends) {
     if (!entry.held && matches(entry.scope, entry.send)) {
       entry.held = true
-      claimed.push(entry.send)
+      claimed.push({ ...entry.send, key })
     }
   }
   return claimed
@@ -148,10 +197,17 @@ export function releaseMobileNativeChatInFlightSends(ids: Iterable<string>): voi
 }
 
 /** A structured send is known by the id the desktop records it under. */
-export function mobileNativeChatInFlightSendIds(clientMessageIds: ReadonlySet<string>): string[] {
-  return [...inFlightSends.values()].flatMap(({ send }) =>
-    send.clientMessageId !== undefined && clientMessageIds.has(send.clientMessageId)
-      ? [send.id]
+export function mobileNativeChatInFlightSendIds(
+  scope: string | null,
+  sessionId: string | null,
+  clientMessageIds: ReadonlySet<string>
+): string[] {
+  return [...inFlightSends].flatMap(([key, entry]) =>
+    entry.scope === scope &&
+    entry.send.kind === 'structured' &&
+    entry.send.sessionId === sessionId &&
+    clientMessageIds.has(entry.send.clientMessageId ?? entry.send.id)
+      ? [key]
       : []
   )
 }
@@ -180,7 +236,21 @@ export function restoredFiles(
 export function readMobileNativeChatInFlightSend(
   id: string
 ): { scope: string; send: MobileNativeChatInFlightSend } | null {
-  return inFlightSends.get(id) ?? null
+  const entry = inFlightSends.get(id)
+  if (!entry) {
+    return null
+  }
+  const annotations = readInFlightSendAnnotations(entry.scope, entry.send)
+  return annotations
+    ? {
+        scope: entry.scope,
+        send: {
+          ...entry.send,
+          composerText: annotations.composerText,
+          annotations: annotations.annotations
+        }
+      }
+    : entry
 }
 
 export function readMobileNativeChatInFlightSendsByScope(): Map<
@@ -199,11 +269,16 @@ export function registerSavedMobileNativeChatInFlightSends(
   scope: string,
   sends: readonly MobileNativeChatInFlightSend[]
 ): void {
-  const returned = sends.filter((send) => !inFlightSends.has(send.id))
-  for (const send of returned) {
-    inFlightSends.set(send.id, { scope, send, held: false })
+  let added = false
+  for (const send of sends) {
+    const key = inFlightKey(scope, send)
+    if (inFlightSends.has(key)) {
+      continue
+    }
+    inFlightSends.set(key, { scope, send, held: false })
+    added = true
   }
-  if (returned.length > 0) {
+  if (added) {
     notifyClaimable()
   }
 }
@@ -222,4 +297,5 @@ export function retireMobileNativeChatInFlightSends(scope: string): void {
       inFlightSends.delete(id)
     }
   }
+  retireInFlightSendAnnotations(scope)
 }

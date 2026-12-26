@@ -46,6 +46,7 @@ import { mobileAutomationRow } from '../MobileAutomationSavedRow'
 import { MobileNativeChatVisualContext } from '../../visual/mobile-native-chat-visual-context'
 import { useMobileNativeChatFullMessage } from '../message-content/MobileNativeChatFullContent'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChatAnswerProse'
 import { Prose, userProseText } from '../message-content/MobileNativeChatProse'
 import { mobileNativeChatViewedImages } from './mobile-native-chat-viewed-images'
@@ -130,7 +131,6 @@ function MobileNativeChatMessageImpl({
         backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
       )
   const isSystem = message.role === 'system'
-  const showToolRun = tools.length > 0
   const askPending = structuredActivityUi
     ? selectActiveToolCall(unansweredAsks, { activeTurnIsWorking }) !== null
     : unansweredAsks.length > 0
@@ -154,8 +154,9 @@ function MobileNativeChatMessageImpl({
     () => openSheet(pressedMessage.current, 'longPress', rewindable ? { rewindable } : undefined),
     [openSheet, rewindable]
   )
-  // Long-press opens the message's actions everywhere; Select text is one of them.
-  const onLongPress = openActions
+  // Keep native inline selection on assistant replies where supported; replies expose Copy and ⋯ in MessageMeta.
+  const inline = INLINE_TEXT_SELECTION && message.role === 'assistant' && !agentFrom
+  const onLongPress = inline ? undefined : openActions
   const bubbleStyle = [styles.content, isUser && styles.userBubble]
   const around = isUser ? slackMirrorPostMarked(message) : undefined
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
@@ -367,7 +368,7 @@ function MobileNativeChatMessageImpl({
                 />
               ))}
               {askRow}
-              {showToolRun ? (
+              {tools.length > 0 ? (
                 <ToolRun
                   flat={turnExpanded === true && activeTurnIsWorking !== true}
                   blocks={tools}

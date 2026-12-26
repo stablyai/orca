@@ -28,6 +28,8 @@ import {
   type MobileNativeChatDraftQuestion
 } from './mobile-native-chat-draft-table'
 import './mobile-native-chat-draft-source'
+import * as draftAnnotations from '../annotations/mobile-native-chat-draft-annotations'
+import { returnPausedInFlightSend } from '../annotations/mobile-native-chat-annotations-source'
 import type { MobileNativeChatLaunchDraftSeed } from './use-mobile-native-chat-launch-draft-seed'
 import {
   readMobileNativeChatInFlightSend,
@@ -36,10 +38,7 @@ import {
   restoredFiles,
   settleMobileNativeChatInFlightSend
 } from '../delivery/mobile-native-chat-in-flight-sends'
-import {
-  dropMobileNativeChatOfflineSends,
-  returnMobileNativeChatInFlightToOfflineQueue
-} from '../delivery/mobile-native-chat-offline-sends'
+import { dropMobileNativeChatOfflineSends } from '../delivery/mobile-native-chat-offline-sends'
 import {
   closeSavedMobileNativeChatDraft,
   moveReopenedMobileNativeChatDrafts,
@@ -113,12 +112,17 @@ export function readMobileNativeChatPickedSkills(draftKey: string): AgentJournal
   return [...readMobileNativeChatDraftInputs(draftKey).skills]
 }
 
+export function privateDraft(scope: string | null): boolean {
+  return !!scope && readMobileNativeChatDraft(scope)?.omitFromHistory === true
+}
+
 export function setMobileNativeChatDraftText(
   target: string | MobileNativeChatDraftDestination,
   update: SetStateAction<string>,
   kind: 'edit' | 'set' | 'seed' | 'launch' = 'set',
   // Typing is the box's; anything else, a refused send included, is the chat's own message.
-  question?: MobileNativeChatDraftQuestion
+  question?: MobileNativeChatDraftQuestion,
+  privateText = false
 ): void {
   const destination = typeof target === 'string' ? mobileNativeChatDraftDestination(target) : target
   if (!destination.active) {
@@ -134,7 +138,9 @@ export function setMobileNativeChatDraftText(
     return
   }
   const next = typeof update === 'function' ? update(text) : update
-  if (next === text && kind !== 'edit') {
+  const omitFromHistory = !!next && (privateText || current?.omitFromHistory)
+  const privacyChanged = !!omitFromHistory !== !!current?.omitFromHistory
+  if (next === text && kind !== 'edit' && !privacyChanged) {
     return
   }
   // Send clears and restores are not edits, so a rejected draft keeps its picks.
@@ -147,12 +153,13 @@ export function setMobileNativeChatDraftText(
   const prefill = next === text || parked ? current?.prefill : undefined
   const written = {
     text: next,
+    omitFromHistory,
     prefill: kind === 'launch' ? next : prefill,
     editGeneration: (current?.editGeneration ?? 0) + 1,
     skillOrigin: kind === 'edit' && !isNativeChatPickedSkillDraft(origin, next) ? undefined : origin
   }
   writeMobileNativeChatDraft(draftKey, written, owner)
-  if (next !== text) {
+  if (next !== text || privacyChanged) {
     // An answer isn't saved, and must not count as an edit to the chat's words still loading.
     if (owner === null) {
       const edited = kind === 'edit' || kind === 'set'
@@ -215,12 +222,24 @@ function retireTabText(scope: string): boolean {
   const text = userDraft(readMobileNativeChatDraft(scope, null))?.text
   const changed = dropMobileNativeChatDrafts(scope)
   mobileNativeChatLaunchDraftSeeds.delete(scope)
+  draftAnnotations.retireMobileNativeChatAnnotationTracking(scope)
   retireMobileNativeChatInFlightSends(scope)
   dropMobileNativeChatOfflineSends(scope)
   if (text) {
     saveMobileNativeChatDraft(scope, 'immediate', true)
   }
   return changed
+}
+
+// Mid-turn terminal delivery may still succeed. Keep uncertain batches for explicit retry only.
+export function pauseUnconfirmedAnnotationBatch(key: string): void {
+  const entry = readMobileNativeChatInFlightSend(key)
+  if (entry?.send.queuedDuringWork && entry.send.omitFromHistory) {
+    const destination = mobileNativeChatDraftDestination(entry.scope)
+    if (returnPausedInFlightSend(entry.scope, destination, entry.send)) {
+      settleMobileNativeChatInFlightSend(key, 'queued')
+    }
+  }
 }
 
 /** Puts an unconfirmed saved send back, chips included, then forgets it; true when it went to the box, not the queue. */
@@ -230,15 +249,23 @@ export function returnMobileNativeChatInFlightSend(id: string): boolean {
     return false
   }
   const { send } = entry
-  const { text, skills, images, files, command } = send
+  const { skills, images, files, command } = send
   const destination = mobileNativeChatDraftDestination(entry.scope)
-  if (returnMobileNativeChatInFlightToOfflineQueue(entry.scope, destination.active, send)) {
-    settleMobileNativeChatInFlightSend(id)
+  if (returnPausedInFlightSend(entry.scope, destination, send)) {
+    settleMobileNativeChatInFlightSend(id, 'queued')
     return false
   }
-  setMobileNativeChatDraftText(destination, (current) =>
-    appendReturnedDraftText(current, text, { preserveConversationCommands: command })
+  setMobileNativeChatDraftText(
+    destination,
+    (current) =>
+      appendReturnedDraftText(current, draftAnnotations.returnedInFlightComposerText(send), {
+        preserveConversationCommands: command
+      }),
+    'set',
+    null,
+    send.omitFromHistory
   )
+  draftAnnotations.restoreMobileNativeChatDraftAnnotations(destination, send.annotations ?? [])
   restoreMobileNativeChatPickedSkills(destination, skills)
   returnMobileNativeChatDraftAttachments(destination, restoredImages(images), restoredFiles(files))
   settleMobileNativeChatInFlightSend(id)

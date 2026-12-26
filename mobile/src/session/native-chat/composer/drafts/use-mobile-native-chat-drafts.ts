@@ -39,6 +39,7 @@ import {
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
   readMobileNativeChatDraftEditGeneration,
+  privateDraft,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
 import {
@@ -46,6 +47,8 @@ import {
   shownMobileNativeChatDraft
 } from './mobile-native-chat-draft-table'
 import { loadMobileNativeChatDrafts } from './mobile-native-chat-draft-persistence'
+
+type PendingBySession = Record<string, MobileNativeChatPendingMessage[]>
 
 const NO_PENDING_MESSAGES: MobileNativeChatPendingMessage[] = []
 const NO_IMAGE_PREVIEWS: Record<string, string[]> = {}
@@ -109,12 +112,8 @@ export function useMobileNativeChatDrafts(args: {
   } = args
   const draftKey = mobileNativeChatScopeKey(hostId, worktreeId, tabId)
   const pendingKey = draftKey && sessionId ? `${draftKey}\0${sessionId}` : null
-  const [pendingBySession, setPendingBySession] = useState<
-    Record<string, MobileNativeChatPendingMessage[]>
-  >({})
-  const [pendingWaitingForSession, setPendingWaitingForSession] = useState<
-    Record<string, MobileNativeChatPendingMessage[]>
-  >({})
+  const [pendingBySession, setPendingBySession] = useState<PendingBySession>({})
+  const [pendingWaitingForSession, setPendingWaitingForSession] = useState<PendingBySession>({})
   const [imagePreviewsBySession, setImagePreviewsBySession] = useState<
     Record<string, Record<string, string[]>>
   >({})
@@ -177,6 +176,7 @@ export function useMobileNativeChatDrafts(args: {
       const earlier = pendingKey && normalizedText.startsWith('/') ? bySession[pendingKey] : null
       return {
         draftKey,
+        omitFromHistory: privateDraft(draftKey),
         draftDestination: mobileNativeChatDraftDestination(draftKey),
         draftEditGeneration: readMobileNativeChatDraftEditGeneration(draftKey),
         draftQuestion: readMobileNativeChatBoxQuestion(draftKey),
@@ -212,7 +212,8 @@ export function useMobileNativeChatDrafts(args: {
         origin.draftDestination,
         (current) => appendReturnedDraftText(current, text, options),
         'set',
-        shownMobileNativeChatDraft(origin.draftKey, origin.draftQuestion)
+        shownMobileNativeChatDraft(origin.draftKey, origin.draftQuestion),
+        origin.omitFromHistory
       )
     },
     []

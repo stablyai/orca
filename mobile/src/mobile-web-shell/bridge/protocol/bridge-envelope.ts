@@ -272,6 +272,8 @@ const BridgeHostMessageSchema = z.union([
     hostStatus: salvagedOptional('hostStatus', z.looseObject({})).optional(),
     hostStatusComplete: salvagedOptional('hostStatusComplete', z.boolean()).optional(),
     storage: BridgeInitStorageSchema.optional(),
+    scopedAnnotations: salvagedOptional('scopedAnnotations', z.boolean()).optional(),
+    chatRecovery: salvagedOptional('chatRecovery', z.boolean()).optional(),
     storageWriteId: z.number().int().nonnegative().optional().catch(undefined),
     refreshTerminalShortcuts: salvagedOptional('refreshTerminalShortcuts', z.boolean()).optional(),
     /**

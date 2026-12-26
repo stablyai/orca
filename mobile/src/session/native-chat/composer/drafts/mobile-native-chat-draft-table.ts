@@ -13,6 +13,7 @@ export type MobileNativeChatDraft = {
   editGeneration: number
   skillOrigin?: string
   prefill?: string
+  omitFromHistory?: boolean
 }
 
 /** The question a draft answers; null is the chat's own message, the only one saved to disk. */

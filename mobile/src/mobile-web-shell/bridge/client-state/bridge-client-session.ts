@@ -41,6 +41,8 @@ export type BridgeShellSession = {
   // Oversize keys are withheld from storage and reject writes locally; older shells omit this additive field.
   storageOversize: readonly string[]
   ownsHostArea: boolean
+  scopedAnnotations?: boolean
+  chatRecovery?: boolean
   /** The shell's proven host status at this init, unvalidated; null from shells that send none. */
   hostStatus: unknown
   /** True only when hostStatus is a full fresh desktop reply from this host mount. */
@@ -69,6 +71,8 @@ export function readShellSession(
     storage: message.storage ?? {},
     storageOversize: message.storageOversize ?? [],
     ownsHostArea: message.ownsHostArea === true,
+    scopedAnnotations: message.scopedAnnotations === true,
+    chatRecovery: message.chatRecovery === true,
     hostStatus: message.hostStatus ?? null,
     hostStatusComplete: message.hostStatusComplete === true
   }

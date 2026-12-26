@@ -143,6 +143,8 @@ function applyBatch(pairs: readonly (readonly [string, string | null])[]): Promi
 }
 
 const pageAsyncStorage = {
+  // A successful read after a write can reflect only this page or the shell's optimistic mirror.
+  optimisticWrites: true,
   getItem,
   setItem: (key: string, value: string): Promise<void> => settle(key, accept(key, value)),
   removeItem: (key: string): Promise<void> => settle(key, accept(key, null)),

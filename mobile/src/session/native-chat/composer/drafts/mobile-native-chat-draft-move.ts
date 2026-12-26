@@ -1,3 +1,5 @@
+import { moveMobileNativeChatDraftAnnotations } from '../annotations/mobile-native-chat-draft-annotations'
+import { saveMobileNativeChatAnnotations } from '../annotations/mobile-native-chat-annotations-persistence'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { moveMobileNativeChatInFlightSends } from '../delivery/mobile-native-chat-in-flight-sends'
@@ -33,6 +35,7 @@ export function moveMobileNativeChatTabDraft(from: string, to: string): void {
     readMobileNativeChatDraftInputs(scope).images.map((image) => image.id)
   const movedImages = imageIds(from)
   const taken = takeMobileNativeChatDrafts(from)
+  moveMobileNativeChatDraftAnnotations(from, to)
   closeMobileNativeChatEditInputs(from, to)
   for (const { question, draft, skills } of taken) {
     if (!typedMobileNativeChatDraft(draft)?.text) {
@@ -43,6 +46,7 @@ export function moveMobileNativeChatTabDraft(from: string, to: string): void {
     const merged = held?.text
       ? {
           ...held,
+          omitFromHistory: held.omitFromHistory || draft.omitFromHistory,
           text: appendReturnedDraftText(held.text, text, { preserveConversationCommands: true }),
           editGeneration: held.editGeneration + 1
         }
@@ -56,5 +60,6 @@ export function moveMobileNativeChatTabDraft(from: string, to: string): void {
   moveMobileNativeChatInFlightSends(from, to)
   moveMobileNativeChatOfflineSends(from, to)
   saveMobileNativeChatDraft(to, 'immediate', true)
+  saveMobileNativeChatAnnotations(to, 'immediate')
   notifyMobileNativeChatDrafts()
 }

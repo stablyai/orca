@@ -1,4 +1,5 @@
 import { DEVICE_STORE_MAX_VALUE_LENGTH } from '../../../device-store/device-store-value-codec'
+import { pageRouteWorkspace } from '../../page-storage/page-storage-keys'
 import { BRIDGE_MAX_MESSAGE_BYTES } from '../protocol/bridge-caps'
 import type { BridgeRpcClient } from '../client-state/bridge-rpc-client-contract'
 import {
@@ -26,6 +27,8 @@ export type PageDeviceStoreWriteResult =
 // memory as they did before the store existed.
 export type PageDeviceStore = {
   readonly available: () => boolean
+  readonly scopedAnnotations?: boolean
+  readonly allowsChatRecovery?: (hostId: string, worktreeId: string) => boolean
   readonly startEarlyWrite?: (
     key: string,
     write: (claim: () => AbortSignal) => Promise<void>
@@ -166,6 +169,17 @@ export function createPageDeviceStore(
 
   return {
     available,
+    allowsChatRecovery(hostId, worktreeId) {
+      const session = client.getShellSession()
+      if (!session?.chatRecovery || session.host?.id !== hostId) {
+        return false
+      }
+      const own = pageRouteWorkspace(session.route?.pathname ?? '')
+      return session.ownsHostArea || (own?.hostId === hostId && own.worktreeId === worktreeId)
+    },
+    get scopedAnnotations() {
+      return client.getShellSession()?.scopedAnnotations === true
+    },
     startEarlyWrite,
     // Up to 64 keys a call; keys past the shell's reply budget come back deferred and go out again.
     // A refusal or a dropped frame reads as unavailable: callers have one fallback, memory.

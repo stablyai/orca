@@ -15,7 +15,7 @@ import {
   useMobileNativeChatDisclosures
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
 import { type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native'
-import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
+import { MobileNativeChatSendErrorBanner as ChatBanner } from './status/MobileNativeChatSendErrorBanner'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -194,6 +194,7 @@ export function MobileNativeChatView({
   const member = isBotGroupMemberSession(sessionId)
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
+    structuredSessionId: structuredActivityUi ? sessionId : null,
     inputLockReason: inputLockReason ?? null,
     held: member || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
     send: onSend,
@@ -221,9 +222,8 @@ export function MobileNativeChatView({
   const loadEarlierNearTop = hasMore && olderPages === 'idle' ? loadEarlier : undefined
   const onScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset } = e.nativeEvent
       recordScrollMetrics(e.nativeEvent)
-      if (contentOffset.y < 60 && scrollMayLoadEarlier()) {
+      if (e.nativeEvent.contentOffset.y < 60 && scrollMayLoadEarlier()) {
         loadEarlierNearTop?.()
       }
     },
@@ -321,7 +321,7 @@ export function MobileNativeChatView({
         waitingText={composerPlaceholder}
         hostOutage={hostOutage}
       />
-      <MobileNativeChatSendErrorBanner message={banner} onDismiss={onDismissSendError} />
+      <ChatBanner draftKey={draftKey} message={banner} onDismiss={onDismissSendError} />
       <MobileNativeChatQueueAbovePromptContext value={promptShown || workerApproval.card !== null}>
         {trayContent}
         <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} sessionId={sessionId} />

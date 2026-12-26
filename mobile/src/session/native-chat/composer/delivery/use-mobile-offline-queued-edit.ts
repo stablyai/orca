@@ -117,7 +117,8 @@ export function useMobileOfflineQueuedEdit(
     updateMobileNativeChatDraftInputs(key, () => ({
       images: send.images,
       files: send.files,
-      skills: send.skills
+      skills: send.skills,
+      annotations: []
     }))
     setEdit(next)
     return true

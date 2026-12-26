@@ -3,10 +3,22 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
-import { closeMobileNativeChatTabDraft } from '../drafts/mobile-native-chat-draft-store'
+import { parseSavedDrafts } from '../drafts/mobile-native-chat-saved-drafts'
+import {
+  registerSavedMobileNativeChatInFlightSends,
+  claimMobileNativeChatInFlightSends
+} from './mobile-native-chat-in-flight-sends'
+import {
+  closeMobileNativeChatTabDraft,
+  returnMobileNativeChatInFlightSend,
+  readMobileNativeChatDraftText,
+  editMobileNativeChatDraft,
+  setMobileNativeChatDraftText
+} from '../drafts/mobile-native-chat-draft-store'
 import {
   readMobileNativeChatOfflineSends,
-  restoreMobileNativeChatOfflineSends
+  restoreMobileNativeChatOfflineSends,
+  savedMobileNativeChatOfflineSends
 } from './mobile-native-chat-offline-sends'
 import {
   useMobileNativeChatOfflineQueue,
@@ -14,6 +26,14 @@ import {
 } from './use-mobile-native-chat-offline-sends'
 
 import { loadMobileNativeChatDrafts } from '../drafts/mobile-native-chat-draft-persistence'
+import {
+  clearTerminalInputHistory,
+  loadTerminalInputHistory
+} from '../../../../terminal/history/terminal-input-history'
+import {
+  composeAnnotatedMessageText,
+  createMobileNativeChatAnnotation
+} from '../annotations/mobile-native-chat-annotations'
 
 vi.mock('@react-native-async-storage/async-storage', async () => {
   const { createInMemoryAsyncStorage } =
@@ -34,14 +54,17 @@ describe('useMobileNativeChatOfflineQueue', () => {
   function Harness({
     lock,
     send,
-    readTargetSelection
+    readTargetSelection,
+    sessionId
   }: {
+    sessionId?: string | null
     lock: MobileNativeChatInputLockReason | null
     send: Send
     readTargetSelection?: () => { agent: string; options?: Record<string, string> } | undefined
   }) {
     queue = useMobileNativeChatOfflineQueue({
       scope: SCOPE,
+      structuredSessionId: sessionId,
       inputLockReason: lock,
       held: false,
       send,
@@ -73,6 +96,158 @@ describe('useMobileNativeChatOfflineQueue', () => {
     releasePending = null
     pendingSend = null
     await loadMobileNativeChatDrafts('host', 'worktree')
+  })
+
+  it.each([null, 'disconnected'] as const)(
+    'keeps annotated messages out of shared terminal history with lock %s',
+    async (lock) => {
+      await clearTerminalInputHistory()
+      await mount(lock, async () => true)
+      const items = [
+        createMobileNativeChatAnnotation({ quote: 'private reply', comment: 'private note' })!
+      ]
+      const composerText = 'my introduction'
+      await act(async () => {
+        await queue?.send(composeAnnotatedMessageText(composerText, items), {
+          annotations: { items, composerText }
+        })
+        await queue?.send('ordinary message')
+      })
+      expect((await loadTerminalInputHistory()).map((entry) => entry.text)).toEqual([
+        'ordinary message'
+      ])
+    }
+  )
+
+  it.each([null, 'disconnected'] as const)(
+    'keeps recovered legacy and marked payloads private through edits with lock %s',
+    async (lock) => {
+      await clearTerminalInputHistory()
+      await mount(lock, async () => true)
+      for (const [i, entry] of [
+        { text: '> lost quote\n\nlost comment' },
+        { text: 'new private body', omitFromHistory: true }
+      ].entries()) {
+        const saved = parseSavedDrafts({
+          chatDrafts: {
+            tab: {
+              text: '',
+              inFlight: [{ ...entry, id: 'send' + i, kind: 'terminal', normalizedText: entry.text }]
+            }
+          }
+        }).get('tab')!
+        registerSavedMobileNativeChatInFlightSends(SCOPE, saved.inFlight)
+        const [send] = claimMobileNativeChatInFlightSends((scope) => scope === SCOPE)
+        returnMobileNativeChatInFlightSend(send.key)
+        expect(readMobileNativeChatDraftText(SCOPE)).toBe(entry.text)
+        editMobileNativeChatDraft(SCOPE, 'edited ' + i)
+        await act(async () => {
+          await queue!.send(readMobileNativeChatDraftText(SCOPE))
+        })
+        setMobileNativeChatDraftText(SCOPE, '')
+      }
+      if (lock) {
+        expect(
+          savedMobileNativeChatOfflineSends(SCOPE, []).map((row) => row.omitFromHistory)
+        ).toEqual([true, true])
+      }
+      await act(async () => {
+        await queue!.send('ordinary')
+      })
+      expect((await loadTerminalInputHistory()).map((entry) => entry.text)).toEqual(['ordinary'])
+    }
+  )
+
+  it('records a normal quoted message with explicit non-private provenance', async () => {
+    await clearTerminalInputHistory()
+    const text = '> my own example\n\nnot an annotation'
+    const saved = parseSavedDrafts({
+      chatDrafts: {
+        tab: {
+          text: '',
+          inFlight: [
+            { id: 'ordinary', kind: 'terminal', text, normalizedText: text, omitFromHistory: false }
+          ]
+        }
+      }
+    }).get('tab')!
+    registerSavedMobileNativeChatInFlightSends(SCOPE, saved.inFlight)
+    const [send] = claimMobileNativeChatInFlightSends((scope) => scope === SCOPE)
+    returnMobileNativeChatInFlightSend(send.key)
+    await mount(null, async () => true)
+    await act(async () => {
+      await queue!.send(readMobileNativeChatDraftText(SCOPE))
+    })
+    expect((await loadTerminalInputHistory()).map((item) => item.text)).toEqual([text])
+  })
+
+  it('never downgrades an unreadable saved recipient to the current agent', async () => {
+    const saved = parseSavedDrafts({
+      chatDrafts: {
+        tab: {
+          text: '',
+          queued: [{ text: 'private note', targetSelection: { agent: 'bad target' } }]
+        }
+      }
+    }).get('tab')!
+    restoreMobileNativeChatOfflineSends(SCOPE, saved.queued!)
+    await mount(null, async () => true)
+    const [row] = readMobileNativeChatOfflineSends(SCOPE)
+    await act(async () => {
+      expect(await queue!.sendNow(row.id)).toBe(false)
+    })
+    expect(savedMobileNativeChatOfflineSends(SCOPE, [])).toMatchObject([
+      { text: 'private note', targetUnavailable: true }
+    ])
+  })
+
+  it('refuses a recovered target in another session and sends once to the original agent', async () => {
+    const targetSelection = { agent: 'codex', options: { model: 'synthetic' } }
+    const received: string[] = []
+    const send: Send = async (_, intent) => {
+      received.push(intent?.targetSelection?.agent ?? 'wrong')
+      return true
+    }
+    restoreMobileNativeChatOfflineSends(SCOPE, [
+      {
+        sessionId: 's',
+        targetSelection,
+        text: 'note',
+        omitFromHistory: true,
+        images: [],
+        files: [],
+        skills: [],
+        skillOrigin: null
+      }
+    ])
+    const [row] = readMobileNativeChatOfflineSends(SCOPE)
+    const screen = (sessionId: string | null) =>
+      createElement(Harness, {
+        lock: null,
+        send,
+        sessionId,
+        readTargetSelection: () => ({ agent: 'claude' })
+      })
+    await act(async () => {
+      renderer = create(screen('another'))
+    })
+    await act(async () => {
+      expect(await queue!.sendNow(row.id)).toBe(false)
+    })
+    await act(async () => renderer?.update(screen(null)))
+    await act(async () => {
+      expect(await queue!.sendNow(row.id)).toBe(false)
+    })
+    expect(received).toEqual([])
+    expect(readMobileNativeChatOfflineSends(SCOPE)).toMatchObject([
+      { targetSelection, paused: 'failed' }
+    ])
+    await act(async () => renderer?.update(screen('s')))
+    await act(async () => {
+      expect(await queue!.sendNow(row.id)).toBe(true)
+    })
+    expect(received).toEqual(['codex'])
+    expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
   })
 
   it('pauses a queued message whose send fails and holds later sends behind it until Resume', async () => {

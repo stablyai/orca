@@ -19,6 +19,10 @@ import { createListenerSet } from '../../../../../../src/shared/collections/list
 /** A message sent while the desktop was out: it waits on the phone and never sat in the composer. */
 export type MobileNativeChatOfflineSend = {
   readonly id: string
+  readonly sessionId?: string
+  readonly omitFromHistory?: boolean
+  readonly submittedNotes?: MobileNativeChatSavedQueuedSend['submittedNotes']
+  readonly targetUnavailable?: boolean
   /** Send order, kept so messages that come back late line up as they were sent. */
   readonly seq: number
   readonly text: string
@@ -46,7 +50,8 @@ function write(
   update: (
     current: readonly MobileNativeChatOfflineSend[]
   ) => readonly MobileNativeChatOfflineSend[],
-  persist = true
+  persist = true,
+  transferring = false
 ): void {
   const current = queues.get(scope) ?? NO_SENDS
   const next = update(current)
@@ -61,7 +66,7 @@ function write(
   listeners.notify()
   // Saved with the tab's chat draft, so a message queued before a kill comes back.
   if (persist) {
-    saveMobileNativeChatDraft(scope, 'immediate')
+    saveMobileNativeChatDraft(scope, 'immediate', false, transferring)
   }
 }
 
@@ -79,7 +84,12 @@ export function queueMobileNativeChatOfflineSend(
   scope: string,
   send: Omit<MobileNativeChatOfflineSend, 'id' | 'seq' | 'editKey'>
 ): void {
-  write(scope, (current) => [...current, { ...send, id: createUuidV4(), seq: nextSeq++ }])
+  write(
+    scope,
+    (current) => [...current, { ...send, id: createUuidV4(), seq: nextSeq++ }],
+    true,
+    send.omitFromHistory
+  )
 }
 
 export function removeMobileNativeChatOfflineSends(scope: string, ids: readonly string[]): void {
@@ -108,24 +118,27 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
   scope: string,
   active: boolean,
   {
-    id,
     text,
     skills,
     images,
     files,
     targetSelection,
+    sessionId,
+    kind,
+    omitFromHistory,
+    targetUnavailable,
     alternate,
     goal
   }: MobileNativeChatInFlightSend
-): boolean {
-  if (!targetSelection && !alternate && !goal) {
-    return false
-  }
+): void {
   if (active) {
     // Ahead of everything queued, restored saved messages included: it left before any of them.
     returnMobileNativeChatOfflineSend(scope, {
-      id,
+      id: createUuidV4(),
       seq: Number.NEGATIVE_INFINITY,
+      ...(sessionId && kind === 'structured' ? { sessionId } : {}),
+      ...(omitFromHistory ? { omitFromHistory: true } : {}),
+      ...(targetUnavailable ? { targetUnavailable: true } : {}),
       text,
       skills,
       skillOrigin: null,
@@ -136,7 +149,6 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
       ...(goal ? { goal } : {})
     })
   }
-  return true
 }
 
 /** What the chat draft row keeps; a message on its way is saved once, as in flight. */
@@ -150,6 +162,10 @@ export function savedMobileNativeChatOfflineSends(
       : [
           {
             text: send.text,
+            ...(send.submittedNotes ? { submittedNotes: send.submittedNotes } : {}),
+            ...(send.sessionId ? { sessionId: send.sessionId } : {}),
+            ...(send.omitFromHistory ? { omitFromHistory: true } : {}),
+            ...(send.targetUnavailable ? { targetUnavailable: true } : {}),
             ...(send.alternate ? { alternate: true as const } : {}),
             ...(send.goal ? { goal: true as const } : {}),
             skills: send.skills,
