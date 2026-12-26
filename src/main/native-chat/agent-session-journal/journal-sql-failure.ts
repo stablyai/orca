@@ -14,6 +14,8 @@ import {
 } from './queued-messages/queued-message-consume-error'
 import {
   AgentSessionRefusalError,
+  agentSessionRefusalFromReference,
+  readAgentSessionRefusalReference,
   type AgentSessionWireRefusal
 } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -100,6 +102,14 @@ export function restoreJournalSqlFailure(error: JournalSqlFailure): Error {
     Object.defineProperty(restored, SOURCE_CONTENT, { value: error.sourceContent })
   }
   return restored
+}
+
+export function restoreJournalSqlError(error: Error): Error {
+  const raw = error.constructor === Error ? error : undefined
+  const ref = raw && 'refusal' in raw ? readAgentSessionRefusalReference(raw.refusal) : undefined
+  const refusal = ref ? agentSessionRefusalFromReference(ref, ref.code) : undefined
+  const restored = raw ? restoreJournalSqlFailure({ ...journalSqlFailure(raw), refusal }) : error
+  return restored.constructor === Error ? error : restored
 }
 
 function restoreFailure(error: JournalSqlFailure): Error {

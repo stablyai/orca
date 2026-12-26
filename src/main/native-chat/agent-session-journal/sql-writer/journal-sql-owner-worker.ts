@@ -10,7 +10,7 @@ import type {
   JournalSqlTiming
 } from './journal-sql-protocol'
 import { prepareJournalSqlRequest } from './journal-sql-ready-batch'
-import { restoreJournalSqlFailure } from '../journal-sql-failure'
+import { restoreJournalSqlError, restoreJournalSqlFailure } from '../journal-sql-failure'
 import { journalOpenRefusal } from '../replay/journal-open-failure'
 import {
   journalStoredOutputWritesForLaunch,
@@ -95,7 +95,7 @@ export function spawnJournalSqlWorker(params: JournalSqlWorkerSpawnParams): Jour
   ready.promise.catch(() => {})
   const exited = Promise.withResolvers<void>()
   worker.on('message', (response: JournalSqlResponse) => params.onMessage(worker, ready, response))
-  worker.on('error', (error) => params.onError(worker, error))
+  worker.on('error', (error) => params.onError(worker, restoreJournalSqlError(error)))
   worker.once('exit', (code) => {
     exited.resolve()
     params.onExit(worker, code)
@@ -235,7 +235,7 @@ export function rejectPendingJournalSqlRequests(
 
 /** Proven corruption or a newer Orca's schema stays kept; other pre-ready reopen failures release. */
 export function isPermanentJournalOpenFailure(error: unknown): boolean {
-  const refusal = journalOpenRefusal(error)
+  const refusal = journalOpenRefusal(error instanceof Error ? restoreJournalSqlError(error) : error)
   return (
     refusal.code === 'agent_session_journal_unreadable' &&
     (refusal.details?.reason === 'journalCorrupt' ||

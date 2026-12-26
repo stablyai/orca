@@ -192,7 +192,7 @@ export class JournalSqlOwner {
     return this.activeWorker
   }
 
-  private releaseFailedReopen(worker: Worker, error: Error, exited = false): boolean {
+  private releaseFailedReopen(worker: Worker, error: Error | number): boolean {
     if (
       !this.hasOpened ||
       this.workerReadySettled ||
@@ -205,8 +205,8 @@ export class JournalSqlOwner {
     }
     const handle = this.activeWorker
     this.activeWorker = undefined
-    if (exited) {
-      handle.ready.reject(error)
+    if (typeof error === 'number') {
+      handle.ready.reject(ownerWorker.journalWriterExitedError(error))
     } else {
       this.idle.releaseFailedReopen(handle, error)
     }
@@ -215,7 +215,7 @@ export class JournalSqlOwner {
 
   private handleWorkerExit(worker: Worker, code: number): void {
     const wasStopping = this.idle.consumeStoppingWorker(worker)
-    if (this.releaseFailedReopen(worker, ownerWorker.journalWriterExitedError(code), true)) {
+    if (this.releaseFailedReopen(worker, code)) {
       this.writeVolume?.flush()
       return
     }
