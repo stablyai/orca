@@ -48,6 +48,7 @@ export type BotToolDiscoveryOptions = {
 }
 
 const PROBE_DEADLINE_MS = 15_000
+const END_SESSION_DEADLINE_MS = 5_000
 /** Busy or failing: says nothing about whether the app wants a sign-in. */
 const transient = (status: number): boolean => status >= 500 || status === 408 || status === 429
 
@@ -57,6 +58,19 @@ async function latestProtocolVersion(): Promise<string> {
 }
 
 class Unavailable extends Error {}
+
+/** The check needs only the answer to its `initialize`; without a DELETE the app keeps the session. */
+async function endSession(send: OAuthFetch, url: string, sessionId: string): Promise<void> {
+  const ended = await send(url, {
+    method: 'DELETE',
+    redirect: 'manual',
+    credentials: 'omit',
+    signal: AbortSignal.timeout(END_SESSION_DEADLINE_MS),
+    // No protocol version: an older app may refuse the one Orca asked for.
+    headers: { 'mcp-session-id': sessionId }
+  })
+  await ended.body?.cancel()
+}
 
 /** An unauthenticated MCP `initialize`: its status, and the challenge a 401 carries. */
 async function probe(url: string, options: BotToolDiscoveryOptions) {
@@ -102,6 +116,11 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
   const ok = response.status >= 200 && response.status < 300
   const mcp = ok ? await answersInitialize(response).catch(() => false) : false
   await response.body?.cancel().catch(() => undefined)
+  const sessionId = response.headers.get('mcp-session-id')
+  if (ok && sessionId) {
+    // Nothing waits on it, and no failure to send it may change the answer.
+    void endSession(send, url, sessionId).catch(() => undefined)
+  }
   return { status: response.status, mcp, challenge }
 }
 
