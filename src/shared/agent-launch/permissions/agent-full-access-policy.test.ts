@@ -211,6 +211,26 @@ describe('withoutFullAccessCommand', () => {
       "codex -c 'sandbox_mode=read-only' resume abc",
       "codex -c 'sandbox_mode=read-only' resume abc"
     ],
+    [
+      'codex',
+      'codex --config=sandbox_mode=workspace-write resume abc',
+      'codex --config=sandbox_mode=workspace-write resume abc'
+    ],
+    [
+      'codex',
+      'codex -c=sandbox_mode=workspace-write resume abc',
+      'codex -c=sandbox_mode=workspace-write resume abc'
+    ],
+    [
+      'codex',
+      'codex fork abc -csandbox_mode=workspace-write',
+      'codex fork abc -csandbox_mode=workspace-write'
+    ],
+    [
+      'codex',
+      'codex --config=approval_policy=never resume abc',
+      'codex -s read-only --config=approval_policy=never resume abc'
+    ],
     ['codex', 'codex -- resume', 'codex -- resume'],
     ['kiro', 'kiro-cli chat -a', 'kiro-cli chat'],
     ['devin', 'devin --permission-mode dangerous', 'devin'],
@@ -225,6 +245,23 @@ describe('withoutFullAccessCommand', () => {
     ['codex', "codex 'resume the work'", "codex 'resume the work'"]
   ])('%s: %s', (agent, command, expected) => {
     expect(unquoted(withoutFullAccessCommand(agent, command, 'posix'))).toBe(unquoted(expected))
+  })
+
+  // Codex runs each of these with full access.
+  it.each([
+    `"sandbox_mode='''danger-full-access'''"`,
+    String.raw`'sandbox_mode="danger\u002dfull-access"'`,
+    `'sandbox_mode=danger-full-access '`,
+    `'sandbox_mode="danger-full-access" # x'`,
+    `sandbox_mode=workspace-write -c 'default_permissions=":danger-full-access"'`
+  ])('keeps a codex resume read-only with %s', (entry) => {
+    for (const flag of ['--config=', '-c=', '-c', '-c ']) {
+      for (const args of [`${flag}${entry} resume abc`, `fork abc ${flag}${entry}`]) {
+        expect(unquoted(withoutFullAccessCommand('codex', `codex ${args}`, 'posix'))).toBe(
+          unquoted(`codex -a on-request -s read-only -c approvals_reviewer=user ${args}`)
+        )
+      }
+    }
   })
 })
 

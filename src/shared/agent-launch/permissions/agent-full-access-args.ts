@@ -190,9 +190,13 @@ export function withoutBlockedFullAccessWords(
   return words.filter((_, index) => !ranges.some(([start, end]) => index >= start && index < end))
 }
 
-const CODEX_NAMES_SANDBOX =
-  /^(?:-s|--sandbox(?:=|$)|--approve-for-me$|--full-auto$|sandbox_mode\s*=)/
+const CODEX_SANDBOX_FLAG = /^(?:-s|--sandbox(?:=|$)|--approve-for-me$|--full-auto$)/
+const CODEX_NAMES_SANDBOX_CONFIG = /^\s*(?:sandbox_mode|default_permissions)\s*=/
+// Codex reads the value as TOML, which has more spellings of full access than Orca can list.
+const CODEX_LIMITED_SANDBOX_CONFIG =
+  /^\s*sandbox_mode\s*=\s*(["']?)(?:read-only|workspace-write)\1\s*$/
 const CODEX_NAMES_APPROVAL = /^(?:-a|--ask-for-approval(?:=|$)|approval_policy\s*=)/
+const CODEX_ATTACHED_CONFIG_FLAG = /^(?:-c=?|--config=)(?=\s*\w)/
 
 /** Codex restores a thread's saved full access unless the launch names a permission, so a resume
  *  that names none asks. */
@@ -219,8 +223,16 @@ function withCodexResumePermission(command: string, shell: AgentStartupShell): s
     return command
   }
   const end = ends(subcommand)
-  const args = all.filter((_, index) => index < end && isWord(index))
-  if (args.some((arg) => CODEX_NAMES_SANDBOX.test(arg))) {
+  // `--config=key=value` and `-ckey=value` name a key as `-c key=value` does.
+  const args = all
+    .filter((_, index) => index < end && isWord(index))
+    .map((arg) => arg.replace(CODEX_ATTACHED_CONFIG_FLAG, ''))
+  const sandboxConfig = args.filter((arg) => CODEX_NAMES_SANDBOX_CONFIG.test(arg))
+  if (
+    args.some((arg) => CODEX_SANDBOX_FLAG.test(arg)) ||
+    (sandboxConfig.length > 0 &&
+      sandboxConfig.every((arg) => CODEX_LIMITED_SANDBOX_CONFIG.test(arg)))
+  ) {
     return command
   }
   // Codex refuses a repeated `-a`, so a launch that names only that gets just the sandbox.
