@@ -27,6 +27,7 @@ let saved: WorkspaceSessionState
 let windows: string[]
 let relayedHostIds: ExecutionHostId[]
 let relayedSessions: Partial<Record<ExecutionHostId, WorkspaceSessionState>>
+let flushSessions: () => Promise<void>
 
 async function launch(whileLoading?: () => void): Promise<void> {
   layouts = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
@@ -34,6 +35,7 @@ async function launch(whileLoading?: () => void): Promise<void> {
     getLiveWindowKeys: () => windows,
     readStoredSession: (hostId) => relayedSessions[hostId] ?? saved,
     listSavedSessionHostIds: () => relayedHostIds,
+    flushStoredSessions: () => flushSessions(),
     onHandBackToStore: (_hostId, session) => {
       saved = session
     }
@@ -82,12 +84,34 @@ const connection = (pairingRevision: number): RuntimeHostStatusOwner =>
     publish: (snapshot) => layouts.handleStatus(snapshot)
   })
 
+/** The handlers a window's saves reach. */
+function sessionHandlers(): Map<string, (...args: never[]) => unknown> {
+  const handlers = new Map<string, (...args: never[]) => unknown>()
+  const write = (next: Partial<WorkspaceSessionState>): void => {
+    saved = { ...saved, ...next }
+  }
+  registerSessionHandlers(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store parts a window's save reaches.
+    {
+      getWorkspaceSession: () => saved,
+      getSshTargets: () => [],
+      getDesktopRelayVersion: () => 0,
+      parts: { sessionSnapshots: { setWorkspaceSession: write, patchWorkspaceSession: write } }
+    } as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime parts a window's save reaches.
+    { remoteServerLayouts: layouts } as never,
+    { handle: (name, handler) => void handlers.set(name, handler) }
+  )
+  return handlers
+}
+
 beforeEach(async () => {
   profileDir = mkdtempSync(join(tmpdir(), 'orca-retired-texts-'))
   saved = getDefaultWorkspaceSession()
   windows = ['main']
   relayedHostIds = []
   relayedSessions = {}
+  flushSessions = () => Promise.resolve()
   await launch()
   layouts.partitions.onPureClientActivated(ENV)
   settle()
@@ -143,6 +167,17 @@ it('keeps the text over a Connect that fails between two disconnects', () => {
   expect(storedTexts()).toEqual(['typed'])
 })
 
+it('offers a text whose workspace the first list after Connect left out and the next has without the tab', () => {
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
+  connection(1).dispose()
+  layouts.partitions.onPureClientActivated(ENV)
+  layouts.partitions.setHandoverSettled(ENV, true, {}, saved)
+  settle()
+  const files = layouts.partitions.readDesktopOverlay(ENV)?.openFilesWithDrafts?.[WS]
+  // The mark by which windows recover a text no tab shows.
+  expect(files).toMatchObject([{ dirtyDraftContent: 'typed', fromProjectMove: true }])
+})
+
 it('keeps a new text in a workspace removed here and made anew while disconnected', () => {
   const layout = { worktreeId: WS, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
   layouts.partitions.applyDesktopOverlayPatch(
@@ -169,6 +204,13 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
       unifiedTabs: { [WS]: [] },
       openFilesByWorktree: { [WS]: drafts.flatMap((files) => Object.values(files)) }
     }
+  }
+  const saveFromWindow = (
+    windowKey: string,
+    ...drafts: ReturnType<typeof draft>[]
+  ): Promise<void> => {
+    saveToSession(...drafts)
+    return layouts.partitions.overlay.noteSavedSession(ENV, windowKey, true)
   }
   const downgrade = (): void => {
     settle([
@@ -206,7 +248,7 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
     ]
   ])('keeps the texts typed since over %s', async (_, retire) => {
     downgrade()
-    saveToSession(draft('typed since'), draft('other file', '/ws/b.txt'))
+    await saveFromWindow('main', draft('typed since'), draft('other file', '/ws/b.txt'))
     expect(await unsavedFiles()).toHaveLength(2)
     retire()
     expect(storedTexts()).toEqual(['typed since', 'other file'])
@@ -216,9 +258,148 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
     expect(storedTexts()).toEqual(['typed since', 'other file'])
   })
 
+  it.each([
+    ['at once', restart],
+    [
+      'and the server is reached first',
+      async () => {
+        await restart()
+        layouts.partitions.onPureClientDowngraded(ENV)
+        await saveFromWindow('main', draft('typed later'))
+        await restart()
+      }
+    ]
+  ])('reads the text typed since after a restart, %s', async (when, again) => {
+    downgrade()
+    await saveFromWindow('main', draft('typed since'), draft('other file', '/ws/b.txt'))
+    await again()
+    const texts = when === 'at once' ? ['typed since', 'other file'] : ['typed later']
+    expect(storedTexts()).toEqual(texts)
+
+    // The next save goes to the overlay, and to the session once the server is reached.
+    layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed on') })
+    expect(storedTexts()).toContain('typed on')
+    layouts.partitions.onPureClientDowngraded(ENV)
+    await saveFromWindow('main', draft('typed last'))
+    await restart()
+    expect(storedTexts()).toEqual(['typed last'])
+  })
+
+  it('brings back no text discarded since after a restart', async () => {
+    downgrade()
+    await saveFromWindow('main')
+    await restart()
+    expect(storedTexts()).toEqual([])
+  })
+
+  it('keeps the texts typed since when the restarted Orca disconnects before it reached the server', async () => {
+    downgrade()
+    await saveFromWindow('main', draft('typed since'), draft('other file', '/ws/b.txt'))
+    await restart()
+    expect(storedTexts()).toEqual(['typed since', 'other file'])
+    connection(1).dispose()
+    expect(storedTexts()).toEqual(['typed since', 'other file'])
+    await restart()
+    expect(storedTexts()).toEqual(['typed since', 'other file'])
+  })
+
+  it('keeps a text a move hands over until the window has read it', async () => {
+    downgrade()
+    layouts.partitions.overlay.addCommittedMoveDrafts(ENV, {
+      migrationId: 'move',
+      drafts: { [WS]: Object.values(draft('moved')) },
+      hiddenFromWindows: true
+    })
+    await saveFromWindow('main', draft('moved'))
+    await saveFromWindow('main')
+    await restart()
+    expect(storedTexts()).toEqual(['moved'])
+  })
+
+  it('reads the text typed since when the server is updated again', async () => {
+    downgrade()
+    await saveFromWindow('main', draft('typed since'))
+    layouts.partitions.onPureClientActivated(ENV)
+    settle()
+    expect(storedTexts()).toEqual(['typed since'])
+  })
+
+  describe('with a second window', () => {
+    const other = (text: string) => draft(text, '/ws/b.txt')
+    beforeEach(() => {
+      windows = ['main', 'w2']
+      layouts.partitions.setHandoverSettled(ENV, true, null, saved, 'w2')
+      layouts.partitions.applyDesktopOverlayPatch(ENV, 'w2', { draftsSet: other('in w2') })
+      downgrade()
+    })
+
+    it.each([
+      ['a restart', () => {}],
+      ['Disconnect', () => connection(1).dispose()]
+    ])('keeps its text over %s when it has not saved since', async (_, leave) => {
+      await saveFromWindow('main', draft('typed since'))
+      expect(await unsavedFiles()).toHaveLength(2)
+      leave()
+      await restart()
+      expect(storedTexts().toSorted()).toEqual(['in w2', 'typed since'])
+    })
+
+    it('keeps its text when the main window then saves without it', async () => {
+      await saveFromWindow('w2', other('in w2'))
+      await saveFromWindow('main', draft('typed since'))
+      await restart()
+      expect(storedTexts().toSorted()).toEqual(['in w2', 'typed since'])
+    })
+
+    it('keeps only its newer text once the session holds that', async () => {
+      await saveFromWindow('main', draft('typed since'))
+      await saveFromWindow('w2', draft('typed since'), other('since in w2'))
+      await restart()
+      expect(storedTexts().toSorted()).toEqual(['since in w2', 'typed since'])
+    })
+
+    it('keeps its text beside what the main window typed in that file after it closed', async () => {
+      await saveFromWindow('main', draft('typed since'))
+      windows = ['main']
+      layouts.onWindowClosed('w2')
+      await saveFromWindow('main', other('since in main'))
+      await restart()
+      expect(storedTexts()).toEqual(['since in main', 'in w2'])
+    })
+  })
+
+  it('lets the older text go only for a save that carries the open files', async () => {
+    downgrade()
+    const patch = (save: Partial<WorkspaceSessionState>): unknown => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler arguments as the preload sends them.
+      const args = [{}, save, toRuntimeExecutionHostId(ENV)] as never[]
+      return sessionHandlers().get('session:patch')!(...args)
+    }
+    const keptTexts = () => layouts.partitions.overlay.getMerged(ENV)?.openFilesWithDrafts
+    await patch({ unifiedTabs: { [WS]: [] } })
+    // Were the text to go, it would go once this turn is over.
+    await new Promise(setImmediate)
+    expect(keptTexts()).toMatchObject({ [WS]: [{ dirtyDraftContent: 'typed before' }] })
+
+    await patch({ openFilesByWorktree: { [WS]: Object.values(draft('typed since')) } })
+    await vi.waitFor(() => expect(keptTexts()).toBeUndefined())
+    await restart()
+    expect(storedTexts()).toEqual(['typed since'])
+  })
+
+  it('keeps the older text while the saved session is not on disk', async () => {
+    downgrade()
+    flushSessions = () => Promise.reject(new Error('disk full'))
+    const onDisk = saved
+    await saveFromWindow('main', draft('typed since'))
+    saved = onDisk
+    await restart()
+    expect(storedTexts()).toEqual(['typed before'])
+  })
+
   it('counts no text that was discarded since', async () => {
     downgrade()
-    saveToSession()
+    await saveFromWindow('main')
     expect(await unsavedFiles()).toEqual([])
   })
 
@@ -295,7 +476,7 @@ it('forgets a kept text that a window saved and then discarded before it settled
   connection(1).dispose()
   for (const files of [[typed], []]) {
     saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: files } }
-    layouts.partitions.overlay.noteSavedSession(ENV, 'main')
+    await layouts.partitions.overlay.noteSavedSession(ENV, 'main', true)
   }
   layouts.partitions.onPureClientActivated(ENV)
   settle()
@@ -309,22 +490,7 @@ it.each(['session:set', 'session:patch'])(
     layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('typed') })
     await restart()
     connection(1).dispose()
-    const handlers = new Map<string, (...args: never[]) => unknown>()
-    const write = (next: Partial<WorkspaceSessionState>): void => {
-      saved = { ...saved, ...next }
-    }
-    registerSessionHandlers(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store parts a window's save reaches.
-      {
-        getWorkspaceSession: () => saved,
-        getSshTargets: () => [],
-        getDesktopRelayVersion: () => 0,
-        parts: { sessionSnapshots: { setWorkspaceSession: write, patchWorkspaceSession: write } }
-      } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime parts a window's save reaches.
-      { remoteServerLayouts: layouts } as never,
-      { handle: (name, handler) => void handlers.set(name, handler) }
-    )
+    const handlers = sessionHandlers()
     for (const files of [[typed], []]) {
       const next = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: files } }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler arguments as the preload sends them.
@@ -360,7 +526,7 @@ describe('a text only a second window shows', () => {
   const save = (windowKey: string, ...drafts: ReturnType<typeof draft>[]): void => {
     const files = drafts.flatMap((texts) => Object.values(texts))
     saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: files } }
-    layouts.partitions.overlay.noteSavedSession(ENV, windowKey)
+    layouts.partitions.overlay.noteSavedSession(ENV, windowKey, true)
   }
 
   beforeEach(() => {
