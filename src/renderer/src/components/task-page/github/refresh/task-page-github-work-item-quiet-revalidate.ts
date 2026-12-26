@@ -14,7 +14,11 @@ import {
   resolveItemSourceScope
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { getOrCreateQuietRevalidateState } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
-import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import {
+  taskPageGitHubRepoKey,
+  parseTaskPageGitHubItemKey,
+  taskPageGitHubItemKey
+} from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type { TaskPageGitHubPatchWorkItem } from '../mutations/task-page-github-work-item-mutation-types'
 
 export type TaskPageQuietRevalidateScope = { queryKey: string; generation: number }
@@ -65,7 +69,7 @@ export function settleQuietSearchRevalidate(args: {
   for (const serverItem of args.networkItems) {
     const sourceScope =
       args.resolveSourceScope?.(serverItem) ??
-      resolveItemSourceScope(serverItem.repoId, serverItem.id)
+      resolveItemSourceScope(taskPageGitHubRepoKey(serverItem), serverItem.id)
     const result = adoptQuietSearchFieldsForItem({
       item: serverItem,
       serverItem,
@@ -73,7 +77,7 @@ export function settleQuietSearchRevalidate(args: {
       queryKey: args.queryKey,
       fetchStartedAtGeneration: args.fetchStartedAtGeneration,
       patchWorkItem: args.patchWorkItem,
-      sourceContext: args.sourceContextByRepoId?.get(serverItem.repoId)
+      sourceContext: args.sourceContextByRepoId?.get(taskPageGitHubRepoKey(serverItem))
     })
     if (result.needTrailing) {
       needTrailing = true
@@ -81,7 +85,7 @@ export function settleQuietSearchRevalidate(args: {
   }
   // Retain sticky hides for search-omitted rows with pending/confirmed authority so lag cannot unhide a successful membership exit.
   const pageKeys = new Set(
-    args.networkItems.map((item) => taskPageGitHubItemKey(item.repoId, item.id))
+    args.networkItems.map((item) => taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id))
   )
   for (const [itemKey, entry] of getAllStickyHideEntries()) {
     if (
@@ -91,12 +95,9 @@ export function settleQuietSearchRevalidate(args: {
     ) {
       continue
     }
-    const separator = itemKey.indexOf('\0')
-    if (
-      separator !== -1 &&
-      !hasPendingTaskPageGitHubOpsForItem(itemKey.slice(0, separator), itemKey.slice(separator + 1))
-    ) {
-      clearConfirmedAuthorityForItem(itemKey.slice(0, separator), itemKey.slice(separator + 1))
+    const { repoKey, itemId } = parseTaskPageGitHubItemKey(itemKey)
+    if (itemKey.includes('\0') && !hasPendingTaskPageGitHubOpsForItem(repoKey, itemId)) {
+      clearConfirmedAuthorityForItem(repoKey, itemId)
     }
   }
   const safeGcKeys = new Set(pageKeys)
@@ -104,15 +105,13 @@ export function settleQuietSearchRevalidate(args: {
     if (pageKeys.has(itemKey)) {
       continue
     }
-    const sep = itemKey.indexOf('\0')
-    if (sep === -1) {
+    if (!itemKey.includes('\0')) {
       continue
     }
-    const repoId = itemKey.slice(0, sep)
-    const itemId = itemKey.slice(sep + 1)
+    const { repoKey, itemId } = parseTaskPageGitHubItemKey(itemKey)
     if (
-      hasPendingTaskPageGitHubOpsForItem(repoId, itemId) ||
-      hasConfirmedAuthorityForItem(repoId, itemId)
+      hasPendingTaskPageGitHubOpsForItem(repoKey, itemId) ||
+      hasConfirmedAuthorityForItem(repoKey, itemId)
     ) {
       safeGcKeys.add(itemKey)
     }
@@ -125,13 +124,13 @@ export function settleQuietSearchRevalidate(args: {
     if (safeGcKeys.has(itemKey)) {
       continue
     }
-    const sep = itemKey.indexOf('\0')
-    if (sep === -1) {
+    if (!itemKey.includes('\0')) {
       continue
     }
+    const { repoKey, itemId } = parseTaskPageGitHubItemKey(itemKey)
     if (
-      !hasPendingTaskPageGitHubOpsForItem(itemKey.slice(0, sep), itemKey.slice(sep + 1)) &&
-      !hasConfirmedAuthorityForItem(itemKey.slice(0, sep), itemKey.slice(sep + 1))
+      !hasPendingTaskPageGitHubOpsForItem(repoKey, itemId) &&
+      !hasConfirmedAuthorityForItem(repoKey, itemId)
     ) {
       quiet.lagSkipAttempts.delete(lagKey)
     }

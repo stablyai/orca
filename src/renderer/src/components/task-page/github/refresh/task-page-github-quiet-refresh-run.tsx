@@ -6,7 +6,10 @@ import {
   beginTaskPageQuietRevalidateRun,
   finishTaskPageQuietRevalidateRun
 } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
-import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import {
+  taskPageGitHubRepoKey,
+  taskPageGitHubItemKey
+} from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import { getTaskPageGitHubConfirmedAuthorityItemKeys } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import {
   clearTaskPageGitHubAuthorityAbsentFromLoadedItems,
@@ -71,7 +74,7 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
   const quietState = getOrCreateQuietRevalidateState(githubWorkItemMutationQueryKey)
   const loadedItemKeys = new Set(
     pagesRef.current.flatMap((page) =>
-      (page ?? []).map((item) => taskPageGitHubItemKey(item.repoId, item.id))
+      (page ?? []).map((item) => taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id))
     )
   )
   clearTaskPageGitHubAuthorityAbsentFromLoadedItems(loadedItemKeys)
@@ -107,12 +110,16 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
     githubWorkItemMutationQueryKey
   )
   const authorityPage = pages.findIndex((page) =>
-    page?.some((item) => authorityItemKeys.has(taskPageGitHubItemKey(item.repoId, item.id)))
+    page?.some((item) =>
+      authorityItemKeys.has(taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id))
+    )
   )
   const quietPage = authorityPage !== -1 ? authorityPage : currentPage
   const visiblePage = currentPage > quietPage ? currentPage : undefined
   const pageItemKeys = (page: number): Set<string> =>
-    new Set((pages[page] ?? []).map((item) => taskPageGitHubItemKey(item.repoId, item.id)))
+    new Set(
+      (pages[page] ?? []).map((item) => taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id))
+    )
   const authorityPageItemKeys = pageItemKeys(quietPage)
   const visiblePageItemKeys = visiblePage === undefined ? undefined : pageItemKeys(visiblePage)
   const revalidatedItemKeys = new Set([...authorityPageItemKeys, ...(visiblePageItemKeys ?? [])])
@@ -122,7 +129,12 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
     executionHostId: r.executionHostId,
     sourceContext: getTaskPageRepoSourceContext(r, 'github')
   }))
-  const sourceContextByRepoId = new Map(repoArgs.map((r) => [r.repoId, r.sourceContext] as const))
+  const sourceContextByRepoId = new Map<string, (typeof repoArgs)[number]['sourceContext']>(
+    repoArgs.map((r) => [
+      taskPageGitHubRepoKey({ repoId: r.repoId, repoHostId: r.sourceContext?.hostId }),
+      r.sourceContext
+    ])
+  )
   const fetchQuietPage = (page: number): Promise<GitHubWorkItem[] | undefined> =>
     page === 0
       ? fetchWorkItemsAcrossRepos(repoArgs, githubPerRepoPageLimit, githubPageSize, q, {
@@ -184,7 +196,7 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
         fetchedVisiblePage = latestVisiblePage
         const latestVisiblePageItemKeys = new Set(
           (pagesRef.current[latestVisiblePage] ?? []).map((item) =>
-            taskPageGitHubItemKey(item.repoId, item.id)
+            taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id)
           )
         )
         fetchedVisiblePageItemKeys = latestVisiblePageItemKeys
@@ -212,7 +224,7 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
           ? undefined
           : new Set(
               (pagesRef.current[liveVisiblePage] ?? []).map((item) =>
-                taskPageGitHubItemKey(item.repoId, item.id)
+                taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id)
               )
             )
       quietState.networkFailureAttempts = 0
@@ -234,13 +246,17 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
         revalidatedItemKeys
       })
       const networkItemKeys = new Set(
-        authorityItems.map((item) => taskPageGitHubItemKey(item.repoId, item.id))
+        authorityItems.map((item) => taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id))
       )
       const visibleNetworkItemKeys = new Set(
-        (liveVisibleItems ?? []).map((item) => taskPageGitHubItemKey(item.repoId, item.id))
+        (liveVisibleItems ?? []).map((item) =>
+          taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id)
+        )
       )
       const fetchedVisibleNetworkItemKeys = new Set(
-        (fetchedVisibleItems ?? []).map((item) => taskPageGitHubItemKey(item.repoId, item.id))
+        (fetchedVisibleItems ?? []).map((item) =>
+          taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id)
+        )
       )
       const membershipChanged =
         networkItemKeys.size !== authorityPageItemKeys.size ||
@@ -278,7 +294,9 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
           (itemKey) =>
             !revalidatedItemKeys.has(itemKey) &&
             pages.some((page) =>
-              page?.some((item) => taskPageGitHubItemKey(item.repoId, item.id) === itemKey)
+              page?.some(
+                (item) => taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id) === itemKey
+              )
             )
         )
       quietState.trailingQueued = false

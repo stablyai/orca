@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -18,7 +19,7 @@ export type GitHubWorkItemDetailsArgs = {
   projectOrigin?: GitHubItemDialogProjectOrigin
   onRefreshAccepted?: (item: GitHubWorkItem) => void
   onReviewRequestsChange?: (
-    itemKey: { id: string; repoId: string },
+    itemKey: { id: string; repoId: string; repoHostId: ExecutionHostId | undefined },
     reviewRequests: GitHubAssignableUser[]
   ) => void
   /** A dialog (not the PR page): its user's open act may start a stopped WSL distro. */
@@ -38,7 +39,7 @@ export type GitHubItemDialogProps = {
   repoLabel?: string | null
   onUse: (item: GitHubWorkItem) => void
   onReviewRequestsChange?: (
-    itemKey: { id: string; repoId: string },
+    itemKey: { id: string; repoId: string; repoHostId: ExecutionHostId | undefined },
     reviewRequests: GitHubAssignableUser[]
   ) => void
   onClose: () => void

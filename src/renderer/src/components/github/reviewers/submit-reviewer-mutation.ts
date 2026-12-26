@@ -128,6 +128,7 @@ async function submitReviewerMutation(
       : withoutReviewers(context.localReviewRequests, logins)
     context.setLocalReviewRequests(nextReviewRequests)
     appStoreActions.patchWorkItem(item.id, { reviewRequests: nextReviewRequests }, item.repoId, {
+      repoHostId: item.repoHostId,
       sourceContext,
       ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug ?? context.reviewRepo
     })

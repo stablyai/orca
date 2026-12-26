@@ -1,3 +1,4 @@
+import { taskPageGitHubRepoKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import { appStoreActions } from '@/store/actions'
 import { stripRepoQualifiers } from '../../../../../../shared/work-items/task-query'
 import { useAppStore } from '@/store/index'
@@ -331,8 +332,11 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
         )
       }
       // Why: best-effort cache re-apply after wholesale list replace.
-      const sourceContextByRepoId = new Map(
-        repoArgs.map((r) => [r.repoId, r.sourceContext] as const)
+      const sourceContextByRepoId = new Map<string, (typeof repoArgs)[number]['sourceContext']>(
+        repoArgs.map((r) => [
+          taskPageGitHubRepoKey({ repoId: r.repoId, repoHostId: r.sourceContext?.hostId }),
+          r.sourceContext
+        ])
       )
       reapplyPendingTaskPageGitHubMutationsToCache({
         items,

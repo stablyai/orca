@@ -162,7 +162,8 @@ export function useTaskPagePRCheckHydration(
           patchTaskPageWorkItemRows(
             {
               id: item.id,
-              repoId: item.repoId
+              repoId: item.repoId,
+              repoHostId: item.repoHostId
             },
             patch,
             (currentItem) =>

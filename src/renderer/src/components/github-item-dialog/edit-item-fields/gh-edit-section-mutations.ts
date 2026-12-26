@@ -104,6 +104,7 @@ export function runGHEditStateChange({
         // hold keeps a lagging search from reopening it; a record that later takes over retires it.
         assertTaskPageGitHubDialogStateAuthority({
           repoId: itemRepoId,
+          repoHostId: item.repoHostId,
           itemId: item.id,
           state: newState,
           sourceContext,

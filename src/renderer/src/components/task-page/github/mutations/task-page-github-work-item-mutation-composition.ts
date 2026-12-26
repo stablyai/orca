@@ -22,7 +22,10 @@ import {
   updateSoftHiddenItemKey
 } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { getLastConfirmedClientValue } from '@/store/github/task-records/task-page-github-confirmed-client-values'
-import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import {
+  taskPageGitHubRepoKey,
+  taskPageGitHubItemKey
+} from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type {
   PendingListOp,
   PendingOp,
@@ -96,15 +99,17 @@ export function getRegistryMergedTaskPageGitHubWorkItem(
   item: GitHubWorkItem,
   sourceScope: string | null
 ): GitHubWorkItem {
-  const ops = listPendingTaskPageGitHubOpsForItem(item.repoId, item.id, sourceScope).filter(
-    (op) => !op.settleAccepted
-  )
+  const ops = listPendingTaskPageGitHubOpsForItem(
+    taskPageGitHubRepoKey(item),
+    item.id,
+    sourceScope
+  ).filter((op) => !op.settleAccepted)
   let merged: GitHubWorkItem = { ...item }
 
   // Hold confirmed whole-field values after pending clears until matching search adoption or newer intent.
   const lastState = getLastConfirmedClientValue(
     sourceScope,
-    item.repoId,
+    taskPageGitHubRepoKey(item),
     item.id,
     'state',
     parseGitHubIssueOrPRLink(item.url)?.slug ?? null
@@ -112,7 +117,12 @@ export function getRegistryMergedTaskPageGitHubWorkItem(
   if (typeof lastState === 'string') {
     merged = { ...merged, state: lastState as GitHubWorkItem['state'] }
   }
-  const lastAutoMerge = getLastConfirmedClientValue(sourceScope, item.repoId, item.id, 'autoMerge')
+  const lastAutoMerge = getLastConfirmedClientValue(
+    sourceScope,
+    taskPageGitHubRepoKey(item),
+    item.id,
+    'autoMerge'
+  )
   if (typeof lastAutoMerge === 'boolean') {
     merged = { ...merged, autoMergeEnabled: lastAutoMerge }
   }
@@ -130,7 +140,12 @@ export function getRegistryMergedTaskPageGitHubWorkItem(
 
   for (const family of ['assignees', 'reviewRequests'] as const) {
     const familyOps = pendingListOpsForFamily(ops, family)
-    let snapshot = getConfirmedListSnapshot(sourceScope, item.repoId, item.id, family)
+    let snapshot = getConfirmedListSnapshot(
+      sourceScope,
+      taskPageGitHubRepoKey(item),
+      item.id,
+      family
+    )
     if (!snapshot && familyOps.length === 0) {
       continue
     }
@@ -158,7 +173,7 @@ export function recomputeSoftHideForItem(args: {
   updateSticky: boolean
 }): boolean {
   const merged = getRegistryMergedTaskPageGitHubWorkItem(args.item, args.sourceScope)
-  const itemKey = taskPageGitHubItemKey(args.item.repoId, args.item.id)
+  const itemKey = taskPageGitHubItemKey(taskPageGitHubRepoKey(args.item), args.item.id)
   const membershipHide = shouldSoftHideTaskPageGitHubWorkItem({
     item: merged,
     query: args.query,
@@ -206,16 +221,17 @@ export function rebuildSoftHiddenKeysFromPendingAndSticky(args: {
     }
   }
   for (const item of args.items) {
-    const ops = listPendingTaskPageGitHubOpsForItem(item.repoId, item.id)
-    const itemKey = taskPageGitHubItemKey(item.repoId, item.id)
+    const ops = listPendingTaskPageGitHubOpsForItem(taskPageGitHubRepoKey(item), item.id)
+    const itemKey = taskPageGitHubItemKey(taskPageGitHubRepoKey(item), item.id)
     if (
       ops.length === 0 &&
       !next.has(itemKey) &&
-      !hasConfirmedAuthorityForItem(item.repoId, item.id)
+      !hasConfirmedAuthorityForItem(taskPageGitHubRepoKey(item), item.id)
     ) {
       continue
     }
-    const sourceScope = ops[0]?.key.sourceScope ?? resolveItemSourceScope(item.repoId, item.id)
+    const sourceScope =
+      ops[0]?.key.sourceScope ?? resolveItemSourceScope(taskPageGitHubRepoKey(item), item.id)
     const skipMe = args.skipMeByItemKey?.get(itemKey) ?? ops[0]?.skipMeQualifiers ?? false
     const merged = getRegistryMergedTaskPageGitHubWorkItem(item, sourceScope)
     if (

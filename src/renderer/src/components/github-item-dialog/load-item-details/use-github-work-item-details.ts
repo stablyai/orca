@@ -246,7 +246,7 @@ export function useGitHubWorkItemDetails({
     }
     // Refresh list-side reviewer metadata from the fresher detail response.
     onReviewRequestsChange?.(
-      { id: workItem.id, repoId: workItem.repoId },
+      { id: workItem.id, repoId: workItem.repoId, repoHostId: workItem.repoHostId },
       details.item.reviewRequests
     )
   }, [details?.item.reviewRequests, onReviewRequestsChange, workItem])

@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
@@ -29,7 +30,7 @@ export type PullRequestPageProps = {
   backLabel?: string
   onUse: (item: GitHubWorkItem) => void
   onReviewRequestsChange?: (
-    itemKey: { id: string; repoId: string },
+    itemKey: { id: string; repoId: string; repoHostId: ExecutionHostId | undefined },
     reviewRequests: GitHubAssignableUser[]
   ) => void
   onClose: () => void

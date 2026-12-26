@@ -80,7 +80,8 @@ export function useTaskPageGitHubMutationState(
         patchTaskPageWorkItemRows(
           {
             id,
-            repoId
+            repoId,
+            repoHostId: options?.repoHostId
           },
           patch
         )

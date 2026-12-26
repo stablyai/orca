@@ -32,7 +32,10 @@ export function changeIssueState(args: {
     id: string,
     patch: Partial<GitHubWorkItem>,
     repoId?: string | null,
-    options?: { sourceContext?: TaskSourceContext | null }
+    options?: {
+      sourceContext?: TaskSourceContext | null
+      repoHostId?: GitHubWorkItem['repoHostId']
+    }
   ) => void
   patchProjectRowIfNeeded: (patch: { state: GitHubWorkItem['state'] }) => void
   onMutated: () => void
@@ -54,6 +57,7 @@ export function changeIssueState(args: {
     onOptimistic: () => {
       args.onStateChange(args.newState)
       args.patchWorkItem(args.item.id, { state: args.newState }, args.item.repoId, {
+        repoHostId: args.item.repoHostId,
         sourceContext: args.sourceContext
       })
       args.patchProjectRowIfNeeded({ state: args.newState })
@@ -61,12 +65,14 @@ export function changeIssueState(args: {
     onRevert: () => {
       args.onStateChange(prevState)
       args.patchWorkItem(args.item.id, { state: prevState }, args.item.repoId, {
+        repoHostId: args.item.repoHostId,
         sourceContext: args.sourceContext
       })
       args.patchProjectRowIfNeeded({ state: prevState })
     },
     onSuccess: () => {
       args.patchWorkItem(args.item.id, { state: args.newState }, args.item.repoId, {
+        repoHostId: args.item.repoHostId,
         sourceContext: args.sourceContext
       })
       args.patchProjectRowIfNeeded({ state: args.newState })
@@ -90,7 +96,10 @@ export function toggleIssueLabel(args: {
     id: string,
     patch: Partial<GitHubWorkItem>,
     repoId?: string | null,
-    options?: { sourceContext?: TaskSourceContext | null }
+    options?: {
+      sourceContext?: TaskSourceContext | null
+      repoHostId?: GitHubWorkItem['repoHostId']
+    }
   ) => void
   patchProjectRowIfNeeded: (patch: {
     labels: string[]
@@ -122,9 +131,7 @@ export function toggleIssueLabel(args: {
         ...(mergedLabelColors ? { labelColors: mergedLabelColors } : {})
       },
       args.item.repoId,
-      {
-        sourceContext: args.sourceContext
-      }
+      { repoHostId: args.item.repoHostId, sourceContext: args.sourceContext }
     )
     args.patchProjectRowIfNeeded({
       labels,

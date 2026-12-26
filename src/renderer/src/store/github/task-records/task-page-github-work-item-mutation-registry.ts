@@ -10,9 +10,11 @@ import type {
   PendingOp,
   StickyHideEntry,
   TaskPageGitHubListFamily,
-  TaskPageGitHubMutationKey
+  TaskPageGitHubMutationKey,
+  TaskPageGitHubRepoKey
 } from './task-page-github-work-item-registry-types'
 import {
+  parseTaskPageGitHubItemKey,
   serializeTaskPageGitHubMutationKey,
   taskPageGitHubItemKey,
   taskPageGitHubSnapshotKey
@@ -38,11 +40,8 @@ export function getTaskPageGitHubSoftHiddenItemKeys(): ReadonlySet<string> {
 export function getTaskPageGitHubConfirmedAuthorityItemKeys(): ReadonlySet<string> {
   const keys = new Set<string>()
   for (const itemKey of itemSourceScopeByItemKey.keys()) {
-    const separator = itemKey.indexOf('\0')
-    if (
-      separator !== -1 &&
-      hasConfirmedAuthorityForItem(itemKey.slice(0, separator), itemKey.slice(separator + 1))
-    ) {
+    const { repoKey, itemId } = parseTaskPageGitHubItemKey(itemKey)
+    if (hasConfirmedAuthorityForItem(repoKey, itemId)) {
       keys.add(itemKey)
     }
   }
@@ -91,34 +90,40 @@ export function setPendingTaskPageGitHubOp(op: PendingOp): void {
   const serialized = serializeTaskPageGitHubMutationKey(op.key)
   // Whole-field supersession abandons old pending values without rollback; list ops share entries only for matching per-login/batch keys.
   pendingByKey.set(serialized, op)
-  rememberItemSourceScope(op.key.repoId, op.key.itemId, op.key.sourceScope)
+  rememberItemSourceScope(op.key.repoKey, op.key.itemId, op.key.sourceScope)
 }
 
 export function rememberItemSourceScope(
-  repoId: string,
+  repoKey: TaskPageGitHubRepoKey,
   itemId: string,
   sourceScope: string | null
 ): void {
-  itemSourceScopeByItemKey.set(taskPageGitHubItemKey(repoId, itemId), sourceScope)
+  itemSourceScopeByItemKey.set(taskPageGitHubItemKey(repoKey, itemId), sourceScope)
 }
 
 /** Resolve confirmed authority from live pending scope, then the last remembered begin/confirm scope. */
-export function resolveItemSourceScope(repoId: string, itemId: string): string | null {
-  const fromPending = getSourceScopeFromPendingOps(repoId, itemId)
+export function resolveItemSourceScope(
+  repoKey: TaskPageGitHubRepoKey,
+  itemId: string
+): string | null {
+  const fromPending = getSourceScopeFromPendingOps(repoKey, itemId)
   if (fromPending !== undefined) {
     return fromPending
   }
-  const remembered = itemSourceScopeByItemKey.get(taskPageGitHubItemKey(repoId, itemId))
+  const remembered = itemSourceScopeByItemKey.get(taskPageGitHubItemKey(repoKey, itemId))
   return remembered !== undefined ? remembered : null
 }
 
-export function hasConfirmedAuthorityForItem(repoId: string, itemId: string): boolean {
-  const sourceScope = resolveItemSourceScope(repoId, itemId)
+export function hasConfirmedAuthorityForItem(
+  repoKey: TaskPageGitHubRepoKey,
+  itemId: string
+): boolean {
+  const sourceScope = resolveItemSourceScope(repoKey, itemId)
   return (
-    getConfirmedListSnapshot(sourceScope, repoId, itemId, 'assignees') !== undefined ||
-    getConfirmedListSnapshot(sourceScope, repoId, itemId, 'reviewRequests') !== undefined ||
-    getLastConfirmedClientValue(sourceScope, repoId, itemId, 'state') !== undefined ||
-    getLastConfirmedClientValue(sourceScope, repoId, itemId, 'autoMerge') !== undefined
+    getConfirmedListSnapshot(sourceScope, repoKey, itemId, 'assignees') !== undefined ||
+    getConfirmedListSnapshot(sourceScope, repoKey, itemId, 'reviewRequests') !== undefined ||
+    getLastConfirmedClientValue(sourceScope, repoKey, itemId, 'state') !== undefined ||
+    getLastConfirmedClientValue(sourceScope, repoKey, itemId, 'autoMerge') !== undefined
   )
 }
 export function deletePendingTaskPageGitHubOp(
@@ -132,13 +137,13 @@ export function deletePendingTaskPageGitHubOp(
   return existing
 }
 export function listPendingTaskPageGitHubOpsForItem(
-  repoId: string,
+  repoKey: TaskPageGitHubRepoKey,
   itemId: string,
   sourceScope?: string | null
 ): PendingOp[] {
   const ops: PendingOp[] = []
   for (const op of pendingByKey.values()) {
-    if (op.key.repoId !== repoId || op.key.itemId !== itemId) {
+    if (op.key.repoKey !== repoKey || op.key.itemId !== itemId) {
       continue
     }
     if (sourceScope !== undefined && op.key.sourceScope !== sourceScope) {
@@ -148,20 +153,23 @@ export function listPendingTaskPageGitHubOpsForItem(
   }
   return ops.sort((a, b) => a.startedAt - b.startedAt)
 }
-export function hasPendingTaskPageGitHubOpsForItem(repoId: string, itemId: string): boolean {
+export function hasPendingTaskPageGitHubOpsForItem(
+  repoKey: TaskPageGitHubRepoKey,
+  itemId: string
+): boolean {
   for (const op of pendingByKey.values()) {
-    if (op.key.repoId === repoId && op.key.itemId === itemId) {
+    if (op.key.repoKey === repoKey && op.key.itemId === itemId) {
       return true
     }
   }
   return false
 }
 export function getSourceScopeFromPendingOps(
-  repoId: string,
+  repoKey: TaskPageGitHubRepoKey,
   itemId: string
 ): string | null | undefined {
   for (const op of pendingByKey.values()) {
-    if (op.key.repoId === repoId && op.key.itemId === itemId) {
+    if (op.key.repoKey === repoKey && op.key.itemId === itemId) {
       return op.key.sourceScope
     }
   }
@@ -169,47 +177,52 @@ export function getSourceScopeFromPendingOps(
 }
 export function getConfirmedListSnapshot(
   sourceScope: string | null,
-  repoId: string,
+  repoKey: TaskPageGitHubRepoKey,
   itemId: string,
   family: TaskPageGitHubListFamily
 ): GitHubAssignableUser[] | undefined {
-  return confirmedSnapshots.get(taskPageGitHubSnapshotKey(sourceScope, repoId, itemId, family))
+  return confirmedSnapshots.get(taskPageGitHubSnapshotKey(sourceScope, repoKey, itemId, family))
 }
 export function setConfirmedListSnapshot(
   sourceScope: string | null,
-  repoId: string,
+  repoKey: TaskPageGitHubRepoKey,
   itemId: string,
   family: TaskPageGitHubListFamily,
   users: readonly GitHubAssignableUser[]
 ): void {
-  rememberItemSourceScope(repoId, itemId, sourceScope)
-  confirmedSnapshots.set(taskPageGitHubSnapshotKey(sourceScope, repoId, itemId, family), [...users])
+  rememberItemSourceScope(repoKey, itemId, sourceScope)
+  confirmedSnapshots.set(taskPageGitHubSnapshotKey(sourceScope, repoKey, itemId, family), [
+    ...users
+  ])
 }
 export function deleteConfirmedListSnapshot(
   sourceScope: string | null,
-  repoId: string,
+  repoKey: TaskPageGitHubRepoKey,
   itemId: string,
   family: TaskPageGitHubListFamily
 ): void {
-  confirmedSnapshots.delete(taskPageGitHubSnapshotKey(sourceScope, repoId, itemId, family))
+  confirmedSnapshots.delete(taskPageGitHubSnapshotKey(sourceScope, repoKey, itemId, family))
 }
 export function setLastConfirmedClientValue(
   sourceScope: string | null,
-  repoId: string,
+  repoKey: TaskPageGitHubRepoKey,
   itemId: string,
   family: string,
   value: unknown,
   ownerRepo?: GitHubOwnerRepo | null
 ): void {
-  rememberItemSourceScope(repoId, itemId, sourceScope)
-  storeLastConfirmedClientValue(sourceScope, repoId, itemId, family, value, ownerRepo)
+  rememberItemSourceScope(repoKey, itemId, sourceScope)
+  storeLastConfirmedClientValue(sourceScope, repoKey, itemId, family, value, ownerRepo)
 }
-export function clearConfirmedAuthorityForItem(repoId: string, itemId: string): void {
-  const sourceScope = resolveItemSourceScope(repoId, itemId)
-  deleteConfirmedListSnapshot(sourceScope, repoId, itemId, 'assignees')
-  deleteConfirmedListSnapshot(sourceScope, repoId, itemId, 'reviewRequests')
-  deleteLastConfirmedClientValue(sourceScope, repoId, itemId, 'state')
-  deleteLastConfirmedClientValue(sourceScope, repoId, itemId, 'autoMerge')
+export function clearConfirmedAuthorityForItem(
+  repoKey: TaskPageGitHubRepoKey,
+  itemId: string
+): void {
+  const sourceScope = resolveItemSourceScope(repoKey, itemId)
+  deleteConfirmedListSnapshot(sourceScope, repoKey, itemId, 'assignees')
+  deleteConfirmedListSnapshot(sourceScope, repoKey, itemId, 'reviewRequests')
+  deleteLastConfirmedClientValue(sourceScope, repoKey, itemId, 'state')
+  deleteLastConfirmedClientValue(sourceScope, repoKey, itemId, 'autoMerge')
 }
 export function getStickyHideEntry(itemKey: string): StickyHideEntry | undefined {
   return stickyHideByItemKey.get(itemKey)

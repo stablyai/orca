@@ -2,7 +2,10 @@ import type { TaskPageGroups } from '../../task-page-groups'
 import { useCallback, useMemo } from 'react'
 import { useGitHubTaskItems } from '@/lib/work-items/github/useGitHubTaskItems'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import {
+  taskPageGitHubRepoKey,
+  taskPageGitHubItemKey
+} from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import { deriveAdvertisedTotalPages } from '../../../../../../shared/work-items/work-item-empty-page'
 import {
   GITHUB_SEARCH_RESULT_WINDOW,
@@ -53,7 +56,7 @@ export function useTaskPageGitHubListProjection(
       typeFilteredCurrentPageItems.filter(
         (workItem) =>
           !githubWorkItemMutation.softHiddenItemKeys.has(
-            taskPageGitHubItemKey(workItem.repoId, workItem.id)
+            taskPageGitHubItemKey(taskPageGitHubRepoKey(workItem), workItem.id)
           )
       ),
     [githubWorkItemMutation.softHiddenItemKeys, typeFilteredCurrentPageItems]

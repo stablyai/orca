@@ -56,7 +56,7 @@ function renderHydration(fetchPRChecks: AppState['fetchPRChecks'], rows: GitHubW
       }
       const patchTaskPageWorkItemRows = useCallback(
         (
-          key: { id: string; repoId: string },
+          key: Parameters<typeof patchTaskPageGitHubWorkItemPages>[1],
           patch: Partial<GitHubWorkItem>,
           shouldPatch?: (item: GitHubWorkItem) => boolean
         ) =>
