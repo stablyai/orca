@@ -3,7 +3,7 @@ import { browserPasswordAgentBotOf } from '../../../../browser-passwords/browser
 import {
   BrowserPasswordLogin,
   BrowserPasswordLogins
-} from '../../../../../shared/rpc-contract/browser/browser-password-login-params'
+} from '#shared/rpc-contract/browser/browser-password-login-params'
 
 // Not in the desktop-bridge or client-automation lists: a remote host or server page never gets these.
 export const BROWSER_PASSWORD_LOGIN_METHODS = [
