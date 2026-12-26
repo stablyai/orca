@@ -20,6 +20,8 @@ export type QuickCommandHostTarget = {
   hostPlatform: NodeJS.Platform | undefined
   /** Shell family when the executing host is Windows; undefined leaves unknown Windows shells untouched. */
   shellFamily: AgentStartupShell | undefined
+  /** `shellFamily` is only the remote host's default; the project may start another shell. */
+  isReportedDefaultShell?: true
 }
 
 export type QuickCommandHostTargetOptions = {
@@ -38,6 +40,28 @@ export type QuickCommandHostTargetState = Parameters<
       readonly { id: string; shellOverride?: string | null }[] | undefined
     >
   }
+
+/** The Windows shell this machine would start for the tab, or for a new terminal, now. */
+function resolveLocalSpawnShell(
+  args: { state: QuickCommandHostTargetState; worktreeId: string; tabId?: string },
+  clientPlatform: NodeJS.Platform
+): string | undefined {
+  const tabShellOverride = args.tabId
+    ? args.state.tabsByWorktree[args.worktreeId]?.find((candidate) => candidate.id === args.tabId)
+        ?.shellOverride
+    : undefined
+  const workspacePath = getAiVaultResumeWorkspacePath(args.state, args.worktreeId)
+  return resolveLocalWindowsTerminalShellOverrideForTab({
+    explicitShellOverride: tabShellOverride?.trim() || undefined,
+    defaultWindowsShell: args.state.settings?.terminalWindowsShell ?? undefined,
+    isWslWorktree: Boolean(workspacePath && parseWslUncPath(workspacePath)),
+    projectRuntime: getLocalProjectExecutionRuntimeContext(
+      args.state,
+      args.worktreeId,
+      clientPlatform
+    )
+  })
+}
 
 /** Pure resolver for the executing host OS and Windows shell family of a quick-command target. */
 export function resolveQuickCommandHostTarget(args: {
@@ -65,30 +89,14 @@ export function resolveQuickCommandHostTarget(args: {
   }
 
   if (fact.hostKind === 'local') {
-    const tabShellOverride = args.tabId
-      ? args.state.tabsByWorktree[args.worktreeId]?.find((candidate) => candidate.id === args.tabId)
-          ?.shellOverride
-      : undefined
-    const explicitShellOverride =
-      args.liveShellOverride?.trim() || tabShellOverride?.trim() || undefined
-    const workspacePath = getAiVaultResumeWorkspacePath(args.state, args.worktreeId)
-    const projectRuntime = getLocalProjectExecutionRuntimeContext(
-      args.state,
-      args.worktreeId,
-      clientPlatform
-    )
-    const effectiveShell = resolveLocalWindowsTerminalShellOverrideForTab({
-      explicitShellOverride,
-      defaultWindowsShell: args.state.settings?.terminalWindowsShell ?? undefined,
-      isWslWorktree: Boolean(workspacePath && parseWslUncPath(workspacePath)),
-      projectRuntime
-    })
     return {
       hostPlatform,
       shellFamily: resolveHostAgentStartupShell({
         platform: hostPlatform,
         isRemote: false,
-        tabShellOverride: effectiveShell,
+        // A running shell outlives a change of the project's runtime.
+        tabShellOverride:
+          args.liveShellOverride?.trim() || resolveLocalSpawnShell(args, clientPlatform),
         hostTerminalWindowsShell: args.state.settings?.terminalWindowsShell,
         gitBashAvailable: args.gitBashAvailable ?? readLocalGitBashAvailability()
       })
@@ -111,7 +119,8 @@ export function resolveQuickCommandHostTarget(args: {
             args.statuses,
             getExecutionHostIdForWorktree(args.state, args.worktreeId)
           )
-    })
+    }),
+    isReportedDefaultShell: true
   }
 }
 

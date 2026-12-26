@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
-import { flattenTerminalQuickCommand } from './terminal-quick-commands'
+import {
+  flattenTerminalQuickCommand,
+  flattenTerminalQuickCommandForReportedShell
+} from './terminal-quick-commands'
 
 it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   [
@@ -254,9 +257,10 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
       '#>',
       'echo a <# "inline" #> b # trailing',
       'echo a<#notblock # trailing',
+      'echo "a"<# # c #> b',
       'dir'
     ],
-    '<#; don\'t # break; #>; echo a <# "inline" #> b; echo a<#notblock; dir'
+    '<#; don\'t # break; #>; echo a <# "inline" #> b; echo a<#notblock; echo "a"<# # c #> b; dir'
   ],
   [
     'PowerShell multi-line string with backtick-escaped quote and heading line',
@@ -274,6 +278,19 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
       'icacls . --% /x # y'
     ],
     'git commit -m “fix # 3”; echo ‘a # b’; echo “it’s # c"; icacls . --% /x # y'
+  ],
+  [
+    'PowerShell `#` that a quote, `$(...)` or `${...}` keeps inside its argument',
+    'powershell',
+    [
+      'echo a"b"# c',
+      'echo --x="a"# c',
+      'echo a$("b")# c',
+      'echo ${x}# c',
+      'echo "it""s"# note',
+      'dir'
+    ],
+    'echo a"b"# c; echo --x="a"# c; echo a$("b")# c; echo ${x}# c; echo "it""s"; dir'
   ],
   [
     'Git Bash or WSL on Windows uses POSIX quoting and comment rules',
@@ -315,4 +332,20 @@ it('strips a trailing `#` comment only when the shell supports `#` comments', ()
   expect(run('win32', 'powershell')).toBe('echo a; dir')
   expect(run('win32', 'posix')).toBe('echo a; dir')
   expect(run('linux')).toBe('echo a; dir')
+})
+
+it('keeps text that PowerShell and WSL read differently when a paired host reports only its default shell', () => {
+  const run = (shellFamily: AgentStartupShell, lines: string[]) =>
+    flattenTerminalQuickCommandForReportedShell(
+      { id: 'id', label: 'Label', command: lines.join('\n'), appendEnter: true },
+      'win32',
+      shellFamily
+    ).command
+  expect(run('powershell', ['npm ci # i', 'npm test'])).toBe('npm ci; npm test')
+  expect(run('powershell', ['grep "\\"" f', 'echo "a # b"', 'echo done'])).toBe(
+    'grep "\\"" f; echo "a # b"; echo done'
+  )
+  expect(run('posix', ['cd "C:\\src\\"', 'git commit -m "fix # 3"', 'git push'])).toBe(
+    'cd "C:\\src\\"; git commit -m "fix # 3"; git push'
+  )
 })

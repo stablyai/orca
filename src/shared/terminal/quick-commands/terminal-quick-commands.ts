@@ -259,3 +259,20 @@ export function flattenTerminalQuickCommand(
       : joined
   }
 }
+
+/** For a new terminal whose host reports only its default shell: a project's own runtime can swap
+ * PowerShell and WSL, so the default counts only when both read the lines alike. */
+export function flattenTerminalQuickCommandForReportedShell(
+  command: TerminalCommandQuickCommand,
+  hostPlatform?: NodeJS.Platform,
+  reportedShellFamily?: AgentStartupShell
+): TerminalCommandQuickCommand {
+  if (reportedShellFamily !== 'powershell' && reportedShellFamily !== 'posix') {
+    return flattenTerminalQuickCommand(command, hostPlatform, reportedShellFamily)
+  }
+  const forPowerShell = flattenTerminalQuickCommand(command, hostPlatform, 'powershell')
+  const forPosix = flattenTerminalQuickCommand(command, hostPlatform, 'posix')
+  return forPowerShell.command === forPosix.command
+    ? forPowerShell
+    : flattenTerminalQuickCommand(command, hostPlatform)
+}

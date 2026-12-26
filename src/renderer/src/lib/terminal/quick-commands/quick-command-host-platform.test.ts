@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GlobalWindowsRuntimeDefault } from '#shared/execution-host/project-runtime-preference'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
@@ -15,6 +16,7 @@ function makeState(overrides: {
   executionHostId?: ExecutionHostId
   connectionId?: string
   worktreePath?: string
+  projectRuntime?: GlobalWindowsRuntimeDefault
 }): QuickCommandHostTargetState {
   const base = useAppStore.getState()
   return {
@@ -65,7 +67,8 @@ function makeState(overrides: {
     },
     settings: {
       ...getDefaultSettings('C:\\Users\\test'),
-      terminalWindowsShell: overrides.terminalWindowsShell ?? 'powershell.exe'
+      terminalWindowsShell: overrides.terminalWindowsShell ?? 'powershell.exe',
+      localWindowsRuntimeDefault: overrides.projectRuntime ?? { kind: 'windows-host' }
     },
     sshConnectionStates: new Map(
       overrides.connectionId
@@ -144,6 +147,21 @@ describe('resolveQuickCommandHostTarget', () => {
     ).toEqual({ hostPlatform: 'win32', shellFamily: 'powershell' })
   })
 
+  it('keeps the shell of a running pane after its project moved to WSL', () => {
+    const run = (liveShellOverride?: string) =>
+      resolveQuickCommandHostTarget({
+        state: makeState({ projectRuntime: { kind: 'wsl', distro: 'Ubuntu' } }),
+        statuses: new Map(),
+        worktreeId: 'wt-1',
+        clientPlatform: 'win32',
+        gitBashAvailable: true,
+        tabId: 'tab-1',
+        liveShellOverride
+      }).shellFamily
+    expect(run('powershell.exe')).toBe('powershell')
+    expect(run()).toBe('posix')
+  })
+
   it('uses paired server reported Windows shell and leaves unknown SSH Windows shells undefined', () => {
     const winSnapshot: RuntimeHostStatusSnapshot = {
       environmentId: 'env-win',
@@ -172,7 +190,7 @@ describe('resolveQuickCommandHostTarget', () => {
         worktreeId: 'wt-1',
         clientPlatform: 'darwin'
       })
-    ).toEqual({ hostPlatform: 'win32', shellFamily: 'cmd' })
+    ).toEqual({ hostPlatform: 'win32', shellFamily: 'cmd', isReportedDefaultShell: true })
 
     expect(
       resolveQuickCommandHostTarget({
@@ -181,6 +199,6 @@ describe('resolveQuickCommandHostTarget', () => {
         worktreeId: 'wt-1',
         clientPlatform: 'darwin'
       })
-    ).toEqual({ hostPlatform: 'win32', shellFamily: undefined })
+    ).toEqual({ hostPlatform: 'win32', shellFamily: undefined, isReportedDefaultShell: true })
   })
 })

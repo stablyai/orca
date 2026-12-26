@@ -9,7 +9,8 @@ const HASH_COMMENT_START_RE = /#(?:(?<=^\s*#)(?!>)|(?<=(?<!\\)(?:\\\\)*[ \t;&]#)
 // can also start right after operators, braces, parens or quotes.
 const WINDOWS_HASH_COMMENT_START_RE =
   /#(?:(?<=^\s*#)(?!>)|(?<=(?<!`)(?:``)*[ \t;&|(){}"']#)(?=[ \t#]|$))/y
-const WINDOWS_BLOCK_COMMENT_START_RE = /<#(?<=(?:^|(?<!`)(?:``)*[ \t;|&({)}])<#)/y
+const WINDOWS_BLOCK_COMMENT_START_RE = /<#(?<=(?:^|(?<!`)(?:``)*[ \t;|&({)},="'])<#)/y
+const WINDOWS_QUOTED_ARGUMENT_START_RE = /["'](?<=(?:^|(?<!`)(?:``)*[ \t;&|(){},])["'])/y
 // PowerShell passes everything after a separate `--%` on as text.
 const WINDOWS_STOP_PARSING_RE = /(?<=\s)--%(?=\s|$)/y
 const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
@@ -119,8 +120,17 @@ function toStraightQuotes(text: string): string {
  */
 function findWindowsOpenSyntax(lines: string[], commentStarts?: number[]): (string | undefined)[] {
   const open: string[] = []
+  let quoteStartedArgument = false
   return lines.map((rawLine, lineIndex) => {
     const line = toStraightQuotes(rawLine)
+    // The index after a closed quote, `$(...)` or `${...}`, where `#` may still belong to the argument.
+    let closedAt = -1
+    const openQuote = (quote: string, index: number): void => {
+      if (index !== closedAt) {
+        quoteStartedArgument = startsWindowsQuotedArgument(line, index)
+      }
+      open.push(quote)
+    }
     const arrayStarts = new Set(
       Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
     )
@@ -141,32 +151,40 @@ function findWindowsOpenSyntax(lines: string[], commentStarts?: number[]): (stri
       } else if (inside === "'") {
         if (char === "'") {
           open.pop()
+          closedAt = index + 1
         }
       } else if (char === '`') {
         index += 1
       } else if (char === '"') {
         if (inside === '"') {
           open.pop()
+          closedAt = index + 1
         } else {
-          open.push('"')
+          openQuote('"', index)
         }
       } else if (char === '$' && (line[index + 1] === '(' || line[index + 1] === '{')) {
         index += 1
-        open.push(line[index])
+        open.push(`$${line[index]}`)
       } else if (inside === '"') {
         continue
       } else if (startsWindowsBlockComment(line, index)) {
         open.push('<#')
         index += 1
       } else if (char === "'") {
-        open.push("'")
-      } else if (inside === '{') {
+        openQuote("'", index)
+      } else if (inside === '${') {
         if (char === '}') {
           open.pop()
+          closedAt = index + 1
+          quoteStartedArgument = false
         }
       } else if (startsWindowsStopParsing(line, index)) {
         break
-      } else if (commentStarts && startsWindowsHashComment(line, index)) {
+      } else if (
+        commentStarts &&
+        (index !== closedAt || quoteStartedArgument) &&
+        startsWindowsHashComment(line, index)
+      ) {
         commentStarts[lineIndex] = index
         break
       } else if (caseWords.get(index) === 'case' && inside !== 'array') {
@@ -175,6 +193,10 @@ function findWindowsOpenSyntax(lines: string[], commentStarts?: number[]): (stri
         open.pop()
       } else if (char === '(') {
         open.push(arrayStarts.has(index) ? 'array' : '(')
+      } else if (char === ')' && inside === '$(') {
+        open.pop()
+        closedAt = index + 1
+        quoteStartedArgument = false
       } else if (char === ')' && inside !== 'case') {
         open.pop()
       }
@@ -194,6 +216,11 @@ function startsWindowsHashComment(line: string, index: number): boolean {
   }
   WINDOWS_HASH_COMMENT_START_RE.lastIndex = index
   return WINDOWS_HASH_COMMENT_START_RE.test(line)
+}
+
+function startsWindowsQuotedArgument(line: string, index: number): boolean {
+  WINDOWS_QUOTED_ARGUMENT_START_RE.lastIndex = index
+  return WINDOWS_QUOTED_ARGUMENT_START_RE.test(line)
 }
 
 function startsWindowsStopParsing(line: string, index: number): boolean {
