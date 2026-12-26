@@ -1,6 +1,6 @@
 // A bot's chat search over everything its host holds: every chat by title, place and last message,
 // and every worker by title. Pure, so the host runs it and a test can time it.
-import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
+import type { BotChatTreeChat, BotChatTreeItem } from '../chat-tree/bot-chat-tree'
 import { isBotGroupMemberSession } from '../groups/bot-group'
 
 /** Chat blocks a search returns at most; the rest only count. */
@@ -8,11 +8,16 @@ export const BOT_CHAT_SEARCH_LIMIT = 30
 /** Matching workers listed under one chat at most. */
 export const BOT_CHAT_SEARCH_WORKERS_PER_CHAT = 8
 
+/** An item and the chat that owns it, as a search matches it. */
+export type BotChatItem = BotChatTreeItem & { chatId: string }
+
 export type BotChatSearchChat = {
   chatId: string
   title: string
   originLabel?: string
   preview?: string
+  /** The items it owns, newest activity first. */
+  items?: readonly BotChatTreeItem[]
 }
 
 export type BotChatSearchWorker = {
@@ -33,6 +38,23 @@ export type BotChatSearchResult = {
   matches: BotChatSearchMatch[]
   /** Matching chats past the limit. */
   more: number
+}
+
+/** The item a query names: `370` or `#370` is that number exactly (else a title holding the text);
+ *  other text is part of a title. */
+export function matchedBotChatItem(
+  items: readonly BotChatTreeItem[] | undefined,
+  query: string
+): BotChatTreeItem | undefined {
+  const needle = query.trim().toLocaleLowerCase()
+  if (!needle || !items) {
+    return undefined
+  }
+  const number = /^#?(\d+)$/.exec(needle)?.[1]
+  return (
+    (number === undefined ? undefined : items.find((item) => String(item.number) === number)) ??
+    items.find((item) => item.title.toLocaleLowerCase().includes(needle))
+  )
 }
 
 /** Chats in the order given (the list's), the first `limit` that match, and how many more do. */
@@ -57,7 +79,8 @@ export function matchBotChats(
     text !== undefined && text.toLocaleLowerCase().includes(needle)
   const chatHit = (chat: BotChatSearchChat): boolean =>
     !isBotGroupMemberSession(chat.chatId) &&
-    (hit(chat.title) ||
+    (matchedBotChatItem(chat.items, query) !== undefined ||
+      hit(chat.title) ||
       hit(chat.originLabel) ||
       hit(chat.preview) ||
       (contentChatIds?.has(chat.chatId) ?? false))

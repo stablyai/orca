@@ -164,7 +164,10 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
     bots: () => [makeTestBot({ id: 'bot-1' })],
     treeParts: async () => parts,
     contentMatches: async () => [],
-    dispatchWorkers: async () => []
+    dispatchWorkers: async () => [],
+    chatItems: async () => [
+      { chatId: 'release', number: 370, title: 'Secret rollout', status: 'needs_you' as const }
+    ]
   }
   const params = { botId: 'bot-1', query: 'release' }
   const mine = await searchBotChats(host, params)
@@ -172,4 +175,10 @@ it('keeps owner read marks and tabs out of a teammate search on the same cached 
   expect(mine.chats[0]).toMatchObject({ unread: true, tab: true })
   expect(shared.chats[0]?.unread).toBe(false)
   expect(shared.chats[0]?.tab).toBeUndefined()
+  const byItem = { botId: 'bot-1', query: '#370' }
+  expect((await searchBotChats(host, byItem)).chats[0]?.matchedItem?.title).toBe('Secret rollout')
+  expect(
+    (await searchBotChats(host, byItem, { person: 'owner', teammateReads: true })).chats
+  ).toEqual([])
+  expect((await searchBotChats(host, { botId: 'bot-1', query: '37' })).chats).toEqual([])
 })
