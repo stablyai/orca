@@ -21,6 +21,7 @@ import {
   isClaudeApiErrorResult,
   isFirstPartySignInApiError
 } from './claude-auth-error-classification'
+import { claudeGatewayModelUnavailableFrame } from './claude-gateway-model-unavailable'
 
 /** Claude refreshes a rejected login before its second attempt, and on a dead login it gives up
  *  itself after that attempt (`authentication_failed`, about 2 s). A 401 still retried at a
@@ -205,21 +206,23 @@ export class ClaudeAssistantFailures {
 
   /** Classify without recording it as shown; a caller that keeps the row must write it. */
   notice(message: Record<string, unknown>) {
-    const unavailable =
-      message.error === 'model_not_found' && (message.parent_tool_use_id ?? null) === null
-    if (
-      message.type !== 'assistant' ||
-      (!unavailable && message.error !== 'authentication_failed')
-    ) {
+    if (message.type !== 'assistant') {
+      return null
+    }
+    if ((message.parent_tool_use_id ?? null) === null) {
+      const providerFrame = claudeGatewayModelUnavailableFrame(message)
+      if (message.error === 'model_not_found' || providerFrame) {
+        const row = this.failureRow(
+          'modelUnavailable',
+          providerDiagnostic(this.model?.() ?? 'this model', 'log')
+        )
+        return providerFrame ? { ...row, providerFrame } : row
+      }
+    }
+    if (message.error !== 'authentication_failed') {
       return null
     }
     const text = claudeAssistantText(message)
-    if (unavailable) {
-      return this.failureRow(
-        'modelUnavailable',
-        providerDiagnostic(this.model?.() ?? 'this model', 'log')
-      )
-    }
     const kind = claudeAuthFailureKind(message, text, this.isExternalAuth())
     const row = this.failureRow(kind, providerDiagnostic(text, 'person'))
     if (kind === 'notSignedIn' && isFirstPartySignInApiError(message)) {
