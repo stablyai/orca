@@ -160,11 +160,14 @@ Agent startup flags:
 
 ```bash
 orca worktree create --name review-api --agent claude --setup run --json
+orca worktree create --auto-name --agent codex --prompt "Fix the login test" --activate --json
 orca worktree create --name quick-check --agent codex --prompt "Summarize the diff" --setup skip --json
 orca worktree create --name hidden-setup --setup inherit --json
 ```
 
 `--agent` launches the selected agent in the first terminal. `--prompt` sends initial work to that agent. `--setup run|skip|inherit` controls repo setup hooks; `inherit` follows the repo policy.
+
+With `--auto-name`, Orca picks a temporary name for the new Git branch, checkout directory and workspace. Supply `--agent` and a nonblank `--prompt`, and omit `--name` and `--branch`. You can still select a starting ref with `--base-branch`. If auto-rename is enabled on the execution host, Orca can rename the branch and workspace from the agent’s first work. The checkout directory keeps its original name.
 
 Link issues and reviews using the existing workspace metadata:
 

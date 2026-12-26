@@ -29,6 +29,7 @@ ORCA orchestration send --to <handle or orca_session_id:<id>> --type handoff --s
 
 The first makes a new worktree, the second starts an agent in one that exists, the third reaches an agent that is already running. Use one of them, once.
 
+- For a generated Git worktree name, replace `--name <task>` with `--auto-name`. Keep `--agent` and `--prompt`, and omit `--branch`.
 - Leave out `--base-branch` unless the user asks for stacked work, "branch from current" or a named base. Put branch context in the prompt.
 - Add `--model <id>` and `--effort <level>` only when the user named them; `--effort` needs `--model`.
 - When the user names no agent, use the one with `default: true` in `ORCA agent installed --json`. Add `--worktree <selector>` to `agent installed` to check where that workspace runs agents.

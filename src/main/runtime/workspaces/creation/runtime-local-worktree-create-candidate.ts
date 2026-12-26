@@ -287,7 +287,8 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(args: {
     args.request.displayName,
     args.request.displayNameKind,
     args.request.name,
-    args.request.cliProvenance?.kind === 'created-by-cli',
+    args.request.cliProvenance?.kind === 'created-by-cli' &&
+      !(args.request.nameWasGenerated && args.request.pendingFirstAgentMessageRename),
     args.request.nameWasGenerated === true
   )
   return {

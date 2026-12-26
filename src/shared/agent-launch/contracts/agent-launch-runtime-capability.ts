@@ -27,6 +27,9 @@ export const AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY = 'agent.launch.placement
 export const AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY =
   'agent.launch.local-presentation.v1' as const
 
+// A prompted launch can ask the host for a fresh generated worktree name after replay admission.
+export const AGENT_LAUNCH_AUTO_NAME_RUNTIME_CAPABILITY = 'agent.launch.auto-name.v1' as const
+
 // Gate folder launch on this host capability plus folderWorkspace.create authorization; mobile scope lacks that permission.
 export const AGENT_LAUNCH_CREATE_FOLDER_WORKSPACE_RUNTIME_CAPABILITY =
   'agent.launch.create-folder-workspace.v1' as const
@@ -103,6 +106,7 @@ export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_PROMPT_UNCONFIRMED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PLACEMENT_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_AUTO_NAME_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_CREATE_FOLDER_WORKSPACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
