@@ -66,8 +66,12 @@ export function resolveRunBackgroundWork(
   journal: Pick<AgentJournalSnapshot, 'cursor' | 'items' | 'submissions'>,
   sent: { itemId: string; turn: AgentJournalTurnLifecycle },
   liveWork: readonly (LiveBackgroundWorkSummary | undefined)[],
-  capExpired: boolean
+  capExpired: boolean,
+  closedItsChat = false
 ) {
+  if (!closedItsChat && liveWork.some((work) => work?.interruptedFor?.has(sent.itemId))) {
+    return { outcome: 'failure' as const, message: '', interrupted: true as const }
+  }
   const { items } = journal
   const steered = new Set(
     journal.submissions.flatMap((s) =>
@@ -76,11 +80,17 @@ export function resolveRunBackgroundWork(
         : []
     )
   )
+  // Its words answer other requests too, so they are never this run's result.
+  const isMixed = ({ itemId, turn }: typeof sent) =>
+    !closedItsChat &&
+    itemId !== sent.itemId &&
+    turn.answeredTurnItemIds?.includes(sent.itemId) === true
   const chain = [
     sent,
     ...items.flatMap((item) => {
       const turn = isRootAgentJournalItem(item) ? readAgentJournalTurn(item.body) : null
-      return turn?.originTurnItemId === sent.itemId && !steered.has(item.itemId)
+      const wake = turn?.originTurnItemId === sent.itemId && !steered.has(item.itemId)
+      return turn && (wake || isMixed({ itemId: item.itemId, turn }))
         ? [{ itemId: item.itemId, turn }]
         : []
     })
@@ -89,18 +99,21 @@ export function resolveRunBackgroundWork(
     const r = structuredAgentSessionTurnReply(items, id)
     return (o === 'success' ? r.botProse : undefined) || r.prose || ''
   }
-  const prose = () => {
-    for (let i = chain.length - 1; i >= 0; i -= 1) {
-      const entry = chain[i]
-      if (!entry || entry.turn.state === 'running') {
+  const success = () => {
+    for (const entry of chain.toReversed()) {
+      if (entry.turn.state === 'running') {
         continue
+      }
+      if (isMixed(entry)) {
+        const answered = readAgentJournalTurnOutcome(entry.turn) !== null
+        return { unavailable: answered ? ('shared' as const) : ('unattributed' as const) }
       }
       const text = replyOf(entry.itemId, 'success')
       if (text.trim()) {
-        return text
+        return { outcome: 'success' as const, message: text }
       }
     }
-    return ''
+    return { outcome: 'success' as const, message: '' }
   }
   // A helper that was already working may be working for this run once it is messaged, so all work holds.
   const messagedHelper = items.some(
@@ -115,7 +128,9 @@ export function resolveRunBackgroundWork(
   const waitingSince = opened && { epoch: journal.cursor.epoch, sequence: opened.sequence }
   const active =
     chain.some((e) => e.turn.state === 'running') ||
-    liveWork.some((work) => hasBackgroundWorkSince(work, waitingSince))
+    liveWork.some(
+      (work) => hasBackgroundWorkSince(work, waitingSince) || work?.owedTo?.has(sent.itemId)
+    )
   if (active && !capExpired) {
     return { waitingSince }
   }
@@ -127,7 +142,7 @@ export function resolveRunBackgroundWork(
   if (lastOutcome && lastOutcome !== 'success') {
     return {
       outcome: lastOutcome,
-      message: replyOf(last.itemId, lastOutcome),
+      message: isMixed(last) ? '' : replyOf(last.itemId, lastOutcome),
       ...(lastOutcome === 'failure'
         ? {
             error: structuredAgentSessionTurnFailureLine(items, last.itemId),
@@ -136,9 +151,6 @@ export function resolveRunBackgroundWork(
         : {})
     }
   }
-  return {
-    outcome: 'success' as const,
-    message: prose(),
-    ...(active ? { backgroundTimedOut: true as const } : {})
-  }
+  const ended = success()
+  return active && 'outcome' in ended ? { ...ended, backgroundTimedOut: true as const } : ended
 }

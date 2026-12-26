@@ -3,24 +3,6 @@ import {
   readReceiverThreadIds
 } from '../items/codex-collab-agent-tool-call'
 import type { KeptCodexSpawn } from './codex-kept-turn-ordinals'
-import { readCodexThreadItem, type CodexThreadItem } from '../items/codex-thread-item-identity'
-import { readCodexSubagentAnnouncements } from '../background-work/codex-subagent-activity'
-
-/** The helpers a turn spawned, without restoring it. */
-export function announceSpawns(
-  turn: Record<string, unknown>,
-  threadId: string,
-  onSpawn: ((childThreadId: string, turnId: string, item: CodexThreadItem) => void) | undefined
-): void {
-  for (const raw of onSpawn && Array.isArray(turn.items) ? turn.items : []) {
-    const item = readCodexThreadItem(raw)
-    for (const announcement of item ? readCodexSubagentAnnouncements(item, threadId) : []) {
-      if (announcement.spawned) {
-        onSpawn!(announcement.agentThreadId, String(turn.id), item!)
-      }
-    }
-  }
-}
 
 /** A child as the tracker learns of it from a spawn, so Stop reaches it and its end settles it. */
 export function spawnOf(

@@ -12,7 +12,8 @@ import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import {
   continuedOutsideNotice,
-  runHistoryCatchUp
+  runHistoryCatchUp,
+  StaleHistoryError
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { KeptCodexHelperLeads } from './codex-kept-reopen'
 import {
@@ -36,7 +37,8 @@ import {
   type StructuredHistoryInvocationOwner
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import type { CodexHistoryHelper } from '../../history/journal-views/codex-history-helper-import'
-import { announceSpawns, spawnOf } from './codex-kept-spawns'
+import { announceCodexSpawns } from '../background-work/codex-subagent-activity'
+import { spawnOf } from './codex-kept-spawns'
 
 /** Catch-up failures do not fail open; abandoned invocations cannot write. False: it was skipped. */
 export async function catchUpCodexThread(input: {
@@ -70,6 +72,7 @@ export async function catchUpCodexThread(input: {
   const rebuild = input.onSpawn !== undefined
   const relay = onHelperCards && connection.relay
   let limit: ReturnType<typeof helperLimit> | undefined
+  let receiptsRead = false
   const outcome = await runHistoryCatchUp({
     agentName: 'Codex',
     scope: 'codex-thread-catch-up',
@@ -83,6 +86,7 @@ export async function catchUpCodexThread(input: {
     readView: (history, signal) =>
       viewOf(history, threadId, signal, !!helper, !!onHelperCards, rebuild, undefined, relay),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn, warn }) => {
+      limit = undefined
       const view = await readView()
       if (view.workingHelpers) {
         input.onHelperCards?.({
@@ -115,7 +119,7 @@ export async function catchUpCodexThread(input: {
           input.sink.journalHistory?.() !== history ||
           (await history.reads.physicalCursor()).epoch !== view.epoch
         ) {
-          throw new Error('stale-history')
+          throw new StaleHistoryError()
         }
         check()
         await waitForPromiseWithSignal(Promise.resolve(input.onReceipt?.(id, identity)), signal)
@@ -171,13 +175,16 @@ export async function catchUpCodexThread(input: {
         await yieldTurn()
       }
       const paginate = input.paginate !== false
-      for await (const turn of paginate && unresolved.size ? loadCodexReceiptHistory(read) : []) {
+      const readReceipts = paginate && unresolved.size > 0 && !receiptsRead
+      for await (const turn of readReceipts ? loadCodexReceiptHistory(read) : []) {
         await confirmReceipts(turn)
         await yieldTurn()
         if (!unresolved.size) {
           break
         }
       }
+      // A stale settle above still rescans; a finished scan need not repeat.
+      receiptsRead ||= readReceipts
       const settled = unresolved.size !== view.unresolvedIds?.size
       if (!helper && (settled || history.cursor().sequence !== view.physicalCursor.sequence)) {
         const old = view.workingHelpers
@@ -243,7 +250,7 @@ export async function catchUpCodexThread(input: {
         const skipped = input.helper
           ? (turn: Record<string, unknown>) => {
               if (selectCodexHistoryTurn(turn, view)) {
-                announceSpawns(turn, input.threadId, input.onSpawn)
+                announceCodexSpawns(turn, input.threadId, input.onSpawn)
               }
             }
           : undefined
