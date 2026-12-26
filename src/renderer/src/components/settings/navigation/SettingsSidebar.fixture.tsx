@@ -1,6 +1,5 @@
 import {
   Bell,
-  Bot,
   Cpu,
   FolderTree,
   GitBranch,
@@ -21,6 +20,7 @@ import {
   Terminal,
   Wrench
 } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { SettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
@@ -38,6 +38,7 @@ const MOCK_GROUPS = [
     title: null,
     sections: [
       { id: 'general', title: 'General', icon: Settings },
+      { id: 'appearance', title: 'Appearance', icon: Palette },
       { id: 'plugins', title: 'Plugins', icon: Puzzle, badge: 'Alpha' }
     ]
   },
@@ -47,7 +48,7 @@ const MOCK_GROUPS = [
     sections: [
       { id: 'agents', title: 'Agents', icon: Sparkles },
       { id: 'accounts', title: 'AI Provider Accounts', icon: KeyRound },
-      { id: 'bots', title: 'Bots', icon: Bot },
+      { id: 'bots', title: 'Bots', icon: BotFaceIcon },
       { id: 'chat', title: 'Chat & voice', icon: MessageSquare },
       { id: 'orchestration', title: 'Orchestration', icon: Network },
       { id: 'automations', title: 'Automations', icon: Cpu },
@@ -78,7 +79,6 @@ const MOCK_GROUPS = [
     id: 'app',
     title: 'App',
     sections: [
-      { id: 'appearance', title: 'Appearance', icon: Palette },
       { id: 'notifications', title: 'Notifications', icon: Bell },
       { id: 'shortcuts', title: 'Keyboard shortcuts', icon: Keyboard },
       { id: 'privacy', title: 'Privacy & security', icon: Shield }
@@ -95,7 +95,7 @@ const MOCK_BOT_SECTIONS = Array.from({ length: 25 }, (_, index) => ({
   id: `bot-mock-${index + 1}`,
   title: `Sample bot ${String(index + 1).padStart(2, '0')}`,
   description: '',
-  icon: Bot,
+  icon: BotFaceIcon,
   searchEntries: [],
   group: 'setup' as const
 }))
@@ -356,7 +356,7 @@ export const searchNoMatch = defineFixture({
 
 export const expandedPage = defineFixture({
   width: 520,
-  render: () => <SidebarShell activeSectionId="experimental" />
+  render: () => <SidebarShell activeSectionId="advanced" />
 })
 
 function assertNoBotRows(frame: HTMLElement): void {

@@ -130,7 +130,10 @@ export async function readWslDistroRegistryId(
   query: RegQuery = defaultRegQuery
 ): Promise<string | null> {
   const wanted = distro.trim().toLowerCase()
-  const matches = (await readWslDistroRegistrations(query))?.filter(
+  // Why twice: a busy machine can hold reg.exe past its limit, and a server started without the id refuses moves.
+  const registrations =
+    (await readWslDistroRegistrations(query)) ?? (await readWslDistroRegistrations(query))
+  const matches = registrations?.filter(
     (registration) => registration.distro.toLowerCase() === wanted
   )
   return matches?.length === 1 ? matches[0].id : null
@@ -185,6 +188,19 @@ export function readWslDistroRegistryIdShared(
     return cached.id
   }
   const id = read(distro).catch(() => null)
-  sharedReads.set(key, { at: now(), id })
+  const entry = { at: now(), id }
+  sharedReads.set(key, entry)
+  // A failed read is not an answer to share: the next caller asks again.
+  void id.then((answer) => {
+    if (answer === null && sharedReads.get(key) === entry) {
+      sharedReads.delete(key)
+    }
+  })
   return id
+}
+
+/** Reads the registry now and shares that answer, so a launch that follows carries it. */
+export function rereadWslDistroRegistryIdShared(distro: string): Promise<string | null> {
+  sharedReads.delete(distro.trim().toLowerCase())
+  return readWslDistroRegistryIdShared(distro)
 }

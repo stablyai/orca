@@ -16,9 +16,13 @@ import {
   stripMutationReplayNudge
 } from '../../../orchestration/mutations/orchestration-mutation-receipt'
 import { exposeMessage } from './mailbox-message-receipt'
-import { recordReceiptBeforeNudge, replayMutationNudge } from './mutation-replay-nudge'
+import {
+  recordReceiptBeforeNudge,
+  recordReceiptForPostCommitNudge,
+  replayMutationNudge
+} from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
-import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
+import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
 import { resolveCheckedReplyRecipient } from './reply-follow-up'
 import { replyAccess } from './reply-access'
 import { replyToRemoteRunHome } from '../../../../orchestration/legacy-remote/reply-remote'
@@ -44,6 +48,7 @@ import {
   refuseLegacyAttachedRecipient
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
+import { withDeliveryHoldWarning } from './send-delivery-hold'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   name: 'orchestration.reply',
@@ -72,9 +77,21 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   ) => {
     const db = runtime.getOrchestrationDb()
     const { original } = access
+    const answerWithHold = <T>(
+      receipt: T,
+      question: { message_id: string; dispatch_id: string },
+      duplicate: boolean
+    ) => {
+      const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () =>
+        deliverQuestionAnswer(runtime, question)
+      )
+      const taken = recorded.nudge()
+      const target = `dispatch:${question.dispatch_id}`
+      return withDeliveryHoldWarning(recorded.receipt, runtime, db, target, taken || duplicate)
+    }
     if (access.kind === 'helper') {
       const { question, answerer } = access
-      const answered = db.answerQuestion({
+      const answered = db.questions.answerQuestion({
         messageId: question.message_id,
         runId: question.run_id,
         answeredBy: answerer,
@@ -89,15 +106,12 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         ),
         body: params.body
       })
-      return recordReceiptBeforeNudge(
-        recordMutationReceipt,
-        { ...answered, message: exposeMessage(answered.message) },
-        () => deliverQuestionAnswer(runtime, question)
-      )
+      const receipt = { ...answered, message: exposeMessage(answered.message) }
+      return answerWithHold(receipt, question, answered.duplicate)
     }
     if (access.kind === 'run') {
       const { question, run } = access
-      const answered = db.answerQuestion({
+      const answered = db.questions.answerQuestion({
         messageId: question.message_id,
         runId: run.id,
         consumerGeneration: run.consumer_generation,
@@ -112,14 +126,14 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         ),
         body: params.body
       })
-      const federated = db.getFederatedDispatch(question.dispatch_id)
+      const federated = db.federatedDispatches.getFederatedDispatch(question.dispatch_id)
       const receipt = withAnswerNext({
         message: exposeMessage(answered.message),
         question: answered.question,
         duplicate: answered.duplicate
       })
       if (federated) {
-        db.enqueueFederationRelay({
+        db.relayQueue.enqueueFederationRelay({
           dispatchId: question.dispatch_id,
           direction: 'to_worker',
           kind: 'reply',
@@ -137,12 +151,10 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           { kind: 'federation', runId: run.id }
         )
       }
-      return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
-        deliverQuestionAnswer(runtime, question)
-      )
+      return answerWithHold(receipt, question, answered.duplicate)
     }
 
-    const peerRoute = db.getPeerMailMessage(original.id)
+    const peerRoute = db.peerMail.getPeerMailMessage(original.id)
     if (peerRoute) {
       return await replyOverPeerMail({
         runtime,
@@ -161,7 +173,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         { effectsApplied: false }
       )
     }
-    if (db.getRun(original.run_id)?.home_database === 'remote') {
+    if (db.runs.getRun(original.run_id)?.home_database === 'remote') {
       return await replyToRemoteRunHome({ runtime, db, original, params, signal })
     }
     // Await first, so the refusals and routing below read state as it is after the wait.
@@ -190,7 +202,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       sessionCallerOf(orchestrationCaller)?.sessionId,
       params.body
     )
-    const senderDispatchId = db.getActiveDispatchForIdentity(
+    const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
       replyFrom,
       runtime.getTerminalPaneKey(replyFrom) ?? undefined
     )?.id
@@ -200,7 +212,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
-      const stored = db.insertMessage({
+      const stored = db.messages.insertMessage({
         from: replyFrom,
         senderDispatchId,
         to: recipient.to,
@@ -210,9 +222,9 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         replyTo: original.id,
         runId: recipient.runId,
         // Refuses a group room's second answer, before the original is marked read.
-        payload: botAnswerPayload(db, original, answerTurn !== null)
+        payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
       })
-      db.markAsRead([original.id], { kind: 'reply' })
+      db.inbox.markAsRead([original.id], { kind: 'reply' })
       return stored
     })
     // Written only now, so a reply refused above (the room's second answer) never shows in it.
@@ -227,9 +239,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       message: exposeMessage(reply),
       ...(warnings.length > 0 ? { warnings } : {})
     }
-    return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
+    const takenByWaiter = runtime.hasMessageWaiterFor(reply.to_handle, reply.type)
+    const recorded = recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
       runtime.notifyMessageArrived(reply.to_handle, reply.type)
     )
+    return withDeliveryHoldWarning(recorded, runtime, db, reply.to_handle, takenByWaiter)
   }
 })
 

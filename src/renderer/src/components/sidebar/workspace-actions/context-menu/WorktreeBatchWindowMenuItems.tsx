@@ -9,7 +9,6 @@ import {
   claimWindowItems,
   currentWindowKey,
   focusWindowByKey,
-  releaseWindowItem,
   releaseWindowItems,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
@@ -19,6 +18,10 @@ import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { resolveWorkspaceBatchWindowMenuPlan } from './workspace-batch-window-policy'
 import { formatClaimRefusal } from './WorktreeWindowMenuItems'
+import {
+  landsOnlyInMain,
+  releaseDestinationsOf
+} from '../../../../../../shared/window-ownership/window-release-destinations'
 
 export function WorktreeBatchWindowMenuItems({
   worktrees,
@@ -96,9 +99,7 @@ export function WorktreeBatchWindowMenuItems({
   }
 
   const handleMoveBack = (): void => {
-    const work = soleTargetWindowKey
-      ? releaseWindowItem(soleTargetWindowKey)
-      : releaseWindowItems(poppedDirectClaims)
+    const work = releaseWindowItems(poppedDirectClaims, soleTargetWindowKey ?? undefined)
     void work.catch((error: unknown) => {
       toast.error(
         error instanceof Error
@@ -116,11 +117,13 @@ export function WorktreeBatchWindowMenuItems({
         })
       : t('sidebar.windowMenu.openInNewWindow', 'Open in New Window')
 
-  const moveBackLabel = allEligiblePopped
-    ? t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')
-    : t('sidebar.windowMenu.moveCountBackToMainWindow', 'Move {{count}} Back to Main Window', {
-        count: poppedDirectClaims.length
-      })
+  const moveBackLabel = !landsOnlyInMain(releaseDestinationsOf(poppedDirectClaims, snapshot))
+    ? t('tabWindow.moveBack', 'Move Back')
+    : allEligiblePopped
+      ? t('sidebar.windowMenu.moveBackToMainWindow', 'Move to Main Window')
+      : t('sidebar.windowMenu.moveCountBackToMainWindow', 'Move {{count}} to Main Window', {
+          count: poppedDirectClaims.length
+        })
 
   return (
     <>
@@ -133,7 +136,7 @@ export function WorktreeBatchWindowMenuItems({
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={handleMoveBack} disabled={disabled}>
             <LogIn className="size-3.5 rotate-180" />
-            {t('sidebar.windowMenu.moveBackToMainWindow', 'Move Back to Main Window')}
+            {moveBackLabel}
           </DropdownMenuItem>
         </>
       ) : (

@@ -10,7 +10,9 @@ export function requireHomeAttachment(
   dispatchId: string,
   callerFingerprint: string | undefined
 ): RemoteDispatchAttachmentRow {
-  const attachment = runtime.getOrchestrationDb().getRemoteDispatchAttachment(dispatchId)
+  const attachment = runtime
+    .getOrchestrationDb()
+    .remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (!attachment || attachment.home_peer_fingerprint !== callerFingerprint) {
     throw new OrchestrationError(
       'dispatch_not_found',
@@ -33,7 +35,7 @@ export async function inspectRemoteAttachment(
   agentWait?: RuntimeTerminalInteractiveWait | null
 }> {
   const db = runtime.getOrchestrationDb()
-  const attachment = db.getRemoteDispatchAttachment(dispatchId)
+  const attachment = db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (!attachment?.terminal_handle) {
     return { terminal: null, exact: false, status: 'unattached' }
   }
@@ -41,7 +43,7 @@ export async function inspectRemoteAttachment(
   if (!terminal) {
     return { terminal: null, exact: false, status: 'missing' }
   }
-  const exact = db.isRemoteAttachmentProcessCurrent({
+  const exact = db.remoteAuthority.isObservedRemoteAttachmentProcessCurrent({
     dispatchId,
     paneKey: runtime.getTerminalPaneKey(attachment.terminal_handle),
     processIncarnation: runtime.getTerminalProcessIncarnation(attachment.terminal_handle)
@@ -62,7 +64,7 @@ export async function inspectRemoteAttachment(
       attachment.terminal_handle
     )?.hostScope
     const persistedHostScope = parseWorkerTerminalHostScope(
-      db.getWorkerTerminalResourceByOwner(dispatchId)?.host_scope ?? null
+      db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.host_scope ?? null
     )
     const provenLocal =
       currentHostScope !== undefined &&
@@ -92,7 +94,7 @@ export async function observeRemoteAttachmentLiveness(
 ): Promise<Awaited<ReturnType<typeof inspectRemoteAttachment>>> {
   const observation = await inspectRemoteAttachment(runtime, dispatchId)
   const db = runtime.getOrchestrationDb()
-  const attachment = db.getRemoteDispatchAttachment(dispatchId)
+  const attachment = db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   const incarnation = attachment?.process_incarnation
   if (!attachment?.terminal_handle || !incarnation) {
     return observation
@@ -106,7 +108,7 @@ export async function observeRemoteAttachmentLiveness(
     const liveness = await runtime
       .inspectTerminalProcessIncarnationLiveness(
         incarnation,
-        db.getWorkerTerminalResourceByOwner(dispatchId)?.host_scope ?? null
+        db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.host_scope ?? null
       )
       .catch(() => 'unverifiable' as const)
     return liveness === 'exited' ? { terminal: null, exact: true, status: 'exited' } : observation

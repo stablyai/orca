@@ -1,6 +1,5 @@
 import { settleStructuredLaunchFirstMessageFromJournal } from '@/lib/agent-session/launch/structured-agent-session-launch-input'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { structuredAgentSessionSendBody } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import {
@@ -9,12 +8,14 @@ import {
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-settlement'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { dispatchStructuredAgentSessionSend } from './structured-agent-session-send-dispatch'
-import { resetStructuredAgentSessionReadOwnersForTests } from '../read/structured-agent-session-read-owner-registry'
+import { resetStructuredAgentSessionReadOwnersForTests } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import {
   forgetStructuredAgentSessionFence,
   resetStructuredAgentSessionFencesForTests
-} from './structured-agent-session-send-attempt'
+} from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import {
+  applyStructuredAgentSessionSendDelivery,
+  prepareStructuredAgentSessionSendSlot,
   takeStructuredAgentSessionSendSlot,
   type StructuredAgentSessionCreateSend,
   type StructuredAgentSessionReservedSend,
@@ -28,7 +29,7 @@ import {
   structuredAgentSessionsWithPendingSends,
   updateStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
-} from './structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   claimStructuredAgentSessionSendChain,
   clearStructuredAgentSessionSendChain,
@@ -157,20 +158,12 @@ function createSendReservation(
     settlement,
     active: () => held() !== undefined,
     legacy: () => clearTimeout(deadline),
-    prepare: (input) => {
-      const current = held()
+    prepare: (input) => prepareStructuredAgentSessionSendSlot(held(), input),
+    send: (target, options) => {
+      const current = dispatching
+        ? undefined
+        : applyStructuredAgentSessionSendDelivery(held(), options)
       if (!current) {
-        return false
-      }
-      updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
-        body: structuredAgentSessionSendBody(input.text, input.attachments ?? [], input.skills),
-        previewUris: (input.attachments ?? []).map((image) => image.previewUri)
-      })
-      return true
-    },
-    send: (target) => {
-      const current = held()
-      if (!current || dispatching) {
         return null
       }
       clearTimeout(deadline)

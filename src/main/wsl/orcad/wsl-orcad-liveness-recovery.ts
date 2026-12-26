@@ -1,5 +1,7 @@
-/** C4 recovery uses bounded relaunch backoff, then census before publishing terminal verdicts. Recovery is never a user action, so it needs a confirmed-running distro and never boots one (E9). */
+/** Recovery uses bounded relaunch backoff, then census before publishing terminal verdicts. Recovery is never a user action, so it needs a confirmed-running distro and never boots one. */
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
+import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
+import { wslConnectFailureStatus } from './wsl-orcad-connection-errors'
 import {
   OrcadManagedIdentityError,
   OrcadManagedPairingRejectedError
@@ -18,6 +20,20 @@ import {
   assertBackgroundStillRunning,
   holdBackgroundStopFence
 } from './wsl-orcad-background-stop-fences'
+
+/**
+ * Provably final (unsupported distro, changed account, sealed refusals, a launch check that won't
+ * clear by itself); an unclassified `foreign` answer may be a restart, so it is retried.
+ */
+export function isFinalWslOrcadFailure(error: unknown): boolean {
+  return (
+    orcadLaunchBlockedCause(error)?.retry === false ||
+    error instanceof OrcadHostUnsupportedError ||
+    error instanceof OrcadManagedPairingRejectedError ||
+    (error instanceof OrcadManagedIdentityError &&
+      (error.sealed || error.kind === 'replaced-server'))
+  )
+}
 
 export type WslOrcadRecoveryReason = 'orcad-exited' | 'distro-restarted' | 'distro-stopped'
 
@@ -70,7 +86,7 @@ export async function recoverWslOrcad(
       return null
     }
     // Held from the running read through the census and arm: the census dials the listener after
-    // the reconnect's own fence ended, and a stop heard since the read must refuse it (E9).
+    // the reconnect's own fence ended, and a stop heard since the read must refuse it.
     const fence = openWslConnectStopFence(context.distro)
     holdBackgroundStopFence(context.distro, fence)
     // A dial `wsl --terminate` killed returns before its stop note: past one, prove the distro runs.
@@ -112,14 +128,9 @@ export async function recoverWslOrcad(
       if (!context.current()) {
         return null
       }
-      // Provably final (unsupported distro, changed account, sealed refusals); an unclassified `foreign` answer may be a restart, so it backs off.
-      if (
-        error instanceof OrcadHostUnsupportedError ||
-        error instanceof OrcadManagedPairingRejectedError ||
-        (error instanceof OrcadManagedIdentityError &&
-          (error.sealed || error.kind === 'replaced-server'))
-      ) {
-        context.publish({ state: 'failed', reason: error.message, terminals })
+      if (isFinalWslOrcadFailure(error)) {
+        // A deferred update keeps its Update/Force hints.
+        context.publish({ ...wslConnectFailureStatus(error), terminals })
         return null
       }
     } finally {
