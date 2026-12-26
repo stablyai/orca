@@ -31420,6 +31420,7 @@
       "failed": "The device didn't respond. Try again.",
       "back": "Back",
       "recentApps": "Recent apps",
+      "appSwitcher": "App switcher",
       "rotateLeft": "Rotate left",
       "rotateRight": "Rotate right",
       "volumeUp": "Volume up",
