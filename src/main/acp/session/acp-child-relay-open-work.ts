@@ -101,13 +101,15 @@ export function acpChildConfirmIdle(
   ) {
     return Promise.resolve('busy')
   }
-  // Unverifiable calls from a failed turn hold eviction without resetting idle activity.
-  return translator?.ownership.tools.backgrounded.hasUnverified(now)
+  // Unverifiable calls from a failed turn, and work whose end the agent never reports, hold
+  // eviction without resetting idle activity.
+  return translator?.ownership.tools.backgrounded.hasUnverified(now) ||
+    translator?.idleWork.holdsUnreported(now)
     ? Promise.resolve('unknown')
     : undefined
 }
 
-/** Settle wake-pinned tasks whose bounded hold elapsed while idle (no active turn). */
+/** Settle wake-pinned tasks whose process exited or bounded hold elapsed while idle (no active turn). */
 export function acpChildReconcileStaleWork(
   session: AcpStructuredChild | undefined,
   now = Date.now()

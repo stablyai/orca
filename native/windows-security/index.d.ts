@@ -109,6 +109,15 @@ export declare function spawnDetachedIsolated(
   onExit: (code: number) => void
 ): IsolatedSpawnResult
 
+/** `spawnDetachedIsolated` for a GUI app, whose first window shows normally; older binaries lack it. */
+export declare function spawnDetachedAppIsolated(
+  file: string,
+  commandLine: string,
+  cwd: string,
+  environmentBlock: string,
+  onExit: (code: number) => void
+): IsolatedSpawnResult
+
 /** `error` names the failed Win32 call when the owning process or its token can't be read. */
 export type TcpClientOwner = { pid: number; sid: string } | { pid: number; error: string }
 

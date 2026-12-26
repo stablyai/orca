@@ -9,8 +9,8 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTypedBy } from '../../../shared/agent-session/journal/agent-journal-typed-by'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
-import { journalSubmission, ORCA_SEND } from '../bot-journal-submission.test-fixture'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
+import { journalSubmission, ORCA_SEND } from '../chats/bot-journal-submission.test-fixture'
 import { readBotActingTurn, type BotActingTurnLookups } from './bot-request-asker'
 
 const MESSAGES = 64

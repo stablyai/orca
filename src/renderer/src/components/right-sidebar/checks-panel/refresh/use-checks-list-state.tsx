@@ -8,7 +8,7 @@ import type {
 import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
 import { sortChecksBySeverity } from '../../../../../../shared/source-control/checks/pr-check-severity-order'
 import { summarizeProviderChecks } from '../../../../../../shared/source-control/checks/provider-check-summary'
-import { createCheckRunDetailsRequestId } from '@/components/editor/check-details/actions/check-run-details-tab'
+import { createCheckRunDetailsRequestId } from '@/store/slices/editor/checks/check-run-details-tab'
 import { translate } from '@/i18n/i18n'
 import { useCheckDetailsResize } from '../logs/check-details-resize'
 import {

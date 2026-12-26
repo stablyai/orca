@@ -11,7 +11,7 @@ import {
 import {
   resolveNativeChatAttachmentOwnerForWorktree,
   resolveNativeChatAttachmentHost
-} from '../uploads/native-chat-attachment-owner'
+} from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import { nativeChatWorktreeNotReadyNotice } from './native-chat-attachment-notices'
 import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'

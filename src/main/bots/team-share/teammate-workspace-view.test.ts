@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -17,9 +17,10 @@ import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dis
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 // The owner's host: a shared bot whose home parents one worker worktree, and the owner's own repo,
 // worktree and folder beside it.
@@ -92,7 +93,7 @@ beforeEach(() => {
   }
   scanned = [WORKER, OWNERS, OWNERS_IN_AGENT_REPO]
   lineage = { [`worktree:${WORKER}`]: workerRecord(WORKER) }
-  runtime = new OrcaRuntimeService(fake(store))
+  runtime = new OrcaRuntimeService(fake(withInMemorySessions(store)))
   // The host's cached worktree scan, which the set reads.
   vi.spyOn(
     fake<{ snapshot: () => Promise<unknown> }>(runtime.worktreeCatalog),
@@ -101,21 +102,21 @@ beforeEach(() => {
     worktrees: scanned.map((id) => worktree(id, id.split('::')[0])),
     platformByRepoId: new Map()
   }))
-  vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue(db)
-  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValue(db)
+  vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
+  vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb').mockReturnValue(db)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([SHARED])
-  vi.spyOn(runtime, 'listVisibleRepos').mockReturnValue(fake(store.getRepos()))
+  vi.spyOn(runtime.parts.catalog, 'listVisibleRepos').mockReturnValue(fake(store.getRepos()))
   vi.spyOn(runtime, 'listVisibleFolderWorkspaces').mockReturnValue(
     fake(store.getFolderWorkspaces())
   )
-  vi.spyOn(runtime, 'listTerminals').mockResolvedValue(
+  vi.spyOn(runtime.parts.queries, 'listTerminals').mockResolvedValue(
     fake({
       terminals: [HOME, WORKER, OWNERS].map((worktreeId) => ({ worktreeId, handle: worktreeId })),
       totalCount: 3,
       truncated: false
     })
   )
-  vi.spyOn(runtime, 'getWorktreePs').mockResolvedValue(
+  vi.spyOn(runtime.parts.overview, 'getWorktreePs').mockResolvedValue(
     fake({
       worktrees: [HOME, WORKER, OWNERS, 'folder:owner-folder'].map((worktreeId) => ({
         worktreeId
@@ -124,7 +125,7 @@ beforeEach(() => {
       truncated: false
     })
   )
-  vi.spyOn(runtime, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chats, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
   vi.spyOn(runtime.sessionTabsInventory, 'supportsAuthority').mockReturnValue(false)
   vi.spyOn(runtime.sessionTabsInventory, 'listAll').mockResolvedValue([
     tabs(HOME, [ALICES_CHAT, OWNERS_CHAT]),
@@ -132,8 +133,10 @@ beforeEach(() => {
     tabs(OWNERS, [])
   ])
   // Chat records: Alice's and the owner's chats live in the bot's home.
-  db.recordBotConversationActsFor(ALICES_CHAT, { actsFor: [alice] })
-  db.recordBotConversationActsFor(OWNERS_CHAT, { actsFor: [...OWNER_ACTS_FOR] })
+  db.botConversationActsFor.recordBotConversationActsFor(ALICES_CHAT, { actsFor: [alice] })
+  db.botConversationActsFor.recordBotConversationActsFor(OWNERS_CHAT, {
+    actsFor: [...OWNER_ACTS_FOR]
+  })
   const workspaceOf = new Map([
     [ALICES_CHAT, HOME],
     [OWNERS_CHAT, HOME],
@@ -332,9 +335,8 @@ async function clientEvents(
   )
   await vi.waitFor(() => expect(subscriptionId).not.toBe(''))
   // As the host's own producers publish them, then one every caller receives, to know all arrived.
-  const host = fake<{ emitClientEvent: (event: RuntimeClientEvent) => void }>(runtime)
   for (const event of [...events, ...(moving?.() ?? []), { type: 'agentListChanged' as const }]) {
-    host.emitClientEvent(event)
+    runtime.parts.events.emitClientEvent(event)
   }
   await vi.waitFor(() => expect(received.at(-1)?.type).toBe('agentListChanged'))
   runtime.cleanupSubscription(subscriptionId)

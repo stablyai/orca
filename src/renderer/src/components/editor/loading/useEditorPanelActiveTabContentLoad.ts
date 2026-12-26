@@ -13,6 +13,7 @@ import type {
   EditorPanelFileContentLoader,
   OutstandingDiffRead
 } from './editor-panel-content-types'
+import { hasLiveRead } from './live-content-read'
 import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 import { useQuickOpenHistoryVisit } from '../panel/use-quick-open-history-visit'
@@ -41,16 +42,6 @@ type UseEditorPanelActiveTabContentLoadParams = {
   outstandingDiffReadsRef: MutableRefObject<Record<string, OutstandingDiffRead>>
   loadFileContent: EditorPanelFileContentLoader
   loadDiffContent: EditorPanelDiffContentLoader
-}
-
-// Reuse live reads across visibility changes; invalidation generations distinguish superseded reads.
-function hasLiveRead(
-  generationsById: Record<string, number>,
-  outstandingById: Record<string, number>,
-  id: string
-): boolean {
-  const generation = generationsById[id]
-  return generation !== undefined && outstandingById[id] === generation
 }
 
 export function useEditorPanelActiveTabContentLoad({

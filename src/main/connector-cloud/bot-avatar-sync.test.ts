@@ -5,8 +5,8 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
 import type { ConnectorResult } from './connector-cloud-request'
-import { botSlackIconLook } from '../../shared/bots/bot-slack-icon'
-import { localBotHomeFilesystem } from '../bots/bot-home'
+import { botSlackIconLook } from '../../shared/bots/connectors/bot-slack-icon'
+import { localBotHomeFilesystem } from '../bots/workspaces/bot-home'
 import {
   readBotSlackIcon,
   readBotSlackIconShown,

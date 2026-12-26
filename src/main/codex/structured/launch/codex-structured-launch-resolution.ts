@@ -38,11 +38,7 @@ import {
   wantedCodexTarget,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
-export {
-  classifyPreparedCodexLaunchAccount,
-  codexRunAccount,
-  type CodexPreparedLaunchAccount
-} from './codex-structured-launch-account'
+export { codexRunAccount } from './codex-structured-launch-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { moveCodexThreadIntoAccountHome } from '../../history/resume/codex-thread-account-move'
 import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -101,7 +97,7 @@ export type CodexStructuredInvocationDeps = Pick<
 }
 
 /** The resolver's own shape, so a renamed field can't silently read as absent. */
-export type CodexStructuredInvocation = StructuredAgentCommand & {
+type CodexStructuredInvocation = StructuredAgentCommand & {
   environment: NodeJS.ProcessEnv | undefined
 }
 
@@ -232,9 +228,7 @@ export function codexStructuredLaunchPart(
       })
     }
     const linkedSkills = await basis.linkedSkills()
-    const developerInstructions = await basis.instructions(
-      linkedSkillsSection(linkedSkills.projects, [])
-    )
+    const developerInstructions = await basis.instructions(linkedSkillsSection(linkedSkills, []))
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
@@ -255,7 +249,7 @@ export function codexStructuredLaunchPart(
     const threadConfig = basis.readOnly
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
-        ? await import('../../../bots/bot-tools-codex').then(
+        ? await import('../../../bots/tools/bot-tools-codex').then(
             async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) =>
               codexBotToolsThreadConfig(
                 tools,
@@ -309,9 +303,7 @@ export function codexStructuredLaunchPart(
           ? {
               linkedSkillsRoot: linkedSkills.root.skillsRoot,
               linkedSkillsRefused: () =>
-                basis.linkedSkillsRefused(
-                  linkedSkillsSection(linkedSkills.projects, linkedSkills.projects)
-                )
+                basis.linkedSkillsRefused(linkedSkillsSection(linkedSkills, linkedSkills.projects))
             }
           : {}),
         ...(threadConfig ? { threadConfig } : {}),

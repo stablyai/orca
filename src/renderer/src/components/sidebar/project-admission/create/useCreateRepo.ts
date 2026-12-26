@@ -3,11 +3,9 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
+import { markOnboardingProjectAdded } from '@/store/onboarding/onboarding-project-checklist'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { RepoCreateFailure } from '../../../../../../shared/repository/creation/repo-create-failure-copy'
 import { repoCreateErrorText } from './repo-create-error-copy'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -17,11 +15,18 @@ import {
   resolveAddRepoRuntimeTarget,
   worktreeRefreshOptions
 } from '../host-selection/add-repo-runtime-owner'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   readWslHostWindowsDriveRefusal,
+  wslHostWindowsDriveRefusalForPickedPath,
   type WslHostWindowsDriveRefusal
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
+import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
+import { withoutPastedWindowsPathWrapping } from '../../../../../../shared/file-access/typed-wsl-host-path'
 import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
 
 export function useCreateRepo(
@@ -93,9 +98,24 @@ export function useCreateRepo(
   const handleCreate = useCallback(
     async (kind: 'git' | 'folder') => {
       const name = createName.trim()
-      const parentPath = createParent.trim()
       // Block unresolved hosts so creation cannot silently fall back to this computer.
-      if (!name || !parentPath || options.hostId === null) {
+      if (!name || !createParent.trim() || options.hostId === null) {
+        return
+      }
+      const ownerHostId = options.runtimeEnvironmentId?.trim()
+        ? toRuntimeExecutionHostId(options.runtimeEnvironmentId)
+        : null
+      const access = getWindowsPathAccess(ownerHostId)
+      const typedParent = withoutPastedWindowsPathWrapping(createParent.trimStart())
+      // A WSL host checks and maps a path pasted from Explorer as the folder picker does.
+      const driveRefusal = access ? wslHostWindowsDriveRefusalForPickedPath(typedParent) : null
+      if (driveRefusal && onWindowsDriveRefusal) {
+        setCreateError(null)
+        onWindowsDriveRefusal(driveRefusal, kind)
+        return
+      }
+      const parentPath = typedPathForHostOrRefuse(typedParent, ownerHostId)
+      if (parentPath === null) {
         return
       }
       const requestHostToken = hostTokenRef.current
@@ -110,9 +130,7 @@ export function useCreateRepo(
         const target = resolveAddRepoRuntimeTarget(options.runtimeEnvironmentId)
         const result =
           target.kind === 'environment'
-            ? await callRuntimeRpc<
-                { repo: Repo } | (RepoCreateFailure & { windowsDriveRefusal?: unknown })
-              >(
+            ? await callRuntimeRpc(
                 target,
                 'repo.create',
                 {

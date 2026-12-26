@@ -11,7 +11,7 @@ import {
 } from '../pane-transport-options'
 import { createUnservedSshRowTransport } from './unserved-ssh-pane-connect'
 import { createLegacyRelayBridgeTransport } from '../../pty-transport/legacy-relay/legacy-relay-bridge-transport'
-import { legacyRelayBridgePtyIdForPane } from '../../pty-transport/legacy-relay/legacy-relay-bridge-panes'
+import { legacyRelayBridgePtyIdForPane } from '@/store/terminals/pty/legacy-relay-bridge-panes'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneSessionBase } from '../pane-session-field-groups'

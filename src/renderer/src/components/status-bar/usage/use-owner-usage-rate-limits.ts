@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import { visibleAccountHostId } from '@/lib/workspace/ownership/visible-account-surface'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
@@ -56,7 +57,7 @@ async function requestRemoteAccountsRefresh(
   explicitProvider?: ExplicitUsageRefreshProvider
 ): Promise<ProviderAccountsSnapshot> {
   const send = (provider?: ExplicitUsageRefreshProvider) =>
-    callRuntimeRpc<ProviderAccountsSnapshot>(
+    callRuntimeRpc<RpcResultByMethod['accounts.list']>(
       { kind: 'environment', environmentId: ownerId },
       'accounts.list',
       {

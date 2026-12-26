@@ -12,12 +12,11 @@ import {
   createSubframeFrameIndex,
   createSubframeState,
   readChildFrames,
-  readSubframesDiscardProtection,
   shouldChallengeSubframe,
   type SubframeProtection
 } from './browser-guest-subframe-tree'
 
-export { readChildFrames, readSubframesDiscardProtection, type SubframeProtection }
+export { readChildFrames }
 
 export function createSubframeProtectionController(args: {
   guest: Electron.WebContents

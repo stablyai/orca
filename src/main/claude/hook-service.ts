@@ -64,6 +64,7 @@ import {
   getManagedEventHook,
   getPosixManagedEventHook
 } from './hooks/claude-managed-event-hook'
+import { isPosixOnlyHook, isPosixOnlyRemoteHook } from './hooks/posix-only-hook-location'
 import {
   getClaudeManagedHookPlan,
   OPENCLAUDE_MANAGED_HOOK_PLAN,
@@ -81,6 +82,7 @@ type ClaudeHookServiceOptions = {
 type ClaudeHookInstallOptions = {
   claudeVersion?: string
   spoolClaudeToolEvents?: boolean
+  shouldContinue?: () => boolean
 }
 
 type ClaudeHookTargetOptions = ClaudeHookInstallOptions & { configDir?: string }
@@ -187,13 +189,18 @@ export class ClaudeHookService {
     )
   }
 
-  install(options: ClaudeHookTargetOptions = {}): AgentHookInstallStatus {
+  async install(options: ClaudeHookTargetOptions = {}): Promise<AgentHookInstallStatus> {
     const refused = refuseProfileAtDefaultHome(this.options, options.configDir)
     if (refused) {
       return refused
     }
     const configPath = getConfigPath(this.options.settings, options.configDir)
     const scriptPath = getManagedScriptPath(this.options.settings)
+    const posixOnly = await isPosixOnlyHook(this.options.agent, configPath, scriptPath)
+    // A disable that removed the hooks during the await must not be undone by this write.
+    if (options.shouldContinue?.() === false) {
+      return this.getStatus(options)
+    }
     const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return this.unparsableSettings(configPath, unparsable)
@@ -201,11 +208,11 @@ export class ClaudeHookService {
 
     const plan = this.managedHookPlan(options)
     const exePath = this.usesWindowsEntry ? installWindowsClaudeHookExecutable(scriptPath) : null
-    const execForm = claudeAcceptsExecFormHooks(options.claudeVersion)
+    const hookForm = { execForm: claudeAcceptsExecFormHooks(options.claudeVersion), posixOnly }
     let nextConfig = applyManagedHooks(
       config,
       (eventName) =>
-        getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, { execForm }),
+        getManagedEventHook(eventName, scriptPath, this.options.settings, exePath, hookForm),
       getManagedScriptFileName(this.options.settings),
       plan,
       process.platform !== 'win32'
@@ -239,6 +246,7 @@ export class ClaudeHookService {
     const remoteScriptFileName = getPosixManagedScriptFileName(this.options.settings)
     const remoteScriptPath = `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/${remoteScriptFileName}`
     try {
+      const posixOnly = await isPosixOnlyRemoteHook(this.options.agent, sftp, remoteConfigPath)
       const config = await readHooksJsonRemote(sftp, remoteConfigPath)
       if (!config) {
         return {
@@ -253,7 +261,7 @@ export class ClaudeHookService {
       // Settings resolve HOME at runtime; SFTP writes to the discovered remote home.
       const nextConfig = applyManagedHooks(
         config,
-        (eventName) => getPosixManagedEventHook(eventName, remoteScriptPath),
+        (eventName) => getPosixManagedEventHook(eventName, remoteScriptPath, posixOnly),
         remoteScriptFileName,
         this.managedHookPlan(options),
         true
@@ -278,13 +286,7 @@ export class ClaudeHookService {
         detail: null
       }
     } catch (err) {
-      return {
-        agent: this.options.agent,
-        state: 'error',
-        configPath: remoteConfigPath,
-        managedHooksPresent: false,
-        detail: errorMessage(err)
-      }
+      return hooksJsonErrorStatus(this.options.agent, remoteConfigPath, errorMessage(err))
     }
   }
 

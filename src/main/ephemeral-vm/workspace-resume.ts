@@ -178,7 +178,7 @@ export async function resumeEphemeralVmWorkspace(
   return result.runtime
 }
 
-export const RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE =
+const RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE =
   "Orca hasn't reached this workspace's VM for several minutes, and its recipe has no resume " +
   'step to restart it. If the VM is gone, delete this workspace and create it again.'
 
@@ -206,5 +206,3 @@ function reestablishWokenServer(userDataPath: string, environmentId: string): vo
     }
   }, 0)
 }
-
-export { acceptEphemeralVmWorkspaceWake } from './workspace-resume-wake'

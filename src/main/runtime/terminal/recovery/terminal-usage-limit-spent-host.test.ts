@@ -7,9 +7,9 @@ import { installFakeAppEnvironment } from '../../../../../config/scripts/test-ru
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
-import { antigravityHostAccountHome } from '../../../antigravity/antigravity-host-acp'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { agyCooldownKey } from '../../../antigravity/accounts/agy-quota-group'
+import { antigravityHostAccountHome } from '../../../antigravity/acp/antigravity-host-acp'
 import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
@@ -337,7 +337,7 @@ async function setup(o: {
     hostLaunchHome: hostHome,
     readHookRow: (k) => rows.get(k) ?? null,
     phaseOf: () => 'done',
-    readCooldowns: (p) => settings.accountCooldowns?.[p],
+    readCooldowns: () => settings.accountCooldowns?.[provider],
     now
   })
   return {
@@ -367,6 +367,17 @@ const staggerTwo = async (
 }
 
 describe('terminal limit when host is already on a spent account', () => {
+  it.each(['claude', 'codex', 'antigravity'] as const)(
+    'reports cooldown room only for metered %s stops',
+    async (provider) => {
+      const h = await setup({ provider, spent: ['b', 'c'] })
+      await h.stop()
+      const attempt = tracked.findLast((e) => e.event === 'automatic_account_switch_attempt')?.props
+      expect(attempt?.skip_reason).toBe('all-cooling-down')
+      expect(attempt?.cooldown_room).toBe(provider === 'antigravity' ? undefined : 'other')
+    }
+  )
+
   it('concurrent and staggered stops move all terminals to C without cancelling each other', async () => {
     const sameTick = Promise.withResolvers<void>()
     const claude = await setup({

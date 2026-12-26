@@ -44,6 +44,10 @@ export function getRuntimeFeatureInteractionId(
   if (method === 'orchestration.partyLocation' || method === 'orchestration.sessionActiveRuns') {
     return null
   }
+  // A paired Orca polls these in the background, even while nobody uses orchestration.
+  if (method === 'orchestration.peerMailPull' || method === 'orchestration.peerMailAck') {
+    return null
+  }
   return method.startsWith('orchestration.') ? 'agent-orchestration' : null
 }
 

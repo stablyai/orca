@@ -25,7 +25,10 @@ const CASES: [line: string, url: string][] = [
   ['see https://example.com; next', 'https://example.com'],
   ['curl https://example.com/a; echo done', 'https://example.com/a'],
   ['export URL=https://example.com/a; curl $URL', 'https://example.com/a'],
-  ['https://example.com/a;b', 'https://example.com/a;b']
+  ['https://example.com/a;b', 'https://example.com/a;b'],
+  ['راجع https://example.com/a، ثم', 'https://example.com/a'],
+  ['هل جربت https://example.com/a؟', 'https://example.com/a'],
+  ['https://ar.wikipedia.org/wiki/الرياض،_نجد', 'https://ar.wikipedia.org/wiki/الرياض،_نجد']
 ]
 
 describe('terminal http url parentheses', () => {
@@ -33,6 +36,16 @@ describe('terminal http url parentheses', () => {
     const links = extractTerminalHttpLinks(line)
     expect(links.map((link) => line.slice(link.startIndex, link.endIndex))).toEqual([url])
     expect(TERMINAL_HTTP_URL_REGEX.exec(line)?.[0]).toBe(url)
+  })
+
+  it.each([
+    ['_https://example.com/a_', ['https://example.com/a']],
+    ['(__https://example.com/a_b__).', ['https://example.com/a_b']],
+    ['_https://example.com/a_b', ['https://example.com/a_b']],
+    ['snake_https://example.com/a', []],
+    ['snake__https://example.com/a__', []]
+  ])('reads underscores around a url as emphasis, not as a word, in %s', (line, urls) => {
+    expect(extractTerminalHttpLinks(line).map((link) => link.url)).toEqual(urls)
   })
 
   it('drops a URL that continues past the limit', () => {

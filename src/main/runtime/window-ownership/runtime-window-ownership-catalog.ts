@@ -89,6 +89,7 @@ export function createRuntimeWindowOwnershipCatalog(
       return {
         rows,
         unavailableWorktrees,
+        listServerWorkspaces: () => deps.getRemoteServerLayouts?.()?.listWorkspaces() ?? [],
         lineageById,
         crossStoreLineage,
         folderRecordOf: (row) => {
@@ -217,7 +218,7 @@ export function createRuntimeWindowOwnershipCatalog(
     },
 
     getMainActiveWorkspace() {
-      const session = deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+      const session = deps.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
       const workspaceKey = getActiveSidebarWorkspaceId(
         session?.activeWorkspaceKey ?? null,
         session?.activeWorktreeId ?? null
@@ -228,7 +229,7 @@ export function createRuntimeWindowOwnershipCatalog(
     },
 
     getMainActiveRepoId: () =>
-      deps.getStore()?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)?.activeRepoId ?? null,
+      deps.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID).activeRepoId ?? null,
     describeClaimTitle: (claim, options) =>
       describeWindowClaimTitle({ claim, ...titleContext(), options }),
     describeClaimTitles: (claims, options) =>

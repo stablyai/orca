@@ -1,5 +1,5 @@
-import { deleteConfirmedListSnapshot } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-registry'
-import { deleteLastConfirmedClientValue } from '@/components/task-page/github/mutations/task-page-github-confirmed-client-values'
+import { deleteConfirmedListSnapshot } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { deleteLastConfirmedClientValue } from '@/store/github/task-records/task-page-github-confirmed-client-values'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { Repo } from '../../../../../shared/repository/repo-types'

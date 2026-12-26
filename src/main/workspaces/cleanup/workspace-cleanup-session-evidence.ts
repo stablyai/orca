@@ -22,7 +22,7 @@ export function readCleanupSessions(
   if (workspaceCount === 1) {
     return (worktreeId) => readCleanupSession(store, runtime, worktreeId)
   }
-  const session = store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+  const session = store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
   const dirtyEditors = dirtyEditorWorktreeKeys(session, runtime)
   const savedAgentTurnAt = savedAgentTurnAtByWorktreeKey(session)
   return (worktreeId) => {
@@ -37,7 +37,7 @@ export function readCleanupSession(
   runtime: OrcaRuntimeService,
   worktreeId: string
 ): CleanupSessionEvidence {
-  const session = store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+  const session = store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
   const key = worktreeIdentityKey(worktreeId)
   return {
     dirtyEditor: dirtyEditorWorktreeKeys(session, runtime).has(key),

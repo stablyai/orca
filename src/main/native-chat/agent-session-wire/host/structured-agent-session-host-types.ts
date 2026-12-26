@@ -6,9 +6,7 @@ import type * as usageLimitAccounts from '../recovery/structured-agent-session-u
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
 import type * as modelCatalogs from '../../agent-model-catalog/agent-model-catalog-service-contract'
-import type { StructuredAgentSessionDeliveryLoop } from '../delivery/structured-agent-session-delivery-loop'
 import type { StructuredAgentSessionIdleSweepDeps } from '../termination/structured-agent-session-idle-sweep'
-import type * as OpenTypes from './structured-agent-session-conversation-open'
 import type * as IdleRefresh from './structured-agent-session-idle-child-history-refresh'
 import type { createStructuredAgentSessionConversationLifetime as createLifetime } from '../termination/structured-agent-session-conversation-lifetime'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
@@ -49,6 +47,7 @@ import type {
 import type { AgentSessionAttachParams } from '../acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionStatusSink } from '../observations/structured-agent-session-status-ownership'
 
+import type { ProviderDetachedJobs } from '../../../provider-process/provider-detached-jobs'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
@@ -90,7 +89,7 @@ export type StructuredAgentSessionProviderChildIdentity = {
 }
 
 /** Bound to the exact child: once closing, input stays stopped and later operations join. */
-export type StructuredAgentSessionChildClose = {
+type StructuredAgentSessionChildClose = {
   /** Retain the first Stop cause through all joined requests. */
   readonly cause: StructuredAgentSessionStopCause
   readonly evictedBy?: StructuredAgentSessionEvictedBy
@@ -178,6 +177,7 @@ export type StructuredAgentSessionHostSession = {
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
   restartSelection?: Provider.RestartSelection
+  workerContinue?: { id: string; refused: () => void }
   /** One live restart action owns progress. */
   restartResume?: NonNullable<Wire.AgentSessionStatusSummary['restartResume']> & {
     operationId: string
@@ -225,6 +225,8 @@ export type StructuredAgentSessionHostDeps = {
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
   canSwitchAntigravityAccount?: (record: AgentSessionRecord) => Promise<boolean>
   now?: () => number
+  /** Absent: no agent is known to have left a job running. */
+  readDetachedJobs?: (agentPid: number) => Promise<ProviderDetachedJobs>
   idleSweep?: Pick<StructuredAgentSessionIdleSweepDeps, 'intervalMs' | 'idleMs' | 'onTick'>
   /** Read when a turn ends and again before compacting, so a settings change applies at once. */
   idleCompaction?: { enabled: () => boolean }
@@ -273,7 +275,7 @@ export type StructuredAgentSessionHostDeps = {
   hasOpenDispatch?: IdleRefresh.DispatchWorkCheck
   /** Explicit switch admission also includes direct chat assignments, even at rest. */
   hasOwedSwitchWork?: (record: AgentSessionRecord) => boolean
-  /** Read-only custody for an agent's queued mail; absent: always owed. */
+  /** Read-only custody for an agent's queued mail or Task; absent: always owed. */
   queuedAgentMessageOwed?: (sessionId: string, from: AgentMessageSource) => QueuedMessageOwed
   /** A message the session took: one that opens its turn or joins its running one; must not throw. */
   onMessageAdmitted?: (message: AdmittedMessage) => void
@@ -389,6 +391,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   deliveryOrder?: StructuredAgentSessionDeliveryOrder
   workChanged?: () => void
+  /** Quit has stopped delivery. */
+  quitting?: () => boolean
   holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>
   settleEndedInput?: (owner: () => void) => Promise<void>
   /** The journal recorded this send as accepted or rejected. */
@@ -407,25 +411,6 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
 }
 
 export type StructuredAgentSessionConversationLifetime = ReturnType<typeof createLifetime>
-
-export type StructuredAgentSessionConversationDelivery = {
-  loop: StructuredAgentSessionDeliveryLoop
-  /** The chat closed: a run it waited on stops being asked about for it. */
-  closed: (sessionId: string) => void
-  open: (
-    sessionId: string,
-    options?: OpenTypes.StructuredAgentSessionConversationOpenOptions
-  ) => Promise<StructuredAgentSessionHostSession | null>
-  /** Queue commit wakes under serialization so they cannot race a loop’s stopping decision. */
-  afterCommit: (sessionId: string, journal: AgentSessionJournal) => void
-  /** Settle edges affect status/steer holds without rows or renewed idle activity. */
-  afterSettleEdge: (sessionId: string, journal: AgentSessionJournal) => void
-  dispose: () => void
-  adoptOpened: (
-    id: string,
-    opened: OpenTypes.OpenedStructuredAgentSessionConversation
-  ) => Promise<void>
-}
 
 /** A message a session took, as its host admitted it. */
 export type AdmittedMessage = {

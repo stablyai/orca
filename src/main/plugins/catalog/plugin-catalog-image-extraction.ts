@@ -45,17 +45,15 @@ export type CatalogEntryImageFill = (
   remainingBudget: number
 ) => Promise<{ entry: PluginMarketplaceEntry; readBlob: CatalogBlobReader }>
 
-export type CatalogImageDefer = (path: string, maxBytes: number, ruleMaxBytes: number) => boolean
-
 /** Reads every image a catalog references from the catalog repository at its commit, keeps the
  *  ones whose bytes match their hash, size and format, and drops the rest from the listing.
- *  With `deferUnread`, an unread image that passes it stays listed to be fetched when shown. */
+ *  With `deferUnread`, an unread image stays listed to be fetched and checked when shown. */
 export async function extractCatalogImages(
   marketplace: PluginMarketplace,
   readBlob: CatalogBlobReader,
   fill?: CatalogEntryImageFill,
   memo: CatalogBufferMemo = createCatalogBufferMemo(),
-  deferUnread?: CatalogImageDefer
+  deferUnread = false
 ): Promise<{ marketplace: PluginMarketplace; images: Buffer[] }> {
   const verified = new Map<string, Buffer>()
   const rejected = new Set<string>()
@@ -78,8 +76,7 @@ export async function extractCatalogImages(
     if (rejected.has(rejectionKey)) {
       return false
     }
-    const ruleMaxBytes = PLUGIN_IMAGE_RULES[kind].maxBytes
-    const maxBytes = Math.min(ruleMaxBytes, budget)
+    const maxBytes = Math.min(PLUGIN_IMAGE_RULES[kind].maxBytes, budget)
     const bytes =
       maxBytes > 0 ? await read(image.path, maxBytes, image.sha256).catch(() => null) : null
     if (bytes && catalogImageMatches(image, kind, bytes, memo)) {
@@ -87,7 +84,7 @@ export async function extractCatalogImages(
       verified.set(image.sha256, bytes)
       return true
     }
-    if (!bytes && (deferUnread?.(image.path, maxBytes, ruleMaxBytes) ?? false)) {
+    if (!bytes && deferUnread) {
       deferred.add(deferralKey)
       return true
     }

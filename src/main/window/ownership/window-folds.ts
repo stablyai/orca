@@ -1,4 +1,4 @@
-import { botFolderFoldKey } from '../../../shared/bots/bot-folder-mirror'
+import { botFolderFoldKey } from '../../../shared/bots/folders/bot-folder-mirror'
 import { isWholeListGroupKey } from '../../../shared/sidebar-list/sections/group-keys'
 import { pickBotChatFoldsForClaims } from '../../../shared/ui-chrome/bot-fold-carryover'
 import {

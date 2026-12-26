@@ -61,6 +61,7 @@ export type AgentSessionAttachParams = {
     prepared: JournalSqlForkCopy
     withAdmission: <T>(run: () => Promise<T>) => Promise<T>
     historyOrigin?: NativeCopyOrigin
+    sourceKeepsSchedules?: true
     /** A portable fork's name; a native one names the chat through `adopt`. */
     conversationName?: string
   }

@@ -244,4 +244,10 @@ export class LazyRuntimeRepositoryForkBackfill {
   ): ReturnType<RuntimeRepositoryForkBackfill['resolve']> {
     return (await this.load()).resolve(...args)
   }
+
+  async proveOriginIsNotFork(
+    ...args: Parameters<RuntimeRepositoryForkBackfill['proveOriginIsNotFork']>
+  ): ReturnType<RuntimeRepositoryForkBackfill['proveOriginIsNotFork']> {
+    return (await this.load()).proveOriginIsNotFork(...args)
+  }
 }

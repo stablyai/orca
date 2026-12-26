@@ -19,7 +19,9 @@ import {
 import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
 import { terminateClaudeProcess } from './claude-login-process-termination'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { signInError } from '../../telemetry/account-sign-in-telemetry'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import { CLAUDE_CLI_NOT_FOUND_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 import {
   captureClaudeLoginBaseline,
   claudeLoginEnv,
@@ -154,7 +156,9 @@ export async function runClaudeCommandProcess(
       }
       if (CLAUDE_AUTH_DENIED_PATTERN.test(output)) {
         killChild(() =>
-          settle(() => rejectPromise(new Error('Claude sign-in was denied. Please try again.')))
+          settle(() =>
+            rejectPromise(signInError('Claude sign-in was denied. Please try again.', 'refused'))
+          )
         )
       }
     }
@@ -163,10 +167,11 @@ export async function runClaudeCommandProcess(
     }
     const onError = (error: Error): void => {
       if (!terminationPending) {
-        const windowsOnly = isSpawnEnoent(error)
-          ? windowsOnlyCliMessage(spawnConfig.command, 'Claude')
+        const missingCli = isSpawnEnoent(error)
+          ? (windowsOnlyCliMessage(spawnConfig.command, 'Claude') ??
+            (spawnConfig.command === 'claude' ? CLAUDE_CLI_NOT_FOUND_MESSAGE : null))
           : null
-        settle(() => rejectPromise(windowsOnly ? new Error(windowsOnly) : error))
+        settle(() => rejectPromise(missingCli ? new Error(missingCli) : error))
       }
     }
     const onDone = async (exitEventCode: number | null): Promise<void> => {
@@ -213,7 +218,9 @@ export async function runClaudeCommandProcess(
 
     timeout = setTimeout(() => {
       killChild(() =>
-        settle(() => rejectPromise(new Error('Claude sign-in took too long to finish.')))
+        settle(() =>
+          rejectPromise(signInError('Claude sign-in took too long to finish.', 'timeout'))
+        )
       )
     }, timeoutMs)
     stdout?.on('data', appendOutput)

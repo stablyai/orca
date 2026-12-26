@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useCallback, useMemo, useRef, useState } from 'react'
-import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
+import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import { snapToDevicePixels } from './snap-to-device-pixels'
 import { usePanZoomManualView } from './use-pan-zoom-manual-view'
 import {

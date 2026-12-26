@@ -15,7 +15,7 @@ import { withoutBotListedWorktrees } from '../../../../../../shared/sidebar-list
 import { withoutPoppedOutRepos } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { SidebarWorktreeFilters } from './use-filters'
-import { useReusedArrayIdentity } from './use-reused-array-identity'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 
 /** The projects planSidebarFeedRows will show; their external worktree cards are read before it. */
 export function useMainVisibleRepos(args: {

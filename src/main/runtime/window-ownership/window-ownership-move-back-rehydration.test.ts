@@ -283,7 +283,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
     }
 
     store = createStore()
-    store.setWorkspaceSession(prePopOutSession, SHARED_BOT_HOST)
+    store.parts.sessionSnapshots.setWorkspaceSession(prePopOutSession, SHARED_BOT_HOST)
 
     const liveWindows = new Set<string>([MAIN_WINDOW_KEY])
     const ports = createNoopWindowOwnershipPorts()
@@ -524,7 +524,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
       createdAt: 100
     }
     store = createStore()
-    store.setWorkspaceSession(
+    store.parts.sessionSnapshots.setWorkspaceSession(
       {
         ...getDefaultWorkspaceSession(),
         tabsByWorktree: { [localWs]: [termTab] },

@@ -23,7 +23,7 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
       kill: () => true,
       getForegroundProcess: async () => null
     })
-    vi.spyOn(runtime, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+    vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
       id: WORKTREE_ID,
       path: REPO.path,
       connectionId: null,
@@ -53,7 +53,11 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
       paneKey: PANE
     })
     expect(reply.ok).toBe(true)
-    await runtime.settledPaneForAttach({ worktreeId: WORKTREE_ID, tabId: TAB, leafId: LEAF })
+    await runtime.parts.mobileTerminals.settledPaneForAttach({
+      worktreeId: WORKTREE_ID,
+      tabId: TAB,
+      leafId: LEAF
+    })
     expect(fixture.session().terminalLayoutsByTabId[TAB]?.ptyIdsByLeafId?.[LEAF]).toBe('pty-woken')
   })
 
@@ -73,7 +77,7 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
       kill: () => true,
       getForegroundProcess: async () => null
     })
-    vi.spyOn(runtime, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
+    vi.spyOn(runtime.parts.catalog, 'resolveTerminalWorkspaceLaunchScope').mockResolvedValue({
       id: WORKTREE_ID,
       path: REPO.path,
       connectionId: null,
@@ -109,7 +113,11 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
       ]
     })
     await runtime.applyLayoutCommand({ type: 'startPane', ...pane, paneKey: PANE })
-    await runtime.settledPaneForAttach({ worktreeId: WORKTREE_ID, tabId: TAB, leafId: LEAF })
+    await runtime.parts.mobileTerminals.settledPaneForAttach({
+      worktreeId: WORKTREE_ID,
+      tabId: TAB,
+      leafId: LEAF
+    })
 
     expect(spawnedSessionIds).toEqual([ptyId])
     expect(fixture.session().terminalLayoutsByTabId[TAB]?.ptyIdsByLeafId?.[LEAF]).toBe(ptyId)

@@ -1,30 +1,38 @@
 import { useAppStore } from '../../../../store/index'
-import { captureParkedTerminalBuffers } from './parked-terminal-buffer-capture'
+import type { OrdinaryParkCaptureEpisodes } from './ordinary-park-capture-episodes'
 
-/** Capture remote panes before each park: host capability does not prove retained bytes, and unavailable is not empty. Mutate the caller-owned episode ledger; ordinary bytes remain local (docs/agents-md-refs/ssh-execution-boundary.md). */
-export function captureNewlyParkedTerminalTabs(
-  worktreeId: string,
-  parkedTabIds: ReadonlySet<string>,
+/** Capture remote panes before each park: host capability does not prove retained bytes, and unavailable is not empty. Returns the tabs that may unmount now; mutates the caller-owned episode ledger (docs/agents-md-refs/ssh-execution-boundary.md). */
+export function captureNewlyParkedTerminalTabs(args: {
+  worktreeId: string
+  parkableTabIds: ReadonlySet<string>
+  committedTabIds: ReadonlySet<string>
   capturedTabIds: Set<string>
-): void {
+  captures: OrdinaryParkCaptureEpisodes
+}): ReadonlySet<string> {
+  const { worktreeId, parkableTabIds, committedTabIds, capturedTabIds, captures } = args
+  captures.retain(parkableTabIds)
   for (const tabId of Array.from(capturedTabIds)) {
-    if (!parkedTabIds.has(tabId)) {
+    if (!parkableTabIds.has(tabId)) {
       capturedTabIds.delete(tabId)
     }
   }
-  if (capturedTabIds.size === parkedTabIds.size) {
-    return
+  if (capturedTabIds.size === parkableTabIds.size) {
+    return parkableTabIds
   }
   // On unhydrated catalogs, over-capture remote candidates; skipping risks no surviving copy (opposite default to worktree-runtime-owner.ts).
   const repos = useAppStore.getState().repos ?? []
-  for (const tabId of parkedTabIds) {
+  const parkedTabIds = new Set(parkableTabIds)
+  for (const tabId of parkableTabIds) {
     if (capturedTabIds.has(tabId)) {
       continue
     }
     // Capture one tab so incomplete coverage leaves just that tab unmarked for retry.
-    // Every-hide captures stay client-local to avoid uploading ordinary park bytes.
-    if (captureParkedTerminalBuffers({ worktreeId, tabIds: [tabId], repos, localOnly: true })) {
+    const coverage = captures.advance({ key: tabId, worktreeId, tabIds: [tabId], repos })
+    if (coverage === 'complete') {
       capturedTabIds.add(tabId)
+    } else if (coverage === 'pending' && !committedTabIds.has(tabId)) {
+      parkedTabIds.delete(tabId)
     }
   }
+  return parkedTabIds
 }

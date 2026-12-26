@@ -85,18 +85,14 @@ export function createRunningPullRequestGenerationRecord(
   }
 }
 
-export function recordPullRequestGenerationEdits(
-  record: PullRequestGenerationRecord | null,
+type EditedFields = NonNullable<PullRequestGenerationRecord['editedFields']>
+
+/** `edited` with each field that has a newer revision; null when none has. */
+export function withLaterPullRequestFieldEdits(
+  edited: EditedFields,
   fields: PullRequestGenerationFields,
   revisions: PullRequestFieldRevisions
-): PullRequestGenerationRecord | null {
-  if (!record || record.status !== 'running' || !record.autoSubmit) {
-    return null
-  }
-  const edited = record.editedFields ?? {
-    fields: record.seed,
-    revisions: record.seedFieldRevisions
-  }
+): EditedFields | null {
   const next = { fields: { ...edited.fields }, revisions: { ...edited.revisions } }
   let changed = false
   for (const field of ['base', 'title', 'body', 'draft'] as const) {
@@ -111,7 +107,23 @@ export function recordPullRequestGenerationEdits(
     next.revisions[field] = revisions[field]
     changed = true
   }
-  return changed ? { ...record, editedFields: next } : null
+  return changed ? next : null
+}
+
+export function recordPullRequestGenerationEdits(
+  record: PullRequestGenerationRecord | null,
+  fields: PullRequestGenerationFields,
+  revisions: PullRequestFieldRevisions
+): PullRequestGenerationRecord | null {
+  if (!record || record.status !== 'running' || !record.autoSubmit) {
+    return null
+  }
+  const editedFields = withLaterPullRequestFieldEdits(
+    record.editedFields ?? { fields: record.seed, revisions: record.seedFieldRevisions },
+    fields,
+    revisions
+  )
+  return editedFields ? { ...record, editedFields } : null
 }
 
 export function resolvePullRequestGenerationSuccess({
