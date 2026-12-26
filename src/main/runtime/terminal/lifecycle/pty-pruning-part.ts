@@ -42,7 +42,7 @@ export class PtyPruningPart implements PtyPruning {
     ptyId: string,
     { replacesExisting, postSpawnSequence }: ReplacedProcessOutput
   ): void {
-    const { records, screens, output, ptyHost } = this.deps
+    const { host, records, screens, output, ptyHost } = this.deps
     this.advancePtyLifecycleGeneration(ptyId)
     // The new process counts output from zero, so the old screen model cannot speak for it.
     if (replacesExisting) {
@@ -55,9 +55,22 @@ export class PtyPruningPart implements PtyPruning {
     if (pty) {
       records.terminalIdentity.setPtyWslDistro(pty, null)
     }
-    if (replacesExisting && postSpawnSequence === 0) {
+    if (!replacesExisting) {
+      this.resetStateLeftByExitedProcess(ptyId)
+    } else if (postSpawnSequence === 0) {
       // The replaced process's live facet says nothing about its successor.
       output.agentStatusPublisher.clearLiveFacet(ptyId)
+      this.forgetObservedState(ptyId)
+      host.inputs.reconcileAgentStatusForEndedProcess?.(
+        records.collectAgentStatusPaneKeysForPty(ptyId)
+      )
+    }
+  }
+
+  resetStateLeftByExitedProcess(ptyId: string): void {
+    const { output, ptyHost } = this.deps
+    const hasNewOutput = output.outputSequences.has(ptyId)
+    if (!hasNewOutput && ptyHost.getPtyLivenessVerdict(ptyId)?.status === 'exited') {
       this.forgetObservedState(ptyId)
     }
   }
@@ -159,7 +172,7 @@ export class PtyPruningPart implements PtyPruning {
 
   /** A reused PTY id must not inherit the titles and status its predecessor showed. */
   private forgetObservedState(ptyId: string): void {
-    const { host, records, input, output, layout, ingestion } = this.deps
+    const { records, input, output, layout, ingestion } = this.deps
     ingestion.disposePtyTitleTracker(ptyId)
     output.forgetScanState(ptyId)
     records.terminalCwds.dropPartialReport(ptyId)
@@ -172,9 +185,6 @@ export class PtyPruningPart implements PtyPruning {
     }
     records.getLeavesForPty(ptyId).forEach(clearObservedLeafState)
     layout.markPaneLiveTitlesDirty(ptyId)
-    host.inputs.reconcileAgentStatusForEndedProcess?.(
-      records.collectAgentStatusPaneKeysForPty(ptyId)
-    )
     input.waitBlockedChecks.primeBaselineFromSeededTail(ptyId)
   }
 }
