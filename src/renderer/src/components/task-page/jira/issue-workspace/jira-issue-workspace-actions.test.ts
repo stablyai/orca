@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { expect, it } from 'vitest'
 import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
-import type { JiraCommentResult } from '../../../../../../shared/rpc-contract/jira/jira-rpc-results'
+import type { JiraCommentResult } from '#shared/rpc-contract/jira/jira-rpc-results'
 import {
   deferred,
   flushPromises,
