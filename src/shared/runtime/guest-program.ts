@@ -14,7 +14,7 @@ const GUEST_PLAIN_TASK_NAMES = [
   'opencode-reader-check'
 ] as const
 /** Tasks that move conversations: two may never overlap, so each run holds a claim file on its host. */
-const GUEST_HISTORY_TASK_NAMES = ['codex-history', 'claude-profile'] as const
+export const GUEST_HISTORY_TASK_NAMES = ['codex-history', 'claude-profile'] as const
 export type GuestHistoryTaskName = (typeof GUEST_HISTORY_TASK_NAMES)[number]
 export const GUEST_TASK_NAMES = [...GUEST_PLAIN_TASK_NAMES, ...GUEST_HISTORY_TASK_NAMES] as const
 export type GuestTaskName = (typeof GUEST_TASK_NAMES)[number]

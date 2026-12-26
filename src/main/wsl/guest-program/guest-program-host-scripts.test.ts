@@ -7,7 +7,9 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -100,7 +102,13 @@ describe.skipIf(process.platform !== 'linux')('claim of a history run', () => {
     return {
       start: () => spawn('sh', ['-c', guestHistoryTaskScript(run), 'sh', 'share'], options),
       end: () => spawnSync('sh', ['-c', endGuestHistoryTaskScript(run)], options).status,
-      ran: () => existsSync(join(home, 'ran'))
+      ran: () => existsSync(join(home, 'ran')),
+      claim: join(folder, '.run.aa-bb'),
+      startOther: () =>
+        spawnSync('sh', ['-c', guestHistoryTaskScript({ ...run, token: 'cc-dd' })], {
+          ...options,
+          input: ''
+        })
     }
   }
 
@@ -126,5 +134,38 @@ describe.skipIf(process.platform !== 'linux')('claim of a history run', () => {
     )
     expect(child.end()).toBe(status)
     expect(await closed).toBe('SIGKILL')
+  })
+
+  const makeOld = (claim: string) =>
+    spawnSync('touch', ['-h', '-d', '3 days ago', claim, `${claim}.began`])
+
+  it('keeps the old claim of a run that is still alive', async () => {
+    const child = historyRun(
+      'if mkdir first; then ln -s 1 "$ORCA_GUEST_RUN_CLAIM.began"; echo up; while :; do sleep 0.05; done; fi'
+    )
+    const started = child.start()
+    const closed = new Promise((resolve) => started.once('exit', resolve))
+    await new Promise<void>((resolve) =>
+      started.stdout.on('data', (chunk) => String(chunk).includes('up') && resolve())
+    )
+    makeOld(child.claim)
+    child.startOther()
+    expect(child.end()).toBe(3)
+    await closed
+  })
+
+  it.each([
+    ['ended', false],
+    ['ended, with its pid in use again', true]
+  ])('removes the old claim of a run that %s', (_case, isReused) => {
+    const child = historyRun('true')
+    const other = isReused ? spawn('sleep', ['30']) : null
+    symlinkSync(String(other?.pid ?? spawnSync('true').pid), child.claim)
+    symlinkSync('1', `${child.claim}.began`)
+    makeOld(child.claim)
+    child.startOther()
+    other?.kill()
+    expect(() => readlinkSync(child.claim)).toThrow()
+    expect(() => readlinkSync(`${child.claim}.began`)).toThrow()
   })
 })

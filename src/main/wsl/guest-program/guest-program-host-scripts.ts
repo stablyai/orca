@@ -1,6 +1,7 @@
 /** Plain POSIX sh, run by whatever `sh` the host has (dash, bash, BusyBox). */
 import {
   GUEST_HELPERS_PROGRAM,
+  GUEST_HISTORY_TASK_NAMES,
   GUEST_RUN_BEGAN_SUFFIX,
   GUEST_RUN_CLAIM_ENV,
   GUEST_RUN_REFUSED_EXIT_CODE,
@@ -98,6 +99,15 @@ export function endGuestTaskScript(homeDir: string, file: GuestHelpersFile, pid:
 
 const claimPath = (token: string): string => `c="$d/.run.${token}"`
 
+/** Claims over a day old, but never one whose run may still be alive: its end would read as "never began". */
+const REMOVE_OLD_CLAIMS = [
+  `find "$d" -maxdepth 1 -name '.run.*' -mtime +0 2>/dev/null | while IFS= read -r old; do old="\${old%${GUEST_RUN_BEGAN_SUFFIX}}"`,
+  'p=$(readlink "$old")',
+  // Grep exits with 1 only for a command line that it could read; a reused pid has another one.
+  `[ ! -d "/proc/\${p:-none}" ] || { grep -qs ${['"${old##*/.run.}"', ...GUEST_HISTORY_TASK_NAMES].map((text) => `-e ${text}`).join(' ')} "/proc/$p/cmdline"; [ $? -eq 1 ]; } || continue`,
+  `rm -f "$old" "$old${GUEST_RUN_BEGAN_SUFFIX}"; done`
+].join('; ')
+
 /** Like `guestTaskScript`, but only while nobody else took this run's claim: a symlink to its pid. */
 export function guestHistoryTaskScript(options: {
   homeDir: string
@@ -110,8 +120,7 @@ export function guestHistoryTaskScript(options: {
     claimPath(options.token),
     `[ -x "$f" ] || exit ${GUEST_HELPERS_ABSENT_EXIT_CODE}`,
     'touch -c "$f" 2>/dev/null',
-    // Claims of runs that ended over a day ago.
-    `find "$d" -maxdepth 1 -name '.run.*' -mtime +0 -exec rm -f {} + 2>/dev/null`,
+    REMOVE_OLD_CLAIMS,
     `ln -s $$ "$c" 2>/dev/null || exit ${GUEST_RUN_REFUSED_EXIT_CODE}`,
     `echo "${STARTED} $$"`,
     'unset NODE_OPTIONS BUN_OPTIONS BUN_BE_BUN',
