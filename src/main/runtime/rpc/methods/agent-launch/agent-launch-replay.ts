@@ -1,6 +1,18 @@
 /** Admit before live selector/lease checks so replay returns the recorded answer despite changed preconditions.
  * At-most-once admission refuses unknown outcomes; recovering stranded surfaces is a separate responsibility. */
 
+import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { WorktreeSelector } from '#shared/rpc-contract/terminal/agent-session-params'
+import { hasUnsafeProviderSessionIdChars } from '#shared/agent-session/lifecycle/agent-session-resume'
+import {
+  AgentLaunchSurfaceUnavailableError,
+  createAgentLaunchSurfaceUnavailableError
+} from '../../../../agent-launch/agent-launch-surface-refusal'
+import {
+  DOWNGRADE_DETAIL,
+  type AgentLaunchDowngradeReason
+} from '../../../../agent-launch/agent-launch-mode-wording'
 import { deriveAgentLaunchChildOperationId } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
 import {
   AGENT_LAUNCH_PROMPT_UNCONFIRMED_RUNTIME_CAPABILITY,
@@ -19,7 +31,7 @@ import { resolveAgentSessionReplayOutcome } from '../../../../native-chat/agent-
 import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
 import type { RpcContext } from '../../core'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
-import { agentLaunchFailureMessage } from './agent-launch-failure-code'
+import { agentLaunchFailureMessage, agentLaunchFailureReason } from './agent-launch-failure-code'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 
 /** Partition the ledger by transport-proven caller; an unnamed caller gets no replay safety or shared namespace. */
@@ -31,7 +43,12 @@ export function agentLaunchOperationCallerKey(context: Pick<RpcContext, 'caller'
 }
 
 /** Launch failures retain their own codes and original words (said), outside the closed agentSession refusal vocabulary. */
-export type AgentLaunchRefusal = { code: string; message: string; said?: string }
+export type AgentLaunchRefusal = {
+  code: string
+  message: string
+  said?: string
+  reason?: string
+}
 
 /** What a launch admitted under an operation id carries into its execution. */
 export type ReplaySafeLaunch = {
@@ -51,6 +68,7 @@ export type AgentLaunchAdmission =
       settle: (result: AgentLaunchResult) => Promise<void>
       /** `cause` is the refusal, whose own words a coded one keeps for its replay. */
       fail: (code: string, cause?: unknown) => Promise<void>
+      recordWorkspaceRefusal: (cause: unknown) => Promise<void>
       /** Distinct from the launch id: the inner attach reserves in this same ledger. */
       attachOperationId: string
       callerKey: string
@@ -59,15 +77,57 @@ export type AgentLaunchAdmission =
   | { decision: 'replay'; result: AgentLaunchResult }
   | { decision: 'refuse'; refusal: AgentLaunchRefusal }
 
+// Keep only recovery facts. Never persist a prompt, arbitrary error text or host-specific advice.
+const WorkspaceRefusal = lazyZodSchema(() =>
+  z.object({
+    phase: z.enum(['created-workspace', 'surface-create']),
+    reason: z.custom<AgentLaunchDowngradeReason>(
+      (value) => typeof value === 'string' && Object.hasOwn(DOWNGRADE_DETAIL, value)
+    ),
+    worktreeId: WorktreeSelector.refine((id) => !hasUnsafeProviderSessionIdChars(id))
+  })
+)
+
+function workspaceRefusal(params: AgentLaunchParams, value: unknown) {
+  if (
+    !params.noFallback ||
+    params.surface !== 'chat' ||
+    params.target.kind === 'existing' ||
+    !value
+  ) {
+    return null
+  }
+  return WorkspaceRefusal.safeParse(value).data
+}
+
 /** An unclaimed pending row has no answer yet; rerun only means try to claim it. */
 function answerFromRecordedRow(
-  operationId: string,
+  params: AgentLaunchParams & { operationId: string },
   outcome: AgentSessionOperationOutcome
 ): AgentLaunchAdmission | null {
+  const { operationId } = params
+  if (outcome.status === 'unknown') {
+    const saved = workspaceRefusal(params, outcome.launchRefusal)
+    if (saved) {
+      return {
+        decision: 'refuse',
+        refusal: createAgentLaunchSurfaceUnavailableError({
+          ...saved,
+          agent: params.agent,
+          noFallback: true,
+          detail: DOWNGRADE_DETAIL[saved.reason]
+        })
+      }
+    }
+  }
   if (outcome.status === 'failed') {
     const message =
       typeof outcome.message === 'string' && outcome.message.length > 0
         ? outcome.message
+        : undefined
+    const reason =
+      typeof outcome.launchReason === 'string' && outcome.launchReason.length > 0
+        ? outcome.launchReason
         : undefined
     // Replay the original code verbatim; narrowing to agentSession refusals would falsely label a failed launch as an invalid id and invite retry.
     return {
@@ -75,7 +135,8 @@ function answerFromRecordedRow(
       refusal: {
         code: outcome.code,
         message: message ?? `Launch operation ${operationId} already failed: ${outcome.code}.`,
-        ...(message ? { said: message } : {})
+        ...(message ? { said: message } : {}),
+        ...(reason ? { reason } : {})
       }
     }
   }
@@ -187,7 +248,7 @@ export async function admitAgentLaunchOperation(
     return refusal(operationId, admitted.code, `was refused: ${admitted.code}`)
   }
   if (admitted.decision === 'replay') {
-    const answer = answerFromRecordedRow(operationId, admitted.row.outcome)
+    const answer = answerFromRecordedRow(params, admitted.row.outcome)
     if (answer) {
       return presentRecordedAnswer(context, operationId, answer)
     }
@@ -202,7 +263,7 @@ export async function admitAgentLaunchOperation(
   }
   if (claim.claim === 'lost') {
     // Same-process retries already join; a claimed row here means restart uncertainty, never permission to run again.
-    const answer = answerFromRecordedRow(operationId, claim.row.outcome)
+    const answer = answerFromRecordedRow(params, claim.row.outcome)
     return answer
       ? presentRecordedAnswer(context, operationId, answer)
       : refusal(operationId, 'agent_session_operation_unknown', 'is claimed but unsettled')
@@ -225,12 +286,31 @@ export async function admitAgentLaunchOperation(
     // The same row shape twice: a build that predates the first write reads either one.
     record: succeeded,
     settle: succeeded,
+    recordWorkspaceRefusal: async (cause) => {
+      if (!(cause instanceof AgentLaunchSurfaceUnavailableError) || !cause.data?.noFallback) {
+        return
+      }
+      const launchRefusal = workspaceRefusal(params, cause.data)
+      if (launchRefusal) {
+        await store.recordOperationOutcome({
+          callerKey,
+          operationId,
+          outcome: { status: 'unknown', launchRefusal }
+        })
+      }
+    },
     fail: (code, cause) => {
       const message = agentLaunchFailureMessage(cause, params.target.kind)
+      const launchReason = agentLaunchFailureReason(cause)
       return store.recordOperationOutcome({
         callerKey,
         operationId,
-        outcome: { status: 'failed', code, ...(message ? { message } : {}) }
+        outcome: {
+          status: 'failed',
+          code,
+          ...(message ? { message } : {}),
+          ...(launchReason ? { launchReason } : {})
+        }
       })
     }
   }

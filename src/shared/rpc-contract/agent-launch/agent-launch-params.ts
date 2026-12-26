@@ -29,8 +29,8 @@ const tolerantTabLayoutId = lazyZodSchema(() =>
     .optional()
 )
 
-export const AgentLaunch = lazyZodSchema(() =>
-  z.object({
+function agentLaunchFields() {
+  return z.object({
     agent: LaunchAgent,
     /** Caller-minted retry identity; optional forever for shipped clients. Never mint after an ambiguous launch:
      * a fresh ID on retry would create another operation instead of replaying. */
@@ -113,7 +113,16 @@ export const AgentLaunch = lazyZodSchema(() =>
     nativeChatDefault: z.boolean().optional(),
     /** Explicit terminal runs CLI; proven-unsupported chat refuses before creation. Inside replay identity; unknown
      * values refuse. Clients must gate on agent.launch.surface.v1 because older hosts strip this field. */
-    surface: z.enum(AGENT_LAUNCH_SURFACES).optional()
+    surface: z.enum(AGENT_LAUNCH_SURFACES).optional(),
+    /** Gate on agent.launch.strict-surface.v1. Older hosts silently strip this field. */
+    noFallback: z.boolean().optional()
+  })
+}
+
+export const AgentLaunch = lazyZodSchema(() =>
+  agentLaunchFields().refine((params) => !params.noFallback || params.surface === 'chat', {
+    message: 'noFallback requires surface to be "chat"',
+    path: ['noFallback']
   })
 )
 

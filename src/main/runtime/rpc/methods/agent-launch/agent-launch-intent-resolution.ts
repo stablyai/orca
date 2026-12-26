@@ -60,7 +60,8 @@ async function agentLaunchIntent(
     ...(params.nativeChatDefault !== undefined
       ? { nativeChatDefault: params.nativeChatDefault }
       : {}),
-    ...(params.surface ? { surface: params.surface } : {})
+    ...(params.surface ? { surface: params.surface } : {}),
+    ...(params.noFallback ? { noFallback: true } : {})
   }
 }
 
@@ -119,7 +120,8 @@ export async function resolveUnlaunchedIntent(
             phase: 'before-effects',
             agent: intent.agent,
             workspacePath: intent.target.workspacePath,
-            cwd: intent.cwd
+            cwd: intent.cwd,
+            ...(intent.surface === 'chat' && intent.noFallback ? { noFallback: true } : {})
           }
         )
       : preflight

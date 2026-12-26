@@ -1,6 +1,7 @@
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { hasNoEffects, isRequestUnsent } from '../runtime/connection/client-error-recovery'
 import { classifyAgentLaunchReplayRefusal } from '#shared/agent-launch/contracts/agent-launch-replay-refusal'
+import { AGENT_LAUNCH_SURFACE_UNAVAILABLE_CODE } from '#shared/agent-launch/contracts/agent-launch-surface'
 import {
   recoverableOrchestrationArgs,
   resolveOrchestrationCliExecutable
@@ -24,9 +25,9 @@ export async function withCliAgentLaunchRecovery<T>(
       !recovery.replayed &&
       error instanceof RuntimeClientError &&
       !(error instanceof RuntimeRpcFailureError) &&
-      error.code === 'incompatible_runtime' &&
       isRequestUnsent(error) &&
-      hasNoEffects(error.data)
+      (error.code === 'invalid_argument' ||
+        (error.code === 'incompatible_runtime' && hasNoEffects(error.data)))
     ) {
       throw error
     }
@@ -39,8 +40,12 @@ export async function withCliAgentLaunchRecovery<T>(
     ) {
       throw error
     }
-    // This specific lineage refusal occurs before creation or agent start on every launch route.
-    if (error instanceof RuntimeRpcFailureError && error.code === 'LINEAGE_PARENT_AMBIGUOUS') {
+    // Keep the host's explicit refusal and its recovery details, including any created workspace.
+    if (
+      error instanceof RuntimeRpcFailureError &&
+      (error.code === 'LINEAGE_PARENT_AMBIGUOUS' ||
+        error.code === AGENT_LAUNCH_SURFACE_UNAVAILABLE_CODE)
+    ) {
       throw error
     }
     // Keep the setup choice's pre-launch refusal intact for the CLI's existing recovery.
@@ -90,6 +95,8 @@ export async function withCliAgentLaunchRecovery<T>(
       refusal ? `${message} ${refusal}` : message,
       {
         launchOutcome: 'unknown',
+        // The retry may be unsent while the original launch still has an unknown outcome.
+        ...(recovery.replayed && isRequestUnsent(error) ? { requestSent: false } : {}),
         retrySafe: Boolean(recovery.operationId),
         ...(recovery.operationId ? { operationId: recovery.operationId } : {}),
         launchRequest: recovery.params,

@@ -201,9 +201,11 @@ async function executeAdmittedAgentLaunch(
       resolved.intent.target.kind,
       terminalSpawn
     )
-    if (failedWithoutEffects) {
-      await settleQuietly(admission.fail(failedWithoutEffects, error))
-    }
+    await settleQuietly(
+      failedWithoutEffects
+        ? admission.fail(failedWithoutEffects, error)
+        : admission.recordWorkspaceRefusal(error)
+    )
     throw new AgentLaunchExecutionError(error, failedWithoutEffects)
   }
   if (view.early?.closedByUser()) {

@@ -1,3 +1,4 @@
+import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
 import {
   AGENT_LAUNCH_TAB_CLOSED_CODE,
   AgentLaunchTabClosedError
@@ -27,7 +28,13 @@ export class AgentLaunchExecutionError extends Error {
 
 /** A replayed refusal, in the words it was refused with when its record kept them. */
 export function agentLaunchRefusalError(refusal: AgentLaunchRefusal): Error {
-  return Object.assign(new Error(refusal.said ?? refusal.code), { code: refusal.code })
+  if (refusal instanceof AgentLaunchSurfaceUnavailableError) {
+    return refusal
+  }
+  return Object.assign(new Error(refusal.said ?? refusal.code), {
+    code: refusal.code,
+    ...(refusal.reason ? { data: { reason: refusal.reason } } : {})
+  })
 }
 
 export function settleQuietly(settlement: Promise<void>): Promise<void> {
@@ -64,6 +71,10 @@ export function agentLaunchTabClosedAnswer(context: RpcContext): Error {
 export function agentLaunchReplayAnswer(error: unknown, context: RpcContext): unknown {
   if (!(error instanceof AgentLaunchExecutionError)) {
     return error
+  }
+  if (error.cause instanceof AgentLaunchSurfaceUnavailableError && error.cause.data?.worktreeId) {
+    // Preserve the workspace for recovery without claiming the attempt had no effects.
+    return error.cause
   }
   if (error.cause instanceof WorktreeCreateCollisionError) {
     return Object.assign(new Error(error.cause.message, { cause: error.cause }), {
