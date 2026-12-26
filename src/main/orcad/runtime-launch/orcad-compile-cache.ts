@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, rm, utimes } from 'node:fs/promises'
+import { lstat, mkdir, readdir, rm, statfs, utimes } from 'node:fs/promises'
 import module from 'node:module'
 import { dirname, join } from 'node:path'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
@@ -7,6 +7,7 @@ import { resolveUserDataPath } from '../host-runtime/orcad-app-paths'
 const ORCAD_COMPILE_CACHE_DIRNAME = '.orcad-compile-cache'
 const PROFILE_COMPILE_CACHE_DIRNAME = 'orcad-compile-cache'
 const PROFILE_COMPILE_CACHE_KEEP = 3
+const PROFILE_COMPILE_CACHE_MIN_FREE_BYTES = 100 * 1024 * 1024
 
 type CompileCacheModule = {
   enableCompileCache?: (directory: string) => unknown
@@ -56,7 +57,7 @@ function profileCompileCacheRoot(): string {
   return join(resolveUserDataPath(), PROFILE_COMPILE_CACHE_DIRNAME)
 }
 
-/** One folder per server build; throws when it cannot be private. */
+/** One folder per server build; throws when it cannot be private or the disk is nearly full. */
 async function prepareProfileCompileCache(serverSha256: string): Promise<string> {
   const root = profileCompileCacheRoot()
   const current = join(root, serverSha256.slice(0, 16))
@@ -64,6 +65,11 @@ async function prepareProfileCompileCache(serverSha256: string): Promise<string>
   await claimPrivateDirectory(current)
   // Another server may be pruning too; the next launch finishes what either leaves.
   await pruneProfileCompileCaches(root, current).catch(() => {})
+  // Node leaves cut-off files behind on a full disk, taking space the profile database needs.
+  const disk = await statfs(root)
+  if (disk.bavail * disk.bsize < PROFILE_COMPILE_CACHE_MIN_FREE_BYTES) {
+    throw new Error('Not enough free space for a compile cache')
+  }
   return current
 }
 
