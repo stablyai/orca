@@ -53,7 +53,7 @@ export function mirrorTabViewModeToHost(
     return
   }
   const worktreeId = found.worktreeId
-  void import('@/runtime/hosted-terminals/actions/web-runtime-tab-properties').then(
-    ({ setWebRuntimeTabProps }) => setWebRuntimeTabProps({ worktreeId, tabId, viewMode })
+  void import('@/runtime/hosted-terminals/actions/web-runtime-tab-view-mode').then(
+    ({ setWebRuntimeTabViewMode }) => setWebRuntimeTabViewMode({ worktreeId, tabId, viewMode })
   )
 }

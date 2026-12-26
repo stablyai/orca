@@ -7,6 +7,7 @@ import { sendNewHostUiKeysApart, type UIUpdates } from './web-new-host-ui-keys'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
+import { createWebUiTerminalRoutingApi } from './web-ui-terminal-routing'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   readWebClipboardPasteContent,
@@ -284,22 +285,7 @@ export function createWebUiApi(): WebUiApi {
     replyTerminalPaneReveal: () => {},
     onApplyAgentPaneActivity: () => noopUnsubscribe,
     replyAgentPaneActivity: () => {},
-    onSplitTerminal: () => noopUnsubscribe,
-    onRenameTerminal: () => noopUnsubscribe,
-    onSetPaneTitle: () => noopUnsubscribe,
-    onDismissWorkspaceOverlays: () => noopUnsubscribe,
-    onFocusTerminal: () => noopUnsubscribe,
-    onFocusEditorTab: () => noopUnsubscribe,
-    onCloseSessionTab: () => noopUnsubscribe,
-    onSessionTabCloseRequest: () => noopUnsubscribe,
-    respondSessionTabClose: () => {},
-    onMoveSessionTab: () => noopUnsubscribe,
-    onOpenFileFromMobile: () => noopUnsubscribe,
-    onRevealEditorTabFromRuntime: () => noopUnsubscribe,
-    onOpenDiffFromMobile: () => noopUnsubscribe,
-    onCloseTerminal: () => noopUnsubscribe,
-    onTerminalTabCloseRequest: () => noopUnsubscribe,
-    respondTerminalTabClose: () => {},
+    ...createWebUiTerminalRoutingApi(),
     onWorkspaceSleep: subscribeWebWorkspaceSleep,
     // Why: paired web is a full renderer that wakes on activation; mobile wake is desktop-host-scoped and never reaches web.
     onResumeSleepingAgents: () => noopUnsubscribe,

@@ -33,7 +33,6 @@ import type {
 } from '../workspace-layout-model'
 
 type Prefixed<Prefix extends string, Key> = Key extends string ? `${Prefix}.${Key}` : never
-type Inner<Map> = Map extends Record<string, Record<string, infer Value>> ? Value : never
 
 type PartSources = {
   layout:
@@ -71,7 +70,7 @@ type PartSources = {
     | Prefixed<'closedTab', keyof LayoutClosedTab>
   desktopView:
     | Prefixed<'view', Exclude<keyof DesktopLayoutView, 'groups' | 'panes' | 'editorDrafts'>>
-    | Prefixed<'viewGroup', keyof Inner<DesktopLayoutView['groups']>>
+    | Prefixed<'viewGroup', keyof DesktopLayoutView['groups'][string][string]>
     | Prefixed<'viewPane', keyof DesktopLayoutView['panes'][string]>
     | Prefixed<'editorDraft', keyof EditorDraft>
   facts:
@@ -132,7 +131,8 @@ const ROW = {
   pendingActivationSpawn: 'unwritten',
   recovery: 'unwritten',
   restoredFromSession: 'unwritten',
-  sessionTitleFromHost: 'unwritten'
+  sessionTitleFromHost: 'unwritten',
+  hostViewMode: 'unwritten'
 } as const satisfies Record<keyof TerminalTab, DiskFieldWritten>
 
 const ENTRY_FIELDS = {

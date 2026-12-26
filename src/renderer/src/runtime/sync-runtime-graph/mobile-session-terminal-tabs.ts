@@ -63,6 +63,11 @@ export function buildMobileTerminalSurfaceTabs(
       ? { titlesByLeafId: sanitizedSavedLayout.titlesByLeafId }
       : {})
   } satisfies TerminalLayoutSnapshot).snapshot
+  // The tab's Chat/terminal choice, so phones and paired desktops open it the way this window shows it.
+  const viewMode =
+    (unifiedTabId
+      ? inputs.unifiedTabs.find((tab) => tab.id === unifiedTabId)?.viewMode
+      : undefined) ?? terminal.viewMode
 
   return leafIds.map((leafId) => {
     const numericPaneId = capture?.numericPaneIdByLeafId.get(leafId) ?? null
@@ -137,6 +142,7 @@ export function buildMobileTerminalSurfaceTabs(
           }
         : {}),
       parentLayout,
+      ...(viewMode ? { viewMode } : {}),
       isActive: isDesktopTabActive && leafId === activeLeafId
     }
   })

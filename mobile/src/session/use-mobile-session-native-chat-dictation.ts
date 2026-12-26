@@ -1,7 +1,7 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { readListedHostBots, subscribeHostBots } from '../bots/core/host-bot-store'
 import { botHomeWorktreeId, hostBotsKey } from '../bots/core/host-bots-read'
-import { useCallback, useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 import { useRouteShown } from '../navigation/route-shown'
 import { visibleSessionTerminals } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
 import { useMobileSessionTerminalSubscriptionFoundation } from '../terminal/session/streaming/use-mobile-session-terminal-subscription-foundation'
@@ -18,6 +18,7 @@ import {
 } from '../navigation/workspace-execution-host'
 import { sessionTabPaneKey } from '../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useMobileNativeChatController } from './native-chat/use-mobile-native-chat-controller'
+import { hostSessionViewsByTabId } from './session-view-host-sync'
 import { useMobileNativeChatReadability } from './native-chat/transcript/viewport/use-mobile-native-chat-readability'
 import { useMobileNativeChatInputLease } from './native-chat/composer/field/use-mobile-native-chat-input-lease'
 import { useMobileNativeChatSendError } from './native-chat/composer/delivery/use-mobile-native-chat-send-error'
@@ -50,12 +51,13 @@ export function useMobileSessionNativeChatDictation(
   const { hostId, worktreeId } = scope.route
   const { client, pairedHostClient, connState } = scope.connection
   const { agentSessionHostSupport } = scope.hostFeatures
-  const { activeHandle, activeSessionTabId } = scope.tabState
+  const { activeHandle, activeSessionTabId, sessionTabs } = scope.tabState
   const { diffComments, diffCommentsRef } = scope.diffNotes
   const { deviceTokenRef } = scope.connectionRefs
   const { activeHandleRef, activeSessionTab } = scope.selection
   const { showToast } = scope.feedback
   const { resetLiveInputFocus } = scope.liveInput
+  const hostViews = useMemo(() => hostSessionViewsByTabId(sessionTabs), [sessionTabs])
   const handleSelectTerminalView = useCallback((tabId: string) => {
     const t = scope.tabState.sessionTabsRef.current.find((entry) => entry.id === tabId)
     const fb =
@@ -100,6 +102,7 @@ export function useMobileSessionNativeChatDictation(
     worktreeId,
     activeSessionTab,
     activeSessionTabId,
+    hostViews,
     activeHandleRef,
     deviceTokenRef,
     nativeChatTranscriptIsLocalReadable,
