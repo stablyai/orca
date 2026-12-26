@@ -1,5 +1,6 @@
-import { rename, rm } from 'node:fs/promises'
+import { lstat, rename, rm } from 'node:fs/promises'
 import { join, posix as pathPosix, win32 as pathWin32 } from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
 import {
   SKILL_DELETE_PLACEMENT_KINDS,
@@ -14,10 +15,13 @@ import {
   type SkillInstallFilesystem
 } from '../filesystem/skill-install-filesystem'
 import {
+  readSkillInstallReceipt,
   removeSkillInstallReceipt,
   skillInstallStateKey,
   writeSkillStateFile
 } from '../transaction-state/skill-install-provenance'
+import { discardSkillPlacementTransaction } from '../provider-placement/skill-placement-transaction'
+import { SKILL_FILE_NAME } from '../discovery/skill-root-file-walk'
 import { isSkillDeleteStagedName } from './skill-delete-staging-names'
 
 const JOURNAL_MAX_BYTES = 4 * 1024 * 1024
@@ -40,6 +44,8 @@ export type SkillDeleteJournalV1 = {
   allowedRoots: string[]
   movedCount: number
   moves: SkillDeleteJournalMove[]
+  /** `installedAt` of the receipt this delete owns; null when it had none. */
+  receiptInstalledAt?: string | null
 }
 
 export function skillDeleteJournalPath(stateDirectory: string, canonicalPath: string): string {
@@ -84,7 +90,8 @@ function isDeleteJournal(value: unknown, canonicalPath: string): value is SkillD
     !Array.isArray(journal.allowedRoots) ||
     !journal.allowedRoots.every((root) => typeof root === 'string') ||
     !Array.isArray(journal.moves) ||
-    !Number.isInteger(journal.movedCount)
+    !Number.isInteger(journal.movedCount) ||
+    (journal.receiptInstalledAt != null && typeof journal.receiptInstalledAt !== 'string')
   ) {
     return false
   }
@@ -103,6 +110,15 @@ export async function writeSkillDeleteJournal(
   stateDirectory: string,
   journal: SkillDeleteJournalV1
 ): Promise<void> {
+  // Size the longest form of this journal, so one recovery could not read back fails before any rename.
+  const longest: SkillDeleteJournalV1 = {
+    ...journal,
+    phase: 'prepared',
+    movedCount: journal.moves.length
+  }
+  if (Buffer.byteLength(`${JSON.stringify(longest)}\n`) > JOURNAL_MAX_BYTES) {
+    throw new Error('skill-delete-journal-too-large')
+  }
   await writeSkillStateFile(skillDeleteJournalPath(stateDirectory, journal.canonicalPath), journal)
 }
 
@@ -178,6 +194,41 @@ export async function readSkillDeleteJournalOrSetAsideUnparsable(
   return null
 }
 
+/** The staged delete moved its skill away, so one here now is newer; unreadable counts as present. */
+async function skillReinstalled(
+  journal: SkillDeleteJournalV1,
+  filesystem: SkillInstallFilesystem
+): Promise<boolean> {
+  const skillFile = join(journal.canonicalPath, SKILL_FILE_NAME)
+  const missing = await lstat(skillFile).then(() => false, isDefinitiveAbsence)
+  if (!missing || !journal.wslDistro) {
+    return !missing
+  }
+  // A disconnected WSL share can look empty to the host.
+  const inspections = await filesystem.inspectPaths?.([skillFile])
+  return inspections?.get(skillFile)?.kind !== 'missing'
+}
+
+/** Removes only the deleted install's state: a later install at this path keeps its own. */
+export async function removeDeletedSkillState(
+  stateDirectory: string,
+  journal: SkillDeleteJournalV1,
+  filesystem: SkillInstallFilesystem
+): Promise<void> {
+  const { canonicalPath, receiptInstalledAt } = journal
+  const reinstalled = await skillReinstalled(journal, filesystem)
+  if (!reinstalled) {
+    await discardSkillPlacementTransaction(stateDirectory, canonicalPath, filesystem)
+  }
+  const receipt = await readSkillInstallReceipt(stateDirectory, canonicalPath)
+  // Journals from older versions do not name their receipt.
+  const ownsReceipt =
+    receiptInstalledAt === undefined ? !reinstalled : receipt?.installedAt === receiptInstalledAt
+  if (ownsReceipt) {
+    await removeSkillInstallReceipt(stateDirectory, canonicalPath)
+  }
+}
+
 export async function recoverSkillDeleteTransaction(
   stateDirectory: string,
   canonicalPath: string,
@@ -193,7 +244,7 @@ export async function recoverSkillDeleteTransaction(
       await filesystem.remove(move.stagedPath)
     }
     // Keep journal on receipt-cleanup failure so startup retries after idempotent staged removals.
-    await removeSkillInstallReceipt(stateDirectory, canonicalPath)
+    await removeDeletedSkillState(stateDirectory, journal, filesystem)
   } else {
     // Restore canonical before aliases by reversing staging; indexed iteration supports the Node 18 relay.
     let restoredEvery = true

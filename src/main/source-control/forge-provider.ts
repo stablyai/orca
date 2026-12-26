@@ -30,7 +30,7 @@ export type ForgeProviderRepositoryContext = HostedReviewExecutionOptions & {
   executionHostId: ExecutionHostId
 }
 
-export type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
+type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
   branch: string
   creationBaseBranch?: string
   linkedReviewNumber?: number | null
@@ -40,8 +40,13 @@ export type ForgeReviewForBranchInput = ForgeProviderRepositoryContext & {
   userRefresh?: boolean
 }
 
-export type ForgeReviewByNumberInput = ForgeProviderRepositoryContext & {
+type ForgeReviewByNumberInput = ForgeProviderRepositoryContext & {
   number: number
+}
+
+export type ForgeReviewCreationOptions = HostedReviewExecutionOptions & {
+  // Recovery must use the checkout inspected before submission, even if HEAD has moved.
+  currentHeadOid?: string | null
 }
 
 export type ForgeProvider = {
@@ -54,7 +59,7 @@ export type ForgeProvider = {
     repoPath: string,
     input: CreateHostedReviewInput,
     executionHostId: ExecutionHostId,
-    options?: HostedReviewExecutionOptions
+    options?: ForgeReviewCreationOptions
   ): Promise<CreateHostedReviewResult>
 }
 
@@ -273,12 +278,13 @@ const giteaForgeProvider = {
   async getReviewForBranch(input) {
     // Lookup failure is unavailable, never proof no review exists.
     const { getGiteaPullRequestForBranchOrThrow } = await import('../gitea/client')
+    await (await import('../gitea/first-credentials')).noteGiteaReviewRead(input)
     const pr = await getGiteaPullRequestForBranchOrThrow(
       input.repoPath,
       input.branch,
       input.linkedReviewNumber ?? null,
       forgeConnectionId(input),
-      { ...hostedReviewExecutionArgs(input)[0], creationBaseBranch: input.creationBaseBranch }
+      input
     )
     return pr ? mapGiteaReview(pr) : null
   },
@@ -304,7 +310,3 @@ export const FORGE_PROVIDERS = [
   azureDevOpsForgeProvider,
   giteaForgeProvider
 ] as const satisfies readonly ForgeProvider[]
-
-export function getForgeProviderById(id: ForgeProviderId): ForgeProvider {
-  return FORGE_PROVIDERS.find((provider) => provider.id === id) ?? gitHubForgeProvider
-}

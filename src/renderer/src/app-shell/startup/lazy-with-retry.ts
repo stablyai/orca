@@ -25,6 +25,8 @@ import {
   waitForInFlightRecovery,
   type LazyChunkRecoveryAttemptOutcome
 } from './lazy-chunk-recovery-reload'
+import { waitForWebServer } from './wait-for-web-server'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** React.lazy caches rejected imports permanently; retry transient failures, then request a guarded restart-prepared reload so stale/corrupt chunks can recover before the boundary. */
 
@@ -111,14 +113,19 @@ export async function loadChunkWithRetry<T>(
     }
   }
 
-  const failureMessage = lastError instanceof Error ? lastError.message : String(lastError)
-  const reloadGuardState = readChunkReloadGuardState()
+  const failureMessage = errorMessage(lastError)
 
   if (canRecover?.() === false) {
     const bundleReplaced = await isBundleReplacedForFailureContainment(lastError)
     // Leave the guard untouched so a later caller that still needs a chunk keeps its one recovery.
     throw containedChunkFailure(lastError, reloadKey, bundleReplaced)
   }
+
+  // While the server is down, a reload would replace the page with the browser's error page.
+  if (await waitForWebServer()) {
+    return loadChunkWithRetry(factory, options)
+  }
+  const reloadGuardState = readChunkReloadGuardState()
 
   if (
     typeof window !== 'undefined' &&
@@ -217,6 +224,28 @@ export function lazyWithRetry<T extends AnyComponent>(
   options?: LazyWithRetryOptions
 ): LazyExoticComponent<T> {
   return lazy(() => loadLazyWithRetry(factory, options))
+}
+
+/** Only the first load may reload the window. Boundary retries just fetch the missing chunk. */
+export function lazyWithLocalRetry<T extends AnyComponent>(
+  factory: LazyFactory<T>,
+  options?: Pick<LazyWithRetryOptions, 'reloadKey'>
+): LazyMount<T> {
+  let loaded: T | null = null
+  let firstLoad = true
+  return createLazyMount(
+    () => loaded,
+    async (canRecover) => {
+      const allowReload = firstLoad
+      firstLoad = false
+      const module = await loadLazyWithRetry(factory, {
+        ...options,
+        canRecover: () => allowReload && canRecover()
+      })
+      loaded = module.default
+      return module
+    }
+  )
 }
 
 export type PreloadableLazyComponent<T extends AnyComponent> = ComponentType<ComponentProps<T>> & {

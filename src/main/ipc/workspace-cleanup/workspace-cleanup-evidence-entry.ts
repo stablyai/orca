@@ -29,6 +29,16 @@ export type WorkspaceCleanupEvidenceRow = {
   entry?: WorkspaceCleanupEvidenceEntry
 }
 
+const COMPANION_SEPARATOR = '\n'
+
+export function companionEvidenceId(worktreeId: string, folder: string): string {
+  return `${worktreeId}${COMPANION_SEPARATOR}${folder}`
+}
+
+export function evidenceRowWorktreeId(id: string): string {
+  return id.split(COMPANION_SEPARATOR, 1)[0]
+}
+
 export const WorkspaceCleanupEvidenceRowSchema = lazyZodSchema(
   (): z.ZodType<WorkspaceCleanupEvidenceRow> => {
     const text = z.string().max(8_192)

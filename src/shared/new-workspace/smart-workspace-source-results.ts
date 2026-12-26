@@ -15,10 +15,7 @@ import {
 } from './smart-workspace-url-source-results'
 import { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
 
-export {
-  SMART_WORKSPACE_SOURCE_QUERY_MAX_BYTES,
-  isSmartWorkspaceSourceQueryWithinLimit
-} from './smart-workspace-source-query'
+export { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
 
 export type SmartNameMode = 'smart' | 'github' | 'gitlab' | 'branches' | 'linear' | 'jira' | 'text'
 
@@ -179,7 +176,7 @@ export function getVisibleBranchResults({
 const SOURCE_RESULT_HOLD_MAX_DELTA = 4
 
 /** Bound prefix-hold length delta: a settled f must not remain under a long unrelated continuation for the full debounce. */
-export function shouldHoldSourceResultsForQuery({
+function shouldHoldSourceResultsForQuery({
   resultQuery,
   value
 }: {
