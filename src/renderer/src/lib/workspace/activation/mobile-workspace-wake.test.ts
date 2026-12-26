@@ -324,6 +324,34 @@ it('retries the surviving phone conversation when the initial session is replace
   expect(sleepingAgentSessionsByPaneKey[paneKey]?.providerSession?.id).toBe('replacement')
 })
 
+it('keeps the phone mount when desktop takes over an outstanding inventory read', async () => {
+  const { started, firstInventory, secondStarted, secondInventory, reads } = setupWake('repeated')
+  placeSleepingTab('placed')
+  const phone = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
+  await started.promise
+  await switchAway()
+  useAppStore.setState({ tabsByWorktree: { [worktreeId]: [] } })
+  returnHome()
+  const desktop = gateWorktreeAgentActivation(worktreeId)
+  await secondStarted.promise
+  firstInventory.resolve([])
+  await phone
+  useAppStore.setState({
+    activeWorktreeId: 'other::/other',
+    worktreesByRepo: {
+      repo: [makeWorktree({ id: worktreeId, repoId: 'repo', hostId: 'local' })]
+    }
+  })
+  secondInventory.resolve([])
+  await expect(desktop).resolves.toBe('resumed')
+  expect(reads()).toBe(2)
+  const { pendingStartupByTabId } = useAppStore.getState()
+  const mounted = takePendingBackgroundTerminalWorktreeMount(worktreeId)
+  expect(
+    mounted?.tabIds?.map((id) => pendingStartupByTabId[id]?.resumeProviderSession?.id).sort()
+  ).toEqual(['mobile-test', 'placed'])
+})
+
 it('recovers a newly stranded tab on desktop without adding it to a blocked phone wake', async () => {
   const { started, firstInventory } = setupWake()
   placeSleepingTab('placed')
