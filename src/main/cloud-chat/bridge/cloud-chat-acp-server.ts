@@ -30,6 +30,12 @@ const isObject = (value: unknown): value is JsonObject =>
 /** The cloud can't read this computer, so a linked file is named rather than sent. */
 function promptText(prompt: unknown): string {
   const blocks = Array.isArray(prompt) ? prompt.filter(isObject) : []
+  if (blocks.some((block) => block.type === 'image')) {
+    throw new RequestError(
+      INVALID_PARAMS,
+      "Cloud chats can't take images yet. Remove the image and send the message again."
+    )
+  }
   return blocks
     .map((block) => {
       const { resource } = block
@@ -108,7 +114,8 @@ export class CloudChatAcpServer {
         return {
           protocolVersion: ACP_PROTOCOL_VERSION,
           agentCapabilities: {
-            promptCapabilities: { image: false, audio: false, embeddedContext: true },
+            // Taken only to refuse them: otherwise Orca sends a path on this computer in their place.
+            promptCapabilities: { image: true, audio: false, embeddedContext: true },
             mcpCapabilities: { http: false, sse: false },
             sessionCapabilities: { resume: {} }
           }
