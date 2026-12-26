@@ -33,8 +33,7 @@ function NamedText({ text, names }: { text: string; names: Record<string, string
   )
 }
 
-/** The chat's dock, with this line above its message box while the chat's own account is gone or
- *  signed out; it takes the place of the usage-limit card. */
+/** The chat's dock, with its account's line where the usage-limit card would be. */
 export function NativeChatKeptAccountDock({
   kept,
   children,

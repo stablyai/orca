@@ -109,8 +109,9 @@ export type KeptChat = {
   send: () => void
   /** The messages that line speaks for: they show no error of their own. */
   covered: ReadonlySet<string>
-  /** Whether those can be sent by their own Send. */
+  /** Whether those can be sent by their own Send; `notSent` while they cannot and are all there is. */
   sendable: boolean
+  notSent: boolean
 }
 
 /** A chat whose own account is gone or signed out, while a message waits for it. */
@@ -136,9 +137,7 @@ export function useKeptChatAccount(input: {
   const [first] = waiting
   const [attempt, setAttempt] = useState(0)
   const answer = useKeptAccountAnswer(target, sessionId, first, attempt)
-  const [pressed, setPressed] = useState<{ sessionId: string; account: KeptChatAccount } | null>(
-    null
-  )
+  const [pressed, setPressed] = useState<{ sessionId: string; account: KeptChatAccount }>()
   const sending = pressed?.sessionId === sessionId ? pressed.account : null
   const account = first === undefined ? null : (sending ?? answer?.account ?? null)
   const send = (): void => {
@@ -157,19 +156,21 @@ export function useKeptChatAccount(input: {
           { timeoutMs: SEND_TIMEOUT_MS }
         ),
       () => {
-        setPressed(null)
+        setPressed(undefined)
         setAttempt((count) => count + 1)
       }
     ).catch((error: unknown) => toast.error(errorMessage(error)))
   }
   // Undefined where the host could not say: those messages keep their own error and Retry.
-  const told = answer === null || answer.account !== undefined
+  const covered = answer !== null && answer.account === undefined ? NONE : waiting
+  const sendable = answer?.account === null && !sending
   return {
     account,
     sending: sending !== null,
     send,
-    covered: told ? waiting : NONE,
-    sendable: answer?.account === null && !sending
+    covered,
+    sendable,
+    notSent: !sendable && covered.size > 0 && covered.size === cards.length
   }
 }
 
@@ -184,10 +185,9 @@ export function useSessionWithoutKeptFailures(
   const rows = rowsBesideStreamedText(journalItems)
   const replaced = useMemo(
     () =>
-      // Only once the host answered: until then, and without an answer, the rows say it.
-      covered.size === 0 || !(account || sendable)
-        ? []
-        : rows.flatMap(({ body, itemId, sequence }) => {
+      // Without an answer from the host the rows say it.
+      account || sendable
+        ? rows.flatMap(({ body, itemId, sequence }) => {
             // The row a failed start leaves follows the send it was for, which names its card.
             const sent =
               body.kind === 'status' &&
@@ -195,7 +195,8 @@ export function useSessionWithoutKeptFailures(
               submissions.findLast(({ submittedSequence: at }) => at !== undefined && at < sequence)
             const card = sent && (sent.keptAsQueuedMessageId ?? sent.queuedMessageId)
             return card && covered.has(card) ? [itemId] : []
-          }),
+          })
+        : [],
     [covered, rows, submissions, account, sendable]
   )
   // Their messages leave the box once sent; what was already told there does not come back here.

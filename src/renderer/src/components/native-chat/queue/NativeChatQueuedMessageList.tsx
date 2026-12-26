@@ -43,7 +43,7 @@ export function NativeChatQueuedMessageList({
 }: {
   controller: StructuredAgentSessionQueuedMessagesController
   /** The messages the line above the message box speaks for, and whether they can be sent. */
-  kept?: Pick<KeptChat, 'covered' | 'sendable'>
+  kept?: Pick<KeptChat, 'covered' | 'sendable' | 'notSent'>
   /** Where a card's sender is opened from; null shows it unlinked. */
   chatWorktreeId: string | null
   agentName?: string
@@ -70,7 +70,7 @@ export function NativeChatQueuedMessageList({
   const limitHeld = useUsageLimitHoldsQueue()
   const limit = useQueueLimitLabel(limitHeld, controller)
   const covers = (card: QueuedMessageCard): boolean => !!kept?.covered.has(card.messageId)
-  const notSent = kept?.sendable === false && cards.length > 0 && cards.every(covers)
+  const notSent = kept?.notSent === true
   const held = !notSent && Boolean(pause || limit)
   const clearable = useMemo(() => held && cards.some(clearAllTakes), [cards, held])
   const listId = useId()
