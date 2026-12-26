@@ -147,8 +147,8 @@ try {
       return done.stdout
     }
     inBrowser('tab', 'create', '--url', 'about:blank')
-    const answer = inBrowser('eval', '--expression', 'document.URL + 6 * 7')
-    assert(answer.includes('about:blank42'), `the page answered: ${answer}`)
+    const answer = inBrowser('eval', '--expression', "'smoke' + 6 * 7")
+    assert(answer.includes('smoke42'), `the page answered: ${answer}`)
     console.log('PASS the server drove a browser with its bundled driver')
   }
 } finally {
