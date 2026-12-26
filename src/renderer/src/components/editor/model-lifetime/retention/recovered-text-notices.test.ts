@@ -5,6 +5,7 @@ import {
   runtimeStatusEntry,
   settle
 } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import { trackAwaitedServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import {
   isAutomaticWorkspaceOpen,
   runAsAutomaticWorkspaceOpen
@@ -107,10 +108,15 @@ const showWorkspace = (worktreeId: string, hostId: ExecutionHostId): void => {
   useAppStore.setState({ activeWorktreeId: worktreeId, activeWorkspaceExecutionHostId: hostId })
   signalWorkspaceActivation(worktreeId)
 }
-const connect = () =>
+let serverFrames: ReturnType<typeof trackAwaitedServerFrames> | undefined
+/** Back, and its own layout has brought no tab with a waiting text. */
+const connect = () => {
   useAppStore.setState({
     runtimeStatusByEnvironmentId: new Map([['server', runtimeStatusEntry('r1', true)]])
   })
+  serverFrames = trackAwaitedServerFrames('server', () => false)
+  serverFrames.noteDrawn([])
+}
 const shown = () => [...notices.values()]
 const click = (notice: ExternalToast): void => {
   const { onClick } = Object.assign({ onClick: () => {} }, notice.action)
@@ -146,6 +152,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  serverFrames?.close()
+  serverFrames = undefined
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
