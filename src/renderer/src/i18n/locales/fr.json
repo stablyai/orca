@@ -5199,6 +5199,7 @@
         "createWorkspace": "Créer un espace de travail"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull request ajoutée à la merge queue",
         "closeTitle": "Fermer la PR #{{number}} ?",
         "mergeLabel": "Créer un commit de merge",
         "mergeTitle": "Merger la PR #{{number}} avec un commit de merge ?",
@@ -11634,7 +11635,6 @@
           "hostSetupCheckingCapability": "Vérification des capacités de l'hôte",
           "cloneFromUrl": "Cloner depuis une URL",
           "existingFolder": "Dossier existant",
-          "projectRuntimeDescription": "Choisissez si ce projet s'exécute sous Windows ou WSL.",
           "nestedHostLabel": "{{value0}} via {{value1}}",
           "externalWorktrees": "Worktrees externes",
           "externalWorktreesDescription": "Définir si les worktrees créés hors d'Orca apparaissent pour ce projet.",
@@ -12618,7 +12618,6 @@
             "8a17fd6026": "stable",
             "a79d266f71": "session",
             "afbf35be68": "session stable",
-            "agentRuntimeDescription": "Choisissez Windows ou WSL pour détecter et lancer les agents.",
             "runtime": "durée d'exécution",
             "agentLocation": "emplacement de l'agent",
             "installedAgentsWsl": "agents installés dans wsl",
@@ -13833,7 +13832,6 @@
             "883aad2801": "Détails d'affichage propres au projet pour la barre latérale et les onglets.",
             "keepForkUpToDate": "Garder le fork à jour",
             "keepForkUpToDateDescription": "Faites avancer ce fork en fast-forward depuis upstream, sans risque.",
-            "projectRuntimeDescription": "Choisissez si ce projet s'exécute sous Windows ou WSL.",
             "externalWorktrees": "Worktrees externes",
             "externalWorktreesDescription": "Définir si les worktrees créés hors d'Orca apparaissent pour ce projet.",
             "githubAccountDescription": "Liez un trousseau de clés de connexion pour les appels de l'API GitHub de ce projet.",
@@ -30513,7 +30511,6 @@
     "global": {
       "title": "Exécuter sous Windows les nouveaux projets sur un lecteur Windows",
       "why": "Les nouveaux projets que vous ajoutez sur un lecteur Windows (comme C:\\) s’exécutent dans WSL par défaut. Orca met fin à cette prise en charge : Utiliser Windows fait donc s’exécuter sous Windows les nouveaux projets sur un lecteur Windows, où les agents devront peut-être vous reconnecter.",
-      "unaffected": "Les projets existants conservent leur environnement d’exécution actuel. Les projets dans WSL (\\\\wsl.localhost) ne sont pas concernés.",
       "useWindows": "Utiliser Windows",
       "dontAskAgain": "Ne plus demander",
       "movedWorkspace": "Les agents de l’espace de travail de {{name}} dans {{from}} démarreront avec la configuration de {{to}} ; ses terminaux continueront de démarrer dans {{from}}.",

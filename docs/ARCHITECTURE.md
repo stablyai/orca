@@ -124,7 +124,7 @@ An older host answers `method_not_found`, so decide what its clients show. The U
 
 If the CLI, a phone or another computer could want it too, add an RPC method instead.
 
-1. Write the handler in its domain's folder in [`src/main/ipc/`](../src/main/ipc) and register it from [`register-core-handlers.ts`](../src/main/ipc/register-core-handlers/register-core-handlers.ts). That folder is for registering handlers; the work they do goes in its own folder under `src/main/`. A handler that loads on first use also needs its channel in its group's list, such as those in [`lazy-rare-ipc-handlers.ts`](../src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts).
+1. Write the handler in its domain's folder in [`src/main/ipc/`](../src/main/ipc) and register it from [`register-core-handlers.ts`](../src/main/ipc/register-core-handlers/register-core-handlers.ts). That folder is for registering handlers; the work they do goes in its own folder under `src/main/`, and nothing there may start importing `ipc/`. A handler that loads on first use also needs its channel in its group's list, such as those in [`lazy-rare-ipc-handlers.ts`](../src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts).
 2. In the domain's folder in [`src/preload/api/`](../src/preload/api), add the type to the `*-api.ts` file and the call to the `*-bridge.ts` file. A new namespace also joins [`api-types.ts`](../src/preload/api-types.ts) and [`index.ts`](../src/preload/index.ts).
 3. Say what the web client does in [`web-preload-api.ts`](../src/renderer/src/web/web-preload-api.ts). A call missing there only logs a warning and returns a default.
 
