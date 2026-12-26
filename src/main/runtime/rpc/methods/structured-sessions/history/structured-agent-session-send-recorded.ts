@@ -1,13 +1,12 @@
-import type * as z from 'zod'
 import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 // A client that lost a send's reply asks here instead of searching the history pages it loaded.
 
 import {
   EarlierOperationsParams,
   SendRecordedParams,
-  type EarlierOperationsResult
+  type EarlierOperationsResult,
+  type SendRecordedResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
-import type { SendRecordedResult } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-result'
 import type { StructuredSendAnswer } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-send-answer'
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
@@ -28,24 +27,34 @@ function sendRecorded(answer: StructuredSendAnswer): boolean {
   }
 }
 
+function sendRecordedResult(answer: StructuredSendAnswer): SendRecordedResult {
+  return {
+    recorded: sendRecorded(answer),
+    disposition:
+      answer.kind === 'refused'
+        ? 'rejected'
+        : answer.kind === 'unreadable'
+          ? 'unknown'
+          : answer.kind
+  }
+}
+
 export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
   defineMethod({
     name: 'agentSession.sendRecorded',
     permission: 'workspace',
     share: 'not-shared',
     params: SendRecordedParams,
-    handler: async (params, ctx): Promise<z.infer<typeof SendRecordedResult>> => {
-      const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      const answer = await host.sendAnswer(params.sessionId, params.clientMessageId)
-      return {
-        recorded: sendRecorded(answer),
-        disposition:
-          answer.kind === 'refused'
-            ? 'rejected'
-            : answer.kind === 'unreadable'
-              ? 'unknown'
-              : answer.kind
+    handler: async (params, ctx): Promise<SendRecordedResult> => {
+      const { sessionId, clientMessageId } = params
+      const host = await requireInstalledStructuredHost(ctx, sessionId)
+      if (!params.closeIfAbsent) {
+        return sendRecordedResult(await host.reads.sendAnswer(sessionId, clientMessageId))
       }
+      const answer = await host.closeLostSend(sessionId, clientMessageId)
+      return answer.kind === 'absent' || answer.kind === 'refused'
+        ? { ...sendRecordedResult(answer), recorded: false, neverAdmitted: true }
+        : sendRecordedResult(answer)
     }
   }),
   defineMethod({

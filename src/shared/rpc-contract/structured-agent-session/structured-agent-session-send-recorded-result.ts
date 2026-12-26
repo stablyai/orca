@@ -5,6 +5,9 @@ export const SendRecordedResult = z.lazy(() =>
     recorded: z.boolean(),
     disposition: z
       .enum(['accepted', 'waiting', 'rejected', 'withdrawn', 'unknown', 'absent'])
-      .optional()
+      .optional(),
+    neverAdmitted: z.literal(true).optional()
   })
 )
+
+export type SendRecordedResult = z.infer<typeof SendRecordedResult>

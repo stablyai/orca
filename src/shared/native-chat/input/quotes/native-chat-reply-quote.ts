@@ -22,7 +22,7 @@ export type NativeChatReplyContext = {
 export const NATIVE_CHAT_REPLY_EXCERPT_MAX = 500
 
 const AGENT_HEAD = /^> Replying to the earlier message from (.+):$/
-const OWN_HEAD = '> Replying to my earlier message:'
+export const NATIVE_CHAT_REPLY_OWN_HEAD = '> Replying to my earlier message:'
 
 /** The message's own words: an earlier reply's quote, fence delimiters and prose markers are left out. */
 function nativeChatReplyOwnWords(text: string): string {
@@ -71,7 +71,7 @@ export function withNativeChatReplyContext(
   const head =
     target.author === 'agent'
       ? `> Replying to the earlier message from ${target.agentLabel ?? agentLabel}:`
-      : OWN_HEAD
+      : NATIVE_CHAT_REPLY_OWN_HEAD
   const body = text.trim()
   return body ? `${head}\n${quoted}\n\n${text}` : `${head}\n${quoted}`
 }
@@ -87,7 +87,7 @@ export function nativeChatReplyQuoteOf(
   }
   const lines = text.split(/\r?\n/)
   const agentHead = AGENT_HEAD.exec(lines[0] ?? '')
-  if (!agentHead && lines[0] !== OWN_HEAD) {
+  if (!agentHead && lines[0] !== NATIVE_CHAT_REPLY_OWN_HEAD) {
     return null
   }
   let end = 1

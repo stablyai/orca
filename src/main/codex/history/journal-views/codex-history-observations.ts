@@ -17,7 +17,7 @@ import {
   readCodexThreadItem,
   type CodexThreadItem
 } from '../../structured/items/codex-thread-item-identity'
-import { codexTurnLifecycleIdentity } from '../../structured/journal/codex-structured-journal-translation-turns'
+import { historyTurnIdentity, importedMessageIdentity } from './codex-history-item-keys'
 import {
   type HistoryAnchor,
   type CodexHistoryObservation,
@@ -35,6 +35,7 @@ import { readCodexJournalRecord } from '../../structured/journal/codex-structure
 export function createCodexHistoryObservations(input: {
   sessionId: string
   threadId: string
+  unfinishedImport?: string
   journal: JournalHistoryItems
   nativePromptKeys: Pick<ReadonlySet<string>, 'has'>
   check: () => void
@@ -78,7 +79,8 @@ export function createCodexHistoryObservations(input: {
       if (turn.threadId !== undefined && turn.threadId !== input.threadId) {
         throw new Error('invalid-thread')
       }
-      const turnKey = agentJournalItemKey(codexTurnLifecycleIdentity(input.sessionId, turnId))
+      const turnKey = agentJournalItemKey(historyTurnIdentity(input, turnId))
+      const imported = input.unfinishedImport === turnId
       if (!group) {
         group = {
           id: turnId,
@@ -140,11 +142,16 @@ export function createCodexHistoryObservations(input: {
         if (typeof record.id !== 'string' || typeof record.type !== 'string') {
           continue
         }
-        const identity: AgentJournalItemIdentity = message
-          ? { provider: 'codex', threadId: input.threadId, turnId, ordinal: slot }
-          : live
-            ? codexNonMessageIdentity(input.threadId, turnId, record.id)
-            : codexNonMessageIdentity(input.threadId, turnId, record.id, true)
+        if (imported && record.type !== 'agentMessage') {
+          continue
+        }
+        const identity: AgentJournalItemIdentity = imported
+          ? importedMessageIdentity(input.threadId, record.id)
+          : message
+            ? { provider: 'codex', threadId: input.threadId, turnId, ordinal: slot }
+            : live
+              ? codexNonMessageIdentity(input.threadId, turnId, record.id)
+              : codexNonMessageIdentity(input.threadId, turnId, record.id, true)
         const key = agentJournalItemKey(identity)
         const metadata =
           retainedSize(
@@ -224,14 +231,16 @@ export function createCodexHistoryObservations(input: {
         if (!validTurn && chosen.saved && !previous && !historyItemFinality(observed)) {
           continue
         }
-        const anchorOnly: CodexThreadItem = {
+        const constrain = (item: CodexThreadItem) =>
+          native ? item : constrainSavedHistoryItem(chosen.saved, item, turnId, input.sessionId)
+        const invocation = constrain({
           ...historyInvocationFields(observed),
           type: observed.type,
           id: observed.id
-        }
+        })
         const invocationValid =
-          (!previous || compatibleHistoryInvocation(previous.item, observed)) &&
-          (native || constrainSavedHistoryItem(chosen.saved, anchorOnly, turnId) !== null)
+          invocation !== null &&
+          (!previous || compatibleHistoryInvocation(previous.item, invocation))
         if (!invocationValid) {
           refusedInvocations.add(parsed.id)
           continue
@@ -249,9 +258,7 @@ export function createCodexHistoryObservations(input: {
         if (capped) {
           observed = await capped
         }
-        const constrained = native
-          ? observed
-          : constrainSavedHistoryItem(chosen.saved, observed, turnId)
+        const constrained = constrain(observed)
         const accepted = constrained && reconcileHistoryItem(previous, constrained, terminal)
         if (!accepted) {
           continue
