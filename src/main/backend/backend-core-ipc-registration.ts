@@ -76,7 +76,7 @@ function syncBackendSyntheticTitle(
       ? `⠋ ${profile.workingLabel}`
       : null
   if (title) {
-    runtime.ingestSyntheticTitleFrame(ptyId, `\x1b]0;${title}\x07`)
+    runtime.parts.ingestion.ingestSyntheticTitleFrame(ptyId, `\x1b]0;${title}\x07`)
   }
 }
 

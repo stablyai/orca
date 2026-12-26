@@ -8,5 +8,5 @@ export const MCP_STALE_SESSIONS_METHOD = defineMethod({
   ...notShared('workspace'),
   callers: { phone: 'execution-host', teammate: 'refused' },
   params: McpServerSessions,
-  handler: (_params, { runtime }) => runtime.mcpStaleTerminals.count()
+  handler: (_params, { runtime }) => runtime.parts.usageLimits.mcpStaleTerminals.count()
 })

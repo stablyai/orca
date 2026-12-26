@@ -1,4 +1,5 @@
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
+import { canWatchLinkedFolder } from '../../../filesystem/local-file-io/filesystem-symlink-ancestor'
 import {
   isUnavailablePathError,
   watchForPathAvailability
@@ -71,6 +72,13 @@ function waitAfterWatchLimit(rootKey: string): WaitForLocalWatcherRetry {
   return waitForLocalWatcherCooldown(crashFuseCooldownMs(attempts - 1))
 }
 
+/** False when the path came back leading to another folder that is too large to watch unasked. */
+async function canRewatchReturnedRoot(rootPath: string, formerTarget?: string): Promise<boolean> {
+  // Why the former target when missing: the retry then waits for the path again.
+  const target = await realpath(rootPath).catch(() => formerTarget)
+  return target === formerTarget || canWatchLinkedFolder(rootPath, rootPath)
+}
+
 export async function installLocalWatcher(
   rootKey: string,
   rootPath: string,
@@ -89,6 +97,16 @@ export async function installLocalWatcher(
     watchForPathAvailability(
       rootPath,
       () => void retry(),
+      (stats) => stats.isDirectory()
+    )
+  const waitForDeletedRoot: WaitForLocalWatcherRetry = (retry, resync) =>
+    watchForPathAvailability(
+      rootPath,
+      () =>
+        void canRewatchReturnedRoot(rootPath, root.watchedPath).then((canRewatch) =>
+          // The retry stays queued: the Explorer drops it, while an open tab or a workspace here asks again.
+          canRewatch ? retry() : resync.run({ linkTooLarge: true })
+        ),
       (stats) => stats.isDirectory()
     )
   const wslPath = isWslPath(worktreePath)
@@ -167,7 +185,7 @@ export async function installLocalWatcher(
             (listeners, error) => {
               if (!watcherLifecycleState.localWatchersClosed) {
                 if (error.message === WATCHER_ROOT_DELETED) {
-                  scheduleRetry(listeners, waitForRoot)
+                  scheduleRetry(listeners, waitForDeletedRoot)
                   return true
                 }
                 if (isWatcherCrashFuseFailure(error)) {
