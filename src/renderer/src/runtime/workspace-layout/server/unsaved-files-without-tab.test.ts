@@ -100,9 +100,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function pairedServer() {
+function pairedServer(firstLayout = layout) {
   const streams = createFakeLayoutStreams()
-  const server = createFakeServerMain(streams, { [WS]: layout })
+  const server = createFakeServerMain(streams, { [WS]: firstLayout })
   Object.assign(fakes, { streams, server })
   vi.stubGlobal('window', {
     api: { session: {} },
@@ -136,25 +136,38 @@ function pairedServer() {
   return { streams, server }
 }
 
-it('gives a restored file with unsaved text its tab on the server when no layout shows it', async () => {
-  const { streams, server } = pairedServer()
-  useAppStore.setState({
-    openFiles: [openFile('hidden.txt', true), openFile('clean.txt', false)],
-    editorDrafts: { [idOf('hidden.txt')]: 'typed' }
-  })
-  stop = installServerLayoutFrames(useAppStore)
-  server.connect(streams.openTo(SERVER))
-  await settle()
-  await settle()
+it.each([
+  ['at once', layout],
+  [
+    'once a tab opens there',
+    { ...layout, groups: [], groupLayout: undefined, tabs: [], editorFiles: [] }
+  ]
+])(
+  'gives a restored file with unsaved text its tab on the server %s',
+  async (_when, firstLayout) => {
+    const { streams, server } = pairedServer(firstLayout)
+    useAppStore.setState({
+      openFiles: [openFile('hidden.txt', true), openFile('clean.txt', false)],
+      editorDrafts: { [idOf('hidden.txt')]: 'typed' }
+    })
+    stop = installServerLayoutFrames(useAppStore)
+    server.connect(streams.openTo(SERVER))
+    await settle()
+    if (firstLayout !== layout) {
+      server.change(WS, layout)
+    }
+    await settle()
+    await settle()
 
-  const { unifiedTabsByWorktree, editorDrafts } = useAppStore.getState()
-  expect(unifiedTabsByWorktree[WS]?.map((tab) => tab.entityId)).toEqual([
-    idOf('shown.txt'),
-    idOf('hidden.txt')
-  ])
-  expect(editorDrafts[idOf('hidden.txt')]).toBe('typed')
-  expect(server.sent.map((command) => command.type)).toEqual(['openEditorTab'])
-})
+    const { unifiedTabsByWorktree, editorDrafts } = useAppStore.getState()
+    expect(unifiedTabsByWorktree[WS]?.map((tab) => tab.entityId)).toEqual([
+      idOf('shown.txt'),
+      idOf('hidden.txt')
+    ])
+    expect(editorDrafts[idOf('hidden.txt')]).toBe('typed')
+    expect(server.sent.map((command) => command.type)).toEqual(['openEditorTab'])
+  }
+)
 
 it('keeps a recovered text when the server stream is replaced while its file is made', async () => {
   const { streams, server } = pairedServer()

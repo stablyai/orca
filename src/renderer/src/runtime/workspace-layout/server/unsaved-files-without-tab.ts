@@ -10,8 +10,13 @@ export function createTabsForHiddenUnsavedFiles(
 ): (drawnKeys: readonly string[]) => void {
   const checked = new Set<string>()
   return (drawnKeys) => {
+    // A workspace the server has no tabs in has no groups yet; it is looked at once a tab opens there.
+    const { groupsByWorktree } = getState()
     const first = new Set(
-      drawnKeys.filter((key) => !checked.has(key) && serverLayoutApplyRoute(environmentId, key))
+      drawnKeys.filter(
+        (key) =>
+          !checked.has(key) && groupsByWorktree[key] && serverLayoutApplyRoute(environmentId, key)
+      )
     )
     if (first.size === 0) {
       return
@@ -25,7 +30,6 @@ export function createTabsForHiddenUnsavedFiles(
         file.mode === 'edit' &&
         file.isDirty &&
         state.editorDrafts[file.id] !== undefined &&
-        state.groupsByWorktree[file.worktreeId] !== undefined &&
         !editorContentIsReferenced(state, file.id)
       ) {
         openWorkspaceEditorItem(
