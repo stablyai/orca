@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -11,6 +12,7 @@ export type TerminalHostOptions = {
     sessionId: string
     cols: number
     rows: number
+    cell?: PtyCellSize
     cwd?: string
     env?: Record<string, string>
     envToDelete?: string[]
@@ -28,6 +30,8 @@ export type TerminalHostOptions = {
   }) => SubprocessHandle | Promise<SubprocessHandle>
   // Login-session death detection needs exits even when no viewer is attached.
   onSessionReaped?: (sessionId: string) => void
+  /** A watched foreground agent's process exited; the session itself lives on. */
+  onSessionForegroundChange?: (sessionId: string) => void
   /** Use an injected file-log sink because detached daemon stdio is ignored. */
   reportReadinessEvent?: (event: string, details: Record<string, unknown>) => void
   // Finish shutdown checkpoints in-process before native teardown.

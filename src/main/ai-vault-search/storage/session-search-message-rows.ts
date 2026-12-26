@@ -53,34 +53,100 @@ export function* searchMessageRows(
   }
 }
 
-/** Insert metadata and FTS content together in the caller’s transaction. */
-export function insertSearchMessage(
+type InsertMessageStatements = {
+  insertMessage: ReturnType<SyncDatabase['prepare']>
+  insertFts: ReturnType<SyncDatabase['prepare']>
+}
+
+type DeleteMessageStatements = {
+  selectMessageIds: ReturnType<SyncDatabase['prepare']>
+  deleteFts: ReturnType<SyncDatabase['prepare']>
+  deleteMessage: ReturnType<SyncDatabase['prepare']>
+}
+
+// Reuse compiled sqlite3_stmt handles per database to avoid native statement churn across thousands of indexed messages.
+const insertStatementsByDb = new WeakMap<SyncDatabase, InsertMessageStatements>()
+const deleteStatementsByDb = new WeakMap<SyncDatabase, DeleteMessageStatements>()
+
+// Bounds memory when a spilled transcript commits at once; FTS5 also flushes itself every 1 MiB.
+const INSERT_GROUP_CHARS = 1024 * 1024
+
+function* insertGroups(messages: Iterable<TranscriptMessage>): Generator<TranscriptMessage[]> {
+  let group: TranscriptMessage[] = []
+  let characters = 0
+  for (const message of messages) {
+    group.push(message)
+    // Same allowance per row as the staging budget: 256 bytes at two bytes a character.
+    characters += message.text.length + 128
+    if (characters >= INSERT_GROUP_CHARS) {
+      yield group
+      group = []
+      characters = 0
+    }
+  }
+  yield group
+}
+
+/** Insert metadata and FTS content together in the caller’s transaction; return the row count. */
+export function insertSearchMessages(
   db: SyncDatabase,
   sessionId: number,
-  message: TranscriptMessage
-): void {
-  const text = message.text
-  const id = db
-    .prepare('INSERT INTO messages(session_row_id, role, ts, text_truncated) VALUES (?, ?, ?, ?)')
-    .run(sessionId, message.role, message.timestamp, message.textTruncated ? 1 : 0).lastInsertRowid
-  const user = message.role === 'user' ? text : ''
-  const assistant = message.role === 'assistant' ? text : ''
-  const tool = message.role === 'tool' ? text : ''
-  db.prepare(
-    'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?,?,?,?,?)'
-  ).run(id, user, assistant, tool, identifierShadowText(text))
+  messages: Iterable<TranscriptMessage>
+): number {
+  let stmts = insertStatementsByDb.get(db)
+  if (!stmts) {
+    stmts = {
+      insertMessage: db.prepare(
+        'INSERT INTO messages(session_row_id, role, ts, text_truncated) VALUES (?, ?, ?, ?)'
+      ),
+      insertFts: db.prepare(
+        'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?,?,?,?,?)'
+      )
+    }
+    insertStatementsByDb.set(db, stmts)
+  }
+  const { insertMessage, insertFts } = stmts
+  let inserted = 0
+  // Triggers on messages open a savepoint per statement, and each savepoint makes FTS5 write out its
+  // pending rows. So change every messages row before the first FTS row, here and in the deletes.
+  for (const group of insertGroups(messages)) {
+    const ids = group.map(
+      (message) =>
+        insertMessage.run(sessionId, message.role, message.timestamp, message.textTruncated ? 1 : 0)
+          .lastInsertRowid
+    )
+    for (const [index, { role, text }] of group.entries()) {
+      insertFts.run(
+        ids[index],
+        role === 'user' ? text : '',
+        role === 'assistant' ? text : '',
+        role === 'tool' ? text : '',
+        identifierShadowText(text)
+      )
+    }
+    inserted += group.length
+  }
+  return inserted
 }
 
 /** Delete matching metadata and FTS rows in the caller’s transaction; limit retention work per step. */
 export function deleteSearchMessages(db: SyncDatabase, sessionId: number, limit = -1): number {
-  const ids = db
-    .prepare('SELECT id FROM messages WHERE session_row_id = ? LIMIT ?')
-    .all(sessionId, limit) as { id: number }[]
-  const full = db.prepare('DELETE FROM messages_fts WHERE rowid = ?')
-  const message = db.prepare('DELETE FROM messages WHERE id = ?')
+  let stmts = deleteStatementsByDb.get(db)
+  if (!stmts) {
+    stmts = {
+      selectMessageIds: db.prepare('SELECT id FROM messages WHERE session_row_id = ? LIMIT ?'),
+      deleteFts: db.prepare('DELETE FROM messages_fts WHERE rowid = ?'),
+      deleteMessage: db.prepare('DELETE FROM messages WHERE id = ?')
+    }
+    deleteStatementsByDb.set(db, stmts)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT id FROM messages returns rows with numeric id.
+  const ids = stmts.selectMessageIds.all(sessionId, limit) as { id: number }[]
   for (const { id } of ids) {
-    full.run(id)
-    message.run(id)
+    stmts.deleteMessage.run(id)
+  }
+  for (const { id } of ids) {
+    stmts.deleteFts.run(id)
   }
   return ids.length
 }

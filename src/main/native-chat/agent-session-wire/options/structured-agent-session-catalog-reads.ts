@@ -59,9 +59,8 @@ export function createStructuredAgentSessionCatalogReads(
       return { origin: 'unknown' }
     }
     const request = { ...params, records, operation, deadline: operation.deadline }
-    if (!params.savedOnly && !params.waitForListing) {
-      void catalog.demand(request)
-    }
-    return catalog.read(request)
+    return params.savedOnly || params.waitForListing
+      ? catalog.read(request)
+      : catalog.demandAndRead(request)
   }
 }

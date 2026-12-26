@@ -11,7 +11,7 @@ import {
   type FloatingTerminalPanelCommittedBounds
 } from './floating-terminal-panel-bounds'
 import { shouldRestoreMaximizedPanelBounds } from './floating-terminal-panel-restore-geometry'
-import { readPersistedFloatingTerminalPanelViewState } from '../state/floating-terminal-panel-view-state'
+import { readPersistedFloatingTerminalPanelViewState } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
 
 export type FloatingTerminalPanelBoundsState = {
   committedBounds: FloatingTerminalPanelCommittedBounds
@@ -19,14 +19,20 @@ export type FloatingTerminalPanelBoundsState = {
   source: FloatingTerminalPanelBoundsSource
 }
 
+export function getDefaultFloatingTerminalPanelBoundsState(): FloatingTerminalPanelBoundsState {
+  return {
+    committedBounds: getDefaultFloatingTerminalCommittedBounds(),
+    renderedBounds: getDefaultFloatingTerminalBounds(),
+    source: 'default'
+  }
+}
+
 export function readInitialPanelBounds(): FloatingTerminalPanelBoundsState {
-  const defaultCommittedBounds = getDefaultFloatingTerminalCommittedBounds()
-  const defaultRenderedBounds = getDefaultFloatingTerminalBounds()
   const persistedBounds = readPersistedFloatingTerminalPanelBounds()
   if (shouldRestoreMaximizedPanelBounds(readPersistedFloatingTerminalPanelViewState())) {
     // Keep committed bounds as the restore target while maximizing the first paint.
     return {
-      committedBounds: persistedBounds ?? defaultCommittedBounds,
+      committedBounds: persistedBounds ?? getDefaultFloatingTerminalCommittedBounds(),
       renderedBounds: getMaximizedFloatingTerminalBounds(),
       source: persistedBounds ? 'user' : 'default'
     }
@@ -39,11 +45,7 @@ export function readInitialPanelBounds(): FloatingTerminalPanelBoundsState {
           : resolveFloatingTerminalPanelCommittedBounds(persistedBounds),
         source: 'user'
       }
-    : {
-        committedBounds: defaultCommittedBounds,
-        renderedBounds: defaultRenderedBounds,
-        source: 'default'
-      }
+    : getDefaultFloatingTerminalPanelBoundsState()
 }
 
 export function areFloatingTerminalPanelCommittedBoundsEqual(

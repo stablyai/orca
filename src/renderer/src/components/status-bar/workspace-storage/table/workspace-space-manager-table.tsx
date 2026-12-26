@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { VirtualizedList } from '../../../virtualized-list'
+import { VirtualizedList } from '../../../ui/virtualized-list'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -154,7 +154,7 @@ export function WorkspaceSpaceManagerTable({
                           getWorkspaceSpaceWorktreeIdentity(inspectedWorktree) === identity
                         }
                         decisionDetails={decisionDetails}
-                        changedFiles={gitStatusByWorktreeIdentity.get(identity)}
+                        changedFiles={gitStatusByWorktreeIdentity.get(identity)?.entries}
                         gitRefreshState={gitRefreshStateByWorktreeId[identity]}
                         deleteState={getDeleteStateForWorktree(worktree)}
                         onToggleSelected={() => toggleSelection(worktree)}
@@ -171,7 +171,7 @@ export function WorkspaceSpaceManagerTable({
                               })
                         }
                         onDelete={() => deleteWorktrees([worktree], { forceOnConfirm: true })}
-                        onForceDelete={() => forceDeleteWorktree(worktree)}
+                        onForceDelete={() => void forceDeleteWorktree(worktree)}
                       />
                     )
                   }}

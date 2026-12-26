@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { computeTabStripThumbLayout } from './tab-strip-scroll-metrics'
-import { motionSafeScrollBehavior } from '@/hooks/usePrefersReducedMotion'
+import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 
 export type TabStripScrollIndicatorProps = {
   hasOverflow: boolean
@@ -8,13 +8,15 @@ export type TabStripScrollIndicatorProps = {
   /** Called when tabs change the strip's size without a scroll event; returns an unsubscribe. */
   subscribeToStripResize?: (listener: () => void) => () => void
   disabled?: boolean
+  idleClassName?: string
 }
 
 export function TabStripScrollIndicator({
   hasOverflow,
   scrollContainerRef,
   subscribeToStripResize,
-  disabled = false
+  disabled = false,
+  idleClassName = ''
 }: TabStripScrollIndicatorProps): React.JSX.Element | null {
   const trackRef = useRef<HTMLDivElement>(null)
   const thumbRef = useRef<HTMLDivElement>(null)
@@ -32,10 +34,18 @@ export function TabStripScrollIndicator({
     if (!track || !thumb || !scrollContainer) {
       return
     }
+    let widthPx: number | undefined
+    let leftPx: number | undefined
     const syncThumb = (): void => {
       const layout = computeTabStripThumbLayout(track.clientWidth, scrollContainer)
-      thumb.style.width = `${layout.widthPx}px`
-      thumb.style.transform = `translateX(${layout.leftPx}px)`
+      if (widthPx !== layout.widthPx) {
+        widthPx = layout.widthPx
+        thumb.style.width = `${widthPx}px`
+      }
+      if (leftPx !== layout.leftPx) {
+        leftPx = layout.leftPx
+        thumb.style.transform = `translateX(${leftPx}px)`
+      }
     }
     syncThumb()
     scrollContainer.addEventListener('scroll', syncThumb, { passive: true })
@@ -50,16 +60,26 @@ export function TabStripScrollIndicator({
   }, [hasOverflow, scrollContainerRef, subscribeToStripResize])
 
   useEffect(() => {
+    if (!hasOverflow) {
+      if (scrollTimeoutRef.current) {
+        clearTimeout(scrollTimeoutRef.current)
+        scrollTimeoutRef.current = null
+      }
+      setIsScrolling(false)
+      return
+    }
     const scrollContainer = scrollContainerRef?.current
     if (!scrollContainer) {
       return
     }
     const handleScroll = (): void => {
-      setIsScrolling(true)
       if (scrollTimeoutRef.current) {
         clearTimeout(scrollTimeoutRef.current)
+      } else {
+        setIsScrolling(true)
       }
       scrollTimeoutRef.current = setTimeout(() => {
+        scrollTimeoutRef.current = null
         setIsScrolling(false)
       }, 800)
     }
@@ -68,9 +88,10 @@ export function TabStripScrollIndicator({
       scrollContainer.removeEventListener('scroll', handleScroll)
       if (scrollTimeoutRef.current) {
         clearTimeout(scrollTimeoutRef.current)
+        scrollTimeoutRef.current = null
       }
     }
-  }, [scrollContainerRef])
+  }, [hasOverflow, scrollContainerRef])
 
   useEffect(() => {
     return () => {
@@ -195,10 +216,11 @@ export function TabStripScrollIndicator({
   const isVisible = !disabled && (isHovered || isDragging || isScrolling)
 
   return (
-    // Why: under-tab position matches editor tab scrollbar conventions, auto-hiding when idle so it never mimics an underline.
     <div
       ref={trackRef}
       data-testid="tab-strip-scroll-indicator"
+      data-orca-history-swipe-ignore={disabled ? undefined : ''}
+      style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
       className={`absolute inset-x-0 bottom-0 z-[12] select-none transition-[height,background-color,opacity] duration-150 ease-out ${
         isExpanded ? 'h-[4px] bg-muted-foreground/15 cursor-pointer' : 'h-[3px] bg-transparent'
       } ${
@@ -206,7 +228,7 @@ export function TabStripScrollIndicator({
           ? 'opacity-0 pointer-events-none'
           : isVisible
             ? 'opacity-100 pointer-events-auto'
-            : 'opacity-0 group-hover/tab-strip:opacity-100 pointer-events-none group-hover/tab-strip:pointer-events-auto'
+            : `opacity-0 group-hover/tab-strip:opacity-100 pointer-events-none group-hover/tab-strip:pointer-events-auto ${idleClassName}`
       }`}
       onPointerEnter={() => setIsHovered(true)}
       onPointerLeave={() => setIsHovered(false)}
@@ -218,7 +240,9 @@ export function TabStripScrollIndicator({
       <div
         ref={thumbRef}
         data-testid="tab-strip-scroll-thumb"
-        className={`absolute bottom-0 left-0 h-full rounded-full will-change-transform transition-colors duration-150 ease-out ${
+        className={`absolute bottom-0 left-0 h-full rounded-full transition-colors duration-150 ease-out ${
+          !disabled && (isScrolling || isDragging) ? 'will-change-transform ' : ''
+        }${
           isDragging
             ? 'bg-foreground/70 cursor-grabbing'
             : isHovered

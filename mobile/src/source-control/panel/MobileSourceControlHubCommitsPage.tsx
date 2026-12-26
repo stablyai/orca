@@ -30,7 +30,7 @@ export function MobileSourceControlHubCommitsPage({
   const t = useMobileTranslation()
   const { primaryActionArgs, status } = state
   const branchRemoteAction = useMemo(
-    () => buildMobileBranchRemoteAction({ ...primaryActionArgs, review }),
+    () => buildMobileBranchRemoteAction({ ...primaryActionArgs, review }, t),
     [primaryActionArgs, review, t]
   )
   // Pass primitives and a stable runner so commit-message keystrokes do not rerender the Commits list.
@@ -54,9 +54,11 @@ export function MobileSourceControlHubCommitsPage({
       bottomInset={state.insets.bottom}
       refreshKey={`${statusHead ?? ''}:${upstream?.ahead ?? ''}:${upstream?.behind ?? ''}`}
       branchName={state.branchLabel}
+      review={state.baseReview}
       busyAction={state.busyAction}
       actionError={state.actionError}
       pushLabel={branchRemoteAction?.label}
+      pushDirection={branchRemoteAction?.direction}
       pushDisabled={branchRemoteAction?.disabled}
       pushBusy={branchRemoteAction?.loading}
       onPush={runBranchRemoteAction}

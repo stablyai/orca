@@ -7,8 +7,28 @@ import { getRepoExecutionHostId } from '../../../../shared/execution-host/execut
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
+import {
+  buildFolderHostGroupIndex,
+  type CatalogGroups,
+  type FolderHostGroupIndex
+} from '../../../../shared/folder-workspaces/folder-host-group-index'
+import type { AppState } from '../types'
 
 // ─── Keyed records ───────────────────────────────────────────────────
+
+/** One folder workspace on the host that owns it; another host's row with the same id never answers. */
+export function selectFolderWorkspaceOnHost(
+  state: Pick<AppState, 'folderWorkspaces' | 'repos' | 'projectGroups'>,
+  folderWorkspaceId: string,
+  hostId: ExecutionHostId
+): FolderWorkspace | undefined {
+  const result = resolveQualifiedIndexedFolderWorkspace<FolderWorkspace>(
+    state,
+    folderWorkspaceId,
+    hostId
+  )
+  return result.kind === 'selected' ? result.value.workspace : undefined
+}
 
 const folderRecordsById = new WeakMap<
   readonly FolderWorkspace[],
@@ -36,6 +56,17 @@ export function findFolderWorkspaceRecord(
     folderRecordsById.set(folderWorkspaces, index)
   }
   return index.get(hostId ? `${folderWorkspaceId}\0${hostId}` : folderWorkspaceId)
+}
+
+const groupIndexes = new WeakMap<CatalogGroups, FolderHostGroupIndex>()
+
+export function folderGroupIndex(catalog: CatalogGroups): FolderHostGroupIndex {
+  let index = groupIndexes.get(catalog)
+  if (!index) {
+    index = buildFolderHostGroupIndex(catalog)
+    groupIndexes.set(catalog, index)
+  }
+  return index
 }
 
 const qualifiedFolderOwnerCache = new WeakMap<
@@ -96,10 +127,12 @@ export function resolveQualifiedIndexedFolderWorkspace<W extends FolderHostWorks
   const key = executionHostId ? `${folderWorkspaceId}\0${executionHostId}` : folderWorkspaceId
   let result = cache.results.get(key)
   if (!result) {
+    const copies = cache.rows.get(folderWorkspaceId)
     result = resolveQualifiedFolderWorkspaceResult(
-      { ...state, folderWorkspaces: cache.rows.get(folderWorkspaceId) ?? [] },
+      { repos: state.repos, projectGroups: state.projectGroups, folderWorkspaces: copies ?? [] },
       folderWorkspaceId,
-      executionHostId
+      executionHostId,
+      copies && state.projectGroups ? folderGroupIndex(state.projectGroups) : undefined
     )
     cache.results.set(key, result)
   }

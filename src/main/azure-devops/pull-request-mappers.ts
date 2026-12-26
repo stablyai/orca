@@ -6,7 +6,9 @@ import type {
 } from '../../shared/github/pull-requests/pull-request-types'
 
 export type RawAzureDevOpsStatus = {
+  id?: number
   state?: string | null
+  context?: { genre?: string | null; name?: string | null } | null
 }
 
 export type RawAzureDevOpsPullRequest = {
@@ -19,6 +21,8 @@ export type RawAzureDevOpsPullRequest = {
   closedDate?: string | null
   mergeStatus?: string | null
   sourceRefName?: string | null
+  targetRefName?: string | null
+  forkSource?: { repository?: { id?: string | null } | null } | null
   lastMergeSourceCommit?: {
     commitId?: string | null
   } | null
@@ -93,27 +97,31 @@ function classifyAzureDevOpsStatus(state: string | null | undefined): CheckStatu
   }
 }
 
+/** Azure DevOps keeps each posted PR status; only the newest one per context is current. */
+export function latestAzureDevOpsStatuses(
+  statuses: readonly RawAzureDevOpsStatus[]
+): RawAzureDevOpsStatus[] {
+  const latest = new Map<string | RawAzureDevOpsStatus, RawAzureDevOpsStatus>()
+  for (const status of statuses) {
+    const { genre, name } = status.context ?? {}
+    const key = name ? JSON.stringify([genre ?? '', name]) : status
+    const known = latest.get(key)
+    if (!known || (status.id ?? 0) >= (known.id ?? 0)) {
+      latest.set(key, status)
+    }
+  }
+  return [...latest.values()]
+}
+
 export function deriveAzureDevOpsStatus(statuses: readonly RawAzureDevOpsStatus[]): CheckStatus {
-  if (statuses.length === 0) {
-    return 'neutral'
-  }
-  const classified = statuses.map((status) => classifyAzureDevOpsStatus(status.state))
-  if (classified.includes('failure')) {
-    return 'failure'
-  }
-  if (classified.includes('pending')) {
-    return 'pending'
-  }
-  if (classified.every((status) => status === 'success')) {
-    return 'success'
-  }
-  return 'neutral'
+  const { state } = summarizeAzureDevOpsStatuses(statuses)
+  return state === 'none' ? 'neutral' : state
 }
 
 export function summarizeAzureDevOpsStatuses(
   statuses: readonly RawAzureDevOpsStatus[]
 ): ProviderCheckSummary {
-  const summary = summarizeProviderChecks(
+  return summarizeProviderChecks(
     statuses.map(({ state }) => ({
       status: 'completed',
       conclusion: ['canceled', 'cancelled'].includes(state?.trim().toLowerCase() ?? '')
@@ -123,7 +131,6 @@ export function summarizeAzureDevOpsStatuses(
           ]
     }))
   )
-  return { ...summary, state: statuses.length ? deriveAzureDevOpsStatus(statuses) : 'none' }
 }
 
 export function mapAzureDevOpsPullRequest(

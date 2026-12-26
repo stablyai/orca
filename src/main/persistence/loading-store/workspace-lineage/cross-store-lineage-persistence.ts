@@ -4,35 +4,28 @@ import type { WorkspaceKey } from '../../../../shared/workspace/identity/workspa
 import type { CrossStoreWorkspaceLineage } from '../../../../shared/worktree/lineage-types'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { releaseMatchingLineage } from './workspace-lineage-release'
 import {
   isCrossStoreWorkspaceLineage,
   validCrossStoreLineage
 } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
 import { ownsRawIdBucket } from './metadata-lineage-operations'
 import type { StoreRuntimeState } from '../store-runtime-state'
-import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
+import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 
 type CrossStoreLineageRuntime = Pick<StoreRuntimeState, 'state'>
 
-const crossStoreLineagePersistenceContext = Symbol('CrossStoreLineagePersistence')
-type CrossStoreLineagePersistenceContext = {
-  runtime: CrossStoreLineageRuntime
-  scheduling: WriteSchedulingOperations
-}
-
 /** Parents saved in another Orca store, keyed and maintained by the child only. */
 export class CrossStoreLineagePersistence {
-  readonly [crossStoreLineagePersistenceContext]: CrossStoreLineagePersistenceContext
-
-  constructor(runtime: CrossStoreLineageRuntime, scheduling: WriteSchedulingOperations) {
-    this[crossStoreLineagePersistenceContext] = { runtime, scheduling }
-  }
+  constructor(
+    private readonly runtime: CrossStoreLineageRuntime,
+    private readonly scheduling: WriteSchedulingOperations
+  ) {}
 
   getCrossStoreWorkspaceLineage(
     childWorkspaceKey: WorkspaceKey
   ): CrossStoreWorkspaceLineage | undefined {
-    const saved =
-      this[crossStoreLineagePersistenceContext].runtime.state.crossStoreLineageByChildKey
+    const saved = this.runtime.state.crossStoreLineageByChildKey
     const entry =
       saved && Object.hasOwn(saved, childWorkspaceKey) ? saved[childWorkspaceKey] : undefined
     return isCrossStoreWorkspaceLineage(entry) && entry.childWorkspaceKey === childWorkspaceKey
@@ -41,9 +34,7 @@ export class CrossStoreLineagePersistence {
   }
 
   getAllCrossStoreWorkspaceLineage(): Record<WorkspaceKey, CrossStoreWorkspaceLineage> {
-    return validCrossStoreLineage(
-      this[crossStoreLineagePersistenceContext].runtime.state.crossStoreLineageByChildKey
-    )
+    return validCrossStoreLineage(this.runtime.state.crossStoreLineageByChildKey)
   }
 
   /** Replaces the child's same-store parent; undefined when another host owns its raw-ID bucket. */
@@ -51,7 +42,7 @@ export class CrossStoreLineagePersistence {
     lineage: CrossStoreWorkspaceLineage,
     childHostId: ExecutionHostId
   ): CrossStoreWorkspaceLineage | undefined {
-    const { state } = this[crossStoreLineagePersistenceContext].runtime
+    const { state } = this.runtime
     if (!ownsChildBucket(state, lineage.childWorkspaceKey, childHostId)) {
       return undefined
     }
@@ -62,8 +53,19 @@ export class CrossStoreLineagePersistence {
     delete state.workspaceLineageByChildKey[lineage.childWorkspaceKey]
     state.crossStoreLineageByChildKey ??= {}
     state.crossStoreLineageByChildKey[lineage.childWorkspaceKey] = lineage
-    scheduleSave(this[crossStoreLineagePersistenceContext].scheduling, WORKSPACE_LINEAGE_DOMAINS)
+    this.scheduling.scheduleSave(WORKSPACE_LINEAGE_DOMAINS)
     return lineage
+  }
+
+  /** Drops the links that match; returns the children it released. */
+  removeCrossStoreWorkspaceLineage(
+    matches: (lineage: CrossStoreWorkspaceLineage) => boolean
+  ): WorkspaceKey[] {
+    const saved = this.runtime.state.crossStoreLineageByChildKey
+    const all = Object.values(this.getAllCrossStoreWorkspaceLineage())
+    return releaseMatchingLineage(saved, all, matches, () =>
+      this.scheduling.scheduleSave(WORKSPACE_LINEAGE_DOMAINS)
+    )
   }
 }
 

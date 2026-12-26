@@ -1,3 +1,4 @@
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import { isWebClientLocation } from '../../../app-shell/platform/web-client-location'
 import { GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
@@ -11,7 +12,7 @@ import {
   getRuntimeEnvironmentRevision
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '@/web/web-runtime-request-registry'
+import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '@/web/runtime/client/web-runtime-request-registry'
 import {
   GITHUB_ACCOUNT_EXPECTATION_RUNTIME_CAPABILITY,
   GITHUB_CANONICAL_DETAILS_RUNTIME_CAPABILITY,
@@ -23,7 +24,7 @@ export async function callGitHubTargetOperation<TResult>(args: {
   target: RuntimeClientTarget
   ownerRepo?: GitHubOwnerRepo | null
   expectedGhAccount?: GhAccountBinding | null
-  method: string
+  method: RpcMethodName
   params: Record<string, unknown>
   local: (exact: {
     ownerRepo?: GitHubOwnerRepo
@@ -37,7 +38,7 @@ export async function callGitHubTargetOperation<TResult>(args: {
 }): Promise<TResult> {
   let target = args.target
   if (target.kind === 'local' && isWebClientLocation()) {
-    const { requireActiveEnvironment } = await import('@/web/preload-api/web-runtime-session')
+    const { requireActiveEnvironment } = await import('@/web/runtime/client/web-runtime-session')
     target = { kind: 'environment', environmentId: requireActiveEnvironment().id }
   }
   if (target.kind === 'local') {

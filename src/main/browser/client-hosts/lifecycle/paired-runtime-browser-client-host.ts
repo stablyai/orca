@@ -24,6 +24,7 @@ import { stageBrowserHostCommandResult } from '../commands/browser-host-command-
 type DispatcherLimits = Omit<DispatcherOptions, 'authority' | 'handler'>
 
 export type PairedRuntimeBrowserClientHostOptions = {
+  environmentId?: string
   connection: PairedRuntimeConnection
   authorityRuntimeId: string
   browserHostClientId: string
@@ -55,6 +56,7 @@ export class PairedRuntimeBrowserClientHost {
 
   constructor(private readonly options: PairedRuntimeBrowserClientHostOptions) {
     this.lease = new PairedRuntimeBrowserHostLease({
+      environmentId: options.environmentId,
       connection: options.connection,
       authorityRuntimeId: options.authorityRuntimeId,
       browserHostClientId: options.browserHostClientId,
@@ -129,9 +131,15 @@ export class PairedRuntimeBrowserClientHost {
 
   sendPageMetadataRequest(
     params: unknown,
-    timeoutMs: number
+    timeoutMs: number,
+    idlePassive: boolean
   ): Promise<RuntimeRpcResponse<unknown>> {
-    return this.lease.sendHostRequest(BROWSER_CLIENT_PAGE_METADATA_METHOD, params, timeoutMs)
+    return this.lease.sendHostRequest(
+      BROWSER_CLIENT_PAGE_METADATA_METHOD,
+      params,
+      timeoutMs,
+      idlePassive
+    )
   }
 
   refreshPageInventory(): Promise<void> {

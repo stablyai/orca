@@ -4,6 +4,7 @@ import { truncateToolDetail } from '../../../../../../src/shared/native-chat/too
 import {
   isNativeChatToolOutputClipped,
   nativeChatToolFullPayload,
+  nativeChatToolOutputText,
   nativeChatToolOutputPartialSizes
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-output'
 import type {
@@ -12,9 +13,8 @@ import type {
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { AgentJournalBoundedPayload } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { styles } from '../messages/mobile-native-chat-message-styles'
-import { toolStyles } from '../tool-results/mobile-native-chat-tool-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
+import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import {
@@ -22,6 +22,8 @@ import {
   readMobileNativeChatItem
 } from '../projection/mobile-native-chat-item-read'
 import { pressedStyle } from '../../../../theme/mobile-theme'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+import type { MobileNativeChatFullToolOutput } from '../tool-results/use-mobile-native-chat-full-tool-output'
 
 // Keep full-content state per row so live transcript revisions cannot overwrite the reader’s requested expansion.
 
@@ -38,7 +40,7 @@ function ShowFull({
   load: Load
   onPress: () => void
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
       style={({ pressed }) => [styles.showFull, pressed && pressedStyle]}
@@ -56,14 +58,17 @@ export function MobileNativeChatToolOutput({
   body,
   type,
   rootIdentity,
-  positionKey
+  positionKey,
+  fullOutput
 }: {
   body: NativeChatToolResultBlock
   type: TextStyle
   rootIdentity: string
   positionKey: string
+  fullOutput?: MobileNativeChatFullToolOutput
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const toolStyles = useThemedStyles(toolStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const source = useContext(MobileNativeChatItemSourceContext)
   const { output, isError, fullOutputItemId } = body
@@ -84,16 +89,44 @@ export function MobileNativeChatToolOutput({
       ),
     [body, client, sessionId]
   )
+  const controlled = fullOutput !== undefined && fullOutputItemId !== undefined
+  const controlledText = controlled && fullOutput.whole ? fullOutput.text : null
   const current =
     detail?.body === body && detail.client === client && detail.sessionId === sessionId
       ? detail
       : null
-  const full = current?.full
-  const clipped = isNativeChatToolOutputClipped(body, { expanded, fullLoaded: Boolean(full) })
+  const full = controlled ? undefined : current?.full
+  const displayOutput = controlledText ?? output
+  const shownSource = full?.head ?? displayOutput
+  const shownOutput = useMemo(() => nativeChatToolOutputText(shownSource), [shownSource])
+  // Keep the 4,000-char display cap after automatic full-output reads so opening a sheet never
+  // lays out multi-megabyte output unasked; Copy output already holds fullOutput.text.
+  const clipped =
+    controlledText !== null
+      ? isNativeChatToolOutputClipped(
+          { ...body, output: shownOutput, fullOutputItemId: undefined },
+          { expanded, fullLoaded: false }
+        )
+      : isNativeChatToolOutputClipped(
+          { ...body, output: shownOutput },
+          { expanded, fullLoaded: Boolean(full) }
+        )
   const partial = useMemo(() => (full ? nativeChatToolOutputPartialSizes(full) : null), [full])
+  const load: Load =
+    controlled && controlledText === null
+      ? fullOutput.loading
+        ? 'loading'
+        : fullOutput.headOnly
+          ? 'failed'
+          : 'idle'
+      : (current?.load ?? 'idle')
   const showFull = (): void => {
-    if (fullOutputItemId === undefined || source === null) {
+    if (controlledText !== null || fullOutputItemId === undefined || source === null) {
       setExpanded(true)
+      return
+    }
+    if (controlled) {
+      fullOutput.retry()
       return
     }
     setDetail({ body, client, sessionId, load: 'loading' })
@@ -127,7 +160,7 @@ export function MobileNativeChatToolOutput({
           selectable={INLINE_TEXT_SELECTION}
           style={[toolStyles.codeText, type, isError && toolStyles.errorText]}
         >
-          {full ? full.head : expanded ? output : truncateToolDetail(output)}
+          {full || expanded ? shownOutput : truncateToolDetail(shownOutput)}
         </Text>
       </MobileNativeChatOwnedScrollView>
       {partial ? (
@@ -141,11 +174,8 @@ export function MobileNativeChatToolOutput({
       {clipped ? (
         <ShowFull
           label={t('session.nativeChatFullContent.showFullOutput', 'Show full output')}
-          failedLabel={t(
-            'session.nativeChatFullContent.loadOutputFailed',
-            "Show full output — couldn't load, tap to retry"
-          )}
-          load={current?.load ?? 'idle'}
+          failedLabel={t('session.nativeChatFullContent.loadOutputFailed', 'Retry full output')}
+          load={load}
           onPress={showFull}
         />
       ) : null}
@@ -158,7 +188,7 @@ export function useMobileNativeChatFullMessage(message: NativeChatMessage): {
   showFull: React.JSX.Element | null
   recovery: { load: Load; onPress: () => void } | null
 } {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const source = useContext(MobileNativeChatItemSourceContext)
   const detail = source?.messageDetail
@@ -200,10 +230,7 @@ export function useMobileNativeChatFullMessage(message: NativeChatMessage): {
       ) : state === 'available' ? (
         <ShowFull
           label={t('session.nativeChatFullContent.showFullMessage', 'Show full message')}
-          failedLabel={t(
-            'session.nativeChatFullContent.loadMessageFailed',
-            "Show full message — couldn't load, tap to retry"
-          )}
+          failedLabel={t('session.nativeChatFullContent.loadMessageFailed', 'Retry full message')}
           load={load}
           onPress={showFull}
         />

@@ -20,6 +20,7 @@ export type RecipeVmWaker = {
 }
 
 let registered: RecipeVmWaker | null = null
+const wakeStateListeners = new Set<() => void>()
 
 export function registerRecipeVmWaker(waker: RecipeVmWaker | null): void {
   registered = waker
@@ -27,4 +28,19 @@ export function registerRecipeVmWaker(waker: RecipeVmWaker | null): void {
 
 export function getRecipeVmWaker(): RecipeVmWaker | null {
   return registered
+}
+
+export function onRecipeVmWakeStateChanged(listener: () => void): () => void {
+  wakeStateListeners.add(listener)
+  return () => wakeStateListeners.delete(listener)
+}
+
+export function notifyRecipeVmWakeStateChanged(): void {
+  for (const listener of wakeStateListeners) {
+    try {
+      listener()
+    } catch {
+      // Never fail a VM wake transition because a listener threw.
+    }
+  }
 }

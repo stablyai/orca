@@ -12,6 +12,9 @@ import {
 import type { BridgeConnectionSnapshot } from '../protocol/bridge-connection-snapshot'
 import { reconstructBridgeError } from '../protocol/bridge-error-capture'
 import { BRIDGE_APP_INACTIVE_FRAME } from '../page-lifecycle/bridge-app-inactive'
+import { BRIDGE_APP_RESUMED_FRAME } from '../page-lifecycle/bridge-app-resumed'
+import { BRIDGE_CONNECTOR_RETURN_FRAME } from '../page-lifecycle/bridge-connector-return'
+import type { ConnectorLinkDeepLink } from '../../../../../src/shared/connectors/connector-return-link-url'
 
 export type BridgeInboundFramePort = {
   requests: BridgeClientRequests
@@ -23,6 +26,8 @@ export type BridgeInboundFramePort = {
   acceptBack: () => void
   acceptParked: () => void
   acceptAppInactive: () => void
+  acceptAppResumed: (round: number, reloading: boolean) => void
+  acceptConnectorReturn: (link: ConnectorLinkDeepLink) => void
   acceptTerminalKey: (key: BridgeTerminalKeyId, inputOwner?: string) => void
 }
 
@@ -75,6 +80,12 @@ export function createBridgeInboundFrameReader(
       case BRIDGE_APP_INACTIVE_FRAME:
         port.acceptAppInactive()
         return
+      case BRIDGE_APP_RESUMED_FRAME:
+        port.acceptAppResumed(message.round, message.reloading === true)
+        return
+      case BRIDGE_CONNECTOR_RETURN_FRAME:
+        port.acceptConnectorReturn({ source: message.source, token: message.token })
+        return
       case 'terminalKey':
         port.acceptTerminalKey(message.key, message.inputOwner)
         return
@@ -88,7 +99,8 @@ export function createBridgeInboundFrameReader(
         failExchange(message.id, reconstructBridgeError(message.error), true)
         return
       case 'event':
-        subscriptions.deliver(message, utf8ByteLength(json))
+        // Binary screencast events carry ASCII base64 + numeric metadata, so json.length is exact UTF-8 byte length.
+        subscriptions.deliver(message, 'binary' in message ? json.length : utf8ByteLength(json))
         return
       case 'end':
         report({ kind: 'stream-ended', reason: message.reason })

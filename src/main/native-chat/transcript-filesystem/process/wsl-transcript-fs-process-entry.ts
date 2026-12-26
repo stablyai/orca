@@ -1,11 +1,17 @@
 // Forked so a killed WSL UNC syscall cannot retain a libuv thread in Orca.
-import type {
-  WslTranscriptFsProcessError,
-  WslTranscriptFsProcessRequest,
-  WslTranscriptFsProcessResponse
+import {
+  decodeStructuredValue,
+  encodeStructuredValue
+} from '../../../../shared/runtime/structured-json-codec'
+import {
+  WSL_TRANSCRIPT_FS_STRUCTURED_IPC_ENV,
+  type WslTranscriptFsProcessError,
+  type WslTranscriptFsProcessRequest,
+  type WslTranscriptFsProcessResponse
 } from './wsl-transcript-fs-process-protocol'
 import { WslTranscriptFsProcessOperations } from './wsl-transcript-fs-process-operations'
 
+const useStructuredJsonIpc = process.env[WSL_TRANSCRIPT_FS_STRUCTURED_IPC_ENV] === '1'
 const operations = new WslTranscriptFsProcessOperations()
 
 function serializeError(error: unknown): WslTranscriptFsProcessError {
@@ -22,14 +28,27 @@ function serializeError(error: unknown): WslTranscriptFsProcessError {
 
 function respond(response: WslTranscriptFsProcessResponse): void {
   try {
+    const wire = useStructuredJsonIpc ? encodeStructuredValue(response) : response
     // Consume async channel-send errors so teardown cannot crash the helper.
-    process.send?.(response, () => {})
+    process.send?.(wire, () => {})
   } catch {
     // Parent teardown closed the channel; disconnect exits.
   }
 }
 
-process.on('message', (request: WslTranscriptFsProcessRequest) => {
+process.on('message', (raw: unknown) => {
+  let request: WslTranscriptFsProcessRequest
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parent sends WslTranscriptFsProcessRequest payloads (optionally wrapped via encodeStructuredValue).
+    request = (
+      useStructuredJsonIpc ? decodeStructuredValue(raw) : raw
+    ) as WslTranscriptFsProcessRequest
+  } catch {
+    return
+  }
+  if (!request || typeof request !== 'object' || typeof request.id !== 'number') {
+    return
+  }
   void operations.execute(request).then(
     (value) => respond({ id: request.id, ok: true, value }),
     (error: unknown) => respond({ id: request.id, ok: false, error: serializeError(error) })

@@ -62,7 +62,9 @@ function enclosingCandidatesOnHost<Row extends CatalogRow>(
       continue
     }
     // WSL comparison keys are not raw paths; only use them for rank and equivalence.
-    const comparisonPath = contains(row.path, isOnCallerFilesystem(row))
+    const local = isOnCallerFilesystem(row)
+    const comparisonPath =
+      contains(row.path, local) ?? (row.taskFolderRoot ? contains(row.taskFolderRoot, local) : null)
     if (comparisonPath !== null) {
       candidates.push({ row, comparisonPath })
     }
@@ -94,7 +96,6 @@ export type WorkspaceSelectionPurpose =
   | 'parent'
   | 'workspace'
   | 'ports'
-  | 'orchestration-caller'
   | { agent: TuiAgent }
 
 export function selectorPurpose(flag: string): WorkspaceSelectionPurpose {
@@ -128,6 +129,15 @@ function enclosingWorkspaceOwners(
     }
   }
   return [...owners.values()]
+}
+
+/** More than one workspace owns cwd, so only the caller's own workspace can pick between them. */
+export function hasEnclosingOwnerTie(
+  catalog: readonly CatalogRow[],
+  cwd: string,
+  hostId: ExecutionHostId
+): boolean {
+  return enclosingWorkspaceOwners(catalog, cwd, hostId).length > 1
 }
 
 /** Workspace ownership stays separate from project inference: siblings can share a checkout. */
@@ -166,19 +176,13 @@ export function selectEnclosingWorktreeSelectionOnHost(
           selector: choices[index]
         })),
         validSelectorForms: choices,
-        nextSteps:
-          purpose === 'orchestration-caller'
-            ? [
-                'This command needs your own caller identity; selecting a target workspace cannot supply it.',
-                'Run the command in your own live Orca terminal with ORCA_TERMINAL_HANDLE preserved.'
-              ]
-            : [
-                'Inspect a chosen workspace with `orca worktree show --worktree <selector> --json`.',
-                purpose === 'current'
-                  ? 'Use the intended action’s target flag to select that workspace; current has no replacement target flag.'
-                  : `Pass ${flag} <selector> on your original invocation${purpose === 'ports' ? '; native folders require --all for a host-wide scan' : ''}.`,
-                'Pass the exact selector as one argument quoted for your shell.'
-              ]
+        nextSteps: [
+          'Inspect a chosen workspace with `orca worktree show --worktree <selector> --json`.',
+          purpose === 'current'
+            ? 'Use the intended action’s target flag to select that workspace; current has no replacement target flag.'
+            : `Pass ${flag} <selector> on your original invocation${purpose === 'ports' ? '; native folders require --all for a host-wide scan' : ''}.`,
+          'Pass the exact selector as one argument quoted for your shell.'
+        ]
       }
     )
   }
@@ -250,15 +254,6 @@ export function selectWorktreeCreateCwdContext(
     parentWorktree: selections[0],
     ...(owners.length > 1 ? { parentAmbiguous: true as const } : {})
   }
-}
-
-export function selectEnclosingWorktreeOnHost(
-  catalog: readonly CatalogRow[],
-  cwd: string,
-  hostId: ExecutionHostId,
-  purpose: WorkspaceSelectionPurpose = 'worktree'
-): string | undefined {
-  return selectEnclosingWorktreeSelectionOnHost(catalog, cwd, hostId, undefined, purpose)?.selector
 }
 
 export function selectWorktreeIdOnHost(

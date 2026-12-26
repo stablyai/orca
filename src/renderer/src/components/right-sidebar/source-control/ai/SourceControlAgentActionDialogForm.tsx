@@ -4,7 +4,7 @@ import {
   canonicalSourceControlActionSelection,
   type SelectedSourceControlActionRecipe
 } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
-import { Info, RefreshCw, RotateCcw, Settings, Sparkles, TriangleAlert } from 'lucide-react'
+import { Info, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { sourceControlPickerDraft } from '../../../../lib/source-control/ai/source-control-agent-launch-picker'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,7 @@ import type { SourceControlAiWriteTarget } from '../../../../../../shared/source
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import { SourceControlPromptTemplateReset } from './SourceControlPromptTemplateReset'
 import { SourceControlActionVariableChips } from '../../../source-control/SourceControlActionVariableChips'
 import { sourceControlActionRecipeSaveMatchesTarget } from './source-control-action-recipe-match'
 import type {
@@ -144,6 +145,10 @@ export function SourceControlAgentActionDialogForm({
           'Save & start agent'
         )
       : startLabel
+  const saveForLabel = t(
+    'auto.components.right.sidebar.SourceControlAgentActionDialogForm.013c9ac04a',
+    'Save for'
+  )
 
   const currentPick = useRef(onAgentPick)
   useLayoutEffect(() => {
@@ -245,19 +250,11 @@ export function SourceControlAgentActionDialogForm({
                 )}
               </p>
             </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              disabled={commandTemplate === defaultCommandTemplate}
-              onClick={() => onCommandTemplateChange(defaultCommandTemplate)}
-            >
-              <RotateCcw className="size-3.5" />
-              {t(
-                'auto.components.right.sidebar.SourceControlAgentActionDialogForm.7ec6abbf2a',
-                'Reset'
-              )}
-            </Button>
+            <SourceControlPromptTemplateReset
+              template={commandTemplate}
+              defaultTemplate={defaultCommandTemplate}
+              onChange={onCommandTemplateChange}
+            />
           </div>
           <textarea
             id="source-control-agent-command-input"
@@ -346,14 +343,14 @@ export function SourceControlAgentActionDialogForm({
             </label>
             {saveLaunchRecipe ? (
               <div className="grid grid-cols-[5.5rem_1fr] items-center gap-2 border-t border-border pt-2">
-                <span className="text-[11px] text-muted-foreground">
-                  {t(
-                    'auto.components.right.sidebar.SourceControlAgentActionDialogForm.013c9ac04a',
-                    'Save for'
-                  )}
-                </span>
+                <span className="text-[11px] text-muted-foreground">{saveForLabel}</span>
                 <Select value={saveTargetValue} onValueChange={onSaveAgentDefaultChange}>
-                  <SelectTrigger size="sm" className="h-8 w-full text-xs">
+                  <SelectTrigger
+                    size="sm"
+                    density="compact"
+                    className="w-full"
+                    aria-label={saveForLabel}
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

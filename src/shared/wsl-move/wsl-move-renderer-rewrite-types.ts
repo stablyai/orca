@@ -1,4 +1,5 @@
 /** The renderer's half of a committed WSL move's desktop rewrite, as carried over IPC. */
+import type { WslMappedDrive } from './wsl-mapped-drive-paths'
 
 /** The renderer-side stores, in run order; main registers each so the ledger waits on it. */
 export const WSL_MOVE_RENDERER_REWRITE_STORE_IDS = [
@@ -24,6 +25,10 @@ export type WslMovePendingRendererRewrite = {
   scopeFolderWorkspaceIds: string[]
   /** The moved projects' directories on the host, for stores keyed by a bare file path. */
   scopeRootPaths: string[]
+  /** The move's mapped drives and drive folders, from its journal: `W:\x` and `w:/x` moved too. */
+  mappedDrives?: WslMappedDrive[]
+  /** Workspace folders whose rows stayed on this computer; their ids name nothing on the host. */
+  unmovedWorktreePaths?: string[]
 }
 
 export type WslMoveRecordStoreRewrittenRequest = {

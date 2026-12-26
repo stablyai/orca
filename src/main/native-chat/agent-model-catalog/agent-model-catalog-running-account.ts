@@ -28,19 +28,20 @@ export async function onRunningAccount(
     getRecord: (sessionId: string) => AgentSessionRecord | undefined
   },
   record: AgentSessionConversationView
-): Promise<AgentSessionConversationView> {
+): Promise<{ scoped: AgentSessionConversationView; live: boolean }> {
   if (deps.liveAccountHome?.(record.sessionId)) {
-    return onLiveAccount(deps, record)
+    return { scoped: onLiveAccount(deps, record), live: true }
   }
   const writable = deps.getRecord(record.sessionId)
   const accountHome = writable ? await deps.launchAccountHome?.(writable) : undefined
-  return accountHome ? { ...record, accountHome } : record
+  return { scoped: accountHome ? { ...record, accountHome } : record, live: false }
 }
 
 export type AgentModelCatalogReadRecords = {
   record: AgentSessionConversationView | undefined
   scoped: AgentSessionConversationView | undefined
   savedOnly: boolean
+  live: boolean
 }
 
 /** A failed account read is distinct from a recordless new-chat read. */
@@ -55,15 +56,16 @@ export async function resolveAgentModelCatalogReadRecords(
   const record = params.sessionId ? deps.getConversation(params.sessionId) : undefined
   const savedOnly = params.savedOnly || !!(record && !deps.getRecord(record.sessionId))
   let scoped: typeof record
+  let live = false
   if (record && (record.provider !== params.agent || !deps.drivesRecord(record))) {
     return null
   }
   if (record) {
     try {
-      scoped = await onRunningAccount(deps, record)
+      ;({ scoped, live } = await onRunningAccount(deps, record))
     } catch {
       return null
     }
   }
-  return { record, scoped, savedOnly }
+  return { record, scoped, savedOnly, live }
 }

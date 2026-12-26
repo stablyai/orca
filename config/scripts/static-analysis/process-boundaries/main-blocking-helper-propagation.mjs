@@ -1,0 +1,156 @@
+import path from 'node:path'
+import { eventLoopSourceFacts, eventLoopSourceText } from './event-loop-source-facts.mjs'
+import { couldNameExport } from './event-loop-source-text.mjs'
+import { createGatedCallCollector } from './gated-call-use-collector.mjs'
+
+// Per-file call counts never see a new caller of an existing sync helper in another file; this
+// marks top-level functions that reach a blocking call (directly or through other marked functions)
+// and counts every reference to them, so the helper's callers are guarded too.
+
+function moduleKeys(file) {
+  const key = file.replace(/\.[cm]?[jt]sx?$/, '')
+  return path.posix.basename(key) === 'index' ? [key, path.posix.dirname(key)] : [key]
+}
+
+/**
+ * `direct`: file -> start offsets of blocking calls, with the call each one reaches. Returns file -> helper
+ * references counted and the helpers used (each with the blocking call it reaches).
+ */
+export function collectBlockingHelperUses(sources, direct, { depth = Infinity } = {}) {
+  const scan = (file) => eventLoopSourceFacts(sources, file).declarations
+  // file -> helper name -> description of the blocking call it reaches.
+  const helpers = new Map()
+  const markSites = (file, sites) => {
+    const { functions } = scan(file)
+    const marked = helpers.get(file) ?? new Map()
+    let added = false
+    for (const { position, reaches } of sites) {
+      const owner = functions.find((fn) => position >= fn.start && position < fn.end)
+      if (owner && !marked.has(owner.name)) {
+        marked.set(owner.name, reaches)
+        added = true
+      }
+    }
+    // A function calling a marked function in its own file reaches the same blocking call.
+    if (marked.size > 0) {
+      for (let changed = true; changed;) {
+        changed = false
+        for (const fn of functions) {
+          if (marked.has(fn.name)) {
+            continue
+          }
+          const via = [...fn.references].find((name) => marked.has(name))
+          if (via) {
+            marked.set(fn.name, marked.get(via))
+            changed = added = true
+          }
+        }
+      }
+    }
+    if (marked.size > 0) {
+      helpers.set(file, marked)
+    }
+    return added
+  }
+  for (const [file, sites] of direct) {
+    if (sources.has(file)) {
+      markSites(file, sites)
+    }
+  }
+  const possibleBarrels = [...sources.keys()].filter(
+    (file) =>
+      sources.get(file).includes('export') && eventLoopSourceText(sources, file).modules.length > 0
+  )
+  for (let round = 0; ; round++) {
+    // module key -> exported name -> what it reaches
+    const reachesByModule = new Map()
+    for (const [file, marked] of helpers) {
+      const { exportNames } = scan(file)
+      const names = new Map()
+      for (const [local, reaches] of marked) {
+        for (const exported of exportNames.get(local) ?? []) {
+          names.set(exported, reaches)
+        }
+      }
+      for (const key of moduleKeys(file)) {
+        reachesByModule.set(key, names)
+      }
+    }
+    // Re-exports add no call depth, so barrels (and barrels of barrels) resolve fully every round.
+    for (let changed = true; changed;) {
+      changed = false
+      for (const file of possibleBarrels) {
+        const own = reachesByModule.get(moduleKeys(file)[0]) ?? new Map()
+        // Skip the parse while nothing this file loads reaches a blocking call.
+        const sourceText = eventLoopSourceText(sources, file)
+        if (
+          own.size === 0 &&
+          !sourceText.modules.some((module) => {
+            const reached = reachesByModule.get(module)
+            return reached && couldNameExport(sourceText, [...reached.keys()])
+          })
+        ) {
+          continue
+        }
+        const { reexports, explicitExports } = scan(file)
+        if (reexports.length === 0) {
+          continue
+        }
+        for (const { target, names } of reexports) {
+          const reached = reachesByModule.get(target)
+          const pairs = names ?? [...(reached?.keys() ?? [])].map((name) => [name, name])
+          for (const [from, to] of pairs) {
+            if (!names && (from === 'default' || explicitExports.has(to))) {
+              continue
+            }
+            if (reached?.has(from) && !own.has(to)) {
+              own.set(to, reached.get(from))
+              changed = true
+            }
+          }
+        }
+        if (own.size > 0) {
+          for (const key of moduleKeys(file)) {
+            reachesByModule.set(key, own)
+          }
+        }
+      }
+    }
+    const families = [...reachesByModule].map(([key, names]) => ({
+      modules: [key],
+      advice: Object.fromEntries(names)
+    }))
+    for (const [file, marked] of helpers) {
+      families.push({
+        modules: [moduleKeys(file)[0]],
+        advice: {},
+        localAdvice: Object.fromEntries(marked)
+      })
+    }
+    const collector = createGatedCallCollector(families, 'main blocking helper')
+    const uses = new Map()
+    let grew = false
+    for (const [file, contents] of sources) {
+      if (!collector.couldMatch(file, contents, eventLoopSourceText(sources, file))) {
+        continue
+      }
+      const { count, sites } = collector.countUses(file, eventLoopSourceFacts(sources, file).uses)
+      if (count === 0) {
+        continue
+      }
+      const reached = sites.map(({ name, position, module }) => ({
+        position,
+        name,
+        reaches: reachesByModule.get(module)?.get(name) ?? helpers.get(file)?.get(name) ?? name
+      }))
+      uses.set(file, {
+        count,
+        reaches: [...new Set(reached.map(({ name, reaches }) => `${name} (${reaches})`))].sort()
+      })
+      grew = markSites(file, reached) || grew
+    }
+    if (!grew || round + 1 >= depth) {
+      return { uses, helpers }
+    }
+  }
+}

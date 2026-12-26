@@ -14,6 +14,8 @@ import {
 } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-text-reveal'
 import { MobileNativeChatReplyRevealsContext } from '../tool-results/mobile-native-chat-reply-reveals'
 import { MobileNativeChatGrowthHoldContext } from '../viewport/mobile-native-chat-growth-hold'
+import { sliceAtCodeUnitLimit } from '../../../../../../src/shared/text/surrogate-safe-text-slice'
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 /** Phones spread each arrival over less time than desktop, so new words show sooner. */
 const REVEAL_MS = 180
@@ -49,6 +51,8 @@ const FRAMES: NativeChatTextRevealFrames = {
   }
 }
 
+const RETURN_FALSE = (): boolean => false
+
 export type MobileNativeChatPacedText = { text: string; revealing: boolean }
 
 export function useMobileNativeChatPacedText(
@@ -59,7 +63,6 @@ export function useMobileNativeChatPacedText(
 ): MobileNativeChatPacedText {
   const chat = useContext(MobileNativeChatReplyRevealsContext)
   const growth = useContext(MobileNativeChatGrowthHoldContext)
-  const held = useSyncExternalStore(growth.subscribe, growth.held, growth.held)
   const list = paced ? (chat ?? undefined) : undefined
   const immediate = list === undefined || list.reducedMotion
   const [initial] = useState(() =>
@@ -74,6 +77,14 @@ export function useMobileNativeChatPacedText(
   )
   const pace = useRef(initial)
   const [shown, setShown] = useState(initial.shown)
+
+  // Only rows that can still reveal more text need to pause on scroll holds; settled rows never subscribe.
+  const canGrow = !immediate && (streaming || shown < text.length)
+  const held = useSyncExternalStore(
+    canGrow ? growth.subscribe : subscribeToNothing,
+    canGrow ? growth.held : RETURN_FALSE,
+    canGrow ? growth.held : RETURN_FALSE
+  )
 
   useLayoutEffect(() => {
     pace.current = receiveNativeChatText(
@@ -115,5 +126,8 @@ export function useMobileNativeChatPacedText(
 
   return immediate
     ? { text, revealing: false }
-    : { text: text.slice(0, Math.min(shown, text.length)), revealing: streaming || behind }
+    : {
+        text: sliceAtCodeUnitLimit(text, Math.min(shown, text.length)),
+        revealing: streaming || behind
+      }
 }

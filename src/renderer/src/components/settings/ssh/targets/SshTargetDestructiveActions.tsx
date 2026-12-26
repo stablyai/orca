@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { SshHostAutomationsNotice } from '../../../sidebar/host-lifecycle/SshHostAutomationsNotice'
 import { SshDestructiveActionDialog } from './SshDestructiveActionDialog'
 import type { SshTargetBusyAction } from './ssh-target-action-state'
 import { useTranslate } from '@/i18n/use-translate'
@@ -177,7 +178,9 @@ export function SshTargetDestructiveActions({
         onConfirm={() =>
           runConfirmedTargetAction(pendingRemove, 'remove', onRemove, () => setPendingRemove(null))
         }
-      />
+      >
+        {pendingRemove ? <SshHostAutomationsNotice targetIds={[pendingRemove.id]} /> : null}
+      </SshDestructiveActionDialog>
 
       <SshDestructiveActionDialog
         open={!!pendingBulk}
@@ -196,7 +199,7 @@ export function SshTargetDestructiveActions({
         }
         description={t(
           'auto.components.settings.SshTargetDestructiveActions.bulkDescription',
-          'Removed hosts disappear from host pickers in workspaces, automations and the sidebar. Your ~/.ssh/config is not changed, and later syncs won’t bring them back.'
+          'Hide these hosts from pickers across Orca. Sync won’t restore them. Your ~/.ssh/config stays unchanged.'
         )}
         targetLabels={pendingBulk?.targets.map((target) => target.label)}
         notice={
@@ -231,7 +234,11 @@ export function SshTargetDestructiveActions({
           }
         }}
         onConfirm={runBulkRemove}
-      />
+      >
+        {pendingBulk ? (
+          <SshHostAutomationsNotice targetIds={pendingBulk.targets.map((target) => target.id)} />
+        ) : null}
+      </SshDestructiveActionDialog>
     </>
   )
 }

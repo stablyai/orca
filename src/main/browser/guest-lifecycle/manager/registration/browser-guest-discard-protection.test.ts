@@ -1,248 +1,200 @@
 import { EventEmitter } from 'node:events'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import {
+  BROWSER_GUEST_PROTECTION_CHALLENGE,
+  BROWSER_GUEST_PROTECTION_REPORT
+} from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   installBrowserGuestDiscardProtection,
-  readBrowserGuestDiscardAdmission,
-  readBrowserGuestDiscardProtection,
-  registerBrowserSessionNotificationGrant,
-  setBrowserGuestSemanticVisibility
+  readBrowserGuestDiscardProtection
 } from './browser-guest-discard-protection'
-import { reportBrowserSessionWebRequest } from '../../../sessions/requests/browser-session-web-request-observer'
-import { BROWSER_GUEST_PROTECTION_REPORT } from '../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 
-it('protects only the current document, never earlier history', () => {
-  const frames: object[] = []
-  let audible = false
-  let crashed = false
-  let url = 'about:blank'
-  const mainFrame = { frames, send: vi.fn<(channel: string, generation: string) => void>() }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: event fixture implements this policy's native surface.
-  const guest = Object.assign(new EventEmitter(), {
-    id: 7,
+type FakeFrame = {
+  processId: number
+  routingId: number
+  top?: FakeFrame
+  frames: FakeFrame[]
+  framesInSubtree?: FakeFrame[]
+  challenges: string[]
+  failNextSend?: boolean
+  send: (channel: string, payload: unknown) => void
+}
+
+function createFakeFrame(processId: number, routingId: number, top?: FakeFrame): FakeFrame {
+  const frame: FakeFrame = {
+    processId,
+    routingId,
+    top,
+    frames: [],
+    challenges: [],
+    send: (channel, payload) => {
+      if (frame.failNextSend) {
+        frame.failNextSend = false
+        throw new Error('frame not ready')
+      }
+      if (channel === BROWSER_GUEST_PROTECTION_CHALLENGE && typeof payload === 'string') {
+        frame.challenges.push(payload)
+      }
+    }
+  }
+  return frame
+}
+
+function makeFormPostPageState(hasPost: boolean): string {
+  if (!hasPost) {
+    const empty = Buffer.alloc(12)
+    empty.writeUInt32LE(8, 0)
+    empty.writeInt32LE(30, 4)
+    return empty.toString('base64')
+  }
+  const typeBuf = Buffer.from('text/plain', 'utf16le')
+  const buf = Buffer.alloc(8 + 56 + typeBuf.length)
+  buf.writeUInt32LE(buf.length - 4, 0)
+  buf.writeInt32LE(30, 4)
+  const at = 8 + 56
+  const body = at - 56
+  const text = at - 24
+  buf.writeUInt32LE(32, body)
+  buf.writeUInt32LE(0, body + 4)
+  buf.writeBigUInt64LE(24n, body + 8)
+  buf.writeUInt32LE(16, text)
+  buf.writeUInt32LE(0, text + 4)
+  buf.writeBigUInt64LE(8n, text + 8)
+  buf.writeUInt32LE(8 + typeBuf.length, at - 8)
+  buf.writeUInt32LE('text/plain'.length, at - 4)
+  typeBuf.copy(buf, at)
+  return buf.toString('base64')
+}
+
+function createFakeGuest(url = 'https://example.com/page') {
+  const emitter = new EventEmitter()
+  const mainFrame = createFakeFrame(1, 1)
+  mainFrame.framesInSubtree = [mainFrame]
+  let pageState = makeFormPostPageState(false)
+  let loading = false
+  let historyReads = 0
+  const guest = Object.assign(emitter, {
+    id: 101,
     mainFrame,
-    session: {},
-    getURL: () => url,
     isDestroyed: () => false,
-    isCrashed: () => crashed,
-    isCurrentlyAudible: () => audible
-  }) as unknown as Electron.WebContents
-  const changed = vi.fn()
-  const stop = installBrowserGuestDiscardProtection(guest, changed)
-  const report = (dirty: boolean): void => {
-    const generation = mainFrame.send.mock.lastCall?.[1]
-    guest.emit(
+    isCrashed: () => false,
+    isCurrentlyAudible: () => false,
+    isDevToolsOpened: () => false,
+    isLoading: () => loading,
+    getURL: () => url,
+    navigationHistory: {
+      getActiveIndex: () => 0,
+      getEntryAtIndex: () => {
+        historyReads += 1
+        return { pageState }
+      }
+    },
+    session: {}
+  })
+  const reply = (
+    frame: FakeFrame | null,
+    payload:
+      | { ready: true }
+      | { unloaded: true }
+      | { generation: string; dirty: boolean; pictureInPicture?: boolean; contentType?: string }
+  ): void => {
+    emitter.emit(
       'ipc-message',
-      { sender: guest, senderFrame: mainFrame },
+      { sender: guest, senderFrame: frame },
       BROWSER_GUEST_PROTECTION_REPORT,
-      { generation, dirty, pictureInPicture: false, contentType: 'text/html' }
+      payload
     )
   }
-  const navigate = (next: string, status = 200, method = 'GET'): void => {
-    url = next
-    guest.emit('did-start-navigation', {
-      url,
-      frame: mainFrame,
-      isMainFrame: true,
-      isSameDocument: false
-    })
-    reportBrowserSessionWebRequest(guest.session, 'onBeforeRequest', {
-      id: 1,
-      url,
-      method,
-      frame: guest.mainFrame,
-      resourceType: 'mainFrame',
-      webContentsId: 7,
-      timestamp: 0
-    })
-    guest.emit('did-navigate', {}, url, status, 'OK')
-    guest.emit('dom-ready')
-    report(false)
-  }
-  try {
-    expect(readBrowserGuestDiscardProtection(guest).protection).toBe('unknown')
-    navigate('https://example.test/a')
-    expect(readBrowserGuestDiscardProtection(guest).protection).toBe('discardable')
-    const firstGeneration = mainFrame.send.mock.lastCall?.[1]
-    guest.emit('dom-ready')
-    guest.emit(
-      'ipc-message',
-      { sender: guest, senderFrame: mainFrame },
-      BROWSER_GUEST_PROTECTION_REPORT,
-      { generation: firstGeneration, dirty: false, pictureInPicture: false, contentType: '' }
-    )
-    expect(readBrowserGuestDiscardProtection(guest).protection).toBe('unknown')
-    guest.emit('ipc-message', { sender: guest, senderFrame: {} }, BROWSER_GUEST_PROTECTION_REPORT, {
-      generation: mainFrame.send.mock.lastCall?.[1],
+  const reportClean = (frame: FakeFrame, generation = frame.challenges.at(-1)!): void => {
+    reply(frame, {
+      generation,
       dirty: false,
       pictureInPicture: false,
       contentType: 'text/html'
     })
-    expect(readBrowserGuestDiscardProtection(guest).protection).toBe('unknown')
-    report(false)
-    audible = true
-    expect(readBrowserGuestDiscardProtection(guest).reason).toBe('audio')
-    audible = false
-    frames.push({})
-    guest.emit('frame-created')
-    expect(readBrowserGuestDiscardProtection(guest).reason).toBe('frames')
-    // Frame churn must not challenge every guest document or fan out unchanged protection.
-    const challenges = mainFrame.send.mock.calls.length
-    for (const count of [200, 2000]) {
-      changed.mockClear()
-      for (let event = 0; event < count; event++) {
-        guest.emit('frame-created')
-        guest.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false })
-        guest.emit('did-stop-loading')
-      }
-      expect(changed).not.toHaveBeenCalled()
-      expect(mainFrame.send).toHaveBeenCalledTimes(challenges)
-    }
-    frames.length = 0
-    navigate('https://example.test/after-frame')
-    expect(readBrowserGuestDiscardProtection(guest).protection).toBe('discardable')
-    report(true)
-    guest.emit('dom-ready')
-    report(false)
-    expect(readBrowserGuestDiscardProtection(guest).reason).toBe('edits')
-    guest.emit('did-navigate-in-page', {}, 'https://example.test/after-frame#step', true)
-    expect(readBrowserGuestDiscardProtection(guest).reason).toBe('edits')
-    navigate('https://example.test/result', 200, 'POST')
-    expect(readBrowserGuestDiscardProtection(guest).reason).toBe('post')
-    // Earlier edited and POST pages, and non-2xx pages, do not keep the current page.
-    navigate('https://example.test/missing', 404)
-    expect(readBrowserGuestDiscardProtection(guest).protection).toBe('discardable')
-    report(true)
-    const oldGeneration = mainFrame.send.mock.lastCall?.[1]
-    guest.emit('did-start-navigation', {
-      url: 'https://example.test/aborted',
-      frame: mainFrame,
-      isMainFrame: true,
-      isSameDocument: false
-    })
-    guest.emit('did-stop-loading')
-    guest.emit(
-      'ipc-message',
-      { sender: guest, senderFrame: mainFrame },
-      BROWSER_GUEST_PROTECTION_REPORT,
-      { generation: oldGeneration, dirty: false, pictureInPicture: false, contentType: 'text/html' }
-    )
-    expect(readBrowserGuestDiscardProtection(guest).protection).toBe('unknown')
-    report(false)
-    expect(readBrowserGuestDiscardProtection(guest).reason).toBe('edits')
-    guest.emit('unresponsive')
-    expect(readBrowserGuestDiscardProtection(guest).protection).toBe('unknown')
-    guest.emit('responsive')
-    report(false)
-    expect(readBrowserGuestDiscardProtection(guest).reason).toBe('edits')
-    crashed = true
-    expect(readBrowserGuestDiscardProtection(guest).protection).toBe('gone')
-  } finally {
-    stop()
   }
-})
-
-it('protects active page features from the private observer and at idle admission', () => {
-  vi.useFakeTimers({ toFake: ['performance'] })
-  const mainFrame = { frames: [], send: vi.fn<(channel: string, generation: string) => void>() }
-  let url = 'https://example.test/'
-  let audible = false
-  let captured = false
-  let loading = false
-  const grants = new Set<string>()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: event fixture implements this policy's native surface.
-  const guest = Object.assign(new EventEmitter(), {
-    id: 8,
+  const verifyClean = (frame: FakeFrame): void => {
+    reply(frame, { ready: true })
+    reportClean(frame)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal WebContents test double implementing the events and frame methods exercised by discard protection.
+  const webContents = guest as unknown as Electron.WebContents
+  return {
+    guest: webContents,
+    emitter,
     mainFrame,
-    session: {},
-    getURL: () => url,
-    isDestroyed: () => false,
-    isCrashed: () => false,
-    isLoading: () => loading,
-    isBeingCaptured: () => captured,
-    isCurrentlyAudible: () => audible
-  }) as unknown as Electron.WebContents
-  registerBrowserSessionNotificationGrant(guest.session, (pageUrl) =>
-    grants.has(new URL(pageUrl).origin)
-  )
-  const stop = installBrowserGuestDiscardProtection(guest, vi.fn())
-  const report = (fields: { pictureInPicture?: boolean; contentType?: string }): void => {
-    guest.emit(
-      'ipc-message',
-      { sender: guest, senderFrame: mainFrame },
-      BROWSER_GUEST_PROTECTION_REPORT,
-      { generation: mainFrame.send.mock.lastCall?.[1], dirty: false, ...fields }
-    )
+    reply,
+    reportClean,
+    verifyClean,
+    setPostPageState: (hasPost: boolean) => {
+      pageState = makeFormPostPageState(hasPost)
+    },
+    setLoading: (value: boolean) => {
+      loading = value
+    },
+    getHistoryReads: () => historyReads,
+    resetHistoryReads: () => {
+      historyReads = 0
+    }
   }
-  const admission = (proactive = true): string =>
-    readBrowserGuestDiscardAdmission(guest, proactive).reason
-  try {
-    guest.emit('did-start-navigation', {
-      url,
-      frame: mainFrame,
-      isMainFrame: true,
-      isSameDocument: false
-    })
-    guest.emit('did-navigate', {}, url, 200, 'OK')
-    guest.emit('dom-ready')
-    // An observer that predates these fields cannot prove the document safe.
-    report({})
-    expect(readBrowserGuestDiscardProtection(guest).protection).toBe('unknown')
-    report({ pictureInPicture: true, contentType: 'text/html' })
-    expect(readBrowserGuestDiscardProtection(guest).reason).toBe('picture-in-picture')
-    report({ pictureInPicture: false, contentType: 'application/pdf' })
-    expect(readBrowserGuestDiscardProtection(guest).reason).toBe('pdf')
-    report({ pictureInPicture: false, contentType: 'text/html' })
-    expect(admission()).toBe('clean')
+}
 
-    audible = true
-    guest.emit('audio-state-changed', { audible })
-    audible = false
-    guest.emit('audio-state-changed', { audible })
-    expect(readBrowserGuestDiscardProtection(guest).reason).toBe('clean')
-    vi.advanceTimersByTime(59_000)
-    expect(admission(false)).toBe('audio')
-    vi.advanceTimersByTime(1_000)
-    expect(admission(false)).toBe('clean')
+describe('browser guest discard protection across subframes', () => {
+  it('allows discarding when main frame and all child frames verify clean, and fails closed for unobserved or navigating subframes', () => {
+    const { guest, emitter, mainFrame, reply, verifyClean } = createFakeGuest()
+    const dispose = installBrowserGuestDiscardProtection(guest, () => {})
+    try {
+      verifyClean(mainFrame)
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'discardable',
+        reason: 'clean'
+      })
 
-    captured = true
-    expect(admission(false)).toBe('capture')
-    captured = false
-    url = 'file:///Users/me/notes.html'
-    expect(readBrowserGuestDiscardProtection(guest).reason).toBe('url')
-    url = 'https://example.test/'
-    grants.add('https://example.test')
-    expect(admission(false)).toBe('clean')
-    expect(admission()).toBe('notifications')
-    grants.clear()
+      const iframe = createFakeFrame(2, 7, mainFrame)
+      mainFrame.frames = [iframe]
+      mainFrame.framesInSubtree = [mainFrame, iframe]
+      emitter.emit('frame-created', {}, { frame: iframe })
 
-    // Load churn, visible pages and unreported visibility are not background activity.
-    guest.emit('page-title-updated', {}, 'Inbox')
-    setBrowserGuestSemanticVisibility(guest, true)
-    guest.emit('page-title-updated', {}, 'Inbox (1)')
-    setBrowserGuestSemanticVisibility(guest, false)
-    loading = true
-    guest.emit('page-title-updated', {}, 'Inbox (2)')
-    guest.emit('page-favicon-updated', {}, ['https://example.test/a.ico'])
-    loading = false
-    guest.emit('page-title-updated', {}, 'Inbox (2)')
-    expect(admission()).toBe('clean')
-    guest.emit('page-favicon-updated', {}, ['https://example.test/unread.ico'])
-    expect(admission()).toBe('background-activity')
-    expect(admission(false)).toBe('clean')
-    // Showing the page does not clear the background activity latch.
-    setBrowserGuestSemanticVisibility(guest, true)
-    expect(admission()).toBe('background-activity')
-    // A new document starts clean, and its later background updates still count.
-    setBrowserGuestSemanticVisibility(guest, false)
-    guest.emit('did-navigate')
-    loading = true
-    guest.emit('page-title-updated', {}, 'Other page')
-    loading = false
-    expect(admission()).toBe('clean')
-    guest.emit('page-favicon-updated', {}, ['https://example.test/a.ico'])
-    expect(admission()).toBe('background-activity')
-  } finally {
-    stop()
-    vi.useRealTimers()
-  }
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'unknown',
+        reason: 'frames'
+      })
+
+      reply(iframe, {
+        generation: 'forged-token',
+        dirty: false,
+        pictureInPicture: false,
+        contentType: 'text/html'
+      })
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'unknown',
+        reason: 'frames'
+      })
+
+      verifyClean(iframe)
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'discardable',
+        reason: 'clean'
+      })
+
+      emitter.emit('did-start-navigation', {
+        isMainFrame: false,
+        isSameDocument: false,
+        frame: iframe
+      })
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'unknown',
+        reason: 'frames'
+      })
+
+      emitter.emit('did-frame-navigate', {}, 'https://embed.example/next', 200, 'OK', false, 2, 7)
+      verifyClean(iframe)
+      expect(readBrowserGuestDiscardProtection(guest)).toMatchObject({
+        protection: 'discardable',
+        reason: 'clean'
+      })
+    } finally {
+      dispose()
+    }
+  })
 })

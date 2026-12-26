@@ -3,7 +3,18 @@ import { toast } from 'sonner'
 import type { AppState } from '../../../types'
 import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { SparsePresetFailure } from '../../../../../../shared/worktree/creation/sparse-preset-failure'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import {
+  listRuntimeSparsePresets,
+  removeRuntimeSparsePreset,
+  saveRuntimeSparsePreset
+} from '../../../../runtime/sparse-presets/runtime-sparse-presets-client'
 
 const ERROR_TOAST_DURATION = 60_000
 
@@ -92,6 +103,12 @@ export function omitSparsePresetsForRepos(
   return result
 }
 
+// Same-id twins share one bare-id bucket, so they keep this app's store as before.
+function repoHostId(state: Pick<AppState, 'repos'>, repoId: string): ExecutionHostId {
+  const rows = state.repos.filter((repo) => repo.id === repoId)
+  return rows.length === 1 ? getRepoExecutionHostId(rows[0]) : LOCAL_EXECUTION_HOST_ID
+}
+
 export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePresetsSlice> = (
   set,
   get
@@ -115,7 +132,7 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
       sparsePresetsErrorByRepo: { ...s.sparsePresetsErrorByRepo, [repoId]: undefined }
     }))
     try {
-      const presets = await window.api.sparsePresets.list({ repoId })
+      const presets = await listRuntimeSparsePresets(repoHostId(get(), repoId), repoId)
       set((s) => ({
         sparsePresetsByRepo: { ...s.sparsePresetsByRepo, [repoId]: presets },
         sparsePresetsLoadingByRepo: { ...s.sparsePresetsLoadingByRepo, [repoId]: false },
@@ -123,7 +140,7 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
         sparsePresetsErrorByRepo: { ...s.sparsePresetsErrorByRepo, [repoId]: undefined }
       }))
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = readIpcErrorDetail(err) ?? String(err)
       set((s) => ({
         sparsePresetsLoadingByRepo: { ...s.sparsePresetsLoadingByRepo, [repoId]: false },
         sparsePresetsLoadStatusByRepo: { ...s.sparsePresetsLoadStatusByRepo, [repoId]: 'error' },
@@ -155,7 +172,7 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
           return null
         }
       }
-      const saved = await window.api.sparsePresets.save(args)
+      const saved = await saveRuntimeSparsePreset(repoHostId(get(), args.repoId), args)
       if ('errorCode' in saved) {
         throw new Error(sparsePresetFailureMessage(saved))
       }
@@ -182,13 +199,12 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
       )
       return saved
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
       toast.error(
         args.id
           ? translate('auto.store.slices.sparse.presets.811be06b57', 'Failed to update preset')
           : translate('auto.store.slices.sparse.presets.c96b770172', 'Failed to save preset'),
         {
-          description: message,
+          description: readIpcErrorDetail(err) ?? String(err),
           duration: ERROR_TOAST_DURATION
         }
       )
@@ -207,17 +223,16 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
       }
     }))
     try {
-      await window.api.sparsePresets.remove({ repoId, presetId })
+      await removeRuntimeSparsePreset(repoHostId(get(), repoId), { repoId, presetId })
       toast.success(translate('auto.store.slices.sparse.presets.ee434d7941', 'Preset removed'))
     } catch (err) {
       set((s) => ({
         sparsePresetsByRepo: { ...s.sparsePresetsByRepo, [repoId]: previous }
       }))
-      const message = err instanceof Error ? err.message : String(err)
       toast.error(
         translate('auto.store.slices.sparse.presets.6ed7d6010a', 'Failed to remove preset'),
         {
-          description: message,
+          description: readIpcErrorDetail(err) ?? String(err),
           duration: ERROR_TOAST_DURATION
         }
       )

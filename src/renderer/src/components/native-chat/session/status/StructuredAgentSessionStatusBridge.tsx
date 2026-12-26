@@ -6,23 +6,27 @@ import { subscribeStructuredAgentLaunchStatus } from '@/lib/agent-session/launch
 import { getStructuredAgentSessionLaunchFailedAt } from '@/lib/agent-session/launch/structured-agent-session-launch-failed-at'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import type { StructuredChatCompanionWrite } from '@/store/slices/agent-status/structured-chat-companion-writes'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
   getStructuredAgentSessionStatusFeed,
   structuredAgentSessionStatusFeedKey
 } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import {
-  getStructuredAgentSessionTabs,
   getStructuredAgentSessionTabsInWorkspace,
+  structuredTabsShowingConversation,
   type StructuredTab
-} from './structured-agent-session-tabs'
-import { readTabMapChanges } from '@/store/keyed-record-change-reads'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
+import {
+  readBotBackgroundSessionTabs,
+  subscribeBotBackgroundSessionTabs,
+  withBotSessions
+} from '../../../bots/chats/bot-background-sessions'
 import {
   createTabOwnerCache,
   ownerInputChanged,
   ownerInputs
-} from './structured-agent-session-tab-owner-cache'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tab-owner-cache'
 import {
   createStructuredSessionMembership,
   type HostGroup,
@@ -32,13 +36,19 @@ import {
   sameCapturedInput,
   sameStatusInput
 } from './structured-agent-session-status-membership'
+import {
+  sessionMembers,
+  subscribeHostGroupStatus
+} from './structured-agent-session-preview-coalescing'
 
-function installStatusProjection(): () => void {
+export function installStatusProjection(): () => void {
   const membership = createStructuredSessionMembership()
-  const { members, membersByTabId, legacy } = membership
+  const { members, legacy } = membership
   const retired = new Set<Member>()
   let tabs: readonly StructuredTab[] | null = null
   let tabsSource: AppState['unifiedTabsByWorktree'] | null = null
+  // A bot's tabless sessions stand in for tabs; a change to them reconciles from the whole list.
+  let botTabsSource: readonly StructuredTab[] | null = null
   const groups = new Map<string, HostGroup>()
   const queue: (() => void)[] = []
   const ownerForTab = createTabOwnerCache()
@@ -87,59 +97,15 @@ function installStatusProjection(): () => void {
       (target ? structuredAgentSessionStatusFeedKey(target) : null) === input.member.hostKey
     )
   }
-  const companions = (input: ProjectionInput, writes: StructuredChatCompanionWrite[]): void => {
-    const { member, tab, sleptAt, directory } = input
-    if (
-      current(input) &&
-      (member.group ? member.group.feed.getSessionSleepState(tab.entityId) : null) === sleptAt
-    ) {
-      writes.push({ kind: 'slept-at', paneKey: member.paneKey, sleptAt })
-    }
-    if (!current(input)) {
-      return
-    }
-    const latestDirectory =
-      member.hostKey === 'local'
-        ? member.group?.feed.getSnapshot().get(tab.entityId)?.launchDirectory
-        : undefined
-    if (latestDirectory !== directory) {
-      return
-    }
-    writes.push(
-      directory
-        ? {
-            kind: 'launch-directory',
-            tabId: tab.id,
-            sessionId: tab.entityId,
-            launchDirectory: directory
-          }
-        : { kind: 'clear-launch-directory', tabId: tab.id, sessionId: tab.entityId }
-    )
-  }
   const project = (inputs: ProjectionInput[]): void => {
     const removed = [...retired]
     const dirty = inputs.filter(
       (input) => current(input) && !sameStatusInput(input.member.status, input)
     )
     const clean = (): void => {
-      const writes: StructuredChatCompanionWrite[] = []
-      for (const old of removed) {
-        if (!members.has(old.paneKey)) {
-          writes.push({ kind: 'slept-at', paneKey: old.paneKey, sleptAt: undefined })
-        }
-        const replacements = membersByTabId.get(old.tab.id) ?? []
-        if (![...replacements].some((member) => member.tab.entityId === old.tab.entityId)) {
-          writes.push({
-            kind: 'clear-launch-directory',
-            tabId: old.tab.id,
-            sessionId: old.tab.entityId
-          })
-        }
-      }
-      for (const input of inputs) {
-        companions(input, writes)
-      }
-      useAppStore.getState().applyStructuredChatCompanionWrites(writes)
+      useAppStore
+        .getState()
+        .applyStructuredChatCompanionWrites(membership.companionWrites(removed, inputs, current))
       for (const old of removed) {
         retired.delete(old)
       }
@@ -213,7 +179,7 @@ function installStatusProjection(): () => void {
             ? (getStructuredAgentSessionLaunchFailedAt(tab.entityId) ?? tab.createdAt)
             : null,
         sleptAt: group ? group.feed.getSessionSleepState(tab.entityId) : null,
-        directory: member.hostKey === 'local' ? summary?.launchDirectory : undefined
+        directory: summary?.launchDirectory
       }
       // Launch ticks and full host ticks carry every member; skip the unchanged ones.
       if (!sameCapturedInput(burst.peek(member) ?? member.captured, input)) {
@@ -259,23 +225,10 @@ function installStatusProjection(): () => void {
       unsubscribe: () => {}
     }
     groups.set(hostKey, created)
-    created.unsubscribe = feed.subscribe((change) =>
-      boundary(() => {
-        if (disposed) {
-          return
-        }
-        if (change === null) {
-          capture(created.members)
-          return
-        }
-        const selected = new Set<Member>()
-        for (const sessionId of change) {
-          created.membersBySession.get(sessionId)?.forEach((member) => selected.add(member))
-        }
-        // Membership changes prune superseded members, so the debt holds only current tabs.
-        created.owed.forEach((member) => selected.add(member))
-        capture(selected)
-      })
+    created.unsubscribe = subscribeHostGroupStatus(
+      created,
+      (due) => boundary(() => !disposed && groups.get(hostKey) === created && capture(due)),
+      (selected) => boundary(() => !disposed && capture(selected ?? created.members))
     )
     return { hostKey, group: created }
   }
@@ -295,7 +248,7 @@ function installStatusProjection(): () => void {
     source: AppState['unifiedTabsByWorktree'],
     placeTab: (tab: StructuredTab, paneKey: string) => void
   ): Member[] => {
-    const nextTabs = getStructuredAgentSessionTabs(source)
+    const nextTabs = withBotSessions(source)
     if (nextTabs === tabs) {
       return []
     }
@@ -309,13 +262,19 @@ function installStatusProjection(): () => void {
     const changed = new Set<Member>()
     const retiring: Member[] = []
     const placeTab = (tab: StructuredTab, paneKey: string) => place(state, tab, paneKey, changed)
-    if (source !== tabsSource) {
-      const changes = tabsSource ? readTabMapChanges(source, tabsSource) : null
+    const botTabs = readBotBackgroundSessionTabs()
+    if (source !== tabsSource || botTabs !== botTabsSource) {
+      const changes =
+        tabsSource && botTabs === botTabsSource ? readTabMapChanges(source, tabsSource) : null
       if (changes?.kind === 'addressed') {
         const listed = [...changes.workspaceIds].flatMap((workspaceId) => [
           ...getStructuredAgentSessionTabsInWorkspace(source, workspaceId)
         ])
-        retiring.push(...membership.reconcileTabs(listed, changes.tabIds, placeTab))
+        retiring.push(
+          ...membership.reconcileTabs(listed, changes.tabIds, placeTab, (paneKey) =>
+            structuredTabsShowingConversation(source, paneKey)
+          )
+        )
         tabs = null
       } else {
         retiring.push(...reconcileFromSnapshot(source, placeTab))
@@ -328,6 +287,7 @@ function installStatusProjection(): () => void {
     }
     // Advanced only after a normal return, so a throwing pass is retried by the next tab write.
     tabsSource = source
+    botTabsSource = botTabs
     if (ownersChanged) {
       for (const member of legacy) {
         place(state, member.tab, member.paneKey, changed)
@@ -348,15 +308,51 @@ function installStatusProjection(): () => void {
       })
     }
   }
-  const unsubscribeApp = useAppStore.subscribe((state: AppState, previous: AppState) => {
-    if (disposed) {
+  const restoreWorkspace = (worktreeId: string): void => {
+    const statuses = useAppStore.getState().agentStatusByPaneKey
+    const forgotten = statuses.projection.forgotten(true)
+    if (forgotten.size === 0) {
       return
     }
-    const ownersChanged = ownerInputs.some((key) => ownerInputChanged(state, previous, key))
-    if (ownersChanged || useAppStore.getState().unifiedTabsByWorktree !== tabsSource) {
-      boundary(() => reconcile(ownersChanged))
+    const missing: Member[] = []
+    for (const paneKey of forgotten) {
+      const member = members.get(paneKey)
+      if (!member || statuses.has(paneKey)) {
+        forgotten.delete(paneKey)
+      } else if (member.tab.worktreeId === worktreeId) {
+        forgotten.delete(paneKey)
+        if (member.group?.feed.getSnapshot().has(member.tab.entityId)) {
+          burst.forget(member)
+          member.status = undefined
+          member.captured = undefined
+          missing.push(member)
+        }
+      }
     }
-  })
+    if (missing.length) {
+      capture(missing)
+    }
+  }
+  // Subscribed first so a closed chat's stand-in exists before the tab write retires its pane.
+  const unsubscribeBackground = subscribeBotBackgroundSessionTabs(() =>
+    boundary(() => !disposed && reconcile(false))
+  )
+  const unsubscribeApp = useAppStore.subscribeKeys(
+    [...ownerInputs, 'activeWorktreeId'],
+    (state: AppState, previous: AppState) => {
+      if (disposed) {
+        return
+      }
+      const ownersChanged = ownerInputChanged(state, previous)
+      if (ownersChanged || useAppStore.getState().unifiedTabsByWorktree !== tabsSource) {
+        boundary(() => reconcile(ownersChanged))
+      }
+      const openedWorktreeId = state.activeWorktreeId
+      if (openedWorktreeId && openedWorktreeId !== previous.activeWorktreeId) {
+        boundary(() => restoreWorkspace(openedWorktreeId))
+      }
+    }
+  )
   const unsubscribeLaunch = subscribeStructuredAgentLaunchStatus((sessionIds) =>
     boundary(() => {
       if (disposed) {
@@ -367,13 +363,9 @@ function installStatusProjection(): () => void {
         capture(members.values())
         return
       }
-      const selected = new Set<Member>()
-      for (const group of groups.values()) {
-        for (const sessionId of sessionIds) {
-          group.membersBySession.get(sessionId)?.forEach((member) => selected.add(member))
-        }
-      }
-      capture(withOwed(selected))
+      capture(
+        withOwed([...groups.values()].flatMap((group) => [...sessionMembers(group, sessionIds)]))
+      )
     })
   )
   boundary(() => reconcile(false))
@@ -382,6 +374,7 @@ function installStatusProjection(): () => void {
     burst.dispose()
     unsubscribeApp()
     unsubscribeLaunch()
+    unsubscribeBackground()
     for (const group of groups.values()) {
       group.members.clear()
       group.unsubscribe()

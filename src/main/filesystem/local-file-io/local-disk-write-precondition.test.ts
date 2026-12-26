@@ -1,49 +1,74 @@
-import { link, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { promisify } from 'node:util'
+import { build } from 'esbuild'
+import { afterEach, expect, it } from 'vitest'
 import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { createLocalFilesystemProvider } from '../../providers/filesystem/local-provider'
+import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
 
-let base: string
-
-beforeEach(async () => {
-  base = await mkdtemp(join(await realpath(tmpdir()), 'orca-disk-write-precondition-'))
-})
+const directories: string[] = []
 
 afterEach(async () => {
-  await rm(base, { recursive: true, force: true })
+  await Promise.all(directories.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-describe('local provider guarded write', () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the write path reads nothing from the store; authorization is the injected stub.
-  const store = {} as RuntimeStore
-  const provider = () =>
-    createLocalFilesystemProvider({
-      requireStore: () => store,
-      resolveAuthorizedPath: vi.fn(async (path: string) => path)
+async function scratchFile(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-failed-save-'))
+  directories.push(dir)
+  return join(dir, 'notes.md')
+}
+
+const SAVE_IN_CHILD = `
+  import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
+  import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
+  const [path, oldText, newText] = process.argv.slice(2)
+  writeLocalTextFileWithDiskPrecondition(path, newText, {
+    expectedSignature: getDiskBaselineSignature(oldText)
+  }).then(
+    (result) => process.stdout.write(JSON.stringify(result)),
+    (error) => process.stdout.write(error.code)
+  )
+`
+
+// A file size limit makes the real write fail part way, like a full disk; Windows has none.
+it.skipIf(process.platform === 'win32').each([
+  { change: 'grows', oldLines: 100, newLines: 2000 },
+  { change: 'keeps its length', oldLines: 2000, newLines: 2000 }
+])(
+  'keeps the old text when a write fails part way and the file $change, so the same save works later',
+  async ({ oldLines, newLines }) => {
+    const path = await scratchFile()
+    const script = `${path}.cjs`
+    const oldText = 'old line\n'.repeat(oldLines)
+    const newText = 'new line\n'.repeat(newLines)
+    await writeFile(path, oldText)
+    await build({
+      stdin: { contents: SAVE_IN_CHILD, resolveDir: __dirname, loader: 'ts' },
+      outfile: script,
+      bundle: true,
+      platform: 'node'
     })
 
-  // Windows symlink creation requires elevated rights or Developer Mode.
-  it.skipIf(process.platform === 'win32').each([
-    ['a symlink', (target: string, alias: string) => symlink(target, alias)],
-    ['a hardlink', (target: string, alias: string) => link(target, alias)]
-  ])(
-    'lets only one save win when two clients reach one file through %s',
-    async (_label, makeAlias) => {
-      const target = join(base, 'target.ts')
-      const alias = join(base, 'alias.ts')
-      await writeFile(target, 'original')
-      await makeAlias(target, alias)
-      const fromBaseline = { expectedSignature: getDiskBaselineSignature('original') }
+    const limited = await promisify(execFile)('sh', [
+      '-c',
+      'trap "" XFSZ; ulimit -f 8; exec "$@"',
+      'sh',
+      process.execPath,
+      script,
+      path,
+      oldText,
+      newText
+    ])
 
-      const results = await Promise.all([
-        provider().writeFileWithDiskPrecondition(target, 'through target', fromBaseline),
-        provider().writeFileWithDiskPrecondition(alias, 'through alias', fromBaseline)
-      ])
-
-      expect(results.filter((result) => result.ok)).toHaveLength(1)
-    }
-  )
-})
+    expect(limited.stdout).toBe('EFBIG')
+    expect(await readFile(path, 'utf8')).toBe(oldText)
+    expect(
+      await writeLocalTextFileWithDiskPrecondition(path, newText, {
+        expectedSignature: getDiskBaselineSignature(oldText)
+      })
+    ).toEqual({ ok: true })
+    expect(await readFile(path, 'utf8')).toBe(newText)
+  }
+)

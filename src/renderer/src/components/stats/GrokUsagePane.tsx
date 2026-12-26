@@ -1,21 +1,28 @@
 import { useState } from 'react'
 import { CalendarClock, ExternalLink, RefreshCw, Sparkles } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
+import { useUsageAfterReset } from '../status-bar/usage/useResetCountdownClock'
 import { formatUpdatedAt } from './usage-formatters'
+import { formatRateLimitUserFacingError } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
+import { appStoreActions } from '@/store/actions'
 
 export function GrokUsagePane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const grok = useAppStore((s) => s.rateLimits.grok)
-  const grokAuthConfigured = useAppStore((s) => s.rateLimits.grokAuthConfigured)
-  const refreshGrokRateLimits = useAppStore((s) => s.refreshGrokRateLimits)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const grok = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.grok)
+  const { limits: drawnUsage } = useUsageAfterReset(grok)
+  const grokAuthConfigured = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) => rateLimits.grokAuthConfigured
+  )
+  const refreshGrokRateLimits = appStoreActions.refreshGrokRateLimits
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   // Settled snapshots hide background refetch status; track manual-refresh feedback locally like StatusBar.
   const [isRefreshing, setIsRefreshing] = useState(false)
 
@@ -67,8 +74,8 @@ export function GrokUsagePane(): React.JSX.Element {
   }
 
   const weeklyPercent =
-    grok?.weekly && typeof grok.weekly.usedPercent === 'number'
-      ? Math.round(grok.weekly.usedPercent)
+    drawnUsage?.weekly && typeof drawnUsage.weekly.usedPercent === 'number'
+      ? Math.round(drawnUsage.weekly.usedPercent)
       : null
   const isFetching = isRefreshing || grok?.status === 'fetching'
 
@@ -84,7 +91,7 @@ export function GrokUsagePane(): React.JSX.Element {
             {formatUpdatedAt(grok?.updatedAt ?? null, t, intlLocale)}
             {grok?.error
               ? t('auto.components.stats.GrokUsagePane.h9i0j1k2l3', ' • {{value0}}', {
-                  value0: grok.error
+                  value0: formatRateLimitUserFacingError(grok.error, t)
                 })
               : ''}
           </p>

@@ -4,7 +4,6 @@ import { buildSearchableBrowserPages } from '@/lib/browser/palette/browser-palet
 import type { SearchableBrowserPage } from '@/lib/browser/palette/browser-palette-search'
 import { buildSearchableSimulatorTabs } from '@/lib/simulator/search/simulator-palette-search'
 import type { SearchableSimulatorTab } from '@/lib/simulator/search/simulator-palette-search-types'
-import '@/lib/workspace/search/tabs/workspace-tab-search-types'
 import { buildSearchableWorkspaceTabEntries } from '@/lib/workspace/search/tabs/workspace-tab-palette-entry-builder'
 import type { SearchableWorkspaceTab } from '@/lib/workspace/search/tabs/workspace-tab-search-types'
 import type { AppState } from '@/store/types'
@@ -113,7 +112,6 @@ export type OpenTabSearchAgentState = Pick<
   | 'terminalLayoutsByTabId'
 >
 
-// Offer every workspace tab across groups, including the active one, to match Cmd+J.
 export function selectOpenTabSearchEntryState(
   state: AppState,
   worktreeId: string
@@ -204,11 +202,15 @@ export function buildOpenTabSearchEntries(
   state: OpenTabSearchEntryState,
   agentState: OpenTabSearchAgentState,
   chatNames: StructuredChatTabNames,
+  excludedTabId: string | null = null,
   t?: Translate
 ): OpenTabSearchEntries {
   const scope = openTabSearchScope(state)
+  const excludedTab = state.unifiedTabsByWorktree[state.worktree.id]?.find(
+    (tab) => tab.id === excludedTabId
+  )
 
-  return {
+  const entries = {
     workspaceTabs: buildSearchableWorkspaceTabEntries({
       ...scope,
       unifiedTabsByWorktree: state.unifiedTabsByWorktree,
@@ -228,7 +230,8 @@ export function buildOpenTabSearchEntries(
       activeFileIdByWorktree: state.activeFileIdByWorktree,
       activeTabTypeByWorktree: state.activeTabTypeByWorktree,
       generatedTitlesEnabled: state.generatedTitlesEnabled,
-      chatNames
+      chatNames,
+      t
     }),
     browserPages: buildOpenTabSearchBrowserPages(state, scope),
     simulatorTabs: buildSearchableSimulatorTabs(
@@ -242,5 +245,17 @@ export function buildOpenTabSearchEntries(
       },
       t
     )
+  }
+  return {
+    workspaceTabs: entries.workspaceTabs.filter((entry) => entry.tab.id !== excludedTabId),
+    browserPages: entries.browserPages.filter(
+      (entry) =>
+        !(
+          excludedTab?.contentType === 'browser' &&
+          entry.workspace.id === excludedTab.entityId &&
+          entry.workspace.activePageId === entry.page.id
+        )
+    ),
+    simulatorTabs: entries.simulatorTabs.filter((entry) => entry.tab.id !== excludedTabId)
   }
 }

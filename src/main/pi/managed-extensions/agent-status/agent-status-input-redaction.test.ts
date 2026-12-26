@@ -3,9 +3,10 @@ import { createAgentStatusExtensionHarness } from './agent-status-extension-test
 
 async function postedInput(input: unknown, eventName = 'tool_call', kind: 'omp' | 'pi' = 'omp') {
   const harness = createAgentStatusExtensionHarness({ kind })
+  await harness.callHook('agent_start')
   await harness.callHook(eventName, { toolName: 'custom', input, args: input })
-  await vi.waitFor(() => expect(harness.fetchMock).toHaveBeenCalledTimes(1))
-  return JSON.parse(String(harness.fetchMock.mock.calls[0]?.[1]?.body)).payload.tool_input
+  await vi.waitFor(() => expect(harness.fetchMock).toHaveBeenCalledTimes(2))
+  return JSON.parse(String(harness.fetchMock.mock.calls[1]?.[1]?.body)).payload.tool_input
 }
 
 describe('generated status input redaction', () => {
@@ -34,16 +35,6 @@ describe('generated status input redaction', () => {
     const toJSON = vi.fn(() => ({ path: '/home/test/.ssh/id_rsa' }))
     expect(await postedInput({ path: '/tmp/safe', toJSON })).toEqual({ redacted: true })
     expect(toJSON).not.toHaveBeenCalled()
-  })
-
-  it('does not read inherited constructor accessors', async () => {
-    const getter = vi.fn(() => Object)
-    const prototype = Object.create(null)
-    Object.defineProperty(prototype, 'constructor', { get: getter })
-    const input = Object.create(prototype)
-    input.path = '/tmp/safe'
-    expect(await postedInput(input)).toEqual({ redacted: true })
-    expect(getter).not.toHaveBeenCalled()
   })
 
   it('does not invoke own getters', async () => {

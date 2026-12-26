@@ -1,3 +1,5 @@
+import { parseOrcaJournalSessionViaWorker } from '../scanners/orca-journal/session-scanner-orca-journal-worker'
+import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type {
   AiVaultAgent,
   AiVaultSession,
@@ -10,11 +12,7 @@ import {
 import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { parseAgentSessionFile } from '../parsing/session-scanner-agent-parser'
 import { withFullFirstUserPromptCapture } from './session-scanner-first-user-prompt-capture'
-import {
-  parseOpenCodeSqliteSessionViaWorker,
-  parseOpenCode2SqliteSessionViaWorker,
-  parseZcodeSqliteSessionViaWorker
-} from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
+import { parseForHost } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
 import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type { FileWithMtime } from '../session-scanner-types'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
@@ -72,34 +70,41 @@ async function parseSessionForFullFirstUserPrompt(args: {
   sessionId?: string
   codexHome: string | null
 }): Promise<AiVaultSession | null> {
+  const { agent, filePath, sessionId } = args
+  const orcaJournal = splitOrcaJournalSessionPath(filePath)
+  if (orcaJournal) {
+    return parseOrcaJournalSessionViaWorker({
+      fullFirstUserPrompt: true,
+      dbPath: orcaJournal.dbPath,
+      orcaSessionId: orcaJournal.orcaSessionId,
+      platform: process.platform
+    })
+  }
   // Full capture must run in the actual reader, including WSL guests.
-  if (args.agent === 'opencode' || args.agent === 'opencode2' || args.agent === 'zcode') {
-    const parse =
-      args.agent === 'opencode2'
-        ? parseOpenCode2SqliteSessionViaWorker
-        : args.agent === 'zcode'
-          ? parseZcodeSqliteSessionViaWorker
-          : parseOpenCodeSqliteSessionViaWorker
-    const fromSynthetic = splitOpenCodeSqliteCandidate(args.filePath, args.agent)
-    if (fromSynthetic) {
-      return parse({
+  if (
+    agent === 'opencode' ||
+    agent === 'opencode2' ||
+    agent === 'zcode' ||
+    agent === 'hermes' ||
+    agent === 'devin'
+  ) {
+    // Legacy OpenCode JSON and Devin exports use the file parser, even with a session ID.
+    const sqlite =
+      splitOpenCodeSqliteCandidate(filePath, agent) ??
+      (sessionId && agent !== 'devin' && !(agent === 'opencode' && filePath.endsWith('.json'))
+        ? { dbPath: filePath, sessionId }
+        : null)
+    if (sqlite) {
+      return parseForHost({
+        ...sqlite,
+        agent: agent === 'opencode' ? undefined : agent,
         fullFirstUserPrompt: true,
-        dbPath: fromSynthetic.dbPath,
-        sessionId: fromSynthetic.sessionId,
-        platform: process.platform
-      })
-    }
-    if (args.sessionId) {
-      return parse({
-        fullFirstUserPrompt: true,
-        dbPath: args.filePath,
-        sessionId: args.sessionId,
         platform: process.platform
       })
     }
   }
 
-  const file = await fileWithMtimeForPath(args.filePath, args.agent)
+  const file = await fileWithMtimeForPath(filePath)
   if (!file) {
     return null
   }
@@ -114,19 +119,7 @@ async function parseSessionForFullFirstUserPrompt(args: {
   )
 }
 
-async function fileWithMtimeForPath(
-  filePath: string,
-  agent: AiVaultAgent
-): Promise<FileWithMtime | null> {
-  // OpenCode dbPath#sessionId is synthetic; # in another agent's filename does not bypass stat.
-  if (agent === 'opencode' && splitOpenCodeSqliteCandidate(filePath)) {
-    return {
-      path: filePath,
-      mtimeMs: 0,
-      modifiedAt: new Date(0).toISOString()
-    }
-  }
-
+async function fileWithMtimeForPath(filePath: string): Promise<FileWithMtime | null> {
   try {
     // Use the parser's scan lane so stat cannot jump the live-transcript queue.
     const info = await wslGatedStat(filePath, 'scan')

@@ -1,6 +1,6 @@
 // One English table for WSL host refusals and status details: main builds the English wire text, the renderer translates by code.
 export const WSL_HOST_ADD_REFUSAL_COPY = {
-  turnedOff: 'WSL hosts are turned off in Settings → Experimental.',
+  turnedOff: 'WSL hosts are turned off in Settings → Remote Orca servers.',
   newWorkPaused:
     'Adding WSL hosts and moving projects onto them is paused in this build. Your saved WSL hosts keep working.',
   serverFilesMissing: 'This build of Orca can’t run WSL hosts (server files missing).',
@@ -8,6 +8,8 @@ export const WSL_HOST_ADD_REFUSAL_COPY = {
   distroStopped: '{{distro}} stopped since the list was read. Choose Start and add to start it.',
   distroUnverifiable:
     'WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.',
+  distroListUnavailable:
+    'Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.',
   wsl1: '{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}',
   notRegistered:
     '{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.',
@@ -28,7 +30,45 @@ export const WSL_HOST_STATUS_DETAIL_COPY = {
   serviceUnconfirmed: 'The WSL service did not confirm whether the distro runs.',
   peerCheckFailed:
     'Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}',
-  removalUnrecorded: 'Orca couldn’t record what this Remove left running: {{detail}}'
+  removalUnrecorded: 'Orca couldn’t record what this Remove left running: {{detail}}',
+  serverIdentityReset:
+    'It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.',
+  runsAsOtherUser: 'Runs as {{user}}. To use {{defaultUser}}, remove the host and add it again.',
+  installLockWait: {
+    one: 'Waiting for another Orca install in this distro to finish. If it doesn’t, Orca takes over in about {{count}} minute.',
+    other:
+      'Waiting for another Orca install in this distro to finish. If it doesn’t, Orca takes over in about {{count}} minutes.'
+  },
+  installLockWaitGivesUp: {
+    one: 'Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minute.',
+    other:
+      'Waiting for another Orca install in this distro to finish. If it doesn’t, Orca stops waiting in about {{count}} minutes.'
+  },
+  installLockWaitHolderGone:
+    'The other Orca install in this distro stopped. Orca takes over in a few seconds.',
+  setAsideServerRunning:
+    'An Orca server is still running in {{distro}} (process {{pid}}). Close Orca anywhere else it’s connected to {{distro}}. If the server keeps running, stop it with `kill {{pid}}` in {{distro}}. That also ends its open terminals and agents. Then try again.',
+  setAsidePortHere: 'A program in {{distro}} is using port {{port}}. Close it, then try again.',
+  setAsidePortOtherDistro:
+    'A program in another WSL distro is using port {{port}}. Close it, then try again.',
+  setAsidePortInUse:
+    'A program in {{distro}} or another WSL distro is using port {{port}}. Close it, then try again.',
+  setAsideHolderUnproven:
+    'Orca can’t confirm that the last server using this data has stopped. Close Orca anywhere else it’s connected to {{distro}}, then try again.',
+  setAsideOtherDisk:
+    'Orca’s data for {{distro}} is on a separate disk that another distro may be using. Move {{folder}} to the distro’s own disk, then try again.',
+  setAsideNoNetworkList:
+    'Orca couldn’t check {{distro}}: its network connections couldn’t be read. Nothing was changed. If this keeps happening, try `wsl --shutdown` in Windows, then connect again. That also stops every other distro and Docker Desktop.',
+  setAsideNoProcessList:
+    'Orca couldn’t check {{distro}}: its running programs couldn’t be read. Nothing was changed. If this keeps happening, try `wsl --shutdown` in Windows, then connect again. That also stops every other distro and Docker Desktop.',
+  setAsideContainer:
+    'Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.',
+  setAsideUnanswered:
+    'Orca couldn’t check {{distro}}: the earlier server didn’t give a clear answer. Nothing was changed. Close Orca anywhere else it’s connected to {{distro}}, then try again. If this keeps happening, run `wsl --shutdown` in Windows and connect again. That also stops every other distro and Docker Desktop.',
+  setAsideMoveFailed:
+    'Orca couldn’t check {{distro}}: the old files couldn’t be moved. Nothing was changed. Make sure its disk isn’t full or read-only, then try again.',
+  setAsideUnfinished:
+    'Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again.'
 } as const
 
 export type WslHostStatusDetailCode = keyof typeof WSL_HOST_STATUS_DETAIL_COPY
@@ -41,7 +81,7 @@ export type WslHostCodedText = { text: string; code: string; params?: WslHostCop
 export const WSL_LIST_DISTROS_COMMAND = 'wsl --list --verbose'
 
 export function wslSetVersion2Command(distro: string): string {
-  return `wsl --set-version ${distro} 2`
+  return `wsl --set-version ${/^[\w.-]+$/.test(distro) ? distro : `"${distro}"`} 2`
 }
 
 // One pass, so a distro name containing "{{detail}}" stays verbatim.
@@ -81,6 +121,21 @@ export function wslHostStatusDetailText(
   const template = typeof entry === 'string' ? entry : params.count === 1 ? entry.one : entry.other
   const text = fillWslHostCopy(template, params)
   return { text, code, ...(Object.keys(params).length > 0 ? { params } : {}) }
+}
+
+/** What a connect waits for while another install holds the server's install lock. */
+export function wslHostInstallLockWaitText(wait: {
+  takeoverInMs: number | null
+  givesUpInMs: number
+  holderGone?: boolean
+}): WslHostCodedText {
+  const minutes = (ms: number) => Math.max(1, Math.ceil(ms / 60_000))
+  if (wait.holderGone && wait.takeoverInMs !== null) {
+    return wslHostStatusDetailText('installLockWaitHolderGone')
+  }
+  return wait.takeoverInMs === null
+    ? wslHostStatusDetailText('installLockWaitGivesUp', { count: minutes(wait.givesUpInMs) })
+    : wslHostStatusDetailText('installLockWait', { count: minutes(wait.takeoverInMs) })
 }
 
 /** A coded Remove stop reason: English `reason` for older readers, code and params to translate it. */

@@ -1,4 +1,4 @@
-/** Production wiring for the E9 automation wake: host automations over runtime RPC, a userData file. */
+/** Production wiring for the automation wake: host automations over runtime RPC, a userData file. */
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { WslHostAutomationWake } from '../../wsl/host-lifecycle/wsl-host-automation-wake'
 import {
@@ -24,7 +24,12 @@ export function createWslHostAutomationWake(
         userDataPath(),
         environmentId,
         'automation.list',
-        undefined
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        // Bookkeeping, not use: it must neither hold an idle host up nor wake one (#46567).
+        { background: true }
       )
       if (!response.ok) {
         throw new Error(response.error.message)

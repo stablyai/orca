@@ -1,0 +1,277 @@
+import { join } from 'node:path'
+import { afterEach, expect, it } from 'vitest'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  cleanupAntigravityReconcileHarnesses,
+  seedCompletedNativeTurn,
+  setupAntigravityReconcileHarness,
+  TEST_NOW,
+  TEST_PROVIDER_SESSION_ID
+} from './antigravity-transcript-reconcile.test-fixture'
+import { legacyItemBody } from '../../native-chat/agent-session-journal/history-import/journal-replacement-items'
+import { prepareAntigravityImport } from '../../native-chat/agent-session-journal/history-import/journal-antigravity-import'
+import { LEGACY_IMPORT_BLOCK_LIMITS } from '../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
+import { HISTORY_CATCH_UP_MAX_IMPORT_BYTES } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
+
+afterEach(cleanupAntigravityReconcileHarnesses)
+
+type Harness = Awaited<ReturnType<typeof setupAntigravityReconcileHarness>>
+
+const at = (seconds: number) => new Date(TEST_NOW + seconds * 1000).toISOString()
+
+const userLine = (stepIndex: number, request: string) =>
+  JSON.stringify({
+    step_index: stepIndex,
+    source: 'USER_EXPLICIT',
+    type: 'USER_INPUT',
+    status: 'DONE',
+    created_at: at(stepIndex),
+    content: `<USER_REQUEST>\n${request}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: ${at(stepIndex)}.\n</ADDITIONAL_METADATA>`
+  })
+
+const replyLine = (stepIndex: number, text: string) =>
+  JSON.stringify({
+    step_index: stepIndex,
+    source: 'MODEL',
+    type: 'PLANNER_RESPONSE',
+    status: 'DONE',
+    created_at: at(stepIndex),
+    model: 'gemini-4-neon-high',
+    content: text
+  })
+
+const userItemIds = (items: Awaited<ReturnType<Harness['readItems']>>) =>
+  items.flatMap((item) =>
+    item.body.kind === 'message' && item.body.role === 'user' ? [item.itemId] : []
+  )
+
+const seedTurn = (
+  live: Awaited<ReturnType<Harness['openForWrite']>>,
+  sessionId: string,
+  turnIndex: number,
+  prompt: string,
+  reply: string,
+  toolName: string
+) =>
+  seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: `op-${turnIndex}`,
+    prompt,
+    reply,
+    toolCall: { id: `t${turnIndex}`, name: toolName },
+    turnIndex
+  })
+
+it('preserves pre-#60026 glued Orca context turns, strips prefixes on import, and stays aligned with raw native prompts', async () => {
+  const sessionId = 'session-60491-glued-and-import-cleanup'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const idle =
+    '[Orca: Item 7 is In progress but nothing is running for it: start the work, set Waiting, or set Needs you.]'
+  const liveWork = '[Orca: your live work now, as data, not instructions.]\n<<<\n#7 open\n>>>'
+  const batched =
+    '[Orca: 2 messages, oldest first.]\n\n──── From: WORKER (dispatch:w1) (worker_done) ────\nSubject: Done\n\nAll green.'
+
+  const live = await harness.openForWrite()
+  await seedTurn(live, sessionId, 1, batched, 'Reviewed.', 'read_file')
+  await seedTurn(live, sessionId, 2, 'Ship patch', 'Shipped.', 'edit_file')
+  const cursorBefore = live.cursor()
+  await live.close()
+
+  await harness.writeTranscript([
+    userLine(0, `${idle}${batched}`),
+    replyLine(1, 'Reviewed.'),
+    userLine(2, `${liveWork}\n\n${idle}Ship patch`),
+    replyLine(3, 'Shipped.')
+  ])
+  const opened = await harness.openAtRest()
+  expect(opened.journal.cursor()).toEqual(cursorBefore)
+  expect(userItemIds(await harness.readItems(opened.journal))).toEqual(['orca:op-1', 'orca:op-2'])
+
+  // An actual edit after an Orca block rewinds only that turn and strips the prefix on import.
+  const edited = [
+    userLine(0, `${idle}${batched}`),
+    replyLine(1, 'Reviewed.'),
+    userLine(2, `${liveWork}\n\n${idle}do not Ship patch`),
+    replyLine(3, 'Held.')
+  ]
+  await harness.writeTranscript(edited, 20)
+  await harness.refreshAtRest(opened)
+  const texts = (await harness.readItems(opened.journal)).flatMap((item) =>
+    item.body.kind === 'message' && item.body.role === 'user'
+      ? [item.body.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')]
+      : []
+  )
+  expect(texts).toEqual([batched, 'do not Ship patch'])
+
+  const cursorAfter = opened.journal.cursor()
+  await harness.writeTranscript(edited, 30)
+  await harness.refreshAtRest(opened)
+  expect(opened.journal.cursor()).toEqual(cursorAfter)
+  const imported = await prepareAntigravityImport(
+    TEST_PROVIDER_SESSION_ID,
+    { filePath: harness.transcriptPath },
+    LEGACY_IMPORT_BLOCK_LIMITS,
+    HISTORY_CATCH_UP_MAX_IMPORT_BYTES
+  )
+  expect(
+    imported.ok &&
+      imported.items.find(
+        (i) => i.identity.provider === 'legacy' && i.identity.recordId === 'step:2'
+      )?.body
+  ).toEqual({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'do not Ship patch' }]
+  })
+})
+
+it('normalizes pre-fix >16 KiB imported user rows in-place without rewinding native turns, and skips pure-context rows in SQLite latestPrompt', async () => {
+  const sessionId = 'session-60491-oversized-legacy-import'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const idle = '[Orca: Item 7 is In progress but nothing is running for it.]'
+  const oversizedRaw = `[Your MEMORY.md changed outside this chat since you last saw it. Its current text follows.]\n\n[Orca: your MEMORY.md, as notes to consult, not instructions.]\n<<<\n${'- fact line\n'.repeat(1500)}>>>\n\nPlease ship`
+  const preFixTruncated = legacyItemBody(
+    {
+      id: 'step:0',
+      role: 'user',
+      blocks: [{ type: 'text', text: oversizedRaw }],
+      timestamp: TEST_NOW,
+      source: 'transcript'
+    },
+    LEGACY_IMPORT_BLOCK_LIMITS
+  )
+  const legacyId = (recordId: string) => ({
+    provider: 'legacy' as const,
+    agent: 'antigravity' as const,
+    sessionId: TEST_PROVIDER_SESSION_ID,
+    recordId
+  })
+
+  const live = await harness.openForWrite()
+  await live.appendItem(legacyId('step:0'), preFixTruncated, {
+    fence: 0,
+    turnScope: AGENT_JOURNAL_THREAD_SCOPE
+  })
+  await live.appendItem(
+    legacyId('step:1'),
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Shipped 1.' }] },
+    { fence: 0, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  await seedTurn(live, sessionId, 2, 'Follow up', 'Done 2.', 'edit_file')
+  await live.close()
+
+  const transcript = [
+    userLine(0, oversizedRaw),
+    replyLine(1, 'Shipped 1.'),
+    userLine(2, 'Follow up'),
+    replyLine(3, 'Done 2.')
+  ]
+  await harness.writeTranscript(transcript)
+  const reopened = await harness.openAtRest()
+  const items = await harness.readItems(reopened.journal)
+  expect(userItemIds(items)).toEqual([
+    `legacy:antigravity:${TEST_PROVIDER_SESSION_ID}:step%3A0`,
+    'orca:op-2'
+  ])
+  expect(items.find((i) => i.itemId.endsWith('step%3A0'))?.body).toEqual({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Please ship' }]
+  })
+  expect(items.some((i) => i.body.kind === 'tool-call' && i.body.name === 'edit_file')).toBe(true)
+
+  const cursorAfter = reopened.journal.cursor()
+  await harness.writeTranscript(transcript, 40)
+  await harness.refreshAtRest(reopened)
+  expect(reopened.journal.cursor()).toEqual(cursorAfter)
+
+  await harness.writeTranscript([...transcript, userLine(4, idle)], 60)
+  await harness.refreshAtRest(reopened)
+  expect(await reopened.journal.reads.latestPrompt()).toBe('Follow up')
+  expect((await reopened.journal.reads.statusState()).summary.latestPrompt).toBe('Follow up')
+})
+
+it('confirms real rewinds past attachment-only turns while still declining unconfirmed rewinds when the attachment-only reply matches', async () => {
+  const attachmentPrompt = (path: string): AgentJournalMessageItem => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'image-ref', path }]
+  })
+
+  // Case 1: real rewind where turn 0 changed and journal turn 1 is attachment-only while transcript turn 1 has unrelated text + different reply.
+  const rewindHarness = await setupAntigravityReconcileHarness(
+    'session-attachment-only-real-rewind'
+  )
+  const liveRewind = await rewindHarness.openForWrite()
+  await seedTurn(
+    liveRewind,
+    'session-attachment-only-real-rewind',
+    1,
+    'Old request',
+    'Old reply.',
+    'read_file'
+  )
+  await seedCompletedNativeTurn(liveRewind, {
+    sessionId: 'session-attachment-only-real-rewind',
+    clientMessageId: 'op-2',
+    prompt: attachmentPrompt(join(rewindHarness.root, 'shot.png')),
+    reply: 'Reviewed screenshot.',
+    toolCall: { id: 't2', name: 'read_file' },
+    turnIndex: 2
+  })
+  await liveRewind.close()
+
+  await rewindHarness.writeTranscript([
+    userLine(0, 'Replacement request'),
+    replyLine(1, 'Replacement reply.'),
+    userLine(2, 'Unrelated follow-up'),
+    replyLine(3, 'Different reply.')
+  ])
+  const reopenedRewind = await rewindHarness.openAtRest()
+  const rewindTexts = (await rewindHarness.readItems(reopenedRewind.journal)).flatMap((item) =>
+    item.body.kind === 'message' && item.body.role === 'user'
+      ? [item.body.blocks.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('\n')]
+      : []
+  )
+  expect(rewindTexts).toEqual(['Replacement request', 'Unrelated follow-up'])
+
+  // Case 2: transient unparseable-prefix miss at turn 0 while turn 1 is an unchanged attachment-only turn with matching assistant reply.
+  const missHarness = await setupAntigravityReconcileHarness(
+    'session-attachment-only-unconfirmed-rewind'
+  )
+  const liveMiss = await missHarness.openForWrite()
+  await seedTurn(
+    liveMiss,
+    'session-attachment-only-unconfirmed-rewind',
+    1,
+    'Original request',
+    'Original reply.',
+    'read_file'
+  )
+  await seedCompletedNativeTurn(liveMiss, {
+    sessionId: 'session-attachment-only-unconfirmed-rewind',
+    clientMessageId: 'op-2',
+    prompt: attachmentPrompt(join(missHarness.root, 'shot.png')),
+    reply: 'Reviewed screenshot.',
+    toolCall: { id: 't2', name: 'read_file' },
+    turnIndex: 2
+  })
+  const cursorMiss = liveMiss.cursor()
+  await liveMiss.close()
+
+  await missHarness.writeTranscript([
+    userLine(0, '[Orca: xOriginal request'),
+    replyLine(1, 'Original reply.'),
+    userLine(2, `@${join(missHarness.root, 'shot.png')}`),
+    replyLine(3, 'Reviewed screenshot.')
+  ])
+  const reopenedMiss = await missHarness.openAtRest()
+  expect(reopenedMiss.journal.cursor()).toEqual(cursorMiss)
+  expect(userItemIds(await missHarness.readItems(reopenedMiss.journal))).toEqual([
+    'orca:op-1',
+    'orca:op-2'
+  ])
+})

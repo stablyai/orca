@@ -1,6 +1,7 @@
 import type React from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import type { PendingMarkdownAnchor } from '@/store/slices/editor/types/pending-editor-reveal'
 
 export type RichMarkdownEditorProps = {
   fileId: string
@@ -26,4 +27,8 @@ export type RichMarkdownEditorProps = {
   markdownReviewContent?: string
   // Show stripped front matter below the toolbar without giving it to the rich editor.
   headerSlot?: React.ReactNode
+  /** A `file.md#heading` link's heading for this view; the editor scrolls there once and consumes it. */
+  pendingAnchor?: PendingMarkdownAnchor | null
+  /** Called once the editor used `pendingAnchor`, found or not, so the owner can consume it. */
+  onPendingAnchorSettled?: () => void
 }

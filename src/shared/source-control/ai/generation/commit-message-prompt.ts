@@ -1,30 +1,6 @@
+import type { GenerationArgument } from './generation-argument'
 import { extractLeadingEnvAssignments } from '../../../shell/launch/command-environment'
-// Share prompt wording between renderer preview/tests and main generation.
-
-const COMMIT_MESSAGE_BASE_PROMPT = `You are generating a single git commit message.
-Read the staged diff below and produce the message.
-
-Rules:
-- First line: imperative mood, <= 72 chars, no trailing period.
-- Optional body: blank line, then wrapped at 72 chars explaining WHY.
-- Output ONLY the commit message - no preamble, no code fences, no quotes.
-- Do not include "Co-authored-by" or other git trailers.
-
-Staged diff:
-\`\`\`diff
-{{DIFF}}
-\`\`\`
-`
-
-/** Append custom suffix verbatim so user style instructions can override defaults. */
-export function buildCommitPrompt(diff: string, customSuffix: string): string {
-  const base = COMMIT_MESSAGE_BASE_PROMPT.replace('{{DIFF}}', diff)
-  const trimmedSuffix = customSuffix.trim()
-  if (!trimmedSuffix) {
-    return base
-  }
-  return `${base}\n\nAdditional user prompt:\n${trimmedSuffix}`
-}
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 
 export const STAGED_DIFF_BYTE_BUDGET = 200_000
 
@@ -54,7 +30,7 @@ function clipSectionOnLineBoundary(section: string, limit: number): string {
   }
 
   const markerFor = (omitted: number): string => `\n...(diff truncated, ${omitted} bytes omitted)\n`
-  let marker = markerFor(section.length)
+  const marker = markerFor(section.length)
   if (marker.length >= limit) {
     return marker.slice(0, limit)
   }
@@ -63,10 +39,17 @@ function clipSectionOnLineBoundary(section: string, limit: number): string {
   // that would discard most of the budget (one very long line).
   const target = limit - marker.length
   const lineBreak = section.lastIndexOf('\n', target)
-  const cut = lineBreak > target / 2 ? lineBreak : target
-  const omitted = section.length - cut
-  marker = markerFor(omitted)
-  return `${section.slice(0, Math.min(cut, Math.max(0, limit - marker.length)))}${marker}`
+  const kept = sliceAtCodeUnitLimit(section, lineBreak > target / 2 ? lineBreak : target)
+  return `${kept}${markerFor(section.length - kept.length)}`
+}
+
+/** Cap a prompt section to `maxChars` code units with an omission note. */
+export function limitSection(value: string, maxChars: number): string {
+  if (value.length <= maxChars) {
+    return value
+  }
+  const kept = sliceAtCodeUnitLimit(value, maxChars)
+  return `${kept}\n\n[truncated: ${value.length - kept.length} characters omitted]`
 }
 
 /** Redistribute unused per-file shares so one huge generated file cannot starve smaller human-authored changes. */
@@ -116,7 +99,18 @@ export function truncateDiffForPrompt(
 export const CUSTOM_PROMPT_PLACEHOLDER = '{prompt}'
 
 /** Original [start,end) offsets. divergesFromShell marks operators, leading #, expansion openers spanning tokens, or cmd single quotes; token values alone cannot recover these hazards. */
-export type CommandTokenSpan = { start: number; end: number; divergesFromShell: boolean }
+export type CommandTokenSpan = {
+  start: number
+  end: number
+  divergesFromShell: boolean
+  /** The shell would expand part of it (a variable, substitution, glob, or cmd `%VAR%`), so the
+   *  argv it yields at runtime can differ from the token. */
+  shellExpands: boolean
+  /** A SHELL_SYNTAX character outside quotes and escapes; only tokenizeCustomCommandTemplate records it. */
+  unquotedShellSyntax?: boolean
+}
+
+export const SHELL_SYNTAX = /[|&;<>(){}[\]*?!]/
 
 export type TokenizeCustomCommandResult =
   | { ok: true; tokens: string[]; spans: CommandTokenSpan[] }
@@ -137,6 +131,8 @@ export function tokenizeCustomCommandTemplate(
   let inToken = false
   let tokenStart = 0
   let divergesFromShell = false
+  let unquotedShellSyntax = false
+  let shellExpands = false
   let quote: '"' | "'" | null = null
   let i = 0
 
@@ -153,6 +149,7 @@ export function tokenizeCustomCommandTemplate(
       // Expansion bodies can reopen nested shell quotes, invalidating tokenizer word boundaries.
       divergesFromShell ||=
         quote === '"' && (ch === '`' || (ch === '$' && '({'.includes(template[i + 1] ?? '\0')))
+      shellExpands ||= quote === '"' && (ch === '$' || ch === '`')
       if (ch === quote) {
         quote = null
         i++
@@ -190,10 +187,18 @@ export function tokenizeCustomCommandTemplate(
     if (/\s/.test(ch)) {
       if (inToken) {
         tokens.push(current)
-        spans.push({ start: tokenStart, end: i, divergesFromShell })
+        spans.push({
+          start: tokenStart,
+          end: i,
+          divergesFromShell,
+          shellExpands,
+          unquotedShellSyntax
+        })
         current = ''
         inToken = false
         divergesFromShell = false
+        unquotedShellSyntax = false
+        shellExpands = false
       }
       i++
       continue
@@ -208,6 +213,8 @@ export function tokenizeCustomCommandTemplate(
       ';&|<>`'.includes(ch) ||
       (ch === '#' && !inToken) ||
       (ch === '$' && '({\'"'.includes(template[i + 1] ?? '\0'))
+    unquotedShellSyntax ||= SHELL_SYNTAX.test(ch)
+    shellExpands ||= '$`*?['.includes(ch)
     current += ch
     inToken = true
     i++
@@ -218,7 +225,13 @@ export function tokenizeCustomCommandTemplate(
   }
   if (inToken) {
     tokens.push(current)
-    spans.push({ start: tokenStart, end: template.length, divergesFromShell })
+    spans.push({
+      start: tokenStart,
+      end: template.length,
+      divergesFromShell,
+      shellExpands,
+      unquotedShellSyntax
+    })
   }
   return { ok: true, tokens, spans }
 }
@@ -228,6 +241,8 @@ export type CustomCommandPlan =
       ok: true
       binary: string
       args: string[]
+      localArgs: GenerationArgument[]
+      trailingPrompt?: GenerationArgument
       stdinPayload: string | null
       env?: Record<string, string>
     }
@@ -258,13 +273,27 @@ export function planCustomCommand(
       : token
   const usesPlaceholder = commandTokens.some((t) => t.includes(CUSTOM_PROMPT_PLACEHOLDER))
   if (usesPlaceholder) {
+    const localArgs: GenerationArgument[] = rest.map((token) =>
+      token.includes(CUSTOM_PROMPT_PLACEHOLDER)
+        ? { value: substitute(token), literal: true }
+        : token
+    )
     return {
       ok: true,
       binary: substitute(binary),
       args: rest.map(substitute),
+      localArgs,
+      ...(rest.at(-1) === CUSTOM_PROMPT_PLACEHOLDER ? { trailingPrompt: localArgs.at(-1) } : {}),
       stdinPayload: null,
       ...(env ? { env } : {})
     }
   }
-  return { ok: true, binary, args: rest, stdinPayload: prompt, ...(env ? { env } : {}) }
+  return {
+    ok: true,
+    binary,
+    args: rest,
+    localArgs: rest,
+    stdinPayload: prompt,
+    ...(env ? { env } : {})
+  }
 }

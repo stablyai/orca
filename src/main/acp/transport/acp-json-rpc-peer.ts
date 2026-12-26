@@ -2,14 +2,14 @@ import type { Readable, Writable } from 'node:stream'
 import {
   readAcpResponse,
   type AcpResponse,
-  type AcpRequestOptions,
-  type AcpPendingResponse
+  type AcpRequestOptions
 } from './acp-response-settlement'
 
 import {
   createIncrementalNdjsonFramer,
   encodeNdjson
 } from '../../../shared/json-stream/main-process-ndjson-framer'
+import { countedRelayRecords } from '../../provider-relay/relayed-provider-consumption'
 import { AcpConnectionClosedError, startAcpRequestDeadline } from './acp-errors'
 import { AcpIncomingRequests } from './acp-incoming-requests'
 import { requestTimeout, resolveAcpPeerOptions, type AcpPeerOptions } from './acp-peer-limits'
@@ -20,6 +20,7 @@ import { detachProviderStreamErrorHandler } from '../../provider-process/provide
 import { ProviderOutputEnd } from '../../provider-process/provider-output-end'
 import { acpRpcEnvelopeSchema, type AcpJsonRpcMessage } from './acp-rpc-envelope'
 import { rejectUnreadableAcpReply, settleAcpReply } from './acp-peer-reply'
+import { AcpPendingCalls } from './acp-pending-calls'
 
 export type AcpRequestContext = { id: string | number | null; signal: AbortSignal }
 export type AcpPeerHandlers = {
@@ -35,11 +36,11 @@ export type AcpPeerHandlers = {
   onOtherLine?: (line: string, cut?: boolean) => void
 }
 export class AcpJsonRpcPeer {
-  private readonly pending = new Map<number, AcpPendingResponse>()
+  readonly calls = new AcpPendingCalls(() => this.terminalError ?? this.outputEnd.error)
+  private readonly pending = this.calls.pending
   private readonly incoming: AcpIncomingRequests
   private readonly writer: AcpWriteQueue
   private readonly framer: ReturnType<typeof createIncrementalNdjsonFramer>
-  private nextId = 1
   private terminalError?: Error
   private readonly outputEnd: ProviderOutputEnd
   private drainingNotifications = false
@@ -63,7 +64,8 @@ export class AcpJsonRpcPeer {
       this.limits.maxIncomingRequests,
       (message) => this.diagnose(message)
     )
-    this.framer = createIncrementalNdjsonFramer(
+    const counted = countedRelayRecords(
+      input,
       (record) => this.dispatch(record),
       (rejected) => {
         if (rejected.kind === 'line-too-long') {
@@ -77,9 +79,12 @@ export class AcpJsonRpcPeer {
         } else {
           this.otherLine(rejected.line)
         }
-      },
-      { maxLineBytes: this.limits.maxLineBytes }
+      }
     )
+    // A relayed agent's acks follow the records handled here, never lines still buffered.
+    this.framer = createIncrementalNdjsonFramer(counted.onRecord, counted.onRejected, {
+      maxLineBytes: this.limits.maxLineBytes
+    })
     input.setEncoding('utf8')
     input.on('data', this.onData)
     input.on('end', this.onInputEnd)
@@ -119,14 +124,18 @@ export class AcpJsonRpcPeer {
       return Promise.reject(new Error('ACP pending request capacity exceeded'))
     }
     let timeoutMs: number | null
+    let id: number
+    let line: string
     try {
       timeoutMs = requestTimeout(
         options.timeoutMs === undefined ? this.limits.requestTimeoutMs : options.timeoutMs
       )
+      id = this.calls.nextId()
+      line = encodeNdjson({ jsonrpc: '2.0', id, method, params }, this.limits.maxLineBytes)
     } catch (error) {
       return Promise.reject(error)
     }
-    const id = this.nextId++
+    options.onId?.(id)
     const controller = new AbortController()
     return new Promise((resolve, reject) => {
       const settle = (response: AcpResponse): void => {
@@ -152,7 +161,7 @@ export class AcpJsonRpcPeer {
         reject: (error) => settle({ error }),
         timer
       })
-      void this.send({ jsonrpc: '2.0', id, method, params }, controller.signal).catch((error) => {
+      void this.writer.write(line, controller.signal).catch((error) => {
         const pending = this.pending.get(id)
         // A write lost to the agent no longer reading leaves the call to the output drain.
         if (!pending || this.outputEnd.error) {
@@ -165,23 +174,14 @@ export class AcpJsonRpcPeer {
     })
   }
 
-  notify(method: string, params: unknown): Promise<void> {
-    return this.send({ jsonrpc: '2.0', method, params })
-  }
-
+  notify = (method: string, params: unknown): Promise<void> =>
+    this.send({ jsonrpc: '2.0', method, params })
   /** Aborts signals; handlers still own replies. */
-  cancelIncomingRequests(): void {
-    this.incoming.cancel()
-  }
-
-  close(error: Error = new AcpConnectionClosedError()): void {
-    this.shutdown(error, false)
-  }
-
+  cancelIncomingRequests = (): void => this.incoming.cancel()
+  close = (error: Error = new AcpConnectionClosedError()): void => this.shutdown(error, false)
   /** Reject calls immediately; the process owner bounds how long final notifications can arrive. */
-  drainNotifications(error: Error = new AcpConnectionClosedError()): void {
+  drainNotifications = (error: Error = new AcpConnectionClosedError()): void =>
     this.shutdown(error, true)
-  }
 
   private shutdown(error: Error, drainNotifications: boolean): void {
     if (this.terminalError && (!this.drainingNotifications || drainNotifications)) {
@@ -201,11 +201,7 @@ export class AcpJsonRpcPeer {
     this.outputEnd.detach()
     this.terminalError = error
     this.writer.close(error)
-    for (const pending of this.pending.values()) {
-      clearTimeout(pending.timer)
-      pending.reject(error)
-    }
-    this.pending.clear()
+    this.calls.rejectAll(error)
     this.incoming.close(error)
     try {
       this.handlers.onClose?.(error)
@@ -222,7 +218,6 @@ export class AcpJsonRpcPeer {
     }
   }
   private readonly onEnd = (): void => this.close()
-
   private endOutput(error: Error): void {
     if (this.terminalError || !this.outputEnd.begin(error)) {
       return
@@ -314,7 +309,7 @@ export class AcpJsonRpcPeer {
     settleAcpReply({
       record,
       frame,
-      pending: this.pending,
+      calls: this.calls,
       rejectPending: (id, error) => this.rejectPending(id, error),
       diagnose: (message) => this.diagnose(message)
     })

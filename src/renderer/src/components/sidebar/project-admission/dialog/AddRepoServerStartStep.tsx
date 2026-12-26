@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { useState, type ComponentType, type ReactNode } from 'react'
 import { FolderOpen, Globe, Lightbulb, Loader2, Server } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -41,6 +42,14 @@ export function AddRepoServerPathStartStep({
   // Windows picks/Explorer drops arrive prefilled; expose their path immediately.
   const [pathEntryOpen, setPathEntryOpen] = useState(initialBrowsing || serverPath.trim() !== '')
 
+  const [attempted, setAttempted] = useSubmitAttempt(pathEntryOpen)
+  const pathError = useFieldError(attempted && !serverPath.trim())
+  const add = (kind: 'git' | 'folder'): void => {
+    setAttempted(true)
+    if (serverPath.trim() && !isAddingServerPath) {
+      onAddServerPath(kind)
+    }
+  }
   if (browsing && runtimeEnvironmentId) {
     return (
       <>
@@ -149,10 +158,7 @@ export function AddRepoServerPathStartStep({
             disabled={disabled}
             className="mx-auto block rounded px-2 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-40"
           >
-            {t(
-              'auto.components.sidebar.AddRepoServerStartStep.438493f214',
-              'Or enter a host path manually'
-            )}
+            {t('auto.components.sidebar.AddRepoServerStartStep.438493f214', 'Enter host path')}
           </button>
         </div>
       </>
@@ -186,6 +192,7 @@ export function AddRepoServerPathStartStep({
           <div className="flex gap-2">
             <Input
               id="server-project-path"
+              {...pathError.props}
               value={serverPath}
               onChange={(event) => onServerPathChange(event.target.value)}
               placeholder={t(
@@ -222,18 +229,15 @@ export function AddRepoServerPathStartStep({
               </TooltipContent>
             </Tooltip>
           </div>
+          {pathError.hint}
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <Button
-            onClick={() => onAddServerPath('git')}
-            disabled={!serverPath.trim() || isAddingServerPath}
-            className="h-10"
-          >
+          <Button onClick={() => add('git')} disabled={isAddingServerPath} className="h-10">
             {t('auto.components.sidebar.AddRepoServerStartStep.8da4d1a5be', 'Add Git Project')}
           </Button>
           <Button
-            onClick={() => onAddServerPath('folder')}
-            disabled={!serverPath.trim() || isAddingServerPath}
+            onClick={() => add('folder')}
+            disabled={isAddingServerPath}
             variant="outline"
             className="h-10"
           >

@@ -1,8 +1,15 @@
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
+import { translate } from '../../../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { jiraConnectionStatusSchema } from './jira-reply-schema'
-import { jiraConnectionStatusProbe, jiraConnectionStatusRead } from './mobile-jira-operations'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import {
+  JiraConnectRefusedError,
+  jiraAccountConnect,
+  jiraConnectionStatusProbe,
+  jiraConnectionStatusRead
+} from './mobile-jira-operations'
 
 export type MobileJiraConnection = {
   connected: boolean
@@ -10,6 +17,8 @@ export type MobileJiraConnection = {
   selection: JiraSiteSelection | null
   credentialError: string | null
   unavailableReason: string | null
+  /** The phone chose this site, so a status read already out must not put the old one back. */
+  sitePicked?: true
 }
 
 const DISCONNECTED: MobileJiraConnection = {
@@ -23,7 +32,13 @@ const DISCONNECTED: MobileJiraConnection = {
 export function extractJiraConnection(result: unknown): MobileJiraConnection {
   const decoded = jiraConnectionStatusSchema.safeParse(result)
   if (!decoded.success) {
-    return { ...DISCONNECTED, unavailableReason: 'Update Orca desktop to browse Jira on mobile.' }
+    return {
+      ...DISCONNECTED,
+      unavailableReason: translate(
+        'tasks.jiraConnect.updateHost',
+        'Update Orca on this host to browse Jira on mobile.'
+      )
+    }
   }
   const status = decoded.data
   const credentialError = status.credentialError?.trim() || null
@@ -101,4 +116,29 @@ export function jiraSiteLabel(site: JiraSite): string {
     return name
   }
   return site.siteUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')
+}
+
+/** `moved`: Tasks now uses another computer. `unavailable`: nothing was updated. */
+export type JiraRefreshOutcome = 'refreshed' | 'moved' | 'unavailable'
+
+export async function saveJiraAccount(
+  target: RpcClient,
+  args: { siteUrl: string; email: string; apiToken: string },
+  refresh: () => Promise<void>
+): Promise<void | { kind: 'saved-refresh-failed'; target: RpcClient }> {
+  const reply = await jiraAccountConnect.request(target, { ...args, authType: 'cloud' })
+  if (!reply.ok && reply.error.code === 'forbidden') {
+    throw new JiraConnectRefusedError()
+  }
+  const result = jiraAccountConnect.interpret(reply)
+  if (result.ok !== true) {
+    throw new Error(
+      result.error ?? translate('tasks.listErrors.connectJiraFailed', 'Failed to connect Jira')
+    )
+  }
+  try {
+    await refresh()
+  } catch {
+    return { kind: 'saved-refresh-failed', target }
+  }
 }

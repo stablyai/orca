@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { webContents } from 'electron'
-import { abortWhenRendererGone } from '../../ipc/renderer-lifetime-abort'
+import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
 
 import type {
   BrowserWebAuthnAccountRequest,
@@ -146,11 +146,5 @@ export function cancelBrowserWebAuthnAccountRequestsForSession(
     if (request.browserSession === browserSession) {
       request.settle(null)
     }
-  }
-}
-
-export function cancelAllBrowserWebAuthnAccountRequests(): void {
-  for (const request of pendingAccountRequests.values()) {
-    request.settle(null)
   }
 }

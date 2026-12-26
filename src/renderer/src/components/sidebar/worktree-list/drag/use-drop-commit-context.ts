@@ -29,23 +29,30 @@ export function useWorktreeDropCommitContext(args: {
     // Read confirmed copies at drop time because IDs alone also name other-host twins.
     const draggedCopies = () =>
       worktreePointerDragRef.current?.draggedCopies ?? worktreeDragSessionRef.current?.draggedCopies
+    const sourceGroupKey = () =>
+      worktreePointerDragRef.current?.sourceGroupKey ??
+      worktreeDragSessionRef.current?.sourceGroupKey
     return {
       scrollRef,
       workspaceStatuses,
-      worktreeDragGroups: session.worktreeDragGroups,
-      worktreeDragUnitGroups: session.worktreeDragUnitGroups,
+      getWorktreeDragGroups: session.getWorktreeDragGroups,
+      getWorktreeDragUnitGroups: session.getWorktreeDragUnitGroups,
       computeWorktreeDrop: session.computeWorktreeDrop,
       computeWorktreeStatusDrop: session.computeWorktreeStatusDrop,
       refreshWorktreeDragSession: session.refreshWorktreeDragSession,
       getEligibleLineageDropTarget: lineageDrop.getEligibleLineageDropTarget,
       commitWorktreeLineageParentDrop: lineageDrop.commitWorktreeLineageParentDrop,
-      captureFolderRetention: lineageDrop.captureFolderRetention,
+      captureParentRetention: lineageDrop.captureParentRetention,
       clearReorderedWorktreeParents: lineageDrop.clearReorderedWorktreeParents,
       clearWorktreeDrag: runtime.clearWorktreeDrag,
       onMoveWorktreesToStatus: (worktreeIds, status) =>
         onMoveWorktreesToStatus(worktreeIds, status, draggedCopies()),
       onMoveWorktreesToStatusAtIndex: (drop) =>
-        onMoveWorktreesToStatusAtIndex({ ...drop, draggedCopies: draggedCopies() }),
+        onMoveWorktreesToStatusAtIndex({
+          ...drop,
+          sourceGroupKey: drop.sourceGroupKey ?? sourceGroupKey(),
+          draggedCopies: draggedCopies()
+        }),
       onReorderWorktrees: (reorder) =>
         onReorderWorktrees({ ...reorder, draggedCopies: draggedCopies() }),
       onPinWorktrees: (worktreeIds) => onPinWorktrees(worktreeIds, draggedCopies())
@@ -60,12 +67,12 @@ export function useWorktreeDropCommitContext(args: {
     onReorderWorktrees,
     runtime.clearWorktreeDrag,
     scrollRef,
-    lineageDrop.captureFolderRetention,
+    lineageDrop.captureParentRetention,
     session.computeWorktreeDrop,
     session.computeWorktreeStatusDrop,
     session.refreshWorktreeDragSession,
-    session.worktreeDragGroups,
-    session.worktreeDragUnitGroups,
+    session.getWorktreeDragGroups,
+    session.getWorktreeDragUnitGroups,
     workspaceStatuses,
     worktreeDragSessionRef,
     worktreePointerDragRef

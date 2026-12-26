@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom'
 import { useAppStore } from '../../../store/index'
 import { isProvenProcessExit } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { RetainedPaneHost } from '../../tab-group/retained-pane/RetainedPaneHost'
-import type { ActivityTerminalPortalTarget } from '../../activity/activity-terminal-portal'
+import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import TerminalPane from '../TerminalPane'
-import type { HiddenTerminalPrewarm } from '../controller/terminal-pane-types'
-import { closeTerminalTab } from '../../terminal/terminal-tab-actions'
+import type { SchedulePanePrewarm } from '@/lib/pane-manager/terminal-rendering/pane-webgl-prewarm'
+import { closeTerminalTab } from '../../terminal/tab-lifecycle/terminal-tab-actions'
 import { shouldDeferParkedPtyExitTabClose } from '../parking/output-watchers/terminal-parked-tab-watchers'
 
 type TerminalOverlaySlotProps = {
@@ -20,9 +20,9 @@ type TerminalOverlaySlotProps = {
   isVisible: boolean
   isActive: boolean
   /** Hover prewarm of a hidden reveal target. */
-  hiddenPrewarm?: HiddenTerminalPrewarm | null
-  /** Visible on the unfocused side of a split. */
-  dimmed?: boolean
+  hiddenPrewarm?: 'layout' | SchedulePanePrewarm | null
+  /** Its group is one of several and not the focused one. */
+  unfocusedSplitGroup?: boolean
   activityTerminalPortal: ActivityTerminalPortalTarget | null
   onFocusOwningGroup: ((groupId: string) => void) | undefined
   consumeSuppressedPtyExit: (ptyId: string) => boolean
@@ -41,7 +41,7 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
   isVisible,
   isActive,
   hiddenPrewarm = null,
-  dimmed = false,
+  unfocusedSplitGroup = false,
   activityTerminalPortal,
   onFocusOwningGroup,
   consumeSuppressedPtyExit,
@@ -68,7 +68,7 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
       isWorktreeActive={isWorktreeActive || activityTerminalPortal !== null}
       isolatedPaneKey={activityTerminalPortal?.paneKey ?? null}
       measureWhileHidden={prewarm !== null}
-      warmRendererWhileHidden={prewarm === 'warm'}
+      warmRendererWhileHidden={typeof prewarm === 'function' ? prewarm : undefined}
       onPtyExit={(ptyId, exitCode) => {
         if (consumeSuppressedPtyExit(ptyId)) {
           return
@@ -105,11 +105,12 @@ export const TerminalOverlaySlot = memo(function TerminalOverlaySlot({
 
   return (
     <RetainedPaneHost
+      worktreeId={worktreeId}
       groupId={groupId}
       isVisible={isVisible}
       measureWhileHidden={shouldMeasureHiddenStartup || prewarm !== null}
       fitTerminal
-      dimmed={dimmed}
+      unfocusedSplitGroup={unfocusedSplitGroup}
       data-terminal-overlay-tab-id={terminalTabId}
       onFocusOwningGroup={onFocusOwningGroup}
     >

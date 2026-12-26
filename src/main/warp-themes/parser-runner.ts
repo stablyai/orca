@@ -1,4 +1,5 @@
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
+import { resolveMainBundleDir } from '../worker-threads/worker-thread-entry-path'
 import { app } from 'electron'
 import { join } from 'node:path'
 import type { ParsedWarpThemeResult, ParseWarpThemeOptions } from './parser'
@@ -13,7 +14,7 @@ function getParserWorkerPath(): string {
   if (app.isPackaged) {
     return join(process.resourcesPath, 'app.asar', 'out', 'main', 'warp-theme-parser-worker.js')
   }
-  return join(__dirname, 'warp-theme-parser-worker.js')
+  return join(resolveMainBundleDir(__dirname), 'warp-theme-parser-worker.js')
 }
 
 function isParsedWarpThemeResult(value: unknown): value is ParsedWarpThemeResult {
@@ -32,6 +33,7 @@ export function parseWarpThemeYamlWithTimeout(
 ): Promise<ParsedWarpThemeResult> {
   return new Promise((resolve) => {
     const worker = spawnWorkerThread(getParserWorkerPath(), {
+      name: 'orca-warp-theme-parser',
       workerData: { content, fileLabel, options }
     })
     let settled = false

@@ -3,15 +3,22 @@ import {
   type PtyListedSession,
   type PtySessionLifecycle
 } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import { isResourceViewInactive } from '../../../../../../shared/diagnostics/resource-view-admission'
+import {
+  isOutdatedSessionListing,
+  isResourceViewInactive
+} from '../../../../../../shared/diagnostics/resource-view-admission'
 import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   type DaemonSessionInventory,
+  type ListedIncarnations,
   EMPTY_DAEMON_SESSION_INVENTORY,
-  inventoryFromSessions
+  inventoryFromSessions,
+  reconcileResourceSessionListing
 } from './resource-session-inventory'
 
 const COOLDOWN_MS = 100
+// Back-to-back outdated listings mean nonstop churn; past this many the list is reported stale.
+const OUTDATED_RETRY_LIMIT = 3
 const EXIT_PUBLICATION_MS = 50
 
 /** One request survives view epochs, but only its dispatching epoch may publish it. */
@@ -19,17 +26,22 @@ export class ResourceSessionInventoryCache {
   private state: {
     sessionInventory: DaemonSessionInventory
     sessionsError: boolean
+    /** True while an outdated listing is being read again; the list shown can't back an action. */
+    rereading: boolean
     observedAt: number | null
     loading: boolean
   } = {
     sessionInventory: EMPTY_DAEMON_SESSION_INVENTORY,
     sessionsError: false,
+    rereading: false,
     observedAt: null,
     loading: false
   }
   private listeners = new Set<() => void>()
+  private removalListeners = new Map<(identity: string) => void, () => boolean>()
   private known = new Map<string, PtyListedSession>()
-  private identitiesByIncarnation = new Map<string, Set<string>>()
+  private readonly identitiesByIncarnation: ListedIncarnations = new Map()
+  private listing = 0
   // Suppression belongs only to the current listing, never to later authoritative results.
   private tombstones = new Set<string>()
   private epoch = 0
@@ -40,6 +52,7 @@ export class ResourceSessionInventoryCache {
   private exitPublicationTimer: ReturnType<typeof setTimeout> | null = null
   private inventoryChanged = false
   private lastStarted = -Infinity
+  private outdatedRetries = 0
 
   constructor(
     private list: () => Promise<PtyListedSession[]>,
@@ -50,6 +63,14 @@ export class ResourceSessionInventoryCache {
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
+  }
+  hasSession = (identity: string): boolean => this.known.has(identity)
+  subscribeRemoval = (
+    listener: (identity: string) => void,
+    hasTrackedIdentities: () => boolean
+  ): (() => void) => {
+    this.removalListeners.set(listener, hasTrackedIdentities)
+    return () => this.removalListeners.delete(listener)
   }
 
   private publish(patch: Partial<typeof this.state>): void {
@@ -78,6 +99,7 @@ export class ResourceSessionInventoryCache {
     this.active = active
     this.epoch++
     this.pendingRefresh = false
+    this.outdatedRetries = 0
     if (!active) {
       if (this.timer) {
         clearTimeout(this.timer)
@@ -146,43 +168,55 @@ export class ResourceSessionInventoryCache {
         if (!sessions || !this.active || epoch !== this.epoch) {
           return
         }
-        const deduped = new Map<string, PtyListedSession>()
-        const identitiesByIncarnation = new Map<string, Set<string>>()
-        for (const session of sessions) {
-          const identity = ptySessionIdentity(session)
-          const incarnation = ptySessionIdentity({
-            id: session.id,
-            incarnationId: session.incarnationId
-          })
-          deduped.set(identity, session)
-          const identities = identitiesByIncarnation.get(incarnation) ?? new Set<string>()
-          identities.add(identity)
-          identitiesByIncarnation.set(incarnation, identities)
+        const previous = this.known
+        const trackRemovals =
+          previous.size > 0 &&
+          this.removalListeners.values().some((hasTrackedIdentities) => hasTrackedIdentities())
+        const { deduped, unchanged, retained, pendingRefresh } = reconcileResourceSessionListing(
+          sessions,
+          previous,
+          this.identitiesByIncarnation,
+          ++this.listing,
+          this.tombstones,
+          { compareExisting: !this.inventoryChanged, trackRemovals }
+        )
+        this.pendingRefresh ||= pendingRefresh
+        this.outdatedRetries = 0
+        const patch = {
+          sessionsError: false,
+          rereading: false,
+          observedAt: Date.now()
         }
-        for (const [incarnation, identities] of identitiesByIncarnation) {
-          if (!this.tombstones.has(incarnation)) {
-            continue
-          }
-          if (identities.size > 1) {
-            this.pendingRefresh = true
-            continue
-          }
-          for (const identity of identities) {
-            deduped.delete(identity)
-          }
-          identitiesByIncarnation.delete(incarnation)
+        if (unchanged && deduped.size === previous.size) {
+          this.publish(patch)
+          return
         }
         this.known = deduped
-        this.identitiesByIncarnation = identitiesByIncarnation
-        this.publishInventory({
-          sessionsError: false,
-          observedAt: Date.now()
-        })
+        // A title change or addition never needs to walk the old identities.
+        if (trackRemovals && retained < previous.size) {
+          for (const identity of previous.keys()) {
+            if (!deduped.has(identity)) {
+              this.publishRemoval(identity)
+            }
+          }
+        }
+        this.publishInventory(patch)
       })
       .catch((error: unknown) => {
-        if (this.active && epoch === this.epoch && !isResourceViewInactive(error)) {
-          this.publish({ sessionsError: true })
+        if (!this.active || epoch !== this.epoch || isResourceViewInactive(error)) {
+          return
         }
+        // A healthy daemon whose answer a spawn or exit outdated: read again, never show it as down.
+        if (isOutdatedSessionListing(error) && this.outdatedRetries < OUTDATED_RETRY_LIMIT) {
+          this.outdatedRetries += 1
+          this.pendingRefresh = true
+          if (!this.state.rereading) {
+            this.publish({ rereading: true })
+          }
+          return
+        }
+        this.outdatedRetries = 0
+        this.publish({ sessionsError: true, rereading: false })
       })
       .finally(() => {
         this.tombstones.clear()
@@ -216,7 +250,7 @@ export class ResourceSessionInventoryCache {
     if (event.ptySourceDisowned || !isProvenProcessExit(event.code)) {
       return
     }
-    const identities = this.identitiesByIncarnation.get(ptySessionIdentity(event))
+    const identities = this.identitiesByIncarnation.get(ptySessionIdentity(event))?.identities
     if (
       !event.incarnationId &&
       (this.localOnly ||
@@ -241,7 +275,7 @@ export class ResourceSessionInventoryCache {
 
   private removeIdentity(id: string, incarnationId?: string): boolean {
     const incarnation = ptySessionIdentity({ id, incarnationId })
-    const identities = this.identitiesByIncarnation.get(incarnation)
+    const identities = this.identitiesByIncarnation.get(incarnation)?.identities
     if (identities && identities.size > 1) {
       this.invalidate()
       return false
@@ -254,7 +288,17 @@ export class ResourceSessionInventoryCache {
     if (identity === undefined) {
       return false
     }
-    return this.known.delete(identity)
+    const removed = this.known.delete(identity)
+    if (removed) {
+      this.publishRemoval(identity)
+    }
+    return removed
+  }
+
+  private publishRemoval(identity: string): void {
+    for (const listener of this.removalListeners.keys()) {
+      listener(identity)
+    }
   }
 
   remove(id: string, incarnationId?: string): void {

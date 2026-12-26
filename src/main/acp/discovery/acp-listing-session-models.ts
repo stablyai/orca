@@ -4,11 +4,26 @@ import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import type { AcpSessionModelDiscovery } from './acp-model-discovery-policy'
+import {
+  applyConfigModelEfforts,
+  type AcpSessionModelDiscovery
+} from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import type { AcpSessionStarted, AcpSessionStartOptions } from '../protocol/acp-session-setup'
+import {
+  acpSessionAuthOptions,
+  type AcpSessionStarted,
+  type AcpSessionStartOptions
+} from '../protocol/acp-session-setup'
+import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
+import { acpConfiguredSelection } from '../options/acp-new-session-model'
+import {
+  acpEffortOption,
+  acpSelectByCategory,
+  acpSelectChoices
+} from '../options/acp-select-choices'
 import type {
   InitializeResponse,
   SetSessionConfigOptionResponse
@@ -16,6 +31,7 @@ import type {
 import type { AgentModelCatalogReady } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import { AcpAgentError } from '../transport/acp-errors'
+import { rethrowClassifiedAcpAuthError } from '../launch/acp-auth-error-classifier'
 
 /** Session-free capability boundary: no session methods are exposed. */
 export type AcpModelCatalogConnection = {
@@ -28,6 +44,7 @@ export type AcpModelCatalogSessionConnection = Omit<
   AcpModelCatalogConnection,
   'requestSessionFreeExtension'
 > & {
+  readonly pid?: number
   start(options: AcpSessionStartOptions): Promise<AcpSessionStarted>
   setConfigOption(configId: string, value: string): Promise<SetSessionConfigOptionResponse>
   deleteSession(sessionId: string): Promise<unknown>
@@ -37,16 +54,27 @@ export type AcpModelCatalogSessionConnection = Omit<
 async function startListingSession(
   connection: AcpModelCatalogSessionConnection,
   workspace: string,
-  operation?: StructuredAgentResolutionOperation
+  operation?: StructuredAgentResolutionOperation,
+  auth?: Pick<
+    AcpSessionStartOptions,
+    'authMethodId' | 'authenticateBeforeSession' | 'authMethodUnavailableMessage'
+  >
 ): Promise<AcpSessionStarted> {
   return retryAcpRequest(
-    () => connection.start({ cwd: workspace, mcpServers: [] }),
+    () => connection.start({ cwd: workspace, mcpServers: [], ...auth }),
     {
       signal: operation?.signal,
       assertCurrent: () => assertStructuredAgentResolutionCurrent(operation)
     },
     (error) => error instanceof AcpAgentError && error.code === -32603
   )
+}
+
+export type AcpReadSessionModelsResult = {
+  models: AgentSessionModelOption[]
+  attemptedModels: string[]
+  /** What the agent's new chats start on, from its settings or a listing that names its configured model; `{}` when unknown. */
+  configured?: { model?: string; effort?: string }
 }
 
 /** Lists models from a disposable session, learning menus for the models it starts on or switches to. */
@@ -66,16 +94,41 @@ export async function readSessionModels(
       known: (model: string) => boolean
     ) => void
     demanded: NonNullable<AgentModelCatalogProgress['demanded']>
-  }
-): Promise<{ models: AgentSessionModelOption[]; attemptedModels: string[] }> {
+  },
+  onSessionStarted?: (sessionId: string) => void,
+  authContext?: {
+    env: Readonly<Record<string, string>>
+    antigravityChatAuth?: AntigravityChatAuthConfig
+    launchArgs?: readonly string[]
+    launchCwd?: string
+    launchedAtMs?: number
+  },
+  configEfforts?: ReadonlyMap<string, readonly AgentSessionOptionChoice[]>
+): Promise<AcpReadSessionModelsResult> {
   const initialized = await connection.initialize()
   assertStructuredAgentResolutionCurrent(operation)
   observeAcpForkSupport(spec.agent, initialized)
   const deletes = Boolean(initialized.agentCapabilities?.sessionCapabilities?.delete)
-  if (!deletes && !listing.sessionFolderArgs) {
+  if (!deletes && !listing.argsInSessionFolder && !listing.discardSession) {
     throw new Error(`${spec.agent} cannot delete a session, so it lists its models only in chats`)
   }
-  const started = await startListingSession(connection, workspace, operation)
+  const auth = authContext
+    ? acpSessionAuthOptions(spec, initialized, authContext.env, authContext.antigravityChatAuth)
+    : undefined
+  const started = await startListingSession(connection, workspace, operation, auth).catch(
+    (error: unknown) =>
+      authContext?.launchArgs && authContext.launchCwd
+        ? rethrowClassifiedAcpAuthError(spec.classifyAuthError, error, {
+            args: authContext.launchArgs,
+            cwd: authContext.launchCwd,
+            env: authContext.env,
+            pid: connection.pid,
+            launchedAtMs: authContext.launchedAtMs,
+            antigravityChatAuth: authContext.antigravityChatAuth
+          })
+        : Promise.reject(error)
+  )
+  onSessionStarted?.(started.sessionId)
   let stopped = false
   const cleanup = async (): Promise<void> => {
     stopped = true
@@ -87,14 +140,20 @@ export async function readSessionModels(
   }
   const options = new AcpStructuredOptions(spec.dialect)
   options.adoptSession(started.response, 'new')
-  let models = [...options.read().models]
+  // Read before probing moves the session: a chat its settings do not move starts here.
+  const openedOn =
+    (spec.configuredModel || listing.listingNamesConfiguredModel) && launchedModel === undefined
+      ? options.configuredDefault()
+      : undefined
+  let models = applyConfigModelEfforts(options.read().models, configEfforts, 'unknown-only')
   const attemptedModels: string[] = []
+  const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
   const partial = () => {
     stopped = true
-    return { models: [...models], attemptedModels: [...attemptedModels] }
+    return snapshot()
   }
   ready?.(cleanup, models.length > 0 ? partial : undefined)
-  const progress = () => publish?.({ models: [...models], attemptedModels: [...attemptedModels] })
+  const progress = () => publish?.(snapshot())
   try {
     if (launchedModel !== undefined) {
       attemptedModels.push(launchedModel)
@@ -106,24 +165,42 @@ export async function readSessionModels(
         )
       }
       progress()
-    } else if (spec.dialect.effortChangesModel) {
-      progress()
+    } else if (spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts) {
       const indices = new Map(models.map((model, index) => [model.id, index]))
-      const remaining = new Set(selectedModels ?? models.map((model) => model.id))
+      const directEffortProbe =
+        !spec.dialect.effortChangesModel && Boolean(spec.dialect.probesModelEfforts)
+      const eagerEffortProbe = directEffortProbe && spec.dialect.probesModelEfforts === 'eager'
+      // effortChangesModel and on-demand agents probe only demanded models, never the whole catalog.
+      const remaining = new Set(
+        selectedModels ?? (eagerEffortProbe ? models.map((model) => model.id) : [])
+      )
       const visited = new Set<string>()
+      const initialDemanded = new Set(selectedModels)
       const known = (id: string) => {
         const index = indices.get(id)
         return index !== undefined && models[index].effortsKnown !== false
       }
-      const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
+      if ([...remaining].some((id) => indices.has(id) && !known(id))) {
+        progress()
+      }
+      let hasUnpublishedUpdates = false
       while (!stopped) {
-        const demanded = deferred?.demanded() ?? new Set(selectedModels)
-        for (const id of demanded) {
-          if (!visited.has(id) && indices.has(id)) {
-            remaining.add(id)
+        const demanded = deferred?.demanded() ?? initialDemanded
+        if (deferred) {
+          for (const id of demanded) {
+            if (!visited.has(id) && indices.has(id)) {
+              remaining.add(id)
+            }
           }
         }
-        const id = [...demanded].find((id) => remaining.has(id)) ?? remaining.values().next().value
+        let id: string | undefined
+        for (const candidate of demanded) {
+          if (remaining.has(candidate)) {
+            id = candidate
+            break
+          }
+        }
+        id ??= remaining.values().next().value
         if (id === undefined) {
           break
         }
@@ -136,28 +213,55 @@ export async function readSessionModels(
         assertStructuredAgentResolutionCurrent(operation)
         let conclusive = false
         try {
-          for (let attempt = 0; attempt < 2 && !stopped; attempt++) {
-            const write = options.write('model', id)
-            if (write?.method !== 'config') {
+          const directModelConfigId = directEffortProbe
+            ? acpSelectByCategory(options.configOptions, 'model')?.id
+            : undefined
+          if (directModelConfigId) {
+            const reply = await connection.setConfigOption(directModelConfigId, id)
+            if (!stopped) {
+              assertStructuredAgentResolutionCurrent(operation)
+              options.adoptConfigOptions(reply.configOptions)
+              const modelOpt = acpSelectByCategory(reply.configOptions, 'model')
+              if (modelOpt?.currentValue === id) {
+                const effortOpt = acpEffortOption(reply.configOptions)
+                const efforts = effortOpt
+                  ? acpSelectChoices(effortOpt).map((choice) => ({
+                      value: spec.dialect.wireEffortValue
+                        ? spec.dialect.wireEffortValue.toOrca(choice.value)
+                        : choice.value,
+                      label: choice.name,
+                      ...(choice.description ? { description: choice.description } : {})
+                    }))
+                  : []
+                const { effortsKnown: _known, ...baseRow } = models[index]
+                models[index] = { ...baseRow, efforts }
+                conclusive = true
+              }
+            }
+          } else {
+            for (let attempt = 0; attempt < 2 && !stopped; attempt++) {
+              const write = options.write('model', id)
+              if (write?.method !== 'config') {
+                conclusive = true
+                break
+              }
+              const reply = await connection.setConfigOption(write.configId, write.value)
+              if (stopped) {
+                break
+              }
+              assertStructuredAgentResolutionCurrent(operation)
+              options.adoptConfigOptions(reply.configOptions)
+              const observed = options.read()
+              if (observed.current.model !== id) {
+                continue
+              }
+              const learned = observed.models.find((row) => row.id === id)
+              if (learned) {
+                models[index] = learned
+              }
               conclusive = true
               break
             }
-            const reply = await connection.setConfigOption(write.configId, write.value)
-            if (stopped) {
-              break
-            }
-            assertStructuredAgentResolutionCurrent(operation)
-            options.adoptConfigOptions(reply.configOptions)
-            const observed = options.read()
-            if (observed.current.model !== id) {
-              continue
-            }
-            const learned = observed.models.find((row) => row.id === id)
-            if (learned) {
-              models[index] = learned
-            }
-            conclusive = true
-            break
           }
         } catch {
           assertStructuredAgentResolutionCurrent(operation)
@@ -165,18 +269,45 @@ export async function readSessionModels(
         }
         if (conclusive) {
           attemptedModels.push(id)
+          if (deferred?.demanded().has(id)) {
+            progress()
+          } else if (deferred) {
+            deferred.defer(snapshot, known)
+          } else {
+            // Without deferred flushing, publish once after probing to avoid O(N^2) copies.
+            hasUnpublishedUpdates = true
+          }
         }
-        if (deferred?.demanded().has(id)) {
-          progress()
-        } else if (deferred) {
-          deferred.defer(snapshot, known)
-        } else {
-          progress()
-        }
+      }
+      if (hasUnpublishedUpdates && !stopped) {
+        progress()
       }
       stopped = true
     }
-    return { models, attemptedModels }
+    // A session launched on a picked model hides where chats start; keep the recorded default.
+    const sessionShowsDefault = listing.listingNamesConfiguredModel && launchedModel === undefined
+    if ((!authContext || !spec.configuredModel) && !sessionShowsDefault) {
+      return { models, attemptedModels }
+    }
+    // Chats start on the settings model when the session lists it, else where the session opened
+    // (the built-in default, or the configured model for listings that name it), so a removed
+    // model cannot stay the default.
+    const settings =
+      authContext && spec.configuredModel
+        ? acpConfiguredSelection(
+            spec.dialect,
+            await spec.configuredModel(authContext.env, authContext.antigravityChatAuth),
+            started.response.models?.availableModels,
+            models
+          )
+        : undefined
+    const model = settings?.model ?? openedOn?.modelId
+    const effort = settings?.model ? settings.effort : openedOn?.effort
+    return {
+      models,
+      attemptedModels,
+      configured: model ? { model, ...(effort ? { effort } : {}) } : {}
+    }
   } finally {
     if (!ready) {
       await cleanup()

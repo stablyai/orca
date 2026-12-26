@@ -16,9 +16,6 @@ import {
   AgentsParams,
   AvailabilityParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
 import { bindStructuredAgentSessionStream } from '../subscriptions/structured-agent-session-status-stream'
 import { structuredAgentSessionAvailabilitySubscriptionId } from '../subscriptions/structured-agent-session-subscription-id'
@@ -27,6 +24,9 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
   defineMethod({
     name: AGENT_SESSION_AGENTS_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
+    // The host's agents and what each can do: the phone's "Fork from this response" reads it.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentsParams,
     // Read build-time registrations without installing the host, matching createSupport.
     handler: async (_params, ctx): Promise<AgentSessionAgentsResult> => {
@@ -36,7 +36,11 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
           clientReadsStructuredSessionAgent(ctx, definition.agent)
         ).map(({ definition }) => ({
           agent: definition.agent,
-          capabilities: { ...definition.capabilities },
+          capabilities: {
+            ...definition.capabilities,
+            // Orca lists the servers of an agent with no `/mcp` of its own.
+            mcpServers: true
+          },
           ...(definition.managedRuntime?.() ? { managedRuntime: true as const } : {})
         }))
       }
@@ -45,6 +49,9 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
   defineStreamingMethod({
     name: AGENT_SESSION_AVAILABILITY_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
+    // Cached chat-program availability on one stream; gated on agent-session.availability.phone.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AvailabilityParams,
     handler: async (_params, ctx, emit) => {
       requireStructuredCapability(ctx)

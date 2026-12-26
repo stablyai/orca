@@ -3,7 +3,7 @@
 
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { UnopenedSendJournal } from './structured-agent-session-unopened-send-withdrawal'
 
 /** Live handles and finite recovery snapshots identify their own handover windows. */
@@ -145,11 +145,14 @@ export function beginStructuredAgentSessionHandover(
   const entry: Handover = sends.get(clientMessageId) ?? { count: 0 }
   entry.count += 1
   sends.set(clientMessageId, entry)
+  // The send's writes, through its accepted receipt, must not wait behind other chats' streaming.
+  const sending = 'holdSending' in journal ? journal.holdSending() : undefined
   let held = true
   const completed = Promise.withResolvers<void>()
   const release = (): void => {
     if (held) {
       held = false
+      sending?.()
       if (entry.input?.owner === release) {
         delete entry.input
       }

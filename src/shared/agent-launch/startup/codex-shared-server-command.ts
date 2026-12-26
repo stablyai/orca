@@ -1,3 +1,5 @@
+import { agentArgOptionTokens } from '../../agent-session/options/launch/agent-session-option-agent-args'
+
 // Mirror tui/src/daemon_startup.rs exclusion conservatively: all -c/--enable/--disable skip warnings, avoiding false positives.
 const EMBEDDED_FLAGS: ReadonlySet<string> = new Set([
   '--no-daemon',
@@ -77,8 +79,12 @@ export function codexCommandLineJoinsSharedServer(commandLine: string): boolean 
   if (programIndex === -1) {
     return false
   }
-  const args = words.slice(programIndex + 1)
-  if (args.some(isEmbeddedFlag)) {
+  const allArgs = words.slice(programIndex + 1)
+  // Why stop at `--`: clap reads words after `--` as prompt text, never flags or subcommands.
+  const args = agentArgOptionTokens(allArgs)
+  // Why: ps drops quotes, so a `--` after a prompt or value may be inside it (`"fix -- it" --no-daemon`).
+  const separatorIsCertain = args.every((word) => VALUELESS_FLAGS.has(word))
+  if (!separatorIsCertain && allArgs.some(isEmbeddedFlag)) {
     return false
   }
   // Why only the first positional: clap reads a subcommand there, and later words are prompt text.
@@ -110,6 +116,8 @@ export const CODEX_STOP_SHARED_SERVER_ARGS = ['app-server', 'daemon', 'stop'] as
 /** What the fix dialog shows the user it runs. */
 export const CODEX_DISABLE_AUTO_START_COMMAND = `codex ${CODEX_DISABLE_SHARED_SERVER_ARGS.join(' ')}`
 export const CODEX_STOP_SHARED_SERVER_COMMAND = `codex ${CODEX_STOP_SHARED_SERVER_ARGS.join(' ')}`
+/** Undoes the disable step; the user runs it by hand. */
+export const CODEX_ENABLE_AUTO_START_COMMAND = `codex features enable ${CODEX_SHARED_SERVER_FEATURE_KEY}`
 
 /** Whether a local pane's Codex is a client of Codex's shared server. */
 export type CodexSharedServerStatus =

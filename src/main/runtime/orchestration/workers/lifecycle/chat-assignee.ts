@@ -1,3 +1,4 @@
+import type { SessionPartyReader } from '../../addressing/session-party-reader'
 import type { AgentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -34,7 +35,7 @@ export type ChatAssigneeObservation =
 /** Idle chats remain live; only closed chats exited, while missing or remote records are unverifiable. */
 export function observeChatAssignee(
   sessionId: OrcaSessionId,
-  db: OrchestrationDb | null | undefined,
+  db: SessionPartyReader | null | undefined,
   store: AgentSessionRecordReader | null = readAgentSessionRecordStore()
 ): ChatAssigneeObservation {
   if (!store) {
@@ -107,8 +108,9 @@ export function closedChatWorkersForSession(
     }
   }
   const worker = resolveStructuredWorkerIdentityForSession(hiddenSessionId, db)
-  const dispatch = worker && db.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
-  const state = dispatch ? db.getWorkerDispatch(dispatch.id)?.state : undefined
+  const dispatch =
+    worker && db.dispatchLookup.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
+  const state = dispatch ? db.workerDispatches.getWorkerDispatch(dispatch.id)?.state : undefined
   if (
     worker &&
     // A start still being decided reports its own outcome, and its teardown closes the chat.

@@ -9,7 +9,6 @@ import {
 import {
   deletePairingKeychainItem,
   readPairingKeychainItem,
-  resetPairingKeychainForTests,
   writePairingKeychainItem
 } from '../host-credentials/pairing-keychain'
 
@@ -173,6 +172,8 @@ export async function clearMobileRelayPairingJournal(journalId: string): Promise
   return mutation
 }
 
+export const isMobileRelayPairingInFlight = (): boolean => inFlightJournalIds.size > 0
+
 // Leave the released journal for recovery; later scans may replace it.
 export function releaseMobileRelayPairingJournal(journalId: string): void {
   inFlightJournalIds.delete(journalId)
@@ -200,11 +201,4 @@ function requireNativeSecretStore(): void {
   if (Platform.OS === 'web') {
     throw new Error('Orca Relay pairing requires a native secret store')
   }
-}
-
-export function resetMobileRelayPairingJournalStoreForTests(): void {
-  journalMutation = Promise.resolve()
-  inFlightJournalIds.clear()
-  publications.clear()
-  resetPairingKeychainForTests()
 }

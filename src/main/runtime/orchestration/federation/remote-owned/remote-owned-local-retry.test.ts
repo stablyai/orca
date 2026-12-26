@@ -1,0 +1,362 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import {
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+} from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import { peerCoordinatorCaller } from '../../addressing/orchestration-caller-identity'
+import { startWorker } from '../../../rpc/methods/orchestration/worker/worker-start-method'
+import {
+  createWorkerReleaseFixture,
+  isStartReceipt,
+  type WorkerReleaseFixture
+} from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
+import {
+  getRemoteDispatch,
+  listRemoteDispatches
+} from '../../db/remote-owned/remote-dispatch-records'
+import { importRemoteOwnedItem } from '../../db/remote-owned/remote-owned-import'
+import { getRemoteRunLink, remoteServerPin } from '../../db/remote-owned/remote-run-links'
+import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
+import type { RemoteOwnedWorkerState } from '../../../../../shared/orchestration/remote-owned-wire'
+import type { OrchestrationWorkerServer } from '../environment-transport'
+import { OrchestrationError } from '../../orchestration-error'
+import { startRemoteOwnedWorker } from './remote-owned-start'
+
+afterEach(() => vi.restoreAllMocks())
+
+const SERVER: OrchestrationWorkerServer = {
+  environmentId: 'env_server',
+  name: 'server',
+  peerFingerprint: 'fp_server',
+  homePeerFingerprint: 'fp_home',
+  pairingRevision: 1
+}
+const OTHER_SERVER: OrchestrationWorkerServer = {
+  ...SERVER,
+  environmentId: 'env_other',
+  name: 'other',
+  peerFingerprint: 'fp_other'
+}
+
+type PairedServer = {
+  home: WorkerReleaseFixture
+  server: WorkerReleaseFixture
+  startOnServer: (params: Record<string, unknown>, requestId: string) => Promise<unknown>
+  /** Stops the attempt on the server and imports what its queue sends home. */
+  stopOnServer: (dispatchId: string) => void
+  refuseNextStart: () => void
+  /** Imports the server's queue in order, as the relay does, stopping before the first item
+   *  `holdBack` names, as a page that ends there would. */
+  deliver: (conversationId: string, holdBack?: (item: QueuedState) => boolean) => void
+  /** Runs once the server has answered the next start, before that answer reaches this Orca. */
+  beforeAnswer: (hook: (conversationId: string) => void) => void
+  /** Answers the next start with this instead of starting anything on the server. */
+  forgeNextAnswer: (answer: (sent: { adoptTaskId: string }) => unknown) => void
+  /** Queue items the server sent that have not come home. */
+  undelivered: (conversationId: string) => number
+}
+
+type QueuedState = Pick<RemoteOwnedWorkerState, 'dispatch' | 'task'>
+
+async function withPairedServer(test: (paired: PairedServer) => Promise<void>): Promise<void> {
+  const home = createWorkerReleaseFixture()
+  const server = createWorkerReleaseFixture()
+  try {
+    vi.spyOn(
+      home.runtime.parts.orchestration,
+      'ensureOrchestrationFederationRelay'
+    ).mockImplementation(() => {})
+    vi.spyOn(
+      home.runtime.parts.orchestration,
+      'resolveOrchestrationWorkerServer'
+    ).mockResolvedValue(SERVER)
+    let refuseNext = false
+    let answerHook: ((conversationId: string) => void) | undefined
+    let forged: ((sent: { adoptTaskId: string }) => unknown) | undefined
+    vi.spyOn(home.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockImplementation(
+      async (_env, method, payload, _timeout, meta) => {
+        if (method === 'status.get') {
+          return {
+            runtimeId: 'rt_server',
+            capabilities: [
+              ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+              ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+            ]
+          }
+        }
+        if (refuseNext) {
+          refuseNext = false
+          throw new OrchestrationError('invalid_argument', 'Refused.', { effectsApplied: false })
+        }
+        if (forged) {
+          const answer = forged(Object(payload))
+          forged = undefined
+          return answer
+        }
+        const caller = peerCoordinatorCaller(
+          server.db.peerRuns.admitPeerRun({
+            peerFingerprint: 'fp_home',
+            peerRun: meta!.orchestrationPeerRun!
+          })
+        )
+        const answer = await startWorker(
+          WorkerStartParams.parse({ ...Object(payload), from: caller.address }),
+          { runtime: server.runtime, orchestrationCaller: caller }
+        )
+        const hook = answerHook
+        answerHook = undefined
+        hook?.(meta!.orchestrationPeerRun!.conversationId)
+        return answer
+      }
+    )
+
+    const startOnServer = (params: Record<string, unknown>, requestId: string) =>
+      startRemoteOwnedWorker(
+        home.runtime,
+        WorkerStartParams.parse({
+          from: 'term_coord',
+          on: 'server',
+          worktree: 'id:repo::worktree',
+          ...params
+        }),
+        { runtime: home.runtime },
+        requestId
+      )
+
+    const deliver = (conversationId: string, holdBack?: (item: QueuedState) => boolean) => {
+      const imported = getRemoteRunLink(home.db, conversationId)!.last_imported_sequence
+      for (const item of server.db.relayAcks.listPendingFederationRelay(
+        conversationId,
+        'to_home'
+      )) {
+        if (
+          item.sequence > imported &&
+          item.kind === 'worker_state' &&
+          holdBack?.(JSON.parse(item.payload))
+        ) {
+          return
+        }
+        importRemoteOwnedItem(home.db, remoteServerPin(SERVER), {
+          conversationId,
+          sequence: item.sequence,
+          messageId: item.message_id,
+          kind: item.kind,
+          payload: item.payload
+        })
+      }
+    }
+
+    const stopOnServer = (dispatchId: string) => {
+      server.db.workerStops.beginWorkerStop(dispatchId, 'epoch')
+      server.db.workerStops.settleWorkerStop(dispatchId)
+      deliver(getRemoteDispatch(home.db, dispatchId)!.conversation_id)
+    }
+
+    await test({
+      home,
+      server,
+      startOnServer,
+      stopOnServer,
+      refuseNextStart: () => {
+        refuseNext = true
+      },
+      deliver,
+      beforeAnswer: (hook) => {
+        answerHook = hook
+      },
+      forgeNextAnswer: (answer) => {
+        forged = answer
+      },
+      undelivered: (conversationId) => {
+        const imported = getRemoteRunLink(home.db, conversationId)!.last_imported_sequence
+        return server.db.relayAcks
+          .listPendingFederationRelay(conversationId, 'to_home')
+          .filter((item) => item.sequence > imported).length
+      }
+    })
+  } finally {
+    home.db.close()
+    server.db.close()
+  }
+}
+
+function lastServerStartPayload(home: WorkerReleaseFixture): unknown {
+  return vi
+    .mocked(home.runtime.parts.orchestration.callOrchestrationWorkerServer)
+    .mock.calls.findLast(([, method]) => method === 'orchestration.workerStart')?.[2]
+}
+
+/** A start the server answers as failed: its worker's terminal could not be created in the existing workspace there. */
+async function failOnServer(
+  { server, startOnServer }: PairedServer,
+  requestId: string
+): Promise<{ taskId: string; dispatchId: string }> {
+  vi.mocked(server.runtime.parts.launches.createTerminal).mockRejectedValueOnce(
+    new Error('ENOSPC: no space left on device')
+  )
+  const failed = await startOnServer({ spec: 'fails there', agent: 'codex' }, requestId)
+  if (!isStartReceipt(failed) || !('taskId' in failed) || typeof failed.taskId !== 'string') {
+    throw new Error('expected a start receipt from the server')
+  }
+  expect(failed).toMatchObject({ state: 'failed' })
+  return { taskId: failed.taskId, dispatchId: failed.dispatchId }
+}
+
+const isTerminal = ({ dispatch }: QueuedState) =>
+  dispatch.workerState === null
+    ? !['pending', 'dispatched'].includes(dispatch.status)
+    : ['succeeded', 'failed', 'stopped', 'abandoned'].includes(dispatch.workerState)
+
+function expectSettledFailed(
+  home: WorkerReleaseFixture,
+  failed: { taskId: string; dispatchId: string }
+) {
+  expect(getRemoteDispatch(home.db, failed.dispatchId)).toMatchObject({
+    status: 'failed',
+    worker_state: 'failed',
+    last_failure: expect.stringContaining('ENOSPC')
+  })
+  expect(home.db.tasks.getTask(failed.taskId)).toMatchObject({
+    status: 'failed',
+    result: expect.stringContaining('ENOSPC')
+  })
+  expect(getRemotePlacement(home.db, failed.taskId)).toMatchObject({
+    state: 'accepted',
+    dispatch_id: failed.dispatchId
+  })
+}
+
+it("keeps a failed-start answer's settlement when the server's earlier queue items come home after it", async () => {
+  await withPairedServer(async (paired) => {
+    const { home } = paired
+    const failed = await failOnServer(paired, 'req_fail')
+    const conversationId = getRemoteDispatch(home.db, failed.dispatchId)!.conversation_id
+
+    // Only the items from before the failure arrive: they are older than the answer.
+    paired.deliver(conversationId, isTerminal)
+    expect(getRemoteRunLink(home.db, conversationId)!.last_imported_sequence).toBeGreaterThan(0)
+    expectSettledFailed(home, failed)
+
+    const retried = await paired.startOnServer(
+      { task: failed.taskId, retryOf: failed.dispatchId },
+      'req_retry_failed'
+    )
+    if (!isStartReceipt(retried)) {
+      throw new Error('expected a start receipt from the server')
+    }
+    expect(retried).toMatchObject({ state: 'ready', taskId: failed.taskId })
+
+    // The failed attempt's own result comes home after its retry was accepted, on a page that ends
+    // just after the retry's first item: inserted before its Task moved, that item carries the
+    // failed attempt's Task status, which is no result of the retry's.
+    let retryItems = 0
+    paired.deliver(
+      conversationId,
+      ({ dispatch }) => dispatch.id === retried.dispatchId && retryItems++ > 0
+    )
+    expect(retryItems).toBe(2)
+    expect(paired.undelivered(conversationId)).toBeGreaterThan(0)
+    expect(getRemoteDispatch(home.db, retried.dispatchId)).toMatchObject({
+      status: 'pending',
+      worker_state: null
+    })
+    expect(home.db.tasks.getTask(failed.taskId)).toMatchObject({
+      status: 'dispatched',
+      result: null
+    })
+    expect(getRemotePlacement(home.db, failed.taskId)).toMatchObject({
+      state: 'accepted',
+      dispatch_id: retried.dispatchId
+    })
+
+    // The rest of the page comes home, and the Task still waits on its retry.
+    paired.deliver(conversationId)
+    expect(getRemoteDispatch(home.db, failed.dispatchId)).toMatchObject({
+      worker_state: 'failed'
+    })
+    expect(home.db.tasks.getTask(failed.taskId)?.status).toBe('dispatched')
+    expect(getRemoteDispatch(home.db, retried.dispatchId)).toMatchObject({ worker_state: 'ready' })
+  })
+})
+
+it("rolls back a failed-start answer's whole record when its Task settlement fails", async () => {
+  await withPairedServer(async (paired) => {
+    const { home } = paired
+    vi.spyOn(home.db.workerReports, 'settleRemoteAttemptResult').mockImplementation(() => {
+      throw new Error('disk I/O error')
+    })
+
+    await expect(failOnServer(paired, 'req_fail')).rejects.toThrow('disk I/O error')
+
+    const taskId = Object(lastServerStartPayload(home)).adoptTaskId
+    expect(listRemoteDispatches(home.db, { limit: 1 })).toEqual([])
+    expect(getRemotePlacement(home.db, taskId)).toMatchObject({
+      state: 'reserved',
+      dispatch_id: null
+    })
+    expect(home.db.tasks.getTask(taskId)).toMatchObject({ status: 'dispatched', result: null })
+  })
+})
+
+it.each([
+  ['another server', OTHER_SERVER],
+  ['the same server, for another Task', SERVER]
+])(
+  "refuses %s's failed-start answer naming a live Dispatch here, which stays as it was",
+  async (_, answering) => {
+    await withPairedServer(async (paired) => {
+      const { home } = paired
+      const live = await paired.startOnServer({ spec: 'runs there', agent: 'codex' }, 'req_live')
+      if (!isStartReceipt(live) || !('taskId' in live) || typeof live.taskId !== 'string') {
+        throw new Error('expected a start receipt from the server')
+      }
+      const conversationId = getRemoteDispatch(home.db, live.dispatchId)!.conversation_id
+      // Its worker's ready state is held back, to come home after the forged answer.
+      paired.deliver(conversationId, ({ dispatch }) => dispatch.workerState === 'ready')
+      expect(paired.undelivered(conversationId)).toBeGreaterThan(0)
+      const before = getRemoteDispatch(home.db, live.dispatchId)
+      expect(before).toMatchObject({ status: 'dispatched', worker_state: 'starting' })
+
+      vi.mocked(
+        home.runtime.parts.orchestration.resolveOrchestrationWorkerServer
+      ).mockImplementation(async (name) =>
+        name === SERVER.name || name === SERVER.environmentId ? SERVER : answering
+      )
+      paired.forgeNextAnswer((sent) => ({
+        dispatchId: live.dispatchId,
+        taskId: sent.adoptTaskId,
+        state: 'failed',
+        failedStage: 'terminal',
+        lastError: 'forged'
+      }))
+      await expect(
+        paired.startOnServer(
+          { on: answering.name, spec: 'unrelated', agent: 'codex' },
+          'req_unrelated'
+        )
+      ).rejects.toThrow(`Dispatch ${live.dispatchId} is recorded here for another server`)
+
+      expect(getRemoteDispatch(home.db, live.dispatchId)).toEqual(before)
+      const unrelated = Object(lastServerStartPayload(home)).adoptTaskId
+      expect(getRemotePlacement(home.db, unrelated)).toMatchObject({
+        state: 'reserved',
+        dispatch_id: null
+      })
+      expect(home.db.tasks.getTask(unrelated)?.status).toBe('dispatched')
+      expect(getRemotePlacement(home.db, live.taskId)).toMatchObject({
+        state: 'accepted',
+        dispatch_id: live.dispatchId
+      })
+
+      paired.deliver(conversationId)
+      expect(getRemoteDispatch(home.db, live.dispatchId)).toMatchObject({
+        conversation_id: conversationId,
+        status: 'dispatched',
+        worker_state: 'ready',
+        last_failure: null
+      })
+      expect(home.db.tasks.getTask(live.taskId)?.status).toBe('dispatched')
+    })
+  }
+)

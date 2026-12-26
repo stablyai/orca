@@ -17,7 +17,8 @@ import {
   loadTrustedHostKeys,
   matchTrustedHostKeys,
   storedKeyTypesForEndpoint,
-  trustHostKey
+  trustHostKey,
+  type TrustedHostKeyEvidence
 } from './ssh-host-key-store'
 import {
   loadKnownHostsEvidence,
@@ -29,11 +30,13 @@ export type HostKeyTrustSources = {
   /** Whether the system-wide ssh_config could be restricting host keys; doubt reads as true. */
   siteMayRestrict: boolean
   knownHostsEvidence: Awaited<ReturnType<typeof loadKnownHostsEvidence>>
-  trustedHostKeys: Awaited<ReturnType<typeof loadTrustedHostKeys>>
+  trustedHostKeys: TrustedHostKeyEvidence
 }
 
 /** Bounds the trust-source reads that run before the handshake, which nothing else times out. */
 const HOST_KEY_SOURCE_READ_TIMEOUT_MS = 5_000
+
+const UNREADABLE_HOST_KEY_STORE: TrustedHostKeyEvidence = { records: [], unreadable: true }
 
 /** Reads known_hosts, our store and the site policy for one connect attempt. */
 export async function readHostKeyTrustSources(
@@ -54,12 +57,12 @@ export async function readHostKeyTrustSources(
     // Catch inside withTimeout so its rejection fallback cannot swallow the unwired-store warning.
     withTimeout(
       loadTrustedHostKeys().catch((err) => {
-        // Warn loudly on unwired store; known_hosts still applies, while store-only hosts return to first contact.
+        // Warn loudly on unwired store; known_hosts still applies, while store-only hosts connect unrecorded.
         console.warn('[ssh] host key store unavailable; falling back to known_hosts only:', err)
-        return []
+        return UNREADABLE_HOST_KEY_STORE
       }),
       HOST_KEY_SOURCE_READ_TIMEOUT_MS,
-      []
+      UNREADABLE_HOST_KEY_STORE
     )
   ])
   return { siteMayRestrict, knownHostsEvidence, trustedHostKeys }
@@ -95,14 +98,14 @@ export async function installSsh2HostKeyVerification(
   // Only successful ssh -G output can claim -F hid site config; missing/broken probes must not invent suppression from argv alone.
   const sshGSuppressedSiteConfig =
     hostKeyResolved !== null &&
-    sshGArgsForHost(host.target.configHost || host.target.label).includes('-F')
+    (await sshGArgsForHost(host.target.configHost || host.target.label)).includes('-F')
   // Inspect site config conservatively: -F excludes it and /dev/null cannot recover it; any uncertainty retains refusal.
   const { siteMayRestrict, knownHostsEvidence, trustedHostKeys } =
     await host.loadTrustSources(sshGSuppressedSiteConfig)
   const siteConfigSuppressed = siteMayRestrict
   const knownHostsEntries = knownHostsEvidence.entries
   const storedKeyTypes = storedKeyTypesForEndpoint(
-    trustedHostKeys,
+    trustedHostKeys.records,
     hostKeyLookupHost,
     config.port ?? 22
   )
@@ -121,6 +124,7 @@ export async function installSsh2HostKeyVerification(
   // Keep denial attempt-local and retain original ssh2 error codes so stale attempts and transient failures stay distinguishable.
   const verdict: Ssh2HostKeyVerdict = {
     rejection: null,
+    // An unreadable store reads as unpinned: system ssh applies its own policy, and claiming a pin would refuse hosts only it can reach.
     pinnedByOrcaStore: storedKeyTypes.length > 0
   }
 
@@ -136,10 +140,10 @@ export async function installSsh2HostKeyVerification(
     policy: hostKeyPolicyForOwner(host.target.owner),
     siteConfigSuppressed,
     // Existing unreadable sources withhold evidence; connect as SSH does but record nothing. Absent files remain normal first-contact evidence.
-    knownHostsUnreadable: knownHostsEvidence.unreadableFileCount > 0,
+    knownHostsUnreadable: knownHostsEvidence.unreadableFileCount > 0 || trustedHostKeys.unreadable,
     entries: knownHostsEntries,
     // Use the store matcher on preloaded records; duplicating it risks downgrade/normalization drift inside the synchronous verifier.
-    isTrusted: (query) => matchTrustedHostKeys(trustedHostKeys, query),
+    isTrusted: (query) => matchTrustedHostKeys(trustedHostKeys.records, query),
     rememberHostKey: (record) => {
       void trustHostKey({
         host: record.host,

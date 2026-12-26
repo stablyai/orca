@@ -1,0 +1,289 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { Bot } from '../../shared/bot-types'
+import type { LocalActionContext } from '../local-connectors/chat-actions'
+import { larkChatActions } from './lark-actions'
+import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
+import { invalidateLarkDirectory } from './lark-people-directory'
+import { LarkStateStore } from './lark-state-store'
+
+const APP_ID = 'cli_guard_app'
+const BOT_OPEN_ID = 'ou_guard_bot'
+const CHAT_ID = 'oc_group_guard'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture with only the Bot fields larkChatActions reads.
+const TEST_BOT = {
+  id: 'bot-guard',
+  name: 'Scout',
+  larkApps: [{ appId: APP_ID, region: 'lark' as const, tenantName: 'Acme', botName: 'Scout' }]
+} as unknown as Bot
+
+function makeRig(options?: {
+  wakingTarget?: LocalActionContext['wakingTarget']
+  signal?: AbortSignal
+}) {
+  invalidateLarkDirectory(APP_ID)
+  const stateStore = new LarkStateStore(':memory:')
+  stateStore.upsertThread({
+    appId: APP_ID,
+    threadId: 'omt_woke',
+    rootMessageId: 'om_root_woke',
+    chatId: CHAT_ID,
+    botId: 'bot-guard'
+  })
+  const client = {
+    listChats: vi.fn(async () => ({ items: [{ chatId: CHAT_ID, name: 'Ops' }], hasMore: false })),
+    listChatMembers: vi.fn(async () => ({ items: [], hasMore: false })),
+    getChat: vi.fn(async () => ({ chatId: CHAT_ID, name: 'Ops' })),
+    listMessages: vi.fn(async (): Promise<{ items: LarkListedMessage[]; hasMore: boolean }> => ({
+      items: [],
+      hasMore: false
+    })),
+    sendMessage: vi.fn(async (_input?: Parameters<LarkRestClient['sendMessage']>[0]) => ({
+      messageId: 'om_sent',
+      chatId: CHAT_ID
+    })),
+    replyMessage: vi.fn(async () => ({
+      messageId: 'om_reply',
+      chatId: CHAT_ID,
+      threadId: 'omt_other'
+    })),
+    patchCardMessage: vi.fn(async () => undefined),
+    deleteMessage: vi.fn(async () => undefined),
+    addReaction: vi.fn(async () => ({ reactionId: 'rx_1' })),
+    deleteReaction: vi.fn(async () => undefined),
+    uploadFile: vi.fn(async (_input?: Parameters<LarkRestClient['uploadFile']>[0]) => ({
+      fileKey: 'file_k1'
+    })),
+    uploadImage: vi.fn(async () => ({ imageKey: 'img_k1' })),
+    authedGet: vi.fn(async (): Promise<Record<string, unknown>> => ({ data: { items: [] } })),
+    authedPut: vi.fn(async () => ({}))
+  }
+  const host = {
+    stateStore,
+    getRestClient: (id: string) => (id === APP_ID ? client : null),
+    listAppStates: vi.fn(async () => [
+      { appId: APP_ID, botOpenId: BOT_OPEN_ID, groupMsgStatus: 'active' }
+    ])
+  }
+  const context: LocalActionContext = {
+    bot: TEST_BOT,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub exposing only larkHost.
+    runtime: { larkHost: host } as unknown as LocalActionContext['runtime'],
+    wakingTarget: options?.wakingTarget ?? null,
+    ...(options?.signal ? { signal: options.signal } : {})
+  }
+  return { client, host, context, stateStore }
+}
+
+describe('lark action review guards', () => {
+  it('verifies actual message chat/thread before excluding waking target, even with a spoofed chatId or unindexed omt_ thread', async () => {
+    const waking = {
+      key: { source: 'lark' as const, externalId: `${APP_ID}:omt_woke` },
+      place: 'Ops',
+      turnId: null,
+      worktreeId: 'ws-1'
+    }
+    const { client, context } = makeRig({ wakingTarget: waking })
+    client.authedGet.mockResolvedValueOnce({
+      data: {
+        items: [
+          {
+            message_id: 'om_child',
+            chat_id: CHAT_ID,
+            thread_id: 'omt_woke',
+            root_id: 'om_root_woke',
+            msg_type: 'text'
+          }
+        ]
+      }
+    })
+    const spoofed = await larkChatActions.act(
+      { verb: 'post', ref: `lark:${APP_ID}:oc_spoofed::om_child`, args: { text: 'leak' } },
+      context
+    )
+    expect(spoofed).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.replyMessage).not.toHaveBeenCalled()
+
+    // Also blocks when the waking thread is an unindexed omt_ container.
+    const unindexed = makeRig({
+      wakingTarget: {
+        key: { source: 'lark' as const, externalId: `${APP_ID}:omt_unindexed` },
+        place: 'Ops',
+        turnId: null,
+        worktreeId: 'ws-1'
+      }
+    })
+    unindexed.client.authedGet.mockResolvedValueOnce({
+      data: {
+        items: [
+          { message_id: 'om_u', chat_id: CHAT_ID, thread_id: 'omt_unindexed', msg_type: 'text' }
+        ]
+      }
+    })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_other::om_u`, args: { text: 'leak' } },
+        unindexed.context
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+
+    // Verified different thread remains permitted.
+    client.authedGet.mockResolvedValueOnce({
+      data: {
+        items: [
+          { message_id: 'om_diff', chat_id: 'oc_other', thread_id: 'omt_other', msg_type: 'text' }
+        ]
+      }
+    })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_other::om_diff`, args: { text: 'ok' } },
+        context
+      )
+    ).toMatchObject({ ok: true })
+    expect(client.replyMessage).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses thread refs into a waking non-thread chat or DM, even with a spoofed chatId', async () => {
+    const dmWaking = {
+      key: { source: 'lark' as const, externalId: `${APP_ID}:oc_waking_dm` },
+      place: 'DM',
+      turnId: null,
+      worktreeId: 'ws-1'
+    }
+    const { client, context } = makeRig({ wakingTarget: dmWaking })
+    // Direct thread ref naming the waking non-thread chat -> refused immediately.
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_waking_dm:omt_dm1`, args: { text: 'dup' } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.replyMessage).not.toHaveBeenCalled()
+
+    // Spoofed chatId on a thread ref whose root actually sits in the waking DM -> refused.
+    client.listMessages.mockResolvedValueOnce({
+      items: [{ messageId: 'om_dm_root', chatId: 'oc_waking_dm', msgType: 'text' }],
+      hasMore: false
+    })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_spoofed:omt_dm2`, args: { text: 'dup' } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.replyMessage).not.toHaveBeenCalled()
+  })
+
+  it('takes a #name only for a group, never for a person who shares it', async () => {
+    const postToHashNora = async (groupName: string) => {
+      const { client, context, stateStore } = makeRig()
+      stateStore.recordSeenPerson(APP_ID, 'ou_nora', 'Nora')
+      client.listChats.mockResolvedValue({
+        items: [{ chatId: CHAT_ID, name: groupName }],
+        hasMore: false
+      })
+      const answer = await larkChatActions.act(
+        { verb: 'post', ref: '#Nora', args: { text: 'hi team' } },
+        context
+      )
+      return { answer, sentTo: client.sendMessage.mock.calls.map(([input]) => input?.receiveId) }
+    }
+    expect(await postToHashNora('Ops')).toMatchObject({
+      answer: { ok: false, refusal: 'not_found' },
+      sentTo: []
+    })
+    for (const groupName of ['Nora', '#Nora']) {
+      expect(await postToHashNora(groupName)).toMatchObject({
+        answer: { ok: true },
+        sentTo: [CHAT_ID]
+      })
+    }
+  })
+
+  it('guards non-user waking destinations across apps even when stored tenantName labels differ', async () => {
+    const SECOND_APP = 'cli_second_app'
+    const dmWaking = {
+      key: { source: 'lark' as const, externalId: `${APP_ID}:omt_woke` },
+      place: 'Ops',
+      turnId: null,
+      worktreeId: 'ws-1'
+    }
+    const { client, host, context } = makeRig({ wakingTarget: dmWaking })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture with only the Bot fields larkChatActions reads.
+    const multiAppBot = {
+      id: 'bot-guard',
+      name: 'Scout',
+      larkApps: [
+        { appId: APP_ID, region: 'lark' as const, tenantName: 'Acme Old', botName: 'Scout' },
+        { appId: SECOND_APP, region: 'lark' as const, tenantName: 'Acme Renamed', botName: 'Scout' }
+      ]
+    } as unknown as Bot
+    const multiHost = {
+      ...host,
+      getRestClient: (id: string) => (id === APP_ID || id === SECOND_APP ? client : null)
+    }
+    const multiCtx: LocalActionContext = {
+      ...context,
+      bot: multiAppBot,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub exposing only larkHost.
+      runtime: { larkHost: multiHost } as unknown as LocalActionContext['runtime']
+    }
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${SECOND_APP}:${CHAT_ID}:omt_woke`, args: { text: 'dup' } },
+        multiCtx
+      )
+    ).toMatchObject({ ok: false, refusal: 'use_reply' })
+    expect(client.replyMessage).not.toHaveBeenCalled()
+
+    // Cross-app user DM remains allowed because open_ids are app-scoped.
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${SECOND_APP}:user:ou_other`, args: { text: 'ok' } },
+        multiCtx
+      )
+    ).toMatchObject({ ok: true })
+  })
+
+  it('fails closed for thread refs whose root lookup returns empty items or lacks chatId on both post and attach', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-lark-root-fail-closed-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const filePath = join(dir, 'note.txt')
+    writeFileSync(filePath, 'hi')
+
+    const dmWaking = {
+      key: { source: 'lark' as const, externalId: `${APP_ID}:oc_waking_dm` },
+      place: 'DM',
+      turnId: null,
+      worktreeId: 'ws-1'
+    }
+    const { client, context } = makeRig({ wakingTarget: dmWaking })
+
+    // Empty items on post -> refused (fail closed), no send.
+    client.listMessages.mockResolvedValueOnce({ items: [], hasMore: false })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_other:omt_empty`, args: { text: 'x' } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'refused' })
+
+    // Root message without chatId on attach -> refused (fail closed), no upload/send.
+    client.listMessages.mockResolvedValueOnce({
+      items: [{ messageId: 'om_no_chat', msgType: 'text' }],
+      hasMore: false
+    })
+    expect(
+      await larkChatActions.act(
+        { verb: 'attach', ref: `lark:${APP_ID}:oc_other:omt_no_chat`, args: { filePath } },
+        context
+      )
+    ).toMatchObject({ ok: false, refusal: 'refused' })
+    expect(client.uploadFile).not.toHaveBeenCalled()
+    expect(client.replyMessage).not.toHaveBeenCalled()
+  })
+})

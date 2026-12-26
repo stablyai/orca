@@ -1,7 +1,8 @@
-import { useOsFileDropOwner } from '@/hooks/use-os-file-drop-owner'
+import { useOsFileDropOwner } from '@/lib/files/drop/use-os-file-drop-owner'
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { captureGitHubImageUpload, type GitHubImageUploadAddress } from './github-image-upload'
 
 export type GitHubImageIntake = {
@@ -62,8 +63,7 @@ export function useGitHubImageUploads(options: GitHubImageIntake) {
                 replace()
                 toast.error(
                   t('github.imageUploadFailed', 'Could not attach image: {{message}}', {
-                    message:
-                      error instanceof Error ? error.message : 'Paste the image again to retry.'
+                    message: readIpcErrorDetail(error) ?? 'Paste the image again to retry.'
                   })
                 )
               }

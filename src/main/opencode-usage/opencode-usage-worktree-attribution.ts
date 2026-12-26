@@ -1,31 +1,13 @@
-import { normalizeComparablePath } from '../usage/worktree-attribution/usage-path-comparison'
+import {
+  defaultUsageProjectLabel,
+  normalizeComparablePath
+} from '../usage/worktree-attribution/usage-path-comparison'
 import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
 import type { UsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
 import type { OpenCodeUsageAttributedEvent, OpenCodeUsageParsedEvent } from './types'
+import { localDayFromTimestamp } from '../usage/reporting/usage-local-day'
 
 export type OpenCodeUsageWorktreeRef = UsageScanWorktreeRef
-
-function getDefaultProjectLabel(cwd: string | null): string {
-  if (!cwd) {
-    return 'Unknown location'
-  }
-  const parts = cwd.replace(/\\/g, '/').split('/').filter(Boolean)
-  if (parts.length >= 2) {
-    return parts.slice(-2).join('/')
-  }
-  return parts.at(-1) ?? cwd
-}
-
-function localDayFromTimestamp(timestamp: string): string | null {
-  const parsed = new Date(timestamp)
-  if (Number.isNaN(parsed.getTime())) {
-    return null
-  }
-  const year = parsed.getFullYear()
-  const month = String(parsed.getMonth() + 1).padStart(2, '0')
-  const day = String(parsed.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
 
 export async function attributeOpenCodeUsageEvent(
   event: OpenCodeUsageParsedEvent,
@@ -39,7 +21,7 @@ export async function attributeOpenCodeUsageEvent(
   let repoId: string | null = null
   let worktreeId: string | null = null
   let projectKey = 'unscoped'
-  let projectLabel = getDefaultProjectLabel(event.cwd)
+  let projectLabel = defaultUsageProjectLabel(event.cwd)
 
   if (event.cwd) {
     const worktree = resolveWorktree(event.cwd)

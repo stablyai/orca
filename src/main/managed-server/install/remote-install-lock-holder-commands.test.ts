@@ -1,0 +1,264 @@
+// Run the holder, fence, probe and steal scripts in /bin/sh against a real kernel lock.
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { posixStealInstallLockCommand } from './remote-install-lock-commands'
+import {
+  INSTALL_LOCK_HOLDER_FILENAME,
+  installLockFenceStatement,
+  installLockHolderCommand,
+  installLockHolderExitedProbeCommand,
+  installLockHolderUnmarkCommand,
+  parseInstallLockHolderExit
+} from './remote-install-lock-holder-commands'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+
+const host = getRemoteHostPlatform('linux-x64')
+const OWNER = '.orca-fence-owner'
+const first = { fileName: OWNER, token: 't-first' }
+const second = { fileName: OWNER, token: 't-second' }
+const hasFlock =
+  process.platform !== 'win32' && spawnSync('/bin/sh', ['-c', 'command -v flock']).status === 0
+
+const roots: string[] = []
+const children: ChildProcessWithoutNullStreams[] = []
+afterEach(() => {
+  for (const child of children.splice(0)) {
+    child.kill('SIGKILL')
+  }
+  for (const root of roots.splice(0)) {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+function lockOwnedBy(token: string): string {
+  const root = mkdtempSync(join(tmpdir(), 'orca-lock-holder-'))
+  roots.push(root)
+  const lock = join(root, '.install-lock')
+  mkdirSync(lock)
+  writeFileSync(join(lock, OWNER), token)
+  return lock
+}
+
+function sh(command: string, env?: NodeJS.ProcessEnv): { code: number | null; stdout: string } {
+  const result = spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8', env })
+  return { code: result.status, stdout: result.stdout.trim() }
+}
+
+function start(command: string, env?: NodeJS.ProcessEnv): ChildProcessWithoutNullStreams {
+  const child = spawn('/bin/sh', ['-c', command], { env })
+  children.push(child)
+  return child
+}
+
+function line(child: ChildProcessWithoutNullStreams, expected: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    let out = ''
+    const onData = (chunk: Buffer): void => {
+      out += chunk.toString()
+      if (out.split('\n').includes(expected)) {
+        child.stdout.off('data', onData)
+        resolve(true)
+      }
+    }
+    child.stdout.on('data', onData)
+    child.once('exit', () => resolve(out.split('\n').includes(expected)))
+  })
+}
+
+function exited(child: ChildProcessWithoutNullStreams): Promise<number | null> {
+  return child.exitCode !== null || child.signalCode !== null
+    ? Promise.resolve(child.exitCode)
+    : new Promise((resolve) => child.once('exit', (code) => resolve(code)))
+}
+
+async function holdLock(lock: string): Promise<ChildProcessWithoutNullStreams> {
+  return holdLockAs(lock, first)
+}
+
+async function holdLockAs(
+  lock: string,
+  owner: typeof first
+): Promise<ChildProcessWithoutNullStreams> {
+  const holder = start(installLockHolderCommand(lock, owner))
+  expect(await line(holder, 'HOLDER_READY')).toBe(true)
+  holder.stdin.write('mark\n')
+  expect(await line(holder, 'HOLDER_HELD')).toBe(true)
+  return holder
+}
+
+const probe = (lock: string): string => sh(installLockHolderExitedProbeCommand(lock, OWNER)).stdout
+
+function stealAs(
+  lock: string,
+  seen: ReturnType<typeof parseInstallLockHolderExit>,
+  staleAfterSeconds = 20 * 60
+): string {
+  return sh(
+    posixStealInstallLockCommand(
+      host,
+      lock,
+      staleAfterSeconds,
+      second,
+      undefined,
+      seen ?? undefined
+    )
+  ).stdout
+}
+
+describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
+  it('keeps a live holder from being taken over, then reclaims it once the holder exits', async () => {
+    const lock = lockOwnedBy('t-first')
+    const holder = await holdLock(lock)
+    expect(readFileSync(join(lock, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')).toBe('held')
+    expect(probe(lock)).toBe('')
+    // Even a forged proof cannot take a lock whose holder still holds it.
+    // GNU stat first, then BSD stat (macOS), as the lock commands read it.
+    const lockKey = sh(`stat -c %Y:%i '${lock}' 2>/dev/null || stat -f %m:%i '${lock}'`).stdout
+    expect(stealAs(lock, { dirKey: lockKey, token: 't-first' })).toBe('BUSY')
+
+    holder.stdin.end()
+    expect(await exited(holder)).toBe(0)
+    const seen = parseInstallLockHolderExit(probe(lock))
+    expect(seen).toEqual({ dirKey: lockKey, token: 't-first' })
+    expect(stealAs(lock, seen)).toBe('HOLDER_EXITED_OK')
+    expect(readFileSync(join(lock, OWNER), 'utf8')).toBe('t-second')
+    // The successor's fresh lock is unmarked until its own holder marks it.
+    expect(probe(lock)).toBe('')
+  })
+
+  it('waits for a fenced command the dead owner left running', async () => {
+    const lock = lockOwnedBy('t-first')
+    const holder = await holdLock(lock)
+    const fence = installLockFenceStatement(lock, first)
+    const straggler = start(`${fence} echo STARTED; sleep 2`)
+    expect(await line(straggler, 'STARTED')).toBe(true)
+    holder.stdin.end()
+    await exited(holder)
+    expect(probe(lock)).toBe('')
+    expect(await exited(straggler)).toBe(0)
+    expect(parseInstallLockHolderExit(probe(lock))).not.toBeNull()
+  })
+
+  it('fails a displaced owner fenced command', async () => {
+    const lock = lockOwnedBy('t-first')
+    const holder = await holdLock(lock)
+    expect(sh(`${installLockFenceStatement(lock, first)} echo RAN`).stdout).toBe('RAN')
+    holder.stdin.end()
+    await exited(holder)
+    expect(stealAs(lock, parseInstallLockHolderExit(probe(lock)))).toBe('HOLDER_EXITED_OK')
+    const late = sh(`${installLockFenceStatement(lock, first)} echo RAN`)
+    expect(late).toEqual({ code: 75, stdout: '' })
+  })
+
+  it('lets only one of several concurrent contenders take a gone holder', async () => {
+    const lock = lockOwnedBy('t-first')
+    const holder = await holdLock(lock)
+    holder.stdin.end()
+    expect(await exited(holder)).toBe(0)
+    const seen = parseInstallLockHolderExit(probe(lock)) ?? undefined
+    expect(seen?.token).toBe(first.token)
+    const outcomes = await Promise.all(
+      Array.from({ length: 6 }, (_, index) => {
+        const token = `contender-${index + 1}`
+        const owner = { fileName: OWNER, token }
+        const command = posixStealInstallLockCommand(host, lock, 20 * 60, owner, undefined, seen)
+        return new Promise<{ token: string; code: number | null; stdout: string; stderr: string }>(
+          (resolve, reject) => {
+            const child = start(command)
+            let stdout = ''
+            let stderr = ''
+            child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk))
+            child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk))
+            child.once('error', reject)
+            child.once('close', (code) => resolve({ token, code, stdout, stderr }))
+          }
+        )
+      })
+    )
+    for (const { token, code, stderr } of outcomes) {
+      expect({ code, stderr }, token).toEqual({ code: 0, stderr: '' })
+    }
+    expect(outcomes.map(({ stdout }) => stdout).sort()).toEqual([
+      'BUSY\n',
+      'BUSY\n',
+      'BUSY\n',
+      'BUSY\n',
+      'BUSY\n',
+      'HOLDER_EXITED_OK\n'
+    ])
+    const winner = outcomes.find(({ stdout }) => stdout === 'HOLDER_EXITED_OK\n')
+    expect(readFileSync(join(lock, OWNER), 'utf8')).toBe(winner?.token)
+  })
+
+  // These three tests each wait 10-15s on real flock timeouts; run them concurrently with isolated cleanup.
+  describe.concurrent('real flock timeout boundaries', () => {
+    // A test that times out never reaches its own `finally`, so each scope also cleans up when the test ends,
+    // however it ends: a hung shell must not outlive the run.
+    function createIsolatedScope(onTestFinished: (cleanup: () => void) => void) {
+      const localRoots: string[] = []
+      const localChildren: ChildProcessWithoutNullStreams[] = []
+      const localLockOwnedBy = (token: string): string => {
+        const root = mkdtempSync(join(tmpdir(), 'orca-lock-holder-'))
+        localRoots.push(root)
+        const lock = join(root, '.install-lock')
+        mkdirSync(lock)
+        writeFileSync(join(lock, OWNER), token)
+        return lock
+      }
+      const localStart = (
+        command: string,
+        env?: NodeJS.ProcessEnv
+      ): ChildProcessWithoutNullStreams => {
+        const child = spawn('/bin/sh', ['-c', command], { env })
+        localChildren.push(child)
+        return child
+      }
+      const localHoldLock = async (lock: string): Promise<ChildProcessWithoutNullStreams> => {
+        const holder = localStart(installLockHolderCommand(lock, first))
+        expect(await line(holder, 'HOLDER_READY')).toBe(true)
+        holder.stdin.write('mark\n')
+        expect(await line(holder, 'HOLDER_HELD')).toBe(true)
+        return holder
+      }
+      const cleanup = (): void => {
+        for (const child of localChildren.splice(0)) {
+          child.kill('SIGKILL')
+        }
+        for (const root of localRoots.splice(0)) {
+          rmSync(root, { recursive: true, force: true })
+        }
+      }
+      onTestFinished(cleanup)
+      return { localLockOwnedBy, localStart, localHoldLock, cleanup }
+    }
+
+    // The unmark checks the pid only after its real flock wait of about 15 seconds.
+    it('never kills a process that reused the holder pid', async ({ onTestFinished }) => {
+      const { localLockOwnedBy, localStart, localHoldLock, cleanup } =
+        createIsolatedScope(onTestFinished)
+      try {
+        const lock = localLockOwnedBy('t-first')
+        const holder = await localHoldLock(lock)
+        // A leftover fenced command keeps the lock busy past the unmark wait.
+        const straggler = localStart(
+          `${installLockFenceStatement(lock, first)} echo STARTED; sleep 30`
+        )
+        expect(await line(straggler, 'STARTED')).toBe(true)
+        holder.stdin.end()
+        await exited(holder)
+        // The holder's pid now names a bystander, even one whose command line carries the token.
+        const bystander = localStart('sleep 60; echo t-first')
+        writeFileSync(join(lock, '.holder-pid'), String(bystander.pid))
+        expect(await exited(localStart(installLockHolderUnmarkCommand(lock, first)))).toBe(0)
+        expect(bystander.exitCode === null && bystander.signalCode === null).toBe(true)
+        expect(straggler.exitCode === null && straggler.signalCode === null).toBe(true)
+        expect(readFileSync(join(lock, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')).toBe('')
+      } finally {
+        cleanup()
+      }
+    }, 30_000)
+  })
+})

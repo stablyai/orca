@@ -6,8 +6,7 @@ type ExtensionCallable = (...args: unknown[]) => unknown
 /**
  * Chrome APIs whose answer in Orca is fixed: no enterprise policy, incognito, omnibox or font
  * settings. Extensions touch them at startup, so each gets Chrome's shape and an empty or no-op
- * result here, with no round trip to main. Existing members win, except storage.managed, whose
- * Electron version fails ("not available") where Chrome answers {} without a policy.
+ * result here, with no round trip to main. Existing members win.
  *
  * Self-contained for the same reason as installBrowserExtensionApis: pages serialize it.
  */
@@ -53,11 +52,12 @@ export function installBrowserExtensionInertApis(context: BrowserExtensionInertA
     (result: () => unknown) =>
     (...args: unknown[]): unknown => {
       const last = args.findLast((arg) => arg !== undefined)
+      const value = result()
       if (isCallable(last)) {
-        void Promise.resolve().then(() => last(result()))
+        void Promise.resolve().then(() => last(value))
         return undefined
       }
-      return Promise.resolve(result())
+      return Promise.resolve(value)
     }
   const inertEvent = (): ApiObject => {
     const listeners = new Set<unknown>()
@@ -72,45 +72,22 @@ export function installBrowserExtensionInertApis(context: BrowserExtensionInertA
       hasListeners: () => listeners.size > 0
     }
   }
-  /** Adds members to `namespace` on chrome and browser; `existingOnly` never creates it. */
-  const install = (
-    namespace: string,
-    members: ApiObject,
-    options: { replace?: string[]; existingOnly?: boolean } = {}
-  ): void => {
+  /** Adds the members `namespace` lacks on chrome and browser, creating it if missing. */
+  const install = (namespace: string, members: ApiObject): void => {
     for (const api of apis) {
-      let target: unknown = api
-      for (const key of namespace.split('.')) {
-        const parent: ApiObject = isObject(target) ? target : {}
-        let next = parent[key]
-        if (!isObject(next) && !options.existingOnly) {
-          next = {}
-          define(parent, key, next)
-        }
-        target = next
-      }
-      if (!isObject(target)) {
-        continue
+      const existing = api[namespace]
+      const target = isObject(existing) ? existing : {}
+      if (target !== existing) {
+        define(api, namespace, target)
       }
       for (const [key, value] of Object.entries(members)) {
-        if (!(key in target) || options.replace?.includes(key)) {
+        if (!(key in target)) {
           define(target, key, value)
         }
       }
     }
   }
 
-  // Chrome without an enterprise policy: an empty, read-only area.
-  install(
-    'storage.managed',
-    {
-      get: answer(() => ({})),
-      getKeys: answer(() => []),
-      getBytesInUse: answer(() => 0),
-      onChanged: inertEvent()
-    },
-    { replace: ['get', 'getKeys', 'getBytesInUse'], existingOnly: true }
-  )
   if (context !== 'worker') {
     // Why open roots only: an isolated world cannot see a closed root the page attached.
     install('dom', {

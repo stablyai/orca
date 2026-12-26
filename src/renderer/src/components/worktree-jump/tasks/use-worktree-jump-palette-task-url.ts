@@ -1,4 +1,4 @@
-import { useLinearIssueResult } from '@/hooks/linear-issue-committed-state'
+import { useLinearIssueResult } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import {
@@ -6,8 +6,17 @@ import {
   type LinearIssueLease
 } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
+import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
+import {
+  buildComposerHosts,
+  resolveComposerHostScope
+} from '@/lib/workspace/creation/new-workspace-composer-hosts'
+import { indexExecutionHostsById } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+import { executionHostRouteId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
 import { resolveComposerActiveRepoId } from '@/lib/workspace/creation/new-workspace-composer-repo'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
 import { lookupCmdJGitHubUrlWorkItem } from '@/lib/workspace/search/palette/cmd-j-github-url-lookup'
@@ -51,34 +60,48 @@ function getComposerDefaultWorkspaceTarget(state: ReturnType<typeof useAppStore.
     state.activeRepoId,
     state.runtimeEnvironments
   )
+  const hostOptions = buildComposerHosts(state, readRuntimeStatuses())
+  const actionableHostIds = new Set(hostOptions.map((host) => host.id))
+  const rawDefaultHostId = normalizeDefaultWorktreeHostId(state.settings?.defaultWorktreeHostId)
+  const preferredHostId = rawDefaultHostId
+    ? executionHostRouteId(indexExecutionHostsById(hostOptions), rawDefaultHostId)
+    : null
   const resolution = resolveWorkspaceCreationTarget({
     eligibleRepos,
     projects: state.projects,
     projectHostSetups: state.projectHostSetups,
     activeRepoId,
-    focusedHostScope: state.workspaceHostScope
+    preferredHostId,
+    activeHostId: state.activeWorkspaceExecutionHostId,
+    focusedHostScope: resolveComposerHostScope(state, () => hostOptions),
+    actionableHostIds
   })
   return resolution.status === 'ready' ? resolution.target : null
 }
 
 export function useWorktreeJumpPaletteTaskUrl({
-  visible,
+  openSession,
   createWorktreeName,
   taskSourceUrl,
   createLookupGuard
 }: {
-  visible: boolean
+  openSession: object | null
   createWorktreeName: string
   taskSourceUrl: CmdJTaskSourceUrl | null
   createLookupGuard: WorktreePaletteRequestGuard
 }) {
+  const t = useTranslate()
+  const visible = openSession !== null
   const linearIssueUrlIntent = taskSourceUrl?.provider === 'linear' ? taskSourceUrl.intent : null
   const githubUrlLink = taskSourceUrl?.provider === 'github' ? taskSourceUrl.link : null
   const parsedTaskUrlCreatePreview = useMemo(
-    () => (taskSourceUrl ? getCmdJTaskUrlCreatePreview(taskSourceUrl) : null),
-    [taskSourceUrl]
+    () => (taskSourceUrl ? getCmdJTaskUrlCreatePreview(taskSourceUrl, t) : null),
+    [taskSourceUrl, t]
   )
-  const creationTarget = getComposerDefaultWorkspaceTarget(useAppStore.getState())
+  const creationTarget =
+    visible && linearIssueUrlIntent
+      ? getComposerDefaultWorkspaceTarget(useAppStore.getState())
+      : null
   const linearSource =
     (creationTarget
       ? buildTaskSourceContextFromRepo({
@@ -113,7 +136,7 @@ export function useWorktreeJumpPaletteTaskUrl({
   useLayoutEffect(() => {
     const generation = ++linearGenerationRef.current
     linearLookupRef.current = null
-    if (!visible || !linearIssueUrlIntent) {
+    if (!openSession || !linearIssueUrlIntent) {
       setLinearIssuePreview(null)
       return
     }
@@ -165,7 +188,7 @@ export function useWorktreeJumpPaletteTaskUrl({
   }, [
     createWorktreeName,
     linearIssueUrlIntent,
-    visible,
+    openSession,
     linearScopeKey,
     consumeLinearRead,
     setLinearIssuePreview
@@ -174,7 +197,7 @@ export function useWorktreeJumpPaletteTaskUrl({
   useLayoutEffect(() => {
     const generation = ++githubGenerationRef.current
     githubLookupRef.current = null
-    if (!visible || !githubUrlLink) {
+    if (!openSession || !githubUrlLink) {
       setGithubWorkItemPreview(null)
       return
     }
@@ -214,7 +237,7 @@ export function useWorktreeJumpPaletteTaskUrl({
         githubGenerationRef.current += 1
       }
     }
-  }, [createWorktreeName, githubUrlLink, visible])
+  }, [createWorktreeName, githubUrlLink, openSession])
 
   const currentLinearIssuePreview =
     linearIssuePreview?.query === createWorktreeName ? linearIssuePreview : null

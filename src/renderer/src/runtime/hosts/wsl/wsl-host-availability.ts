@@ -1,14 +1,31 @@
-import { selectWslHostsServing } from '../../../components/sidebar/use-wsl-hosts-enabled'
+import {
+  selectWslHostEnvironmentUnavailableReason,
+  type WslHostUnavailableReason
+} from './wsl-host-connect-gate'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { workspaceOwnerHostId } from '@/lib/workspace/ownership/workspace-row-owner-host'
-import { useAppStore } from '@/store/index'
+import {
+  workspaceOwnerHostId,
+  workspaceRowOwnerKeys
+} from '@/lib/workspace/ownership/workspace-row-owner-host'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 
-export type WslHostUnavailableReason = 'turned-off' | 'server-files-missing'
+export {
+  selectWslHostEnvironmentUnavailableReason,
+  type WslHostUnavailableReason
+} from './wsl-host-connect-gate'
+
+const availabilityKeys = [
+  ...workspaceRowOwnerKeys,
+  'runtimeEnvironments',
+  'wslHostServerFiles',
+  'wslBridgeOffline',
+  'settings'
+] as const
 
 export function selectWslHostUnavailableReason(
-  state: AppState,
+  state: Pick<AppState, (typeof availabilityKeys)[number]>,
   worktreeId: string | null | undefined
 ): WslHostUnavailableReason | null {
   // Why first: every terminal and explorer subscribes, and most profiles have no WSL host.
@@ -26,19 +43,13 @@ export function selectWslHostUnavailableReason(
   return selectWslHostEnvironmentUnavailableReason(state)
 }
 
-/** Why any WSL host cannot run now, whichever workspace or host row asks. */
-export function selectWslHostEnvironmentUnavailableReason(
-  state: Pick<AppState, 'wslHostServerFiles' | 'settings' | 'runtimeEnvironments'>
-): WslHostUnavailableReason | null {
-  if (state.wslHostServerFiles === 'missing') {
-    return 'server-files-missing'
-  }
-  // A saved host keeps serving with the setting off (it governs new work only), as in serve-only.
-  return selectWslHostsServing(state) ? null : 'turned-off'
-}
-
 export function useWslHostUnavailableReason(
   worktreeId: string | null | undefined
 ): WslHostUnavailableReason | null {
-  return useAppStore((state) => selectWslHostUnavailableReason(state, worktreeId))
+  return useAppStoreFieldsWhen(
+    Boolean(worktreeId),
+    availabilityKeys,
+    (state) => selectWslHostUnavailableReason(state, worktreeId),
+    null
+  )
 }

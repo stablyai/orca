@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Platform, StyleSheet, View, useWindowDimensions, type LayoutRectangle } from 'react-native'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Platform, StyleSheet, View, type LayoutRectangle, type ViewStyle } from 'react-native'
 import Animated, {
   useAnimatedRef,
   useSharedValue,
@@ -8,16 +8,15 @@ import Animated, {
 } from 'react-native-reanimated'
 import { spacing } from '../../../../theme/mobile-theme'
 import { MobileEdgeFade } from '../../../../components/list/MobileEdgeFade'
+import { setDragReorderScrollEnabled } from '../../../../components/reorder/drag-reorder-scroll-lock'
 import { useMobileNativeChatLowerRegion } from '../../lower-region/mobile-native-chat-lower-region-context'
-import { QUEUED_ROW_NARROW_WIDTH } from './mobile-native-chat-queued-message-styles'
 
 /**
  * Three 60pt message rows and part of a fourth, whose cut-off edge is the sign that the list scrolls;
- * room too for three when one carries a two-line failure caption, so three are never cut.
+ * room too for three when one carries a two-line failure caption, so three are never cut. Rows keep
+ * one line at every width, so narrow phones share the cap.
  */
 export const QUEUE_LIST_MAX_HEIGHT = 212
-/** The same below the narrow width, where each message takes two lines and a row grows to about 73pt. */
-export const QUEUE_LIST_NARROW_MAX_HEIGHT = 264
 
 export type MobileQueueDragViewport = {
   scrollRef: AnimatedRef<Animated.ScrollView>
@@ -50,11 +49,14 @@ export function MobileQueuedMessageScrollList({
   ) => ReactNode
 }): React.JSX.Element {
   const scrollRef = useAnimatedRef<Animated.ScrollView>()
-  const narrow = useWindowDimensions().width < QUEUED_ROW_NARROW_WIDTH
   const lowerRegion = useMobileNativeChatLowerRegion()
   const scrollOffsetY = useSharedValue(0)
   const scrollContentHeight = useSharedValue(0)
-  const [dragging, setDragging] = useState(false)
+  // Toggled imperatively: a rerender during the drag rebuilds row gestures and can cancel it.
+  const onDragActiveChange = useCallback(
+    (active: boolean) => setDragReorderScrollEnabled(scrollRef, !active),
+    [scrollRef]
+  )
   const metrics = useRef<Metrics>({ offset: 0, viewport: 0, content: 0 })
   const shownIds = useRef<ReadonlySet<string>>(new Set(messageIds))
   const flashed = useRef(false)
@@ -140,8 +142,11 @@ export function MobileQueuedMessageScrollList({
     <View style={styles.inline}>
       <Animated.ScrollView
         ref={scrollRef}
-        style={inlineEditorActive ? styles.inline : narrow ? styles.scrollNarrow : styles.scroll}
-        scrollEnabled={!dragging}
+        style={
+          inlineEditorActive
+            ? styles.inline
+            : [styles.scroll, Platform.OS === 'web' && WEB_SCROLL_CONTAIN_STYLE]
+        }
         nestedScrollEnabled
         showsVerticalScrollIndicator
         persistentScrollbar
@@ -163,7 +168,7 @@ export function MobileQueuedMessageScrollList({
             scrollRef,
             scrollOffsetY,
             scrollContentHeight,
-            onDragActiveChange: setDragging
+            onDragActiveChange
           },
           show
         )}
@@ -174,8 +179,10 @@ export function MobileQueuedMessageScrollList({
   )
 }
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes CSS overscrollBehaviorY through to DOM styles; only applied when Platform.OS === 'web'.
+const WEB_SCROLL_CONTAIN_STYLE = { overscrollBehaviorY: 'contain' } as ViewStyle
+
 const styles = StyleSheet.create({
   scroll: { maxHeight: QUEUE_LIST_MAX_HEIGHT, flexShrink: 1, minHeight: 0 },
-  scrollNarrow: { maxHeight: QUEUE_LIST_NARROW_MAX_HEIGHT, flexShrink: 1, minHeight: 0 },
   inline: { flexShrink: 1, minHeight: 0 }
 })

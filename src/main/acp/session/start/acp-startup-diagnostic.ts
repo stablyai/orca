@@ -4,29 +4,35 @@ import {
   providerDiagnosticOf,
   withProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { redactString, redactValue } from '../../../observability/redactor'
+import { redactString, redactValue } from '../../../../shared/observability/redactor'
 import type { AcpDialect } from '../../acp-dialects/acp-dialect'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import { AcpAgentError, acpErrorDataWords } from '../../transport/acp-errors'
 import { acpAuthenticationRequired, acpPromptErrorDetail } from '../../turns/acp-prompt-failure'
+import { withProviderFailedMcpServer } from '../../../provider-process/provider-failed-mcp-server'
 
 /** Keep the rejection's type and retry meaning; diagnostics belong to the existing Details. */
 export function withAcpStartupDiagnostic(
   error: unknown,
-  connection: AcpStructuredConnection,
+  connection: Pick<AcpStructuredConnection, 'stderrTail'>,
   dialect: AcpDialect
 ): void {
-  if (
-    !(error instanceof AcpAgentError) ||
-    acpAuthenticationRequired(dialect, error) ||
-    providerDiagnosticOf(error)
-  ) {
+  if (!(error instanceof AcpAgentError) || acpAuthenticationRequired(dialect, error)) {
+    return
+  }
+  const failedMcpServer = dialect.startupMcpServerFailure?.(error)
+  if (failedMcpServer) {
+    withProviderFailedMcpServer(error, failedMcpServer)
+  }
+  if (providerDiagnosticOf(error)) {
     return
   }
   let words = acpPromptErrorDetail(dialect, error)
   if (error.data != null && acpErrorDataWords(error.data) === undefined) {
     try {
-      words = dialect.promptErrorDetail?.(error) ?? JSON.stringify(redactValue(error.data)) ?? words
+      words =
+        dialect.promptErrorDetail?.(error) ??
+        [words, JSON.stringify(redactValue(error.data))].filter(Boolean).join('\n')
     } catch {
       // Diagnostic formatting must never replace the agent's rejection.
     }

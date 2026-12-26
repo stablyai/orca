@@ -18,7 +18,8 @@ import { defineHostQuery, readHostQueryLive, useHostQuery } from '../query/host-
 import { hostScreenState } from '../query/host-query-screen-state'
 import {
   deriveMobileAiVaultScopePaths,
-  mobileAiVaultScanScopeArgs
+  mobileAiVaultScanScopeArgs,
+  type MobileAiVaultProjectSetup
 } from './agent-history-scope-paths'
 import {
   agentHistoryCapabilityRead,
@@ -28,6 +29,7 @@ import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-mes
 import { MOBILE_AI_VAULT_CAPABILITY } from './agent-history-capability'
 import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { subscribeToNothing } from '../../../src/shared/collections/subscribe-to-nothing'
 
 export { MOBILE_AI_VAULT_CAPABILITY }
 
@@ -35,7 +37,6 @@ export { MOBILE_AI_VAULT_CAPABILITY }
 const MOBILE_AI_VAULT_SESSION_LIMIT = 500
 const HISTORY_FAMILY = 'aiVault.listSessions'
 const EMPTY_NAMES: AgentSessionConversationNames = new Map()
-const noSubscription = () => () => {}
 const noNames = () => EMPTY_NAMES
 const noRevision = () => 0
 
@@ -85,6 +86,8 @@ async function readAgentHistory(
   }
   const reply = await agentHistorySessionScan.request(client, {
     limit: MOBILE_AI_VAULT_SESSION_LIMIT,
+    // Like desktop History: IDE transcripts continue in a new CLI conversation.
+    includeAntigravityIdeSessions: true,
     force,
     // From the query's own scope key, so rows cached under Workspace are always Workspace-only ones.
     ...mobileAiVaultScanScopeArgs(scope, scan.scopeFilterPaths)
@@ -127,11 +130,12 @@ export type MobileAgentHistoryStateParams = {
   worktrees: readonly Worktree[]
   // Distinguish unfetched worktree list from fetched-but-missing workspace; only first holds loading.
   worktreesLoaded: boolean
+  projectSetups?: readonly MobileAiVaultProjectSetup[]
 }
 
 export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams) {
   const t = useMobileTranslation()
-  const { hostId, worktreeId, worktrees, worktreesLoaded } = params
+  const { hostId, worktreeId, worktrees, worktreesLoaded, projectSetups } = params
   const { client, state: connState } = useWorkspaceClient(hostId)
   const forceReconnect = useForceReconnect()
   const queryClient = useQueryClient()
@@ -146,20 +150,25 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
   const liveScan = useMemo(
     (): ScanScope => ({
       // Reuse host hint prefixes for client narrowing: host union only widens; All is not narrowed.
-      scopeFilterPaths: deriveMobileAiVaultScopePaths(scope, activeWorktree, worktrees),
+      scopeFilterPaths: deriveMobileAiVaultScopePaths(
+        scope,
+        activeWorktree,
+        worktrees,
+        projectSetups
+      ),
       activeWorktreePath: activeWorktree?.path ?? null
     }),
-    [scope, activeWorktree, worktrees]
+    [scope, activeWorktree, worktrees, projectSetups]
   )
   // Subscribed before the query so the feed's stream opens ahead of the first read, on the page bridge as natively.
   const feed = useMemo(() => (client ? mobileStructuredSessionStatusFeed(client) : null), [client])
   const names = useSyncExternalStore(
-    feed?.subscribe ?? noSubscription,
+    feed?.subscribe ?? subscribeToNothing,
     feed?.getNamingSnapshot ?? noNames,
     noNames
   )
   const associationRevision = useSyncExternalStore(
-    feed?.subscribe ?? noSubscription,
+    feed?.subscribe ?? subscribeToNothing,
     feed?.getAssociationRevision ?? noRevision,
     noRevision
   )
@@ -300,5 +309,3 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     retry
   }
 }
-
-export type MobileAgentHistoryState = ReturnType<typeof useMobileAgentHistoryState>

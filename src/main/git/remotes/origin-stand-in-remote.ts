@@ -1,22 +1,30 @@
+import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { deriveOriginStandInRemoteName } from '../../../shared/git/remotes/git-remote-identity'
-import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { routeLocalGitOptions } from '../command-runner/host-routing/local-git-runtime-route'
 import { listCachedRemoteNames, type RemoteNameListingGitOptions } from './remote-name-listing'
-import { REMOTE_URL_PROBE_TIMEOUT_MS } from './remote-url-probe'
+import { readCachedRemoteVerbose } from './remote-verbose-cache'
 
 async function readOriginStandInRemoteName(
   repoPath: string,
   connectionId: string | null | undefined,
   localGitOptions: RemoteNameListingGitOptions
 ): Promise<string | null> {
-  const names = await listCachedRemoteNames(repoPath, connectionId, localGitOptions)
+  if (connectionId) {
+    return null
+  }
+  const routed = routeLocalGitOptions({ cwd: repoPath, wslDistro: localGitOptions.wslDistro })
+  const effectiveWslDistro = wslDistroForCommand(repoPath) ?? routed.wslDistro ?? undefined
+  const routedListingOptions: RemoteNameListingGitOptions = {
+    ...localGitOptions,
+    ...(effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {})
+  }
+  const names = await listCachedRemoteNames(repoPath, connectionId, routedListingOptions)
   if (!names?.some((name) => name !== 'origin' && name !== 'upstream')) {
     return null
   }
   try {
-    const { stdout } = await gitExecFileAsync(['remote', '-v'], {
-      cwd: repoPath,
-      timeout: REMOTE_URL_PROBE_TIMEOUT_MS,
-      ...(localGitOptions.wslDistro ? { wslDistro: localGitOptions.wslDistro } : {}),
+    const stdout = await readCachedRemoteVerbose(repoPath, {
+      ...(effectiveWslDistro ? { wslDistro: effectiveWslDistro } : {}),
       ...(localGitOptions.admissionTier ? { admissionTier: localGitOptions.admissionTier } : {})
     })
     return deriveOriginStandInRemoteName(stdout)
