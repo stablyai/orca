@@ -115,7 +115,7 @@ async function readAcpLaunchInvocation(
   let invocation: StructuredAgentCommand & { version?: string; kept?: contract.AcpKeptLaunch }
   try {
     invocation = {
-      ...resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings }),
+      ...(await resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings })),
       ...(kept ? { kept: 'running' } : {})
     }
   } catch (error) {
@@ -124,6 +124,7 @@ async function readAcpLaunchInvocation(
     }
     invocation = { command: spec.command, prefixArgs: [], kept: 'only' }
   }
+  assertStructuredAgentResolutionCurrent(deps.operation)
   const defaultEnv = commandSettings?.agentDefaultEnv?.[agentWithLocalSettings(spec.agent)]
   const baseInvocation = {
     ...invocation,

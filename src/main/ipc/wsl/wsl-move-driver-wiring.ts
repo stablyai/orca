@@ -52,6 +52,7 @@ import { fullAppWindows, mainWindowWebContents } from '../../window/app-window-r
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { holdForTerminalStarts } from './wsl-move-terminal-starts-hold'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
+import { readWslMoveDispatchRows } from './wsl-move-dispatch-rows'
 import { proveWslMoveExitedInApp, wslMoveTerminalName } from './wsl-move-exit-proof-wiring'
 import { checkWslMoveDistroNow } from './wsl-move-distro-identity'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
@@ -174,16 +175,7 @@ export function createWslMoveDriverDeps(
       )) ?? 0,
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
-    dispatches: () =>
-      (
-        runtime
-          .getExistingOrchestrationDb()
-          ?.terminalRecovery.listLegacyWorkerTerminalRecoveryRows() ?? []
-      ).map((row) => ({
-        dispatchId: row.dispatch_id,
-        worktreeId: row.worktree_id,
-        state: row.worker_state
-      }))
+    dispatches: () => readWslMoveDispatchRows(runtime.getExistingOrchestrationDb())
   }
   const pausedByThisRun = new Set<string>()
   const terminalName = (sessionId: string): string | null =>
