@@ -31,8 +31,8 @@ const PLUS_LINE = /^\+/m
 // The reader scans a paragraph, list item or table row again for each of its markers.
 const NEXT_INLINE_TEXT = /\n(?=[ \t>]*(?:\n|\||[-*+] |\d{1,9}[.)] |#{1,6} ))/
 const INLINE_MARKERS = /[*~<]+|(?<!\w)_|_(?!\w)/g
-// Keeps that scan, and the one that writes the text back, within a 16 ms frame.
-const MAX_MARKER_SCAN = 1_000_000
+// Keeps those scans of all texts, and the ones that write them back, within a 16 ms frame.
+const MAX_MARKER_SCAN = 800_000
 
 /** Editor handlers that insert pasted Markdown as Markdown; "Paste as plain text" stays literal. */
 function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
@@ -114,9 +114,11 @@ export function useGitHubMarkdownPaste(
 
 /** Unfenced code or a log, say: thousands of characters in one paragraph with a `*` or `_` in each line. */
 function wouldStall(source: string): boolean {
-  return stripMarkdownCode(source)
-    .split(NEXT_INLINE_TEXT)
-    .some((text) => (text.match(INLINE_MARKERS)?.length ?? 0) * text.length > MAX_MARKER_SCAN)
+  let scan = 0
+  for (const text of stripMarkdownCode(source).split(NEXT_INLINE_TEXT)) {
+    scan += (text.match(INLINE_MARKERS)?.length ?? 0) * text.length
+  }
+  return scan > MAX_MARKER_SCAN
 }
 
 /** Text the editor would drop or rewrite, by the rule that opens a description as plain text. */
