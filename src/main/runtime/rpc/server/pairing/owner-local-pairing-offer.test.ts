@@ -7,6 +7,8 @@ import { OrcaRuntimeService } from '../../../orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime-rpc'
 import { readRuntimeMetadata } from '../runtime-metadata'
 import { sendRequest } from '../runtime-rpc-test-harness'
+import { DeviceRegistry } from './device-registry'
+import { RUNTIME_PAIRING_OFFER_TTL_MS } from './pairing-offer-expiry'
 
 it('keeps a local owner link on loopback across restart even with an unused network link', async () => {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-owner-pairing-'))
@@ -55,5 +57,24 @@ it('keeps a local owner link on loopback across restart even with an unused netw
   } finally {
     await server.stop()
     removeTreeSync(userDataPath)
+  }
+})
+
+it('reuses expiring Settings links only for the same reach', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-settings-pairing-'))
+  try {
+    const registry = new DeviceRegistry(dir)
+    const offer = (reach: 'network' | 'this-computer') =>
+      registry.getOrCreatePendingDevice('Desktop', 'runtime', reach, [], {
+        offerTtlMs: RUNTIME_PAIRING_OFFER_TTL_MS
+      })
+    const network = offer('network')
+    const local = offer('this-computer')
+    expect(local.pairingReach).toBe('this-computer')
+    expect(local.deviceId).not.toBe(network.deviceId)
+    expect(offer('network').deviceId).toBe(network.deviceId)
+    expect(offer('this-computer').deviceId).toBe(local.deviceId)
+  } finally {
+    removeTreeSync(dir)
   }
 })

@@ -83,9 +83,9 @@ export class DeviceRegistryOffers {
     if (live !== this.store.devices) {
       this.store.saveOrLog({}, 'prune expired pairing offers', this.store.devices, live)
     }
-    // Reusing an unused network offer for a local CLI link would widen the listener on restart.
+    // Runtime links must keep their requested reach, whether issued by the CLI or Settings.
     const { offerTtlMs, createdByDeviceId } = options
-    const reach = scope === 'runtime' && offerTtlMs === undefined ? pairingReach : undefined
+    const reach = scope === 'runtime' ? pairingReach : undefined
     const existing = this.getPendingDevice(scope, offerTtlMs, grants, createdByDeviceId, reach)
     if (existing) {
       // Widen advertised reach, never narrow it and break an off-host link already handed out.
