@@ -1,4 +1,7 @@
-import type { WorktreeBranchDeleteOutcome } from '../../shared/worktree/create-types'
+import type {
+  SetupTrustMismatch,
+  WorktreeBranchDeleteOutcome
+} from '../../shared/worktree/create-types'
 import {
   formatArchiveHookOverride,
   type ArchiveHookOverride,
@@ -9,6 +12,7 @@ type HookWarningResult = {
   warning?: string
   archiveHookOverride?: ArchiveHookOverride
   archiveHookSkipped?: ArchiveHookSkipped
+  setupTrustMismatch?: SetupTrustMismatch
 }
 
 type PreservedBranchResult = {
@@ -35,6 +39,11 @@ export function printHookWarning(result: HookWarningResult, json: boolean): void
             ? "archive script didn't run because only the deleted checkout's orca.yaml has it and the project root has no orca.yaml; save it in Project Settings › Hooks in Orca to run it before the next removal."
             : "archive script didn't run; pass --run-hooks to run it, or run it manually from the repository."
     console.error(`warning: ${message}`)
+  }
+  if (result.setupTrustMismatch) {
+    console.error(
+      "warning: setup didn't run because the new worktree's setup script differs from the one that was approved; review it, then run it from the worktree."
+    )
   }
   // A waived archive failure must remain visible after the checkout is deleted.
   if (result.archiveHookOverride) {

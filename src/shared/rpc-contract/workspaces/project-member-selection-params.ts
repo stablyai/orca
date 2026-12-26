@@ -11,6 +11,6 @@ export const memberBaseBranchesSchema = z
       .trim()
       .min(1)
       .max(256)
-      .refine((value) => !value.startsWith('-'), 'Invalid git ref')
+      .refine((value) => !value.startsWith('-') && !value.includes('\0'), 'Invalid git ref')
   )
   .refine((record) => Object.keys(record).length <= 128, 'Too many member base branches')

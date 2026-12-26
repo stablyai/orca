@@ -93,6 +93,12 @@ export function withMemberSelectionCheck(
     ...options,
     requestSelection: {
       ...selection,
+      ...(create.memberBaseBranches === undefined
+        ? {}
+        : {
+            separateSocketRefusal:
+              "worktree create --member-base can't go through a paired machine's WSL host. Nothing was sent; run it inside that WSL host."
+          }),
       paramsForStatus(raw) {
         assertMemberSelectionSupported(
           readStatusCapabilities(raw),

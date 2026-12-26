@@ -91,9 +91,11 @@ function explainRefusedReplay(error: unknown, flags: Map<string, string | boolea
   if (!requestId || !(error instanceof RuntimeClientError)) {
     return error
   }
+  const environment = getOptionalStringFlag(flags, 'environment')
+  const query = `orca orchestration request-show --request ${requestId}${environment ? ` --environment ${environment}` : ''}`
   return new RuntimeClientError(
     error.code,
-    `${error.message} This only stopped the replay; the earlier start may have succeeded. Run \`orca orchestration request-show --request ${requestId}\` before starting this Task again, and keep the same --retry-request ID.`,
+    `${error.message} This only stopped the replay; the earlier start may have succeeded. Run \`${query}\` before starting this Task again, and keep the same --retry-request ID.`,
     { orchestrationRequestId: requestId, requestSent: false }
   )
 }

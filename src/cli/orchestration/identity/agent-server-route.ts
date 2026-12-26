@@ -88,7 +88,7 @@ export async function refuseAgentServerRoute(
   }
   // --on refuses --project, whose members are this Orca's.
   const instead = ctx.flags.has('project')
-    ? `replace ${route} with --on ${name}, and --project with --repo <selector> from that server.`
+    ? `replace ${route} with --on ${name}, and --project, --member and --member-base with --repo <selector> from that server.`
     : `use: ${withOn(ctx.rawArgs, name)}`
   throw new RuntimeClientError(
     'agent_server_route_refused',
