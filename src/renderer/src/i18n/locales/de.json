@@ -624,7 +624,7 @@
         "pending": "Checks ausstehend",
         "canceled": "Checks abgebrochen"
       },
-      "runningElsewhere": "{{count}} laufen in anderen Arbeitsbereichen"
+      "runningElsewhere": "{{count}} in anderen Arbeitsbereichen aktiv"
     },
     "managedProfile": {
       "createFailed": "Das Browser-Profil dieses Arbeitsbereichs konnte nicht erstellt werden. Diesen Tab schließen und einen neuen öffnen, um es erneut zu versuchen."
@@ -8931,7 +8931,7 @@
           "statusPartial": "Teilweise entfernt — einige Dateien liegen noch unter einem versteckten Namen auf dem Datenträger",
           "statusFailed": "Fehlgeschlagen — nichts geändert",
           "statusDeleted": "Gelöscht",
-          "confirmHost": "Auf {{host}}.",
+          "confirmHost": "Speicherort: {{host}}.",
           "confirmPermanent": "Dies kann nicht rückgängig gemacht werden.",
           "failed": "Skills konnten nicht gelöscht werden",
           "hostUnavailable": "Der ausgewählte Rechner konnte nicht erreicht werden. Aktualisieren und erneut versuchen.",
@@ -9002,8 +9002,8 @@
           "preservedTitle": "Deine Änderungen an {{value0}} wurden separat gespeichert",
           "preservedDescription": "Orca hat den Skill aktualisiert und deine Änderungen in {{value0}} gespeichert.",
           "preservedBackupOnly": "Orca hat deine Änderungen in {{value0}} gespeichert.",
-          "uncertainTitle": "Orca konnte das Skill-Update auf {{value0}} nicht bestätigen",
-          "uncertainDescriptionKept": "Orca hat die Skills auf {{value0}} möglicherweise aktualisiert, konnte das Ergebnis aber nicht bestätigen. Wenn du während des Updates einen Skill bearbeitet hast, befindet sich deine Kopie in {{value1}} oder noch im Skills-Ordner."
+          "uncertainTitle": "Orca konnte das Skill-Update nicht bestätigen ({{value0}})",
+          "uncertainDescriptionKept": "{{value0}}: Orca hat die Skills möglicherweise aktualisiert, konnte das Ergebnis aber nicht bestätigen. Wenn du während des Updates einen Skill bearbeitet hast, befindet sich deine Kopie in {{value1}} oder noch im Skills-Ordner."
         },
         "SkillBackupPathLine": {
           "movedTo": "Alte Kopie verschoben nach:",
@@ -15988,11 +15988,11 @@
           "failureDetails": "Details",
           "cause": {
             "unsupportedHost": "Orca hat keinen Server-Build für dieses System",
-            "artifactsUnavailable": "Dieser Orca-Build enthält keinen Server",
+            "artifactsUnavailable": "dieser Orca-Build enthält keinen Server",
             "libcUnidentified": "Orca konnte die Systembibliotheken des Hosts nicht erkennen",
-            "runtimeSelfTest": "Der Selbsttest der Server-Laufzeitumgebung ist fehlgeschlagen",
+            "runtimeSelfTest": "der Selbsttest der Server-Laufzeitumgebung ist fehlgeschlagen",
             "securitySoftware": "Sicherheitssoftware hat die Server-Laufzeitumgebung verändert",
-            "nativePreflight": "Auf dem Host fehlen Systembibliotheken, die der Server benötigt"
+            "nativePreflight": "auf dem Host fehlen Systembibliotheken, die der Server benötigt"
           },
           "updateDeferredLater": "Führt den Orca-Server aus; er wird bei einer späteren Verbindung aktualisiert.",
           "updateFailedPrevious": "Führt die vorherige Version des Orca-Servers aus; das Update ist fehlgeschlagen.",
@@ -22992,7 +22992,7 @@
       },
       "forgeCredentialTarget": {
         "unknownHost": "Der Computer, auf dem sich dieses Repository befindet, ist noch nicht bekannt. Erneut verbinden und noch einmal versuchen.",
-        "thisComputer": "dieser Computer"
+        "thisComputer": "diesem Computer"
       },
       "remoteTerminal": {
         "connectionClosed": "Verbindung zur entfernten Laufzeitumgebung geschlossen.",
@@ -27497,7 +27497,7 @@
       "activity": "Aktivität",
       "activityAdded": "<b>{{bot}}</b> hat dieses Element hinzugefügt",
       "activityWorker": "Worker gestartet: <b>{{name}}</b>",
-      "activityMoved": "<b>{{who}}</b> hat den Status auf <b>{{status}}</b> gesetzt",
+      "activityMoved": "<b>{{who}}</b> · Verschoben in den Status <b>{{status}}</b>",
       "answering": "Antwort auf:",
       "addComment": "Kommentar hinzufügen…",
       "now": "jetzt",
@@ -27922,9 +27922,9 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Erforderliche Secrets konnten auf diesem Host nicht geprüft werden",
-      "missingTitle": "{{count}} erforderliche(s) Secret(s) nicht gebunden",
-      "failedTitle": "{{count}} erforderliche(s) Secret(s) konnten nicht aufgelöst werden",
-      "attentionTitle": "{{count}} erforderliche(s) Secret(s) erfordern Aufmerksamkeit",
+      "missingTitle": "Erforderliche Secrets nicht gebunden: {{count}}",
+      "failedTitle": "Erforderliche Secrets konnten nicht aufgelöst werden: {{count}}",
+      "attentionTitle": "Erforderliche Secrets mit Handlungsbedarf: {{count}}",
       "configure": "Konfigurieren"
     }
   },
@@ -34898,7 +34898,7 @@
       "removePerson": "{{name}} entfernen",
       "resendInvite": "Einladung erneut senden",
       "suggestions": "Vorschläge",
-      "thisComputer": "dieser Computer",
+      "thisComputer": "diesen Computer",
       "title": "{{name}} teilen",
       "you": "{{name}} (du)",
       "declined": "Abgelehnt",
