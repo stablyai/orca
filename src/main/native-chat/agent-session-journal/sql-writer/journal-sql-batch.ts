@@ -47,7 +47,8 @@ export class JournalSqlBatch {
     private readonly db: Database.Database,
     private readonly checkpoint?: {
       afterCommit(): void
-    }
+    },
+    private readonly shuttingDown?: Int32Array<SharedArrayBuffer>
   ) {}
 
   get fault(): unknown {
@@ -65,6 +66,7 @@ export class JournalSqlBatch {
         if (
           onBusy === 'fail' ||
           this.beginRetries === 0 ||
+          (this.shuttingDown && Atomics.load(this.shuttingDown, 0)) ||
           this.db.isTransaction ||
           !isSqliteDriverError(error) ||
           !isTransientSqliteContention(error)
