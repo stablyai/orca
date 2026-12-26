@@ -86,6 +86,7 @@ export type PaneManagerOptions = {
   takePaneDrop?: PaneDropTaker
   terminalOptions?: (paneId: number) => Partial<ITerminalOptions>
   terminalLigaturesEnabled?: () => boolean
+  terminalLigaturesUseFontGsub?: () => boolean
   terminalInlineImagesEnabled?: () => boolean
   terminalTuiScrollSensitivity?: () => number | undefined
   onLinkClick?: (paneId: number, event: MouseEvent | undefined, url: string) => void
@@ -170,6 +171,7 @@ export type ManagedPaneInternal = {
   webglAddon: WebglAddon | null
   // Ligatures are optional and lazy-loaded; null means disabled or not yet resolved.
   ligaturesAddon: (LigaturesAddon & { clearCache?: () => void }) | null
+  ligaturesUseFontGsub?: boolean
   // Images are optional and lazy-loaded; null means disabled or not yet resolved.
   imageAddon: ImageAddon | null
   // Enabled but waiting for the lazy addon; onLoaded drains these panes.

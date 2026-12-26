@@ -240,8 +240,8 @@ export class PaneManager {
     return pane ? apply(pane) : undefined
   }
 
-  setPaneLigaturesEnabled(paneId: number, enabled: boolean): void {
-    this.withPane(paneId, (pane) => setLigaturesEnabled(pane, enabled))
+  setPaneLigaturesEnabled(paneId: number, enabled: boolean, useFontGsub = false): void {
+    this.withPane(paneId, (pane) => setLigaturesEnabled(pane, enabled, useFontGsub))
   }
 
   setPaneInlineImagesEnabled(paneId: number, enabled: boolean): void {

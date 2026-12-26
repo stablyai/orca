@@ -115,8 +115,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   /** auto tries WebGL with DOM fallback for risk/unsupported hosts; on always tries WebGL; off uses DOM. */
   terminalGpuAcceleration: 'auto' | 'on' | 'off'
   /** auto enables @xterm/addon-ligatures only for known ligature fonts (Fira Code, JetBrains Mono, Cascadia).
-   * Explicit on/off survives font changes. */
-  terminalLigatures: 'auto' | 'on' | 'off'
+   * from-font always enables and parses the font's GSUB rules (queryLocalFonts). Explicit on/off survive font changes. */
+  terminalLigatures: 'auto' | 'on' | 'off' | 'from-font'
   /** Enable SIXEL/iTerm2/Kitty via lazy @xterm/addon-image; image canvas/storage allocates only after a pane receives an image. */
   terminalInlineImages: boolean
   terminalDroppedImagesPreview?: boolean

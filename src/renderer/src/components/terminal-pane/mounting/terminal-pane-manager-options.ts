@@ -7,7 +7,10 @@ import {
 } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { useAppStore } from '@/store/index'
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
-import { resolveTerminalLigaturesEnabled } from '../../../../../shared/terminal/appearance/terminal-ligatures'
+import {
+  resolveTerminalLigaturesEnabled,
+  resolveTerminalLigaturesUseFontGsub
+} from '../../../../../shared/terminal/appearance/terminal-ligatures'
 import { resolveTerminalFontWeights } from '../../../../../shared/terminal/appearance/terminal-fonts'
 import { normalizeTerminalLineHeight } from '../../../../../shared/terminal/appearance/terminal-line-height-settings'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
@@ -140,6 +143,8 @@ export function createTerminalPaneManagerOptions(
         settingsRef.current?.terminalLigatures,
         settingsRef.current?.terminalFontFamily
       ),
+    terminalLigaturesUseFontGsub: () =>
+      resolveTerminalLigaturesUseFontGsub(settingsRef.current?.terminalLigatures),
     terminalInlineImagesEnabled: () =>
       resolveTerminalInlineImagesEnabled(settingsRef.current?.terminalInlineImages),
     terminalOptions: (paneId) => {

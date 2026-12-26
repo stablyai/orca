@@ -10,8 +10,8 @@ import getCoverageGlyphIndex from './coverage';
  * @param glyphId The index of the glpyh to find substitutions for
  */
 export function getRangeSubstitutionGlyphs(table: SubstitutionTable, glyphId: [number, number]): Map<[number, number] | number, number | null> {
-  const replacementStart: number = glyphId[0];
-  const currentReplacement: number | null = getIndividualSubstitutionGlyph(table, replacementStart);
+  let replacementStart: number = glyphId[0];
+  let currentReplacement: number | null = getIndividualSubstitutionGlyph(table, replacementStart);
   let search: number = glyphId[0] + 1;
 
   const result = new Map<[number, number] | number, number | null>();
@@ -24,6 +24,8 @@ export function getRangeSubstitutionGlyphs(table: SubstitutionTable, glyphId: [n
       } else {
         result.set([replacementStart, search], currentReplacement);
       }
+      replacementStart = search;
+      currentReplacement = sub;
     }
 
     search++;
@@ -49,9 +51,7 @@ export function getIndividualSubstitutionGlyph(table: SubstitutionTable, glyphId
   switch (table.substFormat) {
     // https://docs.microsoft.com/en-us/typography/opentype/spec/gsub#11-single-substitution-format-1
     case 1:
-      // TODO: determine if there's a rhyme or reason to the 16-bit
-      // wraparound and if it can ever be a different number
-      return (glyphId + table.deltaGlyphId) % (2 ** 16);
+      return (glyphId + table.deltaGlyphId) & 0xffff;
     // https://docs.microsoft.com/en-us/typography/opentype/spec/gsub#12-single-substitution-format-2
     case 2:
       return table.substitute[coverageIndex] ?? null;

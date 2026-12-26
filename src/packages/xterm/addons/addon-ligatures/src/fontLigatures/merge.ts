@@ -211,7 +211,12 @@ function mergeTreeEntry(mainTree: ILookupTreeEntry, mergeTree: ILookupTreeEntry,
     mergeTree.lookup && (
       !mainTree.lookup ||
       mainTree.lookup.index > mergeTree.lookup.index ||
-      (mainTree.lookup.index === mergeTree.lookup.index && mainTree.lookup.subIndex > mergeTree.lookup.subIndex)
+      (
+        mainTree.lookup.index === mergeTree.lookup.index && (
+          (mainTree.lookup.subtableIndex ?? 0) > (mergeTree.lookup.subtableIndex ?? 0) ||
+          ((mainTree.lookup.subtableIndex ?? 0) === (mergeTree.lookup.subtableIndex ?? 0) && mainTree.lookup.subIndex > mergeTree.lookup.subIndex)
+        )
+      )
     )
   ) {
     mainTree.lookup = mergeTree.lookup;
@@ -363,6 +368,7 @@ function cloneEntry(entry: ILookupTreeEntry, visited: Map<ILookupTreeEntry, ILoo
       contextRange: entry.lookup.contextRange.slice() as [number, number],
       index: entry.lookup.index,
       length: entry.lookup.length,
+      ...(entry.lookup.subtableIndex !== undefined ? { subtableIndex: entry.lookup.subtableIndex } : {}),
       subIndex: entry.lookup.subIndex,
       substitutions: entry.lookup.substitutions.slice()
     };

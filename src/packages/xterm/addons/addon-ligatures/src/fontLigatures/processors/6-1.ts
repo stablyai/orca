@@ -1,7 +1,7 @@
 import { ChainingContextualSubstitutionTable, Lookup } from '../tables';
 import { ILookupTree } from '../types';
 
-import { listGlyphsByIndex } from './coverage';
+import { listIndividualGlyphsByIndex } from './coverage';
 import { processInputPosition, processLookaheadPosition, processBacktrackPosition, getInputTree, IEntryMeta } from './helper';
 
 /**
@@ -18,7 +18,7 @@ export default function buildTree(table: ChainingContextualSubstitutionTable.IFo
     range: []
   };
 
-  const firstGlyphs = listGlyphsByIndex(table.coverage);
+  const firstGlyphs = listIndividualGlyphsByIndex(table.coverage);
 
   for (const { glyphId, index } of firstGlyphs) {
     const chainRuleSet = table.chainRuleSets[index];
@@ -64,7 +64,7 @@ export default function buildTree(table: ChainingContextualSubstitutionTable.IFo
 
       // When we get to the end, insert the lookup information
       for (const { entry, substitutions } of currentEntries) {
-        entry.lookup = {
+        entry.lookup ??= {
           substitutions,
           length: subTable.input.length + 1,
           index: tableIndex,

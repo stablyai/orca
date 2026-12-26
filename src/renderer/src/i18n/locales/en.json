@@ -12464,7 +12464,9 @@
           "5ae74b7796": "Terminal typography",
           "a157b95a08": "Font family",
           "a14a427ae4": "Width of the line between panes.",
-          "835aad4f9d": "Divider thickness"
+          "835aad4f9d": "Divider thickness",
+          "ligaturesFromFont": "From font — uses the font file’s own ligature and calt rules (may prompt for local font access).",
+          "ligaturesFromFontShort": "From font"
         },
         "TerminalAdvancedTypographyControls": {
           "0e0d1ee15a": "Some fonts use the same face for several weights. If bold looks unchanged, lower the regular weight or switch fonts.",
@@ -14427,7 +14429,7 @@
             "7ab424c4d3": "ligature",
             "afc8d5f790": "ligatures",
             "103cdb862f": "typography",
-            "893aa92997": "Combine characters into symbols when supported. Auto recognizes fonts such as Fira Code and JetBrains Mono.",
+            "893aa92997": "Combine characters into symbols when supported. Auto recognizes fonts such as Fira Code and JetBrains Mono. From font reads ligature rules from the font file.",
             "7341e3d00e": "line height",
             "36a1b38bc8": "Controls the terminal line height multiplier.",
             "20ce287cc6": "weight",
@@ -27404,6 +27406,10 @@
       "ssh": "SSH host",
       "remoteNamed": "Remote Orca host · {{host}}",
       "remote": "Remote Orca host"
+    },
+    "ligaturesFallback": {
+      "badge": "Standard ligatures",
+      "notice": "From font ligatures are unavailable in the pop-out window. Terminal previews use standard ligatures."
     }
   },
   "dashboard": {

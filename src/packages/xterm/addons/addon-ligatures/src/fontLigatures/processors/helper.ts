@@ -17,7 +17,7 @@ export function processInputPosition(
 ): IEntryMeta[] {
   const nextEntries: IEntryMeta[] = [];
   for (const currentEntry of currentEntries) {
-    currentEntry.entry.forward = {
+    currentEntry.entry.forward ??= {
       individual: {},
       range: []
     };
@@ -38,9 +38,10 @@ export function processInputPosition(
   return nextEntries;
 }
 
-export function processLookaheadPosition(
+function processContextPosition(
   glyphs: (number | [number, number])[],
-  currentEntries: IEntryMeta[]
+  currentEntries: IEntryMeta[],
+  direction: 'forward' | 'reverse'
 ): IEntryMeta[] {
   const nextEntries: IEntryMeta[] = [];
   const processedEntries = new Set<ILookupTreeEntry>();
@@ -52,94 +53,79 @@ export function processLookaheadPosition(
     }
     processedEntries.add(currentEntry.entry);
 
-    currentEntry.entry.forward ??= {
+    const tree = (currentEntry.entry[direction] ??= {
       individual: {},
       range: []
-    };
+    });
 
-    // All glyphs at this position share ONE entry - lookahead just needs to match,
-    // all paths lead to the same result
-    const sharedEntry: ILookupTreeEntry = {};
+    const distinctNext = new Set<ILookupTreeEntry>();
 
     for (const glyph of glyphs) {
       if (Array.isArray(glyph)) {
-        currentEntry.entry.forward.range.push({
-          entry: sharedEntry,
-          range: glyph
-        });
+        const hit = tree.range.find((r) => r.range[0] === glyph[0] && r.range[1] === glyph[1]);
+        if (hit) {
+          distinctNext.add(hit.entry);
+        } else {
+          const entry: ILookupTreeEntry = {};
+          tree.range.push({
+            entry,
+            range: glyph
+          });
+          distinctNext.add(entry);
+        }
       } else {
-        currentEntry.entry.forward.individual[glyph] = sharedEntry;
+        const entry = (tree.individual[glyph] ??= {});
+        distinctNext.add(entry);
       }
     }
 
-    nextEntries.push({
-      entry: sharedEntry,
-      substitutions: currentEntry.substitutions
-    });
+    for (const entry of distinctNext) {
+      nextEntries.push({
+        entry,
+        substitutions: currentEntry.substitutions
+      });
+    }
   }
 
   return nextEntries;
+}
+
+export function processLookaheadPosition(
+  glyphs: (number | [number, number])[],
+  currentEntries: IEntryMeta[]
+): IEntryMeta[] {
+  return processContextPosition(glyphs, currentEntries, 'forward');
 }
 
 export function processBacktrackPosition(
   glyphs: (number | [number, number])[],
   currentEntries: IEntryMeta[]
 ): IEntryMeta[] {
-  const nextEntries: IEntryMeta[] = [];
-  const processedEntries = new Set<ILookupTreeEntry>();
-
-  for (const currentEntry of currentEntries) {
-    // Skip if we've already processed this entry object
-    if (processedEntries.has(currentEntry.entry)) {
-      continue;
-    }
-    processedEntries.add(currentEntry.entry);
-
-    currentEntry.entry.reverse ??= {
-      individual: {},
-      range: []
-    };
-
-    // All glyphs at this position share ONE entry - backtrack just needs to match,
-    // all paths lead to the same result
-    const sharedEntry: ILookupTreeEntry = {};
-
-    for (const glyph of glyphs) {
-      if (Array.isArray(glyph)) {
-        currentEntry.entry.reverse.range.push({
-          entry: sharedEntry,
-          range: glyph
-        });
-      } else {
-        currentEntry.entry.reverse.individual[glyph] = sharedEntry;
-      }
-    }
-
-    nextEntries.push({
-      entry: sharedEntry,
-      substitutions: currentEntry.substitutions
-    });
-  }
-
-  return nextEntries;
+  return processContextPosition(glyphs, currentEntries, 'reverse');
 }
 
 export function getInputTree(tree: ILookupTree, substitutions: ISubstitutionLookupRecord[], lookups: Lookup[], inputIndex: number, glyphId: number | [number, number]): { entry: ILookupTreeEntry, substitution: number | null }[] {
   const result: { entry: ILookupTreeEntry, substitution: number | null }[] = [];
   if (!Array.isArray(glyphId)) {
-    tree.individual[glyphId] = {};
+    const entry = (tree.individual[glyphId] ??= {});
     result.push({
-      entry: tree.individual[glyphId],
+      entry,
       substitution: getSubstitutionAtPosition(substitutions, lookups, inputIndex, glyphId)
     });
   } else {
     const subs = getSubstitutionAtPositionRange(substitutions, lookups, inputIndex, glyphId);
     for (const [range, substitution] of subs) {
-      const entry: ILookupTreeEntry = {};
+      let entry: ILookupTreeEntry;
       if (Array.isArray(range)) {
-        tree.range.push({ range, entry });
+        const hit = tree.range.find((r) => r.range[0] === range[0] && r.range[1] === range[1]);
+        if (hit) {
+          entry = hit.entry;
+        } else {
+          entry = {};
+          tree.range.push({ range, entry });
+        }
       } else {
-        tree.individual[range] = {};
+        entry = (tree.individual[range] ??= {});
       }
       result.push({ entry, substitution });
     }
@@ -149,35 +135,34 @@ export function getInputTree(tree: ILookupTree, substitutions: ISubstitutionLook
 }
 
 function getSubstitutionAtPositionRange(substitutions: ISubstitutionLookupRecord[], lookups: Lookup[], index: number, range: [number, number]): Map<number | [number, number], number | null> {
-  for (const substitution of substitutions.filter(s => s.sequenceIndex === index)) {
-    for (const substitutionTable of (lookups[substitution.lookupListIndex] as Lookup.IType1).subtables) {
-      const sub = getRangeSubstitutionGlyphs(
-        substitutionTable,
-        range
-      );
-
-      if (!Array.from(sub.values()).every(val => val !== null)) {
-        return sub;
-      }
+  const result = new Map<number | [number, number], number | null>();
+  let currentStart = range[0];
+  let currentSub = getSubstitutionAtPosition(substitutions, lookups, index, currentStart);
+  for (let g = range[0] + 1; g < range[1]; g++) {
+    const sub = getSubstitutionAtPosition(substitutions, lookups, index, g);
+    if (sub !== currentSub) {
+      result.set(g - currentStart <= 1 ? currentStart : [currentStart, g], currentSub);
+      currentStart = g;
+      currentSub = sub;
     }
   }
-
-  return new Map([[range, null]]);
+  result.set(range[1] - currentStart <= 1 ? currentStart : [currentStart, range[1]], currentSub);
+  return result;
 }
 
 function getSubstitutionAtPosition(substitutions: ISubstitutionLookupRecord[], lookups: Lookup[], index: number, glyphId: number): number | null {
+  let current = glyphId;
+  let changed = false;
   for (const substitution of substitutions.filter(s => s.sequenceIndex === index)) {
     for (const substitutionTable of (lookups[substitution.lookupListIndex] as Lookup.IType1).subtables) {
-      const sub = getIndividualSubstitutionGlyph(
-        substitutionTable,
-        glyphId
-      );
-
+      const sub = getIndividualSubstitutionGlyph(substitutionTable, current);
       if (sub !== null) {
-        return sub;
+        current = sub;
+        changed = true;
+        break;
       }
     }
   }
 
-  return null;
+  return changed ? current : null;
 }
