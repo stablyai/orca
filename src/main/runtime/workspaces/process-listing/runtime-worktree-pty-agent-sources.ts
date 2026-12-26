@@ -1,4 +1,4 @@
-import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
+import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import {
   pickParsedAgentStatusPayload,
   type ParsedAgentStatusPayload

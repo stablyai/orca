@@ -13,7 +13,8 @@ import type {
 import {
   wslMoveBrowserLoginsNotCarried,
   wslMoveChatsStayCopy,
-  wslMoveRefusalMessage
+  wslMoveRefusalMessage,
+  wslMoveRelayedPhonesCopy
 } from './wsl-move-copy'
 import { wslMoveRefusalRepairable, wslMoveScopeRefusalReason } from './wsl-move-scope-refusal-copy'
 import { WslMoveNotMovingList, type WslMoveNotMovingLine } from './WslMoveNotMovingList'
@@ -77,6 +78,9 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
           <p data-testid="wsl-move-browser-logins">
             {wslMoveBrowserLoginsNotCarried(preview.browserLoginsNotCarried, t)}
           </p>
+        ) : null}
+        {preview?.outcome === 'ready' && preview.relayedPhonesLoseProjects ? (
+          <p data-testid="wsl-move-relayed-phones">{wslMoveRelayedPhonesCopy(t)}</p>
         ) : null}
         {rows.length > 0 ? (
           <div className="space-y-1.5">

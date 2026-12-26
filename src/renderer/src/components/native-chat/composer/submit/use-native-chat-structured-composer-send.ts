@@ -11,7 +11,7 @@ import {
   hasNativeChatStagedFiles,
   hasRestoredNativeChatDraftPaths,
   captureNativeChatStagedInput
-} from '../../drafts/native-chat-draft-attachment-staging'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import {
   promptHasInteractionModeSkill,
@@ -38,13 +38,13 @@ import { translate } from '@/i18n/i18n'
 import {
   captureNativeChatComposerSubmission,
   subscribeToNativeChatComposerDraftAppend
-} from '../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   finishNativeChatComposerSubmission,
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { nativeChatComposerDraftLeftAfterSend } from '../../drafts/native-chat-composer-draft-comparison'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { nativeChatComposerDraftLeftAfterSend } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import {
   admitNativeChatPastedText,
   projectNativeChatPastedText

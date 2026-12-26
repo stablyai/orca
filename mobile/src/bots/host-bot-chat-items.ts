@@ -4,7 +4,7 @@ import {
   botChatFoldKey,
   botOwnChatTree,
   type BotChatFold
-} from '../../../src/shared/bots/bot-chat-tree'
+} from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { buildBotSidebarTree } from '../../../src/shared/bots/sidebar/bot-sidebar-tree'
 import type { BotLineLive } from '../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
 import type { WorkspaceListItem } from '../worktree/workspace-list/workspace-list-types'
