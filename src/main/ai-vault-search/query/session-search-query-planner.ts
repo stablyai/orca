@@ -100,6 +100,10 @@ export function phraseExpression(terms: readonly string[]): string {
   return quoteFtsTerm(terms.join(' '))
 }
 
+export function andExpression(terms: readonly string[]): string {
+  return terms.map(quoteFtsTerm).join(' AND ')
+}
+
 export function orExpression(terms: readonly string[]): string {
   return terms.map(quoteFtsTerm).join(' OR ')
 }

@@ -5,13 +5,12 @@ import { SessionSearchCursorError } from './session-search-page-cursor'
 import { readIndexGeneration } from '../storage/session-search-index-generation'
 import type { RankedSession, MessageRow, SessionRow } from './session-search-hit-ranking'
 import {
-  andMatchExpression,
-  orMatchExpression,
-  phraseMatchExpression,
   planSessionSearchQuery,
   type SessionSearchMatchExpression,
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
+import { innerWordsExpression, writesInnerWords } from './session-search-inner-words'
+import { runSearchLooks, type SearchRoutes } from './session-search-retrieval-look'
 import type { SessionRowFilter } from './session-search-row-filter'
 import {
   SessionSearchTypoRepair,
@@ -88,42 +87,44 @@ export class SessionSearchRetrieval {
   run(plan: SessionSearchQueryPlan, scope: RetrievalScope): Retrieved {
     let incomplete = false
     const sessionCache = new Map<number, SessionRow | null>()
-    const postings = new SessionSearchPostings(this.db, scope.scope, (id) => {
+    const acceptsSession = (id: number): boolean => {
       if (!sessionCache.has(id)) {
         sessionCache.set(id, this.loadSessions([id], scope)[0] ?? null)
       }
       return sessionCache.get(id) !== null
-    })
+    }
+    const postings = new SessionSearchPostings(this.db, scope.scope, acceptsSession)
     const match = (expression: SessionSearchMatchExpression): MessageRow[] => {
       const rows = this.match(expression, scope, postings)
       incomplete ||= rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
       return rows
     }
+    // Its own allowance, so this wider look never takes rows from the routes after it.
+    const innerPostings = new SessionSearchPostings(this.db, 'all', acceptsSession)
+    const matchInner = (words: readonly string[]): MessageRow[] => {
+      const expression = innerWordsExpression(words, scope.scope)
+      if (expression === null) {
+        return []
+      }
+      const candidates = this.match(
+        { match: expression, scoped: expression, cjk: false },
+        { ...scope, scope: 'all' },
+        innerPostings
+      )
+      incomplete ||=
+        innerPostings.exhausted || candidates.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
+      const writesThem = writesInnerWords(this.db, words)
+      return candidates.filter((row) => writesThem(row.rowid))
+    }
+    const routes: SearchRoutes = { match, matchInner }
     const sessionsFor = (rows: MessageRow[]): SessionRow[] =>
       [...new Set(rows.map((row) => row.session_row_id))].flatMap(
         (id) => sessionCache.get(id) ?? []
       )
-    const exact = this.phraseThenAnd(plan, scope.scope, match)
-    if (exact) {
-      return {
-        ...exact,
-        plan,
-        incomplete: incomplete || postings.exhausted,
-        sessions: sessionsFor(exact.rows)
-      }
-    }
-    const original = {
-      rows: match(orMatchExpression(plan.terms, scope.scope)),
-      route: 'or' as const
-    }
+    const original = runSearchLooks(plan, routes, scope.scope)
     const vocabulary = new SessionSearchVocabularyBudget()
-    const repaired = this.repair(plan, scope.scope, postings, vocabulary)
-    const attempted = repaired
-      ? (this.phraseThenAnd(repaired, scope.scope, match) ?? {
-          rows: match(orMatchExpression(repaired.terms, scope.scope)),
-          route: 'or' as const
-        })
-      : null
+    const repaired = original.written ? null : this.repair(plan, scope.scope, postings, vocabulary)
+    const attempted = repaired ? runSearchLooks(repaired, routes, scope.scope) : null
     const successfulRepair = attempted && attempted.rows.length > 0 ? repaired : null
     const found = successfulRepair && attempted ? attempted : original
     return {
@@ -246,28 +247,6 @@ export class SessionSearchRetrieval {
     })
     // Preserve literal mode after repair so corrected terms cannot turn into discarded stop words.
     return changed ? planSessionSearchQuery(phrase.join(' '), plan.literal) : null
-  }
-
-  /** Try phrase/AND for prose too, before common OR terms can crowd out an exact sentence. */
-  private phraseThenAnd(
-    plan: SessionSearchQueryPlan,
-    searchScope: SessionSearchScope,
-    match: (expression: SessionSearchMatchExpression) => MessageRow[]
-  ): { rows: MessageRow[]; route: 'phrase' | 'and' } | null {
-    const tokens = plan.phrase
-    // Single-token literals get an exact attempt before identifier expansion; single prose words go to OR.
-    if (tokens.length === 0 || (tokens.length < 2 && !plan.literal)) {
-      return null
-    }
-    const phrase = match(phraseMatchExpression(tokens, searchScope))
-    if (phrase.length > 0) {
-      return { rows: phrase, route: 'phrase' }
-    }
-    if (tokens.length < 2) {
-      return null
-    }
-    const and = match(andMatchExpression(tokens, searchScope))
-    return and.length > 0 ? { rows: and, route: 'and' } : null
   }
 
   private match(

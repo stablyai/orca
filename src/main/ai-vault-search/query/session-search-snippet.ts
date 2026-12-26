@@ -7,9 +7,11 @@ import {
   andMatchExpression,
   orMatchExpression,
   phraseMatchExpression,
+  scopedExpression,
   type SessionSearchMatchExpression,
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
+import { sentenceEndExpression } from './session-search-inner-words'
 import type { SessionSearchRoute, SessionSearchScope } from './session-search-engine-types'
 import { CJK_TOKEN_SEPARATOR, hasCjk } from '../storage/session-search-cjk'
 import { buildCjkProseSnippet } from './session-search-cjk-snippet'
@@ -154,12 +156,33 @@ function routeMatchExpression(
   scope: SessionSearchScope
 ): SessionSearchMatchExpression {
   if (route.endsWith('phrase')) {
-    return phraseMatchExpression(plan.phrase, scope)
+    const phrase = phraseMatchExpression(plan.phrase, scope)
+    const sentenceEnd = sentenceEndExpression(plan.phrase)
+    if (!sentenceEnd) {
+      return phrase
+    }
+    return {
+      ...phrase,
+      match: `${phrase.match} OR ${sentenceEnd}`,
+      scoped: `${phrase.scoped} OR ${scopedExpression(scope, sentenceEnd)}`
+    }
   }
   if (route.endsWith('and')) {
     return andMatchExpression(plan.phrase, scope)
   }
   return orMatchExpression(plan.terms, scope)
+}
+
+/** A word found inside a longer one has no match of its own, so its pieces are marked instead. */
+export function sessionSearchHitSnippet(
+  db: SyncDatabase,
+  scope: SessionSearchScope,
+  rowid: number,
+  plan: SessionSearchQueryPlan,
+  route: SessionSearchRoute
+): SessionSearchSnippet {
+  const snippet = sessionSearchSnippet(db, scope, rowid, plan, route)
+  return snippet.text ? snippet : sessionSearchSnippet(db, 'all', rowid, plan, 'or')
 }
 
 type SnippetPiece = { kind: 'text'; value: string } | { kind: 'mark'; value: string }
