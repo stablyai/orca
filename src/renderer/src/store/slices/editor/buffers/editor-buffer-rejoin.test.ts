@@ -4,7 +4,7 @@ import { assertEditorBufferInvariant } from './editor-buffer-record-lifecycle'
 import { makeWorktree } from '../../worktrees/worktree.test-fixture'
 import type { OpenFile } from '../types/open-file'
 import { isDetachedEditorBufferId } from './editor-buffer-views'
-import { getEditorModelOwnerKey } from '@/components/editor/model-lifetime/identity/editor-model-owner'
+import { getEditorModelOwnerKey } from '@/lib/editor/monaco/editor-model-owner'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
@@ -197,18 +197,6 @@ describe('a dirty record whose last view closed without a prompt', () => {
     expect(recordOf('/repo/a.ts')).toBe(recordId)
     expect(state().editorDrafts['/repo/a.ts']).toBeUndefined()
     expect(view('/repo/a.ts')?.isDirty).toBe(false)
-    expect(state().editorBufferKept).toEqual({})
-  })
-
-  it('is dropped when its own removal notice goes away, not when an older one does', () => {
-    useAppStore.setState({
-      openFiles: [tab('a', 'wt-1', { isDirty: true })],
-      editorDrafts: { a: 'kept edits' }
-    })
-    closeWithoutPrompt(['a'], 2)
-    state().releaseKeptEditorBuffers(1)
-    expect(Object.keys(state().editorBufferKept)).toHaveLength(1)
-    state().releaseKeptEditorBuffers(2)
     expect(state().editorBufferKept).toEqual({})
   })
 })

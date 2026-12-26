@@ -1,11 +1,11 @@
 /**
- * The re-key of a UNC Windows-drive project converting to its drive path (D1c): every identity
- * string that names one of its folders through the distro (`\\wsl.localhost\<d>\mnt\c\x`) becomes
- * the same folder's drive path (`C:\x`). Worktree ids, owner keys, PTY session ids and editor file
- * ids are rebuilt by the export's composite rewriters; user text is never touched.
+ * The re-key of a project whose folders get other paths: every identity string that names one of
+ * them becomes the path the map gives (rekey-path-map.ts), as when a UNC Windows-drive project
+ * (`\\wsl.localhost\<d>\mnt\c\x`) converts to its drive path (`C:\x`). Worktree ids, owner keys,
+ * PTY session ids and editor file ids are rebuilt by the export's composite rewriters; user text
+ * is never touched.
  */
 import { isDeepStrictEqual } from 'node:util'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
@@ -21,79 +21,27 @@ import {
   parseEditorFileId,
   WSL_MOVE_FREE_TEXT_KEYS
 } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-canonical-form'
-import {
-  rewriteOrcadMigrationPathValue,
-  type OrcadMigrationPathRewriter
-} from '../../persistence/migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
-import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
+import { rewriteOrcadMigrationPathValue } from '../../persistence/migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
+import type { RekeyPathMap } from './rekey-path-map'
 
 export type WslDriveUncRewriteScope = {
-  distro: string
   repoIds: ReadonlySet<string>
   folderWorkspaceIds: ReadonlySet<string>
-  /** UNC folders of the converting projects; a bare path is rewritten only at or under one. */
-  roots: readonly string[]
+  paths: RekeyPathMap
 }
 
 export type WslDriveUncRewriter = {
   /** A path, file URL, worktree id, owner key, host-qualified key, PTY session id or editor id. */
   identity: (value: string) => string
+  /** The start folder of a tab of `worktreeId`, which may be a Linux path. */
+  startFolder?: (worktreeId: string, folder: string) => string
 }
 
 /** Kept as written: the ids a worktree used to have, so stragglers naming them still resolve. */
 const VERBATIM_KEYS: ReadonlySet<string> = new Set(['priorWorktreeIds'])
 
 export function createWslDriveUncRewriter(scope: WslDriveUncRewriteScope): WslDriveUncRewriter {
-  const fileUrl = new RegExp(
-    `^file://(?:wsl\\.localhost|wsl\\$)/${escapeRegExp(scope.distro)}(/mnt/[a-z](?:/[^?#]*)?)([?#].*)?$`,
-    'i'
-  )
-  const comparisonForm = new RegExp(
-    `^//wsl/${escapeRegExp(scope.distro.toLowerCase())}/mnt/([a-z])(/[\\s\\S]*)?$`
-  )
-  const roots = scope.roots.flatMap((root) => {
-    const drive = wslUncDrivePathToWindows(root, scope.distro)
-    return drive ? [normalizeRuntimePathForComparison(drive)] : []
-  })
-  const inRoot = (drivePath: string): boolean => {
-    const comparable = normalizeRuntimePathForComparison(drivePath)
-    return roots.some(
-      (root) => comparable === root || comparable.startsWith(root.endsWith('/') ? root : `${root}/`)
-    )
-  }
-  const fileUrlDrivePath = (
-    value: string
-  ): { drive: string; tail: string; extra: string } | null => {
-    const match = fileUrl.exec(value)
-    if (!match) {
-      return null
-    }
-    const linux = safeDecode(match[1])
-    const drive = linux
-      ? wslUncDrivePathToWindows(`//wsl.localhost/${scope.distro}${linux}`, scope.distro)
-      : null
-    if (!drive) {
-      return null
-    }
-    // `/mnt/c/x` → `C:/x`, keeping the URL's own encoding of the tail.
-    const tail = match[1].slice('/mnt/c'.length)
-    return { drive, tail, extra: match[2] ?? '' }
-  }
-  // Any drive path of the distro: an id's owner was checked first.
-  const drive: OrcadMigrationPathRewriter = {
-    path: (value, form) => {
-      if (form === 'relative') {
-        return value
-      }
-      if (form === 'url') {
-        const parsed = fileUrlDrivePath(value)
-        return parsed
-          ? `file:///${parsed.drive.slice(0, 2)}${parsed.tail || '/'}${parsed.extra}`
-          : value
-      }
-      return wslUncDrivePathToWindows(value, scope.distro) ?? value
-    }
-  }
+  const { paths } = scope
   const ownerInScope = (owner: string): boolean => {
     const key = parseWorkspaceKey(owner)
     if (key?.type === 'folder') {
@@ -104,15 +52,6 @@ export function createWslDriveUncRewriter(scope: WslDriveUncRewriteScope): WslDr
       scope.folderWorkspaceIds.has(id) ||
       (id.includes(WORKTREE_ID_SEPARATOR) && scope.repoIds.has(getRepoIdFromWorktreeId(id)))
     )
-  }
-  const barePath = (value: string): string => {
-    const comparison = comparisonForm.exec(value)
-    if (comparison) {
-      const mapped = `${comparison[1]}:${comparison[2] ?? '/'}`
-      return inRoot(mapped) ? mapped : value
-    }
-    const mapped = wslUncDrivePathToWindows(value, scope.distro)
-    return mapped && inRoot(mapped) ? mapped : value
   }
   const identity = (value: string): string => {
     const bar = value.indexOf('|')
@@ -129,25 +68,30 @@ export function createWslDriveUncRewriter(scope: WslDriveUncRewriteScope): WslDr
     const editor = parseEditorFileId(value)
     if (editor) {
       return ownerInScope(editor[0])
-        ? rewriteOrcadMigrationPathValue(value, 'editor-file-id', drive)
+        ? rewriteOrcadMigrationPathValue(value, 'editor-file-id', paths.owned)
         : value
     }
     const session = value.lastIndexOf(PTY_SESSION_ID_SEPARATOR)
     if (session > 0) {
       return ownerInScope(value.slice(0, session))
-        ? rewriteOrcadMigrationPathValue(value, 'pty-session-id', drive)
+        ? rewriteOrcadMigrationPathValue(value, 'pty-session-id', paths.owned)
         : value
     }
     if (parseWorkspaceKey(value) || value.includes(WORKTREE_ID_SEPARATOR)) {
-      return ownerInScope(value) ? rewriteOrcadMigrationPathValue(value, 'owner-key', drive) : value
+      return ownerInScope(value)
+        ? rewriteOrcadMigrationPathValue(value, 'owner-key', paths.owned)
+        : value
     }
-    if (/^file:/i.test(value)) {
-      const parsed = fileUrlDrivePath(value)
-      return parsed && inRoot(parsed.drive) ? drive.path(value, 'url') : value
-    }
-    return barePath(value)
+    return paths.bare(value)
   }
-  return { identity }
+  const { inDistro } = paths
+  return inDistro
+    ? {
+        identity,
+        startFolder: (worktreeId, folder) =>
+          identity(worktreeId) === worktreeId ? folder : inDistro(folder)
+      }
+    : { identity }
 }
 
 /** Two keys of one record that both carry data, and differ, after the re-key. */
@@ -165,20 +109,20 @@ export class WslDriveUncKeyCollisionError extends Error {
  */
 export function rewriteWslDriveUncValue<T>(value: T, rewriter: WslDriveUncRewriter): T {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rewriteNode maps strings to strings and rebuilds arrays and records in place, so the shape of T is kept.
-  return rewriteNode(value, rewriter.identity, false) as T
+  return rewriteNode(value, rewriter, false) as T
 }
 
-function rewriteNode(value: unknown, map: (value: string) => string, skip: boolean): unknown {
+function rewriteNode(value: unknown, rewriter: WslDriveUncRewriter, skip: boolean): unknown {
   if (skip) {
     return value
   }
   if (typeof value === 'string') {
-    return map(value)
+    return rewriter.identity(value)
   }
   if (Array.isArray(value)) {
     let changed = false
     const next = value.map((item) => {
-      const mapped = rewriteNode(item, map, false)
+      const mapped = rewriteNode(item, rewriter, false)
       changed ||= mapped !== item
       return mapped
     })
@@ -191,8 +135,12 @@ function rewriteNode(value: unknown, map: (value: string) => string, skip: boole
   const entries = new Map<string, { child: unknown; rekeyed: boolean }>()
   for (const [key, child] of Object.entries(value)) {
     const verbatim = WSL_MOVE_FREE_TEXT_KEYS.has(key) || VERBATIM_KEYS.has(key)
-    const nextKey = map(key)
-    const nextChild = rewriteNode(child, map, verbatim)
+    const nextKey = rewriter.identity(key)
+    const nextChild = rewriteNode(
+      key === 'startupCwd' ? withMovedStart(value, child, rewriter) : child,
+      rewriter,
+      verbatim
+    )
     changed ||= nextKey !== key || nextChild !== child
     const rekeyed = nextKey !== key
     const other = entries.get(nextKey)
@@ -209,6 +157,16 @@ function rewriteNode(value: unknown, map: (value: string) => string, skip: boole
   return changed
     ? Object.fromEntries([...entries].map(([key, entry]) => [key, entry.child]))
     : value
+}
+
+/** Left as it was, the tab would open in the old folder. */
+function withMovedStart(tab: object, folder: unknown, rewriter: WslDriveUncRewriter): unknown {
+  return rewriter.startFolder &&
+    typeof folder === 'string' &&
+    'worktreeId' in tab &&
+    typeof tab.worktreeId === 'string'
+    ? rewriter.startFolder(tab.worktreeId, folder)
+    : folder
 }
 
 /** The re-keyed entry wins a tie: it is the one the user's UNC project wrote. */
@@ -235,16 +193,4 @@ function isEmptyValue(value: unknown): boolean {
     return value.length === 0
   }
   return typeof value === 'object' && Object.keys(value).length === 0
-}
-
-function safeDecode(value: string): string | null {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return null
-  }
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

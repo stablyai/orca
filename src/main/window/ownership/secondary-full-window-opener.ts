@@ -182,7 +182,7 @@ export function createSecondaryFullWindowOpener(deps: {
         }
         return
       }
-      // Prevent default so quiesce can flush drafts and confirm transfer before destroying the window (§6.1).
+      // Prevent default so quiesce can flush drafts and confirm transfer before destroying the window.
       event.preventDefault()
       if (closingInFlight.has(windowKey)) {
         return

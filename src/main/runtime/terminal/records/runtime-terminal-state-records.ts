@@ -1,3 +1,4 @@
+import type { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
@@ -17,6 +18,7 @@ import type { TerminalAgent } from '../../../../shared/agent-status/identity/ter
 import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RetainedTailRedrawCursor } from '../output/tail/terminal-tail-redraw-buffer'
+import type { EndedTerminalOutput } from '../output/tail/ended-terminal-output'
 import type { TerminalLineRing } from '../output/tail/terminal-line-ring'
 import type { TerminalTailWaitState } from '../wait/terminal-wait-tail-state'
 import type { TerminalCommandPaint } from '../input/terminal-command-paint'
@@ -132,11 +134,11 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   runtimeSessionOwned: boolean
   readonly isWsl: boolean | null
   readonly wslDistro: string | null
-  /** Stripped when recorded; read the pane through paneOfPty (L80). */
+  /** Stripped when recorded; read the pane through paneOfPty. */
   readonly tabId?: string | null
-  /** Stripped when recorded; read the pane through paneOfPty (L80). */
+  /** Stripped when recorded; read the pane through paneOfPty. */
   readonly paneKey?: string | null
-  /** Stripped when recorded; paneOfPty answers recordedAtGraphSequence instead (L80). */
+  /** Stripped when recorded; paneOfPty answers recordedAtGraphSequence instead. */
   readonly surfaceRecordedAtGraphSequence?: number
   savedTerminalLaunchResult?: {
     incarnationId: PtyIncarnationId | null
@@ -150,6 +152,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   spawnPaneKey?: string | null
   /** The line count its released transcript reached, where a slept agent's cursors continue from. */
   releasedLinesTotal?: number
+  /** What its process printed last before it ended on its own. */
+  endedOutput?: EndedTerminalOutput | null
   /** The stopped process whose handle (and line cursors) this one took over, counted once. */
   linesContinuedFrom?: string
   launchConfig: SleepingAgentLaunchConfig | null
@@ -250,6 +254,7 @@ export type RuntimePtyTitleTrackerEntry = {
 
 export type RuntimeHeadlessTerminal = {
   emulator: HeadlessEmulator
+  placeholderImages: KittyPlaceholderImages
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror

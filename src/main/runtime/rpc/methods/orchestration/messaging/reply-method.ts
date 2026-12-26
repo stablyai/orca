@@ -23,8 +23,8 @@ import {
 } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
 import { botRequestRecord } from './bot-request-record'
-import { prepareGroupMailBinding } from '../../../../../bots/bot-group-peer-mail-binding'
-import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
+import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
+import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
 import { resolveCheckedReplyRecipient } from './reply-follow-up'
 import { replyAccess } from './reply-access'
 import { replyToRemoteRunHome } from '../../../../orchestration/legacy-remote/reply-remote'
@@ -93,7 +93,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     }
     if (access.kind === 'helper') {
       const { question, answerer } = access
-      const answered = db.answerQuestion({
+      const answered = db.questions.answerQuestion({
         messageId: question.message_id,
         runId: question.run_id,
         answeredBy: answerer,
@@ -113,7 +113,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     }
     if (access.kind === 'run') {
       const { question, run } = access
-      const answered = db.answerQuestion({
+      const answered = db.questions.answerQuestion({
         messageId: question.message_id,
         runId: run.id,
         consumerGeneration: run.consumer_generation,
@@ -128,14 +128,14 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         ),
         body: params.body
       })
-      const federated = db.getFederatedDispatch(question.dispatch_id)
+      const federated = db.federatedDispatches.getFederatedDispatch(question.dispatch_id)
       const receipt = withAnswerNext({
         message: exposeMessage(answered.message),
         question: answered.question,
         duplicate: answered.duplicate
       })
       if (federated) {
-        db.enqueueFederationRelay({
+        db.relayQueue.enqueueFederationRelay({
           dispatchId: question.dispatch_id,
           direction: 'to_worker',
           kind: 'reply',
@@ -156,7 +156,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       return answerWithHold(receipt, question, answered.duplicate)
     }
 
-    const peerRoute = db.getPeerMailMessage(original.id)
+    const peerRoute = db.peerMail.getPeerMailMessage(original.id)
     if (peerRoute) {
       return await replyOverPeerMail({
         runtime,
@@ -175,7 +175,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         { effectsApplied: false }
       )
     }
-    if (db.getRun(original.run_id)?.home_database === 'remote') {
+    if (db.runs.getRun(original.run_id)?.home_database === 'remote') {
       return await replyToRemoteRunHome({ runtime, db, original, params, signal })
     }
     // Await first, so the refusals and routing below read state as it is after the wait.
@@ -208,7 +208,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     const bindGroupMail = answerTurn
       ? (messageId: string) => runtimeBotGroups(runtime).store.bindPeerMail(messageId, answerTurn)
       : await prepareGroupMailBinding(runtime, inGroup ? orchestrationCaller : undefined)
-    const senderDispatchId = db.getActiveDispatchForIdentity(
+    const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
       replyFrom,
       runtime.getTerminalPaneKey(replyFrom) ?? undefined
     )?.id
@@ -218,7 +218,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
-      const stored = db.insertMessage({
+      const stored = db.messages.insertMessage({
         from: replyFrom,
         senderDispatchId,
         to: recipient.to,
@@ -231,7 +231,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
       })
       bindGroupMail(stored.id)
-      db.markAsRead([original.id], { kind: 'reply' })
+      db.inbox.markAsRead([original.id], { kind: 'reply' })
       return stored
     })
     // Written only now, so a reply refused above (the room's second answer) never shows in it.

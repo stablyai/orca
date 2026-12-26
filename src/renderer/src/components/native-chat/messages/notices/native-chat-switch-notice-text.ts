@@ -20,7 +20,7 @@ import {
   AGENT_PERMISSION_OWN_NEXT_MESSAGE_COPY
 } from '../../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
 import type { NativeChatNoticeLook } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
-import { nativeChatPermissionModeLabel } from '../../session/options/controls/native-chat-permission-mode-labels'
+import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 
 const UNKNOWN_ACCOUNT_KEYS: Record<AgentAccountUnknownCopy, string> = {
   accountSwitchFromUnknown: 'components.native-chat.notices.accountSwitchFromUnknown',

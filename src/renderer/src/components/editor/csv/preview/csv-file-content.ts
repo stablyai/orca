@@ -6,7 +6,7 @@ import {
 } from '@/runtime/files/reads/runtime-file-range-client'
 import type { FileContent } from '../../loading/editor-panel-content-types'
 
-import { CSV_PAGED_PREVIEW_BYTES } from '../csv-file-limits'
+import { CSV_PAGED_PREVIEW_BYTES } from '@/lib/editor/csv/csv-file-limits'
 
 export type CsvFilePreview = { readArgs: RuntimeFileReadArgs; snapshot: RuntimeFileSnapshot }
 

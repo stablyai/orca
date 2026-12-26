@@ -24,6 +24,13 @@ export type CodexManagedAccount = {
   managedHomeRuntime?: 'host' | 'wsl'
   wslDistro?: string | null
   wslLinuxHomePath?: string | null
+  chatgptUser?: {
+    id: string
+    email: string
+    providerAccountId?: string | null
+    workspaceAccountId?: string | null
+    lastAuthenticatedAt: number
+  }
   providerAccountId?: string | null
   workspaceLabel?: string | null
   workspaceAccountId?: string | null
@@ -140,7 +147,7 @@ export type ClaudeRateLimitAccountsState = {
   accounts: ClaudeManagedAccountSummary[]
   activeAccountId: string | null
   activeAccountIdsByRuntime?: ClaudeManagedAccountRuntimeSelection
-  /** The login System default holds, when the host can read it and accounts exist. */
+  /** The login System default holds, when the host can read it. */
   systemDefaultEmail?: string
   systemDefaultOrganizationUuid?: string
   /** The host folder System default launches use, when accounts exist. */

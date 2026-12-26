@@ -3,7 +3,7 @@ import type { BrowserError } from '../../browser-error'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 import type { AgentBrowserExecOptions } from '../helper-process/agent-browser-exec-options'
 import type { BrowserAuthNoticeProfile } from '../observation/browser-auth-notice'
-import type { SessionState } from '../session-lifecycle/agent-browser-session-state'
+import type { AgentBrowserSession } from '../session-lifecycle/agent-browser-session'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import type { EnqueueTargetedCommandOptions } from './agent-browser-queued-command'
 
@@ -17,8 +17,9 @@ type EnqueueCommand = <T>(
 /** What the bridge core offers its command groups; each group picks only the members it uses. */
 export type AgentBrowserCommandExecutor = {
   readonly browserManager: BrowserManager
-  readonly sessions: Map<string, SessionState>
-  readonly pendingInterceptRestore: Map<string, string[]>
+  readonly sessions: { get: (sessionName: string) => AgentBrowserSession | undefined }
+  enableRoutes: (name: string, patterns?: string[]) => Promise<string[]>
+  disableRoutes: (name: string) => Promise<void>
   enqueueTargetedCommand: EnqueueCommand
   enqueuePageAction: EnqueueCommand
   enqueueInertAction: EnqueueCommand
@@ -33,7 +34,7 @@ export type AgentBrowserCommandExecutor = {
     browserPageId: string,
     webContentsId: number
   ) => Promise<void>
-  connectDeviceSession: (sessionName: string, session: SessionState) => Promise<void>
+  connectDeviceSession: (sessionName: string, session: AgentBrowserSession) => Promise<void>
   assertCommandAdmission: () => void
   resolveCommandTarget: (
     worktreeId?: string,
