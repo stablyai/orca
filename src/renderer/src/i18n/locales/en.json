@@ -4139,7 +4139,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Mobile Emulator"
+            "372d21d428": "Mobile Emulator",
+            "shuttingDown": "Shutting down…"
           }
         }
       },
@@ -18995,6 +18996,7 @@
             "listLabel": "Projects",
             "noProjects": "No projects yet.",
             "projectDetail": "Project",
+            "hostsConfigured": "{{count}} hosts configured",
             "manageProjects": "Manage projects"
           },
           "RunTargetCombobox": {
@@ -21873,8 +21875,15 @@
           "partialFailureOfHosts_other": "{{failed}} of {{count}} hosts could not be loaded"
         },
         "automationTargetAvailability": {
+          "missingProject": "The target project is no longer available.",
           "hostMismatch": "The saved run host no longer matches this project setup.",
-          "projectSetupNotReady": "Project setup on the selected automation host is {{setupState}}."
+          "projectSetupNotReady": "Project setup on the selected automation host is {{setupState}}.",
+          "missingWorkspace": "The target workspace is no longer available.",
+          "connectSshHost": "Connect this SSH host before running manually.",
+          "sshHostConnecting": "This SSH host is still connecting.",
+          "checkingRemoteServer": "Checking the selected remote server before running manually.",
+          "reconnectRemoteServer": "Reconnect this remote server before running manually.",
+          "remoteServerNotReady": "The selected remote server is not ready to run automations yet."
         },
         "launchSettings": {
           "needsFreshSession": "Agent launch settings require a fresh session for every run."
@@ -29611,6 +29620,7 @@
       "blockedOtherRepo": "{{path}} (its folder now holds another repository’s worktree)",
       "blockedWindowsGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project with Git for Windows; for any other, check git worktree list there. Then choose Repair again.",
       "blockedWslGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project from WSL; for any other, check git worktree list there. Then choose Repair again.",
+      "recordsUnreadable": "Orca could not read this repository’s worktree records at {{path}}. Check that the folder is reachable, then choose Repair again.",
       "partial": "Some worktree links were repaired, but these weren’t: {{paths}}. Choose Repair again.",
       "done": "Worktree links repaired.",
       "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again."

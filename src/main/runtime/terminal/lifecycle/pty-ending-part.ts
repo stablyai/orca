@@ -32,7 +32,7 @@ export class PtyEndingPart implements PtyEnding {
     try {
       const surfaces = collectExitedSurfaces(this.deps, exit)
       this.dropViewers(ptyId)
-      output.recentPtyOutputs.release(ptyId, exit.pty)
+      output.recentPtyOutputs.release(ptyId, exit.pty, !exit.stopRequested && !exit.retainsPane)
       input.agentPromptLifecycles.forgetExplicitStatusFloor(ptyId)
       records.ptyGenerations.forget(ptyId)
       pruning.forgetProcess(ptyId)
