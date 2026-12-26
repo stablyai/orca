@@ -1,6 +1,8 @@
+import { BACKEND_DESKTOP_CORE_CHANNEL } from '../../shared/backend/backend-control-lane'
 import {
-  BACKEND_DESKTOP_CORE_CHANNEL,
-  BackendDesktopCoreCallSchema
+  BackendDesktopCoreCallSchema,
+  type AuthorizeLocalPathResult,
+  type StoreLocalChatAttachmentResult
 } from '../../shared/backend/backend-desktop-core-contract'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
@@ -17,38 +19,51 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
   const { registrar, store, runtime } = deps
   let disposed = false
 
-  registrar.handle(BACKEND_DESKTOP_CORE_CHANNEL, async (_event, raw: unknown) => {
-    if (disposed) {
-      throw new Error('Backend desktop core calls are disposed.')
-    }
-    const req = BackendDesktopCoreCallSchema.parse(raw)
-    if (req.call === 'authorizeLocalPath') {
-      const { resolveDesktopAuthorizedPath } =
-        await import('../ipc/filesystem/access/local-file-access-resolution')
-      return resolveDesktopAuthorizedPath(req.args.path, store)
-    }
-    const [{ ensureStructuredAgentSessionHostUnlessRefused }, { getAgentSessionAttachmentStore }] =
-      await Promise.all([
+  registrar.handle(
+    BACKEND_DESKTOP_CORE_CHANNEL,
+    async (
+      _event,
+      raw: unknown
+    ): Promise<AuthorizeLocalPathResult | StoreLocalChatAttachmentResult> => {
+      if (disposed) {
+        throw new Error('Backend desktop core calls are disposed.')
+      }
+      const req = BackendDesktopCoreCallSchema.parse(raw)
+      if (req.call === 'authorizeLocalPath') {
+        const { resolveDesktopAuthorizedPath } =
+          await import('../ipc/filesystem/access/local-file-access-resolution')
+        return resolveDesktopAuthorizedPath(req.args.path, store)
+      }
+      const [
+        { ensureStructuredAgentSessionHostUnlessRefused },
+        { getAgentSessionAttachmentStore }
+      ] = await Promise.all([
         import('../runtime/agent-session/installation/structured-agent-session-host-refusal'),
         import('../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
       ])
-    await ensureStructuredAgentSessionHostUnlessRefused(() =>
-      runtime.ensureStructuredAgentSessionHost()
-    )
-    if (disposed) {
-      throw new Error('Backend desktop core calls are disposed.')
+      let attachmentStore = null
+      try {
+        await ensureStructuredAgentSessionHostUnlessRefused(() =>
+          runtime.ensureStructuredAgentSessionHost()
+        )
+        attachmentStore = getAgentSessionAttachmentStore()
+      } catch {
+        attachmentStore = null
+      }
+      if (disposed) {
+        throw new Error('Backend desktop core calls are disposed.')
+      }
+      if (!attachmentStore) {
+        return null
+      }
+      const bytes = Buffer.from(
+        req.args.bytes.buffer,
+        req.args.bytes.byteOffset,
+        req.args.bytes.byteLength
+      )
+      return attachmentStore.storeFile(req.args.name, bytes)
     }
-    const attachmentStore = getAgentSessionAttachmentStore()
-    if (!attachmentStore) {
-      throw new Error('The chat attachment store is not ready.')
-    }
-    const bytes = Buffer.from(
-      req.args.bytes.buffer,
-      req.args.bytes.byteOffset,
-      req.args.bytes.byteLength
-    )
-    return attachmentStore.storeFile(req.args.name, bytes)
-  })
+  )
 
   return () => {
     if (disposed) {

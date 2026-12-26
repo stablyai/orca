@@ -35,9 +35,8 @@ import {
 } from './desktop-window-host'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import {
-  awaitReleaseUntilCancelled,
-  serializeHeldInputSegments,
-  serializeOwnershipReleaseResponse
+  createBackendReleaseTracker,
+  serializeHeldInputSegments
 } from './ownership-release-response-parser'
 import { setBackendWindowOwnershipQuitHandler } from './window-ownership-quit'
 
@@ -176,6 +175,7 @@ export function createBackendWindowHostBridge(
   const menuSource = createBackendWindowMenuSource({ reader, host, invoke })
   menuSourceRef = menuSource
   const { windows: w, persistence: p } = host
+  const releases = createBackendReleaseTracker(w)
 
   const handleAction = async (
     a: BackendWindowHostAction,
@@ -195,18 +195,7 @@ export function createBackendWindowHostBridge(
       return (await w.openMainWindow?.({ inBackground: a.inBackground })) === true
     }
     if (a.type === 'release') {
-      const rendererId = w.getRendererId?.(a.windowKey) ?? null
-      const res =
-        rendererId === null
-          ? null
-          : await awaitReleaseUntilCancelled(
-              w.requestRelease(a.windowKey, a.request, a.timeoutMs),
-              signal,
-              () => w.notifyReleaseAborted(a.windowKey, a.request.transferId)
-            )
-      return !res || rendererId === null
-        ? null
-        : { rendererId, response: serializeOwnershipReleaseResponse(res) }
+      return releases.release(a.windowKey, a.request, a.timeoutMs, signal)
     }
     if (a.type === 'heldInputSettled') {
       const wc = webContents.fromId(a.rendererId)
@@ -220,6 +209,9 @@ export function createBackendWindowHostBridge(
       w.broadcastChanged(a.snapshot)
     } else if (a.type === 'transfers') {
       transferring = new Set(a.workspaces)
+      if (a.workspaces.length === 0) {
+        releases.clear()
+      }
     } else if (a.type === 'titles') {
       menuSource.applyTitles(a.titles, a.needsYou)
     } else if (a.type === 'payload') {
@@ -250,7 +242,7 @@ export function createBackendWindowHostBridge(
         destroy: () => a.type === 'destroy' && w.destroyWindow(a.windowKey),
         close: () => a.type === 'close' && w.closeWindow(a.windowKey),
         releaseAborted: () =>
-          a.type === 'releaseAborted' && w.notifyReleaseAborted(a.windowKey, a.transferId),
+          a.type === 'releaseAborted' && releases.abort(a.windowKey, a.transferId),
         moved: () => a.type === 'moved' && w.sendMoved(a.windowKey, a.notice),
         moveFailed: () => a.type === 'moveFailed' && w.sendMoveFailed(a.windowKey, a.notice)
       }
@@ -285,6 +277,7 @@ export function createBackendWindowHostBridge(
       if (!connected) {
         // A backend that stopped mid-move never says that it ended.
         transferring = new Set()
+        releases.abortAll()
       }
       restoreController.onBackendConnectionChanged(connected, incarnation)
     },
@@ -296,6 +289,7 @@ export function createBackendWindowHostBridge(
         setDesktopWindowHostActionHandler(null)
         setWindowOwnershipReader(null)
         closing.clear()
+        releases.clear()
         menuSource.dispose()
         restoreController.dispose()
         host.dispose()

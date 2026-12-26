@@ -1,13 +1,16 @@
+import { EventEmitter } from 'node:events'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MessageChannel } from 'node:worker_threads'
+import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
+  BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BackendRuntimeControlInvokeParamsSchema
 } from '../../../shared/backend/backend-control-lane'
-import { BACKEND_DESKTOP_CORE_CHANNEL } from '../../../shared/backend/backend-desktop-core-contract'
 import {
   BackendPortRpc,
   type BackendPort,
@@ -18,30 +21,68 @@ import {
   BACKEND_RUNTIME_RPC_LIMITS,
   BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../../shared/backend/backend-runtime-contract'
+import { OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL } from '../../../shared/window-ownership/window-ownership-contracts'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import { registerBackendDesktopCoreCalls } from '../../backend/backend-desktop-core-calls'
 import { createBackendDesktopCapabilities } from '../../backend-desktop/backend-desktop-capabilities'
+import type { IpcHandleListener } from '../lazy-ipc-group'
 import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { Store } from '../../persistence/loading-store/store'
-import type { MainOwnershipReleaseResponse } from '../../runtime/window-ownership/window-ownership-ports'
-import { awaitReleaseUntilCancelled } from '../../window/ownership/ownership-release-response-parser'
+import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/app-window-registry'
+import { registerClipboardHandlers } from '../../window/clipboard/clipboard-ipc-handlers'
+import { createBackendWindowHostBridge } from '../../window/ownership/backend-window-host-bridge'
 import { PATH_ACCESS_DENIED_MESSAGE } from '../filesystem/access/filesystem-auth'
 import { createBackendDesktopCoreCalls } from './backend-core-calls'
-import { setDesktopWindowHostActionHandler } from './backend-desktop-host-actions'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 
-vi.mock('electron', () => ({
-  app: { getPath: () => tmpdir() },
-  BrowserWindow: { getAllWindows: () => [] },
-  ipcMain: {
-    handle: vi.fn(),
-    on: vi.fn(),
-    removeHandler: vi.fn(),
-    removeAllListeners: vi.fn()
+const mocks = vi.hoisted(() => ({
+  handlers: new Map<string, (...args: unknown[]) => unknown>(),
+  wins: new Map<number, { id: number; webContents: unknown }>(),
+  ipc: null as unknown as EventEmitter & {
+    handle: (ch: string, fn: (...args: unknown[]) => unknown) => void
+    removeHandler: (ch: string) => void
   },
-  shell: { trashItem: vi.fn() },
-  webContents: { fromId: () => null }
+  userDataDir: ''
+}))
+
+vi.mock('electron', async () => {
+  const { EventEmitter: EE } = await import('node:events')
+  const ipc = Object.assign(new EE(), {
+    handle: vi.fn((ch: string, fn: (...args: unknown[]) => unknown) => {
+      mocks.handlers.set(ch, fn)
+    }),
+    removeHandler: vi.fn((ch: string) => {
+      mocks.handlers.delete(ch)
+    })
+  })
+  mocks.ipc = ipc
+  return {
+    app: {
+      getPath: () => mocks.userDataDir || tmpdir(),
+      getAppPath: () => tmpdir(),
+      isPackaged: false,
+      on: vi.fn(),
+      off: vi.fn()
+    },
+    BrowserWindow: {
+      getAllWindows: () => [...mocks.wins.values()],
+      fromWebContents: (wc: { id: number }) => mocks.wins.get(wc.id) ?? null,
+      fromId: () => null
+    },
+    clipboard: {},
+    ipcMain: ipc,
+    Menu: {},
+    nativeImage: {},
+    powerMonitor: Object.assign(new EE(), { isOnBatteryPower: () => false }),
+    screen: { on: vi.fn(), off: vi.fn(), getAllDisplays: () => [] },
+    shell: { trashItem: vi.fn() },
+    webContents: { fromId: (id: number) => mocks.wins.get(id)?.webContents ?? null }
+  }
+})
+
+vi.mock('../renderer-requests/main-renderer-sender-trust', () => ({
+  isFullTrustRendererSender: () => true
 }))
 
 const nodePort = (port: MessageChannel['port1']): BackendPort => ({
@@ -50,6 +91,11 @@ const nodePort = (port: MessageChannel['port1']): BackendPort => ({
   onClose: (listener) => (port.on('close', listener), () => port.off('close', listener)),
   close: () => port.close()
 })
+
+const ONE_PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64'
+)
 
 function createWorkspaceStore(workspaceDir: string): Store {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Authorization reads only these Store accessors.
@@ -66,12 +112,39 @@ function createWorkspaceStore(workspaceDir: string): Store {
   } as unknown as Store
 }
 
-function createCoreCallsPair(store: Store) {
+function registerWindow(id: number, key: string) {
+  const sent: [string, unknown][] = []
+  const wc = Object.assign(new EventEmitter(), {
+    id,
+    sent,
+    send: (ch: string, payload: unknown) => sent.push([ch, payload]),
+    isDestroyed: () => false
+  })
+  const win = Object.assign(new EventEmitter(), {
+    id,
+    webContents: wc,
+    isDestroyed: () => false,
+    isFocused: () => false
+  })
+  mocks.wins.set(id, win)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Window host bridge reads only this BrowserWindow subset.
+  registerAppWindow(win as unknown as BrowserWindow, {
+    kind: 'workspace',
+    restore: 'window-list',
+    windowKey: key
+  })
+  return wc
+}
+
+function createCoreCallsPair(
+  store: Store,
+  ensureStructuredAgentSessionHost: () => Promise<undefined> = async () => undefined
+) {
   const coreIpc = createBackendCoreIpcHost()
   const disposeCoreCalls = registerBackendDesktopCoreCalls({
     registrar: coreIpc.registrar,
     store,
-    runtime: { ensureStructuredAgentSessionHost: async () => undefined }
+    runtime: { ensureStructuredAgentSessionHost }
   })
   const { port1, port2 } = new MessageChannel()
   let forwarderControl:
@@ -116,10 +189,10 @@ function createCoreCallsPair(store: Store) {
     forwarder.handleRuntimeControl(method, params, signal)
   const coreCalls = createBackendDesktopCoreCalls(backendClient)
   return {
+    backendClient,
     coreCalls,
     backendRpc,
     dispose() {
-      setDesktopWindowHostActionHandler(null)
       forwarder.dispose()
       backendRpc.close()
       mainRpc.close()
@@ -133,11 +206,26 @@ let tempRoot: string
 
 beforeEach(async () => {
   tempRoot = await fs.mkdtemp(join(tmpdir(), 'orca-desktop-core-'))
+  mocks.userDataDir = tempRoot
+  mocks.handlers.clear()
+  mocks.wins.clear()
+  resetAppWindowRegistryForTests()
+  setAppEnvironment({
+    getPath: () => tempRoot,
+    getAppPath: () => tempRoot,
+    getVersion: () => '1.0.0-test',
+    isPackaged: () => false,
+    onWillQuit: () => () => {},
+    exit: () => {},
+    getAppMetrics: () => []
+  })
 })
 
 afterEach(async () => {
   setAgentSessionAttachmentStore(null)
-  setDesktopWindowHostActionHandler(null)
+  resetAppWindowRegistryForTests()
+  mocks.wins.clear()
+  mocks.handlers.clear()
   await fs.rm(tempRoot, { recursive: true, force: true })
 })
 
@@ -177,7 +265,7 @@ describe('desktop:core path authorization, attachments, and backend-death cancel
     }
   })
 
-  it('stores pasted chat attachments through desktop:core and refuses when the backend is lost', async () => {
+  it('stores chat attachments (including long names), falls back when no chat store is open, and rejects when the backend is lost', async () => {
     const workspaceDir = join(tempRoot, 'workspace')
     const attachmentsDir = join(tempRoot, 'attachments')
     await fs.mkdir(workspaceDir, { recursive: true })
@@ -188,67 +276,125 @@ describe('desktop:core path authorization, attachments, and backend-death cancel
     const pair = createCoreCallsPair(createWorkspaceStore(workspaceDir))
     try {
       const payload = Buffer.from('long pasted text payload', 'utf8')
-      const savedPath = await pair.coreCalls.storeLocalChatAttachment('pasted.txt', payload)
-      expect(await fs.readFile(savedPath, 'utf8')).toBe('long pasted text payload')
-
-      pair.backendRpc.close()
-      await expect(
-        pair.coreCalls.storeLocalChatAttachment('pasted-after-death.txt', payload)
-      ).rejects.toThrow(/disconnected/i)
+      const longName = `${'a'.repeat(600)}.txt`
+      const savedPath = await pair.coreCalls.storeLocalChatAttachment(longName, payload)
+      expect(savedPath).not.toBeNull()
+      expect(await fs.readFile(savedPath!, 'utf8')).toBe('long pasted text payload')
     } finally {
       pair.dispose()
     }
+
+    // No chat store (journal failed to open): image paste falls back to paste folder, long text throws the normal error, lost backend still rejects.
+    setAgentSessionAttachmentStore(null)
+    const noStorePair = createCoreCallsPair(createWorkspaceStore(workspaceDir), async () => {
+      throw new Error('journal cannot open')
+    })
+    try {
+      const clipboardHandlers = new Map<string, IpcHandleListener>()
+      registerClipboardHandlers(
+        (path) => noStorePair.coreCalls.authorizeLocalPath(path),
+        {
+          localChatAttachmentStore: async () => ({
+            storeFile: (name, bytes) => noStorePair.coreCalls.storeLocalChatAttachment(name, bytes)
+          })
+        },
+        { handle: (ch, fn) => void clipboardHandlers.set(ch, fn) }
+      )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Sender trust is mocked in this unit test.
+      const fakeEvent = { sender: {} } as unknown as Parameters<IpcHandleListener>[0]
+
+      const fallbackImage = await clipboardHandlers.get('clipboard:saveImageAsTempFile')!(
+        fakeEvent,
+        { png: ONE_PIXEL_PNG, fileName: 'n.png', forNativeChatDraft: true, forStructuredChat: true }
+      )
+      expect(typeof fallbackImage).toBe('string')
+      expect(String(fallbackImage)).toContain('native-chat-pastes')
+      expect((await fs.stat(String(fallbackImage))).size).toBeGreaterThan(0)
+
+      await expect(
+        clipboardHandlers.get('clipboard:savePastedTextAsFile')!(fakeEvent, { text: 'hello' })
+      ).rejects.toThrow('The chat attachment store is not ready.')
+
+      noStorePair.backendRpc.close()
+      await expect(
+        clipboardHandlers.get('clipboard:saveImageAsTempFile')!(fakeEvent, {
+          png: ONE_PIXEL_PNG,
+          fileName: 'n.png',
+          forNativeChatDraft: true,
+          forStructuredChat: true
+        })
+      ).rejects.toThrow(/disconnected/i)
+      await expect(
+        clipboardHandlers.get('clipboard:savePastedTextAsFile')!(fakeEvent, { text: 'hello' })
+      ).rejects.toThrow(/disconnected/i)
+    } finally {
+      noStorePair.dispose()
+    }
   })
 
-  it('aborts a waiting window release immediately when the backend dies and settles late held input', async () => {
+  it('aborts both waiting and already-replied source windows on the real bridge when the backend dies mid-handover', async () => {
     const workspaceDir = join(tempRoot, 'workspace')
     await fs.mkdir(workspaceDir, { recursive: true })
     const pair = createCoreCallsPair(createWorkspaceStore(workspaceDir))
+    const bridge = createBackendWindowHostBridge({
+      backend: pair.backendClient,
+      nativeSettings: null,
+      isQuitting: () => false
+    })
     try {
-      const releaseWait = Promise.withResolvers<MainOwnershipReleaseResponse | null>()
-      const releaseEntered = Promise.withResolvers<void>()
-      const abortedTransfers: string[] = []
-      const settled = Promise.withResolvers<unknown>()
+      const winA = registerWindow(101, 'A')
+      const winB = registerWindow(102, 'B')
+      const aborted = (wc: typeof winA) =>
+        wc.sent
+          .filter(([ch]) => ch === 'ownership:releaseAborted')
+          .map(([, p]) => (p as { transferId: string }).transferId)
 
-      setDesktopWindowHostActionHandler(async (action, signal) => {
-        if (action.type !== 'release') {
-          return null
-        }
-        releaseEntered.resolve()
-        const result = await awaitReleaseUntilCancelled(releaseWait.promise, signal, () => {
-          abortedTransfers.push(action.request.transferId)
+      const req = (windowKey: string, transferId: string) =>
+        pair.backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
+          op: 'window',
+          action: {
+            type: 'release',
+            windowKey,
+            request: { transferId, workspaces: ['local|ws-1'] },
+            timeoutMs: 60_000
+          }
         })
-        settled.resolve(result)
-        return result
+
+      const releaseA = req('A', 'tx-a')
+      const releaseB = req('B', 'tx-b').catch(() => 'lost')
+      await vi.waitFor(() => {
+        expect(winA.sent.some(([ch]) => ch === 'ownership:release')).toBe(true)
+        expect(winB.sent.some(([ch]) => ch === 'ownership:release')).toBe(true)
       })
 
-      const backendCall = pair.backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, {
-        op: 'window',
-        action: {
-          type: 'release',
-          windowKey: 'win-2',
-          request: { transferId: 'tx-1', workspaces: ['local::ws-1'] },
-          timeoutMs: 60_000
-        }
-      })
-      await releaseEntered.promise
+      // Window A finishes its release reply; window B is still waiting when the backend dies.
+      mocks.ipc.emit('ownership:released', { sender: winA }, { transferId: 'tx-a', heldInput: {} })
+      await releaseA
 
-      // Kill the backend port mid-handover: main must stop waiting at once, not after 60s.
       pair.backendRpc.close()
-      await expect(backendCall).rejects.toThrow(/disconnected/i)
-      expect(await settled.promise).toBeNull()
-      expect(abortedTransfers).toEqual(['tx-1'])
+      await expect(releaseB).resolves.toBe('lost')
+      await vi.waitFor(() => expect(aborted(winB)).toEqual(['tx-b']))
 
-      // A late renderer reply arriving after backend death must still settle held input as false.
-      const lateAck = vi.fn()
-      releaseWait.resolve({
-        transferId: 'tx-1',
-        heldInput: {
-          'pty-1': [{ data: 'x', inputKind: 'driving', onSettled: lateAck }]
+      bridge.onBackendConnectionChanged(false)
+      expect(aborted(winA)).toEqual(['tx-a'])
+
+      // A late release reply from B carrying held input must settle as rejected.
+      mocks.ipc.emit(
+        'ownership:released',
+        { sender: winB },
+        {
+          transferId: 'tx-b',
+          heldInput: { 'pty-1': [{ data: 'x', inputKind: 'driving', ackId: 'ack-1' }] }
         }
-      })
-      await vi.waitFor(() => expect(lateAck).toHaveBeenCalledWith(false))
+      )
+      await vi.waitFor(() =>
+        expect(winB.sent).toContainEqual([
+          OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
+          { ackId: 'ack-1', accepted: false }
+        ])
+      )
     } finally {
+      bridge.dispose()
       pair.dispose()
     }
   })

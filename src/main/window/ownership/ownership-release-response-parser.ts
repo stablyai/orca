@@ -2,6 +2,7 @@ import { isTerminalInputKind } from '../../../shared/terminal/input/terminal-inp
 import {
   OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
   type HeldPtyInputSegment,
+  type OwnershipReleaseRequest,
   type OwnershipReleaseResponse
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import {
@@ -124,7 +125,7 @@ export function serializeHeldInputSegments(
   )
 }
 
-export function serializeOwnershipReleaseResponse(
+function serializeOwnershipReleaseResponse(
   res: MainOwnershipReleaseResponse
 ): OwnershipReleaseResponse {
   const pairs = Object.entries(res.heldInput).map(([id, segs]) => [
@@ -139,7 +140,7 @@ export function serializeOwnershipReleaseResponse(
 }
 
 /** Ends a pending window-release wait as soon as `signal` aborts and rejects late held input. */
-export function awaitReleaseUntilCancelled(
+function awaitReleaseUntilCancelled(
   pending: Promise<MainOwnershipReleaseResponse | null>,
   signal: AbortSignal | undefined,
   onCancelled: () => void
@@ -181,4 +182,51 @@ export function awaitReleaseUntilCancelled(
       }
     )
   })
+}
+
+/** Tracks answered releases until commit or backend disconnect so both waiting and answered windows abort. */
+export function createBackendReleaseTracker(ports: {
+  getRendererId?: (windowKey: string) => number | null
+  requestRelease: (
+    windowKey: string,
+    request: OwnershipReleaseRequest,
+    timeoutMs: number
+  ) => Promise<MainOwnershipReleaseResponse | null>
+  notifyReleaseAborted: (windowKey: string, transferId: string) => void
+}) {
+  const replied = new Map<string, string>()
+  return {
+    async release(
+      windowKey: string,
+      request: OwnershipReleaseRequest,
+      timeoutMs: number,
+      signal?: AbortSignal
+    ) {
+      const rendererId = ports.getRendererId?.(windowKey) ?? null
+      const res =
+        rendererId === null
+          ? null
+          : await awaitReleaseUntilCancelled(
+              ports.requestRelease(windowKey, request, timeoutMs),
+              signal,
+              () => ports.notifyReleaseAborted(windowKey, request.transferId)
+            )
+      if (!res || rendererId === null) {
+        return null
+      }
+      replied.set(request.transferId, windowKey)
+      return { rendererId, response: serializeOwnershipReleaseResponse(res) }
+    },
+    abort(windowKey: string, transferId: string): void {
+      replied.delete(transferId)
+      ports.notifyReleaseAborted(windowKey, transferId)
+    },
+    abortAll(): void {
+      replied.forEach((windowKey, transferId) => ports.notifyReleaseAborted(windowKey, transferId))
+      replied.clear()
+    },
+    clear(): void {
+      replied.clear()
+    }
+  }
 }

@@ -28,12 +28,12 @@ import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS
 } from './backend-terminal-ipc-channels'
-import { BACKEND_DESKTOP_CORE_CHANNEL } from './backend-desktop-core-contract'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   BackendWindowHostActionSchema
 } from './backend-window-host-contract'
 import {
+  BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RENDERER_NOTIFY_CHANNELS,
   BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,
