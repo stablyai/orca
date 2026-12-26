@@ -3,7 +3,7 @@ import { createNativeChatFileLinkHooks } from '../../../../../src/shared/native-
 import type { NativeChatFileLinkExistence } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-existence'
 import type { GitHubRepoReference } from '../../../../../src/shared/github/markdown/github-reference-links'
 
-/** What a chat knows about its workspace for links in its text; absent outside chat. */
+/** What a chat or file preview knows about its workspace for links in its text; absent elsewhere. */
 export type MobileMarkdownLinks = {
   /** Null until the workspace's folder is known; paths then link without a check. */
   fileLinks: NativeChatFileLinkExistence | null
