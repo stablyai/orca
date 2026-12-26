@@ -140,12 +140,12 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
       ],
       rows: [
         { score: 0, model: 'Alpha', status: [{ text: 'Retry', color: 'red' }], extra: 'hidden' },
-        { model: 'Beta', status: 'Pending' }
+        { model: 'Beta | 99', status: 'Pending' }
       ]
     }
     const bodyContent = JSON.stringify({ schema: '2.0', body: { elements: [table] } })
     expect(formatLarkListedMessage({ msgType: 'interactive', bodyContent })).toBe(
-      'Model | Score | Status\nAlpha | 0 | Retry\nBeta |  | Pending'
+      'Model | Score | Status\nAlpha | 0 | Retry\nBeta \\| 99 |  | Pending'
     )
   })
 

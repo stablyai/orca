@@ -51,6 +51,7 @@ function tableText(value: unknown): string {
     asLarkString(value)
       ?.replace(CARD_FONT, '')
       .replace(/[\r\n]+/g, ' ')
+      .replaceAll('|', '\\|')
       .trim() ?? ''
   )
 }
