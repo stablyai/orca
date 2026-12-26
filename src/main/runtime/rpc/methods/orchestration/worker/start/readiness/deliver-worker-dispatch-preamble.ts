@@ -121,10 +121,10 @@ export async function deliverWorkerDispatchPreamble(args: {
       structuredTurnStart:
         delivery === 'accepted'
           ? { verdict: 'observed' }
-          : delivery === 'starting'
+          : delivery !== 'pending'
             ? {
                 verdict: 'unobserved',
-                agentStarting: true,
+                agentStarting: delivery,
                 reason:
                   "The worker's agent hasn't finished starting. Orca holds the task and hands it " +
                   `over once the agent is up. If the start fails, or the agent isn't up within ${agentStartCeilingText()}, ` +
