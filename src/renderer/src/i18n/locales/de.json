@@ -29817,7 +29817,7 @@
       "hostRefusal": "Orca auf dem Host-Computer kann diesen Arbeitsbereich nicht öffnen, solange {{distro}} dort offline ist. Entferne ihn auf diesem Computer aus Orca.",
       "workspaceTitle": "Offline: in {{distro}}",
       "workspaceWhy": "Orca öffnet Ordner in WSL nicht mehr von Windows aus. Entferne ihn aus Orca (seine Dateien bleiben in WSL) oder öffne ihn in einem WSL-Terminal.",
-      "folderRestartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diese Ordner-Workspaces wieder von Windows aus zu öffnen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
+      "folderRestartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um diese Ordner-Arbeitsbereiche wieder von Windows aus zu öffnen, oder entferne sie aus Orca. Deine Dateien bleiben, wo sie sind.",
       "restartWhy": "WSL-Hosts sind deaktiviert. Starte Orca neu, um dieses Projekt wieder von Windows aus zu öffnen, oder entferne es aus Orca. Deine Dateien bleiben, wo sie sind.",
       "folderWsl1": "{{distro}} verwendet WSL 1 und kann keinen Orca-Host ausführen. Konvertiere es mit {{command}} und verschiebe diese Ordner-Arbeitsbereiche dann auf seinen Host, oder entferne sie aus Orca.",
       "folderPausedWhy": "Orca öffnet WSL-Ordner nicht mehr von Windows aus, und das Verschieben auf WSL-Hosts ist derzeit pausiert. Du kannst diese Ordner-Arbeitsbereiche aus Orca entfernen. Deine Dateien bleiben, wo sie sind.",
