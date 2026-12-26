@@ -2,7 +2,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { parseIpynb, type ParsedIpynb, type IpynbCellKind } from '@/lib/editor/notebook/ipynb-parse'
 import { editIpynbJson, type CellEdits } from './ipynb-json-edit'
 
-export type NotebookSource = string | ParsedIpynb
+type NotebookSource = string | ParsedIpynb
 
 function readNotebook(source: NotebookSource): ParsedIpynb {
   return typeof source === 'string' ? parseIpynb(source) : source
@@ -101,6 +101,20 @@ export function insertIpynbCell(
   return editIpynbJson(notebook, [], (cells, format) => {
     cells.splice(at ?? cells.length, 0, format(newCell(notebook, kind)))
   })
+}
+
+/** Where a cell of an earlier version is now; null when it is gone or has no id of its own. */
+export function findIpynbCellIndex(
+  earlier: ParsedIpynb,
+  index: number,
+  latest: ParsedIpynb
+): number | null {
+  if (index === earlier.cells.length) {
+    return latest.cells.length
+  }
+  const id = earlier.cells[index]?.id
+  const matches = latest.cells.flatMap((cell, at) => (cell.id === id ? [at] : []))
+  return id && matches.length === 1 ? matches[0] : null
 }
 
 /** A cell taken out of a notebook, with what is needed to put it back. */
