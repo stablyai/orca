@@ -47,6 +47,10 @@ export function getSafeRelativePath(
           .split('/')
           .filter((segment) => segment !== '' && segment !== '.')
           .join('/')
+  // Win32 can drop a trailing space, which would open a different file.
+  if (options.preserveEdgeSpaces && sep === '\\' && gitRel.endsWith(' ')) {
+    return { safe: false }
+  }
   return gitRel ? { safe: true, rel: gitRel } : { safe: false }
 }
 
