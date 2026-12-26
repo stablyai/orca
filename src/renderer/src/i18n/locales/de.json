@@ -425,6 +425,10 @@
       "madeWithCli": "Mit der Orca-CLI erstellt",
       "stopPort": "Stoppen",
       "stopNamedPort": "{{name}} stoppen"
+    },
+    "workspaceDelete": {
+      "startFailed": "Löschen konnte nicht gestartet werden",
+      "startFailedDetail": "Es wurde nichts gelöscht. Erneut versuchen."
     }
   },
   "app": {
@@ -25849,6 +25853,7 @@
           "line_one": "Nicht gespeicherte Änderungen in {{count}} Datei werden verworfen: {{files}}",
           "line_other": "Nicht gespeicherte Änderungen in {{count}} Dateien werden verworfen: {{files}}"
         },
+        "archiveHookOnlyInCheckout": "Das Archivierungsskript wird nicht ausgeführt: Es steht in der orca.yaml des Checkouts, aber das Projektstammverzeichnis hat keine orca.yaml. Um es auszuführen, zuerst denselben Befehl unter Projekteinstellungen › Hooks speichern.",
         "localOnlyFiles": {
           "countPlus": "{{count}}+ rein lokale Dateien",
           "count_one": "{{count}} rein lokale Datei",
@@ -28921,6 +28926,8 @@
       "failedHowToRun": "Der Löschvorgang wurde trotzdem fortgesetzt. Führe das Archivierungsskript manuell im Repository aus oder prüfe Projekteinstellungen › Hooks.",
       "failedToStart": "Archivierungsskript wurde nicht ausgeführt: Es konnte vor dem Löschen nicht starten oder abschließen.",
       "manualHowToRun": "Führe das Archivierungsskript manuell im Repository aus oder prüfe Projekteinstellungen › Hooks.",
+      "checkoutOnly": "Archivierungsskript wurde nicht ausgeführt: Nur die orca.yaml des gelöschten Checkouts enthielt es.",
+      "checkoutOnlyHowToRun": "Speichere denselben Befehl unter Projekteinstellungen › Hooks, damit er vor dem nächsten Löschen ausgeführt wird.",
       "checkoutMissing": "Archivierungsskript wurde nicht ausgeführt: Der Worktree-Checkout fehlte bereits.",
       "checkoutMissingHowToRun": "Führe das Archivierungsskript manuell im Repository aus, falls noch eine Bereinigung nötig ist.",
       "hostUnsupported": "Archivierungsskript wurde nicht ausgeführt: Der Arbeitsbereichs-Host benötigt ein Update, um Archivierungsskripte auszuführen.",
