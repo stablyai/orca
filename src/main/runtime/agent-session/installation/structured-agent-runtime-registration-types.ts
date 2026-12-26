@@ -113,7 +113,7 @@ export type StructuredAgentLaunchCheck = {
 }
 
 export type StructuredAgentChatProgram = {
-  /** Resolves the binary a chat start from `env` runs, spawning nothing; throws launch refusals. */
+  /** Resolves the binary a chat start from `env` runs, spawning at most a namesake check; throws launch refusals. */
   resolve: StructuredAgentLaunchCheck['resolveLaunch']
   /** Whether Orca can download this program on this host when none is found. */
   installable?: () => boolean

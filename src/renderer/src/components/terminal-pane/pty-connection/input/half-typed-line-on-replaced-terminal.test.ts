@@ -88,7 +88,7 @@ async function openPane() {
     observeAcceptedTerminalInput: noop,
     observeSentTerminalInputIntent: noop,
     requestRecoveryForUndeliverableInput: noop,
-    scheduleForegroundGridDriftCheck: noop
+    gridDriftProbe: { schedule: noop }
   } as unknown as ConnectPanePtySession
   const transport = createRemoteRuntimePtyTransport('env-1', buildPaneTransportOptions(session))
   onTestFinished(() => transport.destroy?.())

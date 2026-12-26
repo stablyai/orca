@@ -4,6 +4,7 @@ import type { SessionOptionValue } from '../../native-chat/input/native-chat-ses
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import {
   readLaunchPermissionChoice,
+  agentPermissionChoices,
   agentPermissionHasTerminalChoice
 } from '../permissions/tui-agent-permission-choice'
 import { isTuiAgent } from '../catalog/tui-agent-config'
@@ -79,7 +80,7 @@ function allowedTerminalOptionKeys(agent: AgentType): ReadonlySet<string> {
   return keys
 }
 
-/** Saved options for a terminal launch, omitting unsupported keys, blank values, chat-only effort, and unsupported permissions. */
+/** Saved options for a terminal launch, omitting unsupported keys, blank values, chat-only effort, and permissions without a terminal flag except Ask. */
 export function toTerminalSessionOptionValues(
   values: Readonly<Record<string, unknown>> | undefined,
   agent: AgentType
@@ -117,7 +118,15 @@ export function toTerminalSessionOptionValues(
       filtered[key] = value
     }
   }
-  if (permission && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, permission)) {
+  // Ask without a flag still has to replace the Settings permission, or the launch gains access.
+  if (
+    permission &&
+    isTuiAgent(agent) &&
+    (agentPermissionHasTerminalChoice(agent, permission) ||
+      (permission === 'ask' &&
+        agentPermissionHasTerminalChoice(agent, 'own') &&
+        agentPermissionChoices(agent).includes('ask')))
+  ) {
     filtered.permissionMode = permission
   }
   return Object.keys(filtered).length > 0 ? filtered : undefined

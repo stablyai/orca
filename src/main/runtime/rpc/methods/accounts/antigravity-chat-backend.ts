@@ -204,7 +204,9 @@ export function restartIdleAgyChats(target: AntigravityAccountTarget): void {
   }
   for (const id of host.loadedSessionIds()) {
     const home =
-      host.sessionAgent(id) === 'antigravity' ? host.childAccountHome(id, true) : undefined
+      host.reads.sessionAgent(id) === 'antigravity'
+        ? host.reads.childAccountHome(id, true)
+        : undefined
     // Orca's homes use agy's Google login too (Enterprise, the retired server's chats).
     if (home && (isAntigravityHostAccountHome(home) || isAntigravityAgyOrcaAccountHome(home))) {
       void host.releaseIdleSession(id, true).catch((error: unknown) => {
@@ -231,7 +233,10 @@ export function evictRemovedAgyAccount<T>(
     return state
   }
   for (const id of host.loadedSessionIds()) {
-    if (host.reads.childAccountKey(id) === accountId && host.sessionAgent(id) === 'antigravity') {
+    if (
+      host.reads.childAccountKey(id) === accountId &&
+      host.reads.sessionAgent(id) === 'antigravity'
+    ) {
       void host.releaseIdleSession(id, true, accountId).catch((error: unknown) => {
         console.warn('[antigravity] an idle chat kept the removed account:', error)
       })
@@ -248,7 +253,7 @@ export async function releaseIdleAntigravityChats(reason: string): Promise<void>
   if (!host) {
     return
   }
-  const ids = host.loadedSessionIds().filter((id) => host.sessionAgent(id) === 'antigravity')
+  const ids = host.loadedSessionIds().filter((id) => host.reads.sessionAgent(id) === 'antigravity')
   await Promise.allSettled(
     ids.map((id) =>
       host.releaseIdleSession(id, true).catch((error: unknown) => {
