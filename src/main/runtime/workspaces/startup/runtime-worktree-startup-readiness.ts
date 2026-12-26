@@ -120,7 +120,7 @@ export async function waitForWorktreeStartupFollowup(
   if (!ptyId) {
     return fail()
   }
-  let shell = false
+  let lastForeground: string | null = null
   for (let attempt = 0; attempt < 30; attempt += 1) {
     if (attempt > 0) {
       await new Promise((resolve) => setTimeout(resolve, 150))
@@ -128,14 +128,14 @@ export async function waitForWorktreeStartupFollowup(
     if (signal?.aborted) {
       return fail()
     }
-    shell = false
+    lastForeground = null
     try {
       const foregroundProcess = await host.getForegroundProcess(ptyId)
-      shell = isShellProcess(foregroundProcess ?? '')
+      lastForeground = foregroundProcess
       if (
         isAgentForegroundProcess(foregroundProcess, agent) ||
         (attempt >= 4 &&
-          !shell &&
+          !isShellProcess(foregroundProcess ?? '') &&
           ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false))
       ) {
         return ptyId
@@ -144,7 +144,7 @@ export async function waitForWorktreeStartupFollowup(
       // Ignore transient PTY inspection failures and keep polling.
     }
   }
-  return fail(shell)
+  return fail(!!lastForeground?.trim() && isShellProcess(lastForeground))
 }
 
 export type StartupDraftReadinessOptions = {
