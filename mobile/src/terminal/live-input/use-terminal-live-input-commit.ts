@@ -35,6 +35,7 @@ type TerminalLiveInputCommitOptions<TTabType extends string> = {
   readonly activeSessionTabType: TTabType | null | undefined
   readonly activeSessionTabTypeRef: RefObject<TTabType | null>
   readonly framesLivePaste?: (handle: string) => boolean
+  readonly appOwnsCaretKeys?: (handle: string) => boolean
   readonly onSendFailure?: (failure: TerminalLiveInputFailure) => void
   readonly connected: boolean
   readonly fieldHiddenRef?: RefObject<boolean>
@@ -63,6 +64,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
   activeSessionTabType,
   activeSessionTabTypeRef,
   framesLivePaste,
+  appOwnsCaretKeys,
   onSendFailure,
   connected,
   fieldHiddenRef,
@@ -252,12 +254,12 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
         caretAtFieldEnd:
           !selection ||
           (selection.start === fieldText.length && selection.end === fieldText.length),
-        // Limit hidden-field cursor forwarding to non-composing Android so iOS stays unchanged.
-        fieldHidden:
-          fieldHiddenRef?.current === true &&
-          isAndroidUserAgent() &&
+        // A hidden Android field shows no caret to move, and a full-screen app moves its own.
+        forwardCaretKeys:
           !event.nativeEvent.isComposing &&
-          liveInputComposingRef.current !== true
+          liveInputComposingRef.current !== true &&
+          ((fieldHiddenRef?.current === true && isAndroidUserAgent()) ||
+            (!event.nativeEvent.metaKey && appOwnsCaretKeys?.(activeHandle) === true))
       })
       switch (decision.kind) {
         case 'ignore':
@@ -279,6 +281,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       clearPendingLiveInputCommit,
       endFieldSessionThenSend,
       fieldHiddenRef,
+      appOwnsCaretKeys,
       liveInputComposingRef,
       liveInputRef,
       queueLiveInputControl

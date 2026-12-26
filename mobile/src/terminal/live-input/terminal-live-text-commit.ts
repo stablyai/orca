@@ -18,7 +18,7 @@ export type TerminalLiveSpecialKeyDecisionInput = {
   readonly heldText: string
   readonly sentText: string
   readonly caretAtFieldEnd?: boolean
-  readonly fieldHidden?: boolean
+  readonly forwardCaretKeys?: boolean
 }
 
 export type TerminalLiveAccessoryLocalEdit = 'backspace' | 'delete'
@@ -47,7 +47,7 @@ export function getTerminalLiveSpecialKeyDecision({
   heldText,
   sentText,
   caretAtFieldEnd = true,
-  fieldHidden = false
+  forwardCaretKeys = false
 }: TerminalLiveSpecialKeyDecisionInput): TerminalLiveSpecialKeyDecision {
   const bytes = getTerminalLiveSpecialKeyBytes(key)
   if (bytes === null) {
@@ -60,16 +60,16 @@ export function getTerminalLiveSpecialKeyDecision({
   if (
     hasFieldText &&
     (FIELD_LOCAL_EDIT_KEYS.has(key) ||
-      (!fieldHidden &&
+      (!forwardCaretKeys &&
         (FIELD_LOCAL_CARET_KEYS.has(key) || (FIELD_FORWARD_KEYS.has(key) && !caretAtFieldEnd))))
   ) {
     return { kind: 'local-edit' }
   }
 
-  // Hidden fields have no visible caret: forward cursor keys to the PTY and end the field session.
+  // The PTY cursor leaves the mirrored text here, so end the field session.
   if (
     heldText.length > 0 ||
-    (fieldHidden &&
+    (forwardCaretKeys &&
       hasFieldText &&
       (FIELD_LOCAL_CARET_KEYS.has(key) || FIELD_FORWARD_KEYS.has(key)))
   ) {
