@@ -7,7 +7,13 @@ import {
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { readBotFolders, saveFolders } from './bot-folder-storage'
 import { botFolderKey, isBotFolderKey } from '#shared/bots/folders/bot-folder-tree'
-import { isBotPin, moveBotPin, resolvePinDrop, stillDrops, type PinRelease } from '../bot-pins'
+import {
+  isBotPin,
+  moveBotPin,
+  resolvePinDrop,
+  stillDrops,
+  type PinRelease
+} from '../sidebar/ordering/bot-pins'
 import {
   indexBotFolders,
   listBotFolders,

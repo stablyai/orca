@@ -277,7 +277,10 @@ export async function runWslMoveOrchestratorStep(
   }
   // A wake resuming the user's deferred Retry still starts their move.
   const initiator = trigger === 'user' || record.userAsked ? 'user' : 'auto'
-  const preview = await settle(() => ports.preview(distro, trigger === 'user', initiator))
+  const asked = record
+  const preview = await settle(() =>
+    ports.preview(distro, trigger === 'user', initiator, () => !changedUnder(asked))
+  )
   if (changedUnder(record)) {
     return
   }

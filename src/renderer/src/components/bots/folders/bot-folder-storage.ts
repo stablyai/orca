@@ -17,7 +17,7 @@ import {
   type FolderLayout
 } from './bot-sidebar-folders'
 import { unfoldBotFolders } from './bot-folder-ops'
-import { isBotPin, readBotPins, saveBotPins } from '../bot-pins'
+import { isBotPin, readBotPins, saveBotPins } from '../sidebar/ordering/bot-pins'
 import {
   BOT_FOLDER_KEY as key,
   notifyBotFolders,

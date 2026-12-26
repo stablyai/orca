@@ -5,7 +5,7 @@ import {
   isBotFolderKey
 } from '#shared/bots/folders/bot-folder-tree'
 import { planFolderDrop } from './bot-folder-drop-plan'
-import { isBotPin } from '../bot-pins'
+import { isBotPin } from '../sidebar/ordering/bot-pins'
 import type { BotFolder, FolderLayout, FolderPlacement } from './bot-sidebar-folders'
 
 type DragTarget = FolderPlacement & { element: HTMLElement }

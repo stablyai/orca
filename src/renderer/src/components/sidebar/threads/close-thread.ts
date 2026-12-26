@@ -20,7 +20,7 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveStructuredSessionHostTabId } from '@/runtime/native-chat/tab-retirement/structured-agent-session-host-tab-retirement'
-import { stopStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { stopStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { hostSnapshotAffirmsAgentSessions } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { isWebSessionTabsWorktreeRemovalFrame } from '@/runtime/web-session-tabs-sync/tracking/session-tabs-inventory-absence'
 import type {

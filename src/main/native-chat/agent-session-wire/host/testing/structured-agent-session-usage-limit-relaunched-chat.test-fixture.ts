@@ -1,0 +1,276 @@
+import { expect, onTestFinished } from 'vitest'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { projectQueuedMessageCards } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD as THREAD,
+  hostTestAttachParams,
+  hostTestMessage,
+  hostTestOperationId
+} from './structured-agent-session-host-test-data.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
+  type QueuedMessageTestRig
+} from './structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+
+export const RESET = NOW + 60_000
+export const LIMITED = 'This chat is at its usage limit.'
+
+export function reading(
+  usedPercent: number,
+  updatedAt: number,
+  resetsAt = RESET
+): ProviderRateLimits {
+  return {
+    provider: 'codex',
+    session: null,
+    weekly: { usedPercent, windowMinutes: 10_080, resetsAt, resetDescription: null },
+    updatedAt,
+    error: null,
+    status: 'ok'
+  }
+}
+
+type RigOptions = NonNullable<Parameters<typeof createQueuedMessageTestRig>[0]>
+
+export async function relaunchedChat(
+  reset: number | null = RESET,
+  rigOptions: Pick<RigOptions, 'probeOwner'> & {
+    hostDeps?: Required<Pick<NonNullable<RigOptions['hostDeps']>, 'resolveSwitchAccountHome'>>
+  } = {}
+) {
+  let clock = NOW
+  let enabled = true
+  let homePath = join(tmpdir(), 'orca-usage-fixture', 'a')
+  const nextHome = join(tmpdir(), 'orca-usage-fixture', 'b')
+  const readingSource = { home: nextHome, provenance: 'fixture' }
+  const settings = {}
+  let limits: ProviderRateLimits | null = null
+  const requested: unknown[] = []
+  const accountHome = () => ({ variable: 'CODEX_HOME' as const, path: homePath })
+  const sources = usageLimitAccountSources({
+    rateLimits: () => ({
+      usageReadingAccount: () => (limits ? readingSource : null),
+      usageReading: () => limits,
+      requestUsageReading: (_provider, options) => {
+        requested.push(options)
+        return true
+      }
+    }),
+    settings: () => settings,
+    shellEnvironment: async () => ({}),
+    shellEnvironmentRevision: () => 1,
+    claudeLaunchEnv: () => ({}),
+    processEnvironment: {}
+  })
+  const current = await createQueuedMessageTestRig({
+    now: () => clock,
+    restartable: true,
+    acquiredAccountHome: accountHome,
+    usageLimitAutoContinue: {
+      isEnabled: () => enabled,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {},
+      ...sources
+    },
+    hostDeps: {
+      resolveSwitchAccountHome: async () => ({
+        variable: 'CLAUDE_CONFIG_DIR',
+        path: '/private-fixture/claude'
+      })
+    },
+    ...rigOptions
+  })
+  onTestFinished(() => current.dispose())
+  const { host, store } = current
+  host.deps.launchAccountHome = async () => accountHome()
+  const fence = () => store.getRecord(SESSION)!.lease.runtimeFence
+  const attach = (expectedFence: number) =>
+    host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(expectedFence))
+  const ready = () =>
+    eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+  await ready()
+  await store.setSessionTabVisibility(SESSION, true)
+  const journal = (await host.conversation(SESSION)).journal
+  const cutFence = fence()
+  await appendUsageLimitedTurn(journal, { fence: cutFence, resetsAt: reset })
+
+  const rest = () => {
+    const { lifetime } = host.collaboratorsForTests()
+    return host.serialize(SESSION, () =>
+      lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+    )
+  }
+  const relaunch = async () => {
+    const previous = fence()
+    await rest()
+    expect(await attach(fence())).toMatchObject({ ok: true })
+    await ready()
+    expect(store.getRecord(SESSION)?.launchedAccount).toEqual({
+      fence: fence(),
+      accountHome: accountHome(),
+      route: 'unknown'
+    })
+    expect(fence()).toBeGreaterThan(previous)
+  }
+
+  /** Moves the clock and the account's reading without a sweep. */
+  const at = (offset: number, next: ProviderRateLimits | null) => {
+    clock = NOW + offset
+    limits = next
+  }
+
+  homePath = nextHome
+  await relaunch()
+  expect(await journal.reads.usageLimitCut()).toMatchObject({
+    fence: cutFence,
+    ...(reset === null ? {} : { resetsAt: reset })
+  })
+
+  return {
+    current,
+    fence,
+    host,
+    journal,
+    relaunch,
+    rest,
+    requested,
+    setEnabled: (next: boolean) => {
+      enabled = next
+    },
+    at,
+    pass: async (offset: number, next: ProviderRateLimits | null) => {
+      at(offset, next)
+      await host.usageLimitContinue.tick()
+      return (await journal.reads.pendingSubmissions()).filter(({ origin }) => origin === 'host')
+    }
+  }
+}
+
+export type Relaunched = Awaited<ReturnType<typeof relaunchedChat>>
+
+/** Accepts automatic continue's submission `id`, then completes its turn at `at`. */
+export async function completeContinue(
+  {
+    current,
+    journal,
+    fence
+  }: Pick<Awaited<ReturnType<typeof relaunchedChat>>, 'current' | 'journal' | 'fence'>,
+  id: string,
+  at: number
+) {
+  await current.settleAccepted(id, 'continued')
+  await journal.appendItem(
+    { provider: 'codex', threadId: THREAD, turnId: 'completed-continue', ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId: 'completed-continue',
+      userItemId: agentJournalSubmissionKey(id),
+      state: 'completed',
+      outcome: 'success',
+      startedAt: at,
+      completedAt: at
+    },
+    { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+}
+
+/** The queue the host publishes and the cards both clients draw from it. */
+export async function publishedQueue(
+  host: QueuedMessageTestRig['host'],
+  sessionId: string = SESSION
+) {
+  const reply = await host.history({ sessionId, direction: 'tail' })
+  if (!reply.ok) {
+    throw new Error('history refused')
+  }
+  const { queuedMessages, queuePause, submissions, working } = reply.page
+  const messages = queuedMessages ?? []
+  const draw = (seen: readonly AgentSessionQueuedMessage[]) =>
+    projectQueuedMessageCards(seen, submissions, {
+      agentWorking: working === true,
+      queuePaused: queuePause != null
+    })
+  const cards = draw(messages)
+  // An older app ignores the limit's mark.
+  const older = messages.map((message) => ({ ...message, limitHeld: undefined }))
+  const shown = cards.map(({ messageId }) => messageId)
+  return { messages, cards, shown, older, olderCards: draw(older) }
+}
+
+/** Queue mutations as any client sends them; a usage-limit refusal comes back as its message. */
+export function queueActions({ current, fence, host, journal }: Relaunched) {
+  const envelope = (method: string, fields: Record<string, unknown> = {}) => ({
+    ...current.envelope(fields, `agentSession.${method}`, hostTestOperationId()),
+    expectedRuntimeFence: fence()
+  })
+  const outcome = async (
+    result: Promise<{ ok: true } | { ok: false; refusal: { message: string } }>
+  ) => {
+    const settled = await result
+    return settled.ok ? 'done' : settled.refusal.message
+  }
+  return {
+    queue: async (
+      text: string,
+      {
+        mail = false,
+        origin,
+        agent
+      }: { mail?: boolean; origin?: AgentJournalMessageItem['origin']; agent?: 'claude' } = {}
+    ) => {
+      const messageId = hostTestOperationId()
+      const from = { kind: 'agent' as const, senders: [], orchestration: null }
+      await journal.queuedMessages.insert({
+        messageId,
+        body: {
+          ...hostTestMessage(text),
+          ...(mail ? { from } : {}),
+          ...(origin ? { origin } : {})
+        },
+        unattended: mail || origin !== undefined,
+        deliveryMode: 'queue',
+        ...(agent ? { targetSelection: { agent } } : {})
+      })
+      return messageId
+    },
+    stop: () => host.cancel(QUEUED_RIG_CALLER, { envelope: envelope('cancel') }),
+    send: (messageId: string) =>
+      outcome(
+        host.queuedMessageSend(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessageSend', { messageId }),
+          messageId
+        })
+      ),
+    sendAll: async () => {
+      const { older, olderCards } = await publishedQueue(host)
+      const messageIds = olderCards.map(({ messageId }) => messageId)
+      const batch = { revision: older[0]!.batchRevision!, messageIds }
+      return outcome(
+        host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessagesSendAll', { batch }),
+          batch
+        })
+      )
+    },
+    resume: () =>
+      outcome(
+        host.queuedMessagesResume(QUEUED_RIG_CALLER, { envelope: envelope('queuedMessagesResume') })
+      )
+  }
+}

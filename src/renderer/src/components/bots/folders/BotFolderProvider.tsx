@@ -17,7 +17,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders, unfoldBotFolder } from './bot-folder-storage'
 import { botFolderKey } from '#shared/bots/folders/bot-folder-tree'
-import { isBotPin, moveBotPin, toggleBotPin } from '../bot-pins'
+import { isBotPin, moveBotPin, toggleBotPin } from '../sidebar/ordering/bot-pins'
 import { indexBotFolders, moveToFolder, unfoldFolderPath } from './bot-sidebar-folders'
 import { botSidebarVirtualScrollers } from '../sidebar/rows/bot-sidebar-virtual-scroll'
 import type { useBotSidebarList } from '../sidebar/use-bot-sidebar-list'
@@ -27,7 +27,7 @@ import type {
 } from '../sidebar/ordering/use-bot-sidebar-selection'
 import { focusFellToNothing } from '../needs-you/use-needs-you-focus'
 const FolderDialog = lazyWithPreload(
-  () => import('../BotFolderDialog').then((m) => ({ default: m.BotFolderDialog })),
+  () => import('./BotFolderDialog').then((m) => ({ default: m.BotFolderDialog })),
   { reloadKey: 'bot-folder-dialog' }
 )
 

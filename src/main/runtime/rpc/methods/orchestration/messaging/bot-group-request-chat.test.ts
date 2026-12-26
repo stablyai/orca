@@ -49,7 +49,7 @@ vi.mock(
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('./bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
@@ -96,7 +96,7 @@ describe('mail to a room member from outside the room', () => {
   ])('is refused from %s, storing nothing', async (_, from, refusal) => {
     await expect(toSeat(from)).rejects.toThrow(refusal)
     expect(requests()).toEqual([])
-    expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
+    expect(mail.runtime.parts.mail.notifyMessageArrived).not.toHaveBeenCalled()
   })
 
   it("is refused from a teammate's chat of the same shared bot", async () => {

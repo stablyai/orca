@@ -3,8 +3,8 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import {
   NativeChatVisualOwnerContext,
   useNativeChatTabVisualOwner
-} from './media/visuals/native-chat-visual-owner'
-import type { NativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
+} from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import type { NativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NativeChatMarkdownImageOwnerContext,
   useNativeChatTabMarkdownImageOwner,

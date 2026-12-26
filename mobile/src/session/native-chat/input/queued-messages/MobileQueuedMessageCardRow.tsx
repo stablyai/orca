@@ -158,11 +158,11 @@ function QueuedMessageCardContents({
               </>
             ) : typist ? (
               <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
-            ) : card.automationRun ? (
+            ) : card.sender ? (
               <Text style={styles.metaText} numberOfLines={1}>
-                {t('session.queuedMessageCardRow.automation', 'Automation')}
+                {card.sender}
               </Text>
-            ) : (
+            ) : card.orca ? null : (
               <Text style={styles.metaText} numberOfLines={1}>
                 {t('session.queuedMessageCardRow.you', 'You')}
               </Text>
