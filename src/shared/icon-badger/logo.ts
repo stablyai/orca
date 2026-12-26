@@ -178,10 +178,15 @@ export class Logo {
       w = Math.max(1, pyRound(width * sc))
       h = Math.max(1, pyRound(height * sc))
     } else {
-      w = Math.max(1, pyRound((width * h) / height))
+      w = this.widthAt(h)
     }
     const lg = resize(this.im, w, h)
     return holes ? fillHoles(lg) : lg
+  }
+
+  /** The logo's width at height h, without drawing it. */
+  widthAt(h: number): number {
+    return Math.max(1, pyRound((this.im.width * h) / this.im.height))
   }
 
   /** The logo at height h with its holes filled white. */

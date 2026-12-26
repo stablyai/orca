@@ -58,4 +58,16 @@ describe('renderBadgedIcon edge cases', () => {
       expect(renderBadgedIcon(swirl(), wide, style).width).toBe(1024)
     }
   })
+
+  it('refuses a line too wide for the curl without drawing it', { timeout: 60_000 }, () => {
+    for (const style of ['ref-match', 'page-curl'] as const) {
+      expect(() => renderBadgedIcon(swirl(), rect(0, 500, 1024, 501, 255), style)).toThrow(
+        'The badge does not fit under the curl.'
+      )
+    }
+  })
+
+  it('takes a badge too faint to count as visible under the curl', { timeout: 120_000 }, () => {
+    expect(renderBadgedIcon(swirl(), rect(0, 0, 1024, 1024, 15), 'ref-match').width).toBe(1024)
+  })
 })

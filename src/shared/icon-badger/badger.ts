@@ -97,6 +97,10 @@ export function pageCurl(
   let fallback: Fit | null = null
   // dock-icon-badger stops at 151 px; a wide badge that fits nowhere above it gets smaller.
   for (let h = height ?? Math.trunc(L * LOGO_MAX); h >= (height ?? (fallback ? 151 : 8)); h -= 4) {
+    // A thin line is thousands of pixels wide at these heights: do not draw what cannot fit.
+    if (logo.widthAt(h) > S) {
+      continue
+    }
     const lg = logo.onWhite(h)
     const la = channel(lg, 3).data.map((v) => (v > 20 ? 1 : 0))
     const tot = la.reduce((s, v) => s + v, 0)
@@ -126,7 +130,8 @@ export function pageCurl(
       if (outside) {
         continue
       }
-      const c = hidden / tot
+      // A faint badge can have no visible pixel, so nothing of it is hidden.
+      const c = tot === 0 ? 0 : hidden / tot
       if (c <= OVERLAP[1]) {
         if (c >= OVERLAP[0]) {
           best = { lg, x, y, h, c }
