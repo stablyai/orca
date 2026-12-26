@@ -13,6 +13,7 @@ import type {
   Worktree
 } from '../../worktree/workspace-list/workspace-list-types'
 import { SimpleSectionBlock } from './SimpleSectionHeading'
+import { useWorkspaceAgentLayout } from './workspace-agent-layout'
 import { SimpleWorkspaceRow } from './SimpleWorkspaceRow'
 import { isLastLineageChild } from './simple-workspace-fold'
 import { useLineageFolds } from './use-lineage-folds'
@@ -38,6 +39,7 @@ export function useSimpleWorkspaceList(props: {
   collapsedGroups: ReadonlySet<string>
   searching: boolean
   computerOf: (row: Worktree) => string | undefined
+  agentStatusLive: (row: Worktree) => boolean
   computerTitle: (row: Worktree) => string | null
   /** Project headings already name each row's project, except a child from another one. */
   groupByRepo: boolean
@@ -48,6 +50,7 @@ export function useSimpleWorkspaceList(props: {
   renderBotItem: (info: { item: WorkspaceListItem }) => ReactElement
 }) {
   const { searching, collapsedGroups, computerOf } = props
+  const showAgentRows = useWorkspaceAgentLayout() === 'full'
   const reduced = useReduceMotion()
   const keyOf = useCallback(
     (item: WorkspaceListItem) =>
@@ -108,7 +111,7 @@ export function useSimpleWorkspaceList(props: {
     [renderFooter, sectionPhaseOf, reduced]
   )
 
-  const { computerTitle, onOpen, renderBotItem, groupByRepo } = props
+  const { computerTitle, agentStatusLive, onOpen, renderBotItem, groupByRepo } = props
   const { toggle: toggleLineage } = lineage
   const rowPhaseOf = useCombinedFoldPhase(lineage.phaseOf, inactive.phaseOf)
   const phaseFor = useCombinedFoldPhase(sectionPhaseOf, rowPhaseOf)
@@ -129,6 +132,8 @@ export function useSimpleWorkspaceList(props: {
             view={view}
             status={hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
             computer={computerTitle(row)}
+            showAgentRows={showAgentRows}
+            statusLive={agentStatusLive(row) && !view.hostContextHealthLabel}
             hideProject={groupByRepo && !view.showProjectName}
             childrenNeedingYou={childrenNeedingYou.get(attentionKeyOf(row)) ?? 0}
             lastChild={isLastLineageChild(info.section.data, info.index)}
@@ -141,6 +146,8 @@ export function useSimpleWorkspaceList(props: {
     [
       renderBotItem,
       computerTitle,
+      showAgentRows,
+      agentStatusLive,
       groupByRepo,
       childrenNeedingYou,
       attentionKeyOf,

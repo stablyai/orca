@@ -53,7 +53,7 @@ export type HostWorktreeInfo = {
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
   botHomeWorktreeIds?: readonly string[]
-  wslWorkspaces?: readonly { hostId: ExecutionHostId; rows: readonly Worktree[] }[]
+  wslWorkspaces?: readonly { hostId: ExecutionHostId; rows: readonly Worktree[]; stale?: boolean }[]
   workspaceLineage?: Readonly<Record<string, WorkspaceLineage>>
   /** This connection's unread rows, by worktree id. */
   unreadWorktreeIds?: readonly string[]
@@ -169,7 +169,10 @@ export function homeWorktreeInfo(
 }
 
 // Project only while browsing Workspaces. Counts and Sessions already consume the raw catalog.
-export function listedWorkspaces(info: HostWorktreeInfo): Worktree[] {
+export function listedWorkspaces(
+  info: HostWorktreeInfo,
+  staleRows?: WeakSet<Worktree>
+): Worktree[] {
   const botHomes = new Set(info.botHomeWorktreeIds)
   const listed: Worktree[] = []
   for (const row of info.rows ?? []) {
@@ -195,13 +198,23 @@ export function listedWorkspaces(info: HostWorktreeInfo): Worktree[] {
       path: typeof row.path === 'string' ? row.path : ''
     })
   }
+  // The desktop and each WSL host refresh independently, even on one connection.
+  if (info.catalogUnavailable && staleRows) {
+    for (const row of listed) {
+      staleRows.add(row)
+    }
+  }
   for (const host of info.wslWorkspaces ?? []) {
     const seen = new Set(
       listed.filter((row) => row.hostId === host.hostId).map((row) => row.worktreeId)
     )
     for (const row of host.rows) {
       if (!seen.has(row.worktreeId)) {
-        listed.push({ ...row, hostId: host.hostId })
+        const relayed = { ...row, hostId: host.hostId }
+        if (host.stale) {
+          staleRows?.add(relayed)
+        }
+        listed.push(relayed)
         seen.add(row.worktreeId)
       }
     }
