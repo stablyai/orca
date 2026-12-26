@@ -63,7 +63,6 @@ export type ProviderUsageSlice<
   Record<`set${Name}UsageRange`, (range: T['range']) => Promise<void>> &
   Record<`fetch${Name}Usage`, (opts?: { forceRefresh?: boolean }) => Promise<void>> &
   Record<`observe${Name}Usage`, () => () => void> &
-  Record<`enable${Name}Usage`, () => Promise<void>> &
   Record<`refresh${Name}Usage`, () => Promise<void>>
 
 export type UsageProviderConfig<

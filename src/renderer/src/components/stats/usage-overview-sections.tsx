@@ -1,7 +1,7 @@
 import { AlertCircle } from 'lucide-react'
 import { Collapse } from '@/components/ui/collapse'
 import { Badge } from '../ui/badge'
-import { Button } from '../ui/button'
+import { Switch } from '../ui/switch'
 import { formatUsageCost } from './usage-overview-model'
 import { formatTokens } from './usage-formatters'
 import type {
@@ -351,12 +351,12 @@ export function UsageOverviewLoadingState(): React.JSX.Element {
 export function ProviderUsageRow({
   provider,
   totalTokens,
-  onEnable,
+  onEnabledChange,
   stateKnown = true
 }: {
   provider: UsageProviderOverview
   totalTokens: number
-  onEnable: () => void
+  onEnabledChange: (enabled: boolean) => void
   stateKnown?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -385,20 +385,20 @@ export function ProviderUsageRow({
             {provider.topProject ? ` - ${provider.topProject}` : ''}
           </p>
         </div>
-        {!provider.enabled ? (
-          <span className={!stateKnown ? 'pointer-events-none opacity-0' : undefined}>
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={onEnable}
-              disabled={!stateKnown}
-              tabIndex={stateKnown ? undefined : -1}
-              aria-hidden={!stateKnown || undefined}
-            >
-              {t('auto.components.stats.usage.overview.sections.57d1448ef8', 'Enable')}
-            </Button>
-          </span>
-        ) : null}
+        <span className={!stateKnown ? 'pointer-events-none opacity-0' : undefined}>
+          <Switch
+            checked={provider.enabled}
+            disabled={!stateKnown}
+            tabIndex={stateKnown ? undefined : -1}
+            aria-hidden={!stateKnown || undefined}
+            aria-label={t(
+              'auto.components.stats.usage.overview.sections.enableProviderAnalytics',
+              'Enable {{provider}} usage analytics',
+              { provider: provider.label }
+            )}
+            onCheckedChange={onEnabledChange}
+          />
+        </span>
       </div>
 
       <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
