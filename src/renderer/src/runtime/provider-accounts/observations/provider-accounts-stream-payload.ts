@@ -1,8 +1,8 @@
 import {
   applyAccountUsageUpdates,
   readAccountUsageDelta
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
-import type { PluginUsageReading } from '../../../../../shared/plugins/contributions/plugin-usage-provider-contribution'
+} from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import type { PluginUsageReading } from '#shared/plugins/contributions/plugin-usage-provider-contribution'
 import {
   PausedAccountsSchema,
   type PausedAccounts

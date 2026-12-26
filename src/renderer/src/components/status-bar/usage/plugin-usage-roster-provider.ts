@@ -1,15 +1,15 @@
-import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   getProviderDisplayName,
   getUsageWindowSections
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import type { PluginUsageReading } from '../../../../../shared/plugins/contributions/plugin-usage-provider-contribution'
+} from '#shared/agent-usage/display/usage-provider-windows'
+import type { PluginUsageReading } from '#shared/plugins/contributions/plugin-usage-provider-contribution'
 
 export type PluginUsageRosterProvider = Omit<ProviderRateLimits, 'provider'> & {
   provider: `plugin:${string}`

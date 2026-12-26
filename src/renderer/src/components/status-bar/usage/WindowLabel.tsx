@@ -1,9 +1,9 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { RateLimitWindow } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RateLimitWindow } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   type UsagePercentageDisplay,
   getDisplayedUsagePercentage
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 
 export function WindowLabel({

@@ -1,7 +1,7 @@
 import { defineMethod, notShared } from '../../core'
 import { readCheckedPluginImage } from '../../../../plugins/media/plugin-image-read'
 import type { PluginService } from '../../../../plugins/plugin-service'
-import { PluginReadUsageIconParams } from '../../../../../shared/rpc-contract/plugins/plugins-params'
+import { PluginReadUsageIconParams } from '#shared/rpc-contract/plugins/plugins-params'
 
 export function pluginUsageIconMethod(requirePluginService: () => PluginService) {
   return defineMethod({

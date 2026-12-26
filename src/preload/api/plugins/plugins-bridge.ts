@@ -11,8 +11,8 @@ import {
   PLUGIN_STATUS_BAR_CHANGED_CHANNEL,
   type PluginStatusBarOverrides
 } from '../../../shared/plugins/contributions/plugin-status-bar-state'
-import { PLUGIN_USAGE_PROVIDERS_CHANGED_CHANNEL } from '../../../shared/plugins/contributions/plugin-usage-provider-channel'
-import type { PluginUsageReading } from '../../../shared/plugins/contributions/plugin-usage-provider-contribution'
+import { PLUGIN_USAGE_PROVIDERS_CHANGED_CHANNEL } from '#shared/plugins/contributions/plugin-usage-provider-channel'
+import type { PluginUsageReading } from '#shared/plugins/contributions/plugin-usage-provider-contribution'
 import {
   PLUGIN_OPEN_HTTP_LINK_CHANNEL,
   PLUGIN_VIEW_REPLY_CHANNEL,

@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { PluginUsageReading } from '../../../../../shared/plugins/contributions/plugin-usage-provider-contribution'
+import type { PluginUsageReading } from '#shared/plugins/contributions/plugin-usage-provider-contribution'
 import {
   PLUGIN_IMAGE_RULES,
   pluginImageRuleError
-} from '../../../../../shared/plugins/images/plugin-image-fields'
+} from '#shared/plugins/images/plugin-image-fields'
 import {
   PLUGIN_IMAGE_MIME,
   readPluginImageHeader
-} from '../../../../../shared/plugins/images/plugin-image-format'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/plugins/images/plugin-image-format'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 const MAX_ENCODED_ICON_LENGTH = Math.ceil(PLUGIN_IMAGE_RULES.icon.maxBytes / 3) * 4
 const NO_ICONS = new Map<string, string | null>()

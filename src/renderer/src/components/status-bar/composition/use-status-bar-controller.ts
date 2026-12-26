@@ -33,7 +33,7 @@ import { useUsageMachine } from '../usage/use-usage-host-options'
 import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
 import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
-import { usePluginUsageProviders } from '../usage/use-plugin-usage-providers'
+import { usePluginUsageProviders } from '@/components/status-bar/usage/use-plugin-usage-providers'
 import { appStoreActions } from '@/store/actions'
 
 export function useStatusBarController(floatingTerminalOpen: boolean) {

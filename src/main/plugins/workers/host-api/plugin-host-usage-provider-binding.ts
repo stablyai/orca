@@ -1,4 +1,4 @@
-import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
+import { PLUGIN_HOST_API } from '#shared/plugins/workers/plugin-host-api'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { bind } from './plugin-host-method-bind'
 

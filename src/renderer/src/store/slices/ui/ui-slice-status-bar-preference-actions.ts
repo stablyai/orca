@@ -1,7 +1,7 @@
 import type { UISlice } from './ui-slice-contract'
-import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../../shared/status-bar/status-bar-defaults'
-import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
-import type { AppStoreGet, AppStoreSet } from '../../types'
+import { DEFAULT_STATUS_BAR_ITEMS } from '#shared/status-bar/status-bar-defaults'
+import { createLazyActionGroup } from '@/store/slices/worktrees/lazy-core-slice-actions'
+import type { AppStoreGet, AppStoreSet } from '@/store/types'
 
 export function createStatusBarPreferenceActions(
   set: AppStoreSet,

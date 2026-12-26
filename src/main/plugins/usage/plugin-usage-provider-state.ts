@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type {
   PluginUsageProviderUpdate,
   PluginUsageReading
-} from '../../../shared/plugins/contributions/plugin-usage-provider-contribution'
+} from '#shared/plugins/contributions/plugin-usage-provider-contribution'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { pluginApprovedRevision } from '../workers/worker-admission/plugin-resident-worker'

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { PluginUsageReading } from '../../../../../shared/plugins/contributions/plugin-usage-provider-contribution'
+import type { PluginUsageReading } from '#shared/plugins/contributions/plugin-usage-provider-contribution'
 import { usePluginUsageIcons } from './use-plugin-usage-icons'
 import {
   toPluginUsageRosterProvider,

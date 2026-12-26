@@ -1,6 +1,6 @@
 import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
-import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
+import { pluginManifestSchema } from '#shared/plugins/manifest/plugin-manifest'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { PluginAuditLog } from '../logging/plugin-audit-log'
 import {

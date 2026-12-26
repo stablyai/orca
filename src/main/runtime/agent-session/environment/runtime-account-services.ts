@@ -1,4 +1,4 @@
-import type { PluginUsageReading } from '../../../../shared/plugins/contributions/plugin-usage-provider-contribution'
+import type { PluginUsageReading } from '#shared/plugins/contributions/plugin-usage-provider-contribution'
 import type { PluginUsageProviderState } from '../../../plugins/usage/plugin-usage-provider-state'
 import type { ClaudeAccountService } from '../../../claude-accounts/service'
 import type { CodexAccountService } from '../../../codex-accounts/service'

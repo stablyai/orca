@@ -14,6 +14,21 @@ import { UsageBar } from './usage-meter'
 import { formatStatusBarSectionLabel } from './usage-pool-label'
 import { useResetCountdownClock } from './useResetCountdownClock'
 
+// Hidden copies have no ticking clock. Reserve both units even at exact day or hour boundaries.
+function measurementTime(reset: number | null, now: number): number {
+  if (reset === null || reset <= now) {
+    return now
+  }
+  const minute = 60_000
+  const hour = 60 * minute
+  const day = 24 * hour
+  const remaining = reset - now
+  if (remaining >= 2 * day) {
+    return reset - (Math.floor(remaining / day) * day + 23 * hour)
+  }
+  return reset - (remaining >= hour ? 23 * hour + 59 * minute : 59 * minute)
+}
+
 export function PluginSegment({
   p,
   compact,
@@ -54,7 +69,12 @@ export function PluginSegment({
           {w.estimated && <span>≈</span>}
           <WindowLabel
             w={w}
-            label={formatStatusBarSectionLabel(p, { label: w.rosterLabel, window: w }, now, t)}
+            label={formatStatusBarSectionLabel(
+              p,
+              { label: w.rosterLabel, window: w },
+              measuring ? measurementTime(w.resetsAt, now) : now,
+              t
+            )}
             display={display}
             showLabel={mode !== 'compact' && !compact}
             compact={barMode === 'compact'}

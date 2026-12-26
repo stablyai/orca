@@ -2,7 +2,7 @@ import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
-import { readAccountsRosterRevision } from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import { readAccountsRosterRevision } from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'

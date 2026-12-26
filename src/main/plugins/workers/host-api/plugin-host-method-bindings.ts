@@ -31,7 +31,7 @@ import { PLUGIN_WORKSPACE_CREATE_HANDLERS } from './plugin-host-workspace-create
 import { PLUGIN_AUTOMATION_HANDLERS } from './plugin-host-automation-bindings'
 import { PLUGIN_AGENT_HISTORY_HANDLERS } from './plugin-host-agent-history-bindings'
 import { pluginUsageProviderUpdate } from './plugin-host-usage-provider-binding'
-import type { PluginUsageProviderUpdate } from '../../../../shared/plugins/contributions/plugin-usage-provider-contribution'
+import type { PluginUsageProviderUpdate } from '#shared/plugins/contributions/plugin-usage-provider-contribution'
 import { PLUGIN_PROJECT_VISIBILITY_HANDLERS } from './plugin-host-project-visibility-binding'
 import {
   pluginHostRpc as rpc,
