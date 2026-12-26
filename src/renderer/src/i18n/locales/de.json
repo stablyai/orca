@@ -28871,7 +28871,7 @@
     "alwaysForceDeleteBranchesDescription": "Gilt für Branches, die nach zukünftigen Löschvorgängen von Arbeitsbereichen beibehalten werden.",
     "branchRefusal": {
       "batchNoneDeleted_one": "{{count}} Branch konnte nicht gelöscht werden",
-      "batchNoneDeleted_other": "Keine der {{count}} Branches konnte gelöscht werden",
+      "batchNoneDeleted_other": "Keiner der {{count}} Branches konnte gelöscht werden",
       "moreCount_one": "+{{count}} weiterer",
       "moreCount_other": "+{{count}} weitere",
       "notPending": "Nicht mehr zur Löschung vorgemerkt.",
@@ -30822,19 +30822,19 @@
       "chatDidNotTakeRun": "Der Chat des Agenten hat diese Ausführung nicht innerhalb von {{seconds}} s übernommen.",
       "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet.",
       "runCancelled": "Abgebrochen, bevor Orca das Ende dieses Laufs gesehen hat.",
-      "agentDidNotReceiveQueuedPrompt": "{{agent}} hat diesen eingereihten Prompt nicht erhalten. Öffne den Chat, bevor du es erneut ausführst.",
-      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} konnte den Prompt dieser Ausführung nicht bestätigen. Öffne den Chat, bevor du sie erneut ausführst.",
-      "agentCouldNotConfirmPromptOpenChat": "{{agent}} konnte den Prompt dieser Ausführung nicht bestätigen. Öffne den Chat, bevor du es erneut ausführst.",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}} hat diesen eingereihten Prompt nicht erhalten. Öffne den Chat, bevor du die Ausführung erneut startest.",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} konnte den Prompt dieser Ausführung nicht bestätigen. Öffne den Chat, bevor du die Ausführung erneut startest.",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}} konnte den Prompt dieser Ausführung nicht bestätigen. Öffne den Chat, bevor du die Ausführung erneut startest.",
       "agentCouldNotConfirmPromptOpenRun": "{{agent}} konnte den Prompt dieser Ausführung nicht bestätigen. Öffne die Ausführung, bevor du es erneut versuchst.",
       "agentInterruptedOpenChat": "{{agent}} wurde unterbrochen. Öffne den Chat oder führe die Automatisierung erneut aus.",
       "agentDidNotComplete": "{{agent}} hat diese Ausführung nicht abgeschlossen. Öffne den Chat und versuche es erneut.",
       "agentDidNotStartSlept": "{{agent}} wurde nicht gestartet (der Computer war möglicherweise im Ruhezustand oder der Start hat das Zeitlimit überschritten) und hat den Prompt dieser Ausführung daher nie erhalten. Führe die Automatisierung erneut aus.",
       "agentResultNotRecorded": "Orca wurde neu gestartet, bevor das Ergebnis dieser Ausführung aufgezeichnet wurde. Öffne den Chat von {{agent}}, um zu sehen, wie sie endete.",
       "agentCommandMissing": "Der Automatisierungs-Agent wurde nicht gestartet; dieser Host konnte seinen Befehl nicht ausführen ({{missingCommandLine}}).",
-      "agentNoResultWithin6h": "{{agent}} hat innerhalb von 6 Stunden kein Ergebnis gemeldet. Öffne den Chat, bevor du es erneut ausführst.",
-      "agentUnconfirmedAfterRestart": "{{agent}} konnte diese Ausführung nach dem Neustart von Orca nicht bestätigen. Öffne den zugehörigen Arbeitsbereich, bevor du es erneut ausführst.",
+      "agentNoResultWithin6h": "{{agent}} hat innerhalb von 6 Stunden kein Ergebnis gemeldet. Öffne den Chat, bevor du die Ausführung erneut startest.",
+      "agentUnconfirmedAfterRestart": "{{agent}} konnte diese Ausführung nach dem Neustart von Orca nicht bestätigen. Öffne den zugehörigen Arbeitsbereich, bevor du sie erneut startest.",
       "agentStoppedOnError": "{{agent}} wurde wegen eines Fehlers gestoppt, bevor diese Ausführung abgeschlossen war.",
-      "agentStoppedReporting": "{{agent}} meldet das Ergebnis dieser Ausführung nicht mehr. Öffne den Chat, bevor du es erneut ausführst."
+      "agentStoppedReporting": "{{agent}} meldet das Ergebnis dieser Ausführung nicht mehr. Öffne den Chat, bevor du die Ausführung erneut startest."
     },
     "extraAgentArgs": {
       "errors": {
@@ -34412,7 +34412,7 @@
       }
     },
     "cloudSignIn": {
-      "automationScheduledOnly": "Läuft nur nach Zeitplan: Seine Ereignisse sind pausiert, solange du bei Orca abgemeldet bist",
+      "automationScheduledOnly": "Läuft nur nach Zeitplan: Ereignisse sind pausiert, solange du bei Orca abgemeldet bist",
       "automationPaused": "Pausiert, solange bei Orca abgemeldet",
       "botOff": "Bei Orca abgemeldet · Slack, Ereignisse, Teilen aus",
       "accessRequests": "Zugriffsanfragen erfordern eine Orca-Anmeldung.",
@@ -34428,7 +34428,7 @@
       "continue": "Weiter",
       "webhooksChat": "Webhooks erfordern eine Orca-Cloud-Anmeldung. Ich erstelle den Webhook, sobald du angemeldet bist.",
       "eventsChat": "{{source}}-Ereignisse erfordern eine Orca-Cloud-Anmeldung. Ich speichere diese Regel, sobald du angemeldet bist.",
-      "webhooksHostChat": "Für Webhooks muss {{host}} bei Orca Cloud angemeldet sein. Ich erstelle ihn, sobald das der Fall ist.",
+      "webhooksHostChat": "Für Webhooks muss {{host}} bei Orca Cloud angemeldet sein. Ich erstelle den Webhook, sobald das der Fall ist.",
       "eventsHostChat": "Für {{source}}-Ereignisse muss {{host}} bei Orca Cloud angemeldet sein. Ich speichere diese Regel, sobald das der Fall ist.",
       "webhooksNotReaching": "Orca Cloud erreicht {{name}} nicht. Deshalb lassen sich noch keine Webhooks erstellen.",
       "discord": "Discord wird über Orca Cloud verbunden. Melde dich bei Orca an, um fortzufahren."
@@ -34844,14 +34844,14 @@
     },
     "notices": {
       "couldNotFinish": "{{bot}} konnte nicht fertig werden",
-      "turnEnded": "„{{automation}}“ endete, bevor es fertig war.",
+      "turnEnded": "„{{automation}}“ endete vorzeitig.",
       "folderMissing": "„{{automation}}“ konnte nicht starten, weil der Ordner des Bots fehlt.",
       "sessionRefused": "„{{automation}}“ konnte nicht starten.",
       "askedYou": "{{bot}} hat dich gefragt",
       "accessAsked": "{{person}} möchte {{bot}} nutzen",
       "webhookNeedsLook": "Der Webhook von {{bot}} braucht deine Aufmerksamkeit",
       "webhookRefusals": "„{{automation}}“ hat in den letzten 10 Minuten {{refused}} Aufrufe abgelehnt. Wenn du sie nicht erwartest, pausiere die Automatisierung.",
-      "webhookHourlyCap": "„{{automation}}“ hat die Grenze von {{limit}} Läufen pro Stunde erreicht; weitere Aufrufe warten. Pausiere es, um sie zu stoppen.",
+      "webhookHourlyCap": "„{{automation}}“ hat die Grenze von {{limit}} Ausführungen pro Stunde erreicht; weitere Aufrufe warten. Um sie zu stoppen, pausiere die Automatisierung.",
       "notDelivered": "„{{automation}}“ konnte das Ergebnis nicht zustellen."
     },
     "tools": {
@@ -36309,7 +36309,7 @@
       "asleepShort": "Im Ruhezustand",
       "wake": "Aufwecken",
       "wakeFailed": "{{distro}} auf {{machine}} konnte nicht aufgeweckt werden. Prüfe es in Orca auf {{machine}}.",
-      "stopped": "Gestoppt. Starte es in Orca auf {{machine}}"
+      "stopped": "Gestoppt. Starte ihn in Orca auf {{machine}}"
     }
   },
   "shell": {
@@ -36464,7 +36464,7 @@
       "openWindow": "{{window}} öffnen",
       "agentLaunchFailedTitle": "Agent konnte in {{window}} nicht gestartet werden",
       "agentLaunchFailedWithReason": "{{name}} wurde erstellt, aber der Agent ist nicht gestartet: {{reason}}",
-      "agentLaunchFailedDescription": "{{name}} wurde erstellt, aber der Agent ist nicht gestartet. Öffne es, um den Agenten manuell zu starten.",
+      "agentLaunchFailedDescription": "{{name}} wurde erstellt, aber der Agent ist nicht gestartet. Öffne den Arbeitsbereich, um den Agenten manuell zu starten.",
       "agentLaunchTimedOutTitle": "Zeitüberschreitung beim Warten auf {{window}}",
       "agentLaunchTimedOutDescription": "{{name}} wurde erstellt, aber {{window}} hat den Start des Agenten nicht bestätigt. Öffne {{window}} zur Prüfung, bevor du ihn erneut startest.",
       "promptCopied": "Prompt in die Zwischenablage kopiert",
