@@ -8,7 +8,7 @@ const manifest = pluginManifestSchema.parse({
   publisher: 'local',
   name: 'Acme',
   version: '1.0.0',
-  engines: { orca: '>=1.4.313' },
+  engines: { orca: '>=1.4.324' },
   pluginApi: 1,
   capabilities: [],
   contributes: { skills: [{ path: 'skills', providers: ['claude'] }] }
