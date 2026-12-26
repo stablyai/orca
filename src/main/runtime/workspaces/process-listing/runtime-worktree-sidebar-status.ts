@@ -9,7 +9,10 @@ import {
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
 import type { RuntimeTerminalTitleEvidence } from './runtime-worktree-ps-activity'
 
-type AgentTitleSource = Pick<RuntimeWorktreeAgentSource, 'paneKey' | 'ptyId' | 'tabId'>
+type AgentTitleSource = Pick<
+  RuntimeWorktreeAgentSource,
+  'paneKey' | 'ptyId' | 'tabId' | 'isSleeping'
+>
 
 export function terminalTitleEvidenceMatchesSource(
   evidence: RuntimeTerminalTitleEvidence,
@@ -47,8 +50,10 @@ export function resolveRuntimeWorktreeSidebarStatus(
     if (!isAgentStatusFresh(row, now)) {
       continue
     }
-    applyAgentPaneActivityFlags(flags, row)
     const source = sourceOf(row.paneKey)
+    if (!source?.isSleeping) {
+      applyAgentPaneActivityFlags(flags, row)
+    }
     if (source) {
       freshSources.push(source)
     }
