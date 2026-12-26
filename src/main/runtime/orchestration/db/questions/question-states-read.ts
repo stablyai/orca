@@ -16,7 +16,7 @@ const QUESTION_STATES_SQL = `
     NULLIF(q.ended, 'answered') AS told
   FROM remote_owned_questions q LEFT JOIN remote_dispatches rd ON rd.dispatch_id = q.dispatch_id`
 
-// The inner WHERE binds to the paired branch: answered history skips its dispatch lookup.
+// The inner WHERE binds to the paired branch: idx_remote_owned_questions_unanswered skips answered history.
 export const PENDING_QUESTION_IDS_SQL = `
   SELECT message_id FROM (${QUESTION_STATES_SQL}
     WHERE q.ended IS NOT 'answered'

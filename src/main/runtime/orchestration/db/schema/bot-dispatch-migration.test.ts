@@ -16,6 +16,7 @@ const NEW_INDEXES = [
   'idx_bot_requests_awaiting',
   'idx_question_threads_awaiting',
   'idx_remote_owned_questions_awaiting',
+  'idx_remote_owned_questions_unanswered',
   'idx_dispatch_contexts_for_message',
   'idx_peer_questions_out_awaiting'
 ]

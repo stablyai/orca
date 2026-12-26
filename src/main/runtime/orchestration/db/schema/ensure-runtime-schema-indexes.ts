@@ -60,6 +60,8 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
       ON message_dispatch_provenance(dispatch_id);
     CREATE INDEX IF NOT EXISTS idx_peer_questions_out_thread
       ON peer_questions_out(conversation_id, COALESCE(thread_id, message_id), awaiting);
+    CREATE INDEX IF NOT EXISTS idx_remote_owned_questions_unanswered
+      ON remote_owned_questions(dispatch_id, message_id, ended) WHERE ended IS NOT 'answered';
     CREATE INDEX IF NOT EXISTS idx_remote_run_links_run ON remote_run_links(run_id);
     CREATE INDEX IF NOT EXISTS idx_remote_placements_run ON remote_placements(run_id);
     CREATE INDEX IF NOT EXISTS idx_worker_dispatches_agent_terminal_handle
