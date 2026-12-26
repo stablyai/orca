@@ -4,10 +4,10 @@ import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-
 import type { DraggedWorktreeCopies } from '../../worktree-list/drag/dragged-worktree-copies'
 import type React from 'react'
 
-import type { BotWorkspaceTask } from '../../../../../../shared/bots/bot-chat-tree'
+import type { BotWorkspaceTask } from '../../../../../../shared/bots/chat-tree/bot-chat-tree'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -30,6 +30,8 @@ export type WorktreeCardProps = {
   revealHighlightTone?: 'default' | 'ai'
   selectedWorktrees?: readonly Worktree[]
   hideRepoBadge?: boolean
+  /** The project header above shows its offline WSL mark, so the card leaves it out. */
+  offlineMarkInHeader?: boolean
   hostContextLabel?: string
   pinnedFolderGroupName?: string
   /** Reuse the normal project badge for a nested child owned by another repo. */

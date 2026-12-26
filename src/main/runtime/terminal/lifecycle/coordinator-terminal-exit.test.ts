@@ -33,8 +33,7 @@ describe("a Run whose coordinator's terminal ended", () => {
           }
         }
       },
-      getSettings: () => ({}),
-      flushOrThrow: () => undefined
+      getSettings: () => ({})
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a terminal exit reaches.
     runtime = new OrcaRuntimeService(store as never)
@@ -101,7 +100,7 @@ describe("a Run whose coordinator's terminal ended", () => {
 
     beforeEach(() => {
       vi.useFakeTimers()
-      vi.spyOn(runtime, 'getAgentProviderSessionRows').mockReturnValue([
+      vi.spyOn(runtime.parts.agents, 'getAgentProviderSessionRows').mockReturnValue([
         {
           paneKey: PANE,
           connectionId: null,
@@ -188,8 +187,7 @@ describe("a Run whose coordinator's terminal ended", () => {
           }
         }
       },
-      getSettings: () => ({}),
-      flushOrThrow: () => undefined
+      getSettings: () => ({})
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a renderer close reaches.
     const window = new OrcaRuntimeService(store as never)

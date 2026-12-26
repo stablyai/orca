@@ -201,7 +201,10 @@ export class IosEmulatorBackend implements EmulatorBackend {
     const udid = await this.resolveDeviceId(deviceId)
     const rawArgs = stripEmulatorTargetArgs(parseServeSimCommandArgs(command.trim()))
     const run = () => this.execServeSim([...rawArgs, '-d', udid], { json: true })
-    return rawArgs.includes('paste') ? runSimulatorPasteCommand(udid, run) : run()
+    // serve-sim takes its own options before the subcommand, so only a leading option leaves it unknown.
+    const mayPaste =
+      rawArgs[0] === 'paste' || (rawArgs[0]?.startsWith('-') && rawArgs.includes('paste'))
+    return mayPaste ? runSimulatorPasteCommand(udid, run) : run()
   }
 
   async addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile> {
@@ -225,14 +228,18 @@ export class IosEmulatorBackend implements EmulatorBackend {
     return captureSimulatorScreenshot(await this.resolveDeviceId(deviceId))
   }
 
-  async accessibilityTree(_deviceId: string, axUrl?: string): Promise<unknown> {
+  async accessibilityTree(
+    _deviceId: string,
+    axUrl?: string,
+    readTimeoutMs?: number
+  ): Promise<unknown> {
     if (!axUrl) {
       throw new EmulatorError(
         'emulator_no_active',
         'No active iOS emulator AX endpoint — attach the simulator first.'
       )
     }
-    return requestServeSimAccessibilityTree(axUrl)
+    return requestServeSimAccessibilityTree(axUrl, readTimeoutMs)
   }
 
   async startSession(deviceId: string): Promise<EmulatorSessionInfo> {

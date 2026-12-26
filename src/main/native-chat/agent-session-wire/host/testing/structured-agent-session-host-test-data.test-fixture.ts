@@ -1,12 +1,5 @@
-import { codexProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentSessionRecordFixture } from '../../../testing/agent-session-record-test-fixture'
-import { agentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import type {
-  AgentSessionRecord,
-  AgentSessionExecutionLocation
-} from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { structuredAgentSessionSendBody } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   attachFingerprintFields,
@@ -85,60 +78,5 @@ export function hostTestSendParams(text: string, clientOperationId = hostTestOpe
       })
     },
     body
-  }
-}
-
-export function hostTestRestingOptionsJournal(
-  items: AgentJournalItemBody[] = [],
-  wroteBeforeOpen = false
-) {
-  return {
-    reads: {
-      optionsContext: async () => ({ floor: null, goalSource: { goal: null, row: null } })
-    },
-    inputOrder: { hasInputs: () => false },
-    visitItems: (visit: (itemId: string, sequence: number, body: AgentJournalItemBody) => void) =>
-      items.forEach((body, index) => visit(`item-${index}`, index + 1, body)),
-    wroteBeforeOpen: () => wroteBeforeOpen,
-    submissions: () => []
-  }
-}
-
-export function hostTestRestingOptionsRecord(sessionId = 'session-1'): AgentSessionRecord {
-  return agentSessionRecordFixture({
-    sessionId,
-    provider: 'codex',
-    accountHome: { variable: 'CODEX_HOME', path: '/homes/a' },
-    providerHandleChain: [],
-    location: { executionHostId: 'local', wslDistro: null },
-    options: {}
-  })
-}
-
-export function hostTestOptionsReadStore(record: () => AgentSessionRecord) {
-  return {
-    getRecord: record,
-    getConversation: () => agentSessionConversationView(record()),
-    requireWritableRecord: record
-  }
-}
-
-export const HOST_TEST_RESTING_OPTIONS_CREATED_LINKS = [
-  {
-    origin: 'created',
-    linkId: 'link-1',
-    mintedAtFence: 1,
-    observedAt: 1,
-    handle: codexProviderHandle('provider-session-1')
-  }
-] satisfies AgentSessionRecord['providerHandleChain']
-
-export function hostTestCatalogReadOperation() {
-  const controller = new AbortController()
-  return {
-    retirement: 0,
-    controller,
-    signal: controller.signal,
-    current: () => !controller.signal.aborted
   }
 }

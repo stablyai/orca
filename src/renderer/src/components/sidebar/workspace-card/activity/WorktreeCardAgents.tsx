@@ -17,7 +17,7 @@ import { CompactAgentRow } from './worktree-card-compact-agent-row'
 import { revealCompactAgentCard } from '../../worktree-list/navigation/worktree-sidebar-reveal'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useTranslate } from '@/i18n/use-translate'
-import { useWorktreeAgentActivation } from './use-worktree-agent-activation'
+import { useWorktreeAgentActivation } from '@/lib/agent-session/open/use-worktree-agent-activation'
 import {
   useIsWorktreePickingSendTarget,
   useWorktreeAgentSendTargets

@@ -29,6 +29,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchIds: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationFleetSnapshotParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const items = await mapWithConcurrency(params.dispatchIds, 16, async (dispatchId) => {
@@ -74,6 +75,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationReleaseParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
@@ -95,6 +97,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationDispatchParams,
     handler: (params, { runtime, authenticatedCallerFingerprint }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
@@ -111,6 +114,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationDispatchParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
@@ -147,6 +151,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationReadParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)
@@ -173,6 +178,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationOutputReadParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
       const attachment = requireHomeAttachment(
@@ -259,6 +265,7 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FederationDispatchParams,
     handler: async (params, { runtime, authenticatedCallerFingerprint, orchestrationMutation }) => {
       requireHomeAttachment(runtime, params.dispatchId, authenticatedCallerFingerprint)

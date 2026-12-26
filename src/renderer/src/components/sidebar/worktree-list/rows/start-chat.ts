@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
-import { submitFolderWorkspaceCreate } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit'
+import { submitFolderWorkspaceCreate } from '@/lib/workspace/creation/folder/folder-workspace-composer-submit'
 import {
   formatWorkspaceCreateError,
   getWorkspaceCreateErrorToastMessage

@@ -35,7 +35,7 @@ export function useShownHere(): ShownHere {
   const hidePoppedOut = useAppStoreKey('hidePoppedOutWorkspaces') === true && canHidePoppedOut()
   const windowOwnership = useWindowOwnershipIndex()
   const windowScope = useCurrentWindowProjectScope()
-  return useMemo(() => {
+  return useMemo((): ShownHere => {
     const repoOf = createHostScopedRepoOf(repos, getIndexedRepoMap(repos))
     const hostOf = (worktree: Worktree): ExecutionHostId =>
       getWorktreeExecutionHostId(worktree, repoOf(worktree))

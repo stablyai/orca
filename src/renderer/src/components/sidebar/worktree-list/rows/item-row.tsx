@@ -153,6 +153,7 @@ export function renderWorktreeItemRow(
         onWorktreeCardClick={ctx.onWorktreeCardClick}
         onContextMenuSelect={ctx.onContextMenuSelect}
         hideRepoBadge={groupedByProject && !itemRow.showProjectName}
+        offlineMarkInHeader={groupedByProject && !itemRow.showProjectName}
         // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
         hostContextLabel={itemRow.hostContextLabel}
         showProjectName={itemRow.showProjectName}

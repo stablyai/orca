@@ -5,12 +5,12 @@ import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import {
   botGroupRoomSeatOfTarget,
   isBotGroupMemberSession
-} from '../../../../../shared/bots/bot-group'
+} from '../../../../../shared/bots/groups/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
-import { callerBotChat } from '../bots-chats'
+import { callerBotChat } from '../bots/chats/chat-list'
 import { botHomeOfChat } from '../../../../bots/access/bot-conversation-acts-for'
 
 const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =

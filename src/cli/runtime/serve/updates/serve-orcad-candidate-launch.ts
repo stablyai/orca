@@ -5,8 +5,8 @@ import {
   orcadSupervisorMessage,
   parseOrcadSupervisorMessage,
   type OrcadCandidateBound
-} from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcadActivationExpectation } from '../../../../main/managed-server/activation/orcad-activation-gate'
 import {
   evaluateOrcadActivation,

@@ -2,7 +2,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   scrollTopCache,
   unpinEditorViewStateOwner
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+} from '@/lib/editor/view-state/editor-view-state-cache'
 import {
   createModelPathPrefixMatcher,
   disposeUnattachedMonacoModelsByPathPrefixes,

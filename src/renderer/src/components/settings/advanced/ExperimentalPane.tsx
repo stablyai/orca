@@ -18,18 +18,13 @@ import { AgentHibernationExperimentalSetting } from './AgentHibernationExperimen
 import { PetExperimentalSetting } from './PetExperimentalSetting'
 import { ProjectTreeExperimentalSetting } from './ProjectTreeExperimentalSetting'
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
-import { SlackQuestionCardsExperimentalSetting } from './SlackQuestionCardsExperimentalSetting'
+import { HostExperimentalSetting } from './HostExperimentalSetting'
 import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
-} from '../host-scope/settings-host-scope'
-import {
-  getHostSettingUpdateFailedMessage,
-  useHostSetting,
-  useSettingsHostLabel
-} from '../host-scope/use-host-setting'
+} from '@/runtime/hosts/selection/settings-host-scope'
 
 type ExperimentalPaneProps = {
   settings: GlobalSettings
@@ -70,18 +65,6 @@ export function ExperimentalPane({
   const showMacTerminalHostIdentity =
     macTerminalHostIdentitySettingAvailable() &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().macTerminalHostIdentity])
-  const showSlackQuestionCards = matchesSettingsSearch(searchQuery, [
-    getExperimentalSearchEntry().slackQuestionCards
-  ])
-  const hostLabel = useSettingsHostLabel(hostScope.target)
-  const slackQuestionCards = useHostSetting({
-    owner: hostScope.target,
-    available: hostScope.available,
-    settingKey: 'experimentalSlackQuestionCards',
-    localSettings: settings,
-    updateLocalSettings: updateSettings,
-    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
-  })
 
   return (
     <div className="space-y-10">
@@ -126,13 +109,23 @@ export function ExperimentalPane({
           <MacTerminalHostIdentitySetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
-        {showSlackQuestionCards ? (
-          <SlackQuestionCardsExperimentalSetting
-            hostSetting={slackQuestionCards}
-            hostLabel={hostLabel}
-            hostAvailable={hostScope.available}
-          />
-        ) : null}
+        <HostExperimentalSetting
+          id="experimental-slack-question-cards"
+          settingKey="experimentalSlackQuestionCards"
+          entry={getExperimentalSearchEntry(t).slackQuestionCards}
+          hostScope={hostScope}
+          settings={settings}
+          updateSettings={updateSettings}
+        />
+
+        <HostExperimentalSetting
+          id="experimental-shallow-clone-repack"
+          settingKey="experimentalShallowCloneRepack"
+          entry={getExperimentalSearchEntry(t).shallowCloneRepack}
+          hostScope={hostScope}
+          settings={settings}
+          updateSettings={updateSettings}
+        />
       </SettingsGroup>
 
       {hiddenExperimentalUnlocked ? <HiddenExperimentalGroup /> : null}
