@@ -16,10 +16,11 @@ import {
   type MultiplexSubscribeRequest,
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
+import { armSnapshotLead } from './terminal-multiplex-snapshot-lead'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import {
   discardPendingMultiplexOutput,
-  replaySnapshotCoveredStatelessQueries
+  replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
 
 export type MultiplexPublishedInitialState = {
@@ -124,6 +125,7 @@ export async function publishMultiplexInitialSnapshot(
     alternateScreen: serialized?.alternateScreen,
     terminalOwner: serialized?.terminalOwner,
     lastTitle: serialized?.lastTitle,
+    mode2031Subscribed: !isMobile && runtime.isMode2031Subscribed(ptyId),
     oscLinks: serialized?.oscLinks,
     pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
     // E2E: a forced-unavailable host retains nothing, so it has no tail to fall back on either.
@@ -137,7 +139,7 @@ export async function publishMultiplexInitialSnapshot(
   stream.lastResizeCols = serialized?.cols ?? size?.cols
   stream.buffering = false
   const pendingOutput = stream.pendingOutput.splice(0)
-  replaySnapshotCoveredStatelessQueries(
+  replaySnapshotCoveredQueries(
     state,
     stream,
     pendingOutput,
@@ -155,5 +157,6 @@ export async function publishMultiplexInitialSnapshot(
   stream.pendingOutputBytes = 0
   stream.pendingOutputOverflowed = false
   stream.outputBatcher.flush()
+  armSnapshotLead(state, stream, snapshotOutputSeq, serialized?.pendingEscapeTailAnsi)
   return { isMobile, size, displayMode }
 }

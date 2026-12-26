@@ -17,7 +17,6 @@ import {
   workerDockRegionLabel,
   workerDockSpokenTitle
 } from './worker-dock-labels'
-import { workerDockGlyph } from './worker-dock-card-order'
 import {
   useWorkerDockGroupedOrder,
   workerDockClearNamesWorkers,
@@ -51,14 +50,15 @@ import { useWorkerChipPlacement } from './worker-chip-slot'
 import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { useWorkerDockElsewhere, workerDockElsewhereChip } from './WorkerDockElsewhereRows'
 
-type Identity = WorkerDockIdentity
-
 /** The chat's open workers as one floating pill over the end of the transcript; hovering or pressing
  *  it opens a panel of every worker above it, while the pill stays put. Nothing is drawn behind
  *  either, so the chat stays readable. */
 export function WorkerDockRoster(props: {
-  identities: readonly Identity[]
+  identities: readonly WorkerDockIdentity[]
   countIdentities?: readonly SummaryIdentity[]
+  holdingStructure?: boolean
+  heldStop?: WorkerDockRowView['workflow']
+  heldTitle?: string
   rows: ReadonlyMap<string, WorkerDockRowView>
   visible: boolean
   /** Some running work is not listed: with no rows the pill still shows, so Stop all stays reachable. */
@@ -181,7 +181,7 @@ export function WorkerDockRoster(props: {
       setHeld(null)
     }
   }
-  const drawnActions = `${shown && props.expanded}:${Boolean(props.stopAll)}:${clearable >= 2}`
+  const drawnActions = `${shown}:${props.expanded}:${Boolean(props.stopAll)}:${clearable >= 2}`
   useWorkerDockFooterFocus(root, pill, shown, drawnActions)
   const { focusRow, rememberFocus, forgetFocus } = useWorkerDockCardFocus({
     items,
@@ -225,8 +225,12 @@ export function WorkerDockRoster(props: {
   if (!shown) {
     return null
   }
+  const latest = topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count
   const own = workerDockChip(t, {
     summary,
+    top,
+    topRow,
+    run: props.holdingStructure ? props.heldStop : topRow?.workflow,
     rows: itemCounts,
     empty: top ? null : workerDockEmptyCopy(t, unlisted).title
   })
@@ -234,6 +238,7 @@ export function WorkerDockRoster(props: {
   const named = chip.named
   // The panel lists delegated chats' workers among its rows too.
   const workers = named.workers + elsewhere.lines
+  const listHeight = small ? 'auto' : rowWindow.totalSize
   const bulk = clearable >= 2 || Boolean(props.stopAll)
   return (
     <div
@@ -294,17 +299,12 @@ export function WorkerDockRoster(props: {
         >
           <WorkerDockPill
             pill={pill}
-            glyph={
-              top
-                ? topRow?.workflow?.state !== 'stopped' &&
-                  workerDockGlyph({ ...top, retired: topRow?.retired })
-                : (unlisted || !ownShown) && 'running'
-            }
+            glyph={own.glyph ?? ((unlisted || !ownShown) && 'running')}
             label={chip.label}
             spokenLabel={chip.spoken}
             ariaLabel={ownShown ? undefined : chip.spoken}
             mark={workerDockChipMark({ ...named, workers })}
-            latest={topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count}
+            latest={props.heldTitle ?? latest}
             total={named.total}
             expanded={props.expanded}
             listId={id}
@@ -355,7 +355,7 @@ export function WorkerDockRoster(props: {
                 />
               </div>
             ) : null}
-            <div className="flex flex-col p-1.5">
+            <div className="@container/dock-list flex flex-col p-1.5">
               {/* Above the scrolling list, so row positions there are the list's own. */}
               {unlisted || unread ? (
                 <p className="flex h-[30px] shrink-0 items-center px-2 text-xs text-muted-foreground">
@@ -373,7 +373,7 @@ export function WorkerDockRoster(props: {
                   itemCounts.commands,
                   itemCounts.workflows
                 )}
-                className="scrollbar-sleek min-h-0 overflow-y-auto overscroll-contain"
+                className="scrollbar-sleek -mr-1.5 min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain"
                 style={{ maxHeight: budget, maskImage: fade }}
                 onScroll={(event) => {
                   anchor.current =
@@ -390,7 +390,8 @@ export function WorkerDockRoster(props: {
                   moveWorkerDockListFocus(event, navIds, focusRow, pill.current)
                 }
               >
-                <div style={{ height: small ? 'auto' : rowWindow.totalSize, position: 'relative' }}>
+                {/* As wide as the panel, not the scroller, so a scrollbar arriving never shifts the rows. */}
+                <div className="relative overflow-x-clip" style={{ height: listHeight }}>
                   <WorkerDockGroupedRows
                     items={items}
                     drawn={visibleItems}
@@ -415,7 +416,7 @@ export function WorkerDockRoster(props: {
         ) : null}
       </div>
       <span className="sr-only" role="status" aria-live="polite">
-        {[summary.announced, count ? chip.elsewhereSpoken : ''].filter(Boolean).join(', ') ||
+        {[own.announced, count ? chip.elsewhereSpoken : ''].filter(Boolean).join(', ') ||
           chip.spoken}
       </span>
     </div>

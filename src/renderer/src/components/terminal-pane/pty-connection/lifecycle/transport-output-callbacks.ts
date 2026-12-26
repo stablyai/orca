@@ -1,10 +1,12 @@
 import {
   applyTerminalLaunchResult,
   captureTerminalLaunchContext,
-  type TerminalLaunchContext
+  type TerminalLaunchContext,
+  type TerminalLaunchResultPolicySession
 } from '../startup/terminal-launch-result-policy'
 import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { TerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
+import { withdrawStartRetry } from '../../render-health/recovery/manual-recovery-offer'
 import { isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import {
@@ -19,6 +21,7 @@ import type {
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 import type { PtyPaneStartup } from '../startup/pty-pane-startup'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase, PanePtyIdentity } from '../pane-session-field-groups'
 
 export type TransportOutputCallbacks = {
   captureTransportOutputCallbacks: (
@@ -33,7 +36,36 @@ export type TransportOutputCallbacks = {
   startupTiming?: TerminalStartupTiming
 }
 
-export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySession): void {
+export type TransportOutputCallbacksSession = PaneSessionBase &
+  TransportOutputCallbacks &
+  TerminalLaunchResultPolicySession &
+  PanePtyIdentity &
+  Pick<
+    ConnectPanePtySession,
+    | 'pendingHiddenSnapshotFit'
+    | 'pendingReattachFit'
+    | 'transportStreamGeneration'
+    | 'createProcessExitState'
+    | 'currentProcessExitState'
+    | 'reattachDeferral'
+    | 'predictiveEcho'
+    | 'reportRemoteRendererSerializerReady'
+    | 'syncHiddenRendererPtyDelivery'
+    | 'catchUpMode2031'
+    | 'restoreMode2031Subscription'
+    | 'markHiddenOutputRestoreNeeded'
+    | 'dataCallback'
+    | 'replayDataCallback'
+    | 'requestRecoveryForUndeliverableInput'
+    | 'handleRemoteOutputPauseChanged'
+    | 'handleRemotePausedOutputDropped'
+    | 'revokeHiddenGraphicsAfterGap'
+    | 'pendingSpawnDeferral'
+  >
+
+export function bindCaptureTransportOutputCallbacks(
+  session: TransportOutputCallbacksSession
+): void {
   const ownerErrors = new Set<string>()
   session.captureTransportOutputCallbacks = (
     onError: (message: string) => void,
@@ -41,6 +73,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
     savedStartup: ColdRestoreAgentResumeStartup | PtyPaneStartup = session.paneStartup
   ) => {
     const launchContext = captureTerminalLaunchContext(session, savedStartup)
+    withdrawStartRetry(session.deps.tabId)
     // New stream generations drop old replay fit continuations and release live-data waiters.
     session.pendingHiddenSnapshotFit?.cancel()
     session.pendingHiddenSnapshotFit = null
@@ -80,7 +113,7 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
         },
         onReattachDetermined: (): void => {
           if (isCurrent()) {
-            session.beginReattachLiveDataDeferralIfUnowned(generation)
+            session.reattachDeferral.beginIfUnowned(generation)
           }
         },
         onConnect: (): void => {
@@ -185,6 +218,11 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
           if (ptyId && isCurrent()) {
             session.predictiveEcho?.reset()
             session.revokeHiddenGraphicsAfterGap(ptyId)
+          }
+        },
+        onMode2031Subscribed: (): void => {
+          if (isCurrent()) {
+            session.restoreMode2031Subscription()
           }
         },
         onSpawnDeferred: (reason: SpawnDeferralReason): void => {

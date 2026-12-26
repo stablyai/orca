@@ -14,7 +14,7 @@ export type AgentStatusApi = {
   /** Listen for main-process cleanup that evicted cached hook status. */
   onClear: (callback: (data: AgentStatusClearIpcPayload) => void) => () => void
   /** Read after hydration so startup hook replays can attach to restored tabs. */
-  getSnapshot: () => Promise<AgentStatusIpcPayload[]>
+  getSnapshot: (paneKeys?: readonly string[]) => Promise<AgentStatusIpcPayload[]>
   inferInterrupt: (request: AgentInterruptInferenceRequest) => Promise<boolean>
   /** The CLI emits no answer hook, so the renderer reports the submit keystroke. */
   inferQuestionAnswered: (request: AgentQuestionAnsweredInferenceRequest) => Promise<boolean>

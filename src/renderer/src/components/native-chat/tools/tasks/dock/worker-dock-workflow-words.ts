@@ -36,3 +36,19 @@ export function workflowStateWord(
       return t('components.native-chat.workflowRun.done', 'Done')
   }
 }
+
+export function failedCountText(t: Translate, count: number): string {
+  return t('components.native-chat.workflowRun.failedCount', '{{count}} failed', { count })
+}
+
+export function workflowPhaseTitle(
+  t: Translate,
+  phase: { index: number | null; title: string }
+): string {
+  return phase.index === null
+    ? t('components.native-chat.workflowRun.unphased', 'Agents')
+    : phase.title ||
+        t('components.native-chat.workflowRun.phaseTitle', 'Phase {{index}}', {
+          index: phase.index
+        })
+}

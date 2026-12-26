@@ -23,6 +23,7 @@ import {
 } from './quick-action-context'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { getAppQuickActions } from './app-quick-actions'
 import { getNativeChatSplitQuickActions } from './native-chat-split-quick-actions'
 import { getEditorReloadQuickAction } from './editor-reload-quick-action'
 
@@ -269,5 +270,6 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
       ctx.openAddQuickCommand()
       return { status: 'ok' }
     }
-  }
+  },
+  ...getAppQuickActions()
 ])

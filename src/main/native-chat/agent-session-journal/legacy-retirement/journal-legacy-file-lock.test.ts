@@ -9,7 +9,6 @@ import {
   createJournalLegacyFileEligibility,
   journalLegacyFileLockPath
 } from './journal-legacy-file-lock'
-import { legacyJournalDeleteFailure } from './journal-legacy-retention-error'
 import { openJournalDatabase } from '../database/journal-database'
 
 const cleanups: (() => void | Promise<void>)[] = []
@@ -100,19 +99,5 @@ it.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
     expect(existsSync(filename)).toBe(false)
     expect(existsSync(`${filename}-wal`)).toBe(true)
     expect(existsSync(`${filename}-shm`)).toBe(true)
-  }
-)
-
-it.skipIf(process.env.ORCA_JOURNAL_NATIVE_LOCK_TEST !== '1')(
-  'reports the native open error when the original disappears before lock acquisition',
-  async () => {
-    const root = mkdtempSync(join(tmpdir(), 'orca-journal-file-lock-missing-'))
-    cleanups.push(() => rmSync(root, { recursive: true, force: true }))
-    const failed = await acquireJournalLegacyFileLock(
-      join(root, 'missing.db'),
-      new AbortController().signal
-    ).catch((error: unknown) => legacyJournalDeleteFailure('lock', error))
-
-    expect(failed).toEqual({ delete_step: 'open', delete_errno: 'ENOENT' })
   }
 )

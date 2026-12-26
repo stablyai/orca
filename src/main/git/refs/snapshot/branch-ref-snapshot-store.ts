@@ -9,15 +9,19 @@ import {
 } from './branch-ref-snapshot-owners'
 import { BranchSnapshotMetadata } from './branch-ref-snapshot-metadata'
 import {
-  createBranchRefPageCollector,
+  createBranchRefProjection,
+  exactBranchRefArgs,
+  isExactBranchRow,
   projectBranchRefs,
   type BranchRef
 } from './branch-ref-snapshot-data'
 import {
   BRANCH_SNAPSHOT_MAX_BYTES,
+  readExactBranchRefs,
   readBranchRefSnapshot,
   readBranchRemoteNames
 } from './branch-ref-snapshot-read'
+import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 export { BranchSnapshotIdentityChanged } from './branch-ref-snapshot-owners'
 
 /** One physical capture per owner; each caller projects its own page or local list. */
@@ -131,21 +135,68 @@ export class BranchRefSnapshotStore {
     remoteOnly = false
   ): Promise<BaseRefSearchResult[]> {
     const owner = this.cache.owner(identity)
+    const generation = owner?.generation
     const context = owner ? this.metadata.context(owner, identity) : undefined
     const remotes = await (context?.remotes ?? readBranchRemoteNames(identity.cwd, identity.git))
     const request = JSON.stringify([identity.checkoutKey, query, limit, remoteOnly])
     const page: BaseRefSearchResult[] = []
-    const collect = createBranchRefPageCollector(page, remotes, query, limit, remoteOnly)
-    const capture = await this.capture(owner, identity, request, collect, page, null)
-    if (capture.snapshot) {
-      return projectBranchRefs(capture.snapshot.refs, remotes, query, limit, remoteOnly)
+    const project = createBranchRefProjection(remotes, query, remoteOnly)
+    const collect = (ref: BranchRef): boolean => {
+      if (page.length < limit) {
+        const row = project(ref)
+        if (row) {
+          page.push(row)
+        }
+      }
+      return page.length >= limit
     }
-    if (capture.request === request) {
-      return capture.page
+    const readPage = async (): Promise<BaseRefSearchResult[]> => {
+      const capture = await this.capture(owner, identity, request, collect, page, null)
+      if (capture.snapshot) {
+        return projectBranchRefs(capture.snapshot.refs, remotes, query, limit, remoteOnly)
+      }
+      if (capture.request === request) {
+        return capture.page
+      }
+      await readBranchRefSnapshot(identity.cwd, identity.git, collect, 0)
+      await this.cache.validate(identity, owner ?? undefined)
+      return page
     }
-    await readBranchRefSnapshot(identity.cwd, identity.git, collect, 0)
-    await this.cache.validate(identity, owner ?? undefined)
-    return page
+    const rows = await readPage()
+    const name = query.trim()
+    let exact = rows.filter((row) => isExactBranchRow(row, name))
+    // Only an owner hears about ref changes, and a change mid-search could mix two fetches in one page.
+    if (exact.length === 0 && rows.length >= limit && owner) {
+      const found = await this.exactRows(identity, name, remotes, remoteOnly, project)
+      if (found.length > 0) {
+        await this.cache.validate(identity, owner)
+        exact = owner.generation === generation ? found : []
+      }
+    }
+    return exact.length === 0
+      ? rows
+      : [...exact, ...rows.filter((row) => !isExactBranchRow(row, name))].slice(0, limit)
+  }
+
+  private async exactRows(
+    identity: BranchSnapshotIdentity,
+    name: string,
+    remotes: readonly string[],
+    remoteOnly: boolean,
+    project: (ref: BranchRef) => BaseRefSearchResult | null
+  ): Promise<BaseRefSearchResult[]> {
+    const args = exactBranchRefArgs(name, remotes, remoteOnly)
+    if (!args) {
+      return []
+    }
+    try {
+      const refs = await readExactBranchRefs(args, identity.cwd, identity.git)
+      return refs.flatMap((ref) => project(ref) ?? []).filter((row) => isExactBranchRow(row, name))
+    } catch {
+      // The page still stands without this lookup, unless WSL stopped during the read.
+      throwIfWslStopTripped()
+      return []
+    }
   }
 
   remoteNames(identity: BranchSnapshotIdentity) {

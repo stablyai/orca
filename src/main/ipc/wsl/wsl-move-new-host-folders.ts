@@ -9,12 +9,15 @@ const CHECK_TIMEOUT_MS = 15_000
 export const WSL_FOLDERS_PRESENT_SCRIPT =
   'while IFS= read -r p; do if [ -e "$p" ]; then echo 1; else echo 0; fi; done'
 
-/** The paths whose answer line is `1`; a missing or garbled line counts as not there. */
+/** The paths whose answer line is `1`. Throws unless every path has an answer: cut-off output proves nothing. */
 export function parseWslFoldersPresent(
   paths: readonly string[],
   output: string
 ): ReadonlySet<string> {
   const answers = output.split('\n').map((line) => line.trim())
+  if (paths.some((_path, index) => answers[index] !== '1' && answers[index] !== '0')) {
+    throw new Error('wsl_folders_answer_incomplete')
+  }
   return new Set(paths.filter((_path, index) => answers[index] === '1'))
 }
 

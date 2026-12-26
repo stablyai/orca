@@ -13,7 +13,9 @@ export function createRelayLocalReadiness(input: {
 }): () => RelayLocalReadinessVerdict {
   let loading: Promise<void> | null = null
   return () => {
-    if (!input.listening()) return { ready: false, reason: 'not_listening' }
+    if (!input.listening()) {
+      return { ready: false, reason: 'not_listening' }
+    }
     if (input.keys.jwks() === undefined) {
       // Keys load lazily on the first hello, which a cell outside rotation never gets.
       loading ??= input.keys

@@ -7,9 +7,9 @@ import { createBrowserClientPageLoadFailureHandler } from '../../navigate/browse
 import {
   browserGuestPreservesRequestedDocument,
   subscribeBrowserGuestMetadata
-} from '../../host-guest/metadata/browser-guest-metadata-cache'
+} from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
-import { reportBrowserGuestReadFavicon } from '../../host-guest/metadata/browser-guest-id'
+import { reportBrowserGuestReadFavicon } from '@/lib/browser/guest/browser-guest-id'
 import { attachBrowserClientPageToViewport } from '../../host-guest/client-pages/browser-client-page-renderer-installation'
 import { useBrowserClientHostedPopupNotices } from '../../navigate/browser-client-hosted-popup-notices'
 import { useBrowserClientHostedPermissionNotices } from '../../navigate/browser-client-hosted-permission-notices'
@@ -37,12 +37,12 @@ import { useClientHostedPageUrlSubmission } from '../../navigate/use-client-host
 import { useWorkspaceDocPageFileDrop } from '../../navigate/browser-page-workspace-file-drop'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { useBrowserPageReloadActions } from '../../navigate/use-browser-page-reload-actions'
-import { consumeBrowserPageDeferredNavigation } from '../../navigate/browser-page-deferred-navigation'
+import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
 import type { ClientHostedBrowserPagePaneProps as Props } from '../../describe-page/browser-page-types'
-import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from '../../host-guest/viewport/browser-page-viewport'
-import { useHasFixedPageViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
+import { BROWSER_DEVTOOLS_DOCK_SPLIT_CLASS_NAME } from '@/lib/browser/guest/browser-page-viewport'
+import { useHasFixedPageViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 import { BrowserDevToolsDock } from '../../devtools-dock/BrowserDevToolsDock'
 import { useBrowserDevToolsDockPageFlex } from '../../devtools-dock/browser-devtools-docked-pages'
 import { useClientHostedPageSidePanelRoom } from './use-client-hosted-page-side-panel-room'

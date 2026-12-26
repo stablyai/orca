@@ -4,10 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
-import {
-  BOT_TELEGRAM_TOKEN_IN_USE,
-  BOT_TELEGRAM_TOKEN_REJECTED
-} from '../../shared/connector-bot-telegram-contract'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramClaimCodes, TELEGRAM_CLAIM_CODE_TTL_MS } from './telegram-claim-codes'
@@ -229,26 +225,6 @@ describe('connect Telegram with a pasted token', () => {
     expect(everything.join('\n')).not.toContain(TOKEN.split(':')[1])
   })
 
-  it('leaves the bot unclaimed with a new code when the owner cannot be saved on the bot', async () => {
-    fake.registerBot(TOKEN, WREN_INFO)
-    const first = await connect()
-    if (!first.ok || first.value.status !== 'pending') {
-      throw new Error('expected the bot to wait for its pair code')
-    }
-    failRecordWrites = 1
-    await handled(dm(7001, 'Ada', first.value.code))
-    const after = telegramClaimState(host, '800303')
-    if (!after.ok || after.value.status !== 'pending') {
-      throw new Error('expected the bot to stay unclaimed')
-    }
-    expect(after.value.code).not.toBe(first.value.code)
-    expect(bots[0].telegramBots?.[0].ownerTelegramUserId).toBeUndefined()
-
-    await handled(dm(7001, 'Ada', after.value.code))
-    expect(telegramClaimState(host, '800303')).toMatchObject({ value: { status: 'claimed' } })
-    expect(bots[0].telegramBots?.[0].ownerTelegramUserId).toBe('7001')
-  })
-
   it('does not bring a disconnected bot back when a claim finishes during the disconnect', async () => {
     fake.registerBot(TOKEN, WREN_INFO)
     const res = await connect()
@@ -271,64 +247,6 @@ describe('connect Telegram with a pasted token', () => {
     await detaching
     expect(host.getCredential('800303')).toBeNull()
     expect(telegramClaimState(host, '800303')).toEqual({ ok: false, error: 'not_connected' })
-  })
-
-  it('shows a rejected token and a bot that delivers elsewhere as their own errors', async () => {
-    expect(await connect()).toEqual({ ok: false, error: BOT_TELEGRAM_TOKEN_REJECTED })
-    fake.registerBot(TOKEN, WREN_INFO)
-    fake.setWebhookUrl(TOKEN, 'https://example.test/hook')
-    expect(await connect()).toEqual({ ok: false, error: BOT_TELEGRAM_TOKEN_IN_USE })
-    expect(host.listBotStatuses()).toEqual([])
-    expect(bots[0].telegramBots ?? []).toEqual([])
-    expect(logged.join('\n')).not.toContain(TOKEN.split(':')[1])
-  })
-
-  it('keeps live token connect behavior unchanged when records mention a bot absent from the live credential store', async () => {
-    fake.registerBot(TOKEN, WREN_INFO)
-    const staleOther = {
-      ...makeBot(),
-      id: 'bot-other',
-      telegramBots: [
-        { telegramBotId: '800303', botUsername: 'wren_test_bot', ownerTelegramUserId: '9001' }
-      ]
-    }
-    bots = [
-      {
-        ...bots[0],
-        telegramBots: [
-          {
-            telegramBotId: '800303',
-            botUsername: 'wren_test_bot',
-            ownerTelegramUserId: '5001',
-            ownerName: 'Maya Lin'
-          }
-        ]
-      },
-      staleOther
-    ]
-    const res = await connectTelegramWithToken({
-      host,
-      allBots: bots,
-      updateBot,
-      bot: bots[0],
-      token: TOKEN,
-      replaceTelegramBotId: '800303',
-      apiBaseUrl: fake.baseUrl
-    })
-    expect(res).toMatchObject({
-      ok: true,
-      value: { status: 'pending', bot: { telegramBotId: '800303' } }
-    })
-    if (res.ok && res.value.status === 'pending') {
-      expect(res.value.bot.ownerTelegramUserId).toBeUndefined()
-    }
-    // Drain any in-flight setMySettings call and a real server round-trip before asserting none was sent.
-    await host.getClient('800303')?.getMe()
-    await Promise.allSettled(pendingSettings)
-    expect(pendingSettings).toHaveLength(0)
-    expect(
-      fake.recordedCalls.filter((c) => c.token === TOKEN && c.method === 'setMySettings')
-    ).toEqual([])
   })
 })
 

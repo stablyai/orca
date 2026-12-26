@@ -1,6 +1,8 @@
 import { homedir } from 'node:os'
 import path, { isAbsolute, join, posix, resolve } from 'node:path'
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { restoreOrStripOverlayEnv } from '../../../shared/agent-launch/startup/agent-overlay-env'
 import { normalizedOmpProfile } from '../../../shared/agent-launch/startup/omp-profile'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
@@ -197,6 +199,39 @@ export function resolveQwenCodeSkillsRoot(
       ? candidate
       : join(homeDir, '.qwen')
   return join(configDir, 'skills')
+}
+
+/** The user's own OPENCODE_CONFIG_DIR, never an inherited Orca overlay. */
+function userOpenCodeConfigDir(env: NodeJS.ProcessEnv): string | null {
+  const keys = {
+    primary: 'OPENCODE_CONFIG_DIR',
+    overlay: 'ORCA_OPENCODE_CONFIG_DIR',
+    source: 'ORCA_OPENCODE_SOURCE_CONFIG_DIR'
+  }
+  const userEnv: Record<string, string> = {}
+  for (const name of Object.values(keys)) {
+    const value = readEnvironmentVariable(env, name)?.trim()
+    if (value) {
+      userEnv[name] = value
+    }
+  }
+  restoreOrStripOverlayEnv(userEnv, { ...keys, preserveExplicitPrimary: true }, {})
+  return normalizedRoot(userEnv.OPENCODE_CONFIG_DIR)
+}
+
+/** The global skills folder first; OpenCode 1.x also loads OPENCODE_CONFIG_DIR's, 2.x only that one. */
+export function resolveOpenCodeSkillsRoots(
+  homeDir: string = homedir(),
+  env: NodeJS.ProcessEnv = process.env
+): string[] {
+  const globalRoot = join(
+    resolveOpenCodeConfigDirectory({ XDG_CONFIG_HOME: env.XDG_CONFIG_HOME }, homeDir),
+    'skills'
+  )
+  const configDir = userOpenCodeConfigDir(env)
+  return configDir && isUsableProviderHome(configDir, resolve(homeDir), path)
+    ? [...new Set([globalRoot, join(configDir, 'skills')])]
+    : [globalRoot]
 }
 
 export function withClaudeSkillProviderRoot(

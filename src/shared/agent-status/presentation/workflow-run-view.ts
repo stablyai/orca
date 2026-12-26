@@ -1,10 +1,12 @@
 // What a workflow run's tree shows: the host's snapshot read against how the run stands.
 
+import { groupedBy } from '../../collections/grouped-by'
 import type { AgentChildWorkView } from '../child-work/agent-status-child-work-view'
-import type {
-  AgentChildWorkWorkflow,
-  AgentChildWorkWorkflowAgent,
-  AgentChildWorkWorkflowCounts
+import {
+  isWorkflowAgentStoppedWithRun,
+  type AgentChildWorkWorkflow,
+  type AgentChildWorkWorkflowAgent,
+  type AgentChildWorkWorkflowCounts
 } from '../child-work/agent-status-child-work-workflow'
 
 export const WORKFLOW_RUN_PHASE_AGENT_LIMIT = 5
@@ -55,6 +57,8 @@ export type WorkflowRunView = {
   done: number
   total: number
   failed: number
+  /** Working now; the rest of `total` has yet to start or its state is not known. */
+  running: number
   phases: WorkflowRunPhase[]
   /** Where a running run stands: its `position`th phase of `count`, with that phase's counts. */
   current?: {
@@ -92,6 +96,19 @@ function runState(view: AgentChildWorkView): WorkflowRunState {
     case undefined:
       return 'unknown'
   }
+}
+
+function stoppedWithRun(agent: AgentChildWorkWorkflowAgent, run: WorkflowRunState): boolean {
+  return run === 'stopped' && isWorkflowAgentStoppedWithRun(agent)
+}
+
+/** Why a run failed, without the run's own name before it or the script's stack after it. */
+export function workflowRunReason(text: string): string {
+  const reason = text
+    .replace(/^Dynamic workflow "[^"]*" failed:\s*/, '')
+    .replace(/^Error:\s*/, '')
+    .replace(/(?:\s+at \S+(?: \S+)? ?\([^()]*:\d+:\d+\))+\s*$/, '')
+  return reason.trim() ? reason : text
 }
 
 /** A recorded ending outranks everything; only work still open reads the run's. */
@@ -177,6 +194,25 @@ export function workflowRunFailureCount(run: WorkflowRunView): number {
   return run.failed || (run.state === 'failed' ? 1 : 0)
 }
 
+/** What a summary says of finished work: how many of its agents are done, and its failures while
+ *  they are news. Once the user has sent something since, they are the row's to tell. */
+export function finishedWorkCounts(
+  view: AgentChildWorkView,
+  run: WorkflowRunView | null,
+  lastSendAt: number | undefined
+): { done: number; failed: number; seen: boolean } {
+  const seen = lastSendAt !== undefined && (view.settledAt ?? 0) <= lastSendAt
+  if (!run) {
+    return { done: 1, failed: 0, seen }
+  }
+  return {
+    // A run that dispatched nothing is itself what finished.
+    done: run.total === 0 && run.state === 'done' ? 1 : run.done,
+    failed: seen ? 0 : workflowRunFailureCount(run),
+    seen
+  }
+}
+
 export function workflowRunView(
   view: AgentChildWorkView,
   /** `unverifiable`: the row can no longer vouch for the run, whatever the record says. */
@@ -192,7 +228,8 @@ export function workflowRunView(
   }
   const state = options.unverifiable ? 'unknown' : runState(view)
   const ended = state === 'done' || state === 'failed'
-  const unphased = workflow.agents.filter((agent) => agent.phaseIndex === undefined)
+  const byPhase = groupedBy(workflow.agents, (agent) => agent.phaseIndex)
+  const unphased = byPhase.get(undefined) ?? []
   const unphasedCounts = workflow.unphased ?? countAgents(unphased)
   type Group = AgentChildWorkWorkflowCounts & {
     index: number | null
@@ -202,7 +239,7 @@ export function workflowRunView(
   const groups: Group[] = [
     ...workflow.phases.map((phase) => ({
       ...phase,
-      listed: workflow.agents.filter((agent) => agent.phaseIndex === phase.index)
+      listed: byPhase.get(phase.index) ?? []
     })),
     ...(unphasedCounts.total > 0
       ? [{ ...unphasedCounts, index: null, title: '', listed: unphased }]
@@ -211,16 +248,27 @@ export function workflowRunView(
   const phases = groups.map((group): WorkflowRunPhase => {
     const { index, title, total, done, queued, listed } = group
     const agents = listed
-      .map(({ phaseIndex: _phaseIndex, ...agent }) => ({
-        ...agent,
-        ...(agent.startedAt !== undefined
-          ? { startedAt: agent.startedAt + (options.clockOffsetMs ?? 0) }
-          : {}),
-        state: agentState(agent, state)
-      }))
+      .map(({ phaseIndex: _phaseIndex, ...listedAgent }) => {
+        const { error: _error, ...unfailed } = listedAgent
+        const agent = stoppedWithRun(listedAgent, state)
+          ? { ...unfailed, state: 'running' as const }
+          : listedAgent
+        return {
+          ...agent,
+          ...(agent.startedAt !== undefined
+            ? { startedAt: agent.startedAt + (options.clockOffsetMs ?? 0) }
+            : {}),
+          state: agentState(agent, state)
+        }
+      })
       .sort((a, b) => AGENT_ORDER.indexOf(a.state) - AGENT_ORDER.indexOf(b.state))
+    // An older host counts no stops, so only the listed ones are known.
+    const stopped =
+      state === 'stopped'
+        ? (group.stopped ?? listed.filter(isWorkflowAgentStoppedWithRun).length)
+        : 0
     // The host counts every agent, so what was still running turns into failures by count.
-    const failed = ended ? total - done - queued : group.failed
+    const failed = ended ? total - done - queued : group.failed - stopped
     const shown = agents.slice(0, WORKFLOW_RUN_PHASE_AGENT_LIMIT)
     return {
       index,
@@ -241,6 +289,7 @@ export function workflowRunView(
     done: phases.reduce((sum, phase) => sum + phase.done, 0),
     total: phases.reduce((sum, phase) => sum + phase.total, 0),
     failed: phases.reduce((sum, phase) => sum + phase.failed, 0),
+    running: state === 'running' ? groups.reduce((sum, group) => sum + runningCount(group), 0) : 0,
     phases,
     ...(current ? { current } : {})
   }

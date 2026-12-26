@@ -45,8 +45,3 @@ export function takeWslHostSwitchOffStateRead(environmentId: string): boolean {
 export function forgetWslHostSwitchOffStateRead(environmentId: string): void {
   stateRead.delete(environmentId)
 }
-
-/** Test-only: forget every host's read. */
-export function resetWslHostSwitchOffStateReadsForTests(): void {
-  stateRead.clear()
-}

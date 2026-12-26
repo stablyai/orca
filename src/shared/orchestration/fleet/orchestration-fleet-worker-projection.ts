@@ -26,6 +26,7 @@ type FleetLivenessSubject = {
   workerState?: string | null
   dispatchStatus?: string | null
   terminationReason?: FleetDurableWorker['terminationReason']
+  neverAttached?: boolean
   resource: { releaseState?: string | null; hostScope: string | null } | null
   handedOn?: { resource: { releaseState: string } | null } | null
 }
@@ -92,6 +93,9 @@ export function projectLiveness(
   // Settled unsupervised dispatches have no process to miss, but absence still cannot certify exit.
   if (!evidence && isUnsupervisedSettledDispatch(worker)) {
     return { verdict: 'unverifiable', reason: 'unsupervised_settled' }
+  }
+  if (!evidence && worker.neverAttached) {
+    return { verdict: 'unverifiable', reason: 'never_attached' }
   }
   if (!evidence) {
     return { verdict: 'unverifiable', reason: 'missing_status' }
@@ -267,6 +271,7 @@ export function projectOrchestrationFleetWorker(
         worker.workerState === 'abandoned' ||
         worker.terminationReason === 'operator_close' ||
         worker.terminationReason === 'signaled',
+      neverAttached: worker.neverAttached,
       liveness
     })
   }

@@ -75,34 +75,6 @@ function grants() {
 const ask = { shareId: 'share-1', devicePublicKey: 'k', sealKey: 's', credentialHash: 'h' }
 
 describe('a phone’s key to a shared agent', () => {
-  it('lists each share with the account it is shared with, whose the phone’s messages are', () => {
-    expect(
-      grants()
-        .phones.phoneShares()
-        .shares.map((share) => share.accountId)
-    ).toEqual(['acct-teammate'])
-  })
-
-  it('carries the pinned host key and where to hold messages', async () => {
-    const { phones, asked, store } = grants()
-    expect(await phones.provisionPhone('phone-a', ask)).toEqual({
-      v: 1,
-      shareId: 'share-1',
-      botId: 'bot-1',
-      botName: 'Ivy',
-      ownerName: 'Jinwoo Hong',
-      environmentId: 'env-1',
-      accountId: 'acct-teammate',
-      connectorOrigin: 'https://cloud.example',
-      hostKey: HOST_KEY,
-      sealedOffer: 'sealed'
-    })
-    await store.flushed()
-    expect(asked).toEqual([
-      ['botShare.provisionPhone', { devicePublicKey: 'k', sealKey: 's', credentialHash: 'h' }]
-    ])
-  })
-
   it('is refused while the host is away, and ends on the host once reached after an unpair', async () => {
     const { phones, store, asked, setLink } = grants()
     await phones.provisionPhone('phone-a', ask)

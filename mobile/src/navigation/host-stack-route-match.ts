@@ -1,4 +1,7 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import { replaceBotRequest } from '../session/session-pane-intent'
 import type { HostStackNavigationRoute, HostStackRouteTarget } from './host-stack-navigation'
 import { firstParam, readWorkspaceRouteExecutionHost } from './route-param-reader'
@@ -36,27 +39,36 @@ export function paramExecutionHost(value: unknown): string {
   return readWorkspaceRouteExecutionHost(raw) ?? `invalid:${raw}`
 }
 
+// The paired desktop owns an SSH workspace's group rooms, so `ssh:` names the desktop's own room.
+function groupParamExecutionHost(value: unknown): string {
+  const host = paramExecutionHost(value)
+  return parseExecutionHostId(host)?.kind === 'ssh' ? '' : host
+}
+
 // A route's dynamic segments name its screen; a tap for the screen on show updates it instead of stacking a copy.
 export function isSameScreen(
   focused: HostStackNavigationRoute,
   target: HostStackRouteTarget
 ): boolean {
+  const executionHostOf =
+    target.params.groupId === undefined ? paramExecutionHost : groupParamExecutionHost
   const segmentsMatch = [...target.name.matchAll(/\[(\w+)\]/g)].every(([, segment]) =>
     hostParamMatches(routeParam(focused.params, segment), target.params[segment] ?? '')
   )
   return (
     segmentsMatch &&
-    paramExecutionHost(routeParam(focused.params, 'executionHost')) ===
-      paramExecutionHost(target.params.executionHost) &&
+    executionHostOf(routeParam(focused.params, 'executionHost')) ===
+      executionHostOf(target.params.executionHost) &&
     (routeParam(focused.params, 'expectedPeerFingerprint') ?? '') ===
       (target.params.expectedPeerFingerprint ?? '')
   )
 }
 
-export function sessionUpdateParams(
-  focused: HostStackNavigationRoute,
-  target: HostStackRouteTarget
-) {
+export function inPlaceParams(focused: HostStackNavigationRoute, target: HostStackRouteTarget) {
+  // Params merge into the screen on show, so a group's main room must clear the thread it replaces.
+  if (target.params.groupId !== undefined) {
+    return { threadId: '', ...target.params }
+  }
   // A pane request names its whole item intent: without an item it ends an earlier one.
   const params = target.params.paneKey ? { botItem: '', ...target.params } : target.params
   return replaceBotRequest(routeParam(focused.params, 'expectedBotRuntimeId'), params)

@@ -1,6 +1,6 @@
 import { type ComponentProps, Fragment, memo, useCallback, useMemo, useState } from 'react'
 import { Text, View } from 'react-native'
-import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
+import { arrangeByFolders } from '../../../../src/shared/bots/folders/bot-folder-mirror'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { Presence } from '../../components/motion/AutoHeight'
@@ -14,7 +14,7 @@ import { botFaceState } from './MobileHomeBotFace'
 import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 import { MobileHomeBotListRow, NESTED_INSET, type HomeBotAskLine } from './MobileHomeBotListRow'
 import { sameNameKeys } from './MobileHomeBotRow'
-import { foldHomeBotPins, type HomeBotPlaces } from './home-bot-pins'
+import type { HomeBotPlaces } from './home-bot-pins'
 import type { HomeBotPinHandlers } from './use-home-bot-pins'
 
 type Entry =
@@ -40,6 +40,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   titles: ReadonlyMap<string, string>
   places: HomeBotPlaces
   pinsFolded: boolean
+  onFoldPins: (folded: boolean) => void
   onPin: HomeBotPinHandlers
   query: string
   narrowed: boolean
@@ -242,7 +243,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
             .filter(Boolean)
             .join(', ')}
           expanded={!pinsFolded}
-          onToggle={() => foldHomeBotPins(!pinsFolded)}
+          onToggle={() => props.onFoldPins(!pinsFolded)}
           first={!props.underInvites}
         />
       ) : null}

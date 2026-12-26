@@ -1,4 +1,5 @@
-import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
+import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
+import { useShallow } from '@/store/shallow'
 import { useNativeChatDeliveryProjection } from './session/terminal/delivery/use-native-chat-delivery-projection'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -18,7 +19,7 @@ import { NativeChatComposer } from './composer/NativeChatComposer'
 import { NativeChatComposerTrayStack } from './composer/tray/NativeChatComposerTrayStack'
 import { useNativeChatCanSend } from './host-access/use-native-chat-can-send'
 import { NativeChatInteractiveCard } from './prompts/NativeChatInteractiveCard'
-import type { NativeChatComposerHandle } from './composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { approvalHoldsComposer } from '../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { nativeChatAskRequiresTerminal } from '../../../../shared/native-chat/native-chat-agent-support'
 import { useNativeChatTerminalPromptCard } from './prompts/use-native-chat-interactive-prompt-card'
@@ -53,6 +54,8 @@ import { NativeChatMarkdownImageOwnerContext } from './media/images/native-chat-
 import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-native-chat-file-link-existence'
 import { useNativeChatLocalCommandAnswer } from './session/options/terminal/use-native-chat-local-command-answer'
 import { appStoreActions } from '@/store/actions'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 export function NativeChatResolvedView({
   paneKey,
@@ -96,13 +99,19 @@ export function NativeChatResolvedView({
   const launchDraftSignal = useNativeChatLaunchDraftSignal({ terminalTabId, agent, session })
   // Use the live session’s reconciled lifecycle for every working-state consumer.
   const liveWorking = session.status === 'working'
-  // Preview the in-progress hook reply before its completed transcript turn arrives.
-  const hookPreview = useAgentStatus(paneKey)?.lastAssistantMessage
-  // Tool stdout/errors ride the same field for status-card previews; they are not the reply.
-  const hookPreviewIsToolOutput = useAgentStatus(paneKey)?.lastAssistantMessageIsToolOutput === true
-  // A coalesced interrupt/restart can stay working; the newer epoch must still clear Stop suppression.
-  const workingEpoch = useAgentStatus(paneKey)?.stateStartedAt ?? null
-  const turnEpoch = useAgentStatus(paneKey)?.turnStartedAt ?? null
+  const { hookPreview, workingEpoch, turnEpoch } = useAgentStatusSelector(
+    paneKey,
+    useShallow((entry) => ({
+      // The same field carries tool output, which must never appear as an assistant reply.
+      hookPreview:
+        liveWorking && entry?.lastAssistantMessageIsToolOutput !== true
+          ? entry?.lastAssistantMessage
+          : undefined,
+      // A coalesced interrupt and restart can stay working while its epoch changes.
+      workingEpoch: entry?.stateStartedAt ?? null,
+      turnEpoch: entry?.turnStartedAt ?? null
+    }))
+  )
   const sendWorkingEpoch =
     (session.hookWorking ?? liveWorking) || session.hookAwaitingInput ? turnEpoch : undefined
   const canSend = useNativeChatCanSend(targetPtyId)
@@ -146,12 +155,13 @@ export function NativeChatResolvedView({
     clearNativeChatLaunchPrompt(terminalTabId)
   }, [clearNativeChatLaunchPrompt, paneLaunchPrompt, session.messages, terminalTabId])
   const onOptimisticSend = useNativeChatOptimisticSend(record, setWorkingInterrupted)
-  const onSlashCommand = useCallback(
-    (command: string, output?: string) => {
-      setCommandMarkers(appendCommandMarkerCache(commandMarkerScope, command, Date.now(), output))
-    },
-    [commandMarkerScope]
-  )
+  // Why stable: a per-frame identity would rebuild the session-options surface on every transcript update.
+  const onSlashCommand = useLatestHandler((command: string, output?: string) => {
+    const { messages, readPhase } = session
+    const remote = Boolean(runtimeEnvironmentId) || isWebClientLocation()
+    const transcript = { messages, readPhase, remote }
+    setCommandMarkers(appendCommandMarkerCache(commandMarkerScope, command, transcript, output))
+  })
 
   const { launchPromptMessage, sessionAfterCommandBoundaries } = useNativeChatDeliveryProjection(
     paneLaunchPrompt,
@@ -205,10 +215,9 @@ export function NativeChatResolvedView({
     return deriveNativeChatStreamingText({
       messages: messagesWithPending,
       previewText: hookPreview,
-      working: liveWorking,
-      previewIsToolOutput: hookPreviewIsToolOutput
+      working: liveWorking
     })
-  }, [messagesWithPending, hookPreview, liveWorking, hookPreviewIsToolOutput])
+  }, [messagesWithPending, hookPreview, liveWorking])
   const sessionWithPending = useMemo<typeof session>(() => {
     if (pending.length === 0 && commandMarkers.length === 0 && !streamingText) {
       return sessionAfterCommandBoundaries
@@ -368,13 +377,17 @@ export function NativeChatResolvedView({
               onStop={stopAgent}
               onOptimisticSend={onOptimisticSend}
               onOptimisticSendCanceled={delivery.cancel}
-              optimisticSendOutcome={delivery}
+              optimisticSendOutcome={{
+                reject: delivery.reject,
+                holdUnconfirmed: delivery.holdUnconfirmed
+              }}
               onSlashCommand={onSlashCommand}
               onSubmitted={revealLatest}
               answerCommandLocally={answerLocally}
               onSwitchToTerminal={onSwitchToTerminal}
               launchSeed={{ ...launchDraftSignal, ownsTabWideLaunchDraft, readTerminalDraft }}
-              recallSource={{ messages: sessionWithPending.messages, commands: commandMarkers }}
+              // Recall uses sent prompts plus commands. Streaming assistant text changes on every update.
+              recallSource={{ messages: messagesWithPending, commands: commandMarkers }}
             />
           </div>
         </NativeChatDock>

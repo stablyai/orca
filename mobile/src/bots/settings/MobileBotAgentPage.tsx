@@ -8,7 +8,7 @@ import {
   botLaunchFromChoices,
   botLaunchWithPicks,
   type BotLaunch
-} from '../../../../src/shared/bots/bot-launch'
+} from '../../../../src/shared/bots/chats/bot-launch'
 import { modelPickerSections } from '../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
@@ -47,7 +47,10 @@ export function MobileBotAgentPage(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot } = props
-  const choices = useNewBotAgentChoices(props.client)?.agents ?? null
+  const read = useNewBotAgentChoices(props.client)
+  // The host's `agents` also has ones it would install first; as on desktop, those show only when none is ready.
+  const ready = read?.agents.filter((agent) => read.unavailable?.[agent] === undefined)
+  const choices = ready?.length ? ready : (read?.agents ?? null)
   const [switching, setSwitching] = useState<BotAgent | null>(null)
   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
   const [legacyToggled, setLegacyToggled] = useState<boolean | null>(null)

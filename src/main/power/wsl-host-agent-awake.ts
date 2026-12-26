@@ -2,6 +2,7 @@ import { normalizeAgentStatusPayload } from '../../shared/agent-status/contracts
 import { agentWorksBehindQuestion } from '../../shared/agent-status/lifecycle/agent-works-behind-question'
 import { normalizeProgramStatusFacet } from '../../shared/program-status/facet'
 import type { WslHostAwakeStatus } from './agent-awake-service'
+import { isRecord } from '#shared/validation/record'
 
 type HostConnection = { environmentId: string; state: string }
 type HostStream = { close: () => void }
@@ -261,10 +262,6 @@ export class WslHostAgentAwake {
     this.reported.set(environmentId, reported)
     this.deps.report(environmentId, statuses)
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function isEndFrame(frame: unknown): boolean {

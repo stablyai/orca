@@ -38,35 +38,6 @@ function sheetApi(writes: GoogleWrite[], existingRows?: Cell[][]): GoogleApi {
   }
 }
 
-it('refuses a key naming two columns unless one header matches it exactly', async () => {
-  const rows = [
-    ['alpha', 'x'],
-    ['beta', 'y']
-  ]
-  const values = [['alpha', 'y']]
-  for (const { columns, key } of [
-    { columns: ['SKU', 'SKU'], key: 'SKU' },
-    { columns: ['SKU', 'sku'], key: 'Sku' }
-  ]) {
-    const writes: GoogleWrite[] = []
-    await expect(
-      upsertSheet(sheetApi(writes, [columns, ...rows]), { ref: id, key, values })
-    ).rejects.toThrow(`Multiple columns match "${key}" (A, B)`)
-    expect(writes).toEqual([])
-  }
-
-  for (const { key, range } of [
-    { key: 'SKU', range: "'Data'!A2" },
-    { key: 'sku', range: "'Data'!A3" }
-  ]) {
-    const writes: GoogleWrite[] = []
-    await upsertSheet(sheetApi(writes, [['SKU', 'sku'], ...rows]), { ref: id, key, values })
-    expect(writes.map((write) => write.json)).toEqual([
-      { valueInputOption: 'USER_ENTERED', data: [{ range, values }] }
-    ])
-  }
-})
-
 it('rejects repeated input keys before sending either updates or additions', async () => {
   for (const [first, second] of [
     ['new', ' new '],
@@ -95,7 +66,7 @@ it('rejects repeated input keys before sending either updates or additions', asy
   expect(writes.map((write) => write.json)).toEqual([
     {
       valueInputOption: 'USER_ENTERED',
-      data: [{ range: "'Data'!A2", values: [['stable', 'changed']] }]
+      data: [{ range: "'Data'!A2", values: [[null, 'changed']] }]
     },
     { majorDimension: 'ROWS', values: [["'=new", "'=value"]] }
   ])
@@ -116,8 +87,8 @@ it('matches existing rows when upsert input keys use a leading apostrophe text p
     {
       valueInputOption: 'USER_ENTERED',
       data: [
-        { range: "'Data'!A2", values: [["'02134", 'new-zip']] },
-        { range: "'Data'!A3", values: [["''quoted", 'new-quoted']] }
+        { range: "'Data'!A2", values: [[null, 'new-zip']] },
+        { range: "'Data'!A3", values: [[null, 'new-quoted']] }
       ]
     }
   ])

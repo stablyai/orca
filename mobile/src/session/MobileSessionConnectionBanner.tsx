@@ -1,10 +1,10 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { memo } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { StatusDot } from '../components/feedback/StatusDot'
 import { HostRouteNoticeBanner } from '../components/host-connection/HostRouteNoticeBanner'
 import { Presence } from '../components/motion/AutoHeight'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import type { MobileSessionController } from './use-mobile-session-controller'
 
 const styles = StyleSheet.create({
   // Overlay below the header so showing or hiding the banner never changes content height or refits a terminal.
@@ -12,17 +12,8 @@ const styles = StyleSheet.create({
 })
 
 export type MobileSessionConnectionBannerController = Pick<
-  MobileSessionController,
-  | 'connectionEscalated'
-  | 'showConnectionRetry'
-  | 'presentedConnState'
-  | 'hostRequestStalled'
-  | 'hostId'
-  | 'forceReconnectHost'
-  | 'showOfflineState'
-  | 'statusDot'
-  | 'connectionStatusLabel'
-  | 'terminalSummary'
+  MobileSessionGroups,
+  'route' | 'connection' | 'presentation'
 >
 
 /** Non-blocking banner overlaid below the session header when a connection issue escalates, goes offline, or active reads stall. */
@@ -37,29 +28,37 @@ export const MobileSessionConnectionBanner = memo(function MobileSessionConnecti
   // Plain non-escalated reconnecting already renders inline in MobileSessionHeader; avoid stacking a duplicate row.
   const escalatedOutage =
     connectionIssue &&
-    (c.connectionEscalated || c.showConnectionRetry || c.presentedConnState === 'disconnected')
-  const stalled = !connectionIssue && c.hostRequestStalled
+    (c.presentation.connectionEscalated ||
+      c.presentation.showConnectionRetry ||
+      c.presentation.presentedConnState === 'disconnected')
+  const stalled = !connectionIssue && c.presentation.hostRequestStalled
   const action =
-    c.hostId && c.forceReconnectHost && escalatedOutage && c.showConnectionRetry
-      ? { label: t('common.retry', 'Retry'), onPress: () => void c.forceReconnectHost?.(c.hostId!) }
+    c.route.hostId &&
+    c.connection.forceReconnectHost &&
+    escalatedOutage &&
+    c.presentation.showConnectionRetry
+      ? {
+          label: t('common.retry', 'Retry'),
+          onPress: () => void c.connection.forceReconnectHost?.(c.route.hostId!)
+        }
       : undefined
   return (
     <View pointerEvents="box-none" style={styles.overlay}>
       <Presence animateHeight={false}>
-        {!c.showOfflineState && (escalatedOutage || stalled) && (
+        {!c.presentation.showOfflineState && (escalatedOutage || stalled) && (
           <HostRouteNoticeBanner
             leading={
               <StatusDot
-                state={stalled ? 'reconnecting' : c.statusDot.state}
-                verdict={stalled ? undefined : c.statusDot.verdict}
+                state={stalled ? 'reconnecting' : c.presentation.statusDot.state}
+                verdict={stalled ? undefined : c.presentation.statusDot.verdict}
               />
             }
             message={
               stalled
                 ? t('common.waitingForHost', 'Waiting for host…')
-                : (c.connectionStatusLabel ?? c.terminalSummary)
+                : (c.presentation.connectionStatusLabel ?? c.presentation.terminalSummary)
             }
-            tone={escalatedOutage && c.connectionEscalated ? 'failure' : 'notice'}
+            tone={escalatedOutage && c.presentation.connectionEscalated ? 'failure' : 'notice'}
             action={action}
           />
         )}

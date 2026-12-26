@@ -56,7 +56,7 @@ export const createCommentMutationActions = (
       )
       const result: GitHubCommentResult =
         requestContext.target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubCommentResult>(
+          ? await callRuntimeRpc(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.addPRReviewCommentReply',
               {
@@ -176,7 +176,7 @@ export const createCommentMutationActions = (
         )
         ok =
           requestContext.target.kind === 'environment'
-            ? await callRuntimeRpc<boolean>(
+            ? await callRuntimeRpc(
                 { kind: 'environment', environmentId: requestContext.target.environmentId },
                 'github.setPRCommentReaction',
                 {

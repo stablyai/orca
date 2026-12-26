@@ -1,3 +1,4 @@
+import { automaticDueAt } from './pr-refresh-automatic-due'
 import type {
   GitHubPRRefreshAlias,
   GitHubPRRefreshCandidate,
@@ -10,7 +11,6 @@ import type {
 } from '../../client/lookup/pr-branch-read-resources'
 import {
   aliasFromCandidate,
-  automaticDueAt,
   candidateReadRequest,
   freshRetryAt,
   isBudgetedBackground,

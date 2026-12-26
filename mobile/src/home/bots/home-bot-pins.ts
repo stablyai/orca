@@ -36,7 +36,11 @@ function decode(raw: string | null): Pins {
 function publish(): void {
   const next = pending.reduce((pins, change) => change(pins), saved ?? EMPTY)
   // Replaying or saving an order that was already showing isn't a new order.
-  shown = areStructurallyEqual(next.keys, shown.keys) ? { ...next, keys: shown.keys } : next
+  const sameOrder = areStructurallyEqual(next.keys, shown.keys)
+  if (sameOrder && next.folded === shown.folded) {
+    return
+  }
+  shown = sameOrder ? { ...next, keys: shown.keys } : next
   listeners.notify()
 }
 
@@ -78,8 +82,8 @@ export function editHomeBotPins(
   return write
 }
 
-export const foldHomeBotPins = (folded: boolean): void =>
-  void editHomeBotPins(new Map(), (pins) => ({ ...pins, folded }))
+export const foldHomeBotPins = (folded: boolean) =>
+  editHomeBotPins(new Map(), (pins) => ({ ...pins, folded }))
 
 export const readHomeBotPins = (): Pins => shown
 const readKeys = (): readonly string[] => shown.keys
@@ -116,8 +120,8 @@ export function homeBotPlaces(
 }
 
 /** Adds a pin, opening the section when no other pin is listed in it. */
-export function withPin(pins: Pins, key: string, listed: Listed, at = pins.keys.length): Pins {
-  const keys = [...pins.keys.slice(0, at), key, ...pins.keys.slice(at)]
+export function withPin(pins: Pins, key: string, listed: Listed): Pins {
+  const keys = [...pins.keys, key]
   const folded = pins.folded && pins.keys.some((pin) => listed.has(pin))
   return pins.keys.includes(key) ? pins : { keys, folded }
 }

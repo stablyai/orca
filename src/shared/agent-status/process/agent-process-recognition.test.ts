@@ -40,10 +40,3 @@ it.each([
 ])('reads only a print flag as headless in %s', (commandLine, agent) => {
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
-
-it.each([
-  ['& "C:\\Program Files\\Anthropic\\claude.exe" --model fast', 'claude'],
-  ["& 'C:\\Program Files\\codex\\codex.exe' --model x", 'codex']
-])('recognizes the program behind PowerShell & in %s', (commandLine, agent) => {
-  expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
-})

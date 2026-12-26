@@ -1,6 +1,5 @@
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { IssueInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { issueCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
@@ -52,7 +51,7 @@ export const createIssueActions = (
         )
         const issue =
           requestContext.target.kind === 'environment'
-            ? await callRuntimeRpc<IssueInfo | null>(
+            ? await callRuntimeRpc(
                 { kind: 'environment', environmentId: requestContext.target.environmentId },
                 'github.issue',
                 {

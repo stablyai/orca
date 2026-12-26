@@ -19,7 +19,7 @@ import type {
   DeleteWorktreeDirtyChangePreview
 } from './delete-worktree-dirty-change-counts'
 
-export { DeleteWorktreeChangesFileList, deleteWorktreeLossLine }
+export { deleteWorktreeLossLine }
 
 type UnsavedFile = DeleteWorktreeUnsavedFile
 

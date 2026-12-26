@@ -4,7 +4,10 @@ import type {
   RuntimeOrchestrationEnvelope,
   RuntimeRpcResponse
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import {
+  RemoteRuntimeClientError,
+  stripRequestSentData
+} from '../../../shared/remote-runtime/remote-runtime-client-error'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import {
   AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
@@ -28,7 +31,8 @@ import {
 } from '../../../shared/bot-runtime-capabilities'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { RuntimeClientError, RuntimeNeverConnectedError } from './types'
+import { RuntimeClientError, RuntimeConnectionLostError, RuntimeNeverConnectedError } from './types'
+import { isRequestUnsentData } from './client-error-recovery'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
@@ -78,7 +82,8 @@ export async function sendWebSocketRequest<TResult>(
   params: unknown,
   timeoutMs: number,
   envelope?: RuntimeOrchestrationEnvelope,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  responseTimeoutMs?: number
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<TResult>(
@@ -91,7 +96,10 @@ export async function sendWebSocketRequest<TResult>(
       signal,
       clientCapabilitiesFor(method),
       undefined,
-      undefined
+      undefined,
+      undefined,
+      undefined,
+      responseTimeoutMs
     ).catch(rejectFirstDial)
     return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
@@ -107,7 +115,8 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
   validateStatus: (response: RuntimeRpcResponse<RuntimeStatus>) => void,
   envelope?: RuntimeOrchestrationEnvelope,
   requestSelection?: RuntimeRequestSelection,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  responseTimeoutMs?: number
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<TResult>(
@@ -120,7 +129,10 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       signal,
       clientCapabilitiesFor(method),
       requestSelection,
-      undefined
+      undefined,
+      undefined,
+      undefined,
+      responseTimeoutMs
     ).catch(rejectFirstDial)
     return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
@@ -129,9 +141,25 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
 }
 
 function cliError(error: unknown): unknown {
-  return error instanceof RemoteRuntimeClientError
-    ? new RuntimeClientError(error.code, error.message, error.data)
-    : error
+  if (!(error instanceof RemoteRuntimeClientError)) {
+    return error
+  }
+  // Only a drop after the requested frame left can leave the host still working on it.
+  const lost =
+    error.code === 'remote_runtime_unavailable' &&
+    error.pairingStage === 'runtime' &&
+    !isRequestUnsentData(error.data)
+  const CliError = lost ? RuntimeConnectionLostError : RuntimeClientError
+  return new CliError(error.code, error.message, error.data)
+}
+
+function stagedReplyError(error: unknown): unknown {
+  if (!(error instanceof RemoteRuntimeClientError)) {
+    return error
+  }
+  const CliError =
+    error.code === 'remote_runtime_unavailable' ? RuntimeConnectionLostError : RuntimeClientError
+  return new CliError(error.code, error.message, stripRequestSentData(error.data))
 }
 
 // Only the request's own dial: a staged reply is read on later sockets, after the request ran.
@@ -149,16 +177,21 @@ async function readStagedReply<TResult>(
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<RuntimeRpcResponse<TResult>> {
-  return await readRuntimeRpcStagedReply(response, (params) =>
-    sendRemoteRuntimeRequestOnSocket<RuntimeRpcStagedReplyPart>(
-      connection,
-      RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
-      params,
-      timeoutMs,
-      undefined,
-      undefined,
-      signal,
-      CLI_CLIENT_CAPABILITIES
+  try {
+    return await readRuntimeRpcStagedReply(response, (params) =>
+      sendRemoteRuntimeRequestOnSocket<RuntimeRpcStagedReplyPart>(
+        connection,
+        RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
+        params,
+        timeoutMs,
+        undefined,
+        undefined,
+        signal,
+        CLI_CLIENT_CAPABILITIES
+      )
     )
-  )
+  } catch (error) {
+    // The primary request already ran to stage this reply; a part-fetch failure never proves it unsent.
+    throw stagedReplyError(error)
+  }
 }

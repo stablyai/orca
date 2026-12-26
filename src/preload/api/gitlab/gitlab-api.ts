@@ -134,6 +134,8 @@ export type GitLabApi = {
       iid: number
       projectRef?: GitLabProjectRef | null
       method?: 'merge' | 'squash' | 'rebase'
+      /** The MR head the user reviewed; GitLab refuses a merge or squash past it. */
+      expectedHeadSha?: string | null
     }
   ) => Promise<GitLabMergeMRResult>
   updateMR: (

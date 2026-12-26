@@ -8,6 +8,8 @@ import type { WorkerDockIdentity } from './worker-dock-groups'
 import type { WorkerDockElsewhereEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { WorkerDockElsewhereRow } from './WorkerDockElsewhereRows'
 import { cn } from '@/lib/class-names'
+import { useWorkerDockListMotion } from './use-worker-dock-list-motion'
+import { WorkerDockGrow } from './WorkerDockGrow'
 import { workerDockAgentGroupLabel, workerDockBackgroundGroupLabel } from './worker-dock-labels'
 
 /** The open card's drawn rows: agents, background commands, then the chats this chat handed work to
@@ -49,6 +51,7 @@ export function WorkerDockGroupedRows({
   onOpenElsewhere: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
 }) {
   const t = useTranslate()
+  const list = useWorkerDockListMotion<HTMLDivElement>({ live: small })
   const { workers, subagents, commands: backgroundRows, workflows } = counts
   const agentRows = workers + subagents
   const agentGroupLabel = workerDockAgentGroupLabel(t, workers, subagents)
@@ -71,13 +74,15 @@ export function WorkerDockGroupedRows({
     if (other) {
       return (
         <div key={other.id} data-index={item.index} {...place(item)}>
-          <div
-            className={cn(
-              divided && item.index === items.length && 'mt-0.5 border-t border-border pt-1'
-            )}
-          >
-            <WorkerDockElsewhereRow entry={other.entry} onOpen={onOpenElsewhere} />
-          </div>
+          <WorkerDockGrow>
+            <div
+              className={cn(
+                divided && item.index === items.length && 'mt-0.5 border-t border-border pt-1'
+              )}
+            >
+              <WorkerDockElsewhereRow entry={other.entry} onOpen={onOpenElsewhere} />
+            </div>
+          </WorkerDockGrow>
         </div>
       )
     }
@@ -85,28 +90,30 @@ export function WorkerDockGroupedRows({
     const row = rows.get(identity.id)
     return (
       <div key={identity.id} data-index={item.index} {...place(item)}>
-        {item.index === firstCommand ? (
-          // Its group carries the name for assistive technology; the label itself is not a focus stop.
-          <div
-            aria-hidden="true"
-            data-worker-dock-group-label=""
-            className="mt-1 flex h-6 items-center border-t border-border pl-8 pt-1 text-xs text-muted-foreground"
-          >
-            <span className="min-w-0 truncate">{commandsLabel}</span>
-          </div>
-        ) : null}
-        {/* One component either way, so focus on a loading row survives its details arriving. */}
-        <WorkerDockRow
-          id={identity.id}
-          row={row}
-          mixed={mixed}
-          visible={visible}
-          pending={row ? pending.has(row.id) : false}
-          expandedDetail={expandedDetail?.id === identity.id ? expandedDetail : null}
-          opened={opened}
-          onOpen={onOpen}
-          onAction={onAction}
-        />
+        <WorkerDockGrow>
+          {item.index === firstCommand ? (
+            // Its group carries the name for assistive technology; the label itself is not a focus stop.
+            <div
+              aria-hidden="true"
+              data-worker-dock-group-label=""
+              className="mt-1 flex h-6 items-center border-t border-border pl-8 pt-1 text-xs text-muted-foreground"
+            >
+              <span className="min-w-0 truncate">{commandsLabel}</span>
+            </div>
+          ) : null}
+          {/* One component either way, so focus on a loading row survives its details arriving. */}
+          <WorkerDockRow
+            id={identity.id}
+            row={row}
+            mixed={mixed}
+            visible={visible}
+            pending={row ? pending.has(row.id) : false}
+            expandedDetail={expandedDetail?.id === identity.id ? expandedDetail : null}
+            opened={opened}
+            onOpen={onOpen}
+            onAction={onAction}
+          />
+        </WorkerDockGrow>
       </div>
     )
   }
@@ -127,7 +134,7 @@ export function WorkerDockGroupedRows({
   // Both wrappers are always drawn, so a row keeps its parent (and focus) when the other group
   // appears or leaves; each is a named group only while both groups are listed and it has rows.
   return (
-    <>
+    <div ref={list} data-worker-dock-grow-list="" className="relative w-[100cqw]">
       <div
         {...(grouped && agents.length
           ? {
@@ -159,6 +166,6 @@ export function WorkerDockGroupedRows({
           expandedDetail
         )}
       </span>
-    </>
+    </div>
   )
 }
