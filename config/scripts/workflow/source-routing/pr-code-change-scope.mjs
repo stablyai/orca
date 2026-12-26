@@ -109,7 +109,9 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/pnpm-lock.yaml',
   'mobile/modules/orca-mobile-web-shell/',
   // Chat visuals on both mobile surfaces share these CSP, shell and image-loading modules.
-  'src/shared/native-chat/visuals/'
+  'src/shared/native-chat/visuals/',
+  // The web shell's session ids.
+  'src/shared/text/base64-url.ts'
 ]
 
 // The page's builder, not its content: these can break on Windows alone, so Windows packaging builds its own copy.
@@ -161,6 +163,8 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/shared/agent-session/lifecycle/resume/agent-session-resume-marker.ts',
   'src/shared/agent-session/failures/agent-session-wire-refusals.ts',
   'src/shared/agent-session-mutation-envelope',
+  // Mutation fingerprints hash this text.
+  'src/shared/json/canonical-json.ts',
   // Cover client sends to release hosts and fingerprints re-derived by host ledger/journal.
   'src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation.ts',
   'src/shared/agent-session/requests/structured-agent-session-send-mutation.ts',
@@ -178,7 +182,8 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/main/native-chat/agent-model-catalog/agent-model-catalog-listing-waiters.ts',
   'src/main/native-chat/agent-model-catalog/agent-model-catalog-probe-runner.ts',
   'src/main/claude/model-catalog/claude-model-catalog-probe.ts',
-  'src/main/runtime/agent-session/records/agent-session-record-store',
+  'src/main/runtime/agent-session/records/agent-session-journal-chat-reads',
+  'src/main/runtime/agent-session/records/agent-session-record-',
   'src/main/runtime/agent-session/records/agent-session-recovery-capsule',
   'src/shared/agent-session-resume-marker',
   'src/main/runtime/rpc/dispatcher',
