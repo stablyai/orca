@@ -16,7 +16,7 @@ import { publishWorkspaceViewChanges } from '../client/settings/runtime-workspac
 import * as BotHosts from '../construction/lazy-bot-runtime-hosts'
 import { installRuntimeTerminalViewAttributes } from '../construction/runtime-terminal-view-attributes'
 import { watchPairedServerAskListening } from '../orchestration/federation/paired-server-asks/paired-server-ask-listening'
-import { botChatTakingMail } from '../rpc/methods/bots-chat-reach'
+import { botChatTakingMail } from '../rpc/methods/bots/chats/chat-reach'
 import { registerConptyDa1OverrideInstaller } from '../terminal/output/terminal-model-query-authority'
 import { connectWindowOwnership } from '../window-ownership/connect-window-ownership'
 import { createBotHomeTabGuard } from '../window-ownership/window-bot-home-tab-lock'

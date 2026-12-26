@@ -10,6 +10,7 @@ import {
   hostQualifiedRepoSelector,
   type RuntimeRepoSelector
 } from '../../../workspaces/catalog/runtime-repo-selector'
+import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
 import type { WorktreeCreate } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
 
 type WorktreeCreateParams = z.infer<typeof WorktreeCreate>
@@ -32,6 +33,7 @@ export function buildManagedWorktreeCreateArgs(
   origin?: Parameters<typeof terminalImageViewerSupported>[0] & {
     windowKey?: string
     callerScope?: { kind: string }
+    runtime?: Pick<OrcaRuntimeService, 'getUIState'>
   }
 ): ManagedWorktreeCreateArgs {
   // Refused before anything is created, as worktree.set refuses the same pin.
@@ -74,7 +76,10 @@ export function buildManagedWorktreeCreateArgs(
     displayName: params.displayName,
     displayNameKind: params.displayNameKind,
     telemetrySource: params.telemetrySource,
-    workspaceStatus: params.workspaceStatus,
+    workspaceStatus: resolveWorkspaceStatusInput(
+      params.workspaceStatus,
+      () => origin?.runtime?.getUIState().workspaceStatuses
+    ),
     ...pickAgentAccountPins(params),
     manualOrder: params.manualOrder,
     ...(params.nestWorkspaces !== undefined ? { nestWorkspaces: params.nestWorkspaces } : {}),
