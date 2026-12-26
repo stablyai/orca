@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
@@ -102,11 +103,15 @@ describe('offscreen pointer routing', () => {
         processId: 10,
         origin: 'https://example.com',
         framesInSubtree: [
-          { processId: 10, origin: 'https://example.com' },
-          { processId: 20, origin: 'https://embed.other.example' }
+          { processId: 10, origin: 'https://example.com', isDestroyed: () => false },
+          { processId: 20, origin: 'https://embed.other.example', isDestroyed: () => false }
         ]
       },
-      debugger: { isAttached: () => true, attach: () => {}, detach: () => {} }
+      debugger: Object.assign(new EventEmitter(), {
+        isAttached: () => true,
+        attach: () => {},
+        detach: () => {}
+      })
     } as unknown as WebContents
     const streamLease = acquireElectronDebugger(guest, { screencast: true })
     const commandLease = acquireElectronDebugger(guest)
@@ -133,7 +138,8 @@ describe('offscreen pointer routing', () => {
     const focusEmulations = sent.filter((s) => s.method === 'Emulation.setFocusEmulationEnabled')
     expect(wheelSessions).toHaveLength(60)
     expect(wheelSessions.every((sid) => sid === 'frame-session')).toBe(true)
-    expect(moves).toHaveLength(0)
+    // The pointer entering the frame, not a flush per wheel.
+    expect(moves).toHaveLength(1)
     expect(focusEmulations).toHaveLength(0)
     // 60 * 16ms = 960ms across 250ms cache windows -> at most 4 route resolutions (2 hits each: root + child).
     expect(nodeHits.length).toBeLessThanOrEqual(8)

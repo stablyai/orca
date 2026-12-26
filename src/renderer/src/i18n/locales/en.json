@@ -1093,6 +1093,15 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "Recovered unsaved text from {{workspace}}",
+      "openedIn": "Opened in {{target}}: {{files}}",
+      "show": "Show",
+      "waitingTitle": "Unsaved text from {{project}} is waiting for {{host}}",
+      "opensWhenBack": "It opens by itself once {{host}} is back.",
+      "openHere": "Open here",
+      "openHereFailed": "Some files couldn't be opened here. The text is still kept."
+    },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
       "openAnyway": "Open anyway"
