@@ -88,21 +88,16 @@ export async function resolveLocalWorkerStartLaunch(args: {
 export async function prepareFederationWorkerLaunchOnHost(
   args: Omit<
     Parameters<typeof prepareFederationAttachmentWorkerStart>[0],
-    'openCodeModelLaunchSupported' | 'listedEfforts'
+    'openCodeModelLaunchSupported'
   >
 ) {
-  const resolveTarget = async () =>
+  const params = await resolveWorkerConfiguredAgentParams(args.runtime, args.params, async () =>
     args.createsWorktree ? { repo: args.params.repo } : { worktree: args.params.worktree }
-  const params = await resolveWorkerConfiguredAgentParams(args.runtime, args.params, resolveTarget)
+  )
   const openCodeModelLaunchSupported =
     !args.createsWorktree &&
     (await probeWorkerOpenCodeModelLaunchSupport(args.runtime, params, {
       worktree: params.worktree
     }))
-  return prepareFederationConfiguredWorkerStart({
-    ...args,
-    params,
-    openCodeModelLaunchSupported,
-    listedEfforts: await readAntigravityListedEfforts(args.runtime, params, resolveTarget)
-  })
+  return prepareFederationConfiguredWorkerStart({ ...args, params, openCodeModelLaunchSupported })
 }
