@@ -103,7 +103,7 @@ export function createUiBotPreferenceActions(set: AppStoreSet, get: AppStoreGet)
         ...(threads === undefined
           ? {}
           : { sidebarThreadsHeight: normalizeSidebarBotsHeight(threads) }),
-        // Sent only on change: an older host rejects the whole write for a key it does not know.
+        // Kept in the same write: each desktop write echoes every saved height back.
         ...(sizedWithoutProjects === current
           ? {}
           : { sidebarThreadsSizedWithoutProjects: sizedWithoutProjects })
