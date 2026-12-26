@@ -1,6 +1,6 @@
 // The words a command's row says on every screen: what the agent said it was for, else what it runs.
 import { ellipsizeCodeUnits, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { withoutLeadingSetup } from './native-chat-tidy-command'
+import { LINE_CONTINUATION, withoutLeadingSetup } from './native-chat-tidy-command'
 import {
   nativeChatCommandDescription,
   nativeChatFullCommand,
@@ -12,8 +12,6 @@ import { MAX_TOOL_PREVIEW_LENGTH, unwrapPowerShellCommand } from './native-chat-
 const MAX_ROW_TEXT_LENGTH = 400
 /** Enough to pass a long `cd` without reading a script's whole body. */
 const MAX_TIDIED_LENGTH = 4000
-// Joins lines continued with a backslash; a path's own trailing backslash has no space before it.
-const LINE_CONTINUATION = /[ \t]\\\r?\n[ \t]*/g
 
 export type NativeChatCommandRow = {
   text: string

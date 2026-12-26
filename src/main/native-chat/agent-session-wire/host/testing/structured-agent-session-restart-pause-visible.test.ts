@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account-selection'
 import { acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'

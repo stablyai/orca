@@ -6,7 +6,7 @@
 //! a curl.exe start on every event, and only an executable runs the same way under
 //! Git Bash, PowerShell, and a direct CreateProcess (#20913). The `claude` contract
 //! mirrors the managed Windows script in src/main/claude/hooks/hook-script.ts. The `antigravity`
-//! contract replaces the Electron-as-Node reader that src/main/antigravity/hook-script.ts
+//! contract replaces the Electron-as-Node reader that src/main/antigravity/hooks/hook-script.ts
 //! falls back to; that script prints agy's reply and discards this program's stdout.
 //! `claude-statusline <file>` only captures stdin for src/main/claude/hooks/statusline-script.ts.
 
@@ -75,11 +75,19 @@ fn agent(name: &str) -> Option<Agent> {
     match name {
         "claude" => Some(Agent {
             source: "claude",
-            // Background sessions inherit pane env (#9236); Grok/Devin replay Claude hooks.
+            // Background sessions inherit pane env (#9236, #41084); Grok/Devin replay Claude hooks.
             // Exit before draining: callers may hold stdin open indefinitely (#24907).
-            exit_vars: &["CLAUDE_JOB_DIR", "GROK_HOOK_EVENT", "DEVIN_PROJECT_DIR"],
+            exit_vars: &[
+                "CLAUDE_JOB_DIR",
+                "CODEBUDDY_JOB_DIR",
+                "GROK_HOOK_EVENT",
+                "DEVIN_PROJECT_DIR",
+            ],
             // A VS Code extension session can inherit the launching Orca pane's hook credentials.
-            exit_values: &[("CLAUDE_CODE_ENTRYPOINT", "claude-vscode")],
+            exit_values: &[
+                ("CLAUDE_CODE_ENTRYPOINT", "claude-vscode"),
+                ("CODEBUDDY_SESSION_KIND", "bg"),
+            ],
             reply: CLAUDE_REPLY,
             stdin_limits: None,
             event_var: None,

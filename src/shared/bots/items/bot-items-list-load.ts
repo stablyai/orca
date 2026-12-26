@@ -2,7 +2,7 @@
 // Closed depth its owner has loaded, the items a notice named merged in, and the next Closed page
 // appended. Reads of one list run one at a time, so these never race over its value.
 import { BOT_ITEM_LIMITS, type BotItem } from './bot-items'
-import type { BotItemsListRead } from '../bot-item-schema'
+import type { BotItemsListRead } from './bot-item-schema'
 import {
   appendBotItemsClosedPage,
   botItemCursorPlace,
@@ -13,7 +13,7 @@ import {
 } from './bot-item-merge'
 import { reuseEqualJson } from '../../reuse-equal-json'
 import { BOT_ITEMS_WORKER_LINKED } from './bot-items-notice-parts'
-import { BotReadMoreFailed } from '../bot-read-more-failed'
+import { BotReadMoreFailed } from '../core/bot-read-more-failed'
 
 /** One `bots.items.owner.list` call with these params (the bot, its chats and `summary` added). */
 export type BotItemsListCall = (params: Record<string, unknown>) => Promise<BotItemsListRead>
