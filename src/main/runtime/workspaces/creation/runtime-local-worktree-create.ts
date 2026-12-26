@@ -62,7 +62,10 @@ import {
   type WorktreeCreateTimingRecorder
 } from '../../../workspaces/creation/worktree-create-timing'
 
-type RuntimeLocalWorktreeCreateArgs<T> = RemoteTrackingBaseProbes & {
+type RuntimeLocalWorktreeCreateArgs<T> = Omit<
+  RemoteTrackingBaseProbes,
+  'getOrStartRemoteTrackingBaseRefresh'
+> & {
   request: RuntimeManagedWorktreeCreateArgs
   repo: Repo
   store: RuntimeStore
@@ -144,7 +147,12 @@ async function performRuntimeLocalWorktreeCreate<T>(
     resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
     explicitBaseHint: 'pass an explicit --base-branch',
     gitOptions: worktreeGitOptions,
-    probes: args
+    probes: {
+      resolveRemoteTrackingBase: args.resolveRemoteTrackingBase,
+      hasRemoteTrackingRef: args.hasRemoteTrackingRef,
+      getOrStartRemoteTrackingBaseRefresh: (...refreshArgs) =>
+        args.timing.time('refresh_base_ref', () => args.refreshRemoteTrackingBase(...refreshArgs))
+    }
   })
   const [username, chosenBase] = await Promise.all([usernamePromise, chosenBasePromise])
   if (!chosenBase) {
@@ -152,7 +160,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
       'Could not resolve a default base ref for this repo. Pass an explicit --base-branch and try again.'
     )
   }
-  const { baseBranch, trackingBase } = chosenBase
+  const { baseBranch, trackingBase, refreshResult } = chosenBase
   const base = await resolveRuntimeLocalWorktreeCreateBase({
     repoPath: repo.path,
     baseBranch,
@@ -168,6 +176,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
   const baseRefRefresh = startRuntimeLocalBaseRefRefresh({
     repoPath: repo.path,
     base,
+    refreshResult,
     allowLocalBaseFallback: request.allowLocalBaseFallback === true,
     localWorktreeGitOptions: worktreeGitOptions,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,

@@ -281,7 +281,7 @@ describe('missing base with real Git', () => {
 })
 
 describe('saved base with real Git', () => {
-  it('starts from the remote branch of a saved name that has no local branch', async () => {
+  async function cloneWithReleaseBranch() {
     const { root, repoPath } = await fixture()
     await git(repoPath, 'checkout', '--quiet', '-b', 'release/1.0')
     await git(repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'release')
@@ -289,14 +289,30 @@ describe('saved base with real Git', () => {
     await git(repoPath, 'checkout', '--quiet', 'main')
     const clone = join(root, 'clone')
     await git(root, 'clone', '--quiet', repoPath, clone)
-    const chosen = await resolveLocalWorktreeCreateBase({
+    return { repoPath, clone, releaseTip }
+  }
+
+  const chooseReleaseBase = (clone: string) =>
+    resolveLocalWorktreeCreateBase({
       repoPath: clone,
       repoWorktreeBaseRef: 'release/1.0',
       resolveDefaultBaseRef: async () => 'origin/main',
       gitOptions: {},
       probes: new RuntimeRemoteFetchController()
     })
+
+  it('starts from the remote branch of a saved name that has no local branch', async () => {
+    const { clone, releaseTip } = await cloneWithReleaseBranch()
+    const chosen = await chooseReleaseBase(clone)
     expect(await git(clone, 'rev-parse', `${chosen?.baseBranch}`)).toBe(releaseTip)
+  })
+
+  it('starts from the default when the saved branch was deleted on the remote', async () => {
+    const { repoPath, clone, releaseTip } = await cloneWithReleaseBranch()
+    await git(repoPath, 'branch', '--quiet', '-D', 'release/1.0')
+    const chosen = await chooseReleaseBase(clone)
+    expect(await git(clone, 'rev-parse', 'refs/remotes/origin/release/1.0')).toBe(releaseTip)
+    expect(chosen?.baseBranch).toBe('origin/main')
   })
 })
 
