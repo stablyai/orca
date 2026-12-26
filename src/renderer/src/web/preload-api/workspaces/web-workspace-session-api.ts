@@ -37,17 +37,27 @@ export function listStoredWorkspaceSessionHostIds(): ExecutionHostId[] {
   return [...hostIds]
 }
 
+/** Every open Orca page writes the shared copy, so a reload prefers the copy this page wrote. */
+function readStoredSession(hostId?: string | null): WorkspaceSessionState {
+  const key = sessionStorageKeyForHost(hostId)
+  const shared = readJson(key, getDefaultWorkspaceSession())
+  return sanitizeWebRuntimeWorkspaceSession(readJson(key, shared, window.sessionStorage))
+}
+
+export function storeWorkspaceSession(
+  session: WorkspaceSessionState,
+  hostId?: string | null
+): void {
+  const key = sessionStorageKeyForHost(hostId)
+  const saved = sanitizeWebRuntimeWorkspaceSession(session)
+  writeJson(key, saved, window.sessionStorage)
+  writeJson(key, saved)
+}
+
 export function getStoredWorkspaceSession(hostId?: string | null): WorkspaceSessionState {
   const resolvedHostId = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
-  if (resolvedHostId !== LOCAL_EXECUTION_HOST_ID) {
-    return sanitizeWebRuntimeWorkspaceSession(
-      readJson(sessionStorageKeyForHost(resolvedHostId), getDefaultWorkspaceSession())
-    )
-  }
-  const localSession = sanitizeWebRuntimeWorkspaceSession(
-    readJson(SESSION_STORAGE_KEY, getDefaultWorkspaceSession())
-  )
-  if (!requireActiveEnvironmentOrNull()) {
+  const localSession = readStoredSession(resolvedHostId)
+  if (resolvedHostId !== LOCAL_EXECUTION_HOST_ID || !requireActiveEnvironmentOrNull()) {
     return localSession
   }
   // Why: replaying browser-local terminal handles first creates stale remote PTYs; mirror host session-tabs instead.
@@ -65,18 +75,9 @@ export function createWebWorkspaceSessionApi(): Partial<PreloadApi> {
       // Mirrors desktop bridge: non-local hosts persist under a host-suffixed key so their sessions stay isolated from local.
       get: (hostId) => Promise.resolve(getStoredWorkspaceSession(hostId)),
       listHostIds: () => Promise.resolve(listStoredWorkspaceSessionHostIds()),
-      set: async (session, hostId) => {
-        writeJson(sessionStorageKeyForHost(hostId), sanitizeWebRuntimeWorkspaceSession(session))
-      },
-      patch: async (patch: WorkspaceSessionPatch, hostId) => {
-        writeJson(
-          sessionStorageKeyForHost(hostId),
-          sanitizeWebRuntimeWorkspaceSession({
-            ...getStoredWorkspaceSession(hostId),
-            ...patch
-          })
-        )
-      },
+      set: async (session, hostId) => storeWorkspaceSession(session, hostId),
+      patch: async (patch: WorkspaceSessionPatch, hostId) =>
+        storeWorkspaceSession({ ...getStoredWorkspaceSession(hostId), ...patch }, hostId),
       // Explicit undefined prevents the web fallback proxy from standing in for desktop-only session IPCs.
       patchEntries: undefined,
       confirmRehydration: undefined,
