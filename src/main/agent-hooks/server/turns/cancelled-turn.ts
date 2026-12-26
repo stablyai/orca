@@ -24,3 +24,16 @@ export function keepCancelledTurn(
     markCodexLeadTurnInterrupted(state, refused.paneKey)
   }
 }
+
+/** A refused event's turn is stale, but the input box Pi read as it sent the event is not. */
+export function withRefusedComposerDraft<Row extends AgentHookEventPayload>(
+  previous: Row,
+  refused: AgentHookEventPayload
+): Row {
+  const { composerDraft } = refused.payload
+  return composerDraft === undefined ||
+    refused.isReplay === true ||
+    composerDraft === previous.payload.composerDraft
+    ? previous
+    : { ...previous, payload: { ...previous.payload, composerDraft } }
+}

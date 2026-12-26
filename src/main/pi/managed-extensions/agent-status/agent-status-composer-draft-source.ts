@@ -1,4 +1,4 @@
-import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
+import type { PiAgentKind } from '#shared/agent-launch/catalog/pi-agent-kind'
 
 /** Mail delivery types into the terminal, so it must wait while the input box holds unsent text. Pi
  *  knows its own box whatever an extension draws, so report it rather than have Orca read the screen. */

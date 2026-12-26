@@ -1,5 +1,6 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import { withHeldChildWaitMainAgent } from '../claude/claude-permission-rows'
+import { withRefusedComposerDraft } from '../turns/cancelled-turn'
 import type { StatusPersistence } from '../persistence/status-persistence'
 import type { HookStatusRows } from './hook-status-rows'
 import type { RuntimeObservedPanes } from './runtime-observed-panes'
@@ -81,6 +82,23 @@ export class StatusRowWriter {
     this.parts.commits.commit(rowBefore, resumed)
     this.parts.persistence.schedule()
     return resumed
+  }
+
+  /** A cancelled turn keeps the row; the event may still say what Pi's input box holds. */
+  holdCancelledTurn(
+    previous: Row | undefined,
+    refused: AgentHookEventPayload,
+    rowBefore: Row | undefined
+  ): Row | undefined {
+    const held = previous && withRefusedComposerDraft(previous, refused)
+    if (held && held !== previous) {
+      if (!this.parts.rows.write(held)) {
+        return undefined
+      }
+      this.parts.persistence.schedule()
+    }
+    this.parts.commits.commit(rowBefore, held)
+    return held
   }
 
   /** An open Claude permission dialog keeps the row; the event may still add main-agent progress. */

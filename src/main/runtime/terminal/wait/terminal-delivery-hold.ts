@@ -1,5 +1,5 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { isExtensionFramedPiComposerEmptyToCursor } from '../../../../shared/terminal/input/pi-composer'
+import { isExtensionFramedPiComposerEmptyToCursor } from '#shared/terminal/input/pi-composer'
 import {
   agentComposerHoldsTextAtCursor,
   agentComposerHoldsUnsentText

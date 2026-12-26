@@ -261,8 +261,7 @@ export class AgentStatusApplier {
     const latch = resolveCancelVerdictLatch(previous, attachedPayload, Date.now())
     if (latch.hold) {
       keepCancelledTurn(this.parts.rows.state, previous, attachedPayload)
-      this.parts.commits.commit(rowBefore, previous)
-      return previous
+      return this.parts.writer.holdCancelledTurn(previous, attachedPayload, rowBefore)
     }
     const heldStop = this.parts.heldStops.follow(previous, latch.event, incoming, landHeldStop)
     if (heldStop === 'held') {
