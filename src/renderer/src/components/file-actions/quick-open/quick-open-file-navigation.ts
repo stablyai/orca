@@ -4,7 +4,7 @@ import {
 } from '../../../../../shared/quick-open/quick-open-path-search'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { joinPath, getRelativePathInsideRoot } from '@/lib/path'
 import { useAppStore } from '@/store'
 import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
@@ -31,7 +31,9 @@ export async function openQuickOpenFile(
   root: string,
   navigation: QuickOpenQueryTarget,
   rawQuery?: string,
-  assertInteractionCurrent: () => void = () => {}
+  assertInteractionCurrent: () => void = () => {},
+  /** Runs in the open's own tick, so a dialog drops its focus trap before the editor takes focus. */
+  onOpened: () => void = () => {}
 ): Promise<void> {
   const guard = captureFileExplorerOperationGuard(
     worktreeId,
@@ -160,11 +162,15 @@ export async function openQuickOpenFile(
       language: detectLanguage(filePath),
       mode: 'edit'
     },
-    { requireSelectionForResult: !literalSelected && navigation.line !== undefined }
+    {
+      focusEditor: true,
+      requireSelectionForResult: !literalSelected && navigation.line !== undefined
+    }
   )
+  onOpened()
   if (!literalSelected && navigation.line !== undefined) {
     const fileId = typeof opened === 'string' ? opened : await opened
-    assertCurrent()
+    guard.assertCurrent()
     if (!fileId) {
       return
     }

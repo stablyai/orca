@@ -5995,6 +5995,7 @@
     "githubProjectList": {
       "browseProjects": "浏览项目",
       "chooseProject": "选择 GitHub 项目",
+      "currentIteration": "当前",
       "emptyField": "空",
       "issueSubtitle": "议题 · {{repository}}{{number}}",
       "itemSubtitle": "项目事项 · {{repository}}{{number}}",

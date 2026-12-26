@@ -46,11 +46,13 @@ async function splitTab(exited: number) {
   }
   /** Runs `meanwhile` once a close reaches main's layout, before it is written. */
   const beforeCommit = (meanwhile: () => Promise<unknown>): void => {
-    const apply = runtime.applyLayoutCommand.bind(runtime)
-    vi.spyOn(runtime, 'applyLayoutCommand').mockImplementationOnce(async (command, run) => {
-      await meanwhile()
-      return apply(command, run)
-    })
+    const apply = runtime.parts.layout.applyLayoutCommand.bind(runtime.parts.layout)
+    vi.spyOn(runtime.parts.layout, 'applyLayoutCommand').mockImplementationOnce(
+      async (command, run) => {
+        await meanwhile()
+        return apply(command, run)
+      }
+    )
   }
   return { runtime, dead, sibling, siblingPtyId: started[1]!.ptyId!, panes, beforeCommit }
 }

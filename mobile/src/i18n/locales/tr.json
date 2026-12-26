@@ -5877,6 +5877,7 @@
     "githubProjectList": {
       "browseProjects": "Projelere göz at",
       "chooseProject": "Bir GitHub projesi seçin",
+      "currentIteration": "Güncel",
       "emptyField": "Boş",
       "issueSubtitle": "Sorun · {{repository}}{{number}}",
       "itemSubtitle": "Proje öğesi · {{repository}}{{number}}",
