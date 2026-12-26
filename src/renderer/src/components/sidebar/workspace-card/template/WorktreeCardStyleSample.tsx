@@ -96,7 +96,7 @@ const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['rende
   AgentMarkStack: () => (
     <span className="flex h-4 items-center gap-1 px-0.5">
       <AgentMarkIcon agentType={AGENT} active={false} />
-      <ChevronDown className="size-2.5 -rotate-90 text-muted-foreground opacity-70" />
+      <ChevronDown className="size-2.5 -rotate-90 text-muted-foreground opacity-85" />
     </span>
   ),
   Agents: ({ tight }, _children, { foldsAgents, agentState, agentMessage }) =>

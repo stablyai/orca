@@ -200,8 +200,7 @@
             {
               "el": "Row",
               "props": {
-                "grow": true,
-                "keep": "=vars.line2Agents && !vars.projectNameInMeta",
+                "grow": "=vars.line2Agents ? 'content' : true",
                 "align": "center",
                 "gap": "md",
                 "overflow": "clip"
@@ -210,7 +209,10 @@
                 {
                   "el": "ProjectNameBadge",
                   "when": "vars.projectNameInMeta",
-                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                  "props": {
+                    "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming",
+                    "steady": "=vars.line2Agents"
+                  }
                 },
                 {
                   "el": "ChildToggle",
@@ -256,6 +258,7 @@
               "props": {
                 "push": true,
                 "keep": "=!vars.line2Agents",
+                "yield": "=vars.line2Agents",
                 "align": "center",
                 "gap": "sm",
                 "inset": "end"

@@ -352,6 +352,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     return null
   }
 
+  const hasOverflow = totalCount > marks.length
   return (
     <Button
       variant="sidebar-chip"
@@ -371,29 +372,35 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       onPointerLeave={hover?.onPointerLeave}
       onFocus={hover?.onFocus}
       onKeyDown={handleKeyDown}
-      className="group/agent-stack min-w-0 shrink"
+      className={cn(
+        'group/agent-stack min-w-0 shrink',
+        // Reserves the closed button's narrowest icons, so a full row divides its width the same way open or closed.
+        listOpen && (hasOverflow ? 'ml-9' : 'ml-4.5')
+      )}
     >
+      {/* When the row is too narrow, whole icons wrap out of sight so nothing after them moves. */}
       {listOpen ? null : (
-        // When the row is too narrow, whole icons wrap out of sight so nothing after them moves.
-        <span className="flex h-3.5 min-w-0 flex-wrap items-center justify-end gap-x-0.5 gap-y-2 overflow-clip [overflow-clip-margin:2px]">
-          {marks.map(({ paneKey, kind, badge }) => (
-            <span
-              key={paneKey}
-              className="relative inline-flex size-3.5 shrink-0 items-center justify-center"
-            >
-              <AgentMarkIcon
-                agentType={kind}
-                active={badge !== null}
-                className={cn(
-                  'transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:contrast-150 dark:group-focus-visible/agent-stack:brightness-115 motion-reduce:transition-none',
-                  badge === 'monitoring' && MONITORING_LOGO_CUTOUT_CLASS
-                )}
-              />
-              {badge ? <MarkBadgeGlyph badge={badge} /> : null}
-            </span>
-          ))}
-          {totalCount > marks.length ? (
-            <span className="relative ml-0.5 inline-flex size-3.5 shrink-0 items-center justify-center">
+        <>
+          <span className="flex h-3.5 min-w-0 flex-wrap items-center justify-end gap-x-0.5 gap-y-2 overflow-clip [overflow-clip-margin:3px]">
+            {marks.map(({ paneKey, kind, badge }) => (
+              <span
+                key={paneKey}
+                className="relative inline-flex size-3.5 shrink-0 items-center justify-center"
+              >
+                <AgentMarkIcon
+                  agentType={kind}
+                  active={badge !== null}
+                  className={cn(
+                    'transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:contrast-150 dark:group-focus-visible/agent-stack:brightness-115 motion-reduce:transition-none',
+                    badge === 'monitoring' && MONITORING_LOGO_CUTOUT_CLASS
+                  )}
+                />
+                {badge ? <MarkBadgeGlyph badge={badge} /> : null}
+              </span>
+            ))}
+          </span>
+          {hasOverflow ? (
+            <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
               <MoreHorizontal
                 aria-hidden="true"
                 className="size-2.5 shrink-0 text-muted-foreground"
@@ -401,14 +408,14 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
               {overflowBadge ? <MarkBadgeGlyph badge={overflowBadge} /> : null}
             </span>
           ) : null}
-        </span>
+        </>
       )}
       <ChevronDown
         aria-hidden="true"
         className={cn(
-          'size-2.5 shrink-0 text-muted-foreground transition-[opacity,transform] motion-reduce:transition-none',
+          'size-2.5 shrink-0 transition-[opacity,transform] motion-reduce:transition-none',
           !listOpen &&
-            '-rotate-90 opacity-70 group-hover/agent-stack:opacity-100 group-focus-visible/agent-stack:opacity-100'
+            '-rotate-90 opacity-85 group-hover/agent-stack:opacity-100 group-focus-visible/agent-stack:opacity-100'
         )}
       />
     </Button>

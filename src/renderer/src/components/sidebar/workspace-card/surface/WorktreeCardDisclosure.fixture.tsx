@@ -107,34 +107,48 @@ export const childAgents = defineFixture({
   }
 })
 
-// Every item the details row can hold, at the narrowest sidebar: the label gives way, never the chevron.
 const REMOTE_REPO = { ...FIXTURE_REPO, executionHostId: 'runtime:env-sample' as const }
-export const crowded = defineFixture({
-  width: 220,
-  setup: () => {
-    seedWorkspaces(seeds, now)
-    useAppStore.setState({
-      repos: [REMOTE_REPO],
-      worktreeCardProperties: ['status', 'inline-agents', 'branch', 'host', 'pr']
-    })
-  },
-  render: () => (
-    <div className="bg-worktree-sidebar py-1.5 text-worktree-sidebar-foreground">
-      <WorktreeCard
-        worktree={{ ...worktrees[1], linkedPR: 412 }}
-        repo={REMOTE_REPO}
-        isActive={false}
-        hostContextLabel="devbox"
-        lineageChildCount={1}
-        lineageChildRefs={[lineageChildRef(worktrees[2], REMOTE_REPO)]}
-        onLineageToggle={() => {}}
-        nativeDragEnabled={false}
-      />
-    </div>
-  )
-})
 
+/** Every item the details row can hold; `project` adds the name badge Pinned and ungrouped cards show. */
+function crowdedCard({ width, project, host }: { width: number; project?: string; host?: string }) {
+  const repo = { ...(host ? REMOTE_REPO : FIXTURE_REPO), ...(project && { displayName: project }) }
+  return defineFixture({
+    // ComponentFixtureFrame adds p-4 (32px) around the rendered sidebar slice.
+    width: width + 32,
+    setup: () => {
+      seedWorkspaces(seeds, now)
+      useAppStore.setState({
+        repos: [repo],
+        worktreeCardProperties: ['status', 'inline-agents', 'branch', 'host', 'pr']
+      })
+    },
+    render: () => (
+      <div className="bg-worktree-sidebar py-1.5 text-worktree-sidebar-foreground">
+        <WorktreeCard
+          worktree={{ ...worktrees[1], linkedPR: 412 }}
+          repo={repo}
+          isActive={false}
+          showProjectNameBadge={project !== undefined}
+          hostContextLabel={host}
+          lineageChildCount={1}
+          lineageChildRefs={[lineageChildRef(worktrees[2], repo)]}
+          onLineageToggle={() => {}}
+          nativeDragEnabled={false}
+        />
+      </div>
+    )
+  })
+}
+
+export const crowded = crowdedCard({ width: 220, host: 'devbox' })
 export const crowdedExpanded = defineFixture({ ...crowded, interact: expanded.interact })
+export const pinned220 = crowdedCard({ width: 220, project: 'garden-planner' })
+export const pinned280 = crowdedCard({ width: 280, project: 'garden-planner' })
+export const pinnedRemote320 = crowdedCard({
+  width: 320,
+  project: 'garden-planner',
+  host: 'windows-high-spec'
+})
 
 export const sendTargetPicker = defineFixture({
   ...collapsed,

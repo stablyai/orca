@@ -146,7 +146,7 @@ const buttonVariants = cva(
           'border border-status-warning-border bg-status-warning-background text-status-warning-text hover:bg-status-warning/15 hover:text-status-warning-text',
         // A sidebar card details-row chip (e.g. agent mark stack): no resting fill, subtle text emphasis on hover or while expanded.
         'sidebar-chip':
-          'text-muted-foreground not-aria-disabled:hover:bg-worktree-sidebar-foreground/8 hover:text-worktree-sidebar-foreground aria-disabled:cursor-default aria-expanded:text-worktree-sidebar-foreground dark:not-aria-disabled:hover:bg-worktree-sidebar-foreground/10 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
+          'text-muted-foreground not-aria-disabled:hover:bg-worktree-sidebar-foreground/8 not-aria-disabled:hover:text-worktree-sidebar-foreground aria-disabled:cursor-default aria-expanded:text-worktree-sidebar-foreground dark:not-aria-disabled:hover:bg-worktree-sidebar-foreground/10 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
         // A filled sidebar card details-row chip (e.g. inline child worktree toggle): separates clearly from idle and active sidebar cards in every theme.
         'sidebar-chip-filled':
           'border border-worktree-sidebar-foreground/8 bg-worktree-sidebar-foreground/8 text-worktree-sidebar-foreground hover:bg-worktree-sidebar-foreground/14 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring dark:border-worktree-sidebar-foreground/10 dark:bg-worktree-sidebar-foreground/10 dark:hover:bg-worktree-sidebar-foreground/16',

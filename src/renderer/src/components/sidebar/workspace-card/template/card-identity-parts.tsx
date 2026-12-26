@@ -303,11 +303,12 @@ export const CARD_IDENTITY_PARTS = {
       />
     ) : null
   ),
-  ProjectNameBadge: part(['hasHoverDetails'], (props, _children, card) =>
+  ProjectNameBadge: part(['hasHoverDetails', 'steady'], (props, _children, card) =>
     card.repo ? (
       <WorktreeCardProjectNameBadge
         repo={card.repo}
         card={card}
+        steady={props.steady === true}
         hasHoverDetails={props.hasHoverDetails === true}
       />
     ) : null
