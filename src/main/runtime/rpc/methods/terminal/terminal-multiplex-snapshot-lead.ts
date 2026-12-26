@@ -2,7 +2,7 @@ import { TERMINAL_MULTIPLEX_PENDING_MAX_BYTES } from '../../../../../shared/term
 import { terminalStreamByteLength } from '../../terminal/terminal-stream-byte-length'
 import type { TerminalOutputMeta } from '../../terminal/terminal-output-frame-chunks'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
-import { replaySnapshotCoveredQueries } from './terminal-multiplex-yielded-queries'
+import { extractCoveredEffects } from './terminal-snapshot-covered-effects'
 import { appendPendingMultiplexOutput, getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 import type { TerminalMultiplexStream, TerminalOutputChunk } from './terminal-stream-types'
 
@@ -11,7 +11,12 @@ const SNAPSHOT_LEAD_MAX_MS = 1_000
 
 export type SnapshotLead = {
   seq: number
-  escapeTail: string | undefined
+  /** How much output was still on its way when the snapshot went out. */
+  length: number
+  /** The sequence the snapshot ends inside. */
+  escapeTail: string
+  /** The sequence the stream was inside when the snapshot went out. */
+  arrivedEscapeTail: string
   held: TerminalOutputChunk[]
   timer: ReturnType<typeof setTimeout>
 }
@@ -21,23 +26,29 @@ export function armSnapshotLead(
   state: TerminalMultiplexConnection,
   stream: TerminalMultiplexStream,
   snapshotSeq: number | undefined,
-  escapeTail: string | undefined
+  escapeTail = ''
 ): void {
   if (snapshotSeq === undefined) {
     return
   }
-  const lead = state.runtime.getProviderSnapshotLead(stream.ptyId, snapshotSeq)
-  if (lead <= 0 || lead > TERMINAL_MULTIPLEX_PENDING_MAX_BYTES) {
+  const length = state.runtime.getProviderSnapshotLead(stream.ptyId, snapshotSeq)
+  if (length <= 0 || length > TERMINAL_MULTIPLEX_PENDING_MAX_BYTES) {
     return
   }
   const timer = setTimeout(() => flushHeldOutput(stream), SNAPSHOT_LEAD_MAX_MS)
   timer.unref?.()
-  stream.snapshotLead = { seq: snapshotSeq, escapeTail, held: [], timer }
+  stream.snapshotLead = {
+    seq: snapshotSeq,
+    length,
+    escapeTail,
+    arrivedEscapeTail: state.runtime.getPtyEscapeTail(stream.ptyId),
+    held: [],
+    timer
+  }
 }
 
 /** Returns the output the snapshot does not cover, or null while the stream has yet to pass it. */
 export function takeOutputPastSnapshotLead(
-  state: TerminalMultiplexConnection,
   stream: TerminalMultiplexStream,
   data: string,
   meta: TerminalOutputMeta | undefined
@@ -52,21 +63,43 @@ export function takeOutputPastSnapshotLead(
   }
   const chunk = { data, bytes: terminalStreamByteLength(data), meta }
   const startSeq = meta.seq - meta.rawLength
-  // The second test keeps a query copied out of a gap that ended exactly at the snapshot.
-  if (startSeq < lead.seq || meta.seq === lead.seq) {
-    // Rewritten text has no offset to cut at, so the chunk that crosses the snapshot goes out whole.
-    if (meta.seq > lead.seq && (meta.transformed || meta.rawLength !== data.length)) {
+  if (startSeq > lead.seq || (startSeq === lead.seq && meta.rawLength > 0)) {
+    if (!sendCoveredEffects(stream, lead)) {
       flushHeldOutput(stream)
-      return { data, meta }
     }
-    lead.held.push(chunk)
-    if (meta.seq < lead.seq) {
-      return null
-    }
+    return { data, meta }
+  }
+  lead.held.push(chunk)
+  if (meta.seq < lead.seq) {
+    return null
+  }
+  // Rewritten text has no offset to cut at, so the chunk that crosses the snapshot goes out whole.
+  const isUncuttable = meta.transformed || meta.rawLength !== data.length
+  if ((meta.seq > lead.seq && isUncuttable) || !sendCoveredEffects(stream, lead)) {
+    flushHeldOutput(stream)
+    return null
+  }
+  return getOutputAfterSnapshotSeq(chunk, lead.seq)
+}
+
+/** Drops what the snapshot shows but still sends what it cannot carry, such as queries and bells. Returns false, sending nothing, when they cannot be told apart. */
+function sendCoveredEffects(stream: TerminalMultiplexStream, lead: SnapshotLead): boolean {
+  const covered = lead.held.map(({ data, meta }) =>
+    meta?.seq !== undefined && meta.seq > lead.seq
+      ? data.slice(0, data.length - (meta.seq - lead.seq))
+      : data
+  )
+  const kept = extractCoveredEffects(lead.arrivedEscapeTail + covered.join(''))
+  if (!kept) {
+    return false
   }
   disarmSnapshotLead(stream)
-  replaySnapshotCoveredQueries(state, stream, lead.held, lead.seq, lead.escapeTail)
-  return getOutputAfterSnapshotSeq(chunk, lead.seq)
+  if (kept.effects || kept.cutSequence) {
+    // CAN leaves the sequence the snapshot ends inside; the last part then opens it again.
+    const data = `${lead.escapeTail && '\x18'}${kept.effects}${kept.cutSequence || lead.escapeTail}`
+    stream.outputBatcher.push(data, { seq: lead.seq, rawLength: lead.length, transformed: true })
+  }
+  return true
 }
 
 /** Sends held output as live, with what is batched: the stream may never reach the snapshot to prove it covered. */

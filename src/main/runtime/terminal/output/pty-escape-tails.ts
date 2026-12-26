@@ -18,6 +18,11 @@ export class PtyEscapeTails {
     }
   }
 
+  /** The unfinished sequence the PTY's output so far ends inside. */
+  of(ptyId: string): string {
+    return this.tails.get(ptyId)?.tail ?? ''
+  }
+
   /** Advance the per-PTY partial-escape tail once and cache its boundary transition for immediate delivery handoff. */
   advance(ptyId: string, data: string): { before: string; after: string } {
     const previous = this.tails.get(ptyId) ?? GROUND_PARTIAL_ESCAPE_TAIL_STATE

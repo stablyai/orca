@@ -115,7 +115,7 @@ export async function initializeMultiplexStream(
       return
     }
     const yieldedQuery = recordYieldedTerminalQueries(runtime, stream, data, meta)
-    const output = takeOutputPastSnapshotLead(state, stream, data, meta)
+    const output = takeOutputPastSnapshotLead(stream, data, meta)
     if (!output) {
       return
     }

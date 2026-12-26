@@ -7,9 +7,11 @@ import {
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { publishPtyEndpointLoss } from '../../../terminal/pty-endpoint-loss-signal'
+import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import { initializeMultiplexStream } from './terminal-multiplex-stream-initialization'
+import type { TerminalMultiplexStream } from './terminal-stream-types'
 
 const PTY_ID = 'pty-lead'
 const ATTACHED_AT = 100
@@ -25,8 +27,8 @@ afterEach(() => {
   _resetHiddenRendererPtyDeliveryGateForTest()
 })
 
-/** Attaches a view whose snapshot already holds `covered`, none of which has arrived as live output. */
-async function attachWithSnapshotAhead(covered: string) {
+/** Attaches views whose snapshot already holds `covered`, of which only `arrived` came before it as live output. */
+async function attachWithSnapshotAhead(covered: string, { views = 1, arrived = '' } = {}) {
   const runtime = new OrcaRuntimeService(partialRuntimeStore({ getSettings: () => ({}) }))
   runtime.setPtyController({
     write: () => true,
@@ -51,11 +53,39 @@ async function attachWithSnapshotAhead(covered: string) {
   )
   vi.spyOn(runtime.parts.queries, 'readTerminal').mockResolvedValue(testDouble({ tail: [] }))
 
+  const attached = Array.from({ length: views }, () => attachView(runtime))
+  const streams = await Promise.all(attached.map((view) => view.subscribe()))
+  if (arrived) {
+    runtime.parts.ingestion.onPtyData(PTY_ID, arrived, 1)
+  }
+  await Promise.all(attached.map((view) => view.publish()))
+  const [view] = attached
+  const [stream] = streams
+  if (!view || !stream) {
+    throw new Error('no view attached')
+  }
+  expect(view.received).toEqual({ snapshot: covered, live: '' })
+  const liveOf = (index: number): string => {
+    streams[index]?.outputBatcher.flush()
+    return attached[index]?.received.live ?? ''
+  }
+  return {
+    print: (data: string, rawLength?: number, transformed?: boolean) =>
+      runtime.parts.ingestion.onPtyData(PTY_ID, data, 1, rawLength, transformed),
+    gap: (chars: number) => runtime.parts.ingestion.notePtyDataGap(PTY_ID, chars),
+    live: (): string => liveOf(0),
+    liveOfAll: (): string[] => attached.map((_view, index) => liveOf(index))
+  }
+}
+
+let nextConnection = 0
+
+function attachView(runtime: OrcaRuntimeService) {
   const received = { snapshot: '', live: '' }
   const decoder = new TextDecoder()
   const connection = testDouble<TerminalMultiplexConnection>({
     runtime,
-    connectionId: 'connection-1',
+    connectionId: `connection-${++nextConnection}`,
     closed: false,
     streams: new Map(),
     registerBinaryStreamHandler: () => () => {},
@@ -66,28 +96,29 @@ async function attachWithSnapshotAhead(covered: string) {
       }
       return true
     },
-    queueOrSendOutput: (_stream: unknown, chunk: { bytes: Uint8Array }) => {
-      received.live += decoder.decode(chunk.bytes)
+    queueOrSendOutput: (_stream: unknown, chunk: TerminalOutputFrameChunk) => {
+      const text = decoder.decode(chunk.bytes)
+      received.live +=
+        chunk.opcode === TerminalStreamOpcode.OutputSpan ? JSON.parse(text).data : text
     }
   })
   const request = {
     streamId: 1,
     terminal: 'terminal-1',
-    client: { type: 'desktop', id: 'desktop-1' }
+    client: { type: 'desktop', id: `desktop-${nextConnection}` }
   } as const
-  const stream = await initializeMultiplexStream(connection, request, PTY_ID, () => {})
-  if (!stream) {
-    throw new Error('stream did not attach')
-  }
-  await publishMultiplexInitialSnapshot(connection, request, stream)
-  expect(received).toEqual({ snapshot: covered, live: '' })
+  let stream: TerminalMultiplexStream | null = null
   return {
-    print: (data: string, rawLength?: number, transformed?: boolean) =>
-      runtime.parts.ingestion.onPtyData(PTY_ID, data, 1, rawLength, transformed),
-    gap: (chars: number) => runtime.parts.ingestion.notePtyDataGap(PTY_ID, chars),
-    live: (): string => {
-      stream.outputBatcher.flush()
-      return received.live
+    received,
+    subscribe: async () => {
+      stream = await initializeMultiplexStream(connection, request, PTY_ID, () => {})
+      return stream
+    },
+    publish: async () => {
+      if (!stream) {
+        throw new Error('stream did not attach')
+      }
+      await publishMultiplexInitialSnapshot(connection, request, stream)
     }
   }
 }
@@ -104,12 +135,48 @@ it('sends each character once when output the snapshot covers arrives after it',
   }
 })
 
-it('still has the viewer answer a query the snapshot covers', async () => {
-  const view = await attachWithSnapshotAhead('$ \x1b[6n\x1b[c')
-  view.print('$ \x1b[6')
-  view.print('n\x1b[c')
-  view.print('next')
-  expect(view.live()).toBe('\x1b[6n\x1b[cnext')
+// Reply queries, then mode changes, then what a view reacts to without replying.
+const EFFECTS = [
+  '\x1b[6n\x1b]7501;?\x07\x1b[c\x1b]4;1;?\x07\x1b[?2026$p\x1bP$qm\x1b\\',
+  '\x1b[?2031h\x1b[?2031l\x1b[?1004h\x1b[5 q',
+  '\x07\x1b]52;c;aGk=\x07\x1b]0;title\x07\x1b]7;file:///tmp\x07\x1b]133;D;0\x07'
+]
+
+it('sends every view what the snapshot cannot carry, once and without the text', async () => {
+  const painted = ['\x1b[2J\x1b[3;1H$ ', '\x1b[31mred\x1b[0m\r\n', '\x1b[?1049h\x1b[?25l']
+  const covered = EFFECTS.map((effects, index) => painted[index] + effects).join('')
+  for (const size of [1, 7, covered.length]) {
+    const terminal = await attachWithSnapshotAhead(covered, { views: 2 })
+    const printed = `${covered}next`
+    for (let start = 0; start < printed.length; start += size) {
+      terminal.print(printed.slice(start, start + size))
+    }
+    expect(terminal.liveOfAll()).toEqual([`${EFFECTS.join('')}next`, `${EFFECTS.join('')}next`])
+  }
+})
+
+it('finishes a sequence that starts before the snapshot or ends after it', async () => {
+  const early = await attachWithSnapshotAhead('$ \x1b[c', { arrived: '$ \x1b[' })
+  early.print('cnext')
+  expect(early.live()).toBe('\x1b[cnext')
+
+  const late = await attachWithSnapshotAhead('one\x1b[?20')
+  late.print('one\x1b[?2031lnext')
+  expect(late.live()).toBe('\x1b[?2031lnext')
+})
+
+it('repeats output it cannot take apart rather than lose an effect', async () => {
+  for (const covered of [
+    'one\x1bPq#0~\x1b\\',
+    'one\x1b_Gi=1,a=q;AAAA\x1b\\',
+    'one\x1b]1337;File=:AA==\x07',
+    'one\x1bctwo\x1b[c',
+    'https://github.com/stablyai/orca/pull/1\r\n'
+  ]) {
+    const view = await attachWithSnapshotAhead(covered)
+    view.print(`${covered}next`)
+    expect(view.live()).toBe(`${covered}next`)
+  }
 })
 
 it('replays a query copied out of a gap that ends where the snapshot does', async () => {
@@ -123,7 +190,7 @@ it('replays a query copied out of a gap that ends where the snapshot does', asyn
 it('sends rewritten output that crosses the snapshot whole, since it cannot be cut', async () => {
   const view = await attachWithSnapshotAhead('one')
   view.print('ONE+two', 9, true)
-  expect(JSON.parse(view.live())).toEqual({ data: 'ONE+two', rawLength: 9, transformed: true })
+  expect(view.live()).toBe('ONE+two')
 })
 
 it('drops nothing when the stream never reaches the snapshot', async () => {
