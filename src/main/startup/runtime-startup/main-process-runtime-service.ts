@@ -34,7 +34,7 @@ import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/t
 import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-environments/requests/orchestration-environment-transport'
 import { lazyHostPoolRecipes } from '../../ipc/runtime-environments/pools/lazy-host-pool-recipes'
 import { installHostPoolRecipes } from '../../runtime/orchestration/hosts/pools/host-pool-recipe-port'
-import { wireFleetPieces } from './fleet-integration-wiring'
+import { wireFleetPieces } from '../../fleet/fleet-integration-wiring'
 import { mayHoldGatewayCredentials } from '../../runtime/orchestration/db/hosts/host-gateway-cert-store'
 import { createRemoteServerLayoutTransport } from '../../ipc/runtime-environments/workspace-layout/remote-server-layout-transport'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'

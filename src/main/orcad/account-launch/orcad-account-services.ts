@@ -158,7 +158,7 @@ export function createOrcadAccountServices(args: {
         resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings())
       })
       // The fleet's host, pool and worker-account pieces bind once the runtime has its accounts.
-      void import('../../startup/runtime-startup/fleet-integration-wiring')
+      void import('../../fleet/fleet-integration-wiring')
         .then((m) => m.wireFleetPieces(runtime, args.registerCleanup))
         .catch((error: unknown) => console.warn('[fleet] wiring failed', error))
     }
