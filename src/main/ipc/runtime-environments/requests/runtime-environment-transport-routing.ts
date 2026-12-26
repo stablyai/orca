@@ -51,6 +51,8 @@ export type CallOptions = {
   responseTimeoutMs?: number
   /** A preflight read that must not leave a control connection or status retries behind. */
   observeOnly?: true
+  /** Bypass a backed-off failed status verdict for an explicit caller-initiated check. */
+  force?: true
   /** A poll, not the user: it is no use of an idle host. */
   background?: boolean
   onDispatched?: () => void

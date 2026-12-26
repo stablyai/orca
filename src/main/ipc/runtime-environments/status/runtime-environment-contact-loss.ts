@@ -1,4 +1,5 @@
 import {
+  isHostKeyMismatchFailure,
   runtimeHostStatusBlockedReason,
   UNREACHED_RUNTIME_HOST_CODES,
   type RuntimeHostStatusResponse
@@ -87,7 +88,10 @@ export function noteRuntimeEnvironmentStatusContact(
 ): void {
   if (response.ok || runtimeHostStatusBlockedReason(response)) {
     noteReached(environmentId)
-  } else if (UNREACHED_RUNTIME_HOST_CODES.has(response.error.code)) {
+  } else if (
+    UNREACHED_RUNTIME_HOST_CODES.has(response.error.code) ||
+    isHostKeyMismatchFailure(response)
+  ) {
     noteUnreached(environmentId, now)
   }
 }
