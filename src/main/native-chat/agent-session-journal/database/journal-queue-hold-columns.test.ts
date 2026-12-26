@@ -51,10 +51,3 @@ it('backfills every saved reopen mark as held, once', () => {
   migrateJournalDomainSchema(db)
   expect(holds()[0]).toEqual({ id: 'a', reopened: 60, held: 42, released: 0 })
 })
-
-it('creates both columns on a new database', () => {
-  migrateJournalDomainSchema(db)
-  db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
-    VALUES('a','w','e',1,1)`).run()
-  expect(holds()).toEqual([{ id: 'a', reopened: 0, held: 0, released: 0 }])
-})

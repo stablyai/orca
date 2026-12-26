@@ -1,9 +1,4 @@
-import {
-  getExtensionField,
-  mergeAttributes,
-  type PasteRuleFinder,
-  type PasteRuleMatch
-} from '@tiptap/core'
+import { mergeAttributes, type PasteRuleFinder, type PasteRuleMatch } from '@tiptap/core'
 import Link from '@tiptap/extension-link'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { find as findLinks } from 'linkifyjs'
@@ -12,8 +7,6 @@ import {
   splitAtProseUrlTerminators
 } from '../../../../../../shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
-import { typedLinkStaysText } from './rich-markdown-typed-link'
-import { correctMarkInputRule } from '../schema/rich-markdown-mark-input-rule'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -55,13 +48,13 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
 }
 
 export const RichMarkdownLink = Link.extend({
-  // @tiptap/markdown applies a parsed mark to text nodes only, so an image inside a link lost its target.
+  // @tiptap/markdown marks parsed text nodes only, so an image or inline HTML in a link lost its target.
   parseMarkdown: (token, helpers) => {
     const attrs = { href: token.href, title: token.title || null }
     const content = helpers
       .parseInline(token.tokens ?? [])
       .map((node) =>
-        node.type === 'image'
+        node.type === 'image' || node.type === 'rawMarkdownHtmlInline'
           ? { ...node, marks: [...(node.marks ?? []), { type: 'link', attrs }] }
           : node
       )
@@ -101,7 +94,17 @@ export const RichMarkdownLink = Link.extend({
             if (view.state.selection.empty) {
               return false
             }
-            const text = slice.content.textBetween(0, slice.content.size)
+            // A line copied with its newline still links; an image or a second line must paste.
+            const lines = slice.content
+              .textBetween(0, slice.content.size, '\n', (leaf) =>
+                leaf.type.name === 'hardBreak' ? '\n' : ' '
+              )
+              .split('\n')
+              .filter(Boolean)
+            if (lines.length !== 1) {
+              return false
+            }
+            const [text] = lines
             const link = findLinks(text, { defaultProtocol }).find(
               (item) => item.isLink && item.value === text
             )
@@ -114,19 +117,6 @@ export const RichMarkdownLink = Link.extend({
         }
       })
     ]
-  },
-  addInputRules() {
-    // Tiptap's `markdownLinks` option would also convert pasted text.
-    const markdownRules = getExtensionField<NonNullable<typeof Link.config.addInputRules>>(
-      Link,
-      'addInputRules',
-      { ...this, options: { ...this.options, markdownLinks: true } }
-    )
-    return markdownRules().map((rule) => {
-      const { handler } = rule
-      rule.handler = (props) => (typedLinkStaysText(props, this.type) ? null : handler(props))
-      return correctMarkInputRule(rule, this.type)
-    })
   },
   addPasteRules() {
     const rules = this.parent?.() ?? []

@@ -13,7 +13,7 @@ import {
   writesNamedTabList
 } from './teammate-rules'
 import { botLinearWorkspaces, botSlackApps } from '../../../shared/bot-types'
-import { botOfSession } from '../bot-session-tabs'
+import { botOfSession } from '../chats/bot-session-tabs'
 import { webhookAgentOf } from '../../runtime/rpc/methods/bots-composio-ingress'
 import {
   admitBotShareCall,
@@ -117,7 +117,7 @@ async function writesHostTabsInOwnHome(
     (writesHostTabList(methodName) &&
       named !== 'new' &&
       !scope.viewsOwnerList &&
-      (await context.runtime.namesTeammateHome(named.worktree, scope)))
+      (await context.runtime.callerTabLists.namesOwnHome(named.worktree, scope)))
   )
 }
 

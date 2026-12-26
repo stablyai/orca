@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { runEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { workspaceOwnerHostId } from '@/lib/workspace/ownership/workspace-row-owner-host'
-import { wslHostStopReasonMessage } from '../host-admission/wsl/wsl-host-failure-text'
+import { wslHostStopReasonMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 
 /** Stop terminals/server, remove records and refresh hosts; report anything still running that keeps the distro alive. */
 async function removeWslHostImpl(environmentId: string): Promise<void> {

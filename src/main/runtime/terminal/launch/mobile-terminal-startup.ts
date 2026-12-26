@@ -118,6 +118,7 @@ export class RuntimeMobileTerminalCommands {
       ...(sessionOptions
         ? {
             sessionOptions,
+            listedEfforts: record.launchPreferences?.listedEfforts,
             sessionOptionsOverrideAgentArgs: true,
             sessionOptionsOverrideRecordedCommand: true
           }

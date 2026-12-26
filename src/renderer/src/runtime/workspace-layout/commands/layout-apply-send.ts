@@ -229,7 +229,7 @@ export function sendLayoutApply(
   const tabHold = tabHolds.length > 0 ? holdDrawnTabs(tabHolds) : null
   const { replied, release } = releaseLayoutApplyHolds(command.type, [hold, tabHold])
   const target: RuntimeClientTarget = server
-    ? server.viaDesktopMain
+    ? server.desktopMainWorkspace
       ? { kind: 'local' }
       : { kind: 'environment', environmentId: server.route.environmentId }
     : { kind: 'local' }
@@ -261,7 +261,7 @@ export function sendLayoutApply(
   }
   callLayoutApply(
     target,
-    worktreeId,
+    server?.desktopMainWorkspace ?? worktreeId,
     server?.command ?? translateLocalGroupRatios(worktreeId, command),
     answer,
     () => {

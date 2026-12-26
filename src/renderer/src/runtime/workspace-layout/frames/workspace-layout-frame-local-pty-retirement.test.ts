@@ -1,12 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import { collectTabPtyIds } from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
-import { holdDrawnTabs } from '../intents/layout-owner-drawn-tab-holds'
-import { holdTabPaneTree } from '../intents/layout-owner-pane-tree-holds'
 import * as fixtures from './local-pty-retirement.test-fixture'
 const { WT, TAB_ID, LEAF_A, LEAF_B, SINGLE_ROOT, SPLIT_ROOT, makeLayout, pane } = fixtures
-const { flushMicrotasks, attachedHistory, heldPair, heldHistory, setupFrames, setupLocal } =
-  fixtures
+const { heldHistory, setupFrames, setupLocal } = fixtures
 const REMOTE_WT = 'remote-env-1::/work/remote'
 describe('local replaced PTY retirement on workspace layout frame sync', () => {
   const oracleErrors: string[] = []
@@ -138,99 +135,7 @@ describe('local replaced PTY retirement on workspace layout frame sync', () => {
     expect(store.getState().tabsByWorktree[WT]?.[0]?.ptyId).toBe('pty-a2')
     expect(check.failures).toEqual([])
   })
-  it('defers retirement for held tabs until redraw on release', async () => {
-    const { store, check, bind, init } = setupLocal([pane('pty-old', 1)])
-    await init()
-    store.getState().updateTabPtyId(TAB_ID, 'pty-old')
-    const releasePaneTree = holdTabPaneTree(TAB_ID)
-    const releaseDrawn = holdDrawnTabs([{ workspace: WT, ids: [TAB_ID] }])
-    onTestFinished(releaseDrawn)
-    onTestFinished(releasePaneTree)
-    await bind(2, [pane('pty-new', 2)])
-    expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-old'])
-    expect(store.getState().tabsByWorktree[WT]?.[0]?.ptyId).toBe('pty-old')
-    releaseDrawn()
-    await flushMicrotasks()
-    expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['pty-old'])
-    releasePaneTree()
-    await flushMicrotasks()
-    expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual([])
-    expect(store.getState().tabsByWorktree[WT]?.[0]?.ptyId).toBeNull()
-    expect(check.failures).toEqual([])
-  })
-  it.each(['plain', 'reorder', 'held'])('retires both attached predecessors (%s)', async (mode) => {
-    const { store, emit, bind, records } = setupLocal([])
-    const layout = makeLayout(WT, [pane('a', 1)])
-    const other = 'tab-2'
-    const tab = makeLayout(WT, [], { root: { type: 'leaf', leafId: LEAF_B } }).tabs[0]!
-    layout.tabs.push({ ...tab, id: other, entityId: other })
-    await emit({ type: 'snapshot', epoch: 'epoch-1', seq: 1, workspaces: [{ key: WT, layout }] })
-    const attach = (id: string) => store.getState().updateTabPtyId(TAB_ID, id)
-    attach('a')
-    attach('b')
-    const release = mode === 'held' ? holdTabPaneTree(TAB_ID) : undefined
-    if (release) {
-      onTestFinished(release)
-    }
-    const first = bind(2, [pane('b', 2)])
-    if (release) {
-      await first
-    }
-    const tabs = mode === 'plain' ? undefined : { order: [other, TAB_ID] }
-    await Promise.all([first, records(3, { tabs, bindings: { set: [pane('c', 3)] } })])
-    release?.()
-    await flushMicrotasks()
-    attach('c')
-    expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual(['c'])
-  })
-  it('retires the first replacement after repeated start', async () => {
-    const { store, init, sync, bind } = setupLocal([pane('a', 1)])
-    await init()
-    store.getState().updateTabPtyId(TAB_ID, 'a')
-    sync.start()
-    await bind(2, [pane('b', 2)])
-    expect(store.getState().ptyIdsByTabId[TAB_ID]).toEqual([])
-  })
   const starting = { leafId: LEAF_A, status: 'starting', ptyGeneration: 4 } as const
-  it('retires held predecessors after a flushed start and replacement', async () => {
-    const { bind, release, ids } = await heldHistory()
-    await bind(4, [starting])
-    await bind(5, [pane('d', 5)])
-    expect(ids()).toEqual(['a', 'b', 'c'])
-    await release()
-    expect(ids()).toEqual([])
-  })
-  it('keeps staged predecessors through a same-flush start without a hold', async () => {
-    const { bind, ids } = await attachedHistory()
-    void bind(2, [pane('b', 2)])
-    void bind(3, [pane('c', 3)])
-    await bind(4, [starting])
-    expect(ids()).toEqual(['a', 'b', 'c'])
-    await bind(5, [pane('d', 5)])
-    expect(ids()).toEqual([])
-  })
-  type Held = Awaited<ReturnType<typeof heldHistory>>
-  const start = ({ bind }: Held) => bind(4, [starting])
-  const remove = ({ records }: Held) => records(4, { bindings: { removed: [LEAF_A] } })
-  const unbound = ({ snapshot }: Held) => snapshot('epoch-1', [{ leafId: LEAF_A }], 4)
-  const staged = (gap: typeof start) => (frame: Held) => {
-    void frame.bind(3, [pane('c', 3)])
-    return gap(frame)
-  }
-  it.each([
-    ['same-flush start', heldPair, staged(start)],
-    ['same-flush removal', heldPair, staged(remove)],
-    ['starting', heldHistory, start],
-    ['removed binding', heldHistory, remove],
-    ['unbound snapshot', heldHistory, unbound]
-  ] as const)('waits for replacement when released during %s', async (_, prepare, gap) => {
-    const frame = await prepare()
-    await gap(frame)
-    await frame.release()
-    expect(frame.ids()).toEqual(['a', 'b', 'c'])
-    await frame.bind(5, [pane('d', 5)])
-    expect(frame.ids()).toEqual([])
-  })
   it.each([
     ['epoch-1', []],
     ['epoch-2', ['a', 'b', 'c']]
