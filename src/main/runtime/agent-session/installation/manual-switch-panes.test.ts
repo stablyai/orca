@@ -102,6 +102,43 @@ it('reports a terminal whose restart failed after its agent was stopped', async 
   )
 })
 
+it('reports a terminal stopped just before another account was selected', async () => {
+  const fixture = setup(false)
+  const { runtime, panes, terminal } = fixture
+  const leaf = '000000000001'
+  panes.splice(0, panes.length, {
+    agent: 'codex',
+    paneKey: `aaaaaaaa-0000-4000-8000-${leaf}:bbbbbbbb-0000-4000-8000-${leaf}`,
+    pty: { ...makePty('one'), incarnationId: 'inc-one' },
+    session: { key: 'session_id', id: 'one' }
+  })
+  vi.mocked(runtime.agentTransitions.phaseOf).mockReturnValue('done')
+  vi.mocked(runtime.agentTransitions.latestRow).mockReturnValue(null)
+  vi.spyOn(runtime, 'manualPaneRestartRefusal').mockResolvedValue(null)
+  vi.spyOn(runtime, 'restartAgentPaneInPlace').mockImplementation(async (_id, args) => {
+    args.manualMove!.stopBegan = true
+    panes.length = 0
+    terminal.hostAccount = () => 'c'
+    return { ok: false, reason: 'create_failed' }
+  })
+  runtime.getAutomaticSwitchRuntime().paneMover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => false,
+    phaseOf: () => 'done',
+    capturePaneRestartWorker: (pane) => runtime.capturePaneRestartWorker(pane),
+    restartRefusalBeforeStop: () => null,
+    restartAgentPaneInPlace: runtime.restartAgentPaneInPlace
+  })
+  const answer = await question(fixture, 1)
+  expect(await answer()).toEqual({ action: 'admitted' })
+  await vi.waitFor(async () =>
+    expect(await answer.status()).toEqual({
+      action: 'progress',
+      done: true,
+      skipped: { failed: 1 }
+    })
+  )
+})
+
 it.each([true, false])(
   'discards terminal drafts only with Move all confirmation (%s)',
   async (confirmed) => {
