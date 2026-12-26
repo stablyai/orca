@@ -6,6 +6,10 @@ import {
 } from '../../../../../shared/agent-session/agent-session-wire'
 import { isAgentSessionContextClear } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  agentJournalCardReturnedItemIds,
+  type AgentJournalCardSubmission
+} from '../../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentStatusState } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { readAgentJournalTurnOutcome } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { SqlAgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
@@ -55,7 +59,7 @@ export async function readAgentJournalPage(
           null
         )
       : page.items
-  const shown = pageEntries(items, page.hasOlder, request.limit, waiting)
+  const shown = pageEntries(items, page.submissions, page.hasOlder, request.limit, waiting)
   const state = journalTurnState(
     page.latestTurn,
     frame.acceptedUnopened === true,
@@ -73,10 +77,12 @@ type ShownEntries = { entries: AgentReadEntry[]; limited: boolean; newest?: Agen
 
 function pageEntries(
   items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalCardSubmission[],
   hasOlder: boolean,
   limit: number,
   waiting: (itemId: string) => boolean
 ): ShownEntries {
+  const returned = agentJournalCardReturnedItemIds(submissions)
   const page = new PageBudget(limit)
   const newestFirst: AgentReadEntry[] = []
   let newest: AgentJournalRenderItem | undefined
@@ -87,6 +93,9 @@ function pageEntries(
     ...(newest ? { newest } : {})
   })
   for (const item of items.toReversed()) {
+    if (returned.has(item.itemId)) {
+      continue
+    }
     const entry = entryOf(item, waiting)
     if (entry) {
       if (!page.admit(entry)) {

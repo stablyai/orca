@@ -43,7 +43,7 @@ it('points the windows at the host copies of their projects before they reload',
   const store = { getUI: () => ({}), updateUI: () => {} } as never
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the landing uses only the window ownership.
   const runtime = { windowOwnership } as never
-  registerWslMoveWiring(store, runtime)
+  registerWslMoveWiring(store, runtime, () => null)
   const loaded: (() => void)[] = []
   setWslMoveReloadableWindows(() => [
     {
