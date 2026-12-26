@@ -85,8 +85,9 @@ export type WorktreeLineageUpdateResult = {
   updatedRemoteWorktree?: WorktreeWithLineage
 }
 
-export type RuntimeWorktreeMetaUpdates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
+export type RuntimeWorktreeMetaUpdates = Omit<Partial<WorktreeMeta>, 'pushTarget' | 'baseRef'> & {
   pushTarget?: GitPushTarget | null
+  baseRef?: string | null
 }
 
 export type FencedWorktreeMergeArgs = {
