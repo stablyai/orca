@@ -12,6 +12,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { languageDisplayName } from '@/i18n/ui-intl-formatters'
 import { customEditorTakeover } from './plugin-custom-editor-takeover'
 import { fileList } from './plugin-contribution-file-list'
+import { nameFromContributionPath } from './plugin-contribution-path-name'
 import {
   fontContributionRows,
   mcpServerContributionRows,
@@ -21,8 +22,7 @@ import {
   statusBarItemTitles,
   withMode
 } from './plugin-contribution-row-labels'
-/** The manifest points shown as named rows; commands, shortcuts, events and settings have their
- *  own lists, and hooks show as the trusted-worker access they need. */
+/** Named manifest points; commands, shortcuts, events, settings and hooks show elsewhere. */
 export type PluginContributionKind = Exclude<
   PluginContributionPoint,
   'commands' | 'keybindings' | 'events' | 'hooks' | 'settings'
@@ -83,15 +83,7 @@ export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
   mcpServers: []
 }
 
-/** "recipes/ubuntu-dev.json" → "Ubuntu dev"; manifests name these files by path only. */
-export function nameFromContributionPath(path: string): string {
-  const file = path.split('/').pop() ?? path
-  const words = file
-    .replace(/\.json$/i, '')
-    .replace(/[-_.]+/g, ' ')
-    .trim()
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : path
-}
+export { nameFromContributionPath } from './plugin-contribution-path-name'
 
 export function manifestContributionSource(manifest: PluginManifest): PluginContributionSource {
   const { contributes } = manifest
@@ -104,6 +96,7 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     themes: contributes.themes.map(titled),
     terminalThemes: contributes.terminalThemes.map(titled),
     iconThemes: contributes.iconThemes.map(titled),
+    motionPresets: contributes.motionPresets.map(titled),
     fonts: contributes.fonts.map((font) => font.family),
     syntaxes: contributes.syntaxes.map(titled),
     languagePacks: contributes.languagePacks,

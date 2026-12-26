@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react'
 import { Check, Sparkles, SquareTerminal } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -46,6 +47,8 @@ export function PluginThemeUseNow({
   const motionPresets = usePluginMotionPresets().filter((preset) => preset.pluginKey === pluginKey)
   const settings = useAppStoreKey('settings')
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
+  const pendingRef = useRef(false)
+  const [pendingKey, setPendingKey] = useState<string | null>(null)
   const dark = useSettingsDarkTheme()
   if (themes.length + icons.length + terminals.length + motionPresets.length === 0 || !settings) {
     return <>{fallback}</>
@@ -87,7 +90,7 @@ export function PluginThemeUseNow({
         selected: targetsSelected,
         icon: <Sparkles aria-hidden="true" />,
         update: () => {
-          const next: MotionPresetByTarget = { ...settings.motionPresetByTarget }
+          const next: MotionPresetByTarget = {}
           for (const targetId of targets) {
             next[targetId] = preset.id
           }
@@ -117,6 +120,11 @@ export function PluginThemeUseNow({
     })
   ]
   const choose = async (chip: Chip): Promise<void> => {
+    if (pendingRef.current) {
+      return
+    }
+    pendingRef.current = true
+    setPendingKey(chip.key)
     try {
       const update = chip.update()
       await updateSettingsOrThrow(update)
@@ -142,6 +150,9 @@ export function PluginThemeUseNow({
           'Could not save the theme. Try again.'
         )
       )
+    } finally {
+      pendingRef.current = false
+      setPendingKey(null)
     }
   }
   const renderChip = (chip: Chip): React.JSX.Element => (
@@ -151,6 +162,7 @@ export function PluginThemeUseNow({
       size="xs"
       aria-pressed={chip.selected}
       aria-label={`${chip.showsNow ? prefixes.now : prefixes[otherMode]} ${chip.label}`}
+      disabled={pendingKey !== null}
       onClick={() => void choose(chip)}
     >
       {chip.icon}

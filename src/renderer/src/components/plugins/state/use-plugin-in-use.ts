@@ -80,10 +80,14 @@ export function pluginInUse(
   if (slots.size > 0 || other) {
     return { kind: 'in-use', slot: slots.size === 1 && !other ? [...slots][0] : null }
   }
+  // Why leave motions out: a "Use" click applies themes or a language pack, which a motion-only
+  // plugin has none of; its presets are picked in Use now or Settings instead.
+  if (apps.length + terminals.length + icons.length + packs.length === 0) {
+    return null
+  }
   return {
     kind: 'available',
-    languagePack:
-      apps.length + terminals.length + icons.length + motions.length === 0 ? packs[0] : null
+    languagePack: apps.length + terminals.length + icons.length === 0 ? packs[0] : null
   }
 }
 

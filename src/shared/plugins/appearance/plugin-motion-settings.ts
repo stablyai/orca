@@ -49,6 +49,21 @@ export function normalizePluginMotionPresetSettings(
   return { motionPresetByTarget: next }
 }
 
+/**
+ * Applies only the targets a writer named onto the authoritative map. Renderer writers send a
+ * target-scoped patch, so a stale snapshot cannot overwrite another target's newer choice or a
+ * selection uninstalling a plugin cleared.
+ */
+export function mergePluginMotionPresetTargets(
+  current: MotionPresetByTarget | undefined,
+  patch: PluginMotionPresetSettingsInput['motionPresetByTarget']
+): MotionPresetByTarget {
+  const normalized = normalizePluginMotionPresetSettings({ motionPresetByTarget: patch })
+  const merged: MotionPresetByTarget = { ...current }
+  Object.assign(merged, normalized.motionPresetByTarget)
+  return merged
+}
+
 /** Forgets an uninstalled plugin's motion preset selections so every target returns to the default. */
 export function pluginMotionPresetSettingsAfterRemoval(
   settings: Pick<GlobalSettings, 'motionPresetByTarget'>,

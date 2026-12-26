@@ -123,4 +123,85 @@ describe('contributes.motionPresets manifest contract', () => {
     expect(errors).toHaveLength(1)
     expect(errors[0]).toContain('contributes.motionPresets "aurora" (motion/aurora.json):')
   })
+
+  it('rejects duplicate preset ids across different motion files', () => {
+    const parsed = parsePluginManifest({
+      ...BASE_V2,
+      contributes: {
+        motionPresets: [
+          { id: 'first', title: 'First', path: 'motion/first.json' },
+          { id: 'second', title: 'Second', path: 'motion/second.json' }
+        ]
+      }
+    })
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) {
+      return
+    }
+    const files: Record<string, string> = {
+      'motion/first.json': motionFile(['aurora']),
+      'motion/second.json': motionFile(['aurora'])
+    }
+    const errors = strictPluginArtifactErrors(parsed.manifest, (path) => files[path] ?? null)
+    expect(errors).toEqual([expect.stringContaining('duplicate preset id "aurora"')])
+    expect(errors[0]).toContain('motion/first.json')
+    expect(errors[0]).toContain('motion/second.json')
+  })
+
+  it('rejects a plugin-wide motion preset total above 16 across files', () => {
+    const parsed = parsePluginManifest({
+      ...BASE_V2,
+      contributes: {
+        motionPresets: [
+          { id: 'first', title: 'First', path: 'motion/first.json' },
+          { id: 'second', title: 'Second', path: 'motion/second.json' }
+        ]
+      }
+    })
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) {
+      return
+    }
+    const files: Record<string, string> = {
+      'motion/first.json': motionFile(Array.from({ length: 9 }, (_, i) => `a${i}`)),
+      'motion/second.json': motionFile(Array.from({ length: 8 }, (_, i) => `b${i}`))
+    }
+    const errors = strictPluginArtifactErrors(parsed.manifest, (path) => files[path] ?? null)
+    expect(errors).toEqual([
+      expect.stringContaining('a plugin may publish at most 16 motion presets (found 17)')
+    ])
+  })
+
+  it('accepts valid multi-file motion presets within the combined limit', () => {
+    const parsed = parsePluginManifest({
+      ...BASE_V2,
+      contributes: {
+        motionPresets: [
+          { id: 'first', title: 'First', path: 'motion/first.json' },
+          { id: 'second', title: 'Second', path: 'motion/second.json' }
+        ]
+      }
+    })
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) {
+      return
+    }
+    const files: Record<string, string> = {
+      'motion/first.json': motionFile(['alpha', 'beta']),
+      'motion/second.json': motionFile(['gamma'])
+    }
+    expect(strictPluginArtifactErrors(parsed.manifest, (path) => files[path] ?? null)).toEqual([])
+  })
 })
+
+function motionFile(ids: readonly string[]): string {
+  return JSON.stringify({
+    schemaVersion: 1,
+    presets: ids.map((id) => ({
+      id,
+      title: id,
+      targets: ['rightSidebar.activityBar'],
+      events: { switch: { kind: 'fade' } }
+    }))
+  })
+}

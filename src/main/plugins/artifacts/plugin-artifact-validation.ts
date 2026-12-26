@@ -7,6 +7,7 @@ import {
 } from '../../../shared/plugins/artifacts/plugin-syntax-artifact'
 import { parsePluginVmRecipeArtifact } from '../../../shared/plugins/artifacts/plugin-vm-recipe-artifact'
 import { PLUGIN_MOTION_PRESET_MAX_BYTES } from '../../../shared/plugins/artifacts/plugin-motion-preset-artifact'
+import { validatePluginMotionPresetContent } from './plugin-motion-preset-content-validation'
 import { PLUGIN_IMAGE_RULES } from '../../../shared/plugins/images/plugin-image-fields'
 import { PLUGIN_NEW_FILE_TEMPLATE_MAX_BYTES } from '../../../shared/plugins/contributions/plugin-new-file-contribution'
 import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
@@ -251,6 +252,10 @@ export async function validatePluginInstallContent(
         error: `new file "${newFile.id}" template ${newFile.template}: ${errorMessage(error)}`
       }
     }
+  }
+  const motionPresets = await validatePluginMotionPresetContent(rootDir, manifest)
+  if (!motionPresets.ok) {
+    return motionPresets
   }
   return { ok: true }
 }

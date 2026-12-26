@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  mergePluginMotionPresetTargets,
   normalizePluginMotionPresetSettings,
   pluginMotionPresetSettingsAfterRemoval
 } from './plugin-motion-settings'
@@ -62,5 +63,33 @@ describe('plugin motion preset settings', () => {
     expect(
       pluginMotionPresetSettingsAfterRemoval({ motionPresetByTarget: {} }, 'samples.aurora')
     ).toEqual({})
+  })
+
+  it('applies a target-scoped patch onto the authoritative map without clearing other targets', () => {
+    const current = {
+      'rightSidebar.activityBar': 'plugin:samples.aurora/aurora' as const,
+      'chat.rightSidebarSegments': 'plugin:other.demo/soft' as const
+    }
+    expect(
+      mergePluginMotionPresetTargets(current, {
+        'rightSidebar.activityBar': 'plugin:samples.aurora/night'
+      })
+    ).toEqual({
+      'rightSidebar.activityBar': 'plugin:samples.aurora/night',
+      'chat.rightSidebarSegments': 'plugin:other.demo/soft'
+    })
+    expect(mergePluginMotionPresetTargets(current, { 'rightSidebar.activityBar': 'none' })).toEqual(
+      {
+        'rightSidebar.activityBar': 'none',
+        'chat.rightSidebarSegments': 'plugin:other.demo/soft'
+      }
+    )
+    // An invalid patch entry is dropped instead of clearing the target's authoritative choice.
+    expect(
+      mergePluginMotionPresetTargets(current, {
+        'chat.rightSidebarSegments': 'not-a-plugin-reference'
+      })
+    ).toEqual(current)
+    expect(mergePluginMotionPresetTargets(undefined, undefined)).toEqual({})
   })
 })

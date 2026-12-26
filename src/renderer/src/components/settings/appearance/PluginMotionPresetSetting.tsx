@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   MOTION_PRESET_SELECTION_NONE,
@@ -36,10 +37,11 @@ export function PluginMotionPresetSetting({
   forceVisible
 }: {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   forceVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const [pending, setPending] = useState(false)
   const presets = usePluginMotionPresets()
   const current = settings.motionPresetByTarget
   const hasAnyPreset = presets.length > 0
@@ -58,12 +60,18 @@ export function PluginMotionPresetSetting({
     'Motion presets come from enabled plugins. If a plugin is disabled, removed, or its preset fails validation, Orca falls back to its default look.'
   )
   const select = (targetId: MotionTargetId, value: string): void => {
-    if (!isMotionPresetSelectionValue(value)) {
+    if (pending || !isMotionPresetSelectionValue(value)) {
       return
     }
-    const next: MotionPresetByTarget = { ...current }
-    next[targetId] = value
-    updateSettings({ motionPresetByTarget: next })
+    setPending(true)
+    // Why only this target: main merges the patch into its authoritative map, so another target's
+    // newer choice and a plugin-removal cleanup are never overwritten by this snapshot.
+    const next: MotionPresetByTarget = { [targetId]: value }
+    void Promise.resolve(updateSettings({ motionPresetByTarget: next }))
+      .catch((error: unknown) => {
+        console.error('Failed to update motion preset:', error)
+      })
+      .finally(() => setPending(false))
   }
   const targets = MOTION_TARGET_IDS.filter((targetId) => {
     const optionsForTarget = presets.filter((preset) => preset.targets.includes(targetId))
@@ -107,6 +115,8 @@ export function PluginMotionPresetSetting({
                 <SettingsSearchableSelect
                   ariaLabel={label}
                   value={value}
+                  disabled={pending}
+                  allowReselect={unavailable}
                   onValueChange={(next) => select(targetId, next)}
                   searchPlaceholder={t(
                     'auto.components.settings.PluginMotionPresetSetting.search',
