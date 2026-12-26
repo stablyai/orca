@@ -22,15 +22,13 @@ import {
   runtimeEnvironmentRevisionFailure
 } from './runtime-environment-revision-guard'
 import { supportsSharedControl } from '../connections/runtime-environment-shared-control-support'
-import {
-  sendRemoteRuntimeRequestAbortable,
-  sendRemoteRuntimeSharedControlRequestAbortable
-} from './runtime-environment-abortable-requests'
+import { sendRemoteRuntimeSharedControlRequestAbortable } from './runtime-environment-abortable-requests'
 import {
   getRemoteRuntimeSharedControlDiagnostics,
   subscribeRemoteRuntimeSharedControlRequest
 } from '../connections/runtime-environment-request-connections'
 import { sendSupportRoutedCallOnRuntime } from './runtime-environment-runtime-pinned-send'
+import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
 
 type SupportRoute = {
   environment: KnownRuntimeEnvironment
@@ -114,7 +112,7 @@ export function executeSupportRoutedCall(
     unsupported: (route) =>
       args.expectedRuntimeId !== undefined
         ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'one-shot')
-        : sendRemoteRuntimeRequestAbortable(
+        : sendDesktopOneShotRequest(
             route.connection,
             args.method,
             args.params,

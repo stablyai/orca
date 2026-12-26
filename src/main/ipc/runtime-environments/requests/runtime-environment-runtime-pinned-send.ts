@@ -1,12 +1,15 @@
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { sendRemoteRuntimeRequestAbortable } from './runtime-environment-abortable-requests'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { sendRemoteRuntimeSharedControlRequestOnRuntime } from '../connections/runtime-environment-request-connections'
 import type { RuntimeEnvironmentCall } from './runtime-environment-call'
 import { runtimeEnvironmentChangedFailure } from './runtime-environment-revision-guard'
+import {
+  desktopDedicatedCapabilitiesForMethod,
+  readDesktopDedicatedStagedReply,
+  sendDesktopOneShotRequest
+} from './desktop-staged-reply-policy'
 
 /** A one-shot socket that sends only after its own `status.get` names `expectedRuntimeId`; null otherwise. */
 async function sendOneShotRequestOnRuntime(
@@ -22,7 +25,8 @@ async function sendOneShotRequestOnRuntime(
     const orchestrationEnvelope = call.envelope
     const requestSignal = call.signal
     const requestPreparation = call.prepareRequest
-    return await sendRemoteRuntimeRequestOnSocket<unknown>(
+    const deadline = performance.now() + (call.responseTimeoutMs ?? requestTimeoutMs)
+    const response = await sendRemoteRuntimeRequestOnSocket<unknown>(
       connection,
       requestMethod,
       requestParams,
@@ -35,12 +39,19 @@ async function sendOneShotRequestOnRuntime(
         }
       },
       requestSignal,
-      ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+      desktopDedicatedCapabilitiesForMethod(requestMethod),
       undefined,
       requestPreparation,
       undefined,
       call.prepareGuard,
       call.responseTimeoutMs
+    )
+    return await readDesktopDedicatedStagedReply(
+      connection,
+      requestMethod,
+      deadline,
+      requestSignal,
+      response
     )
   } catch (error) {
     if (otherRuntime) {
@@ -76,14 +87,14 @@ export function sendEnvelopedOneShotCall(
   expectedRuntimeId: string | undefined
 ): Promise<RuntimeRpcResponse<unknown>> {
   return expectedRuntimeId === undefined
-    ? sendRemoteRuntimeRequestAbortable(
+    ? sendDesktopOneShotRequest(
         route.connection,
         call.method,
         call.params,
         call.timeoutMs,
         call.envelope,
         call.signal,
-        ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+        desktopDedicatedCapabilitiesForMethod(call.method),
         call.prepareRequest,
         call.prepareGuard,
         call.responseTimeoutMs

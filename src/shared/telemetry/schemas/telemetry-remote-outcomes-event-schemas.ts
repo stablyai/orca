@@ -42,6 +42,15 @@ const HOST_KEYS = [
   'host_server_replaced',
   'host_incompatible'
 ] as const
+const STAGED_REPLY_KEYS = [
+  'bot_item_staged_reply_ok',
+  'bot_item_staged_reply_expired',
+  'bot_item_staged_reply_malformed',
+  'bot_item_staged_reply_timeout',
+  'bot_item_staged_reply_disconnected',
+  'bot_item_staged_reply_aborted',
+  'bot_item_staged_reply_capacity'
+] as const
 const RENDERER_KEYS = [
   'browser_ok',
   'browser_page_changed',
@@ -72,8 +81,13 @@ export type RemoteServerUpdateSource = (typeof SOURCES)[number]
 export type RemoteServerUpdateReason = (typeof UPDATE_REASONS)[number]
 export type RemoteUploadFailureCategory = (typeof UPLOAD_FAILS)[number]
 export type RemoteOutcomeHostCounterKey = (typeof HOST_KEYS)[number]
+export type RemoteOutcomeStagedReplyCounterKey = (typeof STAGED_REPLY_KEYS)[number]
 export type RemoteOutcomeRendererCounterKey = (typeof RENDERER_KEYS)[number]
-export const REMOTE_OUTCOME_COUNTER_KEYS = [...HOST_KEYS, ...RENDERER_KEYS] as const
+export const REMOTE_OUTCOME_COUNTER_KEYS = [
+  ...HOST_KEYS,
+  ...STAGED_REPLY_KEYS,
+  ...RENDERER_KEYS
+] as const
 export type RemoteOutcomeCounterKey = (typeof REMOTE_OUTCOME_COUNTER_KEYS)[number]
 export const REMOTE_OUTCOME_MAX_DAILY_COUNT = 1_000_000
 export const classifyManagedUpdateDeferral = (code: string): RemoteServerUpdateReason =>

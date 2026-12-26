@@ -36,6 +36,7 @@ import {
   runtimeEnvironmentManualDisconnectReason
 } from '../connectivity/runtime-environment-manual-disconnect'
 import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
+import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 const ENVIRONMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -186,7 +187,7 @@ async function callPairedRuntimeEnvironmentInner(
             }
             const connection = getPreferredPairedRuntimeConnection(current)
             endpoint = connection.endpoint
-            return sendRemoteRuntimeRequestAbortable(
+            return sendDesktopOneShotRequest(
               connection,
               method,
               rawParams,
