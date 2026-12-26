@@ -157,7 +157,7 @@ it('learns nothing when the start, account or selection changed after the login 
   expect(user()?.claudeUser?.id).toBe('user-b')
 })
 
-function savedAccounts(rows: Partial<ClaudeManagedAccount>[]) {
+function savedAccounts(rows: Partial<ClaudeManagedAccount>[], configDir?: string) {
   const root = mkdtempSync(join(tmpdir(), 'claude-account-user-'))
   cleanups.push(() => rmSync(root, { recursive: true, force: true }))
   const home = (id: string) => join(root, 'claude-profiles', id, 'home')
@@ -183,6 +183,12 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[]) {
   })
   const getSettings = () => settings
   const login = vi.fn(async (_args: string[], _folder: ClaudeCommandConfig) => '')
+  const router = new ClaudeProfileRouter({
+    getSettings,
+    dataRoot: root,
+    userHome: root,
+    env: { CLAUDE_CONFIG_DIR: configDir }
+  })
   const service = new ClaudeAccountService(
     { getSettings, updateSettings },
     {
@@ -190,7 +196,7 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[]) {
       refreshForClaudeAccountChange: vi.fn(async () => createEmptyRateLimitState())
     },
     {
-      router: new ClaudeProfileRouter({ getSettings, dataRoot: root, userHome: root, env: {} }),
+      router,
       syncForCurrentSelection: vi.fn(async () => {}),
       publishAll: vi.fn(async () => {}),
       prepareAccountFolder: vi.fn(async (id: string) => {
@@ -204,6 +210,7 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[]) {
   )
   return {
     service,
+    router,
     home,
     updateSettings,
     settings: getSettings,
@@ -215,6 +222,28 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[]) {
   }
 }
 const known = { claudeUser: { id: 'user-secret', organizationUuid: 'org-a' } }
+
+it('keeps the observed System default when a legacy login appears mid-listing', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'claude-default-'))
+  cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
+  const { service, router } = savedAccounts([], dir)
+  const read = router.systemDefaultLoginAsync.bind(router)
+  vi.spyOn(router, 'systemDefaultLoginAsync').mockImplementationOnce(async () => {
+    const login = await read()
+    writeFileSync(
+      join(dir, '.config.json'),
+      JSON.stringify({
+        oauthAccount: { emailAddress: 'new@example.test', organizationUuid: 'new-org' }
+      })
+    )
+    return login
+  })
+  expect((await service.listAccountsAsync()).systemDefaultEmail).toBeUndefined()
+  expect(await service.listAccountsAsync()).toMatchObject({
+    systemDefaultEmail: 'new@example.test',
+    systemDefaultOrganizationUuid: 'new-org'
+  })
+})
 
 it('writes nothing on listing and never hands the user ID to a list or a window', () => {
   const { service, home, updateSettings, settings } = savedAccounts([{}, known])
