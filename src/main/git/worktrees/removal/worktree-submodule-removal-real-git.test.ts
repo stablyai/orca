@@ -268,6 +268,23 @@ describe.skipIf(process.platform === 'win32')(
       expect(existsSync(join(nested, 'late.txt'))).toBe(true)
     })
 
+    it('keeps edits hidden behind a submodule index flag when retrying removal', async () => {
+      const file = join(lib, '.gitmodules')
+      git(['update-index', '--assume-unchanged', '.gitmodules'], lib)
+      await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
+
+      const edited = `${await readFile(file, 'utf8')}\n# local edit\n`
+      await writeFile(file, edited)
+      expect(git(['status', '--porcelain'], lib)).toBe('')
+      await expect(assertWorktreeCleanForRemoval(worktree, true)).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      await expect(removeWorktree(repo, worktree, false)).rejects.toThrow(
+        'working trees containing submodules cannot be moved or removed'
+      )
+      expect(await readFile(file, 'utf8')).toBe(edited)
+    })
+
     it.each([
       {
         name: "a nested edit hidden by its parent's committed ignore setting",
