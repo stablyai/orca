@@ -217,6 +217,7 @@ export async function catchUpCodexThread(input: {
         signal,
         reads: history.reads,
         nativePromptKeys: view.nativePromptKeys,
+        unfinishedImport: view.unfinishedImport,
         subagentExecutions: input.subagentExecutions,
         outsideNotice:
           view.hasRows && !input.helper && (!view.endedOutside || missing.rewound)
