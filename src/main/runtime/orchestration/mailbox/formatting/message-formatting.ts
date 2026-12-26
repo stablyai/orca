@@ -133,6 +133,28 @@ function appendLegacyGuidance(
   }
 }
 
+// Caller data belongs to inbox history only. Admission checks compare the same fields we send.
+export function deliveredMailPayload(payload: string | null): string | null {
+  if (!payload?.includes('"callerPayload"')) {
+    return payload
+  }
+  try {
+    const parsed: unknown = JSON.parse(payload)
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      'botRequest' in parsed &&
+      'callerPayload' in parsed
+    ) {
+      const { callerPayload: _callerPayload, ...mail } = parsed
+      return JSON.stringify(mail)
+    }
+  } catch {
+    // Older ordinary messages may carry plain text.
+  }
+  return payload
+}
+
 export function formatMessageBanner(msg: MessageRow, options: MessageFormattingOptions): string
 export function formatMessageBanner(msg: MessageRow): string
 export function formatMessageBanner(
@@ -179,7 +201,8 @@ export function formatMessageBannerWithContent(
   }
 
   const body = msg.body ? appendField(msg.body) : undefined
-  const payload = msg.payload ? appendField(msg.payload, '[Payload: ', ']') : undefined
+  const delivered = deliveredMailPayload(msg.payload)
+  const payload = delivered ? appendField(delivered, '[Payload: ', ']') : undefined
 
   if (authority === 'current' && options.followUp) {
     lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)

@@ -361,10 +361,12 @@ export function botRequestPayload(
   messageId: string,
   from: string,
   images: readonly string[] = [],
-  questionLinked = false
+  questionLinked = false,
+  callerPayload?: unknown
 ): string {
   return JSON.stringify({
     botRequest: botRequestView(record, messageId, from, questionLinked),
-    ...(images.length > 0 ? { images } : {})
+    ...(images.length > 0 ? { images } : {}),
+    callerPayload
   })
 }

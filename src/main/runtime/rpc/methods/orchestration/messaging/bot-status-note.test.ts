@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { structuredMailMessage } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
+import { structuredMailWasDeliveredWhole } from '../../../../orchestration/mailbox/structured-mail/structured-mail-whole'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type { RpcContext } from '../../../core'
@@ -6,6 +8,11 @@ import { BOT_REQUEST_OUTCOME_METHOD } from '../../bots-request-outcome'
 import type * as RecipientRouting from './recipient-routing'
 import {
   DOCS_CHAT,
+  journals,
+  message,
+  dispatchWorker,
+  WORKER,
+  cards,
   memoryBotItemsRemote,
   RANGER_CHAT,
   RANGER_THREAD,
@@ -41,7 +48,7 @@ const RANGER_HOME_ADDRESS = `orca_session_id:${RANGER_THREAD}`
 const RANGER_CHAT_ADDRESS = `orca_session_id:${RANGER_CHAT}`
 const RANGER_THIRD_CHAT = '55555555-5555-4555-8555-555555555555'
 
-describe('a bot status to another bot is recorded on its item, not delivered', () => {
+describe('bot mail delivery and status notes', () => {
   const harness = createOrchestrationRpcHarness()
   let mail: ReturnType<typeof setupBotMail>
   let items: BotItemsStore
@@ -79,6 +86,80 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
   const messageCount = () => mail.db.db.prepare('SELECT COUNT(*) AS n FROM messages').get()
   const comments = (uid: string) =>
     items.events(uid, 0, 50).filter((event) => event.kind === 'commented')
+
+  it('keeps a worker report to its own bot-coordinated run ordinary', async () => {
+    const dispatch = dispatchWorker(mail.db)
+    const payload = '{"callerPayload":{"batch":1}}'
+    const report = await mail.sent(WORKER, {
+      to: `run:${dispatch.run_id}`,
+      type: 'status',
+      payload
+    })
+    expect(report.recorded.dispatchId).toBe(dispatch.id)
+    expect(messageCount()).toEqual({ n: 0 })
+    const question = await mail.sent(WORKER, {
+      to: `run:${dispatch.run_id}`,
+      type: 'question',
+      payload
+    })
+    expect(mail.db.inbox.getMessageById(question.message.id)?.payload).toBe(payload)
+  })
+
+  it('keeps a status with caller data on the sending bot item', async () => {
+    const item = addItem('progress')
+    await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'status', payload: '{"batch":1}' })
+    expect(comments(item.uid)).toHaveLength(1)
+    expect(messageCount()).toEqual({ n: 0 })
+  })
+
+  it('deduplicates retries within a turn without losing distinct caller data', async () => {
+    journals[RANGER_THREAD] = [message('turn')]
+    const send = (payload?: string) =>
+      mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'handoff', body: 'same', payload })
+    const first = await send('{"meta":{"batch":1,"ids":[1,2]}}')
+    expect((await send('{"meta":{"batch":1,"ids":[1,2]}}')).message.id).toBe(first.message.id)
+    const again = await send('{"meta":{"ids":[1,2],"batch":1}}')
+    expect(again.duplicate).toBe(true)
+    expect(again.message.id).toBe(first.message.id)
+    const next = await send('{"meta":{"batch":2,"ids":[1,2]}}')
+    expect(next.message.id).not.toBe(first.message.id)
+    expect(JSON.parse(next.message.payload).callerPayload).toEqual({
+      meta: { batch: 2, ids: [1, 2] }
+    })
+    const saved = mail.db.inbox.getMessageById(next.message.id)!
+    const { body } = structuredMailMessage({
+      db: mail.db,
+      mailboxHandle: saved.to_handle,
+      dispatchId: null,
+      message: saved,
+      cliCommand: 'orca',
+      senderSnapshot: (sender) => ({ name: sender.address, agent: null }),
+      followUp: undefined
+    })
+    expect(JSON.stringify(body)).toContain('botRequest')
+    expect(JSON.stringify(body)).not.toContain('callerPayload')
+    expect(
+      structuredMailWasDeliveredWhole(
+        {
+          message_id: saved.id,
+          mailbox_handle: saved.to_handle,
+          session_id: DOCS_CHAT,
+          operation_id: 'send',
+          minted_at_ms: 1
+        },
+        saved,
+        { epoch: '1', state: { kind: 'accepted' }, body, withdrawal: 'unknown' }
+      )
+    ).toBe(true)
+    expect(JSON.stringify(cards)).not.toContain('callerPayload')
+    const reversed = await send('{"meta":{"batch":2,"ids":[2,1]}}')
+    expect(reversed.message.id).not.toBe(next.message.id)
+    expect(messageCount()).toEqual({ n: 3 })
+    const legacy = await send()
+    expect(JSON.parse(legacy.message.payload)).not.toHaveProperty('callerPayload')
+    expect((await send()).message.id).toBe(legacy.message.id)
+    expect((await send('{}')).message.id).not.toBe(legacy.message.id)
+  })
 
   it('requires a reply to an accepted question from a sibling chat and wakes that asker once', async () => {
     const { uid } = addItem('Fix the install docs')

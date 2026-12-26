@@ -187,13 +187,23 @@ async function admitBotRequestMail(
     ...asked,
     ...answersRequest(db, acting)
   }
+  let callerPayload: unknown
+  if (params.payload !== undefined) {
+    try {
+      callerPayload = JSON.parse(params.payload)
+    } catch {
+      throw new OrchestrationError('invalid_argument', 'Message payload must be valid JSON.')
+    }
+  }
   // A worker's send is its own: another worker asking the same still gets an answer.
   const sendTurn = acting.worker ? `dispatch:${acting.worker}` : chain.turnKey
   const key = {
     rootKey: chain.rootKey ?? `send:${randomUUID()}`,
     // A send is keyed by the chat it lands in: only this same send to that chat again is a duplicate;
     // a new request to a bot the chain reached is delivered.
-    ...(sendTurn ? { sendKey: botRequestSendKey(sendTurn, target, landsIn, purpose, params) } : {}),
+    ...(sendTurn
+      ? { sendKey: botRequestSendKey(sendTurn, target, landsIn, purpose, params, callerPayload) }
+      : {}),
     toBotId: target.id,
     purpose
   }
@@ -216,14 +226,20 @@ async function admitBotRequestMail(
   if (blocked) {
     return blockedReceipt(blocked).receipt
   }
-  // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
   const questionLinked =
     record.fromBotId !== null &&
     record.fromBotId === record.toBotId &&
     record.purpose === 'handoff' &&
     record.answersRequest !== undefined &&
     db.botRequests.getBotRequest(record.answersRequest)?.purpose === 'question'
-  const payload = botRequestPayload(record, messageId, args.from, args.images, questionLinked)
+  const payload = botRequestPayload(
+    record,
+    messageId,
+    args.from,
+    args.images,
+    questionLinked,
+    callerPayload
+  )
   const request = {
     ...key,
     fromBotId: record.fromBotId,
