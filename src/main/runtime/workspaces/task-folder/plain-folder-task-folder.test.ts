@@ -3,13 +3,56 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
 } from './project-worktree-companion-cleanup'
-import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
+import {
+  materializePlainFolderTaskFolder,
+  resolvePlainFolderMemberRelativePath
+} from './plain-folder-task-folder'
+import { maybeMaterializePlainFolderTaskFolder } from './plain-folder-task-folder-plan'
 
 const tempDirs: string[] = []
+
+async function materializeApiCompanion() {
+  const parentRoot = await createTempDir('orca-plain-parent-marker-')
+  const taskRoot = path.join(await createTempDir('orca-plain-task-marker-'), 'feat-marker')
+  const apiPath = path.join(parentRoot, 'api')
+  await fs.mkdir(apiPath, { recursive: true })
+  initGitRepo(apiPath)
+  const materialized = await materializePlainFolderTaskFolder({
+    plan: {
+      projectId: 'proj-acme',
+      anchor: {
+        memberId: 'member-anchor',
+        displayName: 'acme-platform',
+        kind: 'folder',
+        sourcePath: parentRoot,
+        segment: 'acme-platform'
+      },
+      companions: [
+        {
+          memberId: 'member-api',
+          displayName: 'api',
+          kind: 'git',
+          sourcePath: apiPath,
+          segment: 'api'
+        }
+      ]
+    },
+    taskRootPath: taskRoot,
+    branchName: 'feat/marker'
+  })
+  const member = materialized.members.find((candidate) => candidate.memberId === 'member-api')
+  if (!member?.gitMarkerInode) {
+    throw new Error('expected a stamped api companion')
+  }
+  const markerStat = await fs.lstat(path.join(member.checkoutPath, '.git'))
+  return { taskRoot, member, markerStat }
+}
 
 async function createTempDir(prefix: string): Promise<string> {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix))
@@ -40,12 +83,23 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
   it('materializes aligned worktrees + loose root symlinks and tears down safely without harming parent files', async () => {
     const parentRoot = await createTempDir('orca-plain-parent-')
     const taskRoot = path.join(await createTempDir('orca-plain-task-'), 'feat-billing')
-    const apiPath = path.join(parentRoot, 'api')
+    const apiPath = path.join(parentRoot, 'services', 'api')
+    const skippedPath = path.join(parentRoot, 'skip')
+    const hiddenPath = path.join(parentRoot, 'tools', 'hidden')
+    await fs.mkdir(skippedPath)
+    await fs.mkdir(hiddenPath, { recursive: true })
+    initGitRepo(skippedPath)
+    initGitRepo(hiddenPath)
     const webPath = path.join(parentRoot, 'web')
     await fs.mkdir(apiPath, { recursive: true })
     await fs.mkdir(webPath, { recursive: true })
     initGitRepo(apiPath)
     initGitRepo(webPath)
+    const docs = path.join(parentRoot, 'docs')
+    await fs.mkdir(docs)
+    await fs.writeFile(path.join(docs, 'schema.json'), 'schema')
+    const configPath = path.join(parentRoot, 'services', 'config.json')
+    await fs.writeFile(configPath, '{}')
     const composePath = path.join(parentRoot, 'docker-compose.yml')
     await fs.writeFile(composePath, 'version: "3.9"\n', 'utf8')
 
@@ -81,9 +135,21 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     })
 
     expect(materialized.members).toHaveLength(2)
-    expect(materialized.linkedRootEntries).toEqual(['docker-compose.yml'])
+    expect(materialized.linkedRootEntries.sort()).toEqual([
+      'docker-compose.yml',
+      'docs/schema.json',
+      'services/config.json'
+    ])
+    await expect(fs.lstat(path.join(taskRoot, 'skip'))).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(fs.lstat(path.join(taskRoot, 'tools', 'hidden'))).rejects.toMatchObject({
+      code: 'ENOENT'
+    })
+    expect(await fs.readFile(path.join(taskRoot, 'services', 'config.json'), 'utf8')).toBe('{}')
 
-    const apiCheckout = path.join(taskRoot, 'api')
+    expect(await fs.readFile(path.join(taskRoot, 'docs', 'schema.json'), 'utf8')).toBe('schema')
+    await fs.unlink(path.join(taskRoot, 'docs', 'schema.json'))
+    expect(await fs.readFile(path.join(docs, 'schema.json'), 'utf8')).toBe('schema')
+    const apiCheckout = path.join(taskRoot, 'services', 'api')
     const webCheckout = path.join(taskRoot, 'web')
     const apiBranch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
       cwd: apiCheckout,
@@ -115,6 +181,18 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     ).rejects.toThrow(/uncommitted changes/i)
 
     await fs.rm(path.join(apiCheckout, 'dirty.txt'))
+
+    // A moved checkout may still depend on its registered index.
+    const movedCheckout = path.join(taskRoot, 'moved-web')
+    await fs.rename(webCheckout, movedCheckout)
+    await expect(
+      assertCompanionMembersCleanForRemoval({
+        members: materialized.members,
+        anchorCheckoutPath: ''
+      })
+    ).rejects.toThrow(/web/)
+    await fs.rename(movedCheckout, webCheckout)
+
     await assertCompanionMembersCleanForRemoval({
       members: materialized.members,
       anchorCheckoutPath: ''
@@ -129,8 +207,107 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     })
 
     await expect(fs.lstat(taskRoot)).rejects.toThrow()
+    expect(await fs.readFile(path.join(docs, 'schema.json'), 'utf8')).toBe('schema')
+    expect(await fs.readFile(configPath, 'utf8')).toBe('{}')
     const parentCompose = await fs.readFile(composePath, 'utf8')
     expect(parentCompose).toBe('version: "3.9"\n')
+  })
+
+  it("suffixes every member past one member's remote-only branch, in each repo's prefix case", async () => {
+    const parentRoot = await createTempDir('orca-plain-parent-prefix-')
+    const workspaceDir = await createTempDir('orca-plain-task-prefix-')
+    const apiPath = path.join(parentRoot, 'api')
+    const webPath = path.join(parentRoot, 'web')
+    for (const repoPath of [apiPath, webPath]) {
+      await fs.mkdir(repoPath)
+      initGitRepo(repoPath)
+    }
+    execFileSync('git', ['config', 'core.ignorecase', 'true'], { cwd: webPath })
+    execFileSync('git', ['branch', 'neil/old'], { cwd: webPath })
+    execFileSync('git', ['remote', 'add', 'origin', webPath], { cwd: webPath })
+    execFileSync('git', ['update-ref', 'refs/remotes/origin/neil/ui-tweaks', 'HEAD'], {
+      cwd: webPath
+    })
+    const repo: Repo = {
+      id: 'parent',
+      path: parentRoot,
+      displayName: 'parent',
+      badgeColor: '#000000',
+      addedAt: 0,
+      kind: 'folder'
+    }
+    const project: Project = {
+      id: 'proj',
+      displayName: 'proj',
+      badgeColor: '#000000',
+      sourceRepoIds: [repo.id],
+      members: [apiPath, webPath].map((sourcePath) => ({
+        id: path.basename(sourcePath),
+        displayName: path.basename(sourcePath),
+        kind: 'git',
+        sourcePath,
+        sourceHostId: 'local'
+      })),
+      createdAt: 0,
+      updatedAt: 0
+    }
+    const setup: ProjectHostSetup = {
+      id: 'setup',
+      projectId: project.id,
+      hostId: 'local',
+      repoId: repo.id,
+      path: parentRoot,
+      displayName: 'parent',
+      setupState: 'ready',
+      setupMethod: 'legacy-repo',
+      createdAt: 0,
+      updatedAt: 0
+    }
+    const materialized = await maybeMaterializePlainFolderTaskFolder({
+      store: {
+        getProjects: () => [project],
+        getProjectHostSetups: () => [setup],
+        getRepos: () => [repo],
+        getRepo: () => repo
+      },
+      repo,
+      settings: {
+        workspaceDir,
+        nestWorkspaces: false,
+        branchPrefix: 'custom',
+        branchPrefixCustom: 'Neil'
+      },
+      requestedName: 'ui-tweaks',
+      fallbackId: 'abc123'
+    })
+    const listBranches = (cwd: string): string[] =>
+      execFileSync('git', ['for-each-ref', '--format=%(refname:short)', 'refs/heads'], {
+        cwd,
+        encoding: 'utf8'
+      })
+        .trim()
+        .split(/\r?\n/)
+
+    expect(materialized?.members.map((member) => member.branch)).toEqual([
+      'Neil/ui-tweaks-2',
+      'neil/ui-tweaks-2'
+    ])
+    expect(await fs.readdir(workspaceDir)).toEqual(['ui-tweaks-2'])
+    expect(listBranches(apiPath)).toEqual(['Neil/ui-tweaks-2', 'main'])
+    expect(listBranches(webPath)).toEqual(['main', 'neil/old', 'neil/ui-tweaks-2'])
+  })
+
+  it('preserves user files in .orca after the last checkout is removed', async () => {
+    const taskFolderRoot = await createTempDir('orca-plain-notes-')
+    const notes = path.join(taskFolderRoot, '.orca', 'notes.md')
+    await fs.mkdir(path.dirname(notes))
+    await fs.writeFile(notes, 'draft')
+    await cleanupCompanionMembersForWorktree({
+      taskFolderRoot,
+      members: [],
+      anchorCheckoutPath: ''
+    })
+    expect(await fs.readFile(notes, 'utf8')).toBe('draft')
   })
 
   it('preserves a companion branch pushed to its own upstream when not merged into base', async () => {
@@ -197,5 +374,62 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
       encoding: 'utf8'
     }).trim()
     expect(remainingHead).toBe(expectedHead)
+  })
+
+  it.each([
+    {
+      name: 'a different inode',
+      replace: (stamp: { dev: number; ino: number }) => ({
+        gitMarkerInode: `${stamp.dev}:${stamp.ino + 1}`
+      })
+    },
+    {
+      name: 'a mismatched gitdir',
+      replace: () => ({ gitdirPath: path.join(os.tmpdir(), 'orca-unrelated-gitdir') })
+    }
+  ])('refuses to remove a companion checkout with $name', async ({ replace }) => {
+    const { taskRoot, member, markerStat } = await materializeApiCompanion()
+    const replaced = { ...member, ...replace(markerStat) }
+
+    await expect(
+      cleanupCompanionMembersForWorktree({
+        taskFolderRoot: taskRoot,
+        members: [replaced],
+        anchorCheckoutPath: ''
+      })
+    ).rejects.toThrow(
+      /Failed to remove companion checkouts: api \(Checkout (marker )?identity mismatch/
+    )
+
+    expect((await fs.lstat(member.checkoutPath)).isDirectory()).toBe(true)
+  })
+
+  it('keeps nested relative paths starting with .. while rejecting parent traversal', () => {
+    const anchor = path.join(os.tmpdir(), 'orca-anchor')
+    const nested = resolvePlainFolderMemberRelativePath(
+      anchor,
+      {
+        memberId: 'm-nested',
+        displayName: 'api',
+        kind: 'git',
+        sourcePath: path.join(anchor, '..packages', 'api'),
+        segment: 'api'
+      },
+      new Set()
+    )
+    const outside = resolvePlainFolderMemberRelativePath(
+      anchor,
+      {
+        memberId: 'm-outside',
+        displayName: 'escape',
+        kind: 'git',
+        sourcePath: path.join(anchor, '..', 'escape', 'api'),
+        segment: 'escape'
+      },
+      new Set()
+    )
+
+    expect(nested).toBe('..packages/api')
+    expect(outside).toBe('escape')
   })
 })

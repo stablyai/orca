@@ -1,7 +1,7 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { hostedReviewCreateErrorText } from '../../source-control/hosted-review-create-error-text'
 import { hostedReviewSshConnectionId } from '../../source-control/hosted-review-execution-host'
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readHostedReviewTemplate } from '../../source-control/pull-request-template'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult
@@ -15,10 +15,11 @@ import {
   hasHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../../source-control/hosted-review-git-options'
-import { getProjectSlug } from './merge-request-lookup'
+import { getProjectSlug } from '../projects/gitlab-project-slug'
 import { acquire, release } from '../requests/glab-request-admission'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { glabHostEnvOptions, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabRepoFlag } from '../projects/ssh-aliased-glab-hosts'
 import { findOpenMRByHeadBase, parseMergeRequestPayload } from './merge-request-creation-lookup'
 
 function execErrorMessage(error: unknown): string {
@@ -32,12 +33,12 @@ function execErrorMessage(error: unknown): string {
   return String(error)
 }
 
-function classifyCreateMRError(error: unknown): CreateHostedReviewResult {
+export function classifyCreateMRError(error: unknown): CreateHostedReviewResult {
   const message = execErrorMessage(error)
   if (message) {
     console.warn('createGitLabMergeRequest failed:', message)
   }
-  const lower = message.toLowerCase()
+  const lower = hostedReviewCreateErrorText(message)
   if (
     lower.includes('not logged') ||
     lower.includes('not authenticated') ||
@@ -92,29 +93,6 @@ function hostedReviewExecutionOptionArgs(
   return hasHostedReviewLocalGitOptions(options) ? [options] : []
 }
 
-async function readMergeRequestTemplate(
-  repoPath: string,
-  connectionId?: string | null
-): Promise<string> {
-  const relativeCandidates = [
-    '.gitlab/merge_request_templates/Default.md',
-    '.gitlab/merge_request_templates/default.md',
-    '.gitlab/merge_request_template.md',
-    '.gitlab/MERGE_REQUEST_TEMPLATE.md'
-  ]
-  if (connectionId) {
-    return ''
-  }
-  for (const relativeCandidate of relativeCandidates) {
-    try {
-      return await readFile(join(repoPath, relativeCandidate), 'utf8')
-    } catch {
-      // Try the next conventional GitLab merge-request template path.
-    }
-  }
-  return ''
-}
-
 export async function createGitLabMergeRequest(
   repoPath: string,
   input: CreateHostedReviewInput,
@@ -154,7 +132,8 @@ export async function createGitLabMergeRequest(
     return {
       ok: false,
       code: 'validation',
-      error: 'Create MR failed: base branch and title are required.'
+      error: 'Create MR failed: base branch and title are required.',
+      reason: 'base_and_title_required'
     }
   }
   if (head && head === base) {
@@ -170,13 +149,13 @@ export async function createGitLabMergeRequest(
   try {
     const body =
       input.useTemplate && !input.body?.trim()
-        ? await readMergeRequestTemplate(repoPath, connectionId)
+        ? await readHostedReviewTemplate(repoPath, connectionId, 'gitlab')
         : (input.body ?? '')
     const createArgs = [
       'mr',
       'create',
       '-R',
-      projectRef.path,
+      glabRepoFlag(projectRef),
       '--target-branch',
       base,
       '--title',

@@ -4,27 +4,11 @@ import {
   chunkTelegramHtml,
   escapeTelegramHtml,
   markdownToTelegramHtml,
-  shouldAttachReplyDocument,
   stripTelegramHtml,
   TELEGRAM_MAX_MESSAGE_CHARS
 } from './telegram-format'
 
 describe('telegram-format', () => {
-  it('keeps prose after a tilde-fenced block in the reply document caption', () => {
-    const markdown = [
-      'Summary before.',
-      '',
-      '~~~sh',
-      'echo sample\n'.repeat(12),
-      '~~~',
-      '',
-      'Next: check results.'
-    ].join('\n')
-    expect(buildReplyDocumentSummary(markdown, 80)).toBe(
-      'Summary before. [code block] Next: check results.'
-    )
-  })
-
   it('escapes HTML, formats inline markdown, rejects unsafe URL schemes, and converts tables into phone cards', () => {
     expect(escapeTelegramHtml('<script>&"test"</script>')).toBe(
       '&lt;script&gt;&amp;"test"&lt;/script&gt;'
@@ -54,7 +38,7 @@ describe('telegram-format', () => {
     expect(html).toContain('<code>pnpm test</code>')
     expect(html).toContain('<a href="https://example.com/a?x=1&amp;y=2">docs</a>')
     expect(html).not.toContain('href="javascript:')
-    expect(html).toContain('Skip bad (javascript:alert(1)).')
+    expect(html).toContain('Skip bad.')
     expect(html).toContain('• <b>API</b>\n  State: Healthy\n  Latency: 42ms')
     expect(html).toContain('• <b>Worker</b>\n  State: Degraded\n  Latency: 310ms')
     expect(html).toContain('<blockquote>Queued jobs are draining.</blockquote>')
@@ -142,8 +126,21 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('``open `a`')).toBe('``open <code>a</code>')
     expect(markdownToTelegramHtml('`a `` b`')).toBe('<code>a `` b</code>')
     expect(markdownToTelegramHtml('[run `` `cmd` ``](https://example.com)')).toBe(
-      '<a href="https://example.com">run <code>`cmd`</code></a>'
+      '<a href="https://example.com">run `cmd`</a>'
     )
+  })
+
+  it('sends an image as a link, since Telegram text cannot show one', () => {
+    expect(
+      markdownToTelegramHtml(
+        '![chart](https://a.example/c.png) [![CI](https://a.example/b.svg)](https://a.example/run)'
+      )
+    ).toBe('<a href="https://a.example/c.png">chart</a> <a href="https://a.example/run">CI</a>')
+  })
+
+  it('nests bold and italic that start or end together, since Telegram refuses overlapping tags', () => {
+    expect(markdownToTelegramHtml('**bold *both***')).toBe('<b>bold <i>both</i></b>')
+    expect(markdownToTelegramHtml('***both* bold**')).toBe('<i><b>both</b></i><b> bold</b>')
   })
 
   it('keeps balanced and escaped parentheses in link destinations', () => {
@@ -156,18 +153,24 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('[x](https://a.example/(b) more')).toBe(
       '[x](https://a.example/(b) more'
     )
-    expect(markdownToTelegramHtml('[cfg](C:\\Users\\me\\.config)')).toBe(
-      'cfg (C:\\Users\\me\\.config)'
+    expect(markdownToTelegramHtml('[d](<https://a.example/(b)>)')).toBe(
+      '<a href="https://a.example/(b)">d</a>'
     )
+    expect(markdownToTelegramHtml('[cfg](C:\\Users\\me\\.config)')).toBe('cfg')
     expect(markdownToTelegramHtml('[see [docs](https://a.example/d)')).toBe(
       '[see <a href="https://a.example/d">docs</a>'
     )
     expect(markdownToTelegramHtml('[a\\[b](https://a.example)')).toBe(
       '<a href="https://a.example">a\\[b</a>'
     )
-    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe(
-      'log (C:\\logs\\(old)\\a.txt)'
+    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe('log\\a.txt)')
+    expect(markdownToTelegramHtml('[log](C:\\logs\\(old\\)\\a.txt)')).toBe('log')
+    expect(markdownToTelegramHtml('[d](<https://a.example/a(b>)')).toBe(
+      '<a href="https://a.example/a(b">d</a>'
     )
+    expect(markdownToTelegramHtml('[report](</Users/x/My Documents/report.pdf>)')).toBe('report')
+    expect(markdownToTelegramHtml('[x](<https://a.example/a\nb>)')).not.toContain('href=')
+    expect(markdownToTelegramHtml('[x](<https://a.example/`a`>)')).not.toContain('href=')
   })
 
   it('never cuts a surrogate pair or an opening tag when chunking', () => {
@@ -203,15 +206,5 @@ describe('telegram-format', () => {
     const tinyChunks = chunkTelegramHtml(`<b>${'z'.repeat(500)}</b>`, 80)
     expect(tinyChunks.length).toBeGreaterThan(1)
     expect(tinyChunks.every((c) => c.length <= 80)).toBe(true)
-  })
-
-  it('triggers reply.md upload for replies over 12 KB or more than 3 chunks', () => {
-    const shortMd = 'All checks passed.'
-    expect(shouldAttachReplyDocument(shortMd, [shortMd])).toBe(false)
-
-    const longMd = 'x'.repeat(13 * 1024)
-    expect(shouldAttachReplyDocument(longMd, ['a'])).toBe(true)
-    expect(shouldAttachReplyDocument(shortMd, ['1', '2', '3', '4'])).toBe(true)
-    expect(buildReplyDocumentSummary('a '.repeat(500), 100).length).toBeLessThanOrEqual(100)
   })
 })

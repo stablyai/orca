@@ -1,11 +1,14 @@
-import type { ChildProcess } from 'node:child_process'
-import { delimiter, win32 as pathWin32 } from 'node:path'
-import { spawnProcess } from '@orca/process-host'
+import { win32 as pathWin32 } from 'node:path'
+import { StringDecoder } from 'node:string_decoder'
+import {
+  pendingShellConfiguration,
+  windowsDiscovery
+} from '../../worker-thread-child-process/windows-discovery'
 import type { ShellHydrationFailureReason } from '../../../shared/shell/launch/shell-path-hydration-types'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import { parseCapturedPath, shellPathProbe } from './shell-path-probe'
-import { WindowsShellPathOwnership, createWindowsPathKey } from './windows-shell-path-ownership'
-import { bindShellProbeLifetime } from './shell-probe-lifetime'
+import { WindowsShellPathOwnership, mergeShellPathSegments } from './windows-shell-path-ownership'
+import { bindShellProbeLifetime, spawnShellProbe } from './shell-probe-lifetime'
 
 // GUI launches miss shell-profile PATH entries; probe the login shell instead of hardcoding every tool directory.
 
@@ -21,8 +24,18 @@ export type HydrationResult =
       failureReason: Exclude<ShellHydrationFailureReason, 'none'>
     }
 
-let cached: { result: Promise<HydrationResult>; pending: boolean } | null = null
+type CachedHydration = {
+  result: Promise<HydrationResult>
+  pending: boolean
+  failed?: boolean
+  /** Set on the one passive retry: the failed read, which answers unforced reads until the retry settles. */
+  retryOf?: Promise<HydrationResult>
+}
+
+let cached: CachedHydration | null = null
 let probeQueue = Promise.resolve()
+let probesStarted = 0
+let newestSuccess: { start: number; result: HydrationResult } | null = null
 // Snapshot before main-body seeding: nvm may prefer seeded node over its default alias. Capture Windows Path casing too, including Git Bash nvm layouts.
 const LAUNCH_PATH_KEY =
   process.platform === 'win32' && process.env.Path !== undefined ? 'Path' : 'PATH'
@@ -39,6 +52,7 @@ const windowsPathOwnership = new WindowsShellPathOwnership()
 /** @internal - tests need a clean hydration cache between cases. */
 export function _resetHydrateShellPathCache(): void {
   cached = null
+  newestSuccess = null
   probeQueue = Promise.resolve()
   launchPathOverride = null
   configuredWindowsShell = 'powershell.exe'
@@ -122,64 +136,57 @@ export function runWithLaunchPath<T>(action: () => T): T {
   }
 }
 
-function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
-  return new Promise((resolve) => {
-    const probe = shellPathProbe(shell)
-    let finished = false
-    let stdout = ''
-    let timer: ReturnType<typeof setTimeout> | null = null
+// Losing transport says nothing about the configured shell. Retry it on the next read.
+const workerFailure: HydrationResult = { segments: [], ok: false, failureReason: 'spawn_error' }
 
-    let child: ChildProcess
+function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
+  return new Promise<HydrationResult>((resolve) => {
+    const probe = shellPathProbe(shell)
+    const decoder = new StringDecoder('utf8')
+    let stdout = ''
+
+    let child: ReturnType<typeof spawnShellProbe>
     try {
-      child = spawnProcess({
-        program: shell,
-        args: probe.args,
-        // Preserve environment for rc setup while suppressing noisy shell stderr and ignoring stdin.
-        env: shellProbeEnv(),
-        stdio: ['ignore', 'pipe', 'ignore'],
-        detached: probe.detached
-      })
+      child = spawnShellProbe(shell, probe.args, shellProbeEnv(), probe.detached, true)
     } catch {
       // Synchronous spawn failure (for example Store pwsh EPERM) must reach fallback selection.
-      resolve({ segments: [], ok: false, failureReason: 'spawn_error' })
+      resolve(windowsDiscovery ? workerFailure : { ...workerFailure })
       return
     }
     const lifetime = bindShellProbeLifetime(child)
 
     const cleanup = (): void => {
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
-      }
+      clearTimeout(timer)
       child.stdout?.off('data', onStdoutData)
       child.off('error', onError)
       child.off('close', onClose)
       lifetime.release()
     }
     const finish = (result: HydrationResult): void => {
-      if (finished) {
-        return
-      }
-      finished = true
       cleanup()
       resolve(result)
     }
 
-    timer = setTimeout(() => {
+    const timer = setTimeout(() => {
       // Bound slow rc setup so agent discovery can fall back rather than wait forever.
       lifetime.kill()
-      finish({ segments: [], ok: false, failureReason: 'timeout' })
+      finish(
+        windowsDiscovery && !child.pid
+          ? workerFailure
+          : { segments: [], ok: false, failureReason: 'timeout' }
+      )
     }, SPAWN_TIMEOUT_MS)
 
     const onStdoutData = (chunk: Buffer): void => {
-      stdout += chunk.toString('utf8')
+      stdout += decoder.write(chunk)
     }
 
-    const onError = (): void => {
-      finish({ segments: [], ok: false, failureReason: 'spawn_error' })
+    const onError = (error: Error): void => {
+      finish(windowsDiscovery?.abandoned(error) ? workerFailure : { ...workerFailure })
     }
 
     const onClose = (): void => {
+      stdout += decoder.end()
       const segments = parseCapturedPath(stdout, probe.pathDelimiter)
       if (segments.length === 0) {
         finish({ segments: [], ok: false, failureReason: 'empty_path' })
@@ -194,9 +201,11 @@ function spawnShellAndReadPath(shell: string): Promise<HydrationResult> {
   })
 }
 
+export type ShellPathForce = boolean | 'if-idle' | 'if-failed'
+
 type HydrateOptions = {
-  /** An automatic refresh can join a probe already in progress. */
-  force?: boolean | 'if-idle'
+  /** An automatic refresh can join a probe already in progress, or retry a failed read once. */
+  force?: ShellPathForce
   /** Override for tests — defaults to running `spawn` against the real shell. */
   spawner?: (shell: string) => Promise<HydrationResult>
   /** Override for tests — defaults to `pickShell()`. */
@@ -205,7 +214,19 @@ type HydrateOptions = {
 
 /** Cache the profile-loading shell probe for this process; force re-probe after tool installation. */
 export function hydrateShellPath(options: HydrateOptions = {}): Promise<HydrationResult> {
-  if (cached && (!options.force || (options.force === 'if-idle' && cached.pending))) {
+  const configuring =
+    options.shellOverride === undefined && !options.spawner && pendingShellConfiguration()
+  if (configuring) {
+    return configuring.then((ok) => (ok ? hydrateShellPath(options) : workerFailure))
+  }
+  if (cached && !options.force) {
+    return (cached.pending && cached.retryOf) || cached.result
+  }
+  if (
+    cached &&
+    ((options.force === 'if-idle' && cached.pending) ||
+      (options.force === 'if-failed' && (!cached.failed || cached.retryOf)))
+  ) {
     return cached.result
   }
   const platform = process.platform
@@ -223,36 +244,64 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
   }
   const spawner = options.spawner ?? spawnShellAndReadPath
   const fallbackShell = options.shellOverride === undefined ? configuredWindowsFallbackShell : null
+  const start = ++probesStarted
   const probe = probeQueue.then(async () => {
     if (platform === 'win32') {
       windowsPathOwnership.restore(process.env)
     }
     const result = await spawner(shell)
-    if (!result.ok && result.failureReason === 'spawn_error' && fallbackShell) {
+    if (
+      result !== workerFailure &&
+      !result.ok &&
+      result.failureReason === 'spawn_error' &&
+      fallbackShell
+    ) {
       return spawner(fallbackShell)
     }
     return result
   })
-  // Rejected profiles must not block later refreshes or shell changes.
-  probeQueue = probe.then(
-    () => undefined,
-    () => undefined
-  )
-  const hydration = probe.then((result) => {
+  // A passive retry (never on Windows, whose PATH ownership needs the queue) must not delay an explicit refresh.
+  if (options.force !== 'if-failed') {
+    // Rejected profiles must not block later refreshes or shell changes.
+    probeQueue = probe.then(
+      () => undefined,
+      () => undefined
+    )
+  }
+  const hydration: Promise<HydrationResult> = probe.then((result) => {
     if (
       platform === 'win32' &&
       options.shellOverride === undefined &&
-      configurationVersion !== windowsShellConfigurationVersion
+      (configurationVersion !== windowsShellConfigurationVersion ||
+        (!options.spawner && pendingShellConfiguration()))
     ) {
+      if (cached === entry) {
+        cached = null
+      }
       return hydrateShellPath()
+    }
+    // A late passive retry must not put its older PATH ahead of a newer successful read.
+    if (newestSuccess && newestSuccess.start > start) {
+      return newestSuccess.result
+    }
+    if (result.ok) {
+      newestSuccess = { start, result }
     }
     return result
   })
-  const entry = { result: hydration, pending: true }
+  const entry: CachedHydration = {
+    result: hydration,
+    pending: true,
+    retryOf: options.force === 'if-failed' ? cached?.result : undefined
+  }
   cached = entry
   void hydration.then(
-    () => {
+    (result) => {
+      if (result === workerFailure && cached === entry) {
+        cached = null
+      }
       entry.pending = false
+      entry.failed = !result.ok
     },
     () => {
       if (cached === entry) {
@@ -284,48 +333,7 @@ export function configureWindowsShellPathHydration(
   cached = null
 }
 
-function uniquePathSegments(segments: string[], pathKey: (segment: string) => string): string[] {
-  const seen = new Set<string>()
-  return segments.filter((segment) => {
-    const key = pathKey(segment)
-    if (seen.has(key)) {
-      return false
-    }
-    seen.add(key)
-    return true
-  })
-}
-
 /** Shell order wins over seeded PATH; report newly added segments for diagnostics. */
 export function mergePathSegments(segments: string[]): string[] {
-  if (segments.length === 0) {
-    return []
-  }
-  if (process.platform === 'win32') {
-    windowsPathOwnership.restore(process.env)
-  }
-  const current = process.env.PATH ?? process.env.Path ?? ''
-  const pathDelimiter = process.platform === 'win32' ? pathWin32.delimiter : delimiter
-  const currentSegments = current.split(pathDelimiter).filter(Boolean)
-  const pathKey =
-    process.platform === 'win32' ? createWindowsPathKey() : (segment: string): string => segment
-  const shellSegments = uniquePathSegments(segments, pathKey)
-  const shellSegmentSet = new Set(shellSegments.map(pathKey))
-  const existing = new Set(currentSegments.map(pathKey))
-  const added = shellSegments.filter((segment) => !existing.has(pathKey(segment)))
-  const merged = [
-    ...shellSegments,
-    ...currentSegments.filter((segment) => !shellSegmentSet.has(pathKey(segment)))
-  ]
-  const next = merged.join(pathDelimiter)
-  if (next === current) {
-    return []
-  }
-  // Shell ordering must override seeded fallbacks that may resolve stale CLIs.
-  if (process.platform === 'win32') {
-    windowsPathOwnership.apply(process.env, next)
-  } else {
-    process.env.PATH = next
-  }
-  return added
+  return mergeShellPathSegments(segments, windowsPathOwnership)
 }

@@ -13,7 +13,8 @@ import type {
 import {
   wslMoveBrowserLoginsNotCarried,
   wslMoveChatsStayCopy,
-  wslMoveRefusalMessage
+  wslMoveRefusalMessage,
+  wslMoveRelayedPhonesCopy
 } from './wsl-move-copy'
 import { wslMoveRefusalRepairable, wslMoveScopeRefusalReason } from './wsl-move-scope-refusal-copy'
 import { WslMoveNotMovingList, type WslMoveNotMovingLine } from './WslMoveNotMovingList'
@@ -30,6 +31,8 @@ export type WslMovePreviewBodyProps = {
   preview: WslMovePreview | null
   /** Listed by the whole-distro preview but not moved, each with why. */
   notMoving: WslMoveNotMovingLine[]
+  /** "Not moving" lists refusals, whose copy may ask to check again. */
+  notMovingRefused: boolean
   /** Repairs a refused repo's worktree links, then checks the distro again. */
   onRepair?: (repoId: string) => Promise<void>
   blockers: WslMoveBlockerView[]
@@ -76,6 +79,9 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
             {wslMoveBrowserLoginsNotCarried(preview.browserLoginsNotCarried, t)}
           </p>
         ) : null}
+        {preview?.outcome === 'ready' && preview.relayedPhonesLoseProjects ? (
+          <p data-testid="wsl-move-relayed-phones">{wslMoveRelayedPhonesCopy(t)}</p>
+        ) : null}
         {rows.length > 0 ? (
           <div className="space-y-1.5">
             <div className="text-xs font-medium text-muted-foreground">
@@ -119,7 +125,7 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
           <div className="space-y-1 text-destructive" role="alert">
             <p>{wslMoveRefusalMessage(preview, distro, 'preview', t)}</p>
             {preview.reasons?.length ? (
-              <ul className="list-disc space-y-0.5 pl-5 text-xs">
+              <ul className="list-disc space-y-0.5 pl-5 text-xs wrap-anywhere">
                 {preview.reasons.map((reason) => (
                   <li key={reason}>{reason}</li>
                 ))}
@@ -132,12 +138,12 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
         ) : null}
       </div>
       <DialogFooter>
-        {blockers.length > 0 || preview?.outcome === 'refused' ? (
+        {blockers.length > 0 || preview?.outcome === 'refused' || props.notMovingRefused ? (
           <Button
             type="button"
             variant="outline"
             className="sm:mr-auto"
-            disabled={preview === null}
+            disabled={preview === null && selected.length > 0}
             onClick={props.onRecheck}
           >
             {t('wslMove.preview.checkAgain', 'Check again')}
@@ -174,9 +180,24 @@ export function wslMoveNotMovingLines(
 ): WslMoveNotMovingLine[] {
   const refused = preview.refused?.map((entry) => ({
     name: nameOf({ kind: entry.kind === 'repo' ? 'repo' : 'folder', id: entry.id }),
-    why: wslMoveScopeRefusalReason(entry.reason, t),
+    why: wslMoveScopeRefusalReason(entry, t),
+    ...(entry.details ? { details: entry.details } : {}),
+    ...(entry.kind === 'repo' && entry.outsideFolders
+      ? { outside: { repoId: entry.id, ...entry.outsideFolders } }
+      : {}),
     ...(entry.kind === 'repo' && wslMoveRefusalRepairable(entry.reason)
       ? { repairRepoId: entry.id }
+      : {}),
+    ...(entry.hostPath
+      ? {
+          leftOut: {
+            kind: entry.kind === 'repo' ? ('repo' as const) : ('folder' as const),
+            id: entry.id,
+            hostPath: entry.hostPath,
+            onHost: entry.reason === 'host-path-conflict',
+            ...(entry.outsideFolders || entry.outsideWorkspaces ? { hasOutsideFolders: true } : {})
+          }
+        }
       : {})
   }))
   if (preview.outcome !== 'ready') {

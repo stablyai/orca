@@ -1,3 +1,9 @@
+import {
+  isDaemonRestartInFlight,
+  settledDaemonRestart
+} from '../daemon/providers/lifecycle/daemon-restart-state'
+import { assertProviderSpawnAllowed } from '../host/host-shutdown-state'
+import { connectedRelayClient } from './provider-relay-connected-client'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { orcadProviderSpawnAdmission } from '../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
@@ -8,7 +14,7 @@ export { traceProviderRelayLaunchFallback as traceRelayFallback } from './provid
 /** Desktop and POSIX headless hosts install this; Windows headless and WSL hosts launch chats directly. */
 export type ProviderRelayRoute = {
   /** The daemon this app launched or adopted for its own bundle; the only one new chats go to. */
-  current: () => Promise<DaemonClient | null>
+  current: (mode?: 'existing-only') => Promise<DaemonClient | null>
   /** Every daemon generation, so relays kept by an older one are found at launch too. */
   all: () => Promise<DaemonClient[]>
   appVersion: string
@@ -47,6 +53,24 @@ export function directProviderSpawnAdmission(): (() => Promise<() => void>) | un
   return route?.admitSpawn ?? orcadProviderSpawnAdmission()
 }
 
+export async function currentRelaySpawnClient(
+  installed: ProviderRelayRoute,
+  mode?: 'existing-only'
+): Promise<DaemonClient | null> {
+  for (;;) {
+    const restart = settledDaemonRestart()
+    if (restart) {
+      await restart
+      continue
+    }
+    assertProviderSpawnAllowed()
+    const client = await connectedRelayClient(await installed.current(mode).catch(() => null))
+    if (!isDaemonRestartInFlight()) {
+      return client
+    }
+  }
+}
+
 export async function withRelaySpawnAdmission<T>(
   route: ProviderRelayRoute,
   run: () => Promise<T>
@@ -63,16 +87,24 @@ export async function withRelaySpawnAdmission<T>(
 }
 
 export async function spawnWithProviderAdmission(
-  admit: () => Promise<() => void>,
-  spawn: () => ManagedProviderProcess
+  admit: (() => Promise<() => void>) | undefined,
+  spawn: () => ManagedProviderProcess,
+  beforeSpawn?: () => Promise<void>
 ): Promise<ManagedProviderProcess> {
-  const release = await admit()
+  const release = admit ? await admit() : undefined
   try {
+    if (beforeSpawn) {
+      await beforeSpawn()
+      assertProviderSpawnAllowed()
+    }
     const managed = spawn()
+    if (!release) {
+      return managed
+    }
     void awaitProviderChildSpawn(managed.child).then(release, release)
     return managed
   } catch (error) {
-    release()
+    release?.()
     throw error
   }
 }

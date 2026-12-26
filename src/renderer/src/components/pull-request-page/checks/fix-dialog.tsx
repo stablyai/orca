@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
@@ -11,6 +11,7 @@ import { readSourceControlLaunchRecipeAgentId } from '../../../../../shared/sour
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { saveFixChecksActionDefault, startFixChecksFromDialog } from './fix-launch'
+import { appStoreActions } from '@/store/actions'
 
 export function ChecksFixDialog({
   fixChecksComposerPrompt,
@@ -24,13 +25,13 @@ export function ChecksFixDialog({
   item: GitHubWorkItem
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettingsOrThrow)
-  const updateRepo = useAppStore((s) => s.updateRepo)
-  const repos = useAppStore((s) => s.repos)
-  const projects = useAppStore((s) => s.projects)
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const sshStateByEnvironment = useAppStore((s) => s.sshStateByEnvironment)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettingsOrThrow
+  const updateRepo = appStoreActions.updateRepo
+  const repos = useAppStoreKey('repos')
+  const projects = useAppStoreKey('projects')
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const sshStateByEnvironment = useAppStoreKey('sshStateByEnvironment')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
   const repo = useMemo(
     () =>

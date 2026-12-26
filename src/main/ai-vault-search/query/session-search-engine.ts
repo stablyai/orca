@@ -1,13 +1,14 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { TranscriptMessageRole } from '../../ai-vault/transcripts/session-transcript-consumers'
-import '../../ai-vault/parsing/session-scanner-text-normalization'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
   hasAiVaultSearchQueryOperators,
   splitAiVaultSearchQuery,
   type AiVaultSearchQuerySplit
 } from '../../../shared/ai-vault/search/ai-vault-search-query-operators'
+import { sessionsMatchedByTitle } from './session-search-title-retrieval'
 import { matchesAiVaultQueryOperators } from '../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import { toComposedSearchQuery } from '../../../shared/quick-open/quick-open-path-search'
 import {
   SESSION_SEARCH_QUERY_MAX_LENGTH,
   type SessionSearchHit,
@@ -47,10 +48,10 @@ import {
 } from './session-search-retrieval'
 import { sessionRowFilter } from './session-search-row-filter'
 import { ensureSessionSearchQuerySchema } from '../storage/session-search-query-schema'
-import { EMPTY_SNIPPET, sessionSearchSnippet } from './session-search-snippet'
+import { EMPTY_SNIPPET, sessionSearchHitSnippet } from './session-search-snippet'
 import { sessionSourcePresence } from './session-search-source-presence'
 
-/** Candidate-limit tuning and measurements: docs/reference/agent-session-search-query-tuning.md. */
+/** Measured over 2,500 matching transcripts: 600 costs about 16% more than 200 at p50 for three times the reachable pages; past 1200 the cost turns steep. */
 export const SESSION_SEARCH_CANDIDATE_LIMIT_DEFAULT = 600
 
 type SnippetPlan = Pick<Retrieved, 'plan' | 'route' | 'repairedTerms'>
@@ -145,7 +146,7 @@ export class SessionSearchEngine {
     const { ranked, retrieved, incomplete } =
       plan.terms.length === 0
         ? this.operatorOnly(split, retrievalScope)
-        : this.text(plan, retrievalScope, sort)
+        : this.text(plan, retrievalScope, sort, request)
 
     const limit = resolveSessionSearchLimit(request.limit)
     const snapshot: SessionSearchRankedCursor = {
@@ -231,9 +232,11 @@ export class SessionSearchEngine {
   private text(
     plan: ReturnType<typeof planSessionSearchQuery>,
     scope: RetrievalScope,
-    sort: 'relevance' | 'newest'
+    sort: 'relevance' | 'newest',
+    request: SessionSearchRequest
   ): RankedPage {
     const retrieved = this.retrieval.run(plan, scope)
+    const titled = sessionsMatchedByTitle(this.db, request, scope, retrieved.sessions)
     const best = new Map<number, MessageRow>()
     for (const row of retrieved.rows) {
       const previous = best.get(row.session_row_id)
@@ -245,11 +248,11 @@ export class SessionSearchEngine {
         best.set(row.session_row_id, row)
       }
     }
-    const ranked = rankSessionHits(retrieved.sessions, best, sort)
+    const ranked = rankSessionHits(retrieved.sessions, best, sort, titled)
     return {
       ranked: ranked.slice(0, this.candidateLimit),
       retrieved,
-      incomplete: retrieved.incomplete || ranked.length >= this.candidateLimit
+      incomplete: retrieved.incomplete || titled.incomplete || ranked.length >= this.candidateLimit
     }
   }
 
@@ -275,7 +278,7 @@ export class SessionSearchEngine {
     const { session, message } = entry
     const snippet =
       message && retrieved
-        ? sessionSearchSnippet(this.db, scope, message.rowid, retrieved.plan, retrieved.route)
+        ? sessionSearchHitSnippet(this.db, scope, message.rowid, retrieved.plan, retrieved.route)
         : EMPTY_SNIPPET
     return {
       ...sessionFields(session),
@@ -295,15 +298,14 @@ export class SessionSearchEngine {
 }
 
 /** Reuse panel operator matching; repo labels fall back to folder labels without a project map. */
-function operatorPredicate(split: AiVaultSearchQuerySplit): (session: SessionRow) => boolean {
+function operatorPredicate(split: AiVaultSearchQuerySplit): RetrievalScope['matchesOperators'] {
   if (!hasAiVaultSearchQueryOperators(split)) {
     return () => true
   }
-  return (session) =>
-    matchesAiVaultQueryOperators(
-      { cwd: session.cwd, filePath: session.file_path },
-      { repoTerms: split.repoTerms, pathTerms: split.pathTerms }
-    )
+  const repoTerms = split.repoTerms.map(toComposedSearchQuery)
+  const pathTerms = split.pathTerms.map(toComposedSearchQuery)
+  return ({ cwd, file_path: filePath }) =>
+    matchesAiVaultQueryOperators({ cwd, filePath }, { repoTerms, pathTerms })
 }
 
 function sessionFields(

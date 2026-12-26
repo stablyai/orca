@@ -16,6 +16,7 @@ import {
   ownApprovalRecord,
   type OwnApprovalRecordSentence
 } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-record'
+import { isUnlabeledDiffDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-chip'
 import { readShellApprovalDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import type { WorkerApprovalRecordTone } from '../../../../../../src/shared/orchestration/approvals/worker-approval-record'
 import {
@@ -23,6 +24,8 @@ import {
   urlApprovalProgress
 } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { nativeChatReceiptCopy } from './native-chat-receipt-copy'
+import { mobileNativeChatApprovalSay } from '../../input/prompts/mobile-native-chat-approval-say'
+import { approvalJournalTitle } from '../../../../../../src/shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -115,7 +118,7 @@ function ApprovalRecord({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const record = ownApprovalRecord(body)
+  const record = ownApprovalRecord(body, mobileNativeChatApprovalSay(t))
   const Icon = TONE_ICON[record.tone]
   const parts = recordSentenceParts(approvalSentence(t, record.sentence), {
     tool: record.tool,
@@ -123,8 +126,11 @@ function ApprovalRecord({
   })
   const shell = body.detail ? readShellApprovalDetail(body.detail, body.toolName, undefined) : null
   // A prompt with no tool name is named by its whole title, which the line may cut.
+  const title = body.toolName?.trim() ? null : record.tool
+  const text = body.detail?.trim()
   const detail =
-    shell?.command ?? (body.detail?.trim() || (body.toolName?.trim() ? null : record.tool))
+    shell?.command ??
+    (text && !isUnlabeledDiffDetail(text) ? text : [title, text].filter(Boolean).join('\n\n'))
   const lines = shell?.command.split('\n') ?? []
   // The first line, marked as cut when the command goes on.
   const preview = lines[0] ? `${lines[0].trim()}${lines.length > 1 ? '…' : ''}` : null
@@ -290,6 +296,7 @@ function PlanReceipt({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const say = mobileNativeChatApprovalSay(t)
   const { resolution } = body
   const device = nativeChatReceiptDevice(resolution, {
     current: t('chat.receipt.thisPhone', 'this phone'),
@@ -306,14 +313,14 @@ function PlanReceipt({
   return (
     <View style={styles.receipt}>
       <Text selectable={INLINE_TEXT_SELECTION} style={[text, styles.title]}>
-        {body.displayName ?? body.title}
+        {body.displayName ?? approvalJournalTitle(body, say)}
       </Text>
       {body.detail ? (
         <Text selectable={INLINE_TEXT_SELECTION} style={text} numberOfLines={3}>
           {body.detail}
         </Text>
       ) : null}
-      {nativeChatReceiptAnswers(body).map((answer) => (
+      {nativeChatReceiptAnswers(body, say).map((answer) => (
         <Text key={answer.key} selectable={INLINE_TEXT_SELECTION} style={text} numberOfLines={3}>
           {answer.answer ?? copy.unavailable}
         </Text>

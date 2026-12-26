@@ -1,7 +1,7 @@
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { focusedIndex } from '../mobile-web-shell/routing/native-stack-return'
-import { hostParamMatches, isSameScreen } from './host-stack-route-match'
+import { hostParamMatches, inPlaceParams, isSameScreen } from './host-stack-route-match'
 
 export type HostStackNavigationState = Readonly<{
   key?: string
@@ -86,6 +86,9 @@ const HOST_INDEX_ROUTE = '[hostId]/index'
 
 // A session opened in its host list's place (Home's agent and bot rows), so Back leaves the host instead of showing the list.
 export const STANDALONE_SESSION_PARAM = 'standalone'
+// A bot session opened only to show one of its items (Activity's rows), and that item's page: the page shows at
+// once over the session, and its Back leaves the bot too.
+export const ITEM_ONLY_PARAM = 'itemOnly'
 
 export function isStandaloneSessionHref(href: string): boolean {
   const [path = '', query = ''] = (href.split('#')[0] ?? '').split('?')
@@ -192,12 +195,8 @@ export function navigateToHostStackRoute(
       type: 'SET_PARAMS',
       target: hostState.key,
       source: focused.key,
-      // A pane request names its whole item intent: without an item it ends an earlier one.
       payload: {
-        params:
-          isSessionRoute(target) && target.params.paneKey
-            ? { botItem: '', ...target.params }
-            : target.params
+        params: opensInHostStack(target) ? inPlaceParams(focused, target) : target.params
       }
     })
     return SETTLED_NAVIGATION
@@ -230,7 +229,9 @@ export function navigateToHostStackRoute(
     }
     return SETTLED_NAVIGATION
   }
-  if (!opensInHostStack(target)) {
+  // Activity has no host list to return to. Start its document on the session itself.
+  const itemOnly = target.params[ITEM_ONLY_PARAM] === '1' && !opensOverHostList(target)
+  if (!opensInHostStack(target) || itemOnly) {
     router.push(hostStackRouteHref(target))
     return SETTLED_NAVIGATION
   }

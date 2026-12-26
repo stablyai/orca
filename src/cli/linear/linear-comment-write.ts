@@ -4,8 +4,8 @@ import type {
   LinearCommentDeleteResult,
   LinearCommentEditRequest,
   LinearCommentEditResult
-} from '../../shared/linear/agent-access'
-import type { LinearCommentAddResult } from '../../shared/linear/agent-result-types'
+} from '#shared/linear/agent-access'
+import type { LinearCommentAddResult } from '#shared/linear/agent-result-types'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'

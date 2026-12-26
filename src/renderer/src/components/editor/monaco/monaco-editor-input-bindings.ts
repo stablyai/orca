@@ -3,6 +3,7 @@ import type { editor } from 'monaco-editor'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
+import { getModelText } from '../model-lifetime/buffer-text/monaco-model-file-text'
 import { getMonacoCodebaseSearchQuery } from './monaco-codebase-search'
 import { formatSelectionReference } from '../contextual-copy/selection-copy'
 import { openAddToChatMenuAt } from '../../native-chat/selection-quotes/add-to-chat-point-menu'
@@ -18,7 +19,10 @@ import {
   getMonacoMarkdownSelectionAnnotationTarget,
   type MonacoMarkdownSelectionAnnotationTarget
 } from '../markdown-source-tools/monaco/monaco-markdown-selection-annotation'
-import { handleMonacoLargeTextPaste, MONACO_PASTE_MAX_BYTES } from './monaco-large-text-paste'
+import {
+  handleMonacoLargeTextPaste,
+  MONACO_PASTE_MAX_BYTES
+} from '@/lib/editor/monaco/monaco-large-text-paste'
 import type { MarkdownCommentPopoverState } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import type { MonacoEditorPropsRef } from './monaco-editor-mount-params'
 
@@ -57,8 +61,10 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   const editorDomNode = editorInstance.getContainerDomNode()
   const pasteCaptureNode = editorContainerRef.current ?? editorDomNode
   const cleanupSaveShortcut = installEditorSaveShortcut(editorDomNode, () => {
-    const value = editorInstance.getValue()
-    propsRef.current.onSave(value)
+    const model = editorInstance.getModel()
+    if (model) {
+      propsRef.current.onSave(getModelText(model))
+    }
   })
   const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
   const cleanupHistoryBindings = passiveMirror
@@ -109,7 +115,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   })
   const addToChatAction = editorInstance.addAction({
     id: 'orca.addSelectionToChat',
-    label: translate('components.native-chat.addSelectionToChat', 'Add to chat'),
+    label: translate('components.native-chat.addSelectionToChat', 'Add to Chat'),
     precondition: 'editorHasSelection',
     contextMenuGroupId: '9_cutcopypaste',
     contextMenuOrder: 5,

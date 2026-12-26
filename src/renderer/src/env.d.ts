@@ -2,142 +2,9 @@
 
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { OnboardingFeatureSetupDeps } from '@/components/onboarding/onboarding-feature-setup'
-import type { editor, languages } from 'monaco-editor'
 import type { MonacoE2EProbe } from './components/editor/monaco/monaco-e2e-probe'
 import type { TerminalWorktreeParkingDebugVerdict } from './components/terminal-pane/parking/instrumentation/terminal-parking-e2e-overrides'
 import type { TerminalPtyPreSpawnE2EBarrier } from './components/terminal-pane/pty-transport/ipc/terminal-pty-pre-spawn-e2e-barrier'
-import type { LocalLayoutStreamE2EEnd } from './runtime/workspace-layout/testing/local-layout-stream-e2e-end'
-
-declare module 'monaco-editor/esm/vs/basic-languages/python/python.js' {
-  export const conf: languages.LanguageConfiguration
-  export const language: languages.IMonarchLanguage
-}
-
-declare module 'monaco-editor/esm/vs/basic-languages/markdown/markdown.js' {
-  export const conf: languages.LanguageConfiguration
-  export const language: languages.IMonarchLanguage
-}
-
-declare module 'monaco-editor/esm/vs/basic-languages/cpp/cpp.js' {
-  export const conf: languages.LanguageConfiguration
-  export const language: languages.IMonarchLanguage
-}
-
-declare module 'monaco-editor/esm/vs/basic-languages/swift/swift.js' {
-  export const language: languages.IMonarchLanguage
-}
-
-// Monaco contributions lack public types; declare only Orca’s paste-override surface.
-declare module 'monaco-editor/esm/vs/editor/contrib/clipboard/browser/clipboard.js' {
-  type PasteImplementation = () => boolean | Promise<unknown>
-  export const PasteAction:
-    | {
-        addImplementation: (
-          priority: number,
-          name: string,
-          implementation: PasteImplementation
-        ) => { dispose: () => void }
-      }
-    | undefined
-}
-
-declare module 'monaco-editor/esm/vs/editor/browser/controller/editContext/clipboardUtils.js' {
-  export const InMemoryClipboardMetadataManager: {
-    INSTANCE: {
-      get: (pastedText: string) => {
-        isFromEmptySelection?: boolean
-        multicursorText?: string[] | null
-        mode?: string | null
-      } | null
-    }
-  }
-}
-
-// The same class the public `monaco.Uri` re-exports, reachable without loading the editor bundle.
-declare module 'monaco-editor/esm/vs/base/common/uri.js' {
-  export class URI {
-    static file(path: string): URI
-    static parse(value: string): URI
-    static from(components: { scheme: string; authority?: string; path?: string }): URI
-    readonly scheme: string
-    readonly authority: string
-    readonly path: string
-    readonly fragment: string
-    readonly fsPath: string
-    with(change: { path?: string; fragment?: string }): URI
-    toString(skipEncoding?: boolean): string
-  }
-}
-
-// The same enum objects and class the public `monaco.editor.*` / `monaco.Range` re-export, reachable
-// without evaluating the editor bundle (which bakes its NLS labels on first evaluation).
-declare module 'monaco-editor/esm/vs/editor/common/standalone/standaloneEnums.js' {
-  export const EditorOption: typeof editor.EditorOption
-  export const MouseTargetType: typeof editor.MouseTargetType
-}
-
-declare module 'monaco-editor/esm/vs/editor/common/core/range.js' {
-  export { Range } from 'monaco-editor'
-}
-
-declare module 'monaco-editor/esm/vs/base/common/async.js' {
-  export class Delayer<T = unknown> {
-    constructor(defaultDelay: number)
-    trigger(task: () => T | Promise<T>, delay?: number): Promise<T | undefined>
-    cancel(): void
-    dispose(): void
-  }
-}
-
-declare module 'monaco-editor/esm/vs/base/common/lifecycle.js' {
-  type Disposable = {
-    dispose(): void
-  }
-
-  export class DisposableStore {
-    add<T extends Disposable>(disposable: T): T
-    clear(): void
-    dispose(): void
-  }
-}
-
-// Only the gutter-disposal patch test constructs this directly (config/patches/monaco-editor@0.55.1.patch).
-declare module 'monaco-editor/esm/vs/editor/browser/widget/diffEditor/utils/editorGutter.js' {
-  type GutterEvent = (listener: () => void) => { dispose(): void }
-  type GutterRange = {
-    startLineNumber: number
-    endLineNumberExclusive: number
-    intersect(other: unknown): unknown
-  }
-  export class EditorGutter {
-    constructor(
-      editor: {
-        onDidScrollChange: GutterEvent
-        onDidChangeModel: GutterEvent
-        onDidChangeViewZones: GutterEvent
-        onDidContentSizeChange: GutterEvent
-        getScrollTop(): number
-        hasModel(): boolean
-        getModel(): { getLineCount(): number }
-        getVisibleRanges(): { startLineNumber: number; endLineNumber: number }[]
-        getTopForLineNumber(line: number, includeViewZones?: boolean): number
-        getBottomForLineNumber(line: number, includeViewZones?: boolean): number
-      },
-      domNode: HTMLElement,
-      itemProvider: {
-        getIntersectingGutterItems(
-          range: unknown,
-          reader: unknown
-        ): { id: string; range: GutterRange }[]
-        createView(
-          item: unknown,
-          target: HTMLElement
-        ): { layout(...args: unknown[]): void; dispose(): void }
-      }
-    )
-    dispose(): void
-  }
-}
 
 declare global {
   /** Full commit the build was made from, stamped by the renderer build. */
@@ -147,6 +14,9 @@ declare global {
         getWorker(workerId: string, label: string): Worker
       }
     | undefined
+  /** Set by a Monaco locale pack; Monaco reads it on every string lookup. */
+  var _VSCODE_NLS_MESSAGES: (string | null)[] | undefined
+  var _VSCODE_NLS_LANGUAGE: string | undefined
   // oxlint-disable-next-line typescript-eslint/consistent-type-definitions -- declaration merging requires interface
   interface Window {
     __paneManagers?: Map<string, PaneManager>
@@ -162,18 +32,8 @@ declare global {
     __monacoEditorE2E?: MonacoE2EProbe
     __e2ePtyAppliedSizeReadDelayMs?: number
     __terminalPtyPreSpawnE2EBarrier?: TerminalPtyPreSpawnE2EBarrier
-    __endLocalLayoutStreamE2E?: LocalLayoutStreamE2EEnd
     /** E2E builds only: whether a paired server's layout frames, not the mirror, draw the workspace. */
     __isFrameDrawnServerWorkspaceE2E?: (environmentId: string, worktreeId: string) => boolean
-    /** E2E builds only: pause a paired browser create after its reply (web-runtime-browser-creation-e2e-fault.ts). */
-    __webRuntimeBrowserCreationFault?: {
-      arm: () => void
-      release: () => boolean
-      reset: () => void
-      snapshot: () => { createdPageId: string | null }
-    }
-    /** Main's layout path, which preload copies from argv before any page script (layout-owner-startup.ts). */
-    __orcaLayoutOwner?: 'window' | 'main'
     /** E2E/test builds only: layout cache oracle errors recorded in this window. */
     __orcaLayoutCacheOracleErrors?: string[]
     /** Chromium Local Font Access; not yet in TypeScript's DOM lib. */

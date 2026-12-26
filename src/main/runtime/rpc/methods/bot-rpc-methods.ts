@@ -1,3 +1,4 @@
+import { BOT_IMESSAGE_SETUP } from './bots-imessage'
 import { BOT_GROUP_METHODS } from './bot-groups'
 import { BOT_METHODS } from './bots'
 import { BOT_TAKE_OVER_METHOD } from './bots-take-over'
@@ -34,6 +35,7 @@ import { BOT_TOOLS_METHODS } from './bots-tools'
 import { BOT_TOOLS_HOST_MCP_METHODS } from './bots-tools-host-mcp'
 import { BOT_TOOLS_OWNED_SIGN_IN_METHODS } from './bots-tools-owned-sign-in'
 import { MCP_SERVER_METHODS } from './mcp-servers'
+import { MCP_SERVER_AGENT_FILE_METHODS } from './mcp-servers-agent-files'
 import { MCP_SERVER_SIGN_IN_METHODS } from './mcp-servers-sign-in'
 import { MCP_SERVER_PASTE_METHODS } from './mcp-servers-paste'
 import { BOT_COMPOSIO_METHODS } from './bots-composio'
@@ -50,6 +52,7 @@ export const BOT_RPC_METHODS = [
   ...BOT_LINEAR_METHODS,
   ...BOT_GITHUB_METHODS,
   ...BOT_DISCORD_METHODS,
+  BOT_IMESSAGE_SETUP,
   ...BOT_TELEGRAM_METHODS,
   ...BOT_LARK_METHODS,
   ...BOT_CONNECT_METHODS,
@@ -77,6 +80,7 @@ export const BOT_RPC_METHODS = [
   ...BOT_TOOLS_HOST_MCP_METHODS,
   ...BOT_TOOLS_OWNED_SIGN_IN_METHODS,
   ...MCP_SERVER_METHODS,
+  ...MCP_SERVER_AGENT_FILE_METHODS,
   ...MCP_SERVER_SIGN_IN_METHODS,
   ...MCP_SERVER_PASTE_METHODS,
   ...BOT_COMPOSIO_METHODS,

@@ -1,14 +1,15 @@
 import { Activity, memo, Suspense, useCallback, useId, useLayoutEffect, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { ActivityPortalContainer } from '@/components/ui/activity-portal-container'
-import { takePendingChatPaneFlash } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
+import { takePendingChatPaneFlash } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 import { RetainedPaneHost } from '../../../tab-group/retained-pane/RetainedPaneHost'
 import { PaneCard } from '../../../tab-group/panel/PaneCard'
 import { NativeChatComposerEditorOwner } from '../../composer/editor/native-chat-composer-editor-owner'
@@ -17,10 +18,11 @@ import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
 import { forgetChatLayer, reportChatLayerTabs } from './native-chat-closed-tab-release'
+import { appStoreActions } from '@/store/actions'
 
 const NativeChatView = lazy(() => import('../../NativeChatView'))
 const BotGroupChat = lazy(() =>
-  import('../../../bots/BotGroupChat').then((module) => ({ default: module.BotGroupChat }))
+  import('../../../bots/groups/BotGroupChat').then((module) => ({ default: module.BotGroupChat }))
 )
 
 type StructuredAgentSessionTab = Tab & {
@@ -104,7 +106,7 @@ const StructuredAgentSessionOverlaySlot = memo(function StructuredAgentSessionOv
   )
 })
 
-/** A bot group's room: retained like a chat so switching tabs never remounts it. */
+/** A bot group's room: mounted only while visible, with transcript LRU + tab view memory keeping tab switches instant. */
 const RoomOverlaySlot = memo(function RoomOverlaySlot({
   tab,
   isActive,
@@ -118,6 +120,10 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
   hasSplitGroups: boolean
   onFocusOwningGroup: (groupId: string) => void
 }): React.JSX.Element {
+  const viewTab = useMemo(
+    () => ({ tabId: tab.id, worktreeId: tab.worktreeId, conversation: `room:${tab.entityId}` }),
+    [tab.id, tab.worktreeId, tab.entityId]
+  )
   return (
     <RetainedPaneHost
       worktreeId={tab.worktreeId}
@@ -128,14 +134,16 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
       onFocusOwningGroup={onFocusOwningGroup}
     >
       <PaneCard>
-        <Suspense fallback={null}>
-          <BotGroupChat
-            roomId={tab.entityId}
-            tabId={tab.id}
-            isVisible={isActive}
-            isFocusedGroup={isFocusedGroup}
-          />
-        </Suspense>
+        <NativeChatViewTabContext value={viewTab}>
+          <Suspense fallback={null}>
+            <BotGroupChat
+              roomId={tab.entityId}
+              tabId={tab.id}
+              isVisible={isActive}
+              isFocusedGroup={isFocusedGroup}
+            />
+          </Suspense>
+        </NativeChatViewTabContext>
       </PaneCard>
     </RetainedPaneHost>
   )
@@ -152,7 +160,15 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
     /** When true, window-level NativeChatSurfaceHost mounts structured chats; this layer only tracks closed tabs and rooms. */
     useWindowChatSurface?: boolean
   }): React.JSX.Element {
-    const { unifiedTabs, groups, activeGroupId, preparingHandoff } = useAppStore(
+    const { unifiedTabs, groups, activeGroupId, preparingHandoff } = useAppStoreFields(
+      [
+        'unifiedTabsByWorktree',
+        'groupsByWorktree',
+        'activeGroupIdByWorktree',
+        'activeView',
+        'activePendingCreationId',
+        'pendingWorktreeCreations'
+      ],
       useShallow((state) => ({
         unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,
         groups: state.groupsByWorktree[worktreeId] ?? EMPTY_GROUPS,
@@ -166,7 +182,7 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
         )
       }))
     )
-    const focusGroup = useAppStore((state) => state.focusGroup)
+    const focusGroup = appStoreActions.focusGroup
     const focusOwningGroup = useCallback(
       (groupId: string) => focusGroup(worktreeId, groupId),
       [focusGroup, worktreeId]
@@ -187,7 +203,7 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       Boolean(isWorktreeActive && groupActiveTabById.get(tab.groupId) === tab.id)
     const layerId = useId()
     // Keyed by the ids, so a tab's title or status change doesn't resubscribe every owned tab.
-    const ownedKey = structuredTabs.map((tab) => tab.id).join('\n')
+    const ownedKey = [...structuredTabs, ...roomTabs].map((tab) => tab.id).join('\n')
     const ownedTabIds = useMemo(() => new Set(ownedKey ? ownedKey.split('\n') : []), [ownedKey])
     useLayoutEffect(() => {
       reportChatLayerTabs(layerId, worktreeId, ownedTabIds)
@@ -200,6 +216,13 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
           ? EMPTY_STRUCTURED_TABS
           : structuredTabs.filter((tab) => groupActiveTabById.get(tab.groupId) === tab.id),
       [useWindowChatSurface, isWorktreeActive, preparingHandoff, structuredTabs, groupActiveTabById]
+    )
+    const visibleRoomTabs = useMemo(
+      () =>
+        !isWorktreeActive
+          ? EMPTY_UNIFIED_TABS
+          : roomTabs.filter((tab) => groupActiveTabById.get(tab.groupId) === tab.id),
+      [isWorktreeActive, roomTabs, groupActiveTabById]
     )
 
     return (
@@ -220,7 +243,7 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             onFocusOwningGroup={focusOwningGroup}
           />
         ))}
-        {roomTabs.map((tab) => (
+        {visibleRoomTabs.map((tab) => (
           <RoomOverlaySlot
             key={tab.id}
             tab={tab}

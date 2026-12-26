@@ -62,20 +62,3 @@ async function runCleanup(
   }
   return 'deleted'
 }
-
-export function __resetWslFishHistoryCleanups(): void {
-  cleanupsInFlight.clear()
-}
-
-/** Await each cleanup once so settled entries awaiting finally removal cannot starve the event loop. */
-export async function flushWslFishHistoryCleanups(): Promise<void> {
-  const awaited = new Set<Promise<WslFishHistoryCleanupOutcome>>()
-  let pending = [...cleanupsInFlight.values()]
-  while (pending.length > 0) {
-    for (const cleanup of pending) {
-      awaited.add(cleanup)
-    }
-    await Promise.allSettled(pending)
-    pending = [...cleanupsInFlight.values()].filter((cleanup) => !awaited.has(cleanup))
-  }
-}

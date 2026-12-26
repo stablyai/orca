@@ -18,6 +18,7 @@ import {
 import { printResult } from '../output/command-result-output'
 import { formatJiraCreate } from './jira-format'
 import { resolveJiraTarget } from './jira-target'
+import { isReplyLost } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
@@ -30,13 +31,11 @@ async function callJiraWrite<T>(
     return await context.client.call<T>(method, params)
   } catch (error) {
     if (
-      error instanceof RuntimeClientError &&
-      [
-        'runtime_timeout',
-        'runtime_connection_failed',
-        'runtime_disconnected',
-        'runtime_unavailable'
-      ].includes(error.code)
+      isReplyLost(error) ||
+      (error instanceof RuntimeClientError &&
+        ['runtime_connection_failed', 'runtime_disconnected', 'runtime_unavailable'].includes(
+          error.code
+        ))
     ) {
       throw new RuntimeClientError(
         'jira_write_unverified',
@@ -154,7 +153,6 @@ async function create(context: HandlerContext): Promise<void> {
       'Project, issue type and title cannot be blank.'
     )
   }
-  const description = await readJiraBody(context, false)
   const fieldsJson = getOptionalJsonFlag(context.flags, 'fields-json')
   let customFields: Record<string, unknown> | undefined
   if (fieldsJson !== undefined) {
@@ -171,6 +169,7 @@ async function create(context: HandlerContext): Promise<void> {
       )
     }
   }
+  const description = await readJiraBody(context, false)
   const userFieldKeys = getRepeatedStringFlag(context.flags, 'user-field')
   const target = await resolveJiraTarget(context)
   const { result: projects } = await context.client.call<JiraProject[]>('jira.listProjects', {

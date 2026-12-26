@@ -1,5 +1,5 @@
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { wslGatedStat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { isSqliteAvailable } from '../../../sqlite/sync-database'
 import { AiVaultScanIssueError } from '../../parsing/session-scan-issues'
 import { throwIfAiVaultScanCancelled } from '../../scan-lifecycle/ai-vault-scan-cancellation'
@@ -10,14 +10,31 @@ import {
   openCodeWslPath
 } from '../opencode/reader-transport/session-scanner-opencode-wsl-client'
 import { runOpenCodeSqliteScanRequest } from '../opencode/sqlite/session-scanner-opencode-sqlite-scan-scope'
+import {
+  commitCachedSummaryRead,
+  deleteCachedSummaryDb,
+  getReusableCachedSummaryDb,
+  pickCachedSummaryValues,
+  probeAntigravitySummaryDb,
+  summaryCrossScanCacheKey,
+  type SummaryDbProbe
+} from './session-scanner-antigravity-summaries-cross-scan-cache'
 import type { AntigravitySummaryBatchReader } from './session-scanner-antigravity-summaries-lookup'
 
-export {
-  createAntigravitySummaryWorkspaceLookup,
-  type AntigravitySummaryBatchReader
-} from './session-scanner-antigravity-summaries-lookup'
+export { createAntigravitySummaryWorkspaceLookup } from './session-scanner-antigravity-summaries-lookup'
 
 const SUMMARY_IPC_CHUNK = 2_000
+// Worker caches at most 12 handles (GUEST_HANDLE_CACHE_LIMIT); cap close tracking so fleet scans send O(1) closes.
+const MAX_TRACKED_SUMMARY_DBS = 16
+
+function evictOverflow<K>(c: { size: number; keys(): IterableIterator<K>; delete(k: K): unknown }) {
+  if (c.size > MAX_TRACKED_SUMMARY_DBS) {
+    const oldest = c.keys().next().value
+    if (oldest !== undefined) {
+      c.delete(oldest)
+    }
+  }
+}
 
 function rethrowIfAborted(error: unknown, signal?: AbortSignal): void {
   throwIfAiVaultScanCancelled(signal)
@@ -30,13 +47,8 @@ const PERMANENT_CORRUPT_SQLITE_RE =
   /file is not a database|database disk image is malformed|SQLITE_NOTADB|SQLITE_CORRUPT/i
 
 function isPermanentCorruptSqliteError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return PERMANENT_CORRUPT_SQLITE_RE.test(message)
-}
-
-function isMissingFileError(error: unknown): boolean {
-  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
 export type AntigravitySummaryColumn = 'workspaces' | 'titles'
@@ -54,6 +66,8 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
   sawPreparingReader: () => boolean
   sawTransientFailure: (dbPath: string) => boolean
   sawTitleTransientFailure: (dbPath: string) => boolean
+  /** One stat per database and session, shared by every read. */
+  probeDb: (dbPath: string) => Promise<SummaryDbProbe | null>
   dispose: () => void
 } {
   const signal = options?.signal
@@ -62,7 +76,7 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
   let preparingReader = false
   const transientFailureDbs = new Set<string>()
   const transientTitleFailureDbs = new Set<string>()
-  const statCache = new Map<string, Promise<boolean>>()
+  const probeCache = new Map<string, Promise<SummaryDbProbe | null>>()
   let touchedNativeClient: Awaited<ReturnType<typeof getNativeOpenCodeSqliteClient>> | null = null
   const touchedNativeDbs = new Set<string>()
   const touchedWslDbs = new Map<string, { distro: string; linuxPath: string }>()
@@ -75,29 +89,27 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
     transientFailureDbs.add(dbPath)
   }
 
-  function dbExists(dbPath: string, isWsl: boolean): Promise<boolean> {
-    const existing = statCache.get(dbPath)
+  function probeDb(dbPath: string): Promise<SummaryDbProbe | null> {
+    const existing = probeCache.get(dbPath)
     if (existing) {
       return existing
     }
-    const pending = (async (): Promise<boolean> => {
+    const pending = (async (): Promise<SummaryDbProbe | null> => {
       throwIfAiVaultScanCancelled(signal)
-      if (disposed || (!isWsl && !isSqliteAvailable())) {
-        return false
+      if (disposed || (!openCodeWslPath(dbPath) && !isSqliteAvailable())) {
+        return null
       }
-      try {
-        const stats = await wslGatedStat(dbPath, 'scan', signal)
-        return !disposed && stats.isFile()
-      } catch (error) {
-        rethrowIfAborted(error, signal)
-        if (!isMissingFileError(error)) {
+      return probeAntigravitySummaryDb({
+        dbPath,
+        signal,
+        isDisposed: () => disposed,
+        onTransientStatFailure: () => {
           transientFailureDbs.add(dbPath)
           transientTitleFailureDbs.add(dbPath)
         }
-        return false
-      }
+      })
     })()
-    statCache.set(dbPath, pending)
+    probeCache.set(dbPath, pending)
     return pending
   }
 
@@ -111,34 +123,66 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
       return new Map()
     }
     const wsl = openCodeWslPath(dbPath)
-    if (!(await dbExists(dbPath, Boolean(wsl)))) {
+    const probe = await probeDb(dbPath)
+    const cacheKey = summaryCrossScanCacheKey(which, dbPath)
+    if (!probe) {
+      deleteCachedSummaryDb(cacheKey)
       return null
     }
-    return readChunkedViaWorker({
+    const cached = getReusableCachedSummaryDb(cacheKey, probe)
+    let idsToFetch: readonly string[] = conversationIds
+    if (cached) {
+      if (cached.schemaMissing) {
+        return null
+      }
+      const missingIds = conversationIds.filter((id) => !cached.values.has(id))
+      if (missingIds.length === 0) {
+        return pickCachedSummaryValues(cached.values, conversationIds)
+      }
+      idsToFetch = missingIds
+    }
+    let hadTransientFailure = false
+    const fetched = await readChunkedViaWorker({
       dbPath,
       readerDbPath: wsl ? wsl.linuxPath : dbPath,
-      conversationIds,
+      conversationIds: idsToFetch,
       signal,
       onIssue,
       onPreparing: () => {
         preparingReader = true
       },
       onTransientFailure: () => {
+        hadTransientFailure = true
         recordTransientFailure(which, dbPath)
       },
       getClient: async (requestSignal) => {
         if (wsl) {
           const client = await openCodeWslClient(wsl.distro, dbPath, requestSignal)
-          touchedWslDbs.set(`${wsl.distro.toLowerCase()}\0${wsl.linuxPath}`, wsl)
+          const key = `${wsl.distro.toLowerCase()}\0${wsl.linuxPath}`
+          touchedWslDbs.delete(key)
+          touchedWslDbs.set(key, wsl)
+          evictOverflow(touchedWslDbs)
           return client
         }
         const client = await getNativeOpenCodeSqliteClient()
         touchedNativeClient = client
+        touchedNativeDbs.delete(dbPath)
         touchedNativeDbs.add(dbPath)
+        evictOverflow(touchedNativeDbs)
         return client
       },
       read: (client, readerDbPath, ids, requestSignal) =>
         readAntigravitySummaryColumn(client, which, readerDbPath, ids, requestSignal)
+    })
+    return commitCachedSummaryRead({
+      cacheKey,
+      probe,
+      cached,
+      conversationIds,
+      fetchedIds: idsToFetch,
+      fetched,
+      hadTransientFailure,
+      disposed
     })
   }
 
@@ -148,9 +192,10 @@ export function createAntigravitySummaryWorkspaceSession(options?: {
     sawPreparingReader: () => preparingReader,
     sawTransientFailure: (dbPath: string) => transientFailureDbs.has(dbPath),
     sawTitleTransientFailure: (dbPath: string) => transientTitleFailureDbs.has(dbPath),
+    probeDb,
     dispose() {
       disposed = true
-      statCache.clear()
+      probeCache.clear()
       transientFailureDbs.clear()
       transientTitleFailureDbs.clear()
       if (touchedNativeClient && touchedNativeDbs.size > 0) {

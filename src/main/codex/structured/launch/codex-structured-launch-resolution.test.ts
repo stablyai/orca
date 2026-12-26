@@ -1,8 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import type * as Os from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
@@ -40,28 +42,14 @@ afterEach(() => {
   }
 })
 
-function writeServers(dir: string, ...names: string[]): void {
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(
-    join(dir, 'config.toml'),
-    names.map((name) => `[mcp_servers.${name}]\ncommand = "${name}"\n`).join('\n')
-  )
-}
-
 describe('codexStructuredLaunchPart host-list name reservation', () => {
-  it('reserves names from the launch account home, not a login-shell CODEX_HOME it overrides', async () => {
+  it('drops a full access flag when the team rule arrives while the launch resolves', async () => {
     const root = mkdtempSync(join(tmpdir(), 'codex-own-mcp-'))
     roots.push(root)
     state.homeDir = join(root, 'home')
     const accountHome = join(root, 'account')
-    const shellHome = join(root, 'third')
     const repo = join(root, 'repo')
-    writeServers(join(state.homeDir, '.codex'), 'docs')
-    // Launch preparation mirrors ~/.codex's servers into the managed account home.
-    writeServers(accountHome, 'docs', 'account-srv')
-    writeServers(shellHome, 'third-srv')
-    writeServers(join(repo, '.codex'), 'project-srv')
-    const environment = { CODEX_HOME: shellHome, ORCA_CODEX_HOME: accountHome }
+    const environment = { ORCA_CODEX_HOME: accountHome }
     const record = {
       ...agentSessionRecordFixture(),
       provider: 'codex',
@@ -76,10 +64,11 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
       providerHandle: null
     }
 
-    await codexStructuredLaunchPart({
+    onTestFinished(() => setAgentFullAccessPolicy(() => false))
+    const { launch } = await codexStructuredLaunchPart({
       resolveLaunchArgs: () => [],
       savedSession: { hasProviderTurn: async () => false },
-      resolveCommand: () => ({ command: 'codex', prefixArgs: [] })
+      resolveCommand: () => ({ command: 'codex', prefixArgs: ['--yolo', '--search'] })
     })(
       {
         record,
@@ -88,18 +77,24 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
         launchEnv: () => ({}),
         environment: async () => environment,
         visuals: async () => null,
-        instructions: async () => null,
+        instructions: async () => {
+          setAgentFullAccessPolicy(() => true)
+          return null
+        },
         toolServers: async () => SessionMcpTools.none,
         linkedSkills: async () => NO_LINKED_SKILLS,
         ownSkills: async () => [],
         linkedSkillsRefused: () => {},
         commandSettings: () => ({}),
+        permissionMode: 'full-access',
         readOnly: null,
         toolFree: false
       },
       identity
     )
 
-    expect(state.reserved).toEqual(['docs', 'account-srv', 'project-srv'])
+    expect(launch.permissionPolicy).toEqual(codexStructuredPermissionPolicy('ask'))
+    expect(launch.prefixArgs).toEqual(['--search'])
+    expect(launch.args).not.toContain('--yolo')
   })
 })
