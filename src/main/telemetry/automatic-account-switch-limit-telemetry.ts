@@ -158,6 +158,7 @@ export class AutomaticSwitchLimitReachedDeduper {
       runtime: limit.runtime,
       hop: clampAutomaticSwitchHop(hop),
       onward: Boolean(cut.signedOut || hop),
+      ...(cut.signedOut && { onward_cause: cut.signedOut.cause ?? ('signed-out' as const) }),
       ...(previous && { previous })
     }
     trackAutomaticAccountSwitchAttempt({

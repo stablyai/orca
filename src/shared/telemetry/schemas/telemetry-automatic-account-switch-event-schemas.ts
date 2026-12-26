@@ -73,6 +73,7 @@ export type AutomaticAccountSwitchFailureClass = z.infer<
   typeof automaticAccountSwitchFailureClassSchema
 >
 
+const onwardCauses = ['signed-out', 'quota', 'prediction-denied', 'model-unavailable'] as const
 export const AUTOMATIC_ACCOUNT_SWITCH_RUNTIMES = ['local', 'remote'] as const
 export const automaticAccountSwitchRuntimeSchema = lazyZodSchema(() =>
   z.enum(AUTOMATIC_ACCOUNT_SWITCH_RUNTIMES)
@@ -121,6 +122,7 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
       cooldown_room: z.enum(AUTOMATIC_ACCOUNT_SWITCH_COOLDOWN_ROOMS).optional(),
       failure_class: automaticAccountSwitchFailureClassSchema.optional(),
       onward: z.boolean(),
+      onward_cause: z.enum(onwardCauses).optional(),
       hop: z.number().int().min(0).max(5),
       runtime: automaticAccountSwitchRuntimeSchema
     })
@@ -139,6 +141,10 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
       (p) => !p.cooldown_room || (p.outcome === 'skipped' && p.skip_reason === 'all-cooling-down'),
       { message: 'cooldown_room is only valid for all-cooling-down skips', path: ['cooldown_room'] }
     )
+    .refine((p) => !p.onward_cause || p.onward, {
+      message: 'onward_cause is only valid when onward is true',
+      path: ['onward_cause']
+    })
     .refine(
       (payload) =>
         payload.outcome === 'failed'
@@ -158,6 +164,7 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
       provider: automaticAccountSwitchProviderSchema,
       surface: automaticAccountSwitchSurfaceSchema,
       hop: z.number().int().min(0).max(5),
+      onward_cause: z.enum(onwardCauses).optional(),
       reason: z.enum(['person_or_newer_work', 'continue_failed']).optional(),
       result: automaticAccountSwitchContinuedResultSchema,
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()

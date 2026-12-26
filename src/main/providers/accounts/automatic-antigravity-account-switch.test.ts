@@ -31,6 +31,8 @@ import { eventually } from '../../native-chat/agent-session-wire/host/testing/st
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { claudeAndCodexDeclared } from '../../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import type * as telemetryClient from '../../telemetry/client'
+import { validate } from '../../telemetry/validator'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
 import {
@@ -42,6 +44,14 @@ import {
   stopAgyHarnessRateLimits
 } from './automatic-antigravity-account-switch.test-fixture'
 
+const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
+vi.mock('../../telemetry/client', async (orig) => ({
+  ...(await orig<typeof telemetryClient>()),
+  track: (event: string, props: Record<string, unknown>) => {
+    tracked.push({ event, props })
+    return true
+  }
+}))
 vi.mock('../../antigravity/login/agy-login-change-watch', async (orig) => ({
   ...(await orig()),
   followAgyLoginChanges: () => ({ ready: Promise.resolve(), release: () => {} })
@@ -87,6 +97,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  tracked.length = 0
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   stopAgyHarnessRateLimits()
   vi.unstubAllEnvs()
@@ -256,6 +267,7 @@ async function runModelRefusalFallback(
       recordId: 'turn-1'
     }
     const turnItemId = agentJournalItemKey(turn)
+    now += 10
     await journal.appendItem(
       turn,
       {
@@ -264,8 +276,8 @@ async function runModelRefusalFallback(
         providerTurnId: 'turn-1',
         state: 'completed',
         outcome: 'failure',
-        startedAt: NOW - 2,
-        completedAt: NOW - 1
+        startedAt: NOW,
+        completedAt: NOW + 1
       },
       { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
@@ -308,6 +320,36 @@ async function runModelRefusalFallback(
         { account: 'c', model: MODEL }
       ])
       expect(h.vault().selectedAccountId).toBe('c')
+      const onwardAttempt = tracked.find(
+        (e) =>
+          e.event === 'automatic_account_switch_attempt' &&
+          e.props.onward_cause === 'model-unavailable'
+      )
+      const onwardContinued = tracked.find(
+        (e) =>
+          e.event === 'automatic_account_switch_continued' &&
+          e.props.onward_cause === 'model-unavailable'
+      )
+      expect(onwardAttempt?.props).toEqual({
+        provider: 'antigravity',
+        surface: 'chat',
+        runtime: 'local',
+        outcome: 'moved',
+        onward: true,
+        onward_cause: 'model-unavailable',
+        hop: 2,
+        previous: 'moved'
+      })
+      expect(onwardContinued?.props).toEqual({
+        provider: 'antigravity',
+        surface: 'chat',
+        hop: 2,
+        onward_cause: 'model-unavailable',
+        result: 'turn_started',
+        recover_ms_bucket: '<10s'
+      })
+      expect(validate('automatic_account_switch_attempt', onwardAttempt!.props).ok).toBe(true)
+      expect(validate('automatic_account_switch_continued', onwardContinued!.props).ok).toBe(true)
     } else {
       await eventually(async () => {
         const rec = store.getRecord(SESSION)
