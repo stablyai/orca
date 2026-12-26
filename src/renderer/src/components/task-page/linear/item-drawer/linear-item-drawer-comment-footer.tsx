@@ -22,8 +22,11 @@ import { isUnassignedShortcutLabel } from '@/i18n/unassigned-label'
 import type { LinearLocalComment } from '@/components/task-page/linear/item-drawer/linear-item-drawer-types'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 
+type CommentSend = { discarded: boolean }
+
 // By issue id, kept for the session: leaving the issue unmounts the box that holds the text.
-const unsentComments = new Map<string, string>()
+// `send` is the send this text was left over from, so clearing it later discards that comment too.
+const unsentComments = new Map<string, { text: string; send?: CommentSend }>()
 
 export function LinearIssueCommentFooter({
   issueId,
@@ -42,9 +45,10 @@ export function LinearIssueCommentFooter({
   const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
-  const [body, setBody] = useState(() => unsentComments.get(issueId) ?? '')
+  const [body, setBody] = useState(() => unsentComments.get(issueId)?.text ?? '')
   const [submitting, setSubmitting] = useState(false)
   const submitInFlightRef = useRef(false)
+  const sendRef = useRef(unsentComments.get(issueId)?.send)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const mountedRef = useRef(true)
 
@@ -55,7 +59,10 @@ export function LinearIssueCommentFooter({
 
   const editBody = (text: string): void => {
     setBody(text)
-    unsentComments.set(issueId, text)
+    unsentComments.set(issueId, { text, send: sendRef.current })
+    if (text === '' && sendRef.current) {
+      sendRef.current.discarded = true
+    }
   }
 
   const autoGrow = useCallback(() => {
@@ -72,9 +79,11 @@ export function LinearIssueCommentFooter({
     if (submitInFlightRef.current || bodyState.status !== 'ready') {
       return
     }
+    const send: CommentSend = { discarded: false }
     const reportFailure = (reason?: string): void => {
-      if (!unsentComments.get(issueId)) {
-        unsentComments.set(issueId, body)
+      // A box reopened blank never showed this comment, so blanking it is not a discard.
+      if (!send.discarded && !unsentComments.get(issueId)?.text) {
+        unsentComments.set(issueId, { text: body })
       }
       const failed = translate(
         'auto.components.LinearItemDrawer.6ab35eafd5',
@@ -87,6 +96,7 @@ export function LinearIssueCommentFooter({
       }
     }
     submitInFlightRef.current = true
+    sendRef.current = send
     setSubmitting(true)
     // Reopening the issue during the send must not offer the same comment for a second one.
     unsentComments.delete(issueId)
@@ -103,7 +113,7 @@ export function LinearIssueCommentFooter({
         return
       }
       // An edit undone during the send put the posted text back.
-      if (unsentComments.get(issueId) === body) {
+      if (unsentComments.get(issueId)?.text === body) {
         unsentComments.delete(issueId)
       }
       if (mountedRef.current) {
