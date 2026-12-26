@@ -25,6 +25,7 @@ import {
 import { handOffGroupMentions } from './bot-group-mention-handoffs'
 import { settleContinuedGroupTurns } from './bot-group-continued-turns'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
+import { postWokenGroupReply } from './bot-group-woken-reply'
 
 const owners = new WeakMap<BotGroupRuntime, () => boolean>()
 const drains = new WeakMap<BotGroupRuntime, { retry: boolean; wakes: boolean }>()
@@ -222,6 +223,10 @@ async function settleReply(
   // A person post that joined a turn a person's post opened takes its reply from there on.
   const takesOver = botGroupRoomTakesOver(groups, { groupId, threadId })
   const operationId = ended ? botGroupAnsweredOperation(snapshot, ended.itemId, takesOver) : null
+  if (ended && !operationId && !wakeOperation) {
+    await postWokenGroupReply(groups, intent, snapshot, ended, isCurrent)
+    return
+  }
   // Found by its operation, however far back in the room its post is.
   const message = operationId ? groups.store.operationMessage(operationId) : null
   const turn = message?.turns.find(
@@ -265,10 +270,7 @@ async function settleReply(
       settleContinuedGroupTurns(groups, snapshot, ended.itemId, sessionId, takesOver) || changed
     const source = groups.store.operationMessage(operationId)
     const currentTurn = source?.turns.find((candidate) => candidate.operationId === operationId)
-    if (!source || !currentTurn) {
-      return
-    }
-    if (!endsHere) {
+    if (!source || !currentTurn || !endsHere) {
       return
     }
     if (place && wakeOperation) {
