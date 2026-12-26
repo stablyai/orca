@@ -96,9 +96,11 @@ export async function writeAtomicOrcadRemoteRecord(
       )
       return
     }
+    // Flushed before the rename: a power cut could otherwise publish a blank record, which no start accepts.
     await execOrcadRemote(
       target,
       `umask 077; printf %s ${quotePosixShell(contents)} > ${quotePosixShell(partialPath)} && ` +
+        `{ sync ${quotePosixShell(partialPath)} 2>/dev/null || :; } && ` +
         `mv -f ${quotePosixShell(partialPath)} ${quotePosixShell(path)}`
     )
   } catch (error) {
