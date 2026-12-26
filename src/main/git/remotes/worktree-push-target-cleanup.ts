@@ -197,14 +197,14 @@ function isBranchConfigSeparator(code: number): boolean {
 }
 
 // Deferred materialization may omit store flags; read the repo-local Orca-created marker too.
-async function remoteHasOrcaProvenance(
+export async function remoteHasOrcaProvenance(
   execGit: GitRemoteExec,
   repoPath: string,
   remoteName: string
 ): Promise<boolean> {
   try {
     const { stdout } = await execGit(
-      ['config', '--get', `remote.${remoteName}.orca-created`],
+      ['config', '--local', '--get', `remote.${remoteName}.orca-created`],
       repoPath
     )
     return stdout.trim() === 'true'
