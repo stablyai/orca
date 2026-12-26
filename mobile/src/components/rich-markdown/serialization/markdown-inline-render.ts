@@ -155,7 +155,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       appendChunk(token)
       lastWasBreak = false
       lastIndex = end
-    } else if (code0 === 60 /* < */ && token.endsWith('>')) {
+    } else if (token.endsWith('>') /* <br> */) {
       if (!allowLineBreaks) {
         continue
       }
