@@ -15,6 +15,7 @@ import {
 } from '@/lib/editor/notebook/ipynb-display-updates'
 import { fenced, noticeOutput, startRun, stopRuns } from '@/lib/editor/notebook/ipynb-kernel-runs'
 import {
+  forEachReadySession,
   getSession,
   queueCells,
   runningCellKey,
@@ -64,9 +65,8 @@ function pump(filePath: string): void {
   void window.api.notebook.execute({ filePath, code: next.code })
 }
 
-function isOpen(filePath: string): boolean {
-  return filePath in store.getState().sessions
-}
+const isOpen = (filePath: string): boolean => filePath in store.getState().sessions
+const errorDetail = (error: unknown): string => readIpcErrorDetail(error) ?? String(error)
 
 const isCurrentStart = (filePath: string, startToken: symbol): boolean =>
   isOpen(filePath) && currentStarts.get(filePath) === startToken
@@ -224,10 +224,6 @@ function failSetup(filePath: string, detail: string): void {
   }))
 }
 
-function errorDetail(error: unknown): string {
-  return readIpcErrorDetail(error) ?? String(error)
-}
-
 export async function installIpykernel(filePath: string): Promise<void> {
   const setup = enterSetupPhase(filePath, 'installing')
   if (!setup) {
@@ -317,6 +313,9 @@ function handleFrame({ filePath, frame }: KernelFrameEvent): void {
 
 // Subscribe lazily with the notebook viewer, which owns kernel sessions.
 window.api.notebook.onKernelFrame(handleFrame)
+window.api?.notebook?.onBackendDisconnected?.(() =>
+  forEachReadySession((p) => handleFrame({ filePath: p, frame: { type: 'exit', detail: '' } }))
+)
 // A kernel shuts down once its notebook's tab closes, however it closed.
 useAppStore.subscribe((state, previous) => {
   if (state.openFiles === previous.openFiles) {
