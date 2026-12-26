@@ -10,7 +10,8 @@ import type { AccountsPaneSectionModel } from './accounts-pane-types'
 export function managedProviderSummary(
   model: AccountsPaneSectionModel,
   provider: 'codex' | 'claude',
-  t: Translate
+  t: Translate,
+  query: string
 ) {
   const codex = provider === 'codex'
   const rows = codex ? model.visibleCodexAccounts : model.visibleClaudeAccounts
@@ -41,7 +42,8 @@ export function managedProviderSummary(
     : current && 'needsSignIn' in current && current.needsSignIn
   return {
     loaded,
-    count: loaded ? rows.length : undefined,
+    // The directory counts saved accounts. Search covers the system row too.
+    count: loaded ? rows.length + (query ? 1 : 0) : undefined,
     current:
       selected.length > 1
         ? t('accounts.directory.multiple', '{{value0}} active', { value0: selected.length })

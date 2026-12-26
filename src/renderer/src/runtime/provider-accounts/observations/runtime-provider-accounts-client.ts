@@ -1,3 +1,4 @@
+import { isUnsupportedAccountRename } from '#shared/agent-accounts/managed-account-display-names'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
@@ -285,13 +286,16 @@ async function renameOnHost<T>(
       timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS
     })
   } catch (error) {
-    throw renameUnsupportedOnOldHost(error, hostLabel)
+    throw renameUnsupportedOnOldHost(error, hostLabel, rename.accountId)
   }
 }
 
-/** Hosts older than account names lack the rename methods; say what to do instead of the raw RPC error. */
-export function renameUnsupportedOnOldHost(error: unknown, hostLabel: string | null): unknown {
-  if (!(error instanceof RuntimeRpcCallError && error.code === 'method_not_found')) {
+export function renameUnsupportedOnOldHost(
+  error: unknown,
+  hostLabel: string | null,
+  accountId?: string
+): unknown {
+  if (!(error instanceof RuntimeRpcCallError && isUnsupportedAccountRename(error, accountId))) {
     return error
   }
   return new Error(

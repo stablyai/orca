@@ -43,6 +43,8 @@ import {
 export const CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE =
   "Orca couldn't delete this Claude account's folder. Quit any Claude running in this account, then remove it again."
 
+type ClaudeAccountListMode = 'folders' | 'rename'
+
 export type ClaudeAccountSettings = Pick<
   GlobalSettings,
   | 'claudeManagedAccounts'
@@ -89,7 +91,7 @@ export class ClaudeAccountSelection {
     (outcome) => this.selectionApplied(outcome)
   )
 
-  list(mode?: 'folders' | 'rename', prefetched?: DefaultLogin): ClaudeRateLimitAccountsState {
+  list(mode?: ClaudeAccountListMode, prefetched?: DefaultLogin): ClaudeRateLimitAccountsState {
     if (!mode) {
       this.pruneSelection()
     }
@@ -98,7 +100,7 @@ export class ClaudeAccountSelection {
     const accounts = settings.claudeManagedAccounts
       .map((account): ClaudeManagedAccountSummary => {
         try {
-          return this.summarize(account, !mode)
+          return this.summarize(account, mode)
         } catch (error) {
           console.warn('[claude-accounts] Could not read account folder:', error)
           return { ...this.savedSummary(account), needsSignIn: true }
@@ -131,19 +133,23 @@ export class ClaudeAccountSelection {
     }
   }
 
-  private summarize(account: ClaudeManagedAccount, readLogin = true): ClaudeManagedAccountSummary {
+  private summarize(
+    account: ClaudeManagedAccount,
+    mode?: ClaudeAccountListMode
+  ): ClaudeManagedAccountSummary {
     if (account.managedAuthRuntime === 'wsl') {
       const summary = this.savedSummary(account)
       return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
     }
     const home = this.runtimeAuth.router.accountHome(account.id)
-    if (!readLogin) {
+    if (mode === 'folders') {
       return { ...this.savedSummary(account), home }
     }
     const login = readClaudeFolderLogin(claudeStateFile(home))
     if (login) {
       const settings = this.store.getSettings()
       return resolveObservedClaudeFolderSummary(account, home, login, {
+        readOnly: mode === 'rename',
         accounts: settings.claudeManagedAccounts,
         names: settings.managedAccountDisplayNames,
         saveSettings: (patch) => this.saveSettings(patch),

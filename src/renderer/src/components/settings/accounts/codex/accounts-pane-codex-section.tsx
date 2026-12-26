@@ -34,7 +34,7 @@ function CodexAccounts({
 }) {
   const name = 'Codex'
   const { query, match } = useAccountFilter(name)
-  const summary = managedProviderSummary(model, 'codex', t)
+  const summary = managedProviderSummary(model, 'codex', t, query)
   const searchText = (account: AccountsPaneSectionModel['visibleCodexAccounts'][number]) => {
     const plan = getObservedCodexAccountPlan(
       model.codexAccountUsage,
@@ -84,7 +84,8 @@ function CodexAccounts({
       matches={showSystem}
       matchedCount={
         query
-          ? visibleCodexAccounts.filter((account) => match(searchText(account))).length
+          ? visibleCodexAccounts.filter((account) => match(searchText(account))).length +
+            Number(showSystem)
           : undefined
       }
       title={

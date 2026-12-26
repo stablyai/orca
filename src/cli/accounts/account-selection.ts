@@ -9,7 +9,11 @@ import type {
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
 import { getWslAccountTarget } from './account-wsl-location'
-import { getManagedAccountLookupNames } from '#shared/agent-accounts/managed-account-display-names'
+import {
+  getManagedAccountLookupNames,
+  isUnsupportedAccountRename,
+  SYSTEM_DEFAULT_NAME_ID
+} from '#shared/agent-accounts/managed-account-display-names'
 import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
 import { antigravityAccounts } from './antigravity-account-commands'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
@@ -269,18 +273,25 @@ export async function renameAgentAccount(ctx: HandlerContext): Promise<void> {
   }
   const accountId = readAccountFlag(ctx)
   const displayName = getRequiredStringFlagAllowingEmpty(ctx.flags, 'name')
-  if (accountId === 'system' && getWslAccountTarget(ctx.cwd)) {
+  if (accountId === SYSTEM_DEFAULT_NAME_ID && getWslAccountTarget(ctx.cwd)) {
     throw new RuntimeClientError('invalid_argument', 'Rename the host login on the host itself.')
   }
   const label = agent === 'claude' ? 'Claude' : 'Codex'
-  printResult(
-    await ctx.client.call<ClaudeRateLimitAccountsState | CodexRateLimitAccountsState>(
+  const response = await ctx.client
+    .call<ClaudeRateLimitAccountsState | CodexRateLimitAccountsState>(
       agent === 'claude' ? 'accounts.renameClaude' : 'accounts.renameCodex',
       { accountId, displayName }
-    ),
-    ctx.json,
-    (state) => formatAccountsBlock(label, state)
-  )
+    )
+    .catch((error: unknown) => {
+      if (error instanceof RuntimeClientError && isUnsupportedAccountRename(error, accountId)) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'Update Orca on the server to rename this account.'
+        )
+      }
+      throw error
+    })
+  printResult(response, ctx.json, (state) => formatAccountsBlock(label, state))
 }
 
 /** `orca account list --agent <id>`: one provider's saved accounts. */

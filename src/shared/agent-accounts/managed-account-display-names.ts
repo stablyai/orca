@@ -3,6 +3,20 @@ export type ManagedAccountNameProvider = 'claude' | 'codex'
 // Only a key for renames and display. The host login still selects with a null account id.
 export const SYSTEM_DEFAULT_NAME_ID = 'system'
 
+/** Older hosts either lack rename or look up the system login as a saved account. */
+export function isUnsupportedAccountRename(
+  error: { code: string; message: string },
+  accountId?: string
+): boolean {
+  return (
+    error.code === 'method_not_found' ||
+    (accountId === SYSTEM_DEFAULT_NAME_ID &&
+      error.code === 'runtime_error' &&
+      (error.message === 'That Claude account no longer exists.' ||
+        error.message === 'That Codex rate limit account no longer exists.'))
+  )
+}
+
 /** Names live apart from account records so a rename never reads as a launch change. */
 export type ManagedAccountDisplayNames = Partial<
   Record<ManagedAccountNameProvider, Record<string, string>>

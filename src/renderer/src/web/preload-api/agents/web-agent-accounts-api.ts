@@ -165,7 +165,7 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
         { accountId, displayName },
         ACCOUNT_MUTATION_TIMEOUT_MS
       ).catch((error: unknown) => {
-        throw renameUnsupportedOnOldHost(error, null)
+        throw renameUnsupportedOnOldHost(error, null, accountId)
       }),
     select: ({ accountId, runtime }) => {
       // No targeted Claude select RPC; null would clear host lane, while concrete account IDs identify their lane.
@@ -210,7 +210,7 @@ export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
         { accountId, displayName },
         ACCOUNT_MUTATION_TIMEOUT_MS
       ).catch((error: unknown) => {
-        throw renameUnsupportedOnOldHost(error, null)
+        throw renameUnsupportedOnOldHost(error, null, accountId)
       }),
     // Why: a WSL lane needs the targeted RPC, or a null selection would clear the host lane.
     select: ({ accountId, runtime, wslDistro }) =>

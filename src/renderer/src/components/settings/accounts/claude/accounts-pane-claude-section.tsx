@@ -43,7 +43,7 @@ function ClaudeAccounts({
 }) {
   const name = 'Claude'
   const { query, match } = useAccountFilter(name)
-  const summary = managedProviderSummary(model, 'claude', t)
+  const summary = managedProviderSummary(model, 'claude', t, query)
   const searchText = (account: AccountsPaneSectionModel['visibleClaudeAccounts'][number]) => {
     const runtimeView = getProviderAccountRuntime(account)
     const plan = getObservedAccountPlan(model.claudeAccountUsage, account.id, runtimeView)
@@ -120,7 +120,8 @@ function ClaudeAccounts({
       matches={showSystem}
       matchedCount={
         query
-          ? visibleClaudeAccounts.filter((account) => match(searchText(account))).length
+          ? visibleClaudeAccounts.filter((account) => match(searchText(account))).length +
+            Number(showSystem)
           : undefined
       }
       title={
