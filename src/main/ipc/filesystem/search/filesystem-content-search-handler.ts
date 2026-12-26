@@ -6,12 +6,12 @@ import {
 } from '../../../../shared/concurrency/abort-signal-reason'
 import { resolveBundledRipgrepWslRouting } from '../../../ripgrep/bundled-ripgrep-wsl-routing'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
-import { resolveDesktopAuthorizedPath } from '../access/local-file-access-resolution'
+import { resolveDesktopAuthorizedPath } from '../../../filesystem/access/local-file-access-resolution'
 import { createSenderScopedRequestCancellations } from '../../renderer-requests/sender-scoped-request-cancellation'
 import { stopBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-stop'
 import { runBundledRipgrepTextSearch } from '../../../ripgrep/bundled-ripgrep-text-search'
 import { assertBundledRipgrepRootDistroRunning } from '../../../ripgrep/bundled-ripgrep-wsl-distro-gate'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
 const VALID_SEARCH_LANES = new Set(['sidebar', 'navigation', 'quick-open'])
@@ -22,6 +22,7 @@ export function registerFilesystemContentSearchHandler(
 ): void {
   const { store, activeTextSearches } = context
   const searches = createSenderScopedRequestCancellations()
+  const newestSearches = new Map<string, symbol>()
   ipc.handle('fs:cancelSearch', (event, args: { requestToken: string }) => {
     searches.cancel(event, args.requestToken)
   })
@@ -70,6 +71,8 @@ export function registerFilesystemContentSearchHandler(
         if (previousChild) {
           stopBundledRipgrep(previousChild, Boolean(wslDistroForOutput))
         }
+        const search = Symbol(searchKey)
+        newestSearches.set(searchKey, search)
         return await runBundledRipgrepTextSearch({
           options,
           rootPath,
@@ -78,12 +81,21 @@ export function registerFilesystemContentSearchHandler(
           wslDistroForOutput,
           signal,
           onSpawn: (child) => {
+            // A newer search may have started while this one was checking its folder.
+            if (newestSearches.get(searchKey) !== search) {
+              stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+              return () => undefined
+            }
             activeTextSearches.set(searchKey, child)
             return () => {
               if (activeTextSearches.get(searchKey) === child) {
                 activeTextSearches.delete(searchKey)
               }
             }
+          }
+        }).finally(() => {
+          if (newestSearches.get(searchKey) === search) {
+            newestSearches.delete(searchKey)
           }
         })
       } finally {

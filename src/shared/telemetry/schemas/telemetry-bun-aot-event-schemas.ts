@@ -85,6 +85,8 @@ export const bunAotRuntimeHealthSchema = lazyZodSchema(() =>
       daemon_kind: z.enum(['terminal', 'provider_relay']).optional(),
       // Which Bun build a daemon row is about; `jit` is the fast one. Absent on plain Node rows.
       daemon_build: z.enum(['jit', 'aot']).optional(),
+      // Whether a Node terminal daemon uses xterm's fast path; Bun always does.
+      xterm_fast_path: z.boolean().optional(),
       daemon_app_version_match: z.enum(DAEMON_ADOPTED_APP_VERSION_MATCH).optional(),
       helper_switch: z.enum(BUN_AOT_HELPER_SWITCH_STATES).optional(),
       uptime_bucket: z.enum(BUN_AOT_HELPER_UPTIME_BUCKETS).optional(),

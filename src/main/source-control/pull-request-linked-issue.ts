@@ -8,6 +8,7 @@ import {
 } from '../../shared/worktree/github-issue-repository'
 import type { GitHubRepositoryIdentity } from '../../shared/github/repositories/repository-identity'
 import type { WorkspaceAttachment, WorkspaceLinkedItem } from '../../shared/worktree/types'
+import type { GitLabIssueInfo } from '../../shared/gitlab/gitlab-types'
 import type { IssueInfo } from '../../shared/github/pull-requests/pull-request-types'
 import type { GitRuntimeOptions } from '../git/command-runner/git-runtime-options'
 import { getIssue as getGitHubIssue } from '../github/issues/issues'
@@ -62,6 +63,11 @@ type LinkedIssueRequest = {
   localGitOptions?: LocalGitOptions
 }
 
+type LinkedIssueRead = {
+  issue: IssueInfo | GitLabIssueInfo | null | undefined
+  project?: string
+}
+
 /** `undefined` when the linked issue belongs to a repository that is not a remote of this checkout. */
 async function readGitHubIssue(
   { meta, repoPath, connectionId, localGitOptions }: LinkedIssueRequest,
@@ -112,20 +118,28 @@ export async function loadPullRequestLinkedIssue(
     return null
   }
 
-  const issue =
+  const read: LinkedIssueRead | undefined =
     provider === 'github'
-      ? await readGitHubIssue(args, number)
+      ? { issue: await readGitHubIssue(args, number) }
       : await (
-          await import('../gitlab/issues/gitlab-issue-queries')
-        ).getIssue(args.repoPath, number, args.connectionId, args.localGitOptions)
+          await import('../gitlab/issues/linked-gitlab-issue')
+        ).getLinkedGitLabIssue(
+          args.repoPath,
+          number,
+          [args.meta.linkedWorkItem, ...(args.meta.linkedItems ?? [])],
+          args.connectionId,
+          args.localGitOptions
+        )
 
   // Others can read the PR, so text of an outside issue, which may be private, stays out of the prompt.
-  if (issue === undefined) {
+  if (read?.issue === undefined) {
     return null
   }
+  const { issue, project } = read
   return {
     provider,
     number,
+    ...(project ? { project } : {}),
     title: issue?.title || fallbackTitle(args.meta, provider, number),
     description: issue?.description ?? ''
   }

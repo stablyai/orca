@@ -1,7 +1,10 @@
 // What Import from another app asks the bot's computer: the bots other apps keep there.
 import { useEffect, useState } from 'react'
 import * as z from 'zod'
-import { BOT_IMPORT_APPS, type BotImportSource } from '../../../../src/shared/bots/bot-import'
+import {
+  BOT_IMPORT_APPS,
+  type BotImportSource
+} from '../../../../src/shared/bots/create/bot-import'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'

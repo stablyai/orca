@@ -3,6 +3,7 @@ import type { ChildProcess, ChildProcessWithoutNullStreams } from 'node:child_pr
 import type { Readable, Writable } from 'node:stream'
 import type { EventEmitter } from 'node:events'
 import { constants } from 'node:os'
+import type { ProviderGroupIdentity } from './provider-group-orphan-guard'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 
 export type ProviderInputAtExit = 'watcher-lost' | 'open' | 'closed'
@@ -22,6 +23,8 @@ export type ProviderChild = Pick<
   EventEmitter & {
     /** Actual CLI writer, which differs from the root on the compatibility path. */
     readonly writerPid?: number
+    /** Process rows proven before the CLI ran; its leader is the CLI writer. */
+    readonly ownership?: { readonly identity: ProviderGroupIdentity }
     /** The launcher's owner-pipe watcher, beside the CLI on the direct path. */
     readonly watcherPid?: number
     /** Bounded Linux scope discovery before the supervised owner starts. */

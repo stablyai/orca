@@ -8,6 +8,7 @@ import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-ru
 import {
   getPullRequestMergeConfirmationTitle,
   getPullRequestMergeMethodLabel,
+  getPullRequestQueuedMessage,
   getPullRequestStateConfirmationTitle
 } from '@/components/github/pull-request-confirmation-copy'
 import type { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
@@ -39,6 +40,7 @@ export async function changePullRequestState(args: {
   }) => Promise<boolean>
   setStatePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
   if (!args.canMutateState || args.statePending) {
@@ -79,7 +81,7 @@ export async function changePullRequestState(args: {
       prRepo: args.prRepo,
       updates: { state: args.nextState }
     })
-    toast.success(
+    args.announce(
       args.nextState === 'closed'
         ? translate('auto.components.PullRequestPage.7aa3b5f706', 'Pull request closed')
         : translate('auto.components.PullRequestPage.710e47aa06', 'Pull request reopened')
@@ -124,6 +126,7 @@ export async function mergePullRequest(args: {
   }) => Promise<boolean>
   setMergePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
   if (args.mergeDisabled) {
@@ -170,7 +173,9 @@ export async function mergePullRequest(args: {
       toast.error(codeHostErrorText(result))
       return
     }
-    args.applyStatePatch('merged')
+    if (!result.queued) {
+      args.applyStatePatch('merged')
+    }
     if (args.mergeTarget.kind === 'environment') {
       notifyWorkItemDetailsMutation(
         {
@@ -183,7 +188,11 @@ export async function mergePullRequest(args: {
         { local: false }
       )
     }
-    toast.success(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
+    if (result.queued) {
+      toast.success(getPullRequestQueuedMessage())
+    } else {
+      args.announce(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
+    }
   } catch (err) {
     toast.error(
       readIpcErrorDetail(err) ??

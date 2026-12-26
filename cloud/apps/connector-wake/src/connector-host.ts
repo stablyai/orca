@@ -22,8 +22,12 @@ type Attachment = { hostId: string; openedAt: number; place: string }
 export type WakeResult = 'delivered' | 'no_socket' | 'error'
 
 function frameOver(message: string | ArrayBuffer, limit: number): boolean {
-  if (typeof message !== 'string') { return message.byteLength > limit }
-  if (message.length * 3 <= limit) { return false }
+  if (typeof message !== 'string') {
+    return message.byteLength > limit
+  }
+  if (message.length * 3 <= limit) {
+    return false
+  }
   return message.length > limit || new TextEncoder().encode(message).byteLength > limit
 }
 
@@ -35,7 +39,12 @@ export class ConnectorHost extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     // Before the first socket: answered by the runtime while the object sleeps.
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(CONNECTOR_WAKE_KEEPALIVE_FRAME, CONNECTOR_WAKE_KEEPALIVE_ACK_FRAME))
+    ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair(
+        CONNECTOR_WAKE_KEEPALIVE_FRAME,
+        CONNECTOR_WAKE_KEEPALIVE_ACK_FRAME
+      )
+    )
   }
 
   private attachment(ws: WebSocket): Attachment | null {
@@ -49,14 +58,28 @@ export class ConnectorHost extends DurableObject<Env> {
   // Upgrade, forwarded by the Worker after auth. The newer socket wins; older ones close 4409.
   async fetch(request: Request): Promise<Response> {
     const hostId = request.headers.get(HOST_ID_HEADER)
-    if (!hostId) { return new Response(null, { status: 404 }) }
+    if (!hostId) {
+      return new Response(null, { status: 404 })
+    }
     const place = request.headers.get(PLACE_HEADER) ?? ''
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket]
     this.ctx.acceptWebSocket(server, [hostId])
     server.serializeAttachment({ hostId, openedAt: Date.now(), place } satisfies Attachment)
-    const older = this.ctx.getWebSockets().filter((ws) => ws !== server && this.attachment(ws) !== null)
-    for (const ws of older) { this.drop(ws, CONNECTOR_WAKE_CLOSE_CODE.REPLACED, 'replaced') }
-    metric(this.env, 'socket_open', 1, older.length > 0 ? 'replaced' : 'new', [], this.wokenWithoutSocket ? 'raced' : '', place)
+    const older = this.ctx
+      .getWebSockets()
+      .filter((ws) => ws !== server && this.attachment(ws) !== null)
+    for (const ws of older) {
+      this.drop(ws, CONNECTOR_WAKE_CLOSE_CODE.REPLACED, 'replaced')
+    }
+    metric(
+      this.env,
+      'socket_open',
+      1,
+      older.length > 0 ? 'replaced' : 'new',
+      [],
+      this.wokenWithoutSocket ? 'raced' : '',
+      place
+    )
     this.wokenWithoutSocket = false
     return new Response(null, { status: 101, webSocket: client })
   }
@@ -87,7 +110,9 @@ export class ConnectorHost extends DurableObject<Env> {
 
   // Spike only (SPIKE_DEBUG=1): where this object runs, and its sockets' connect places.
   async spikePlace(): Promise<{ colo: string | null; sockets: string[] }> {
-    const trace = await fetch('https://cloudflare.com/cdn-cgi/trace').then((r) => r.text()).catch(() => '')
+    const trace = await fetch('https://cloudflare.com/cdn-cgi/trace')
+      .then((r) => r.text())
+      .catch(() => '')
     const colo = /^colo=(\w+)$/m.exec(trace)?.[1] ?? null
     return { colo, sockets: this.live().map((ws) => this.attachment(ws)?.place ?? '') }
   }
@@ -96,9 +121,19 @@ export class ConnectorHost extends DurableObject<Env> {
   // are ignored (a keepalive with different bytes, or a later frame type).
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const a = this.attachment(ws)
-    if (!a || !frameOver(message, CONNECTOR_WAKE_MAX_INBOUND_FRAME_BYTES)) { return }
+    if (!a || !frameOver(message, CONNECTOR_WAKE_MAX_INBOUND_FRAME_BYTES)) {
+      return
+    }
     const place = a.place
-    metric(this.env, 'refuse', 1, String(CONNECTOR_WAKE_CLOSE_CODE.FRAME_TOO_BIG), [], 'frame', place)
+    metric(
+      this.env,
+      'refuse',
+      1,
+      String(CONNECTOR_WAKE_CLOSE_CODE.FRAME_TOO_BIG),
+      [],
+      'frame',
+      place
+    )
     this.drop(ws, CONNECTOR_WAKE_CLOSE_CODE.FRAME_TOO_BIG, 'frame too big')
   }
 
@@ -112,7 +147,9 @@ export class ConnectorHost extends DurableObject<Env> {
 
   private gone(ws: WebSocket, code: number): void {
     const a = this.attachment(ws)
-    if (!a) { return }
+    if (!a) {
+      return
+    }
     ws.serializeAttachment(null)
     metric(this.env, 'socket_close', 1, String(code), [], '', a.place)
   }

@@ -9,7 +9,7 @@ import { requestRendererReply } from './renderer-reply-request'
 
 const TERMINAL_PANE_REVEAL_TIMEOUT_MS = 10_000
 
-/** Shows a pane in the window, then raises the window; resolves false when it does not know the worktree. */
+/** Shows a pane in the window, then raises the window; resolves false when the pane did not appear. */
 export async function revealTerminalPaneInWindow(
   mainWindow: BrowserWindow,
   target: TerminalPaneRevealTarget

@@ -9,7 +9,9 @@ import { GITHUB_COMPLETE_PR_CHECK_OBSERVATION_CAPABILITY } from '../../../../../
 import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import * as lookup from '@/lib/work-items/github/github-work-item-source-lookup'
-import type { TaskPageJiraCreationMetadataModel } from '../../jira/creation/use-task-page-jira-creation-metadata'
+import type { TaskPageGroups } from '../../task-page-groups'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { patchTaskPageGitHubWorkItemPages } from '../mutations/task-page-github-work-item-mutation-pages'
 import { useTaskPagePRCheckHydration } from './use-task-page-pr-check-hydration'
 
@@ -37,7 +39,8 @@ function row(number: number): GitHubWorkItem {
   }
 }
 
-function renderHydration(fetchPRChecks: ReturnType<typeof vi.fn>, rows: GitHubWorkItem[]) {
+function renderHydration(fetchPRChecks: AppState['fetchPRChecks'], rows: GitHubWorkItem[]) {
+  useAppStore.setState({ fetchPRChecks })
   return renderHook(
     () => {
       const [pages, setPages] = useState<(GitHubWorkItem[] | null)[]>([rows])
@@ -61,20 +64,18 @@ function renderHydration(fetchPRChecks: ReturnType<typeof vi.fn>, rows: GitHubWo
         []
       )
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these are the fields read by this composed hook.
-      const model = {
-        repos: [repo],
-        selectedRepos: [repo],
-        selectedReposKey: repo.id,
-        taskRefreshNonce: refreshNonce,
-        workItemsInvalidationNonce: 0,
-        appliedTaskSearch: query,
-        paginationGenerationRef,
-        fetchPRChecks,
-        taskSource: 'github',
-        githubMode: 'items',
-        patchTaskPageWorkItemRows
-      } as unknown as TaskPageJiraCreationMetadataModel
-      const demand = useTaskPagePRCheckHydration(model, pages[0] ?? [], true)
+      const groups = {
+        repoCatalog: { repos: [repo], workItemsInvalidationNonce: 0 },
+        repoScope: { selectedRepos: [repo] },
+        sourceState: { taskSource: 'github' },
+        resumeState: {},
+        githubModeState: { githubMode: 'items' },
+        githubSearch: { appliedTaskSearch: query },
+        githubPages: { paginationGenerationRef },
+        githubLoad: { selectedReposKey: repo.id, taskRefreshNonce: refreshNonce },
+        githubSources: { patchTaskPageWorkItemRows }
+      } as unknown as TaskPageGroups
+      const demand = useTaskPagePRCheckHydration(groups, pages[0] ?? [], true)
       return { rows: pages[0] ?? [], setPages, setQuery, landQuery, demand }
     },
     { wrapper: StrictMode }

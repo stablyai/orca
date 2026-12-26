@@ -1,7 +1,7 @@
-import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
-import { isDesktopCreatedTabInFrameDrawnServerWorkspace } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
+import { isTabUnplacedByServerFrames } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
@@ -91,10 +91,7 @@ export function findMovableTabOrGroup({
     return null
   }
   // A desktop-only tab in a server-drawn workspace is not in main's layout, so main cannot move it.
-  if (
-    scope === 'tab' &&
-    (!tabId || isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, tabId))
-  ) {
+  if (scope === 'tab' && (!tabId || isTabUnplacedByServerFrames(worktreeId, tabId))) {
     return null
   }
   // A bot's locked Home tab stays in the home's window; popping out the bot moves it instead.

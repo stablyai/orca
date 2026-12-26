@@ -15,7 +15,12 @@ import {
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
 } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import {
+  runtimeStatusSubscriptionsFor,
+  type RuntimeStatuses,
+  type RuntimeStatusStore
+} from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import { getPairedDeviceIdsByEnvironment } from '../../../../../shared/workspace-view/workspace-creator-visibility'
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
@@ -35,6 +40,16 @@ import type { ServerLayoutApplyRoute } from './server-layout-apply-routes'
 
 export type WantedServerStream = {
   readonly identity: string
+}
+
+/** This desktop's own device id on a paired server, when known. */
+export function pairedDeviceIdOf(store: RuntimeStatusStore, environmentId: string): string | null {
+  return (
+    getPairedDeviceIdsByEnvironment(
+      store.getState().runtimeEnvironments ?? [],
+      runtimeStatusSubscriptionsFor(store).readStatuses()
+    ).get(environmentId) ?? null
+  )
 }
 
 /** Determine which paired servers want a layout stream (desktop main's pure-client fanout). */

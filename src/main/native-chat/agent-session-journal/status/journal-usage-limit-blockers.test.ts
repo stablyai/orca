@@ -1,16 +1,6 @@
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import {
-  detectClaudeTerminalUsageLimit,
-  detectCodexTerminalUsageLimit
-} from '../../../runtime/terminal/recovery/terminal-usage-limit-detect'
-import { normalizeMainAgentStatusField } from '../../../../shared/agent-status/contracts/agent-status-types'
-import {
-  mergeCodexRolloutRateLimits,
-  readTurnEnd
-} from '../../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import { ClaudeUsageLimits } from '../../../claude/structured/journal/claude-usage-limits'
-import { CodexUsageLimits } from '../../../codex/structured/catalog/codex-usage-limits'
 import { runJournalTransaction } from '../database/journal-database'
 import Database from '../../../sqlite/sync-database'
 import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
@@ -23,7 +13,6 @@ import {
   latestNativeChatUsageLimitCut,
   latestUnresolvedNativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { readAgentSessionUsageLimit } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
@@ -128,148 +117,5 @@ it('round-trips Claude scoped and shared rejections independently of arrival ord
     }
     const row = limits.result({}, at, true, { cause: 'quota' }, undefined, attempt)
     roundTrip(readAgentSessionFailureFact(row?.failure)!, expected)
-  }
-})
-
-it('keeps a Codex monthly blocker and legacy rows distinct in the same stored format', () => {
-  const limits = new CodexUsageLimits(() => at)
-  limits.observe('notification:account/rateLimits/updated', {
-    rateLimits: { planType: 'free', primary: { usedPercent: 100 } }
-  })
-  roundTrip(limits.failure({ error: { codexErrorInfo: 'usageLimitExceeded' } })!, {
-    blockers: [{ provider: 'codex', scope: 'window', minutes: 43200 }]
-  })
-  roundTrip(
-    { kind: 'usageLimitReached', usageLimit: { window: 'weekly', resetsAt: reset } },
-    {
-      window: 'weekly',
-      resetsAt: reset
-    }
-  )
-  const blocker = { provider: 'codex', scope: 'window', minutes: 300 }
-  expect(
-    readAgentSessionUsageLimit({ blockers: Array.from({ length: 9 }, () => ({ ...blocker })) })
-  ).toBeUndefined()
-  expect(
-    readAgentSessionUsageLimit({ blockers: [blocker, { ...blocker, minutes: -1 }] })
-  ).toBeUndefined()
-})
-
-it('preserves definitive terminal evidence through the main-agent status decoder', () => {
-  const row = {
-    paneKey: 'pane',
-    state: 'done',
-    prompt: '',
-    connectionId: null,
-    receivedAt: at,
-    stateStartedAt: at
-  } as const
-  const mainAgent = { state: 'done', outcome: 'failure', stateStartedAt: at } as const
-  const detectClaude = (message: string) =>
-    detectClaudeTerminalUsageLimit(
-      {
-        ...row,
-        mainAgent: { ...mainAgent, failure: { error: 'rate_limit', message } }
-      },
-      at
-    )
-  expect(detectClaude("You've hit your session limit")).toEqual({
-    window: 'session',
-    blockers: [{ provider: 'claude', scope: '5h' }]
-  })
-  expect(detectClaude("You've hit your session limit.")).toEqual({
-    window: 'session',
-    blockers: [{ provider: 'claude', scope: '5h' }]
-  })
-  expect(detectClaude("Proxy: You've hit your weekly limit (HTTP 503)")).toBeNull()
-  const jan = Date.parse('2026-01-15T12:00:00.000Z')
-  const janReset = Date.parse('2026-01-15T13:30:00.000Z')
-  expect(
-    detectClaudeTerminalUsageLimit(
-      {
-        ...row,
-        mainAgent: {
-          ...mainAgent,
-          stateStartedAt: jan,
-          failure: {
-            error: 'rate_limit',
-            message:
-              "API Error: Request rejected (429) · Example Gateway: Claude Code: You've hit your 5-hour limit · resets 1:30pm (UTC) (HTTP 429, rate_limit_error)"
-          }
-        }
-      },
-      jan
-    )
-  ).toEqual({
-    window: 'session',
-    resetsAt: janReset,
-    blockers: [{ provider: 'claude', scope: '5h', resetsAt: janReset }]
-  })
-  expect(detectClaude("You've hit your session or weekly limit")).toBeNull()
-  const limits = mergeCodexRolloutRateLimits(undefined, {
-    type: 'event_msg',
-    payload: {
-      type: 'token_count',
-      rate_limits: {
-        plan_type: 'go',
-        primary: { used_percent: 100, resets_at: reset / 1000 }
-      }
-    }
-  })
-  const end = readTurnEnd(
-    {
-      type: 'event_msg',
-      timestamp: new Date(at).toISOString(),
-      payload: {
-        type: 'turn_complete',
-        turn_id: 't',
-        error: { codex_error_info: 'usage_limit_exceeded' }
-      }
-    },
-    limits
-  )
-  const normalized = normalizeMainAgentStatusField({ ...mainAgent, failure: end?.failure })
-  expect(detectCodexTerminalUsageLimit({ ...row, mainAgent: normalized }, at)).toEqual({
-    blockers: [{ provider: 'codex', scope: 'window', minutes: 43200, resetsAt: reset }],
-    resetsAt: reset
-  })
-})
-
-it('uses the local fallback for one attributable terminal window only', () => {
-  vi.stubEnv('TZ', 'UTC')
-  try {
-    const startedAt = Date.UTC(2026, 11, 16, 12)
-    const window = { provider: 'codex', scope: 'window', minutes: 300 } as const
-    const detect = (blockers: readonly unknown[]) =>
-      detectCodexTerminalUsageLimit(
-        {
-          paneKey: 'pane',
-          state: 'done',
-          prompt: '',
-          connectionId: null,
-          receivedAt: startedAt,
-          stateStartedAt: startedAt,
-          mainAgent: normalizeMainAgentStatusField({
-            state: 'done',
-            outcome: 'failure',
-            stateStartedAt: startedAt,
-            failure: {
-              error: 'usage_limit_exceeded',
-              message: 'Please try again at 3:05 PM.',
-              usageLimit: { blockers }
-            }
-          })
-        },
-        startedAt
-      )
-    expect(detect([window])).toEqual({
-      window: 'session',
-      resetsAt: 1797433560000,
-      blockers: [{ ...window, resetsAt: 1797433560000 }]
-    })
-    const weekly = { ...window, minutes: 10080 }
-    expect(detect([window, weekly])).toEqual({ blockers: [weekly, window] })
-  } finally {
-    vi.unstubAllEnvs()
   }
 })

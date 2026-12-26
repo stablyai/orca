@@ -4,6 +4,7 @@ import type {
   ActivityBarPosition,
   RightSidebarExplorerView
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
@@ -172,9 +173,11 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
           return next
         }
 
-        const query = payload?.query?.trim() ? payload.query : null
-        const includePattern = payload?.includePattern?.trim() ? payload.includePattern : null
         const current = s.fileSearchStateByWorktree[s.activeWorktreeId] || defaultFileSearchState()
+        const seedText = payload?.query?.trim() ? payload.query : null
+        // Why: seeds are selected text, which regex mode would read as a pattern (`items[0]`, `getTotal(`).
+        const query = seedText && current.useRegex ? escapeRegex(seedText) : seedText
+        const includePattern = payload?.includePattern?.trim() ? payload.includePattern : null
         // Why: any folder glob seeds; the live draft, not the committed store query, decides the rerun.
         const shouldSeed = Boolean(query || includePattern)
         const shouldFocus = !shouldSeed

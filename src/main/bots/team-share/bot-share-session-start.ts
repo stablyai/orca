@@ -4,11 +4,11 @@
 import type { Bot } from '../../../shared/bot-types'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { startBotSession } from '../bot-chat-session'
+import { startBotSession } from '../chats/bot-chat-session'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../chat-tree/bot-chat-tree-host'
 import { botShareAsker, emptyChatReusableBy } from './bot-share-chats'
 import { openBotShareNewChat } from './bot-share-new-chats'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import { teammateTabListKey } from './teammate-rules'
 
 export async function startBotShareSession(

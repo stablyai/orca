@@ -2,6 +2,10 @@ import { translate } from '../../i18n/mobile-i18n'
 import type { ProjectDetailLoadingModel } from './use-mobile-tasks-project-detail-loading'
 import { useEffect } from 'react'
 import type { GitHubIssueType } from '../mobile-tasks-view-state-types'
+import {
+  SHOW_MOBILE_PROJECT_METADATA_EDITORS,
+  SHOW_MOBILE_PROJECT_REVIEW_PANELS
+} from '../task-list/mobile-tasks-options'
 import { splitRepositorySlug } from '../item-detail/mobile-tasks-item-mapping'
 import {
   githubProjectAssignableUserListRead,
@@ -28,6 +32,9 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
     tasksSupported
   } = model
   useEffect(() => {
+    if (!SHOW_MOBILE_PROJECT_METADATA_EDITORS) {
+      return
+    }
     const slug = splitRepositorySlug(projectMetadataRepository)
     if (!tasksSupported || !client || !slug) {
       setProjectAvailableLabels([])
@@ -80,6 +87,9 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
   }, [activeGitHubProjectHost, client, projectMetadataRepository, tasksSupported])
 
   useEffect(() => {
+    if (!SHOW_MOBILE_PROJECT_METADATA_EDITORS && !SHOW_MOBILE_PROJECT_REVIEW_PANELS) {
+      return
+    }
     const slug = splitRepositorySlug(projectMetadataRepository)
     if (!tasksSupported || !client || !slug) {
       setProjectAssignableUsers([])
@@ -143,6 +153,9 @@ export function useMobileTasksProjectMetadataLoading(model: ProjectDetailLoading
   ])
 
   useEffect(() => {
+    if (!SHOW_MOBILE_PROJECT_METADATA_EDITORS) {
+      return
+    }
     const slug = splitRepositorySlug(projectIssueTypeRepository)
     if (!tasksSupported || !client || !slug) {
       setProjectIssueTypes([])

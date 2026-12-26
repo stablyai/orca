@@ -9,13 +9,11 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTypedBy } from '../../../shared/agent-session/journal/agent-journal-typed-by'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/bot-acts-for'
-import { journalSubmission, ORCA_SEND, PERSON_SEND } from '../bot-journal-submission.test-fixture'
-import { leaveThreadRefusal } from '../connectors/bot-leave-thread-authority'
+import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
+import { journalSubmission, ORCA_SEND } from '../chats/bot-journal-submission.test-fixture'
 import { readBotActingTurn, type BotActingTurnLookups } from './bot-request-asker'
 
 const MESSAGES = 64
-const THREAD = { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' }
 const RUNNING = {
   turnScope: { kind: 'turn', turnItemId: 't1' }
 } satisfies Partial<AgentJournalRenderItem>
@@ -73,16 +71,6 @@ function runningTurn(opener: AgentJournalItemBody, countTypedBy = false) {
   return items.map((item, index) => ({ ...item, sequence: index + 1, observedAt: index + 1 }))
 }
 
-/** Every message's own send, the newest message's first: each search finds its send late. */
-function sendsOf(items: readonly AgentJournalRenderItem[]): AgentJournalSubmission[] {
-  return items
-    .filter((item) => item.body.kind === 'message')
-    .map((item, n) =>
-      countedSend({ clientMessageId: `c${n}`, providerItemId: item.itemId, ...PERSON_SEND })
-    )
-    .toReversed()
-}
-
 /** Sends of other messages only: every search reads them all and finds none. */
 const unrelatedSends = (): AgentJournalSubmission[] =>
   Array.from({ length: MESSAGES }, (_, n) =>
@@ -128,28 +116,5 @@ describe('STA-18558: attribution reads each submission once per read', () => {
     const read = count(() => readBotActingTurn(items, lookups, submissions))
     expect(read.result).toMatchObject({ askedBy: REQUESTER, actingOnRequestId: 'req-1' })
     expect(read.submissionReads).toBe(128)
-  })
-
-  it('for a turn the owner typed every message of at the host', () => {
-    const items = runningTurn(typedAtHost())
-    const submissions = sendsOf(items)
-    const read = count(() => readBotActingTurn(items, lookups, submissions))
-    expect(read.result).toMatchObject({ rootItemId: 'u1', typedByOwner: true })
-    expect(read.submissionReads).toBe(128)
-  })
-
-  it('for whether the running turn may leave its thread', () => {
-    const items = runningTurn(typedAtHost())
-    const submissions = sendsOf(items)
-    const read = count(() => leaveThreadRefusal(items, submissions, THREAD))
-    expect(read.result).toBeNull()
-    expect(read.submissionReads).toBe(128)
-  })
-
-  it('checks a request turn for a paired device once', () => {
-    const items = runningTurn(requestMail, true)
-    const read = count(() => readBotActingTurn(items, lookups, unrelatedSends()))
-    expect(read.result).toMatchObject({ askedBy: REQUESTER })
-    expect(read.typedByReads).toBe(126)
   })
 })

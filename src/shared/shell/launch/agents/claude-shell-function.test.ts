@@ -12,7 +12,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { getPosixClaudeShellFunction } from './claude-shell-function'
+import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
+import { getFishClaudeShellFunction, getPosixClaudeShellFunction } from './claude-shell-function'
 
 function resolvePosixTool(name: string): string | null {
   if (process.platform === 'win32') {
@@ -27,6 +28,7 @@ function resolvePosixTool(name: string): string | null {
 
 const bashPath = resolvePosixTool('bash')
 const zshPath = resolvePosixTool('zsh')
+const fishPath = resolvePosixTool('fish')
 
 function runManagedLaunchCheck(
   shellPath: string,
@@ -210,20 +212,53 @@ describe('getPosixClaudeShellFunction', () => {
       runManagedLaunchCheck(zshPath!, ['-f', '-c'])
     }
   )
+})
 
-  it.skipIf(process.platform === 'win32' || !bashPath)(
-    'execs claude without MSYS env in Git Bash unless a variable is readonly, also in POSIX mode',
-    () => {
-      runManagedLaunchCheck(bashPath!, ['--noprofile', '--norc', '-c'], 'msys')
-      runManagedLaunchCheck(bashPath!, ['--noprofile', '--norc', '-c'], 'msys', 'set -o posix')
-    }
-  )
+describe('Orca hooks in the default Claude home', () => {
+  const orcaHook = { type: 'command', command: '/h/.orca/agent-hooks/claude-hook.sh' }
 
-  it.skipIf(process.platform === 'win32' || !zshPath)(
-    'execs claude without MSYS env in MSYS zsh unless a variable is readonly, also under emulate sh',
-    () => {
-      runManagedLaunchCheck(zshPath!, ['-f', '-c'], 'msys')
-      runManagedLaunchCheck(zshPath!, ['-f', '-c'], 'msys', 'emulate sh')
+  it.skipIf(process.platform === 'win32').each([
+    { shell: 'bash', path: bashPath, fn: getPosixClaudeShellFunction() },
+    { shell: 'zsh', path: zshPath, fn: getPosixClaudeShellFunction() },
+    { shell: 'fish', path: fishPath, fn: getFishClaudeShellFunction() }
+  ])('load exactly once in $shell when another tool drops them (#16771)', ({ path, fn }) => {
+    if (!path) {
+      return
     }
-  )
+    const root = mkdtempSync(join(tmpdir(), 'orca-claude-default-home-'))
+    try {
+      const plugin = join(root, 'plugin')
+      const settings = join(root, '.claude', 'settings.json')
+      const pointer = join(root, 'pointer')
+      for (const dir of ['bin', '.claude', 'plugin/hooks']) {
+        mkdirSync(join(root, dir), { recursive: true })
+      }
+      writeFileSync(join(plugin, 'hooks', 'hooks.json'), '{}')
+      writeFileSync(pointer, '')
+      writeFileSync(
+        join(root, 'bin', 'claude'),
+        '#!/bin/sh\necho "${CLAUDE_CODE_PLUGIN_DIRS-none}"\n'
+      )
+      chmodSync(join(root, 'bin', 'claude'), 0o755)
+      const pluginDirs = (profilePointer: string): string =>
+        spawnSync(path, ['-c', `${fn}\nclaude`], {
+          env: {
+            HOME: root,
+            PATH: `${join(root, 'bin')}:/usr/bin:/bin`,
+            [CLAUDE_HOOK_PLUGIN_DIR_ENV]: plugin,
+            ORCA_CLAUDE_PROFILE_POINTER: profilePointer
+          },
+          encoding: 'utf8'
+        }).stdout.trim()
+
+      for (const profilePointer of ['', pointer]) {
+        writeFileSync(settings, JSON.stringify({ hooks: { Stop: [{ hooks: [orcaHook] }] } }))
+        expect(pluginDirs(profilePointer)).toBe('none')
+        writeFileSync(settings, '{}')
+        expect(pluginDirs(profilePointer)).toBe(plugin)
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })

@@ -1,6 +1,6 @@
 // Something that happened, as one quiet line: who or what, a few words, and when. A worker's mail, an
 // automation's run, another bot's answer and a finished card all read the same; a tap opens the rest.
-import type { ReactNode } from 'react'
+import { createContext, useContext, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { feedback, pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
@@ -13,6 +13,14 @@ import {
   turnLineHit
 } from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+
+/** Set by a sheet that lists rows: a row's detail goes under its title and this time at its end. Null in the chat.
+ *  `failed`: the detail says what went wrong, so it wraps, in the warning's colour. */
+export const MobileNativeChatListedTimeContext = createContext<{
+  short: string
+  full: string
+  failed: boolean
+} | null>(null)
 
 export type MobileNativeChatNotificationRowProps = {
   /** A logo, a face or a glyph at NOTIFICATION_MARK size, in the glyph slot. */
@@ -57,18 +65,25 @@ export function MobileNativeChatNotificationRow({
 }: MobileNativeChatNotificationRowProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const listed = useContext(MobileNativeChatListedTimeContext)
+  const rowType = chatRowType(fontScale)
+  // The time takes the row's end in a list, so a state there gets its own line, where it is never cut.
+  const end = listed ? listed.short : trailing
+  const label =
+    accessibilityLabel ??
+    // A warning drawn by a component is read out as drawn.
+    (warning && typeof warning !== 'string'
+      ? undefined
+      : [title, count > 1 ? String(count) : null, preview, warning, trailing]
+          .filter(Boolean)
+          .join(', '))
   return (
     <View style={[styles.line, wraps && Boolean(action) && styles.lineWrapping]} testID={testID}>
       <Pressable
         accessibilityRole={onPress ? 'button' : undefined}
+        // Some rows' own labels already say the time.
         accessibilityLabel={
-          accessibilityLabel ??
-          // A warning drawn by a component is read out as drawn.
-          (warning && typeof warning !== 'string'
-            ? undefined
-            : [title, count > 1 ? String(count) : null, preview, warning, trailing]
-                .filter(Boolean)
-                .join(', '))
+          listed && label && !label.includes(listed.full) ? `${label}, ${listed.full}` : label
         }
         disabled={!onPress}
         onPress={onPress}
@@ -87,33 +102,70 @@ export function MobileNativeChatNotificationRow({
           styles.row,
           wraps && styles.wrapping,
           wraps && Boolean(action) && styles.rowWithAction,
-          dimmed && styles.dimmed,
+          listed && styles.listed,
+          listed && !trailing && !preview && !warning && styles.listedOneLine,
+          dimmed && !listed && styles.dimmed,
           pressed && onPress && pressedStyle
         ]}
       >
-        <View style={[styles.glyph, wraps && { height: chatRowType(fontScale).lineHeight }]}>
+        <View
+          style={[
+            styles.glyph,
+            (wraps || listed) && { height: rowType.lineHeight },
+            dimmed && listed && styles.dimmed
+          ]}
+        >
           {leading}
           {count > 1 ? (
-            <View style={styles.badge}>
+            <View
+              style={[
+                styles.badge,
+                // On the mark, which is centred in a taller slot here, and clear of the title.
+                listed && { right: -5, bottom: (rowType.lineHeight - NOTIFICATION_MARK) / 2 - 3 }
+              ]}
+            >
               <Text style={styles.badgeText}>{count > 99 ? '99+' : count}</Text>
             </View>
           ) : null}
         </View>
-        <Text
-          numberOfLines={wraps ? (onPress ? 3 : undefined) : 1}
-          style={[styles.words, chatRowType(fontScale)]}
-        >
-          <Text style={styles.title}>{title}</Text>
-          {preview ? `${WORD_GAP}${preview}` : null}
-          {warning ? (
-            <>
-              {' · '}
-              <Text style={styles.warning}>{warning}</Text>
-            </>
-          ) : null}
-        </Text>
-        {trailing ? (
-          <Text style={[styles.trailing, chatMetaType(fontScale)]}>{trailing}</Text>
+        {listed ? (
+          <ListedWords
+            styles={styles}
+            rowType={rowType}
+            title={title}
+            state={trailing}
+            preview={preview}
+            warning={warning}
+            failed={listed.failed}
+            dimmed={dimmed}
+            fontScale={fontScale}
+          />
+        ) : (
+          <Text
+            numberOfLines={wraps ? (onPress ? 3 : undefined) : 1}
+            style={[styles.words, rowType]}
+          >
+            <Text style={styles.title}>{title}</Text>
+            {preview ? `${WORD_GAP}${preview}` : null}
+            {warning ? (
+              <>
+                {' · '}
+                <Text style={styles.warning}>{warning}</Text>
+              </>
+            ) : null}
+          </Text>
+        )}
+        {end ? (
+          <Text
+            style={[
+              styles.trailing,
+              chatMetaType(fontScale),
+              // The title's line height, so it sits on the title's first line.
+              listed && [styles.listedTime, { lineHeight: rowType.lineHeight }]
+            ]}
+          >
+            {end}
+          </Text>
         ) : null}
       </Pressable>
       {action ? (
@@ -134,6 +186,46 @@ export function MobileNativeChatNotificationRow({
             {action.label}
           </Text>
         </Pressable>
+      ) : null}
+    </View>
+  )
+}
+
+/** A listed row's words: its title, then a state such as "Not taken yet", then its detail. */
+function ListedWords({
+  styles,
+  rowType,
+  title,
+  state,
+  preview,
+  warning,
+  failed,
+  dimmed,
+  fontScale
+}: Pick<
+  MobileNativeChatNotificationRowProps,
+  'title' | 'preview' | 'warning' | 'dimmed' | 'fontScale'
+> & {
+  styles: ReturnType<typeof stylesSheet.resolve>
+  rowType: ReturnType<typeof chatRowType>
+  state?: string | null
+  failed: boolean
+}): React.JSX.Element {
+  return (
+    <View style={styles.listedWords}>
+      <Text numberOfLines={2} style={[styles.title, rowType, dimmed && styles.dimmed]}>
+        {title}
+      </Text>
+      {state ? <Text style={[styles.listedDetail, chatMetaType(fontScale)]}>{state}</Text> : null}
+      {preview || warning ? (
+        <Text
+          numberOfLines={failed || warning ? undefined : 1}
+          style={[styles.listedDetail, failed && styles.warning, chatMetaType(fontScale)]}
+        >
+          {preview}
+          {preview && warning ? ' · ' : null}
+          {warning ? <Text style={styles.warning}>{warning}</Text> : null}
+        </Text>
       ) : null}
     </View>
   )
@@ -164,6 +256,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginVertical: 0,
     paddingVertical: spacing.xsm
   },
+  // At least 44 pt on its own, so no target reaches into the next row's.
+  listed: {
+    alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    rowGap: 0,
+    marginVertical: 0,
+    paddingVertical: spacing.sm
+  },
+  listedOneLine: { paddingVertical: spacing.md },
+  // Large text that would leave the words less than this puts the time under them.
+  listedWords: { flexGrow: 1, flexShrink: 1, flexBasis: 140, minWidth: 0, gap: spacing.xxs },
+  listedTime: { marginStart: 'auto', paddingStart: spacing.xs },
+  listedDetail: { color: colors.textMuted },
   dimmed: { opacity: feedback.pressedOpacity },
   glyph: { width: TRANSCRIPT_GLYPH_SLOT, alignItems: 'center', justifyContent: 'center' },
   badge: {

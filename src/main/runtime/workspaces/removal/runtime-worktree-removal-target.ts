@@ -29,7 +29,7 @@ import {
   type WorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { readExplicitRemovalCandidates } from './explicit-worktree-removal-candidates'
-import { assertWorktreeRemovalOnline } from '../../../ipc/worktrees/removal/local-worktree-removal-admission'
+import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
 
 export type ResolveWorktreeRemovalTargetOptions = {
   skipCheckoutGuard?: boolean

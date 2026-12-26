@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/orcad-migration/orcad-migration-scrollback'
 import type { WslMoveBlockingChat } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT } from '../../../../shared/terminal/replay/terminal-scrollback-limits'
+import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 
 export type WslMovePaneFacts = {
   paneKey: string
@@ -62,7 +63,7 @@ export function assessWslMoveTerminals(inputs: WslMoveGateInputs): WslMoveGateVe
   for (const pane of inputs.panes) {
     // Retained agent rows cannot vouch for another foreground process.
     const agent = pane.agent?.ownsForeground ? pane.agent : undefined
-    const hasByteCount = isByteCount(pane.scrollbackBytes)
+    const hasByteCount = isNonNegativeSafeInteger(pane.scrollbackBytes)
     if (pane.foreground === 'unverifiable' || !hasByteCount) {
       block('unverifiable', pane.paneKey, ['wait', 'skip-project'])
     } else if (agent && AGENT_BUSY_STATES.has(agent.state)) {
@@ -85,7 +86,7 @@ export function assessWslMoveTerminals(inputs: WslMoveGateInputs): WslMoveGateVe
   // Duplicate panes contribute their maximum size once.
   const scrollbackByPane = new Map<string, number>()
   for (const pane of inputs.panes) {
-    if (isByteCount(pane.scrollbackBytes) && pane.scrollbackBytes > 0) {
+    if (isNonNegativeSafeInteger(pane.scrollbackBytes) && pane.scrollbackBytes > 0) {
       const bytes = Math.max(scrollbackByPane.get(pane.paneKey) ?? 0, pane.scrollbackBytes)
       scrollbackByPane.set(pane.paneKey, bytes)
     }
@@ -122,8 +123,4 @@ export function wslMoveChatBlockers(chats: readonly WslMoveChatFacts[]): WslMove
           }))
         }
   })
-}
-
-function isByteCount(value: number): boolean {
-  return Number.isSafeInteger(value) && value >= 0
 }

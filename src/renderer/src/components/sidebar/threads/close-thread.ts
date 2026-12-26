@@ -20,14 +20,13 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { resolveStructuredSessionHostTabId } from '@/runtime/native-chat/tab-retirement/structured-agent-session-host-tab-retirement'
-import { stopStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { stopStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { hostSnapshotAffirmsAgentSessions } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { isWebSessionTabsWorktreeRemovalFrame } from '@/runtime/web-session-tabs-sync/tracking/session-tabs-inventory-absence'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabCloseResult
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeTerminalClose } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import {
   captureThreadPane,
   resolveThreadTerminal,
@@ -198,7 +197,7 @@ export async function prepareThreadClose(
             return false
           }
         } else {
-          const result = await callRuntimeRpc<{ ok: boolean }>(
+          const result = await callRuntimeRpc(
             target,
             'agentSession.close',
             { sessionId: chat },
@@ -249,7 +248,7 @@ export async function prepareThreadClose(
         return false
       }
       if (status === 'live') {
-        const result = await callRuntimeRpc<{ close: RuntimeTerminalClose }>(
+        const result = await callRuntimeRpc(
           target,
           'terminal.close',
           { terminal: terminal.handle },

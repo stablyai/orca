@@ -9,6 +9,7 @@ import type {
 } from '../../../../../shared/keybindings/types'
 import type { WindowShortcutInput } from '../../../../../shared/keybindings/window-shortcut-policy'
 import {
+  nativeChatPromptClaimsShortcut,
   shortcutProducesText,
   textInputOwnsComposition,
   type TextShortcutInput
@@ -56,6 +57,30 @@ export function matchesGuestReboundWorktreeChord(
       (actionId) =>
         keybindingMatchesAction(actionId, input, platform, keybindings) &&
         keybindingRunsInTextField(actionId, input, platform)
+    )
+  )
+}
+
+const RIGHT_SIDEBAR_PANEL_ACTIONS: readonly KeybindingActionId[] = [
+  'sidebar.explorer.toggle',
+  'sidebar.search.toggle',
+  'sidebar.sourceControl.toggle',
+  'sidebar.checks.toggle',
+  'sidebar.ports.toggle'
+]
+
+/** A guest without browser chrome has no panels of its own, so non-text chords open Orca's. */
+export function matchesGuestRightSidebarPanelShortcut(
+  input: WindowShortcutInput & TextShortcutInput,
+  platform: NodeJS.Platform,
+  keybindings: KeybindingOverrides | undefined
+): boolean {
+  return (
+    !textInputOwnsComposition(input) &&
+    RIGHT_SIDEBAR_PANEL_ACTIONS.some(
+      (id) =>
+        keybindingMatchesAction(id, input, platform, keybindings) &&
+        !nativeChatPromptClaimsShortcut(input, platform, id)
     )
   )
 }

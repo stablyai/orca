@@ -168,6 +168,7 @@ export function ConversationCommentCard({
         <CommentReactions reactions={comment.reactions} />
         {resolvedReplyingTo === comment.id && (
           <CommentReplyForm
+            commentId={comment.id}
             imageUploadAddress={githubCommentImageUploadAddress({
               repoPath: repoPath ?? '',
               repoId,

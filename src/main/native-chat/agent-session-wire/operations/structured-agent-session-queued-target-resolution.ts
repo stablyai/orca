@@ -10,7 +10,7 @@ import { agentSessionFailureWords } from '../../../../shared/agent-session/failu
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   restoreJournalSqlFailure,
@@ -24,6 +24,7 @@ import {
   sessionProviderSwitchOwedWorkBlock,
   type ProviderSwitchHostContext
 } from './structured-agent-session-provider-switch-commit'
+import { reportBotComposerSwitchRefusal } from '../../../telemetry/bot-outcomes'
 import {
   providerDisplayName,
   queuedPickApprovalRefusal,
@@ -99,6 +100,12 @@ export async function failSwitch(
     }),
     { agentName, surface: 'rejection' }
   )
+  const reportRefusal = () =>
+    reportBotComposerSwitchRefusal(ctx.deps.onProviderSwitched, record, toAgent, {
+      origin: submission.origin,
+      exp: submission.targetSelection,
+      cause
+    })
   if (submission.queuedMessageId !== undefined) {
     await session.journal.resolveDispatch({
       clientMessageId: submission.clientMessageId,
@@ -106,6 +113,7 @@ export async function failSwitch(
       state: 'rejected',
       ...words
     })
+    reportRefusal()
     return 'continue'
   }
   const select = { only: { clientMessageId: submission.clientMessageId, fence: submission.fence } }
@@ -119,6 +127,7 @@ export async function failSwitch(
   if ('failure' in result) {
     throw restoreJournalSqlFailure(result.failure)
   }
+  reportRefusal()
   return 'continue'
 }
 

@@ -4,8 +4,8 @@
 
 import type { Bot } from '../../../../../../shared/bot-types'
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
-import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { botShareAskerOf } from '../../../../../../shared/bots/chats/bot-home-of'
 import type {
   BotActingTurn,
   BotRequestConversation
@@ -14,13 +14,13 @@ import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers
 import type {
   AutomationTriggeredBy,
   BotRequestAsker
-} from '../../../../../../shared/bots/bot-acts-for'
+} from '../../../../../../shared/bots/access/bot-acts-for'
 import {
   BOT_REQUEST_GROUP_WORKER_REFUSAL,
   botNotFound,
   type BotRequestRefusal
 } from '../../../../../bots/requests/bot-request-policy'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
@@ -81,8 +81,9 @@ export function botAddressReach(
   if (to.startsWith('run:')) {
     const runId = to.slice('run:'.length)
     const member =
-      db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)?.run_id === runId
-    const run = member ? undefined : db.getRun(runId)
+      db.dispatchLookup.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
+        ?.run_id === runId
+    const run = member ? undefined : db.runs.getRun(runId)
     const coordinator = run ? currentRunCoordinatorOrcaSessionId(run) : null
     const bot = coordinator ? botOfSession(runtime.bots, coordinator) : null
     const chat = coordinator && isOrcaSessionId(coordinator) ? coordinator : null
@@ -150,13 +151,16 @@ export function creatorSession(
   db: OrchestrationDb,
   sender: OrchestrationCallerIdentity
 ): { sessionId: string | null; dispatchId: string | null; terminalCreated: boolean } {
-  let dispatch = db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
+  let dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
+    sender.address,
+    sender.paneKey ?? undefined
+  )
   if (!dispatch) {
     return { sessionId: null, dispatchId: null, terminalCreated: false }
   }
   const dispatchId = dispatch.id
   for (let hop = 0; hop < MAX_CREATOR_HOPS && dispatch.creator_dispatch_id; hop += 1) {
-    const creator = db.getDispatchContextById(dispatch.creator_dispatch_id)
+    const creator = db.dispatches.getDispatchContextById(dispatch.creator_dispatch_id)
     if (!creator) {
       break
     }

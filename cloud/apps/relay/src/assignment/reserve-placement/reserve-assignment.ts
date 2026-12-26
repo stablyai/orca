@@ -1,7 +1,7 @@
 import { ASSIGNMENT_LIMITS } from '@orca-cloud/relay-contract/assignment-invariants'
 import { RELAY_CLOSE_CODE } from '@orca-cloud/relay-contract/close-codes'
 import { RELAY_DEFAULT_REGION, RELAY_REGIONS, type RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
-import type { AssignOptions, RelayAssignment } from '../assignment-store.js'
+import type { AssignOptions, RelayAssignment } from '../assignment-types.js'
 import { CELL_RESERVE_TTL_MS } from '../../cell/reservations/cell-reserve-contract.js'
 import type { CellReserveClient } from '../../cell/reservations/cell-reserve-client.js'
 import { relayHostLogDigest } from '../../observability/relay-host-log-digest.js'
@@ -190,8 +190,7 @@ export class ReserveAssignment {
     const seats = directory.seatsOf(identity.userId, identity.relayHostId)
     const left = directory
       .recentlyLeftOf(identity.userId, identity.relayHostId, now)
-      .filter((entry) => now - entry.at <= RESERVE_STICKY_RECENT_MS)
-      .at(-1)
+      .findLast((entry) => now - entry.at <= RESERVE_STICKY_RECENT_MS)
     const booking = directory.bookingOf(identity.userId, identity.relayHostId)
     const rowFloor = this.rowFloor(identity, now)
     const drainedFrom = this.drainSource(identity, seats, left, booking)

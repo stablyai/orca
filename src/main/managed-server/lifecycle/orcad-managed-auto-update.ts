@@ -10,9 +10,13 @@ import {
 } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
 import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/orcad-activation-fence-hold'
-import { resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
+import { managedOrcadSlot, resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
+import { withReclaimableOrcadFence } from './orcad-managed-wake'
+import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
+import { noteOrcadLeavesBun } from '../activation/orcad-runtime-fallback-store'
 import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
 import { installedFormOfOrcad } from './orcad-bun-deploy'
+import { orcadForConnect } from './orcad-bun-offer'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import type { OrcadUpdateDeferCode } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
@@ -60,13 +64,16 @@ export async function autoUpdateManagedOrcadEnvironment(
       return { outcome: 'skipped', reason: 'migrating' }
     }
     const context = await resolveLinkedOrcadContext(managed.environment, managed.deployment)
-    const candidateVersion = await installedFormOfOrcad(
-      context,
-      context.activationRecord,
-      await bundledManagedOrcadVersion(context.serverTarget)
-    )
+    const record = context.activationRecord
+    const bundled = await bundledManagedOrcadVersion(context.serverTarget)
+    const installed = await installedFormOfOrcad(context, record, bundled)
+    const {
+      version: candidateVersion,
+      switchesRuntime,
+      leavesBun
+    } = await orcadForConnect(context, record, bundled, installed)
     const plan = planManagedOrcadAutoUpdate({
-      record: context.activationRecord,
+      record,
       candidateVersion,
       appVersion: args.appVersion,
       failedBefore: args.failedBefore()
@@ -77,7 +84,13 @@ export async function autoUpdateManagedOrcadEnvironment(
     args.onUpdating()
     let lockedSkip: ManagedOrcadAutoUpdateSkip | null = null
     try {
+      if (leavesBun) {
+        await noteLeavesBun(managedOrcadSlot(context, managed.deployment.remotePort), leavesBun)
+      }
       const result = await runManagedOrcadUpdate(userDataPath, managed, context, {
+        ...(switchesRuntime
+          ? { force: 'live-terminals' as const, assessChatRestart: true, keepRunningTurns: true }
+          : {}),
         // Another desktop may activate or stop a newer build during upload; recheck under the fence.
         admitRecord: (record) => {
           const locked = planManagedOrcadAutoUpdate({
@@ -110,6 +123,15 @@ export async function autoUpdateManagedOrcadEnvironment(
       return { outcome: 'failed', reason: errorMessage(error) }
     }
   })
+}
+
+/** Best effort: a host that cannot save the mark must still get off Bun. */
+export async function noteLeavesBun(slot: OrcadSlotOptions, bun: string): Promise<void> {
+  await withReclaimableOrcadFence(
+    slot,
+    () => noteOrcadLeavesBun(slot, bun),
+    async () => {}
+  ).catch((error: unknown) => console.warn('[orcad] Could not save the move to Node:', error))
 }
 
 type OrcadTarget = Parameters<typeof materializeOrcadArtifact>[0]

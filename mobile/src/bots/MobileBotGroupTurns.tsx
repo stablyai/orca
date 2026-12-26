@@ -1,4 +1,4 @@
-import { splitBotGroupAgentSwitch } from '../../../src/shared/bots/bot-group-agent-switch-line'
+import { splitBotGroupAgentSwitch } from '../../../src/shared/bots/groups/bot-group-agent-switch-line'
 import { MobileNativeChatHarnessSwitchedDivider } from '../session/native-chat/transcript/MobileNativeChatDivider'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { memo, useMemo } from 'react'
@@ -16,7 +16,7 @@ import {
   type BotGroupMessage,
   type BotGroupTurn,
   withBotGroupTurnAnswer
-} from '../../../src/shared/bots/bot-group'
+} from '../../../src/shared/bots/groups/bot-group'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
@@ -41,12 +41,12 @@ import { nativeChatUndrawnQuietAnswers } from '../../../src/shared/native-chat/t
 import { nativeChatAutomationTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-automation-turns'
 import { nativeChatActingTurnKeys } from '../../../src/shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { projectStructuredAgentStartItem } from '../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
-import { botCodedText } from '../../../src/shared/bots/bot-failure-copy'
+import { botCodedText } from '../../../src/shared/bots/core/bot-failure-copy'
 import {
   botGroupLimitTurn,
   isBotGroupLimitRow
-} from '../../../src/shared/bots/bot-group-limit-line'
-import { isQuietBotGroupWake } from '../../../src/shared/bots/bot-group-quiet-wake'
+} from '../../../src/shared/bots/groups/bot-group-limit-line'
+import { isQuietBotGroupWake } from '../../../src/shared/bots/groups/bot-group-quiet-wake'
 import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { MobileBotGroupLimitLine } from './MobileBotGroupLimitLine'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'

@@ -9,6 +9,7 @@ import {
 } from '../../../agent-status/contracts/agent-status-field-normalization'
 import type { AgentSubagentSnapshot } from '../../../agent-status/contracts/agent-status-subagent-snapshot'
 
+import type { CodexOpenQuestion } from './codex-open-question'
 import {
   readCodexSubagentIdentity,
   readsIdentity,
@@ -39,6 +40,8 @@ export type TrackedCodexSubagent = {
   /** A hook-supplied rollout still owed an identity read; polls retry it without a parent transcript. */
   identityPendingPath?: string
   identityRetryAt?: number
+  /** The question this child's last hook asked, if any. */
+  openQuestion?: CodexOpenQuestion
   /** Relay session whose own roster listed this child; only that session may retire it by omission. */
   reportedBy?: string
 }
@@ -52,6 +55,7 @@ export function upsertCodexSubagent(
     model?: string
     state: 'working' | 'waiting'
     fromHook?: true
+    openQuestion?: CodexOpenQuestion
   },
   now: number
 ): void {
@@ -71,6 +75,9 @@ export function upsertCodexSubagent(
     if (fields.fromHook) {
       existing.hookState = fields.state
       existing.hookStateAt = now
+      existing.openQuestion = fields.openQuestion
+    } else if (fields.state !== 'waiting') {
+      existing.openQuestion = undefined
     }
     return
   }
@@ -80,7 +87,13 @@ export function upsertCodexSubagent(
     model,
     state: fields.state,
     startedAt: now,
-    ...(fields.fromHook ? { hookState: fields.state, hookStateAt: now } : {})
+    ...(fields.fromHook
+      ? {
+          hookState: fields.state,
+          hookStateAt: now,
+          openQuestion: fields.openQuestion
+        }
+      : {})
   })
 }
 

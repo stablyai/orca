@@ -204,10 +204,11 @@ export async function releaseWslMovesForNewHost(
   const endRun = beginWslMoveUndoRun(distro)
   try {
     if (
-      committed().some((move) => retakable(move).length > 0 || wslMoveScopeRefs(move).length === 0)
+      !committed().some((move) => retakable(move).length > 0 || wslMoveScopeRefs(move).length === 0)
     ) {
-      await ports.lockWindow()
+      return { kind: 'held', distroGuid, left: left() }
     }
+    await ports.lockWindow()
     for (const move of committed().toReversed()) {
       const refs = retakable(move)
       // Re-read: only the newest move goes whole, and one may have finished since the host connect.

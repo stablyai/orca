@@ -4,6 +4,7 @@ import { build } from 'esbuild'
 import {
   buildOrcadEntry,
   buildOrcadCli,
+  buildOrcadBoot,
   buildOrcadLauncher,
   ORCAD_SERVER_BUILD_TARGET,
   ORCAD_BUNDLE_PLUGINS,
@@ -14,6 +15,7 @@ import {
 import {
   ORCAD_CLI_ENTRY_FILENAME,
   ORCAD_CLI_PACKAGE_FILENAME,
+  ORCAD_BOOT_FILENAME,
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
@@ -73,17 +75,13 @@ export async function buildOrcadNodeJavaScript(outDir) {
     commit: resolveBuildSourceCommit()
   }
   writeFileSync(join(outDir, ORCAD_CLI_PACKAGE_FILENAME), `${JSON.stringify(cliPackage)}\n`)
-  const launcherResult = await buildOrcadLauncher(join(outDir, ORCAD_LAUNCHER_FILENAME))
+  const bootResult = await buildOrcadBoot(join(outDir, ORCAD_BOOT_FILENAME))
+  buildOrcadLauncher(join(outDir, ORCAD_LAUNCHER_FILENAME))
 
   const output = Object.values(result.metafile.outputs).find(
     (o) => o.entryPoint === 'src/main/orcad/main.ts'
   )
-  const metafiles = [
-    launcherResult.metafile,
-    result.metafile,
-    cliResult.metafile,
-    children.metafile
-  ]
+  const metafiles = [bootResult.metafile, result.metafile, cliResult.metafile, children.metafile]
   const electronImporters = collectImporters(
     metafiles,
     (specifier) => specifier === 'electron' || specifier.startsWith('electron/')

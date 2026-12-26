@@ -12,7 +12,7 @@ import type { TerminalKittyKeyboardModeTracker } from '../../../../../shared/ter
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import type { SearchState } from '../input/keyboard/terminal-keyboard-shortcut-matching'
-import type { CloseTerminalDialogCopyKind } from '../layout/close/CloseTerminalDialog'
+import type { CloseTerminalDialogCopyKind } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 
 import type { TerminalLinkActionRequest } from '../links/terminal-link-action-request'
 import { closeLinkActionRequest as closeTerminalLinkActionRequest } from '@/components/link-actions/link-action-request'
@@ -23,6 +23,7 @@ import { useDaemonActions } from '@/components/shared/useDaemonActions'
 import { useMobileOverlayTicks } from '../mobile-driver/use-mobile-overlay-ticks'
 import type { TerminalPaneProps } from './terminal-pane-types'
 import { useVisibleTerminalTabClaim } from '../viewport/visibility/use-visible-terminal-tab-claim'
+import { noWaitingPanes } from '../pty-transport/recovery/wsl/wsl-start-waiting-panes'
 import type { VisiblePtyRecoveryState } from '../pty-transport/remote-runtime/recovery/terminal-remote-runtime-recovery-ui-state'
 import type { PaneProcessExit } from '../process-exit/pane-process-exit'
 import type { PaneCwdMap } from '../layout/split/resolve-split-cwd'
@@ -39,6 +40,8 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
     isWorktreeActive = isVisible,
     isolatedPaneKey = null,
     showSplitButton = true,
+    measureWhileHidden,
+    warmRendererWhileHidden,
     onPtyExit,
     onCloseTab
   } = props
@@ -127,7 +130,7 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
   const [quickCommandEditorOpen, setQuickCommandEditorOpen] = useState(false)
   const [quickCommandEditorHostId, setQuickCommandEditorHostId] =
     useState<ExecutionHostId>(LOCAL_EXECUTION_HOST_ID)
-  const [chatLeafId, setChatLeafId] = useState<string | null>(
+  const [selectedChatLeafId, setChatLeafId] = useState<string | null>(
     () => useAppStore.getState().terminalLayoutsByTabId[tabId]?.chatLeafId ?? null
   )
   const onAgentExitedRef = useRef<(leafId: string) => void>(() => {})
@@ -167,6 +170,8 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
   const [ptyRecoveryStatesByPaneId, setPtyRecoveryStatesByPaneId] = useState<
     Record<number, VisiblePtyRecoveryState>
   >({})
+  const [wslStartWaitingPaneIds, setWslStartWaitingPaneIds] =
+    useState<ReadonlySet<number>>(noWaitingPanes)
   const [sessionStateSaveFailureMessage, setSessionStateSaveFailureMessage] = useState<
     string | null
   >(null)
@@ -177,89 +182,110 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
   })
 
   return {
-    ...props,
-    tabId,
-    worktreeId,
-    cwd,
-    isActive,
-    isVisible,
-    isWorktreeActive,
-    isolatedPaneKey,
-    showSplitButton,
-    onPtyExit,
-    onCloseTab,
-    containerRef,
-    managerRef,
-    expandedPaneIdRef,
-    expandedStyleSnapshotRef,
-    pendingPaneSizeRefreshFrameIdsRef,
-    activityIsolationSnapshotRef,
-    paneTransportsRef,
-    paneCwdRef,
-    paneMode2031Ref,
-    paneKittyKeyboardModesRef,
-    paneLastThemeModeRef,
-    panePtyBindingsRef,
-    replayingPanesRef,
-    isActiveRef,
-    isRendererVisible,
-    isVisibleRef,
-    sshReconnectTargetId,
-    nativeChatTranscriptIsLocalReadable,
-    sshReconnectEnvironmentId,
-    sshReconnectError,
-    sshReconnectStatus,
-    sshReconnectTargetLabel,
-    sshReconnectTargetRemoved,
-    sshReconnectOwnsTerminalErrors,
-    sshReconnectOwnsTerminalErrorsRef,
-    expandedPaneId,
-    setExpandedPaneId,
-    paneCount,
-    setPaneCount,
-    paneLayoutRevision,
-    setPaneLayoutRevision,
-    terminalLinkActionRequest,
-    requestTerminalLinkAction,
-    closeTerminalLinkActions,
-    searchOpen,
-    setSearchOpen,
-    searchOpenRef,
-    searchStateRef,
-    searchInputRef,
-    focusSearchInput,
-    pendingCloseConfirmation,
-    setPendingCloseConfirmation,
-    quickCommandEditorOpen,
-    setQuickCommandEditorOpen,
-    quickCommandEditorHostId,
-    setQuickCommandEditorHostId,
-    chatLeafId,
-    setChatLeafId,
-    onAgentExitedRef,
-    tabWideAgentHintLeafId,
-    setTabWideAgentHintLeafId,
-    quickCommandDraft,
-    setQuickCommandDraft,
-    agentSessionFork,
-    setAgentSessionFork,
-    agentSessionContinuation,
-    setAgentSessionContinuation,
-    terminalError,
-    terminalErrorsByPaneId,
-    setTerminalErrorsByPaneId,
-    paneProcessExitsByPaneId,
-    setPaneProcessExitsByPaneId,
-    handlePaneProcessDied,
-    clearPaneProcessExit,
-    setTerminalError,
-    ptyRecoveryStatesByPaneId,
-    setPtyRecoveryStatesByPaneId,
-    sessionStateSaveFailureMessage,
-    setSessionStateSaveFailureMessage,
-    daemonActions,
-    refreshMobileOverlays
+    tabSurface: {
+      tabId,
+      worktreeId,
+      cwd,
+      isActive,
+      isVisible,
+      isWorktreeActive,
+      isolatedPaneKey,
+      showSplitButton,
+      measureWhileHidden,
+      warmRendererWhileHidden,
+      onPtyExit,
+      onCloseTab,
+      isActiveRef,
+      isRendererVisible,
+      isVisibleRef
+    },
+    paneHost: {
+      containerRef,
+      managerRef,
+      paneTransportsRef,
+      paneCwdRef,
+      paneMode2031Ref,
+      paneKittyKeyboardModesRef,
+      paneLastThemeModeRef,
+      panePtyBindingsRef,
+      replayingPanesRef,
+      paneCount,
+      setPaneCount,
+      paneLayoutRevision,
+      setPaneLayoutRevision,
+      refreshMobileOverlays
+    },
+    expansion: {
+      expandedPaneIdRef,
+      expandedStyleSnapshotRef,
+      pendingPaneSizeRefreshFrameIdsRef,
+      activityIsolationSnapshotRef,
+      expandedPaneId,
+      setExpandedPaneId
+    },
+    sshReconnect: {
+      sshReconnectTargetId,
+      sshReconnectEnvironmentId,
+      sshReconnectError,
+      sshReconnectStatus,
+      sshReconnectTargetLabel,
+      sshReconnectTargetRemoved,
+      sshReconnectOwnsTerminalErrors,
+      sshReconnectOwnsTerminalErrorsRef
+    },
+    linkAction: {
+      terminalLinkActionRequest,
+      requestTerminalLinkAction,
+      closeTerminalLinkActions
+    },
+    search: {
+      searchOpen,
+      setSearchOpen,
+      searchOpenRef,
+      searchStateRef,
+      searchInputRef,
+      focusSearchInput
+    },
+    chatOwner: {
+      nativeChatTranscriptIsLocalReadable,
+      selectedChatLeafId,
+      setChatLeafId,
+      onAgentExitedRef,
+      tabWideAgentHintLeafId,
+      setTabWideAgentHintLeafId
+    },
+    dialogs: {
+      pendingCloseConfirmation,
+      setPendingCloseConfirmation,
+      quickCommandEditorOpen,
+      setQuickCommandEditorOpen,
+      quickCommandEditorHostId,
+      setQuickCommandEditorHostId,
+      quickCommandDraft,
+      setQuickCommandDraft,
+      agentSessionFork,
+      setAgentSessionFork,
+      agentSessionContinuation,
+      setAgentSessionContinuation
+    },
+    errors: {
+      terminalError,
+      terminalErrorsByPaneId,
+      setTerminalErrorsByPaneId,
+      setTerminalError,
+      sessionStateSaveFailureMessage,
+      setSessionStateSaveFailureMessage
+    },
+    paneProcess: {
+      paneProcessExitsByPaneId,
+      setPaneProcessExitsByPaneId,
+      handlePaneProcessDied,
+      clearPaneProcessExit,
+      ptyRecoveryStatesByPaneId,
+      setPtyRecoveryStatesByPaneId,
+      wslStartWaitingPaneIds,
+      setWslStartWaitingPaneIds
+    },
+    daemonActions
   }
 }
-
-export type TerminalPaneFoundation = ReturnType<typeof useTerminalPaneFoundation>

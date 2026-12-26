@@ -4,7 +4,8 @@
  * where its anonymous id lives, and is decided once. Nothing is offline before then. Offline only
  * ever reaches an install Stage 2 moves for, where Stage 2 can actually move (main runs the move
  * orchestrator, WSL hosts on, automatic moves allowed), and goes off for the run if Stage 2 narrows
- * past it, so a user is never left with the bridge off and no automatic move. A backend core that
+ * past it, so a user is never left with the bridge off and no automatic move (main also lifts it
+ * while a phone holds those moves, wsl-bridge-offline-main-resolve). A backend core that
  * owns the store runs no orchestrator: it takes main's answer, which stays off there. Deciding it
  * never touches a distro.
  */
@@ -15,14 +16,19 @@ import { wslMoveAutoMovesBridgeProjects } from '../../../shared/wsl-move/wsl-mov
 import { noteWslBridgeOffline, wslBridgeOffline } from './wsl-bridge-offline'
 import { wslMoveAutoMoveBucket, wslMoveAutoMovesBucket } from './wsl-move-auto-move-policy'
 
-/** `rollout_in` / `rollout_out`: a percent rollout that does or doesn't reach this install. */
-export type WslBridgeOfflineState = 'off' | 'on' | 'rollout_in' | 'rollout_out'
+/**
+ * `rollout_in` / `rollout_out`: a percent rollout that does or doesn't reach this install.
+ * `phone_hold`: it does, but a phone holds Orca's own moves.
+ */
+export type WslBridgeOfflineState = 'off' | 'on' | 'rollout_in' | 'rollout_out' | 'phone_hold'
 
 let launchPercent = 0
 let pendingPercent: number | null = null
+let heldByPhone = false
 
 /** `qa`: a prerelease override, taken as is (QA must reach it without Stage 2). */
 export function noteWslBridgeOfflineAtLaunch(rollout: { qa: boolean } | { percent: number }): void {
+  heldByPhone = false
   if ('qa' in rollout) {
     launchPercent = rollout.qa ? 100 : 0
     pendingPercent = null
@@ -73,6 +79,12 @@ export function resolveWslBridgeOfflineForStore(
   }
 }
 
+/** Online for this run after all: a phone holds the moves that would take the projects along. */
+export function holdWslBridgeOnlineForPhone(): void {
+  heldByPhone = true
+  noteWslBridgeOffline(false)
+}
+
 /** A backend core takes main's answer as is: nothing is left for its own store load to decide. */
 export function adoptWslBridgeOffline(on: boolean): void {
   pendingPercent = null
@@ -85,14 +97,12 @@ export function wslBridgeOfflineState(): WslBridgeOfflineState {
   if (launchPercent <= 0) {
     return 'off'
   }
+  if (heldByPhone) {
+    return 'phone_hold'
+  }
   const offline = wslBridgeOffline()
   if (launchPercent >= 100 && offline) {
     return 'on'
   }
   return offline ? 'rollout_in' : 'rollout_out'
-}
-
-export function resetWslBridgeOfflineRolloutForTests(): void {
-  launchPercent = 0
-  pendingPercent = null
 }

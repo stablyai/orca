@@ -2,24 +2,22 @@ import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import { useAppStore } from '@/store'
-import { isPaneReplaying } from '../../snapshots/replay-guard'
+import { isPaneReplaying } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { terminalRendersInlineImages } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
-import { CONPTY_DA1_RESPONSE } from '../../../../../../shared/terminal/protocol/queries/conpty-device-attributes'
+import { CONPTY_DA1_RESPONSE_WITHOUT_SIXEL } from '../../../../../../shared/terminal/protocol/queries/conpty-device-attributes'
 import {
   createDiscardedPixelSizeQueryResponder,
-  installTerminalCapabilityReplyHandlers
+  installTerminalCapabilityReplyHandlers,
+  type TerminalCapabilityReplies
 } from '../../emulation/terminal-capability-replies'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '../../../../../../shared/program-status/protocol'
 import { readCachedRuntimeEnvironmentCapability } from '../../../../runtime/rpc/compatibility/runtime-compatibility-cache'
-import type { IDisposable } from '@xterm/xterm'
 
 export type PaneCapabilityReplies = {
   canSendDesktopQueryReply: () => boolean
   sendDesktopQueryReplyImmediate: (data: string) => boolean
-  terminalCapabilityRepliesDisposable: IDisposable & {
-    replyPrimaryDeviceAttributesQuery: () => boolean
-  }
+  terminalCapabilityRepliesDisposable: TerminalCapabilityReplies
   respondToDiscardedPixelSizeQueries: (data: string) => void
 }
 
@@ -60,7 +58,7 @@ export function installPaneCapabilityReplies(session: PaneCapabilityRepliesSessi
         session.runtimeEnvironmentId,
         PROGRAM_STATUS_RUNTIME_CAPABILITY
       ) === true,
-    ...(session.isNativeWindowsConpty ? { da1Response: CONPTY_DA1_RESPONSE } : {})
+    ...(session.isNativeWindowsConpty ? { da1Response: CONPTY_DA1_RESPONSE_WITHOUT_SIXEL } : {})
   })
   session.respondToDiscardedPixelSizeQueries = createDiscardedPixelSizeQueryResponder(
     session.pane.terminal,

@@ -5,10 +5,12 @@ import { findExtraFolderWorkspaceIds } from '../../../workspaces/catalog/folder-
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { inspectFolderToGitConversion } from '../../../workspaces/catalog/folder-repo-git-conversion'
 import { prepareLocalWorktreeRootForRepo } from '../../../workspaces/creation/worktree-root-preparation'
-import { invalidateAuthorizedRootsCache } from '../removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { findReposWithChangedRemoteConfig } from '../../../workspaces/catalog/missing-remote-config'
+import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
 import { notifyReposChanged } from '../../repos/repos-changed-notification'
-import { notifyWorktreesChanged } from '../worktree-change-notifications'
-import { setFolderRepoGitUpgradeWakeListener } from './folder-repo-git-upgrade-wake'
+import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
+import { setFolderRepoGitUpgradeWakeListener } from '../../../workspaces/catalog/folder-repo-git-upgrade-wake'
 import {
   isFolderRepoGitUpgradeCandidate,
   isParkedOnClosedWindow
@@ -17,10 +19,10 @@ import {
   createWorktreePollerWindowVisibility,
   WORKTREE_BASE_POLL_INTERVAL_MS,
   type WorktreePollerWindowVisibility
-} from '../creation/worktree-base-directory-poller'
-import { WORKTREE_BASE_BACKSTOP_TICKS } from '../creation/worktree-base-directory-marker-poller'
+} from '../../../workspaces/watchers/base-directory/worktree-base-directory-poller'
+import { WORKTREE_BASE_BACKSTOP_TICKS } from '../../../workspaces/watchers/base-directory/worktree-base-directory-marker-poller'
 import { hasLiveFullWindowOrFallback } from '../../../host/full-window-broadcast-port'
-import { readWorktreeStats } from '../stat-worker/worktree-stat-client'
+import { readWorktreeStats } from '../../../workspaces/watchers/stat-worker/worktree-stat-client'
 
 // Empty catalogs idle until mutations wake fast polling.
 const IDLE_POLL_INTERVAL_MS = WORKTREE_BASE_POLL_INTERVAL_MS * WORKTREE_BASE_BACKSTOP_TICKS
@@ -40,6 +42,8 @@ type UpgradeWatch = {
   parkedWhileHidden: boolean
   disposed: boolean
   stop: AbortController
+  nextRemoteConfigCheckAt: number
+  onRemoteChanged: () => void
 }
 
 let activeWatch: UpgradeWatch | null = null
@@ -184,6 +188,25 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
   }
 }
 
+/** Without a desktop window no Git watcher reports a remote added to a project that had none. */
+async function recheckAddedRemotes(watch: UpgradeWatch): Promise<void> {
+  const now = performance.now()
+  if (watch.disposed || hasLiveFullWindowOrFallback(null) || now < watch.nextRemoteConfigCheckAt) {
+    return
+  }
+  watch.nextRemoteConfigCheckAt = now + IDLE_POLL_INTERVAL_MS
+  const changed = await findReposWithChangedRemoteConfig(watch.store.getRepos(), watch.stop.signal)
+  if (watch.disposed) {
+    return
+  }
+  for (const { id } of changed) {
+    scheduleMissingRepoGitRemoteIdentityEnrichment(watch.store, {
+      recheckRepoId: id,
+      onChanged: watch.onRemoteChanged
+    })
+  }
+}
+
 function scheduleTick(watch: UpgradeWatch): void {
   const delay = watch.hasCandidates ? watch.pollIntervalMs : watch.idlePollIntervalMs
   watch.timer = setTimeout(() => void runTick(watch), delay)
@@ -218,6 +241,7 @@ async function runTick(watch: UpgradeWatch): Promise<void> {
   }
   try {
     await pollOnce(watch)
+    await recheckAddedRemotes(watch)
   } catch {
     // Transient fs error: retry on the next tick.
   }
@@ -257,7 +281,9 @@ export function startFolderRepoGitUpgradeWatch(
     timer: null,
     parkedWhileHidden: false,
     disposed: false,
-    stop: new AbortController()
+    stop: new AbortController(),
+    nextRemoteConfigCheckAt: 0,
+    onRemoteChanged: () => notifyReposChanged(watch.mainWindow)
   }
   activeWatch = watch
   setFolderRepoGitUpgradeWakeListener(() => wakeWatch(watch))

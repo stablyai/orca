@@ -1,4 +1,3 @@
-import { ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { lstat, writeFile } from 'node:fs/promises'
 import { rm } from '../../../filesystem/asar-transparent-fs'
@@ -10,7 +9,7 @@ import type { LocalFileAccess } from '../../../../shared/file-access/local-file-
 import {
   resolveDesktopAuthorizedPath,
   resolveLocalWriteRequestPath
-} from '../access/local-file-access-resolution'
+} from '../../../filesystem/access/local-file-access-resolution'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { registerFilesystemMutationHandlers } from './filesystem-mutations'
 import { registerAgentSessionAttachmentUploadHandlers } from '../../agent-attachments/agent-session-attachment-upload-ipc'
@@ -28,7 +27,7 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 
 export function registerFilesystemWriteHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
 
@@ -145,9 +144,12 @@ export function registerFilesystemWriteHandlers(
         await rm(windowsFsPath(targetPath), { recursive: args.recursive === true, force: true })
         return
       }
+      if (!context.trashItem) {
+        throw new Error('Trash handler is not configured')
+      }
       // Concurrent external deletion must leave UI deletion idempotent.
       try {
-        await shell.trashItem(targetPath)
+        await context.trashItem(targetPath)
       } catch (error) {
         if (isENOENT(error)) {
           return

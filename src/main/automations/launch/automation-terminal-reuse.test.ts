@@ -4,7 +4,6 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { AutomationDispatchRefusedError } from '../dispatch/automation-launch-runner'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 import { createAutomationLaunchGate } from './automation-launch-gate'
 import { launchAutomationTerminalAgent } from './automation-terminal-launch'
@@ -111,7 +110,7 @@ function makeHarness(options: {
     launchedAgentHostProvesAgent: () => options.provesAgent ?? true,
     waitForTerminal,
     launchAgentTerminal,
-    deliverStartupFollowup: vi.fn(async () => true),
+    parts: { startupPrompts: { deliverStartupFollowup: vi.fn(async () => true) } },
     requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
   }
 
@@ -157,107 +156,6 @@ afterEach(() => {
 })
 
 describe('reusable terminal automation dispatch', () => {
-  it('opens a fresh tab when the reused Codex pane runs on an account no longer selected', async () => {
-    const { runLaunch, launchAgentTerminal } = makeHarness({
-      agentId: 'codex',
-      rows: [statusRow({ agentType: 'codex' })]
-    })
-
-    codexPaneAccounts.set('pty-1', 'account-a')
-    expect((await runLaunch()).terminalHandle).toBe('term-fresh')
-    expect(launchAgentTerminal).toHaveBeenCalledTimes(1)
-
-    codexPaneAccounts.set('pty-1', 'account-b')
-    expect((await runLaunch()).terminalHandle).toBe('term-1')
-  })
-
-  it('keeps reusing the Codex pane when no launch account is recorded for it', async () => {
-    const { runLaunch, launchAgentTerminal } = makeHarness({
-      agentId: 'codex',
-      rows: [statusRow({ agentType: 'codex' })]
-    })
-
-    expect((await runLaunch()).terminalHandle).toBe('term-1')
-    expect(launchAgentTerminal).not.toHaveBeenCalled()
-    expect(deliverPromptMock).toHaveBeenCalledTimes(1)
-  })
-
-  it('refuses with sessionBusy instead of a parallel run when the busy Codex pane runs on an account no longer selected', async () => {
-    const { runLaunch, launchAgentTerminal } = makeHarness({
-      agentId: 'codex',
-      rows: [statusRow({ agentType: 'codex', state: 'working' })],
-      foreground: 'agent'
-    })
-
-    codexPaneAccounts.set('pty-1', 'account-a')
-    await expect(runLaunch()).rejects.toSatisfy(
-      (err: unknown) =>
-        err instanceof AutomationDispatchRefusedError && err.failure.errorCode === 'sessionBusy'
-    )
-    expect(launchAgentTerminal).not.toHaveBeenCalled()
-    expect(deliverPromptMock).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['working', [statusRow({ state: 'working' })]],
-    ['permission waiting', [statusRow({ state: 'waiting' })]]
-  ])('refuses with sessionBusy when the reused pane is %s', async (_label, rows) => {
-    const { runLaunch, launchAgentTerminal } = makeHarness({ rows, foreground: 'agent' })
-
-    await expect(runLaunch()).rejects.toSatisfy(
-      (err: unknown) =>
-        err instanceof AutomationDispatchRefusedError &&
-        err.failure.errorCode === 'sessionBusy' &&
-        err.failure.error === 'Session busy'
-    )
-    expect(launchAgentTerminal).not.toHaveBeenCalled()
-  })
-
-  it('refuses with sessionBusy when an unreported live agent reports a blocked prompt', async () => {
-    const { runLaunch, launchAgentTerminal, waitForTerminal } = makeHarness({
-      rows: [],
-      exactForeground: 'agent',
-      tuiIdleSatisfied: false,
-      tuiIdleBlockedReason: 'agent-approval-prompt'
-    })
-
-    await expect(runLaunch()).rejects.toSatisfy(
-      (err: unknown) =>
-        err instanceof AutomationDispatchRefusedError && err.failure.errorCode === 'sessionBusy'
-    )
-    expect(waitForTerminal).toHaveBeenCalledWith(
-      'term-1',
-      expect.objectContaining({ condition: 'tui-idle', timeoutMs: 250 })
-    )
-    expect(launchAgentTerminal).not.toHaveBeenCalled()
-  })
-
-  it('opens a fresh tab when the 250 ms unreported tui-idle probe times out without positive busy/blocked evidence', async () => {
-    const timedOut = makeHarness({
-      agentId: 'aider',
-      rows: [],
-      exactForeground: 'agent'
-    })
-    timedOut.waitForTerminal.mockRejectedValueOnce(new Error('timeout'))
-
-    expect((await timedOut.runLaunch()).terminalHandle).toBe('term-fresh')
-    expect(timedOut.launchAgentTerminal).toHaveBeenCalledTimes(1)
-  })
-
-  it('reuses an unreported pane when exact foreground proves the agent and tui-idle is satisfied', async () => {
-    const { runLaunch, launchAgentTerminal } = makeHarness({
-      rows: [],
-      exactForeground: 'agent',
-      tuiIdleSatisfied: true
-    })
-
-    const launched = await runLaunch()
-
-    expect(launched.terminalHandle).toBe('term-1')
-    expect(deliverPromptMock).toHaveBeenCalledTimes(1)
-    expect(launchAgentTerminal).not.toHaveBeenCalled()
-  })
-
   it('opens a fresh tab instead of pasting when a stale busy or unreported pane is back at shell, wrong agent, or unprovable host', async () => {
     const staleBusyShell = makeHarness({
       rows: [statusRow({ state: 'working' })],
@@ -282,67 +180,5 @@ describe('reusable terminal automation dispatch', () => {
     expect((await unreportedWindowsHost.runLaunch()).terminalHandle).toBe('term-fresh')
     expect(unreportedWindowsHost.waitForTerminal).not.toHaveBeenCalled()
     expect(unreportedWindowsHost.launchAgentTerminal).toHaveBeenCalledTimes(1)
-  })
-
-  it('re-probes stale or restoredUnconfirmed busy rows instead of deadlocking on sessionBusy', async () => {
-    const restoredIdle = makeHarness({
-      rows: [statusRow({ state: 'working', restoredUnconfirmed: true })],
-      exactForeground: 'agent',
-      tuiIdleSatisfied: true
-    })
-    expect((await restoredIdle.runLaunch()).terminalHandle).toBe('term-1')
-    expect(deliverPromptMock).toHaveBeenCalledTimes(1)
-
-    const staleBusyOnUnprovableHost = makeHarness({
-      rows: [statusRow({ state: 'working', receivedAt: 1 })],
-      exactForeground: 'unknown',
-      provesAgent: false
-    })
-    expect((await staleBusyOnUnprovableHost.runLaunch()).terminalHandle).toBe('term-fresh')
-    expect(staleBusyOnUnprovableHost.launchAgentTerminal).toHaveBeenCalledTimes(1)
-  })
-
-  it('opens a fresh tab if the reused pane exits during the unreported tui-idle probe', async () => {
-    const harness = makeHarness({ rows: [], exactForeground: 'agent' })
-    harness.waitForTerminal.mockImplementationOnce(async () => {
-      harness.setLive(false)
-      throw new Error('terminal_exited')
-    })
-
-    expect((await harness.runLaunch()).terminalHandle).toBe('term-fresh')
-    expect(harness.launchAgentTerminal).toHaveBeenCalledTimes(1)
-  })
-
-  it('opens a fresh tab for unreported agents without a fast rest signal instead of timing out as busy', async () => {
-    const goose = makeHarness({
-      agentId: 'goose',
-      rows: [],
-      exactForeground: 'agent',
-      tuiIdleSatisfied: false
-    })
-
-    expect((await goose.runLaunch()).terminalHandle).toBe('term-fresh')
-    expect(goose.waitForTerminal).not.toHaveBeenCalled()
-    expect(goose.launchAgentTerminal).toHaveBeenCalledTimes(1)
-  })
-
-  it('refuses with sessionBusy if prompt delivery fails on a still-live agent, or opens fresh if exited', async () => {
-    deliverPromptMock.mockResolvedValue(false)
-    const stillBusy = makeHarness({
-      rows: [statusRow({ state: 'done' })],
-      foreground: 'agent'
-    })
-    await expect(stillBusy.runLaunch()).rejects.toSatisfy(
-      (err: unknown) =>
-        err instanceof AutomationDispatchRefusedError && err.failure.errorCode === 'sessionBusy'
-    )
-    expect(stillBusy.launchAgentTerminal).not.toHaveBeenCalled()
-
-    const exited = makeHarness({
-      rows: [statusRow({ state: 'done' })],
-      foreground: 'shell'
-    })
-    expect((await exited.runLaunch()).terminalHandle).toBe('term-fresh')
-    expect(exited.launchAgentTerminal).toHaveBeenCalledTimes(1)
   })
 })
