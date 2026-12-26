@@ -1,0 +1,60 @@
+import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
+import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
+import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { isRenewed } from '../../../shared/settings/account-fallback-cooldowns'
+import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
+import { stoppingWindowRecovered } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-verdict'
+import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import type { AccountSwitchSettings } from './automatic-account-switch'
+import { cutMarks } from './automatic-switch-adapter'
+
+type Refusals = HostUsageLimitCut['refused']
+export function standingRefusals(
+  refused: Refusals,
+  now: number,
+  p: OrderedAccountProvider,
+  s: Partial<AccountSwitchSettings>,
+  obs?: ReturnType<RateLimitService['cachedAccountUsage']>
+) {
+  const result = new Set<string | null>()
+  const after = automaticAccountSwitchAfter(s, p)
+  const receipts = s.automaticAccountSwitchHandledCuts?.[p] ?? []
+  for (const cut of refused ?? []) {
+    const { id, turnEndedAt } = cut
+    const resetsAt = codec.effectiveCutCooldownResetAt(cut, now)
+    if (turnEndedAt <= after || resetsAt <= now) {
+      continue
+    }
+    const slot = { accountId: id, runtime: 'host' as const, wslDistro: null }
+    const r = obs && getObservedAccountUsage(obs, slot)
+    const fresh =
+      r?.status === 'ok' && r.updatedAt > turnEndedAt && r.usageMetadata?.source !== 'live-session'
+    const current = fresh && withoutResetWindows(r, now)
+    if (current && stoppingWindowRecovered({ ...cut, resetsAt }, current, true)) {
+      continue
+    }
+    const payer = codec.hostCooldownPayer(p, id)!
+    const { explicit, guessed } = cutMarks(p, payer, cut, now, receipts)
+    const renewed = ([key, end]: [string, number]) => fresh && isRenewed(s, p, key, end, r, now)
+    if (Object.keys(guessed).length || !Object.entries(explicit).every(renewed)) {
+      result.add(id)
+    }
+  }
+  return result
+}
+
+export function managedSwitchHistory(
+  provider: OrderedAccountProvider,
+  settings: () => Partial<AccountSwitchSettings>,
+  usage: () => Pick<RateLimitService, 'cachedAccountUsage'> | null
+) {
+  return {
+    after: () => automaticAccountSwitchAfter(settings(), provider),
+    standing: (refused: Refusals, now: number) => {
+      const obs = usage()?.cachedAccountUsage(provider, true)
+      return standingRefusals(refused, now, provider, settings(), obs)
+    }
+  }
+}

@@ -77,24 +77,26 @@ export function takeTerminalOnward(
   }
 }
 
-export function rememberTerminalOnward<
-  P extends {
-    session?: { id: string } | null
-    pty: { ptyId: string; incarnationId?: string | null }
-  }
->(
+export function maybeRememberTerminalOnward(
   map: Map<string, PendingTerminalOnward>,
   paneKey: string,
   provider: AutomaticSwitchProvider,
-  terminal: {
-    paneForKey?: (paneKey: string) => P | null | undefined
-    paneAccount: (pane: P) => string | null | undefined
-  },
+  terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
   previousPty: { ptyId: string; incarnationId?: string | null },
   sourceAccountId: string | null,
   originalCut: AutomaticAccountSwitchCut['cut'],
-  originalId = `terminal:${paneKey}`
+  outcome: TerminalLimitSwitchOutcome,
+  latestStamp: number | undefined,
+  startStamp: number,
+  originalId: string
 ): void {
+  if (
+    outcome.outcome !== 'moved' ||
+    !outcome.continued ||
+    (latestStamp !== undefined && latestStamp !== startStamp)
+  ) {
+    return
+  }
   const replaced = terminal.paneForKey?.(paneKey)
   const isNewIncarnation =
     replaced &&
@@ -120,29 +122,6 @@ export function rememberTerminalOnward<
     accountId: acct,
     sourceAccountId
   })
-}
-
-export function maybeRememberTerminalOnward(
-  map: Map<string, PendingTerminalOnward>,
-  paneKey: string,
-  provider: AutomaticSwitchProvider,
-  terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
-  pty: { ptyId: string; incarnationId?: string | null },
-  source: string | null,
-  cut: AutomaticAccountSwitchCut['cut'],
-  outcome: TerminalLimitSwitchOutcome,
-  latestStamp: number | undefined,
-  startStamp: number,
-  originalId: string
-): void {
-  if (
-    outcome.outcome !== 'moved' ||
-    !outcome.continued ||
-    (latestStamp !== undefined && latestStamp !== startStamp)
-  ) {
-    return
-  }
-  rememberTerminalOnward(map, paneKey, provider, terminal, pty, source, cut, originalId)
 }
 
 export type TerminalSwitchOnward = Pick<
@@ -234,7 +213,7 @@ export async function moveLimitedTerminalPane(args: {
     isCurrent: () =>
       (isCurrent?.() ?? true) &&
       terminal.paneAccount(pane) === account &&
-      adapter.targetHold?.(target, limit.group, deps.now(), limit.refused) === undefined
+      adapter.targetHold?.(target, limit.group, deps.now()) === undefined
   })
   if (!moveResult.moved) {
     return moveResult.reason === UNSENT_INPUT

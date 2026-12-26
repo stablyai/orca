@@ -1,10 +1,3 @@
-import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
-import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
-import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
-import { withoutResetWindows } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { cutMarks } from '../../../providers/accounts/automatic-switch-adapter'
-import { stoppingWindowRecovered } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-verdict'
-import type { HostUsageLimitCut } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
@@ -15,54 +8,13 @@ import * as dE from '../../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import {
-  effectiveProviderCooldowns,
-  isRenewed
-} from '../../../../shared/settings/account-fallback-cooldowns'
+import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 
 type Observations = ReturnType<RateLimitService['cachedAccountUsage']>
 const readers = new WeakMap<object, (service: RateLimitService) => Observations | undefined>()
-type Refusals = HostUsageLimitCut['refused']
-export function standingRefusals(
-  refused: Refusals,
-  now: number,
-  p: SwitchProvider,
-  s: Partial<AccountSwitchSettings>,
-  obs?: Observations
-) {
-  const result = new Map<string | null, number>()
-  if (!refused || p === 'antigravity') {
-    return result
-  }
-  const after = automaticAccountSwitchAfter(s, p)
-  const receipts = s.automaticAccountSwitchHandledCuts?.[p] ?? []
-  for (const cut of refused) {
-    const { id, turnEndedAt } = cut
-    const resetsAt = codec.effectiveCutCooldownResetAt(cut, now)
-    if (turnEndedAt <= after || resetsAt <= now) {
-      continue
-    }
-    const slot = { accountId: id, runtime: 'host' as const, wslDistro: null }
-    const r = obs && getObservedAccountUsage(obs, slot)
-    const fresh =
-      r?.status === 'ok' && r.updatedAt > turnEndedAt && r.usageMetadata?.source !== 'live-session'
-    const current = fresh && withoutResetWindows(r, now)
-    if (current && stoppingWindowRecovered({ ...cut, resetsAt }, current, true)) {
-      continue
-    }
-    const payer = codec.hostCooldownPayer(p, id)!
-    const { explicit, guessed } = cutMarks(p, payer, cut, now, receipts)
-    const renewed = ([key, end]: [string, number]) => fresh && isRenewed(s, p, key, end, r, now)
-    if (Object.keys(guessed).length || !Object.entries(explicit).every(renewed)) {
-      result.set(id, Math.max(result.get(id) ?? 0, resetsAt))
-    }
-  }
-  return result
-}
-
 export function switchTargetHold(
   provider: 'claude' | 'codex' | 'antigravity',
   settings: () => Partial<AccountSwitchSettings>,
@@ -98,15 +50,7 @@ export function switchTargetHold(
     }
     return service ? cached?.observations : undefined
   }
-  const standing = (refused: Refusals, now: number) =>
-    standingRefusals(refused, now, provider, settings(), observations(rateLimits()))
-  const hold = (
-    account: string | null | undefined,
-    group: Grp,
-    now: number,
-    refused?: Refusals,
-    source?: string | null
-  ): number | null | undefined => {
+  const hold = (account: string | null | undefined, group: Grp, now: number) => {
     const [service, s] = [rateLimits(), settings()]
     const raw = s.accountCooldowns?.[provider]
     const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
@@ -148,23 +92,6 @@ export function switchTargetHold(
       ? getObservedAccountUsage(obs, { accountId: selected, runtime: 'host', wslDistro: null })
       : null
     const roster = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
-    const until = refused && standing(refused, now).get(selected)
-    if (until) {
-      const paused = readPausedAccountIds(s, provider)
-      const other =
-        source !== undefined &&
-        roster?.some(
-          (a) =>
-            a.id !== source &&
-            a.id !== selected &&
-            !switchDestinationBlock(a, paused) &&
-            !(a.signedOutAt && a.lastAuthenticatedAt <= a.signedOutAt) &&
-            hold(a.id, group, now, refused) === undefined
-        )
-      if (!other) {
-        return until
-      }
-    }
     if (previousRoster !== roster) {
       authById = new Map<string, { lastAuthenticatedAt: number }>()
       for (const account of roster ?? []) {
@@ -181,7 +108,7 @@ export function switchTargetHold(
     )
   }
   readers.set(hold, observations)
-  return Object.assign(hold, { standing })
+  return hold
 }
 
 export async function selectedAccountRoom(

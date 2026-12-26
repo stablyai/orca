@@ -478,8 +478,7 @@ it.each([
   if (batch) {
     await eventually(() => expect(t.sends('session-b')).toBe(1))
     expect(t.active()).toBe('a')
-    await t.sweep()
-    expect(t.sends()).toBe(1)
+    await eventually(() => expect(t.sends()).toBe(2))
     return
   }
   if (scenario === 'both refuse') {

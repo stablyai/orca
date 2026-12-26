@@ -28,7 +28,7 @@ import type { ActiveTerminalOnward, PendingTerminalOnward } from './terminal-out
 
 export type InFlightTerminalSwitch = {
   account: string | null
-  limit: SwitchArgs['limit']
+  group?: string
   spentHost: boolean
   promise: Promise<AutomaticAccountSwitchResult | undefined>
 }
@@ -90,30 +90,36 @@ async function joinOrRunTerminalSwitch(
       !pane.cannotFollow &&
       (!agy || !!account) &&
       isKnownHost(agy, host) &&
-      (spent(host, now) ||
-        adapter.targetHold?.(host, limit.group, now, limit.refused) !== undefined)
+      (spent(host, now) || adapter.targetHold?.(host, limit.group, now) !== undefined)
     if (!spentHost && (host !== account || !needsSwitch(now))) {
       return { ok: true as const, value: undefined }
     }
     const inFlight = shared?.get(provider)
     if (inFlight) {
       const joined = await awaitWithinDeadline(inFlight.promise, deadline, deps.now)
-      const standing = adapter.targetHold?.standing
-      const ours = standing?.(limit.refused, now)
-      const extra =
-        standing && [...standing(inFlight.limit.refused, now).keys()].some((id) => !ours?.has(id))
-      if (
-        !joined.ok ||
-        (inFlight.account === host &&
-          joined.value !== undefined &&
-          (!('reasons' in joined.value) ||
-            (!extra &&
-              scopeOf(inFlight.limit.group) === scopeOf(limit.group) &&
-              (spentHost || !inFlight.spentHost))))
-      ) {
-        return joined.ok ? { ...joined, switchedFrom: inFlight.account } : joined
+      if (!joined.ok) {
+        return joined
       }
-      continue
+      const { value } = joined
+      if (!value || inFlight.account !== host) {
+        continue
+      }
+      if ('reasons' in value) {
+        if (
+          scopeOf(inFlight.group) !== scopeOf(limit.group) ||
+          (!spentHost && inFlight.spentHost)
+        ) {
+          continue
+        }
+        const other = value.reasons[0]?.cut.cut.refused
+        const standing = adapter.standing
+        if (other && standing && !standing(other, now).isSubsetOf(standing(limit.refused, now))) {
+          // Waiting for another message's exclusions doesn't consume our retry.
+          attempt--
+          continue
+        }
+      }
+      return { ...joined, switchedFrom: inFlight.account }
     }
     let active = isCurrent()
     if (!active) {
@@ -153,7 +159,7 @@ async function joinOrRunTerminalSwitch(
       hostLaunchHome: deps.hostLaunchHome,
       isCurrent: () => active && isCurrent()
     })
-    shared?.set(provider, { account: host, limit, spentHost, promise })
+    shared?.set(provider, { account: host, group: limit.group, spentHost, promise })
     const release = () => {
       if (shared?.get(provider)?.promise === promise) {
         shared.delete(provider)
@@ -235,7 +241,6 @@ export async function continueLimitedTerminal(
   }
   const switched = await joinOrRunTerminalSwitch({
     ...args,
-    limit: { ...limit, refused: originalCut.refused },
     resetAt,
     onward: onward ?? undefined,
     originalId,

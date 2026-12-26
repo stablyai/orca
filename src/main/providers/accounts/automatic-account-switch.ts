@@ -26,7 +26,7 @@ import {
 } from './account-recovery-history'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
-import { standingRefusals } from '../../runtime/agent-session/installation/switch-target-hold'
+import { standingRefusals } from './account-refusals'
 import { resolveNextHostAccountLogged } from './next-account-resolution'
 import {
   MANAGED_ACCOUNT_LANES,

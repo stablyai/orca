@@ -155,7 +155,7 @@ export function noteTerminalLimitReached(args: {
   isTurnEnd: boolean
   isRemote: boolean
   switchingEnabled: boolean
-  repeatAccount?: boolean
+  repeatAccount?: () => boolean | undefined
 }): void {
   const turnEndedAt = args.row.mainAgent?.stateStartedAt ?? args.row.stateStartedAt
   if (args.isTurnEnd || turnEndedAt >= args.startedAt) {
@@ -218,7 +218,7 @@ export function noteLocalTerminalLimit(
   limit: AutomaticSwitchTerminalLimit | null,
   startedAt: number,
   isTurnEnd: boolean,
-  repeatAccount?: boolean
+  repeatAccount?: () => boolean | undefined
 ): void {
   if (row && adapter && limit !== null && limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({

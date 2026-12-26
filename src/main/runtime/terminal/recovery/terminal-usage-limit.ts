@@ -128,9 +128,10 @@ export class TerminalUsageLimit {
         limit,
         this.startedAt,
         isTurnEnd,
-        !!onward &&
+        () =>
+          !!onward &&
           onward.originalCut.refused?.[0]?.id !== onward.accountId &&
-          adapter?.targetHold?.standing(onward.originalCut.refused, now).has(onward.accountId)
+          adapter?.standing?.(onward.originalCut.refused, now).has(onward.accountId)
       )
     }
     if (eligibleRow && adapter?.terminal && (onward || limit)) {

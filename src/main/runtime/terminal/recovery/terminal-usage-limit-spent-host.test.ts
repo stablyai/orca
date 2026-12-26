@@ -1,3 +1,4 @@
+import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 // @orca-isolated-worker -- Isolates installed Claude profile router, fake app paths, and AGY_HOST_SELECTION.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -322,7 +323,9 @@ async function setup(o: {
   const adapter: AutomaticSwitchAdapter = {
     provider,
     label: isAgy ? 'Antigravity' : provider === 'claude' ? 'Claude' : 'Codex',
-    after: () => automaticAccountSwitchAfter(settings, provider),
+    ...(isAgy
+      ? { after: () => automaticAccountSwitchAfter(settings, provider) }
+      : managedSwitchHistory(provider, getSettings, () => usage)),
     idle: () => true,
     stateKey: () => 'k',
     targetHold: switchTargetHold(
@@ -377,10 +380,9 @@ async function setup(o: {
 
 const staggerTwo = async (
   h: Awaited<ReturnType<typeof setup>>,
-  gate: PromiseWithResolvers<void>,
-  turn = 0
+  gate: PromiseWithResolvers<void>
 ) => {
-  const p1 = h.stop(0, turn)
+  const p1 = h.stop(0)
   await tick()
   const p2 = h.stop(1)
   await tick()
@@ -437,42 +439,64 @@ describe('terminal limit when host is already on a spent account', () => {
 })
 
 it.each([
-  ['both refuse', 'b'],
-  ['fresh pane joins', 'b'],
-  ['host moved', 'c'],
-  ['person picked', 'a']
-] as const)('keeps pane refusals local when %s', async (scenario, expected) => {
-  const joined = scenario === 'fresh pane joins'
-  const moved = scenario === 'host moved' || scenario === 'person picked'
-  let gate: PromiseWithResolvers<void> | undefined
-  const h = await setup({
-    provider: 'codex',
-    host: 'a',
-    order: moved ? ['a', 'b', 'c'] : ['a', 'b'],
-    spent: [],
-    noReset: true,
-    room: true,
-    paneCount: joined ? 2 : 1,
-    accounts: ['a', 'b'],
-    onSwitchStart: () => gate?.promise
-  })
-  expect(await h.stop()).toEqual(MOVED)
-  expect(h.paneAccount()).toBe('b')
-  if (moved) {
-    h.setSettings({
-      ...activePatch('codex', 'a'),
-      ...(scenario === 'person picked' && { automaticAccountSwitchFloors: { codex: NOW - 995 } })
+  ['both refuse', 'b', 1],
+  ['fresh pane joins', 'b', 2],
+  ['fresh pane joins', 'a', 3],
+  ['fresh pane joins', 'a', 4],
+  ['fresh pane joins', 'a', 6],
+  ['host moved', 'a', 1],
+  ['person picked', 'a', 1]
+] as const)(
+  'keeps pane refusals local when %s (%s, %i panes)',
+  async (scenario, expected, count) => {
+    const joined = count > 1
+    const extra = count > 3
+    const moved = scenario === 'host moved' || scenario === 'person picked'
+    let gate: PromiseWithResolvers<void> | undefined
+    const h = await setup({
+      provider: 'codex',
+      host: 'a',
+      order: moved || extra ? ['a', 'b', 'c'] : ['a', 'b'],
+      spent: [],
+      noReset: true,
+      room: true,
+      paneCount: count,
+      accounts: count === 2 ? ['a', 'b'] : extra ? ['c'] : undefined,
+      onSwitchStart: () => gate?.promise
     })
+    if (extra) {
+      // The first pane has one more refusal, so the fresh pane has to wait twice.
+      expect(await h.stop(0, -40)).toEqual(MOVED)
+      h.setSettings({ accountCooldowns: { codex: { 'v1:m:c:all': B_CD } } })
+    }
+    const older = Array.from({ length: Math.max(1, count - 1) }, (_, i) => i)
+    const stopOlder = (turn: number) => Promise.all(older.map((i) => h.stop(i, turn)))
+    expect(await stopOlder(0)).toEqual(older.map(() => MOVED))
+    expect(h.paneAccount()).toBe('b')
+    if (moved) {
+      h.setSettings({
+        ...activePatch('codex', 'a'),
+        ...(scenario === 'person picked' && { automaticAccountSwitchFloors: { codex: NOW - 995 } })
+      })
+    }
+    if (joined) {
+      if (count > 2) {
+        h.setSettings(activePatch('codex', 'a'))
+        expect(await stopOlder(40)).toEqual(older.map(() => MOVED))
+      }
+      gate = Promise.withResolvers<void>()
+      const pending = stopOlder(80)
+      await tick()
+      const fresh = h.stop(count - 1)
+      await tick()
+      gate.resolve()
+      expect(await pending).toMatchObject(older.map(() => ({ outcome: 'unmoved' })))
+      expect(await fresh).toEqual(MOVED)
+      expect(h.paneAccount(count - 1)).toBe(count === 2 ? 'a' : 'b')
+    } else {
+      expect(await h.stop(0, 10)).toMatchObject(moved ? MOVED : { outcome: 'unmoved' })
+      expect(h.hostAccount()).toBe(expected)
+    }
+    expect(h.paneAccount()).toBe(expected)
   }
-  if (joined) {
-    gate = Promise.withResolvers<void>()
-    const [first, second] = await staggerTwo(h, gate, 10)
-    expect(first).toMatchObject({ outcome: 'unmoved' })
-    expect(second).toEqual(MOVED)
-    expect(h.paneAccount(1)).toBe('a')
-  } else {
-    expect(await h.stop(0, 10)).toMatchObject(moved ? MOVED : { outcome: 'unmoved' })
-    expect(h.hostAccount()).toBe(expected)
-  }
-  expect(h.paneAccount()).toBe(expected)
-})
+)
