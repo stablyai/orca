@@ -20,12 +20,12 @@ export function nativeChatEditFilePatchText(lines: readonly NativeChatEditLine[]
     .join('\n')
 }
 
-/** A card's text after the edit, for its copy button; a card that only removes lines copies those. */
+/** A card's text after the edit, for its copy button; the removed lines when no text is left. */
 export function nativeChatEditFileCopyText(lines: readonly NativeChatEditLine[]): string {
-  const removalOnly = lines.every((line) => line.kind === 'del' || line.kind === 'gap')
+  const nothingLeft = lines.every((line) => line.kind === 'del' || line.text === '')
   // Hunks are not adjacent; mark the unshown lines instead of splicing them together.
   return lines
-    .filter((line) => removalOnly || line.kind !== 'del')
+    .filter((line) => nothingLeft || line.kind !== 'del')
     .map((line) => (line.kind === 'gap' ? '…' : line.text))
     .join('\n')
 }
