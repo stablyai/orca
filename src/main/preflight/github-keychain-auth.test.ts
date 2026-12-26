@@ -42,6 +42,7 @@ beforeEach(() => {
 afterEach(() => {
   clearGhRateLimitBlock('core')
   vi.unstubAllEnvs()
+  vi.useRealTimers()
 })
 
 it.each([
@@ -126,10 +127,11 @@ it('keeps a locked launcher limit from blocking unrelated github.com commands', 
 
 it('charges the locked verification to the host selected by the launcher', async () => {
   readLock.mockResolvedValue('locked')
+  vi.useFakeTimers({ now: 0, toFake: ['Date'] })
   recordRateLimitReading('core', {
     limit: 100,
     remaining: 80,
-    resetAt: Math.floor(Date.now() / 1000) + 3600
+    resetAt: 3600
   })
   vi.stubEnv('GH_HOST', 'enterprise.example')
   const previous = { authenticated: false, authUnconfirmed: true } as const

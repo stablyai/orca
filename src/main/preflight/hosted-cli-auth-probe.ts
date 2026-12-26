@@ -1,7 +1,7 @@
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 import type { ProviderCliStatus } from './preflight-status'
 import { execCommandInWslOrThrow, execLocalPreflightCommandOrThrow } from './preflight-command-exec'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { readMacOSKeychainLock } from '../macos-keychain/lock-state'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import {
