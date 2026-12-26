@@ -41,10 +41,19 @@ export type WorkspaceAttentionSlice = {
   markTerminalBell: (target: TerminalPaneAttentionTarget) => void
   /** An admitted, unviewed agent completion or prompt (terminal or structured chat). */
   markAgentAttentionUnread: (write: AgentAttentionUnreadWrite) => void
-  /** Read all markers of tabs shown in a focused, present window. screenArrived includes tab/workspace/host/focus changes and settles flags even without removed markers. */
+  /** Tab menu "Mark as unread" / "Mark as read". A marked tab on screen stays unread until the user returns to it. */
+  setTabUnreadByUser: (
+    target: OnScreenAttentionTarget & { worktreeId: string },
+    isUnread: boolean
+  ) => void
+  /** Read all markers of tabs shown in a focused, present window. screenArrived includes tab/workspace/host/focus changes and settles flags even without removed markers. returnedTabIds: the tabs just shown or focused, whose own Mark as unread this reads too. */
   readOnScreenAttention: (
     screen: OnScreenAttention,
-    options: { screenArrived: boolean; markersRead?: boolean }
+    options: {
+      screenArrived: boolean
+      returnedTabIds?: ReadonlySet<string>
+      markersRead?: boolean
+    }
   ) => void
   /**
    * Host-qualified workspaces whose persisted flag this renderer's markers raised (the flag was down when the

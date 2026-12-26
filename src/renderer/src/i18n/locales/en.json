@@ -25769,6 +25769,10 @@
           "scrollColorsLeft": "Scroll colors left",
           "scrollColorsRight": "Scroll colors right"
         },
+        "TabUnreadMenuItem": {
+          "markRead": "Mark as Read",
+          "markUnread": "Mark as Unread"
+        },
         "BrowserTab": {
           "moveToSplit": "Move to split",
           "closeOthers": "Close others",

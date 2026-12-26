@@ -33,15 +33,28 @@ export type AutoAckTargetState = FloatingWorkspacePanelVisibilityState & {
   unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[]>>
 }
 
-/** Collect visible split groups, focused first; unified selection wins because chat can replace a terminal whose legacy active ID still names hidden content. */
+function focusedGroupIdOf(state: AutoAckTargetState, worktreeId: string): string | undefined {
+  return state.activeGroupIdByWorktree[worktreeId] ?? state.groupsByWorktree[worktreeId]?.[0]?.id
+}
+
+/** Collect visible split groups, focused first. */
 function resolveWorkspaceAutoAckTargets(
   state: AutoAckTargetState,
   worktreeId: string
 ): AutoAckTabTarget[] {
-  const groups = state.groupsByWorktree[worktreeId] ?? []
-  const focusedGroupId = state.activeGroupIdByWorktree[worktreeId] ?? groups[0]?.id
+  const focusedGroupId = focusedGroupIdOf(state, worktreeId)
   const groupIds = new Set(focusedGroupId ? [focusedGroupId] : [])
   collectTabGroupLayoutGroupIds(state.layoutByWorktree?.[worktreeId], groupIds)
+  return resolveGroupAutoAckTargets(state, worktreeId, groupIds)
+}
+
+/** Unified selection wins because chat can replace a terminal whose legacy active ID still names hidden content. */
+function resolveGroupAutoAckTargets(
+  state: AutoAckTargetState,
+  worktreeId: string,
+  groupIds: Iterable<string>
+): AutoAckTabTarget[] {
+  const groups = state.groupsByWorktree[worktreeId] ?? []
   const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   const targets: AutoAckTabTarget[] = []
   for (const groupId of groupIds) {
@@ -86,6 +99,16 @@ export function resolveAutoAckTabTargets(state: AutoAckTargetState): AutoAckTabT
     }
   }
   return targets
+}
+
+/** The on-screen tabs in each workspace's focused split group. */
+export function focusedAutoAckTabIds(state: AutoAckTargetState): string[] {
+  return onScreenWorkspaceIds(state).flatMap((worktreeId) => {
+    const groupId = focusedGroupIdOf(state, worktreeId)
+    return groupId
+      ? resolveGroupAutoAckTargets(state, worktreeId, [groupId]).map(({ tabId }) => tabId)
+      : []
+  })
 }
 
 export function onScreenWorkspaceIds(state: AutoAckTargetState): string[] {
