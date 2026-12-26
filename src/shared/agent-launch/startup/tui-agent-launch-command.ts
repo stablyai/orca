@@ -139,8 +139,7 @@ export function resolveAgentLaunchCommand(
     effortContext,
     args.listedEfforts
   )
-  const appliedOptions = Object.entries(resolvedOptions.appliedValues)
-  if (override && args.sessionOptionsOverrideAgentArgs && appliedOptions.length > 0) {
+  if (override && args.sessionOptionsOverrideAgentArgs) {
     const overrideTokens = tokenizeStartupCommand(override, args.shell)
     if (!overrideTokens.ok) {
       return { ok: false, error: `Agent command override is invalid: ${overrideTokens.error}` }
@@ -156,7 +155,9 @@ export function resolveAgentLaunchCommand(
       args.listedEfforts
     )
     if (
-      appliedOptions.some(([key, value]) => commandOverrideOptions.appliedValues[key] !== value)
+      Object.entries(resolvedOptions.appliedValues).some(
+        ([key, value]) => commandOverrideOptions.appliedValues[key] !== value
+      )
     ) {
       return {
         ok: false,
