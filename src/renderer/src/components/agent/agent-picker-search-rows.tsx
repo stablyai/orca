@@ -18,7 +18,7 @@ import {
 import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import { isNativeChatModelCreditMultiplier } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
+import { isNativeChatModelCreditMultiplier } from '#shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 
 /** A choice that is not an agent, such as "Blank Terminal" or "Use default agent". */
 export type AgentPickerChoice = {

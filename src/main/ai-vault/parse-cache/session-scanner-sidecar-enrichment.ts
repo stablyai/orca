@@ -44,8 +44,9 @@ export function reuseUnchangedSidecarSession(
   ) {
     return previous
   }
+  const { creditsSpent: _creditsSpent, lastResponseTokens: _lastResponseTokens, ...rest } = previous
   return {
-    ...previous,
+    ...rest,
     title: next.title,
     cwd: next.cwd,
     createdAt: next.createdAt,
