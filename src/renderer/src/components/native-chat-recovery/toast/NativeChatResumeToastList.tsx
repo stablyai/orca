@@ -40,9 +40,9 @@ export function NativeChatResumeToastList({
     const root = rootRef.current
     const target =
       root?.querySelector<HTMLElement>(
-        `li:nth-child(n+${FIRST_ROWS + 1}) > button:first-child, :scope > button`
+        `li:nth-child(n+${FIRST_ROWS + 1}) > button, :scope > button`
       ) ??
-      [...(root?.querySelectorAll<HTMLElement>('li > button:first-child') ?? [])].at(-1) ??
+      [...(root?.querySelectorAll<HTMLElement>('li > button') ?? [])].at(-1) ??
       root?.querySelector<HTMLElement>('ul')
     target?.focus()
   }
@@ -106,30 +106,31 @@ function DismissButton({
   const t = useTranslate()
   const label = t('auto.components.NativeChatResumeToast.dismiss', 'Dismiss')
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost-muted-inset"
-          size="icon-xs"
-          className="absolute inset-y-0 right-0.75 my-auto can-hover:opacity-0 group-hover/agent:opacity-100 group-focus-within/agent:opacity-100"
-          aria-label={`${label}: ${name}`}
-          onClick={(event) => {
-            // A dismissed row leaves, so a double-click's second click can land on another agent.
-            if (event.detail > 1) {
-              return
-            }
-            // This button leaves with its row; keep keyboard focus in the report.
-            event.currentTarget.closest('ul')?.focus()
-            onDismiss()
-          }}
-        >
-          <X />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
+    <span className="absolute inset-y-0 right-0.75 my-auto flex h-fit can-hover:opacity-0 group-hover/agent:opacity-100 group-focus-within/agent:opacity-100">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost-muted-inset"
+            size="icon-xs"
+            aria-label={`${label}: ${name}`}
+            onClick={(event) => {
+              // A dismissed row leaves, so a double-click's second click can land on another agent.
+              if (event.detail > 1) {
+                return
+              }
+              // This button leaves with its row; keep keyboard focus in the report.
+              event.currentTarget.closest('ul')?.focus()
+              onDismiss()
+            }}
+          >
+            <X />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+    </span>
   )
 }
 
