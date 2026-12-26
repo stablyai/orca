@@ -266,7 +266,12 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
                 structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
               }
               // Only a notification click names the pane.
-              if ((await activateAiVaultStructuredSession(session)) && paneKey) {
+              const retry = () => activateAiVaultStructuredSession(session)
+              const opened = await activateAiVaultStructuredSession(session, {
+                retry,
+                automatic: !paneKey
+              })
+              if (opened && paneKey) {
                 showLatestInFrontRoom(session)
               }
             })

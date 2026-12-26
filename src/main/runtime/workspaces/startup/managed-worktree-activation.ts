@@ -88,6 +88,8 @@ export class ManagedWorktreeActivation {
           undefined,
           {
             hostId: getRepoExecutionHostId(repo),
+            // `orca worktree activate` is an explicit request; a plugin may run on its own.
+            ...(opts.plugin ? {} : { openedByUser: true as const }),
             ...(opts.plugin && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
               ? { allowRuntimeEnvironment: true as const }
               : {})

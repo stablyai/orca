@@ -1,6 +1,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import * as tabReveal from '@/app-shell/window-ownership/window-ownership-tab-reveal'
 import { useAppStore } from '@/store'
@@ -13,6 +14,10 @@ export function registerWorktreeActivationIpcBridge(
 ): void {
   unsubs.push(
     window.api.ui.onActivateWorktree((request) => {
+      if (request.openedByUser) {
+        // Noted on arrival: a notification's tab focus can open the workspace before the fetch below ends.
+        noteUserWorkspaceSwitch(request.worktreeId)
+      }
       const folder = tabReveal.prepareFolderReveal(request)
       if (request.portUrl) {
         void import('@/lib/workspace-ports/workspace-port-actions')

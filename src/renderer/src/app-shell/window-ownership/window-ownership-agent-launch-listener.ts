@@ -4,6 +4,7 @@ import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agen
 import { openRunChat } from '@/components/automations/runs/automation-run-workspace-action'
 import { resumeAiVaultSessionInNewChat } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { launchWorkItemDirectFromCrossWindowPayload } from '@/lib/workspace/creation/work-item/launch-work-item-direct-cross-window'
 import { launchCreatedWorktreeFromCrossWindowPayload } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import {
@@ -74,9 +75,10 @@ async function executeOwnerWindowAgentLaunch(
           runtimeEnvironmentId: payload.environmentId,
           providesInitialSurface: true
         }
-        void openRunChat(worktreeId, payload.sessionId, payload.environmentId, (id) =>
-          Boolean(activateAndRevealWorkspace(id, options))
-        )
+        void openRunChat(worktreeId, payload.sessionId, payload.environmentId, (id) => {
+          noteUserWorkspaceSwitch(id)
+          return Boolean(activateAndRevealWorkspace(id, options))
+        })
       }
       return { ok: true }
     }
