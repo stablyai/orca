@@ -30276,7 +30276,8 @@
       "gitUnreadable": "Orca, Git bilgilerini denetlemek için zamanında okuyamadı. Proje bu bilgisayarda kaldı. Biraz sonra yeniden kontrol edin.",
       "mappedDriveUnverifiable": "Orca sürücü harfinin hangi konuma karşılık geldiğini denetleyemedi. Windows’un sürücüye yeniden bağlanması için sürücüyü File Explorer’da açın ve ardından “Yeniden kontrol et” düğmesini seçin.",
       "hostPathConflict": "Klasörü WSL ana bilgisayarında zaten başka bir projeye ait olduğu için bu bilgisayarda kalır. Birini kaldırıp Yeniden kontrol et seçeneğini kullanın.",
-      "movePathDuplicate": "Bu taşımadaki başka bir proje aynı klasörü kullandığı için bu bilgisayarda kalır. Birini kaldırıp Yeniden kontrol et seçeneğini kullanın."
+      "movePathDuplicate": "Bu taşımadaki başka bir proje aynı klasörü kullandığı için bu bilgisayarda kalır. Birini kaldırıp Yeniden kontrol et seçeneğini kullanın.",
+      "folderNotInDistro": "Klasörü bu dağıtımda olmadığı için bu bilgisayarda kalır."
     },
     "reloadToast": {
       "title": "Taşımayı tamamlamak için yeniden yükleyin"

@@ -29749,7 +29749,8 @@
       "sharedAutomationBlocked": "Es teilt eine Automatisierung mit einem anderen Projekt, und Orca kann einige ihrer gespeicherten Daten noch nicht verschieben, daher bleiben beide auf diesem Computer.",
       "savedStateClash": "Seine gespeicherten Daten kollidieren mit einem anderen Projekt in diesem Verschiebevorgang, daher bleibt es auf diesem Computer.",
       "outsideWorkspaceTabsMore": "Es hat offene Tabs in Ordnern, die diese Distribution nicht erreichen kann ({{paths}} und noch {{more}}). Binde ihre Laufwerke in WSL ein oder schließe die Terminals, Dateien und Browser-Tabs in diesen Arbeitsbereichen und wähle dann „Erneut prüfen“. Chats können geöffnet bleiben.",
-      "outsideWorkspaceTabs": "Es hat offene Tabs in Ordnern, die diese Distribution nicht erreichen kann ({{paths}}). Binde für jeden Ordner das Laufwerk in WSL ein oder schließe dort die Terminals, Dateien und Browser-Tabs. Wähle dann „Erneut prüfen“. Chats können geöffnet bleiben."
+      "outsideWorkspaceTabs": "Es hat offene Tabs in Ordnern, die diese Distribution nicht erreichen kann ({{paths}}). Binde für jeden Ordner das Laufwerk in WSL ein oder schließe dort die Terminals, Dateien und Browser-Tabs. Wähle dann „Erneut prüfen“. Chats können geöffnet bleiben.",
+      "folderNotInDistro": "Sein Ordner ist nicht in dieser Distribution vorhanden, daher bleibt es auf diesem Computer."
     },
     "reloadToast": {
       "title": "Neu laden, um das Verschieben abzuschließen"
