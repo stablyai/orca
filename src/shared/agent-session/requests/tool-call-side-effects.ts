@@ -2,6 +2,7 @@
 // shell command not known to only read. Unknown tools and commands count as acting, so a person
 // is told to check rather than left to assume nothing happened.
 import { isCommandToolName } from '../../native-chat/tools/native-chat-tool-activity'
+import { cliPositionalWords } from '../../cli/cli-argument-boundary'
 import { isOrcaCliPath, ORCA_CLI_SHELL_LAUNCHER } from '../../cli/orca-cli-display-command'
 import { isGeneratedImageOperation } from '../../native-chat/transcript/images/native-chat-generated-image'
 import type { AgentJournalItemBody } from '../journal/agent-session-journal-types'
@@ -201,11 +202,12 @@ const ORCA_READS: readonly (readonly string[])[] = [
 ]
 
 function orcaReads(args: readonly string[]): boolean {
-  // `bot chats open|close` acts, and the CLI takes the word after flags too (`bot chats --json close`).
+  // `bot chats open|close` acts unless it only prints help; `--help=false` turns help off.
   if (
     args[0] === 'bot' &&
     args[1] === 'chats' &&
-    args.some((word) => /^(open|close)$/.test(word))
+    cliPositionalWords(args).some((word) => /^(open|close)$/.test(word)) &&
+    (!args.includes('--help') || args.some((word) => word.startsWith('--help=')))
   ) {
     return false
   }
