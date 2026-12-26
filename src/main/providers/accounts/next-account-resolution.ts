@@ -304,7 +304,7 @@ export async function resolveNextHostAccount(input: {
           provider,
           demand,
           coolingDown,
-          effCd === cooldowns ? cooldownIndex : codec.indexProviderCooldowns(provider, cooldowns),
+          cooldownIndex,
           settings.accountFallbackCooldowns?.[provider],
           now
         )

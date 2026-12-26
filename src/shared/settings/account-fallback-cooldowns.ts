@@ -1,6 +1,5 @@
 import * as cdCodec from '../agent-accounts/account-cooldown-codec'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../agent-accounts/host-system-default-usage'
-import { WEEKLY_WINDOW_MINUTES } from '../agent-usage/display/usage-provider-windows'
 import {
   getObservedAccountUsage,
   type AccountUsageObservations
@@ -43,23 +42,29 @@ const bucketRoom = (r: ProviderRateLimits, b?: string) => {
 }
 const winOk = (w: ProviderRateLimits['session'] | undefined, u: number, now: number) =>
   Boolean(w && w.usedPercent < 100 && fin(w.resetsAt) && w.resetsAt > Math.max(now, u + MARGIN_MS))
-// A missing meter cannot rule out a refusal within its window.
-const codexWindows = (r: ProviderRateLimits, end: number) =>
-  [
-    [r.session, end - DEFAULT_ACCOUNT_COOLDOWN_MS],
-    [r.weekly, end - WEEKLY_WINDOW_MINUTES * 60_000],
-    [r.monthly, r.monthly ? end - r.monthly.windowMinutes * 60_000 : Infinity]
-  ] as const
-const isRenewed = (p: MP, b: string | undefined, u: number, r: Reading, now: number) => {
-  const ok = b && r?.status === 'ok' && r.provider === p && r.usageMetadata?.readingAccount
+const isRenewed = (s: CS, p: MP, k: string, u: number, r: Reading, now: number) => {
+  const d = decodeKey(p, k)
+  const ok = d && r?.status === 'ok' && r.provider === p && r.usageMetadata?.readingAccount
   if (!ok || r.usageMetadata?.source === 'live-session') {
     return false
   }
-  if (b !== 'all') {
-    return winOk(cooldownBucketWindow(r, b) ?? null, u, now)
+  const renewed = (b: string, date: number) => winOk(cooldownBucketWindow(r, b), date, now)
+  if (d.bucket !== 'all') {
+    return renewed(d.bucket, u)
   }
-  const windows = p === 'codex' ? codexWindows(r, u - MARGIN_MS).filter(([, at]) => at <= now) : []
-  return windows.length > 0 && windows.every(([w]) => winOk(w, u, now))
+  // Only a matching provider-dated window identifies an unnamed refusal.
+  return (
+    p === 'codex' &&
+    [r.session, r.weekly, r.monthly].some((w) => {
+      const b = `x.w.${w?.windowMinutes}`
+      const key = w && cdCodec.encodeAccountCooldownKey(p, d.payer, b)
+      const date = key ? s.accountCooldowns?.codex?.[key] : undefined
+      if (!key || !isActive(date, now) || s.accountFallbackCooldowns?.codex?.[key] === date) {
+        return false
+      }
+      return Math.abs(date - u) <= MARGIN_MS && renewed(b, date)
+    })
+  )
 }
 const isRoomReadingAfter = (cur: Reading, since: number, b?: string) =>
   cur?.status === 'ok' &&
@@ -90,16 +95,14 @@ export const accountCooldownStands = (
   fb: number | undefined,
   r: Reading,
   now: number,
-  p: P,
   b?: string
-) =>
-  isActive(u, now) &&
-  (fb === u
-    ? !showsRoomAfter(r, u - DEFAULT_ACCOUNT_COOLDOWN_MS, now, b)
-    : (p !== 'claude' && p !== 'codex') || !isRenewed(p, b, u, r, now))
+) => isActive(u, now) && (fb !== u || !showsRoomAfter(r, u - DEFAULT_ACCOUNT_COOLDOWN_MS, now, b))
 export const cooldownHolds = (s: CS, p: P, k: string, r: Reading, now: number) => {
   const [cd, fb] = [s.accountCooldowns?.[p]?.[k], s.accountFallbackCooldowns?.[p]?.[k]]
-  return accountCooldownStands(cd, fb, r, now, p, decodeKey(p, k)?.bucket)
+  if (cd !== fb && isActive(cd, now) && (p === 'claude' || p === 'codex')) {
+    return !isRenewed(s, p, k, cd, r, now)
+  }
+  return accountCooldownStands(cd, fb, r, now, decodeKey(p, k)?.bucket)
 }
 export const hasActiveFallbackCooldown = (s: CS, p: MP, now: number) =>
   Object.entries(s.accountFallbackCooldowns?.[p] ?? {}).some(
@@ -162,19 +165,11 @@ export const effectiveProviderCooldowns = (
     : Object.fromEntries(
         entries.filter(([k, markUntil]) => {
           const reading = hostReading(obs, p, k)
-          if (reading && isActive(markUntil, now)) {
-            if (fb?.[k] === markUntil) {
-              const { session, weekly, monthly, fableWeekly } = reading
-              for (const w of [session, weekly, monthly, fableWeekly]) {
-                if (fin(w?.resetsAt) && w.resetsAt > now) {
-                  until = Math.min(until, w.resetsAt)
-                }
-              }
-            } else if (p === 'codex' && decodeKey(p, k)?.bucket === 'all') {
-              for (const [, at] of codexWindows(reading, markUntil - MARGIN_MS)) {
-                if (at > now) {
-                  until = Math.min(until, at)
-                }
+          if (reading && isActive(markUntil, now) && fb?.[k] === markUntil) {
+            const { session, weekly, monthly, fableWeekly } = reading
+            for (const w of [session, weekly, monthly, fableWeekly]) {
+              if (fin(w?.resetsAt) && w.resetsAt > now) {
+                until = Math.min(until, w.resetsAt)
               }
             }
           }

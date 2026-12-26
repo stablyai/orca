@@ -30,7 +30,7 @@ export function classifyCooldownSkipRoom(
   provider: OrderedAccountProvider,
   demand: order.AccountQuotaDemand,
   candidates: readonly CoolingDownCandidate[],
-  rawIndex: codec.ProviderCooldownIndex,
+  cooldownIndex: codec.ProviderCooldownIndex,
   fallbackCooldowns: Readonly<Record<string, number>> | undefined,
   now: number
 ): CooldownRoom {
@@ -48,7 +48,9 @@ export function classifyCooldownSkipRoom(
     if (!ok || status === 'spent') {
       continue
     }
-    const raw = payers.flatMap((p) => (p ? (rawIndex.get(codec.cooldownPayerMapKey(p)) ?? []) : []))
+    const raw = payers.flatMap((p) =>
+      p ? (cooldownIndex.get(codec.cooldownPayerMapKey(p)) ?? []) : []
+    )
     const applicable = raw.filter(
       (m) => m.until > now && order.bucketAppliesToDemand(provider, m.bucket, demand)
     )
