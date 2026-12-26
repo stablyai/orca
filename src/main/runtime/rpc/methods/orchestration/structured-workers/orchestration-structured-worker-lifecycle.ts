@@ -49,8 +49,8 @@ export function resolveStructuredWorkerForDispatch(
   dispatchId: string
 ): StructuredWorkerIdentity | null {
   const handle =
-    db.getWorkerDispatch(dispatchId)?.agent_terminal_handle ??
-    db.getDispatchContextById(dispatchId)?.assignee_handle
+    db.workerDispatches.getWorkerDispatch(dispatchId)?.agent_terminal_handle ??
+    db.dispatches.getDispatchContextById(dispatchId)?.assignee_handle
   return handle ? resolveStructuredWorkerIdentity(handle, db) : null
 }
 

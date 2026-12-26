@@ -46,10 +46,7 @@ import {
   getLocalProjectWorktreeGitOptions,
   getWorktreeCreationMirrorDistro
 } from '../../execution-host/project-runtime-git-options'
-import {
-  computeWorkspaceRootAsync,
-  getWorktreePathSettings
-} from '../../../ipc/worktrees/paths/worktree-logic'
+import { computeWorkspaceRootAsync, getWorktreePathSettings } from '../../paths/worktree-logic'
 import {
   recordPreparationConsume,
   resetPreparationConsumeHistoryForTests

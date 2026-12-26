@@ -6,7 +6,7 @@ import {
   computeWorkspaceRootWithin,
   getWorktreePathSettings,
   workspaceRootMirrorsIntoWsl
-} from '../../worktrees/paths/worktree-logic'
+} from '../../../workspaces/paths/worktree-logic'
 import { wslHomeUnlessStopped } from '../../../wsl/discovery/wsl-home-unless-stopped'
 import { getWslDiscoveryRevision } from '../../../wsl/discovery/wsl-discovery-change'
 import { getCachedWslHome } from '../../../wsl/discovery/wsl-home-cache'
@@ -193,7 +193,7 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
               getWorktreeMirrorDistroForRuntime(projectRuntimeByRepoId.get(repo.id))
             ),
             ALLOWED_ROOT_WSL_HOME_DEADLINE_MS,
-            // An uncached home is only probed while its distro runs (E9).
+            // An uncached home is only probed while its distro runs.
             readWslHome,
             () => {
               usedDeadlineFallback = true

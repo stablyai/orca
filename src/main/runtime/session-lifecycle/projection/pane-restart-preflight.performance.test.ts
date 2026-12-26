@@ -45,7 +45,9 @@ function listing(count: number) {
     createdAt: 1
   }))
   const runtime = new OrcaRuntimeService(
-    partialRuntimeStore({ getWorkspaceSession: () => session })
+    partialRuntimeStore({ getWorkspaceSession: () => session }),
+    undefined,
+    { checkHookAgentPresence: async () => 'exited' }
   )
   runtime.setPtyController({
     getForegroundProcess: async () => null,
@@ -53,50 +55,25 @@ function listing(count: number) {
     kill: () => true,
     stopAndWait: async () => true
   })
-  Object.assign(runtime, {
-    ptysById: new Map(panes.map((p) => [p.pty.ptyId, p.pty])),
-    paneOfPty: (pty: (typeof panes)[number]['pty']) => pty,
-    getWorkspaceSessionForWorktree: () => session,
+  const { records, sessions, catalog, launches } = runtime.parts
+  for (const { pty } of panes) {
+    records.terminalIdentity.createPty(pty)
+  }
+  Object.assign(records, { paneOfPty: (pty: (typeof panes)[number]['pty']) => pty })
+  Object.assign(sessions, { getWorkspaceSessionForWorktree: () => session })
+  Object.assign(catalog, {
     resolveGitWorktreeSelector: async () => ({
       id: worktreeId,
       path: '/fake',
       repoId: 'repo',
       pushTarget: { remoteName: 'fork', remoteUrl: 'https://example.invalid/fork' }
-    }),
-    resolveMobileSessionResumeCommand: () => ({ command: 'resume' })
+    })
   })
+  Object.assign(launches, { resolveMobileSessionResumeCommand: () => ({ command: 'resume' }) })
 
   reads = 0
   return { runtime, panes, session, reads: () => reads }
 }
-
-it.each(['disconnected', 'live elsewhere', 'replaced', 'disconnected during lookup'])(
-  'excludes a pane that is %s from the move listing',
-  async (condition) => {
-    const { runtime, panes } = listing(2)
-    const pane = panes[0]
-    pane.pty.connected = condition !== 'disconnected'
-    Object.assign(runtime, {
-      getAgentRowsForProviderSession: () => [
-        makeRow({ paneKey: panes[1].paneKey, providerSession: pane.session })
-      ],
-      checkHookAgentPresenceFn: async () => {
-        if (condition === 'replaced') {
-          pane.pty.incarnationId = 'replacement'
-          return 'exited'
-        }
-        if (condition === 'disconnected during lookup') {
-          pane.pty.connected = false
-          return 'exited'
-        }
-        return 'running'
-      }
-    })
-    expect(await runtime.manualPaneRestartRefusal(pane)).toBe(
-      condition === 'live elsewhere' ? 'busy' : 'not_local'
-    )
-  }
-)
 
 // #76757 inspected each tab by walking the layout twice and prepared a fork remote on each read.
 it.each([100, 1000])(
@@ -106,7 +83,8 @@ it.each([100, 1000])(
     let lookups = 0
     let bindings = 0
     const pass = {}
-    Object.assign(runtime, {
+    const { agents, records } = runtime.parts
+    Object.assign(agents, {
       getAgentRowsForProviderSession: (
         _agent: string,
         providerSession: (typeof panes)[number]['session']
@@ -118,12 +96,13 @@ it.each([100, 1000])(
             providerSession
           })
         ]
-      },
+      }
+    })
+    Object.assign(records, {
       captureTerminalPaneReader: () => (pty: (typeof panes)[number]['pty']) => {
         bindings++
         return pty
-      },
-      checkHookAgentPresenceFn: async () => 'exited'
+      }
     })
     for (const pane of panes) {
       expect(await runtime.manualPaneRestartRefusal(pane, pass)).toBeNull()

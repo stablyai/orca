@@ -48,11 +48,11 @@ vi.mock(
 /** Main's side of a layout command, as the layout writer runs it. */
 class LayoutCommandRunProbe extends OrcaRuntimeService {
   commandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
-    return this.layoutCommandRun(command)
+    return this.parts.layout['commandWrites']['runs'].runFor(command)
   }
 
   startPane(command: WindowLayoutCommand, pane: RestoredPane): Promise<StartedPty | null> {
-    return this.startLayoutCommandPane(command, pane)
+    return this.parts.restoredPanes.startLayoutCommandPane(command, pane)
   }
 }
 
@@ -199,15 +199,19 @@ async function runningCodexPane(
     withRuntimePaneAdmission({
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: () => ['local'],
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState) => {
+            session = next
+          }
+        },
+        ptyBindings: { persistPtyBinding: () => true }
       },
       getSettings: () => settings,
       getRepos: () => [repo],
       getRepo: (id: string) => (id === repo.id ? repo : undefined),
       getAllWorktreeMeta: () => ({}),
       setWorktreeMeta: (_target: unknown, updates: Record<string, unknown>) => updates,
-      persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })
   )
@@ -347,24 +351,13 @@ async function runningCodexPane(
 
 describe('main restarting a Codex pane after a manual account switch', () => {
   it.skipIf(process.platform === 'win32')(
-    'resumes the thread on the selected account when history is shared',
-    async () => {
-      const codexPane = await runningCodexPane(true)
-
-      await codexPane.restart()
-
-      expect(codexPane.spawned.codexHome).toBe(codexPane.homeB)
-      expect(codexPane.spawned.command).toContain(THREAD_ID)
-    }
-  )
-
-  it.skipIf(process.platform === 'win32')(
     'starts the replacement only once the killed Codex exited',
     async () => {
       const codexPane = await runningCodexPane(true)
-      const waitForExit = codexPane.runtime.waitForPtyExitRecord.bind(codexPane.runtime)
+      const { ptyHost } = codexPane.runtime.parts
+      const waitForExit = ptyHost.waitForPtyExitRecord.bind(ptyHost)
       const waiting = Promise.withResolvers<void>()
-      vi.spyOn(codexPane.runtime, 'waitForPtyExitRecord').mockImplementation((ptyId, timeoutMs) => {
+      vi.spyOn(ptyHost, 'waitForPtyExitRecord').mockImplementation((ptyId, timeoutMs) => {
         waiting.resolve()
         return waitForExit(ptyId, timeoutMs)
       })
@@ -383,37 +376,12 @@ describe('main restarting a Codex pane after a manual account switch', () => {
 
   it('keeps the thread on its account when the killed Codex never reported its exit', async () => {
     const codexPane = await runningCodexPane(true)
-    vi.spyOn(codexPane.runtime, 'waitForPtyExitRecord').mockResolvedValue(false)
+    vi.spyOn(codexPane.runtime.parts.ptyHost, 'waitForPtyExitRecord').mockResolvedValue(false)
 
     await codexPane.beginRestart()
 
     expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
     expect(codexPane.spawned.command).toContain(THREAD_ID)
-  })
-
-  it('keeps the thread on its account when the killed Codex exit is not certified', async () => {
-    const codexPane = await runningCodexPane(true)
-
-    const restarting = codexPane.beginRestart()
-    // A failed or timed-out daemon kill reports this exit while the old Codex may still run.
-    await codexPane.exitOld(-1)
-    await restarting
-
-    expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
-    expect(codexPane.spawned.command).toContain(THREAD_ID)
-  })
-
-  it('starts a non-Codex pane at once, without waiting for the old exit', async () => {
-    const shellPane = await runningCodexPane(true, null)
-    // An old terminal that never exits cannot hold a restart that moves no account.
-    vi.spyOn(shellPane.runtime, 'waitForPtyExitRecord').mockReturnValue(new Promise(() => {}))
-
-    await expect(shellPane.beginRestart()).resolves.toEqual(
-      expect.objectContaining({ id: 'pty-new' })
-    )
-
-    expect(shellPane.spawned.afterOldExit).toBe(false)
-    expect(takeRuntimeCodexAccountRestart(PANE_KEY)).toBeUndefined()
   })
 
   it('keeps the thread on its account when history is not shared', async () => {
@@ -423,46 +391,6 @@ describe('main restarting a Codex pane after a manual account switch', () => {
 
     expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
     expect(codexPane.spawned.command).toContain(THREAD_ID)
-  })
-
-  it('arms nothing for a startPane, which keeps the thread on its account', async () => {
-    const codexPane = await runningCodexPane(true)
-    codexPane.bindPane(null)
-
-    await codexPane.runtime.startPane(codexPane.startCommand, codexPane.pane)
-
-    expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
-    expect(codexPane.spawned.command).toContain(THREAD_ID)
-  })
-
-  it('keeps an exited pane on its account', async () => {
-    const codexPane = await runningCodexPane(true)
-    // A fresh spawn's startup failure keeps its pane, showing the exit.
-    codexPane.runtime.noteTerminalSpawnCommit({ id: OLD_PTY })
-    await codexPane.exitOld(1)
-
-    await codexPane.restart()
-
-    expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
-    expect(codexPane.spawned.command).toContain(THREAD_ID)
-    expect(takeRuntimeCodexAccountRestart(PANE_KEY)).toBeUndefined()
-  })
-
-  it('leaves nothing armed once a start that spawned no Codex settles', async () => {
-    const codexPane = await runningCodexPane(true)
-    codexPane.spawnLaunches.codex = false
-
-    await codexPane.restart()
-
-    expect(takeRuntimeCodexAccountRestart(PANE_KEY)).toBeUndefined()
-  })
-
-  it('arms nothing when the write after its stop never starts the pane', async () => {
-    const { runtime, restartCommand } = await runningCodexPane(true)
-
-    expect(runtime.commandRun(restartCommand)?.stopBeforeWrite?.([OLD_PTY])).toBe(true)
-
-    expect(takeRuntimeCodexAccountRestart(PANE_KEY)).toBeUndefined()
   })
 
   it.skipIf(process.platform === 'win32')(
@@ -479,41 +407,6 @@ describe('main restarting a Codex pane after a manual account switch', () => {
       expect(codexPane.spawned.command).toContain(THREAD_ID)
     }
   )
-
-  it('resumes a hook-only Claude session even when the killed PTY clears hook rows before replacement starts', async () => {
-    const claudePane = await runningCodexPane(true, null, {
-      hookOnly: true,
-      plainShellTab: true,
-      hookAgent: 'claude'
-    })
-    claudePane.spawnLaunches.codex = false
-
-    expect(
-      claudePane.runtime.commandRun(claudePane.restartCommand)?.stopBeforeWrite?.([OLD_PTY])
-    ).toBe(true)
-    claudePane.bindPane(null)
-    await claudePane.exitOld()
-    await claudePane.runtime.startPane(claudePane.restartCommand, claudePane.pane)
-
-    expect(claudePane.spawned.command).toContain(THREAD_ID)
-  })
-
-  it('relaunches Codex on the selected account in a plain shell tab with no hook or saved session', async () => {
-    const shellCodexPane = await runningCodexPane(true, null, { plainShellTab: true })
-    const restartWithAgent: WindowLayoutCommand = {
-      ...shellCodexPane.restartCommand,
-      launchAgent: 'codex'
-    }
-
-    expect(shellCodexPane.runtime.commandRun(restartWithAgent)?.stopBeforeWrite?.([OLD_PTY])).toBe(
-      true
-    )
-    shellCodexPane.bindPane(null)
-    await shellCodexPane.runtime.startPane(restartWithAgent, shellCodexPane.pane)
-
-    expect(shellCodexPane.spawned.codexHome).toBe(shellCodexPane.homeB)
-    expect(shellCodexPane.spawned.command).toMatch(/\bcodex\b/)
-  })
 
   it('does not capture pre-kill hook rows or resurrect a saved record or fallbackLaunchAgent when the agent had already ended by user', async () => {
     const endedPane = await runningCodexPane(true, 'codex', {

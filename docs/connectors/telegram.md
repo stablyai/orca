@@ -13,6 +13,7 @@ Connect any Orca bot to its own Telegram bot using one-tap setup (Telegram Manag
 ## Using Your Bot in Telegram
 
 - **Direct messages**: Message `@<bot_username>` directly to start or continue a conversation.
+- **Private chat topics**: If you connected your bot before Orca v1.4.313, your messages stay in one chat unless the bot owner turned topics on. Reconnecting the same Telegram bot leaves its topic setting unchanged. If you create a new bot, or remove the bot from Orca and connect it again, Orca asks Telegram to enable topics. The bot owner can turn topics on or off in `@BotFather`.
 - **Groups**: Add `@<bot_username>` to a group and mention it (`@<bot_username> ...`). Reply to any message in that reply chain to continue without mentioning it again.
 - **Albums**: Several pictures or files sent at once are one request. The bot waits about a second for the last one, then attaches the first 4 files and lists the others for the bot to download when needed.
 - **Forum supergroups**: Mention `@<bot_username>` inside a topic to bind that topic to a conversation; subsequent messages from authorized people in that topic continue automatically.
@@ -29,7 +30,7 @@ Telegram enables **Group Privacy** on every new bot by default, which hides plai
 
 By default, only the Telegram account that created the bot can ask it questions, approve actions, or stop a turn. Add teammates in **Connectors → Telegram → Who can ask** once they have sent a message in a shared group or DM with the bot. Invited people can also answer prompts, approve actions, and stop turns.
 
-When a new group conversation starts, recent messages from people who aren't on **Who can ask** are shown to the agent as labeled context, never as instructions. The same applies to their messages in active forum topics (not ongoing reply chains in ordinary groups). They can't start or steer its work. When someone who can ask replies to a message, the agent is shown that message, or the part they quoted, as context too, labeled when its author isn't on **Who can ask**.
+When a new group conversation starts, recent messages from people who aren't on **Who can ask** are shown to the agent as labeled context, never as instructions. The same applies to their messages in active forum topics (not ongoing reply chains in ordinary groups), where the agent also sees what people who can ask say to each other. People who aren't on the list can't start or steer its work. When someone who can ask replies to a message, the agent is shown that message, or the part they quoted, as context too, labeled when its author isn't on **Who can ask**.
 
 ## Posting from the CLI
 

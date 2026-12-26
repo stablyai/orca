@@ -18,7 +18,7 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env/codex-home'
-import type { PrepareCodexSessionResume } from '../../../ipc/pty/host-env/types'
+import type { PrepareCodexSessionResume } from '../../../pty/host-env/types'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { startCodexThreadLockProbe, WRITER_LOCKS } from '../shared-store/codex-thread-writer-locks'
 import { join } from 'node:path'
