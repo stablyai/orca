@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import { isCoveredByRecursiveWatch } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-coverage'
 import { setExplorerLinkedFolders } from '@/lib/editor/external-changes/watching/explorer-linked-folders'

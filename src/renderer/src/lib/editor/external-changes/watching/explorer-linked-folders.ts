@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
 export type ExplorerLinkedFolders = ReadonlyMap<string, readonly string[]>
 

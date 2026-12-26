@@ -332,6 +332,9 @@ export async function createLocalWatcher(
       watcherOptions,
       {
         delivery: { maxEventsPerBatch: MAX_BATCHED_WATCHER_EVENTS },
+        onWatchRootResolved: (watchRoot) => {
+          root.resolvedPath = watchRoot
+        },
         // A child restart or bounded-queue overflow loses path precision; both need the same conservative renderer refresh.
         onInterruption: markWatcherInterrupted,
         onOverflow: markWatcherInterrupted,

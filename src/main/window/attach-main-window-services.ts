@@ -100,8 +100,7 @@ export async function attachMainWindowServices(
   // Repo/settings mutations resync watchers through this window context.
   setWorktreeBaseDirectoryWatcherSyncContext(store, mainWindow, (paths) => {
     void import('../ipc/filesystem/watchers/filesystem-watcher-local-subscription').then(
-      ({ rewatchLocalRootAfterRemount }) =>
-        Promise.all([...paths].map(rewatchLocalRootAfterRemount))
+      ({ rewatchLocalRoot }) => Promise.all([...paths].map(rewatchLocalRoot))
     )
   })
   scheduleWorktreeBaseDirectoryWatcherSync(store, mainWindow)

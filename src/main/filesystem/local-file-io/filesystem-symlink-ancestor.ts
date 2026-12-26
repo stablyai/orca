@@ -2,22 +2,22 @@ import { lstat, opendir, realpath } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { isDescendantOrEqualExact } from './filesystem-path-containment'
-import { WATCHER_IGNORE_DIRS } from '../../../shared/file-watch/watcher-ignore-dirs'
+import { WATCHER_IGNORE_DIRS } from '#shared/file-watch/watcher-ignore-dirs'
 
 const LINKED_FOLDER_WATCH_MAX_ENTRIES = 20_000
 const LINKED_FOLDER_WATCH_MAX_SCAN_MS = 2_000
 
 /**
  * Whether a recursive watch on the linked folder at `linkPath` starts quickly. All local watches share one child process,
- * and on Linux and Windows a watch reads its whole tree first, so a huge or slow link target would hold up every workspace.
+ * and on Linux a watch reads its whole tree and adds a watch per folder, so a huge or slow link target would hold up every workspace.
  */
 export async function canWatchLinkedFolder(rootPath: string, linkPath: string): Promise<boolean> {
   const link = resolve(linkPath)
   if (!isDescendantOrEqualExact(link, resolve(rootPath))) {
     return false
   }
-  // Why: FSEvents reads no tree, and listing a home folder here could raise macOS privacy prompts.
-  if (process.platform === 'darwin') {
+  // Why: macOS and Windows watches read no tree, and listing a home folder here could raise macOS privacy prompts.
+  if (process.platform !== 'linux') {
     return true
   }
   const deadline = performance.now() + LINKED_FOLDER_WATCH_MAX_SCAN_MS

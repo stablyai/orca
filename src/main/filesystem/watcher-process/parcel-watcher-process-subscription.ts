@@ -8,6 +8,8 @@ export type WatcherProcessCallback = (err: Error | null, events: WatcherProcessE
 export type WatcherProcessSubscription = { unsubscribe(): Promise<void> }
 export type WatcherProcessHooks = {
   delivery?: WatcherProcessDeliveryOptions
+  /** The real path being watched, before the subscribe settles. */
+  onWatchRootResolved?: (watchRoot: string) => void
   onInterruption?: () => void
   onOverflow?: () => void
   onTerminalError?: (error: Error) => void
