@@ -3,6 +3,7 @@
 // words; the CLI shows it fenced as content.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
 import type {
   GmailAttachment,
   GmailMessageView,
@@ -16,7 +17,13 @@ import {
   TOOL_LIST_PAGE_SIZE,
   TOOL_TEXT_PAGE_CHARS
 } from '../../shared/tool-output-limits'
-import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+import {
+  GoogleToolError,
+  parseGoogleJson,
+  type GoogleApi,
+  type GoogleDownloadLimits
+} from './google-api-client'
+import { gmailAttachmentBytes } from './google-gmail-attachment-bytes'
 import {
   attachmentPart,
   attachmentsOf,
@@ -40,19 +47,6 @@ const AttachmentSchema = lazyZodSchema(() =>
   z.object({ data: z.string(), size: z.number().optional() })
 )
 
-/** `work` over `items`, at most `limit` at a time, in order. */
-export async function inBatches<T, R>(
-  items: readonly T[],
-  limit: number,
-  work: (item: T) => Promise<R>
-): Promise<R[]> {
-  const results: R[] = []
-  for (let start = 0; start < items.length; start += limit) {
-    results.push(...(await Promise.all(items.slice(start, start + limit).map(work))))
-  }
-  return results
-}
-
 export async function searchGmail(
   api: GoogleApi,
   args: { query: string; pageToken?: string; limit?: number }
@@ -64,14 +58,18 @@ export async function searchGmail(
     url.searchParams.set('pageToken', args.pageToken)
   }
   const list = await api.get('gmail', url.toString(), parseGoogleJson(ThreadListSchema))
-  const threads = await inBatches(list.threads, GMAIL_CALLS_AT_ONCE, async ({ id }) => {
-    const thread = new URL(`${GMAIL}/threads/${id}`)
-    thread.searchParams.set('format', 'metadata')
-    for (const name of ['From', 'Subject', 'Date']) {
-      thread.searchParams.append('metadataHeaders', name)
+  const threads = await mapWithConcurrencyUntilFailure(
+    list.threads,
+    GMAIL_CALLS_AT_ONCE,
+    async ({ id }) => {
+      const thread = new URL(`${GMAIL}/threads/${id}`)
+      thread.searchParams.set('format', 'metadata')
+      for (const name of ['From', 'Subject', 'Date']) {
+        thread.searchParams.append('metadataHeaders', name)
+      }
+      return api.find('gmail', thread.toString(), parseGoogleJson(ThreadSchema))
     }
-    return api.find('gmail', thread.toString(), parseGoogleJson(ThreadSchema))
-  })
+  )
   return {
     account: api.email,
     ...(list.resultSizeEstimate !== undefined ? { estimate: list.resultSizeEstimate } : {}),
@@ -105,8 +103,13 @@ const HEADER_MAX_CHARS = 2_000
 
 function clipHeader(value: string | undefined): string {
   const text = value ?? ''
-  return text.length > HEADER_MAX_CHARS ? `${text.slice(0, HEADER_MAX_CHARS)} (cut)` : text
+  return text.length > HEADER_MAX_CHARS
+    ? `${sliceAtCodeUnitLimit(text, HEADER_MAX_CHARS)} (cut)`
+    : text
 }
+
+const attachmentUrl = (messageId: string, attachmentId: string) =>
+  `${GMAIL}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`
 
 async function gmailAttachmentData(
   api: GoogleApi,
@@ -115,14 +118,13 @@ async function gmailAttachmentData(
 ): Promise<string> {
   const answer = await api.get(
     'gmail',
-    `${GMAIL}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    attachmentUrl(messageId, attachmentId),
     parseGoogleJson(AttachmentSchema)
   )
   return answer.data
 }
 
-/** The message's text: its plain parts, else its HTML as text, either of which Gmail may store
- * behind an attachment id. */
+/** The message's text from its body parts, any of which Gmail may store behind an attachment id. */
 export async function gmailBodyText(
   api: GoogleApi,
   message: Message,
@@ -133,7 +135,7 @@ export async function gmailBodyText(
     const { data, attachmentId } = part.body ?? {}
     const stored =
       !data && attachmentId ? await gmailAttachmentData(api, message.id, attachmentId) : data
-    texts.push(partText(part, stored))
+    texts.push(await partText(part, stored))
   }
   const text = texts.join('\n')
   return options.preserveWhitespace ? text : text.trim()
@@ -228,13 +230,16 @@ export async function readGmail(
   }
 }
 
+// Room for the JSON around an attachment's base64.
+const ANSWER_JSON_BYTES = 64 * 1024
 const ATTACHMENT_REF = new RegExp(`^gmail:att:([A-Za-z0-9]+):(?:[0-9.]+|${TOP_PART_ID})$`)
 
 /** One attachment's bytes, found by its message and part (Gmail's own attachment ids change). */
 export async function downloadGmailAttachment(
   api: GoogleApi,
-  ref: string
-): Promise<GmailAttachment & { data: string }> {
+  ref: string,
+  { maxBytes = TOOL_DOWNLOAD_MAX_BYTES, timeoutMs }: GoogleDownloadLimits = {}
+): Promise<GmailAttachment & { bytes: Buffer }> {
   const match = ATTACHMENT_REF.exec(ref.trim())
   if (!match?.[1]) {
     throw new GoogleToolError(
@@ -252,13 +257,29 @@ export async function downloadGmailAttachment(
     throw new GoogleToolError('That message has no such attachment.')
   }
   const { attachment, body } = found
-  if ((attachment.size ?? 0) > TOOL_DOWNLOAD_MAX_BYTES) {
-    throw new GoogleToolError(
-      `${attachment.name} is larger than ${formatMegabytes(TOOL_DOWNLOAD_MAX_BYTES)}, more than Orca hands an agent at once; open it in Gmail.`
-    )
+  const assertFits = (size: number): void => {
+    if (size > maxBytes) {
+      throw new GoogleToolError(
+        `${attachment.name} is larger than ${formatMegabytes(maxBytes)}, more than Orca hands an agent at once; open it in Gmail.`
+      )
+    }
   }
-  const data = body.attachmentId
-    ? await gmailAttachmentData(api, messageId, body.attachmentId)
-    : (body.data ?? '')
-  return { ...attachment, data: Buffer.from(data, 'base64url').toString('base64') }
+  // Gmail may leave the size out, so the decoded bytes are checked too.
+  assertFits(attachment.size ?? 0)
+  if (!body.attachmentId) {
+    const inline = Buffer.from(body.data ?? '', 'base64url')
+    assertFits(inline.length)
+    return { ...attachment, bytes: inline }
+  }
+  const answer = await api.bytes('gmail', attachmentUrl(messageId, body.attachmentId), {
+    maxBytes,
+    maxBodyBytes: Math.ceil((maxBytes * 4) / 3) + ANSWER_JSON_BYTES,
+    timeoutMs
+  })
+  const bytes = await gmailAttachmentBytes(answer)
+  if (!bytes) {
+    throw new GoogleToolError('Google answered in a shape Orca does not understand.')
+  }
+  assertFits(bytes.length)
+  return { ...attachment, bytes }
 }

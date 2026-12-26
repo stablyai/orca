@@ -1,8 +1,9 @@
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
 
 import {
-  cancelledDispatch,
+  abortedDispatch,
   dispatchSafely,
+  effectiveHandoverExecutionOptions,
   runPreDispatchBaseline
 } from './structured-agent-session-handover-dispatch'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
@@ -11,6 +12,7 @@ import {
   type AgentJournalMessageItem,
   type AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { liveInputNotDelivered } from '../providers/structured-agent-session-dispatch-input'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -24,13 +26,15 @@ import {
   handOverStructuredAgentSessionCommand,
   structuredAgentSessionHandoverOrigin
 } from '../operations/structured-agent-session-command-turn'
-import type { StoppedHistoryDelivery } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
+  type StoppedHistoryDelivery,
   isPromptCommand,
   withStoppedHistory
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { noteChatSwitchHandover } from '../../../telemetry/native-chat-switch-outcome'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
-  buildStructuredAgentSessionProviderHandoffText,
+  buildStructuredAgentSessionProviderHandoffText as buildHandoffText,
   hasProviderHandoffBeenConsumed
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
@@ -49,11 +53,11 @@ export type StructuredAgentSessionPendingHandover = {
  * Pending before dispatch makes crash delivery uncertain, never provably unwritten. */
 export async function beginSubmissionHandover(
   ctx: AgentSessionHandoverContext,
-  submission: AgentJournalSubmission,
+  submission: AgentJournalSubmission & { liveTurnId?: string },
   stillCurrent: () => boolean,
   isBound: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
-  const { clientMessageId } = submission
+  const { clientMessageId, liveTurnId } = submission
   const body = await ctx.journal.reads.itemBody(agentJournalSubmissionKey(clientMessageId))
   if (body?.kind !== 'message') {
     await ctx.journal.resolveDispatch({
@@ -75,8 +79,13 @@ export async function beginSubmissionHandover(
   }
   // Join only current turns; persist stopped-history carry before writing to the provider.
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
+  // Quit closes only handovers already registered; nothing may await between this check and that.
+  if (ctx.quitting?.()) {
+    return null
+  }
   // Notify before registering handover abort/finalizer so a throwing listener cannot strand Close.
   tellPickedMessageAdmitted(ctx, submission, body, turnScope.kind !== 'thread')
+  const executionOptions = effectiveHandoverExecutionOptions(ctx.record?.(), submission)
   let carried: StoppedHistoryDelivery | null = null
   let providerHandoffText: string | null = null
   let providerHandoffPending = false
@@ -104,16 +113,14 @@ export async function beginSubmissionHandover(
     }
     providerHandoffPending = needsHandoff
     providerHandoffText = needsHandoff
-      ? await buildStructuredAgentSessionProviderHandoffText(
-          ctx.journal,
-          clientMessageId,
-          ctx.fence
-        )
+      ? await buildHandoffText(ctx.journal, clientMessageId, ctx.fence)
       : null
+    noteChatSwitchHandover(ctx.sessionId, submission, needsHandoff && !providerHandoffText)
   }
   let ownsChild = stillCurrent
   let closing: UnsentSendHold['cause'] | undefined
   let unwritten = false
+  let preparedFence = ctx.fence
   const release = ctx.deliveryOrder?.activateSend(ctx.sessionId, clientMessageId)
   // Pending rows precede the adapter’s held-send evidence.
   const released = beginStructuredAgentSessionHandover(
@@ -128,15 +135,20 @@ export async function beginSubmissionHandover(
   )
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
   const queued = submission.queuedMessageId !== undefined
-  try {
-    carried = await ctx.journal.prepareHandover({
+  const prepare = async (fence: number, scope: typeof turnScope) => {
+    const prepared = await ctx.journal.prepareHandover({
       clientMessageId,
-      fence: ctx.fence,
-      turnScope,
+      fence,
+      turnScope: scope,
       body
     })
+    preparedFence = fence
+    carried = prepared.carried
     await loadProviderHandoff()
-    await rideAlong.claim(ctx.fence, turnScope)
+    await rideAlong.claim(fence, scope, prepared.personal)
+  }
+  try {
+    await prepare(ctx.fence, turnScope)
   } catch (error) {
     attempt?.end()
     release?.()
@@ -156,14 +168,7 @@ export async function beginSubmissionHandover(
   }
   const prepareFresh = async (fence: number): Promise<AgentJournalMessageItem> => {
     ctx.fence = fence
-    carried = await ctx.journal.prepareHandover({
-      clientMessageId,
-      fence,
-      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-      body
-    })
-    await loadProviderHandoff()
-    await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE)
+    await prepare(fence, AGENT_JOURNAL_THREAD_SCOPE)
     if (!baselineCaptured) {
       await ensurePreDispatchBaseline(true)
     }
@@ -206,15 +211,15 @@ export async function beginSubmissionHandover(
               }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
-                ? cancelledDispatch(queued)
+                ? abortedDispatch(ctx, attempt?.signal, queued)
                 : ownsChild()
                   ? await dispatchSafely(
                       ctx,
-                      clientMessageId,
+                      submission,
                       outgoing(),
                       body,
                       requestedAt,
-                      submission.options,
+                      executionOptions,
                       queued,
                       ownsChild,
                       prepareFresh,
@@ -226,9 +231,9 @@ export async function beginSubmissionHandover(
               if (!(error instanceof StructuredAgentSessionInputNotAdmitted)) {
                 throw error
               }
-              if (error.outcome) {
+              if (error.outcome || liveTurnId !== undefined) {
                 unwritten = true
-                outcome = error.outcome
+                outcome = error.outcome ?? liveInputNotDelivered()
                 break
               }
               if (!ctx.continueInput) {
@@ -261,7 +266,7 @@ export async function beginSubmissionHandover(
         } catch (error) {
           outcome = {
             state: 'unknown',
-            reason: error instanceof Error ? error.message : String(error)
+            reason: errorMessage(error)
           }
         } finally {
           markStructuredAgentSessionInputUnadmitted(ctx.journal, clientMessageId, released, false)
@@ -273,6 +278,7 @@ export async function beginSubmissionHandover(
         }
         await commit(async () => {
           if (outcome?.state === 'unknown') {
+            await rideAlong.uncertain()
             await resolveHandover(
               { ...ctx, fence: ctx.record()?.lease.runtimeFence ?? ctx.fence },
               clientMessageId,
@@ -280,16 +286,15 @@ export async function beginSubmissionHandover(
             )
           }
           if (unwritten && closing) {
-            await (closing && ctx.holdClosedInput
-              ? ctx.holdClosedInput(clientMessageId, ctx.fence, closing)
-              : resolveHandover(ctx, clientMessageId, outcome))
+            await (ctx.holdClosedInput?.(clientMessageId, preparedFence, closing) ??
+              resolveHandover(ctx, clientMessageId, outcome))
           }
           if (!outcome || outcome.state === 'admitted') {
             await ctx.settleEndedInput?.(released)
           }
           if (outcome?.state === 'accepted' || outcome?.state === 'admitted') {
             await ctx.recordRanOptions?.({
-              message: submission.options,
+              message: executionOptions,
               executed: outcome.ranOptions
             })
             await rideAlong.taken(ctx.fence)
@@ -307,6 +312,4 @@ export async function beginSubmissionHandover(
   }
 }
 
-function isSignalAborted(signal: AbortSignal | undefined): boolean {
-  return signal?.aborted === true
-}
+const isSignalAborted = (signal?: AbortSignal) => signal?.aborted === true

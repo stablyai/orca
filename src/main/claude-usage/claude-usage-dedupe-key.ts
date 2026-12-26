@@ -1,20 +1,16 @@
+import { extractString } from '#shared/text/trimmed-string'
+
 /** One key per Claude response, shared by Stats & Usage and the session scanner so both count it once. */
 export function buildClaudeUsageDedupeKey(parsed: {
-  uuid?: string | null
-  requestId?: string | null
-  message?: { id?: string | null } | null
+  uuid?: unknown
+  requestId?: unknown
+  message?: { id?: unknown } | null
 }): string | null {
-  const messageId = parsed.message?.id?.trim()
-  const requestId = parsed.requestId?.trim()
-  if (messageId && requestId) {
-    return `${messageId}:${requestId}`
-  }
+  const messageId = extractString(parsed.message?.id)
   if (messageId) {
-    return `msg:${messageId}`
+    const requestId = extractString(parsed.requestId)
+    return requestId ? `${messageId}:${requestId}` : `msg:${messageId}`
   }
-  const uuid = parsed.uuid?.trim()
-  if (uuid) {
-    return `uuid:${uuid}`
-  }
-  return null
+  const uuid = extractString(parsed.uuid)
+  return uuid ? `uuid:${uuid}` : null
 }

@@ -30,6 +30,7 @@ export function decodeSnapshotInfo(
     alternateScreen?: unknown
     terminalOwner?: unknown
     lastTitle?: unknown
+    mode2031Subscribed?: unknown
     scrollbackRows?: unknown
   }>(payload)
   if (!raw) {
@@ -48,6 +49,7 @@ export function decodeSnapshotInfo(
         : undefined,
     terminalOwner: raw.terminalOwner === 'shell' ? raw.terminalOwner : undefined,
     lastTitle: typeof raw.lastTitle === 'string' ? raw.lastTitle : undefined,
+    mode2031Subscribed: raw.mode2031Subscribed === true,
     requestId: typeof raw.requestId === 'number' ? raw.requestId : undefined,
     truncated: raw.truncated === true,
     unavailable: parseTerminalSnapshotUnavailableReason(raw.unavailable),

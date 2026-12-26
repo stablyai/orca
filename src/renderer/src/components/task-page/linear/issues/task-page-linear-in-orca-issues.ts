@@ -7,12 +7,20 @@ import type {
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { LinearWorkspace } from '../../../../../../shared/linear/workspace-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { parseLinearIssueInput } from '../../../../../../shared/linear/links'
+import {
+  getLinearOrganizationUrlKeyFromIssueUrl,
+  parseLinearIssueInput
+} from '../../../../../../shared/linear/links'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '../../../../../../shared/work-items/task-source-context'
 import { normalizeLinearIdentifier } from '../../../../lib/work-items/linear/linear-issue-workspace-attachment'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
+import { linearIssueKey } from './task-page-linear-cache-selectors'
 
 export type LinkedLinearIssueRef = {
   identifier: string
@@ -29,8 +37,14 @@ type LinkedLinearWorktreeFields = Pick<Worktree, 'linkedLinearIssue'> &
       | 'linkedLinearIssueWorkspaceId'
       | 'linkedLinearIssueOrganizationUrlKey'
       | 'linkedTaskSourceContext'
+      | 'linkedItems'
     >
   >
+
+function linkedLinearRefScope(ref: LinkedLinearIssueRef): string {
+  const sourceScope = ref.sourceContext ? getTaskSourceCacheScope(ref.sourceContext) : ''
+  return `${ref.workspaceId ?? ''}::${ref.organizationUrlKey?.toLowerCase() ?? ''}::${sourceScope}`
+}
 
 // Why: Has Workspace is an Orca workspace view, not a Linear API filter.
 export function collectLinkedLinearIssueRefsFromWorktrees(
@@ -50,31 +64,24 @@ export function collectLinkedLinearIssueRefsFromWorktrees(
   }
   const byIdentifier = new Map<string, LinkedLinearIssueRef[]>()
 
-  for (const worktree of worktrees) {
-    if (worktree.isArchived) {
-      continue
-    }
-    // Why: links can be stored as a URL or in any casing; the Linear read needs the bare identifier.
-    const identifier = normalizeLinearIdentifier(worktree.linkedLinearIssue)
-    if (!identifier) {
-      continue
-    }
-    const organizationUrlKey =
-      worktree.linkedLinearIssueOrganizationUrlKey?.trim() ||
-      parseLinearIssueInput(worktree.linkedLinearIssue ?? '')?.organizationUrlKey
-    const sourceContext = worktree.linkedTaskSourceContext
+  function addRef(
+    identifier: string,
+    linkedWorkspaceId: string | null | undefined,
+    organizationUrlKey: string | null | undefined,
+    sourceContext: TaskSourceContext | null | undefined
+  ): void {
     const sourceWorkspaceId =
       sourceContext?.providerIdentity?.provider === 'linear'
         ? sourceContext.providerIdentity.workspaceId
         : null
     const workspaceId =
-      worktree.linkedLinearIssueWorkspaceId?.trim() ||
+      linkedWorkspaceId?.trim() ||
       sourceWorkspaceId?.trim() ||
       (organizationUrlKey
         ? (workspaceIdByOrgKey.get(organizationUrlKey.toLowerCase()) ?? null)
         : null)
     if (selectedWorkspaceId && workspaceId && workspaceId !== selectedWorkspaceId) {
-      continue
+      return
     }
     const ref: LinkedLinearIssueRef = {
       identifier,
@@ -83,24 +90,14 @@ export function collectLinkedLinearIssueRefsFromWorktrees(
       ...(sourceContext !== undefined ? { sourceContext } : {})
     }
     const sourceScope = sourceContext ? getTaskSourceCacheScope(sourceContext) : ''
-    const refScope = `${workspaceId ?? ''}::${organizationUrlKey?.toLowerCase() ?? ''}::${sourceScope}`
+    const refScope = linkedLinearRefScope(ref)
     const existing = byIdentifier.get(identifier)
     if (!existing) {
       byIdentifier.set(identifier, [ref])
-      continue
+      return
     }
-    if (
-      existing.some((candidate) => {
-        const candidateSourceScope = candidate.sourceContext
-          ? getTaskSourceCacheScope(candidate.sourceContext)
-          : ''
-        return (
-          `${candidate.workspaceId ?? ''}::${candidate.organizationUrlKey?.toLowerCase() ?? ''}::${candidateSourceScope}` ===
-          refScope
-        )
-      })
-    ) {
-      continue
+    if (existing.some((candidate) => linkedLinearRefScope(candidate) === refScope)) {
+      return
     }
     const unscopedIndex = existing.findIndex(
       (candidate) =>
@@ -125,6 +122,37 @@ export function collectLinkedLinearIssueRefsFromWorktrees(
     }
   }
 
+  for (const worktree of worktrees) {
+    if (worktree.isArchived) {
+      continue
+    }
+    const legacyIdentifier = normalizeLinearIdentifier(worktree.linkedLinearIssue)
+    if (legacyIdentifier) {
+      addRef(
+        legacyIdentifier,
+        worktree.linkedLinearIssueWorkspaceId,
+        worktree.linkedLinearIssueOrganizationUrlKey?.trim() ||
+          parseLinearIssueInput(worktree.linkedLinearIssue ?? '')?.organizationUrlKey,
+        worktree.linkedTaskSourceContext
+      )
+    }
+    for (const item of worktree.linkedItems ?? []) {
+      if (item.provider !== 'linear') {
+        continue
+      }
+      const identifier = normalizeLinearIdentifier(item.identifier ?? item.linearIdentifier)
+      if (!identifier || identifier === legacyIdentifier) {
+        continue
+      }
+      addRef(
+        identifier,
+        item.linearWorkspaceId,
+        item.linearOrganizationUrlKey ?? getLinearOrganizationUrlKeyFromIssueUrl(item.url),
+        item.taskSourceContext
+      )
+    }
+  }
+
   return [...byIdentifier.values()].flat()
 }
 
@@ -132,36 +160,45 @@ export function filterLinearIssuesForInOrcaWorkspace(
   issues: readonly LinearIssue[],
   workspaceId: string | null | undefined
 ): LinearIssue[] {
-  if (!workspaceId || workspaceId === 'all') {
-    return [...issues]
-  }
-  return issues.filter((issue) => !issue.workspaceId || issue.workspaceId === workspaceId)
+  // Why: one ticket can be linked from several workspaces under different source scopes; show it once.
+  const seen = new Set<string>()
+  return issues.filter((issue) => {
+    if (
+      workspaceId &&
+      workspaceId !== 'all' &&
+      issue.workspaceId &&
+      issue.workspaceId !== workspaceId
+    ) {
+      return false
+    }
+    const key = linearIssueKey(issue)
+    if (seen.has(key)) {
+      return false
+    }
+    seen.add(key)
+    return true
+  })
 }
 
 export function filterLinearIssuesBySearchQuery(
   issues: readonly LinearIssue[],
   query: string
 ): LinearIssue[] {
-  const trimmed = query.trim().toLowerCase()
+  const trimmed = query.trim()
   if (!trimmed) {
     return [...issues]
   }
-  return issues.filter((issue) => {
-    return (
-      issue.identifier.toLowerCase().includes(trimmed) ||
-      issue.title.toLowerCase().includes(trimmed) ||
-      issue.team.name.toLowerCase().includes(trimmed) ||
-      (issue.assignee?.displayName.toLowerCase().includes(trimmed) ?? false)
+  const searchQuery = toComposedSearchQuery(trimmed)
+  return issues.filter((issue) =>
+    [issue.identifier, issue.title, issue.team.name, issue.assignee?.displayName ?? ''].some(
+      (value) => includesComposedSearchText(value.toLowerCase(), searchQuery)
     )
-  })
+  )
 }
 
 export function linkedLinearIssueRefsSignature(refs: readonly LinkedLinearIssueRef[]): string {
   return refs
-    .map((ref) => {
-      const sourceScope = ref.sourceContext ? getTaskSourceCacheScope(ref.sourceContext) : ''
-      return `${ref.identifier.toUpperCase()}::${ref.workspaceId ?? ''}::${ref.organizationUrlKey?.toLowerCase() ?? ''}::${sourceScope}`
-    })
+    .map((ref) => `${ref.identifier.toUpperCase()}::${linkedLinearRefScope(ref)}`)
     .sort()
     .join('|')
 }

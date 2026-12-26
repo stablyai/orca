@@ -3,21 +3,18 @@ import type {
   KeybindingInput,
   KeybindingActionId,
   KeybindingMatchOptions,
-  KeybindingOverrides,
-  TerminalShortcutPolicy
+  KeybindingOverrides
 } from '../../../../../../shared/keybindings/types'
 import {
   encodeModifyOtherKeysEnter,
   encodeTerminalCtrlEnter,
   encodeTerminalShiftEnter,
-  TERMINAL_CTRL_BACKSPACE_INPUT
+  TERMINAL_CTRL_BACKSPACE_INPUT,
+  TERMINAL_WINDOWS_CMD_CTRL_BACKSPACE_INPUT
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
-import type { WindowsShiftEnterEncoding } from './terminal-windows-shift-enter'
-import {
-  resolveTerminalOptionShortcutAction,
-  type MacOptionAsAlt
-} from './terminal-option-shortcut-policy'
-import type { OptionKeyLocationState } from '../../../../lib/keyboard-layout/option-key-location-state'
+import { encodeCommandArrow } from './terminal-command-arrow'
+import { resolveTerminalOptionShortcutAction } from './terminal-option-shortcut-policy'
+import type { TerminalShortcutContext } from './terminal-shortcut-context'
 import type { TerminalOptionKittyRelease } from './terminal-option-kitty-release'
 
 export type TerminalShortcutEvent = {
@@ -33,7 +30,7 @@ export type TerminalShortcutEvent = {
   getModifierState?: (key: string) => boolean
 }
 
-// Terminal L3 and floating-panel L2 share closePane/tab.close aliasing so both close the active pane under the caller’s priority policy.
+// The two closeActivePane bindings below, for surfaces that close the active pane under their own priority policy.
 export function isTerminalPaneCloseChord(
   event: KeybindingInput,
   platform: NodeJS.Platform,
@@ -70,262 +67,245 @@ export type TerminalShortcutAction =
   | { type: 'trackNativeOptionDeadKey' }
   | { type: 'switchInputSource' }
 
+type ActionBinding = readonly [KeybindingActionId, TerminalShortcutAction]
+
+// Retain copy/select-all ownership through repeat and keyup so Kitty cannot leak their lifecycle into the PTY.
+const HELD_ACTION_BINDINGS: readonly ActionBinding[] = [
+  // Why: capture this chord even on repeat without blocking the OS default input-source switch.
+  ['terminal.switchInputSource', { type: 'switchInputSource' }],
+  ['terminal.selectAll', { type: 'selectAll' }],
+  ['terminal.copySelection', { type: 'copySelection' }],
+  ['terminal.copySessionId', { type: 'copySessionId' }]
+]
+
+// In precedence order: the first match wins.
+const FIRST_PRESS_ACTION_BINDINGS: readonly ActionBinding[] = [
+  ['terminal.search', { type: 'toggleSearch' }],
+  ['terminal.clear', { type: 'clearActivePane' }],
+  ['terminal.focusPreviousPane', { type: 'focusPane', direction: 'previous' }],
+  ['terminal.focusNextPane', { type: 'focusPane', direction: 'next' }],
+  ['terminal.equalizePaneSizes', { type: 'equalizePaneSizes' }],
+  ['terminal.expandPane', { type: 'toggleExpandActivePane' }],
+  ['terminal.setTitle', { type: 'setTitle' }],
+  ['terminal.clearPaneTitle', { type: 'clearPaneTitle' }],
+  // Treat remapped terminal-scope tab.close as pane close; floating L2 defers so splits never close the whole tab.
+  ['terminal.closePane', { type: 'closeActivePane' }],
+  ['tab.close', { type: 'closeActivePane' }],
+  ['terminal.splitRight', { type: 'splitActivePane', direction: 'vertical' }],
+  ['terminal.splitDown', { type: 'splitActivePane', direction: 'horizontal' }]
+]
+
 /** Resolve platform-aware Orca shortcuts and byte fallbacks before xterm encoding. */
 export function resolveTerminalShortcutAction(
   event: TerminalShortcutEvent,
-  isMac: boolean,
-  macOptionAsAlt: MacOptionAsAlt = 'false',
-  optionKeyLocations: OptionKeyLocationState = 0,
-  isWindows: boolean = false,
-  keybindings?: KeybindingOverrides,
-  // Why: lazy so local ConPTY lookup runs only for Ctrl/Alt+Arrow and Ctrl+Enter.
-  isLocalWindowsConptyPane?: () => boolean,
-  // Why: exact flags distinguish ordinary kitty negotiation from report-all mode.
-  getKittyKeyboardFlagsActivePane?: () => number,
-  // Why: composition is the difference between event.key and the current layout with Option absent.
-  layoutCharacterForCode?: (code: string, shifted: boolean) => string | undefined,
-  // Why: lazy so agent-state lookup for the pane's Windows encoding runs only on Shift+Enter, not every keystroke.
-  getWindowsShiftEnterEncoding?: () => WindowsShiftEnterEncoding,
-  // Why: keybindings follow the client OS, but byte protocols follow the PTY host — they differ for macOS clients on Windows runtimes.
-  isWindowsTerminalHost: () => boolean = () => isWindows,
-  // Why: terminal-first yields editing and TUI chords before xterm encodes them.
-  terminalShortcutPolicy: TerminalShortcutPolicy = 'orca-first',
-  // Why: query-only Droid/Grok consumers need CSI-u even when the live kitty flags remain inactive.
-  hasCtrlEnterCsiUAuthority?: () => boolean,
-  // Why: pi arms modifyOtherKeys when its kitty query goes unanswered; see encodeModifyOtherKeysEnter.
-  getModifyOtherKeysActivePane?: () => number,
-  // Why: vim/nano treat ESC d as Escape + d, so a non-agent full-screen app keeps xterm's CSI 3;3~.
-  isActivePaneNonAgentFullScreen?: () => boolean
+  context: TerminalShortcutContext
+): TerminalShortcutAction | null {
+  const boundAction =
+    matchBoundAction(HELD_ACTION_BINDINGS, event, context) ??
+    (event.repeat ? null : matchBoundAction(FIRST_PRESS_ACTION_BINDINGS, event, context))
+  if (boundAction) {
+    return boundAction
+  }
+
+  const editingAction = resolveEditingKey(event, context)
+  if (editingAction !== undefined) {
+    return editingAction
+  }
+
+  return resolveTerminalOptionShortcutAction(event, {
+    isMac: context.isMac,
+    macOptionAsAlt: context.macOptionAsAlt ?? 'false',
+    optionKeyLocations: context.optionKeyLocations ?? 0,
+    getKittyKeyboardFlags: () => kittyFlags(context),
+    layoutCharacterForCode: context.layoutCharacterForCode
+  })
+}
+
+function matchBoundAction(
+  bindings: readonly ActionBinding[],
+  event: TerminalShortcutEvent,
+  { isMac, isWindows, keybindings, terminalShortcutPolicy = 'orca-first' }: TerminalShortcutContext
 ): TerminalShortcutAction | null {
   const platform: NodeJS.Platform = isMac ? 'darwin' : isWindows ? 'win32' : 'linux'
-  const matchOptions: KeybindingMatchOptions = { context: 'terminal', terminalShortcutPolicy }
-  const matches = (action: KeybindingActionId): boolean =>
-    keybindingMatchesAction(action, event, platform, keybindings, matchOptions)
+  const options: KeybindingMatchOptions = { context: 'terminal', terminalShortcutPolicy }
+  const bound = bindings.find(([actionId]) =>
+    keybindingMatchesAction(actionId, event, platform, keybindings, options)
+  )
+  return bound ? bound[1] : null
+}
 
-  // Why: capture this chord even on repeat without blocking the OS default input-source switch.
-  if (matches('terminal.switchInputSource')) {
-    return { type: 'switchInputSource' }
+/** `null` leaves the key to xterm's own encoding; `undefined` lets the Option policy decide. */
+type EditingKeyResolution = TerminalShortcutAction | null | undefined
+
+function resolveEditingKey(
+  event: TerminalShortcutEvent,
+  context: TerminalShortcutContext
+): EditingKeyResolution {
+  switch (soleModifier(event)) {
+    case 'shift':
+      return event.key === 'Enter' ? resolveShiftEnter(context) : undefined
+    case 'alt':
+      return resolveAltEditingKey(event, context)
+    case 'ctrl':
+      return resolveCtrlEditingKey(event, context)
+    case 'meta':
+      return context.isMac ? resolveCmdEditingKey(event, context) : undefined
+    case null:
+      return undefined
   }
+}
 
-  // Retain copy/select-all ownership through repeat and keyup so Kitty cannot leak their lifecycle into the PTY.
-  if (matches('terminal.selectAll')) {
-    return { type: 'selectAll' }
-  }
+const MODIFIERS = ['shift', 'alt', 'ctrl', 'meta'] as const
 
-  if (matches('terminal.copySelection')) {
-    return { type: 'copySelection' }
-  }
+function soleModifier(event: TerminalShortcutEvent): (typeof MODIFIERS)[number] | null {
+  const held = MODIFIERS.filter((modifier) => event[`${modifier}Key`])
+  return held.length === 1 ? held[0] : null
+}
 
-  if (matches('terminal.copySessionId')) {
-    return { type: 'copySessionId' }
-  }
+function resolveShiftEnter(context: TerminalShortcutContext): TerminalShortcutAction {
+  // Why: negotiated KKP is authoritative everywhere; trusted pane evidence also preserves Droid's Windows encoding without KKP.
+  const hasTrustedWindowsCsiU =
+    isWindowsTerminalHost(context) && context.getWindowsShiftEnterEncoding?.() === 'csi-u'
+  return sendInput(
+    encodeTerminalShiftEnter({
+      // Why: CSI-u is application input, not universal; without trusted Windows evidence, require active KKP negotiation.
+      canSendCsiU: hasTrustedWindowsCsiU || kittyFlags(context) > 0,
+      modifyOtherKeys: context.getModifyOtherKeysActivePane?.() ?? 0
+    })
+  )
+}
 
-  if (!event.repeat) {
-    if (matches('terminal.search')) {
-      return { type: 'toggleSearch' }
-    }
-
-    if (matches('terminal.clear')) {
-      return { type: 'clearActivePane' }
-    }
-
-    if (matches('terminal.focusPreviousPane')) {
-      return { type: 'focusPane', direction: 'previous' }
-    }
-
-    if (matches('terminal.focusNextPane')) {
-      return { type: 'focusPane', direction: 'next' }
-    }
-
-    if (matches('terminal.equalizePaneSizes')) {
-      return { type: 'equalizePaneSizes' }
-    }
-
-    if (matches('terminal.expandPane')) {
-      return { type: 'toggleExpandActivePane' }
-    }
-
-    if (matches('terminal.setTitle')) {
-      return { type: 'setTitle' }
-    }
-
-    if (matches('terminal.clearPaneTitle')) {
-      return { type: 'clearPaneTitle' }
-    }
-
-    // Treat remapped terminal-scope tab.close as pane close; floating L2 defers so splits never close the whole tab.
-    if (isTerminalPaneCloseChord(event, platform, keybindings, matchOptions, matchOptions)) {
-      return { type: 'closeActivePane' }
-    }
-
-    if (matches('terminal.splitRight')) {
-      return { type: 'splitActivePane', direction: 'vertical' }
-    }
-
-    if (matches('terminal.splitDown')) {
-      return { type: 'splitActivePane', direction: 'horizontal' }
-    }
-  }
-
-  if (
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.altKey &&
-    event.shiftKey &&
-    event.key === 'Enter'
-  ) {
-    // Why: negotiated KKP is authoritative everywhere; trusted pane evidence also preserves Droid's Windows encoding without KKP.
-    const windowsHost = isWindowsTerminalHost()
-    const hasTrustedWindowsCsiU = windowsHost && getWindowsShiftEnterEncoding?.() === 'csi-u'
-    // Why: CSI-u is application input, not universal; without trusted Windows evidence, require active KKP negotiation.
-    const canSendCsiU = hasTrustedWindowsCsiU || (getKittyKeyboardFlagsActivePane?.() ?? 0) > 0
-    return {
-      type: 'sendInput',
-      data: encodeTerminalShiftEnter({
-        canSendCsiU,
-        modifyOtherKeys: getModifyOtherKeysActivePane?.() ?? 0
-      })
-    }
-  }
-
-  if (
-    !event.metaKey &&
-    !event.ctrlKey &&
-    event.altKey &&
-    !event.shiftKey &&
-    event.key === 'Enter' &&
-    (getKittyKeyboardFlagsActivePane?.() ?? 0) === 0
-  ) {
+function resolveAltEditingKey(
+  event: TerminalShortcutEvent,
+  context: TerminalShortcutContext
+): EditingKeyResolution {
+  if (event.key === 'Enter' && kittyFlags(context) === 0) {
     // Why: without modifyOtherKeys, xterm's own `ESC CR` stays the Alt+Enter encoding.
-    const data = encodeModifyOtherKeysEnter(getModifyOtherKeysActivePane?.() ?? 0, 3)
-    if (data) {
-      return { type: 'sendInput', data }
-    }
+    const data = encodeModifyOtherKeysEnter(context.getModifyOtherKeysActivePane?.() ?? 0, 3)
+    return data ? sendInput(data) : undefined
   }
-
-  if (
-    event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey &&
-    !event.shiftKey &&
-    event.key === 'Enter'
-  ) {
-    const localWindowsConpty = isLocalWindowsConptyPane?.() === true
-    // Why: preserve query-only TUI chords elsewhere; local ConPTY shells require negotiation or trusted consumer evidence (#12329).
-    const canSendCsiU =
-      !localWindowsConpty ||
-      (getKittyKeyboardFlagsActivePane?.() ?? 0) > 0 ||
-      hasCtrlEnterCsiUAuthority?.() === true
-    return {
-      type: 'sendInput',
-      data: encodeTerminalCtrlEnter(canSendCsiU)
-    }
-  }
-
-  if (
-    event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey &&
-    !event.shiftKey &&
-    event.key === 'Backspace'
-  ) {
-    return { type: 'sendInput', data: TERMINAL_CTRL_BACKSPACE_INPUT }
-  }
-
-  if (isMac && event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-    if (event.key === 'Backspace') {
-      return { type: 'sendInput', data: '\x15' }
-    }
-    if (event.key === 'Delete') {
-      return { type: 'sendInput', data: '\x0b' }
-    }
-    // Why: xterm.js has no Cmd+Arrow mapping; translate Cmd+←/→ to readline Ctrl+A/Ctrl+E for line start/end (iTerm2/Ghostty).
-    // A kitty-protocol TUI may bind Ctrl+A/E to app actions (such as DSH-TUI's dashboard), so send Home/End instead.
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      const isLeft = event.key === 'ArrowLeft'
-      if ((getKittyKeyboardFlagsActivePane?.() ?? 0) > 0) {
-        return { type: 'sendInput', data: isLeft ? '\x1b[H' : '\x1b[F' }
-      }
-      return { type: 'sendInput', data: isLeft ? '\x01' : '\x05' }
-    }
-    // Why: macOS users expect Cmd+↑/↓ to scroll scrollback, not write escape bytes to the shell.
-    if (event.key === 'ArrowUp') {
-      return { type: 'scrollViewport', position: 'top' }
-    }
-    if (event.key === 'ArrowDown') {
-      return { type: 'scrollViewport', position: 'bottom' }
-    }
-  }
-
-  if (
-    !event.metaKey &&
-    !event.ctrlKey &&
-    event.altKey &&
-    !event.shiftKey &&
-    (event.key === 'Backspace' ||
-      (isMac &&
-        event.key === 'Delete' &&
-        event.code?.startsWith('Numpad') !== true &&
-        isActivePaneNonAgentFullScreen?.() !== true))
-  ) {
+  if (event.key === 'Backspace' || isMacOptionForwardDelete(event, context)) {
     // Why: a kitty-protocol TUI binds xterm's native CSI 127;3u / CSI 3;3~; legacy fallbacks would bypass them.
-    if ((getKittyKeyboardFlagsActivePane?.() ?? 0) > 0) {
+    if (kittyFlags(context) > 0) {
       return null
     }
     // Why: ⌥⌦ mirrors iTerm2's Natural Text Editing ESC d (#21491); Linux/Windows keep xterm's native CSI 3;3~.
-    return { type: 'sendInput', data: event.key === 'Backspace' ? '\x1b\x7f' : '\x1bd' }
+    return sendInput(event.key === 'Backspace' ? '\x1b\x7f' : '\x1bd')
   }
-
-  if (
-    !event.metaKey &&
-    !event.ctrlKey &&
-    event.altKey &&
-    !event.shiftKey &&
-    event.code?.startsWith('Numpad') !== true &&
-    (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-  ) {
-    // Why: a kitty-protocol TUI binds alt+arrow via xterm's native CSI 1;3D/C; \eb/\ef would reach it as alt+b/f.
-    if ((getKittyKeyboardFlagsActivePane?.() ?? 0) > 0) {
-      return null
-    }
-    // Why: ConPTY turns \eb/\ef into Alt+B/F, which Codex and PSReadLine don't read as alt+←/→; Git Bash binds the native form (#29177).
-    if (isLocalWindowsConptyPane?.()) {
-      return null
-    }
-    // Why: readline doesn't bind xterm's \e[1;3D/C for alt+←/→, so translate to \eb/\ef for word-nav (iTerm2 "Esc+" behavior).
-    return { type: 'sendInput', data: event.key === 'ArrowLeft' ? '\x1bb' : '\x1bf' }
+  if (isHorizontalArrow(event) && !isNumpadKey(event)) {
+    return resolveWordArrow(event, context)
   }
+  return undefined
+}
 
-  if (
-    !isMac &&
-    !event.metaKey &&
-    event.ctrlKey &&
-    !event.altKey &&
-    !event.shiftKey &&
-    (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-  ) {
-    // Why: a kitty-protocol TUI binds ctrl+arrow via xterm's native CSI 1;5D/C; \eb/\ef would reach it as alt+b/f.
-    if ((getKittyKeyboardFlagsActivePane?.() ?? 0) > 0) {
-      return null
-    }
-    // Why: local Windows ConPTY (PSReadLine) binds Ctrl+←/→ itself; sending \eb/\ef prints stray b/f. Remote/WSL run readline.
-    if (isLocalWindowsConptyPane?.()) {
-      return null
-    }
-    // Why: stock zsh and older readline don't bind xterm's \e[1;5D/C, so translate Ctrl+←/→ to \eb/\ef for word-nav; !isMac since Mac reserves Ctrl+Arrow.
-    return { type: 'sendInput', data: event.key === 'ArrowLeft' ? '\x1bb' : '\x1bf' }
+function isMacOptionForwardDelete(
+  event: TerminalShortcutEvent,
+  context: TerminalShortcutContext
+): boolean {
+  return (
+    context.isMac &&
+    event.key === 'Delete' &&
+    !isNumpadKey(event) &&
+    context.isActivePaneNonAgentFullScreen?.() !== true
+  )
+}
+
+function resolveCtrlEditingKey(
+  event: TerminalShortcutEvent,
+  context: TerminalShortcutContext
+): EditingKeyResolution {
+  if (event.key === 'Enter') {
+    // Why: preserve query-only TUI chords elsewhere; local ConPTY shells require negotiation or trusted consumer evidence (#12329).
+    const canSendCsiU =
+      context.isLocalWindowsConptyPane?.() !== true ||
+      kittyFlags(context) > 0 ||
+      context.hasCtrlEnterCsiUAuthority?.() === true
+    return sendInput(encodeTerminalCtrlEnter(canSendCsiU))
   }
-
-  const optionAction = resolveTerminalOptionShortcutAction(event, {
-    isMac,
-    macOptionAsAlt,
-    optionKeyLocations,
-    getKittyKeyboardFlags: () => getKittyKeyboardFlagsActivePane?.() ?? 0,
-    layoutCharacterForCode
-  })
-  if (optionAction) {
-    return optionAction
+  if (event.key === 'Backspace') {
+    return sendInput(
+      context.isWindowsCmdPromptPane?.() && kittyFlags(context) === 0
+        ? TERMINAL_WINDOWS_CMD_CTRL_BACKSPACE_INPUT
+        : TERMINAL_CTRL_BACKSPACE_INPUT
+    )
   }
+  // Mac reserves Ctrl+Arrow and binds no Ctrl+Delete.
+  if (context.isMac) {
+    return undefined
+  }
+  if (isHorizontalArrow(event)) {
+    return resolveWordArrow(event, context)
+  }
+  if (event.key === 'Delete' && !isNumpadKey(event)) {
+    // Why: Windows PTY hosts (local ConPTY or remote/SSH) run PSReadLine, which binds Ctrl+Delete itself; \ed arrives as Alt+D.
+    return isWindowsTerminalHost(context) || context.getActivePaneCtrlDeleteEncoding?.() !== 'esc-d'
+      ? null
+      : sendInput('\x1bd')
+  }
+  return undefined
+}
 
-  return null
+/** Alt+←/→ and Ctrl+←/→ as word navigation. */
+function resolveWordArrow(
+  event: TerminalShortcutEvent,
+  context: TerminalShortcutContext
+): TerminalShortcutAction | null {
+  // Why: a kitty-protocol TUI binds these via xterm's native CSI 1;3D/C and 1;5D/C; \eb/\ef would reach it as alt+b/f.
+  if (kittyFlags(context) > 0) {
+    return null
+  }
+  // Why: ConPTY turns \eb/\ef into Alt+B/F, which Codex and PSReadLine don't read as word arrows; Git Bash binds the native form (#29177). Remote/WSL run readline.
+  if (context.isLocalWindowsConptyPane?.()) {
+    return null
+  }
+  // Why: readline and stock zsh don't bind xterm's native forms, so translate to \eb/\ef (iTerm2 "Esc+" behavior).
+  return sendInput(event.key === 'ArrowLeft' ? '\x1bb' : '\x1bf')
+}
+
+function resolveCmdEditingKey(
+  event: TerminalShortcutEvent,
+  context: TerminalShortcutContext
+): EditingKeyResolution {
+  switch (event.key) {
+    case 'Backspace':
+      return sendInput('\x15')
+    case 'Delete':
+      return sendInput('\x0b')
+    case 'ArrowLeft':
+    case 'ArrowRight':
+      return sendInput(
+        encodeCommandArrow(
+          event.key,
+          kittyFlags(context),
+          context.getActivePaneKittyCmdArrowEncoding
+        )
+      )
+    // Why: macOS users expect Cmd+↑/↓ to scroll scrollback, not write escape bytes to the shell.
+    case 'ArrowUp':
+      return { type: 'scrollViewport', position: 'top' }
+    case 'ArrowDown':
+      return { type: 'scrollViewport', position: 'bottom' }
+    default:
+      return undefined
+  }
+}
+
+function sendInput(data: string): TerminalShortcutAction {
+  return { type: 'sendInput', data }
+}
+
+function kittyFlags(context: TerminalShortcutContext): number {
+  return context.getKittyKeyboardFlagsActivePane?.() ?? 0
+}
+
+function isWindowsTerminalHost(context: TerminalShortcutContext): boolean {
+  return context.isWindowsTerminalHost?.() ?? context.isWindows ?? false
+}
+
+function isHorizontalArrow(event: TerminalShortcutEvent): boolean {
+  return event.key === 'ArrowLeft' || event.key === 'ArrowRight'
+}
+
+function isNumpadKey(event: TerminalShortcutEvent): boolean {
+  return event.code?.startsWith('Numpad') === true
 }

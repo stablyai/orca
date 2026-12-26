@@ -1,5 +1,6 @@
 import { createContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 // Hold below-reader growth during scrolling because corrective writes stop iOS flings; notify only growing rows.
 export type MobileNativeChatGrowthHold = {
@@ -67,23 +68,73 @@ export function createMobileNativeChatGrowthHold(): MobileNativeChatGrowthHold &
   set: (held: boolean) => void
 } {
   let held = false
-  const listeners = new Set<() => void>()
+  const listeners = createListenerSet()
   return {
     held: () => held,
-    subscribe: (onChange) => {
-      listeners.add(onChange)
-      return () => listeners.delete(onChange)
-    },
+    subscribe: listeners.subscribe,
     set: (next) => {
       if (next !== held) {
         held = next
-        listeners.forEach((onChange) => onChange())
+        listeners.notify()
       }
     }
   }
 }
 
 const NEVER_HELD: MobileNativeChatGrowthHold = { held: () => false, subscribe: () => () => {} }
+
+export type MobileNativeChatHeldSnap<RenderItem, ResolveRow, Footer> = {
+  rows: readonly NativeChatMessage[]
+  footer: Footer
+  renderItem: RenderItem
+  resolveRow?: ResolveRow
+  layoutKey: string
+}
+
+export function sameMobileNativeChatHeldSnap<RenderItem, ResolveRow, Footer>(
+  a: MobileNativeChatHeldSnap<RenderItem, ResolveRow, Footer>,
+  b: MobileNativeChatHeldSnap<RenderItem, ResolveRow, Footer>
+): boolean {
+  return (
+    a.rows === b.rows &&
+    a.footer === b.footer &&
+    a.renderItem === b.renderItem &&
+    a.resolveRow === b.resolveRow &&
+    a.layoutKey === b.layoutKey
+  )
+}
+
+export type MobileNativeChatCommitStamp<Element, RenderItem = unknown> = {
+  scope: string
+  layoutKey: string
+  rows: readonly NativeChatMessage[]
+  first: number
+  last: number
+  bottomSpacerHeight: number
+  footer: Element
+  header: Element
+  liveRender: RenderItem
+  releaseTick: number
+}
+
+export function sameMobileNativeChatCommit<Element, RenderItem>(
+  a: MobileNativeChatCommitStamp<Element, RenderItem> | null,
+  b: MobileNativeChatCommitStamp<Element, RenderItem>
+): boolean {
+  return (
+    a !== null &&
+    a.scope === b.scope &&
+    a.layoutKey === b.layoutKey &&
+    a.rows === b.rows &&
+    a.first === b.first &&
+    a.last === b.last &&
+    a.bottomSpacerHeight === b.bottomSpacerHeight &&
+    a.footer === b.footer &&
+    a.header === b.header &&
+    a.liveRender === b.liveRender &&
+    a.releaseTick === b.releaseTick
+  )
+}
 
 export const MobileNativeChatGrowthHoldContext =
   createContext<MobileNativeChatGrowthHold>(NEVER_HELD)

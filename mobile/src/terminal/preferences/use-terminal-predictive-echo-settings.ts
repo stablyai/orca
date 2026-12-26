@@ -1,5 +1,4 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import type {
   PredictiveEchoMode,
   PredictiveEchoStyle
@@ -11,7 +10,9 @@ import {
   normalizePredictiveEchoStyle
 } from '../../../../src/shared/terminal/predictive-echo/settings'
 import { useShellStorage } from '../../platform/shell-storage/shell-storage'
+import { multiGetAsyncStorage } from '../../storage/async-storage-batch'
 import { persistMirrored, subscribeMirroredKey } from '../../storage/mirrored-storage-keys'
+import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 const MODE_KEY = 'orca:terminalPredictiveEchoMode'
 const STYLE_KEY = 'orca:terminalPredictiveEchoStyle'
@@ -34,8 +35,6 @@ let pendingStyleWrites = 0
 let writeChain: Promise<void> = Promise.resolve()
 const listeners = new Set<() => void>()
 let mirroredUnsubs: (() => void)[] | null = null
-const noopSubscribe = () => () => {}
-
 function publish(nextMode: PredictiveEchoMode, nextStyle: PredictiveEchoStyle): void {
   if (nextMode === snapshot.mode && nextStyle === snapshot.style) {
     return
@@ -53,10 +52,9 @@ async function reload(): Promise<void> {
   let rawMode: string | null
   let rawStyle: string | null
   try {
-    ;[rawMode, rawStyle] = await Promise.all([
-      AsyncStorage.getItem(MODE_KEY),
-      AsyncStorage.getItem(STYLE_KEY)
-    ])
+    const [modeValue = null, styleValue = null] = await multiGetAsyncStorage([MODE_KEY, STYLE_KEY])
+    rawMode = modeValue
+    rawStyle = styleValue
   } catch {
     return
   }
@@ -102,7 +100,7 @@ const readSnapshot = () => snapshot
 export function useTerminalPredictiveEchoSettings(): MobileTerminalPredictiveEchoSettings {
   const shellStorage = useShellStorage()
   const saved = useSyncExternalStore(
-    shellStorage === null ? subscribe : noopSubscribe,
+    shellStorage === null ? subscribe : subscribeToNothing,
     readSnapshot,
     readSnapshot
   )

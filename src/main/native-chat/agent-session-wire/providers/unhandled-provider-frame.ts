@@ -18,9 +18,10 @@ import {
   codexThreadGoalState
 } from '../../../codex/structured/journal/codex-goal-journal-rows'
 import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
-import { isProviderRecord } from '../../../provider-process/provider-json-record'
 import { classifyProviderFrame } from './provider-frame-disposition'
 import { hookOutcomeRowBody } from '../../../../shared/agent-session/journal/agent-session-hook-outcome'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type UnhandledProviderFrameJournalItem = {
   body: AgentJournalPlainStatusItem
@@ -39,7 +40,7 @@ function serializeProviderPayload(payload: unknown): string {
     const serialized = JSON.stringify(payload)
     return serialized === undefined ? String(payload) : serialized
   } catch (error) {
-    return `[unserializable payload: ${error instanceof Error ? error.message : String(error)}]`
+    return `[unserializable payload: ${errorMessage(error)}]`
   }
 }
 
@@ -92,51 +93,14 @@ function hookText(value: unknown): string | null {
 
 /** Prompt-hook refusals need rows; other hooks already surface through tool results. */
 function codexHookOutcomeRow(payload: unknown): AgentJournalPlainStatusItem | null {
-  const run = isProviderRecord(payload) && isProviderRecord(payload.run) ? payload.run : null
+  const run = isPlainRecord(payload) && isPlainRecord(payload.run) ? payload.run : null
   const status = run?.eventName === 'userPromptSubmit' ? run.status : null
   const entries: unknown[] = Array.isArray(run?.entries) ? run.entries : []
   const details = entries.flatMap((entry) => {
-    const text = isProviderRecord(entry) && entry.kind !== 'context' ? hookText(entry.text) : null
+    const text = isPlainRecord(entry) && entry.kind !== 'context' ? hookText(entry.text) : null
     return text ? [text] : []
   })
   return status === 'blocked' || status === 'stopped' ? hookOutcomeRowBody(status, details) : null
-}
-
-function hookFailureFrameText(
-  provider: string,
-  kind: string,
-  payload: unknown,
-  fallback: string | null
-): string | null {
-  if (!isProviderRecord(payload)) {
-    return null
-  }
-  if (provider === 'codex' && kind === 'notification:hook/completed') {
-    const run = isProviderRecord(payload.run) ? payload.run : null
-    const event = hookText(run?.eventName)
-    const name = event ? ` ${event.charAt(0).toUpperCase()}${event.slice(1)}` : ''
-    const errors = Array.isArray(run?.entries)
-      ? run.entries.flatMap((entry: unknown) => {
-          const text =
-            isProviderRecord(entry) && entry.kind === 'error' ? hookText(entry.text) : null
-          return text ? [text] : []
-        })
-      : []
-    const detail = errors.join('\n') || fallback
-    return `Codex${name} hook failed${detail ? `: ${detail}` : '.'}`
-  }
-  if (provider === 'claude' && kind === 'message:system:hook_response') {
-    const name = hookText(payload.hook_name) ?? hookText(payload.hook_event)
-    const code = payload.exit_code
-    const exit =
-      typeof code === 'number' && Number.isSafeInteger(code) && code !== 0
-        ? ` (exit code ${code})`
-        : ''
-    const detail =
-      hookText(payload.stderr) ?? hookText(payload.output) ?? hookText(payload.stdout) ?? fallback
-    return `Claude${name ? ` ${name}` : ''} hook failed${exit}${detail ? `: ${detail}` : '.'}`
-  }
-  return null
 }
 
 /** Keep readable fallback text whole; clients render only frames carrying a sentence. */
@@ -209,9 +173,6 @@ export function unhandledProviderFrameJournalItem(
       : undefined
   const tone = noticeTone ?? (classification === 'error-surface' ? 'error' : undefined)
   let message = readableProviderFrameText(payload)
-  if (classification === 'error-surface') {
-    message = hookFailureFrameText(provider, kind, payload, message) ?? message
-  }
   if (
     provider === 'codex' &&
     (method === 'configWarning' || method === 'deprecationNotice') &&

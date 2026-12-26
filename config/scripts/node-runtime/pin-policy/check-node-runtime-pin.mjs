@@ -89,7 +89,7 @@ export function findNodeRuntimePinProblems({
       `pnpm-lock.yaml resolves electron ${lockedElectron}, but NODE_RUNTIME_PIN.electron is ${pin.electron}`
     )
   }
-  // Gate only major; Electron/Node pin divergence is design D1 (docs/reference/node-runtime-design.html).
+  // Gate only major; Electron/Node pin divergence is intentional.
   const engineMajor = majorOf(packageJson.engines?.node)
   if (majorOf(pin.version) !== engineMajor) {
     problems.push(

@@ -1,6 +1,7 @@
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { randomUUID } from 'node:crypto'
 import { refreshClaudeStructuredSessionOptions } from '../launch/claude-structured-session-options'
 import type {
@@ -21,6 +22,7 @@ import type {
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import { ClaudeBackgroundTaskTracker } from '../../background-tasks/claude-background-task-tracker'
 import { ClaudeChildWorkDecoder } from '../../child-work/claude-child-work-decoder'
+import { ClaudeLiveSchedules } from '../../child-work/claude-live-schedules'
 import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
@@ -117,6 +119,7 @@ export function createClaudeSessionPublication(input: {
   >
 }): { acquisition: AgentSessionAcquisition; session: ClaudeSession } {
   const acquisitionGeneration = mintClaudeAcquisitionGeneration(input.deps)
+  const childWork = new ClaudeChildWorkDecoder(input.translator?.taskInvocations)
   const linkId = input.deps.mintLinkId?.()
   const link = claudeProviderHandleLink({
     sessionId: input.launch.providerSessionId,
@@ -140,12 +143,34 @@ export function createClaudeSessionPublication(input: {
     connection: input.connection,
     requestTimeoutMs: input.deps.requestTimeoutMs
   })
+  const kept = keptClaudeAgentRelay(input.connection)
   return {
     acquisition: {
       process: input.process,
       acquisitionGeneration,
-      ...(input.launch.accountRecipe ? { accountRecipe: input.launch.accountRecipe } : {}),
-      accountHome: agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, input.launch.claudeConfigDir)
+      launchAccount: kept
+        ? {
+            kind: 'kept',
+            ...(input.launch.accountRecipe
+              ? { accountAcquisitionGeneration: acquisitionGeneration }
+              : {})
+          }
+        : {
+            kind: 'fresh',
+            route: input.launch.accountRecipe?.route ?? 'unknown',
+            accountHome: agentSessionAccountHome(
+              CLAUDE_STRUCTURED_AGENT,
+              input.launch.claudeConfigDir
+            ),
+            ...(input.launch.accountRecipe
+              ? {
+                  accountAcquisition: {
+                    generation: acquisitionGeneration,
+                    recipe: input.launch.accountRecipe
+                  }
+                }
+              : {})
+          }
     },
     session: {
       connection: input.connection,
@@ -159,11 +184,15 @@ export function createClaudeSessionPublication(input: {
       dispatchWaiters: [],
       retiredDispatchWaiters: [],
       replayContentFallbackBlocked: false,
-      backgroundTasks: new ClaudeBackgroundTaskTracker(),
-      childWork: new ClaudeChildWorkDecoder(input.translator?.taskInvocations),
+      backgroundTasks: new ClaudeBackgroundTaskTracker(undefined, (id) =>
+        childWork.workflowMembers.has(id)
+      ),
+      childWork,
+      schedules: new ClaudeLiveSchedules(kept !== null || !!input.launch.options?.resume),
       // An unread catalog is unavailable, not empty.
       commands: new ClaudeSlashCommandCatalog(),
       dispatchSequence: 0,
+      latestReadDispatchSequence: 0,
       optionMutationSequence: 0,
       options: new Map(input.launch.savedOptions.options),
       capabilities: [],
@@ -177,6 +206,7 @@ export function createClaudeSessionPublication(input: {
         )
       ),
       fastModeAtStart: false,
+      ...(input.launch.readOnly ? { readOnly: true } : {}),
       translator: input.translator,
       delivery: input.delivery,
       events: input.request.events,

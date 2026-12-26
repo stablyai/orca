@@ -20,14 +20,20 @@ import {
 } from './runtime-file-search-bounds'
 import {
   hasCachedLegacyQuickOpenInventory,
+  invalidateLegacyQuickOpenInventory,
   searchLegacyQuickOpenInventory,
   validateLegacyQuickOpenRecentCandidates
 } from './runtime-legacy-quick-open-inventory'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
+import { translate } from '@/i18n/i18n'
 
-const QUICK_OPEN_REMOTE_UPDATE_REQUIRED_MESSAGE =
-  'Quick Open search requires a newer paired Orca host. Update the remote host and reconnect.'
+function quickOpenRemoteUpdateRequiredMessage(): string {
+  return translate(
+    'auto.runtime.errors.quickOpenUpdateRequired',
+    'Quick Open search requires a newer paired Orca host. Update the remote host and reconnect.'
+  )
+}
 
 export async function searchRuntimeFiles(
   context: RuntimeFileOperationArgs,
@@ -59,8 +65,8 @@ export async function searchRuntimeFiles(
       signal?.removeEventListener('abort', cancel)
     }
   }
-  const { rootPath: _rootPath, ...runtimeOptions } = options
-  return callRuntimeRpc<SearchResult>(
+  const { rootPath: _rootPath, searchLane: _searchLane, ...runtimeOptions } = options
+  return callRuntimeRpc(
     target,
     'files.search',
     {
@@ -105,7 +111,7 @@ export async function listRuntimeFiles(
   }
   let includeIgnored = args.includeIgnored
   if (includeIgnored === false || args.followSymlinks || args.candidatePaths !== undefined) {
-    const capability = await callRuntimeRpc<RuntimeFileListResult>(
+    const capability = await callRuntimeRpc(
       target,
       'files.searchPaths',
       {
@@ -128,12 +134,10 @@ export async function listRuntimeFiles(
     ) {
       includeIgnored = undefined
     }
-    if (
-      !(
-        typeof capability?.quickOpenSearchVersion === 'number' &&
-        capability.quickOpenSearchVersion >= (args.candidatePaths === undefined ? 2 : 3)
-      )
-    ) {
+    if (!(
+      typeof capability?.quickOpenSearchVersion === 'number' &&
+      capability.quickOpenSearchVersion >= (args.candidatePaths === undefined ? 2 : 3)
+    )) {
       if (args.candidatePaths !== undefined && includeIgnored !== false && !args.followSymlinks) {
         return validateLegacyQuickOpenRecentCandidates({
           target,
@@ -149,7 +153,7 @@ export async function listRuntimeFiles(
       }
     }
   }
-  return callRuntimeRpc<string[]>(
+  return callRuntimeRpc(
     target,
     'files.listAll',
     {
@@ -176,11 +180,12 @@ export async function searchRuntimeFilePaths(
     excludePaths?: string[]
     requestToken?: string
     signal?: AbortSignal
+    refresh?: boolean
   }
 ): Promise<{ files: string[]; truncated: boolean }> {
   const target = context.target
   if (target.kind !== 'environment') {
-    if (!context.connectionId || !context.worktreePath) {
+    if (!context.worktreePath) {
       return { files: [], truncated: false }
     }
     const limit = args.limit ?? 32
@@ -217,21 +222,25 @@ export async function searchRuntimeFilePaths(
       return await searchLegacy()
     } catch (error) {
       if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-        throw new Error(QUICK_OPEN_REMOTE_UPDATE_REQUIRED_MESSAGE)
+        throw new Error(quickOpenRemoteUpdateRequiredMessage())
       }
       throw error
     }
   }
-  if (
-    args.includeIgnored !== false &&
-    !args.followSymlinks &&
-    hasCachedLegacyQuickOpenInventory(target, worktreeSelector, context.worktreePath)
-  ) {
+  const hadCachedLegacyInventory = hasCachedLegacyQuickOpenInventory(
+    target,
+    worktreeSelector,
+    context.worktreePath
+  )
+  if (args.refresh) {
+    invalidateLegacyQuickOpenInventory(target, worktreeSelector, context.worktreePath)
+  }
+  if (args.includeIgnored !== false && !args.followSymlinks && hadCachedLegacyInventory) {
     return searchLegacy()
   }
   let result: RuntimeFileListResult
   try {
-    result = await callRuntimeRpc<RuntimeFileListResult>(
+    result = await callRuntimeRpc(
       target,
       'files.searchPaths',
       {

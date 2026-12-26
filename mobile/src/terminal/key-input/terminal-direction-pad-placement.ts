@@ -1,4 +1,5 @@
 import { persistMirrored, readMirroredKeyOrStore } from '../../storage/mirrored-storage-keys'
+import { isFiniteNumber } from '../../../../src/shared/validation/finite-number'
 
 const DIRECTION_PAD_STORAGE_KEY = 'orca:terminal-direction-pad'
 
@@ -18,10 +19,6 @@ export const DEFAULT_DIRECTION_PAD_PLACEMENT: TerminalDirectionPadPlacement = {
   locked: false
 }
 
-function finite(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
-
 export function parseTerminalDirectionPadPlacement(
   raw: string | null
 ): TerminalDirectionPadPlacement {
@@ -33,8 +30,8 @@ export function parseTerminalDirectionPadPlacement(
     const left = 'left' in value ? value.left : undefined
     const bottom = 'bottom' in value ? value.bottom : undefined
     return {
-      left: finite(left) ? left : null,
-      bottom: finite(bottom) ? bottom : DEFAULT_DIRECTION_PAD_PLACEMENT.bottom,
+      left: isFiniteNumber(left) ? left : null,
+      bottom: isFiniteNumber(bottom) ? bottom : DEFAULT_DIRECTION_PAD_PLACEMENT.bottom,
       locked: 'locked' in value && value.locked === true
     }
   } catch {

@@ -18,30 +18,6 @@ function withoutImportantModifier(className) {
   return withoutPrefix.endsWith('!') ? withoutPrefix.slice(0, -1) : withoutPrefix
 }
 
-export function plainClassName(token) {
-  const normalizedToken = token.startsWith('!') ? token.slice(1) : token
-  const parts = []
-  let bracketDepth = 0
-  let currentPart = ''
-
-  for (const char of normalizedToken) {
-    if (char === '[') {
-      bracketDepth += 1
-    } else if (char === ']') {
-      bracketDepth = Math.max(0, bracketDepth - 1)
-    }
-    if (char === ':' && bracketDepth === 0) {
-      parts.push(currentPart)
-      currentPart = ''
-    } else {
-      currentPart += char
-    }
-  }
-
-  parts.push(currentPart)
-  return withoutImportantModifier(parts.at(-1) ?? '')
-}
-
 function classTokenParts(token) {
   const variants = []
   let bracketDepth = 0

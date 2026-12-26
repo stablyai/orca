@@ -1,44 +1,29 @@
 import { useCallback, useEffect } from 'react'
-import type { TerminalPaneCloseController } from '../layout/close/use-terminal-pane-close-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function usePaneTitleRenameActions({
-  renamingPaneId,
-  renameSubmittedRef,
-  renamePrefillRef,
-  renameValue,
-  paneTitlesRef,
-  removePaneTitle,
-  closeRenameSession,
-  setRenamingPaneId,
-  changePaneTitle,
-  renameBlurCommitEnabledRef,
-  renameUserRequestedBlurCommitRef,
-  renameRefocusFrameRef,
-  renameSessionIdRef,
-  renameInputRef,
-  renameFocusFrameRef,
-  renameEnableBlurFrameRef,
-  cancelPendingRenameFrames
-}: Pick<
-  TerminalPaneCloseController,
-  | 'renamingPaneId'
-  | 'renameSubmittedRef'
-  | 'renamePrefillRef'
-  | 'renameValue'
-  | 'paneTitlesRef'
-  | 'removePaneTitle'
-  | 'closeRenameSession'
-  | 'setRenamingPaneId'
-  | 'changePaneTitle'
-  | 'renameBlurCommitEnabledRef'
-  | 'renameUserRequestedBlurCommitRef'
-  | 'renameRefocusFrameRef'
-  | 'renameSessionIdRef'
-  | 'renameInputRef'
-  | 'renameFocusFrameRef'
-  | 'renameEnableBlurFrameRef'
-  | 'cancelPendingRenameFrames'
->) {
+  titles,
+  rename,
+  titleActions
+}: Pick<TerminalPaneGroups, 'titles' | 'rename' | 'titleActions'>) {
+  const { paneTitlesRef } = titles
+  const {
+    renamingPaneId,
+    renameSubmittedRef,
+    renamePrefillRef,
+    renameValue,
+    closeRenameSession,
+    setRenamingPaneId,
+    renameBlurCommitEnabledRef,
+    renameUserRequestedBlurCommitRef,
+    renameRefocusFrameRef,
+    renameSessionIdRef,
+    renameInputRef,
+    renameFocusFrameRef,
+    renameEnableBlurFrameRef,
+    cancelPendingRenameFrames
+  } = rename
+  const { removePaneTitle, changePaneTitle } = titleActions
   const handleRenameSubmit = useCallback(() => {
     if (renamingPaneId === null || renameSubmittedRef.current) {
       return

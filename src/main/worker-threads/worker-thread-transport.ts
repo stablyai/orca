@@ -9,6 +9,7 @@ export type WorkerRequestTransport = Pick<Worker, 'unref' | 'postMessage' | 'ter
 export type WorkerThreadFactory = () => WorkerRequestTransport
 
 export type WorkerThreadRequestQueueOptions<TRequest> = {
+  name?: string
   factory: WorkerThreadFactory
   idleTeardownMs: number
   /** Consecutive deaths after which the remaining queue is failed rather than respawned. */
@@ -23,6 +24,8 @@ export type WorkerThreadRequestQueueOptions<TRequest> = {
   describeCrashLoop: (lastError: string) => string
   /** Called only on the first spawn failure. */
   onUnavailable: (error: unknown) => void
+  /** A queued request may have been superseded while another request ran. */
+  stillWanted?: (request: TRequest) => boolean
   /** Optional transfer list passed to `worker.postMessage` to move buffers zero-copy. */
   getTransferList?: (request: TRequest) => readonly TransferListItem[]
   /** When true, `timeoutMs` bounds queued wait plus active run time. */

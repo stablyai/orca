@@ -1,4 +1,4 @@
-import { ignoreProviderTransportError } from './provider-child'
+import { ignoreProviderTransportError, type ProviderInputAtExit } from './provider-child'
 import type { PassThrough, Writable } from 'node:stream'
 
 /** CLI input must survive H's exit and release its connection when the CLI retires. */
@@ -7,8 +7,14 @@ export function pipeDirectProviderInput(
   input: PassThrough,
   onFinish: () => void,
   onEnd: () => void
-): { release: () => void; end: () => void } {
+): {
+  release: () => void
+  end: (watcherLost?: boolean) => ProviderInputAtExit | undefined
+  onOutcome: (hasStatus: boolean) => ProviderInputAtExit | undefined
+} {
   let released = false
+  let endedByOrca = false
+  let atExit: ProviderInputAtExit | undefined
   const onError = (error: Error): void => {
     input.destroy(error)
   }
@@ -27,26 +33,46 @@ export function pipeDirectProviderInput(
     // EOF is an ownership action too: a pending fault must capture before it is delivered.
     input.pipe(destination, { end: false })
   }
+  const release = (): void => {
+    if (released) {
+      return
+    }
+    released = true
+    input.off('end', onEnd)
+    destination?.off('close', onClose)
+    destination?.off('finish', onFinish)
+    destination?.off('error', onError)
+    destination?.on('error', ignoreProviderTransportError)
+    input.unpipe(destination)
+    destination?.destroy()
+  }
   return {
-    release: () => {
-      if (released) {
-        return
-      }
-      released = true
-      input.off('end', onEnd)
-      destination?.off('close', onClose)
-      destination?.off('finish', onFinish)
-      destination?.off('error', onError)
-      destination?.on('error', ignoreProviderTransportError)
-      input.unpipe(destination)
-      destination?.destroy()
-    },
+    release,
     // Ends the CLI's input as an owner death would; later owner writes stay buffered, not failed.
-    end: () => {
+    end: (watcherLost = false) => {
+      const alreadyEnded = endedByOrca || input.writableEnded
+      endedByOrca = true
+      if (watcherLost && !alreadyEnded) {
+        atExit ??= 'watcher-lost'
+      }
       input.unpipe(destination)
       if (destination && !destination.destroyed && !destination.writableEnded) {
         destination.end()
       }
+      return atExit
+    },
+    onOutcome: (hasStatus) => {
+      if (!hasStatus) {
+        return atExit
+      }
+      if (atExit === undefined && destination && !input.writableEnded && !endedByOrca) {
+        atExit =
+          destination.destroyed || destination.errored || destination.writableEnded
+            ? 'closed'
+            : 'open'
+      }
+      release()
+      return atExit
     }
   }
 }

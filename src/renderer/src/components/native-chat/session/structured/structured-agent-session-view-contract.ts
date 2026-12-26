@@ -8,6 +8,10 @@ export type StructuredAgentSessionViewArgs = {
   target: RuntimeClientTarget
   agent: AgentType
   isVisible: boolean
+  /** A room draws its own transcript without the individual chat's message rail. */
+  readRailOutline?: boolean
+  /** Group members share a transcript but only the addressed bot supplies composer controls. */
+  readComposerOptions?: boolean
   transportEnabled?: boolean
   /** The host has published the session but its provider has not answered startup yet. */
   providerStarting?: boolean

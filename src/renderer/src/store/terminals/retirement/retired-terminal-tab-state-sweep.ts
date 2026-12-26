@@ -2,13 +2,12 @@ import { removePaneKeys } from '../../slices/agent-status/pane-authority/agent-s
 import { forgetPaneStartOwnersForTab } from '../tabs/creation/pane-start-owner'
 import type { AppState } from '../../types'
 import { forgetAgentHibernationTabOutput } from '@/lib/agent-session/hibernation/agent-hibernation-output-activity'
-import { forgetForegroundTerminalTabs } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
+import { forgetForegroundTerminalTabs } from '@/store/terminals/parking/foreground-terminal-tabs'
 import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
 // Use store-free registry to avoid a slice-evaluation cycle through terminal-parked-tab-watchers.
 import { retireParkedTerminalTab } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
-import { forgetNativeChatPromptDismissalsForTab } from '@/components/native-chat/prompts/native-chat-prompt-dismissals'
+import { forgetNativeChatPromptDismissalsForTab } from '@/store/native-chat/prompts/native-chat-prompt-dismissals'
 import { retireAgentPaneAuthorityAliasesByOwnerTab } from '../../slices/agent-status/pane-authority/agent-pane-authority'
-import '../../slices/agent-status/agent-status'
 import {
   buildAgentStatusTabPrefixDropPatch,
   type AgentStatusTabPrefixDropState
@@ -89,6 +88,7 @@ export function buildRetiredTerminalTabStateSweepPatch(
     if (!opts?.paneKeys) {
       forgetAgentHibernationTabOutput(tabId)
       forgetNativeChatPromptDismissalsForTab(tabId)
+      forgetPaneStartOwnersForTab(tabId)
     }
   }
   if (!opts?.paneKeys) {

@@ -10,14 +10,14 @@ import {
   SHARED_HOSTS_HOLD_WHILE_AWAY,
   type SharedBotHeldState,
   type SharedBotHeldView
-} from '../../../shared/bots/shared-bot-hosts'
+} from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResponse } from '../../../shared/remote-runtime/rpc/rpc-response-shape'
 import { SendParams } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import {
   sharedBotHeldChat,
   sharedBotHeldRefusal
-} from '../../../shared/bots/shared-bot-held-routing'
+} from '../../../shared/bots/shared-with-me/shared-bot-held-routing'
 import { sharedBotFailure, sharedBotOffline } from './shared-bot-host-answers'
 import { handOffSharedBotMessage, type HandOffResult } from './shared-bot-hand-off'
 import {
@@ -56,8 +56,6 @@ export function namesSharedBotNewChat(params: unknown): boolean {
   return isSharedBotNewChatId(sessionIdOf(params))
 }
 
-export { sharedBotHeldChat } from '../../../shared/bots/shared-bot-held-routing'
-
 export class SharedBotHeldSends {
   private states = new Map<string, SharedBotHeldState>()
   private readonly uploads = new SharedBotHeldUploads()
@@ -76,11 +74,16 @@ export class SharedBotHeldSends {
   ) {}
 
   /** The cloud's latest word on every held message of the account's shares. */
-  applyMine(shares: readonly MineShare[]): void {
+  applyMine(shares: readonly MineShare[], read: number): void {
     const before = this.states
     this.states = new Map(
       shares.flatMap((share) => share.held.map((held) => [held.clientMessageId, held.state]))
     )
+    for (const [id, heldRead] of this.heldAtRead) {
+      if (read > heldRead && !this.states.has(id)) {
+        this.heldAtRead.delete(id)
+      }
+    }
     for (const [clientMessageId, state] of this.states) {
       // Seen waiting, now refused: once per message, never for one already refused at launch.
       if (state === 'not_sent' && before.get(clientMessageId) === 'waiting') {

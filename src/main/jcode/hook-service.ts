@@ -1,12 +1,13 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
 import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
@@ -17,7 +18,9 @@ import {
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-  buildWindowsHookEnvironmentGuardLines,
+  buildPosixPaneEarlyExitCommand,
+  buildWindowsCmdPaneEarlyExitLine,
+  buildWindowsHookCoordinateGuardLines,
   POSIX_HOOK_STDIN_DRAIN_COMMAND,
   WINDOWS_HOOK_STDIN_DRAIN_COMMAND
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
@@ -25,7 +28,7 @@ import {
   applyJcodeManagedHooks,
   parseJcodeHooksTable,
   removeJcodeManagedHooks,
-  type JcodeHooksTable
+  type JcodeHooksResult
 } from './hook-config'
 import {
   getJcodeConfigPath,
@@ -45,10 +48,11 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
+      // Exit before endpoint load, pre_tool drain, or temp payload creation outside Orca (#11549).
+      buildWindowsCmdPaneEarlyExitLine(),
       // Refresh endpoint credentials for PTYs surviving an Orca restart.
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      // Guard before reading: abandoned Windows stdin can hang forever outside Orca (#11549).
-      ...buildWindowsHookEnvironmentGuardLines(),
+      ...buildWindowsHookCoordinateGuardLines(),
       // Drain pre_tool input before POST so jcode cannot block writing a payload larger than the pipe.
       `if "%JCODE_HOOK_EVENT%"=="pre_tool" ${WINDOWS_HOOK_STDIN_DRAIN_COMMAND}`,
       `set "ORCA_JCODE_PAYLOAD_FILE=%TEMP%\\orca-jcode-hook-%RANDOM%%RANDOM%.json"`,
@@ -69,6 +73,7 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
 
   return [
     '#!/bin/sh',
+    buildPosixPaneEarlyExitCommand(),
     // Refresh surviving PTYs; silence sourcing failures from endpoint races or CRLF damage.
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
@@ -101,12 +106,13 @@ export class JcodeHookService {
     const configPath = getJcodeConfigPath()
     const scriptPath = getJcodeManagedScriptPath()
     const table = readJcodeHooksTable(configPath)
-    if (table === null) {
+    if (typeof table === 'string') {
       return {
         agent: 'jcode',
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind: table,
         detail: 'Could not parse jcode config.toml [hooks] table'
       }
     }
@@ -159,19 +165,20 @@ export class JcodeHookService {
       }
       detail = parts.join('; ')
     }
-    return { agent: 'jcode', state, configPath, managedHooksPresent, detail }
+    return { agent: 'jcode', state, configPath, managedHooksPresent, hasManagedEntries, detail }
   }
 
   install(): AgentHookInstallStatus {
     const configPath = getJcodeConfigPath()
     const scriptPath = getJcodeManagedScriptPath()
     const table = readJcodeHooksTable(configPath)
-    if (table === null) {
+    if (typeof table === 'string') {
       return {
         agent: 'jcode',
         state: 'error',
         configPath,
         managedHooksPresent: false,
+        failureKind: table,
         detail: 'Could not parse jcode config.toml [hooks] table'
       }
     }
@@ -201,7 +208,7 @@ export class JcodeHookService {
       const body = await readTextFileRemote(sftp, remoteConfigPath)
       const content = body === null ? '' : body
       const parsed = parseJcodeHooksTable(content)
-      if (parsed === null) {
+      if (typeof parsed === 'string') {
         return {
           agent: 'jcode',
           state: 'error',
@@ -235,7 +242,7 @@ export class JcodeHookService {
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: false,
-        detail: error instanceof Error ? error.message : String(error)
+        detail: errorMessage(error)
       }
     }
   }
@@ -253,14 +260,14 @@ export class JcodeHookService {
 
 export const jcodeHookService = new JcodeHookService()
 
-function readJcodeHooksTable(configPath: string): JcodeHooksTable | null {
+function readJcodeHooksTable(configPath: string): JcodeHooksResult {
   if (!existsSync(configPath)) {
     return {}
   }
   try {
     return parseJcodeHooksTable(readFileSync(configPath, 'utf-8'))
   } catch {
-    return null
+    return 'read'
   }
 }
 
@@ -272,10 +279,7 @@ function readConfigContent(configPath: string): string {
   }
 }
 
+// Temp file + rename: a failed write (disk full, crash) must not truncate the user's config.toml.
 function writeConfigContent(configPath: string, content: string): void {
-  if (readConfigContent(configPath) === content) {
-    return
-  }
-  mkdirSync(dirname(configPath), { recursive: true })
-  writeFileSync(configPath, content, 'utf-8')
+  writeHooksJson(configPath, {}, { serialized: content })
 }

@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react'
-import { toast } from 'sonner'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { useWslHostsAcceptNewWork } from '../../runtime/hosts/wsl/use-wsl-hosts-enabled'
@@ -14,10 +15,12 @@ import {
   withWslBridgeRemovalDismissal,
   wslBridgeRemovalNotices,
   type WslBridgeDistroRegistry,
-  type WslBridgeRemovalNotice
+  type WslBridgeRemovalNotice,
+  type WslBridgeRemovalNoticeInput
 } from './wsl-bridge-removal-notice-eligibility'
 import { useWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
 import { useHoldWslSidebarAsk } from './wsl-sidebar-ask-order'
+import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
 
 const EMPTY: readonly string[] = []
 
@@ -38,6 +41,7 @@ export function WslBridgeRemovalNoticeCard({
   // Setting up a host can take a while: keep the slot so the card isn't swapped out mid-click.
   useHoldWslSidebarAsk('wsl-removal', busy)
   const { distro, projects, cohort } = notice
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
   const nextStep =
     cohort === 'wsl1'
       ? t(
@@ -57,12 +61,6 @@ export function WslBridgeRemovalNoticeCard({
             { distro }
           )
   const act = (): void => {
-    if (cohort === 'wsl1') {
-      void window.api.ui
-        .writeClipboardText(wslSetVersion2Command(distro))
-        .then(() => toast.success(t('wslMove.removalNotice.copied', 'Command copied')))
-      return
-    }
     if (cohort === 'switch-off') {
       void useAppStore.getState().updateSettings({ experimentalWslHosts: true })
       return
@@ -71,93 +69,101 @@ export function WslBridgeRemovalNoticeCard({
     void moveWslBridgeDistro(distro).finally(() => setBusy(false))
   }
   return (
-    <section
-      aria-label={t(
-        'wslMove.removalNotice.label',
-        'WSL projects opened from Windows in {{distro}}',
-        {
-          distro
-        }
-      )}
-      data-testid="wsl-bridge-removal-notice"
-      className="mx-2 mb-2 shrink-0 rounded-md border border-border bg-worktree-sidebar-accent/40 p-2.5 text-worktree-sidebar-foreground"
+    <SidebarNoticeCard
+      icon={Info}
+      label={t('wslMove.removalNotice.label', 'WSL projects opened from Windows in {{distro}}', {
+        distro
+      })}
+      testId="wsl-bridge-removal-notice"
     >
-      <div className="flex items-start gap-2">
-        <Info className="mt-px size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <p className="text-xs font-semibold leading-snug">
-            {projects === 1
-              ? t(
-                  'wslMove.removalNotice.titleOne',
-                  '1 project in {{distro}} is opened from Windows',
-                  { distro }
-                )
-              : t(
-                  'wslMove.removalNotice.titleMany',
-                  '{{n}} projects in {{distro}} are opened from Windows',
-                  { n: projects, distro }
-                )}
-          </p>
-          <p className="text-xs leading-snug text-muted-foreground">
-            {t(
+      <p className="text-xs font-semibold leading-snug">
+        {projects === 1
+          ? t('wslMove.removalNotice.titleOne', '1 project in {{distro}} is opened from Windows', {
+              distro
+            })
+          : t(
+              'wslMove.removalNotice.titleMany',
+              '{{n}} projects in {{distro}} are opened from Windows',
+              { n: projects, distro }
+            )}
+      </p>
+      <p className="text-xs leading-snug text-muted-foreground">
+        {bridgeOffline
+          ? t(
+              'wslMove.offline.noLongerOpens',
+              'Orca no longer opens WSL projects from Windows. Your files stay where they are.'
+            )
+          : t(
               'wslMove.removalNotice.why',
               'A future update stops opening WSL projects from Windows. Your files stay where they are.'
             )}{' '}
-            {nextStep}
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            <Button type="button" size="xs" onClick={act} disabled={busy}>
-              {cohort === 'wsl1'
-                ? t('wslMove.removalNotice.copyCommand', 'Copy command')
-                : cohort === 'switch-off'
-                  ? t('wslMove.removalNotice.turnOn', 'Turn on WSL hosts')
-                  : t('wslMove.bridgePrompt.move', 'Move…')}
-            </Button>
-            {cohort === 'wsl1' ? (
-              <Button
-                type="button"
-                size="xs"
-                variant="outline"
-                onClick={() => void refreshWslBridgeDistroRegistry({ fresh: true })}
-              >
-                {t('wslMove.removalNotice.checkAgain', 'Check again')}
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => dismiss(notice.key)}
-            >
-              {t('wslMove.removalNotice.dismiss', 'Dismiss')}
-            </Button>
-          </div>
-        </div>
+        {nextStep}
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {cohort === 'wsl1' ? (
+          <CopyTextButton
+            variant="default"
+            showLabel
+            text={wslSetVersion2Command(distro)}
+            label={t('wslMove.removalNotice.copyCommand', 'Copy command')}
+            writeText={(text) =>
+              copyClipboardText({
+                text,
+                failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
+              })
+            }
+          />
+        ) : (
+          <Button type="button" size="xs" onClick={act} disabled={busy}>
+            {cohort === 'switch-off'
+              ? t('wslMove.removalNotice.turnOn', 'Turn on WSL hosts')
+              : t('wslMove.bridgePrompt.move', 'Move…')}
+          </Button>
+        )}
+        {cohort === 'wsl1' ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => void refreshWslBridgeDistroRegistry({ fresh: true })}
+          >
+            {t('wslMove.removalNotice.checkAgain', 'Check again')}
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          disabled={busy}
+          onClick={() => dismiss(notice.key)}
+        >
+          {t('wslMove.removalNotice.dismiss', 'Dismiss')}
+        </Button>
       </div>
-    </section>
+    </SidebarNoticeCard>
   )
 }
 
 /** Distros whose bridge projects the removal would strand, by `wslBridgeRemovalNotices`. */
 export function useWslBridgeRemovalNotices(
+  distroProjects: WslBridgeRemovalNoticeInput['distroProjects'],
   registry: WslBridgeDistroRegistry
 ): WslBridgeRemovalNotice[] {
-  const repos = useAppStore((s) => s.repos)
-  const folders = useAppStore(selectFolderWorkspaces)
-  const settingOn = useAppStore((s) => isWslHostsSettingOn(s.settings))
+  const settingOn = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
   const acceptsNewWork = useWslHostsAcceptNewWork()
-  const legacyIds = useAppStore((s) => s.settings?.wslDriveLegacyGitRepoIds ?? EMPTY)
-  const dismissed = useAppStore((s) => s.settings?.wslBridgeRemovalNoticesDismissed ?? EMPTY)
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
+  const dismissed = useAppStoreKey(
+    'settings',
+    (settings) => settings?.wslBridgeRemovalNoticesDismissed ?? EMPTY
+  )
   const records = useWslMoveOrchestratorStatus((s) => s.records)
   const recordsLoaded = useWslMoveOrchestratorStatus((s) => s.choicesLoaded)
   return useMemo(
     () =>
       wslBridgeRemovalNotices({
-        repos,
-        folders: folders ?? [],
-        settings: { wslDriveLegacyGitRepoIds: legacyIds },
+        distroProjects,
         settingOn,
+        bridgeOffline,
         acceptsNewWork,
         records,
         recordsLoaded,
@@ -165,10 +171,9 @@ export function useWslBridgeRemovalNotices(
         dismissed
       }),
     [
-      repos,
-      folders,
-      legacyIds,
+      distroProjects,
       settingOn,
+      bridgeOffline,
       acceptsNewWork,
       records,
       recordsLoaded,

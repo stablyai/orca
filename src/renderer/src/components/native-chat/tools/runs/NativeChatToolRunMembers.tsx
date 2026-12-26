@@ -1,6 +1,6 @@
 import { Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { VIRTUALIZED_LIST_MIN_ROWS } from '@/components/ui/virtualized-list'
-import { setWithLRU } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import { NativeChatDisclosureContext } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import { NativeChatToolRunWindowContext } from './native-chat-tool-run-window-context'
@@ -32,7 +32,7 @@ function WindowRows<Member extends KeyedMember>({
   drawn: readonly NativeChatToolRunDrawnRow[]
   rows: readonly Member[]
   renderRow: (row: Member) => React.ReactNode
-  measureRow?: (node: HTMLDivElement | null) => void
+  measureRow?: React.RefCallback<HTMLDivElement>
 }): React.ReactNode {
   const children: React.ReactNode[] = []
   let previousEnd = 0
@@ -141,7 +141,7 @@ export function NativeChatToolRunMembers<Member extends KeyedMember>({
       ref={membersRef}
       className={
         botUpdates
-          ? 'relative ml-1.75 mt-1 border-l border-border pl-3.25'
+          ? 'relative ml-2 mt-1 border-l border-border pl-3'
           : 'relative ml-1.75 mt-0.5 border-l border-chat-code-border pl-3.25'
       }
       data-native-chat-tool-run-members

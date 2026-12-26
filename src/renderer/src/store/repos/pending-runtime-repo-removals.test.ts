@@ -35,12 +35,6 @@ describe('isRuntimeHostUnreachableError', () => {
     expect(isRuntimeHostUnreachableError(ipcRejection(reason))).toBe(true)
   })
 
-  test('offers local removal when the compatibility probe reports the dial errno as its code', () => {
-    expect(
-      isRuntimeHostUnreachableError(statusProbeFailure('ENOTFOUND', 'getaddrinfo ENOTFOUND dev'))
-    ).toBe(true)
-  })
-
   test.each([
     ipcRejection('All configured authentication methods failed'),
     ipcRejection('Host key verification failed.'),

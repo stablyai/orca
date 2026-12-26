@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
 import {
   WORKSPACE_CLEANUP_CLASSIFIER_VERSION,
   type WorkspaceCleanupCandidate,
@@ -13,18 +13,13 @@ import {
   getWorkspaceCleanupCandidateHostId,
   getWorkspaceCleanupCandidateIdentity
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import { hydrateWorkspaceCleanupScanFromCache } from './workspace-cleanup-cache-hydration'
-import {
-  applyWorkspaceCleanupDismissal,
-  enrichWorkspaceCleanupCandidates
-} from './workspace-cleanup-candidate-enrichment'
-import { scanWorkspaceCleanup } from './workspace-cleanup-scan-lifecycle'
-import {
-  removeWorkspaceCleanupCandidates,
-  type WorkspaceCleanupRemoveOptions,
-  type WorkspaceCleanupRemoveResult
+import { applyWorkspaceCleanupDismissal } from './workspace-cleanup-dismissal'
+import type {
+  WorkspaceCleanupRemoveOptions,
+  WorkspaceCleanupRemoveResult
 } from './workspace-cleanup-removal'
-import { applyWorkspaceCleanupGitEvidence } from '@/components/workspace-cleanup/candidate-evidence/workspace-cleanup-git-evidence'
+import { deferAsyncActions } from '../../lazy-async-slice-actions'
+import { applyWorkspaceCleanupGitEvidence } from '@/store/slices/workspace-cleanup/workspace-cleanup-git-evidence'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 type WorkspaceCleanupViewedCandidate = {
@@ -46,7 +41,6 @@ export type WorkspaceCleanupMergeGitEvidenceArgs = {
 }
 
 const unverifiedRemovalConsentByStore = new WeakMap<() => AppState, Map<string, string>>()
-const localRefreshTokenByStore = new WeakMap<() => AppState, number>()
 
 export type WorkspaceCleanupSlice = {
   workspaceCleanupScan: WorkspaceCleanupScanResult | null
@@ -95,20 +89,6 @@ export const createWorkspaceCleanupSlice: StateCreator<AppState, [], [], Workspa
   workspaceCleanupError: null,
   workspaceCleanupDismissals: {},
   workspaceCleanupViewedCandidates: {},
-  scanWorkspaceCleanup: (args) => scanWorkspaceCleanup(get, set, args),
-  hydrateWorkspaceCleanupFromCache: () =>
-    hydrateWorkspaceCleanupScanFromCache({
-      hasLiveScanState: () => get().workspaceCleanupScan !== null || get().workspaceCleanupLoading,
-      enrich: (candidates) => enrichWorkspaceCleanupCandidates(candidates, get()),
-      apply: (scan) =>
-        set((state) => ({
-          workspaceCleanupScan: scan,
-          workspaceCleanupScanRevision: state.workspaceCleanupScanRevision + 1,
-          workspaceCleanupScanSettledAt: null,
-          workspaceCleanupScanFleetSignature: null,
-          workspaceCleanupGitAttempted: null
-        }))
-    }),
   mergeWorkspaceCleanupGitEvidence: ({ revision, scannedAt, candidates, attemptedIdentities }) => {
     set((state) => {
       const scan = state.workspaceCleanupScan
@@ -152,38 +132,6 @@ export const createWorkspaceCleanupSlice: StateCreator<AppState, [], [], Workspa
           nextCandidates === scan.candidates ? scan : { ...scan, candidates: nextCandidates },
         workspaceCleanupGitAttempted: nextAttempted
       }
-    })
-  },
-  refreshWorkspaceCleanupLocalEvidence: async () => {
-    const { workspaceCleanupScan: scan, workspaceCleanupScanRevision: revision } = get()
-    if (scan === null || get().workspaceCleanupLoading) {
-      return
-    }
-    const requestId = (localRefreshTokenByStore.get(get) ?? 0) + 1
-    localRefreshTokenByStore.set(get, requestId)
-    const enriched = await enrichWorkspaceCleanupCandidates(scan.candidates, get())
-    set((state) => {
-      const liveScan = state.workspaceCleanupScan
-      if (
-        localRefreshTokenByStore.get(get) !== requestId ||
-        state.workspaceCleanupLoading ||
-        liveScan === null ||
-        state.workspaceCleanupScanRevision !== revision ||
-        liveScan.scannedAt !== scan.scannedAt
-      ) {
-        return state
-      }
-      // Preserve concurrent Git evidence and never resurrect rows removed while local probes ran.
-      const currentByIdentity = new Map(
-        liveScan.candidates.map((c) => [getWorkspaceCleanupCandidateIdentity(c), c] as const)
-      )
-      const liveEnriched = enriched.filter((c) =>
-        currentByIdentity.has(getWorkspaceCleanupCandidateIdentity(c))
-      )
-      const reconciled = applyWorkspaceCleanupGitEvidence(liveEnriched, currentByIdentity).map(
-        (candidate) => applyWorkspaceCleanupDismissal(candidate, state.workspaceCleanupDismissals)
-      )
-      return { workspaceCleanupScan: { ...liveScan, candidates: reconciled } }
     })
   },
   markWorkspaceCleanupCandidateViewed: (candidate) => {
@@ -264,22 +212,52 @@ export const createWorkspaceCleanupSlice: StateCreator<AppState, [], [], Workspa
     existing.set(identity, attemptId)
     return attemptId
   },
-  removeWorkspaceCleanupCandidates: (worktreeIds, options) =>
-    removeWorkspaceCleanupCandidates(get, set, worktreeIds, {
-      ...options,
-      getConsentAttemptId: (identity) => unverifiedRemovalConsentByStore.get(get)?.get(identity)
-    }).finally(() => {
-      const consent = options?.unverifiedRemovalConsent as
-        | WorkspaceCleanupUnverifiedRemovalConsent
-        | undefined
-      if (
-        consent &&
-        unverifiedRemovalConsentByStore.get(get)?.get(consent.identity) === consent.attemptId
-      ) {
-        unverifiedRemovalConsentByStore.get(get)?.delete(consent.identity)
-      }
-    })
+  ...createDeferredWorkspaceCleanupActions(set, get)
 })
+
+// Consent release stays here so it still runs when the lazy removal chunk fails to load.
+function createDeferredWorkspaceCleanupActions(
+  set: AppStoreSet,
+  get: () => AppState
+): Pick<
+  WorkspaceCleanupSlice,
+  | 'scanWorkspaceCleanup'
+  | 'hydrateWorkspaceCleanupFromCache'
+  | 'refreshWorkspaceCleanupLocalEvidence'
+  | 'removeWorkspaceCleanupCandidates'
+> {
+  const deferred = deferAsyncActions(
+    () =>
+      import('./workspace-cleanup-async-actions').then((m) =>
+        m.createWorkspaceCleanupAsyncActions(set, get, (identity) =>
+          unverifiedRemovalConsentByStore.get(get)?.get(identity)
+        )
+      ),
+    [
+      'scanWorkspaceCleanup',
+      'hydrateWorkspaceCleanupFromCache',
+      'refreshWorkspaceCleanupLocalEvidence',
+      'removeWorkspaceCleanupCandidates'
+    ],
+    // Cache hydration is best-effort; the rescan that follows is the recovery.
+    { hydrateWorkspaceCleanupFromCache: () => false }
+  )
+  return {
+    ...deferred,
+    removeWorkspaceCleanupCandidates: (worktreeIds, options) =>
+      deferred.removeWorkspaceCleanupCandidates(worktreeIds, options).finally(() => {
+        const consent = options?.unverifiedRemovalConsent as
+          | WorkspaceCleanupUnverifiedRemovalConsent
+          | undefined
+        if (
+          consent &&
+          unverifiedRemovalConsentByStore.get(get)?.get(consent.identity) === consent.attemptId
+        ) {
+          unverifiedRemovalConsentByStore.get(get)?.delete(consent.identity)
+        }
+      })
+  }
+}
 
 // Streamed frames merge from the progress copy, so both copies must carry the new dismissal state.
 function withWorkspaceCleanupDismissals(

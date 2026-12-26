@@ -9,7 +9,7 @@ import {
 import {
   isBrowserAutomationVisible,
   onBrowserAutomationVisibilityChange
-} from './browser-automation-visibility-store'
+} from '@/store/slices/browser/pages/browser-automation-visibility-store'
 
 // Centralize all paint-retention terms so new signals cannot silently miss a container gate.
 export function browserPageNeedsPaintRetention(browserPageId: string): boolean {

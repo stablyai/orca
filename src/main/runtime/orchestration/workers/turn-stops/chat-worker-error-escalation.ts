@@ -9,17 +9,22 @@ import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonic
 import {
   buildChatWorkerRequestError,
   chatWorkerErrorEscalationId,
-  isSenderOwnRejection
+  isSenderOwnRejection,
+  REPEATABLE_START_FAILURES
 } from './chat-worker-error-words'
-import { readChatRequestError, unrecordedChatRequestError } from './chat-request-error-read'
+import {
+  lastReportWasSameFailure,
+  readChatRequestFailure,
+  unrecordedChatRequestError
+} from './chat-request-error-read'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
-import { observeWorker } from './worker-presence-report'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import { observeWorker } from './worker-presence-report'
 import { redactFailure } from './worker-turn-stop-wording'
 import {
-  presenceReportId,
   sendWorkerReport,
+  workerTurnStopDispatchId,
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
@@ -35,9 +40,6 @@ import {
   runAntigravityNotFoundContinue
 } from './chat-worker-not-found-continue'
 import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
-import { parsePayload } from './chat-worker-usage-limit-stall-report'
-import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
-import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
@@ -48,13 +50,14 @@ export function chatWorkerDispatches(sessionId: string, db: OrchestrationDb): Ch
   if (isOrcaSessionId(sessionId)) {
     // A `/clear` successor keeps its root's address, so the Dispatch names the root.
     const address = formatOrcaSessionAddress(canonicalOrcaSessionId(sessionId))
-    const dispatch = db.getActiveDispatchForTerminal(address)
+    const dispatch = db.dispatchLookup.getActiveDispatchForTerminal(address)
     if (dispatch) {
       found.push({ dispatch, from: address })
     }
   }
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const dispatch = worker && db.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
+  const dispatch =
+    worker && db.dispatchLookup.getActiveDispatchForTerminal(worker.handle, worker.paneKey)
   if (worker && dispatch && !found.some((entry) => entry.dispatch.id === dispatch.id)) {
     found.push({ dispatch, from: worker.handle })
   }
@@ -68,38 +71,6 @@ const REQUEST_FENCE = 'request:'
 function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | undefined): boolean {
   const now = readWorkerPresence(db, dispatchId)
   return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
-}
-
-// A start that fails again with nothing new sent is the same news, however often the mailbox retries it.
-const REPEATABLE_START_FAILURES = new Set(['providerStartFailed', 'startFailed', 'restartFailed'])
-
-/** This Dispatch's latest mail to its coordinator is its escalation of this same failure kind, and the
- *  worker was sent nothing since: no new work met it. A stall reminder is no new cutoff. */
-function lastReportWasSameFailure(
-  db: OrchestrationDb,
-  dispatch: DispatchContextRow,
-  from: string,
-  failureKind: string
-): boolean {
-  const row = db.db
-    .prepare(
-      `SELECT id, sequence,
-         CASE WHEN json_valid(payload) THEN json_extract(payload, '$.failureKind') END AS kind,
-         CASE WHEN json_valid(payload) THEN json_extract(payload, '$.dispatchId') END AS dispatch
-         FROM messages WHERE to_handle = ? AND from_handle = ? ORDER BY sequence DESC LIMIT 1`
-    )
-    .get(dispatchReportMailbox(db, dispatch), from)
-  const cutoff =
-    row?.kind === failureKind && row.dispatch === dispatch.id
-      ? escalationSequence(db, dispatch.id, row)
-      : undefined
-  // A background task's wake is no new work.
-  const mailSql =
-    'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
-  return (
-    cutoff !== undefined &&
-    !db.db.prepare(mailSql).get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
-  )
 }
 
 /** Whether the chat's last agent run may still be running; `exited` only when proven ended. */
@@ -118,22 +89,6 @@ export type ChatWorkerRestartFailure = {
   idleNow: (sessionId: string) => boolean
 }
 
-/** A stall reminder is no new cutoff: mail since the escalation it followed up is still new work. */
-function escalationSequence(
-  db: OrchestrationDb,
-  dispatchId: string,
-  latest: { id?: unknown; sequence?: unknown }
-): number | undefined {
-  const row = typeof latest.id === 'string' ? db.getMessageById(latest.id) : null
-  if (parsePayload(row?.payload ?? null)?.stalledSince === undefined) {
-    return typeof latest.sequence === 'number' ? latest.sequence : undefined
-  }
-  const generation = readWorkerPresence(db, dispatchId)?.reportedGeneration
-  return generation == null
-    ? undefined
-    : db.getMessageById(presenceReportId(dispatchId, generation))?.sequence
-}
-
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
 export async function escalateChatWorkerError(
   request: StructuredAgentSessionRequestFailure,
@@ -142,6 +97,8 @@ export async function escalateChatWorkerError(
 ): Promise<void> {
   // Before any await: a refusal while the lease was unreconciled or conflicted proves nothing.
   const failedRun = restart?.settledRun(request.sessionId) ?? null
+  // Already aborted here is no proof of a newer turn: a turn first saved as failed never counts as started.
+  const nextTurn = request.turn?.superseded.aborted ? undefined : request.turn?.superseded
   try {
     const db = deps.getDb()
     const targets = db ? chatWorkerDispatches(request.sessionId, db) : []
@@ -154,7 +111,11 @@ export async function escalateChatWorkerError(
     const seen = new Map(
       targets.map(({ dispatch }) => [dispatch.id, readWorkerPresence(db, dispatch.id)?.generation])
     )
-    const error = await readChatRequestError(request).catch((error: unknown) => {
+    const remoteDispatchId = remote && workerTurnStopDispatchId(remote.target)
+    const seenRemote = remoteDispatchId
+      ? readWorkerPresence(db, remoteDispatchId)?.generation
+      : undefined
+    const failure = await readChatRequestFailure(request).catch((error: unknown) => {
       if (error instanceof AgentSessionJournalError && error.code === 'journal_closed') {
         return null
       }
@@ -162,32 +123,53 @@ export async function escalateChatWorkerError(
         throw error
       }
       // Committed journal details can be unavailable even though the host proved this exit.
-      return unrecordedChatRequestError(request)
+      return { error: unrecordedChatRequestError(request), quotaStop: undefined }
     })
+    const error = failure?.error
     if (!error || isSenderOwnRejection(error)) {
       return
     }
     const { kind } = error
-    const text = redactFailure(error.text)
-    const detail = error.detail && redactFailure(error.detail)
+    const quotaTurn =
+      kind === 'usageLimitReached' && request.kind === 'turn' && request.outcome === 'failure'
+    const text = quotaTurn ? 'The worker reached its usage limit.' : redactFailure(error.text)
+    const detail = !quotaTurn && error.detail ? redactFailure(error.detail) : undefined
     const notFoundCandidate = isAntigravityNotFoundTurn(request, error)
-    const limit =
+    let limit =
       kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimitAfterSwitch(request.sessionId, request.id)
         : null
     if (limit === 'moved') {
       return
     }
-    const baseRequestError = buildChatWorkerRequestError(request, { text, detail, kind }, limit)
+    const resetsAt = failure?.quotaStop?.resetsAt
+    if (resetsAt && resetsAt <= 8.64e15 && limit?.resetsAt === undefined) {
+      limit = { continues: false, ...limit, resetsAt }
+    }
+    const baseRequestError = buildChatWorkerRequestError(request, { ...error, text, detail }, limit)
+    const retries = failure?.quotaStop?.retries
+    const retry =
+      quotaTurn && limit?.continues && retries?.length
+        ? { sessionId: request.sessionId, ids: retries }
+        : undefined
     const turnFailure =
-      request.kind === 'turn' &&
       request.outcome === 'failure' &&
-      endsWorkerAttempt(baseRequestError)
+      ((request.kind === 'turn' && (quotaTurn || endsWorkerAttempt(baseRequestError))) ||
+        (kind === 'hostStopped' && request.undeliveredTaskDispatchId))
         ? { turnKey: `${request.sessionId}:${request.id}`, requestError: baseRequestError }
         : null
     if (remote) {
-      if (turnFailure) {
-        await settleRemoteChatWorkerTurnFailure(db, request, remote, turnFailure, deps)
+      if (turnFailure && remoteDispatchId) {
+        const movedOn = () => movedOnSince(db, remoteDispatchId, seenRemote)
+        await settleRemoteChatWorkerTurnFailure(
+          db,
+          request,
+          remote,
+          turnFailure,
+          deps,
+          movedOn,
+          retry
+        )
       }
       return
     }
@@ -196,7 +178,7 @@ export async function escalateChatWorkerError(
     // again. Unknown liveness is no proof, and a worker of this Orca, or a chat assigned a Task directly
     // (it has no worker row to say who started it), reports a rest as before.
     const startedEarlier = (dispatchId: string): boolean => {
-      const worker = db.getWorkerDispatch(dispatchId)
+      const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
       return worker !== undefined && worker.runtime_epoch !== restart?.runtimeId
     }
     const ended =
@@ -209,7 +191,7 @@ export async function escalateChatWorkerError(
     const settlements: Promise<void>[] = []
     for (const { dispatch, from } of targets) {
       const dispatchOpen = () => {
-        const current = db.getDispatchContextById(dispatch.id)
+        const current = db.dispatches.getDispatchContextById(dispatch.id)
         return (
           (current?.status === 'pending' || current?.status === 'dispatched') &&
           current.assignee_handle === dispatch.assignee_handle
@@ -220,7 +202,9 @@ export async function escalateChatWorkerError(
       // The journal read awaited: the Dispatch may have settled, or the worker moved on.
       if (
         !dispatchOpen() ||
-        (!turnFailure && movedOnSince(db, dispatch.id, seen.get(dispatch.id)))
+        nextTurn?.aborted ||
+        (quotaTurn && request.turn?.superseded.aborted) ||
+        ((!turnFailure || quotaTurn) && movedOnSince(db, dispatch.id, seen.get(dispatch.id)))
       ) {
         continue
       }
@@ -253,13 +237,15 @@ export async function escalateChatWorkerError(
         continue
       }
       let requestError = baseRequestError
-      if (notFoundCandidate && !db.isWorkerStopRequested(dispatch.id)) {
+      if (notFoundCandidate && !db.workerStops.isWorkerStopRequested(dispatch.id)) {
         const outcome = await runAntigravityNotFoundContinue({
           db,
           dispatch,
           request,
-          isDispatchCurrent: () => dispatchCurrent() && !db.isWorkerStopRequested(dispatch.id),
-          isDispatchOpen: () => dispatchOpen() && !db.isWorkerStopRequested(dispatch.id),
+          isDispatchCurrent: () =>
+            dispatchCurrent() && !db.workerStops.isWorkerStopRequested(dispatch.id),
+          isDispatchOpen: () =>
+            dispatchOpen() && !db.workerStops.isWorkerStopRequested(dispatch.id),
           recordContinued: () =>
             sendWorkerReport(
               db,
@@ -292,8 +278,7 @@ export async function escalateChatWorkerError(
           continue
         }
       }
-      const repeatKind =
-        kind && (limit?.continues || REPEATABLE_START_FAILURES.has(kind)) ? kind : undefined
+      const repeatKind = kind && (retry || REPEATABLE_START_FAILURES.has(kind)) ? kind : undefined
       const report = (target: WorkerTurnStopDispatch) =>
         observeWorker(
           db,
@@ -303,14 +288,14 @@ export async function escalateChatWorkerError(
             fence: `${REQUEST_FENCE}${request.sessionId}:${request.kind}:${request.id}`,
             legacyStopKey: `request:${request.kind}:${request.id}`,
             legacyReportId: chatWorkerErrorEscalationId(dispatch.id, request),
-            ...(repeatKind && lastReportWasSameFailure(db, dispatch, from, repeatKind)
+            ...(repeatKind && lastReportWasSameFailure(db, dispatch, from, repeatKind, retry)
               ? { unreported: true as const }
               : {}),
             rest: { from, reason: 'errored', lastOutput: undefined, requestError }
           },
           deps
         )
-      if (turnFailure) {
+      if (turnFailure && !quotaTurn) {
         const current = () => {
           const hit = chatWorkerDispatches(request.sessionId, db).find(
             (c) => c.dispatch.id === dispatch.id && c.from === from

@@ -18,6 +18,12 @@ import { invalidateHostSettingsCache, readHostSettingsReply } from '../../query/
 import { useHostSettingsChangeSignal } from '../../query/settings-change-signal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isSyntheticWorkspaceRoute } from '../synthetic-workspace-route'
+import type { NativeChatDefaultSettings } from '../../../../src/shared/agent-launch/choices/structured-native-chat-launch-route'
+import {
+  normalizeAgentDefaultSurface,
+  normalizeNativeChatProviderChoices
+} from '../../../../src/shared/native-chat/settings/native-chat-providers'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
   newTabSettingsRead,
   requestServerAgentPolicy,
@@ -31,7 +37,10 @@ import {
   type MobileAgentRefresh
 } from './mobile-new-tab-agent-loader'
 
-type DetectionInput = { refusesOtherRuntime: boolean }
+type DetectionInput = {
+  refusesOtherRuntime: boolean
+  executionHostId?: ExecutionHostId
+}
 
 // Another runtime's workspace is an answer, not a failure: it replaces any agents listed before.
 export type MobileDetectedAgents =
@@ -50,6 +59,7 @@ async function detectAgents(
       client,
       worktreeId: target.worktree ?? '',
       hostRefusesOtherRuntime: input.refusesOtherRuntime,
+      executionHostId: input.executionHostId,
       refresh,
       cachedRepos
     })
@@ -140,10 +150,14 @@ export function useMobileAgentLaunchQueries(args: {
 }): MobileAgentLaunchQueries {
   const { hostId, client, worktreeId, observeLoaded = true } = args
   const queryClient = useQueryClient()
-  const exec = useWorkspaceExecutionHost() ?? 'local'
+  const routeExec = useWorkspaceExecutionHost()
+  const exec = routeExec ?? 'local'
   const refusesOtherRuntime = hostRefusesOtherRuntimeWorkspace(args.hostCapabilities)
   const target = useMemo(() => ({ exec, worktree: worktreeId }), [exec, worktreeId])
-  const input = useMemo(() => ({ refusesOtherRuntime }), [refusesOtherRuntime])
+  const input = useMemo(
+    () => ({ refusesOtherRuntime, ...(routeExec ? { executionHostId: routeExec } : {}) }),
+    [refusesOtherRuntime, routeExec]
+  )
   const settingsTarget = useMemo(() => ({ exec }), [exec])
   // Capabilities pick the detection path and key, so wait for the host's status rather than read twice.
   const statusPending = useOptionalHostProtocolGates()?.statusPending === true
@@ -202,4 +216,28 @@ export function agentLaunchContextOf({
         repo: detection.data.repo
       }
     : null
+}
+
+/** Absent on hosts older than the field, which keep deciding each launch themselves. */
+export function nativeChatDefaultsOf(
+  settings: unknown
+): NativeChatDefaultSettings | null | undefined {
+  if (!settings || typeof settings !== 'object' || !('nativeChatDefaults' in settings)) {
+    return undefined
+  }
+  const defaults = settings.nativeChatDefaults
+  if (defaults === null) {
+    return null
+  }
+  if (!defaults || typeof defaults !== 'object') {
+    return undefined
+  }
+  return {
+    agentDefaultSurface: normalizeAgentDefaultSurface(
+      'agentDefaultSurface' in defaults ? defaults.agentDefaultSurface : undefined
+    ),
+    nativeChatProviders: normalizeNativeChatProviderChoices(
+      'nativeChatProviders' in defaults ? defaults.nativeChatProviders : undefined
+    )
+  }
 }

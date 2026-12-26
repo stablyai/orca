@@ -1,8 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import { BOT_DISCORD_OFF } from '../../../../../shared/connector-bot-discord-contract'
 import type { Bot } from '../../../../../shared/bot-types'
-import { HOW_TO_ASK_ESCAPED } from '../BotHowToAsk'
-import { hostSetupErrorMessage } from '../bot-host-copy'
+import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 
 /** What to tell the owner for a Discord error code, the cloud's or the host's; `hostName` names a server. */
 export function botDiscordErrorMessage(code: string, hostName: string | null): string {
@@ -16,12 +16,12 @@ export function botDiscordErrorMessage(code: string, hostName: string | null): s
     case 'discord_not_allowed':
       return translate(
         'bots.discord.errors.notAllowed',
-        'Discord isn’t enabled for this Orca account yet.'
+        'Discord isn’t available for this account.'
       )
     case 'discord_capacity_reached':
       return translate(
         'bots.discord.errors.capacityReached',
-        'Discord beta is at capacity right now. We’ll let you know when more spots open.'
+        "Orca can't be added to more Discord servers right now. Try again later."
       )
     case 'not_linked':
       return translate(

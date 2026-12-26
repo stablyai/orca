@@ -83,7 +83,8 @@ export function buildPrFixChecksPrompt(input: {
         workflowRunId: check.workflowRunId,
         checkName: check.name,
         url: check.url,
-        prRepo: pr.prRepo ?? null
+        prRepo: pr.prRepo ?? null,
+        wakeWslDistro: true
       })
       return outcome.ok ? outcome.result : null
     }
@@ -94,12 +95,14 @@ export function buildResolveConflictsPrompt(input: {
   prNumber: number
   provider?: 'github' | 'gitlab'
   baseRef?: string | null
+  baseRemote?: string
   files: string[]
   worktreeId: string
 }): string {
   return buildResolvePullRequestConflictsPrompt({
     reviewKind: input.provider === 'gitlab' ? 'MR' : 'PR',
     baseRef: input.baseRef ?? undefined,
+    baseRemote: input.baseRemote,
     entries: input.files.map((path) => ({ path })),
     worktreePath: splitWorktreeIdForFilesystem(input.worktreeId)?.worktreePath ?? null
   })

@@ -17,7 +17,7 @@ import { withRepositoryGitCause } from '../../repository-git-cause'
 const inFlightRawWorktreeGraphs = new Map<string, Promise<GitWorktreeInfo[]>>()
 const worktreeScanGenerations = new Map<string, number>()
 
-function hasInFlightWorktreeScanForRepo(canonicalRepoPath: string): boolean {
+export function hasInFlightWorktreeScanForRepo(canonicalRepoPath: string): boolean {
   const keyPrefix = `${canonicalRepoPath}\0`
   for (const key of inFlightRawWorktreeGraphs.keys()) {
     if (key.startsWith(keyPrefix)) {
@@ -90,7 +90,7 @@ function readSharedRawWorktreeGraph(
   // Strip per-caller signals so one caller aborting never cancels or splits the shared Git scan.
   // Rows are translated against the creator's repoPath spelling (WSL UNC prefix), so spellings stay
   // separate; the canonical prefix keeps generation fencing shared across them.
-  const key = `${canonicalRepo}\0${repoPath}\0${options.wslDistro ?? ''}\0${generation}\0${admissionTier}\0${effectiveTimeout}`
+  const key = `${canonicalRepo}\0${repoPath}\0${options.wslDistro ?? ''}\0${generation}\0${admissionTier}\0${effectiveTimeout}\0${options.keepDistrosStopped ? 'records' : ''}`
   let scan = inFlightRawWorktreeGraphs.get(key)
   if (!scan) {
     const sharedOptions: GitWorktreeExecOptions = {
@@ -98,6 +98,7 @@ function readSharedRawWorktreeGraph(
       ...(options.admissionTier !== undefined ? { admissionTier: options.admissionTier } : {}),
       // Keep darwin removal flows' worker-thread spawn; it changes only where uv_spawn runs.
       ...(options.spawnOnWorkerThread ? { spawnOnWorkerThread: true } : {}),
+      ...(options.keepDistrosStopped ? { keepDistrosStopped: true } : {}),
       timeout: effectiveTimeout
     }
     const created = withRepositoryGitCause(

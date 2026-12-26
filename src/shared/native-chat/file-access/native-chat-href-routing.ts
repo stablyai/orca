@@ -1,8 +1,13 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
-import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
-import { parseFileLinkLocation, type LineHashLocation } from '../../file-links/file-link-location'
+import {
+  fileLinkFragmentIndex,
+  isBareFileLinkLocation,
+  parseFileLinkLocation,
+  type LineHashLocation
+} from '../../file-links/file-link-location'
 import { fileUriToFilesystemPath } from '../../file-links/file-uri-path'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
+import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 export type NativeChatHrefRoute =
   | { kind: 'web'; url: string }
@@ -17,8 +22,6 @@ export type NativeChatHrefRoute =
 
 const WEB_SCHEME_PATTERN = /^(?:https?|mailto):/i
 const SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/
-// Why: `README.md:5` and `Dockerfile:2` are file locations, though the scheme pattern matches them.
-const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\?#]+\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
 export const NATIVE_CHAT_FILE_HREF_PREFIX = '#orca-native-chat-file='
 const NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX = '#orca-native-chat-file-path='
 const MAX_NATIVE_CHAT_FILE_HREF_DECODES = 4
@@ -51,7 +54,7 @@ function decodeNativeChatFileHref(
   }
 }
 
-function parseLineFragment(hash: string): LineHashLocation | null {
+export function parseNativeChatLineFragment(hash: string): LineHashLocation | null {
   let decoded = hash
   try {
     decoded = decodeURIComponent(hash)
@@ -61,7 +64,7 @@ function parseLineFragment(hash: string): LineHashLocation | null {
 }
 
 function stripQueryAndHash(value: string): { pathText: string; hash: string } {
-  const hashIndex = value.indexOf('#')
+  const hashIndex = fileLinkFragmentIndex(value)
   const queryIndex = value.indexOf('?')
   const suffixIndex =
     hashIndex === -1 ? queryIndex : queryIndex === -1 ? hashIndex : Math.min(hashIndex, queryIndex)
@@ -75,7 +78,7 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
 
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
 function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
-  const fragment = parseLineFragment(hash)
+  const fragment = parseNativeChatLineFragment(hash)
   if (!fragment) {
     return { kind: 'file', pathText, line: null, column: null }
   }
@@ -84,19 +87,6 @@ function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
     pathText: parseFileLinkLocation(pathText)?.pathText ?? pathText,
     ...fragment
   }
-}
-
-function maybeDecodeHrefPath(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
-
-function isBareExtensionlessFileLocation(value: string): boolean {
-  const location = parseFileLinkLocation(value)
-  return location?.line != null && isKnownExtensionlessFilename(location.pathText)
 }
 
 export function routeNativeChatHref(href: string | null | undefined): NativeChatHrefRoute {
@@ -132,6 +122,10 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   if (WEB_SCHEME_PATTERN.test(trimmed)) {
     return { kind: 'web', url: trimmed }
   }
+  // Codex links files as `sandbox:/abs/path`; read it as the file: URL it names.
+  if (/^sandbox:\/(?!\/)/i.test(trimmed)) {
+    trimmed = `file://${trimmed.slice('sandbox:'.length)}`
+  }
   if (/^file:/i.test(trimmed)) {
     let url: URL
     try {
@@ -145,15 +139,15 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
     }
     return toFileRoute(pathText, url.hash.slice(1))
   }
+  const { pathText, hash } = stripQueryAndHash(trimmed)
+  const decodedPathText = decodeURIComponentOrOriginal(pathText)
   if (
-    SCHEME_PATTERN.test(trimmed) &&
-    !isWindowsAbsolutePathLike(trimmed) &&
-    !BARE_FILE_LOCATION_PATTERN.test(trimmed) &&
-    !isBareExtensionlessFileLocation(trimmed)
+    SCHEME_PATTERN.test(pathText) &&
+    // markdown-it writes `C:\a.png` as `C:%5Ca.png`.
+    !isWindowsAbsolutePathLike(decodedPathText) &&
+    !isBareFileLinkLocation(pathText)
   ) {
     return { kind: 'none' }
   }
-  const { pathText, hash } = stripQueryAndHash(trimmed)
-  const decodedPathText = maybeDecodeHrefPath(pathText)
   return decodedPathText ? toFileRoute(decodedPathText, hash) : { kind: 'none' }
 }

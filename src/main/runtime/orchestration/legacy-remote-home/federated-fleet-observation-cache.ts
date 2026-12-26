@@ -305,7 +305,9 @@ export async function readCachedFederatedFleetSnapshots(args: {
   const { runtime, db } = args
   const rows =
     args.federatedRows ??
-    (args.dispatchIds.length > 0 ? db.listFederatedDispatchesByIds([...args.dispatchIds]) : [])
+    (args.dispatchIds.length > 0
+      ? db.federatedDispatches.listFederatedDispatchesByIds([...args.dispatchIds])
+      : [])
   if (rows.length === 0) {
     return null
   }

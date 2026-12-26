@@ -1,6 +1,7 @@
 import { ARTIFACT_RATE_LIMITED_CODE } from '../../shared/artifacts/artifacts'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { isRecord } from '#shared/validation/record'
 
 const MAX_SERVER_MESSAGE_LENGTH = 300
 
@@ -36,10 +37,6 @@ export function parseRetryAfterSeconds(header: string | null, now = Date.now()):
   }
   const at = Date.parse(value)
   return Number.isNaN(at) ? null : Math.max(0, Math.ceil((at - now) / 1000))
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function nonNegativeNumber(value: unknown): number | null {
@@ -86,7 +83,7 @@ function formatWait(seconds: number): string {
 }
 
 function withSentenceEnd(text: string): string {
-  return /[.!?…]$/.test(text) ? text : `${text}.`
+  return /[.!?\u2026]$/.test(text) ? text : `${text}.`
 }
 
 export type ArtifactRateLimitResponse = {

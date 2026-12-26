@@ -11,6 +11,7 @@ import {
   openRuntimeFileWithDefaultApp,
   opensRuntimeFileInPlace
 } from '@/runtime/files/reads/runtime-file-default-app-open'
+import { showWslHostFileOpenFailedToast } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 
 async function openWithDefaultApp(
   source: RuntimeFileReadArgs
@@ -42,6 +43,10 @@ export function BinaryFileDefaultAppButton({
     const outcome = await openWithDefaultApp(source)
     setPending(false)
     // Why in-place opens too: a WSL host that can't answer its stat (stopped) refuses before the open.
+    if ('error' in outcome && opensInPlace && !isClientLocalRuntimeFile(source)) {
+      showWslHostFileOpenFailedToast(outcome.error, basename(source.filePath))
+      return
+    }
     if ('error' in outcome && !isClientLocalRuntimeFile(source)) {
       toast.error(
         extractIpcErrorMessage(

@@ -162,7 +162,7 @@ export class PresentationDispatchIndex {
     const candidate = this.newest(`handle:${handle}`, false)
     return candidate
       ? this.read(candidate.id, `latest:${handle}`, [`handle:${handle}`], () =>
-          this.db.getLatestDispatchForTerminal(handle)
+          this.db.dispatchLookup.getLatestDispatchForTerminal(handle)
         )
       : undefined
   }

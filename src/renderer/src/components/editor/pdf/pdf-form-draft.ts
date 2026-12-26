@@ -8,7 +8,7 @@ import {
   setEditorBytesDraft,
   sha256Hex
 } from '../save/bytes/editor-bytes-documents'
-import { registerEditorFrameFlush } from '../save/flush/editor-pending-flush'
+import { registerEditorFrameFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { captureViewEditGeneration } from '../save/flush/editor-stale-view-edit'
 import type { EditorDiscardGeneration } from '../save/flush/editor-discard-epoch'
 

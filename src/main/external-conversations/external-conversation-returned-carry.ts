@@ -17,7 +17,7 @@ import {
   readAgentSessionFailureFact,
   type AgentSessionFailureKind
 } from '../../shared/agent-session/failures/agent-session-failure'
-import type { JournalReturnedCard } from '../native-chat/agent-session-journal/journal-domain-queue-reads'
+import type { JournalReturnedCard } from '../native-chat/agent-session-journal/queued-messages/journal-domain-queue-reads'
 import type { ConversationChat } from './external-conversation-chat'
 
 // What a later send can get past: the agent itself couldn't take the message. A refusal of the
@@ -25,6 +25,7 @@ import type { ConversationChat } from './external-conversation-chat'
 // A usage limit never returns a message: it cuts the turn, which its auto-continue sends again.
 const AVAILABILITY_FAILURES: ReadonlySet<AgentSessionFailureKind> = new Set([
   'notSignedIn',
+  'antigravityAuthUnreachable',
   'cliMissing',
   'runtimeNotInstalled',
   'agentCommandNotRunnable',

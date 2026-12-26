@@ -50,7 +50,7 @@ export function registerRuntimeEnvironmentRemoveHandler({
       assertWslHostReachable(environment)
       const ownedRemoval = removeThroughOwningService(environment)
       if (ownedRemoval) {
-        // A WSL host whose server Remove couldn't prove stopped stays listed; say so (E11).
+        // A WSL host whose server Remove couldn't prove stopped stays listed; say so.
         return ownedRemoval.then((serverStop) => ({
           removed: redactRuntimeEnvironment(environment),
           serverStop

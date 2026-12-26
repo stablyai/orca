@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
+import {
+  InFlightPromiseDedupe,
+  stableInFlightKey
+} from '../../../shared/concurrency/in-flight-promise-dedupe'
+import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
 import { getNextProjectGroupOrder } from '../../../shared/project/groups/project-groups'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -28,12 +34,25 @@ type RuntimeNestedRepoImportDependencies = {
   notifyReposChanged: () => void
 }
 
+type NestedImportArgs = {
+  parentPath: string
+  groupName: string
+  projectPaths: string[]
+  mode: ProjectGroupImportMode
+}
+
+// A hung import stops holding up its folder after this long.
+const IMPORT_HOLD_MS = 10 * 60_000
+
 function sanitizeImportError(fallback: string, error: unknown): string {
   console.warn(`[project-groups] ${fallback}`, error)
   return 'Repository could not be imported'
 }
 
 export class RuntimeNestedRepoImport {
+  private readonly sameImports = new InFlightPromiseDedupe<ProjectGroupImportResult>(IMPORT_HOLD_MS)
+  private readonly folderQueues = new Map<string, Promise<void>>()
+
   constructor(private readonly deps: RuntimeNestedRepoImportDependencies) {}
 
   async scan(path: string): Promise<NestedRepoScanResult> {
@@ -46,16 +65,26 @@ export class RuntimeNestedRepoImport {
     return scanNestedRepos({ path, options: { timeoutMs: 15_000 } })
   }
 
-  async import(args: {
-    parentPath: string
-    groupName: string
-    projectPaths: string[]
-    mode: ProjectGroupImportMode
-  }): Promise<ProjectGroupImportResult> {
+  /** A retry after a lost reply joins the import still running; another import of the folder follows
+   *  it, so that it finds the group the first one created. */
+  import(args: NestedImportArgs): Promise<ProjectGroupImportResult> {
+    const folder = normalizeRuntimePathForComparison(resolve(args.parentPath))
+    const key = stableInFlightKey([folder, args.mode, args.groupName, args.projectPaths])
+    return this.sameImports.run(key, async () => {
+      const { running } = await runKeyedSerializedOperation(this.folderQueues, folder, async () => {
+        const running = this.runImport(args)
+        await withTimeout<unknown>(running, IMPORT_HOLD_MS, undefined)
+        return { running }
+      })
+      return running
+    })
+  }
+
+  private async runImport(args: NestedImportArgs): Promise<ProjectGroupImportResult> {
     await refuseWslHostWindowsDrivePath(args.parentPath)
     await awaitWindowsHostGitEnvironmentReady({ cwd: args.parentPath })
     const store = this.deps.getStore()
-    if (!store?.createProjectGroup || !store.moveProjectToGroup) {
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     if (!isAbsolute(args.parentPath)) {
@@ -77,9 +106,6 @@ export class RuntimeNestedRepoImport {
     const scan = await scanNestedRepos({ path: args.parentPath, options: { timeoutMs: 15_000 } })
     const selection = resolveNestedRepoSelection({ scan, projectPaths: args.projectPaths })
     if (args.mode === 'project') {
-      if (!store.getProjectHostSetups || !store.getProjects || !store.updateProject) {
-        throw new Error('runtime_unavailable')
-      }
       const { importNestedAsMultiRepoProject } =
         await import('../../project-groups/nested-multi-repo-project-import')
       const { result } = await importNestedAsMultiRepoProject({
@@ -106,11 +132,11 @@ export class RuntimeNestedRepoImport {
       mode: args.mode,
       connectionId: null,
       repoPaths: selection.selectedPaths,
-      existingGroups: store.getProjectGroups?.() ?? [],
+      existingGroups: store.getProjectGroups(),
       existingRepos: store.getRepos(),
-      createGroup: (input) => store.createProjectGroup!(input),
-      renameGroup: (groupId, name) => store.updateProjectGroup?.(groupId, { name }),
-      reparentGroups: (moves) => store.setProjectGroupParents?.(moves)
+      createGroup: (input) => store.createProjectGroup(input),
+      renameGroup: (groupId, name) => store.updateProjectGroup(groupId, { name }),
+      reparentGroups: (moves) => store.setProjectGroupParents(moves)
     })
     const results: ProjectGroupImportResult['projects'] = selection.rejectedPaths.map(
       (repoPath) => ({
@@ -219,7 +245,7 @@ export class RuntimeNestedRepoImport {
     const failedCount = results.filter((entry) => entry.status === 'failed').length
     if (importedCount + alreadyKnownCount === 0) {
       for (const group of groupResolver.getCreatedGroups().toReversed()) {
-        store.deleteProjectGroup?.(group.id)
+        store.deleteProjectGroup(group.id)
       }
     } else {
       groupResolver.applyReusedGroupChanges()

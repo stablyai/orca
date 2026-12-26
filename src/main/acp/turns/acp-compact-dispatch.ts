@@ -24,20 +24,40 @@ export async function compactAcpSession(
   sessions: ReadonlyMap<string, AcpStructuredChild>
 ): Promise<AgentSessionCommandAdmission> {
   await acpControlsSettled(session)
-  if (!session.spec.dialect.requiresModelWrite) {
-    return session.turns.compact(input.command)
-  }
   const isCurrent = () =>
     sessions.get(input.sessionId) === session &&
     session.journalClosed === null &&
-    !session.closeRequested
+    !session.closeRequested &&
+    session.failureClose === null &&
+    !session.connection.closed &&
+    !session.connection.exited
   if (!isCurrent()) {
     return rejectedAcpDispatch(session)
   }
-  const modelOnly = input.executionOptions?.model
-    ? { model: input.executionOptions.model }
-    : undefined
+  const guardCompact = (): void => {
+    if (!isCurrent()) {
+      throw new StructuredAgentSessionInputNotAdmitted(rejectedAcpDispatch(session))
+    }
+    if (
+      session.spec.dialect.compactCommandIsOptional &&
+      session.options.readCommands()?.some(({ name }) => name === 'compact') === false
+    ) {
+      throw new StructuredAgentSessionInputNotAdmitted({
+        state: 'rejected',
+        ...agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
+          surface: 'rejection',
+          agentName: acpAgentName(session.spec.agent)
+        })
+      })
+    }
+  }
   try {
+    if (!session.spec.dialect.requiresModelWrite) {
+      return await session.turns.compact(input.command, guardCompact)
+    }
+    const modelOnly = input.executionOptions?.model
+      ? { model: input.executionOptions.model }
+      : undefined
     const prepared = await prepareAcpMessageOptions(
       session,
       modelOnly,
@@ -52,9 +72,7 @@ export async function compactAcpSession(
       return rejectedAcpDispatch(session)
     }
     return await session.turns.compact(input.command, () => {
-      if (!isCurrent()) {
-        throw new StructuredAgentSessionInputNotAdmitted(rejectedAcpDispatch(session))
-      }
+      guardCompact()
       assertAcpConfirmedModel(session, prepared.confirmedModel)
     })
   } catch (error) {

@@ -5,6 +5,10 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'list'],
     summary: 'List agents, chats and terminals, with their Orca session IDs',
+    rootHelp: {
+      section: 'Agents',
+      summary: 'List open agents, chats and terminals, with their Orca session IDs'
+    },
     usage: 'orca agent list [--worktree <selector>] [--state <state>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'state'],
     notes: [
@@ -20,6 +24,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'show'],
     summary: 'Show where an agent is, by its Orca session ID',
+    rootHelp: { section: 'Agents', summary: 'Show where an agent is open, by its Orca session ID' },
     usage: 'orca agent show <id> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id'],
     positionalArgs: ['id'],
@@ -32,6 +37,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'read'],
     summary: 'Read what an agent said, by its Orca session ID',
+    rootHelp: { section: 'Agents' },
     usage: 'orca agent read <id> [--limit <n>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'limit'],
     positionalArgs: ['id'],
@@ -49,6 +55,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'send'],
     summary: 'Send a message to a chat agent, by its Orca session ID',
+    rootHelp: { section: 'Agents' },
     usage: 'orca agent send <id> <text> [--now] [--retry-request <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'now', 'retry-request'],
     booleanFlags: ['now'],
@@ -66,6 +73,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['agent', 'wait'],
     summary: 'Wait for the turn that took an `agent send` message to end',
+    rootHelp: { section: 'Agents', summary: 'Wait for the turn that took an agent send to end' },
     usage: 'orca agent wait <request-id> [--timeout <seconds>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'request-id', 'timeout'],
     positionalArgs: ['request-id'],

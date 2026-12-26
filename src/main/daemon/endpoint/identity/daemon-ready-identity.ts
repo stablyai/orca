@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import {
   parseLinuxStartTicks,
   readBootIdentity
 } from '../../../agent-hooks/installation/locking/managed-hook-owner-identity'
 import type { DaemonFileLog } from '../../observability/daemon-file-log'
+import { isRecord } from '#shared/validation/record'
 
 /** Self-reported identity avoids relying on launcher PIDs that may belong to wrappers. */
 export type DaemonReadyIdentity = {
@@ -48,16 +50,12 @@ export async function readDaemonProcessIncarnation(
     return null
   }
   try {
-    const linuxStartTicks = parseLinuxStartTicks(readFileSync(`/proc/${pid}/stat`, 'utf8'))
+    const linuxStartTicks = parseLinuxStartTicks(await readFile(`/proc/${pid}/stat`, 'utf8'))
     const bootId = await readBootIdentity()
     return linuxStartTicks && bootId ? { linuxStartTicks, bootId } : null
   } catch {
     return null
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 export function parseDaemonReadyIdentity(message: unknown): DaemonReadyIdentity | null {

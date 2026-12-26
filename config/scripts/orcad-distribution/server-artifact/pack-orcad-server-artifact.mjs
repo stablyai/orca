@@ -17,7 +17,7 @@ import { c as createTar } from 'tar'
 import {
   ORCAD_NODE_RUNTIME_DIR_PREFIX,
   ORCAD_RUNTIMES_DIRNAME,
-  ORCAD_SERVER_ENTRY_FILENAME,
+  ORCAD_LAUNCHER_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
   ORCAD_VERSION_FILENAME,
@@ -156,7 +156,7 @@ function stageSlot(templateDir, target, slotDir, expectedRuntime = null) {
     standalone
   })
   writeFileSync(join(slotDir, ORCAD_VERSION_FILENAME), `${version}\n`)
-  return { version, standalone }
+  return { version, standalone, bunVersion: manifest.bunVersion ?? null }
 }
 
 // Why sh: it must run before any Node exists on the host. ELECTRON_RUN_AS_NODE=1 is how the packaged
@@ -188,6 +188,10 @@ if command -v readlink >/dev/null 2>&1 && resolved=$(readlink -f -- "$self" 2>/d
   self=$resolved
 fi
 root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd -P)
+if [ -n "\${NODE_OPTIONS:-}" ] || [ -n "\${BUN_OPTIONS:-}" ]; then
+  ORCA_OS_CA_POLICY_SET=1
+  export ORCA_OS_CA_POLICY_SET
+fi
 unset ORCA_APP_EXECUTABLE ORCA_SERVE_RUNTIME BUN_OPTIONS BUN_BE_BUN NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE
 if [ -f "$root/${SLOT_DIR}/.aot" ] && [ "$(cat "$root/${SLOT_DIR}/.aot" 2>/dev/null)" = "1" ]; then
   exec "$root/${SLOT_DIR}/orcad" --orca-internal-child cli "$@"
@@ -202,7 +206,7 @@ exec "$root/${SLOT_DIR}/orcad" --config=/dev/null --no-env-file "$root/${SLOT_DI
 function selectionEntryScript(standalone = false) {
   const selectionExpr = standalone
     ? `{ kind: 'orcad', runtime: join(slot, 'orcad'), entry: '', version }`
-    : `{ kind: 'orcad', runtime: process.execPath, entry: join(slot, ${JSON.stringify(ORCAD_SERVER_ENTRY_FILENAME)}), version }`
+    : `{ kind: 'orcad', runtime: process.execPath, entry: join(slot, ${JSON.stringify(ORCAD_LAUNCHER_FILENAME)}), version }`
   return `'use strict'
 // Answers \`orca serve\`'s runtime question for the server-only artifact (src/shared/orcad-local-serve-selection.ts).
 const { readFileSync } = require('node:fs')
@@ -267,12 +271,11 @@ export async function packOrcaServerArtifact({
   rmSync(stagingRoot, { recursive: true, force: true })
   mkdirSync(staging, { recursive: true })
 
-  const { version: orcadVersion, standalone } = stageSlot(
-    templateDir,
-    target,
-    join(staging, SLOT_DIR),
-    expectedRuntime
-  )
+  const {
+    version: orcadVersion,
+    standalone,
+    bunVersion
+  } = stageSlot(templateDir, target, join(staging, SLOT_DIR), expectedRuntime)
   const launcher = join(staging, ...LAUNCHER.split('/'))
   mkdirSync(dirname(launcher), { recursive: true })
   if (standalone) {
@@ -297,9 +300,11 @@ export async function packOrcaServerArtifact({
   mkdirSync(dirname(selectionEntry), { recursive: true })
   writeFileSync(selectionEntry, selectionEntryScript(standalone))
   const runtimeLine = standalone ? 'runtime standalone-bun' : `node ${NODE_RUNTIME_PIN.version}`
+  // A host that failed on one Bun version is never offered it again, so the client must know it.
+  const bunVersionLine = bunVersion ? `bun ${bunVersion}\n` : ''
   writeFileSync(
     join(staging, 'VERSION'),
-    `orca ${appVersion}\norcad ${orcadVersion}\n${runtimeLine}\ntarget ${target}\n`
+    `orca ${appVersion}\norcad ${orcadVersion}\n${runtimeLine}\ntarget ${target}\n${bunVersionLine}`
   )
   copyFileSync(join(root, 'LICENSE'), join(staging, 'LICENSE'))
   if (!standalone) {

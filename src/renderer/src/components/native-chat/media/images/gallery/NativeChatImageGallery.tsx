@@ -6,7 +6,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import {
   NativeChatMarkdownImageOwnerContext,
-  nativeChatImageFileLinkContext,
+  nativeChatTranscriptFileLinkContext,
+  nativeChatTranscriptFilesContext,
   type NativeChatMarkdownImageOwner
 } from '../native-chat-markdown-image-owner'
 import {
@@ -35,12 +36,13 @@ type GallerySession = {
   opener: Element
   root: Element
   fence: string
+  direction?: 'previous' | 'next'
   closedBy?: NativeChatGalleryCloseReason
 }
 
 /** Who may read the captured images: a new session, runtime or host must not keep showing them. */
 function galleryFence(owner: NativeChatMarkdownImageOwner): string {
-  return `${owner.sessionId ?? ''}\0${getLocalImageCacheKey('', null, owner.runtimeContext ?? undefined, FENCE_ACCESS)}`
+  return `${owner.sessionId ?? ''}\0${getLocalImageCacheKey('', null, nativeChatTranscriptFilesContext(owner) ?? undefined, FENCE_ACCESS)}`
 }
 
 function focusable(element: Element | null | undefined): HTMLElement | null {
@@ -209,16 +211,39 @@ export function NativeChatImageGallery({
           position={live.slice(0, session.index + 1).filter(Boolean).length}
           count={live.filter(Boolean).length}
           announcement={session.announcement}
-          fileLinkContext={nativeChatImageFileLinkContext(owner)}
+          fileLinkContext={nativeChatTranscriptFileLinkContext(owner)}
           onStep={(direction) => {
             const to = direction === 'previous' ? previous : next
             if (to >= 0) {
               setSession({
                 ...session,
                 index: to,
+                direction,
                 announcement: stepAnnouncement(t, live, to, session.entries[to].image.title)
               })
             }
+          }}
+          onBlocked={() => {
+            // A changed local file can fail validation after this gallery was captured.
+            const preferPrevious = session.direction === 'previous'
+            const to = preferPrevious && previous >= 0 ? previous : next >= 0 ? next : previous
+            if (to < 0) {
+              close('image')
+              return
+            }
+            const remaining = session.entries.filter((_, at) => at !== session.index)
+            const index = to > session.index ? to - 1 : to
+            setSession({
+              ...session,
+              entries: remaining,
+              index,
+              announcement: stepAnnouncement(
+                t,
+                live.filter((_, at) => at !== session.index),
+                index,
+                remaining[index].image.title
+              )
+            })
           }}
           canStep={{ previous: previous >= 0, next: next >= 0 }}
           onClose={close}

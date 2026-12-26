@@ -6,13 +6,18 @@ import {
   type SessionParseStats
 } from '../../ai-vault/parse-cache/session-scanner-parse-cache'
 import { isTranscriptSourceFailure } from '../../ai-vault/parsing/session-scanner-jsonl-reader'
+import { canonicalCodexRolloutKey } from '../../ai-vault/scanners/codex/codex-session-root-dedup'
+import { resolveRolloutStem, rolloutNames } from '../../codex/history/cleanup/codex-rollout-names'
+import { isArchivedCodexRolloutPath } from '../../codex/history/resume/codex-rollout-layout'
 import {
   physicalSessionCandidates,
   type SessionFileCandidate,
   type SessionFileChoice
 } from '../../ai-vault/session-scanner-types'
 import { fileIdentity } from '../storage/session-search-file-cursor'
+import { isUnderScanRoot } from '../discovery/session-search-scan-roots'
 import { REMOVALS_PER_FLUSH } from '../discovery/session-search-deleted-sources'
+import type { SessionSearchDirectoryReader } from '../discovery/session-search-directory-listings'
 import {
   isCurrentSessionSearchAlias,
   sessionSearchReadDecision
@@ -26,6 +31,9 @@ export type SessionSearchIndexPassOptions = {
   signal?: AbortSignal
   /** Snapshot of indexed rows; a missing key means the path has no row. */
   rows: ReadonlyMap<string, SessionSearchFileRow>
+  /** Set by recent passes, which list each folder's newest files in these Codex homes apart. */
+  recentPassCodexHomes?: readonly string[]
+  listings: Pick<SessionSearchDirectoryReader, 'entryExists'>
   /** Stop between files once overdue, but always read one file to avoid starving large transcripts. */
   overdue?: () => boolean
   /** Reports the current outer candidate index so lazy summary prefetch starts at the active read. */
@@ -64,6 +72,12 @@ export async function runSessionSearchIndexPass(
     throwIfAiVaultScanCancelled(options.signal)
     if (!acceptsReads()) {
       break
+    }
+    if (
+      options.recentPassCodexHomes &&
+      (await isIndexedCodexRolloutCopy(choice, options.recentPassCodexHomes, options))
+    ) {
+      continue
     }
     let deferred = false
     let due = false
@@ -171,13 +185,60 @@ function* retirableAliasRows(
         copy.file.path !== preferred.file.path &&
         rows.has(copy.file.path) &&
         // Antigravity aliases are one logs dir's compact and full transcripts, which never share a stamp.
-        (copy.agent === 'antigravity' ||
-          (copy.file.mtimeMs === preferred.file.mtimeMs &&
-            (copy.file.path.endsWith('.zst') !== preferred.file.path.endsWith('.zst') ||
-              copy.file.sizeBytes === preferred.file.sizeBytes)))
+        (copy.agent === 'antigravity' || isRedundantCopy(copy.file, preferred.file))
       ) {
         yield copy.file.path
       }
     }
   }
+}
+
+type CopyStamp = { path: string; mtimeMs: number; sizeBytes?: number | null }
+
+/** An archived copy can be older than the chat's live copy, continued in another Codex home. */
+function isRedundantCopy(copy: CopyStamp, kept: CopyStamp): boolean {
+  return (
+    (isArchivedCodexRolloutPath(copy.path) && !isArchivedCodexRolloutPath(kept.path)) ||
+    (copy.mtimeMs === kept.mtimeMs &&
+      (copy.path.endsWith('.zst') !== kept.path.endsWith('.zst') ||
+        copy.sizeBytes === kept.sizeBytes))
+  )
+}
+
+/**
+ * A recent pass lists each Codex folder's newest files apart, so a copy can arrive without the alias
+ * the index keeps; reading it would add a row the next sweep retires again (#66578).
+ */
+async function isIndexedCodexRolloutCopy(
+  choice: SessionFileChoice,
+  homes: readonly string[],
+  { rows, listings, signal }: SessionSearchIndexPassOptions
+): Promise<boolean> {
+  const path = choice.file.path
+  if (choice.agent !== 'codex' || choice.alternatives || rows.has(path)) {
+    return false
+  }
+  const key = canonicalCodexRolloutKey(path)
+  const stem = key && resolveRolloutStem(homes, path)
+  if (!stem) {
+    return false
+  }
+  const copies = rolloutNames(homes, stem).filter((copy) => {
+    const row = rows.get(copy.path)
+    return (
+      row?.state === 'current' &&
+      canonicalCodexRolloutKey(row.path) === key &&
+      isRedundantCopy(choice.file, row)
+    )
+  })
+  for (const copy of copies) {
+    // Codex archives and compresses by moving the file, so its own home's row may name the old path.
+    if (
+      !isUnderScanRoot(path, copy.home) ||
+      (await listings.entryExists(copy.path, signal)).found !== false
+    ) {
+      return true
+    }
+  }
+  return false
 }

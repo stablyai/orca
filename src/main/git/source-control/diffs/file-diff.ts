@@ -1,12 +1,11 @@
 import * as path from 'node:path'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import { gitDiffEncodingKey } from '../../../../shared/git/diff/git-diff-encoding'
-import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { gitReportedPath } from '../git-pathspec'
-import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
+import { gitDiffReadOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe, settledDiffCache } from '../git-read-cache-invalidation'
+import { readTrackedLetterCase } from '../tracked-letter-case'
 import { addGitattributesStampPaths } from '../input-stamps/gitattributes-stamp-paths'
 import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
 import {
@@ -14,16 +13,16 @@ import {
   readWorktreePathsDiffStamp,
   type WorktreeDiffStamp
 } from '../input-stamps/worktree-diff-stamp'
-import { buildDiffResult } from './diff-result'
+import { buildBlobDiffResult, buildReadableBlobDiffResult } from './diff-result'
 import { isImageOrPdfPreviewPath } from './textconv-driver'
 import {
   blobConversion,
   type GitBlobReadResult,
   type GitDiffReadOptions,
   readGitBlobAtIndexPath,
-  readGitBlobAtOidPath,
-  readWorkingTreeFile
+  readGitBlobAtOidPath
 } from './git-blob-read'
+import { readWorktreeFile } from './worktree-file-read'
 import {
   findContainingSubmodule,
   listSubmodulePaths,
@@ -34,10 +33,7 @@ import {
   readGitlinkOidFromTree,
   readWorkingSubmoduleHead
 } from '../submodules/submodule-gitlink-oid'
-import {
-  buildSubmoduleInnerCommitRangeDiff,
-  buildSubmodulePointerDiff
-} from '../submodules/submodule-diff'
+import { buildSubmoduleInnerDiff, buildSubmodulePointerDiff } from '../submodules/submodule-diff'
 
 type FileDiffOptions = GitDiffReadOptions & { oldPath?: string }
 
@@ -55,8 +51,7 @@ export async function getDiff(
     staged,
     compareAgainstHead,
     staged ? (options.oldPath ?? null) : null,
-    gitDiffEncodingKey(options),
-    ...gitRuntimeOptionsKey(options)
+    ...gitDiffReadOptionsKey(filePath, options)
   ])
   // Register before any await so concurrent reads also coalesce settled-cache lookup I/O.
   return gitDiffReadDedupe.run(readKey, () =>
@@ -178,11 +173,11 @@ async function loadDiff(
   // Gitlinks are not blobs: route root paths to pointer diffs and inner paths to submodule reads.
   const submodulePaths = await listSubmodulePaths(worktreePath, options)
   if (submodulePaths.length > 0) {
-    const matchedSubmodule = findContainingSubmodule(submodulePaths, filePath)
+    const normalizedFilePath = gitReportedPath(filePath, worktreePath, options).replace(/\/+$/, '')
+    const matchedSubmodule = findContainingSubmodule(submodulePaths, normalizedFilePath)
     if (matchedSubmodule) {
       // Validate .gitmodules paths so crafted entries cannot escape the worktree.
       const submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, matchedSubmodule)
-      const normalizedFilePath = filePath.replace(/\\/g, '/').replace(/\/+$/, '')
       if (normalizedFilePath === matchedSubmodule) {
         return notReusable(
           await buildSubmodulePointerDiff(
@@ -206,14 +201,14 @@ async function loadDiff(
       // A moved gitlink represents committed changes even when the submodule worktree is clean.
       if (fromOid && toOid && fromOid !== toOid) {
         return notReusable(
-          await buildSubmoduleInnerCommitRangeDiff(
+          await buildSubmoduleInnerDiff(
             submoduleWorktreePath,
             innerPath,
             fromOid,
             toOid,
+            staged,
             options,
-            // The unstaged route is editable, so it shows checkout bytes.
-            staged ? 'textconv' : 'checkout'
+            compareAgainstHead
           )
         )
       }
@@ -227,14 +222,7 @@ async function loadDiff(
     }
   }
 
-  let originalContent = ''
-  let modifiedContent = ''
-  let originalIsBinary = false
-  let modifiedIsBinary = false
-  let modifiedDeleted = false
-  let readFailed = false
-  let tooLarge = false
-  let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
+  let blobs: [GitBlobReadResult, GitBlobReadResult]
   const conversion = blobConversion(
     worktreePath,
     filePath,
@@ -247,83 +235,67 @@ async function loadDiff(
       ? blobConversion(worktreePath, options.oldPath, options)
       : conversion
 
+  const readHeadBlob = (headPath: string): Promise<GitBlobReadResult> =>
+    readGitBlobAtOidPath(worktreePath, 'HEAD', headPath, options, leftConversion)
   try {
     if (staged) {
       // HEAD and index blobs are independent; read them concurrently.
-      const [leftBlob, rightBlob] = await Promise.all([
-        readGitBlobAtOidPath(
-          worktreePath,
-          'HEAD',
-          options.oldPath ?? filePath,
-          options,
-          leftConversion
-        ),
-        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
-      ])
-      originalContent = leftBlob.content
-      originalIsBinary = leftBlob.isBinary
-      modifiedContent = rightBlob.content
-      modifiedIsBinary = rightBlob.isBinary
-      modifiedDeleted = !rightBlob.exists && !rightBlob.failed
-      readFailed = leftBlob.failed === true || rightBlob.failed === true
-      tooLarge = leftBlob.tooLarge === true || rightBlob.tooLarge === true
+      const readStagedSides = (
+        stagedPath: string
+      ): Promise<[GitBlobReadResult, GitBlobReadResult]> =>
+        Promise.all([
+          readHeadBlob(options.oldPath ?? stagedPath),
+          readGitBlobAtIndexPath(worktreePath, stagedPath, options, conversion)
+        ])
+      blobs = await readStagedSides(filePath)
+      // One missing side is a real add or delete; only a path Git spells differently misses both.
+      if (blobs.every((blob) => !blob.exists && !blob.failed)) {
+        const trackedPath = await readTrackedLetterCase(worktreePath, filePath, options)
+        if (trackedPath !== null) {
+          blobs = await readStagedSides(trackedPath)
+        }
+      }
     } else {
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
-      // WSL Git can use a Linux cwd while Node needs its Win32 spelling.
-      const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-      const [leftBlob, workingTreeBlob] = await Promise.all([
+      const readHeadSide = async (): Promise<GitBlobReadResult> => {
+        const blob = await readHeadBlob(filePath)
+        if (blob.exists || blob.failed) {
+          return blob
+        }
+        const trackedPath = await readTrackedLetterCase(worktreePath, filePath, options)
+        return trackedPath === null ? blob : readHeadBlob(trackedPath)
+      }
+      blobs = await Promise.all([
+        // Only the editor names a file as the disk does; other callers pass Git's own spelling.
         compareAgainstHead
-          ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
+          ? readHeadSide()
           : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
-        hostWorktreePath
-          ? readWorkingTreeFile(
-              joinWslUncGitPath(
-                hostWorktreePath,
-                gitReportedPath(filePath, worktreePath, options)
-              ) ?? path.join(hostWorktreePath, filePath),
-              options
-            )
-          : Promise.resolve(UNSPELLABLE_WORKING_TREE_READ)
+        readWorktreeFile(worktreePath, filePath, options)
       ])
-      originalContent = leftBlob.content
-      originalIsBinary = leftBlob.isBinary
-      modifiedContent = workingTreeBlob.content
-      modifiedIsBinary = workingTreeBlob.isBinary
-      modifiedDeleted = !workingTreeBlob.exists
-      readFailed = leftBlob.failed === true || workingTreeBlob.failed === true
-      tooLarge = leftBlob.tooLarge === true || workingTreeBlob.tooLarge === true
-      modifiedUtf8DiskSignature = workingTreeBlob.utf8DiskSignature
     }
   } catch {
-    readFailed = true
+    return notReusable(buildBlobDiffResult(undefined, undefined, filePath, options.maxContentBytes))
   }
 
-  const result = buildDiffResult(
-    originalContent,
-    modifiedContent,
-    originalIsBinary,
-    modifiedIsBinary,
+  const [leftBlob, rightBlob] = blobs
+  const result = await buildReadableBlobDiffResult(
+    leftBlob,
+    rightBlob,
     filePath,
-    tooLarge
+    options.maxContentBytes,
+    compareAgainstHead
   )
-  // Converted output depends on config, keys and tools the stamp doesn't cover.
-  const reusable = !readFailed && !(await conversion.hasDriver) && !(await leftConversion.hasDriver)
-  // Mark proven deletions so previewers can distinguish them from failed empty reads.
-  if (result.kind === 'binary' && modifiedDeleted) {
-    return { result: { ...result, modifiedDeleted: true }, reusable }
-  }
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
-  }
+  // Converted output and the LFS store can change independently of the stamp.
+  const reusable =
+    canReuseBlob(leftBlob) &&
+    canReuseBlob(rightBlob) &&
+    !(await conversion.hasDriver) &&
+    !(await leftConversion.hasDriver)
   return { result, reusable }
 }
 
-/** A worktree path with no host spelling is a read failure, never a proven deletion. */
-const UNSPELLABLE_WORKING_TREE_READ: GitBlobReadResult = {
-  content: '',
-  isBinary: false,
-  exists: true,
-  failed: true
+function canReuseBlob(blob: GitBlobReadResult): boolean {
+  return !blob.failed && !blob.lfsPointer
 }
 
 function notReusable(result: GitDiffResult): LoadedDiff {

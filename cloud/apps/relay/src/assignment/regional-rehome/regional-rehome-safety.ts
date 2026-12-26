@@ -35,11 +35,14 @@ export function regionalRehomeSafetyFailure(
   if (safety.controlActivityRecoveryFailures > 0) {
     return 'control_recovery_failures'
   }
-  const reconnectLimit =
-    Math.max(1, requiredCells) * REGIONAL_REHOME_RECONNECTS_PER_CELL_LIMIT
-  if (safety.reconnects > reconnectLimit) return 'elevated_reconnects'
+  const reconnectLimit = Math.max(1, requiredCells) * REGIONAL_REHOME_RECONNECTS_PER_CELL_LIMIT
+  if (safety.reconnects > reconnectLimit) {
+    return 'elevated_reconnects'
+  }
   // Last, so 'sql_failures' means no latching reason also failed.
-  if (safety.sqlFailures > REGIONAL_REHOME_SQL_FAILURES_LIMIT) return 'sql_failures'
+  if (safety.sqlFailures > REGIONAL_REHOME_SQL_FAILURES_LIMIT) {
+    return 'sql_failures'
+  }
   return null
 }
 
@@ -55,7 +58,9 @@ export function nextRegionalRehomeSqlFailuresBreach(
   sqlFailures: number,
   now: number
 ): RegionalRehomeSqlFailuresBreach {
-  if (sqlFailures <= REGIONAL_REHOME_SQL_FAILURES_LIMIT) return null
+  if (sqlFailures <= REGIONAL_REHOME_SQL_FAILURES_LIMIT) {
+    return null
+  }
   if (!breach || now - breach.lastSeenAt > REGIONAL_REHOME_SQL_FAILURES_OBSERVATION_GAP_MS) {
     return { since: now, lastSeenAt: now }
   }
@@ -77,8 +82,7 @@ export function combineRegionalRehomeSafety(
     sqlFailures: processSafety.sqlFailures + fleetSafety.sqlFailures,
     reconnects: fleetSafety.reconnects,
     controlActivityRecoveryFailures:
-      processSafety.controlActivityRecoveryFailures +
-      fleetSafety.controlActivityRecoveryFailures,
+      processSafety.controlActivityRecoveryFailures + fleetSafety.controlActivityRecoveryFailures,
     databasePoolWaiting: Math.max(
       processSafety.databasePoolWaiting,
       fleetSafety.databasePoolWaiting

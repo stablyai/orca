@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 export const CONNECTOR_HOST_KEY_FILENAME = 'connector-host-key.json'
 // Set per account when the cloud refused this key for it; that account's mints then ask to
@@ -35,10 +36,6 @@ export type ConnectorHostProof = {
   nonce: string
   signature: string
   reset?: true
-}
-
-function errorCode(error: unknown): unknown {
-  return error instanceof Error && 'code' in error ? error.code : undefined
 }
 
 function fromPkcs8(encoded: string): ConnectorHostKey | null {
@@ -63,7 +60,7 @@ async function readKey(filePath: string): Promise<ConnectorHostKey | null> {
   try {
     raw = await readFile(filePath, 'utf8')
   } catch (error) {
-    if (errorCode(error) === 'ENOENT') {
+    if (isFileMissing(error)) {
       return null
     }
     // Unreadable is not absent: a new key would lock this host out until a fresh sign-in.

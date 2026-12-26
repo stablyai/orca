@@ -11,11 +11,14 @@ import type {
   AutomationBotTarget
 } from '../../shared/automations/automation-definition'
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
-import { botAutomationSetup, chatRunAgentSetupRefusal } from '../../shared/bots/bot-agent-setup'
+import {
+  botAutomationSetup,
+  chatRunAgentSetupRefusal
+} from '../../shared/bots/settings/bot-agent-setup'
 import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
-  getOptionalPositiveIntegerFlag,
+  getOptionalNonNegativeIntegerFlag,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentStringFlag,
@@ -31,10 +34,8 @@ import { getTimezoneFlags } from './automation-timezone-flag'
 import { legacyPlaceOf } from '../../shared/connector-place-names'
 import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
-import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
 import type { AutomationOnce } from '../../shared/automation-once'
-
-export { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
 
 // A bot brings its own folder and session, so these flags have nothing to set.
 const NOT_WITH_BOT_FLAGS = [
@@ -47,7 +48,8 @@ const NOT_WITH_BOT_FLAGS = [
   'workspace-mode',
   'base-branch',
   'reuse-session',
-  'fresh-session'
+  'fresh-session',
+  'setup'
 ]
 
 const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
@@ -61,7 +63,8 @@ const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
 export function getBotAgentSetupEdit(
   flags: Map<string, string | boolean>
 ): BotAgentSetupEdit | undefined {
-  const agent = getOptionalStringFlag(flags, 'agent')
+  // An empty --agent must fail: a dropped override silently runs the automation on the bot's own agent.
+  const agent = getPresentStringFlag(flags, 'agent')
   const model = getOptionalStringFlag(flags, 'model')
   const effort = getOptionalStringFlag(flags, 'effort')
   if (agent === undefined && model === undefined && effort === undefined) {
@@ -126,7 +129,13 @@ function parseRunsIn(raw: string | undefined, fallback: AutomationBotRunsIn): Ru
 }
 
 function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undefined {
-  if (raw === undefined || raw === 'chat' || raw === 'none' || raw === 'thread') {
+  if (
+    raw === undefined ||
+    raw === 'chat' ||
+    raw === 'none' ||
+    raw === 'thread' ||
+    raw === 'owner'
+  ) {
     return raw
   }
   const [kind, ...rest] = raw.split(':')
@@ -140,7 +149,7 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    '--results-to must be chat, thread, none, channel:<channel> or linear:<issue>'
+    '--results-to must be chat, thread, owner, none, channel:<channel> or linear:<issue>'
   )
 }
 
@@ -287,7 +296,7 @@ export async function createBotAutomation(
     workspaceMode: 'existing',
     ...getTimezoneFlags(flags),
     enabled: getEnabledFlag(flags),
-    missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
+    missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),
     ...schedule,
     ...(on?.length ? { on } : {}),
     ...(once ? { once } : {}),

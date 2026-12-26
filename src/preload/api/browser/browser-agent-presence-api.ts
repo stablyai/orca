@@ -2,9 +2,9 @@ import type {
   BrowserAgentActivityEvent,
   BrowserAgentCursorEvent,
   BrowserAgentViewportEvent
-} from '../../../shared/browser/automation/browser-agent-activity-contract'
-import type { DesktopBrowserBridgeHostNotice } from '../../../shared/browser/client-hosting/desktop-browser-bridge-host-control-contract'
-import type { BrowserScreencastHostViewportEvent } from '../../../shared/browser/runtime/runtime-browser-screencast-contracts'
+} from '#shared/browser/automation/browser-agent-activity-contract'
+import type { DesktopBrowserBridgeHostNotice } from '#shared/browser/client-hosting/desktop-browser-bridge-host-control-contract'
+import type { BrowserScreencastHostViewportEvent } from '#shared/browser/runtime/runtime-browser-screencast-contracts'
 
 /** window.api.browser members through which main shows an agent driving a page. */
 export type BrowserAgentPresenceApi = {
@@ -24,6 +24,8 @@ export type BrowserAgentPresenceApi = {
   onScreencastViewportApplied?: (
     callback: (data: BrowserScreencastHostViewportEvent) => void
   ) => () => void
+  reportHostDevicePixelRatio?: (ratio: number) => void
+  reportScreencastFitScale?: (guestId: number, scale: number) => void
   screencastViewportReady?: (token: string) => void
   /** Main says, once per SSH host, that the host started controlling a browser tab. */
   onRemoteHostControlNotice?: (

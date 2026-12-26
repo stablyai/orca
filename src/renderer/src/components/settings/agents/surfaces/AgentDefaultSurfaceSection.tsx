@@ -10,7 +10,6 @@ import { useImmediateMutation } from '@/hooks/useImmediateMutation'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
 import { trackAgentDefaultSurfaceChanged } from '../../../feature-tips/feature-tip-telemetry'
 import {
   ChatSurfacePreview,
@@ -21,8 +20,8 @@ import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { Button } from '../../../ui/button'
 import { saveAgentDefaultSurface } from '../../../../lib/agent-session/launch/native-chat-provider-choice'
-import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
-import { LOCAL_SETTINGS_HOST_SCOPE } from '../../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -34,6 +33,7 @@ import {
   showKeptSurfaceNotice,
   type KeptSurfaceWriter
 } from './kept-surface-notice'
+import { appStoreActions } from '@/store/actions'
 
 /** Settings-owned notice: only while mounted, and dismissed when Settings unmounts. */
 function useKeptSurfaceNotice(): (surface: AgentDefaultSurface, writer: KeptSurfaceWriter) => void {
@@ -132,7 +132,7 @@ export function AgentDefaultSurfaceSection({
   const t = useTranslate()
   const name = useId()
   const notify = useKeptSurfaceNotice()
-  const updateSettings = useAppStore((s) => s.updateSettingsOrThrow)
+  const updateSettings = appStoreActions.updateSettingsOrThrow
   const mutation = useImmediateMutation()
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const hostSurface = useHostSetting({
@@ -183,14 +183,8 @@ export function AgentDefaultSurfaceSection({
           }
           description={
             surface === 'chat'
-              ? t(
-                  'settings.chat.launch.chatDescription',
-                  'New agents will launch in chat mode by default.'
-                )
-              : t(
-                  'settings.chat.launch.cliDescription',
-                  'New agents will launch as CLI by default.'
-                )
+              ? t('settings.chat.launch.chatDescription', 'New agents open in chat by default.')
+              : t('settings.chat.launch.cliDescription', 'New agents open in the CLI by default.')
           }
           control={
             <Button
@@ -221,7 +215,7 @@ export function AgentDefaultSurfaceSection({
               ? getHostSettingUnsupportedNote(hostLabel, t)
               : t(
                   'settings.agents.defaultSurfaceServerDescription',
-                  "The default for agents {{host}} starts itself, such as from its CLI or orchestration workers. Agents you open from this computer follow This computer's choice.",
+                  'Agents started by {{host}} use this default, including CLI and orchestration workers. Agents you open from this computer use this computer’s setting.',
                   { host: hostLabel }
                 )
         }

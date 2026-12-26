@@ -1,9 +1,5 @@
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  ClosedBrowserWorkspaceSnapshot
-} from '../browser-slice-contract'
+import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
+import type { BrowserSlice, ClosedBrowserWorkspaceSnapshot } from '../browser-slice-contract'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
@@ -13,10 +9,11 @@ import {
   afterPendingEntityTabs,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserTabFocusActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'reopenClosedBrowserTab' | 'setActiveBrowserTab'> {
   return {
     reopenClosedBrowserTab: (worktreeId, browserTabId) => {
@@ -44,7 +41,7 @@ export function createBrowserTabFocusActions(
       if (!entryToRestore) {
         return null
       }
-      /** The restored record; a layout-owner build's, before main's frame drew it, as proposed. */
+      /** The restored record; as proposed until main's frame draws it. */
       const restoredRecord = (restored: BrowserWorkspace): BrowserWorkspace | null =>
         get().browserTabsByWorktree[worktreeId]?.find((tab) => tab.id === restored.id) ??
         (hasPendingEntityTab(worktreeId, restored.id) ? restored : null)
@@ -64,7 +61,7 @@ export function createBrowserTabFocusActions(
           targetGroupId: entryToRestore.position?.groupId
         })
         const position = entryToRestore.position
-        // A layout-owner build's tab moves once main's frame drew it.
+        // The tab moves once main's frame drew it.
         afterPendingEntityTabs(worktreeId, restored.id, () =>
           restoreRecentlyClosedTabPosition(get, worktreeId, restored.id, position)
         )
@@ -98,7 +95,7 @@ export function createBrowserTabFocusActions(
 
         restoreRecentlyClosedTabPosition(get, worktreeId, restored.id, position)
       }
-      // A layout-owner build adds the pages once main drew the tab, and selects once it added them.
+      // Add the pages once main drew the tab, and select once it added them.
       afterPendingEntityTabs(worktreeId, restored.id, () => {
         for (const p of restPages) {
           get().createBrowserPage(restored.id, p.url, {
@@ -138,6 +135,9 @@ export function createBrowserTabFocusActions(
 
       // Why: notify the CDP bridge of the active guest; it keys on page IDs not workspace IDs, so resolve the workspace's active page.
       const workspace = findWorkspace(get().browserTabsByWorktree, tabId)
+      if (workspace) {
+        clearPendingFrameDrawnFollow(workspace.worktreeId)
+      }
       const activePage = workspace?.activePageId
         ? (get().browserPagesByWorkspace[workspace.id] ?? []).find(
             (page) => page.id === workspace.activePageId

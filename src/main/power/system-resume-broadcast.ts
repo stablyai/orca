@@ -1,6 +1,11 @@
-import { BrowserWindow, powerMonitor } from 'electron'
+import { app, BrowserWindow, powerMonitor } from 'electron'
 import { recordCrashBreadcrumb } from '../crash-reporting/breadcrumbs/crash-breadcrumb-store'
-import { publishSystemResume, publishSystemSuspend } from './system-power-lifecycle'
+import {
+  getSystemPowerState,
+  onSystemResume,
+  publishSystemResume,
+  publishSystemSuspend
+} from './system-power-lifecycle'
 
 export const SYSTEM_RESUMED_CHANNEL = 'system:resumed'
 
@@ -28,6 +33,7 @@ type ResumeBroadcastWindow = {
 
 type SystemResumeBroadcastOptions = {
   resumeSource?: ResumeEventSource
+  activitySource?: ResumeEventSource
   getWindows?: () => ResumeBroadcastWindow[]
   now?: () => number
   platform?: NodeJS.Platform
@@ -41,6 +47,8 @@ export function registerSystemResumeBroadcast(
   options: SystemResumeBroadcastOptions = {}
 ): () => void {
   const resumeSource: ResumeEventSource = options.resumeSource ?? powerMonitor
+  const activitySource: ResumeEventSource | undefined =
+    options.activitySource ?? (app && typeof app.on === 'function' ? app : undefined)
   const getWindows = options.getWindows ?? (() => BrowserWindow.getAllWindows())
   const now = options.now ?? Date.now
   const platform = options.platform ?? process.platform
@@ -54,15 +62,25 @@ export function registerSystemResumeBroadcast(
 
   const onResume = (): void => {
     const suspendedForMs = suspendedAt === null ? null : Math.max(0, now() - suspendedAt)
-    suspendedAt = null
     if (suspendedForMs !== null && suspendedForMs >= MIN_REPORTABLE_SUSPEND_MS) {
       recordCrashBreadcrumb('system_slept', { suspendedForMs })
     }
     publishSystemResume()
+  }
+
+  // The heartbeat can recover a missed OS resume without going through onResume.
+  const unsubscribeResume = onSystemResume(() => {
+    suspendedAt = null
     for (const window of getWindows()) {
       if (!window.isDestroyed()) {
         window.webContents.send(SYSTEM_RESUMED_CHANNEL)
       }
+    }
+  })
+
+  const onActivity = (): void => {
+    if (getSystemPowerState() === 'suspended') {
+      onResume()
     }
   }
 
@@ -73,6 +91,7 @@ export function registerSystemResumeBroadcast(
     }
     const onUnlockScreen = (): void => {
       recordCrashBreadcrumb('system_power_event', { event: 'unlock-screen' })
+      onActivity()
     }
     const onSpeedLimitChange = (details?: unknown): void => {
       const limit = readNumericLimit(details)
@@ -99,18 +118,25 @@ export function registerSystemResumeBroadcast(
     }
     standbyListeners.push(
       ['user-did-resign-active', onUserResign],
-      ['thermal-state-change', onThermalChange]
+      ['thermal-state-change', onThermalChange],
+      ['unlock-screen', onActivity],
+      ['user-did-become-active', onActivity]
     )
+  } else {
+    standbyListeners.push(['unlock-screen', onActivity])
   }
   for (const [event, listener] of standbyListeners) {
     resumeSource.on(event, listener)
   }
 
+  activitySource?.on('browser-window-focus', onActivity)
   resumeSource.on('suspend', onSuspend)
   resumeSource.on('resume', onResume)
   return () => {
     resumeSource.off('suspend', onSuspend)
     resumeSource.off('resume', onResume)
+    activitySource?.off('browser-window-focus', onActivity)
+    unsubscribeResume()
     for (const [event, listener] of standbyListeners) {
       resumeSource.off(event, listener)
     }

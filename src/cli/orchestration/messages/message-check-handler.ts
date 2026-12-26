@@ -4,15 +4,20 @@ import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
 import { printOrchestrationResult } from '../agent-view'
 import { checkView } from './message-agent-views'
-import { getOptionalStringFlag } from '../../arguments/flags'
+import { getPresentNonBlankStringFlag } from '../../arguments/flags'
+import { readCallerPaneKey } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type {
+  RuntimeRequestSelection,
+  RuntimeRpcSuccess
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   formatOrchestrationCheckText,
   prepareOrchestrationCheckOutput,
   type LegacyCompatibilityResult,
   type OrchestrationMessageSummary as MessageSummary
-} from '../../../shared/orchestration/mailbox/orchestration-check-output'
+} from '#shared/orchestration/mailbox/orchestration-check-output'
+import { ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { startCheckKeepalive } from './check-keepalive'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
@@ -40,8 +45,7 @@ type CheckResult = {
 
 export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
   'orchestration check': async (ctx) => {
-    const { flags, client, cwd, json } = ctx
-    await refuseAgentServerRoute('check', ctx)
+    const { flags, client, json } = ctx
     const wait = flags.has('wait')
     const peek = flags.has('peek')
     // Older runtimes ignore peek, making --unread --peek destructive.
@@ -52,31 +56,46 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
       )
     }
     const timeoutMs = getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms')
-    const explicitTerminal = getOptionalStringFlag(flags, 'terminal')
-    const terminal = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'terminal')
+    const types = getPresentNonBlankStringFlag(flags, 'types')
+    const run = getPresentNonBlankStringFlag(flags, 'run')
+    const dispatch = getPresentNonBlankStringFlag(flags, 'dispatch')
+    if (run && dispatch) {
+      throw new RuntimeClientError('invalid_argument', 'Choose either --dispatch or --run.')
+    }
+    const ack = getPresentNonBlankStringFlag(flags, 'ack')
+    await refuseAgentServerRoute('check', ctx)
+    const terminal = await resolveOrchestrationTerminalHandle(flags, client, 'terminal')
     // Sessions use their injected id; inherited pane keys belong to a different caller.
     const paneKey =
-      explicitTerminal || terminal === undefined ? undefined : process.env.ORCA_PANE_KEY
+      flags.has('terminal') || terminal === undefined ? undefined : readCallerPaneKey(process.env)
     const callerLabel = orchestrationCallerLabel(terminal)
     const stopKeepalive = wait ? startCheckKeepalive(timeoutMs) : null
     let result: Awaited<ReturnType<typeof client.call<CheckResult>>>
     try {
-      result = await callOrchestrationMutation<CheckResult>(client, flags, 'orchestration.check', {
+      const params = {
         terminal,
         terminalPaneKey: paneKey || undefined,
         // unread:false makes hosts that ignore peek fall back to non-consuming all mode.
         unread: flags.has('unread') ? true : peek ? false : undefined,
         peek: peek ? true : undefined,
         all: flags.has('all') ? true : undefined,
-        types: getOptionalStringFlag(flags, 'types'),
+        types,
         format: flags.has('format') ? true : undefined,
         inject: flags.has('inject') ? true : undefined,
         compatibilityCliCommand: resolveCompatibilityCliCommand(),
-        run: getOptionalStringFlag(flags, 'run'),
-        ack: getOptionalStringFlag(flags, 'ack'),
+        run,
+        dispatch,
+        ack,
         wait: wait ? true : undefined,
         timeoutMs
-      })
+      }
+      result = await callOrchestrationMutation<CheckResult>(
+        client,
+        flags,
+        'orchestration.check',
+        params,
+        dispatch ? { requestSelection: namedDispatchSelection(params) } : undefined
+      )
     } finally {
       stopKeepalive?.()
     }
@@ -101,12 +120,36 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
         terminal,
         compatibilityAck: JSON.stringify({
           messageIds: compatibilityAck,
-          types: getOptionalStringFlag(flags, 'types')
+          types: types
             ?.split(',')
             .map((type) => type.trim())
             .filter(Boolean)
         })
       })
+    }
+  }
+}
+
+/** Checked on the connection that sends the read, so a runtime replaced in between cannot take it. */
+function namedDispatchSelection(params: unknown): RuntimeRequestSelection {
+  return {
+    separateSocketRefusal:
+      "A named Dispatch cannot be read through a paired machine's WSL host. Run check inside that WSL host, or check without --dispatch. No messages were read.",
+    paramsForStatus: (status) => {
+      const capabilities =
+        typeof status === 'object' &&
+        status !== null &&
+        'capabilities' in status &&
+        Array.isArray(status.capabilities)
+          ? status.capabilities
+          : []
+      if (!capabilities.includes(ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY)) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          'The connected Orca runtime cannot read a named Dispatch. Update Orca there, or check without --dispatch. No messages were read.'
+        )
+      }
+      return params
     }
   }
 }

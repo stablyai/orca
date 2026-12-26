@@ -1,0 +1,154 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store/index'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { captureNativeChatStagedInput } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { nativeChatPastedTextToken } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
+import { projectNativeChatPastedText } from '@/components/native-chat/paste/native-chat-composer-pasted-text-references'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { openMovedProjectChat } from './structured-chat-moved-project'
+
+const { call } = vi.hoisted(() => ({ call: vi.fn() }))
+vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
+  callStructuredAgentSession: call
+}))
+vi.mock(
+  '@/runtime/native-chat/host-capabilities/structured-chat-host-permission',
+  async (load) => ({
+    ...(await load<object>()),
+    readStructuredChatHostPermissionVerdict: async () => ({ kind: 'allowed' })
+  })
+)
+
+const { upload } = vi.hoisted(() => ({ upload: vi.fn() }))
+vi.mock('@/store/native-chat/attachments/native-chat-session-attachment-upload', () => ({
+  prepareNativeChatSessionAttachmentUpload: async () => ({
+    ok: true,
+    target: { environmentId: 'wsl:qarun' }
+  }),
+  uploadNativeChatSessionAttachmentPaths: upload
+}))
+
+const HOST = 'runtime:wsl%3Aqarun'
+const KEY = 'folder:f1'
+const OLD_DRAFT = structuredAgentSessionDraftScopeKey('old-chat')
+const initial = useAppStore.getState()
+const open = () =>
+  openMovedProjectChat({ workspaceKey: KEY, hostId: HOST, agent: 'claude', sessionId: 'old-chat' })
+const newChats = () => useAppStore.getState().unifiedTabsByWorktree[KEY] ?? []
+const draftOf = (sessionId: string) =>
+  readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey(sessionId)).text
+
+beforeEach(() => {
+  replaceRuntimeEnvironmentRevisions([{ id: 'wsl:qarun', createdAt: 1, pairingRevision: 1 }])
+  useAppStore.setState({
+    ...initial,
+    folderWorkspaces: [
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the owner fields are read.
+      { id: 'f1', projectGroupId: 'g', folderPath: '/home/u/fw', executionHostId: HOST } as never
+    ]
+  })
+  updateNativeChatComposerDraft(
+    OLD_DRAFT,
+    {
+      text: 'typed text',
+      owner: { workspaceId: KEY, executionHostId: 'local' }
+    },
+    'immediate'
+  )
+})
+
+afterEach(() => {
+  call.mockReset()
+  vi.unstubAllGlobals()
+})
+
+it('keeps the typed text in the old chat until the host has started the new one', async () => {
+  let started = (): void => {}
+  const gate = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  call.mockImplementation(async (_target, method) => {
+    if (method === 'agentSession.createSupport') {
+      return { supported: true }
+    }
+    await gate
+    return {
+      ok: true,
+      value: { sessionId: newChats()[0]!.entityId, fence: 1, page: { submissions: [] } }
+    }
+  })
+  const opened = open()
+  await open()
+  expect(newChats()).toHaveLength(1)
+  expect(draftOf('old-chat')).toBe('typed text')
+  started()
+  await opened
+  expect(draftOf('old-chat')).toBe('')
+  expect(draftOf(newChats()[0]!.entityId)).toBe('typed text')
+})
+
+it("uploads the moved draft's image, text file and long paste when the new chat sends them", async () => {
+  const image = 'C:\\Users\\dev\\shot.png'
+  const file = 'C:\\Users\\dev\\notes.txt'
+  const pasted = 'C:\\Users\\dev\\paste.txt'
+  const pasteId = '0b8f7a52-6d0e-4c1f-9a57-3f1f6f0c2d11'
+  const text = `read @${file} and ${nativeChatPastedTextToken(pasteId)} and @C:\\Users\\dev\\folder`
+  vi.stubGlobal('window', {
+    api: {
+      fs: {
+        stat: async ({ filePath }: { filePath: string }) => ({
+          isDirectory: filePath.endsWith('folder')
+        })
+      }
+    }
+  })
+  updateNativeChatComposerDraft(
+    OLD_DRAFT,
+    { text, images: [{ id: 'i', path: image }], pastedTextFiles: { [pasteId]: pasted } },
+    'immediate'
+  )
+  upload.mockImplementation(async ([sourcePath]: string[]) => ({
+    uploaded: [{ sourcePath, path: `/up/${sourcePath!.split('\\').at(-1)}` }],
+    failed: []
+  }))
+  call.mockImplementation(async (_target, method) =>
+    method === 'agentSession.createSupport'
+      ? { supported: true }
+      : {
+          ok: true,
+          value: { sessionId: newChats()[0]!.entityId, fence: 1, page: { submissions: [] } }
+        }
+  )
+  await open()
+  const sessionId = newChats()[0]!.entityId
+  const scope = structuredAgentSessionDraftScopeKey(sessionId)
+  const draft = readNativeChatComposerDraft(scope)
+  const input = {
+    text: projectNativeChatPastedText(draft.text, draft.pastedTextFiles),
+    attachments: draft.images
+  }
+  const sent = await captureNativeChatStagedInput(scope, input).prepare(input, {
+    sessionId,
+    runtimeEnvironmentId: 'wsl:qarun'
+  })
+  expect(sent.attachments?.map(({ path }) => path)).toEqual(['/up/shot.png'])
+  expect(sent.text).toContain('/up/notes.txt')
+  expect(sent.text).toContain('/up/paste.txt')
+  expect(sent.text).toContain('@C:\\Users\\dev\\folder')
+})
+
+it('keeps the typed text in the old chat when the host refuses the new one', async () => {
+  call.mockResolvedValue({ supported: false })
+  await open()
+  expect(draftOf('old-chat')).toBe('typed text')
+})
+
+it('keeps the typed text in the old chat when the host cannot be reached', async () => {
+  call.mockRejectedValue(new Error('unreachable'))
+  await open()
+  expect(draftOf('old-chat')).toBe('typed text')
+})

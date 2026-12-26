@@ -3,7 +3,7 @@ import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
@@ -20,14 +20,14 @@ import {
   type AgentReadResult,
   type AgentReadTool,
   type AgentShowResult
-} from '../../shared/agent-conversations/agent-conversation-contracts'
-import { AGENT_STATUS_STATES } from '../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+} from '#shared/agent-conversations/agent-conversation-contracts'
+import { AGENT_STATUS_STATES } from '#shared/agent-status/contracts/agent-status-types'
+import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import {
   AGENT_SESSION_UNATTACHED_REFUSAL_CODE,
   isUnattachedAgentSessionReadRefusal
-} from '../../shared/agent-session/failures/structured-agent-session-read-refusal'
+} from '#shared/agent-session/failures/structured-agent-session-read-refusal'
 
 export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
   'agent list': async ({ flags, client, cwd, json }) => {
@@ -52,7 +52,7 @@ export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
       'agent.list',
       { ...(worktreeId ? { worktreeId } : {}), ...(state ? { state } : {}) }
     )
-    await annotateOmittedHostScope(result.result)
+    await annotateOmittedHostScope(result.result, client.environmentSelector)
     printResult(result, json, formatAgentList)
   },
   'agent show': async ({ flags, client, json }) => {

@@ -4,7 +4,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { AUTOMATION_EVENT_KINDS } from '../automation-event-triggers'
 import { WEBHOOK_WHERE_OPS } from '../connector-webhook-contract'
 import { requiredString } from './rpc-param-primitives'
-import { BotAgentSetupSchema } from '../bots/bot-agent-setup'
+import { BotAgentSetupSchema } from '../bots/settings/bot-agent-setup'
 
 const createResultPlaceRef = () => ({
   ref: z.string().min(1).optional(),
@@ -26,6 +26,7 @@ export const AutomationBotTarget = lazyZodSchema(() => {
       z.literal('chat'),
       z.literal('none'),
       z.literal('thread'),
+      z.literal('owner'),
       // An id or key, or a link or #name the host looks up; ref and label as the host saved them.
       z.object({ channel: requiredString('Missing channel'), ...ResultPlaceRef }),
       z.object({ linearIssue: requiredString('Missing Linear issue'), ...ResultPlaceRef })

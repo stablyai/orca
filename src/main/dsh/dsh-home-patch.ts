@@ -8,6 +8,8 @@ const END_MARKER = '# <<< orca-managed-dsh-hooks <<<'
 /** DSH targets patch rows by ID, so keep this stable. */
 const MANAGED_ROW_ID = 'orca-agent-hooks'
 
+export const DSH_HOOK_MARKERS = [START_MARKER, END_MARKER, MANAGED_ROW_ID] as const
+
 const EMPTY_FLOW_SEQUENCE = '[]'
 
 export type ManagedDshPatchRegion = { startLine: number; endLine: number }

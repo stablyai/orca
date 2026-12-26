@@ -1,5 +1,5 @@
 /**
- * Readies a distro's WSL host for an automatic move step (D3a), never booting the distro (A1):
+ * Readies a distro's WSL host for an automatic move step, never booting the distro:
  * only a distro the running-distro read confirms gets its host connected, or added for a bridge
  * user who never added one. A failed read proves nothing, so it never counts as stopped.
  */
@@ -12,14 +12,16 @@ import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hos
 import type { WslMoveHostReadiness } from '../orchestration/wsl-move-orchestrator-ports'
 
 export type WslMoveHostReadinessDeps = {
-  /** Defaults to the gate's settled read: a distro a link just died in may still be listed. */
+  /** Defaults to the gate's settled read, begun now: after a stop, a kept list would hide a later start. */
   readRunningDistros?: (distro: string) => Promise<WslRunningDistrosRead>
   isHostReady: (distro: string) => boolean
-  /** E11: a Remove that could not prove the server stopped; such a host is never touched. */
+  /** A Remove that could not prove the server stopped; such a host is never touched. */
   removalPending: (distro: string) => boolean | Promise<boolean>
   hasHost: (distro: string) => boolean | Promise<boolean>
+  /** The user keeps this host disconnected: an automatic step leaves it so. */
+  keptDisconnected: (distro: string) => boolean | Promise<boolean>
   /** Connects an added host; called only for a confirmed-running distro, and never to boot it. */
-  connect: (distro: string, request: { noBoot: true }) => Promise<void>
+  connect: (distro: string, request: { noBoot: true; background: true }) => Promise<void>
   /** Adds a host without starting a stopped distro. */
   add: (distro: string) => Promise<WslHostAddResult>
 }
@@ -28,12 +30,15 @@ export async function prepareWslMoveHost(
   deps: WslMoveHostReadinessDeps,
   distro: string,
   /** False once the user declined the distro (a Remove, a release) during the waits here. */
-  stillWanted: () => boolean = () => true
+  stillWanted: () => boolean = () => true,
+  connectOnly = false
 ): Promise<WslMoveHostReadiness> {
   if (await deps.removalPending(distro)) {
     return 'failed'
   }
-  const readRunning = deps.readRunningDistros ?? readSettledConfirmedRunningWslDistros
+  const readRunning =
+    deps.readRunningDistros ??
+    ((target) => readSettledConfirmedRunningWslDistros(target, performance.now()))
   const running = await readRunning(distro).catch((): WslRunningDistrosRead => ({
     status: 'unavailable'
   }))
@@ -42,7 +47,9 @@ export async function prepareWslMoveHost(
   }
   const key = wslMoveJournalKey(distro)
   if (!running.distros.some((candidate) => wslMoveJournalKey(candidate) === key)) {
-    return 'not-running'
+    // `not-running` is checked again; a host the user keeps disconnected has nothing to wait for.
+    const leftAlone = (await deps.hasHost(distro)) && (await deps.keptDisconnected(distro))
+    return leftAlone ? 'failed' : 'not-running'
   }
   if (deps.isHostReady(distro)) {
     return 'ready'
@@ -53,12 +60,13 @@ export async function prepareWslMoveHost(
   }
   try {
     if (await deps.hasHost(distro)) {
-      if (!stillWanted()) {
+      if ((await deps.keptDisconnected(distro)) || !stillWanted()) {
         return 'failed'
       }
       // The list may have gone stale since: a stopped distro must fail the step, not boot.
-      await deps.connect(distro, { noBoot: true })
-    } else if (!stillWanted() || !(await deps.add(distro)).ok) {
+      // An automatic step, not the user's: it respects a held lasting launch refusal.
+      await deps.connect(distro, { noBoot: true, background: true })
+    } else if (connectOnly || !stillWanted() || !(await deps.add(distro)).ok) {
       return 'failed'
     }
   } catch {

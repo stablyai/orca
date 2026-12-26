@@ -4,13 +4,13 @@ import { endSubprocessStdin } from '../../../../shared/process-streams/subproces
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { nativeExecutableResolver } from '@orca/process-host/native-executable-resolution'
 import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
-import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-path-resolver'
+import { resolveSelectedLocalCommand } from '../../../command-path/command-path-resolver'
 import { createAbortError } from './abort-error'
 import { endAbandonedWorkerChild, killSpawnedCommandTree } from './spawned-command-tree-kill'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
 import {
   capturesOnWorker,
-  observeCapturedStderr,
+  observeCapturedOutput,
   resolveCaptureEnv,
   spawnedExecFile,
   workerExecFile,
@@ -193,7 +193,7 @@ export function execFileCapture(
           if (settled) {
             return
           }
-          if (options.canStart?.() === false) {
+          if (options.canStart?.() === false || options.canDispatch?.() === false) {
             reportChildTerminated()
             finish(createAbortError())
             return
@@ -208,7 +208,7 @@ export function execFileCapture(
             )
           )
         } else {
-          if (options.canStart?.() === false) {
+          if (options.canStart?.() === false || options.canDispatch?.() === false) {
             reportChildTerminated()
             finish(createAbortError())
             return
@@ -222,7 +222,7 @@ export function execFileCapture(
             ...(process.platform === 'win32' ? { onOverflow: stop } : {})
           }
           child = useWorker
-            ? workerExecFile(command, args, workerOptions, complete)
+            ? workerExecFile(command, args, workerOptions, complete, options.boundOutputAfterExit)
             : ownedPosixGroup
               ? spawnedExecFile(command, captureOptions, complete, () =>
                   spawnNativeProcess(
@@ -278,9 +278,7 @@ export function execFileCapture(
       } else {
         child.once('close', reportChildTerminated)
       }
-      if (options.onStderr) {
-        observeCapturedStderr(child, options.onStderr)
-      }
+      observeCapturedOutput(child, options)
 
       // Non-interactive signers must see EOF instead of waiting on an open pipe.
       if ('id' in child) {

@@ -10,8 +10,10 @@ import {
   type RuntimeEnvironmentStatus
 } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { ensureLocalRuntimeCapabilities } from '../../hosts/capabilities/local-runtime-capabilities'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 /** One registered-agent cache per execution host/runtime. Query only capable hosts; unknown/unsupported hosts offer built-ins. Runtime changes invalidate learned lists until that instance answers. */
 
@@ -28,12 +30,12 @@ const entries = new Map<string, HostAgentsEntry>()
 const inflight = new Map<string, Promise<void>>()
 /** Host runtimes whose last read failed, keyed like `inflight`: unlearned but not loading. */
 const failed = new Set<string>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let version = 0
 
 function publish(): void {
   version += 1
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 /** Changes whenever any host's list does; a React snapshot for `subscribeHostStructuredAgents`. */
@@ -115,6 +117,13 @@ export function loadHostStructuredAgents(
     runtimeId === null ? {} : { expectedEnvironmentRuntimeId: runtimeId }
   )
     .then((result) => {
+      // An older runtime can answer after a replacement has populated this host's cache.
+      if (
+        host.kind === 'runtime' &&
+        currentRuntimeId(executionHostId, readRuntimeStatuses()) !== runtimeId
+      ) {
+        return
+      }
       const agents = decodeAgentSessionAgentsResult(result)
       if (!agents) {
         throw new Error('Invalid registered-agent response')
@@ -168,12 +177,7 @@ export function retainHostStructuredAgents(executionHostIds: ReadonlySet<string>
   forgetHostStructuredAgents([...entries.keys()].filter((id) => !executionHostIds.has(id)))
 }
 
-export function subscribeHostStructuredAgents(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeHostStructuredAgents = listeners.subscribe
 
 function hostRuntimeKey(executionHostId: string, runtimeId: string | null): string {
   return `${executionHostId}\u0000${runtimeId ?? ''}`

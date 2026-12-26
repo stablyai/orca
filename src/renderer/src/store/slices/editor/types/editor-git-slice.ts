@@ -1,4 +1,4 @@
-import type { RemoteOpKind } from '@/components/right-sidebar/source-control/review/source-control-primary-action-types'
+import type { RemoteOpKind } from '@/lib/source-control/actions/source-control-primary-action-types'
 import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import type {
   GitBranchChangeEntry,
@@ -8,6 +8,7 @@ import type {
   GitBranchLineTotal,
   GitConflictKind,
   GitConflictOperation,
+  GitPullResult,
   GitStatusEntry,
   GitStatusResult,
   GitUpstreamStatus,
@@ -29,6 +30,8 @@ export type EditorGitSlice = {
 
   gitStatusByWorktree: Record<string, GitStatusEntry[]>
   gitStatusHeadByWorktree: Record<string, string>
+  /** True when the last successful Git status reported `core.ignorecase=true` for this checkout. */
+  gitStatusIgnoreCaseByWorktree: Record<string, true>
   gitRebaseIndexObservationByWorktree: Record<string, string | undefined>
   /** The paused operation's run identity from the last status read; Abort is bound to it. */
   gitOperationRunIdentityByWorktree: Record<string, string | null | undefined>
@@ -78,13 +81,13 @@ export type EditorGitSlice = {
     connectionId?: string,
     pushTarget?: GitPushTarget,
     options?: GitRuntimeOperationOptions
-  ) => Promise<void>
+  ) => Promise<GitPullResult>
   syncBranch: (
     worktreeId: string,
     worktreePath: string,
     connectionId?: string,
     pushTarget?: GitPushTarget,
-    options?: GitRuntimeOperationOptions
+    options?: GitRuntimeOperationOptions & { reviewedPush?: () => Promise<void> }
   ) => Promise<void>
   rebaseFromBase: (
     worktreeId: string,

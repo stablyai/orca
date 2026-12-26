@@ -2,22 +2,41 @@ import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
+import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentation/agent-list-status'
+import {
+  getSyntheticAgentTitleProfile,
+  shouldDriveSyntheticAgentTitleFromHook
+} from '../../shared/agent-status/title/synthetic-agent-title'
 import {
   configureAiVaultSessionSources,
-  folderWorkspacePathsFromList
+  folderWorkspacePathsFromList,
+  taskFolderRootsFromStore
 } from '../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureRemoteAiVaultSessionDelete } from '../ai-vault/deletion/ai-vault-remote-delete-registry'
-import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import { setMigrationUnsupportedPtyListener } from '../agent-hooks/observations/migration-unsupported-pty-state'
+import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { buildAgentStatusWindowPush } from '../agent-hooks/window/agent-status-window-push'
+import {
+  ownerWindowHearsMigrationNotice,
+  ownerWindowShowsAgentPane
+} from '../agent-hooks/window/owner-window-agent-status'
+import {
+  registerAgentHookHandlers,
+  type AgentHookIpcRegistrar
+} from '../ipc/agent-hooks/agent-hooks'
+import { getPtyIdForPaneKey } from '../pty/pane/key-state'
 import type { Store } from '../persistence/loading-store/store'
+import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
 import type { BackendExposedCoreServices } from './core-runtime'
+import type { BackendServiceCleanup } from './service-composition'
 
 const channelsByPrefix = (prefix: string) =>
   BACKEND_CORE_IPC_INVOKE_CHANNELS.filter((c) => c.startsWith(prefix))
 
 export type RegisterBackendCoreIpcOptions = {
-  registrar: IpcHandleRegistrar
+  registrar: AgentHookIpcRegistrar
   userDataPath: string
   runtime: OrcaRuntimeService
   store: Store
@@ -27,11 +46,112 @@ export type RegisterBackendCoreIpcOptions = {
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
     args: unknown[]
-  ) => void
+  ) => Promise<void> | void
   hostTrash: (path: string) => Promise<void>
+  onSenderCleanupRegistered?: (cb: (senderId: number) => void) => void
 }
 
-/** Registers Row 7a IPC groups (stats, automations, worktree hooks, AI Vault) in the desktop backend. */
+function syncBackendSyntheticTitle(
+  runtime: OrcaRuntimeService,
+  paneKey: string,
+  agentType: string | undefined,
+  state: Parameters<typeof shouldDriveSyntheticAgentTitleFromHook>[1]
+): void {
+  const profile = getSyntheticAgentTitleProfile(agentType)
+  const ptyId = profile ? getPtyIdForPaneKey(paneKey) : undefined
+  if (!profile || !ptyId) {
+    return
+  }
+  const title = shouldDriveSyntheticAgentTitleFromHook(agentType, state)
+    ? state === 'working'
+      ? `⠋ ${profile.workingLabel}`
+      : state === 'blocked' || state === 'waiting'
+        ? profile.permissionLabel
+        : profile.idleLabel
+    : state === 'working' &&
+        profile.synthesizeTerminalTitle !== false &&
+        [profile.idleLabel, profile.permissionLabel].includes(
+          runtime.getTrackedPtyTitle(ptyId) ?? ''
+        )
+      ? `⠋ ${profile.workingLabel}`
+      : null
+  if (title) {
+    runtime.parts.ingestion.ingestSyntheticTitleFrame(ptyId, `\x1b]0;${title}\x07`)
+  }
+}
+
+/** Installs desktop status/clear/migration/awake-lease push bridges on backend's `agentHookServer`. */
+export function installBackendAgentStatusPublisher(opts: {
+  runtime: OrcaRuntimeService
+  agentHookServer: AgentHookServer
+  hostSend: RegisterBackendCoreIpcOptions['hostSend']
+  registerCleanup: (cleanup: BackendServiceCleanup) => void
+}): void {
+  const { runtime, agentHookServer, hostSend, registerCleanup } = opts
+  let disposed = false
+  let sendTail: Promise<void> = Promise.resolve()
+  // A dismissal must not be undone by a status captured before it but still queued.
+  const queuedSends = new Set<{ paneKey?: string; dropped?: true }>()
+  const enqueue = (channel: BackendCoreIpcHostSendChannel, args: unknown[], paneKey?: string) => {
+    const queued: { paneKey?: string; dropped?: true } = { paneKey }
+    queuedSends.add(queued)
+    sendTail = sendTail.then(async () => {
+      queuedSends.delete(queued)
+      if (!disposed && !queued.dropped) {
+        await hostSend(null, channel, args)
+      }
+    })
+  }
+  const stopDrop = agentHookServer.subscribeStatusDrop((paneKey) => {
+    queuedSends.forEach((queued) => queued.paneKey === paneKey && (queued.dropped = true))
+  })
+  agentHookServer.setListener((row) => {
+    if (!row.providerSessionOnly && !row.structuredHost) {
+      syncBackendSyntheticTitle(runtime, row.paneKey, row.payload.agentType, row.payload.state)
+    }
+    const push = buildAgentStatusWindowPush(row, runtime)
+    if (push) {
+      enqueue('agentStatus:set', [push], row.paneKey)
+    }
+  })
+  agentHookServer.setPaneStatusClearListener((clear) => {
+    if (!('paneKey' in clear) || ownerWindowShowsAgentPane(runtime, clear)) {
+      enqueue('agentStatus:clear', [clear])
+    }
+  })
+  setMigrationUnsupportedPtyListener((ev) => {
+    const ok =
+      ev.type === 'set'
+        ? ownerWindowHearsMigrationNotice(runtime, ev.entry)
+        : ownerWindowShowsAgentPane(runtime, { ptyId: ev.ptyId })
+    if (ok) {
+      enqueue(
+        ev.type === 'set'
+          ? 'agentStatus:migrationUnsupported'
+          : 'agentStatus:migrationUnsupportedClear',
+        [ev.type === 'set' ? ev.entry : { ptyId: ev.ptyId }]
+      )
+    }
+  })
+  const stopAwake = bindAgentAwakeToHookStatus(agentHookServer, {
+    updateStatus: (paneKey, status) =>
+      enqueue('agentStatus:awakeLease', [
+        { op: 'update', paneKey, ...(status !== undefined && { status }) }
+      ]),
+    observeStatusFreshness: (status) =>
+      enqueue('agentStatus:awakeLease', [{ op: 'freshness', status }])
+  })
+  registerCleanup(() => {
+    disposed = true
+    stopAwake()
+    stopDrop()
+    agentHookServer.setListener(null)
+    agentHookServer.setPaneStatusClearListener(null)
+    setMigrationUnsupportedPtyListener(null)
+  })
+}
+
+/** Registers Row 7a IPC groups (stats, automations, worktree hooks, AI Vault, agentStatus) in the desktop backend. */
 export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptions): void {
   const {
     registrar,
@@ -41,26 +161,48 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     services,
     hasLiveDesktopRenderer,
     hostSend,
-    hostTrash
+    hostTrash,
+    onSenderCleanupRegistered
   } = opts
   registrar.handle('stats:summary', () => services.stats.getSummary())
+  registerAgentHookHandlers(registrar, runtime, {
+    getPtyIdForPaneKey,
+    restartOffers: runtime.parts.recovery.terminalWorkerRestartOffers
+  })
+  let listVerdictsSenderId: number | null = null
+  registrar.removeAllListeners?.('agentStatus:listVerdicts')
+  registrar.on('agentStatus:listVerdicts', (event, update: AgentListVerdictUpdate | null) => {
+    listVerdictsSenderId = update === null ? null : (event?.sender?.id ?? listVerdictsSenderId)
+    runtime.agentList.apply(update)
+  })
+  onSenderCleanupRegistered?.((senderId) => {
+    if (listVerdictsSenderId === senderId) {
+      listVerdictsSenderId = null
+      runtime.agentList.set(null)
+    }
+  })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('automations:'), async (ipc) => {
     const { registerAutomationHandlers } = await import('../ipc/automations')
     registerAutomationHandlers(store, services.automations, ipc)
   })
-  registerLazyBackendIpcGroup(registrar, channelsByPrefix('hooks:'), async (ipc) => {
-    const [check, inspect, files] = await Promise.all([
-      import('../ipc/hooks/register-worktree-hook-check-handler'),
-      import('../ipc/hooks/register-worktree-hook-inspection-handler'),
-      import('../ipc/hooks/register-worktree-hook-file-handlers')
-    ])
+  // Every populated boot calls hooks:check; its own group keeps it off the heavy lazy-workspace chunk.
+  registerLazyBackendIpcGroup(registrar, ['hooks:check'], async (ipc) => {
+    const check = await import('../ipc/hooks/register-worktree-hook-check-handler')
     check.registerWorktreeHookCheckHandler({ store, runtime }, ipc)
+  })
+  const hookChannels = channelsByPrefix('hooks:').filter((channel) => channel !== 'hooks:check')
+  registerLazyBackendIpcGroup(registrar, hookChannels, async (ipc) => {
+    const [inspect, files, { broadcastWhenWslDistroRunning }] = await Promise.all([
+      import('../ipc/hooks/register-worktree-hook-inspection-handler'),
+      import('../ipc/hooks/register-worktree-hook-file-handlers'),
+      import('../ipc/preflight/preflight-wsl-refusal-retry')
+    ])
     inspect.registerWorktreeHookInspectionHandler({ store }, ipc)
-    // Main owns the WSL distro retry watcher so backend restarts never drop a pending retry.
-    files.registerWorktreeHookFileHandlers({ store }, ipc)
+    files.registerWorktreeHookFileHandlers({ store }, ipc, broadcastWhenWslDistroRunning)
   })
   const getFolderWorkspacePathsById = () =>
     folderWorkspacePathsFromList(store.getFolderWorkspaces())
+  const getTaskFolderRootsByWorkspaceId = () => taskFolderRootsFromStore(store)
   const removePath = (removal: { path: string }): Promise<void> => hostTrash(removal.path)
   const ensureStructuredSessionOwnership = async (): Promise<void> => {
     const mod =
@@ -71,7 +213,8 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   }
   configureAiVaultSessionSources({
     getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
-    getFolderWorkspacePathsById
+    getFolderWorkspacePathsById,
+    getTaskFolderRootsByWorkspaceId
   })
   configureRemoteAiVaultSessionDelete({ removePath })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('aiVault:'), async (ipc) => {
@@ -107,6 +250,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
         ensureStructuredSessionOwnership,
         getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById,
+        getTaskFolderRootsByWorkspaceId,
         prepareSessionResume: (args) => runtime.prepareAiVaultSessionResume(args),
         getActiveRuntimeAiVaultHostInfos: () =>
           scanner.getSavedRuntimeAiVaultHostInfos(userDataPath),

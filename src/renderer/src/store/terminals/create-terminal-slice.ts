@@ -1,17 +1,17 @@
 import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
-import type { TerminalSlice, TerminalStoreGet } from './terminal-state'
+import type { AppState, AppStoreGet } from '../types'
+import type { TerminalSlice } from './terminal-state'
 
 import { createTerminalEphemeralActions } from './terminal-ephemeral-state'
 import { createTerminalTabCreationActions } from './tabs/creation/terminal-tab-creation'
 import { createTerminalTabAgentLaunchPaneActions } from './tabs/creation/terminal-tab-agent-launch-pane'
 import { createActiveWorkspaceTerminalActions } from './tabs/creation/terminal-active-workspace-creation'
 import { createTerminalTabCloseActions } from './retirement/terminal-tab-close'
+import { closePendingCreatedTerminalTab } from './retirement/terminal-tab-close-layout-owner'
 import { createTerminalTabNavigationActions } from './tabs/terminal-tab-navigation'
 import { createTerminalTabPresentationActions } from './tabs/presentation/terminal-tab-presentation'
 import { createTerminalTabAppearanceActions } from './tabs/presentation/terminal-tab-appearance'
 import { routeTerminalTabChangesThroughLayoutOwner } from './tabs/presentation/terminal-tab-layout-owner-actions'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { createTerminalPtyBindingActions } from './pty/terminal-pty-bindings'
 import { createTerminalPtyReleaseActions } from './pty/terminal-pty-release'
 import { createTerminalUnverifiedPtyLossActions } from './pty/terminal-unverified-pty-loss'
@@ -87,7 +87,7 @@ export const createTerminalSlice: (
   ...createTerminalTabCreationActions(set, get),
   ...createTerminalTabAgentLaunchPaneActions(set),
   ...createActiveWorkspaceTerminalActions(set, get),
-  ...createTerminalTabCloseActions(set, get),
+  ...withLayoutOwnerPendingTerminalTabClose(createTerminalTabCloseActions(set, get), get),
   ...createTerminalTabNavigationActions(set, get),
   ...withTerminalSessionNameRecording(
     withLayoutOwnerTerminalTabChanges(
@@ -113,20 +113,34 @@ export const createTerminalSlice: (
   ...createPairedTerminalTabCloseIntentSlice(set)
 })
 
-/** Switch point: a terminal tab's own changes go to main first, from every caller. */
+/** A terminal tab's own changes go to main first, from every caller. */
 function withLayoutOwnerTerminalTabChanges<
   T extends Parameters<typeof routeTerminalTabChangesThroughLayoutOwner>[0]
->(actions: T, get: TerminalStoreGet): T {
-  return ORCA_LAYOUT_OWNER_IS_MAIN
-    ? { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, get) }
-    : actions
+>(actions: T, get: AppStoreGet): T {
+  return { ...actions, ...routeTerminalTabChangesThroughLayoutOwner(actions, get) }
+}
+
+/** CloseTab on an in-flight main-first create routes to main once created. */
+function withLayoutOwnerPendingTerminalTabClose<T extends Pick<TerminalSlice, 'closeTab'>>(
+  actions: T,
+  get: AppStoreGet
+): T {
+  return {
+    ...actions,
+    closeTab: (tabId, opts) => {
+      if (closePendingCreatedTerminalTab(get, tabId, opts)) {
+        return
+      }
+      actions.closeTab(tabId, opts)
+    }
+  }
 }
 
 /** Every rename, routed or not, names the tab's agent session before it lands, so a close right
  *  after keeps the name in Session History. */
 export function withTerminalSessionNameRecording<
   T extends Pick<TerminalSlice, 'setTabCustomTitle'>
->(actions: T, get: TerminalStoreGet): T {
+>(actions: T, get: AppStoreGet): T {
   return {
     ...actions,
     setTabCustomTitle: (tabId, title, opts) => {

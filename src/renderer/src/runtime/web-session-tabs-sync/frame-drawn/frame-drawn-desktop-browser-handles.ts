@@ -6,8 +6,15 @@ import { findBrowserWorkspaceForRemotePage } from '../tab-projection/mirrored-br
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
 import { writableWebSessionTabsRecord } from '../snapshots/state-equality-core'
 import { isReadyBrowserTab } from '../tab-projection/terminal-surfaces'
+import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
+import { reclaimBrowserClientHostForAdoptedPage } from '../../browser/client-hosting/restored-client-hosted-browser-host-attach'
+import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
+import {
+  sameRuntimeBrowserPlacement,
+  type RuntimeBrowserClientPlacement
+} from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
 
-/** Frames own client-hosted tabs; session.tabs gives their pages the placement: a staged handle's landing, or a handle for a page the frame drew without one (L282). */
+/** Frames own client-hosted tabs; session.tabs gives their pages the placement: a staged handle's landing, a handle for a page the frame drew without one, and each placement the server gives the page after that. */
 export function adoptFrameDrawnClientHostedBrowserHandles(
   state: WebSessionTabsSyncState,
   snapshot: RuntimeMobileSessionTabsResult,
@@ -28,7 +35,10 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
       findBrowserWorkspaceForRemotePage(state, worktreeId, environmentId, tab.browserPageId)?.page
         .id ?? framePageId(state, worktreeId, tab.browserPageId)
     const handle = pageId ? handles[pageId] : undefined
-    if (!pageId || (handle && handle.staged !== true)) {
+    if (
+      !pageId ||
+      (handle && !takesPublishedPlacement(handle, environmentId, tab.browserPageId, tab.placement))
+    ) {
       continue
     }
     if (handles === state.remoteBrowserPageHandlesByPageId) {
@@ -37,6 +47,9 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
         'remoteBrowserPageHandlesByPageId',
         batchContext
       )
+    }
+    if (!handle && tab.placement.browserHostClientId === readBrowserClientHostId()) {
+      reclaimBrowserClientHostForAdoptedPage(environmentId)
     }
     annotateBrowserPageHandles(handles, [pageId])
     handles[pageId] = {
@@ -55,6 +68,24 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
   return handles === state.remoteBrowserPageHandlesByPageId
     ? {}
     : { remoteBrowserPageHandlesByPageId: handles }
+}
+
+/** A returning host's lease is a new generation, so the server places its pages again; a pane holding the old placement can never attach (#70299). */
+function takesPublishedPlacement(
+  handle: RemoteBrowserPageHandle,
+  environmentId: string,
+  remotePageId: string,
+  placement: RuntimeBrowserClientPlacement
+): boolean {
+  return (
+    handle.staged === true ||
+    (handle.placement?.kind === 'client' &&
+      // Generation 0 is a restarted server's held page: placed nowhere yet, so the old placement stays.
+      placement.pageHostGeneration !== 0 &&
+      handle.environmentId === environmentId &&
+      handle.remotePageId === remotePageId &&
+      !sameRuntimeBrowserPlacement(handle.placement, placement))
+  )
 }
 
 function framePageId(

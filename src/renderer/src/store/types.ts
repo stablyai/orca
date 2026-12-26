@@ -1,3 +1,4 @@
+import type { StoreApi } from 'zustand'
 import type { RepoSlice } from './repos/repo-state'
 import type { SparsePresetsSlice } from './slices/worktrees/create/sparse-presets'
 import type { WorktreeSlice } from './slices/worktrees/worktree-slice-contract'
@@ -34,7 +35,6 @@ import type { RuntimeDetectedAgentsSlice } from './slices/agent-inventory/runtim
 import type { WorktreeNavHistorySlice } from './slices/ui/workspace-navigation-history'
 import type { DictationSlice } from './slices/dictation/dictation'
 import type { WorkspaceCleanupSlice } from './slices/workspace-cleanup/create-workspace-cleanup-slice'
-import type { WorkspaceCleanupBrowseSlice } from './slices/workspace-cleanup/workspace-cleanup-browse'
 import type { RuntimeStatusSlice } from './slices/runtime-status/runtime-status-types'
 import type { PullRequestGenerationSlice } from './slices/hosted-review/generation/pull-request-generation-state'
 import type { CommitMessageGenerationSlice } from './slices/hosted-review/generation/commit-message-generation'
@@ -89,7 +89,6 @@ export type AppState = RepoSlice &
   WorktreeNavHistorySlice &
   DictationSlice &
   WorkspaceCleanupSlice &
-  WorkspaceCleanupBrowseSlice &
   RuntimeStatusSlice &
   PullRequestGenerationSlice &
   CommitMessageGenerationSlice &
@@ -109,3 +108,6 @@ export type AppState = RepoSlice &
   WorkspaceAttentionSlice &
   EphemeralVmLifecycleSlice &
   TeammateViewSlice
+
+export type AppStoreSet = StoreApi<AppState>['setState']
+export type AppStoreGet = StoreApi<AppState>['getState']

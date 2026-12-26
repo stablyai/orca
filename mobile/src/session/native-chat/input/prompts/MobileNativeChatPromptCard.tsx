@@ -9,9 +9,16 @@ import type {
   NativeChatAnswerSource
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+import { nativeChatAskDismissKey } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
-import type { MobileChatPermission } from './mobile-native-chat-permission'
+import { mobileChatPermissionKey, type MobileChatPermission } from './mobile-native-chat-permission'
+import {
+  dropMobileNativeChatPromptDraft,
+  mobileNativeChatAskDrafts,
+  mobileNativeChatPromptDraftKey,
+  useMobileNativeChatAskCardOccurrence
+} from './mobile-native-chat-prompt-drafts'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
 import { MobileNativeChatTerminalAsk } from './MobileNativeChatTerminalAsk'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
@@ -26,11 +33,14 @@ import { MobileNativeChatPromptCardSlot } from './MobileNativeChatPromptCardSlot
 
 // Keep dismissal in the controller across chat/terminal toggles; the shared resolver already chose the terminal card.
 export function MobileNativeChatPromptCard({
+  sendSurfaceId,
+  sessionId = null,
   ask,
   askPending,
   askSendSource,
   answering = false,
   askKey,
+  askStartedAt,
   onDismissAsk,
   onAnswerAsk,
   requiresTerminal = false,
@@ -49,12 +59,17 @@ export function MobileNativeChatPromptCard({
   asker,
   queue
 }: {
+  /** The chat's host, workspace and tab. */
+  sendSurfaceId?: string
+  sessionId?: string | null
   ask?: AskPrompt | null
   askSendSource?: NativeChatAnswerSource
   askPending?: boolean
   // The keyboard is up for this card's reply, so it may take the whole conversation area.
   answering?: boolean
   askKey?: string | null
+  /** The host wait's start; tells one asking of the same question from the next. */
+  askStartedAt?: number | null
   onDismissAsk?: () => void
   onAnswerAsk?: (
     prompt: AskPrompt,
@@ -77,19 +92,30 @@ export function MobileNativeChatPromptCard({
   notice?: string | null
 } & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
+  const askDraftKey =
+    ask && sendSurfaceId
+      ? mobileNativeChatPromptDraftKey(sendSurfaceId, sessionId, nativeChatAskDismissKey(ask))
+      : undefined
+  const askOccurrence = useMobileNativeChatAskCardOccurrence(askDraftKey, askStartedAt ?? null)
   const card =
     ask && requiresTerminal ? (
       <MobileNativeChatTerminalAsk prompt={ask} onAnswerInTerminal={onAnswerInTerminal} />
     ) : ask ? (
       <MobileNativeChatAsk
-        key={askKey ?? 'ask'}
+        // Two chats can ask the same thing: each card keeps its own answer.
+        key={`${sendSurfaceId}\0${askKey ?? 'ask'}\0${askOccurrence}`}
         prompt={ask}
+        questionKeys={ask.questions.map((_, index) => String(index))}
+        drafts={mobileNativeChatAskDrafts(askDraftKey, askStartedAt)}
         answerPending={askPending}
         answerSendSource={askSendSource}
         onAnswer={async (selections, hooks) => {
           const accepted = (await onAnswerAsk?.(ask, selections, hooks)) ?? false
-          if (accepted && !ask.replyAsMessage) {
-            onDismissAsk?.()
+          if (accepted) {
+            dropMobileNativeChatPromptDraft(askDraftKey)
+            if (!ask.replyAsMessage) {
+              onDismissAsk?.()
+            }
           }
           return accepted
         }}
@@ -97,19 +123,19 @@ export function MobileNativeChatPromptCard({
           // The agent is not waiting on this card, and Escape would interrupt its turn.
           const accepted = ask.replyAsMessage ? true : ((await onCancelAsk?.()) ?? false)
           if (accepted) {
+            dropMobileNativeChatPromptDraft(askDraftKey)
             onDismissAsk?.()
           }
           return accepted
         }}
-        // The agent isn't waiting on an async question, so Not now skips it rather than folding.
-        onCollapse={ask.replyAsMessage ? undefined : onCollapseAsk}
+        onCollapse={onCollapseAsk}
         autoFocus={!collapsedPrompt}
         notice={notice}
       />
     ) : permission ? (
       <MobileNativeChatPermission
-        // Re-aimed options stay one occurrence, so an in-flight answer keeps its card locked.
-        key={JSON.stringify({ ...permission, options: undefined })}
+        // One card per occurrence, so an in-flight answer keeps its card locked.
+        key={mobileChatPermissionKey(permission)}
         permission={permission}
         onRespond={async (send, words) => (await onRespondPermission?.(send, words)) ?? false}
         onCancel={onCancelPrompt}
@@ -160,7 +186,7 @@ const REDUCED_ARRIVAL_MS = 200
 // A card that appears rises out of the composer's edge, so the ask reads as coming from below.
 function usePromptCardArrival(arrivalKey: string | null) {
   const shown = arrivalKey !== null
-  const reducedMotion = useReduceMotion() === true
+  const reducedMotion = useReduceMotion()
   const [progress] = useState(() => new Animated.Value(shown ? 0 : 1))
   const [prevKey, setPrevKey] = useState(arrivalKey)
   // Snapshot animation mode on show so a late reduced-motion query resolution never restarts a settled card.

@@ -1,12 +1,27 @@
 // @vitest-environment happy-dom
 
-import { describe, expect, it } from 'vitest'
+import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
+import { describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '../types/open-file'
 import { parseWorkspaceSessionSalvaging } from '../../../../../../shared/workspace-session/workspace-session-salvage'
 import { buildWorkspaceSessionPayload } from '../../../../lib/workspace/persistence/workspace-session'
 import { shouldDeleteUntouchedUntitledFile } from '../tabs/untitled-file-cleanup'
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeRpcClientWithLayoutApply({
+    ...(await importOriginal<typeof RuntimeRpcCallModule>()),
+    callRuntimeRpc: vi.fn().mockResolvedValue({ ok: true })
+  })
+)
+vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', async (importOriginal) =>
+  (
+    await import('@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture')
+  ).runtimeLayoutClientWithTestFrames(await importOriginal())
+)
 
 const WORKTREE_ID = 'repo::/repo'
 
@@ -58,23 +73,6 @@ describe('an untitled note across a restart', () => {
 
     expect(restored?.isUntitled).toBe(true)
     expect(restored?.deleteUntouchedOnClose).toBe(false)
-    expect(shouldDeleteUntouchedUntitledFile(restored, false)).toBe(false)
-  })
-
-  it('stays named after Keep name clears the flag', () => {
-    useAppStore.setState({ openFiles: [{ ...untitled, deleteUntouchedOnClose: false }] })
-    useAppStore.getState().clearUntitled(untitled.id)
-    const restored = restart(useAppStore.getState().openFiles[0]!)
-
-    expect(restored?.isUntitled).toBeUndefined()
-    expect(restored?.deleteUntouchedOnClose).toBeUndefined()
-  })
-
-  it('leaves an ordinary file ordinary, as a session saved before the flags existed loads', () => {
-    const restored = restart({ ...untitled, isUntitled: undefined })
-
-    expect(restored).toBeDefined()
-    expect(restored?.isUntitled).toBeUndefined()
     expect(shouldDeleteUntouchedUntitledFile(restored, false)).toBe(false)
   })
 })

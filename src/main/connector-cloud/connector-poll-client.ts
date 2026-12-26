@@ -1,16 +1,6 @@
 // The machine side of the connector: one held poll, two confirmations per delivery, and turn events back.
 import { z } from 'zod'
-import {
-  isAbortSignalReason,
-  waitForPromiseWithSignal
-} from '../../shared/concurrency/abort-signal-reason'
-import {
-  CONNECTOR_CLIENT_LIMITS,
-  CONNECTOR_PATHS,
-  ConnectorPollResponse,
-  type ConnectorCloudFeature,
-  type ConnectorEvent
-} from '../../shared/connectors/connector-cloud-contract'
+import * as contract from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { UNREADABLE_ANSWER, connectorStop, type ConnectorFailure } from './connector-cloud-request'
@@ -18,13 +8,7 @@ import { ConnectorActiveConversations } from './connector-active-conversations'
 import { ConnectorDeliveryAcks } from './connector-delivery-acks'
 import { connectorHelloSaid, sayConnectorHello } from './connector-hello'
 import type { ConnectorPollClientOptions, ConnectorTransport } from './connector-machine'
-import {
-  foldConnectorReview,
-  postConnectorBotMessage,
-  postConnectorReply,
-  type ConnectorBotPostBody,
-  type ConnectorReplyBody
-} from './connector-replies'
+import * as connectorReplies from './connector-replies'
 import * as pollControl from './connector-poll-control'
 import { ConnectorOutboxSender } from './connector-outbox'
 import { ConnectorEventRequests } from './connector-event-requests'
@@ -34,9 +18,7 @@ import { ConnectorWakePolls } from './connector-wake-polls'
 // The cloud forgets a machine's running workers once it has been silent 15 minutes (its last-seen is
 // a minute coarse); back from a silence near that, a fresh hello's snapshot restates them.
 const HELLO_AFTER_SILENCE_MS = 10 * 60_000
-const REVIEW_FEATURE: ConnectorCloudFeature = 'review'
-
-export type { ConnectorPollClientOptions } from './connector-machine'
+const REVIEW_FEATURE: contract.ConnectorCloudFeature = 'review'
 
 export class ConnectorPollClient {
   readonly seam: ExternalConversationSeam
@@ -44,7 +26,7 @@ export class ConnectorPollClient {
   private readonly transport: ConnectorTransport
   private readonly stopped = new AbortController()
   private readonly deliveries: ConnectorDeliveryAcks
-  private readonly eventSender: ConnectorOutboxSender<ConnectorEvent>
+  private readonly eventSender: ConnectorOutboxSender<contract.ConnectorEvent>
   private readonly random: () => number
   private readonly eventRequests: ConnectorEventRequests
   // The hello the cloud took, which scopes the poll and everything sent; null until then, once the cloud
@@ -57,9 +39,10 @@ export class ConnectorPollClient {
   private helloSaid = ''
   // Whether it listed the bots; one sent before the cloud said it takes pages leaves them out.
   private botsSaid = false
+  private hadHello = false
   // Hellos go one at a time, so a late answer never replaces a newer revision.
   private saying: Promise<ConnectorFailure | null> = Promise.resolve(null)
-  private failures = 0
+  private readonly pollBackoff = new pollControl.ConnectorPollBackoff()
   private readonly respread = new pollControl.ConnectorRehelloSpread()
   // When the last answered poll went out; failed ones don't count.
   private heardAt: number | null = null
@@ -75,6 +58,7 @@ export class ConnectorPollClient {
   get cloudFeatures(): ReadonlySet<string> | null {
     return this.features
   }
+  readonly hasActiveHello = (): boolean => this.helloRev !== null
 
   constructor(private readonly options: ConnectorPollClientOptions) {
     this.seam = options.seam
@@ -86,7 +70,8 @@ export class ConnectorPollClient {
       seam: this.seam,
       host: this.host,
       machine: options.machine,
-      send: (acks, rev) => this.post(CONNECTOR_PATHS.acks, rev, { v: 1, helloRev: rev, acks }),
+      send: (acks, rev) =>
+        this.post(contract.CONNECTOR_PATHS.acks, rev, { v: 1, helloRev: rev, acks }),
       helloRev: () => this.helloRev,
       random: this.random,
       signal: this.stopped.signal,
@@ -98,14 +83,14 @@ export class ConnectorPollClient {
       watch: (listener) => this.seam.watch(this.host, listener),
       observe: (event) => this.active.observe(event),
       flush: () => this.eventSender.flush(),
-      post: (body, rev, batch) => this.post(CONNECTOR_PATHS.events, rev, body, batch),
+      post: (body, rev, batch) => this.post(contract.CONNECTOR_PATHS.events, rev, body, batch),
       rejected: (rev, failure) => {
         if (this.helloRev !== rev) {
           return null
         }
         this.helloRev = null
         this.wake.helloDropped()
-        return this.backoff(failure)
+        return this.backoff(failure, true)
       }
     })
     // Every hello restarts the numbering with a snapshot.
@@ -121,6 +106,7 @@ export class ConnectorPollClient {
     // A disable disposes the seam; nothing here may outlive it.
     const { signal } = this.stopped
     this.seam.signal.addEventListener('abort', () => this.stop(), { once: true, signal })
+    this.pollBackoff.attachResume(signal, () => this.respread.cut())
     // Turn ends that finish before the first hello still reach the outbox; only sending waits for it.
     this.watch()
     void this.run()
@@ -134,35 +120,43 @@ export class ConnectorPollClient {
     // Checked once the hello in flight lands: a change during the first one is not left to the next cycle.
     const say = () => (this.helloRev === null ? null : this.helloIfOwed())
     this.saying = this.saying.then(say, say)
-    // Waiting out a 409's spread with no hello: the next cycle says it now.
+    // Waiting out a 409's spread or suspended rehello: the next cycle says it now.
     this.respread.cut()
+    this.pollBackoff.requestForegroundHello()
   }
 
   /** Posts an agent's reply to its conversation's thread while this client runs. `observe` sees
    *  its requests, telling a reply that never left from one that may have posted. */
   reply(
-    body: ConnectorReplyBody,
+    body: connectorReplies.ConnectorReplyBody,
     proceed?: () => boolean,
     observe?: (transport: ConnectorTransport) => ConnectorTransport
   ) {
-    const sent = this.features?.has(REVIEW_FEATURE) ? body : foldConnectorReview(body)
+    const sent = this.features?.has(REVIEW_FEATURE)
+      ? body
+      : connectorReplies.foldConnectorReview(body)
     const transport = observe ? observe(this.transport) : this.transport
     const { stopped, random } = this
-    return this.posted(postConnectorReply(transport, sent, stopped.signal, random, proceed))
+    return this.posted(
+      connectorReplies.postConnectorReply(transport, sent, stopped.signal, random, proceed)
+    )
   }
 
   /** Posts as a bot in one of its app's channels while this client runs. */
-  postAsBot(botId: string, body: ConnectorBotPostBody) {
+  postAsBot(botId: string, body: connectorReplies.ConnectorBotPostBody) {
     const { transport, stopped, random } = this
-    return this.posted(postConnectorBotMessage(transport, botId, body, stopped.signal, random))
+    return this.posted(
+      connectorReplies.postConnectorBotMessage(transport, botId, body, stopped.signal, random)
+    )
   }
 
   /** Resolves after an accepted hello, a stop, or the setup wait's deadline. */
   helloTaken(): Promise<void> {
-    const signal = AbortSignal.any([this.stopped.signal, AbortSignal.timeout(10_000)])
-    const hello = this.until(() => this.helloRev !== null && this.botsSaid, signal)
-    return waitForPromiseWithSignal(hello, signal).catch((error: unknown) =>
-      isAbortSignalReason(signal, error) ? undefined : Promise.reject(error)
+    return this.pollBackoff.waitForegroundUntil(
+      () => this.helloRev !== null && this.botsSaid,
+      () => this.saying,
+      this.stopped.signal,
+      10_000
     )
   }
 
@@ -190,6 +184,7 @@ export class ConnectorPollClient {
 
   stop(): void {
     this.stopped.abort()
+    this.pollBackoff.stop()
     // Confirmations still owed are listed as unsettled after the next hello and settled from receipts.
     this.helloRev = null
     this.deliveries.stop()
@@ -215,30 +210,33 @@ export class ConnectorPollClient {
 
   /** One hello-if-needed and one held poll; returns why to stop, or null to go on. */
   private async cycle(): Promise<string | null> {
-    const refused = await this.sayHello()
-    if (refused) {
-      return connectorStop(refused) ?? this.backoff(refused)
+    const { signal } = this.stopped
+    await this.pollBackoff.waitUnattendedRehello(this.helloRev === null && this.hadHello, signal)
+    const refused = signal.aborted ? null : await this.sayHello()
+    if (signal.aborted || refused) {
+      return refused ? (connectorStop(refused) ?? this.backoff(refused, true)) : null
     }
     const { helloRev } = this
     // Stopped during the hello (null), or a wake-channel wait that ended without a poll.
-    const holdMs = await this.wake.hold(helloRev, () => this.helloRev, this.stopped.signal)
+    const holdMs = await this.wake.hold(helloRev, () => this.helloRev, signal)
     if (helloRev === null || holdMs === null) {
       return null
     }
     const polledAt = Date.now()
     // The capability of the hello this poll runs under, whatever a newer one says by its answer.
     const outbox = this.options.events.replyAccount()
-    const { signal } = this.stopped
+    const body = holdMs === undefined ? { v: 1, helloRev } : { v: 1, helloRev, holdMs }
     const polled = await this.transport.call(
-      CONNECTOR_PATHS.poll,
-      // Only a poll on the wake channel says how long to hold; any other is held as before.
-      holdMs === undefined ? { v: 1, helloRev } : { v: 1, helloRev, holdMs },
-      ConnectorPollResponse,
-      { timeoutMs: CONNECTOR_CLIENT_LIMITS.pollTimeoutMs, signal }
+      contract.CONNECTOR_PATHS.poll,
+      body,
+      contract.ConnectorPollResponse,
+      { timeoutMs: contract.CONNECTOR_CLIENT_LIMITS.pollTimeoutMs, signal, background: true }
     )
-    // A stopped client admits nothing, even from an answer that arrived anyway.
-    if (signal.aborted) {
-      return null
+    // A final refusal stops now, whatever hello is in flight. A stopped client admits nothing, even
+    // from an answer that arrived anyway (and `halt` ignores its reason).
+    const stop = polled.ok ? null : connectorStop(polled)
+    if (signal.aborted || stop) {
+      return stop
     }
     if (!polled.ok) {
       // A hello in flight (sayChanged) may already replace this one: let it land before deciding.
@@ -256,7 +254,7 @@ export class ConnectorPollClient {
       }
       // A failed poll on the wake channel goes again after the backoff, not at the safety poll.
       this.wake.requestPoll()
-      return polled.status === 409 ? null : (connectorStop(polled) ?? this.backoff(polled))
+      return polled.status === 409 ? null : this.backoff(polled)
     }
     const answeredAt = performance.now()
     // After a long sleep or outage, a fresh snapshot restates workers the cloud may have forgotten.
@@ -265,34 +263,32 @@ export class ConnectorPollClient {
       this.helloRev = this.snapshots.drop('silence')
     }
     this.heardAt = polledAt
-    this.failures = 0
+    this.pollBackoff.reset()
     const response = polled.value
     this.deliveries.reconcileAll(response.unsettled ?? [])
     // serverNow is stamped when the cloud answers, after the hold, so the deadline runs from the answer.
     const msLeft = (expiresAt: number): number =>
       expiresAt - response.serverNow - (performance.now() - answeredAt)
     this.deliveries.deliverAll(response.deliveries, msLeft, outbox)
+    if (response.refillItemAsks === true) {
+      this.options.onRefillItemAsks?.()
+    }
     return pollControl.obeyConnectorPollControl(response.control, this.random, this.stopped.signal)
   }
 
   private sayHello(): Promise<ConnectorFailure | null> {
-    const say = (): Promise<ConnectorFailure | null> => this.helloIfOwed()
-    // A failed one does not hold up the next.
-    this.saying = this.saying.then(say, say)
-    return this.saying
+    const say = () => this.helloIfOwed()
+    return (this.saying = this.saying.then(say, say))
   }
 
   /** Null once the cloud took what this machine says now; otherwise why not. Each hello gets a fresh watch and snapshot. */
   private async helloIfOwed(again = true): Promise<ConnectorFailure | null> {
     await this.eventRequests.waitForRetry()
-    const { machine } = this.options
+    this.pollBackoff.clearForegroundHello()
+    const { machine, events } = this.options
     const said = connectorHelloSaid(machine, this.features)
-    // A hello restarts the numbered events with a snapshot, which also restates anything the caps dropped.
-    if (
-      this.helloRev !== null &&
-      JSON.stringify(said) === this.helloSaid &&
-      !this.options.events.needsSnapshot
-    ) {
+    const saidJson = JSON.stringify(said)
+    if (this.helloRev !== null && saidJson === this.helloSaid && !events.needsSnapshot) {
       return null
     }
     const sent = await sayConnectorHello(machine, said, this.transport, this.stopped.signal)
@@ -306,17 +302,19 @@ export class ConnectorPollClient {
       this.warnedTrimmed = true
       console.warn('[connector] the hello left out bots or triggers to fit what the cloud takes')
     }
+    await (!this.hadHello ? this.seam.warmCloudPrompts?.(this.host) : null)
     if (this.stopped.signal.aborted) {
       return null
     }
-    this.helloSaid = JSON.stringify(said)
+    this.helloSaid = saidJson
     this.botsSaid = said.bots !== null
+    this.hadHello = true
     this.features = new Set(answer.features)
     const current = this.helloRev !== null
     this.helloRev = null
     this.options.events.useCloudFeatures(this.features, answer.helloRev)
     this.wake.offer(answer.wake ?? null)
-    machine.helloAnswered?.(answer)
+    machine.helloAnswered?.(answer, this.deliveries.webhookEnded)
     // A fresh watch's first event is the snapshot, which opens this hello's numbered events.
     this.watch({ rev: answer.helloRev, again, current })
     this.helloRev = answer.helloRev
@@ -332,15 +330,15 @@ export class ConnectorPollClient {
     this.eventRequests.watch()
   }
 
-  private readonly backoff = (failure: ConnectorFailure): Promise<null> =>
-    pollControl.waitPollRetry(this.failures++, failure, this.random, this.stopped.signal)
+  private readonly backoff = (failure: ConnectorFailure, foreground = false): Promise<null> =>
+    this.pollBackoff.wait(failure, this.random, this.stopped.signal, foreground)
 
   private async post(
     path: string,
     helloRev: number,
     body: unknown,
     // An events batch: the request is watched for its snapshot's trace, if it carries one.
-    batch?: readonly ConnectorEvent[]
+    batch?: readonly contract.ConnectorEvent[]
   ): Promise<ConnectorFailure | null> {
     const sent = await this.transport.call(path, body, z.undefined(), {
       signal: this.stopped.signal,

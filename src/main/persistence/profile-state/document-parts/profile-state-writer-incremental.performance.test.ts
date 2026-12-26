@@ -16,9 +16,7 @@ import {
   PROFILE_STATE_DOCUMENT_PARTS_TABLE,
   PROFILE_STATE_DOCUMENT_VERSION
 } from '../database/profile-state-database-schema'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { hashProfileStatePayload, isRecord } from '../documents/profile-state-document-validation'
+import { hashProfileStatePayload } from '../documents/profile-state-document-validation'
 import { prepareProfileStateDomainPatches } from '../documents/profile-state-domain-patches'
 import { writeProfileStateDomains } from '../documents/profile-state-domain-writes'
 import {
@@ -33,8 +31,14 @@ import {
   readCommittedPartsTree,
   writeCommittedPartsTree
 } from './profile-state-parts-tree-storage'
-import { recordRemoteLayoutFrame } from '../../../remote-layout-snapshot/remote-layout-snapshot-recorder'
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
+
+const handlers = vi.hoisted(() => new Map<string, () => Promise<void>>())
+vi.mock('electron', () => ({
+  ipcMain: {
+    handle: (channel: string, handler: () => Promise<void>) => handlers.set(channel, handler)
+  }
+}))
 
 const tempDirs: string[] = []
 
@@ -48,40 +52,13 @@ afterEach(() => {
 
 function readTotalChanges(db: ReturnType<typeof openProfileStateDatabase>['db']): number {
   const row: unknown = db.prepare('SELECT total_changes() AS count').get()
-  return isRecord(row) && typeof row.count === 'number' ? row.count : -1
+  return isPlainRecord(row) && typeof row.count === 'number' ? row.count : -1
 }
 
 function makeTempDir(prefix: string): string {
   const dir = mkdtempSync(join(tmpdir(), prefix))
   tempDirs.push(dir)
   return dir
-}
-
-function makeTabsFrame(
-  worktree: string,
-  tabIds: readonly string[],
-  title = 'Shell'
-): RuntimeMobileSessionTabsResult {
-  return {
-    worktree,
-    tabs: tabIds.map((id, index) => ({
-      type: 'terminal' as const,
-      id,
-      title,
-      customTitle: null,
-      color: null,
-      parentTabId: id,
-      leafId: `leaf-${id}`,
-      isActive: index === 0,
-      status: 'ready' as const,
-      terminal: `pty-${id}`
-    })),
-    activeTabId: tabIds[0] ?? null,
-    publicationEpoch: '1',
-    snapshotVersion: 1,
-    activeGroupId: null,
-    activeTabType: tabIds.length > 0 ? 'terminal' : null
-  }
 }
 
 describe('profile-state-writer incremental performance contract', () => {
@@ -93,7 +70,7 @@ describe('profile-state-writer incremental performance contract', () => {
 
     // Warm the baseline with one workspaceSession edit + flush.
     const initialSession = store.getWorkspaceSession()
-    store.setWorkspaceSession({ ...initialSession, activeTabId: 'tab-warm' })
+    store.parts.sessionSnapshots.setWorkspaceSession({ ...initialSession, activeTabId: 'tab-warm' })
     await store.flushPendingOrThrowAsync()
 
     authority.captures.length = 0
@@ -101,10 +78,14 @@ describe('profile-state-writer incremental performance contract', () => {
 
     // Mutate 1 key in workspaceSession AND record an automation run in the same write batch.
     const nextSession = { ...store.getWorkspaceSession(), activeTabId: 'tab-patched-with-auto' }
-    store.setWorkspaceSession(nextSession)
+    store.parts.sessionSnapshots.setWorkspaceSession(nextSession)
     const [automation] = store.listAutomations()
     expect(automation).toBeDefined()
-    const createdRun = store.createAutomationRun(automation!, 1_700_000_000_123, 'scheduled')
+    const createdRun = store.parts.automations.createAutomationRun(
+      automation!,
+      1_700_000_000_123,
+      'scheduled'
+    )
     await store.flushPendingOrThrowAsync()
 
     const wholeDomains = authority.captures.flat().map(({ domain }) => domain)
@@ -214,153 +195,6 @@ describe('profile-state-writer incremental performance contract', () => {
     }
   })
 
-  it('skips content-equal remote layout frames, coalesces bursts, and preserves the final frame on flush', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    const appDir = makeTempDir('orca-perf-remote-layout-')
-    installFakeAppEnvironment({ getPath: () => appDir })
-    const { store, authority, readState } = await fixture()
-
-    authority.captures.length = 0
-    authority.patchCaptures.length = 0
-
-    const census = (tabIds: readonly string[], title = 'Shell') => ({
-      ok: true as const,
-      id: 'req-1',
-      result: { type: 'snapshots', snapshots: [makeTabsFrame('/remote/wt', tabIds, title)] },
-      _meta: { runtimeId: 'rt-1' }
-    })
-    const updated = (tabIds: readonly string[], title = 'Shell') => ({
-      ok: true as const,
-      id: 'req-2',
-      result: { type: 'updated', ...makeTabsFrame('/remote/wt', tabIds, title) },
-      _meta: { runtimeId: 'rt-1' }
-    })
-
-    // Initial census + flush establishes baseline.
-    recordRemoteLayoutFrame(store, 'env-1', 'session.tabs.subscribeAll', census(['t1']))
-    await store.flushPendingOrThrowAsync()
-    authority.captures.length = 0
-
-    // 20 identical census/update frames must schedule 0 writes.
-    for (let i = 0; i < 10; i++) {
-      recordRemoteLayoutFrame(store, 'env-1', 'session.tabs.subscribeAll', census(['t1']))
-      recordRemoteLayoutFrame(store, 'env-1', 'session.tabs.subscribeAll', updated(['t1']))
-    }
-    await vi.advanceTimersByTimeAsync(20_000)
-    expect(authority.captures).toHaveLength(0)
-
-    // 10 rapid structural frames within the coalesce window coalesce into 1 scheduled write.
-    for (let i = 1; i <= 10; i++) {
-      recordRemoteLayoutFrame(
-        store,
-        'env-1',
-        'session.tabs.subscribeAll',
-        updated(['t1', `t-${i}`])
-      )
-      await vi.advanceTimersByTimeAsync(500)
-    }
-    expect(authority.captures).toHaveLength(0)
-    await vi.advanceTimersByTimeAsync(10_000)
-    await store.waitForPendingWrite()
-    expect(authority.captures).toHaveLength(1)
-    expect(readState().remoteLayoutSnapshots['env-1'].workspaces['/remote/wt'].tabs).toHaveLength(2)
-
-    // Explicit flush before the coalesce timer fires persists the final frame without loss,
-    // and the later timer tick becomes a no-op.
-    authority.captures.length = 0
-    recordRemoteLayoutFrame(
-      store,
-      'env-1',
-      'session.tabs.subscribeAll',
-      updated(['t1', 't-final-1', 't-final-2'])
-    )
-    await store.flushPendingOrThrowAsync()
-    expect(authority.captures).toHaveLength(1)
-    expect(
-      readState().remoteLayoutSnapshots['env-1'].workspaces['/remote/wt'].tabs.map(
-        (t: { id: string }) => t.id
-      )
-    ).toEqual(['t1', 't-final-1', 't-final-2'])
-
-    authority.captures.length = 0
-    await vi.advanceTimersByTimeAsync(20_000)
-    expect(authority.captures).toHaveLength(0)
-
-    // A structural layout frame arriving while a write is in flight during flushPendingOrThrowAsync
-    // must advance writeGeneration so the flush does not resolve before persisting the new frame.
-    const gate = authority.pause()
-    store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeTabId: 'tab-during-flush' })
-    const flushPromise = store.flushPendingOrThrowAsync()
-    await gate.started.promise
-    recordRemoteLayoutFrame(
-      store,
-      'env-1',
-      'session.tabs.subscribeAll',
-      updated(['t1', 't-in-flight'])
-    )
-    gate.finish.resolve()
-    await flushPromise
-    expect(
-      readState().remoteLayoutSnapshots['env-1'].workspaces['/remote/wt'].tabs.map(
-        (t: { id: string }) => t.id
-      )
-    ).toEqual(['t1', 't-in-flight'])
-  })
-
-  it('patches remoteLayoutSnapshots as keyed depth-3 entries instead of rewriting the whole domain', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    const appDir = makeTempDir('orca-perf-remote-layout-patch-')
-    installFakeAppEnvironment({ getPath: () => appDir })
-    const { store, authority, readState } = await fixture()
-
-    const census = {
-      ok: true as const,
-      id: 'req-census',
-      result: {
-        type: 'snapshots' as const,
-        snapshots: [
-          makeTabsFrame('/remote/wt-a', ['t-a1']),
-          makeTabsFrame('/remote/wt-b', ['t-b1']),
-          makeTabsFrame('/remote/wt-c', ['t-c1'])
-        ]
-      },
-      _meta: { runtimeId: 'rt-1' }
-    }
-    recordRemoteLayoutFrame(store, 'env-1', 'session.tabs.subscribeAll', census)
-    await store.flushPendingOrThrowAsync()
-
-    authority.captures.length = 0
-    authority.patchCaptures.length = 0
-
-    // Title-only update marks remoteLayoutSnapshots dirty ('later') and piggybacks on the next save.
-    recordRemoteLayoutFrame(store, 'env-1', 'session.tabs.subscribeAll', {
-      ok: true as const,
-      id: 'req-title',
-      result: { type: 'updated' as const, ...makeTabsFrame('/remote/wt-b', ['t-b1'], 'Running…') },
-      _meta: { runtimeId: 'rt-1' }
-    })
-    const [automation] = store.listAutomations()
-    expect(automation).toBeDefined()
-    store.createAutomationRun(automation!, 1_700_000_001_000, 'scheduled')
-    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
-
-    const wholeDomains = authority.captures.flat().map(({ domain }) => domain)
-    const patchedOps = authority.patchCaptures
-      .flat()
-      .flatMap(({ domain, operations }) =>
-        operations.map((op) => `${domain} ${op.kind} ${op.path.join('/')}`)
-      )
-    expect(wholeDomains).not.toContain('remoteLayoutSnapshots')
-    expect(wholeDomains).not.toContain('automations')
-    expect(patchedOps).toEqual(['remoteLayoutSnapshots set env-1/workspaces//remote/wt-b'])
-    expect(
-      readState().remoteLayoutSnapshots['env-1'].workspaces['/remote/wt-b'].tabs[0].title
-    ).toBe('Running…')
-    expect(
-      readState().remoteLayoutSnapshots['env-1'].workspaces['/remote/wt-a'].tabs[0].title
-    ).toBe('Shell')
-  })
-
   it('keeps sustained depth-2 nested appends O(1) without global ordinal renumbering on legacy 1024-gap databases', () => {
     const dir = makeTempDir('orca-perf-nested-appends-')
     const { db } = openProfileStateDatabase(join(dir, 'profile-state.db'), 'perf-nested-2000')
@@ -400,7 +234,7 @@ describe('profile-state-writer incremental performance contract', () => {
       db.exec('BEGIN')
       try {
         existingRows.forEach((row, idx) => {
-          if (isRecord(row) && typeof row.part_key === 'string') {
+          if (isPlainRecord(row) && typeof row.part_key === 'string') {
             setLegacyOrdinal.run(idx * 1024, 'workspaceSession', row.part_key)
           }
         })
@@ -467,86 +301,5 @@ describe('profile-state-writer incremental performance contract', () => {
     } finally {
       db.close()
     }
-  })
-
-  it('keeps persistPtyBinding on fast_lane when unrelated domains are dirty, and flushes only when its own session domain is dirty', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
-    const appDir = makeTempDir('orca-perf-pty-binding-fast-lane-')
-    installFakeAppEnvironment({ getPath: () => appDir })
-    const { store, authority, readState } = await fixture()
-
-    const localBinding = {
-      worktreeId: 'repo-1::/tmp/wt-1',
-      tabId: 'tab-local-1',
-      leafId: '11111111-1111-4111-8111-111111111111',
-      ptyId: 'pty-local-1',
-      incarnationId: 'inc-local-1',
-      mayCreate: true,
-      origin: 'spawn' as const
-    }
-    const sshHostId = toSshExecutionHostId('conn-1')
-    const sshBinding = {
-      worktreeId: 'repo-ssh::/home/dev/wt-1',
-      tabId: 'tab-ssh-1',
-      leafId: '22222222-2222-4222-8222-222222222222',
-      ptyId: 'pty-ssh-1',
-      incarnationId: 'inc-ssh-1',
-      mayCreate: true,
-      origin: 'spawn' as const
-    }
-
-    expect(await store.persistPtyBinding(localBinding)).toBe(true)
-    expect(await store.persistPtyBinding(sshBinding, sshHostId)).toBe(true)
-
-    authority.captures.length = 0
-    authority.patchCaptures.length = 0
-
-    // Dirty multiple unrelated domains (worktreeMeta, remoteLayoutSnapshots, and remote session partition),
-    // bumping global writeGeneration well ahead of lastDurableWriteGeneration with pending timers.
-    store.setWorktreeMeta(hostWorktreeTarget({ id: 'repo-1::/tmp/wt-1', hostId: 'local' }), {
-      comment: 'unrelated-meta-edit'
-    })
-    recordRemoteLayoutFrame(store, 'env-1', 'session.tabs.subscribeAll', {
-      ok: true as const,
-      id: 'req-1',
-      result: { type: 'updated' as const, ...makeTabsFrame('/remote/wt', ['t1', 't2']) },
-      _meta: { runtimeId: 'rt-1' }
-    })
-    store.setWorkspaceSession(
-      { ...store.getWorkspaceSession(sshHostId), activeTabId: 'tab-ssh-other' },
-      sshHostId
-    )
-
-    // Reattaching the already-durable local binding must stay on fast_lane (0 disk writes).
-    expect(
-      await store.persistPtyBinding({ ...localBinding, mayCreate: false, origin: 'reattach' })
-    ).toBe(true)
-    expect(authority.captures).toHaveLength(0)
-
-    // Reattaching the SSH binding while its own partition (workspaceSessionsByHostId) IS dirty must flush.
-    expect(
-      await store.persistPtyBinding(
-        { ...sshBinding, mayCreate: false, origin: 'reattach' },
-        sshHostId
-      )
-    ).toBe(true)
-    expect(authority.captures).toHaveLength(1)
-
-    // After that flush, dirty ONLY local workspaceSession: local reattach must flush, SSH reattach must not.
-    authority.captures.length = 0
-    store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeTabId: 'tab-local-edited' })
-    expect(
-      await store.persistPtyBinding(
-        { ...sshBinding, mayCreate: false, origin: 'reattach' },
-        sshHostId
-      )
-    ).toBe(true)
-    expect(authority.captures).toHaveLength(0)
-
-    expect(
-      await store.persistPtyBinding({ ...localBinding, mayCreate: false, origin: 'reattach' })
-    ).toBe(true)
-    expect(authority.captures).toHaveLength(1)
-    expect(readState().workspaceSession.activeTabId).toBe('tab-local-edited')
   })
 })

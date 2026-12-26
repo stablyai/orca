@@ -1,12 +1,11 @@
 import {
   addPendingRemoval,
   settlementsByWorktreeId,
-  waitForPendingWorktreeRemoval,
   type RemovalSettlement
 } from './worktree-removal-settlement'
 export { readCheckoutMarkerIdentity as markerIdentity } from './worktree-removal-gitdir-identity'
+export { waitForPendingWorktreeRemoval } from './worktree-removal-deferred-resume'
 export {
-  waitForPendingWorktreeRemoval,
   waitForWorktreeRemovalAcceptance,
   finishAcceptedWorktreeRemoval
 } from './worktree-removal-settlement'
@@ -18,8 +17,12 @@ import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { normalizeLocalBranchRef } from '../../git/worktrees/worktree-operation-options'
 import { acquireWatcherRemovalGate, type WatcherRemovalGate } from './watcher-removal-gate'
-import { runWorktreeChangeInvalidators } from '../../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../catalog/worktree-change-invalidators'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
+import {
+  resumeWorktreeRemovalUnlessStopped,
+  waitForPendingWorktreeRemoval
+} from './worktree-removal-deferred-resume'
 import { readWorktreeRemovalRecords, type WorktreeRemovalRecord } from './worktree-removal-records'
 import { failureLeftByGit } from './worktree-removal-failure'
 import { assertRetryableRegisteredCheckout } from './worktree-removal-leftover'
@@ -173,16 +176,40 @@ export function retryFailedWorktreeRemoval(
   }
 }
 
+/**
+ * `stoppedDistroOf`: the stopped WSL distro a record's Git would run in. Resuming is no user act,
+ * so such a record stays pending and resumes once that distro runs.
+ */
 export function resumeInterruptedWorktreeRemovals(
-  jobFor: (record: WorktreeRemovalRecord) => BackgroundWorktreeRemovalJob
+  jobFor: (record: WorktreeRemovalRecord) => BackgroundWorktreeRemovalJob,
+  stoppedDistroOf?: (record: WorktreeRemovalRecord) => Promise<string | null>
 ): void {
   if (worktreeRemovalLifetime.closing) {
     return
   }
-  for (const record of pendingWorktreeRemovals.values()) {
-    if (!jobsByWorktreeId.has(record.worktreeId)) {
+  const resume = (record: WorktreeRemovalRecord): Promise<void> | undefined => {
+    if (
+      !worktreeRemovalLifetime.closing &&
+      pendingWorktreeRemovals.get(record.worktreeId) === record &&
+      !jobsByWorktreeId.has(record.worktreeId)
+    ) {
       runBackgroundWorktreeRemoval(record, jobFor(record), Promise.resolve())
     }
+    return jobsByWorktreeId.get(record.worktreeId)
+  }
+  for (const record of pendingWorktreeRemovals.values()) {
+    if (jobsByWorktreeId.has(record.worktreeId)) {
+      continue
+    }
+    if (!stoppedDistroOf) {
+      resume(record)
+      continue
+    }
+    void resumeWorktreeRemovalUnlessStopped(
+      record.worktreeId,
+      () => stoppedDistroOf(record),
+      () => resume(record)
+    )
   }
 }
 

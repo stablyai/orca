@@ -2,9 +2,17 @@ import { decodePersistedAgentSessionRecord } from '../../../../shared/agent-sess
 import { isDeepStrictEqual } from 'node:util'
 import { sessionCrewChanges } from '../../orchestration/crew/crew-changes'
 import { agentSessionTabTableFromStored } from './agent-session-tab-table'
-import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+import {
+  applyAgentSessionStoreCommand,
+  type AgentSessionStoreCommand
+} from './agent-session-store-command'
+import { attributeAgentSessionRuntime } from './agent-session-runtime-attribution'
+import {
+  agentSessionStoreRowChanges,
+  type AgentSessionStoreRowWrites
+} from '../../../native-chat/agent-session-journal/writing/journal-writer-store-row-changes'
+import { addAgentSessionPastConversations } from './agent-session-past-conversations'
 import type { AgentSessionStoreState } from './agent-session-store-state'
-import { agentSessionStoreRowChanges } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
 import { changesAgentSenderIdentity } from './agent-session-sender-identity-revision'
 import {
   isReadableAgentSessionStoreOperation,
@@ -21,7 +29,14 @@ export function applyAgentSessionStoreCacheRows(
     if (!isReadableAgentSessionStoreRecord(id, saved)) {
       throw new Error('the writer returned an unreadable record')
     }
-    draft.records.set(id, decodePersistedAgentSessionRecord(saved).record)
+    const past = draft.records.get(id)?.pastConversations
+    draft.records.set(id, {
+      ...decodePersistedAgentSessionRecord(saved).record,
+      ...(past ? { pastConversations: past } : {})
+    })
+  }
+  for (const [id, added] of writes.pastConversations) {
+    draft.records.set(id, addAgentSessionPastConversations(draft.records.get(id)!, added))
   }
   for (const id of writes.records.remove) {
     draft.records.delete(id)
@@ -208,6 +223,21 @@ export function notifyAgentSessionStoreCacheChanges(
   } else if (renamed.length) {
     sessionCrewChanges.notify(Object.assign(new Set(['names'] as const), { recordIds: renamed }))
   }
+}
+
+export function applyReadOnlyRestartStoreCommand(
+  published: AgentSessionStoreState,
+  command: Extract<AgentSessionStoreCommand, { kind: 'restart' }>
+) {
+  const next = copyAgentSessionStoreCache(published)
+  const result = applyAgentSessionStoreCommand(next, command)
+  attributeAgentSessionRuntime(published, next)
+  if (result instanceof Map) {
+    for (const id of result.keys()) {
+      result.set(id, next.records.get(id))
+    }
+  }
+  return { next, result, writes: agentSessionStoreRowChanges(published, next) }
 }
 
 export function agentSessionStoreCacheChanges(

@@ -6,9 +6,13 @@ import { ChevronDown } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
-import { nativeChatPermissionModeLabel } from '../../native-chat/session/options/controls/native-chat-permission-mode-labels'
+import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import type { AgentPickerKeptDefaultPermission } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { AgentPermissionChoiceName, PermissionDefaultBadge } from './AgentPermissionChoiceItems'
+import {
+  AgentPermissionChoiceName,
+  PermissionDefaultBadge,
+  useShownPermissionChoice
+} from './AgentPermissionChoiceItems'
 import { AgentPermissionMenuOptions } from './AgentPermissionMenuOptions'
 import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
 import { agentPermissionChoiceLabel } from './agent-permission-choice-label'
@@ -22,6 +26,7 @@ export function AgentPermissionMenu({
   disabled,
   size = 'xs',
   layout = 'inline',
+  wrap = false,
   showInherited = true,
   rawValue
 }: {
@@ -34,10 +39,14 @@ export function AgentPermissionMenu({
   size?: 'xs' | 'sm'
   /** Row: muted label left and the menu right, like the chat composer's option rows. */
   layout?: 'inline' | 'stacked' | 'row'
+  wrap?: boolean
   showInherited?: boolean
   rawValue?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const shownChoice = useShownPermissionChoice()
+  const terminalChoice = shownChoice(permission.terminalChoice)
+  const chatChoice = shownChoice(permission.chatChoice)
   const followAll = t('settings.agents.permissionSameAsAll', 'Same as all agents')
   const ownLabel = agentPermissionChoiceLabel('own', label, t)
   const ownShortLabel = t('settings.agents.permissionOwnShort', 'Own settings')
@@ -53,7 +62,8 @@ export function AgentPermissionMenu({
           ? 'flex-col items-stretch gap-2'
           : layout === 'row'
             ? 'min-h-7 items-center justify-between gap-3'
-            : 'flex-wrap items-center gap-x-3 gap-y-1'
+            : 'flex-wrap items-center gap-x-3 gap-y-1',
+        wrap && 'flex-wrap gap-y-1'
       )}
     >
       {layout === 'row' ? (
@@ -77,9 +87,21 @@ export function AgentPermissionMenu({
               agent: label
             })}
             aria-description={triggerTooltip}
-            className={cn('min-w-0 max-w-full', layout === 'stacked' && 'w-full justify-between')}
+            className={cn(
+              'min-w-0 max-w-full',
+              layout === 'inline' && 'h-auto min-h-6',
+              wrap &&
+                'h-auto min-h-6 max-w-full shrink-0 text-left whitespace-normal wrap-anywhere',
+              layout === 'stacked' && 'w-full justify-between'
+            )}
           >
-            <span className="flex min-w-0 items-center gap-1.5 text-xs">
+            <span
+              className={cn(
+                'flex min-w-0 items-center gap-x-1.5 gap-y-1 text-xs',
+                layout === 'inline' && 'flex-wrap',
+                (layout === 'inline' || wrap) && 'py-0.5'
+              )}
+            >
               {permission.source === 'all' && defaultPermission ? (
                 defaultPermission.status === 'ready' ? (
                   <>
@@ -92,7 +114,7 @@ export function AgentPermissionMenu({
                       choice={defaultPermission.choice}
                       ownLabel={ownShortLabel}
                       ownIcon="settings"
-                      truncate
+                      truncate={!wrap}
                     />
                   </>
                 ) : (
@@ -101,12 +123,18 @@ export function AgentPermissionMenu({
               ) : (
                 <>
                   {permission.source === 'all' ? (
-                    <span className="shrink-0">{followAll} ·</span>
+                    layout === 'inline' ? (
+                      <span className="whitespace-normal text-left text-muted-foreground">
+                        {followAll}
+                      </span>
+                    ) : (
+                      <span className="shrink-0">{followAll} ·</span>
+                    )
                   ) : null}
                   <AgentPermissionChoiceName
                     choice={rawValue ? 'own' : permission.choice}
                     ownLabel={rawValue ?? ownLabel}
-                    truncate
+                    truncate={!wrap}
                   />
                 </>
               )}
@@ -132,26 +160,26 @@ export function AgentPermissionMenu({
           />
         </DropdownMenuContent>
       </DropdownMenu>
-      {permission.terminalChoice === 'own' && permission.chatChoice ? (
+      {terminalChoice === 'own' && chatChoice ? (
         <span className="text-xs text-muted-foreground">
           {t(
             'settings.agents.permissionSurfaceDifference',
             'Terminals use the agent’s own settings; new chats use {{mode}}.',
-            { mode: nativeChatPermissionModeLabel(permission.chatChoice, t) }
+            { mode: nativeChatPermissionModeLabel(chatChoice, t) }
           )}
         </span>
       ) : !permission.argsSetPermission &&
-        permission.terminalChoice &&
-        permission.terminalChoice !== 'own' &&
-        permission.chatChoice &&
-        permission.terminalChoice !== permission.chatChoice ? (
+        terminalChoice &&
+        terminalChoice !== 'own' &&
+        chatChoice &&
+        terminalChoice !== chatChoice ? (
         <span className="text-xs text-muted-foreground">
           {t(
             'settings.agents.permissionModeSurfaceDifference',
             'Terminals use {{terminal}}; new chats use {{mode}}.',
             {
-              terminal: nativeChatPermissionModeLabel(permission.terminalChoice, t),
-              mode: nativeChatPermissionModeLabel(permission.chatChoice, t)
+              terminal: nativeChatPermissionModeLabel(terminalChoice, t),
+              mode: nativeChatPermissionModeLabel(chatChoice, t)
             }
           )}
         </span>

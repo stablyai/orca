@@ -19,9 +19,23 @@ function setDeleteModifierPressed(next: boolean): void {
   notifyListeners()
 }
 
+const OTHER_MODIFIER_KEYS = new Set(['Shift', 'Control', 'Meta'])
+
+export function deleteModifierPressedAfterKeyDown(
+  event: Pick<KeyboardEvent, 'key' | 'altKey'>,
+  pressed: boolean
+): boolean {
+  if (event.key === 'Alt') {
+    return true
+  }
+  // Why: Option+key edits text (word jumps, dead keys), so it hides delete until Option is pressed again.
+  return pressed && !(event.altKey && !OTHER_MODIFIER_KEYS.has(event.key))
+}
+
 function onKeyDown(event: KeyboardEvent): void {
-  if (event.altKey || event.key === 'Alt') {
-    setDeleteModifierPressed(true)
+  // Replayed browser shortcuts have no matching keyup in this window.
+  if (event.isTrusted) {
+    setDeleteModifierPressed(deleteModifierPressedAfterKeyDown(event, deleteModifierPressed))
   }
 }
 
@@ -95,12 +109,15 @@ export function canShowWorkspaceDeleteQuickAction(args: {
   isDeleting: boolean
   isMainWorktree: boolean
   isRuntimeUnreachable: boolean
+  isRenaming: boolean
 }): boolean {
   // Why: an unreachable paired host cannot delete, and its placeholder rows never report a main worktree.
+  // While renaming, the button would sit over the rename input's end (Option also types dead keys).
   return (
     args.deleteModifierPressed &&
     !args.isDeleting &&
     !args.isMainWorktree &&
-    !args.isRuntimeUnreachable
+    !args.isRuntimeUnreachable &&
+    !args.isRenaming
   )
 }

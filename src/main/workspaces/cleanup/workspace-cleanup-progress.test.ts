@@ -7,11 +7,14 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorkspaceCleanupRun } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { Worktree } from '../../../shared/worktree/types'
-import { createWorkspaceCleanupRepoRefs } from '../../ipc/workspace-cleanup/workspace-cleanup-merge-evidence'
+import { createWorkspaceCleanupRepoRefs } from './scan/workspace-cleanup-merge-evidence'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { fixture } from '../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
 import { WorkspaceCleanupProgress } from './workspace-cleanup-progress'
 import { deferStartupRun } from './workspace-cleanup-run-schedule'
+import { filterScopedCleanupDecided } from './workspace-cleanup-run-gate'
 import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 
 vi.mock(import('./workspace-cleanup-removal-sizes'), () => ({
@@ -26,7 +29,7 @@ let root: string
 let progressFile: string
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'], now: T0 })
+  vi.useFakeTimers({ toFake: ['Date', 'performance'], now: T0 })
   root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-progress-')))
   progressFile = join(root, 'orca-workspace-cleanup-progress.json')
 })
@@ -97,6 +100,136 @@ function createMergedWorktree(): { repo: Repo; worktree: Worktree } {
   }
   return { repo, worktree }
 }
+
+it('durably saves the new rules before deleting only the confirmed workspace', async () => {
+  const { repo, worktree } = createMergedWorktree()
+  const oldMatch = join(root, 'previous-rule')
+  git(repo.path, ['worktree', 'add', '-b', 'previous-rule', oldMatch, 'main'])
+  const { store, authority, readState } = await fixture()
+  store.addRepo(repo)
+  const expectedRules = {
+    ...getDefaultWorkspaceCleanupRules(),
+    unchanged: { enabled: true, afterDays: 1 }
+  }
+  await store.updateSettingsAndFlush({ workspaceCleanupPolicy: expectedRules })
+  const entries = [
+    worktree,
+    {
+      ...worktree,
+      id: `${repo.id}::${oldMatch}`,
+      path: oldMatch,
+      branch: 'refs/heads/previous-rule'
+    }
+  ]
+  const runner = new WorkspaceCleanupRunner({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime fixture supplies the host subset used to read and remove real Git worktrees.
+    runtime: {
+      parts: {
+        overview: {
+          getWorktreePs: async () => ({
+            truncated: false,
+            worktrees: entries
+              .filter(({ path }) => existsSync(path))
+              .map((entry) => ({
+                ...entry,
+                workspaceKind: 'git',
+                worktreeId: entry.id,
+                agents: [],
+                isActive: false,
+                unverifiableTerminalCount: 0
+              }))
+          })
+        }
+      },
+      getExistingOrchestrationDb: () => null,
+      listConnectedClientSessions: () => [],
+      listTerminals: async () => ({ terminals: [], truncated: false }),
+      getLocalProvider: () => ({ listProcesses: async () => [] }),
+      workspaceLifecycle: new WorkspaceLifecycleQueue(),
+      removeManagedWorktree: async (selector: string) => {
+        expect(readState().settings.workspaceCleanupPolicy.merged.enabled).toBe(true)
+        const entry = entries.find((candidate) => selector === `id:${candidate.id}`)
+        if (!entry) {
+          throw new Error('Unexpected worktree')
+        }
+        git(repo.path, ['worktree', 'remove', entry.path])
+        return {}
+      },
+      notifyWorkspaceCleanupRunFinished: () => {}
+    } as unknown as OrcaRuntimeService,
+    store,
+    historyDirectory: root
+  })
+  const input = {
+    expectedRules,
+    rules: { ...expectedRules, merged: { enabled: true } },
+    worktreeIds: [worktree.id],
+    expectedBranches: { [worktree.id]: 'feature' },
+    timeoutMs: MINUTE
+  }
+
+  expect(
+    (await runner.preview(input.rules)).rows.filter((row) => row.evaluation.action === 'delete')
+  ).toHaveLength(2)
+  authority.failNextWrite()
+  expect(await runner.applyRules(input)).toEqual({ status: 'not-saved' })
+  expect(existsSync(worktree.path)).toBe(true)
+  expect(readState().settings.workspaceCleanupPolicy.merged.enabled).toBe(false)
+
+  const gate = authority.pause()
+  const pendingWrite = store.updateSettingsAndFlush({ theme: 'light' })
+  await gate.started.promise
+  const pendingApply = runner.applyRules(input)
+  vi.advanceTimersByTime(MINUTE)
+  gate.finish.resolve()
+  await pendingWrite
+  expect(await pendingApply).toEqual({ status: 'not-saved' })
+  expect(existsSync(worktree.path)).toBe(true)
+
+  // A replaced checkout on a different branch at the same path is kept instead of deleted.
+  expect(
+    await runner.applyRules({
+      ...input,
+      expectedBranches: { [worktree.id]: 'other-branch' }
+    })
+  ).toEqual({
+    status: 'done',
+    deleted: 0,
+    freedBytes: 0,
+    kept: 1
+  })
+  expect(existsSync(worktree.path)).toBe(true)
+  await store.updateSettingsAndFlush({ workspaceCleanupPolicy: expectedRules })
+
+  expect(await runner.applyRules(input)).toEqual({
+    status: 'done',
+    deleted: 1,
+    freedBytes: 0,
+    kept: 0
+  })
+  expect(existsSync(worktree.path)).toBe(false)
+  expect(existsSync(oldMatch)).toBe(true)
+
+  // Single-member local folder is kept in scope; multi-member folder holds all siblings on any branch mismatch.
+  const soloFolder = {
+    workspace: { localFolderKey: 'folder:solo', folderSiblings: [] as const },
+    ref: { worktreeId: 'wt-solo', branch: 'feat-solo' }
+  }
+  const pairA = {
+    workspace: { localFolderKey: 'folder:pair', folderSiblings: ['local|wt-a', 'local|wt-b'] },
+    ref: { worktreeId: 'wt-a', branch: 'feat-a' }
+  }
+  const pairB = {
+    workspace: { localFolderKey: 'folder:pair', folderSiblings: ['local|wt-a', 'local|wt-b'] },
+    ref: { worktreeId: 'wt-b', branch: 'feat-b-replaced' }
+  }
+  expect(
+    filterScopedCleanupDecided([soloFolder, pairA, pairB], {
+      ids: new Set(['wt-solo', 'wt-a', 'wt-b']),
+      expectedBranches: { 'wt-solo': 'feat-solo', 'wt-a': 'feat-a', 'wt-b': 'feat-b' }
+    }).map(({ ref }) => ref.worktreeId)
+  ).toEqual(['wt-solo'])
+})
 
 it('resumes answers on their original clock after a restart, and re-reads what changed or expired', async () => {
   const { repo, worktree } = createMergedWorktree()
@@ -197,26 +330,30 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         onClientEvent: () => () => {},
-        getWorktreePs: async () => ({
-          truncated: false,
-          worktrees: [
-            {
-              workspaceKind: 'git',
-              worktreeId: worktree.id,
-              repoId: repo.id,
-              path: worktree.path,
-              displayName: 'feature',
-              branch: worktree.branch,
-              isMainWorktree: false,
-              isPinned: false,
-              isActive: false,
-              isArchived: false,
-              lastActivityAt: 0,
-              unverifiableTerminalCount: 0,
-              agents: []
-            }
-          ]
-        }),
+        parts: {
+          overview: {
+            getWorktreePs: async () => ({
+              truncated: false,
+              worktrees: [
+                {
+                  workspaceKind: 'git',
+                  worktreeId: worktree.id,
+                  repoId: repo.id,
+                  path: worktree.path,
+                  displayName: 'feature',
+                  branch: worktree.branch,
+                  isMainWorktree: false,
+                  isPinned: false,
+                  isActive: false,
+                  isArchived: false,
+                  lastActivityAt: 0,
+                  unverifiableTerminalCount: 0,
+                  agents: []
+                }
+              ]
+            })
+          }
+        },
         getExistingOrchestrationDb: () => null,
         listConnectedClientSessions: () => [],
         listTerminals: async () => ({ terminals: [], truncated: false }),
@@ -224,6 +361,7 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
         notifyWorkspaceCleanupRunFinished: () => {}
       } as unknown as OrcaRuntimeService,
       store: partialRuntimeStore({
+        getProjects: () => [],
         getRepos: () => [repo],
         getSettings: () => ({
           workspaceCleanupPolicy: {

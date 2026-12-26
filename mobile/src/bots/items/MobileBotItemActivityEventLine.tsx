@@ -5,11 +5,11 @@ import { ChevronDown } from 'lucide-react-native'
 import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
-} from '../../../../src/shared/bots/bot-item-activity'
-import { botItemActorName } from '../../../../src/shared/bots/bot-item-actor-name'
+} from '../../../../src/shared/bots/items/bot-item-activity'
+import { botItemActorName } from '../../../../src/shared/bots/items/bot-item-actor-name'
 import type { Bot } from '../../../../src/shared/bot-types'
 import { linkedWaitsOnly } from '../../../../src/shared/automations/item-wait-events'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -40,11 +40,10 @@ function FieldChange({ by, field, change }: { by: string; field: string; change:
           <Text style={styles.actor}>{by}</Text>{' '}
           {t('bots.items.activity.changed', 'changed {{field}}', { field: fieldName(field, t) })}
         </Text>
-        <ChevronDown
-          size={12}
-          color={colors.textMuted}
-          style={open ? undefined : styles.chevronClosed}
-        />
+        {/* Rotate a View around the icon: a style on the icon turns its path out of its own box. */}
+        <View style={open ? undefined : styles.chevronClosed}>
+          <ChevronDown size={12} color={colors.textMuted} />
+        </View>
       </Pressable>
       {open ? (
         <View style={styles.diff}>

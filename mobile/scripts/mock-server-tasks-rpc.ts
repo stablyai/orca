@@ -94,6 +94,17 @@ export function handleMockTasksRequest(
       return true
     }
 
+    case 'github.listWorkItemsBatch': {
+      const queries = Array.isArray(request.params?.queries)
+        ? request.params.queries.filter((q): q is string => typeof q === 'string')
+        : []
+      const results = queries.map((query) => ({
+        items: filterMockWorkItems({ ...request.params, query })
+      }))
+      respond(success(request.id, { results, sources: [] }))
+      return true
+    }
+
     case 'github.countWorkItems':
       respond(success(request.id, filterMockWorkItems(request.params).length))
       return true

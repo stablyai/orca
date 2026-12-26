@@ -1,9 +1,10 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 import {
   BROWSER_EXTENSION_SIDE_PANELS_CHANGED_CHANNEL,
   type BrowserExtensionSidePanel
-} from '../../../shared/browser/extensions/browser-extension-side-panel-types'
+} from '#shared/browser/extensions/browser-extension-side-panel-types'
 
 export const browserExtensionSidePanelApi = {
   extensionsSidePanels: (): Promise<BrowserExtensionSidePanel[]> =>
@@ -21,7 +22,6 @@ export const browserExtensionSidePanelApi = {
       _event: Electron.IpcRendererEvent,
       panels: BrowserExtensionSidePanel[]
     ): void => callback(panels)
-    ipcRenderer.on(BROWSER_EXTENSION_SIDE_PANELS_CHANGED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(BROWSER_EXTENSION_SIDE_PANELS_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(BROWSER_EXTENSION_SIDE_PANELS_CHANGED_CHANNEL, listener)
   }
 } satisfies Partial<PreloadApi['browser']>

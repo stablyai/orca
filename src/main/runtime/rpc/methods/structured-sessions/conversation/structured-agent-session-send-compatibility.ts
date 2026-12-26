@@ -10,12 +10,16 @@ import type { RpcContext } from '../../../core'
 import {
   requireStructuredAgentAudience,
   requireStructuredSessionHost,
-  structuredCallerFor
+  structuredSendCallerFor
 } from '../creation/structured-agent-session-gate'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
+import {
+  desktopBrowserBridgeRequesterPeerKey,
+  noteDesktopBrowserBridgeInputRequester
+} from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
@@ -35,13 +39,24 @@ export async function sendStructuredAgentSessionForClient(
   }
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const typedBy = typedByOf(context)
-  const result = await host.send(structuredCallerFor(context), {
+  const result = await host.send(structuredSendCallerFor(context), {
     ...params,
     body: { ...params.body, ...(typedBy ? { typedBy } : {}) },
     userSend: true,
     queuedImageCards: readsQueuedImageCards(context)
   })
-  recordMobileChatSend(context.clientKind, host.sessionAgent(params.envelope.sessionId), result)
+  recordMobileChatSend(
+    context.clientKind,
+    host.reads.sessionAgent(params.envelope.sessionId),
+    result
+  )
+  if (result.ok && !result.replayed) {
+    noteDesktopBrowserBridgeInputRequester(
+      context.runtime,
+      { kind: 'session', id: params.envelope.sessionId },
+      desktopBrowserBridgeRequesterPeerKey(context)
+    )
+  }
   const capabilities = context.clientCapabilities ?? []
   if (
     !result.ok ||

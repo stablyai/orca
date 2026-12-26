@@ -10,6 +10,7 @@ import type {
   PluginSourceTranspileRequest,
   PluginSourceTranspileWorkerMessage
 } from './source-transpilation/plugin-source-transpile-protocol'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** A file still transpiling after this is cut short: its worker is terminated and replaced. */
 export const PLUGIN_SOURCE_MODULE_BUDGET_MS = 2_000
@@ -98,7 +99,7 @@ export function createPluginSourceTranspileClient(
         // Why unref: an idle warm worker must not keep the process alive at quit.
         active.unref()
       } catch (error) {
-        resolve({ ok: false, message: error instanceof Error ? error.message : String(error) })
+        resolve({ ok: false, message: errorMessage(error) })
         return
       }
       const finish = (result: PluginSourceTranspiled, discardWorker: boolean): void => {
@@ -139,7 +140,7 @@ export function createPluginSourceTranspileClient(
         finish(
           {
             ok: false,
-            message: `the transpiler stopped: ${error instanceof Error ? error.message : String(error)}`,
+            message: `the transpiler stopped: ${errorMessage(error)}`,
             transient: true
           },
           true

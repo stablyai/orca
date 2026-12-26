@@ -4,7 +4,7 @@ import {
   consumeFloatingPanelReclaimIntent,
   isFloatingPanelReclaimIntentArmed,
   subscribeFloatingPanelReclaimIntent
-} from '@/components/floating-terminal/focus/floating-workspace-focus-reclaim'
+} from '@/store/workspaces/floating/floating-workspace-focus-reclaim'
 import { reportFloatingFocus } from './floating-terminal-focus-reporting'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 

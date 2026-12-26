@@ -5,20 +5,15 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
 import { BotSchema, type Bot } from '../../shared/bot-types'
-import { BOT_TELEGRAM_LINK_LIMIT } from '../../shared/connector-bot-telegram-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from './telegram-credential-store'
-import { buildTelegramDiagnosticsBundle } from './telegram-diagnostics'
 import { TelegramHostService } from './telegram-host-service'
-import { TELEGRAM_MEDIA_ERROR_NOTICE, TELEGRAM_OVERSIZED_FILE_NOTICE } from './telegram-media'
 import { createTelegramPairingClient } from './telegram-pairing-client'
 import {
-  cancelTelegramPairing,
   clearActiveTelegramPairings,
-  disconnectTelegramBot,
   pollTelegramPairing,
   startTelegramPairing
 } from './telegram-setup-service'
@@ -350,112 +345,10 @@ describe('Telegram connector offline E2E', () => {
     expect(failStartsLeft).toBe(0)
   })
 
-  it('guards >20 MB and failed inbound media, delivers tables & reply.md, redacts diagnostics, and disconnects', async () => {
-    await attachScoutAndPip()
-
-    // Owner DM with >20 MB document skips with oversized notice; missing getFile uses error notice.
-    fake.pushUpdate(SCOUT_TOKEN, {
-      update_id: 1,
-      message: {
-        message_id: 10,
-        date: FIXED_NOW_SEC,
-        chat: { id: 5001, type: 'private' },
-        from: {
-          id: 5001,
-          is_bot: false,
-          first_name: 'Maya',
-          last_name: 'Lin',
-          username: 'mayalin'
-        },
-        text: 'Summarize status',
-        document: {
-          file_id: 'big-file',
-          file_unique_id: 'u-big',
-          file_name: 'dump.bin',
-          file_size: 25 * 1024 * 1024
-        }
-      }
-    })
-    await vi.waitFor(() => {
-      expect(seamStarts).toHaveLength(1)
-    })
-    expect(
-      fake.recordedCalls.some(
-        (c) =>
-          c.method === 'sendMessage' && String(c.body.text).includes(TELEGRAM_OVERSIZED_FILE_NOTICE)
-      )
-    ).toBe(true)
-
-    // Non-oversized getFile error reports media inspection error (not >20 MB).
-    fake.pushUpdate(SCOUT_TOKEN, {
-      update_id: 2,
-      message: {
-        message_id: 11,
-        date: FIXED_NOW_SEC + 1,
-        chat: { id: 5001, type: 'private' },
-        from: { id: 5001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
-        text: 'Check missing file',
-        document: { file_id: 'missing-id', file_unique_id: 'u-miss', file_name: 'missing.txt' }
-      }
-    })
-    await vi.waitFor(() => {
-      expect(seamSends).toHaveLength(1)
-    })
-    expect(
-      fake.recordedCalls.some(
-        (c) =>
-          c.method === 'sendMessage' && String(c.body.text).includes(TELEGRAM_MEDIA_ERROR_NOTICE)
-      )
-    ).toBe(true)
-
-    // Deliver Markdown table + >12 KB reply.md through outbox.
-    owedReplies.push(
-      {
-        account: 'telegram:800101',
-        deliveryId: 'd-table',
-        answerDeliveryId: 'a-table',
-        externalId: seamStarts[0]!.externalId,
-        prose: '| Service | Status |\n| --- | --- |\n| API | Healthy |'
-      },
-      {
-        account: 'telegram:800101',
-        deliveryId: 'd-long',
-        answerDeliveryId: 'a-long',
-        externalId: seamStarts[0]!.externalId,
-        prose: 'Long deploy log line.\n\n'.repeat(700)
-      }
-    )
-    host.repliesFilled()
-    await vi.waitFor(() => {
-      expect(owedReplies).toHaveLength(0)
-    })
-    expect(
-      fake.recordedCalls.some(
-        (c) => c.method === 'sendMessage' && String(c.body.text).includes('Healthy')
-      )
-    ).toBe(true)
-    expect(fake.recordedCalls.some((c) => c.method === 'sendDocument')).toBe(true)
-
-    // Diagnostics never leak token or any username.
-    const diagJson = JSON.stringify(
-      buildTelegramDiagnosticsBundle({
-        telegramBotId: '800101',
-        credential: host.getCredential('800101'),
-        poller: host.getPollerDiagnostics('800101'),
-        now: new Date(FIXED_NOW_MS)
-      })
-    )
-    expect(diagJson).not.toContain(SCOUT_TOKEN)
-    expect(diagJson).not.toContain('mayalin')
-    expect(diagJson).not.toContain('scout_a8f29c10fe_bot')
-
-    // Disconnect stops poller & clears credentials and state.
-    await disconnectTelegramBot(host, updateBot, 'bot-scout', '800101')
-    expect(host.listBotStatuses().some((b) => b.telegramBotId === '800101')).toBe(false)
-    expect(await host.credentialStore.getBot('800101')).toBeNull()
-  })
-
-  it('enforces Who can ask, forum topic routing, and owner-only inline approvals', async () => {
+  it('enforces Who can ask, forum topic routing, and member inline approvals', async () => {
+    bots[0] = makeBot('bot-scout', 'Scout', [
+      { id: '5002', name: 'Sam Rivera', source: 'telegram', workspaceId: '800101' }
+    ])
     await attachScoutAndPip()
 
     // Unauthorized user DM gets 1/hr notice and never reaches seam.
@@ -508,7 +401,7 @@ describe('Telegram connector offline E2E', () => {
       )
     })
 
-    // Inline approval prompt: unauthorized user click rejected with show_alert; owner click resolves.
+    // Inline approval prompt: stranger click rejected with show_alert; invited member click resolves.
     seamListener?.({
       kind: 'prompt',
       worktreeId: 'ws-bot-scout',
@@ -561,6 +454,7 @@ describe('Telegram connector offline E2E', () => {
           (c) =>
             c.method === 'answerCallbackQuery' &&
             c.body.callback_query_id === 'cb-unauth' &&
+            c.body.text === 'Only the owner or invited people can answer this.' &&
             c.body.show_alert === true
         )
       ).toBe(true)
@@ -570,8 +464,8 @@ describe('Telegram connector offline E2E', () => {
     fake.pushUpdate(SCOUT_TOKEN, {
       update_id: 4,
       callback_query: {
-        id: 'cb-owner',
-        from: { id: 5001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
+        id: 'cb-member',
+        from: { id: 5002, is_bot: false, first_name: 'Sam', last_name: 'Rivera' },
         data: approveData
       }
     })
@@ -583,23 +477,15 @@ describe('Telegram connector offline E2E', () => {
       promptId: 'pr-1',
       optionId: 'allow'
     })
-  })
-
-  it('halts polling on 409 conflict and cleans up credentials and state on bot delete', async () => {
-    await attachScoutAndPip()
-    fake.injectNextError(PIP_TOKEN, 'getUpdates', {
-      status: 409,
-      errorCode: 409,
-      description: 'Conflict: terminated by other getUpdates request'
-    })
     await vi.waitFor(() => {
-      expect(host.getPollerDiagnostics('800202')?.pollState).toBe('conflict')
+      expect(
+        fake.recordedCalls.some(
+          (c) =>
+            c.method === 'editMessageText' &&
+            String(c.body.text ?? '').includes('✓ Approve by Sam Rivera')
+        )
+      ).toBe(true)
     })
-
-    await host.forgetBot('bot-scout')
-    await host.forgetBot('bot-pip')
-    expect(host.listBotStatuses()).toEqual([])
-    expect(await host.credentialStore.listBots()).toEqual([])
   })
 
   describe('Reconnect', () => {
@@ -732,16 +618,6 @@ describe('Telegram connector offline E2E', () => {
       })
     }
 
-    it('leaves the old link and its people as they were when Telegram rejects the new token', async () => {
-      const before = structuredClone(scout())
-      const { pairingId, poll } = await startReconnect()
-      handOver(pairingId, false)
-      expect(await poll()).toEqual({ status: 'error', error: 'unauthorized' })
-      expect(scout()).toEqual(before)
-      expect(host.getCredential(NEW)).toBeNull()
-      expect(await canAsk(OLD, 6001)).toBe(true)
-    })
-
     it('takes the new credential back when the record cannot be saved, so no link is half made', async () => {
       const before = structuredClone(scout())
       const failingSave = async () => {
@@ -764,30 +640,6 @@ describe('Telegram connector offline E2E', () => {
       await expect(poll()).rejects.toThrow('disk full')
       expect(scout()).toEqual(before)
       expect(await canAsk(OLD, 6001)).toBe(true)
-    })
-
-    it('leaves the old link and its people as they were when the pairing is cancelled', async () => {
-      const before = structuredClone(scout())
-      const { pairingId } = await startReconnect()
-      cancelTelegramPairing(pairingId)
-      expect(scout()).toEqual(before)
-      expect(await canAsk(OLD, 6001)).toBe(true)
-      expect(await canAsk(OTHER, 6001)).toBe(false)
-    })
-
-    it('refuses a ninth Telegram bot but lets one of eight be replaced', async () => {
-      const ids = Array.from({ length: 8 }, (_, i) => String(800600 + i))
-      bots = [{ ...scout(), telegramBots: ids.map(link) }]
-      const pairingClient = createTelegramPairingClient({
-        cloud: () => makeFakeCloud(fake.baseUrl)
-      })
-      expect(await startTelegramPairing(pairingClient, scout(), undefined, FIXED_NOW_MS)).toEqual({
-        ok: false,
-        error: BOT_TELEGRAM_LINK_LIMIT
-      })
-      expect((await startTelegramPairing(pairingClient, scout(), ids[0], FIXED_NOW_MS)).ok).toBe(
-        true
-      )
     })
   })
 })

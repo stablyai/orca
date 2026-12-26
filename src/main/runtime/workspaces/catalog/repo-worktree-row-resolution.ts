@@ -1,7 +1,7 @@
 import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import { composeWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
 // oxfmt-ignore
-import { getRepoExecutionHostId, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   readAllWorktreeMetaForHost,
   readWorktreeMetaForHost
@@ -17,7 +17,7 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execu
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
 import { getLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import {
@@ -84,7 +84,10 @@ export function worktreeRowMemoRepoKey(repo: Repo): string {
 
 /** Publish last-known persisted rows on unreachable/stalled scans, matching disconnected SSH listing behavior. */
 export function listStoredWorktreeRowsForRepo(
-  store: RepoWorktreeRowStore,
+  store: Pick<
+    RepoWorktreeRowStore,
+    'getRepos' | 'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost'
+  >,
   repo: Repo,
   repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
 ): GitWorktreeInfo[] {
@@ -199,9 +202,7 @@ export function projectRepoWorktreeRows(
         branch: worktree.branch,
         isBare: worktree.isBare,
         isMainWorktree: worktree.isMainWorktree
-      },
-      displayName: worktree.displayName,
-      comment: worktree.comment
+      }
     }))
   }
   const expectedHostId = getRepoExecutionHostId(repo)
@@ -301,12 +302,18 @@ export function stampRepoWorktreeRows(
     adoptUnicodeVariantWorktreeMeta(deps.store, repo, scan.worktrees)
   }
   const hostId = getRepoExecutionHostId(repo)
+  const localScan = repoOwnerCount > 1 && scan?.ok && isRepoOnCatalogHost(repo)
   for (const git of scan?.worktrees ?? []) {
     const id = composeWorktreeId(repo.id, git.path)
     const owned =
       readWorktreeMetaForHost(deps.store, id, hostId) ??
       getRepoOwnedWorktreeMeta(repo, id, metaById, repoOwnerCount)
-    if (!owned?.instanceId && (owned || (!metaById[id] && repoOwnerCount === 1))) {
+    const localCheckout = localScan && !git.isBare && !git.removalError && !scan.removals?.has(id)
+    // A prunable registration can be another host's checkout sharing this .git (#21764).
+    const unseen = git.prunable || git.uncheckedInWslDistro
+    const canStamp =
+      owned || (!unseen && ((!metaById[id] && repoOwnerCount === 1) || localCheckout))
+    if (!owned?.instanceId && canStamp) {
       stamped.set(id, deps.store.setWorktreeMeta(hostWorktreeTarget({ id, hostId }), {}))
     } else {
       ownedMeta?.set(id, owned)

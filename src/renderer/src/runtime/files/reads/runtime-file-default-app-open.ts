@@ -1,19 +1,10 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { openWslHostFileInPlace, wslHostDefaultAppOwner } from './runtime-file-wsl-host-open'
 import { basename } from '@/lib/path'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeFileDownloadResult, RuntimeFileReadArgs } from '../runtime-file-client-types'
-import {
-  hostStreamsGrantedFiles,
-  isRenewableGrantError,
-  renewRestoredHostFileGrant,
-  type TerminalArtifactGrantTarget
-} from '../grants/runtime-terminal-artifact-grant'
-import {
-  rangeReadTarget,
-  statRemoteRuntimeFile,
-  type RuntimeRemoteFileAddress
-} from './runtime-file-range-client'
+import { hostStreamsGrantedFiles } from '../grants/runtime-terminal-artifact-grant'
+import { rangeReadTarget, type RuntimeRemoteFileAddress } from './runtime-file-range-client'
+import { liveGrantId } from './runtime-file-live-grant'
 import {
   downloadGrantedRuntimeFile,
   downloadRemoteRuntimeFile
@@ -89,30 +80,12 @@ async function downloadPairedHostFile(
       'Downloading this file requires a newer Orca server. Update the server and try again.'
     )
   }
-  const grant = { target, worktreeId, absolutePath: remote.absolutePath }
+  const grant = {
+    target,
+    worktreeId,
+    absolutePath: remote.absolutePath,
+    expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
+  }
   const grantId = await liveGrantId(remote, grant)
   return downloadGrantedRuntimeFile({ ...grant, grantId }, name)
-}
-
-/** The tab keeps the grant its read used, which the host expires; a lapsed one is renewed before the save dialog. */
-async function liveGrantId(
-  remote: RuntimeRemoteFileAddress & { grantId: string },
-  grant: TerminalArtifactGrantTarget
-): Promise<string> {
-  try {
-    await statRemoteRuntimeFile(remote)
-    return remote.grantId
-  } catch (error) {
-    // Why: hosts that stream granted chunks but predate their stat can't say; the download will.
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-      return remote.grantId
-    }
-    if (!isRenewableGrantError(error)) {
-      throw error
-    }
-    return renewRestoredHostFileGrant({
-      ...grant,
-      expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
-    })
-  }
 }

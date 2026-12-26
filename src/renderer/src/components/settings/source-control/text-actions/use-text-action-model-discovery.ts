@@ -1,10 +1,21 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-generation-client'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-model-discovery'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { resolveWorktreeModelDiscoveryRuntime } from '../../../native-chat/session/options/catalog/native-chat-session-option-discovery'
 import { getCommitMessageAgentCapability } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceExecutionHostIdForRows } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../../../shared/source-control/ai/generation/commit-message-host-key'
 import { normalizeSourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import {
@@ -12,15 +23,59 @@ import {
   savedDiscoveredModels,
   withDiscoveredModels
 } from '../../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
-import type { SourceControlAiSettingsPatch } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import type {
+  SourceControlAiSettings,
+  SourceControlAiSettingsPatch
+} from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 
 // One listing per host and agent at a time, however many cards open their picker.
-const pending = new Map<string, Promise<void>>()
+const pending = new Map<string, Promise<ReadonlySet<string>>>()
+const NO_HIDDEN_MODELS: ReadonlySet<string> = new Set()
 
-/** This machine is asked directly; a repository's host is asked through one of its worktrees. */
-function discoveryContext(hostKey: string, repoId: string | undefined): RuntimeGitContext | null {
+/** This machine is asked directly; a repository's or remote server's host is asked through one of its worktrees. */
+function discoveryContext(
+  hostKey: string,
+  repoId: string | undefined,
+  remoteEnvironmentId?: string
+): RuntimeGitContext | null {
   const state = useAppStore.getState()
+  if (remoteEnvironmentId) {
+    const runtimeHostId = toRuntimeExecutionHostId(remoteEnvironmentId)
+    const worktreesByRepo = selectWorktreesByRepo(state)
+    const remoteRepo = state.repos.find(
+      (repo) =>
+        getRepoExecutionHostId(repo) === runtimeHostId &&
+        (worktreesByRepo[repo.id]?.length ?? 0) > 0
+    )
+    const worktree = remoteRepo ? worktreesByRepo[remoteRepo.id]?.[0] : undefined
+    if (worktree) {
+      // Omit desktop prefs so the remote server uses its own agentCmdOverrides (#72122).
+      return {
+        target: { kind: 'environment', environmentId: remoteEnvironmentId },
+        prefs: undefined,
+        worktreeId: worktree.id,
+        worktreePath: worktree.path ?? ''
+      }
+    }
+    const remoteFolder = selectFolderWorkspaces(state).find(
+      (folder) =>
+        getFolderWorkspaceExecutionHostIdForRows({
+          folderWorkspace: folder,
+          projectGroup: state.projectGroups.find((group) => group.id === folder.projectGroupId),
+          defaultHostId: LOCAL_EXECUTION_HOST_ID
+        }) === runtimeHostId
+    )
+    if (remoteFolder) {
+      return {
+        target: { kind: 'environment', environmentId: remoteEnvironmentId },
+        prefs: undefined,
+        worktreeId: folderWorkspaceKey(remoteFolder.id),
+        worktreePath: ''
+      }
+    }
+    return null
+  }
   if (hostKey === LOCAL_COMMIT_MESSAGE_HOST_KEY) {
     // Text generation validates native and WSL repositories against one local catalog, so a local
     // repo card refreshes that catalog with the same native request as the global card.
@@ -36,42 +91,63 @@ function listTextModels(
   agent: TuiAgent,
   hostKey: string,
   context: RuntimeGitContext,
-  writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
-): Promise<void> {
+  writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>,
+  sourceOverride?: SourceControlAiSettings
+): Promise<ReadonlySet<string>> {
   return discoverRuntimeCommitMessageModels(context, agent)
-    .then((result) => {
+    .then(async (result) => {
       const settings = useAppStore.getState().settings
-      if (!result.success || !result.models.length || !settings) {
-        return
+      if (!result.success || !result.models.length || (!sourceOverride && !settings)) {
+        return NO_HIDDEN_MODELS
       }
-      const source = normalizeSourceControlAiSettings(
-        settings.sourceControlAi,
-        settings.commitMessageAi
+      const hidden = new Set(result.models.filter((model) => model.hidden).map((model) => model.id))
+      const source =
+        sourceOverride ??
+        normalizeSourceControlAiSettings(settings?.sourceControlAi, settings?.commitMessageAi)
+      const saved = getDiscoveredModels(
+        source,
+        sourceOverride ? undefined : settings?.commitMessageAi,
+        hostKey,
+        agent
       )
-      const saved = getDiscoveredModels(source, settings.commitMessageAi, hostKey, agent)
       const listedAt = source.discoveredAtByAgentByHost?.[hostKey]?.[agent] ?? 0
       // An unchanged list still renews its listing time, at most hourly, so it keeps bounding generation.
       if (
         JSON.stringify(saved) === JSON.stringify(savedDiscoveredModels(result.models)) &&
         Date.now() - listedAt < LISTING_RENEW_MS
       ) {
-        return
+        return hidden
       }
-      return writeSourceControlAiSettings((current) =>
+      await writeSourceControlAiSettings((current) =>
         withDiscoveredModels(current, agent, result.models, hostKey)
       )
+      return hidden
     })
-    .catch(() => undefined)
+    .catch(() => NO_HIDDEN_MODELS)
 }
 
 /** Ask the card's host CLI for its text models when a picker opens; the saved list feeds the menu. */
 export function useTextActionModelDiscovery(
   hostKey: string,
   repoId: string | undefined,
-  writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
-): { listing: TuiAgent | null; discover: (agent: TuiAgent) => void } {
+  writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>,
+  remoteEnvironmentId?: string,
+  sourceOverride?: SourceControlAiSettings
+): {
+  listing: TuiAgent | null
+  hiddenOmpModelIds: ReadonlySet<string>
+  discover: (agent: TuiAgent) => void
+} {
   const [listing, setListing] = useState<TuiAgent | null>(null)
+  const [hiddenOmpModelIds, setHiddenOmpModelIds] = useState(NO_HIDDEN_MODELS)
+  // The listing reads this user's own OMP scope; a repository or another host can have a different one.
+  const usesOwnOmpScope =
+    hostKey === LOCAL_COMMIT_MESSAGE_HOST_KEY && !repoId && !remoteEnvironmentId
   const mounted = useRef(true)
+  const sourceOverrideRef = useRef(sourceOverride)
+  useLayoutEffect(() => {
+    sourceOverrideRef.current = sourceOverride
+  }, [sourceOverride])
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -86,27 +162,41 @@ export function useTextActionModelDiscovery(
       ) {
         return
       }
-      const key = `${hostKey} ${agent}`
+      const pairingRevision = remoteEnvironmentId
+        ? getRuntimeEnvironmentRevision(remoteEnvironmentId)
+        : undefined
+      const key = `${remoteEnvironmentId ? `${remoteEnvironmentId}@${pairingRevision ?? ''}` : hostKey} ${agent}`
       let run = pending.get(key)
       if (!run) {
-        // A repository with no worktree has nothing to ask through, so it keeps its saved list.
-        const context = discoveryContext(hostKey, repoId)
+        // A repository or remote host with no workspace has nothing to ask through, so it keeps its saved list.
+        const context = discoveryContext(hostKey, repoId, remoteEnvironmentId)
         if (!context) {
           return
         }
-        run = listTextModels(agent, hostKey, context, writeSourceControlAiSettings).finally(() =>
-          pending.delete(key)
-        )
+        run = listTextModels(
+          agent,
+          hostKey,
+          context,
+          writeSourceControlAiSettings,
+          remoteEnvironmentId ? sourceOverrideRef.current : undefined
+        ).finally(() => pending.delete(key))
         pending.set(key, run)
       }
       setListing(agent)
-      void run.then(() => {
+      void run.then((hidden) => {
         if (mounted.current) {
           setListing((current) => (current === agent ? null : current))
+          if (agent === 'omp' && usesOwnOmpScope) {
+            setHiddenOmpModelIds(hidden)
+          }
         }
       })
     },
-    [hostKey, repoId, writeSourceControlAiSettings]
+    [hostKey, repoId, writeSourceControlAiSettings, remoteEnvironmentId, usesOwnOmpScope]
   )
-  return { listing, discover }
+  return {
+    listing,
+    hiddenOmpModelIds: usesOwnOmpScope ? hiddenOmpModelIds : NO_HIDDEN_MODELS,
+    discover
+  }
 }

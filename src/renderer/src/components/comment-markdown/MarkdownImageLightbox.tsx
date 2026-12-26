@@ -17,7 +17,8 @@ type ExpandableMarkdownImageProps = {
   onAuxClick?: React.MouseEventHandler<HTMLButtonElement>
   triggerAttributes?: Record<`data-${string}`, string | undefined>
   triggerRef?: React.Ref<HTMLButtonElement>
-  triggerStyle?: React.CSSProperties
+  /** Sizes the trigger until the image loads; the image or label is drawn over it. */
+  spacer?: React.ReactNode
   dialogProps?: Omit<
     React.ComponentProps<typeof PanZoomImageDialog>,
     'open' | 'onOpenChange' | 'src' | 'title' | 'showTitle'
@@ -39,7 +40,7 @@ export function ExpandableMarkdownImage({
   onAuxClick,
   triggerAttributes,
   triggerRef,
-  triggerStyle,
+  spacer,
   dialogProps
 }: ExpandableMarkdownImageProps): React.JSX.Element {
   const t = useTranslate()
@@ -57,11 +58,11 @@ export function ExpandableMarkdownImage({
     <>
       <button
         ref={triggerRef}
-        style={triggerStyle}
         type="button"
         {...triggerAttributes}
         className={cn(
           'my-3 block max-w-full cursor-zoom-in border-0 bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          spacer && 'relative overflow-clip',
           triggerClassName
         )}
         onClick={(event) => {
@@ -77,16 +78,20 @@ export function ExpandableMarkdownImage({
           triggerLabel ?? t('auto.components.sidebar.MarkdownImageLightbox.expand', 'Expand image')
         }
       >
+        {spacer}
         {src ? (
           <img
             src={src}
             alt={alt ?? ''}
-            className={cn(className, 'pointer-events-none')}
+            decoding="async"
+            className={cn(className, 'pointer-events-none', spacer && 'absolute inset-0')}
             onError={onError}
             onLoad={onLoad}
           />
         ) : (
-          <span className="text-sm text-muted-foreground">{label}</span>
+          <span className={cn('text-sm text-muted-foreground', spacer && 'absolute inset-0')}>
+            {label}
+          </span>
         )}
       </button>
       <PanZoomImageDialog

@@ -4,6 +4,7 @@
  * one-request save does. Pinned to one runtime connection, because the host ties a save to the
  * socket that began it.
  */
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import {
   parseFileWriteResult,
   type FileWriteDiskPrecondition,
@@ -53,7 +54,11 @@ export async function writeRemoteFileStaged(
     15_000,
     pairingRevision
   )
-  const send = <TResult>(method: string, sendParams: unknown, timeoutMs = CHUNK_TIMEOUT_MS) =>
+  const send = <TResult>(
+    method: RpcMethodName,
+    sendParams: unknown,
+    timeoutMs = CHUNK_TIMEOUT_MS
+  ) =>
     callRuntimeRpc<TResult>(target, method, sendParams, {
       timeoutMs,
       expectedEnvironmentPairingRevision: pairingRevision,

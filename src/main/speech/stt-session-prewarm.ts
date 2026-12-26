@@ -21,7 +21,7 @@ export async function prewarmSttModel(
   retryFailed: boolean
 ): Promise<void> {
   const generation = ++state.prewarmGeneration
-  const superseded = (): boolean => generation !== state.prewarmGeneration
+  const superseded = (): boolean => state.shutDown || generation !== state.prewarmGeneration
   if (retryFailed) {
     state.prewarmFailedModelId = null
   }

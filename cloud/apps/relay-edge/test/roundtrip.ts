@@ -41,10 +41,19 @@ async function main(): Promise<void> {
   const userKey = (await importJWK(keys.privateJwk, 'ES256')) as KeyLike
   const admin = await generateKeyPair('RS256', { extractable: true })
   setKeys(userKey, admin.privateKey)
-  const adminJwk = { ...(await exportJWK(admin.publicKey)), kid: 'admin-key', alg: 'RS256', use: 'sig' }
+  const adminJwk = {
+    ...(await exportJWK(admin.publicKey)),
+    kid: 'admin-key',
+    alg: 'RS256',
+    use: 'sig'
+  }
   const jwks = createServer((_q, res) => {
     res.setHeader('content-type', 'application/json')
-    res.end(JSON.stringify({ keys: [{ ...keys.publicJwk, kid: 'spike', alg: 'ES256', use: 'sig' }, adminJwk] }))
+    res.end(
+      JSON.stringify({
+        keys: [{ ...keys.publicJwk, kid: 'spike', alg: 'ES256', use: 'sig' }, adminJwk]
+      })
+    )
   })
   await new Promise<void>((r) => jwks.listen(JWKS_PORT, '127.0.0.1', () => r()))
   const db = new pg.Client({ connectionString: DATABASE_URL })
@@ -58,8 +67,14 @@ async function main(): Promise<void> {
     // 1. On the GCE cell: pair phone A.
     const first = await assign()
     const e1 = Number(first.body.assignmentEpoch)
-    if (first.status !== 200) { console.log(JSON.stringify(first.body), d.log.join('').slice(-3000)) }
-    record('1 director places the host on the cell', first.status === 200 && first.body.cellUrl === CELL, JSON.stringify({ status: first.status, cellUrl: first.body.cellUrl, epoch: e1 }))
+    if (first.status !== 200) {
+      console.log(JSON.stringify(first.body), d.log.join('').slice(-3000))
+    }
+    record(
+      '1 director places the host on the cell',
+      first.status === 200 && first.body.cellUrl === CELL,
+      JSON.stringify({ status: first.status, cellUrl: first.body.cellUrl, epoch: e1 })
+    )
     const onCell = await online(CELL, e1)
     const tokenA = await pair(onCell, CELL, 'phone-a')
     record('1 phone A resumes on the cell', resumed(await phone(CELL, tokenA)))
@@ -71,17 +86,37 @@ async function main(): Promise<void> {
     // A host still holding a unit on its old cell (the pairing invite) stays there, never a 503.
     let toEdge = await assign()
     const askStarted = Date.now()
-    while (toEdge.status === 200 && toEdge.body.cellUrl === CELL && Date.now() - askStarted < 720_000) {
+    while (
+      toEdge.status === 200 &&
+      toEdge.body.cellUrl === CELL &&
+      Date.now() - askStarted < 720_000
+    ) {
       await sleep(20_000)
       toEdge = await assign()
     }
     const e2 = Number(toEdge.body.assignmentEpoch)
-    record('2 director answers the edge with a newer epoch', toEdge.status === 200 && toEdge.body.cellUrl === EDGE_URL && e2 > e1, JSON.stringify({ status: toEdge.status, cellUrl: toEdge.body.cellUrl, epoch: e2, body: toEdge.status === 200 ? undefined : toEdge.body }))
+    record(
+      '2 director answers the edge with a newer epoch',
+      toEdge.status === 200 && toEdge.body.cellUrl === EDGE_URL && e2 > e1,
+      JSON.stringify({
+        status: toEdge.status,
+        cellUrl: toEdge.body.cellUrl,
+        epoch: e2,
+        body: toEdge.status === 200 ? undefined : toEdge.body
+      })
+    )
     const onEdge = await online(EDGE_URL, e2)
-    record('2 phone A (paired on the cell) resumes on the edge', resumed(await phone(EDGE_URL, tokenA)))
+    record(
+      '2 phone A (paired on the cell) resumes on the edge',
+      resumed(await phone(EDGE_URL, tokenA))
+    )
     const oldCell = await phone(CELL, tokenA)
     await waitFor(() => oldCell.state.closed !== null, 4000)
-    record('2 the old cell tells phone A WRONG_CELL (4409)', oldCell.state.closed === 4409 || oldCell.state.hello?.code === 4409, `close=${oldCell.state.closed} hello=${JSON.stringify(oldCell.state.hello)}`)
+    record(
+      '2 the old cell tells phone A WRONG_CELL (4409)',
+      oldCell.state.closed === 4409 || oldCell.state.hello?.code === 4409,
+      `close=${oldCell.state.closed} hello=${JSON.stringify(oldCell.state.hello)}`
+    )
 
     // 3. On the edge: pair phone B, revoke phone A.
     const tokenB = await pair(onEdge, EDGE_URL, 'phone-b')
@@ -92,20 +127,44 @@ async function main(): Promise<void> {
     await stop(d.child)
     d = await director({ deny: true })
     const busy = await assign()
-    record('4 leaving while the desktop is connected to the edge: 503 Retry-After', busy.status === 503, `status=${busy.status}`)
+    record(
+      '4 leaving while the desktop is connected to the edge: 503 Retry-After',
+      busy.status === 503,
+      `status=${busy.status}`
+    )
     await closeControl(onEdge)
 
     // 5. Move back: export, Postgres devices replaced, placed on the cell, edge fenced.
     const back = await assign()
     const e3 = Number(back.body.assignmentEpoch)
-    record('5 director places the host back on the cell with a newer epoch', back.status === 200 && back.body.cellUrl === CELL && e3 > e2, JSON.stringify({ status: back.status, cellUrl: back.body.cellUrl, epoch: e3, body: back.status === 200 ? undefined : back.body }))
+    record(
+      '5 director places the host back on the cell with a newer epoch',
+      back.status === 200 && back.body.cellUrl === CELL && e3 > e2,
+      JSON.stringify({
+        status: back.status,
+        cellUrl: back.body.cellUrl,
+        epoch: e3,
+        body: back.status === 200 ? undefined : back.body
+      })
+    )
     const rows = (
-      await db.query(`SELECT relay_device_id, revoked_at FROM relay_devices WHERE relay_host_id = $1 ORDER BY relay_device_id`, [host.relayHostId])
+      await db.query(
+        `SELECT relay_device_id, revoked_at FROM relay_devices WHERE relay_host_id = $1 ORDER BY relay_device_id`,
+        [host.relayHostId]
+      )
     ).rows.map((r) => `${r.relay_device_id}:${r.revoked_at === null ? 'live' : 'revoked'}`)
-    record('5 Postgres has the edge-side changes (A revoked, B paired)', rows.join(',') === 'phone-a:revoked,phone-b:live', rows.join(','))
+    record(
+      '5 Postgres has the edge-side changes (A revoked, B paired)',
+      rows.join(',') === 'phone-a:revoked,phone-b:live',
+      rows.join(',')
+    )
     const fenced = await phone(EDGE_URL, tokenB)
     await waitFor(() => fenced.state.closed !== null, 4000)
-    record('5 the edge tells phones WRONG_CELL (4409) after the move', fenced.state.closed === 4409, `close=${fenced.state.closed}`)
+    record(
+      '5 the edge tells phones WRONG_CELL (4409) after the move',
+      fenced.state.closed === 4409,
+      `close=${fenced.state.closed}`
+    )
     const backOnCell = await online(CELL, e3)
     record('5 phone B (paired on the edge) resumes on the cell', resumed(await phone(CELL, tokenB)))
     const revoked = await phone(CELL, tokenA)
@@ -125,24 +184,33 @@ async function main(): Promise<void> {
     })
     record(
       '5 phone A (revoked on the edge) is not admitted on the cell, and the director will not resolve it',
-      !resumed(revoked) && revoked.state.closed !== null && resolveA.status !== 200 && resolveB.status === 200,
+      !resumed(revoked) &&
+        revoked.state.closed !== null &&
+        resolveA.status !== 200 &&
+        resolveB.status === 200,
       `close=${revoked.state.closed} resolveA=${resolveA.status} resolveB=${resolveB.status}`
     )
     await closeControl(backOnCell)
   } finally {
     clearInterval(beat)
     await db.end().catch(() => undefined)
-    for (const child of children) { await stop(child) }
+    for (const child of children) {
+      await stop(child)
+    }
     jwks.close()
   }
   const failed = results.filter((r) => !r.ok)
   console.log(`\n${results.length - failed.length}/${results.length} passed`)
-  if (failed.length) { process.exitCode = 1 }
+  if (failed.length) {
+    process.exitCode = 1
+  }
 }
 
 main().catch((error) => {
   console.error(error)
   process.exitCode = 1
-  for (const child of children) { child.kill('SIGKILL') }
+  for (const child of children) {
+    child.kill('SIGKILL')
+  }
   process.exit(1)
 })

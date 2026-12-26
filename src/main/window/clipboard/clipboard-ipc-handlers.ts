@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { saveRequestedClipboardImage } from './clipboard-image-save-request'
 import { runProcess } from '@orca/process-host'
-import { PATH_ACCESS_DENIED_MESSAGE } from '../../ipc/filesystem/access/filesystem-auth'
+import { PATH_ACCESS_DENIED_MESSAGE } from '../../filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   assertTrustedClipboardSender,
@@ -48,6 +48,7 @@ import {
 } from './clipboard-remote-file-copy'
 import { saveClipboardImageBufferInRuntime } from './clipboard-runtime-image-upload'
 import { uploadPasteToAgentSessionAttachments } from '../../ipc/agent-attachments/agent-session-attachment-upload'
+import { translateMain } from '../../i18n/main-i18n'
 import { readClipboardImageSource } from './clipboard-image-source'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
@@ -62,16 +63,19 @@ import { clearSecretFromClipboard } from './clipboard-secret-clear'
 import { restoreNativeChatPastes } from '../../native-chat/paste-files/native-chat-paste-files'
 import { savePastedTextAsFile, type SavePastedTextAsFileArgs } from './native-chat-pasted-text-file'
 import { agentSessionPastedImageName } from '../../../shared/agent-session/agent-session-attachments'
-import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 
 type ClipboardWriteFileRequest = {
   filePath: string
   connectionId?: string
 }
 
+export type LocalChatAttachmentFileStore = {
+  storeFile(name: string, bytes: Buffer): Promise<string | null>
+}
+
 export type ClipboardHandlerOptions = {
   /** This machine's chat attachment store, after starting its chat host; null when it can't. */
-  localChatAttachmentStore?: () => Promise<AgentSessionAttachmentStore | null>
+  localChatAttachmentStore?: () => Promise<LocalChatAttachmentFileStore | null>
 }
 
 async function saveClipboardImageBufferForTarget(
@@ -92,7 +96,8 @@ async function saveClipboardImageBufferForTarget(
       runtimeEnvironmentId,
       app.getPath('userData'),
       buffer,
-      named
+      named,
+      translateMain
     )
   }
   // #17679: connectionId belongs to the owning runtime's SSH registry (Remote Server → SSH); only that runtime can save it.
@@ -108,9 +113,10 @@ async function saveClipboardImageBufferForTarget(
   // Local structured-chat sends claim store-owned pastes; only unclaimed images are swept. Other composers keep the paste folder.
   if (args?.forNativeChatDraft === true && args.forStructuredChat === true && !args.connectionId) {
     const store = await options.localChatAttachmentStore?.().catch(() => null)
-    if (store) {
-      // Each stored file has its own folder, so a kept name never collides.
-      return store.storeFile(named ?? agentSessionPastedImageName(Date.now(), randomUUID()), buffer)
+    const name = named ?? agentSessionPastedImageName(Date.now(), randomUUID())
+    const stored = store ? await store.storeFile(name, buffer) : null
+    if (stored !== null) {
+      return stored
     }
   }
   return saveClipboardImageBufferAsTempFile(buffer, args)

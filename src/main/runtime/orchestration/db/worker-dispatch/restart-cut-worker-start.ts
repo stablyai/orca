@@ -24,11 +24,11 @@ export function settleRestartCutWorkerStart(
   dispatchId: string,
   runtimeId: string
 ): WorkerDispatchRow | undefined {
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (worker?.state !== 'starting' || worker.runtime_epoch === runtimeId) {
     return worker
   }
-  return db.markWorkerStartUnknown(
+  return db.workerDispatches.markWorkerStartUnknown(
     dispatchId,
     worker.stage,
     'The runtime restarted before worker-start reached a terminal receipt.'

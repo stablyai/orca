@@ -4,6 +4,7 @@ import type {
   Project,
   ProjectAwsSecretsManagerConnector,
   ProjectOnePasswordConnector,
+  ProjectSecretConnectorsConfig,
   ProjectUpdateArgs
 } from '../../../../../../shared/project/project-types'
 import { extractAwsRoleName } from '../../../../../../shared/project/cloud/aws-secrets-permissions-policy'
@@ -11,6 +12,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectAwsProviderDialog } from './ProjectAwsProviderDialog'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 import { ProjectOnePasswordProviderDialog } from './ProjectOnePasswordProviderDialog'
@@ -55,54 +57,47 @@ export function ProjectSecretConnectorsSection({
   const aws = connectors?.awsSecretsManager
   const onepassword = connectors?.onepassword
 
-  const handleSaveAws = async (config: ProjectAwsSecretsManagerConnector): Promise<void> => {
-    await updateProject(project.id, {
+  const saveFailed = t(
+    'settings.project.connectors.saveFailed',
+    'Could not save provider settings. Try again.'
+  )
+  const disconnectFailed = t(
+    'settings.project.connectors.disconnectFailed',
+    'Could not disconnect provider. Try again.'
+  )
+
+  const persistConnectors = async (
+    nextConnectors: ProjectSecretConnectorsConfig,
+    failureMessage: string
+  ): Promise<void> => {
+    const updated = await updateProject(project.id, {
       config: {
         ...project.config,
-        secretConnectors: {
-          ...connectors,
-          awsSecretsManager: config
-        }
+        secretConnectors: nextConnectors
       }
     })
+    if (updated === false) {
+      throw new Error(failureMessage)
+    }
     setOpenProvider(null)
   }
 
-  const handleDisconnectAws = async (): Promise<void> => {
+  const handleSaveAws = (config: ProjectAwsSecretsManagerConnector): Promise<void> =>
+    persistConnectors({ ...connectors, awsSecretsManager: config }, saveFailed)
+
+  const handleDisconnectAws = (): Promise<void> => {
     const nextConnectors = { ...connectors }
     delete nextConnectors.awsSecretsManager
-    await updateProject(project.id, {
-      config: {
-        ...project.config,
-        secretConnectors: nextConnectors
-      }
-    })
-    setOpenProvider(null)
+    return persistConnectors(nextConnectors, disconnectFailed)
   }
 
-  const handleSaveOnePassword = async (config: ProjectOnePasswordConnector): Promise<void> => {
-    await updateProject(project.id, {
-      config: {
-        ...project.config,
-        secretConnectors: {
-          ...connectors,
-          onepassword: config
-        }
-      }
-    })
-    setOpenProvider(null)
-  }
+  const handleSaveOnePassword = (config: ProjectOnePasswordConnector): Promise<void> =>
+    persistConnectors({ ...connectors, onepassword: config }, saveFailed)
 
-  const handleDisconnectOnePassword = async (): Promise<void> => {
+  const handleDisconnectOnePassword = (): Promise<void> => {
     const nextConnectors = { ...connectors }
     delete nextConnectors.onepassword
-    await updateProject(project.id, {
-      config: {
-        ...project.config,
-        secretConnectors: nextConnectors
-      }
-    })
-    setOpenProvider(null)
+    return persistConnectors(nextConnectors, disconnectFailed)
   }
 
   const sectionTitle = t('settings.project.connectors.providersTitle', 'Secret providers')
@@ -116,16 +111,19 @@ export function ProjectSecretConnectorsSection({
     <SearchableSetting
       title={sectionTitle}
       description={sectionDescription}
-      keywords={[
-        'oidc',
-        'connector',
-        'provider',
-        'aws',
-        'secrets manager',
-        '1password',
-        'iam',
-        'vault'
-      ]}
+      keywords={searchKeywords(
+        [
+          [
+            'settings.project.search.connector',
+            'connector',
+            { aliases: ['oidc', 'aws', '1password', 'iam'] }
+          ],
+          ['auto.components.settings.accounts.search.9f70aa706c', 'provider'],
+          ['settings.project.search.secretsManager', 'secrets manager'],
+          ['settings.browser.passwords.searchKeywords.vault', 'vault']
+        ],
+        t
+      )}
       forceVisible={forceVisible}
     >
       <SettingsGroup
@@ -143,7 +141,7 @@ export function ProjectSecretConnectorsSection({
               <span className="flex w-6 shrink-0 items-center justify-center">
                 <AwsBrandIcon className="h-4 w-6 text-foreground/85" />
               </span>
-              <span className="truncate">
+              <span className="wrap-anywhere">
                 {t('settings.project.connectors.awsTitle', 'AWS Secrets Manager')}
               </span>
             </span>
@@ -199,7 +197,7 @@ export function ProjectSecretConnectorsSection({
               <span className="flex w-6 shrink-0 items-center justify-center">
                 <OnePasswordBrandIcon className="size-4.5 text-foreground/85" />
               </span>
-              <span className="truncate">
+              <span className="wrap-anywhere">
                 {t('settings.project.connectors.opTitle', '1Password')}
               </span>
             </span>

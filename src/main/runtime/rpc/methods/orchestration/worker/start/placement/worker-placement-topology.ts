@@ -10,7 +10,7 @@ import {
   structuredLaunchModelSeedOptions
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { CoordinatorChatPermission } from '../worker-chat-permission'
+import { workerChatPermissionMode, type CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
   agentChatPermissionModes,
@@ -19,6 +19,7 @@ import {
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
 
@@ -33,6 +34,8 @@ export type WorkerEffect = {
   createdAt?: number
   /** JSON WorkerTerminalHostScope where a created worktree lives, so remote/SSH workspaces never match local ones. */
   hostScope?: string
+  /** Ref a created worktree's branch started from. */
+  baseRef?: string
   state?: string
   tabId?: string
   leafId?: string
@@ -87,7 +90,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   launchPreferences?: AgentLaunchPreferences
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
-  taskId: string
+  title: string
   effects: WorkerEffect[]
   /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
   person: NewChatTabPerson
@@ -110,7 +113,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
-    title: `worker-${args.taskId}`,
+    title: args.title,
     // Worker creation is background work and must not pull the sidebar away.
     surfaceOwner: false
   })
@@ -137,24 +140,20 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
+  const settings = args.runtime.requireStore().getSettings()
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
         args.agent,
-        structuredLaunchModelSeedOptions(args.runtime.requireStore().getSettings(), args.agent, {
+        structuredLaunchModelSeedOptions(settings, args.agent, {
           ...requested,
           model: requested.model
         })
       )
     : requested
   const support = agentChatPermissionModes(args.agent)
-  const { parentPermission } = args
-  // Another agent's own settings say nothing about this one's: it takes the new-chat default.
-  const inheritedMode =
-    parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
-      ? undefined
-      : parentPermission?.mode
-  // Auto its agent turns out not to offer on this account becomes Ask at start (`autoFallsBackToAsk`).
+  const inheritedMode = workerChatPermissionMode(args.parentPermission, args.agent, settings)
+  // Auto its agent turns out not to offer on this account becomes Ask at first start.
   const options =
     support && inheritedMode !== undefined
       ? {
@@ -221,11 +220,11 @@ export function monitorWorkerSetup(args: {
     return
   }
   // Why: setup is intentionally non-gating, but command completion remains durable evidence.
-  void args.runtime
+  void args.runtime.parts.workspaceCreation
     .waitForSetupTerminalCompletion(setupTerminal.id)
     .then((completion) => {
       const setupState = completion.exitCode === 0 ? 'succeeded' : 'failed'
-      const evidence = args.db.updateWorkerSetupEvidence({
+      const evidence = args.db.workerStages.updateWorkerSetupEvidence({
         dispatchId: args.dispatchId,
         setupState,
         effects: args.effects.map((effect) =>
@@ -236,8 +235,8 @@ export function monitorWorkerSetup(args: {
       if (!evidence.changed || setupState === 'succeeded') {
         return
       }
-      const dispatch = args.db.getDispatchContextById(args.dispatchId)
-      const message = args.db.insertMessage({
+      const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
+      const message = args.db.messages.insertMessage({
         runId: args.runId,
         from: `dispatch:${args.dispatchId}`,
         to: dispatch ? dispatchReportMailbox(args.db, dispatch) : `run:${args.runId}`,
@@ -276,6 +275,8 @@ export function createWorkerTerminalBinder(args: {
   external: boolean
   sleptProcessIncarnation: string | null | undefined
   retained: { assertStarting: (dispatchId: string) => void } | undefined
+  /** The process a reused terminal ran when this start took it; only that one may be bound. */
+  reusedProcess?: AgentPromptExpectedBinding
 }): () => void {
   const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
   let bound = false
@@ -283,16 +284,21 @@ export function createWorkerTerminalBinder(args: {
     if (bound) {
       return
     }
+    if (args.reusedProcess) {
+      args.runtime.assertTerminalPromptBinding(terminalHandle, args.reusedProcess)
+    }
     if (args.retained) {
       args.retained.assertStarting(dispatchId)
     } else {
-      db.prepareStartingWorkerAuthority({
+      db.workerAuthority.prepareStartingWorkerAuthority({
         dispatchId,
         handle: terminalHandle,
         ...(args.authority ?? requireWorkerAuthority(args.runtime, terminalHandle)),
         worktreeId,
         effects,
         setupState: setup.state,
+        // A reused terminal is taken as its brief is typed: a restart from here on may have cut that.
+        stage: args.reusedProcess && 'dispatch_input',
         terminalOwnership: args.external ? 'external' : 'created',
         sleptProcessIncarnation: args.sleptProcessIncarnation
       })

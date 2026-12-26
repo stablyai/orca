@@ -6,6 +6,7 @@ import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-statu
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { prepareFencedRuntimeRequest } from './runtime-environment-request-preparation'
 import {
   requireWslHostWithoutStart,
@@ -13,7 +14,6 @@ import {
   type ManagedRuntimeCallPreparation
 } from '../managed-orcad/runtime-environment-managed-tunnel'
 import type * as Rpc from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hint'
 import { enqueueRuntimeCall } from './runtime-environment-call-queue'
 import {
@@ -28,17 +28,20 @@ import {
 import { shouldUseSharedControlEnvelope } from '../connections/runtime-environment-shared-control-envelope'
 import { sendEnvelopedOneShotCall } from './runtime-environment-runtime-pinned-send'
 import { resumeAfterIdleStop } from './runtime-environment-idle-stop-resume'
-import { answerSharedHostFirst } from './runtime-environment-shared-hosts'
+import { answerSharedHostFirst } from '../../../bots/shared-with-me/runtime-environment-shared-hosts'
 import { prepareSharedHostOutboundParams } from '../shared-host-folder-scope'
 import { openRelayHostLink } from '../connections/runtime-environment-relay-host-link'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectReason
 } from '../connectivity/runtime-environment-manual-disconnect'
+import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
+import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
 
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
+const ENVIRONMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-type CallOptions = {
+export type CallOptions = {
   prepareGuard?: Rpc.RuntimeRequestGuard
   prepareRequest?: Rpc.RuntimeRequestPreparation
   signal?: AbortSignal
@@ -53,6 +56,9 @@ type CallOptions = {
   onDispatched?: () => void
   /** The user asked for it: it may wake a WSL host Orca stopped idle (#46567). */
   wake?: boolean
+  /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
+  personAsked?: boolean
+  directSendQueuedAt?: number
 }
 
 export async function callRuntimeEnvironment(
@@ -76,6 +82,50 @@ export async function callPairedRuntimeEnvironment(
   envelope?: Rpc.RuntimeOrchestrationEnvelope,
   options?: CallOptions
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
+  return traceTrackedRpcCall(
+    {
+      scope: 'remote',
+      method,
+      // A selector may be the user's environment name; trace only opaque ids.
+      ...(ENVIRONMENT_ID_PATTERN.test(selector) ? { environmentId: selector } : {}),
+      params,
+      signals: [options?.signal]
+    },
+    () =>
+      callPairedRuntimeEnvironmentInner(
+        userDataPath,
+        selector,
+        method,
+        params,
+        timeoutMs,
+        expectedEnvironmentPairingRevision,
+        envelope,
+        options
+      )
+  )
+}
+
+async function callPairedRuntimeEnvironmentInner(
+  userDataPath: string,
+  selector: string,
+  method: string,
+  params: unknown,
+  timeoutMs?: number,
+  expectedEnvironmentPairingRevision?: number,
+  envelope?: Rpc.RuntimeOrchestrationEnvelope,
+  options?: CallOptions
+): Promise<Rpc.RuntimeRpcResponse<unknown>> {
+  // A paired machine's own WSL host goes on that machine's relay, refused before sending when the
+  // machine can't relay; loaded only then, so every other call keeps this module's import graph.
+  if (parseRelayedWslHostEnvironmentId(selector)) {
+    const { callRelayedRuntimeEnvironment } = await import('./runtime-environment-relayed-call')
+    return callRelayedRuntimeEnvironment(userDataPath, selector, method, params, {
+      timeoutMs,
+      expectedEnvironmentPairingRevision,
+      envelope,
+      options
+    })
+  }
   const rawParams = prepareSharedHostOutboundParams(selector, method, params)
   if (method === 'status.get' && !options?.observeOnly) {
     let statusOptions = options
@@ -100,7 +150,7 @@ export async function callPairedRuntimeEnvironment(
         userDataPath,
         selector,
         timeoutMs,
-        statusOptions,
+        { ...statusOptions, expectedEnvironmentPairingRevision },
         expectedEnvironmentPairingRevision === undefined
       )
     )
@@ -137,25 +187,26 @@ export async function callPairedRuntimeEnvironment(
             }
             const connection = getPreferredPairedRuntimeConnection(current)
             endpoint = connection.endpoint
-            return sendRemoteRuntimeRequestAbortable(
-              connection,
+            return sendDesktopOneShotRequest(connection, {
               method,
-              rawParams,
-              timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
+              params: rawParams,
+              timeoutMs: timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
               envelope,
-              options.signal,
-              ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
-              undefined,
-              undefined,
-              options.responseTimeoutMs
-            )
+              signal: options.signal,
+              responseTimeoutMs: options.responseTimeoutMs
+            })
           }
           const prepared = await prepareFencedRuntimeRequest(
             userDataPath,
             environment.id,
             method,
-            options?.background || options?.wake
-              ? { ...options.preparation, background: options.background, wake: options.wake }
+            options?.background || options?.wake || options?.personAsked
+              ? {
+                  ...options.preparation,
+                  background: options.background,
+                  wake: options.wake,
+                  personAsked: options.personAsked
+                }
               : options?.preparation,
             {
               pairingRevision: expectedEnvironmentPairingRevision,

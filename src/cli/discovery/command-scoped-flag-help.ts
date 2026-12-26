@@ -1,4 +1,7 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
+import { BROWSER_COMMAND_SCOPED_FLAG_HELP } from './browser-command-flag-help'
+import { LINEAR_COMMAND_SCOPED_FLAG_HELP } from './linear-command-flag-help'
+import { ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP } from './orchestration-command-flag-help'
 
 // File focus differs from terminal create's shared --focus help.
 const FILE_OPEN_FOCUS_HELP =
@@ -51,10 +54,19 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'request-id': '--request-id <id>      The request ID `orca agent send` printed',
     timeout: '--timeout <seconds>    How long to wait (default 60, at most 600)'
   },
+  'emulator tap': {
+    label:
+      '--label <text>         Element label: exact text, or one full line of a multi-line label'
+  },
+  'emulator wait': {
+    label:
+      '--label <text>         Element label: exact text, or one full line of a multi-line label',
+    gone: '--gone                 Wait until no element with the label is on screen'
+  },
   'emulator gesture': {
     points: '--points <json>        Touch points JSON (see Notes); also accepted positionally'
   },
-  'extension reload': {
+  'browser extension reload': {
     'extension-id':
       '--extension-id <id>   Installed unpacked extension ID; also accepted positionally',
     path: '--path <folder>        Source folder of exactly one installed unpacked extension'
@@ -91,13 +103,22 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     limit: '--limit <n>            Maximum matching workspaces (default 50)'
   },
   'worktree create': {
+    'parent-worktree':
+      '--parent-worktree <selector> Parent selector such as identity:<identity>, active/current, id:<repo-id>::<path>, branch:<branch>, issue:<number>, path:<path>, folder:<id>, or worktree:<worktreeId>',
     branch: '--branch <name>        Git branch name to use instead of the prefixed default',
     reference:
       '--reference <url-or-jira-key> Attach an issue/review URL or Jira key; repeat for several',
     'reference-site': '--reference-site <id> Jira site for bare keys; see orca jira connection',
     pr: '--pr <number>          Linked GitHub pull request number',
     'gitlab-issue': '--gitlab-issue <number|url> Linked GitLab issue in the source project',
-    'gitlab-mr': '--gitlab-mr <number|url> Linked GitLab merge request in the source project'
+    'gitlab-mr': '--gitlab-mr <number|url> Linked GitLab merge request in the source project',
+    project:
+      '--project <id-or-name> Create on a ready host setup of this project instead of naming --repo',
+    host: '--host <host>          Host for --project or --project-host-setup when it is set up on more than one host',
+    'project-host-setup':
+      '--project-host-setup <id> Create on this project host setup (see orca project setups)',
+    'run-hooks':
+      '--run-hooks            Legacy alias for --setup run that also reveals the worktree'
   },
   'skills get': {
     full: '--full                 Print the full guide with bundled references',
@@ -109,6 +130,13 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     publisher: '--publisher <name>     Repository owner; only for Orca older than 1.4.246',
     id: '--id <id>              Plugin id (default: the folder name)',
     name: '--name <display name>  Plugin name shown in Orca'
+  },
+  'host name': {
+    name: '--name <name>          Name reported to clients by the selected runtime'
+  },
+  'environment add': {
+    name: '--name <name>          Local name for this server, used with --environment',
+    'pairing-code': '--pairing-code <code>  Pairing code for the server you want to save'
   },
   'environment update': {
     force: '--force                Restart over running terminals instead of deferring the update',
@@ -129,6 +157,18 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'project setup-delete': {
     force:
       '--force                Remove the setup even if the project has open terminals or saved workspace details'
+  },
+  'emulator attach': {
+    split: '--split                Open the emulator tab in its own split'
+  },
+  'emulator kill': {
+    'close-tab': '--close-tab            Also close the emulator tab'
+  },
+  'emulator shutdown': {
+    'close-tab': '--close-tab            Also close the emulator tab'
+  },
+  'emulator close-tab': {
+    tab: '--tab <id>             Emulator tab id, from `orca emulator tabs`'
   },
   'file open': {
     line: '--line <n>             Cursor line (1-based)',
@@ -160,47 +200,14 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'automations watch-pr': {
     for: '--for <length>         Deadline this long from now, like 45m, 2h or 1h30m, up to a year (default 2h; not with --by)'
   },
-  'orchestration check': {
-    format: '--format               Also render the returned rows as local text'
-  },
-  'orchestration send': {
-    to: '--to <address>         Recipient: run:<id>, dispatch:<id>, bot:<name>, @group, term_..., or orca_session_id:... (workers default to coordinator)',
-    chat: '--chat <id|new>        With --to bot:<name>, land in that chat, or new to start one, which needs --type handoff or --type question (default: Home Chat)',
-    item: '--item <n>             With --to bot:<name>, target the chat owning item <n>; with a finished dispatch, start a follow-up for it',
-    for: '--for <message_id>     With --to dispatch:<id>, link the worker to a question you are directing it to answer',
-    file: '--file <path>          With --to bot:<name> --item <n>, send this file too (repeatable; not with --type status)',
-    on: '--on <server>          Mail a terminal, chat agent or bot:<name> on a paired Orca server (do not use --environment)',
-    'on-client': '--on-client <computer> Mail a bot on a paired computer',
-    run: '--run <run_id>         Run ID when not inferred from caller or recipient',
-    subject: '--subject <text>       Message subject (required)',
-    body: '--body <text>          Message body text',
-    'body-file':
-      '--body-file <path|->   Read message body from a file or stdin (avoids shell quoting)',
-    type: '--type <type>          status (default, except --to bot:<name> without --on or --on-client, which needs an explicit --type handoff, question or status), dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, or question',
-    priority: '--priority <level>     Message priority: normal, high, or urgent',
-    delivery:
-      '--delivery <queue|immediate> Default: queue; immediate refuses busy, held, or settled local workers',
-    'thread-id': '--thread-id <id>       Thread or parent message ID',
-    payload:
-      '--payload <json>       Raw structured payload JSON (prefer --task-id/--dispatch-id/--outcome)',
-    'dispatch-capability': '--dispatch-capability <token> Dispatch capability token (legacy hosts)',
-    outcome: '--outcome <result>     Required with --type worker_done: succeeded or failed'
-  },
-  'orchestration dispatch-show': {
-    from: '--from <handle>        Coordinator handle the --preamble preview names (defaults to this chat or terminal)'
-  },
-  'orchestration worker-start': {
-    for: '--for <message_id>     Link the worker to a question you are starting it to answer',
-    'retry-of':
-      '--retry-of <dispatch_id> Retry a failed Dispatch in its workspace unless --worktree or --terminal is set'
-  },
-  'orchestration run-show': {
-    removed: '--removed              List the Tasks, Dispatches and workers removed from this Run',
-    cursor: '--cursor <cursor>      Cursor printed by the previous page of removed work'
-  },
   'worktree rm': {
     force:
-      '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and skips proof that terminals and agent sessions stopped; does not force branch deletion'
+      '--force                Remove anyway: discards uncommitted and untracked files and unpushed submodule work, deletes a folder Git no longer tracks, and continues even if Orca cannot prove that stopped terminals and agent sessions exited; does not force branch deletion',
+    'delete-branch':
+      '--delete-branch        Also delete the local branch, only when Orca proves it is merged',
+    'run-hooks': "--run-hooks            Run the repo's orca.yaml archive hook before removing",
+    'allow-failed-archive-hook':
+      '--allow-failed-archive-hook Remove anyway after the archive hook failed (requires --run-hooks)'
   },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',
@@ -222,59 +229,36 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   ports: {
     all: '--all                  List every listener on the workspace host, not just this workspace'
   },
-  snapshot: {
-    interactive:
-      '--interactive          Only interactive elements (buttons, inputs, links); no page text',
-    compact: '--compact              Drop empty structural nodes',
-    depth: '--depth <n>            Limit the tree to n levels',
-    selector: '--selector <css>       Snapshot only the element matching this CSS selector',
-    urls: '--urls                 Include link URLs',
-    delta: '--delta                Return only what changed since the last --delta snapshot',
-    full: '--full                 Return the whole tree and reset the --delta baseline'
+  'terminal close': {
+    tab: '--tab                  Close the whole tab and wait for durable persistence'
   },
-  screenshot: {
-    'if-changed':
-      '--if-changed           Skip saving when the page looks the same as the last capture',
-    annotate: '--annotate             Label interactive elements; label [N] is ref @eN'
+  'terminal set-pane-title': {
+    title: '--title <text>         Custom title for one pane (pass "" to reset)'
   },
-  exec: {
-    command: '--command <text>       agent-browser command and arguments, e.g. "get text @e3"'
+  'artifacts list': {
+    cursor: '--cursor <cursor>      Opaque cursor returned by a previous artifacts page'
   },
-  wait: {
-    selector: '--selector <sel>       Wait for an element by ref or CSS selector',
-    timeout: '--timeout <ms>         How long to wait for the condition, or a plain pause',
-    text: '--text <text>          Wait until this text appears on the page',
-    url: '--url <pattern>        Wait until the page URL contains this text or matches a glob',
-    load: '--load <state>         Wait for load or domcontentloaded (networkidle only on quiet pages)',
-    fn: '--fn <js>              Wait until this JavaScript expression is truthy',
-    state: '--state <state>        With --selector, wait for hidden or visible'
+  'account add': {
+    agent:
+      '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
   },
-  download: {
-    selector: '--selector <ref>       Element ref or CSS selector of the download link',
-    path: '--path <path>          File path to save the download to'
+  'agent models': {
+    agent:
+      '--agent <id>           Agent ID from orca agent installed (omit to list all installed agents)'
   },
-  highlight: {
-    selector: '--selector <ref|css>   Element ref or CSS selector to highlight'
+  'chat rename': {
+    session: '--session <id>        Chat session id (defaults to the chat this runs in)',
+    name: '--name <text>         New name for the chat'
   },
-  'mouse click': {
-    x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
-    y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())',
-    button: '--button <btn>         Mouse button: left (default), right, or middle'
+  'computer hotkey': {
+    key: '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A; a punctuation key is its unshifted character (CmdOrCtrl+, or CmdOrCtrl+Shift+/)'
   },
-  'mouse move': {
-    x: '--x <n>                Viewport CSS pixel x coordinate (matches getBoundingClientRect())',
-    y: '--y <n>                Viewport CSS pixel y coordinate (matches getBoundingClientRect())'
+  'computer press-key': {
+    key: '--key <key>            Single key: Return, Escape, Tab, Space, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Left, Right, Up, Down, or one letter, digit or unshifted punctuation character'
   },
-  'mouse down': {
-    x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
-    y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
-    button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
-  },
-  'mouse up': {
-    x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
-    y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
-    button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
-  }
+  ...ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP,
+  ...LINEAR_COMMAND_SCOPED_FLAG_HELP,
+  ...BROWSER_COMMAND_SCOPED_FLAG_HELP
 }
 
 export function formatCommandScopedFlagHelp(command: string, flag: string): string | undefined {

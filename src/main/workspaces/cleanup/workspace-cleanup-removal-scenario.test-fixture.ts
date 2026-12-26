@@ -7,15 +7,19 @@ import { removeWorktree } from '../../git/worktrees/removal/worktree-removal'
 import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RemoveManagedWorktreeOptions } from '../../runtime/workspaces/catalog/runtime-worktree-selection'
+import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { RuntimeTerminalSummary } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
+import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 
 const tempDirs: string[] = []
 const openDbs: { close: () => void }[] = []
@@ -33,7 +37,10 @@ export function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
 }
 
-function createRepoWithSquashedFeature(branch: string): {
+function createRepoWithSquashedFeature(
+  branch: string,
+  withCommit: boolean
+): {
   repo: Repo
   worktreeId: string
   worktreePath: string
@@ -53,9 +60,12 @@ function createRepoWithSquashedFeature(branch: string): {
   git(repoPath, ['add', 'file.txt'])
   git(repoPath, ['commit', '-m', 'init'])
   git(repoPath, ['worktree', 'add', '-b', branch, worktreePath, 'main'])
-  writeFileSync(join(worktreePath, 'file.txt'), 'branch change\n')
-  git(worktreePath, ['add', 'file.txt'])
-  git(worktreePath, ['commit', '-m', 'feature commit'])
+  const gitWorktreePath = git(worktreePath, ['rev-parse', '--show-toplevel'])
+  if (withCommit) {
+    writeFileSync(join(worktreePath, 'file.txt'), 'branch change\n')
+    git(worktreePath, ['add', 'file.txt'])
+    git(worktreePath, ['commit', '-m', 'feature commit'])
+  }
   const prHead = git(worktreePath, ['rev-parse', 'HEAD'])
   // Rewritten squash commit on main so pure Git ancestry/patch-id proof cannot prove merge.
   writeFileSync(join(repoPath, 'file.txt'), 'squashed and edited on main\n')
@@ -69,13 +79,20 @@ function createRepoWithSquashedFeature(branch: string): {
     addedAt: 1,
     kind: 'git'
   }
-  return { repo, worktreeId: `${repo.id}::${worktreePath}`, worktreePath, prHead }
+  return { repo, worktreeId: composeWorktreeId(repo.id, gitWorktreePath), worktreePath, prHead }
 }
 
-const NOW = 2_000_000_000_000
+export const NOW = 2_000_000_000_000
 const OLD_ACTIVITY = NOW - 2 * 60 * 60 * 1000
 
-function seedSettledBotWorker(db: OrchestrationDb, dispatchId: string, worktreeId: string): void {
+const sqliteTime = (at: number): string => new Date(at).toISOString().replace('T', ' ').slice(0, 19)
+
+function seedSettledBotWorker(
+  db: OrchestrationDb,
+  dispatchId: string,
+  worktreeId: string,
+  chat: { sessionId: string; releasedAt: number } | undefined
+): void {
   db.db.prepare(`INSERT OR IGNORE INTO runs (id, objective) VALUES ('run-1', 'bot work')`).run()
   db.db
     .prepare(
@@ -94,15 +111,23 @@ function seedSettledBotWorker(db: OrchestrationDb, dispatchId: string, worktreeI
       `worker:${dispatchId}`,
       JSON.stringify([{ kind: 'worktree', id: worktreeId, action: 'created_child' }])
     )
-  const createdAt = new Date(OLD_ACTIVITY - 30_000).toISOString().replace('T', ' ').slice(0, 19)
   db.db
     .prepare(
       `INSERT INTO worker_terminal_resources (
          id, origin_dispatch_id, owner_dispatch_id, worktree_id, terminal_handle,
-         ownership_state, release_state, created_at
-       ) VALUES (?, ?, ?, ?, ?, 'released', 'released', ?)`
+         ownership_state, release_state, created_at, process_incarnation, release_completed_at
+       ) VALUES (?, ?, ?, ?, ?, 'released', 'released', ?, ?, ?)`
     )
-    .run(`res-${dispatchId}`, dispatchId, dispatchId, worktreeId, `worker:${dispatchId}`, createdAt)
+    .run(
+      `res-${dispatchId}`,
+      dispatchId,
+      dispatchId,
+      worktreeId,
+      `worker:${dispatchId}`,
+      sqliteTime(OLD_ACTIVITY - 30_000),
+      chat ? `structured:${chat.sessionId}` : null,
+      chat ? sqliteTime(chat.releasedAt) : null
+    )
 }
 
 export function makePR(overrides: Partial<PRInfo>): PRInfo {
@@ -129,7 +154,9 @@ export type CleanupScenarioTerminal = {
  * `beforePtyStop`, then stops terminals, then lets Git delete, as the runtime does. */
 export async function runCleanupScenario(args: {
   branch: string
-  pr: PRInfo
+  /** Null: the bot has no review and has committed nothing yet. */
+  pr: PRInfo | null
+  lastActivityAt?: number
   worktreeBaseRef?: string
   beforeRemove?: (removal: {
     worktreeId: string
@@ -139,19 +166,29 @@ export async function runCleanupScenario(args: {
   terminals?: readonly CleanupScenarioTerminal[]
   /** Read live, like the terminal: whether a window has the workspace open. */
   isActive?: () => boolean
+  /** The bot's worker ran as this chat, released at this time. */
+  releasedChat?: { sessionId: string; releasedAt: number }
+  /** Goes through a whole run started this way; the clock must read `NOW`. */
+  trigger?: 'hourly' | 'run-now'
+  /** Such a run uses these rules instead of the defaults. */
+  rules?: ReturnType<typeof getDefaultWorkspaceCleanupRules>
+  /** Rows with no terminal, such as an open chat's. */
+  agents?: RuntimeWorktreePsSummary['agents']
+  /** A resume saved for an agent whose row and terminal a reboot dropped. */
+  savedAgent?: Omit<SleepingAgentSessionRecord, 'worktreeId'>
 }) {
   const {
     repo: baseRepo,
     worktreeId,
     worktreePath,
     prHead
-  } = createRepoWithSquashedFeature(args.branch)
+  } = createRepoWithSquashedFeature(args.branch, args.pr !== null)
   const repo: Repo = args.worktreeBaseRef
     ? { ...baseRepo, worktreeBaseRef: args.worktreeBaseRef }
     : baseRepo
   const db = new OrchestrationDb(':memory:')
   openDbs.push({ close: () => db.close() })
-  seedSettledBotWorker(db, `disp-${args.branch}`, worktreeId)
+  seedSettledBotWorker(db, `disp-${args.branch}`, worktreeId, args.releasedChat)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture provides the summary fields exercised by cleanup.
   const summary = {
     workspaceKind: 'git',
@@ -164,15 +201,23 @@ export async function runCleanupScenario(args: {
     isPinned: false,
     isArchived: false,
     isActive: false,
-    createdAt: OLD_ACTIVITY - 60_000,
-    lastActivityAt: OLD_ACTIVITY,
+    createdAt: (args.lastActivityAt ?? OLD_ACTIVITY) - 60_000,
+    lastActivityAt: args.lastActivityAt ?? OLD_ACTIVITY,
     unverifiableTerminalCount: 0,
     agents: []
   } as unknown as RuntimeWorktreePsSummary
-  const prData = { ...args.pr, headSha: args.pr.headSha ?? prHead }
+  const prData = args.pr && { ...args.pr, headSha: args.pr.headSha ?? prHead }
   const store = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [repo],
+    ...(args.rules ? { getSettings: () => ({ workspaceCleanupPolicy: args.rules }) } : {}),
     getWorktreeMeta: () => undefined,
+    getWorkspaceSession: () => ({
+      ...getDefaultWorkspaceSession(),
+      sleepingAgentSessionsByPaneKey: args.savedAgent
+        ? { [args.savedAgent.paneKey]: { ...args.savedAgent, worktreeId } }
+        : {}
+    }),
     getGitHubCache: () => ({
       pr: { [`${repo.id}::${args.branch}`]: { data: prData, fetchedAt: NOW - 1_000 } },
       issue: {}
@@ -202,20 +247,26 @@ export async function runCleanupScenario(args: {
   })
   let capturedOptions: RemoveManagedWorktreeOptions | undefined
   let ptysStopped = false
+  const getWorktreePs = async () => ({
+    truncated: false,
+    worktrees: [
+      {
+        ...summary,
+        isActive: args.isActive?.() ?? false,
+        agents: [
+          ...scenarioTerminals.flatMap((terminal) => terminal.agents()),
+          ...(args.agents ?? [])
+        ]
+      }
+    ]
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub exposes only cleanup host methods and delegates deletion to real removeWorktree.
   const runtime = {
-    getWorktreePs: () =>
-      Promise.resolve({
-        truncated: false,
-        worktrees: [
-          {
-            ...summary,
-            isActive: args.isActive?.() ?? false,
-            agents: scenarioTerminals.flatMap((terminal) => terminal.agents())
-          }
-        ]
-      }),
+    parts: { overview: { getWorktreePs } },
     getExistingOrchestrationDb: () => db,
+    onClientEvent: () => () => {},
+    listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] }),
+    notifyWorkspaceCleanupRunFinished: () => {},
     listConnectedClientSessions: () => [],
     registerSubscriptionCleanup: () => {},
     listTerminals: () =>
@@ -242,6 +293,18 @@ export async function runCleanupScenario(args: {
     }
   } as unknown as OrcaRuntimeService
 
+  if (args.trigger) {
+    const historyDirectory = mkdtempSync(join(tmpdir(), 'orca-cleanup-history-'))
+    tempDirs.push(historyDirectory)
+    const runner = new WorkspaceCleanupRunner({ runtime, store, historyDirectory })
+    runner.start()
+    try {
+      const run = await runner['execute'](args.trigger)
+      return { repo, worktreePath, prHead, capturedOptions, ptysStopped, outcome: run.rows[0]! }
+    } finally {
+      runner.stop()
+    }
+  }
   const [workspace] = await collectWorkspaceCleanupWorkspaces({
     store,
     runtime,

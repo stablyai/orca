@@ -32,6 +32,8 @@ type BrowserClientPageCreationDependencies = BrowserClientPageAuthorityIdentity 
   routeWebContents: BrowserClientPageLifecycleRegistry
   guestBinding: BrowserClientPageGuestBinding
   retainFailedCleanup?: (cleanup: () => Promise<void>) => void
+  /** Leaves the guest without a first load, the only state Chromium restores a history into. */
+  restoresHistory?: boolean
 }
 
 export async function createReservedBrowserClientPage(
@@ -96,7 +98,9 @@ export async function createReservedBrowserClientPage(
     assertCurrentBrowserClientPageRenderer(renderer)
     const page = browserClientPageIdentity(event, routeSession.partition)
     mountAttempted = true
-    const mounted = await renderer.mountPage(page, signal)
+    const mounted = await renderer.mountPage(page, signal, {
+      restoresHistory: dependencies.restoresHistory
+    })
     registration = {
       ...page,
       rendererWebContentsId: renderer.rendererWebContentsId,
@@ -105,6 +109,10 @@ export async function createReservedBrowserClientPage(
     lifecycleClaim = dependencies.routeWebContents.claimGuestLifecycle(registration)
     if (!lifecycleClaim) {
       throw new BrowserClientPageCommandError('browser_client_page_guest_observation_failed')
+    }
+    if (dependencies.restoresHistory) {
+      // The blank bootstrap load waits for extensions; without one, wait here.
+      await dependencies.routeWebContents.whenGuestExtensionsReady?.(lifecycleClaim)
     }
     assertBrowserClientPageCommandNotAborted(signal)
     assertAvailable()

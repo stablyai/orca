@@ -98,7 +98,11 @@ async function writableRootsConfig(
   connection: CodexVisualsConnection,
   input: { cwd: string; folder: string },
   report: (message: string, error: unknown) => void
-): Promise<{ threadConfig: Record<string, unknown> | null; configRead?: unknown }> {
+): Promise<{
+  threadConfig: Record<string, unknown> | null
+  configRead?: unknown
+  configReadFailed?: true
+}> {
   let configRead: unknown
   try {
     configRead = await connection.request(
@@ -108,7 +112,7 @@ async function writableRootsConfig(
     )
   } catch (error) {
     report('codex config/read failed; the chat folder is not a writable root', error)
-    return { threadConfig: null }
+    return { threadConfig: null, configReadFailed: true }
   }
   const roots = writableRootsOf(configRead)
   if (!roots) {
@@ -137,6 +141,8 @@ export async function prepareCodexThreadSkills(
   rootsTaken: boolean
   /** The `config/read` answer for `launch.cwd`, when this setup made one. */
   configRead?: unknown
+  /** True when this setup attempted `config/read` and it failed. */
+  configReadFailed?: true
 }> {
   const { visuals } = launch
   const roots = codexSkillRoots({
@@ -159,25 +165,4 @@ export async function prepareCodexThreadSkills(
       : writableRootsConfig(connection, { cwd: launch.cwd, folder: visuals.folder }, report)
   ])
   return { ...writable, rootsTaken }
-}
-
-/** Codex takes roots at thread open and rereads their contents; run setup after initialize and
- *  before opening. A Codex that takes no roots has the linked skills listed on the bot's next turn. */
-export async function withCodexSkillRootsThreadConfig<
-  T extends CodexSkillRootsLaunch & {
-    threadConfig?: Record<string, unknown>
-    linkedSkillsRefused?: () => void
-  }
->(
-  connection: CodexVisualsConnection,
-  launch: T,
-  log: { logger?: StructuredAgentSessionLogger; sessionId: string }
-): Promise<T & { threadConfig?: Record<string, unknown> }> {
-  const { threadConfig, rootsTaken } = await prepareCodexThreadSkills(connection, launch, log)
-  if (!rootsTaken) {
-    launch.linkedSkillsRefused?.()
-  }
-  return threadConfig
-    ? { ...launch, threadConfig: { ...launch.threadConfig, ...threadConfig } }
-    : launch
 }

@@ -1,10 +1,13 @@
 import * as z from 'zod'
+import { salvagedOptional } from '../../../../src/shared/validation/zod-salvage'
+import { translate } from '../../i18n/mobile-i18n'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import type { MobileWorktreeFileMedia } from './mobile-file-media'
 import type { MobileTerminalArtifactPreviewSource } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
+import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import { pairedE2EENativeCodec } from '../../transport/encryption/paired-e2ee-native-codec'
@@ -22,10 +25,13 @@ const mediaStatSchema = z.looseObject({
 const mediaChunkSchema = z.looseObject({
   contentBase64: z.string().max((MOBILE_MEDIA_CHUNK_BYTES * 4) / 3),
   bytesRead: z.number().int().min(0).max(MOBILE_MEDIA_CHUNK_BYTES),
-  eof: z.boolean()
+  eof: z.boolean(),
+  size: salvagedOptional('size', z.number().int().nonnegative()),
+  mtime: salvagedOptional('mtime', z.number().finite()),
+  ctime: salvagedOptional('ctime', z.number().finite())
 })
 
-const statRead = bindDeferredRpcOperation(
+export const statRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.media-preview-stat',
     method: 'files.stat',
@@ -34,7 +40,7 @@ const statRead = bindDeferredRpcOperation(
     read: rpcResultVariant('media-file-stat', mediaStatSchema)
   })
 )
-const chunkRead = bindDeferredRpcOperation(
+export const chunkRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.media-preview-chunk',
     method: 'files.readChunk',
@@ -43,7 +49,7 @@ const chunkRead = bindDeferredRpcOperation(
     read: rpcResultVariant('media-file-chunk', mediaChunkSchema)
   })
 )
-const terminalArtifactStatRead = bindDeferredRpcOperation(
+export const terminalArtifactStatRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.terminal-artifact-media-stat',
     method: 'files.statTerminalArtifact',
@@ -52,7 +58,7 @@ const terminalArtifactStatRead = bindDeferredRpcOperation(
     read: rpcResultVariant('media-file-stat', mediaStatSchema)
   })
 )
-const terminalArtifactChunkRead = bindDeferredRpcOperation(
+export const terminalArtifactChunkRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.terminal-artifact-media-chunk',
     method: 'files.readTerminalArtifactChunk',
@@ -67,7 +73,7 @@ export type MobileMediaDownloadTarget =
   | { source: 'terminalArtifact'; artifact: MobileTerminalArtifactPreviewSource }
 
 export type MobileMediaSink = {
-  append(bytes: Uint8Array): void
+  append(bytes: Uint8Array): void | Promise<void>
   finish(): string
   dispose(): void
 }
@@ -82,7 +88,13 @@ export class MobileMediaHostOutdatedError extends Error {
 
 // Typed so the shell can name the limit to the page; retrying cannot help.
 export class MobileMediaTooLargeError extends Error {
-  constructor(message = 'Files larger than 256 MB cannot be previewed on mobile') {
+  constructor(
+    message = translate(
+      'files.mediaPreview.tooLarge',
+      'Files larger than {{max}} MB cannot be previewed on mobile',
+      { max: Math.round(MOBILE_MEDIA_MAX_BYTES / (1024 * 1024)) }
+    )
+  ) {
     super(message)
     this.name = 'MobileMediaTooLargeError'
   }
@@ -112,8 +124,51 @@ export type MobileMediaDownloadOptions = {
   /** Renew a stale terminal-artifact grant when stat refuses it. */
   refreshTerminalArtifactSource?: (
     source: MobileTerminalArtifactPreviewSource,
-    refusal: RpcFailure['error']
+    refusal: RpcFailure['error'],
+    signal?: AbortSignal
   ) => Promise<MobileTerminalArtifactPreviewSource | null>
+}
+
+export const artifactParams = (artifact: MobileTerminalArtifactPreviewSource) => ({
+  worktree: `id:${artifact.worktreeId}`,
+  absolutePath: artifact.absolutePath,
+  grantId: artifact.grantId
+})
+
+/** Stats a media target, renewing a stale terminal-artifact grant once; returns the target the stat used. */
+export async function statMobileMediaTarget(
+  client: MobileFilePreviewRpcSender,
+  target: MobileMediaDownloadTarget,
+  options: SendRequestOptions,
+  refreshTerminalArtifactSource?: MobileMediaDownloadOptions['refreshTerminalArtifactSource']
+) {
+  const requestStat = (current: MobileMediaDownloadTarget) =>
+    'artifact' in current
+      ? terminalArtifactStatRead.request(client, artifactParams(current.artifact), options)
+      : statRead.request(
+          client,
+          { worktree: `id:${current.worktreeId}`, relativePath: current.relativePath },
+          options
+        )
+  let active = target
+  let reply = await requestStat(active)
+  if (!reply.ok && 'artifact' in active && refreshTerminalArtifactSource) {
+    const refreshed = await refreshTerminalArtifactSource(
+      active.artifact,
+      reply.error,
+      options.signal
+    )
+    if (refreshed && !options.signal?.aborted) {
+      active = { source: 'terminalArtifact', artifact: refreshed }
+      reply = await requestStat(active)
+    }
+  }
+  if (!reply.ok && isMobileMethodUnavailableError(reply.error.code, reply.error.message)) {
+    throw new MobileMediaHostOutdatedError()
+  }
+  const stat =
+    'artifact' in active ? terminalArtifactStatRead.interpret(reply) : statRead.interpret(reply)
+  return { stat, target: active }
 }
 
 export async function downloadMobileFileMedia(
@@ -131,17 +186,6 @@ export async function downloadMobileFileMedia(
     activeArtifact === null && 'relativePath' in media
       ? { worktree: `id:${media.worktreeId}`, relativePath: media.relativePath }
       : null
-  const artifactParams = (artifact: MobileTerminalArtifactPreviewSource) => ({
-    worktree: `id:${artifact.worktreeId}`,
-    absolutePath: artifact.absolutePath,
-    grantId: artifact.grantId
-  })
-  const requestStat = () =>
-    activeArtifact
-      ? terminalArtifactStatRead.request(client, artifactParams(activeArtifact), options)
-      : statRead.request(client, worktreeParams!, options)
-  const interpretStat = (reply: Awaited<ReturnType<typeof requestStat>>) =>
-    activeArtifact ? terminalArtifactStatRead.interpret(reply) : statRead.interpret(reply)
   const requestChunk = (offset: number, length: number) =>
     activeArtifact
       ? terminalArtifactChunkRead.request(
@@ -164,34 +208,31 @@ export async function downloadMobileFileMedia(
   signal.addEventListener('abort', disposeActiveSink, { once: true })
   try {
     checkDownloadActive(signal)
-    let statReply = await requestStat()
-    if (!statReply.ok && activeArtifact && download.refreshTerminalArtifactSource) {
-      const refreshed = await download.refreshTerminalArtifactSource(
-        activeArtifact,
-        statReply.error
-      )
-      if (refreshed && !signal.aborted) {
-        activeArtifact = refreshed
-        statReply = await requestStat()
-      }
-    }
-    if (
-      !statReply.ok &&
-      isMobileMethodUnavailableError(statReply.error.code, statReply.error.message)
-    ) {
-      throw new MobileMediaHostOutdatedError()
-    }
-    const stat = interpretStat(statReply)
+    const opened = await statMobileMediaTarget(
+      client,
+      media,
+      options,
+      download.refreshTerminalArtifactSource
+    )
+    activeArtifact = 'artifact' in opened.target ? opened.target.artifact : null
+    const { stat } = opened
     checkDownloadActive(signal)
     if (stat.isDirectory || (stat.size === 0 && !download.allowEmpty)) {
-      throw new Error(download.emptyMessage ?? 'This file has no playable media')
+      throw new Error(
+        download.emptyMessage ??
+          translate('files.mediaPreview.noPlayableMedia', 'This file has no playable media')
+      )
     }
     const maxBytes = download.maxBytes ?? MOBILE_MEDIA_MAX_BYTES
     if (stat.size > maxBytes) {
       throw new MobileMediaTooLargeError(
         maxBytes === MOBILE_MEDIA_MAX_BYTES
           ? undefined
-          : `Files larger than ${Math.round(maxBytes / (1024 * 1024))} MB cannot be previewed on mobile`
+          : translate(
+              'files.mediaPreview.tooLarge',
+              'Files larger than {{max}} MB cannot be previewed on mobile',
+              { max: Math.round(maxBytes / (1024 * 1024)) }
+            )
       )
     }
     const cachedUri = await download.reuseCached?.({
@@ -234,11 +275,11 @@ export async function downloadMobileFileMedia(
         throw new Error('File changed during download. Retry the preview')
       }
       download.onChunk?.(bytes)
-      activeSink.append(bytes)
+      await activeSink.append(bytes)
       offset += chunk.bytesRead
       onProgress(offset, stat.size)
     }
-    const latest = interpretStat(await requestStat())
+    const { stat: latest } = await statMobileMediaTarget(client, opened.target, options)
     checkDownloadActive(signal)
     if (
       latest.isDirectory ||
@@ -261,7 +302,7 @@ export async function downloadMobileFileMedia(
   }
 }
 
-function decodeChunkBase64(value: string): Uint8Array {
+export function decodeChunkBase64(value: string): Uint8Array {
   const native = pairedE2EENativeCodec()
   const bytes = native ? native.decodeBase64(value) : decodeCanonicalBase64Bytes(value)
   if (!bytes) {

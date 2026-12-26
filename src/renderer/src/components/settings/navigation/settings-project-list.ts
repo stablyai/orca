@@ -121,16 +121,20 @@ export function getSettingsSetupCheckoutKey(setup: ProjectHostSetup): string {
   return `${getRepoHostIdentityForParts(setup.repoId, setup.hostId)}\0${normalizeRuntimePathForComparison(setup.path.trim())}`
 }
 
-/** Validate saved host selection against live setups; fall back to local, ready, then first. */
+/** Validate saved host selection against live setups; fall back to Settings host, local, ready, then first. */
 export function resolveEffectiveProjectHost(
   setups: readonly ProjectHostSetup[],
-  selectedHostId: ExecutionHostId | undefined
+  selectedHostId: ExecutionHostId | undefined,
+  fallbackHostId?: ExecutionHostId
 ): ExecutionHostId | undefined {
   if (setups.length === 0) {
     return undefined
   }
   if (selectedHostId && setups.some((setup) => setup.hostId === selectedHostId)) {
     return selectedHostId
+  }
+  if (fallbackHostId && setups.some((setup) => setup.hostId === fallbackHostId)) {
+    return fallbackHostId
   }
   const localSetup = setups.find((setup) => setup.hostId === LOCAL_EXECUTION_HOST_ID)
   if (localSetup) {
@@ -211,10 +215,11 @@ export function resolveSettingsTargetRepoId(
   }
   let best: string | null = null
   for (const repoId of repoIds) {
-    if (sectionId === `repo-${repoId}` || sectionId.startsWith(`repo-${repoId}-`)) {
-      if (best === null || repoId.length > best.length) {
-        best = repoId
-      }
+    if (
+      (sectionId === `repo-${repoId}` || sectionId.startsWith(`repo-${repoId}-`)) &&
+      (best === null || repoId.length > best.length)
+    ) {
+      best = repoId
     }
   }
   return best
@@ -241,12 +246,14 @@ export function getSettingsProjectHostRepo(
   settingsProject: SettingsProject,
   repos: readonly Repo[],
   selectedHostId: ExecutionHostId | undefined,
-  selectedSetupId?: string
+  selectedSetupId?: string,
+  fallbackHostId?: ExecutionHostId
 ): Repo | undefined {
   const effectiveSetup = getSettingsProjectSelectedSetup(
     settingsProject.setups,
     selectedHostId,
-    selectedSetupId
+    selectedSetupId,
+    fallbackHostId
   )
   if (!effectiveSetup) {
     return undefined
@@ -264,9 +271,10 @@ export function getSettingsProjectHostRepo(
 export function getSettingsProjectSelectedSetup(
   setups: readonly ProjectHostSetup[],
   selectedHostId: ExecutionHostId | undefined,
-  selectedSetupId: string | undefined
+  selectedSetupId: string | undefined,
+  fallbackHostId?: ExecutionHostId
 ): ProjectHostSetup | undefined {
-  const effectiveHostId = resolveEffectiveProjectHost(setups, selectedHostId)
+  const effectiveHostId = resolveEffectiveProjectHost(setups, selectedHostId, fallbackHostId)
   return (
     setups.find((setup) => setup.id === selectedSetupId && setup.hostId === effectiveHostId) ??
     setups.find((setup) => setup.hostId === effectiveHostId)

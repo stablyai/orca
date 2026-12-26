@@ -1,4 +1,3 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { notShared } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
@@ -13,6 +12,10 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
   defineLayoutWriteMethod({
     name: 'browser.tabCreate',
     ...notShared('workspace'),
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'clientPlacement' }
+    },
     params: BrowserTabCreateParams,
     handler: async (params, { runtime, caller, pairedDeviceId, clientKind, signal, callerScope }) =>
       runtime.browserTabCreate(params, {
@@ -26,6 +29,7 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
   defineLayoutWriteMethod({
     name: 'browser.openUrl',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BrowserOpenUrlParams,
     handler: async (params, { runtime, signal }) =>
       runtime.browserOpenUrlOnClient(params, { signal })
@@ -33,13 +37,14 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
   defineLayoutWriteMethod({
     name: 'browser.tabClose',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: TabClose,
     handler: async (params, { runtime }) => {
       const closed = await runtime.browserTabClose(params)
       // A served page's close is applied through a tracked write; the reply waits for it.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        await runtime.serveBrowserTabs.closesSettled()
-      }
+
+      await runtime.serveBrowserTabs.closesSettled()
+
       return closed
     }
   })

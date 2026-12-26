@@ -1,12 +1,13 @@
 // What the relay asks for each call: the real address and headers for one bot credential, from saved
 // headers, a source Orca fills (a hub's key), or Orca's own sign-in, which it refreshes here.
 import { createHash } from 'node:crypto'
-import { botToolCredentialsReader, type BotToolCredential } from '../bot-tool-credentials'
-import { botToolUrlOf } from '../bot-tools-path'
+import { botToolCredentialsReader, type BotToolCredential } from '../tools/bot-tool-credentials'
+import { botToolUrlOf } from '../tools/bot-tools-path'
 import type { BotToolOAuthKey } from './bot-tool-oauth'
 import {
   botToolAccessToken,
   botToolSignInState,
+  endRefusedBotToolSignIn,
   refreshBotToolAccessToken
 } from './bot-tool-oauth-tokens'
 
@@ -20,6 +21,8 @@ export type BotToolCredentialRequest = {
    * refresh, shared by every call refused with the same token. Never set for a 403.
    */
   rejected?: string
+  /** A token the app refused right after a refresh: ends the sign-in, never refreshes. */
+  refusedFresh?: string
   /** The agent hung up or the call was cut: stop waiting (a shared refresh keeps running). */
   signal: AbortSignal
 }
@@ -71,6 +74,10 @@ export function botToolCredentialSource(
     const signIn = stored.oauth(request.credentialId)
     if (signIn && signIn.url !== toolUrl) {
       return { kind: 'missing' }
+    }
+    if (signIn && request.refusedFresh !== undefined) {
+      await endRefusedBotToolSignIn(key, request.refusedFresh)
+      return { kind: 'sign-in-needed' }
     }
     if (signIn) {
       let grant: Awaited<ReturnType<typeof botToolAccessToken>>

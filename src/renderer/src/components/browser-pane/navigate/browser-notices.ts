@@ -1,5 +1,4 @@
 import type {
-  BrowserDownloadFinishedEvent,
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent
 } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
@@ -8,7 +7,7 @@ import { isChromiumCertificateErrorCode } from '../../../../../shared/browser/ce
 import { browserCertificateFailureReason } from '../../../../../shared/browser/certificate-trust/browser-certificate-failure-match'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../host-guest/recovery/browser-page-guest-recovery'
+import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
 import {
   BROWSER_LOAD_FAILURE_COPY as COPY,
   formatBrowserLoadFailureText,
@@ -128,16 +127,6 @@ export function formatPopupNotice(
     '{{origin}} tried to open a popup Orca does not support here.',
     { origin: event.origin }
   )
-}
-
-export function formatDownloadFinishedNotice(event: BrowserDownloadFinishedEvent): string {
-  if (event.status === 'completed') {
-    return event.savePath ? `Downloaded to ${event.savePath}.` : 'Download complete.'
-  }
-  if (event.status === 'failed') {
-    return event.error ?? 'Download failed.'
-  }
-  return event.error ?? 'Download canceled.'
 }
 
 export function formatByteCount(bytes: number | null): string | null {

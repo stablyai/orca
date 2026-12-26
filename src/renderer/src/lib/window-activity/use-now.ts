@@ -60,7 +60,7 @@ export function createSharedNowClock(
   }
 }
 
-function getSharedNowClock(intervalMs: number): SharedNowClock {
+export function getSharedNowClock(intervalMs: number): SharedNowClock {
   let clock = nowClocks.get(intervalMs)
   if (!clock) {
     clock = createSharedNowClock(intervalMs)
@@ -75,6 +75,11 @@ const subscribeWhileDisabled = (): (() => void) => () => {}
 /** Share coarse label ticks across rows to avoid N timers/commits. Disabled callers activate through a passive effect and may first read arbitrarily stale time; deadlines must use Date.now() in the acting effect. */
 export function useNow(intervalMs: number, enabled = true): number {
   return useNowSnapshot(intervalMs, readNow, enabled)
+}
+
+/** Read the same timestamp as a subscriber when another store changes between ticks. */
+export function readSharedNow(intervalMs: number): number {
+  return getSharedNowClock(intervalMs).getSnapshot()
 }
 
 const readNow = (now: number): number => now

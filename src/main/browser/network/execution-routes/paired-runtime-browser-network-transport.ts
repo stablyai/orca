@@ -1,19 +1,22 @@
 import { BrowserNetworkTunnelEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribePreparedRemoteRuntimeTransport } from '../../../ipc/runtime-environments/shared-host-folder-scope'
 import type {
   RemoteRuntimeTransportSubscription,
+  RemoteRuntimeTransportSubscriptionCallbacks,
   RemoteRuntimeSubscriptionOptions
 } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { BROWSER_NETWORK_TUNNEL_WINDOW_V2_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { BrowserNetworkTunnelClient } from '../tunnels/browser-network-tunnel-client'
+import { browserHostIdleStopRefusal } from '../../client-hosts/leases/browser-host-lease-idle-stop'
 import type { BrowserNetworkTunnelOutboundMemoryLease } from '../tunnels/browser-network-tunnel-outbound-memory-budget'
 import {
   BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
+  BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL,
   BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
 } from '../tunnels/browser-network-tunnel-stream-state'
+import { toError } from '#shared/errors/to-error'
 
 const BROWSER_TUNNEL_WS_SOFT_CAP_BYTES = 1024 * 1024
 const BROWSER_TUNNEL_WS_MAX_QUEUED_BYTES = 7 * 1024 * 1024
@@ -27,9 +30,23 @@ export type PairedRuntimeTunnelAttach = {
   expectedRuntimeId?: string
 }
 
+/** Opens the attach stream; by default on a socket of its own to `connection`. */
+export type PairedRuntimeTunnelSubscribe = (
+  method: string,
+  params: unknown,
+  timeoutMs: number,
+  callbacks: RemoteRuntimeTransportSubscriptionCallbacks,
+  options: RemoteRuntimeSubscriptionOptions
+) => Promise<RemoteRuntimeTransportSubscription>
+
 type PairedRuntimeBrowserNetworkTransportOptions = {
   environmentId?: string
   connection: PairedRuntimeConnection
+  subscribe?: PairedRuntimeTunnelSubscribe
+  /** Set when the stream shares a socket: a host without connection windows would let this side
+   *  queue unbounded bytes ahead of that socket's other traffic, so its tunnel fails with this. Its
+   *  tunnel also grants the host smaller stream windows, for the same reason. */
+  connectionWindowRefusal?: string
   attach: PairedRuntimeTunnelAttach
   timeoutMs: number
   subscription?: RemoteRuntimeSubscriptionOptions
@@ -76,19 +93,24 @@ export class PairedRuntimeBrowserNetworkTransport {
     try {
       this.tunnelValue?.close(error)
     } catch (closeError) {
-      failures.push(asError(closeError))
+      failures.push(toError(closeError))
     }
     this.tunnelValue = null
     try {
       this.subscription?.close()
     } catch (closeError) {
-      failures.push(asError(closeError))
+      failures.push(toError(closeError))
     }
     this.subscription = null
     return failures
   }
 
   private async startTransport(): Promise<BrowserNetworkTunnelClient> {
+    // Never dialled while its WSL host is held down idle, first open or reconnect.
+    const heldDown = browserHostIdleStopRefusal(this.options.environmentId)
+    if (heldDown) {
+      throw heldDown
+    }
     let resolveReady = (): void => {}
     let rejectReady = (_error: Error): void => {}
     const ready = new Promise<void>((resolve, reject) => {
@@ -99,9 +121,15 @@ export class PairedRuntimeBrowserNetworkTransport {
     this.rejectReady = rejectReady
     let readyTimeout: ReturnType<typeof setTimeout> | null = null
     try {
-      const subscription = await subscribePreparedRemoteRuntimeTransport(
-        this.options.environmentId ?? '',
-        this.options.connection,
+      const subscribe: PairedRuntimeTunnelSubscribe =
+        this.options.subscribe ??
+        ((...args) =>
+          subscribePreparedRemoteRuntimeTransport(
+            this.options.environmentId ?? '',
+            this.options.connection,
+            ...args
+          ))
+      const subscription = await subscribe(
         this.options.attach.method,
         this.options.attach.params,
         this.options.timeoutMs,
@@ -197,7 +225,7 @@ export class PairedRuntimeBrowserNetworkTransport {
       }
       return this.tunnelValue
     } catch (error) {
-      const transportError = asError(error)
+      const transportError = toError(error)
       if (!this.closed) {
         this.fail(transportError, rejectReady)
       }
@@ -222,6 +250,11 @@ export class PairedRuntimeBrowserNetworkTransport {
       }
       return
     }
+    const { connectionWindowRefusal } = this.options
+    if (!windowV2 && connectionWindowRefusal) {
+      this.fail(new Error(connectionWindowRefusal), rejectReady)
+      return
+    }
     if (tunnelGeneration <= this.options.minimumTunnelGeneration) {
       this.fail(new Error('Browser network route generation did not advance'), rejectReady)
       return
@@ -232,15 +265,18 @@ export class PairedRuntimeBrowserNetworkTransport {
         sendBinary: (bytes) => this.subscription?.sendBinary(bytes) ?? false,
         outboundMemory: this.options.outboundMemory,
         maxStreamIds: this.options.maxStreamIds,
-        flowControl: windowV2
-          ? BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
-          : BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL,
+        // On a shared socket, every byte the host has in flight can sit ahead of other traffic.
+        flowControl: !windowV2
+          ? BROWSER_NETWORK_TUNNEL_LEGACY_FLOW_CONTROL
+          : connectionWindowRefusal
+            ? BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL
+            : BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL,
         onClosed: (error) => this.fail(error, rejectReady)
       })
       this.options.onReady(this, tunnelGeneration)
       resolveReady()
     } catch (error) {
-      this.fail(asError(error), rejectReady)
+      this.fail(toError(error), rejectReady)
     }
   }
 
@@ -256,8 +292,4 @@ export class PairedRuntimeBrowserNetworkTransport {
       // Route failure reporting cannot retain a failed transport.
     }
   }
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

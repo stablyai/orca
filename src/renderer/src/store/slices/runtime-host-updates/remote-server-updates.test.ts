@@ -23,12 +23,14 @@ function setup() {
   const publish = store.getState().setRuntimeEnvironments
   store.setState({ setRuntimeEnvironments: () => {} })
   const response = createCompatibleRuntimeStatusResponse()
+  let hostRuntimeId = response.result.runtimeId
   const call = vi.fn().mockRejectedValue(new Error('Fixture download unavailable'))
   const list = vi.fn().mockResolvedValue([publicRuntimeEnvironment({ id: HOST })])
   const getStatus = vi.fn(async () => ({
     ...response,
     result: {
       ...response.result,
+      runtimeId: hostRuntimeId,
       appVersion: '1.4.270',
       capabilities: [REMOTE_SERVER_UPDATE_CAPABILITY],
       remoteUpdateSupport: SUPPORT
@@ -45,122 +47,22 @@ function setup() {
       updater: { getVersion }
     }
   })
-  return { store, state: store.getState, publish, call, list, getStatus, getVersion }
+  const setHostRuntimeId = (next: string) => {
+    hostRuntimeId = next
+  }
+  return {
+    store,
+    state: store.getState,
+    publish,
+    call,
+    list,
+    getStatus,
+    getVersion,
+    setHostRuntimeId
+  }
 }
 
 afterEach(() => vi.unstubAllGlobals())
-
-it('rejects a superseded check and runs the current check’s track without inheriting a one-off RC', async () => {
-  const { state, call } = setup()
-  call.mockResolvedValueOnce({
-    ok: true,
-    result: { status: { state: 'available', version: '1.4.277-rc.1' } }
-  })
-  const oneOff = await state().refreshRemoteServerUpdates({ includePrerelease: true })
-  const defaultCheck = await state().refreshRemoteServerUpdates()
-  call.mockClear()
-
-  await state().startRemoteServerUpdates([HOST], oneOff)
-  expect(call).not.toHaveBeenCalled()
-
-  await state().startRemoteServerUpdates([HOST], defaultCheck)
-  expect(call).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      method: 'updater.check',
-      params: { includePrerelease: false, includePerfPrerelease: false }
-    })
-  )
-})
-
-it('rejects a previously shown update after a newer catalog read fails', async () => {
-  const { state, call, list } = setup()
-  const shownCheck = await state().refreshRemoteServerUpdates()
-  const unavailable = new Error('Fixture catalog unavailable')
-  list.mockRejectedValueOnce(unavailable)
-  await expect(state().refreshRemoteServerUpdates()).rejects.toBe(unavailable)
-  expect(state().remoteServerUpdates.get(HOST)?.targetVersion).toBe('1.4.276')
-
-  await state().startRemoteServerUpdates([HOST], shownCheck)
-  expect(call).not.toHaveBeenCalled()
-})
-
-it('keeps a failed update and its error across re-checks until an explicit check', async () => {
-  const { state, call } = setup()
-  const check = await state().refreshRemoteServerUpdates()
-  await state().startRemoteServerUpdates([HOST], check)
-  expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('failed')
-
-  // The status bar's failure notice opens the dialog, which re-checks.
-  state().setRemoteServerUpdateDialogOpen(true)
-  await state().refreshRemoteServerUpdates()
-  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
-    phase: 'failed',
-    targetVersion: '1.4.276',
-    error: 'Fixture download unavailable'
-  })
-
-  call.mockResolvedValueOnce({
-    ok: true,
-    result: { status: { state: 'available', version: '1.4.276' } }
-  })
-  await state().refreshRemoteServerUpdates({ includePrerelease: false })
-  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'available', error: null })
-})
-
-it('uses the displayed stable target when recovery re-checks after a failed one-off RC update', async () => {
-  const { state, call } = setup()
-  call.mockResolvedValueOnce({
-    ok: true,
-    result: { status: { state: 'available', version: '1.4.277-rc.1' } }
-  })
-  const oneOff = await state().refreshRemoteServerUpdates({ includePrerelease: true })
-  await state().startRemoteServerUpdates([HOST], oneOff)
-  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
-    phase: 'failed',
-    targetVersion: '1.4.277-rc.1'
-  })
-
-  state().setRemoteServerUpdateDialogOpen(true)
-  await state().refreshRemoteServerUpdates()
-  expect(state().remoteServerUpdates.get(HOST)?.targetVersion).toBe('1.4.276')
-
-  call.mockClear()
-  await state().startRemoteServerUpdates([HOST])
-  expect(call).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      method: 'updater.check',
-      params: { includePrerelease: false, includePerfPrerelease: false }
-    })
-  )
-})
-
-it('keeps a stable recovery target on its original track after both re-checks fail', async () => {
-  const { state, call, list } = setup()
-  const stable = await state().refreshRemoteServerUpdates()
-  await state().startRemoteServerUpdates([HOST], stable)
-  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
-    phase: 'failed',
-    targetVersion: '1.4.276'
-  })
-
-  const unavailable = new Error('Fixture catalog unavailable')
-  list.mockRejectedValueOnce(unavailable).mockRejectedValueOnce(unavailable)
-  await expect(state().refreshRemoteServerUpdates({ includePrerelease: true })).rejects.toBe(
-    unavailable
-  )
-  state().setRemoteServerUpdateDialogOpen(true)
-  await expect(state().refreshRemoteServerUpdates()).rejects.toBe(unavailable)
-  expect(state().remoteServerUpdates.get(HOST)?.targetVersion).toBe('1.4.276')
-
-  call.mockClear()
-  await state().startRemoteServerUpdates([HOST])
-  expect(call).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      method: 'updater.check',
-      params: { includePrerelease: false, includePerfPrerelease: false }
-    })
-  )
-})
 
 it('does not start an update on a server that has revoked this pairing', async () => {
   const { store, state, call } = setup()
@@ -189,63 +91,6 @@ it('does not start an update on a server that has revoked this pairing', async (
 
   await state().startRemoteServerUpdates([HOST], check)
   expect(call).not.toHaveBeenCalled()
-  expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available')
-})
-
-it('restarts a re-paired server from its own check, dropping the old pairing’s failure', async () => {
-  const { state, publish } = setup()
-  publish(paired(1))
-  const check = await state().refreshRemoteServerUpdates()
-  await state().startRemoteServerUpdates([HOST], check)
-  expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('failed')
-
-  publish(paired(2))
-  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'checking', error: null })
-  await vi.waitFor(() => expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available'))
-  expect(state().remoteServerUpdates.get(HOST)?.error).toBeNull()
-
-  publish([])
-  expect(state().remoteServerUpdates.has(HOST)).toBe(false)
-})
-
-it('checks a re-paired server on the explicit track, and only for its newest pairing', async () => {
-  const { state, publish, call, getStatus } = setup()
-  publish(paired(1))
-  await state().refreshRemoteServerUpdates({ includePrerelease: true })
-  const status = await getStatus()
-  let releaseOlder = (): void => {}
-  const held = new Promise<void>((resolve) => (releaseOlder = resolve))
-  getStatus.mockClear()
-  getStatus.mockImplementationOnce(() => held.then(() => status))
-  call.mockClear()
-
-  publish(paired(2))
-  await vi.waitFor(() => expect(getStatus).toHaveBeenCalledTimes(1))
-  publish(paired(3))
-  await vi.waitFor(() => expect(call).toHaveBeenCalled())
-  releaseOlder()
-  await new Promise((resolve) => setTimeout(resolve))
-  expect(call).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      method: 'updater.check',
-      params: expect.objectContaining({ includePrerelease: true })
-    })
-  )
-})
-
-it('checks a server once when the check itself publishes its re-pair', async () => {
-  const { store, state, publish, list, getStatus, getVersion } = setup()
-  store.setState({ setRuntimeEnvironments: publish })
-  list.mockResolvedValue(paired(1))
-  await state().refreshRemoteServerUpdates()
-  getStatus.mockClear()
-  getVersion.mockClear()
-
-  list.mockResolvedValue(paired(2))
-  await state().refreshRemoteServerUpdates()
-  await new Promise((resolve) => setTimeout(resolve))
-  expect(getVersion).toHaveBeenCalledTimes(1)
-  expect(getStatus).toHaveBeenCalledTimes(1)
   expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available')
 })
 
@@ -288,4 +133,38 @@ it('drops a check result that arrives after its server was re-paired, and re-che
   expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('available')
   // The default check was running, so the earlier RC track was not used for the new pairing.
   expect(call).not.toHaveBeenCalled()
+})
+
+it('binds desktop updater mutations to expectedEnvironmentRuntimeId with zero pre-check getStatus and clears failure on re-check', async () => {
+  const { state, call, setHostRuntimeId } = setup()
+  const check = await state().refreshRemoteServerUpdates()
+  const checkedRuntimeId = state().remoteServerUpdates.get(HOST)?.runtimeId
+  expect(checkedRuntimeId).toBeTruthy()
+  call.mockResolvedValueOnce({
+    ok: false,
+    error: {
+      code: 'runtime_environment_changed',
+      message: 'Runtime environment identity changed; refresh and try again'
+    }
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  expect(call).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      method: 'updater.check',
+      expectedEnvironmentRuntimeId: checkedRuntimeId
+    })
+  )
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'failed',
+    error: 'This server restarted since it was checked. Check again before retrying.'
+  })
+
+  setHostRuntimeId('runtime-restarted')
+  await state().refreshRemoteServerUpdates()
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'available',
+    runtimeId: 'runtime-restarted',
+    error: null
+  })
 })

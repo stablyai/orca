@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import { toast } from 'sonner'
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
@@ -33,8 +32,8 @@ function repoCacheEvictionForRow(
 }
 
 export const createWorkItemMutationActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'patchWorkItem' | 'setIssueSourcePreference' | 'evictGitHubRepoCaches'> => ({
   patchWorkItem: (itemId, patch, repoId, options) => {
     set((s) => {
@@ -62,7 +61,7 @@ export const createWorkItemMutationActions = (
           if (!repositoryKey) {
             return true
           }
-          const itemRepository = parseGitHubIssueOrPRLink(item.url)?.slug
+          const itemRepository = parseGitHubIssueOrPRLink(item.url)?.slug ?? item.prRepo
           return (
             itemRepository !== undefined && githubRepoIdentityKey(itemRepository) === repositoryKey
           )

@@ -7,10 +7,12 @@ import {
   DROP_STAGING_RELATIVE_DIR
 } from '../../../../../shared/file-import/drop-staging-ignore'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
+import { readRuntimeHostContact } from '../../hosts/connections/runtime-host-contact-regained'
 import {
   callRuntimeFileImportMutation,
   type RuntimeFileImportSession
 } from '../mutations/runtime-file-mutation-rpc'
+import { removeRuntimeTempFile } from '../mutations/runtime-temp-file-removal'
 import {
   getRemoteFileArgs,
   joinRuntimeRelativePath,
@@ -39,6 +41,7 @@ export async function uploadRuntimeFileWithoutClobber(
   expectedExecutionHostId?: 'local' | `ssh:${string}`
 ): Promise<void> {
   const tempRelativePath = runtimeSiblingTempPath(relativePath, 'upload')
+  const contactAtStart = readRuntimeHostContact(session.target.environmentId)
   try {
     session.assertCurrent()
     // Main owns file/socket handles and streams slices; renderer never loads the whole body.
@@ -74,19 +77,17 @@ export async function uploadRuntimeFileWithoutClobber(
       30_000
     )
   } finally {
-    await callRuntimeFileImportMutation(
-      session,
-      'files.delete',
-      {
-        worktree: toRuntimeWorktreeSelector(worktreeId),
-        relativePath: tempRelativePath,
-        recursive: false,
-        expectedSshTargetId,
-        expectedSshConnectionGeneration,
-        expectedExecutionHostId
-      },
-      15_000
-    ).catch(() => {})
+    const temp = {
+      worktree: toRuntimeWorktreeSelector(worktreeId),
+      relativePath: tempRelativePath,
+      recursive: false,
+      expectedSshTargetId,
+      expectedSshConnectionGeneration,
+      expectedExecutionHostId
+    }
+    await removeRuntimeTempFile(session, temp, contactAtStart, () =>
+      callRuntimeFileImportMutation(session, 'files.delete', temp, 15_000, { background: true })
+    )
   }
 }
 
@@ -99,12 +100,12 @@ export async function ensureRuntimeDirectory(
   if (!destinationArgs) {
     return
   }
-  const parts = normalizeRelativePath(destinationArgs.relativePath)
+  const parts = normalizeRelativePath(destinationArgs.relativePath, context.worktreePath)
     .split('/')
     .filter((part) => part.length > 0)
   let current = ''
   for (const part of parts) {
-    current = joinRuntimeRelativePath(current, part)
+    current = joinRuntimeRelativePath(current, part, context.worktreePath)
     const absolutePath = joinPath(context.worktreePath ?? '', current)
     session.assertCurrent()
     if (
@@ -134,7 +135,8 @@ export async function ensureRuntimeDropStagingIgnored(
   session: RuntimeFileImportSession
 ): Promise<void> {
   const destinationArgs = getRemoteFileArgs(context, destinationDir)
-  const destination = destinationArgs && normalizeRelativePath(destinationArgs.relativePath)
+  const destination =
+    destinationArgs && normalizeRelativePath(destinationArgs.relativePath, context.worktreePath)
   if (
     !destinationArgs ||
     (destination !== DROP_STAGING_RELATIVE_DIR &&
@@ -142,7 +144,11 @@ export async function ensureRuntimeDropStagingIgnored(
   ) {
     return
   }
-  const ignoreRelativePath = joinRuntimeRelativePath(DROP_STAGING_RELATIVE_DIR, '.gitignore')
+  const ignoreRelativePath = joinRuntimeRelativePath(
+    DROP_STAGING_RELATIVE_DIR,
+    '.gitignore',
+    context.worktreePath
+  )
   try {
     session.assertCurrent()
     // A user-edited ignore file is theirs to keep; a concurrent drop can only rewrite the same content.

@@ -34,12 +34,20 @@ export const taskPreflightSchema = z
   })
   .catch({ glab: undefined })
 
-// Nullish Linear probes mean not connected; workspace lists belong to another reader of this method.
+// Nullish Linear probes mean not connected; workspace ids let hydration open on the selected stream before context loads.
 export const taskLinearStatusSchema = z
   .looseObject({
-    connected: salvagedOptional('connected', z.boolean())
+    connected: salvagedOptional('connected', z.boolean()),
+    selectedWorkspaceId: salvagedOptional('selectedWorkspaceId', z.string().nullable()),
+    activeWorkspaceId: salvagedOptional('activeWorkspaceId', z.string().nullable()),
+    workspaces: salvagedOptional('workspaces', salvagingArray(z.looseObject({ id: z.string() })))
   })
-  .catch({ connected: undefined })
+  .catch({
+    connected: undefined,
+    selectedWorkspaceId: undefined,
+    activeWorkspaceId: undefined,
+    workspaces: undefined
+  })
 
 // These write bodies are unread; requiring members would introduce failures no consumer previously observed.
 export const taskPreferenceWriteSchema = z.unknown()

@@ -8,6 +8,7 @@ import type {
   AgentSessionMcpResult
 } from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import * as E from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import * as L from '../../../mcp-skills/mcp-skills-listing'
@@ -15,8 +16,11 @@ import { readClaudeOAuthCredentials } from '../../../rate-limits/providers/claud
 import { claudeVersionReaches } from '../../cli-capabilities/claude-hook-event-versions'
 import { ClaudeDispatchContentError } from '../dispatch/claude-structured-dispatch-content'
 import { manageClaudeMcp } from '../lifecycle/claude-structured-mcp'
+import { claudeMcpToolIndex } from '../mcp-apps/claude-mcp-tool-index'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import * as S from './claude-mcp-skills'
+import { claudeMcpPromptName, connectClaudeMcpPromptServer } from './claude-mcp-prompt-server'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const SETTINGS_TIMEOUT_MS = 15_000
 const INVOKE_REFRESH_BUDGET_MS = 3_000
@@ -27,9 +31,10 @@ export function resolveClaudeStdioServer(
   session: ClaudeSession,
   row: McpServerStatus
 ): McpSkillsServer | null {
-  const cfg = E.record(row.config)
+  const cfg = asPlainRecord(row.config)
   const { cwd, mcpServers } = session.initialization ?? {}
-  const entry = (row.source ?? row.scope) === 'dynamic' ? E.record(mcpServers?.[row.name]) : null
+  const entry =
+    (row.source ?? row.scope) === 'dynamic' ? asPlainRecord(mcpServers?.[row.name]) : null
   if (
     !cwd ||
     !entry ||
@@ -47,10 +52,10 @@ export function resolveClaudeStdioServer(
   return { name: row.name, transport: 'stdio', command: cfg.command, args, env, cwd }
 }
 
-async function readSessionPlanType(session: ClaudeSession): Promise<string | undefined> {
+async function readSessionOAuthMetadata(session: ClaudeSession): Promise<S.ClaudeOAuthMetadata> {
   const { claudeConfigDir: dir, account, accountRecipe: recipe } = session.initialization ?? {}
   if (!dir) {
-    return undefined
+    return {}
   }
   const managed = account === 'managed'
   const sysDir = recipe?.route === 'system' ? (recipe.configDir ?? undefined) : undefined
@@ -59,12 +64,12 @@ async function readSessionPlanType(session: ClaudeSession): Promise<string | und
     keychainConfigDir: managed ? dir : sysDir,
     unsuffixedKeychainFallback: !managed && !sysDir
   }).catch(() => null)
-  return creds?.planType
+  return { planType: creds?.planType, mcpOAuthServers: creds?.mcpOAuthServers }
 }
 
 const verOf = (s: unknown): string | null =>
-  typeof E.record(s)?.claude_code_version === 'string'
-    ? String(E.record(s)?.claude_code_version)
+  typeof asPlainRecord(s)?.claude_code_version === 'string'
+    ? String(asPlainRecord(s)?.claude_code_version)
     : null
 
 async function readClaudeInitMeta(session: ClaudeSession) {
@@ -76,7 +81,7 @@ async function readClaudeInitMeta(session: ClaudeSession) {
     proofMsg = session.initialization?.proof?.seen()?.message
   } catch {}
   return {
-    account: E.record(init)?.account ?? null,
+    account: asPlainRecord(init)?.account ?? null,
     version: verOf(init) ?? verOf(facts?.init?.message) ?? verOf(proofMsg)
   }
 }
@@ -99,19 +104,20 @@ export async function refreshClaudeMcpSkills(
   if (!claudeVersionReaches(meta.version, CLIENT_COMPOSED_MIN_VER) || conn.closed) {
     return
   }
+  const mcp = conn.mcp
   session.mcpSkills ??= new S.ClaudeMcpSkills()
   try {
     const changed = await session.mcpSkills.refresh({
-      status: conn.mcp.status,
+      status: () => claudeMcpToolIndex(mcp).refresh(),
       settings: () => conn.getSettings({ timeoutMs: SETTINGS_TIMEOUT_MS }).catch(() => null),
       account: async () => meta.account,
-      planType: () => readSessionPlanType(session),
+      oauthMetadata: () => readSessionOAuthMetadata(session),
       list: options?.list ?? L.mcpSkillsListings.list.bind(L.mcpSkillsListings),
       resolveStdio: (row) => resolveClaudeStdioServer(session, row),
       ...(options?.probeStdioServer ? { probeStdioServer: options.probeStdioServer } : {})
     })
     if (changed && !conn.closed) {
-      session.events?.publish()
+      session.events?.publish({ activity: false })
     }
   } catch (error) {
     console.warn('[mcp-skills] could not read the chat’s MCP servers', error)
@@ -132,7 +138,7 @@ export async function manageClaudeMcpWithSkills(
       session?.mcpSkills?.clearCheckedServer(operation.server)
     }
     if (operation.action === 'toggle' && session?.mcpSkills?.dropServer(operation.server)) {
-      session.events?.publish()
+      session.events?.publish({ activity: false })
     }
     void refreshClaudeMcpSkills(session)
   }
@@ -169,11 +175,14 @@ export async function withClaudeMcpSkill(
   invalidate: (serverName: string) => void = (name) => L.mcpSkillsListings.invalidateServer(name)
 ): Promise<{ content: unknown[]; clientComposed: boolean }> {
   const pass = () => ({ content: [...content], clientComposed: false })
-  const last = E.record(content.at(-1))
-  const inv =
-    last?.type === 'text' && typeof last.text === 'string'
-      ? S.claudeMcpSkillInvocation(last.text)
-      : null
+  const last = asPlainRecord(content.at(-1))
+  const text = last?.type === 'text' && typeof last.text === 'string' ? last.text : ''
+  const mcpPrompt = claudeMcpPromptName(text)
+  if (mcpPrompt) {
+    await connectClaudeMcpPromptServer(session, mcpPrompt, signal)
+    return pass()
+  }
+  const inv = S.claudeMcpSkillInvocation(text)
   if (
     !inv ||
     !claudeVersionReaches(
@@ -221,7 +230,7 @@ export async function withClaudeMcpSkill(
     if (signal?.aborted || error instanceof ClaudeDispatchContentError) {
       throw signal?.aborted ? signal.reason : error
     }
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     throw skillUnavailable(
       `MCP skill ${inv.name} could not be loaded`,
       `The skill /${inv.name} couldn’t be loaded from ${offer.server.name}: ${reason}`
@@ -233,6 +242,9 @@ export async function withClaudeMcpSkill(
     }
     throw skillNoLongerOffered(inv.name, offer.server.name)
   }
-  const text = S.claudeMcpSkillPrompt(offer, markdown, inv.request)
-  return { content: [...content.slice(0, -1), { type: 'text', text }], clientComposed: true }
+  const prompt = S.claudeMcpSkillPrompt(offer, markdown, inv.request)
+  return {
+    content: [...content.slice(0, -1), { type: 'text', text: prompt }],
+    clientComposed: true
+  }
 }

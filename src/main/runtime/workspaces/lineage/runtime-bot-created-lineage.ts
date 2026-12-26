@@ -10,7 +10,7 @@ import type {
   WorktreeLineageResolution
 } from './runtime-worktree-lineage-resolution'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { botOwnerOf } from '../../../bots/bot-workspace-place'
+import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
 import { workerCreatedLineage } from './runtime-worker-created-lineage'
 
 export type BotCaller = {
@@ -26,18 +26,19 @@ export type BotActorLookupDeps = {
     workspaceKey: string,
     sessionId?: string
   ) => { botId: string; folderWorkspaceId: string } | undefined
+  resolveOriginChatSessionId?: (sessionId: string) => string | undefined
 }
 
 const BOT_CONTEXT = { source: 'orchestration-context', confidence: 'explicit' } as const
 
 /** A create from a bot's home (or a group home, redirected to its acting member) nests under that
- *  bot's home; worker top-level creates stay top-level (their ownership rides on `botOwner`). */
+ *  bot's home unless the caller explicitly asked for no parent; top-level creates carry ownership on `botOwner`. */
 export function botCreatedLineage(
   resolution: WorktreeLineageResolution,
   botCaller: BotCaller | null,
   input: WorktreeLineageInput
 ): WorktreeLineageResolution {
-  if (!botCaller?.home || resolution.kind === 'crossStore') {
+  if (!botCaller?.home || resolution.kind === 'crossStore' || input.noParent === true) {
     return resolution
   }
   const botHome = botCaller.home
@@ -84,10 +85,25 @@ export async function resolveBotOwnerForActorWorkspace(
     const botId = directBot?.id ?? member?.botId
     if (botId) {
       const installationId = await deps.readStoreInstallationId().catch(() => undefined)
+      const trimmedSessionId = directBot ? callerAgentSessionId?.trim() : undefined
+      const originChatSessionId = trimmedSessionId
+        ? deps.resolveOriginChatSessionId
+          ? deps.resolveOriginChatSessionId(trimmedSessionId)
+          : trimmedSessionId
+        : undefined
       return {
         homeFolderKey: member ? folderWorkspaceKey(member.folderWorkspaceId) : folderKey,
         ...(member ? { replaces: folderKey } : {}),
-        ...(installationId ? { botOwner: { installationId, botId, how: 'created' } } : {})
+        ...(installationId
+          ? {
+              botOwner: {
+                installationId,
+                botId,
+                how: 'created',
+                ...(originChatSessionId ? { originChatSessionId } : {})
+              }
+            }
+          : {})
       }
     }
   }
@@ -98,7 +114,15 @@ export async function resolveBotOwnerForActorWorkspace(
   }
   const installationId = owner.installationId ?? ownInstallationId
   return installationId
-    ? { botOwner: { installationId, botId: owner.botId, how: 'created' } }
+    ? {
+        botOwner: {
+          installationId,
+          botId: owner.botId,
+          how: 'created',
+          ...(owner.placement === 'top-level' ? { placement: 'top-level' } : {}),
+          ...(owner.originChatSessionId ? { originChatSessionId: owner.originChatSessionId } : {})
+        }
+      }
     : null
 }
 

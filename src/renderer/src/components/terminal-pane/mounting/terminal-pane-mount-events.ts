@@ -24,18 +24,24 @@ import {
   registerTerminalPaneMoveToNewTabHandler,
   resolvePaneMoveTargetGroup
 } from '../layout/detach/terminal-pane-move-request-routing'
+import { createTabWindowEventRouter } from './terminal-tab-window-event-router'
+
+const registerSetPaneTitleHandler = createTabWindowEventRouter<SetTerminalPaneTitleDetail>(
+  SET_TERMINAL_PANE_TITLE_EVENT
+)
+const registerClosePaneHandler =
+  createTabWindowEventRouter<CloseTerminalPaneDetail>(CLOSE_TERMINAL_PANE_EVENT)
 
 export function installTerminalPaneMountEvents(args: {
   manager: PaneManager
   deps: {
     tabId: string
     worktreeId: string
-    isActive: boolean
     managerRef: React.RefObject<PaneManager | null>
     showPaneTitle: (paneId: number, title: string | null) => void
     persistLayoutSnapshot: () => void
     syncCanExpandState: () => void
-    queueResizeAll: (focusActive: boolean) => void
+    queueResizeAll: () => void
     detachPaneToNewTab?: DetachTerminalPaneToNewTab
   }
   ptyDeps: PtyConnectionDeps
@@ -100,11 +106,7 @@ export function installTerminalPaneMountEvents(args: {
     }
   )
 
-  const onCliClosePane = (event: Event): void => {
-    const detail = (event as CustomEvent<CloseTerminalPaneDetail>).detail
-    if (!detail?.tabId || detail.tabId !== deps.tabId) {
-      return
-    }
+  const unregisterClosePaneHandler = registerClosePaneHandler(deps.tabId, (detail) => {
     const mgr = deps.managerRef.current
     if (!mgr) {
       return
@@ -134,30 +136,21 @@ export function installTerminalPaneMountEvents(args: {
     }
     scheduleRuntimeGraphSync()
     deps.syncCanExpandState()
-    deps.queueResizeAll(deps.isActive)
+    deps.queueResizeAll()
     deps.persistLayoutSnapshot()
-  }
+  })
 
-  const onSetPaneTitle = (event: Event): void => {
-    if (!(event instanceof CustomEvent)) {
-      return
-    }
-    const detail: SetTerminalPaneTitleDetail | null = event.detail
-    if (!detail || detail.tabId !== deps.tabId) {
-      return
-    }
+  const unregisterSetPaneTitleHandler = registerSetPaneTitleHandler(deps.tabId, (detail) => {
     const resolution = resolveLeafIdForManager(deps.tabId, detail.leafId, deps.managerRef.current)
     if (resolution.status === 'resolved') {
       deps.showPaneTitle(resolution.numericPaneId, detail.title)
     }
-  }
+  })
 
-  window.addEventListener(SET_TERMINAL_PANE_TITLE_EVENT, onSetPaneTitle)
-  window.addEventListener(CLOSE_TERMINAL_PANE_EVENT, onCliClosePane)
   return () => {
-    window.removeEventListener(SET_TERMINAL_PANE_TITLE_EVENT, onSetPaneTitle)
+    unregisterSetPaneTitleHandler()
     unregisterPaneMoveHandler()
     unregisterTerminalPaneSplitRequestHandler()
-    window.removeEventListener(CLOSE_TERMINAL_PANE_EVENT, onCliClosePane)
+    unregisterClosePaneHandler()
   }
 }

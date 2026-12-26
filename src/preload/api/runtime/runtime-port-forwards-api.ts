@@ -1,11 +1,12 @@
 /** A paired server's ports forwarded to this computer; desktop-only, so web clients leave it undefined. */
 import { ipcRenderer } from 'electron'
-import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { subscribeToIpc } from '../subscribe-to-ipc'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
   type RestoredPortForwardMove,
   type RuntimeEnvironmentPortForwardsChanged
-} from '../../../shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
+} from '#shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
 
 type RuntimePortForwardSpec = {
   environmentId: string
@@ -56,8 +57,6 @@ export const runtimePortForwardsApi: RuntimePortForwardsPreloadApi = {
       _event: Electron.IpcRendererEvent,
       data: RuntimeEnvironmentPortForwardsChanged
     ): void => callback(data)
-    ipcRenderer.on(RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL, listener)
-    return () =>
-      ipcRenderer.removeListener(RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL, listener)
   }
 }

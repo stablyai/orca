@@ -27,6 +27,13 @@ export class DaemonConnectionLostError extends DaemonProtocolError {
   }
 }
 
+export class DaemonRequestNotWrittenError extends DaemonConnectionLostError {
+  constructor() {
+    super('Not connected')
+    this.name = 'DaemonRequestNotWrittenError'
+  }
+}
+
 /** A request deadline alone does not establish connection loss. */
 export class DaemonRequestTimeoutError extends DaemonProtocolError {
   constructor(message: string) {

@@ -56,16 +56,7 @@ export function useMobileEmulatorAgentSetupState(enabled = true): {
     setSetupRechecking(true)
     try {
       const skillInstalled = await refreshCliSkill()
-      if (!mountedRef.current) {
-        return
-      }
-      if (skillInstalled) {
-        toast.success(
-          translate(
-            'auto.components.emulator.pane.use.mobile.emulator.agent.setup.state.35dea1ae12',
-            'Agent control is ready.'
-          )
-        )
+      if (!mountedRef.current || skillInstalled) {
         return
       }
       toast.message(

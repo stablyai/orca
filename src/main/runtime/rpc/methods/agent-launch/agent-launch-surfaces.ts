@@ -17,22 +17,28 @@ import {
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
+import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import { chatAuthorOf } from '../../../../bots/team-share/bot-share-chats'
 import type { HostLaunchContext } from './agent-launch-host-context'
 import { STARTUP_CWD_FALLBACK_SENTENCE } from '../../../../../shared/shell/launch/startup-cwd-fallback'
 import { structuredCallerFor } from '../structured-sessions/creation/structured-agent-session-gate'
 import { createStructuredAgentSessionForWorktree } from '../structured-sessions/creation/structured-agent-session-create'
+import { expectCreatorToReadPromptSuggestions } from '../structured-sessions/creation/structured-agent-session-creator-reads'
 import { supportedStructuredSeedOptions } from '../../../agent-session/installation/structured-agent-runtime-metadata'
 import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt'
 import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import {
+  toAgentLaunchPreferences,
+  toTerminalSessionOptionValues
+} from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import { paneIdentity } from '../../../terminal/identity/runtime-terminal-pane-identity'
 import {
   trackTerminalSpawnDispatch,
   type TerminalSpawnDispatch
 } from '../../../../agent-launch/agent-launch-not-started'
+import { withWindowsOnlyAgentCode } from '../../../../agent-launch/windows-only-agent-launch-refusal'
 import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import {
   agentLaunchMovesHostWindow,
@@ -95,7 +101,12 @@ export function agentLaunchSurfaceFactory(
         runtime: context.runtime,
         ensureHost: async () => {
           await context.runtime.ensureStructuredAgentSessionHost()
-          return requireInstalledHost()
+          const host = requireInstalledHost()
+          // An older client's create starts the agent itself, with no step between admission and launch.
+          if (!atRest && isPersonRpcCaller(context)) {
+            expectCreatorToReadPromptSuggestions(host, { sessionId, agent })
+          }
+          return host
         },
         caller: operationCallerKey
           ? { callerKey: operationCallerKey }
@@ -118,6 +129,12 @@ export function agentLaunchSurfaceFactory(
         ...(tabId ? { tabId } : {}),
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),
+        ...(firstMessage && isPersonRpcCaller(context)
+          ? {
+              beforeFirstMessage: () =>
+                expectCreatorToReadPromptSuggestions(requireInstalledHost(), { sessionId, agent })
+            }
+          : {}),
         ...(signal ? { signal } : {}),
         activate:
           !callerPresentsSurface &&
@@ -153,10 +170,12 @@ export function agentLaunchSurfaceFactory(
       options,
       viewMode,
       accountEnv,
+      listedEfforts,
       signal
     }) => {
       assertActive?.()
-      const launchPreferences = toAgentLaunchPreferences(options, agent)
+      const launchPreferences = toAgentLaunchPreferences(options, agent, listedEfforts)
+      const sessionOptions = toTerminalSessionOptionValues(options, agent)
       const attributedLaunchSource = callerLaunchSource(context, launchSource)
       // Plugin CLI prompts go through the programmatic prompt hook after the agent starts.
       const commandPrompt = context.agentLaunchPolicy?.deliverTerminalPromptAfterStart
@@ -168,7 +187,10 @@ export function agentLaunchSurfaceFactory(
         // The user closed its tab while it waited: nothing is spawned, and that is the answer.
         terminalSpawn.rethrow(new AgentLaunchTabClosedError())
       }
-      const holder = await context.runtime.tabListHolderOf(`id:${worktreeId}`, context.callerScope)
+      const holder = await context.runtime.callerTabLists.holderOf(
+        `id:${worktreeId}`,
+        context.callerScope
+      )
       const created = context.runtime.createTerminal(`id:${worktreeId}`, {
         ...(holder ? { holder } : {}),
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
@@ -190,6 +212,7 @@ export function agentLaunchSurfaceFactory(
         ...(cwd ? { cwd } : {}),
         // The model the user picked outranks configured args here too, as it does on a chat.
         ...(launchPreferences ? { launchPreferences } : {}),
+        ...(sessionOptions ? { sessionOptions } : {}),
         // A live reserved pane would be attached, not launched into, so the runtime refuses it.
         ...(paneKey ? { ...paneIdentity(paneKey), requireFreshPane: true } : {}),
         ...(attributedLaunchSource ? { launchSource: attributedLaunchSource } : {}),
@@ -209,14 +232,19 @@ export function agentLaunchSurfaceFactory(
           : {}),
         onPtySpawnDispatched: terminalSpawn.onPtySpawnDispatched
       })
-      const terminal = await created.catch(terminalSpawn.rethrow)
+      const terminal = await created.catch((error: unknown) =>
+        terminalSpawn.rethrow(withWindowsOnlyAgentCode(error))
+      )
       if (earlyTab?.closedByUser()) {
         // Close a terminal created after its tab was closed before pasting; command-line prompts may already have reached it.
         await context.runtime.closeTerminal(terminal.handle).catch(() => {})
         throw new AgentLaunchTabClosedError()
       }
-      if (startupDraft && typeof context.runtime.deliverStartupDraft === 'function') {
-        context.runtime.deliverStartupDraft(terminal.handle, { agent, content: startupDraft })
+      if (startupDraft) {
+        context.runtime.parts.startupPrompts.deliverStartupDraft(terminal.handle, {
+          agent,
+          content: startupDraft
+        })
       }
       return {
         handle: terminal.handle,
@@ -243,8 +271,8 @@ export function agentLaunchSurfaceFactory(
       assertActive?.()
       const launchStarting = freshLaunch || runtime.isTerminalLaunchStarting(handle, agent)
       // A stdin-after-start prompt cannot ride a Windows launch line, so it needs the startup path's Windows proof (#10336).
-      if (launchStarting && typeof runtime.deliverStartupFollowup === 'function') {
-        return runtime.deliverStartupFollowup(
+      if (launchStarting) {
+        return runtime.parts.startupPrompts.deliverStartupFollowup(
           handle,
           { agent, prompt: prompt.text },
           {
@@ -259,7 +287,7 @@ export function agentLaunchSurfaceFactory(
         runtime,
         handle,
         agent,
-        freshLaunch,
+        freshLaunch: false,
         terminalCreation,
         text: prompt.text,
         ...(assertActive ? { assertBeforePromptWrite: assertActive } : {}),

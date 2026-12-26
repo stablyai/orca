@@ -21,10 +21,6 @@ export const settle = async (ms = 0): Promise<void> => {
   }
 }
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 /** Call once per test file, at its top. */
 export function pollClientHarness() {
   const state = { userDataPath: '', fake: new FakeConnectorCloud(), wake: new FakeWakeSockets() }

@@ -14,6 +14,7 @@ import {
   codeHostFailure,
   classifiedFailure
 } from '../../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../../shared/errors/error-message'
 export async function addPRReviewComment(
   args: GitHubPRReviewCommentInput & {
     connectionId?: string | null
@@ -31,32 +32,34 @@ export async function addPRReviewComment(
   }
   await acquire()
   try {
-    const fields = [
-      'api',
-      ...githubBodyMediaHeaders(args.body),
-      '-X',
-      'POST',
-      `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${args.prNumber}/comments`,
-      '--raw-field',
-      `body=${args.body}`,
-      '--raw-field',
-      `commit_id=${args.commitId}`,
-      '--raw-field',
-      `path=${args.path}`,
-      '--field',
-      `line=${String(args.line)}`,
-      '--raw-field',
-      'side=RIGHT'
-    ]
-    if (typeof args.startLine === 'number' && args.startLine !== args.line) {
-      fields.push(
-        '--field',
-        `start_line=${String(args.startLine)}`,
-        '--raw-field',
-        'start_side=RIGHT'
-      )
+    const payload: Record<string, unknown> = {
+      body: args.body,
+      commit_id: args.commitId,
+      path: args.path,
+      line: args.line,
+      side: 'RIGHT'
     }
-    const { stdout } = await ghExecFileAsync(fields, ghOptions)
+    if (typeof args.startLine === 'number' && args.startLine !== args.line) {
+      payload.start_line = args.startLine
+      payload.start_side = 'RIGHT'
+    }
+    const { stdout } = await ghExecFileAsync(
+      [
+        'api',
+        ...githubBodyMediaHeaders(args.body),
+        '-X',
+        'POST',
+        `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${args.prNumber}/comments`,
+        '-H',
+        'Content-Type: application/json; charset=utf-8',
+        '--input',
+        '-'
+      ],
+      {
+        ...ghOptions,
+        stdin: JSON.stringify(payload)
+      }
+    )
     const data = JSON.parse(stdout) as Parameters<typeof mapReviewCommentResponse>[0]
     // Reject synthetic fallback IDs that replies and reactions could otherwise target.
     if (typeof data.id !== 'number' || !Number.isSafeInteger(data.id) || data.id < 1) {
@@ -67,7 +70,7 @@ export async function addPRReviewComment(
       comment: await mapReviewCommentResponse(data, args.body, args.path, args.line, args.startLine)
     }
   } catch (err) {
-    const stderr = err instanceof Error ? err.message : String(err)
+    const stderr = errorMessage(err)
     return classifiedFailure(classifyGhError(stderr))
   } finally {
     release()
@@ -104,10 +107,15 @@ export async function addPRReviewCommentReply(
         '-X',
         'POST',
         `repos/${ownerRepo.owner}/${ownerRepo.repo}/pulls/${prNumber}/comments/${commentId}/replies`,
-        '--raw-field',
-        `body=${body}`
+        '-H',
+        'Content-Type: application/json; charset=utf-8',
+        '--input',
+        '-'
       ],
-      ghOptions
+      {
+        ...ghOptions,
+        stdin: JSON.stringify({ body })
+      }
     )
     const data = JSON.parse(stdout) as Parameters<typeof mapReviewCommentResponse>[0]
     if (typeof data.id !== 'number' || !Number.isSafeInteger(data.id) || data.id < 1) {
@@ -118,7 +126,7 @@ export async function addPRReviewCommentReply(
       comment: await mapReviewCommentResponse(data, body, path, line, undefined, threadId)
     }
   } catch (err) {
-    const stderr = err instanceof Error ? err.message : String(err)
+    const stderr = errorMessage(err)
     return classifiedFailure(classifyGhError(stderr))
   } finally {
     release()

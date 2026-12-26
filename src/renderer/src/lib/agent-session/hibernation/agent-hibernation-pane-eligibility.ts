@@ -1,4 +1,7 @@
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  hasUnsettledOrchestrationDispatch,
+  type AgentStatusEntry
+} from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { getAgentResumeArgv } from '../../../../../shared/agent-launch/startup/agent-resume-argv'
 import { isResumableTuiAgent } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -54,9 +57,7 @@ function getPaneLivePtyId(
 
 // Why: provider done hooks can fire mid-Dispatch; only runtime-confirmed settlement makes sleep safe.
 export const hasUnsettledOrUnknownDispatch = ({ orchestration }: AgentStatusEntry): boolean =>
-  orchestration
-    ? !['completed', 'failed', 'circuit_broken'].includes(orchestration.dispatchStatus ?? '')
-    : false
+  hasUnsettledOrchestrationDispatch(orchestration)
 
 export function getEligiblePane(args: {
   entry: AgentStatusEntry
@@ -108,6 +109,10 @@ export function getEligiblePane(args: {
     return null
   }
   if (!entry.agentType || !isResumableTuiAgent(entry.agentType) || !entry.providerSession) {
+    return null
+  }
+  // A wake resumes only what the pane itself ran.
+  if (entry.executionHost === 'shared') {
     return null
   }
   if (!getAgentResumeArgv(entry.agentType, entry.providerSession)) {

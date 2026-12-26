@@ -18,12 +18,15 @@ import type {
   RuntimeTargetUsageProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getClaudeStatusActiveId } from '../accounts/status-bar-claude-accounts'
 import { getCodexStatusActiveId } from '../accounts/status-bar-codex-accounts'
 import { isProviderConfigured } from '../composition/status-bar-provider-visibility'
 import { isSetUpHere, type OwnerUsageState } from './owner-usage-rate-limits'
-import { useWslAntigravityOwnerUsage } from './use-wsl-antigravity-owner-usage'
+import {
+  isChatBillingOnlyPush,
+  useWslAntigravityOwnerUsage
+} from './use-wsl-antigravity-owner-usage'
 import { wslOwnerRateLimits, type WslProviderState } from './wsl-owner-rate-limits'
 
 // Why: a timer firing a hair early must still find the reading due.
@@ -106,24 +109,31 @@ export function useWslOwnerUsage(
 } {
   const t = useTranslate()
   // Why: a switch changes these, so the distro re-reads without any switcher calling in.
-  const claudeAccount = useAppStore((s) =>
-    distro ? selectedAccount(s.settings, distro, 'claude') : null
+  const claudeAccount = useAppStoreKey('settings', (settings) =>
+    distro ? selectedAccount(settings, distro, 'claude') : null
   )
-  const codexAccount = useAppStore((s) =>
-    distro ? selectedAccount(s.settings, distro, 'codex') : null
+  const codexAccount = useAppStoreKey('settings', (settings) =>
+    distro ? selectedAccount(settings, distro, 'codex') : null
   )
   // Why: a provider the desktop already fetches for this distro uses its live state, not a copy.
   const claudeLive = distro !== null && isDistroTarget(local.claudeTarget, distro)
   const codexLive = distro !== null && isDistroTarget(local.codexTarget, distro)
+  // Why no key: dropping the subscription evicts a cached reading the moment OAuth usage is turned off.
+  const claudeOAuthUsageOff = useAppStoreKey(
+    'settings',
+    (settings) => settings?.claudeOAuthUsageEnabled === false
+  )
   const claudeKey =
-    distro && !claudeLive ? wslProviderUsageKey(distro, 'claude', claudeAccount) : null
+    distro && !claudeLive && !claudeOAuthUsageOff
+      ? wslProviderUsageKey(distro, 'claude', claudeAccount)
+      : null
   const codexKey = distro && !codexLive ? wslProviderUsageKey(distro, 'codex', codexAccount) : null
   // Why: mirror main's Copilot usage policy so disabled Copilot neither sends IPC nor caches a 90s skipped null.
-  const copilotEnabled = useAppStore(
+  const copilotEnabled = useAppStoreFields(
+    ['settings', 'statusBarVisible', 'statusBarItems'],
     (s) =>
-      isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) ||
-      (s.statusBarVisible !== false &&
-        (s.statusBarItems ? s.statusBarItems.includes('copilot') : true))
+      (s.statusBarItems ? s.statusBarItems.includes('copilot') : true) &&
+      (isTuiAgentEnabled('copilot', s.settings?.disabledTuiAgents) || s.statusBarVisible !== false)
   )
   // Why: Copilot is read for the distro only when enabled and set up here, so no other user pays a wsl.exe read.
   const copilotKey =
@@ -169,8 +179,9 @@ export function useWslOwnerUsage(
     if (local === lastLocalRef.current) {
       return
     }
+    const billingOnly = isChatBillingOnlyPush(lastLocalRef.current, local)
     lastLocalRef.current = local
-    if (distro && anyKey && isOrcaWindowForegroundFocused()) {
+    if (distro && anyKey && !billingOnly && isOrcaWindowForegroundFocused()) {
       void requestWslOwnerUsage(distro, selection)
     }
   }, [distro, anyKey, selection, local])
@@ -200,7 +211,10 @@ export function useWslOwnerUsage(
       return null
     }
     const providers = {
-      claude: providerState(claudeLive, local.claude, claudeEntry),
+      claude:
+        claudeOAuthUsageOff && !claudeLive
+          ? { kind: 'value' as const, reading: null }
+          : providerState(claudeLive, local.claude, claudeEntry),
       codex: providerState(codexLive, local.codex, codexEntry),
       antigravity: antigravity.provider,
       ...(copilotKey
@@ -224,6 +238,7 @@ export function useWslOwnerUsage(
     local,
     claudeLive,
     codexLive,
+    claudeOAuthUsageOff,
     claudeEntry,
     codexEntry,
     copilotEnabled,
@@ -236,8 +251,10 @@ export function useWslOwnerUsage(
   ])
 
   const { claudeTarget, codexTarget } = local
-  // Why: the GLM chip shows this desktop's saved-plan reading; a disabled one stays unfetched.
+  // Why: these chips show this desktop's saved-key reading; a disabled one stays unfetched.
   const refreshGlm = local.zcodePlanApiKeyConfigured === true && isProviderConfigured(local.zcode)
+  const refreshDeepSeek =
+    local.deepseekApiKeyConfigured === true && isProviderConfigured(local.deepseek)
   const { triggerRefresh: refreshAntigravity } = antigravity
   const refresh = useCallback(
     async (
@@ -274,6 +291,9 @@ export function useWslOwnerUsage(
         codexLive && showCodex ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null,
         (all || refreshProvider === 'zcode') && refreshGlm
           ? window.api.rateLimits.refreshZcode()
+          : null,
+        (all || refreshProvider === 'deepseek') && refreshDeepSeek
+          ? window.api.rateLimits.refreshDeepSeek()
           : null
       ])
     },
@@ -289,7 +309,8 @@ export function useWslOwnerUsage(
       claudeTarget,
       codexTarget,
       refreshAntigravity,
-      refreshGlm
+      refreshGlm,
+      refreshDeepSeek
     ]
   )
 

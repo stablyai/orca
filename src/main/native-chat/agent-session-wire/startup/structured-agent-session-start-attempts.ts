@@ -125,7 +125,7 @@ export function registerStructuredAgentSessionStart(
         // An allowance already spent ends the start before the attempt cap or a new key does.
         const refused =
           !fellBack && result.replayOnce !== undefined
-            ? replay.admission(result, number, children)
+            ? await replay.admission(result, number, children)
             : undefined
         if (refused || (!fellBack && result.replayOnce === undefined && number === 4)) {
           result = refused ?? result
@@ -192,7 +192,7 @@ export function registerStructuredAgentSessionStart(
             })
           )
       }
-      return settled
+      return !settled.ok && children.length > 0 ? { ...settled, childPublished: true } : settled
     })
     .finally(() => {
       acquire.end()
@@ -230,16 +230,15 @@ async function recordStructuredAgentSessionFlightFailure(
   }
   const record = context.deps.store.getRecord(sessionId)
   const failure = failedStart(record, settled)
+  const words = structuredAgentSessionStartFailure(
+    failure.cause,
+    structuredAgentSessionFailureWordsContext(record)
+  )
   await recordStructuredAgentSessionStartFailure(
     { journal: session.journal, fence: record?.lease.runtimeFence ?? 0 },
-    {
-      startKey: key.generation ?? failure.startKey ?? key.startedFor ?? key.attemptId,
-      ...structuredAgentSessionStartFailure(
-        failure.cause,
-        structuredAgentSessionFailureWordsContext(record)
-      )
-    },
-    key.startedFor ?? null
+    { startKey: key.generation ?? failure.startKey ?? key.startedFor ?? key.attemptId, ...words },
+    key.startedFor ?? null,
+    session
   )
 }
 

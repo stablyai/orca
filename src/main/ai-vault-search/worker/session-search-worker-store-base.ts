@@ -9,6 +9,7 @@ import {
 import { reportSessionSearchBackgroundError } from '../session-search-trace'
 import { SessionSearchCursorSnapshot } from './session-search-cursor-snapshot'
 import type {
+  AntigravityColumnUpdate,
   SessionSearchFileState,
   SessionSearchStateCounts
 } from '../storage/session-search-store-types'
@@ -152,20 +153,15 @@ export class SessionSearchWorkerStoreBase extends SessionSearchCursorSnapshot {
       void this.send({ op: 'remove', path })
     }
   }
-  async updateSessionCwds(
-    updates: readonly (readonly [path: string, cwd: string])[]
-  ): Promise<boolean> {
-    if (updates.length === 0) {
+  async updateAntigravitySessions(update: AntigravityColumnUpdate): Promise<boolean> {
+    if (update.values.length === 0) {
       return true
     }
     if (!this.acceptingReads) {
       return false
     }
     try {
-      const response = await this.send({
-        op: 'updateCwds',
-        updates: updates.map(([path, cwd]) => [path, cwd])
-      })
+      const response = await this.send({ op: 'updateAntigravity', update })
       return response.accepted === true && response.failure === undefined
     } catch {
       return false

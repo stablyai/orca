@@ -1,8 +1,7 @@
-import { ipcMain } from 'electron'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { runPreflightCheck } from '../../preflight/agent-detection'
-import { detectRemoteWindowsTerminalCapabilities } from './preflight-remote-windows-terminal-capabilities'
+import { detectRemoteWindowsTerminalCapabilities } from '../../preflight/preflight-remote-windows-terminal-capabilities'
 import {
   assertAgentDetectionHostRunning,
   detectAgentsOnHost,
@@ -10,11 +9,11 @@ import {
   type AgentDetectionHost
 } from '../../preflight/workspace-agent-detection'
 import type { PreflightStatus } from '../../preflight/agent-detection'
-import type { PreflightRuntimeContext } from './preflight-runtime-target'
-import type { RemoteWindowsTerminalCapabilities } from './preflight-remote-windows-terminal-capabilities'
+import type { PreflightRuntimeContext } from '../../preflight/preflight-runtime-target'
+import type { RemoteWindowsTerminalCapabilities } from '../../preflight/preflight-remote-windows-terminal-capabilities'
 
 import { readZCodeInteractiveCapability } from '../../zcode/interactive-capability'
-import { getPreflightWslTarget } from './preflight-runtime-target'
+import { getPreflightWslTarget } from '../../preflight/preflight-runtime-target'
 import { runAsWslExecUserAct } from '../../wsl/discovery/wsl-background-exec-gate'
 import { deferRefusedPreflight } from './preflight-wsl-refusal-retry'
 import { agentCommandOverrideDetectionOptions } from '../../preflight/installed-agent-detection'
@@ -34,8 +33,8 @@ function runPreflightAct<T>(
 }
 
 export function registerPreflightHandlers(
-  store?: Pick<Store, 'getSettings'>,
-  ipc: IpcHandleRegistrar = ipcMain
+  store: Pick<Store, 'getSettings'> | undefined,
+  ipc: IpcHandleRegistrar
 ): void {
   const detectionOptions = (args?: AgentDetectionRequest) => {
     if (!args?.enabledOnly) {
@@ -55,13 +54,14 @@ export function registerPreflightHandlers(
     'preflight:check',
     async (
       _event,
-      args?: PreflightRuntimeContext & PreflightWake & { force?: boolean }
+      args?: PreflightRuntimeContext &
+        PreflightWake & { force?: boolean; reuseWslHostedCli?: boolean }
     ): Promise<PreflightStatus> => {
       return runPreflightAct(args, () => runPreflightCheck(args?.force, args))
     }
   )
 
-  // Background and picker detection must not start a stopped distro (E9); only an explicit refresh wakes it.
+  // Background and picker detection must not start a stopped distro; only an explicit refresh wakes it.
   ipc.handle(
     'preflight:detectAgents',
     async (_event, args?: AgentDetectionRequest & PreflightWake) =>
@@ -78,12 +78,25 @@ export function registerPreflightHandlers(
 
   ipc.handle(
     'preflight:refreshAgents',
-    async (_event, args?: AgentDetectionRequest & PreflightWake & { userInitiated?: boolean }) =>
-      runPreflightAct(args, async () => {
+    async (
+      _event,
+      args?: AgentDetectionRequest &
+        PreflightWake & { userInitiated?: boolean; backgroundPreviousAgents?: readonly string[] }
+    ) => {
+      const background = Array.isArray(args?.backgroundPreviousAgents)
+        ? { previousAgents: args.backgroundPreviousAgents }
+        : undefined
+      if (background) {
+        // Background revalidation keeps an existing usable cache and never spawns wsl.exe probes.
+        const host: AgentDetectionHost = { kind: 'local', context: args }
+        return refreshAgentsOnHost(host, detectionOptions(args), false, background)
+      }
+      return runPreflightAct(args, async () => {
         const host: AgentDetectionHost = { kind: 'local', context: args }
         await assertAgentDetectionHostRunning(host)
         return refreshAgentsOnHost(host, detectionOptions(args), args?.userInitiated)
       })
+    }
   )
 
   ipc.handle(

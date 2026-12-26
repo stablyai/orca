@@ -2,7 +2,6 @@ import {
   omitWorktreeRecordKey as omitKey,
   setBoundedWorktreeRecordEntry
 } from '../bounded-worktree-record'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
   areGitStatusEntriesEqual,
@@ -15,17 +14,18 @@ import {
   getKnownGitHead
 } from './branch-compare-state'
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
 import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createGitStatusActions(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   EditorSlice,
   | 'gitStatusByWorktree'
   | 'gitStatusHeadByWorktree'
+  | 'gitStatusIgnoreCaseByWorktree'
   | 'gitRebaseIndexObservationByWorktree'
   | 'gitOperationRunIdentityByWorktree'
   | 'gitStatusHugeByWorktree'
@@ -41,6 +41,7 @@ export function createGitStatusActions(
   return {
     gitStatusByWorktree: {},
     gitStatusHeadByWorktree: {},
+    gitStatusIgnoreCaseByWorktree: {},
     gitRebaseIndexObservationByWorktree: {},
     gitOperationRunIdentityByWorktree: {},
     gitStatusHugeByWorktree: {},
@@ -81,7 +82,7 @@ export function createGitStatusActions(
         get().setConflictOperation(worktreeId, status.conflictOperation)
         return
       }
-      const filesBefore = ORCA_LAYOUT_OWNER_IS_MAIN ? get().openFiles : null
+      const filesBefore = get().openFiles
       set((s) => {
         const hadStatusEntry = Object.hasOwn(s.gitStatusByWorktree, worktreeId)
         const prevEntries = s.gitStatusByWorktree[worktreeId] ?? []
@@ -229,11 +230,7 @@ export function createGitStatusActions(
           ? s.gitBranchLineTotalByWorktree
           : nextBranchLineTotal
             ? { ...s.gitBranchLineTotalByWorktree, [worktreeId]: nextBranchLineTotal }
-            : (() => {
-                const copy = { ...s.gitBranchLineTotalByWorktree }
-                delete copy[worktreeId]
-                return copy
-              })()
+            : omitKey(s.gitBranchLineTotalByWorktree, worktreeId)
 
         const nextHugeMap = hugeUnchanged
           ? s.gitStatusHugeByWorktree
@@ -284,13 +281,15 @@ export function createGitStatusActions(
             : { ...s.gitConflictOperationByWorktree, [worktreeId]: nextOperation },
           trackedConflictPathsByWorktree: trackedUnchanged
             ? s.trackedConflictPathsByWorktree
-            : { ...s.trackedConflictPathsByWorktree, [worktreeId]: currentTracked },
+            : Object.keys(currentTracked).length === 0
+              ? omitKey(s.trackedConflictPathsByWorktree, worktreeId)
+              : { ...s.trackedConflictPathsByWorktree, [worktreeId]: currentTracked },
           gitBranchCompareSummaryByWorktree: nextBranchCompareSummaries,
           gitBranchChangesByWorktree: nextBranchChanges
         }
       })
       // A resolved deleted-side conflict drops its placeholder record; main closes its tab, and its frame drops it.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && filesBefore && filesBefore !== get().openFiles) {
+      if (filesBefore && filesBefore !== get().openFiles) {
         closeDroppedEditorFileTabsThroughLayoutOwner(get(), filesBefore, worktreeId)
       }
     },
@@ -300,25 +299,24 @@ export function createGitStatusActions(
         if (prev === operation) {
           return s
         }
-        // Why: when the operation clears on a non-active worktree, also clear tracked conflict paths — same as setGitStatus does for the active one.
-        const nextTracked =
-          operation === 'unknown' && prev !== 'unknown'
-            ? {}
-            : s.trackedConflictPathsByWorktree[worktreeId]
-        const trackedUnchanged = nextTracked === s.trackedConflictPathsByWorktree[worktreeId]
+        // Why: when the operation clears on a non-active worktree, omit the cleared map so empty entries do not linger.
+        const shouldClearTracked =
+          operation === 'unknown' &&
+          prev !== 'unknown' &&
+          Object.hasOwn(s.trackedConflictPathsByWorktree, worktreeId)
         return {
           gitConflictOperationByWorktree: {
             ...s.gitConflictOperationByWorktree,
             [worktreeId]: operation
           },
-          ...(trackedUnchanged
-            ? {}
-            : {
-                trackedConflictPathsByWorktree: {
-                  ...s.trackedConflictPathsByWorktree,
-                  [worktreeId]: nextTracked
-                }
-              })
+          ...(shouldClearTracked
+            ? {
+                trackedConflictPathsByWorktree: omitKey(
+                  s.trackedConflictPathsByWorktree,
+                  worktreeId
+                )
+              }
+            : {})
         }
       })
   }

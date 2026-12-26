@@ -1,4 +1,4 @@
-/** Keep local WSL move journals outside the profile store so SSH-only builds never read them (mover design §4.4). */
+/** Keep local WSL move journals outside the profile store so SSH-only builds never read them. */
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { parseOrcadMigrationManifest } from '../orcad-migration/orcad-migration-manifest-validation'
@@ -8,7 +8,11 @@ import type {
 } from '../orcad-migration/orcad-migration-manifest'
 import { isOrcadMigrationLocalWslSource } from '../orcad-migration/orcad-migration-source-kind'
 import { WslMoveBrowserCookieCopySchema } from './wsl-move-browser-cookie-copy'
-import { WslMappedDrivesSchema } from './wsl-mapped-drive-paths'
+import {
+  WslMappedDrivesSchema,
+  WslMoveDriveFoldersSchema,
+  type WslMappedDrive
+} from './wsl-mapped-drive-paths'
 import { isWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 import {
@@ -111,6 +115,17 @@ const WslMoveCutoverSchema = lazyZodSchema(() =>
     // Drive letters mapped into the distro when the move was planned; every recovery reads these,
     // never the drive. Strict: a malformed list fails closed.
     mappedDrives: WslMappedDrivesSchema.optional(),
+    // Moved workspaces on a Windows drive, by folder. Kept out of mappedDrives, whose readers take
+    // the whole letter for the distro's. Set with the record, never changed after. Lenient, as an
+    // older build drops it: without it those workspaces' unsaved edits stay in the saved copy here.
+    driveFolders: WslMoveDriveFoldersSchema.optional().catch(undefined),
+    // Workspace folders the host doesn't list, whose rows stay here. Set with the record, never
+    // changed after. Lenient: without it their ids map onto the host too, where nothing lists them.
+    unmovedWorktreePaths: z
+      .array(z.string().min(1).max(4_096))
+      .max(10_000)
+      .optional()
+      .catch(undefined),
     // The window's focus just before the move's pause cleared it (the pause sleeps the active
     // workspace and saves that), so the rewrite can still move it onto the host. Set with the
     // record, never changed after. Lenient: a malformed value reads as absent.
@@ -124,6 +139,15 @@ const WslMoveCutoverSchema = lazyZodSchema(() =>
       .catch(undefined),
     // Kept for telemetry on a later undo or host failure. Lenient: an unknown value reads as absent.
     initiator: z.enum(['auto', 'user']).optional().catch(undefined),
+    // Projects a Move to a replaced distro's host gave back to re-take; the signed manifest keeps
+    // them. Only grows. Lenient: a malformed value reads as absent, so its projects stay moved.
+    released: z
+      .object({
+        repoIds: z.array(z.string().min(1).max(1_024)).max(10_000),
+        folderWorkspaceIds: z.array(z.string().min(1).max(1_024)).max(10_000)
+      })
+      .optional()
+      .catch(undefined),
     manifest: z.unknown()
   })
 )
@@ -138,6 +162,13 @@ export type WslMoveFocusBeforePause = NonNullable<WslMoveCutover['focusBeforePau
 /** One in-flight move per distro; WSL resolves distro names case-insensitively. */
 export function wslMoveJournalKey(distro: string): string {
   return `local-wsl:${distro.toLowerCase()}`
+}
+
+/** Every drive path the move's rewrites map. Whether a project moved is mappedDrives' alone. */
+export function wslMoveRewriteDrives(
+  move: Pick<WslMoveCutover, 'mappedDrives' | 'driveFolders'>
+): WslMappedDrive[] {
+  return [...(move.mappedDrives ?? []), ...(move.driveFolders ?? [])]
 }
 
 /** The record version a move with these mapped drives is written as. */
@@ -166,6 +197,26 @@ export function parseWslMoveCutover(value: unknown): WslMoveCutover {
     throw new Error('wsl_move_cutover_binding_mismatch')
   }
   return { ...record, manifest: { ...manifest, source } }
+}
+
+/**
+ * The projects a move still holds: its manifest's scope less any it released to a new host. Only a
+ * finished move releases, so `released` on any other phase never un-fences a project in flight.
+ */
+export function wslMoveCutoverScope(
+  cutover: Pick<WslMoveCutover, 'manifest' | 'released' | 'phase'>
+): {
+  repoIds: string[]
+  folderWorkspaceIds: string[]
+} {
+  const { scopeRepoIds, scopeFolderWorkspaceIds } = cutover.manifest.source
+  const released = isWslMoveCutoverFinished(cutover) ? cutover.released : undefined
+  const repos = new Set(released?.repoIds)
+  const folders = new Set(released?.folderWorkspaceIds)
+  return {
+    repoIds: scopeRepoIds.filter((id) => !repos.has(id)),
+    folderWorkspaceIds: scopeFolderWorkspaceIds.filter((id) => !folders.has(id))
+  }
 }
 
 export function isWslMoveCutoverFinished(cutover: Pick<WslMoveCutover, 'phase'>): boolean {

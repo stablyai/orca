@@ -7,7 +7,7 @@ import type {
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
-import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
+import { typedOnAnotherDevice } from '../bots/turns/bot-typed-in-orca'
 import { promptRaisedBy } from './external-conversation-prompt-audience'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 
@@ -102,4 +102,47 @@ function journalTurnOpening({
     return 'delivery'
   }
   return body?.kind === 'message' && stamps ? 'local' : 'unknown'
+}
+
+/** Tracks asynchronously settling turn ends per pane; each release is idempotent and scoped to its reset epoch. */
+export class TurnEndSettler {
+  private counts = new Map<string, number>()
+
+  has(paneKey: string): boolean {
+    return this.counts.has(paneKey)
+  }
+
+  begin(
+    paneKey: string,
+    onDone: () => void
+  ): { finish: () => void; track: (work: Promise<unknown>) => void } {
+    const counts = this.counts
+    counts.set(paneKey, (counts.get(paneKey) ?? 0) + 1)
+    let done = false
+    const finish = () => {
+      if (done) {
+        return
+      }
+      done = true
+      const next = (counts.get(paneKey) ?? 0) - 1
+      if (next > 0) {
+        counts.set(paneKey, next)
+      } else {
+        counts.delete(paneKey)
+      }
+      onDone()
+    }
+    return {
+      finish,
+      track: (work) => {
+        void work
+          .catch((error: unknown) => console.warn('[connector] settling turn end failed', error))
+          .finally(finish)
+      }
+    }
+  }
+
+  clear(): void {
+    this.counts = new Map()
+  }
 }

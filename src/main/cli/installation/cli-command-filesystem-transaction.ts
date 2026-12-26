@@ -3,8 +3,8 @@ import { lstat, mkdir, readdir, readFile, readlink, rename, rmdir, stat } from '
 import { basename, dirname, join } from 'node:path'
 import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import { isPermissionError } from '../../filesystem/permission-errors'
-import { isMissingError } from './cli-install-errors'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export type EntryIdentity = {
   dev: bigint
@@ -43,7 +43,7 @@ export async function readEntrySnapshot(path: string): Promise<EntrySnapshot | n
       isSymbolicLink: stats.isSymbolicLink()
     }
   } catch (error) {
-    if (isMissingError(error)) {
+    if (isFileMissing(error)) {
       return null
     }
     throw error
@@ -150,7 +150,7 @@ export async function quarantineCommandPath(commandPath: string): Promise<Comman
   try {
     await rename(commandPath, heldPath)
   } catch (error) {
-    if (!isMissingError(error)) {
+    if (!isFileMissing(error)) {
       await rmdir(directoryPath).catch(() => undefined)
       throw error
     }

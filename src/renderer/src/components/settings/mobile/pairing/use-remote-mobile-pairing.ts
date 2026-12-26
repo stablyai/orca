@@ -8,6 +8,11 @@ import { encodePairingQrDataUrl } from '@/lib/remote-pairing/pairing-qr-data-url
 import { useMobilePairingDevicePolling } from '../../../mobile/pairing/mobile-pairing-device-polling'
 import { usePairingOfferExpiry } from '../../../mobile/use-pairing-offer-expiry'
 import type { PairedMobileDevice } from '../../../mobile/paired-mobile-devices'
+import {
+  toastPhoneNotRemoved,
+  toastPhoneRemoved,
+  useConfirmPhoneRemoval
+} from '../../../mobile/phone-removal'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { MobilePairingConnectionMode } from '../../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import {
@@ -217,8 +222,12 @@ export function useRemoteMobilePairing(args: {
     [clearOffer, connectionMode]
   )
 
+  const confirmRemoval = useConfirmPhoneRemoval()
   const revokeDevice = useCallback(
     async (deviceId: string) => {
+      if (!(await confirmRemoval(devices, deviceId))) {
+        return
+      }
       try {
         const res = await callRuntimeRpc<PairedDesktopRevokeMobileResult>(
           { kind: 'environment', environmentId },
@@ -226,22 +235,16 @@ export function useRemoteMobilePairing(args: {
           { deviceId }
         )
         if (res.status === 'revoked') {
-          toast.success(
-            translate('auto.components.settings.MobilePane.2e3dd0bc29', 'Device revoked')
-          )
+          toastPhoneRemoved()
           await loadDevices()
         } else {
-          toast.error(
-            translate('auto.components.settings.MobilePane.870e1b5ca5', 'Failed to revoke device')
-          )
+          toastPhoneNotRemoved()
         }
       } catch {
-        toast.error(
-          translate('auto.components.settings.MobilePane.870e1b5ca5', 'Failed to revoke device')
-        )
+        toastPhoneNotRemoved()
       }
     },
-    [environmentId, loadDevices]
+    [confirmRemoval, devices, environmentId, loadDevices]
   )
 
   // Auto-retry once the host finishes signing in, or clear an automatic offer on sign-out.

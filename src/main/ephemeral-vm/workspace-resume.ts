@@ -18,10 +18,7 @@ import { connectRuntimeOwnedSshTarget, refreshRuntimeOwnedSshTarget } from './ru
 import { noteRecipeVmWakePairing } from './recipe-vm-wake-pairings'
 import { applyResumedRuntimePairing } from './runtime-resume-pairing'
 import { getRuntimeOwnedSshTargetId } from '../ssh/targets/ssh-target-runtime-ownership'
-import {
-  isSshUserDisconnected,
-  sshUserDisconnectCount
-} from '../ssh/connection/ssh-user-disconnect'
+import { sshUserDisconnectCount } from '../ssh/connection/ssh-user-disconnect'
 import type { VmWakeRequest } from '../runtime/workspaces/sleep/workspace-sleep-platform'
 import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm/ephemeral-vm-recipe-context'
 import { invalidateRuntimeEnvironmentTransport } from '../ipc/runtime-environments/runtime-environments'
@@ -146,7 +143,10 @@ export async function resumeEphemeralVmWorkspace(
   if (connection.type === 'ssh') {
     // A Disconnect of the VM's SSH host, standing when this wake was accepted or made since, must
     // hold: the wake's own connect would otherwise lift it.
-    if (request.sshHeld || vmSshUserDisconnects(runtime.id) !== request.sshUserDisconnects) {
+    if (
+      request.sshHeld ||
+      sshUserDisconnectCount(getRuntimeOwnedSshTargetId(runtime.id)) !== request.sshUserDisconnects
+    ) {
       // The VM is up; the user's later Disconnect keeps its host disconnected until they connect,
       // which then dials the address the resume reported.
       const target = refreshRuntimeOwnedSshTarget({ runtimeId: result.runtime.id, connection })
@@ -178,7 +178,7 @@ export async function resumeEphemeralVmWorkspace(
   return result.runtime
 }
 
-export const RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE =
+const RECIPE_VM_UNREACHABLE_WITHOUT_RESUME_MESSAGE =
   "Orca hasn't reached this workspace's VM for several minutes, and its recipe has no resume " +
   'step to restart it. If the VM is gone, delete this workspace and create it again.'
 
@@ -205,20 +205,4 @@ function reestablishWokenServer(userDataPath: string, environmentId: string): vo
       console.warn('[ephemeral-vm] reconnect after wake failed', error)
     }
   }, 0)
-}
-
-/** The wake request for a workspace's VM, taken when the wake is accepted. */
-export function acceptEphemeralVmWorkspaceWake(workspaceId: string): VmWakeRequest {
-  const runtime = findWorkspaceEphemeralVmRuntime(app.getPath('userData'), workspaceId)
-  if (!runtime) {
-    return { sshHeld: false, sshUserDisconnects: 0 }
-  }
-  return {
-    sshHeld: isSshUserDisconnected(getRuntimeOwnedSshTargetId(runtime.id)),
-    sshUserDisconnects: vmSshUserDisconnects(runtime.id)
-  }
-}
-
-function vmSshUserDisconnects(runtimeId: string): number {
-  return sshUserDisconnectCount(getRuntimeOwnedSshTargetId(runtimeId))
 }

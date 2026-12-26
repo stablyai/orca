@@ -1,13 +1,9 @@
 import { useEffect, useRef } from 'react'
-import { useAppStore } from '@/store'
-import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { MAX_SETUP_PROMPT_INSPECTION_CACHE_ENTRIES } from './setup-script-prompt-inspection-cache'
 import type { SetupScriptPromptState } from './setup-script-prompt-render-state'
 
 /** Revisiting an already-activated worktree re-inspects at most this often. */
@@ -22,16 +18,8 @@ export function useSetupScriptPromptRevalidation(input: {
   requestRevalidation: () => void
 }): void {
   const { activeRepo, isDismissed, sidebarOpen, promptState, requestRevalidation } = input
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const activeRepoHostIdentity = activeRepo ? getRepoHostIdentity(activeRepo) : null
-  const repoHost = parseExecutionHostId(activeRepo ? getRepoExecutionHostId(activeRepo) : null)
-  const repoRuntimeEnvironmentId = repoHost?.kind === 'runtime' ? repoHost.environmentId : null
-  // Subscribe to the repo’s owning runtime so unrelated reconnects do not trigger inspections.
-  const repoConnectionGeneration = useRuntimeHostStatusSelector(
-    repoRuntimeEnvironmentId,
-    (entry) => entry?.connectionGeneration ?? 0
-  )
-
   // Revalidate stale negative/failed results; forbidden or already-effective setup needs no extra RPC.
   const promptBelongsToActiveRepo =
     promptState?.repoId === activeRepo?.id &&
@@ -62,8 +50,8 @@ export function useSetupScriptPromptRevalidation(input: {
   // Creation hooks may settle on first activation; initial inspection already covers mount/remount.
   const previousWorktreeIdRef = useRef(activeWorktreeId)
   const previousRepoHostIdentityRef = useRef(activeRepoHostIdentity)
-  const previousConnectionGenerationRef = useRef(repoConnectionGeneration)
-  // Remember activation/reconnect signals while inspection clears prompt state, then replay them once eligible.
+  const previousIsDismissedRef = useRef(isDismissed)
+  // Remember activation signals while inspection clears prompt state, then replay them once eligible.
   const pendingRevalidationRef = useRef(false)
   // Track first activation and throttle revisits to avoid two remote calls per workspace click.
   const activatedWorktreeIdsRef = useRef(
@@ -74,29 +62,36 @@ export function useSetupScriptPromptRevalidation(input: {
   useEffect(() => {
     const worktreeChanged = previousWorktreeIdRef.current !== activeWorktreeId
     const hostChanged = previousRepoHostIdentityRef.current !== activeRepoHostIdentity
-    // Reconnect can make an unreadable setup file readable without changing any other prompt input.
-    const reconnected = repoConnectionGeneration > previousConnectionGenerationRef.current
+    const unsuppressed = previousIsDismissedRef.current && !isDismissed
     previousWorktreeIdRef.current = activeWorktreeId
     previousRepoHostIdentityRef.current = activeRepoHostIdentity
-    previousConnectionGenerationRef.current = repoConnectionGeneration
-    if (hostChanged) {
-      // A repo/host switch runs the card's own inspection (or serves its fresh cache), so no extra pass is owed.
+    previousIsDismissedRef.current = isDismissed
+    const activated = activatedWorktreeIdsRef.current
+    const firstActivation = activeWorktreeId !== null && !activated.has(activeWorktreeId)
+    if (
+      !isDismissed &&
+      activeWorktreeId !== null &&
+      (worktreeChanged || hostChanged || unsuppressed)
+    ) {
+      activated.delete(activeWorktreeId)
+      activated.add(activeWorktreeId)
+      if (activated.size > MAX_SETUP_PROMPT_INSPECTION_CACHE_ENTRIES) {
+        const oldest = activated.values().next().value
+        if (oldest !== undefined) {
+          activated.delete(oldest)
+        }
+      }
+    }
+    if (hostChanged || isDismissed || unsuppressed) {
+      // Inspection handles repo changes, unsuppression and reconnects (via the cache fingerprint).
       pendingRevalidationRef.current = false
-    } else if (reconnected) {
-      pendingRevalidationRef.current = true
-    } else if (worktreeChanged) {
-      const firstActivation =
-        activeWorktreeId !== null && !activatedWorktreeIdsRef.current.has(activeWorktreeId)
-      if (activeWorktreeId !== null) {
-        activatedWorktreeIdsRef.current.add(activeWorktreeId)
-      }
-      if (
-        firstActivation ||
+    } else if (
+      worktreeChanged &&
+      (firstActivation ||
         Date.now() - lastActivationRevalidationAtRef.current >=
-          SETUP_PROMPT_REVISIT_REVALIDATION_INTERVAL_MS
-      ) {
-        pendingRevalidationRef.current = true
-      }
+          SETUP_PROMPT_REVISIT_REVALIDATION_INTERVAL_MS)
+    ) {
+      pendingRevalidationRef.current = true
     }
 
     if (
@@ -118,7 +113,6 @@ export function useSetupScriptPromptRevalidation(input: {
     activeWorktreeId,
     isDismissed,
     promptNeedsRevalidation,
-    repoConnectionGeneration,
     requestRevalidation,
     sidebarOpen
   ])

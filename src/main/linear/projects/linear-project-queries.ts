@@ -8,6 +8,7 @@ import type {
   LinearConcreteWorkspaceId,
   LinearWorkspaceSelection
 } from '../../../shared/linear/workspace-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
@@ -216,7 +217,7 @@ export async function createProject(
       await clearToken(entry.workspace.id)
       throw error
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return { ok: false, error: message }
   } finally {
     release()

@@ -38,8 +38,9 @@ export function copilotUnavailableModelRetryPlan<T extends GenerationArgument>(
     return null
   }
   // Match Copilot's own error line for the model we passed, not the text quoted elsewhere.
+  // 1.0.121 prefixes it with "Error:" or "Execution failed:"; 1.0.105 and older add "from --model flag".
   const rejection = new RegExp(
-    `^Error: Model "${escapeRegex(model)}" from --model flag is not available\\.?\\r?$`,
+    `^(?:Error|Execution failed): Model "${escapeRegex(model)}"(?: from --model flag)? is not available\\.?\\r?$`,
     'm'
   )
   if (!rejection.test(failure.stderr)) {

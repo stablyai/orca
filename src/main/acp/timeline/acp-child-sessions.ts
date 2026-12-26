@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type {
   AcpChildSessionReport,
   AcpDialect,
@@ -36,8 +37,8 @@ export class AcpChildSessions {
   private readonly replies = new Map<string, { item: string; text: string; final: boolean }>()
   /** Children that have not reported an ending, which a user's Stop also ends. */
   private readonly running = new Set<string>()
-  /** Live children whose execution has started, so closing their session interrupts it. */
-  private readonly executing = new Set<string>()
+  /** The run each live child is executing, so closing its session interrupts it; a rerun gets its own. */
+  private readonly executing = new Map<string, symbol>()
   private readonly activeCalls: AcpChildActiveCalls
 
   constructor(
@@ -53,8 +54,8 @@ export class AcpChildSessions {
     return [...this.running]
   }
 
-  started(id: string): boolean {
-    return this.executing.has(id)
+  executingRun(id: string): symbol | undefined {
+    return this.executing.get(id)
   }
 
   /** Children a kept agent still ran when the earlier app quit: a user's Stop ends them too. */
@@ -62,7 +63,7 @@ export class AcpChildSessions {
     if (this.dialect.childSessionStop) {
       for (const id of ids) {
         this.running.add(id)
-        this.executing.add(id)
+        this.executing.set(id, Symbol(id))
       }
     }
   }
@@ -75,6 +76,16 @@ export class AcpChildSessions {
       this.activeCalls.clearChild(id)
     }
     return events
+  }
+
+  /** Keeps the latest reply so a late completion can still publish it. A rerun under the same id is
+   *  not the run that was stopped, so it stays live. */
+  acknowledgeStop(id: string, run: symbol | undefined): ProviderTimelineEvent[] {
+    if (this.running.has(id) && this.executing.get(id) !== run) {
+      return []
+    }
+    this.subagents.acknowledgeStop(id)
+    return this.settle(id)
   }
 
   dispose(): void {
@@ -129,7 +140,10 @@ export class AcpChildSessions {
       this.replies.delete(child.agentId)
     }
     const latest = this.replies.get(child.agentId)
-    const reply = child.state === 'completed' && latest?.final ? latest.text : undefined
+    const reply =
+      child.state === 'completed' && latest?.final
+        ? sliceAtCodeUnitLimit(latest.text, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH)
+        : undefined
     // Plain frames for a known child carry no lifecycle, so they publish no evidence.
     const events =
       child.updateOnly || (known && child.state === undefined && child.tokens === undefined)
@@ -156,11 +170,15 @@ export class AcpChildSessions {
           )
     if (child.update) {
       events.push(
-        ...this.frame(child.update, {
-          agentId: child.agentId,
-          producerKind: 'agent',
-          ...(child.parentAgentId ? { parentAgentId: child.parentAgentId } : {})
-        })
+        ...this.frame(
+          child.update,
+          {
+            agentId: child.agentId,
+            producerKind: 'agent',
+            ...(child.parentAgentId ? { parentAgentId: child.parentAgentId } : {})
+          },
+          at
+        )
       )
     }
     if (child.updateOnly) {
@@ -172,26 +190,32 @@ export class AcpChildSessions {
         this.running.add(child.agentId)
       }
       // A child seen mid-run (its start came before this process) is executing too.
-      if ((child.started || child.update) && this.running.has(child.agentId)) {
-        this.executing.add(child.agentId)
+      if (
+        (child.started || child.update) &&
+        this.running.has(child.agentId) &&
+        !this.executing.has(child.agentId)
+      ) {
+        this.executing.set(child.agentId, Symbol(child.agentId))
       }
     } else {
-      this.running.delete(child.agentId)
-      this.executing.delete(child.agentId)
       this.replies.delete(child.agentId)
-      this.activeCalls.clearChild(child.agentId)
-      events.push(
-        ...this.closeText(`${child.agentId}:assistant`),
-        ...this.closeText(`${child.agentId}:reasoning`)
-      )
+      events.push(...this.settle(child.agentId))
     }
     return events
+  }
+
+  private settle(id: string): ProviderTimelineEvent[] {
+    this.running.delete(id)
+    this.executing.delete(id)
+    this.activeCalls.clearChild(id)
+    return [...this.closeText(`${id}:assistant`), ...this.closeText(`${id}:reasoning`)]
   }
 
   /** Messages and tools only; a child's plans, usage and commands are not the root's. */
   private frame(
     notification: SessionNotification,
-    producer: AgentJournalProducerLinkage & { agentId: string }
+    producer: AgentJournalProducerLinkage & { agentId: string },
+    at: number
   ): ProviderTimelineEvent[] {
     const join = { thread: notification.sessionId }
     // Thread scope keeps child rows writable after the turn that spawned them settles.
@@ -241,6 +265,10 @@ export class AcpChildSessions {
           ? first.body
           : undefined
       this.activeCalls.observe(producer.agentId, update, toolBody)
+      // Antigravity reports a call once, already completed; it stays the latest until the next.
+      if (toolBody && (toolBody.state === 'running' || update.sessionUpdate === 'tool_call')) {
+        this.subagents.toolCalled(producer.agentId, update.toolCallId, toolBody, at)
+      }
     } else {
       return []
     }
@@ -258,10 +286,10 @@ export class AcpChildSessions {
   private recordReply(agentId: string, item: string, text: string): void {
     const reply = this.replies.get(agentId)
     const prior = reply?.item === item ? reply.text : ''
-    // The record keeps a bounded preview, so only its prefix is worth holding.
+    // One unit past the cap lets the read see a pair split at the cap and drop it whole.
     this.replies.set(agentId, {
       item,
-      text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH - prior.length),
+      text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH + 1 - prior.length),
       final: true
     })
   }

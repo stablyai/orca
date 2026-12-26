@@ -1,4 +1,5 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { AgentSessionRewindSurface } from '../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
@@ -52,6 +53,7 @@ export type MobileNativeChatController = {
   showNativeChat: boolean
   showNativeChatRef: MutableRefObject<boolean>
   nativeChatAgent: string | null
+  nativeChatPreWorkAgent: string | null
   nativeChatSessionLive: boolean
   chatComposerScopeKey?: string | null
   reportQueuedEditError?: (message: string) => void
@@ -66,6 +68,8 @@ export type MobileNativeChatController = {
   nativeChatItemSource: MobileNativeChatVisualSource | null
   /** The paired desktop's CI result lines setting; false until it reports one. */
   nativeChatShowsCiResultLines: boolean
+  /** The paired desktop's choice to link bare `#123`; true until it answers. */
+  nativeChatLinksBareGitHubReferences: boolean
   /** Working or waiting on the reader: keeps the turn clock running. */
   nativeChatTurnActive: boolean
   nativeChatAwaitingInput: NativeChatAwaitingInput | null
@@ -95,6 +99,8 @@ export type MobileNativeChatController = {
   nativeChatAskSendSource?: NativeChatAnswerSource
   nativeChatAskPending?: boolean
   nativeChatAskKey: string | null
+  /** The host wait's start; null for an ask known only from the transcript. */
+  nativeChatAskStartedAt?: number | null
   dismissNativeChatAsk: () => void
   handleNativeChatAnswerAsk: (
     prompt: AskPrompt,
@@ -154,4 +160,5 @@ export type MobileNativeChatController = {
   nativeChatUnresolvedFailureRows: ReadonlySet<string>
   /** Suggested next message for an empty, idle composer; null when unavailable. */
   nativeChatPromptSuggestion: string | null
+  nativeChatPickedTargetSelection?: StructuredAgentSessionTargetSelection
 }

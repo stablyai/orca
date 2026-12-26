@@ -13,10 +13,10 @@ import type { PersistedUIWriteBaseline } from '../../store/slices/ui/persisted-u
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { livePaneKeysToRetain } from '@/store/slices/ui/hydrate-chat-read-marks'
-import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { noteActivityMarkPatchInFlight } from '@/store/slices/ui/activity-mark-write-rebase'
-import { requireActiveEnvironmentOrNull } from '@/web/runtime/client/web-runtime-session'
+import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/activity-marks-runtime-capabilities'
 
@@ -102,7 +102,7 @@ function livePaneKeysNearCap(next: Partial<ActivityMarks>, state: AppState): str
  * them; null until its capabilities are known, when they are neither sent whole nor taken as delivered.
  */
 export function webHostOwnsActivityMarks(): boolean | null {
-  const environmentId = requireActiveEnvironmentOrNull()?.id
+  const environmentId = getActiveWebEnvironmentOrNull()?.id
   return environmentId === undefined
     ? false
     : readCachedRuntimeEnvironmentCapability(environmentId, AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY)

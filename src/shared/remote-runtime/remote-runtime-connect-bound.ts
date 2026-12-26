@@ -19,6 +19,7 @@ export function remoteRuntimeConnectOptions<TOptions extends ClientOptions>(
   connectTimeoutMs?: number
 ): TOptions & { handshakeTimeout: number; closeTimeout: number } {
   return {
+    perMessageDeflate: false,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the empty default stands in for an absent TOptions; every property it could carry is optional, and the spread below is the only use.
     ...(options ?? ({} as TOptions)),
     // Both ws and net treat zero as unbounded; reject invalid overrides.
@@ -49,7 +50,7 @@ export function isRemoteRuntimeConnectTimeout(error: unknown): boolean {
   return error instanceof Error && error.message === WS_HANDSHAKE_TIMEOUT_MESSAGE
 }
 
-/** Loss of contact leaves remote work unverifiable; never imply its terminals stopped (ssh-execution-boundary.md). */
+/** Loss of contact leaves remote work unverifiable; never imply its terminals stopped (docs/agents-md-refs/ssh-execution-boundary.md). */
 export function remoteRuntimeConnectFailureMessage(error: unknown, endpoint: string): string {
   if (!isRemoteRuntimeConnectTimeout(error)) {
     return `${REMOTE_RUNTIME_CONNECT_FAILURE_PHRASE}.`

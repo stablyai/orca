@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { AcpDialectNotification, AcpTurnEnding } from './acp-dialect'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
-// Reads only these fields, so the many tool updates of a turn are rejected at the literal.
+// Reads only these fields of a reply chunk.
 const replyTextSchema = lazyZodSchema(() =>
   z.object({
     update: z.object({
@@ -24,12 +25,31 @@ export function acpReplyNoticeFailure(
   readable?: (
     notice: string
   ) =>
-    | Partial<Pick<AcpTurnEnding, 'failureDetail' | 'failureFrame' | 'stopReason' | 'usageLimit'>>
+    | Partial<
+        Pick<
+          AcpTurnEnding,
+          | 'failureDetail'
+          | 'failureFrame'
+          | 'stopReason'
+          | 'usageLimit'
+          | 'predictionPermissionDenied'
+        >
+      >
     | undefined,
-  options?: { provisional?: boolean; keyedNotice?: Pick<RegExp, 'test'> }
+  options?: {
+    provisional?: boolean
+    commitOnlyOnFailure?: boolean
+    keyedNotice?: Pick<RegExp, 'test'>
+  }
 ): AcpDialectNotification | undefined {
+  // A failed zod parse builds an error, so the many tool updates of a turn skip it.
   const update =
-    method === 'session/update' ? replyTextSchema.safeParse(params).data?.update : undefined
+    method === 'session/update' &&
+    isPlainRecord(params) &&
+    isPlainRecord(params.update) &&
+    params.update.sessionUpdate === 'agent_message_chunk'
+      ? replyTextSchema.safeParse(params).data?.update
+      : undefined
   if (!update) {
     return undefined
   }
@@ -42,6 +62,7 @@ export function acpReplyNoticeFailure(
   return {
     disposition: 'map',
     failure: { stopReason: 'error', ...cause, ...words },
-    ...(options?.provisional ? { provisionalFailure: true as const } : {})
+    ...(options?.provisional ? { provisionalFailure: true as const } : {}),
+    ...(options?.commitOnlyOnFailure ? { commitOnlyOnFailure: true as const } : {})
   }
 }

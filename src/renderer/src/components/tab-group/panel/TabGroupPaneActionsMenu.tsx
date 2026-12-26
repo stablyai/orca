@@ -12,6 +12,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatQuickCommandsMenu } from '../../native-chat/pane/actions/use-native-chat-quick-commands-menu'
 import { focusStripActionsReturnTarget } from './strip-actions-return-focus'
 import { isGroupFocusedInStore } from './is-group-focused-in-store'
+import { TabWindowMenuItems } from '../../tab-bar/pane-actions/TabWindowMenuItems'
+import { useTabWindowMenuModel } from '../../tab-bar/pane-actions/tab-window-menu-model'
 
 type TabGroupPaneActionsMenuProps = {
   isFocused: boolean
@@ -23,6 +25,45 @@ type TabGroupPaneActionsMenuProps = {
   groupId: string
   /** The strip's quick-command slot; when a narrow strip hides it, this menu offers quick commands instead. */
   quickCommandsSlotRef: RefObject<HTMLElement | null>
+}
+
+/** Mounted only while the menu is open, so the window-move model is read once per open. */
+function PaneActionsMenuBody({
+  quickCommandsMenu,
+  worktreeId,
+  groupId,
+  onCloseGroup
+}: {
+  quickCommandsMenu: React.ReactNode
+  worktreeId: string
+  groupId: string
+  onCloseGroup?: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const windowModel = useTabWindowMenuModel({ worktreeId, tabId: null, groupId, scope: 'group' })
+  const hasWindowItems =
+    windowModel !== null && (windowModel.canMoveToNewWindow || windowModel.destinations.length > 0)
+  const hasQuickCommands = Boolean(quickCommandsMenu)
+  return (
+    <>
+      {quickCommandsMenu}
+      {windowModel && hasWindowItems ? (
+        <>
+          {hasQuickCommands ? <DropdownMenuSeparator /> : null}
+          <TabWindowMenuItems model={windowModel} menuKind="dropdown" />
+        </>
+      ) : null}
+      {onCloseGroup ? (
+        <>
+          {hasQuickCommands || hasWindowItems ? <DropdownMenuSeparator /> : null}
+          <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
+            <X className="size-4" />
+            {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
+          </DropdownMenuItem>
+        </>
+      ) : null}
+    </>
+  )
 }
 
 function isSlotHidden(slot: HTMLElement | null): boolean {
@@ -132,18 +173,12 @@ export function TabGroupPaneActionsMenu({
               }
             }}
           >
-            {open && quickCommands.menu ? (
-              <>
-                {quickCommands.menu}
-                {onCloseGroup ? <DropdownMenuSeparator /> : null}
-              </>
-            ) : null}
-            {onCloseGroup ? (
-              <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
-                <X className="size-4" />
-                {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
-              </DropdownMenuItem>
-            ) : null}
+            <PaneActionsMenuBody
+              quickCommandsMenu={open ? quickCommands.menu : null}
+              worktreeId={worktreeId}
+              groupId={groupId}
+              onCloseGroup={onCloseGroup}
+            />
           </DropdownMenuContent>
         </DropdownMenu>
         <TooltipContent side="bottom" sideOffset={6}>

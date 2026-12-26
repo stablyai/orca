@@ -2,7 +2,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getEnvironmentStorePath } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import type { Store } from '../../../persistence/loading-store/store'
-import { watchFileAcrossReplacement } from '../../filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
+import { watchFileAcrossReplacement } from '../../../filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
 
 type PreferenceStore = Pick<Store, 'getSettings' | 'updateSettings'>
 
@@ -70,6 +70,14 @@ export function watchRuntimeEnvironmentPreference(
   }
 }
 
+type SharedRegistryWatch = {
+  watch: ReturnType<typeof watchFileAcrossReplacement>
+  sweep: ReturnType<typeof setInterval>
+  listeners: Set<() => void>
+}
+
+const sharedRegistryWatches = new Map<string, SharedRegistryWatch>()
+
 /** Calls `onChanged` after any write to the saved-server registry, in-app or by the CLI. */
 export function watchRuntimeEnvironmentRegistry(
   userDataPath: string,
@@ -77,17 +85,45 @@ export function watchRuntimeEnvironmentRegistry(
   owner: string,
   options?: { deferInitialBind?: boolean }
 ): () => void {
-  // Watch the file: macOS directory watches recursively stream Orca's own userData writes.
-  const registryWatch = watchFileAcrossReplacement(
-    getEnvironmentStorePath(userDataPath),
-    onChanged,
-    (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
-    options
-  )
-  const sweep = setInterval(() => void registryWatch.refresh(), REGISTRY_REBIND_SWEEP_MS)
-  sweep.unref?.()
+  const storePath = getEnvironmentStorePath(userDataPath)
+  const key = `${options?.deferInitialBind ? 'deferred' : 'immediate'}:${storePath}`
+  let shared = sharedRegistryWatches.get(key)
+  if (!shared) {
+    const listeners = new Set<() => void>()
+    const watch = watchFileAcrossReplacement(
+      storePath,
+      () => {
+        for (const listener of listeners) {
+          listener()
+        }
+      },
+      (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
+      options
+    )
+    const sweep = setInterval(() => void watch.refresh(), REGISTRY_REBIND_SWEEP_MS)
+    sweep.unref?.()
+    shared = { watch, sweep, listeners }
+    sharedRegistryWatches.set(key, shared)
+  }
+  const listener = (): void => {
+    try {
+      onChanged()
+    } catch (error) {
+      console.warn(`[runtime-environments] ${owner} registry listener failed:`, error)
+    }
+  }
+  shared.listeners.add(listener)
+  let closed = false
   return () => {
-    clearInterval(sweep)
-    void registryWatch.close()
+    if (closed) {
+      return
+    }
+    closed = true
+    shared.listeners.delete(listener)
+    if (shared.listeners.size === 0 && sharedRegistryWatches.get(key) === shared) {
+      sharedRegistryWatches.delete(key)
+      clearInterval(shared.sweep)
+      void shared.watch.close()
+    }
   }
 }

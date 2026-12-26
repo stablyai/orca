@@ -20,6 +20,8 @@ export type TerminalFileUrlTargetOptions = {
   allowedUncHost?: string | null
   /** This machine's hostname; a file URL naming it is local, like `localhost` (RFC 8089). */
   localHostname?: string | null
+  /** Printed text only: Node puts an ES module's position after its query (`eslint.config.mjs?mtime=1:7:31`). */
+  positionAfterQuery?: boolean
 }
 
 // Why: taken whole or not at all, so `#L10n-guide` and `#L1/x` end at `#` as before.
@@ -68,18 +70,23 @@ export function resolveTerminalFileUrlTarget(
     }
   }
 
-  const hashTarget = parseLineHashFragment(parsed.hash)
-  if (hashTarget) {
-    return { filePath, line: hashTarget.line, column: hashTarget.column }
-  }
-
   // Encoded colons belong to the filename; only a literal URL suffix denotes a location.
   const suffix = parseUrlPathLineSuffix(parsed.pathname)
-  if (suffix) {
-    const targetPath = filePath.slice(0, -suffix.suffixLength)
-    if (!targetPath.endsWith('/') && !targetPath.endsWith('\\')) {
-      return { filePath: targetPath, line: suffix.line, column: suffix.column }
-    }
+  const suffixPath = suffix ? filePath.slice(0, -suffix.suffixLength) : ''
+  const pathTarget =
+    suffix && !suffixPath.endsWith('/') && !suffixPath.endsWith('\\')
+      ? { filePath: suffixPath, line: suffix.line, column: suffix.column }
+      : { filePath, line: null, column: null }
+  const hashTarget = parseLineHashFragment(parsed.hash)
+  // Why: a line-less fragment (`#L0`, overflow) must not hide a valid `:line(:col)` suffix.
+  if (hashTarget?.line != null) {
+    return { filePath: pathTarget.filePath, ...hashTarget }
   }
-  return { filePath, line: null, column: null }
+  const querySuffix =
+    options.positionAfterQuery && pathTarget.line === null
+      ? parseUrlPathLineSuffix(parsed.search)
+      : null
+  return querySuffix
+    ? { filePath: pathTarget.filePath, line: querySuffix.line, column: querySuffix.column }
+    : pathTarget
 }

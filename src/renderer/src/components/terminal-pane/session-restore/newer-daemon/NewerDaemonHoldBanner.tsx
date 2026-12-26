@@ -7,7 +7,7 @@ import {
   dismissHeldPaneBanner,
   reopenHeldTerminals,
   useNewerDaemonHold
-} from './newer-daemon-hold-state'
+} from '@/store/terminals/ownership/newer-daemon-hold-state'
 
 /** Shown on a restored pane held back because a newer Orca build's daemon may still run it. */
 export function NewerDaemonHoldBanner({

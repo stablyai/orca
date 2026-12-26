@@ -8,6 +8,8 @@ export type PopupChildWindowOptions = Electron.BrowserWindowConstructorOptions &
   initialLoadOptions?: Electron.LoadURLOptions
   // An agent's input opened it: create hidden, shown once the user is in Orca so it never takes focus.
   showWhenAppActive?: boolean
+  // Places the popup on this page's display; the OS would pick the primary one.
+  openerPage?: Electron.WebContents
 }
 
 export type PopupOriginBarWindow = {

@@ -1,5 +1,5 @@
 import { translate } from '@/i18n/i18n'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { getAgentLabel } from './automation-draft-model'
 import type {
   Automation,

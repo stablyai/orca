@@ -15,10 +15,11 @@ import {
   readInjectedAgentSessionId,
   readInjectedBotToken
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -29,6 +30,7 @@ import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-in
 import { findBot } from '../bots/bot'
 import { driveHostSignIn } from '../accounts/host-sign-in-driver'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
@@ -117,7 +119,7 @@ function relayPastes(
         process.stderr.write('Got it. Finishing…\n')
       })
       .catch((error: unknown) => {
-        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+        process.stderr.write(`${errorMessage(error)}\n`)
       })
   })
   return () => lines.close()
@@ -129,8 +131,8 @@ export async function runGoogleConnect(
   input: NodeJS.ReadableStream = process.stdin
 ): Promise<void> {
   prepare(ctx, 'orca google connect')
-  const account = getOptionalStringFlag(ctx.flags, 'account')
-  const services = readServices(getOptionalStringFlag(ctx.flags, 'services'))
+  const account = getPresentNonBlankStringFlag(ctx.flags, 'account')
+  const services = readServices(getPresentNonBlankStringFlag(ctx.flags, 'services'))
   const started = await ctx.client.call<GoogleSignInStatus>('google.signIn.start', {
     ...caller(),
     ...(account ? { account } : {}),
@@ -222,7 +224,7 @@ export const GOOGLE_HANDLERS: Record<string, CommandHandler> = {
       { ...result, result: { path } },
       ctx.json,
       ({ path: saved }) =>
-        `Saved to ${saved}. A teammate adds it with \`${resolveInvokedCliCommand()} google client import ${saved}\`.`
+        `Saved to ${saved}. A teammate adds it with \`${resolveInvokedCliCommand()} google client import ${quoteCliCommandArgument(saved)}\`.`
     )
   },
   'google connect': (ctx) => runGoogleConnect(ctx),

@@ -25,7 +25,7 @@ import type {
 import type {
   NativeChatLaunchDraft,
   NativeChatLaunchPrompt
-} from '@/components/native-chat/drafts/native-chat-launch-prompt'
+} from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
 import type { AgentStatusWorktreeShutdownReason } from '../slices/agent-status/contracts/agent-status-contract'
 import type {
   TerminalTabCloseReason,
@@ -35,6 +35,7 @@ import type {
   AccountRestartAgent,
   TerminalCreationExecutionFacts,
   AutomaticAgentResumeClaim,
+  CodexRestartConsent,
   CodexRestartNotice,
   HydrateWorkspaceSessionOptions
 } from './terminal-contracts'
@@ -43,6 +44,8 @@ import type {
 export type HostTerminalStop =
   | { failed: false; records: readonly SleepingAgentSessionRecord[] | null }
   | { failed: true; stoppedPtyIds: readonly string[] }
+
+export type RetainedTerminalWorkspace = 'shared' | 'replaced'
 
 export type TerminalActions = {
   setTerminalStartupRestorationReady: (value: boolean) => void
@@ -103,6 +106,8 @@ export type TerminalActions = {
       viewMode?: Tab['viewMode']
       startupCwd?: string
       forceHostRuntime?: boolean
+      /** Force immediate local draw for callers that mutate the new tab synchronously right after createTab. */
+      drawLocally?: boolean
     }
   ) => TerminalTab
   openNewTerminalTabInActiveWorkspace: (groupId: string) => Promise<void>
@@ -182,6 +187,7 @@ export type TerminalActions = {
       sleepingPaneKeys?: string[]
       expectedRuntimePtyIds?: string[]
       backendOwnsPtyTeardown?: boolean
+      preserveWorkspace?: () => RetainedTerminalWorkspace | undefined
       /** Main stops these terminals itself: the window only guards and then commits its panes. */
       hostStop?: Promise<HostTerminalStop>
       onAdmitted?: () => void
@@ -204,7 +210,13 @@ export type TerminalActions = {
   consumeSuppressedPtyExit: (ptyId: string) => boolean
   isPtyShutdownPending: (ptyId: string) => boolean
   /** Codex also marks its restart notices answered. */
-  queuePaneAccountRestarts: (ptyIds: string[], agent: AccountRestartAgent) => void
+  queuePaneAccountRestarts: (
+    ptyIds: string[],
+    agent: AccountRestartAgent,
+    options?: {
+      codexConsentByPtyId?: Readonly<Record<string, CodexRestartConsent>>
+    }
+  ) => void
   discardPendingPaneAccountRestarts: (
     agent: AccountRestartAgent,
     keepPtyIds?: ReadonlySet<string>
@@ -212,12 +224,20 @@ export type TerminalActions = {
   consumePendingPaneAccountRestart: (ptyId: string) => AccountRestartAgent | null
   markCodexRestartNotices: (
     notices: (Pick<CodexRestartNotice, 'previousAccountLabel' | 'nextAccountLabel'> &
-      Partial<Pick<CodexRestartNotice, 'previousAccountId' | 'nextAccountId'>> & {
+      Partial<Pick<CodexRestartNotice, 'previousAccountId' | 'nextAccountId' | 'laneKey'>> & {
         ptyId: string
       })[]
   ) => string[]
   clearCodexRestartNotice: (ptyId: string) => void
   dismissCodexRestartNotices: (ptyIds: string[]) => void
+  /** Atomically cancels and dismisses a queued Codex restart only while it is still pending (unclaimed). */
+  cancelPendingCodexRestart: (ptyId: string) => boolean
+  /** Synchronously invalidates or retargets matched-lane Codex notices before an async switch scan runs. */
+  invalidateCodexNoticesForAccountChange: (args: {
+    isLaneInScope: (laneKey: string) => boolean
+    nextAccountId?: string | null
+    nextAccountLabel: string
+  }) => void
   reopenCodexRestartPrompt: (ptyId: string) => void
   replaceTerminalLayoutPanePtyId: (tabId: string, leafId: string, ptyId: string) => void
   setTabPaneExpanded: (tabId: string, expanded: boolean) => void

@@ -2,7 +2,11 @@ import type {
   LinearErrorCode,
   LinearIncludeErrorCode
 } from '../../../../shared/linear/agent-access'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { RateLimitedLinearError } from '../../requests/linear-graphql-errors'
 import { linearTransportErrorCodes } from '../../requests/linear-request-recovery'
+
+const TIMEOUT_TRANSPORT_CODE_PATTERN = /^ETIMEDOUT$|_(?:TIMED_OUT|TIMEOUT)$/
 
 export class LinearAgentAccessError extends Error {
   readonly code: LinearErrorCode
@@ -28,36 +32,42 @@ export function toLinearAccessError(error: unknown): LinearAgentAccessError {
   if (error instanceof LinearAgentAccessError) {
     return error
   }
+  const message = sanitizeLinearErrorMessage(errorMessage(error))
+  if (error instanceof RateLimitedLinearError) {
+    return linearError('linear_rate_limited', message, error.rateLimit)
+  }
   const codes = linearTransportErrorCodes(error)
   return new LinearAgentAccessError(
-    classifyLinearError(error),
-    linearMessage(error),
+    classifyLinearError(message.toLowerCase(), codes),
+    message,
     undefined,
     codes.length ? new Error(`Linear transport failure: ${codes.join(', ')}`) : undefined
   )
 }
 
 export function includeErrorCode(error: unknown): LinearIncludeErrorCode {
-  if (error instanceof LinearAgentAccessError) {
-    if (
-      error.code === 'linear_timeout' ||
+  if (
+    error instanceof LinearAgentAccessError &&
+    (error.code === 'linear_timeout' ||
       error.code === 'linear_rate_limited' ||
       error.code === 'linear_permission_denied' ||
       error.code === 'linear_auth_expired' ||
-      error.code === 'linear_network_error'
-    ) {
-      return error.code
-    }
+      error.code === 'linear_network_error')
+  ) {
+    return error.code
   }
   return 'linear_include_failed'
 }
 
-export function classifyLinearError(error: unknown): LinearErrorCode {
-  const message = linearMessage(error).toLowerCase()
+function classifyLinearError(message: string, codes: readonly string[]): LinearErrorCode {
   if (message.includes('rate limit') || message.includes('429')) {
     return 'linear_rate_limited'
   }
-  if (message.includes('timeout') || message.includes('timed out')) {
+  if (
+    message.includes('timeout') ||
+    message.includes('timed out') ||
+    codes.some((code) => TIMEOUT_TRANSPORT_CODE_PATTERN.test(code))
+  ) {
     return 'linear_timeout'
   }
   if (message.includes('permission') || message.includes('forbidden') || message.includes('403')) {
@@ -72,11 +82,6 @@ export function classifyLinearError(error: unknown): LinearErrorCode {
     return 'linear_network_error'
   }
   return 'linear_network_error'
-}
-
-export function linearMessage(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return sanitizeLinearErrorMessage(message)
 }
 
 export function sanitizeLinearErrorMessage(message: string): string {

@@ -1,6 +1,6 @@
 import type { AgentChildWorkLiveness } from '../child-work/agent-status-child-work-liveness'
 import type { AgentMainAgentStatus } from './main-agent-status'
-import type { AgentStatusState, AgentWorkingMode } from '../contracts/agent-status-types'
+import type { AgentStatusState, AgentType, AgentWorkingMode } from '../contracts/agent-status-types'
 
 export type AgentLeadStatusFoldInput = {
   /** Lead state wins except human-waiting children outrank working. */
@@ -56,6 +56,39 @@ export function isAgentStatusHeldOpenByChildWork(row: {
   mainAgent?: Pick<AgentMainAgentStatus, 'state'>
 }): boolean {
   return row.mainAgent?.state === 'done' && row.state !== 'done'
+}
+
+/** The lead ended its turn and only background shells (no agent work) keep the row working, with no task wake-up owed: it takes input again. */
+export function isLeadDoneUnderMonitoring(row: {
+  state?: AgentStatusState
+  workingMode?: AgentWorkingMode
+  mainAgent?: Pick<AgentMainAgentStatus, 'state'>
+  claudeTaskWakeupPending?: string
+}): boolean {
+  return (
+    row.state === 'working' &&
+    row.workingMode === 'monitoring' &&
+    row.mainAgent?.state === 'done' &&
+    row.claudeTaskWakeupPending === undefined
+  )
+}
+
+/** Silence is expected, not staleness: Claude sends no hook while it waits, and its host watches for that shell's end. A mirrored row still ages, since its host can go away. */
+export function isClaudeLeadAwaitingWatchedShell(row: {
+  state?: AgentStatusState
+  agentType?: AgentType | null
+  workingMode?: AgentWorkingMode
+  mainAgent?: Pick<AgentMainAgentStatus, 'state' | 'shellEndWatched'>
+  restoredUnconfirmed?: boolean
+  mirroredEvidenceReceivedAt?: number
+}): boolean {
+  return (
+    row.agentType === 'claude' &&
+    row.restoredUnconfirmed !== true &&
+    row.mirroredEvidenceReceivedAt === undefined &&
+    row.mainAgent?.shellEndWatched === true &&
+    isLeadDoneUnderMonitoring(row)
+  )
 }
 
 /** Accrue working time except watch loops; waits accrue none. Read combined state for older hosts. Monitoring stays live for lifecycle gates despite accruing no time. */

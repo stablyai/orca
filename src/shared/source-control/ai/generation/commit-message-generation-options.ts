@@ -1,4 +1,8 @@
-import { generationOptionTokens, type GenerationArgument } from './generation-argument'
+import {
+  generationArgumentText,
+  generationOptionTokens,
+  type GenerationArgument
+} from './generation-argument'
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import {
   tokenizeCustomCommandTemplate,
@@ -77,4 +81,37 @@ export function compactRecipeOptions<T extends GenerationArgument>(
     result.push(tokens[cursor])
   }
   return result
+}
+
+export function insertAdditionalAgentArgs(args: {
+  baseArgs: GenerationArgument[]
+  agentArgs: GenerationArgument[]
+  promptDelivery: 'argv' | 'stdin' | 'file'
+  prompt?: GenerationArgument
+  /** Built-in argv, whose `--` before the prompt ends options; a custom `--` may pass args through a wrapper. */
+  builtIn?: boolean
+}): GenerationArgument[] {
+  if (!args.agentArgs.length) {
+    return args.baseArgs
+  }
+  const promptPlaceholderIndex = args.baseArgs.lastIndexOf('{prompt}')
+  if (promptPlaceholderIndex !== -1) {
+    const merged = [...args.baseArgs]
+    merged.splice(promptPlaceholderIndex, 0, ...args.agentArgs)
+    return merged
+  }
+  if (
+    args.promptDelivery === 'argv' &&
+    args.prompt !== undefined &&
+    generationArgumentText(args.prompt).length > 0 &&
+    args.baseArgs.at(-1) === args.prompt
+  ) {
+    const insertAt = args.builtIn && args.baseArgs.at(-2) === '--' ? -2 : -1
+    return [
+      ...args.baseArgs.slice(0, insertAt),
+      ...args.agentArgs,
+      ...args.baseArgs.slice(insertAt)
+    ]
+  }
+  return [...args.baseArgs, ...args.agentArgs]
 }

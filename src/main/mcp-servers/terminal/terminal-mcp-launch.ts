@@ -1,7 +1,5 @@
 // The host list's servers for an agent's terminal, added at spawn on the host that runs it. For a
 // launch that starts no agent of a known CLI afresh, nothing changes.
-import { createHash } from 'node:crypto'
-import type { BotToolServer } from '../../../shared/bot-tools'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-executable-args'
 import {
@@ -16,8 +14,13 @@ import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/ag
 import { mcpServerWorkspaceKeyOf } from '../../../shared/mcp-servers/mcp-servers'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { botToolRelay, type BotToolRelay } from '../../bots/tool-relay/bot-tool-relay'
-import { terminalServers, type WslLaunch } from './terminal-mcp-servers'
-import { readBotToolsSnapshot } from '../../bots/bot-tools-file'
+import {
+  terminalMcpFingerprint,
+  terminalServers,
+  type OfferedTerminalMcpTools,
+  type WslLaunch
+} from './terminal-mcp-servers'
+import { readBotToolsSnapshot } from '../../bots/tools/bot-tools-file'
 import type { McpHostListRead } from '../mcp-host-list-launch'
 import { mcpHostListFolder } from '../mcp-host-list-folder'
 import { agentOwnMcpConfig } from '../agent-own-mcp-server-names'
@@ -45,6 +48,8 @@ export type TerminalMcpPaneLaunch = {
   fingerprint: string | null
   /** Basename of the per-launch JSON file written for this pane, if any. */
   launchFile?: string
+  /** Offered server names a same-named server of the agent's own or inline config shadows. */
+  skipped?: readonly string[]
 }
 
 export type TerminalMcpLaunchInput = {
@@ -71,40 +76,30 @@ type Deps = {
   hostListRead?: McpHostListRead
 }
 
-type OfferedTools = { tools: SessionMcpTools; bridged: readonly BotToolServer[] }
-
-/** Of what the pane runs: its servers as delivered, and the definitions behind its `orca mcp exec`
- *  bridges, whose command or saved env can change while the bridge entry stays the same. */
-function fingerprintOf({ tools, bridged }: OfferedTools): string {
-  return createHash('sha256')
-    .update(JSON.stringify([tools.servers, tools.env, bridged]))
-    .digest('hex')
-}
-
 /** The tools a pane with these settings would get now, before its agent's own same-named servers win. */
 async function offeredTools(
   agent: string,
   workspaceId: string | null,
   wsl: WslLaunch,
   deps: Deps
-): Promise<OfferedTools> {
-  const { bridged, ...host } = await terminalServers(agent, workspaceId, wsl, deps)
+): Promise<OfferedTerminalMcpTools> {
+  const { bridged, relayedDigests, ...host } = await terminalServers(agent, workspaceId, wsl, deps)
   if (host.servers.length === 0) {
-    return { tools: SessionMcpTools.none, bridged }
+    return { tools: SessionMcpTools.none, bridged, relayedDigests }
   }
   const tools = await SessionMcpTools.for(
     deps.relay ?? botToolRelay,
     { bot: null, agent, terminal: true },
     { host }
   )
-  return { tools, bridged }
+  return { tools, bridged, relayedDigests }
 }
 
-type FingerprintedPane = Pick<TerminalMcpPaneLaunch, 'agent' | 'workspaceId' | 'wsl' | 'wslDistro'>
+type FingerprintedPane = Omit<TerminalMcpPaneLaunch, 'workspaceKey' | 'fingerprint' | 'launchFile'>
 
 /**
  * The fingerprint each pane launched with these settings would have now, from one read of the host
- * list, shared by panes with the same settings; null when the list can't be read.
+ * list; panes with the same settings and skipped servers share one hash. Null if the list is unread.
  */
 export async function currentTerminalMcpFingerprints<Pane extends FingerprintedPane>(
   panes: readonly Pane[],
@@ -117,23 +112,29 @@ export async function currentTerminalMcpFingerprints<Pane extends FingerprintedP
   const hostFolder = deps.hostFolder ?? mcpHostListFolder()
   // Fresh for each count: an edit made outside Orca moves no epoch, and a restart stops agents on it.
   const snapshot = await readBotToolsSnapshot(hostFolder).catch(() => null)
-  const bySettings = new Map<string, Promise<string | null>>()
+  const bySettings = new Map<string, Promise<OfferedTerminalMcpTools | null>>()
+  const fingerprintByGroup = new Map<string, string | null>()
   for (const pane of panes) {
     const wsl = pane.wsl ? { distro: pane.wslDistro ?? null } : null
     const settings = JSON.stringify([pane.agent, pane.workspaceId, wsl])
-    let answer = bySettings.get(settings)
-    if (!answer) {
-      answer =
+    let offered = bySettings.get(settings)
+    if (!offered) {
+      offered =
         snapshot === null
           ? Promise.resolve(null)
           : offeredTools(pane.agent, pane.workspaceId, wsl, {
               ...deps,
               hostFolder,
               hostListRead: async () => snapshot
-            }).then(fingerprintOf, () => null)
-      bySettings.set(settings, answer)
+            }).catch(() => null)
+      bySettings.set(settings, offered)
     }
-    answers.set(pane, await answer)
+    const groupKey = JSON.stringify([settings, pane.skipped ?? []])
+    if (!fingerprintByGroup.has(groupKey)) {
+      const resolved = await offered
+      fingerprintByGroup.set(groupKey, resolved && terminalMcpFingerprint(resolved, pane.skipped))
+    }
+    answers.set(pane, fingerprintByGroup.get(groupKey) ?? null)
   }
   return answers
 }
@@ -176,19 +177,24 @@ export async function withTerminalMcpServers(
   const { adapter, executable, command } = found
   const wsl = input.wsl ?? null
   const workspaceId = input.worktreeId ?? null
-  const pane = (fingerprint: string | null, launchFile?: string): TerminalMcpPaneLaunch => ({
+  const pane = (
+    fingerprint: string | null,
+    launchFile?: string,
+    skipped?: readonly string[]
+  ): TerminalMcpPaneLaunch => ({
     agent: adapter.agent,
     workspaceKey: workspaceId ? mcpServerWorkspaceKeyOf(workspaceId) : null,
     workspaceId,
     wsl: wsl !== null,
     ...(wsl ? { wslDistro: wsl.distro } : {}),
     fingerprint,
-    ...(launchFile ? { launchFile } : {})
+    ...(launchFile ? { launchFile } : {}),
+    ...(skipped && skipped.length > 0 ? { skipped } : {})
   })
   if (wsl && !adapter.wsl) {
     return { command: input.command, pane: pane(null) }
   }
-  let offered: OfferedTools
+  let offered: OfferedTerminalMcpTools
   try {
     offered = await offeredTools(adapter.agent, workspaceId, wsl, deps)
   } catch (error) {
@@ -200,7 +206,7 @@ export async function withTerminalMcpServers(
     return unchanged
   }
   if (offered.tools.servers.length === 0) {
-    return { command: input.command, pane: pane(fingerprintOf(offered)) }
+    return { command: input.command, pane: pane(terminalMcpFingerprint(offered)) }
   }
   // Clear Orca's managed-home markers so codexSourceHome() and readUserClaudeConfigDir() read
   // the actual home/config dir this terminal launches with rather than falling back to defaults.
@@ -229,13 +235,13 @@ export async function withTerminalMcpServers(
     adapter.agent === 'codex'
       ? tokenizeStartupCommand(command.slice(commandSlice.start, commandSlice.end), input.shell)
       : null
-  const { tools, skipped } = offered.tools.beside([
+  const { tools, skipped: shadowed } = offered.tools.beside([
     ...(ownConfig ? [...ownConfig.names, ...ownConfig.bridged] : []),
     ...(parsed?.ok ? codexArgsMcpServerNames(parsed.tokens) : [])
   ])
-  if (skipped.length > 0) {
+  if (shadowed.length > 0) {
     console.warn(
-      `[mcp-servers] ${adapter.agent}'s own settings already have ${skipped.join(', ')}; this terminal uses those instead of Orca's`
+      `[mcp-servers] ${adapter.agent}'s own settings already have ${shadowed.join(', ')}; this terminal uses those instead of Orca's`
     )
   }
   if (tools.servers.length === 0) {
@@ -300,9 +306,10 @@ export async function withTerminalMcpServers(
       Object.keys(added).map((key) => `${key}/u`)
     )
   }
+  const skipped = [...shadowed, ...(delivery.skipped ?? [])].sort()
   return {
     command: delivery.command ?? input.command,
-    pane: pane(fingerprintOf(offered), delivery.launchFile)
+    pane: pane(terminalMcpFingerprint(offered, skipped), delivery.launchFile, skipped)
   }
 }
 

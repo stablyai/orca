@@ -1,3 +1,5 @@
+import { useLayoutEffect } from 'react'
+import { holdLocalImageUrl } from '@/components/editor/document-images/local-image-cache-pinning'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { NativeChatMediaMarks } from './NativeChatMediaMarks'
@@ -16,6 +18,12 @@ export function nativeChatVideoElementClass(capturing: boolean): string {
     'pointer-events-none size-full object-contain',
     capturing ? 'rounded-none' : 'rounded-md shadow-floating'
   )
+}
+
+// A refocus can retire the URL while only Undo or Redo still needs it.
+function NoteImageLease({ src }: { src: string }): null {
+  useLayoutEffect(() => holdLocalImageUrl(src), [src])
+  return null
 }
 
 export function NativeChatMediaViewerPicture({
@@ -70,7 +78,8 @@ export function NativeChatMediaViewerPicture({
 }): React.JSX.Element {
   const t = useTranslate()
   const isVideo = kind === 'video'
-  const laidOut = Boolean(src && view)
+  const shown = isVideo ? (broken ? null : src) : imageLoadedSrc
+  const laidOut = Boolean(shown && view)
   const style: React.CSSProperties = view
     ? {
         width: view.size.width * view.scale,
@@ -82,13 +91,16 @@ export function NativeChatMediaViewerPicture({
   const shownPending = pending && (!isVideo || onShownFrame([pending]).length > 0) ? pending : null
   return (
     <>
+      {editor.imageSources.map((url) =>
+        url.startsWith('blob:') ? <NoteImageLease key={url} src={url} /> : null
+      )}
       {/* A video's element reads its own size, so it is mounted (unseen) before it is laid out. */}
-      {(laidOut || isVideo) && src && !broken ? (
+      {(laidOut || isVideo) && shown ? (
         <div className={cn('absolute top-0 left-0', className)} style={style}>
           {isVideo ? (
             <video
               ref={videoRef}
-              src={src}
+              src={shown}
               preload="metadata"
               playsInline
               aria-label={title}
@@ -97,10 +109,10 @@ export function NativeChatMediaViewerPicture({
             />
           ) : (
             <img
-              src={src}
+              src={shown}
               alt={title}
               draggable={false}
-              className="pointer-events-none size-full select-none rounded-md shadow-floating ring-1 ring-black/10 dark:ring-white/10"
+              className="pointer-events-none size-full select-none shadow-floating ring-1 ring-black/10 dark:ring-white/10"
             />
           )}
           <div ref={layerRef} className="absolute inset-0">
@@ -128,7 +140,7 @@ export function NativeChatMediaViewerPicture({
           onError={onImageError}
         />
       ) : null}
-      {!src || broken || (isVideo && !laidOut) ? (
+      {!laidOut && (isVideo || !src || broken) ? (
         <div className="flex size-full items-center justify-center">
           {isVideo && broken ? (
             <span className="text-sm text-media-canvas-foreground">

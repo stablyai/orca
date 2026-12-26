@@ -1,3 +1,4 @@
+import { nativeChatListlessModellessOptions } from '../../../native-chat/input/session-options/native-chat-session-option-values-without-model'
 import type {
   AgentSessionOptionCatalog,
   CatalogModel,
@@ -215,22 +216,19 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
     return [modelPlaceholder(state)]
   }
   const { catalog, models, shown, controlsModelId, isCliDefault, controls, values } = drawn
-  const snapshot =
-    models.length === 0
-      ? []
-      : nativeChatSessionOptionDescriptors({
-          agent: state.record.agent,
-          catalog,
-          models,
-          legacyInventory: catalog.models,
-          mode: 'live',
-          modelLabel: 'Model',
-          liveTransport: 'agent-session',
-          model: shown,
-          controls,
-          values,
-          modelIsCliDefault: isCliDefault
-        })
+  const snapshot = nativeChatSessionOptionDescriptors({
+    agent: state.record.agent,
+    catalog,
+    models,
+    legacyInventory: catalog.models,
+    mode: 'live',
+    modelLabel: 'Model',
+    liveTransport: 'agent-session',
+    model: shown,
+    controls: models.length === 0 ? nativeChatListlessModellessOptions(catalog) : controls,
+    values,
+    modelIsCliDefault: isCliDefault
+  })
   if (snapshot.length === 0 && state.catalogSource !== 'live') {
     return [modelPlaceholder(state)]
   }
@@ -242,7 +240,9 @@ function modelOptionSnapshot(state: StructuredAgentSessionOptionState): SessionO
     snapshot,
     state.record.agent
   )
-  return snapshot.length === 0 ? [AGENT_CHOSEN_MODEL, ...shownSnapshot] : shownSnapshot
+  return snapshot.length === 0 || models.length === 0
+    ? [AGENT_CHOSEN_MODEL, ...shownSnapshot]
+    : shownSnapshot
 }
 
 /** The pill and the checked row name the fallback; an unlisted one is named like the agent's listed rows. */

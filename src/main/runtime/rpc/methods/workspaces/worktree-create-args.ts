@@ -4,16 +4,17 @@ import { callerLaunchSource } from '../../../../agent-launch/agent-started-telem
 import type { z } from 'zod'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeManagedWorktreeCreateArgs } from '../../../workspaces/creation/runtime-managed-worktree-create-types'
 import {
   hostQualifiedRepoSelector,
   type RuntimeRepoSelector
 } from '../../../workspaces/catalog/runtime-repo-selector'
+import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
 import type { WorktreeCreate } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
 
 type WorktreeCreateParams = z.infer<typeof WorktreeCreate>
-type ManagedWorktreeCreateArgs = Parameters<OrcaRuntimeService['createManagedWorktree']>[0]
 type CreateProvenance = Pick<
-  ManagedWorktreeCreateArgs,
+  RuntimeManagedWorktreeCreateArgs,
   'automationProvenance' | 'cliProvenance' | 'creatorProvenance'
 >
 
@@ -28,9 +29,11 @@ export function buildManagedWorktreeCreateArgs(
   params: WorktreeCreateParams,
   provenance: CreateProvenance,
   origin?: Parameters<typeof terminalImageViewerSupported>[0] & {
+    windowKey?: string
     callerScope?: { kind: string }
+    runtime?: Pick<OrcaRuntimeService, 'getUIState'>
   }
-): ManagedWorktreeCreateArgs {
+): RuntimeManagedWorktreeCreateArgs {
   const viewerSupported = origin && terminalImageViewerSupported(origin)
   const launchSource = callerLaunchSource(origin ?? {}, params.launchSource)
   // Why: another owner's provenance is a label only; this host's create policy stays as before.
@@ -38,6 +41,7 @@ export function buildManagedWorktreeCreateArgs(
     provenance.automationProvenance !== undefined &&
     provenance.automationProvenance.origin !== 'client'
   return {
+    ...(origin?.windowKey ? { creatorWindowKey: origin.windowKey } : {}),
     repoSelector: worktreeCreateRepoSelector(params),
     // A phone's retry key is the identity of its creation.
     creationId: params.creationId ?? params.clientMutationId,
@@ -46,6 +50,7 @@ export function buildManagedWorktreeCreateArgs(
     // Absent means the user typed the name, which must never be retired.
     ...(params.nameWasGenerated === true ? { nameWasGenerated: true } : {}),
     baseBranch: params.baseBranch,
+    ...(params.selectedGitMemberIds ? { selectedGitMemberIds: params.selectedGitMemberIds } : {}),
     ...(params.memberBaseBranches ? { memberBaseBranches: params.memberBaseBranches } : {}),
     compareBaseRef: params.compareBaseRef,
     branchNameOverride: params.branchNameOverride,
@@ -67,7 +72,10 @@ export function buildManagedWorktreeCreateArgs(
     displayName: params.displayName,
     displayNameKind: params.displayNameKind,
     telemetrySource: params.telemetrySource,
-    workspaceStatus: params.workspaceStatus,
+    workspaceStatus: resolveWorkspaceStatusInput(
+      params.workspaceStatus,
+      () => origin?.runtime?.getUIState().workspaceStatuses
+    ),
     manualOrder: params.manualOrder,
     ...(params.nestWorkspaces !== undefined ? { nestWorkspaces: params.nestWorkspaces } : {}),
     ...(params.refreshLocalBaseRefOnWorktreeCreate !== undefined
@@ -100,13 +108,14 @@ export function buildManagedWorktreeCreateArgs(
     ...pickApprovedSetupHashes(params),
     ...(params.setupOnly !== undefined ? { setupOnly: params.setupOnly } : {}),
     createdWithAgent: params.createdWithAgent ?? params.startupAgent,
+    ...(params.agentStartedLater ? { agentStartedLater: params.agentStartedLater } : {}),
     ...provenance,
     ...(params.botOwner && origin?.pairedDeviceId && origin.callerScope?.kind !== 'bot-share'
       ? { botOwner: { ...params.botOwner, how: 'created' as const } }
       : {}),
     // Only user-visible creates offer offline fallback; automation retains the network error.
     ...(hostAutomationCreate ? {} : { allowLocalBaseFallback: true }),
-    // An automation's create is background work: its terminals never start a stopped WSL distro (E9).
+    // An automation's create is background work: its terminals never start a stopped WSL distro.
     ...(hostAutomationCreate ? {} : { wslUserAct: true as const }),
     startup: params.startupCommand
       ? {

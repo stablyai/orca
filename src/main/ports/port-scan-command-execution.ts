@@ -1,8 +1,8 @@
 import { execFile, type ChildProcess } from 'node:child_process'
 import { closeSync } from 'node:fs'
 import { spawnProcess } from '@orca/process-host'
-import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
+import { isCompletedCwdLsof, isCompletedTargetedListenerLsof } from './darwin-lsof-completion'
 import { DarwinNetstatListeners } from './darwin-netstat-listeners'
 import { openDarwinPortScanLock } from './darwin-port-scan-lock'
 import { runLinuxSocketHolderListing } from './linux-socket-holder-listing'
@@ -21,26 +21,39 @@ const WATCHDOG_TIMEOUT_MS = PORT_SCAN_COMMAND_TIMEOUT_MS + WATCHDOG_GRACE_MS
 const activeChildren = new Set<ChildProcess>()
 let stopping = false
 
+function remainingTimeout(deadline: number, limit = PORT_SCAN_COMMAND_TIMEOUT_MS): number {
+  return Math.max(1, Math.min(limit, Math.ceil(deadline - performance.now())))
+}
+
 /** Measure spawn separately; execution beyond its budget throws PortScanCommandTimeoutError. */
 export async function runPortScanCommandInProcess(
   command: string,
   args: string[],
   darwinOperation?: DarwinPortScanOperation,
-  linuxSocketInodes?: number[]
+  linuxSocketInodes?: number[],
+  deadline = Infinity
 ): Promise<{ stdout: string; spawnMs: number }> {
   if (stopping) {
     throw new Error('Port scanning is shutting down.')
   }
   if (linuxSocketInodes) {
-    return runLinuxSocketHolderListing(linuxSocketInodes, (child) => {
-      activeChildren.add(child)
-      return () => activeChildren.delete(child)
-    })
+    return runLinuxSocketHolderListing(
+      linuxSocketInodes,
+      (child) => {
+        activeChildren.add(child)
+        return () => activeChildren.delete(child)
+      },
+      () => stopping,
+      deadline
+    )
+  }
+  if (performance.now() >= deadline) {
+    throw new Error('Port ownership verification timed out.')
   }
   if (process.platform === 'darwin' && darwinOperation) {
     const fd = openDarwinPortScanLock(darwinOperation)
     if (fd !== null) {
-      return runDarwinPortScanCommand(command, args, darwinOperation, fd)
+      return runDarwinPortScanCommand(command, args, darwinOperation, fd, deadline)
     }
   }
   return await new Promise((resolve, reject) => {
@@ -64,12 +77,13 @@ export async function runPortScanCommandInProcess(
     }
 
     const startedAt = Date.now()
+    const timeoutMs = remainingTimeout(deadline)
     try {
       child = execFile(
         command,
         args,
         {
-          timeout: PORT_SCAN_COMMAND_TIMEOUT_MS,
+          timeout: timeoutMs,
           // Why: Windows runs only `netstat -ano` here, which lists TCP and UDP for IPv4 and IPv6.
           maxBuffer: (process.platform === 'win32' ? 8 : 2) * 1024 * 1024,
           windowsHide: true,
@@ -83,7 +97,7 @@ export async function runPortScanCommandInProcess(
               reject(
                 timedOut
                   ? new PortScanCommandTimeoutError(
-                      portScanCommandTimeoutMessage(command, PORT_SCAN_COMMAND_TIMEOUT_MS)
+                      portScanCommandTimeoutMessage(command, timeoutMs)
                     )
                   : error
               )
@@ -108,16 +122,13 @@ export async function runPortScanCommandInProcess(
       return
     }
     activeChildren.add(child)
+    const watchdogMs = remainingTimeout(deadline, WATCHDOG_TIMEOUT_MS)
     timer = setTimeout(() => {
       settle(() => {
         child?.kill()
-        reject(
-          new PortScanCommandTimeoutError(
-            portScanCommandTimeoutMessage(command, WATCHDOG_TIMEOUT_MS)
-          )
-        )
+        reject(new PortScanCommandTimeoutError(portScanCommandTimeoutMessage(command, watchdogMs)))
       })
-    }, WATCHDOG_TIMEOUT_MS)
+    }, watchdogMs)
   })
 }
 
@@ -127,27 +138,12 @@ function detachChild(child: ChildProcess): void {
   child.unref()
 }
 
-function isCompletedCwdLsof(command: string, args: string[], stdout: string): boolean {
-  const pidList = args[5]
-  if (command !== '/usr/sbin/lsof' || !pidList || !/^[1-9]\d*(?:,[1-9]\d*)*$/.test(pidList)) {
-    return false
-  }
-  const expected = ['-O', ...LSOF_NONBLOCKING_ARGS, '-a', '-p', pidList, '-d', 'cwd', '-Fn']
-  if (args.length !== expected.length || !expected.every((arg, index) => arg === args[index])) {
-    return false
-  }
-  if (!/^(?:p[1-9]\d*\nfcwd\nn\/[^\n]*\n)*$/.test(stdout)) {
-    return false
-  }
-  const requested = new Set(pidList.split(','))
-  return Array.from(stdout.matchAll(/^p(\d+)$/gm)).every((match) => requested.has(match[1]))
-}
-
 async function runDarwinPortScanCommand(
   command: string,
   args: string[],
   operation: DarwinPortScanOperation,
-  fd: number
+  fd: number,
+  deadline: number
 ): Promise<{ stdout: string; spawnMs: number }> {
   let child: ChildProcess
   const startedAt = Date.now()
@@ -187,14 +183,11 @@ async function runDarwinPortScanCommand(
         resolve({ stdout, spawnMs })
       }
     }
+    const timeoutMs = remainingTimeout(deadline)
     const timer = setTimeout(
       () =>
-        settle(
-          new PortScanCommandTimeoutError(
-            portScanCommandTimeoutMessage(command, PORT_SCAN_COMMAND_TIMEOUT_MS)
-          )
-        ),
-      PORT_SCAN_COMMAND_TIMEOUT_MS
+        settle(new PortScanCommandTimeoutError(portScanCommandTimeoutMessage(command, timeoutMs))),
+      timeoutMs
     )
     child.once('error', (error) => {
       if (!child.pid) {
@@ -232,12 +225,14 @@ async function runDarwinPortScanCommand(
       }
       try {
         const emptyLsof = command === '/usr/sbin/lsof' && code === 1 && stdout === ''
-        // A vanished selected PID makes lsof exit 1 after printing the surviving cwd records.
+        // A vanished selected PID makes lsof exit 1 after printing the surviving records.
         const completedCwd = code === 1 && isCompletedCwdLsof(command, args, stdout)
+        const completedListeners =
+          code === 1 && isCompletedTargetedListenerLsof(command, args, stdout)
         if (
           signal ||
           (stderr && command !== '/usr/sbin/lsof') ||
-          (code !== 0 && !emptyLsof && !completedCwd)
+          (code !== 0 && !emptyLsof && !completedCwd && !completedListeners)
         ) {
           throw new Error('Port scan observation is unavailable.')
         }

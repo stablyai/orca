@@ -4,13 +4,14 @@ import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-sw
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { useAppStore } from '@/store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { TabBarItem } from './tab-bar-item-model'
 import type { TabBarProps } from '../tab-bar-props'
 import { withLayoutOwnerTabProps } from './tab-bar-layout-owner-props'
 import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 
 type TabBarItemActionSource = {
+  orderedItems: readonly TabBarItem[]
+  pinnedHomeId: string | null
   props: Pick<
     TabBarProps,
     | 'worktreeId'
@@ -37,6 +38,11 @@ type TabBarItemActionSource = {
 }
 
 export type TabBarItemActions = {
+  pinEdge: (
+    tabCount: number,
+    pinned: boolean,
+    home: boolean
+  ) => { visibleTabId: string; unifiedTabId: string; side: 'left' | 'right' }
   activateTerminal: (tabId: string) => void
   activateFile: (fileId: string) => void
   activateBrowserTab: (tabId: string) => void
@@ -76,6 +82,22 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
       activate()
     }
     const actions: TabBarItemActions = {
+      // Read the committed strip only on a crossing drag. Moving a pin must not invalidate every row.
+      pinEdge: (tabCount, pinned, home) => {
+        const { orderedItems, pinnedHomeId } = latest.current
+        const homeCount = pinnedHomeId === null ? 0 : 1
+        // The close count includes the hovered tab itself, even when pinned.
+        const unpinnedCount = tabCount - Number(pinned)
+        const end =
+          orderedItems.length - unpinnedCount + (homeCount && !orderedItems[0]?.isPinned ? 1 : 0)
+        const after = home || pinned ? end === orderedItems.length : end > homeCount
+        const edge = orderedItems[after ? end - 1 : end]!
+        return {
+          visibleTabId: edge.id,
+          unifiedTabId: edge.unifiedTabId,
+          side: after ? 'right' : 'left'
+        }
+      },
       activateTerminal: (tabId) => activateRealTab(() => latest.current.props.onActivate(tabId)),
       activateFile: (fileId) =>
         activateRealTab(() => latest.current.props.onActivateFile?.(fileId)),
@@ -101,8 +123,9 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
       togglePinned: (item, opts) => latest.current.togglePinned(item, opts),
       toggleViewMode: (tabId) => latest.current.toggleTabViewMode(tabId)
     }
-    return ORCA_LAYOUT_OWNER_IS_MAIN
-      ? { ...actions, ...withLayoutOwnerTabProps(actions, () => latest.current.props.worktreeId) }
-      : actions
+    return {
+      ...actions,
+      ...withLayoutOwnerTabProps(actions, () => latest.current.props.worktreeId)
+    }
   }, [])
 }
