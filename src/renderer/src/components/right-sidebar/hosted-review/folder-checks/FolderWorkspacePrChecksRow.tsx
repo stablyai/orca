@@ -1,4 +1,5 @@
 import { ChevronRight, ExternalLink, GitMerge } from 'lucide-react'
+import type { CheckDetailsReadOptions } from '../../checks-panel/refresh/use-checks-list-state'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
@@ -21,7 +22,10 @@ type FolderWorkspacePrChecksRowProps = {
   row: ParentPrChecksRow
   expanded: boolean
   onToggle: () => void
-  onLoadCheckDetails: (check: PRCheckDetail) => Promise<PRCheckRunDetails | null>
+  onLoadCheckDetails: (
+    check: PRCheckDetail,
+    options?: CheckDetailsReadOptions
+  ) => Promise<PRCheckRunDetails | null>
 }
 
 export function FolderWorkspacePrChecksRow({
@@ -60,54 +64,65 @@ export function FolderWorkspacePrChecksRow({
       )}
     >
       <div
-        role="button"
-        tabIndex={0}
-        className="flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        onClick={onToggle}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') {
-            return
-          }
-          event.preventDefault()
-          onToggle()
-        }}
-        aria-expanded={expanded}
-        aria-label={toggleDetailsLabel}
+        className={cn(
+          'grid items-start gap-2',
+          row.reviewUrl
+            ? 'grid-cols-[auto_minmax(0,1fr)_auto_auto]'
+            : 'grid-cols-[auto_minmax(0,1fr)_auto]'
+        )}
       >
-        <ChevronRight
-          className={cn(
-            'mt-0.5 size-3 shrink-0 text-muted-foreground transition-transform',
-            expanded && 'rotate-90'
-          )}
-        />
-        <ReviewIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-        <div className="min-w-0 flex-1">
-          <PrChecksRowHeader row={row} />
-          <div className="mt-1 truncate text-[12px] text-foreground/90">{row.title}</div>
-          <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
-            {showStatusIcon && animateStatusIcon ? (
-              <SpinnerFrame>
-                <StatusIcon className={cn('block size-3', CHECK_COLOR[row.checkTone])} />
-              </SpinnerFrame>
-            ) : showStatusIcon ? (
-              <StatusIcon className={cn('size-3 shrink-0', CHECK_COLOR[row.checkTone])} />
-            ) : null}
-            <span className="truncate">{row.summary}</span>
-            {row.repo ? <span className="shrink-0">· {row.repo.displayName}</span> : null}
-            {row.branch ? <span className="truncate">· {row.branch}</span> : null}
-          </div>
-          {row.detailNames.length > 0 ? (
-            <div className="mt-1 truncate text-[11px] text-muted-foreground">
-              {row.detailNames.join(', ')}
+        <div
+          role="button"
+          tabIndex={0}
+          className="col-span-full row-start-1 grid min-w-0 grid-cols-subgrid items-start rounded-md px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          onClick={onToggle}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') {
+              return
+            }
+            event.preventDefault()
+            if (!event.repeat) {
+              onToggle()
+            }
+          }}
+          aria-expanded={expanded}
+          aria-label={toggleDetailsLabel}
+        >
+          <ReviewIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0">
+            <PrChecksRowHeader row={row} />
+            <div className="mt-1 truncate text-[12px] text-foreground/90">{row.title}</div>
+            <div className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+              {showStatusIcon && animateStatusIcon ? (
+                <SpinnerFrame>
+                  <StatusIcon className={cn('block size-3', CHECK_COLOR[row.checkTone])} />
+                </SpinnerFrame>
+              ) : showStatusIcon ? (
+                <StatusIcon className={cn('size-3 shrink-0', CHECK_COLOR[row.checkTone])} />
+              ) : null}
+              <span className="truncate">{row.summary}</span>
+              {row.repo ? <span className="shrink-0">· {row.repo.displayName}</span> : null}
+              {row.branch ? <span className="truncate">· {row.branch}</span> : null}
             </div>
-          ) : null}
+            {row.detailNames.length > 0 ? (
+              <div className="mt-1 truncate text-[11px] text-muted-foreground">
+                {row.detailNames.join(', ')}
+              </div>
+            ) : null}
+          </div>
+          <ChevronRight
+            className={cn(
+              'col-start-[-2] mt-1 size-3 shrink-0 text-muted-foreground transition-transform',
+              expanded && 'rotate-90'
+            )}
+          />
         </div>
         {row.reviewUrl ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <button
                 type="button"
-                className="rounded p-1 text-muted-foreground opacity-80 hover:bg-accent hover:text-foreground group-hover:opacity-100"
+                className="relative col-start-3 row-start-1 mt-2 rounded p-1 text-muted-foreground opacity-80 hover:bg-accent hover:text-foreground group-hover:opacity-100"
                 aria-label={openExternalLabel}
                 onClick={(event) => {
                   event.stopPropagation()

@@ -1,7 +1,14 @@
 // Track provider-reported work even when display admission rejects its records.
 
+import type { AgentChildWorkKind } from '../../../../shared/agent-status/child-work/agent-status-child-work'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { isLiveChildWork } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
+import {
+  isAgentChildWorkKind,
+  isLiveChildWork
+} from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
+
+const MAX_CLOSED_HISTORY_PER_SESSION = 1_024
+const MAX_PREVIOUS_RUNS_PER_CHILD = 256
 
 export type ChildWorkLifetimeToken = { readonly childWorkLifetime: true }
 const newToken = (): ChildWorkLifetimeToken => ({ childWorkLifetime: true })
@@ -11,11 +18,12 @@ type ChildLifetime = {
   previous: Set<string>
   token: ChildWorkLifetimeToken
   closed: 'idle' | 'terminal' | 'stopped' | null
+  kind: AgentChildWorkKind
 }
 
 type SessionWork = {
-  history: Map<string, ChildLifetime>
-  open: Set<string>
+  open: Map<string, ChildLifetime>
+  closed: Map<string, ChildLifetime>
 }
 
 export class StructuredAgentSessionOpenChildWork {
@@ -31,7 +39,8 @@ export class StructuredAgentSessionOpenChildWork {
           edge.child.handle.id,
           edge.child.handle.runId,
           edge.restart === true,
-          isLiveChildWork(edge.child)
+          isLiveChildWork(edge.child),
+          edge.child.kind
         )
       } else if (edge.type === 'ended' || edge.type === 'removed') {
         this.end(sessionId, edge.handle.id, edge.handle.runId)
@@ -41,8 +50,7 @@ export class StructuredAgentSessionOpenChildWork {
 
   /** Capture before Stop; reused run strings still require distinct lifetime tokens. */
   capture(sessionId: string, handleId: string): ChildWorkLifetimeToken | undefined {
-    const session = this.sessions.get(sessionId)
-    return session?.open.has(handleId) ? session.history.get(handleId)?.token : undefined
+    return this.sessions.get(sessionId)?.open.get(handleId)?.token
   }
 
   matches(
@@ -53,22 +61,51 @@ export class StructuredAgentSessionOpenChildWork {
     return this.capture(sessionId, handleId) === captured
   }
 
+  coversCommands(
+    sessionId: string,
+    captured: ReadonlyMap<string, ChildWorkLifetimeToken | undefined>
+  ): boolean {
+    const open = this.sessions.get(sessionId)?.open
+    if (!open || !open.size || open.size !== captured.size) {
+      return false
+    }
+    for (const [id, child] of open) {
+      if (child.kind !== 'command' || captured.get(id) !== child.token) {
+        return false
+      }
+    }
+    return true
+  }
+
   stopped(sessionId: string, handleId: string, token: ChildWorkLifetimeToken): void {
     const session = this.sessions.get(sessionId)
-    const child = session?.history.get(handleId)
-    if (!session?.open.has(handleId) || child?.token !== token) {
+    const child = session?.open.get(handleId)
+    if (!session || child?.token !== token) {
       return
     }
     child.closed = 'stopped'
     session.open.delete(handleId)
+    this.retainClosed(session, handleId, child)
   }
 
   forget(sessionId: string): void {
     this.sessions.delete(sessionId)
   }
 
-  hasOpen(sessionId: string): boolean {
-    return (this.sessions.get(sessionId)?.open.size ?? 0) > 0
+  hasOpen(sessionId: string, filter?: 'non-agent'): boolean {
+    const open = this.sessions.get(sessionId)?.open
+    if (!open || open.size === 0) {
+      return false
+    }
+    if (filter !== 'non-agent') {
+      return true
+    }
+    for (const child of open.values()) {
+      if (!isAgentChildWorkKind(child.kind)) {
+        return true
+      }
+    }
+    return false
   }
 
   handles(sessionId: string): Iterable<string> | undefined {
@@ -81,17 +118,17 @@ export class StructuredAgentSessionOpenChildWork {
     handleId: string,
     run: string | undefined,
     restart: boolean,
-    active: boolean
+    active: boolean,
+    kind: AgentChildWorkKind
   ): void {
     const session = this.sessions.get(sessionId) ?? {
-      history: new Map<string, ChildLifetime>(),
-      open: new Set<string>()
+      open: new Map<string, ChildLifetime>(),
+      closed: new Map<string, ChildLifetime>()
     }
     this.sessions.set(sessionId, session)
-    let child = session.history.get(handleId)
+    let child = session.open.get(handleId) ?? session.closed.get(handleId)
     if (!child) {
-      child = { run, previous: new Set(), token: newToken(), closed: null }
-      session.history.set(handleId, child)
+      child = { run, previous: new Set(), token: newToken(), closed: null, kind }
     } else {
       if (run !== undefined && child.previous.has(run)) {
         return
@@ -103,7 +140,7 @@ export class StructuredAgentSessionOpenChildWork {
         }
       } else if (run !== undefined && run !== child.run) {
         if (child.run !== undefined) {
-          child.previous.add(child.run)
+          this.recordPreviousRun(child.previous, child.run)
         }
         child.run = run
         child.token = newToken()
@@ -115,23 +152,57 @@ export class StructuredAgentSessionOpenChildWork {
         // Runless producers cannot distinguish fresh starts from earlier runs.
         child.token = newToken()
       }
+      child.kind = kind
     }
     child.closed = active ? null : 'idle'
     if (active) {
-      session.open.add(handleId)
+      session.closed.delete(handleId)
+      session.open.set(handleId, child)
     } else {
       session.open.delete(handleId)
+      this.retainClosed(session, handleId, child)
     }
   }
 
   private end(sessionId: string, handleId: string, run: string | undefined): void {
     const session = this.sessions.get(sessionId)
-    const child = session?.history.get(handleId)
+    const child = session?.open.get(handleId) ?? session?.closed.get(handleId)
     if (!session || !child || (run !== undefined && child.previous.has(run))) {
+      return
+    }
+    session.open.delete(handleId)
+    // Runless terminal entries have no run id to fence late updates; drop them instead of retaining unbounded history.
+    if (child.run === undefined && child.previous.size === 0) {
+      session.closed.delete(handleId)
+      if (session.open.size === 0 && session.closed.size === 0) {
+        this.sessions.delete(sessionId)
+      }
       return
     }
     // An ending may arrive before any evidence of its start.
     child.closed = 'terminal'
-    session.open.delete(handleId)
+    this.retainClosed(session, handleId, child)
+  }
+
+  private retainClosed(session: SessionWork, handleId: string, child: ChildLifetime): void {
+    session.closed.delete(handleId)
+    session.closed.set(handleId, child)
+    if (session.closed.size > MAX_CLOSED_HISTORY_PER_SESSION) {
+      const oldest = session.closed.keys().next().value
+      if (oldest !== undefined) {
+        session.closed.delete(oldest)
+      }
+    }
+  }
+
+  private recordPreviousRun(previous: Set<string>, run: string): void {
+    previous.delete(run)
+    previous.add(run)
+    if (previous.size > MAX_PREVIOUS_RUNS_PER_CHILD) {
+      const oldest = previous.values().next().value
+      if (oldest !== undefined) {
+        previous.delete(oldest)
+      }
+    }
   }
 }

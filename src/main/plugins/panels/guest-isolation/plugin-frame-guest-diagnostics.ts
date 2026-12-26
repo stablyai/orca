@@ -1,4 +1,5 @@
 import type { WebContents } from 'electron'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
   parsePluginFrameUrl,
   PLUGIN_FRAME_RESERVED_SEGMENT,
@@ -11,6 +12,7 @@ import {
   pluginFrameRequestBlock,
   type PluginFrameBlockedTally
 } from './plugin-frame-blocked-requests'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 /**
  * Author diagnostics for plugin `<webview>` guests: console errors, warnings and uncaught
@@ -37,7 +39,13 @@ export const PLUGIN_FRAME_CONSOLE_WINDOW_MS = 10_000
 
 let logSink: PluginFrameLogSink | null = null
 const guestsByPlugin = new Map<string, Set<WebContents>>()
-const limiters = new Map<string, () => 'log' | 'notice' | 'drop'>()
+const limiters = new Map<
+  string,
+  {
+    check: ReturnType<typeof createPluginFrameConsoleLimiter>
+    expiry?: NodeJS.Timeout
+  }
+>()
 const blockedTallies = new Map<string, PluginFrameBlockedTally>()
 const pluginKeyByFrameKey = new Map<string, string>()
 
@@ -45,12 +53,10 @@ export function setPluginFrameGuestLogSink(next: PluginFrameLogSink | null): voi
   logSink = next
 }
 
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
 /** `orca-plugin-frame://<key>/src/panel.tsx?rev=…` becomes `src/panel.tsx`, in stack traces too. */
 export function shortenPluginFrameUrls(text: string, frameKey: string): string {
   const origin = new RegExp(
-    `${escapeRegExp(pluginFrameOrigin(frameKey))}/([^\\s?#):]*)(?:[?#][^\\s:)]*)?`,
+    `${escapeRegex(pluginFrameOrigin(frameKey))}/([^\\s?#):]*)(?:[?#][^\\s:)]*)?`,
     'g'
   )
   return text.replace(origin, (_match, path: string) => {
@@ -100,7 +106,7 @@ export function formatPluginFrameConsoleLine(
   }
   let message = withoutOrcaStackFrames(shortenPluginFrameUrls(details.message, frameKey))
   if (message.length > MESSAGE_CHAR_LIMIT) {
-    message = `${message.slice(0, MESSAGE_CHAR_LIMIT)}… (truncated)`
+    message = `${sliceAtCodeUnitLimit(message, MESSAGE_CHAR_LIMIT)}… (truncated)`
   }
   const location = pluginFrameSourceLocation(details.sourceId, details.lineNumber, frameKey)
   return { level, line: `[frame] ${location ? `${location} ` : ''}${message}` }
@@ -126,13 +132,17 @@ export function createPluginFrameConsoleLimiter(
   }
 }
 
+function expireLimiter(pluginKey: string): void {
+  limiters.delete(pluginKey)
+}
+
 function limiterFor(pluginKey: string): () => 'log' | 'notice' | 'drop' {
   let limiter = limiters.get(pluginKey)
   if (!limiter) {
-    limiter = createPluginFrameConsoleLimiter()
+    limiter = { check: createPluginFrameConsoleLimiter() }
     limiters.set(pluginKey, limiter)
   }
-  return limiter
+  return limiter.check
 }
 
 function blockedTallyFor(pluginKey: string): PluginFrameBlockedTally | null {
@@ -168,6 +178,7 @@ export function installPluginFrameGuestDiagnostics(
 ): void {
   let guests = guestsByPlugin.get(pluginKey)
   if (!guests) {
+    clearTimeout(limiters.get(pluginKey)?.expiry)
     guests = new Set()
     guestsByPlugin.set(pluginKey, guests)
   }
@@ -181,6 +192,12 @@ export function installPluginFrameGuestDiagnostics(
       guestsByPlugin.delete(pluginKey)
       blockedTallies.delete(pluginKey)
       pluginKeyByFrameKey.delete(frameKey)
+      // Reopening a panel within the console window must not reset its plugin's budget.
+      const limiter = limiters.get(pluginKey)
+      if (limiter) {
+        limiter.expiry = setTimeout(expireLimiter, PLUGIN_FRAME_CONSOLE_WINDOW_MS, pluginKey)
+        limiter.expiry.unref()
+      }
     }
   })
   const log = logSink?.(pluginKey)

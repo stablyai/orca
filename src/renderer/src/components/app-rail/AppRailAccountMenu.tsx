@@ -1,6 +1,7 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
 import { Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import type { OrcaProfileCloudSummary } from '../../../../shared/orca-profiles/orca-profiles'
 import { useTranslate } from '@/i18n/use-translate'
@@ -67,9 +68,15 @@ export function AppRailAccountMenu({
   tabStop: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const signedIn = useAppStore((s) => s.orcaProfileAuthStatus?.state === 'connected')
+  const signedIn = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.state === 'connected'
+  )
   // A stable store reference, so the rail re-renders only when the auth status changes.
-  const cloud = useAppStore((s) => s.orcaProfileAuthStatus?.cloud)
+  const cloud = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud
+  )
   const fallbackName = t('auto.components.settings.orcaAccount.account', 'Orca account')
   const account = useMemo(
     () => (signedIn ? appRailAccount(cloud, fallbackName) : null),
@@ -104,13 +111,13 @@ export function AppRailAccountMenu({
     }
   }
 
-  // The avatar has no tile behind it: its fill strengthens on hover, and open/active add a ring.
+  // The avatar has no tile or ring: its fill strengthens on hover, open and active.
   const face = account ? (
     <span
       aria-hidden
       className={cn(
-        'flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground/15 text-[10px] font-semibold text-foreground transition-[background-color,box-shadow]',
-        'group-hover:bg-foreground/25 group-aria-expanded:bg-foreground/25 group-aria-expanded:ring-1 group-aria-expanded:ring-foreground/50 group-aria-[current=page]:bg-foreground/25 group-aria-[current=page]:ring-1 group-aria-[current=page]:ring-foreground/50',
+        'flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground/15 text-[10px] font-semibold text-foreground transition-colors',
+        'group-hover:bg-foreground/25 group-aria-expanded:bg-foreground/25 group-aria-[current=page]:bg-foreground/25',
         // Forced colors drop the fill, so outline the circle and mark open/active with the system highlight.
         'forced-colors:border forced-colors:border-[CanvasText] forced-colors:group-aria-expanded:border-2 forced-colors:group-aria-expanded:border-[Highlight] forced-colors:group-aria-[current=page]:border-2 forced-colors:group-aria-[current=page]:border-[Highlight]'
       )}

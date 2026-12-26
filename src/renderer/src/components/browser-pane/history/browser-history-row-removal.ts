@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { useAppStore } from '@/store/index'
 import type { BrowserAddressBarSuggestion } from '../assemble-chrome/address-bar/browser-address-bar-suggestions'
+import { appStoreActions } from '@/store/actions'
 
 type RemovableRow = Pick<BrowserAddressBarSuggestion, 'normalizedUrl' | 'docLocation'>
 
@@ -11,8 +11,8 @@ export function isRemovableHistoryRow(row: RemovableRow): boolean {
 
 /** Removes a visited page or document from history, so it stops being suggested anywhere. */
 export function useRemoveHistoryRow(): (row: RemovableRow) => void {
-  const removeBrowserHistoryEntry = useAppStore((s) => s.removeBrowserHistoryEntry)
-  const removeWorkspaceDocHistoryEntry = useAppStore((s) => s.removeWorkspaceDocHistoryEntry)
+  const removeBrowserHistoryEntry = appStoreActions.removeBrowserHistoryEntry
+  const removeWorkspaceDocHistoryEntry = appStoreActions.removeWorkspaceDocHistoryEntry
   return useCallback(
     (row: RemovableRow) => {
       if (row.docLocation) {

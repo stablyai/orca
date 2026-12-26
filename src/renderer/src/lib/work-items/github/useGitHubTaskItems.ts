@@ -1,16 +1,16 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { projectViewSourceScope } from '@/store/github/cache/cache-identity'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitHubProjectTable } from '../../../../../shared/github/projects/project-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { recomputeOn } from '@/lib/recompute-on'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const noopSubscribe = () => () => {}
 const noopSnapshot = () => 0
 /** Overlay current task records on rows at read; unchanged rows keep their identity. */
 export function useGitHubTaskItems(items: readonly GitHubWorkItem[]): GitHubWorkItem[] {
-  const cache = useAppStore((s) => s.githubTaskCache)
+  const cache = useAppStoreKey('githubTaskCache')
   const snapshot = useMemo(() => {
     let current: GitHubWorkItem[] = [...items]
     return () => {
@@ -21,16 +21,16 @@ export function useGitHubTaskItems(items: readonly GitHubWorkItem[]): GitHubWork
       return current
     }
   }, [cache, items])
-  return useSyncExternalStore(cache?.subscribe ?? noopSubscribe, snapshot, snapshot)
+  return useSyncExternalStore(cache?.subscribe ?? subscribeToNothing, snapshot, snapshot)
 }
 
 export function useGitHubTaskProjectTable(
   table: GitHubProjectTable | null,
   target: RuntimeClientTarget
 ): GitHubProjectTable | null {
-  const cache = useAppStore((s) => s.githubTaskCache)
+  const cache = useAppStoreKey('githubTaskCache')
   const revision = useSyncExternalStore(
-    cache?.subscribe ?? noopSubscribe,
+    cache?.subscribe ?? subscribeToNothing,
     cache?.snapshot ?? noopSnapshot,
     cache?.snapshot ?? noopSnapshot
   )

@@ -1,3 +1,5 @@
+import { isFiniteNumber } from '../../../../src/shared/validation/finite-number'
+
 const BROWSER_SCREENCAST_KIND = 0x62
 const BROWSER_SCREENCAST_VERSION = 1
 const HEADER_BYTES = 16
@@ -55,16 +57,15 @@ function byteToFormat(value: number): BrowserScreencastFormat | null {
   return null
 }
 
+const TEXT_DECODER = new TextDecoder()
+
 function decodeJson(bytes: Uint8Array): unknown {
   try {
-    return JSON.parse(new TextDecoder().decode(bytes)) as unknown
+    const parsed: unknown = JSON.parse(TEXT_DECODER.decode(bytes))
+    return parsed
   } catch {
     return null
   }
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
 }
 
 function decodeFrameMetadata(bytes: Uint8Array): BrowserScreencastFrameMetadata | null {

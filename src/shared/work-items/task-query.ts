@@ -1,3 +1,10 @@
+import {
+  hasQuoteOpeningApostrophe,
+  quoteSearchValue,
+  tokenizeTaskSearchQuery,
+  type SearchQueryToken
+} from './search-query-tokens'
+
 export type ParsedTaskQuery = {
   scope: 'all' | 'issue' | 'pr'
   state: 'open' | 'closed' | 'all' | 'merged' | null
@@ -10,57 +17,32 @@ export type ParsedTaskQuery = {
   freeText: string
 }
 
-type SearchQueryToken = {
-  value: string
-  raw: string
-}
+// GitHub accepts type:issue / type:pr as aliases for the is: scope qualifiers.
+const TASK_SCOPE_QUALIFIERS = new Map<string, 'issue' | 'pr'>([
+  ['is:issue', 'issue'],
+  ['type:issue', 'issue'],
+  ['is:pr', 'pr'],
+  ['is:pull-request', 'pr'],
+  ['type:pr', 'pr']
+])
 
-function tokenizeSearchQueryWithRaw(rawQuery: string): SearchQueryToken[] {
-  const tokens: SearchQueryToken[] = []
-  let value = ''
-  let raw = ''
-  let quote: '"' | "'" | null = null
+const isTaskScopeToken = ({ value, raw }: SearchQueryToken): boolean =>
+  !/^["']/.test(raw) && TASK_SCOPE_QUALIFIERS.has(value.toLowerCase())
 
-  const flush = (): void => {
-    if (value || raw) {
-      tokens.push({ value, raw })
-      value = ''
-      raw = ''
-    }
-  }
+const QUOTED_LABEL_LIST = /^-?label:(?:(?:"(?:\\.|[^"\\])*"|(?!')[^\s",]+)(?:,|$)){2,}$/i
 
-  for (let i = 0; i < rawQuery.length; i += 1) {
-    const char = rawQuery[i]
-    if (/\s/.test(char) && quote === null) {
-      flush()
-      continue
-    }
-    raw += char
-    // Why: an apostrophe inside a word (won't-fix, don't) is text, not an opening quote.
-    const opensQuote =
-      char === '"' || (char === "'" && !/[\p{L}\p{N}]/u.test(rawQuery[i - 1] ?? ''))
-    if (opensQuote && quote === null) {
-      quote = char
-      continue
-    }
-    if (char === quote) {
-      quote = null
-      continue
-    }
-    value += char
-  }
-  flush()
-  return tokens
-}
-
-export function tokenizeSearchQuery(rawQuery: string): string[] {
-  return tokenizeSearchQueryWithRaw(rawQuery).map((token) => token.value)
-}
+/** `label:"help wanted",bug` matches either label; quoting the whole list would name one that doesn't exist.
+ * A list without spaces is never re-quoted, so it stays a normal label filter. */
+const isQuotedLabelList = (raw: string): boolean => /\s/.test(raw) && QUOTED_LABEL_LIST.test(raw)
 
 export function hasExplicitTaskScope(rawQuery: string): boolean {
-  return tokenizeSearchQueryWithRaw(rawQuery).some(
-    ({ value, raw }) => /^is:/i.test(raw) && /^is:(?:issue|pr|pull-request)$/i.test(value)
-  )
+  return tokenizeTaskSearchQuery(rawQuery).some(isTaskScopeToken)
+}
+
+/** Replaces unquoted top-level type qualifiers with one for `scope`; other tokens keep their raw text. */
+export function withTaskScope(rawQuery: string, scope: 'issue' | 'pr'): string {
+  const kept = tokenizeTaskSearchQuery(rawQuery).filter((token) => !isTaskScopeToken(token))
+  return [`is:${scope}`, ...kept.map(({ raw }) => raw)].join(' ')
 }
 
 export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
@@ -79,20 +61,17 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
   const freeTextTokens: string[] = []
   let sawIssueScope = false
   let sawPRScope = false
-  for (const { value: token, raw } of tokenizeSearchQueryWithRaw(rawQuery.trim())) {
-    if (raw.startsWith('"') || raw.startsWith("'")) {
+  for (const { value: token, raw, grouped } of tokenizeTaskSearchQuery(rawQuery.trim())) {
+    if (grouped || raw.startsWith('"') || raw.startsWith("'") || isQuotedLabelList(raw)) {
       freeTextTokens.push(raw)
       continue
     }
     const normalized = token.toLowerCase()
-    if (normalized === 'is:issue') {
-      sawIssueScope = true
-      query.scope = sawPRScope ? 'all' : 'issue'
-      continue
-    }
-    if (normalized === 'is:pr' || normalized === 'is:pull-request') {
-      sawPRScope = true
-      query.scope = sawIssueScope ? 'all' : 'pr'
+    const scope = TASK_SCOPE_QUALIFIERS.get(normalized)
+    if (scope) {
+      sawIssueScope ||= scope === 'issue'
+      sawPRScope ||= scope === 'pr'
+      query.scope = sawIssueScope && sawPRScope ? 'all' : scope
       continue
     }
     if (normalized === 'is:open') {
@@ -175,7 +154,7 @@ export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
 }
 
 function quoteIfNeeded(value: string): string {
-  return /\s/.test(value) ? `"${value.replaceAll('"', '\\"')}"` : value
+  return /[\s"]/.test(value) || hasQuoteOpeningApostrophe(value) ? quoteSearchValue(value) : value
 }
 
 /** Round-trip recognized qualifiers, appending freeText last. */
@@ -284,31 +263,27 @@ export function withQualifier(
  * Re-quote whitespace-bearing tokens to preserve phrase/label semantics. */
 export function stripRepoQualifiers(rawQuery: string): string {
   const kept: string[] = []
-  for (const { value: token, raw } of tokenizeSearchQueryWithRaw(rawQuery.trim())) {
+  for (const { value: token, raw, grouped } of tokenizeTaskSearchQuery(rawQuery.trim())) {
+    if (grouped) {
+      kept.push(token)
+      continue
+    }
     // Why: parseTaskQuery reads quoted tokens as free text, so "is:closed" and "repo:x/y" must stay quoted.
     const quoted = raw.startsWith('"') || raw.startsWith("'")
     if (!quoted && /^repo:[^\s]+$/i.test(token)) {
       continue
     }
-    // Why: this tokenizer has no escape for " inside "...", so re-wrapping would split the phrase into qualifiers.
-    if (token.includes('"')) {
+    if (token.includes('"') || isQuotedLabelList(raw)) {
       kept.push(raw)
-      continue
-    }
-    // Double quotes because GitHub search ignores single-quoted phrases.
-    if (quoted) {
-      kept.push(`"${token}"`)
-      continue
-    }
-    if (/\s/.test(token)) {
+    } else if (quoted) {
+      kept.push(quoteSearchValue(token))
+    } else if (/\s/.test(token)) {
       const [rawKey, ...rest] = token.split(':')
-      if (rest.length > 0) {
-        kept.push(`${rawKey}:"${rest.join(':')}"`)
-      } else {
-        kept.push(`"${token}"`)
-      }
+      kept.push(
+        rest.length > 0 ? `${rawKey}:${quoteSearchValue(rest.join(':'))}` : quoteSearchValue(token)
+      )
     } else {
-      kept.push(token)
+      kept.push(hasQuoteOpeningApostrophe(token) ? raw : token)
     }
   }
   return kept.join(' ')

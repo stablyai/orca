@@ -1,8 +1,9 @@
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import {
-  getEffectiveGitUpstreamStatus,
-  getGitUpstreamStatusForUpstreamName
-} from '../../../../shared/git/remotes/git-effective-upstream'
+  type EffectiveGitUpstream,
+  getGitUpstreamStatusForUpstreamName,
+  resolveGitUpstreamStatus
+} from '#shared/git/remotes/git-effective-upstream'
 import { splitRemoteBranchName } from '../../../../shared/git/remotes/git-remote-branch-name'
 
 import {
@@ -13,9 +14,12 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   MAX_EFFECTIVE_UPSTREAM_NEGATIVE_CACHE_ENTRIES,
   effectiveUpstreamStatusInFlight,
+  getEffectiveUpstreamStatusCacheKey,
   getEffectiveUpstreamStatusWriteGeneration,
   readCachedEffectiveUpstreamStatus,
+  registerEffectiveUpstreamStatusRepoKey,
   rememberEffectiveUpstreamStatus,
+  resolveEffectiveUpstreamRepoKey,
   trimEffectiveUpstreamStatusGeneration
 } from './effective-upstream-status-cache'
 import {
@@ -29,12 +33,20 @@ export function getShortBranchName(branch: string | undefined): string | null {
 }
 
 export async function readOrProbeEffectiveUpstreamStatus(
-  cacheKey: string,
   worktreePath: string,
   branchName: string,
+  upstreamName: string | undefined,
+  isUpstreamGone: boolean,
   options: GitRuntimeOptions = {},
   bypassCache = false
 ): Promise<GitUpstreamStatus> {
+  const cacheKey = getEffectiveUpstreamStatusCacheKey(
+    worktreePath,
+    branchName,
+    upstreamName,
+    isUpstreamGone,
+    options
+  )
   if (!bypassCache) {
     const cached = readCachedEffectiveUpstreamStatus(cacheKey, Date.now())
     if (cached) {
@@ -47,11 +59,25 @@ export async function readOrProbeEffectiveUpstreamStatus(
     }
   }
 
-  const writeGeneration = getEffectiveUpstreamStatusWriteGeneration(cacheKey)
+  const repoKey = await resolveEffectiveUpstreamRepoKey(worktreePath, options)
+  if (!bypassCache) {
+    const cached = readCachedEffectiveUpstreamStatus(cacheKey, Date.now())
+    if (cached) {
+      return cached
+    }
+    const inFlight = effectiveUpstreamStatusInFlight.get(cacheKey)
+    if (inFlight) {
+      return inFlight
+    }
+  }
+  registerEffectiveUpstreamStatusRepoKey(cacheKey, repoKey)
+  const writeGeneration = getEffectiveUpstreamStatusWriteGeneration(cacheKey, repoKey)
   const probe = probeOrRevalidateEffectiveUpstreamStatus(
     cacheKey,
     worktreePath,
     branchName,
+    writeGeneration,
+    repoKey,
     options,
     bypassCache
   ).then((result) => {
@@ -60,7 +86,8 @@ export async function readOrProbeEffectiveUpstreamStatus(
       result.status,
       Date.now(),
       result.probedSameNameOriginRef,
-      writeGeneration
+      writeGeneration,
+      repoKey
     )
     return result.status
   })
@@ -81,6 +108,8 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
   cacheKey: string,
   worktreePath: string,
   branchName: string,
+  writeGeneration: number,
+  repoKey: string | null,
   options: GitRuntimeOptions = {},
   bypassCache = false
 ): Promise<{ status: GitUpstreamStatus; probedSameNameOriginRef: boolean }> {
@@ -92,7 +121,7 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
     try {
       const status = await getGitUpstreamStatusForUpstreamName(
         (args) => gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options)),
-        cached.upstreamName
+        cached.upstream
       )
       return { status, probedSameNameOriginRef: false }
     } catch (error) {
@@ -105,9 +134,13 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
     }
   }
   const result = await probeEffectiveUpstreamStatus(worktreePath, branchName, options)
-  if (result.status.hasUpstream && result.status.upstreamName) {
+  // A Fetch during the probe bumps the generation; its refs may resolve a different name.
+  if (
+    result.upstream &&
+    getEffectiveUpstreamStatusWriteGeneration(cacheKey, repoKey) === writeGeneration
+  ) {
     resolvedUpstreamNameCache.set(cacheKey, {
-      upstreamName: result.status.upstreamName,
+      upstream: result.upstream,
       expiresAt: Date.now() + RESOLVED_UPSTREAM_NAME_CACHE_TTL_MS
     })
     while (resolvedUpstreamNameCache.size > MAX_EFFECTIVE_UPSTREAM_NEGATIVE_CACHE_ENTRIES) {
@@ -125,15 +158,19 @@ async function probeEffectiveUpstreamStatus(
   worktreePath: string,
   branchName: string,
   options: GitRuntimeOptions = {}
-): Promise<{ status: GitUpstreamStatus; probedSameNameOriginRef: boolean }> {
+): Promise<{
+  status: GitUpstreamStatus
+  upstream: EffectiveGitUpstream | null
+  probedSameNameOriginRef: boolean
+}> {
   let probedSameNameOriginRef = false
-  const status = await getEffectiveGitUpstreamStatus((args) => {
+  const { status, upstream } = await resolveGitUpstreamStatus((args) => {
     if (args[0] === 'rev-parse' && args.includes(`refs/remotes/origin/${branchName}`)) {
       probedSameNameOriginRef = true
     }
     return gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
   })
-  return { status, probedSameNameOriginRef }
+  return { status, upstream, probedSameNameOriginRef }
 }
 
 export function shouldProbeEffectiveUpstreamStatus(

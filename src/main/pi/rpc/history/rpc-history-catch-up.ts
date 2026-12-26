@@ -13,7 +13,9 @@ import {
 } from './rpc-history-import'
 import {
   readPiHistoryJournalView,
-  usablePiHistoryClaim,
+  canContinuePiImport,
+  type PiHistoryJournalView,
+  piHistoryAnchor,
   type PiHistoryClaim
 } from './rpc-history-journal-view'
 import type { PiRpcConnection } from '../rpc-session'
@@ -59,7 +61,7 @@ export async function catchUpPiSession(input: {
     return carried
   }
   let leaf: { entry: string | null } | undefined
-  const outcome = await runHistoryCatchUp({
+  const outcome = await runHistoryCatchUp<PiHistoryJournalView>({
     agentName: 'Pi',
     scope: 'pi-history-catch-up',
     sessionId: input.sessionId,
@@ -68,8 +70,10 @@ export async function catchUpPiSession(input: {
     assertCurrent: input.assertCurrent,
     timeoutMs: input.timeoutMs ?? PI_HISTORY_CATCH_UP_TIMEOUT_MS,
     logger: input.logger,
-    readView: (history) => readPiHistoryJournalView(history, input.lineage),
-    prepare: async ({ view: readView, history, signal, deadline, check, warn }) => {
+    canContinue: canContinuePiImport,
+    readView: (history, signal) => readPiHistoryJournalView(history, input.lineage, signal),
+    prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn, warn }) => {
+      leaf = undefined
       const view = await readView()
       const read = async (since: string | null) => {
         check()
@@ -80,19 +84,27 @@ export async function catchUpPiSession(input: {
         check()
         return answer
       }
-      const claim = usablePiHistoryClaim(input.claim, view)
-      // Own work after a claim, or known history without a claim, makes the import boundary ambiguous.
-      const known = view.ownWorkSequence > 0 || view.accounted.size > 0
-      if (claim ? view.ownWorkSequence > claim.sequence : known) {
+      const anchor = piHistoryAnchor(input.claim, view)
+      if (!anchor && (view.ownWorkSequence > 0 || view.accounted.size > 0)) {
         leaf = { entry: await currentLeaf(input.sessionFile, read) }
         return null
       }
-      let answer = claim ? await readSince(read, claim.entry) : null
+      let answer = anchor ? await readSince(read, anchor) : null
       let branch: { path: PiSessionEntry[]; rewound: boolean } | null =
-        answer && claim ? piBranchSince(answer, claim.entry) : null
+        answer && anchor ? piBranchSince(answer, anchor) : null
+      // A later idle import can be on an abandoned branch. Try the saved ancestor before the full tree.
+      const fallback =
+        !branch && anchor && input.claim?.entry !== anchor ? input.claim?.entry : undefined
+      if (fallback) {
+        answer = await readSince(read, fallback)
+        branch = answer && piBranchSince(answer, fallback)
+      }
       if (!answer || !branch) {
         answer = await read(null)
-        const inTree = piBranchInTree(answer, claim?.entry ?? null)
+        let inTree = piBranchInTree(answer, fallback ?? anchor)
+        if (inTree === 'unknown-claim' && fallback) {
+          inTree = piBranchInTree(answer, anchor)
+        }
         if (inTree === 'unknown-claim') {
           leaf = { entry: answer.leafId }
           return null
@@ -109,9 +121,10 @@ export async function catchUpPiSession(input: {
         epoch: history.cursor().epoch,
         reads: history.reads,
         path: branch.path.filter((entry) => !view.accounted.has(entry.id)),
-        rewound: branch.rewound,
+        rewound: branch.rewound || !!fallback,
         divider: view.hasRows,
-        check
+        check,
+        yieldTurn
       })
     }
   })

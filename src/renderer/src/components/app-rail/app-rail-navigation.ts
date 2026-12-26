@@ -76,31 +76,50 @@ export function returnToTerminalView(store: RailNavigationStore): void {
   }
 }
 
-export function isWorkspacesRailItemActive(
-  state: Pick<UISlice, 'activeView' | 'sidebarBody'>
-): boolean {
-  return state.activeView === 'terminal' && (state.sidebarBody ?? 'workspaces') === 'workspaces'
+/** The list column's two rail items: Workspaces shows the workspace list, Activity the inbox. */
+export type ListRailItemId = 'workspaces' | 'activity'
+
+function listRailItemBody(item: ListRailItemId): UISlice['sidebarBody'] {
+  return item === 'activity' ? 'agents' : 'workspaces'
 }
 
-/** Re-clicking an active Workspaces toggles the list; from anywhere else it returns to the list and never collapses it. */
-export function activateWorkspacesRailItem(store: RailNavigationStore): void {
+export function isListRailItemActive(
+  state: Pick<UISlice, 'activeView' | 'sidebarBody'>,
+  item: ListRailItemId
+): boolean {
+  return (
+    state.activeView === 'terminal' &&
+    (state.sidebarBody ?? 'workspaces') === listRailItemBody(item)
+  )
+}
+
+/**
+ * Re-clicking an active list item (Workspaces or Activity) toggles the list; from anywhere else it returns to the
+ * list showing that body and never collapses it.
+ */
+export function activateListRailItem(store: RailNavigationStore, item: ListRailItemId): void {
   const { getState } = store
-  if (isWorkspacesRailItemActive(getState())) {
+  if (isListRailItemActive(getState(), item)) {
     getState().toggleSidebar()
     return
   }
   returnToTerminalView(store)
-  getState().setSidebarBody('workspaces')
+  getState().setSidebarBody(listRailItemBody(item))
   if (!getState().sidebarOpen) {
     getState().setSidebarOpen(true)
   }
 }
 
+/** Re-clicking an active Workspaces toggles the list; from anywhere else it returns to the list and never collapses it. */
+export function activateWorkspacesRailItem(store: RailNavigationStore): void {
+  activateListRailItem(store, 'workspaces')
+}
+
 /**
- * On a rail page (rail on), commands about the workspace list (the sidebar toggle, Cmd+B, the Agent Dashboard and the
- * Workspace Board) go to Workspaces with the list showing, then run `action`. Returns false anywhere else, so the
- * caller does what it always did. The store writes land before `action`, so a board or drawer it opens commits with
- * the list already showing and never sees the collapsed list close it.
+ * On a rail page (rail on), commands about the workspace list (the sidebar toggle, Cmd+B and the Agent Dashboard) go
+ * to Workspaces with the list showing, then run `action`. Returns false anywhere else, so the caller does what it
+ * always did. The store writes land before `action`, so a drawer it opens commits with the list already showing and
+ * never sees the collapsed list close it.
  */
 export function showWorkspaceListThen(store: RailNavigationStore, action?: () => void): boolean {
   if (!selectRailPageHidesWorkspaceList(store.getState())) {
@@ -109,6 +128,14 @@ export function showWorkspaceListThen(store: RailNavigationStore, action?: () =>
   activateWorkspacesRailItem(store)
   action?.()
   return true
+}
+
+/** On a rail page (rail on), go to Workspaces and keep the list open or closed as the user saved it. */
+export function leaveRailPageForWorkspaces(store: RailNavigationStore): void {
+  if (selectRailPageHidesWorkspaceList(store.getState())) {
+    returnToTerminalView(store)
+    store.getState().setSidebarBody('workspaces')
+  }
 }
 
 /** A rail page is hiding the (still mounted) workspace list: the list's own shortcuts must not act on hidden rows. */

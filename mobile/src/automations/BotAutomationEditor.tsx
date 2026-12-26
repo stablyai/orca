@@ -19,11 +19,11 @@ import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
-import type { PhoneBot } from '../bots/host-bots-operations'
-import { eventLabel } from '../bots/mobile-bot-sheet-copy'
-import { readBotAgentChoices } from '../bots/new-bot-host-reads'
+import type { PhoneBot } from '../bots/core/host-bots-operations'
+import { eventLabel } from '../bots/core/mobile-bot-sheet-copy'
+import { readBotAgentChoices } from '../bots/create/new-bot-host-reads'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationShowRead, automationUpdateWrite } from './automation-operations'
 import { automationErrorMessage } from './automation-error'
@@ -296,7 +296,7 @@ export function BotAutomationEditor(props: {
         bot ? <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={16} /> : undefined
       }
       // A saved automation moves only to another agent, never to a project.
-      navigates={bot !== null && props.bots.length > 1}
+      picker={bot !== null && props.bots.length > 1}
       onPress={bot !== null && props.bots.length > 1 && !disabled ? pickBot : undefined}
     />
   )
@@ -330,6 +330,7 @@ export function BotAutomationEditor(props: {
         <BotAutomationWhenRows
           draft={draft}
           hasEvents={events.length > 0}
+          once={saved.once !== undefined}
           change={change}
           present={props.present}
           disabled={disabled}

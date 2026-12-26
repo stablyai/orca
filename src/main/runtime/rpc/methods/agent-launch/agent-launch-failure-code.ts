@@ -1,4 +1,5 @@
 import { formatTerminalStartFailure } from '../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   RuntimeLineageError,
   LINEAGE_PARENT_AMBIGUOUS
@@ -20,6 +21,7 @@ import {
 import type { TerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
 import { FolderWorkspaceCreateRefusedError } from '../../../../project-groups/folder-workspace-create-refusal'
 import { WorktreeCreateSetupChoiceRefusedError } from '../../../workspaces/creation/worktree-create-setup-choice-refusal'
+import { WorktreeCreateAgentRefusedError } from '../../../workspaces/creation/worktree-create-agent-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
 
 /** Long enough for every code this path raises, with room for one a later guard adds. */
@@ -32,7 +34,9 @@ const REFUSAL_TEXT_MAX_LENGTH = 4096 + LAUNCH_FAILURE_CODE_MAX_LENGTH
 export function agentLaunchFailureCode(error: unknown): string {
   const code =
     error instanceof OrchestrationError ? error.code : error instanceof Error ? error.message : ''
-  return code.length > 0 ? code.slice(0, LAUNCH_FAILURE_CODE_MAX_LENGTH) : 'agent_launch_failed'
+  return code.length > 0
+    ? sliceAtCodeUnitLimit(code, LAUNCH_FAILURE_CODE_MAX_LENGTH)
+    : 'agent_launch_failed'
 }
 
 /** A coded refusal's own words, kept beside its code so a replay says the same; bounded likewise. */
@@ -46,7 +50,7 @@ export function agentLaunchFailureMessage(
     (error instanceof RuntimeLineageError &&
       error.code === LINEAGE_PARENT_AMBIGUOUS &&
       targetKind === 'create-worktree')
-      ? error.message.slice(0, REFUSAL_TEXT_MAX_LENGTH)
+      ? sliceAtCodeUnitLimit(error.message, REFUSAL_TEXT_MAX_LENGTH)
       : undefined)
   )
 }
@@ -77,7 +81,11 @@ export function launchFailureWithoutEffectsCode(
   if (error instanceof AgentLaunchSurfaceUnavailableError) {
     return agentLaunchFailureCode(error)
   }
-  if (error instanceof WorktreeCreateSetupChoiceRefusedError && targetKind === 'create-worktree') {
+  if (
+    (error instanceof WorktreeCreateSetupChoiceRefusedError ||
+      error instanceof WorktreeCreateAgentRefusedError) &&
+    targetKind === 'create-worktree'
+  ) {
     return agentLaunchFailureCode(error)
   }
   // The unique producer refuses retained cwd lineage before any workspace or agent effects.

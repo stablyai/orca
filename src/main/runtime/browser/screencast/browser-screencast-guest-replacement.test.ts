@@ -3,7 +3,6 @@ import { BrowserScreencastGuestReplacements } from './browser-screencast-guest-r
 
 type Stream = {
   stopping: boolean
-  session: { done: Promise<void> } | null
   started: Promise<{ done: Promise<void>; stop: () => void }>
 }
 
@@ -20,7 +19,7 @@ function streamRecord(): { record: Stream; stopped: () => boolean } {
       resolveDone()
     }
   }
-  const record: Stream = { session, started: Promise.resolve(session), stopping: false }
+  const record: Stream = { started: Promise.resolve(session), stopping: false }
   return { record, stopped: () => stopped }
 }
 

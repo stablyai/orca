@@ -7,6 +7,8 @@ export const STRUCTURED_AGENT_SESSION_AUTO_REVIEW_METHODS = [
   defineMethod({
     name: 'agentSession.approveAutoReviewDenial',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AutoReviewApprovalParams,
     // Only a person may approve, so only this computer's own Orca window: the CLI, plugins and any
     // paired client (whose agent marker is self-declared) could be an agent authorizing itself.
@@ -15,7 +17,7 @@ export const STRUCTURED_AGENT_SESSION_AUTO_REVIEW_METHODS = [
         return { status: 'refused' }
       }
       const host = await requireInstalledStructuredHost(ctx, sessionId)
-      return host.approveAutoReviewDenial(sessionId, itemId)
+      return host.mutations.approveAutoReviewDenial(sessionId, itemId)
     }
   })
 ]

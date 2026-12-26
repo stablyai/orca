@@ -1,12 +1,11 @@
-import type { ChildProcess } from 'node:child_process'
-import { launchWithDefaultProcessLauncher, spawnProcess, terminateChild } from './spawn-process'
+import { launchOrSpawnProcess, terminateChild } from './spawn-process'
 import { createPosixGroupTermination, PROCESS_EXIT_GRACE_MS } from './posix-group-termination'
 import { forceTerminateProcessTree, signalProcessTree } from './process-tree-termination'
 import { inFlightWindowsTreeKill } from './windows-tree-kill'
 import { createOutputSink } from './bounded-output-sink'
 import { createChildTerminationReporter } from './child-termination-reporter'
 
-import type { LaunchedProcess, ProcessSpec, ProcessResult } from './process-spec'
+import type { ProcessSpec, ProcessResult } from './process-spec'
 import { DEFAULT_PROCESS_TIMEOUT_MS, DEFAULT_MAX_OUTPUT_BYTES } from './process-spec'
 // An unverifiable, silent tree must not leave barrier callers pending forever.
 const BARRIER_UNVERIFIED_EXIT_GRACE_MS = 10_000
@@ -18,6 +17,7 @@ export function runProcess(
 ): Promise<ProcessResult> {
   if (spec.signal?.aborted) {
     spec.onChildTerminated?.()
+    spec.onTreeTerminationVerified?.()
     return Promise.resolve({ code: null, signal: null, stdout: '', stderr: '', timedOut: false })
   }
   const waitForPosixGroup = spec.terminationBarrier === 'wait-for-posix-group'
@@ -25,16 +25,23 @@ export function runProcess(
 
   return new Promise<ProcessResult>((resolve, reject) => {
     const terminationReporter = createChildTerminationReporter(spec.onChildTerminated)
-    let child: ChildProcess
-    let launched: LaunchedProcess | null = null
+    const treeTerminationReporter = createChildTerminationReporter(
+      spec.onTreeTerminationVerified,
+      terminationReporter.report
+    )
+    let started: ReturnType<typeof launchOrSpawnProcess>
     try {
-      launched = launchWithDefaultProcessLauncher(spec, outputCapture)
-      child = launched?.child ?? spawnProcess(spec)
+      started = launchOrSpawnProcess(spec, outputCapture)
     } catch (error) {
-      terminationReporter.report()
-      reject(error)
-      return
+      treeTerminationReporter.report()
+      return reject(error)
     }
+    if (started.pending) {
+      return resolve(
+        started.pending(treeTerminationReporter.report, (next) => runProcess(next, outputCapture))
+      )
+    }
+    const { child, launched } = started
 
     const stdout = createOutputSink(maxOutputBytes, outputCapture)
     const stderr = createOutputSink(maxOutputBytes, outputCapture)
@@ -49,7 +56,7 @@ export function runProcess(
     let deferredError: Error | null = null
     let rootExitedBeforeBarrier = false
     const onGroupTerminated = (): void => {
-      terminationReporter.report()
+      treeTerminationReporter.report()
       if (barrierStopping) {
         markBarrierTerminationVerified()
       }
@@ -75,6 +82,7 @@ export function runProcess(
 
     child.stdout?.on('data', (chunk: Buffer | string) => {
       stdout.write(chunk)
+      spec.onStdout?.(chunk)
       if (spec.killOnOutputLimit && stdout.truncated()) {
         stopAndSettle()
       }
@@ -117,15 +125,16 @@ export function runProcess(
           stderr: spec.captureStderrAsBytes ? '' : stderr.text(),
           ...(spec.captureStderrAsBytes ? { stderrBytes: stderr.buffer() } : {}),
           timedOut,
-          outputTruncated: stdout.truncated() || stderr.truncated()
+          outputTruncated: stdout.truncated() || stderr.truncated(),
+          stdoutTruncated: stdout.truncated(),
+          stderrTruncated: stderr.truncated()
         })
       )
 
     const settleBarrierOutcome = (): void => {
       const rootExit = deferredClose ?? deferredExit
       if (deferredError) {
-        settle(() => reject(deferredError))
-        return
+        return settle(() => reject(deferredError))
       }
       resolveFromClose(rootExit?.code ?? null, rootExit?.signal ?? null)
     }
@@ -133,7 +142,7 @@ export function runProcess(
     const markBarrierTerminationVerified = (): void => {
       barrierAttemptComplete = true
       barrierTerminationVerified = true
-      terminationReporter.report()
+      treeTerminationReporter.report()
       resolveBarrierIfSafe()
     }
     // Let taskkill finish reading the tree before killing the root, or descendants may be orphaned.
@@ -149,8 +158,7 @@ export function runProcess(
         barrierTerminationVerified ||
         (!nativeGroupTermination && rootExitedBeforeBarrier && rootExit)
       ) {
-        settleBarrierOutcome()
-        return
+        return settleBarrierOutcome()
       }
       if (!barrierAttemptComplete) {
         return
@@ -198,7 +206,7 @@ export function runProcess(
                 ([initialTerminated, forceTerminated]) => {
                   barrierAttemptComplete = true
                   barrierTerminationVerified = initialTerminated || forceTerminated
-                  terminationReporter.reportIf(barrierTerminationVerified)
+                  treeTerminationReporter.reportIf(barrierTerminationVerified)
                   if (!barrierTerminationVerified) {
                     // Unverified termination must not leave the root running beyond abort/timeout.
                     killRootUnlessTreeKillInFlight()
@@ -214,7 +222,7 @@ export function runProcess(
               }
               barrierAttemptComplete = true
               barrierTerminationVerified = terminated
-              terminationReporter.reportIf(barrierTerminationVerified)
+              treeTerminationReporter.reportIf(barrierTerminationVerified)
               resolveBarrierIfSafe()
             })
             return
@@ -223,7 +231,7 @@ export function runProcess(
             ([_initialTerminated, forceTerminated]) => {
               barrierAttemptComplete = true
               barrierTerminationVerified = forceTerminated
-              terminationReporter.reportIf(barrierTerminationVerified)
+              treeTerminationReporter.reportIf(barrierTerminationVerified)
               if (!barrierTerminationVerified) {
                 terminateChild(child, 'SIGKILL')
               }
@@ -282,7 +290,7 @@ export function runProcess(
     }
 
     child.once('error', (error) => {
-      terminationReporter.reportIf(!child.pid)
+      treeTerminationReporter.reportIf(!child.pid)
       if (barrierStopping) {
         deferredError = error
         resolveBarrierIfSafe()
@@ -304,16 +312,13 @@ export function runProcess(
       if (nativeGroupTermination) {
         nativeGroupTermination.close()
       } else {
-        terminationReporter.report()
+        ;(barrierStopping ? terminationReporter : treeTerminationReporter).report()
       }
       if (!barrierStopping) {
         rootExitedBeforeBarrier = true
+        return resolveFromClose(code, signal)
       }
-      if (barrierStopping) {
-        resolveBarrierIfSafe()
-        return
-      }
-      resolveFromClose(code, signal)
+      resolveBarrierIfSafe()
     })
 
     // Send EOF so stdin readers do not wait until timeout.

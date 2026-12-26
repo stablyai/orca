@@ -17,6 +17,54 @@ const checkIcon = (
   </svg>
 )
 
+type RepoAssignees = { data: GitHubAssignableUser[]; loading: boolean; error: string | null }
+
+function AssigneeOptions({
+  selected,
+  repoAssignees,
+  onToggle,
+  textClassName
+}: {
+  selected: string[]
+  repoAssignees: RepoAssignees
+  onToggle: (login: string) => void
+  textClassName?: string
+}): React.JSX.Element {
+  return repoAssignees.error ? (
+    <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
+      {repoAssignees.error}
+    </div>
+  ) : (
+    <div>
+      {repoAssignees.data.map((user) => (
+        <button
+          key={user.login}
+          type="button"
+          onClick={() => onToggle(user.login)}
+          className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-[12px] hover:bg-accent"
+        >
+          <span
+            className={cn(
+              'flex size-3.5 items-center justify-center rounded-sm border',
+              selected.includes(user.login)
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-input'
+            )}
+          >
+            {selected.includes(user.login) && checkIcon}
+          </span>
+          <span className={cn('min-w-0 flex-1', textClassName)}>
+            <span className="block truncate">{user.login}</span>
+            {user.name && (
+              <span className="block truncate text-[11px] text-muted-foreground">{user.name}</span>
+            )}
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function GHEditSectionAssigneesColumn({
   localAssignees,
   repoAssignees,
@@ -26,7 +74,7 @@ export function GHEditSectionAssigneesColumn({
   onToggle
 }: {
   localAssignees: string[]
-  repoAssignees: { data: GitHubAssignableUser[]; loading: boolean; error: string | null }
+  repoAssignees: RepoAssignees
   isPending: boolean
   popoverOpen: boolean
   onPopoverOpenChange: (open: boolean) => void
@@ -53,41 +101,12 @@ export function GHEditSectionAssigneesColumn({
             </button>
           </PopoverTrigger>
           <PopoverContent className="popover-scroll-content scrollbar-sleek w-60 p-1" align="end">
-            {repoAssignees.error ? (
-              <div className="px-2 py-3 text-center text-[12px] text-destructive">
-                {repoAssignees.error}
-              </div>
-            ) : (
-              <div>
-                {repoAssignees.data.map((user) => (
-                  <button
-                    key={user.login}
-                    type="button"
-                    onClick={() => onToggle(user.login)}
-                    className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-[12px] hover:bg-accent"
-                  >
-                    <span
-                      className={cn(
-                        'flex size-3.5 items-center justify-center rounded-sm border',
-                        localAssignees.includes(user.login)
-                          ? 'border-primary bg-primary text-primary-foreground'
-                          : 'border-input'
-                      )}
-                    >
-                      {localAssignees.includes(user.login) && checkIcon}
-                    </span>
-                    <span className="min-w-0 flex-1 text-left">
-                      <span className="block truncate">{user.login}</span>
-                      {user.name && (
-                        <span className="block truncate text-[11px] text-muted-foreground">
-                          {user.name}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
+            <AssigneeOptions
+              selected={localAssignees}
+              repoAssignees={repoAssignees}
+              onToggle={onToggle}
+              textClassName="text-left"
+            />
           </PopoverContent>
         </Popover>
       </div>
@@ -131,7 +150,7 @@ export function GHEditSectionAssigneesPill({
   onToggle
 }: {
   localAssignees: string[]
-  repoAssignees: { data: GitHubAssignableUser[]; loading: boolean; error: string | null }
+  repoAssignees: RepoAssignees
   isPending: boolean
   popoverOpen: boolean
   onPopoverOpenChange: (open: boolean) => void
@@ -165,41 +184,11 @@ export function GHEditSectionAssigneesPill({
         </button>
       </PopoverTrigger>
       <PopoverContent className="popover-scroll-content scrollbar-sleek w-52 p-1" align="start">
-        {repoAssignees.error ? (
-          <div className="px-2 py-3 text-center text-[12px] text-destructive">
-            {repoAssignees.error}
-          </div>
-        ) : (
-          <div>
-            {repoAssignees.data.map((user) => (
-              <button
-                key={user.login}
-                type="button"
-                onClick={() => onToggle(user.login)}
-                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-[12px] hover:bg-accent"
-              >
-                <span
-                  className={cn(
-                    'flex size-3.5 items-center justify-center rounded-sm border',
-                    localAssignees.includes(user.login)
-                      ? 'border-primary bg-primary text-primary-foreground'
-                      : 'border-input'
-                  )}
-                >
-                  {localAssignees.includes(user.login) && checkIcon}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{user.login}</span>
-                  {user.name && (
-                    <span className="block truncate text-[11px] text-muted-foreground">
-                      {user.name}
-                    </span>
-                  )}
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
+        <AssigneeOptions
+          selected={localAssignees}
+          repoAssignees={repoAssignees}
+          onToggle={onToggle}
+        />
       </PopoverContent>
     </Popover>
   )

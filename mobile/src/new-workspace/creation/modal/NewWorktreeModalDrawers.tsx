@@ -7,6 +7,7 @@ import type { useMobileComposerSource } from '../../source-selection/use-mobile-
 import { HostKindIcon } from '../../../components/icons/HostKindIcon'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
+import type { WorkspaceAgentPicker } from '../runtime/use-new-workspace-agent-selection'
 import { newWorktreeFormStylesSheet } from '../forms/new-worktree-form-styles'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import type {
@@ -23,6 +24,9 @@ import { SmartWorkspaceSourceDrawer } from '../../source-selection/presentation/
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
 import type { NewWorktreeDrawerView } from './use-new-worktree-drawer-navigation'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { Folders } from 'lucide-react-native'
+import type { NewWorkspaceGroupOption } from './use-new-workspace-group-target'
 
 type Composer = ReturnType<typeof useMobileComposerSource>
 
@@ -40,22 +44,28 @@ export function NewWorktreeModalDrawers(props: {
   jiraSites: readonly JiraSite[]
   sshReady: boolean
   projectPickerItems: NewWorkspaceProjectOption<MobileWorkspaceRepo>[]
+  /** Folder-backed groups, after the projects: picking one makes a folder workspace over the group. */
+  groupPickerItems: NewWorkspaceGroupOption[]
   selectedProjectId: string | null
   runTargetPickerItems: NewWorkspaceRunTargetOption<MobileWorkspaceRepo>[]
-  pickerAgentOptions: NewWorktreeAgentOption[]
-  selectedAgent: NewWorktreeAgentOption
+  agentPicker: WorkspaceAgentPicker
   setupTrustPrompt: OrcaHookTrustPrompt | null
   creating: boolean
   onSourceRepoChange: (repo: MobileWorkspaceRepo) => void
   onRepoChange: (repo: MobileWorkspaceRepo) => void
+  onRunTargetChange?: (repo: MobileWorkspaceRepo) => void
+  onGroupChange: (group: NewWorkspaceGroupOption['group']) => void
   onAgentChange: (agent: NewWorktreeAgentOption) => void
   onTransitionToForm: () => void
   onApproveSetupTrust: (alwaysTrust: boolean) => void
   onSkipSetupTrust: () => void
   onCloseSetupTrust: () => void
+  /** Set when this computer takes new projects from the phone: the project picker's "Add project…". */
+  onAddProject: (() => void) | null
 }) {
   const styles = useThemedStyles(newWorktreeFormStylesSheet)
   const t = useMobileTranslation()
+  const colors = useMobileColors()
   return (
     <>
       <SmartWorkspaceSourceDrawer
@@ -80,18 +90,36 @@ export function NewWorktreeModalDrawers(props: {
       <PickerListDrawer
         visible={props.visible && props.drawerView === 'project'}
         title={t('components.newWorktreeModalDrawers.project', 'Project')}
-        items={props.projectPickerItems}
+        items={[...props.projectPickerItems, ...props.groupPickerItems]}
         selectedId={props.selectedProjectId ?? ''}
-        onSelect={(item) => props.onRepoChange(item.repo)}
+        onSelect={(item) => {
+          if ('group' in item) {
+            props.onGroupChange(item.group)
+          } else if (item.id !== props.selectedProjectId) {
+            props.onRepoChange(item.repo)
+          }
+        }}
         onClose={props.onTransitionToForm}
-        renderIcon={(item) => (
-          <View
-            style={[
-              styles.repoDot,
-              { backgroundColor: getMobileWorkspaceRepoBadgeColor(item.repo) }
-            ]}
-          />
-        )}
+        {...(props.onAddProject
+          ? {
+              action: {
+                label: t('components.newWorktreeModalDrawers.addProject', 'Add project…'),
+                onPress: props.onAddProject
+              }
+            }
+          : {})}
+        renderIcon={(item) =>
+          'group' in item ? (
+            <Folders size={18} color={colors.textSecondary} />
+          ) : (
+            <View
+              style={[
+                styles.repoDot,
+                { backgroundColor: getMobileWorkspaceRepoBadgeColor(item.repo) }
+              ]}
+            />
+          )
+        }
       />
 
       <PickerListDrawer
@@ -99,7 +127,7 @@ export function NewWorktreeModalDrawers(props: {
         title={t('components.newWorktreeModalDrawers.runOn', 'Run on')}
         items={props.runTargetPickerItems}
         selectedId={props.selectedRepo ? getRepoExecutionHostId(props.selectedRepo) : ''}
-        onSelect={(item) => props.onRepoChange(item.repo)}
+        onSelect={(item) => (props.onRunTargetChange ?? props.onRepoChange)(item.repo)}
         onClose={props.onTransitionToForm}
         renderIcon={(item) => <HostKindIcon hostId={item.hostId} size={18} />}
       />
@@ -107,8 +135,14 @@ export function NewWorktreeModalDrawers(props: {
       <PickerListDrawer
         visible={props.visible && props.drawerView === 'agent'}
         title={t('components.newWorktreeModalDrawers.agent', 'Agent')}
-        items={props.pickerAgentOptions}
-        selectedId={props.selectedAgent.id}
+        subtitle={props.agentPicker.notice}
+        trailing={
+          props.agentPicker.retry
+            ? { label: t('common.retry', 'Retry'), onPress: props.agentPicker.retry }
+            : undefined
+        }
+        items={props.agentPicker.options}
+        selectedId={props.agentPicker.selectedId}
         onSelect={props.onAgentChange}
         onClose={props.onTransitionToForm}
         renderIcon={(agent) => <MobileAgentIcon agentId={agent.id} size={20} />}

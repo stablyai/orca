@@ -1,22 +1,19 @@
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import type { WorkspaceVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { AppState } from '../../../types'
-import {
-  strandedDraftFiles,
-  type StrandedEditorDrafts
-} from '@/lib/workspace/persistence/stranded-editor-drafts'
-import type { OpenFile } from '../types/open-file'
 import { reconcileEditorBufferMembership } from '../buffers/editor-buffer-record'
 import { buildEditorBufferViewIndex } from '../buffers/editor-buffer-views'
-import { buildOwnedEditorFileId } from '../file-ids/editor-file-ids'
+import { markdownPreviewSourceLinker } from '../file-ids/markdown-preview-source-links'
 import { resolveHydratedEditorFileSelection } from '../file-ids/hydrated-editor-file-selection'
 import { resolveHydratedEditorFrontmatter } from '../file-ids/hydrated-editor-frontmatter'
 import {
-  addEditorFileIdMigration,
-  LegacyHydratedEditorFileIndex,
-  shouldHydrateWithOwnedEditorFileId
-} from '../file-ids/hydrated-editor-file-ids'
+  keepUnreplacedFiles,
+  noRestoredFiles,
+  restorePullRequestFiles,
+  restoreSavedEditorFiles,
+  type RestoredFiles,
+  type SessionRestoreScope
+} from './restored-session-files'
 
 export type HydratedEditorSessionState = Pick<
   AppState,
@@ -34,151 +31,163 @@ export type HydratedEditorSessionState = Pick<
   | 'strandedEditorDrafts'
 >
 
+type ScopedEditorHydration = {
+  readonly current: Pick<
+    AppState,
+    | 'openFiles'
+    | 'editorBuffers'
+    | 'editorBufferDetached'
+    | 'editorDrafts'
+    | 'markdownFrontmatterVisible'
+    | 'activeFileId'
+    | 'activeFileIdByWorktree'
+    | 'activeTabType'
+    | 'activeTabTypeByWorktree'
+    | 'strandedEditorDrafts'
+  >
+  readonly replaceWorkspaceKeys: ReadonlySet<string>
+  readonly preserveActiveSelection?: boolean
+}
+
+function replaceRecordKeys<T>(
+  current: Record<string, T>,
+  hydrated: Record<string, T>,
+  replaceKeys: ReadonlySet<string>
+): Record<string, T> {
+  return {
+    ...Object.fromEntries(Object.entries(current).filter(([key]) => !replaceKeys.has(key))),
+    ...Object.fromEntries(Object.entries(hydrated).filter(([key]) => replaceKeys.has(key)))
+  }
+}
+
 /** Restore editor state with per-workspace file rekeys; use current activeWorktreeId because workspace hydration may already have invalidated it. */
 export function buildHydratedEditorSessionState(
   session: WorkspaceSessionState,
   validWorktreeIds: ReadonlySet<string>,
   activeWorktreeId: string | null,
   /** Owners whose editors moved to another host: not stranded here. */
-  movedOwnerKeys: ReadonlySet<string> = new Set()
+  movedOwnerKeys: ReadonlySet<string> = new Set(),
+  scoped?: ScopedEditorHydration
 ): {
   state: HydratedEditorSessionState
   editorFileIdMigrationsByWorktree: Record<string, Map<string, string>>
 } {
-  const openFilesByWorktree = session.openFilesByWorktree ?? {}
-  const persistedActiveFileIdByWorktree = session.activeFileIdByWorktree ?? {}
-  const persistedActiveTabTypeByWorktree = session.activeTabTypeByWorktree ?? {}
-  const persistedMarkdownFrontmatterVisible = session.markdownFrontmatterVisible ?? {}
+  const replaceKeys = scoped?.replaceWorkspaceKeys ?? null
+  const restored = scoped
+    ? keepUnreplacedFiles(scoped.current, scoped.replaceWorkspaceKeys)
+    : noRestoredFiles()
+  const keptFileIds: ReadonlySet<string> = new Set(restored.fileIds)
+  const scope: SessionRestoreScope = { session, validWorktreeIds, replaceKeys }
+  restoreSavedEditorFiles(scope, movedOwnerKeys, restored)
+  const placedTabFileIdsByWorkspace = restorePullRequestFiles(scope, restored)
 
-  const openFiles: OpenFile[] = []
-  const editorDrafts: Record<string, string> = {}
-  const strandedEditorDrafts: StrandedEditorDrafts = {}
-  const usedOpenFileIds = new Set<string>()
-  const legacyFileIndex = new LegacyHydratedEditorFileIndex()
-  const editorFileIdMigrationsByWorktree: Record<string, Map<string, string>> = {}
-  const tabEntityIdsByWorktree = new Map<string, ReadonlySet<string>>()
-  const savedTabEntityIds = (worktreeId: string): ReadonlySet<string> => {
-    let ids = tabEntityIdsByWorktree.get(worktreeId)
-    if (!ids) {
-      ids = new Set((session.unifiedTabs?.[worktreeId] ?? []).map((tab) => tab.entityId))
-      tabEntityIdsByWorktree.set(worktreeId, ids)
-    }
-    return ids
-  }
-  for (const [worktreeId, files] of Object.entries(openFilesByWorktree)) {
-    if (!validWorktreeIds.has(worktreeId)) {
-      // Why: unsaved text is never dropped automatically; keep it for recovery and later saves.
-      const drafts = movedOwnerKeys.has(worktreeId) ? [] : strandedDraftFiles(files)
-      if (drafts.length > 0) {
-        strandedEditorDrafts[worktreeId] = drafts
-      }
-      continue
-    }
-    for (const pf of files) {
-      // Split tabs share one OpenFile; repeated records for the same owner are corruption.
-      if (legacyFileIndex.hasOwner(pf, worktreeId)) {
-        continue
-      }
-      const legacyId = legacyFileIndex.resolve(pf, worktreeId)
-      // Floating/runtime IDs must survive peers disappearing; collision-derived IDs drift when other paths close.
-      const ownedId = buildOwnedEditorFileId(pf.filePath, worktreeId, pf.runtimeEnvironmentId)
-      const id =
-        shouldHydrateWithOwnedEditorFileId(worktreeId, pf.runtimeEnvironmentId) ||
-        usedOpenFileIds.has(pf.filePath) ||
-        // Why: a tab Orca moved to the workspace owning its file names it by its owned id (F42).
-        savedTabEntityIds(worktreeId).has(ownedId)
-          ? ownedId
-          : pf.filePath
-      // Schema permits duplicate owner/path tuples; restore only one or owned IDs collide.
-      if (usedOpenFileIds.has(id)) {
-        continue
-      }
-      usedOpenFileIds.add(id)
-      // Remap legacy collision-derived IDs, not paths; path keys collapse local/runtime twins onto the last owner.
-      addEditorFileIdMigration(editorFileIdMigrationsByWorktree, worktreeId, legacyId, id)
-      legacyFileIndex.add({
-        id: legacyId,
-        filePath: pf.filePath,
-        worktreeId,
-        runtimeEnvironmentId: pf.runtimeEnvironmentId
-      })
-      // Restore logs clean, ignoring persisted dirty/draft/baseline so read-only tabs cannot become writable.
-      const isReadOnly = pf.readOnly === true
-      if (!isReadOnly && pf.dirtyDraftContent !== undefined) {
-        editorDrafts[id] = pf.dirtyDraftContent
-      }
-      openFiles.push({
-        id,
-        filePath: pf.filePath,
-        relativePath: pf.relativePath,
-        worktreeId,
-        // Why: re-detect language on hydrate — older sessions stored ids from before extensions like .ipynb were supported.
-        language: detectLanguage(pf.relativePath || pf.filePath),
-        isDirty: !isReadOnly && pf.dirtyDraftContent !== undefined,
-        isPreview: pf.isPreview,
-        runtimeEnvironmentId: pf.runtimeEnvironmentId,
-        mirroredFromRuntimeSession: pf.mirroredFromRuntimeSession,
-        externalSshTargetId: pf.externalSshTargetId,
-        ...(isReadOnly ? { readOnly: true } : {}),
-        ...(isReadOnly && pf.liveTail === true ? { liveTail: true } : {}),
-        lastKnownDiskSignature: isReadOnly ? undefined : pf.lastKnownDiskSignature,
-        mode: 'edit'
-      })
-    }
-  }
-
-  const { activeFileId: nextActiveFileId, activeFileIdByWorktree: filteredActiveFileIdByWorktree } =
-    resolveHydratedEditorFileSelection({
-      openFiles,
-      validWorktreeIds,
-      activeWorktreeId,
-      persistedActiveFileIds: persistedActiveFileIdByWorktree,
-      migrations: editorFileIdMigrationsByWorktree
-    })
-  const activeTabType: WorkspaceVisibleTabType =
-    activeWorktreeId && persistedActiveTabTypeByWorktree[activeWorktreeId]
-      ? persistedActiveTabTypeByWorktree[activeWorktreeId]
-      : 'terminal'
-
-  const filteredActiveTabTypeByWorktree = Object.fromEntries(
-    Object.entries(persistedActiveTabTypeByWorktree).filter(([wId, tabType]) => {
-      if (!validWorktreeIds.has(wId)) {
-        return false
-      }
-      if (tabType !== 'editor') {
-        return true
-      }
-      // Why: an "editor" marker is valid only if the worktree restored a concrete active file; otherwise it's a stale marker.
-      return Boolean(filteredActiveFileIdByWorktree[wId])
-    })
+  const restoredSelection = restoreActiveSelection(
+    scope,
+    activeWorktreeId,
+    restored,
+    placedTabFileIdsByWorkspace
   )
-
-  // Why: transient diff/conflict surfaces aren't restored, so clear a stale "editor" marker and fall back to terminal.
-  const nextActiveTabType =
-    nextActiveFileId || activeTabType !== 'editor' ? activeTabType : 'terminal'
-  const markdownFrontmatterVisible = resolveHydratedEditorFrontmatter(
-    persistedMarkdownFrontmatterVisible,
-    usedOpenFileIds,
-    editorFileIdMigrationsByWorktree
+  const hydratedFrontmatter = resolveHydratedEditorFrontmatter(
+    session.markdownFrontmatterVisible ?? {},
+    restored.fileIds,
+    restored.fileIdMigrationsByWorktree
   )
+  const keptOnly = <T>(record: Record<string, T>): Record<string, T> =>
+    Object.fromEntries(Object.entries(record).filter(([id]) => keptFileIds.has(id)))
 
+  const { openFiles } = restored
   // Why own records: the record middleware joins restored views once their identities resolve.
   const viewIndex = buildEditorBufferViewIndex(openFiles, (file) => file.id)
   return {
     state: {
-      openFiles,
+      openFiles: openFiles.map(markdownPreviewSourceLinker(openFiles)),
       // Why fresh: a restored tab's buffer state comes from the session, not a same-id tab it replaces.
-      editorBuffers: reconcileEditorBufferMembership({}, openFiles, viewIndex),
+      editorBuffers: reconcileEditorBufferMembership(
+        scoped?.current.editorBuffers ?? {},
+        openFiles,
+        viewIndex
+      ),
       ...viewIndex,
-      editorBufferDetached: {},
-      editorDrafts,
-      markdownFrontmatterVisible,
-      activeFileId: nextActiveFileId,
-      activeFileIdByWorktree: filteredActiveFileIdByWorktree,
-      activeTabType: nextActiveTabType,
-      activeTabTypeByWorktree: filteredActiveTabTypeByWorktree,
-      strandedEditorDrafts
+      editorBufferDetached: scoped ? keptOnly(scoped.current.editorBufferDetached) : {},
+      editorDrafts: restored.editorDrafts,
+      markdownFrontmatterVisible: scoped
+        ? { ...keptOnly(scoped.current.markdownFrontmatterVisible), ...hydratedFrontmatter }
+        : hydratedFrontmatter,
+      ...(scoped
+        ? mergeScopedSelection(scoped, restoredSelection, activeWorktreeId)
+        : restoredSelection),
+      strandedEditorDrafts: restored.strandedEditorDrafts
     },
-    editorFileIdMigrationsByWorktree
+    editorFileIdMigrationsByWorktree: restored.fileIdMigrationsByWorktree
+  }
+}
+
+type ActiveEditorSelection = Pick<
+  AppState,
+  'activeFileId' | 'activeFileIdByWorktree' | 'activeTabType' | 'activeTabTypeByWorktree'
+>
+
+function restoreActiveSelection(
+  { session, validWorktreeIds }: SessionRestoreScope,
+  activeWorktreeId: string | null,
+  restored: RestoredFiles,
+  placedTabFileIdsByWorkspace: ReadonlyMap<string, ReadonlySet<string>>
+): ActiveEditorSelection {
+  const persistedFileIds = session.activeFileIdByWorktree ?? {}
+  const persistedTabTypes = session.activeTabTypeByWorktree ?? {}
+  const selected = resolveHydratedEditorFileSelection({
+    openFiles: restored.openFiles,
+    validWorktreeIds,
+    activeWorktreeId,
+    persistedActiveFileIds: persistedFileIds,
+    migrations: restored.fileIdMigrationsByWorktree
+  })
+  const activeFileIdByWorktree = { ...selected.activeFileIdByWorktree }
+  for (const [worktreeId, placedIds] of placedTabFileIdsByWorkspace) {
+    const persisted = persistedFileIds[worktreeId]
+    if (persisted && placedIds.has(persisted)) {
+      activeFileIdByWorktree[worktreeId] = persisted
+    }
+  }
+  const activeFileId =
+    (activeWorktreeId ? activeFileIdByWorktree[activeWorktreeId] : undefined) ??
+    selected.activeFileId
+  const persistedTabType: WorkspaceVisibleTabType =
+    (activeWorktreeId && persistedTabTypes[activeWorktreeId]) || 'terminal'
+  // Why: transient diff/conflict surfaces aren't restored, so clear a stale "editor" marker and fall back to terminal.
+  const activeTabType =
+    activeFileId || persistedTabType !== 'editor' ? persistedTabType : 'terminal'
+  const activeTabTypeByWorktree = Object.fromEntries(
+    Object.entries(persistedTabTypes).filter(
+      ([worktreeId, tabType]) =>
+        validWorktreeIds.has(worktreeId) &&
+        // Why: an "editor" marker is valid only if the worktree restored a concrete active file; otherwise it's a stale marker.
+        (tabType !== 'editor' || Boolean(activeFileIdByWorktree[worktreeId]))
+    )
+  )
+  return { activeFileId, activeFileIdByWorktree, activeTabType, activeTabTypeByWorktree }
+}
+
+/** Keeps the selections of workspaces the session does not replace. */
+function mergeScopedSelection(
+  { current, replaceWorkspaceKeys, preserveActiveSelection }: ScopedEditorHydration,
+  restored: ActiveEditorSelection,
+  activeWorktreeId: string | null
+): ActiveEditorSelection {
+  const preserveActive =
+    preserveActiveSelection || !activeWorktreeId || !replaceWorkspaceKeys.has(activeWorktreeId)
+  return {
+    activeFileId: preserveActive ? current.activeFileId : restored.activeFileId,
+    activeFileIdByWorktree: replaceRecordKeys(
+      current.activeFileIdByWorktree,
+      restored.activeFileIdByWorktree,
+      replaceWorkspaceKeys
+    ),
+    activeTabType: preserveActive ? current.activeTabType : restored.activeTabType,
+    activeTabTypeByWorktree: replaceRecordKeys(
+      current.activeTabTypeByWorktree,
+      restored.activeTabTypeByWorktree,
+      replaceWorkspaceKeys
+    )
   }
 }

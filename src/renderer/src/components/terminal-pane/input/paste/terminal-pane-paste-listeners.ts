@@ -7,7 +7,8 @@ import { keybindingMatchesAction } from '../../../../../../shared/keybindings/ma
 import {
   firesNativePasteEvent,
   getClipboardEventText,
-  isClipboardEventPasteRequired
+  isClipboardEventPasteRequired,
+  shouldSuppressNativePaste
 } from '../../clipboard/terminal-clipboard-event-paste'
 import { assertClipboardTextWithinLimitWithYield } from '../../../../../../shared/clipboard/clipboard-text'
 import { pasteTerminalClipboard } from '../../clipboard/terminal-clipboard-paste'
@@ -17,6 +18,7 @@ import {
   requestNativePasteForUnreadWindowsClipboard
 } from './terminal-unread-clipboard-native-paste'
 import { clipboardEventCopiedFilePaths } from '@/components/native-chat/paste/native-chat-clipboard-payload'
+import { clipboardEventImageFile } from '../../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
 import {
   APP_MENU_SELECTION_ACTION_EVENT,
@@ -24,31 +26,34 @@ import {
 } from '@/lib/app-commands/app-menu-selection-actions'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { copyTerminalSelection } from '../../clipboard/terminal-selection-copy'
-import { isInsideNativeChatCover } from '../../chat/native-chat-covered-pane'
+import { isInsideNativeChatCover } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 import {
   resolveTerminalKeyboardPane,
   synchronizeTerminalKeyboardPane
 } from '../keyboard/terminal-keyboard-pane-resolution'
-import type { TerminalPaneCloseController } from '../../layout/close/use-terminal-pane-close-actions'
-import {
-  formatClipboardImagePasteError,
-  type TerminalPanePasteExecution
-} from './terminal-pane-paste-execution'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
+import type { TerminalPanePasteExecution } from './terminal-pane-paste-execution'
+import { formatClipboardImagePasteError } from './terminal-paste-errors'
 
 export function registerTerminalPanePasteListeners({
+  tabSurface,
+  paneHost,
+  errors,
+  config,
   container,
-  controller,
   execution,
   isMac,
   shortcutPlatform
-}: {
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'errors' | 'config'> & {
   container: HTMLDivElement
-  controller: TerminalPaneCloseController
   execution: TerminalPanePasteExecution
   isMac: boolean
   shortcutPlatform: NodeJS.Platform
 }): () => void {
-  const { keybindings, managerRef, paneTransportsRef, setTerminalError, worktreeId } = controller
+  const { worktreeId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { setTerminalError } = errors
+  const { keybindings } = config
   const {
     createPaneClipboardCopiedFiles,
     executePanePasteText,
@@ -57,24 +62,6 @@ export function registerTerminalPanePasteListeners({
   } = execution
   let suppressNextNativePaste = false
   let pasteSuppressionTimerId: number | null = null
-  const shouldSuppressNativePaste = (event: KeyboardEvent): boolean => {
-    const key = event.key.toLowerCase()
-    return (
-      (isMac &&
-        key === 'v' &&
-        event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.shiftKey) ||
-      (!isMac && key === 'v' && event.ctrlKey && !event.metaKey && !event.altKey) ||
-      (!isMac &&
-        event.key === 'Insert' &&
-        event.shiftKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey)
-    )
-  }
   const onKeyPaste = (event: KeyboardEvent): void => {
     const target = event.target
     if (
@@ -91,7 +78,7 @@ export function registerTerminalPanePasteListeners({
       { context: 'terminal' }
     )
     if (!matchesPaste) {
-      if (shouldSuppressNativePaste(event)) {
+      if (shouldSuppressNativePaste(event, shortcutPlatform)) {
         suppressNextNativePaste = true
         if (pasteSuppressionTimerId !== null) {
           window.clearTimeout(pasteSuppressionTimerId)
@@ -171,6 +158,7 @@ export function registerTerminalPanePasteListeners({
           linkHtml: '',
           hasImage: null
         }),
+        eventImage: eventText ? null : clipboardEventImageFile(event),
         eventCopiedFilePaths,
         eventCarriedFiles,
         isUnreadWindowsClipboardFallback

@@ -9,20 +9,18 @@ import {
   readCurrentBranch,
   readBranchSwitchHead
 } from './branch-switch-target'
-import { access } from 'node:fs/promises'
-import * as path from 'node:path'
 import type { GitStatusResult } from '../../../../shared/git/status/git-status-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isGitWorktreeMutationInFlight } from '../../command-runner/git-worktree-mutation-state'
-import { resolveGitDir } from '../../source-control/resolve-git-dir'
+import { readOperationInProgress } from '../../source-control/mutations/git-conflict-operation'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
-import { parseCheckoutSkippedPaths } from './checkout-skipped-paths'
+import { parseCheckoutOverwriteRefusal, parseCheckoutSkippedPaths } from './checkout-skipped-paths'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** A switch Orca refused before touching the checkout; the message is shown to the user as-is. */
 export class BranchSwitchRefusedError extends Error {
@@ -100,15 +98,6 @@ export async function withCheckoutLock<T>(worktreePath: string, run: () => Promi
   }
 }
 
-async function exists(target: string): Promise<boolean> {
-  try {
-    await access(target)
-    return true
-  } catch {
-    return false
-  }
-}
-
 function changedFilesReason(status: GitStatusResult): string {
   const count = status.statusLength ?? status.entries.length
   const first = status.entries[0]
@@ -128,10 +117,10 @@ async function firstHiddenSubmoduleEdit(
   worktreePath: string,
   options: GitRuntimeOptions
 ): Promise<string | null> {
-  const execution = {
-    ...gitOptionsForWorktree(worktreePath, { ...options, admissionTier: 'interactive' }),
-    env: gitOptionalLocksDisabledEnv()
-  }
+  const execution = gitOptionsForWorktree(worktreePath, {
+    ...options,
+    admissionTier: 'interactive'
+  })
   // No gitlink in the index, nothing hidden: skip a second working-tree walk on every switch.
   // The index decides, not `.gitmodules` on disk (sparse checkout can omit it while git still
   // reads submodule config from the index). Modes only keep large indexes under the output cap;
@@ -212,18 +201,16 @@ async function readRefusal(
       }
     } catch (error) {
       return refuse(
-        `Orca couldn't read this checkout's changes, so it didn't switch branches. ${error instanceof Error ? error.message : String(error)}`
+        `Orca couldn't read this checkout's changes, so it didn't switch branches. ${errorMessage(error)}`
       )
     }
   }
-  const revertInProgress = await exists(
-    path.join(await resolveGitDir(worktreePath, options), 'REVERT_HEAD')
-  )
-  const operation = status.conflictOperation !== 'unknown' ? status.conflictOperation : null
-  if (operation ?? revertInProgress) {
-    return refuse(
-      `Finish or abort the ${operation ?? 'revert'} in progress before switching branches.`
-    )
+  const operation =
+    status.conflictOperation !== 'unknown'
+      ? status.conflictOperation
+      : await readOperationInProgress(worktreePath, options)
+  if (operation) {
+    return refuse(`Finish or abort the ${operation} in progress before switching branches.`)
   }
   if (await isGitWorktreeMutationInFlight(worktreePath, options)) {
     return refuse(
@@ -293,6 +280,10 @@ export async function switchBranchGuarded(
         landedTarget !== branch ||
         (commitTarget && (await readCurrentBranch(worktreePath, options)) !== null)
       ) {
+        const overwrite = parseCheckoutOverwriteRefusal(readGitCommandFailureStderr(error) ?? '')
+        if (overwrite) {
+          throw new BranchSwitchRefusedError(overwrite)
+        }
         if (commitTarget) {
           throw new Error(
             gitFailureLine(readGitCommandFailureStderr(error) ?? '') ??

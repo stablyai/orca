@@ -2,11 +2,11 @@ import { createNativeChatFileHref, routeNativeChatHref } from './native-chat-hre
 import { formatFileLinkLocation, parseFileLinkLocation } from '../../file-links/file-link-location'
 import {
   extractTerminalFileLinkReadings,
-  extractTerminalFileLinks,
   type ParsedTerminalFileLink
 } from '../../terminal/links/terminal-links'
 import { ROOTED_PATH_START_PATTERN } from '../../terminal/links/terminal-file-link-detection-ranges'
 import { preferLongestNonOverlappingMatches } from '../../text/longest-non-overlapping-matches'
+import { stripNativeChatRootName } from './native-chat-root-name'
 
 /**
  * A chat link's mdast `data` says where it came from: Orca found the path in plain text, or the
@@ -42,6 +42,9 @@ type MarkdownNode = {
 /** Whether a detected path names a file on the chat's host; the terminal's own check. */
 export type FileLinkExists = (link: ParsedTerminalFileLink) => boolean
 
+/** The link as written when it exists, else under the chat's folder when it starts with that folder's name. */
+type FindFileLink = (link: ParsedTerminalFileLink) => ParsedTerminalFileLink | null
+
 function looksLikeFilePath(link: ParsedTerminalFileLink, isProse: boolean): boolean {
   const hasRootedPrefix = ROOTED_PATH_START_PATTERN.test(link.pathText)
   const hasLineSuffix = link.line !== null || link.column !== null
@@ -62,10 +65,10 @@ function isLinkifiableFile(link: ParsedTerminalFileLink, isProse: boolean): bool
 // Underline only host-confirmed paths; choose the longest existing candidate when spaced spans overlap tokens.
 function selectExistingLinks(
   candidates: ParsedTerminalFileLink[],
-  exists: FileLinkExists
+  find: FindFileLink
 ): ParsedTerminalFileLink[] {
   return preferLongestNonOverlappingMatches(
-    candidates.filter((link) => exists(link)),
+    candidates.map(find).filter((link) => link !== null),
     {
       length: (link) => link.endIndex - link.startIndex,
       overlaps: (left, right) =>
@@ -129,60 +132,80 @@ function createFileLinkNode(link: ParsedTerminalFileLink, child: MarkdownNode): 
   }
 }
 
-function splitTextSegment(value: string, exists: FileLinkExists): MarkdownNode[] {
-  const { links: textLinks, guesses } = extractTerminalFileLinkReadings(value)
+// Prose only links paths with a separator. Inline code can still name a bare file.
+const PROSE_OPTIONS = { skipBareFilenames: true }
+
+function appendTextSegment(
+  value: string,
+  find: FindFileLink,
+  windowsHost: boolean,
+  out: MarkdownNode[]
+): void {
+  const { links: textLinks, guesses } = extractTerminalFileLinkReadings(
+    value,
+    windowsHost,
+    PROSE_OPTIONS
+  )
   const links = selectExistingLinks(
     [...textLinks, ...guesses]
       .filter((link) => !hasPartialPathBoundary(value, link))
       .filter((link) => isLinkifiableFile(link, true)),
-    exists
+    find
   )
   if (links.length === 0) {
-    return [{ type: 'text', value }]
+    out.push({ type: 'text', value })
+    return
   }
 
-  const children: MarkdownNode[] = []
   let cursor = 0
   for (const link of links) {
     if (link.startIndex > cursor) {
-      children.push({ type: 'text', value: value.slice(cursor, link.startIndex) })
+      out.push({ type: 'text', value: value.slice(cursor, link.startIndex) })
     }
-    children.push(createFileLinkNode(link, { type: 'text', value: link.displayText }))
+    out.push(createFileLinkNode(link, { type: 'text', value: link.displayText }))
     cursor = link.endIndex
   }
   if (cursor < value.length) {
-    children.push({ type: 'text', value: value.slice(cursor) })
+    out.push({ type: 'text', value: value.slice(cursor) })
   }
-  return children
 }
 
-function splitUnquotedText(value: string, exists: FileLinkExists): MarkdownNode[] {
-  const children: MarkdownNode[] = []
+function appendUnquotedText(
+  value: string,
+  find: FindFileLink,
+  windowsHost: boolean,
+  out: MarkdownNode[]
+): void {
   let cursor = 0
   for (const match of value.matchAll(SENTENCE_PATH_PUNCTUATION_PATTERN)) {
     const punctuationIndex = (match.index ?? 0) + match[0].length - 1
     if (!isSafeTrailingBoundary(value, punctuationIndex)) {
       continue
     }
-    children.push(...splitTextSegment(value.slice(cursor, punctuationIndex), exists))
-    children.push({ type: 'text', value: value[punctuationIndex] })
+    appendTextSegment(value.slice(cursor, punctuationIndex), find, windowsHost, out)
+    out.push({ type: 'text', value: value[punctuationIndex] })
     cursor = punctuationIndex + 1
   }
   if (cursor === 0) {
-    return splitTextSegment(value, exists)
+    appendTextSegment(value, find, windowsHost, out)
+    return
   }
-  children.push(...splitTextSegment(value.slice(cursor), exists))
-  return children
+  appendTextSegment(value.slice(cursor), find, windowsHost, out)
 }
 
-function exactFileLink(value: string, exists: FileLinkExists): ParsedTerminalFileLink | null {
-  const { links, guesses } = extractTerminalFileLinkReadings(value)
+function exactFileLink(
+  value: string,
+  find: FindFileLink,
+  windowsHost: boolean,
+  readings = extractTerminalFileLinkReadings(value, windowsHost)
+): ParsedTerminalFileLink | null {
+  const { links, guesses } = readings
   // Literal paths with an unmatched `)` are returned as guesses so host verification decides.
   const exactLink = [...links, ...guesses].find(
     (link) => link.startIndex === 0 && link.endIndex === value.length
   )
   if (exactLink && isLinkifiableFile(exactLink, false)) {
-    return exists(exactLink) ? exactLink : null
+    return find(exactLink)
   }
   if (!/\s/.test(value)) {
     return null
@@ -204,55 +227,65 @@ function exactFileLink(value: string, exists: FileLinkExists): ParsedTerminalFil
     endIndex: value.length,
     displayText: value
   }
-  return isLinkifiableFile(explicitLink, false) && exists(explicitLink) ? explicitLink : null
+  return isLinkifiableFile(explicitLink, false) ? find(explicitLink) : null
 }
 
-function splitTextNode(value: string, exists: FileLinkExists): MarkdownNode[] {
+function appendTextNode(
+  value: string,
+  find: FindFileLink,
+  windowsHost: boolean,
+  out: MarkdownNode[]
+): void {
   // Prose paths need a separator (isLinkifiableFile); skip the scans for text that has none.
   if (!/[\\/]/.test(value)) {
-    return [{ type: 'text', value }]
+    out.push({ type: 'text', value })
+    return
   }
-  const children: MarkdownNode[] = []
   let cursor = 0
   for (const match of value.matchAll(QUOTED_TEXT_PATTERN)) {
     const content = match[1] ?? match[2]
-    const link = content ? exactFileLink(content, exists) : null
+    const link = content ? exactFileLink(content, find, windowsHost) : null
     if (!content || !link) {
       continue
     }
     const matchIndex = match.index ?? 0
     const quote = match[0][0]
-    children.push(...splitUnquotedText(value.slice(cursor, matchIndex), exists))
-    children.push({ type: 'text', value: quote })
-    children.push(createFileLinkNode(link, { type: 'text', value: content }))
-    children.push({ type: 'text', value: quote })
+    appendUnquotedText(value.slice(cursor, matchIndex), find, windowsHost, out)
+    out.push({ type: 'text', value: quote })
+    out.push(createFileLinkNode(link, { type: 'text', value: content }))
+    out.push({ type: 'text', value: quote })
     cursor = matchIndex + match[0].length
   }
   if (cursor === 0) {
-    return splitUnquotedText(value, exists)
+    appendUnquotedText(value, find, windowsHost, out)
+    return
   }
-  children.push(...splitUnquotedText(value.slice(cursor), exists))
-  return children
+  appendUnquotedText(value.slice(cursor), find, windowsHost, out)
 }
 
-function inlineCodeFileLink(node: MarkdownNode, exists: FileLinkExists): MarkdownNode | null {
+function inlineCodeFileLink(
+  node: MarkdownNode,
+  find: FindFileLink,
+  windowsHost: boolean
+): MarkdownNode | null {
   const value = node.value?.trim()
   if (!value) {
     return null
   }
+  const readings = extractTerminalFileLinkReadings(value, windowsHost)
   // Dotted bare words still need separators, keeping versions/model names plain.
-  const bare = extractTerminalFileLinks(value).find(
+  const bare = [...readings.links, ...readings.guesses].find(
     (candidate) =>
       candidate.startIndex === 0 &&
       candidate.endIndex === value.length &&
       !/[\\/]/.test(candidate.pathText) &&
       (!candidate.pathText.includes('.') || looksLikeFilePath(candidate, false))
   )
-  const link = bare ? (exists(bare) ? bare : null) : exactFileLink(value, exists)
+  const link = bare ? find(bare) : exactFileLink(value, find, windowsHost, readings)
   return link ? createFileLinkNode(link, node) : null
 }
 
-function transformFileLinks(node: MarkdownNode, exists: FileLinkExists): void {
+function transformFileLinks(node: MarkdownNode, find: FindFileLink, windowsHost: boolean): void {
   if (node.type === 'link') {
     const route = routeNativeChatHref(node.url)
     if (route.kind === 'file') {
@@ -273,20 +306,33 @@ function transformFileLinks(node: MarkdownNode, exists: FileLinkExists): void {
   const children: MarkdownNode[] = []
   for (const child of node.children) {
     if (child.type === 'text' && child.value !== undefined) {
-      children.push(...splitTextNode(child.value, exists))
+      appendTextNode(child.value, find, windowsHost, children)
       continue
     }
     if (child.type === 'inlineCode') {
-      children.push(inlineCodeFileLink(child, exists) ?? child)
+      children.push(inlineCodeFileLink(child, find, windowsHost) ?? child)
       continue
     }
-    transformFileLinks(child, exists)
+    transformFileLinks(child, find, windowsHost)
     children.push(child)
   }
   node.children = children
 }
 
 /** Explicit markdown links stay links; detected paths in an mdast tree link only once `exists` confirms them, in place. */
-export function linkNativeChatFilePaths(tree: MarkdownNode, exists: FileLinkExists): void {
-  transformFileLinks(tree, exists)
+export function linkNativeChatFilePaths(
+  tree: MarkdownNode,
+  exists: FileLinkExists,
+  windowsHost = false,
+  rootName?: string
+): void {
+  const find: FindFileLink = (link) => {
+    if (exists(link)) {
+      return link
+    }
+    const pathText = stripNativeChatRootName(link.pathText, rootName, windowsHost)
+    const stripped = pathText === null ? null : { ...link, pathText }
+    return stripped && exists(stripped) ? stripped : null
+  }
+  transformFileLinks(tree, find, windowsHost)
 }

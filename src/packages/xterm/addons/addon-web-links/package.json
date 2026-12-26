@@ -1,0 +1,12 @@
+{
+  "name": "@xterm/addon-web-links",
+  "version": "0.13.0-beta.334",
+  "private": true,
+  "license": "MIT",
+  "main": "lib/addon-web-links.js",
+  "module": "lib/addon-web-links.mjs",
+  "types": "typings/addon-web-links.d.ts",
+  "peerDependencies": {
+    "@xterm/xterm": "workspace:*"
+  }
+}

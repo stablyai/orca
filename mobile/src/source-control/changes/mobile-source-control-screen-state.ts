@@ -42,7 +42,7 @@ export type LoadStatusOptions = {
 }
 
 export type GitRequestError = Error & { code?: string }
-export type GitCommitResult = { success: boolean; error?: string }
+export type GitCommitResult = { success: boolean; error?: string; errorCode?: string }
 
 export type MobileGitStatusEntryView = MobileGitStatusEntry & {
   canDiscard: boolean
@@ -101,10 +101,6 @@ export const SOURCE_CONTROL_ACTION_ICONS: Record<MobileSourceControlActionIcon, 
 
 export const SELECTOR_RETRY_COUNT = 3
 export const SELECTOR_RETRY_DELAY_MS = 250
-
-export function wait(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 export function formatBranchLabel(
   branch: string | undefined,

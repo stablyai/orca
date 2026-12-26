@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { hostCopyMessageText } from '@/lib/host-copy/host-copy-text'
 import { mcpServerStatusLine } from './native-chat-mcp-server-text'
 import {
   agentSessionMcpRowFailure,
@@ -21,7 +22,9 @@ import { useDeferredPending } from './use-deferred-pending'
 
 export type McpServerAction = Exclude<AgentSessionMcpOperation, { action: 'status' }>
 
-const DOT_CLASS: Record<Exclude<AgentSessionMcpServer['status'], 'pending'>, string> = {
+const DOT_CLASS: Record<Exclude<AgentSessionMcpServer['status'], 'pending'>, string> & {
+  pending?: undefined
+} = {
   connected: 'bg-status-success',
   'needs-auth': 'bg-status-warning',
   failed: 'bg-destructive',
@@ -31,7 +34,7 @@ const DOT_CLASS: Record<Exclude<AgentSessionMcpServer['status'], 'pending'>, str
 }
 
 /** The label keeps its width while a spinner stands in for it. */
-function PendingLabel({ pending, children }: { pending: boolean; children: ReactNode }) {
+export function PendingLabel({ pending, children }: { pending: boolean; children: ReactNode }) {
   const spinning = useDeferredPending(pending)
   return (
     <span className="relative inline-flex items-center justify-center">
@@ -117,7 +120,8 @@ export function NativeChatMcpServerRow({
       )}
       {cancel}
     </>
-  ) : (server.canSignIn || signInWithOrca) && server.status === 'needs-auth' ? (
+  ) : (server.canSignIn || signInWithOrca) &&
+    agentSessionMcpShownStatus(server) === 'needs-auth' ? (
     <Button
       type="button"
       size="xs"
@@ -128,7 +132,9 @@ export function NativeChatMcpServerRow({
         {t('components.native-chat.mcp.signIn.action', 'Sign in')}
       </PendingLabel>
     </Button>
-  ) : server.canReconnect && agentSessionMcpShownStatus(server) === 'failed' ? (
+  ) : server.canReconnect &&
+    server.orcaChange !== 'changed' &&
+    agentSessionMcpShownStatus(server) === 'failed' ? (
     <Button
       type="button"
       variant="outline"
@@ -156,7 +162,10 @@ export function NativeChatMcpServerRow({
             />
           )}
         </span>
-        <span className="max-w-1/2 shrink-0 truncate font-medium text-foreground">
+        <span
+          className="max-w-1/2 shrink-0 truncate font-medium text-foreground"
+          title={server.name}
+        >
           {agentSessionMcpServerDisplayName(server)}
         </span>
         <span
@@ -199,8 +208,9 @@ export function NativeChatMcpServerRow({
               )
             : refusal.kind === 'stillFailing'
               ? t('components.native-chat.mcp.stillFailing', 'Still failing after reconnecting.')
-              : (refusal.message ??
-                t('components.native-chat.mcp.actionFailed', 'Couldn’t do that. Try again.'))}
+              : refusal.message === null
+                ? t('components.native-chat.mcp.actionFailed', 'Couldn’t do that. Try again.')
+                : hostCopyMessageText(refusal.message, t)}
         </p>
       ) : null}
     </li>

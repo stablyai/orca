@@ -1,6 +1,6 @@
-import { readdir } from 'node:fs/promises'
 import { existsSync, readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 /** Immutable artifact from the initial transition to SQLite authority. */
 export function profileStateJsonExportPath(dataFile: string, revision: number): string {
@@ -19,25 +19,12 @@ export function profileStateJsonExportPaths(dataFile: string): readonly string[]
   return parseExportPaths(dataFile, readdirSync(directory))
 }
 
-export async function profileStateJsonExportPathsAsync(
-  dataFile: string
-): Promise<readonly string[]> {
-  try {
-    return parseExportPaths(dataFile, await readdir(dirname(dataFile)))
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return []
-    }
-    throw error
-  }
-}
-
 function parseExportPaths(dataFile: string, entries: string[]): readonly string[] {
   const directory = dirname(dataFile)
   const prefix = `${basename(dataFile)}.sqlite-export.`
   return entries
     .flatMap((name) => {
-      const match = new RegExp(`^${escapeRegExp(prefix)}(\\d+)\\.json$`).exec(name)
+      const match = new RegExp(`^${escapeRegex(prefix)}(\\d+)\\.json$`).exec(name)
       if (match === null) {
         return []
       }
@@ -48,8 +35,4 @@ function parseExportPaths(dataFile: string, entries: string[]): readonly string[
     })
     .sort((left, right) => right.revision - left.revision)
     .map(({ path }) => path)
-}
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

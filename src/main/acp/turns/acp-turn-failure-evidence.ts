@@ -17,6 +17,7 @@ export type AcpTurnFailureReport = Pick<
   | 'modelNotSelected'
   | 'usageLimit'
   | 'providerFailure'
+  | 'predictionPermissionDenied'
 >
 
 export type AcpTurnFailureEvidence = {
@@ -27,6 +28,7 @@ export type AcpTurnFailureEvidence = {
   modelNotSelected?: boolean
   usageLimited: boolean
   providerFailure: boolean
+  predictionPermissionDenied?: true
   usageLimit?: AgentSessionUsageLimit
 }
 
@@ -40,23 +42,34 @@ export function mergeAcpTurnFailureEvidence(
     notSignedIn,
     modelNotSelected,
     usageLimit,
-    providerFailure
+    providerFailure,
+    predictionPermissionDenied
   }: AcpTurnFailureReport
 ): AcpTurnFailureEvidence {
   const authenticationRequired = notSignedIn === true || previous?.notSignedIn === true
+  const usageLimited =
+    !authenticationRequired && (stopReason === 'rate_limit' || previous?.usageLimited === true)
+  const denied =
+    !authenticationRequired &&
+    !usageLimited &&
+    (predictionPermissionDenied === true || previous?.predictionPermissionDenied === true)
+  const needsDetail =
+    !previous?.text || (previous.frame === undefined && failureFrame !== undefined)
+  const detail =
+    needsDetail && text !== undefined ? (providerDiagnostic(text, 'person')?.text ?? '') : ''
+  // Later details can fill a missing frame only for the same diagnostic.
+  const frame = previous?.text
+    ? (previous.frame ??
+      (failureFrame !== undefined && previous.text === detail ? failureFrame : undefined))
+    : failureFrame
   return {
-    text:
-      previous?.text ||
-      (text === undefined ? '' : (providerDiagnostic(text, 'person')?.text ?? '')),
-    // The frame goes with the words it explains: an earlier diagnostic keeps its own.
-    ...(previous?.text
-      ? previous.frame !== undefined && { frame: previous.frame }
-      : failureFrame !== undefined && { frame: failureFrame }),
+    text: previous?.text || detail,
+    ...(frame !== undefined && { frame }),
     notSignedIn: authenticationRequired,
     modelNotSelected: modelNotSelected === true || previous?.modelNotSelected === true,
-    usageLimited:
-      !authenticationRequired && (stopReason === 'rate_limit' || previous?.usageLimited === true),
+    usageLimited,
     providerFailure: providerFailure === true || previous?.providerFailure === true,
+    ...(denied ? { predictionPermissionDenied: true as const } : {}),
     usageLimit: usageLimit ?? previous?.usageLimit
   }
 }
@@ -67,6 +80,7 @@ export function acpProviderFailed(evidence: AcpTurnFailureEvidence): boolean {
     evidence.notSignedIn ||
     evidence.modelNotSelected === true ||
     evidence.usageLimited ||
-    evidence.providerFailure
+    evidence.providerFailure ||
+    evidence.predictionPermissionDenied === true
   )
 }

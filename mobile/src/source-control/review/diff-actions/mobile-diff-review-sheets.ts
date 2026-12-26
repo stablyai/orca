@@ -69,10 +69,6 @@ export function reduceReviewSheets(
   }
 }
 
-export function reviewComposer(state: ReviewSheetsState): ComposerState | null {
-  return state.requested?.kind === 'composer' ? state.requested.composer : null
-}
-
 export function reviewSheetIntents(dispatch: (action: ReviewSheetsAction) => void) {
   return {
     openSheet: (sheet: ReviewSheet) => dispatch({ type: 'open', sheet }),

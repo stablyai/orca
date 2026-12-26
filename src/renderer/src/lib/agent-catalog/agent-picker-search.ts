@@ -1,5 +1,6 @@
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import { isWhitespaceCode } from '../../../../shared/text/whitespace-code'
 
 type RankedAgent = {
   agent: AgentCatalogEntry
@@ -88,6 +89,9 @@ export function agentPickerBlankTerminalMatches(rawQuery: string): boolean {
 }
 
 function scoreAgent(agent: AgentCatalogEntry, query: string): number {
+  if (normalizeSearchText(agent.cmd) === query) {
+    return -1
+  }
   return Math.min(
     scoreCandidate(query, agent.label, 0),
     scoreCandidate(query, agent.id, 600, 1),
@@ -211,7 +215,7 @@ function normalizeSearchText(value: string): string {
   let pendingWhitespace = false
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index)
-    if (isAgentPickerWhitespace(code)) {
+    if (isWhitespaceCode(code)) {
       pendingWhitespace = normalized.length > 0
       continue
     }
@@ -229,20 +233,4 @@ function getAgentPickerSearchQuery(rawQuery: string): string | null {
     return null
   }
   return normalizeSearchText(rawQuery)
-}
-
-function isAgentPickerWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }

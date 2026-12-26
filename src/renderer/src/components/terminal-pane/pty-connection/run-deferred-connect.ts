@@ -8,13 +8,23 @@ import {
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
 import { useAppStore } from '@/store/index'
-import { createCodexBackfillErrorDetector } from '../provider-notices/codex-backfill/codex-backfill-error-detector'
 import {
+  createCodexBackfillErrorDetector,
+  type CodexBackfillErrorDetector
+} from '../provider-notices/codex-backfill/codex-backfill-error-detector'
+import {
+  clearPaneSleepingInView,
   hasWorktreeSleepIntent,
+  isPaneSleepingInView,
   onWorktreeSleepIntentCleared
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import {
+  clearPaneSpawnDeferral,
+  setPaneSpawnDeferral
+} from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import { recordPtyConnectDiagnostic } from './instrumentation/pty-connect-diagnostics'
 import { defersToMainPaneStart } from './spawn/main-pane-start-request'
+import { attachesMainStartedPane, waitsForPaneStartOwner } from './attach/main-pane-attach'
 import { findTerminalTabForPane } from './terminal-tab-id'
 import { isDeferredSplitInputHold } from './pane-transport-options'
 import { bindBuildColdRestoreAgentResumeStartup } from './startup/cold-restore-resume-startup'
@@ -52,13 +62,23 @@ import { bindAbandonHiddenOutputRestore } from './output-restore/hidden-output-r
 import { bindHiddenOutputRestoreSnapshot } from './output-restore/hidden-output-restore-snapshot'
 import { bindHiddenOutputRestoreRequest } from './output-restore/hidden-output-restore-request'
 import { bindLiveDataCallback } from './output/live-data-callback'
-import {
-  bindBeginReattachLiveDataDeferral,
-  bindReattachLiveDataDeferral
-} from './output/reattach-live-data-deferral'
 import { bindParkRevealSnapshotVerdictActions } from './output-restore/park-reveal-snapshot-verdict'
 import { bindRemoteProgramRedraw } from './geometry/remote-program-redraw'
+import type { TerminalPaneErrorOptions } from '../errors/terminal-error-display'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+
+export type RunDeferredConnect = {
+  runDeferredConnect: () => void
+  connectFallbackTimer: ReturnType<typeof setTimeout> | null
+  connectFrame: number | null
+  connectStarted: boolean
+  cols: number
+  rows: number
+  reportError: (message: string, options?: TerminalPaneErrorOptions) => void
+  codexBackfillErrorDetector: CodexBackfillErrorDetector | null
+  canUseMainBufferSnapshot: (ptyId: string | null) => ptyId is string
+  canUseHiddenOutputSnapshot: (ptyId: string | null) => ptyId is string
+}
 
 // Preserve WebGL hook registration before deferred connection setup.
 
@@ -71,17 +91,21 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
   let failedFitRetries = 0
   let releaseHideWait: (() => void) | null = null
 
+  const cancelScheduledConnect = (): void => {
+    session.cancelScheduledConnectFrame()
+    if (session.connectFallbackTimer !== null) {
+      clearTimeout(session.connectFallbackTimer)
+      session.connectFallbackTimer = null
+    }
+  }
+
   session.runDeferredConnect = (): void => {
     if (session.connectStarted || session.disposed) {
       return
     }
     // Slept workspaces retain IDs; wait for wake instead of respawning through reattach, unless queued startup explicitly launches (#10205).
     if (hasWorktreeSleepIntent(session.deps.worktreeId) && !session.paneStartup) {
-      session.cancelScheduledConnectFrame()
-      if (session.connectFallbackTimer !== null) {
-        clearTimeout(session.connectFallbackTimer)
-        session.connectFallbackTimer = null
-      }
+      cancelScheduledConnect()
       if (!wakeWaitStarted) {
         wakeWaitStarted = true
         // Why: keys typed into a slept shell must not run in the shell a later wake reattaches.
@@ -110,6 +134,23 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
         // Why: disposal unsubscribes so a torn-down pane never connects on a later wake.
         session.waitTeardowns.push(unsubscribe)
       }
+      return
+    }
+    if (isPaneSleepingInView(session.cacheKey) && !session.paneStartup) {
+      cancelScheduledConnect()
+      if (!isDeferredSplitInputHold(session)) {
+        session.transport.abandonPreconnectInput?.()
+      }
+      // No workspace to reopen in a tab window, so the pane itself offers the wake.
+      setPaneSpawnDeferral(session.cacheKey, {
+        reason: 'workspace_slept',
+        resume: () => {
+          clearPaneSleepingInView(session.cacheKey)
+          clearPaneSpawnDeferral(session.cacheKey)
+          session.runDeferredConnect()
+          session.pane.terminal.focus()
+        }
+      })
       return
     }
     if (!cwdPromiseSettled) {
@@ -169,21 +210,19 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
       session.connectFrame = requestAnimationFrame(session.runDeferredConnect)
       return
     }
-    if (defersToMainPaneStart(session, session.runDeferredConnect)) {
-      session.cancelScheduledConnectFrame()
-      if (session.connectFallbackTimer !== null) {
-        clearTimeout(session.connectFallbackTimer)
-        session.connectFallbackTimer = null
-      }
+    // A pane main starts attaches in main's order, never on a frame's status.
+    if (
+      waitsForPaneStartOwner(session, session.runDeferredConnect) ||
+      (!attachesMainStartedPane(session) &&
+        defersToMainPaneStart(session, session.runDeferredConnect))
+    ) {
+      cancelScheduledConnect()
       return
     }
     session.connectStarted = true
+    clearPaneSleepingInView(session.cacheKey)
     releaseHideWait?.()
-    session.cancelScheduledConnectFrame()
-    if (session.connectFallbackTimer !== null) {
-      clearTimeout(session.connectFallbackTimer)
-      session.connectFallbackTimer = null
-    }
+    cancelScheduledConnect()
     session.cols = session.pane.terminal.cols
     session.rows = session.pane.terminal.rows
 
@@ -195,7 +234,7 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
       )
     }
 
-    session.reportError = (message: string): void => {
+    session.reportError = (message: string, options?: TerminalPaneErrorOptions): void => {
       // Drop async connect errors after disposal so teardown cannot race a user-facing toast.
       if (session.disposed) {
         return
@@ -204,14 +243,14 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
         // Removal fences, including overlapping parent/child roots, are expected teardown; never flash their raw spawn/reattach errors.
         return
       }
-      session.deps.onPtyErrorRef?.current?.(session.pane.id, message)
+      session.deps.onPtyErrorRef?.current?.(session.pane.id, message, options)
     }
     session.codexBackfillErrorDetector =
       session.paneStartup?.launchAgent === 'codex' || session.tab?.launchAgent === 'codex'
         ? createCodexBackfillErrorDetector()
         : null
 
-    // Share serializer/title registration across spawn and reattach, wiring one disposal path for mobile parity (docs/mobile-prefer-renderer-scrollback.md).
+    // Share serializer/title registration across spawn and reattach, wiring one disposal path for mobile parity.
     bindRegisterPaneSerializer(session)
     bindPaneSerializerReadiness(session)
     bindStartupDraftPaste(session)
@@ -257,8 +296,6 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
     bindHiddenOutputRestoreSnapshot(session)
     bindHiddenOutputRestoreRequest(session)
     bindLiveDataCallback(session)
-    bindBeginReattachLiveDataDeferral(session)
-    bindReattachLiveDataDeferral(session)
     bindParkRevealSnapshotVerdictActions(session)
     bindHandleReattachResult(session)
     runDeferredSessionAttach(session)

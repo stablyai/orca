@@ -1,17 +1,24 @@
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import {
   readWslHostChatOfferForLaunch,
   useWslHostChatOfferSettingUp
 } from '@/lib/agent-session/launch/structured-chat-wsl-host-offer'
+import {
+  chatRefusedForWslFolder,
+  movedProjectChatAction,
+  readMovedProjectChat
+} from '@/lib/agent-session/launch/structured-chat-moved-project'
 import { useNativeChatHostSetup } from '../../host-access/native-chat-host-setup'
 import {
   nativeChatAgySignedOutBeforeSend,
   nativeChatSignInAccount
 } from '../../host-access/native-chat-sign-in-account'
 import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection'
+import { useAntigravityChatSignIn } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
 import { isAntigravityGoogleMethod } from '@/components/provider-accounts/antigravity-chat-runtime-sign-in-policy'
 import { useNativeChatAvailabilityNotice } from './use-native-chat-availability-notice'
 import { structuredSessionNotices } from './native-chat-structured-session-notices'
@@ -26,7 +33,10 @@ import type { StructuredAgentSessionReadFailureNotice } from './structured-agent
 import type { useNativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
 import type { useNativeChatHostSendGate } from '../../host-access/use-native-chat-host-send-gate'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
-import type { AgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  readAgentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
@@ -44,6 +54,7 @@ export function useNativeChatStructuredPaneNotices({
   readFailure,
   composerError,
   install,
+  sessionActive = false,
   hostSendGate,
   hostNotice,
   kickoffSignIn
@@ -61,6 +72,7 @@ export function useNativeChatStructuredPaneNotices({
   readFailure: StructuredAgentSessionReadFailureNotice | null
   composerError: Parameters<typeof structuredSessionNotices>[0]['composerError']
   install: ReturnType<typeof useNativeChatInstallSlot>
+  sessionActive?: boolean
   hostSendGate: ReturnType<typeof useNativeChatHostSendGate>
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
@@ -91,10 +103,22 @@ export function useNativeChatStructuredPaneNotices({
   }, [demandModelCatalog, launchFailed, retryLaunch])
   // A Google-method Antigravity chat hears agy is signed out before its first send; advisory, as
   // the host's other verdicts: Send isn't held, since a login agy gets elsewhere isn't seen at once.
-  const detection = useAntigravityChatAuthDetection(install.antigravityAuth?.host ?? null)
-  const agySignedOut = isAntigravityGoogleMethod(detection?.method) && detection?.agySignedOut
-  const unavailable =
+  // A pick of Antigravity isn't the chat's own agent, so its sign-in state says nothing here.
+  const antigravityHost =
+    props.agent === 'antigravity' ? (install.antigravityAuth?.host ?? null) : null
+  const detection = useAntigravityChatAuthDetection(antigravityHost)
+  const antigravitySignIn = useAntigravityChatSignIn(antigravityHost)
+  const agySignedOut =
+    !sessionActive &&
+    isAntigravityGoogleMethod(detection?.method) &&
+    detection?.agySignedOut &&
+    antigravitySignIn.auth !== 'signedIn'
+  const rawUnavailable =
     controller.unavailable ?? nativeChatAgySignedOutBeforeSend(agySignedOut, controller.submissions)
+  const unavailable =
+    props.agent === 'antigravity' && sessionActive && rawUnavailable?.reason === 'notSignedIn'
+      ? null
+      : rawUnavailable
   // The host names which account is signed out; a managed-account sign-in can't fix the system one.
   // Failures are status and turn rows, so a streamed reply's text revision keeps the last walk.
   const structureRows = rowsBesideStreamedText(controller.journalItems)
@@ -109,10 +133,19 @@ export function useNativeChatStructuredPaneNotices({
       }),
     [unavailable, details, structureRows, controller.submissions, kickoffSignIn]
   )
+  const latestSubmission = controller.submissions.at(-1)
+  const hasSignInNotice =
+    account !== undefined ||
+    unavailable?.reason === 'notSignedIn' ||
+    details?.reason === 'notSignedIn' ||
+    startFailures.some((fact) => fact.kind === 'notSignedIn') ||
+    (latestSubmission?.dispatchState === 'rejected' &&
+      readAgentSessionFailureFact(latestSubmission.rejection)?.kind === 'notSignedIn')
   const setup = useNativeChatHostSetup({
     ...props,
     worktreeId: ownerWorktreeId,
     account,
+    hasSignInNotice,
     failure: provisionalLaunch.failure,
     startFailures,
     journalItems: controller.journalItems,
@@ -133,6 +166,18 @@ export function useNativeChatStructuredPaneNotices({
     useShallow((s) => readWslHostChatOfferForLaunch(s, provisionalLaunch, ownerWorktreeId))
   )
   const wslHostOfferSettingUp = useWslHostChatOfferSettingUp(wslHostOffer?.distro)
+  const movedChat = useAppStoreFieldsWhen(
+    chatRefusedForWslFolder(provisionalLaunch, props.target.kind === 'local'),
+    [
+      'wslMovedProjects',
+      'runtimeEnvironments',
+      'worktreesByRepo',
+      'folderWorkspaces',
+      'projectGroups'
+    ],
+    useShallow((s) => readMovedProjectChat(s, ownerWorktreeId)),
+    null
+  )
   // While Install shows, it says what to do; a start failure's "send again" or Retry can't help.
   const notices = structuredSessionNotices(
     {
@@ -152,7 +197,11 @@ export function useNativeChatStructuredPaneNotices({
       availability,
       hostPermission: hostSendGate.notice,
       wslHostOffer,
-      wslHostOfferSettingUp
+      wslHostOfferSettingUp,
+      movedProject: movedChat && {
+        chat: movedChat,
+        action: movedProjectChatAction(movedChat, props, t)
+      }
     },
     t
   )

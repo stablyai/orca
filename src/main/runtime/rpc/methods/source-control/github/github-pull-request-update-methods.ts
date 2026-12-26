@@ -8,6 +8,7 @@ import {
   RemovePrReviewers,
   RequestPrReviewers,
   SetPrAutoMerge,
+  SubmitPrReview,
   UpdatePr,
   UpdatePrState,
   UpdatePrTitle
@@ -17,6 +18,8 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
     name: 'github.updatePRTitle',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: UpdatePrTitle,
     handler: async (params, { runtime }) =>
       runtime.updateRepoPRTitle(params.repo, params.prNumber, params.title, params.prRepo ?? null)
@@ -24,6 +27,8 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
     name: 'github.updatePR',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: UpdatePr,
     handler: async (params, { runtime }) =>
       runtime.updateRepoPRDetails(
@@ -36,6 +41,8 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
     name: 'github.mergePR',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: MergePr,
     handler: async (params, { runtime }) =>
       runtime.mergeRepoPR(
@@ -49,6 +56,8 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
     name: 'github.setPRAutoMerge',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SetPrAutoMerge,
     handler: async (params, { runtime }) =>
       runtime.setRepoPRAutoMerge(
@@ -62,6 +71,8 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
     name: 'github.updatePRState',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: UpdatePrState,
     handler: async (params, { runtime }) =>
       runtime.updateRepoPRState(params.repo, params.prNumber, params.updates, params.prRepo ?? null)
@@ -69,6 +80,8 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
     name: 'github.markPRReadyForReview',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: MarkPrReadyForReview,
     handler: async (params, { runtime }) =>
       runtime.markRepoPRReadyForReview(params.repo, params.prNumber, params.prRepo ?? null)
@@ -76,6 +89,8 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
     name: 'github.markPRDraft',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: MarkPrDraft,
     handler: async (params, { runtime }) =>
       runtime.markRepoPRDraft(params.repo, params.prNumber, params.prRepo ?? null)
@@ -83,6 +98,8 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
     name: 'github.requestPRReviewers',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RequestPrReviewers,
     handler: async (params, { runtime }) =>
       runtime.requestRepoPRReviewers(
@@ -95,6 +112,8 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
     name: 'github.removePRReviewers',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RemovePrReviewers,
     handler: async (params, { runtime }) =>
       runtime.removeRepoPRReviewers(
@@ -105,8 +124,26 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
       )
   }),
   defineMethod({
+    name: 'github.submitPRReview',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+    params: SubmitPrReview,
+    handler: async (params, { runtime }) =>
+      runtime.submitRepoPRReview(params.repo, {
+        prNumber: params.prNumber,
+        event: params.reviewEvent,
+        expectedGhAccount: params.expectedGhAccount,
+        body: params.body,
+        commitId: params.commitId ?? null,
+        prRepo: params.prRepo ?? null
+      })
+  }),
+  defineMethod({
     name: 'github.addPRReviewComment',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PRReviewComment,
     handler: async (params, { runtime }) =>
       runtime.addRepoPRReviewComment(params.repo, {
@@ -122,6 +159,8 @@ export const GITHUB_PULL_REQUEST_UPDATE_METHODS = [
   defineMethod({
     name: 'github.addPRReviewCommentReply',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PRReviewCommentReply,
     handler: async (params, { runtime }) =>
       runtime.addRepoPRReviewCommentReply(params.repo, {
