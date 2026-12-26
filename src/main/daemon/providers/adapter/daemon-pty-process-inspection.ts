@@ -125,4 +125,16 @@ export class DaemonPtyProcessInspection {
       return false
     }
   }
+
+  async confirmMouseTrackingStale(id: string): Promise<boolean> {
+    try {
+      const result = await this.client.request<{ confirmed: boolean }>(
+        'confirmMouseTrackingStale',
+        { sessionId: id }
+      )
+      return result.confirmed === true
+    } catch {
+      return false
+    }
+  }
 }

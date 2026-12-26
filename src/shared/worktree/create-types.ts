@@ -155,6 +155,8 @@ export type CreateWorktreeArgs = {
   startup?: WorktreeStartupLaunch
   /** Correlate concurrent background creates with renderer progress; synchronous callers may omit it. */
   creationId?: string
+  /** A paired host answers a Retry under the same key with the workspace whose reply was lost. */
+  clientMutationId?: string
 }
 
 export type WorktreeCheckoutProgress = {

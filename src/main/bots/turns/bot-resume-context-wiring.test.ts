@@ -29,7 +29,7 @@ import { deliver, type BotChatSender } from '../chats/bot-chat-delivery'
 import { botFirstRun } from './bot-first-run'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { createBotMemoryRecord } from '../soul-memory/bot-memory-record'
-import { botSessionInstructions } from '../bot-session-instructions'
+import { botSessionInstructions } from '../chats/bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
 
 const HOME_ID = 'pip-home'

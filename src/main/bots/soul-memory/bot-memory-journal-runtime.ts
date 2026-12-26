@@ -1,13 +1,13 @@
 // When a bot's items change, journals the ones that closed since its last pass, one pass per bot
 // at a time and on its memory queue, so journal writes never interleave with a tidy-up's.
 import type { Bot } from '../../../shared/bot-types'
-import type { BotChangeScope } from '../../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../../shared/bots/core/bot-change-scope'
 import {
   type BotHomeFilesystem,
   botHomeFolder,
   localBotHomeFilesystem
 } from '../workspaces/bot-home'
-import type { BotItemClose } from '../bot-items-reads'
+import type { BotItemClose } from '../items/bot-items-reads'
 import type { BotItemsHost } from '../items/bot-items-runtime'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import type { BotMemoryRecord } from './bot-memory-record'

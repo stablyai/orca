@@ -11,7 +11,7 @@ import {
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { walkVisibleBotLines } from '../../../../../shared/bots/work/bot-line-lanes'
 import type { BotSidebarEntry } from '../../../../../shared/bots/sidebar/bot-sidebar-entries'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -24,7 +24,7 @@ import {
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { botSidebarEntryKey, useHostKeyedBotSidebarEntries } from '../bot-sidebar-entry-keys'
+import { botSidebarEntryKey, useHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
 import { buildBotWindowShortcutTargets } from './bot-window-shortcut-targets'
 
 export type UnresolvedBotWindowClaim = {

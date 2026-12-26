@@ -8,16 +8,16 @@ import {
   agyCooldownKey,
   isAgyCredentialSignedIn,
   type AgyQuotaGroup
-} from '../../antigravity/agy-quota-group'
-import { reserveAntigravityAutomaticLoginWrite } from '../../antigravity/antigravity-chat-sign-in'
-import { agySignsInWithPersonalGoogle } from '../../antigravity/antigravity-host-acp'
-import type { AntigravityAccountService } from '../../antigravity/native-account-service'
-import type { AntigravityNativeCredential } from '../../antigravity/native-credential-codec'
+} from '../../antigravity/accounts/agy-quota-group'
+import { reserveAntigravityAutomaticLoginWrite } from '../../antigravity/chat/antigravity-chat-sign-in'
+import { agySignsInWithPersonalGoogle } from '../../antigravity/acp/antigravity-host-acp'
+import type { AntigravityAccountService } from '../../antigravity/accounts/native-account-service'
+import type { AntigravityNativeCredential } from '../../antigravity/credentials/native-credential-codec'
 import {
   AntigravitySelectionSuperseded,
   isDefinitePrePublishFailure
-} from '../../antigravity/native-account-selection-commit'
-import type { StoredAntigravityAccount } from '../../antigravity/native-account-store'
+} from '../../antigravity/credentials/native-account-selection-commit'
+import type { StoredAntigravityAccount } from '../../antigravity/accounts/native-account-store'
 import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'

@@ -2,7 +2,7 @@
 // asks it worked out, kept only once it committed.
 import type SyncDatabase from '../../sqlite/sync-database'
 import type { BotItemActor } from '../../../shared/bots/items/bot-items'
-import { botFailure, botFailureEnglish } from '../../../shared/bots/bot-failure-copy'
+import { botFailure, botFailureEnglish } from '../../../shared/bots/core/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'
 import {
@@ -10,7 +10,7 @@ import {
   keepWaitingAsksQuietly,
   waitingAskOf,
   type PendingWaitingAsk
-} from '../bot-item-waiting-ask-keep'
+} from './bot-item-waiting-ask-keep'
 import type { BotItemRecord } from './bot-items-schema'
 
 export class BotItemTransactions {

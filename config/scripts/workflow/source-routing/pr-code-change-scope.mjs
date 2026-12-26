@@ -1,10 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { XTERM_PREFIXES } from './pr-xterm-patch-prefixes.mjs'
 import { prAddsPackageImport } from './pr-added-package-imports.mjs'
 import {
-  isCloudStaticAnalysisInput,
   isWindowsBoundaryPath,
   LINUX_PACKAGE_PREFIXES,
   WINDOWS_PACKAGE_PREFIXES
@@ -27,7 +25,7 @@ const DOCS_ONLY_PREFIXES = ['docs/', '.github/ISSUE_TEMPLATE/']
 export const PR_CHECK_JOBS = [
   'static_analysis',
   'typecheck',
-  'xterm_patch_sync',
+  'xterm_build',
   'test',
   'orcad_browser',
   'mobile_web_app',
@@ -49,7 +47,6 @@ const GLOBAL_FORCE_PREFIXES = [
   '.github/actions/prepare-native-runtime/',
   'config/scripts/pr-code-change-scope',
   'config/scripts/workflow/source-routing/pr-code-change-scope',
-  'config/scripts/workflow/source-routing/pr-xterm-patch-prefixes.mjs',
   'config/scripts/workflow/source-routing/pr-added-package-imports',
   'config/scripts/pr-package-test-paths',
   'config/scripts/workflow/source-routing/pr-package-test-paths'
@@ -306,6 +303,9 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
   '.github/workflows/mobile-android-release.yml'
 ]
 
+// Desktop unit tests compare src/shared/connector-slack-card*.ts with this copy.
+const MIRRORED_SLACK_CARD_PREFIX = 'cloud/packages/connector-contract/src/slack-card'
+
 // The main and preload builds read these from inside otherwise skipped trees.
 const MAIN_BUNDLE_PREFIXES = [
   'src/renderer/src/i18n/locales/',
@@ -462,8 +462,8 @@ export function classifyPrJobs(
 
 function jobDetector(job) {
   switch (job) {
-    case 'xterm_patch_sync':
-      return (files) => files.some((file) => matchesPrefix(file, XTERM_PREFIXES))
+    case 'xterm_build':
+      return (files) => files.some((file) => file.startsWith('src/packages/xterm/'))
     case 'orcad_browser':
       return (files) => files.some((file) => matchesPrefix(file, ORCAD_BROWSER_PREFIXES))
     // Handle inside map too: default detector otherwise runs this job on every desktop-relevant PR.
@@ -527,15 +527,15 @@ export function isTestFile(file) {
 }
 
 function isDesktopIrrelevantPath(file) {
-  return matchesPrefix(file, DESKTOP_IRRELEVANT_PREFIXES)
+  return (
+    matchesPrefix(file, DESKTOP_IRRELEVANT_PREFIXES) && !file.startsWith(MIRRORED_SLACK_CARD_PREFIX)
+  )
 }
 
 function isStaticAnalysisScannedPath(file) {
   // Fail closed: roots we failed to parse must keep the gate, not silently drop it.
   return (
-    STATIC_ANALYSIS_SCAN_PREFIXES.length === 0 ||
-    matchesPrefix(file, STATIC_ANALYSIS_SCAN_PREFIXES) ||
-    isCloudStaticAnalysisInput(file)
+    STATIC_ANALYSIS_SCAN_PREFIXES.length === 0 || matchesPrefix(file, STATIC_ANALYSIS_SCAN_PREFIXES)
   )
 }
 

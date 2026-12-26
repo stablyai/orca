@@ -7,7 +7,7 @@ import {
   type RuntimeMobileSessionTabsResult
 } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '@/store/index'
-import { createWorkspaceAsleepCheck } from '@/components/sidebar/worktree-list/listing/sleeping-sweep-visibility'
+import { createWorkspaceAsleepCheck } from '@/lib/workspace/sidebar-visibility/sleeping-sweep-visibility'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { buildWorkspaceSessionKeyedWrite } from '@/lib/workspace/persistence/workspace-session-keyed-write'
@@ -19,7 +19,7 @@ import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame
 import { applyFreshWebSessionTabsSnapshots } from '../../web-session-tabs-sync/snapshots/snapshot-api'
 import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
 import { resetWebSessionTabsSnapshotFreshnessForTests } from '../../web-session-tabs-sync/tracking/tracking-lifecycle'
-import { applyMovedInSessionRehydration } from '../../window-ownership/window-ownership-move-in-apply'
+import { applyMovedInSessionRehydration } from '@/app-shell/window-ownership/window-ownership-move-in-apply'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
   CAPABLE,

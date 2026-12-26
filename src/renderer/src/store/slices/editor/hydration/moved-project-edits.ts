@@ -1,4 +1,5 @@
 import type { AppState } from '@/store/types'
+import { unsavedTextOfTab } from '@/runtime/workspace-layout/server/held-draft-entries'
 import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { OpenFile } from '../types/open-file'
@@ -26,6 +27,16 @@ export function holdsMovedEdit(file: OpenFile, drafts: Drafts): boolean {
 export function unseenMovedText(file: OpenFile, drafts: Drafts): string | undefined {
   return file.runtimeEnvironmentId && holdsMovedEdit(file, drafts) && !shownFileIds.has(file.id)
     ? drafts?.[file.id]
+    : undefined
+}
+
+/** What a server's file loses when another client closes its tab; an emptied file is not worth a copy. */
+export function textOfClosedTab(
+  { editorDrafts }: { editorDrafts?: AppState['editorDrafts'] },
+  file: OpenFile
+): string | undefined {
+  return file.runtimeEnvironmentId && editorDrafts
+    ? unsavedTextOfTab({ editorDrafts }, file) || undefined
     : undefined
 }
 

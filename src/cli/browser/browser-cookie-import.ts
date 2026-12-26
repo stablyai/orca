@@ -1,15 +1,15 @@
 import {
   BROWSER_FAMILY_LABELS,
   resolveBrowserFamilyInput
-} from '../../shared/browser/browser-family-labels'
-import type { BrowserCookieRefreshSource } from '../../shared/browser/cookies/browser-cookie-refresh'
+} from '#shared/browser/browser-family-labels'
+import type { BrowserCookieRefreshSource } from '#shared/browser/cookies/browser-cookie-refresh'
 import type {
   BrowserDetectedInfo,
   BrowserDetectProfilesResult,
   BrowserProfileImportFromBrowserResult,
   BrowserTabCurrentResult,
   BrowserTabProfileShowResult
-} from '../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getPresentNonBlankRepeatedStringFlag,

@@ -1,7 +1,7 @@
 // A bot's tools as its agent CLI gets them for Orca's own checks and sign-ins, and the words a bot
 // session hears when its tools are off. The launch shape itself is `SessionMcpTools`.
 import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
-import type { BotToolsCli } from '../bot-tools-host'
+import type { BotToolsCli } from './bot-tools-host'
 import { botToolRelay, MCP_HOST_LIST_RELAY_OWNER } from '../tool-relay/bot-tool-relay'
 import { SessionMcpTools, withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { botHostMcpAccess } from '../../mcp-servers/bot-host-mcp-access'

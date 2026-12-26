@@ -28,6 +28,7 @@ import {
   PACK_REPACK_SEVERE_THRESHOLD,
   repackRepoPacks
 } from './repo-pack-repack-maintenance'
+import { attemptRepoPackRepack } from './repo-pack-repack-policy'
 import { readPackStoreCount } from './repo-pack-index-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { localGitRuntimeDistro } from '../../command-runner/host-routing/local-git-runtime-route'
@@ -207,39 +208,41 @@ function createLocalRepoRefMaintenanceTarget(
     await assertWslUncPathRunning(args.repoPath, effectiveWslDistro)
     // Gate on the shared common dir so small stores skip every repack Git probe; errors fall through to report.
     const resolved = await resolveCommonDir(signal)
-    if (resolved) {
-      const count = await readPackStoreCount(
-        gitCommonDirForMainProcess(resolved, effectiveWslDistro),
-        PACK_REPACK_THRESHOLD,
-        signal,
-        'eligible'
-      ).catch(() => undefined)
-      if (
-        count !== undefined &&
-        count < (severeOnly ? PACK_REPACK_SEVERE_THRESHOLD : PACK_REPACK_THRESHOLD)
-      ) {
-        const outcome = count < PACK_REPACK_THRESHOLD ? 'below_threshold' : 'below_severe_threshold'
-        span.setAttribute('git.pack_repack_outcome', outcome)
-        return outcome
-      }
+    const count = resolved
+      ? await readPackStoreCount(
+          gitCommonDirForMainProcess(resolved, effectiveWslDistro),
+          PACK_REPACK_THRESHOLD,
+          signal,
+          'eligible'
+        ).catch(() => undefined)
+      : undefined
+    if (
+      count !== undefined &&
+      count < (severeOnly ? PACK_REPACK_SEVERE_THRESHOLD : PACK_REPACK_THRESHOLD)
+    ) {
+      const outcome = count < PACK_REPACK_THRESHOLD ? 'below_threshold' : 'below_severe_threshold'
+      span.setAttribute('git.pack_repack_outcome', outcome)
+      return outcome
     }
-    const liveWslDistro = resolveWslAccessDistro()
-    return repackRepoPacks({
-      repoPath: args.repoPath,
-      ...(liveWslDistro ? { wslDistro: liveWslDistro } : {}),
-      signal,
-      span,
-      canWrite,
-      ...(severeOnly ? { severeOnly: true } : {}),
-      onActiveWriter: (termination) => {
-        const trackedTermination = termination.finally(() => {
-          if (activePackRepackTermination === trackedTermination) {
-            activePackRepackTermination = null
-          }
-        })
-        activePackRepackTermination = trackedTermination
-      }
-    })
+    return attemptRepoPackRepack(args.key, count, (options) =>
+      repackRepoPacks({
+        repoPath: args.repoPath,
+        wslDistro: resolveWslAccessDistro(),
+        signal,
+        span,
+        canWrite,
+        severeOnly,
+        ...options,
+        onActiveWriter: (termination) => {
+          const trackedTermination = termination.finally(() => {
+            if (activePackRepackTermination === trackedTermination) {
+              activePackRepackTermination = null
+            }
+          })
+          activePackRepackTermination = trackedTermination
+        }
+      })
+    )
   }
   return {
     key: args.key,

@@ -12,11 +12,15 @@ import {
   getPathDecoration,
   shouldShowIgnoredDecoration
 } from '../../../../../../shared/git/status/git-path-decoration'
-import type { DirCache, FileExplorerOperationOwner, TreeNode } from '../tree/file-explorer-types'
+import type {
+  DirCache,
+  FileExplorerOperationOwner,
+  TreeNode
+} from '@/lib/files/explorer/file-explorer-types'
 import { useFileExplorerShownReadError } from '../tree/use-file-explorer-shown-read-error'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
+import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/file-explorer-operation-owner'
 import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-drag'
 
 type NodeActions = {

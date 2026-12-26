@@ -1,3 +1,4 @@
+import { refusedUsageLimitContinue } from '../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { isStructuredAgentSessionNonRequestRow } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { agentJournalSubmissionReturnedToCard } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { isJournalSqlNoWorkWakeTurn } from '../status/journal-sql-wake-turn'
@@ -20,6 +21,8 @@ export function isJournalSqlSkippedRequestRow(
   const send = state.inputForItem(item.itemId)
   return (
     send !== undefined &&
-    (agentJournalSubmissionReturnedToCard(send) || send.answeredInTurn?.via === 'steer')
+    (agentJournalSubmissionReturnedToCard(send) ||
+      send.answeredInTurn?.via === 'steer' ||
+      refusedUsageLimitContinue(send))
   )
 }

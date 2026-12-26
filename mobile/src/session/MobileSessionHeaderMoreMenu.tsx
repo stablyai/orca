@@ -41,7 +41,7 @@ import {
 } from './mobile-header-menu-target'
 import { AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
-import { isOwnBotHome } from '../../../src/shared/bots/bot-home-of'
+import { isOwnBotHome } from '../../../src/shared/bots/chats/bot-home-of'
 
 type Props = {
   controller: MobileSessionHeaderMoreMenuController

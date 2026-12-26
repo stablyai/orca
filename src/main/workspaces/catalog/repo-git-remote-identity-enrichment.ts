@@ -6,16 +6,21 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
-import { githubAvatarIcon, type RepoIcon } from '../../../shared/repository/appearance/repo-icon'
-import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
-import { getProjectProviderIdentity } from '../../../shared/project/host-setup/project-host-setup-projection'
 import { getStoredRepoExecutionHostId } from '../execution-host/repo-execution-host'
 import { probeGitRemoteIdentity } from './repo-git-remote-identity'
+import { getAutomaticGitHubIconRefresh } from './github-icon-refresh'
+import { withGlabWebOrigin } from '../../gitlab/projects/glab-remote-web-origin'
 import { getProjectRuntimeReadGitOptions } from '../execution-host/project-runtime-git-options'
 import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { hasLiveFullWindowOrFallback } from '../../host/full-window-broadcast-port'
+import {
+  getRepoLocationKey,
+  missingRemoteConfigs,
+  readRemoteConfigStamp
+} from './missing-remote-config'
 
 const NO_IDENTITY_RETRY_TTL_MS = 5 * 60 * 1000
 // Refresh renamed/transferred projects without probing on every list call.
@@ -52,10 +57,6 @@ const pendingChangeListeners = new Set<() => void>()
 let sweepInFlight: Promise<void> | null = null
 let rerunRequested = false
 
-function getRepoLocationKey(repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>): string {
-  return `${getRepoExecutionHostId(repo)}\0${repo.path}`
-}
-
 // Bare runtime stamps address files here; nested SSH targets belong to the peer.
 function getRepoProbeHostId(repo: Repo): ExecutionHostId | null {
   const hostId = getStoredRepoExecutionHostId(repo)
@@ -88,34 +89,12 @@ function shouldWriteProbedIdentity(current: Repo, probed: Repo['gitRemoteIdentit
     return !(probed === null && existing === null)
   }
   // Missing identities permit access; retain resolved identities when probes find nothing.
-  return !!probed && probed.canonicalKey !== existing.canonicalKey
-}
-
-function getAutomaticGitHubIconRefresh(
-  current: Repo,
-  probed: NonNullable<Repo['gitRemoteIdentity']>
-): RepoIcon | undefined {
-  if (
-    (current.upstream?.owner && current.upstream.repo) ||
-    current.repoIcon?.type !== 'image' ||
-    current.repoIcon.source !== 'github'
-  ) {
-    return undefined
-  }
-  const identity = getProjectProviderIdentity({
-    upstream: null,
-    repoIcon: undefined,
-    gitRemoteIdentity: probed
-  })
-  if (!identity || (identity.host && isUnresolvedSshHostAlias(identity.host))) {
-    return undefined
-  }
-  const icon = githubAvatarIcon(identity)
-  return icon.type === 'image' &&
-    current.repoIcon.src === icon.src &&
-    current.repoIcon.label === icon.label
-    ? undefined
-    : icon
+  return (
+    !!probed &&
+    (probed.canonicalKey !== existing.canonicalKey ||
+      probed.webOrigin !== existing.webOrigin ||
+      probed.remoteName !== existing.remoteName)
+  )
 }
 
 function writeIdentity(
@@ -169,18 +148,28 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
     const git = getProjectRuntimeReadGitOptions(store, repo)
     // Git on a stopped distro's repo boots it; no deadline, so the next sweep retries once it runs.
     // Checked synchronously first so host repos keep probing without an extra await.
-    if (
-      wslDistroForPath(repo.path, git.wslDistro) &&
-      (await blockedWslDistroForPath(repo.path, git.wslDistro))
-    ) {
+    const distro = wslDistroForPath(repo.path, git.wslDistro)
+    if (distro && (await blockedWslDistroForPath(repo.path, git.wslDistro))) {
       return false
     }
+    // A desktop window's Git watcher reports config changes. Read before Git so none is missed.
+    const configStamp =
+      !repo.gitRemoteIdentity &&
+      hostId === LOCAL_EXECUTION_HOST_ID &&
+      !hasLiveFullWindowOrFallback(null) &&
+      !distro
+        ? await readRemoteConfigStamp(repo, controller.signal)
+        : null
     const result = await probeGitRemoteIdentity(repo.path, hostId, {
       signal: controller.signal,
       // Only the project-runtime Git router reads it, to wait for a stopped distro; main's sweep keeps its tier.
       ...(isLocalGitRuntimeRouterInstalled() ? { admissionTier: 'background' as const } : {}),
       ...git
     })
+    const identity =
+      result.status === 'resolved'
+        ? await withGlabWebOrigin(result.identity, repo.gitRemoteIdentity, git)
+        : null
     // Aborted probes resolve as unavailable; prevent retired probes from re-seeding deadlines.
     if (controller.signal.aborted) {
       return false
@@ -189,14 +178,20 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
       probeRetryAfterByLocation.delete(locationKey)
       return false
     }
-    if (result.status !== 'resolved') {
+    if (!identity) {
       probeRetryAfterByLocation.set(locationKey, Date.now() + missTtlMs)
       // Unreachable hosts leave identity pending; only a successful git read can settle no-remote.
-      return result.status === 'no-remote' ? writeIdentity(store, repo, null) : false
+      if (result.status !== 'no-remote') {
+        return false
+      }
+      if (configStamp) {
+        missingRemoteConfigs.set(locationKey, configStamp)
+      }
+      return writeIdentity(store, repo, null)
     }
 
     probeRetryAfterByLocation.set(locationKey, Date.now() + RESOLVED_IDENTITY_REFRESH_TTL_MS)
-    return writeIdentity(store, repo, result.identity)
+    return writeIdentity(store, repo, identity)
   })().finally(() => {
     // Retirement may have replaced this entry while the probe was running.
     if (inFlightProbesByLocation.get(locationKey)?.controller === controller) {
@@ -219,6 +214,7 @@ function isIdentityRefreshDue(repo: Repo, now: number): boolean {
 
 function retireLocation(locationKey: string): void {
   probeRetryAfterByLocation.delete(locationKey)
+  missingRemoteConfigs.delete(locationKey)
   inFlightProbesByLocation.get(locationKey)?.controller.abort()
   inFlightProbesByLocation.delete(locationKey)
 }

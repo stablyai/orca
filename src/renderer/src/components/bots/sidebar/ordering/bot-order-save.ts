@@ -11,7 +11,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import { settleAllOrThrowFirst } from '../../../../../../shared/concurrency/map-with-concurrency'
 import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
 import { placeRanks } from '../../../../../../shared/sidebar-list/place-ranks'
-import { getHostKeyedBotSidebarEntries } from '../../bot-sidebar-entry-keys'
+import { getHostKeyedBotSidebarEntries } from '../../hosts/bot-sidebar-entry-keys'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 const READ_LIMIT_MS = 1_500

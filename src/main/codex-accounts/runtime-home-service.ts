@@ -91,7 +91,7 @@ export class CodexRuntimeHomeService {
     launchEnv?: NodeJS.ProcessEnv
   ): void {
     if (target?.runtime === 'wsl') {
-      void this.parts.legacyWslDrains.start(resolveWslDefaultTarget(target))
+      void this.parts.legacyWslDrains.startOnceRunning(resolveWslDefaultTarget(target))
       return
     }
     this.parts.selectionSync.sync(launchEnv)
@@ -162,6 +162,10 @@ export class CodexRuntimeHomeService {
   /** Links this home's history into ~/.codex (fresh private folders when sharing is off). */
   prepareAccountHistory(accountHome: string, options?: { forLaunch?: boolean }): Promise<void> {
     return this.parts.history.prepare(accountHome, options)
+  }
+
+  whenRunningAccountHistoryPassEnds(accountHome: string): Promise<void> {
+    return this.parts.historyPasses.whenRunningPassEnds(accountHome)
   }
 
   prepareAccountHistoryForPinnedHome(home: string): Promise<void> {

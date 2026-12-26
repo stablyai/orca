@@ -9,6 +9,10 @@ export const ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY = 'orcad.migration-catal
 export const ORCAD_MIGRATION_CATALOG_ABORT_BY_REFERENCE_RUNTIME_CAPABILITY =
   'orcad.migration-catalog-abort-by-reference.v1' as const
 
+// Advertised by WSL hosts that take a workspace's tabs after its move. A desktop keeps them until then.
+export const ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY =
+  'orcad.migration-stayed-tabs.v1' as const
+
 // Gate each non-SSH source kind: older destinations strip source.kind and could misread WSL as SSH.
 // Advertise local-wsl only once the destination parses that discriminator.
 export const ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY =

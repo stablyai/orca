@@ -271,7 +271,10 @@ export function useChecksPanelAiQueue({
     handleResolveConflictsWithAI,
     handleResolveCommentsWithAI,
     resolveCommentsWithAIDisabledReason: savedStart.isStarting
-      ? 'Still finishing the previous comment launch.'
+      ? t(
+          'auto.components.right.sidebar.checks.panel.content.commentLaunchStillFinishing',
+          'Still finishing the previous comment launch.'
+        )
       : commentResolutionBlockedReason,
     isResolvingConflictsWithAI: savedStart.isStarting
   }

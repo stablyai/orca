@@ -20,7 +20,7 @@ import {
   type BotMemoryAfter,
   botMemorySourceLabel,
   botMemorySourcesOf
-} from '../../../shared/bots/bot-memory-source'
+} from '../../../shared/bots/turns/bot-memory-source'
 
 /** The ended turn was a completed real turn (any sender): not Orca's kickoff, a restart continuation, or a command. */
 export function realTurnCompleted(journal: AgentJournalTurnOpenerRows, turnId: string): boolean {

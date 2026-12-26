@@ -11,7 +11,7 @@ import {
   setEditorDiskBaseline
 } from '../save/queue/editor-save-disk-precondition'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
-import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
+import { notifyEditorFileCacheStale } from '@/lib/editor/autosave/editor-autosave'
 
 /** `tab` is the pre-load snapshot, so its baseline is the version the draft was typed over. */
 function clearDraftUnlessWhitespaceOnly(

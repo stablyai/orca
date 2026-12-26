@@ -5,6 +5,7 @@ import {
   activationTreatsNoteAsFinished,
   isWorkspaceSleepRecord
 } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import { retireSleepRecordInMain } from './sleep-record-retirement'
 import { isStructuredAgentSyntheticSleepingRecord } from './structured-agent-synthetic-sleeping-record'
 
 // A stranded workspace sleep record is the only handle to an unfinished session, never passive history.
@@ -25,16 +26,7 @@ export function isInvalidWorktreeActivationRecord(record: SleepingAgentSessionRe
   )
 }
 
-// Main keeps workspace sleep records, so one this sweep settles must leave main's session too.
 export function settleSweptRecord(record: SleepingAgentSessionRecord): void {
   useAppStore.getState().clearSleepingAgentSession(record.paneKey)
-  if (!isWorkspaceSleepRecord(record)) {
-    return
-  }
-  const { worktreeId, paneKey } = record
-  void Promise.resolve()
-    .then(() => window.api.worktrees.retireStrandedSleepRecord({ worktreeId, paneKey }))
-    .catch((error: unknown) =>
-      console.warn('[sleep-resume] could not retire a stranded sleep record', error)
-    )
+  retireSleepRecordInMain(record)
 }

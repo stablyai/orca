@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { ANTIGRAVITY_ACP_DIALECT, antigravityListedFamilySelection } from './antigravity-dialect'
 import { acpConcreteModelId } from '../options/acp-model-menu'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
-import { parseAgyModelListing } from '../../antigravity/antigravity-model-listing'
+import { parseAgyModelListing } from '../../antigravity/acp/antigravity-model-listing'
 import { composeAntigravityLaunchModel } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { structuredLaunchModelSeedOptions } from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 

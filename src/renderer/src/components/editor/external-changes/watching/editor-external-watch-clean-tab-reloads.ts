@@ -1,5 +1,5 @@
-import { getOpenFilesForExternalFileChange } from '@/components/editor/autosave/editor-autosave'
-import { getRecentSelfWrite } from '@/components/editor/external-changes/editor-self-write-registry'
+import { getOpenFilesForExternalFileChange } from '@/lib/editor/autosave/editor-autosave'
+import { getRecentSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import {
@@ -7,7 +7,7 @@ import {
   scheduleSelfWriteAwareEditorExternalReload,
   type EditorExternalWatchNotification
 } from './editor-external-watch-disk-verification'
-import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
+import type { EditorExternalWatchTarget } from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 
 const spellingOf = (file: OpenFile): string => normalizeRuntimePathForComparison(file.filePath)
 

@@ -33,7 +33,7 @@ async function resolveTaskNames(
   }
   const { taskRootPath, branchName } = await resolvePlainFolderTaskRootPath({
     repo,
-    settings: { workspaceDir, nestWorkspaces: false },
+    settings: { workspaceDir, nestWorkspaces: false, branchPrefix: 'none' },
     requestedName,
     fallbackId: 'abc123'
   })

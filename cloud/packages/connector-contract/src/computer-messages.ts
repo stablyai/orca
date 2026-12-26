@@ -65,7 +65,9 @@ export const ComputerRegisterSchema = z.object({
   openRequests: z
     .array(z.unknown())
     .max(CONNECTOR_LIMITS.maxComputerOpenRequests)
-    .transform((asks) => asks.flatMap((ask) => PendingComputerOpenSchema.safeParse(ask).data ?? [])),
+    .transform((asks) =>
+      asks.flatMap((ask) => PendingComputerOpenSchema.safeParse(ask).data ?? [])
+    ),
   // The phone sign-ins this computer once answered with a code that have ended, newest first. Required:
   // an answer without it doesn't count as having heard from the cloud. A full list may leave some out:
   // if it holds none from an earlier answer, the computer drops every signed-in phone.
@@ -91,7 +93,9 @@ export const ComputersSchema = z.object({
   computers: z
     .array(z.unknown())
     .max(CONNECTOR_LIMITS.maxComputers)
-    .refine((rows) => !rows.length || rows.some((row) => ListedComputerSchema.safeParse(row).success))
+    .refine(
+      (rows) => !rows.length || rows.some((row) => ListedComputerSchema.safeParse(row).success)
+    )
     .transform((rows) => rows.flatMap((row) => ListedComputerSchema.safeParse(row).data ?? []))
 })
 

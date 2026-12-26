@@ -1,6 +1,9 @@
 // A catalog app's URL-blank words in the user's language; the vendors' site codes stay as they are.
 import type { useTranslate } from '@/i18n/use-translate'
-import type { BotMcpAppSite, BotMcpAppUrlVariable } from '../../../../../shared/bots/bot-mcp-apps'
+import type {
+  BotMcpAppSite,
+  BotMcpAppUrlVariable
+} from '../../../../../shared/bots/connectors/bot-mcp-apps'
 
 type Translate = ReturnType<typeof useTranslate>
 

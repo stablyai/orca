@@ -13,7 +13,7 @@ import { publishSpawnAccount } from './spawn-account'
 import {
   codexReattachedHomeRouteField,
   recordCodexPaneAccountForSpawn
-} from '../host-env/codex-home'
+} from '../../../pty/host-env/codex-home'
 import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
 import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'

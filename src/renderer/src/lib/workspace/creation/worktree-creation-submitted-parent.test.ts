@@ -24,7 +24,31 @@ it.each([
 ])('keeps the parent active at submit through Retry: $submitted', async ({ submitted, parent }) => {
   const entry = makeVisiblePendingWorktreeCreation('creation-1')
   useAppStore.setState({
-    repos: [{ id: 'repo', path: '/repo', displayName: 'repo', badgeColor: '', addedAt: 0 }],
+    repos: [
+      {
+        id: 'repo',
+        path: '/repo',
+        displayName: 'repo',
+        badgeColor: '',
+        addedAt: 0,
+        projectGroupId: 'group-1'
+      }
+    ],
+    projectGroups: [
+      {
+        id: 'group-1',
+        name: 'platform',
+        parentPath: '/repo',
+        parentGroupId: null,
+        createdFrom: 'manual',
+        tabOrder: 0,
+        isCollapsed: false,
+        color: null,
+        createdAt: 0,
+        updatedAt: 0,
+        executionHostId: 'local'
+      }
+    ],
     folderWorkspaces: [
       makeFolderWorkspace({ id: 'submitted' }),
       makeFolderWorkspace({ id: 'later' })

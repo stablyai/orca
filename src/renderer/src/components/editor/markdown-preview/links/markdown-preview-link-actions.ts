@@ -34,7 +34,7 @@ import {
   markdownPreviewLinkEditorOpener
 } from './markdown-preview-system-link-action'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
-import { preferRepositoryRootHref } from '../../markdown/link-routing/markdown-repository-root-link'
+import { preferRepositoryRootHref } from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
 import {
   openRemoteMarkdownPreviewLink,
   openResolvedMarkdownPreviewTarget

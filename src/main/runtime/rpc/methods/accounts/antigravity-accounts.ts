@@ -4,14 +4,14 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import * as paramsSchema from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import { AntigravityChatAuthConfigSchema } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { pruneRemovedAgyCooldownsOnStore } from '../../../../providers/accounts/automatic-switch-source-recording'
-import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
-import { antigravityLoginIsDead } from '../../../../antigravity/native-account-state'
+import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
+import { antigravityLoginIsDead } from '../../../../antigravity/accounts/native-account-state'
 import * as chatBackend from './antigravity-chat-backend'
-import * as chatRoute from '../../../../antigravity/antigravity-chat-route'
-import { readyAntigravityHostAcpVersion } from '../../../../antigravity/antigravity-host-acp'
-import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
+import * as chatRoute from '../../../../antigravity/chat/antigravity-chat-route'
+import { readyAntigravityHostAcpVersion } from '../../../../antigravity/acp/antigravity-host-acp'
+import { antigravityChatSignIn } from '../../../../antigravity/chat/antigravity-chat-account'
 import { agentModelCatalogStore } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
-import * as chatSignIn from '../../../../antigravity/antigravity-chat-sign-in'
+import * as chatSignIn from '../../../../antigravity/chat/antigravity-chat-sign-in'
 import * as loginChange from './agy-login-change'
 import { selectAntigravityAccount } from './antigravity-account-select'
 import { prunePausedAccountsOnStore } from '../../../../../shared/settings/paused-accounts'
@@ -19,11 +19,11 @@ import { antigravityAccountRenameMethod } from './antigravity-account-rename'
 import { antigravityAccountReorderMethod } from './antigravity-account-reorder'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../../agent-session/launch/structured-agent-launch-support'
-import * as chatAuth from '../../../../antigravity/antigravity-chat-auth-settings'
-import * as chatApiKey from '../../../../antigravity/antigravity-chat-api-key'
-import { detectAntigravityChatAuth } from '../../../../antigravity/antigravity-chat-auth-detect'
+import * as chatAuth from '../../../../antigravity/chat/antigravity-chat-auth-settings'
+import * as chatApiKey from '../../../../antigravity/chat/antigravity-chat-api-key'
+import { detectAntigravityChatAuth } from '../../../../antigravity/chat/antigravity-chat-auth-detect'
 import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
-import { withStrictMacOSProbeRunner } from '../../../../antigravity/native-macos-credentials'
+import { withStrictMacOSProbeRunner } from '../../../../antigravity/credentials/native-macos-credentials'
 import { createAgySignInHost } from './agy-sign-in-host'
 
 const releaseIdleAuthChats = () => chatBackend.releaseIdleAntigravityChats('auth settings')
@@ -138,6 +138,8 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     // Re-reads the vault quietly; forces a usage fetch only when the active account changed.
     name: 'accounts.antigravityList',
     ...notShared('workspace'),
+    // Saved agy accounts belong to the host whose chats run agy.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: paramsSchema.AntigravityAccountListParams,
     handler: accountsAnswer((service) => service.listAccounts(), 'sync')
   }),
@@ -145,18 +147,21 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     // Settings' Show account: reading agy's login may raise a keychain dialog, which List avoids.
     name: 'accounts.antigravityReadCurrent',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityAccountTargetParams,
     handler: accountsAnswer((service) => service.readCurrentAccount(), 'sync')
   }),
   defineMethod({
     name: 'accounts.antigravityAddCurrent',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityAccountTargetParams,
     handler: accountsAnswer((service) => service.addCurrentAccount(), 'sync')
   }),
   defineMethod({
     name: 'accounts.antigravitySelect',
     ...notShared('accounts-admin'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: paramsSchema.AntigravityAccountSelectParams,
     handler: (params, ctx) => selectAntigravityAccount(params, ctx.runtime)
   }),
@@ -164,12 +169,14 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     // The window that switched shows no pane for these: the host moves them by its rule.
     name: 'accounts.antigravityMoveUnheldTerminals',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityUnheldTerminalsParams,
     handler: (move, ctx) => ctx.runtime.moveUnheldAntigravityTerminals(move)
   }),
   defineMethod({
     name: 'accounts.antigravityRemove',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityAccountMutationParams,
     handler: ({ target, accountId }, ctx) =>
       accountsAnswer(
@@ -187,6 +194,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.antigravityChatSignInStart',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityChatSignInStartParams,
     handler: async ({ intent, signInAgain }, ctx) => {
       const owner = signInOwner(ctx)
@@ -219,6 +227,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
   defineStreamingMethod({
     name: 'accounts.antigravityChatSignInSubscribe',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_, ctx, emit) => {
       // A caller with no identity owns no flow, so it sees every flow as another client's.
@@ -241,6 +250,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.antigravityChatSignInCancel',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityChatSignInFlowParams,
     handler: async ({ flowId }, ctx) =>
       chatSignIn.cancelAntigravityChatSignIn(signInOwner(ctx), flowId)
@@ -248,6 +258,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.antigravityChatSignInComplete',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityChatSignInCompleteParams,
     handler: async ({ flowId, callbackUrl }, ctx) =>
       chatSignIn.completeAntigravityChatSignIn(signInOwner(ctx), flowId, callbackUrl)
@@ -255,12 +266,14 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.antigravityChatAuthGet',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: (_, ctx) => chatAuth.readAntigravityChatAuthConfig(ctx.runtime.requireStore())
   }),
   defineMethod({
     name: 'accounts.antigravityChatAuthApply',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AntigravityChatAuthConfigSchema,
     handler: (cfg, ctx) =>
       chatAuth.applyAntigravityChatAuthConfig(ctx.runtime.requireStore(), cfg, releaseIdleAuthChats)
@@ -268,12 +281,14 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.antigravityChatApiKeyStatus',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: (_, ctx) => apiKeyStatus(ctx.runtime)
   }),
   defineMethod({
     name: 'accounts.antigravityChatAuthDetect',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: (_, ctx) => {
       chatBackend.readAgySignInInBackground(ctx.runtime)
@@ -283,6 +298,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.antigravityChatApiKeySave',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: paramsSchema.AntigravityChatApiKeySaveParams,
     handler: ({ apiKey }, ctx) =>
       applyApiKeyChange(ctx.runtime, () => chatApiKey.storeAntigravityChatApiKey(apiKey), true)
@@ -290,6 +306,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
   defineMethod({
     name: 'accounts.antigravityChatApiKeyClear',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: (_, ctx) =>
       applyApiKeyChange(ctx.runtime, chatApiKey.clearAntigravityChatApiKey, false)

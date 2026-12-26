@@ -14,6 +14,10 @@ import type {
   OrcadMigrationBlobChunkResult,
   OrcadMigrationBlobDescriptor
 } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+import type {
+  OrcadStayedTabsRequest,
+  OrcadStayedTabsImportResult
+} from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
 import {
   abortStagedOrcadMigrationCatalogByReferenceDurably,
   abortStagedOrcadMigrationCatalogDurably,
@@ -29,6 +33,9 @@ export type RuntimeOrcadMigrationImportHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   catalogCommitted(): void
+  /** Throws for a workspace this host does not list. */
+  resolveWorkspace(worktreeId: string): Promise<{ id: string }>
+  tabsImported(worktreeId: string): void
   hasLiveShells(worktreeId: string): boolean
   canListProcesses(): boolean
   refreshTerminalInventory(): Promise<unknown>
@@ -46,7 +53,7 @@ export class RuntimeOrcadMigrationImport {
     options: { signal?: AbortSignal } = {}
   ): Promise<OrcadMigrationCatalogState> {
     return stageOrcadMigrationCatalogDurably({
-      store: this.requireFlushableMigrationStore('stageOrcadMigrationCatalog'),
+      store: this.requireMigrationStore('stageOrcadMigrationCatalog'),
       manifest,
       signal: options.signal
     })
@@ -60,7 +67,7 @@ export class RuntimeOrcadMigrationImport {
     } = {}
   ): Promise<OrcadMigrationCatalogState> {
     return commitStagedOrcadMigrationCatalogDurably({
-      store: this.requireFlushableMigrationStore('commitStagedOrcadMigrationCatalog'),
+      store: this.requireMigrationStore('commitStagedOrcadMigrationCatalog'),
       manifest,
       signal: options.signal,
       expectedBlobs: options.expectedBlobs,
@@ -75,14 +82,36 @@ export class RuntimeOrcadMigrationImport {
     request: OrcadMigrationSnapshotChunkRequest
   ): OrcadMigrationSnapshotChunkResult {
     // SAFETY: The virtual Store may differ from the checked Store; preserve its native failure.
-    return this.requireMigrationStore('stageOrcadMigrationSnapshotChunk').parts!
-      .orcadCatalogImports!.stageOrcadMigrationSnapshotChunk!(request)
+    return this.requireMigrationStore('stageOrcadMigrationSnapshotChunk').parts.orcadCatalogImports!
+      .stageOrcadMigrationSnapshotChunk!(request)
   }
 
   stageBlobChunk(request: OrcadMigrationBlobChunkRequest): OrcadMigrationBlobChunkResult {
     // SAFETY: The virtual Store may differ from the checked Store; preserve its native failure.
-    return this.requireMigrationStore('stageOrcadMigrationBlobChunk').parts!.orcadCatalogImports!
+    return this.requireMigrationStore('stageOrcadMigrationBlobChunk').parts.orcadCatalogImports!
       .stageOrcadMigrationBlobChunk!(request)
+  }
+
+  async importStayedTabs(
+    request: OrcadStayedTabsRequest,
+    options: { signal?: AbortSignal } = {}
+  ): Promise<OrcadStayedTabsImportResult> {
+    await this.host.resolveWorkspace(request.worktreeId)
+    const store = this.host.requireStore()
+    const stayedTabs = store.parts.orcadStayedTabs
+    if (!stayedTabs?.importStayedTabs) {
+      throw new Error('runtime_unavailable')
+    }
+    const result = stayedTabs.importStayedTabs(request)
+    if (result.state === 'imported') {
+      this.host.tabsImported(request.worktreeId)
+    }
+    // A repeat too: it may follow an import whose flush failed.
+    await store.flushPendingOrThrowAsync({
+      signal: options.signal,
+      drainToStableGeneration: false
+    })
+    return result
   }
 
   async abortCatalog(
@@ -90,7 +119,7 @@ export class RuntimeOrcadMigrationImport {
     options: { signal?: AbortSignal } = {}
   ): Promise<OrcadMigrationCatalogAbortResult> {
     return abortStagedOrcadMigrationCatalogDurably({
-      store: this.requireFlushableMigrationStore('abortStagedOrcadMigrationCatalog'),
+      store: this.requireMigrationStore('abortStagedOrcadMigrationCatalog'),
       manifest,
       signal: options.signal
     })
@@ -101,7 +130,7 @@ export class RuntimeOrcadMigrationImport {
     options: { signal?: AbortSignal } = {}
   ): Promise<OrcadMigrationCatalogReferenceAbortResult> {
     return abortStagedOrcadMigrationCatalogByReferenceDurably({
-      store: this.requireFlushableMigrationStore('abortStagedOrcadMigrationCatalogByReference'),
+      store: this.requireMigrationStore('abortStagedOrcadMigrationCatalogByReference'),
       reference,
       signal: options.signal
     })
@@ -120,8 +149,8 @@ export class RuntimeOrcadMigrationImport {
     const store = this.host.getStore()
     // Every daemon start calls this; no pending blobs must cost no inventory.
     if (
-      !store?.parts?.orcadBlobInstalls?.installPendingOrcadMigrationReceivedBlobs ||
-      !store.parts?.orcadBlobInstalls?.hasPendingOrcadMigrationShellHistory?.()
+      !store?.parts.orcadBlobInstalls?.installPendingOrcadMigrationReceivedBlobs ||
+      !store.parts.orcadBlobInstalls?.hasPendingOrcadMigrationShellHistory?.()
     ) {
       return
     }
@@ -140,7 +169,7 @@ export class RuntimeOrcadMigrationImport {
     try {
       this.host
         .getStore()
-        ?.parts?.orcadBlobInstalls?.installDeferredOrcadMigrationShellHistory?.(worktreeId, {
+        ?.parts.orcadBlobInstalls?.installDeferredOrcadMigrationShellHistory?.(worktreeId, {
           worktreeHasLiveShells: this.worktreeHasLiveShells
         })
     } catch (error) {
@@ -150,16 +179,9 @@ export class RuntimeOrcadMigrationImport {
 
   // Check the captured Store, not a potentially different virtual return.
   private requireMigrationStore(method: keyof MigrationImport): RuntimeStore {
-    if (typeof this.host.getStore()?.parts?.orcadCatalogImports?.[method] !== 'function') {
+    if (typeof this.host.getStore()?.parts.orcadCatalogImports?.[method] !== 'function') {
       throw new Error('runtime_unavailable')
     }
     return this.host.requireStore()
-  }
-
-  private requireFlushableMigrationStore(method: keyof MigrationImport): RuntimeStore {
-    if (typeof this.host.getStore()?.flushPendingOrThrowAsync !== 'function') {
-      throw new Error('runtime_unavailable')
-    }
-    return this.requireMigrationStore(method)
   }
 }

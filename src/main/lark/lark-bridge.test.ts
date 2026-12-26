@@ -6,7 +6,7 @@ import type { JournalConnectorReplyRow } from '../../shared/agent-session/journa
 import { answersThroughOutbox } from '../../shared/agent-session/journal/journal-connector-reply'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import type { Bot } from '../../shared/bot-types'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,

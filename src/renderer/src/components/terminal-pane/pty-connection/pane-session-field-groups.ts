@@ -11,7 +11,6 @@ import type { RendererOwnedPaneStatus } from './agent-identity/renderer-owned-pa
 import type { PtyResizeForward } from './geometry/pty-resize-forward'
 import type { PtyResizeGeometry } from './geometry/pty-resize-geometry'
 import type { ReadPaneSize } from './geometry/read-pane-size'
-import type { ForegroundGridDriftProbe } from './geometry/foreground-grid-drift-probe'
 import type { PaneViewportClaim } from './geometry/pane-viewport-claim'
 
 /** Which pane this is, and the transport it owns. */
@@ -44,8 +43,8 @@ export type PaneTerminalEvents = PaneAgentTitleLifecycle &
 export type PtySizing = PtyResizeForward &
   PtyResizeGeometry &
   ReadPaneSize &
-  ForegroundGridDriftProbe &
-  PaneViewportClaim
+  PaneViewportClaim &
+  Pick<ConnectPanePtySession, 'gridDriftProbe'>
 
 /** One attempt to connect this pane to a PTY that already runs. */
 export type PaneAttachAttempt = Pick<
@@ -61,8 +60,7 @@ export type PaneAttachAttempt = Pick<
   | 'reportError'
   | 'cols'
   | 'rows'
-  | 'beginReattachLiveDataDeferral'
-  | 'finishReattachLiveDataDeferral'
+  | 'reattachDeferral'
   | 'transportConnectInFlightSince'
   | 'handleReattachResult'
   | 'runtimeEnvironmentId'

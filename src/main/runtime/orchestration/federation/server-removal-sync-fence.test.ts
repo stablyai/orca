@@ -99,10 +99,7 @@ it('drops only the removed server’s in-flight sync, not another server’s ack
     },
     resolveOrchestrationWorkerServer: (selector) => federation.resolveWorkerServer(selector),
     callOrchestrationWorkerServer: (...args) => federation.callWorkerServer(...args),
-    notifyMessageArrived: () => {},
-    reconcileLegacyWorkerTerminals: async () => {
-      throw new Error('not used by a sync')
-    }
+    notifyMessageArrived: () => {}
   }
   federation = new RuntimeOrchestrationFederation(runtime, transport)
 

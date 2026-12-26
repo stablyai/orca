@@ -16,7 +16,7 @@ import {
   structuredAgentSessionTabId
 } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Bot } from '../../../../../shared/bot-types'
-import { isBotGroupMemberSession, type BotGroup } from '../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession, type BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import {
   MAIN_WINDOW_KEY,
   type WindowOwnershipSnapshot

@@ -1,32 +1,33 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { findTerminalWaitBlockedSignal } from '../../agent-state-rules/blocked-text-layer'
-import { evaluateAgentStateRules } from '../../agent-state-rules/agent-state-rules-engine'
+import {
+  evaluateAgentStateRules,
+  findIdleComposerRow
+} from '../../agent-state-rules/agent-state-rules-engine'
 import { hasAntigravityComposerBox } from './antigravity-readiness-screen'
 import type { RuledScreen } from './screen-input-veto'
 
-/** Clear stale tail blockers when a caught-up screen has no blocker and proves the dialog is gone (#24187, #55072). */
-export function screenClearsBlockedTail(
+/** The live text of a caught-up screen that proves the tail's dialog is gone; null keeps the block (#24187, #55072). */
+export function liveTextClearingBlockedTail(
   agent: TuiAgent | null,
   { lines: screenLines, alternateScreen }: RuledScreen,
   tailText: string
-): boolean {
-  const screen = screenLines.join('\n').toLowerCase()
+): string | null {
+  const composerRow = findIdleComposerRow(agent, screenLines)
+  // A dialog takes the composer's place, so wording above a live composer is finished output (#56830).
+  const liveText = screenLines.slice(composerRow ?? 0).join('\n')
+  const screen = liveText.toLowerCase()
   if (findTerminalWaitBlockedSignal(screen, { wholeText: true }) !== null) {
-    return false
+    return null
   }
-  if (evaluateAgentStateRules(agent, { readScreenLines: () => screenLines })?.state === 'idle') {
-    return true
-  }
-  if (
-    !alternateScreen &&
-    findTerminalWaitBlockedSignal(tailText.toLowerCase())?.alternateScreenOnly
-  ) {
-    return true
-  }
-  return (
-    (agent === 'antigravity' || (agent === null && screen.includes('antigravity cli'))) &&
-    hasAntigravityComposerBox(screenLines)
-  )
+  const dialogGone =
+    composerRow !== null ||
+    evaluateAgentStateRules(agent, { readScreenLines: () => screenLines })?.state === 'idle' ||
+    (!alternateScreen &&
+      findTerminalWaitBlockedSignal(tailText.toLowerCase())?.alternateScreenOnly === true) ||
+    ((agent === 'antigravity' || (agent === null && screen.includes('antigravity cli'))) &&
+      hasAntigravityComposerBox(screenLines))
+  return dialogGone ? liveText : null
 }
 
 /** Whether the headless emulator still has queued PTY chunks to apply. */
@@ -45,9 +46,10 @@ export function readScreenClearingBlockedTail(args: {
   clearStamp: () => void
 }): string | null {
   const screen = args.readScreen()
-  if (!screen || !screenClearsBlockedTail(args.agent(), screen, args.tailText)) {
+  const liveText = screen && liveTextClearingBlockedTail(args.agent(), screen, args.tailText)
+  if (liveText === null) {
     return null
   }
   args.clearStamp()
-  return screen.lines.join('\n')
+  return liveText
 }

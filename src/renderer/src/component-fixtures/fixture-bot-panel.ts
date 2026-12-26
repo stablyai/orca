@@ -8,7 +8,7 @@ import type { BotActivity, BotWorkerRow } from '../../../shared/bots/work/bot-ac
 import type { BotAutomationRow } from '../../../shared/bots/automations/bot-automation-rows'
 import { suggestionSource, type Suggestion } from '../../../shared/bots/look-around/bot-look-around'
 import type { AgentDotState } from '../../../shared/agent-dot-state'
-import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import type { BotItem } from '../../../shared/bots/items/bot-items'
 import type {
   AgentStatusEntry,

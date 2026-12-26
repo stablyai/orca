@@ -1,4 +1,4 @@
-import { taskPageGitHubFamilyDirtyKey } from '../mutations/task-page-github-work-item-mutation-keys'
+import { taskPageGitHubFamilyDirtyKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import {
   clearConfirmedAuthorityForItem,
   deleteConfirmedListSnapshot,
@@ -11,12 +11,12 @@ import {
   notifyTaskPageGitHubMutationRegistry,
   resolveItemSourceScope,
   updateSoftHiddenItemKey
-} from '../mutations/task-page-github-work-item-mutation-registry'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import {
   deleteLastConfirmedClientValue,
   getLastConfirmedClientValue
-} from '../mutations/task-page-github-confirmed-client-values'
-import { getQuietRevalidateState } from './task-page-github-work-item-quiet-state'
+} from '@/store/github/task-records/task-page-github-confirmed-client-values'
+import { getQuietRevalidateState } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
 import { MAX_LAG_TRAILS } from './task-page-github-work-item-quiet-adopt'
 
 const AUTHORITY_FAMILIES = ['state', 'autoMerge', 'assignees', 'reviewRequests'] as const

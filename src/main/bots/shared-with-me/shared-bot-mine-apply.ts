@@ -2,7 +2,7 @@
 // waits for its Accept: until then nothing of it is kept here (no entry, no device keys), so nothing
 // pairs. A share this account declined is kept as declined and never offered again.
 import { isDeepStrictEqual } from 'node:util'
-import { botShareUsable } from '../../../shared/bots/bot-team-shares'
+import { botShareUsable } from '../../../shared/bots/sharing/bot-team-shares'
 import type { SharedBotRequestView } from '../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { SharedBotHeldSends } from './shared-bot-held-sends'
 import {

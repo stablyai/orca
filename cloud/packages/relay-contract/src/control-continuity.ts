@@ -17,8 +17,12 @@ export function controlLossDisposition(input: {
   matchingResumeSecret: boolean
   competingGeneration: boolean
 }): 'rebind' | 'fence-old' | 'orphan-grace' {
-  if (input.matchingResumeSecret) return 'rebind'
-  if (input.competingGeneration) return 'fence-old'
+  if (input.matchingResumeSecret) {
+    return 'rebind'
+  }
+  if (input.competingGeneration) {
+    return 'fence-old'
+  }
   return 'orphan-grace'
 }
 
@@ -33,7 +37,10 @@ export type RelayAuthIdentity = {
   relayHostId: string
 }
 
-export function preservesRelayAuthIdentity(previous: RelayAuthIdentity, refreshed: RelayAuthIdentity): boolean {
+export function preservesRelayAuthIdentity(
+  previous: RelayAuthIdentity,
+  refreshed: RelayAuthIdentity
+): boolean {
   return (
     previous.sub === refreshed.sub &&
     previous.prof === refreshed.prof &&

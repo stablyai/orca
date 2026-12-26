@@ -47,7 +47,9 @@ class AfterTransactionDatabase implements RelayDatabase {
     const result = await this.delegate.transaction(operation)
     const after = this.afterTransaction
     this.afterTransaction = undefined
-    if (after) await after()
+    if (after) {
+      await after()
+    }
     return result
   }
 
@@ -67,10 +69,7 @@ describe('relay cell admission selector', () => {
 
   afterEach(async () => await database?.close())
 
-  async function setup(
-    now: () => number,
-    requireLiveCells = false
-  ): Promise<RelayAssignmentStore> {
+  async function setup(now: () => number, requireLiveCells = false): Promise<RelayAssignmentStore> {
     database = await openInMemoryRelayDatabase()
     const store = new RelayAssignmentStore(database, now, {
       requireLiveCells,
@@ -128,10 +127,7 @@ describe('relay cell admission selector', () => {
     }
     hooked.runAfterNextTransaction(async () => {
       await delegate.transaction(async (transaction) => {
-        await transaction.query(
-          `UPDATE relay_cells SET enabled = 0 WHERE cell_id = ?`,
-          ['c2']
-        )
+        await transaction.query(`UPDATE relay_cells SET enabled = 0 WHERE cell_id = ?`, ['c2'])
         await transaction.query(
           `UPDATE relay_cell_admission SET admission_state = ? WHERE cell_id = ?`,
           ['existing-only', 'c2']
@@ -144,17 +140,21 @@ describe('relay cell admission selector', () => {
       })
     })
 
-    await expect(store.applyCellAdmissionSelector({
-      attemptId: 'cutover_race_001',
-      expectedGeneration: 0,
-      expectedMembershipSha256: membershipSha256(inspected),
-      membership: inspected
-    })).rejects.toThrow('admission_selector_membership_mismatch')
-    await expect(store.applyCellAdmissionSelector({
-      attemptId: 'cutover_race_001',
-      expectedGeneration: 0,
-      membership: inspected
-    })).rejects.toThrow('admission_selector_membership_fingerprint_required')
+    await expect(
+      store.applyCellAdmissionSelector({
+        attemptId: 'cutover_race_001',
+        expectedGeneration: 0,
+        expectedMembershipSha256: membershipSha256(inspected),
+        membership: inspected
+      })
+    ).rejects.toThrow('admission_selector_membership_mismatch')
+    await expect(
+      store.applyCellAdmissionSelector({
+        attemptId: 'cutover_race_001',
+        expectedGeneration: 0,
+        membership: inspected
+      })
+    ).rejects.toThrow('admission_selector_membership_fingerprint_required')
     await expect(store.inspectCellAdmissionSelector()).resolves.toMatchObject({
       selector: { generation: 0, membership: changed }
     })

@@ -19,22 +19,22 @@ import { readBotTurnOrigin } from '../orchestration/messaging/bot-turn-origin'
 import { wakeReplyPlace } from '../../../../bots/connectors/bot-wake-reply-place'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
-import { CONNECTOR_ACT_METHOD } from '../connector-act'
+import { CONNECTOR_ACT_METHOD } from './connector-act'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
 import {
   connectorAcknowledgement,
   observeSlackAction
 } from '../../../../external-conversations/connector-acknowledgement'
-import { CONNECTOR_REACT_METHOD } from '../connector-react'
+import { CONNECTOR_REACT_METHOD } from './connector-react'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
+import { CONNECTOR_LEAVE_THREAD_METHOD } from './connector-leave-thread'
 import { splitSlackHtmlReply } from '../../../../../shared/connectors/slack-html-reply'
 import type { ConnectorCloudFeature } from '../../../../../shared/connector-cloud-features'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import { botSessionAgent } from '../../../../bots/turns/bot-preamble'
 import { botBackgroundCompletionStartsTurn } from '../../../../bots/runs/bot-background-completion-wakeup'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { requireStructuredHost } from '../../../../bots/bot-chat-session'
+import { requireStructuredHost } from '../../../../bots/chats/bot-chat-session'
 import {
   localReplyAccount,
   queueLocalReply
@@ -42,8 +42,8 @@ import {
 import { wakeReplyDrainers } from '../../../../external-conversations/connector-replies-filled'
 import { postToOwner } from '../../../../local-connectors/post-to-owner'
 import { sendLocalFiles } from '../../../../local-connectors/outbound-files'
-import { namedOrCallerBot } from '../bots-caller-bot'
-import { localTextOnlyRefusal } from '../connector-act-error'
+import { namedOrCallerBot } from '../bots/access/caller-bot'
+import { localTextOnlyRefusal } from './connector-act-error'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
@@ -61,6 +61,7 @@ export const CONNECTOR_METHODS = [
     name: 'connector.reply',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorReply,
     handler: async (params, context) => {
       const { replyId, text, review, files } = params
@@ -197,6 +198,7 @@ export const CONNECTOR_METHODS = [
     name: 'connector.wakeReplyPlace',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorWakeReplyPlace,
     handler: async ({ sessionId }, context) => {
       const { runtime } = context
@@ -226,6 +228,7 @@ export const CONNECTOR_METHODS = [
     name: 'connector.postOwner',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ConnectorPostOwner,
     handler: async (params, context) => {
       const { bot, caller } = namedOrCallerBot(params, context)

@@ -19,7 +19,7 @@ import {
   type BotItemLinkInput,
   type BotItemOwnerActor,
   type BotItemWriteOutcome
-} from '../bot-items-input'
+} from './bot-items-input'
 import type { ItemWaitFacts } from '../../../shared/automations/item-wait-events'
 import { reassignEventData, relativeFileLinkResolutions } from './bot-items-rows'
 import type { BotItemReassignOptions, BotItemReassignTarget } from './bot-items-schema'
@@ -110,10 +110,7 @@ export class BotItemsWrites {
     return this.transactions.run(() => {
       const item = this.tables.requireItem(uid)
       assertBotItemAttach(item, actor, links, (dispatchId) => startedBy[dispatchId] ?? null)
-      const existing = this.tables.links(uid)
-      const fresh = uniqueBotItemLinks(links).filter(
-        (link) => !existing.some((entry) => entry.kind === link.kind && entry.ref === link.ref)
-      )
+      const fresh = uniqueBotItemLinks(links, this.tables.links(uid))
       if (fresh.length === 0) {
         return { uid, eventId: null, unchanged: true }
       }

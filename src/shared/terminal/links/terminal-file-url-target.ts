@@ -20,6 +20,8 @@ export type TerminalFileUrlTargetOptions = {
   allowedUncHost?: string | null
   /** This machine's hostname; a file URL naming it is local, like `localhost` (RFC 8089). */
   localHostname?: string | null
+  /** Printed text only: Node puts an ES module's position after its query (`eslint.config.mjs?mtime=1:7:31`). */
+  positionAfterQuery?: boolean
 }
 
 // Why: taken whole or not at all, so `#L10n-guide` and `#L1/x` end at `#` as before.
@@ -80,8 +82,10 @@ export function resolveTerminalFileUrlTarget(
   if (hashTarget?.line != null) {
     return { filePath: pathTarget.filePath, ...hashTarget }
   }
-  // Why: Node puts an ES module's position after its query (`eslint.config.mjs?mtime=1:7:31`).
-  const querySuffix = pathTarget.line === null ? parseUrlPathLineSuffix(parsed.search) : null
+  const querySuffix =
+    options.positionAfterQuery && pathTarget.line === null
+      ? parseUrlPathLineSuffix(parsed.search)
+      : null
   return querySuffix
     ? { filePath: pathTarget.filePath, line: querySuffix.line, column: querySuffix.column }
     : pathTarget

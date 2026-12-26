@@ -3,7 +3,7 @@ import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contrac
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { chatPaneKey as structuredAgentSessionStatusPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { readBotActivity, type BotActivityHost } from '../work/bot-activity-host'
 import { botShareActivityHost } from './bot-share-activity'
 

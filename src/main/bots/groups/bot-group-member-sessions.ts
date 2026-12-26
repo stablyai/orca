@@ -1,8 +1,8 @@
 // The native sessions behind a group's seats: one per bot in each room.
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotGroupMember } from '../../../shared/bots/bot-group'
-import { startBotSession } from '../bot-chat-session'
+import type { BotGroupMember } from '../../../shared/bots/groups/bot-group'
+import { startBotSession } from '../chats/bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { NewBotGroupSeatPermissions } from '../workspaces/bot-home-permission-sync'
 import { closeMemberChat } from '../chats/bot-mail-chat'

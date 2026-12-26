@@ -10,7 +10,7 @@ import {
   BotFailureError,
   botFailure,
   botFailureEnglish
-} from '../../../shared/bots/bot-failure-copy'
+} from '../../../shared/bots/core/bot-failure-copy'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
 import { readMcpServerTomlOwnership } from '../../codex/configuration/toml/config-toml-mcp-servers'

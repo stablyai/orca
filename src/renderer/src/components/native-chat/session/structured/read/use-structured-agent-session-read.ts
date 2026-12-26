@@ -10,10 +10,10 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useSyncExternalSto
 import { notifyStructuredAttentionView } from '@/attention/agent-subject-read-actions'
 import { structuredAttentionReadObservation } from '../../attention/structured-attention-read-observation'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { getSpeculativeStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
+import { getSpeculativeStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { beginChatOpen } from '@/diagnostics/telemetry/open-timing'
-import type { StructuredAgentSessionReadSnapshot } from './structured-agent-session-read-owner-contract'
+import type { StructuredAgentSessionReadSnapshot } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 
 function useReadOwnerSnapshot(
   sessionId: string,

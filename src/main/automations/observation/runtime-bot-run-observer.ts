@@ -9,7 +9,7 @@ import { botAutomationSetup, botOnSetup } from '../../../shared/bots/settings/bo
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../../shared/connector-bot-linear-contract'
 import { runtimeBotAutomationSessions } from '../../bots/runs/bot-automation-sessions'
 import { runtimeBotRunResults } from '../../bots/runs/bot-run-results'
-import type { BotRunSend } from '../../bots/bot-run-turn-watch'
+import type { BotRunSend } from '../../bots/runs/bot-run-turn-watch'
 import {
   findConversationChat,
   type ExternalConversationLinkStore

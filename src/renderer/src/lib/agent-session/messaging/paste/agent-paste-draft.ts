@@ -11,7 +11,7 @@ import { agentDeliversDraftViaNativePrefill } from './agent-native-draft-prefill
 import type { RemotePtyOwner } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
 import { shellReplacedAgentInPty } from './agent-exited-shell-check'
 import { evaluateLaunchDraftBeforePaste } from './agent-launch-draft-hook'
-import { remotePtyOwnerMachineForPtyId } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
+import { remotePtyOwnerMachineForPtyId } from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 import {
   resolvePasteIngestHostPlatform,
   waitForAgentPasteEnterDelay

@@ -1,7 +1,7 @@
 // A run's turn watch follows its queued prompt when a replaced Home Chat carries it to the new one.
 import type { QueuedMessageRow } from '../../native-chat/agent-session-journal/queued-messages/queued-message-table'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { BotRunSend, BotTurnEnd, BotTurnWatch } from '../bot-run-turn-watch'
+import type { BotRunSend, BotTurnEnd, BotTurnWatch } from './bot-run-turn-watch'
 
 /** Each host's sends being followed, with how to restart the follow in the send's new session. */
 const following = new WeakMap<object, Map<BotRunSend, () => void>>()

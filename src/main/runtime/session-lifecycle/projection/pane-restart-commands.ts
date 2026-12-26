@@ -1,28 +1,26 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { localAgentHostPlatform } from '#shared/agent-launch/startup/agent-launch-runtime'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
-import type { OrcaRuntimeWithMobileTerminals as MobileTerminals } from '../../terminal/launch/mobile-terminals-runtime'
+import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-contract'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { RuntimeConstructionServices } from '../../construction/runtime-construction-services'
+import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fresh-restart-command'
 import type { PaneRestartSession } from './restart-agent-pane-types'
 
-type LaunchScope = Awaited<
-  ReturnType<RuntimeConstructionServices['resolveTerminalWorkspaceLaunchScope']>
->
+type LaunchScope = Awaited<ReturnType<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>>
 
 export type PaneRestartCommandsHost = {
   getStore(): RuntimeStore | null
   resolveLaunchScope(
-    ...scope: Parameters<RuntimeConstructionServices['resolveTerminalWorkspaceLaunchScope']>
+    ...scope: Parameters<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>
   ): Promise<LaunchScope>
   resolveResumeCommand(
-    ...resume: Parameters<MobileTerminals['resolveMobileSessionResumeCommand']>
-  ): ReturnType<MobileTerminals['resolveMobileSessionResumeCommand']>
+    ...resume: Parameters<TerminalLaunches['resolveMobileSessionResumeCommand']>
+  ): ReturnType<TerminalLaunches['resolveMobileSessionResumeCommand']>
   resolveFreshCommand(
     workspace: LaunchScope,
     agent: PaneRestartSession['agent']
-  ): ReturnType<MobileTerminals['resolveMobileSessionTerminalCommand']>
+  ): ReturnType<TerminalLaunches['resolveMobileSessionTerminalCommand']>
   resolveLaunchRuntime(
     workspace: LaunchScope,
     agent: PaneRestartSession['agent']

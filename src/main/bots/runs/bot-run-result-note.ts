@@ -15,11 +15,11 @@ import {
   type AutomationResultNote
 } from '../../../shared/bots/automations/bot-automation-result-note'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
-import { requireStructuredHost, type runtimeBotChats } from '../bot-chat-session'
+import { requireStructuredHost, type runtimeBotChats } from '../chats/bot-chat-session'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotRunResult } from './bot-run-results'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
-import type { BotHomeOf } from '../../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import {
   cloudConversation,
   type ConnectorTurnFor
@@ -30,7 +30,7 @@ import {
   serverSignInSteps,
   type OrcaSignInServer
 } from '../../../shared/bots/hosts/host-orca-sign-in'
-import type { BotRunUnavailable } from '../bot-run-turn-watch'
+import type { BotRunUnavailable } from './bot-run-turn-watch'
 import type { ConversationKey } from '../../external-conversations/external-conversation-types'
 import { localReplyAccount } from '../../external-conversations/local-connector-replies'
 import { enqueueLocalConversationPost } from '../../local-connectors/post-to-owner'

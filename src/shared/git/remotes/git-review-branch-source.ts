@@ -60,7 +60,25 @@ function mappedPushBranch(spec: string, branch: string): string | null {
   return target.replace(/^refs\/heads\//, '')
 }
 
-export type GitReviewBranchSourceResolver = (branch: string) => GitReviewBranchSource | Error
+/** Git refuses to push to an upstream that names several branches. */
+function pushesToSeveralUpstreams(
+  config: GitConfigSnapshot,
+  branch: string,
+  toTrackedRemote: boolean
+): boolean {
+  if ((config.get(`branch.${branch}.merge`)?.length ?? 0) < 2) {
+    return false
+  }
+  const pushDefault = config.get('push.default')?.at(-1)?.trim() || 'simple'
+  return pushDefault === 'simple'
+    ? toTrackedRemote
+    : pushDefault === 'upstream' || pushDefault === 'tracking'
+}
+
+export type GitReviewBranchSourceResolver = {
+  resolve: (branch: string) => GitReviewBranchSource | Error
+  remoteNames: string[]
+}
 
 /** One repository snapshot resolves any queried branch lazily, avoiding per-branch allocation for the whole repo. */
 export async function createGitReviewBranchSourceResolver(
@@ -109,7 +127,7 @@ export async function createGitReviewBranchSourceResolver(
     return result
   }
   const resolved = new Map<string, GitReviewBranchSource | Error>()
-  return (branch: string): GitReviewBranchSource | Error => {
+  const resolve = (branch: string): GitReviewBranchSource | Error => {
     const cached = resolved.get(branch)
     if (cached) {
       return cached
@@ -188,6 +206,17 @@ export async function createGitReviewBranchSourceResolver(
           throw new Error('Review upstream belongs to another remote')
         }
       }
+      if (
+        trackedRemote &&
+        specs.length === 0 &&
+        pushesToSeveralUpstreams(
+          config,
+          branch,
+          !explicitRemote || explicitRemote === trackedRemoteValue
+        )
+      ) {
+        pushBranchName = null
+      }
       const pullNumber = checkedOutPullNumber(config, branch)
       result = {
         remoteName: remote,
@@ -213,6 +242,7 @@ export async function createGitReviewBranchSourceResolver(
     resolved.set(branch, result)
     return result
   }
+  return { resolve, remoteNames: [...remotes.keys()] }
 }
 
 /** `gh pr checkout` tracks refs/pull/N/head when it cannot push to the fork's branch. */

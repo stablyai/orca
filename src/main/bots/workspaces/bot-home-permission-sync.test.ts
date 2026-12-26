@@ -7,10 +7,10 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { updateBot } from '../../runtime/rpc/methods/bots-update'
 import { syncDefaultBotHomePermissions } from './bot-home-permission-sync'
-import { homesFollowed, type BotHomeFollowChanges } from '../bot-controller-store'
+import { homesFollowed, type BotHomeFollowChanges } from '../core/bot-controller-store'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_LOCATION,

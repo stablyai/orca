@@ -12,7 +12,7 @@ import { connectTarget, legacyRelayBridgeRecoveryHooks } from './ssh-connect-flo
 import { connectionManager } from './ssh-ipc-context'
 import { installManagedOrcadMigrationRecoveryHost } from '../runtime-environments/managed-orcad/managed-orcad-migration-recovery'
 import { publishHostServerStatus } from '../runtime-environments/managed-orcad/runtime-environment-managed-tunnel'
-import { getSshHostServerStatus } from '../../ssh/host-server/ssh-host-server-status'
+import { noteAutomationsLeftDisabled } from '../runtime-environments/managed-orcad/managed-server-notes-over-setup'
 import { getPublicSshState } from './ssh-renderer-broadcast'
 import { disconnectSshHostForUser } from './ssh-host-user-disconnect'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -34,18 +34,13 @@ export function registerSshConnectionHandlers(handle: RegisterSshRequest): void 
       connectionManager?.getState(targetId)?.status === 'connected',
     connectAutomatic: (targetId) => dialTarget(targetId, { automatic: true }),
     publishAutomationsLeftDisabled: (targetId, environmentId, automationsLeftDisabled) => {
-      const state = connectionManager?.getState(targetId)
-      const current = getSshHostServerStatus(targetId)
-      if (
-        state?.status === 'disconnected' ||
-        (current && (current.kind !== 'managed' || current.environmentId !== environmentId))
-      ) {
+      if (connectionManager?.getState(targetId)?.status === 'disconnected') {
         return
       }
-      publishHostServerStatus(targetId, {
-        ...(current ?? { kind: 'managed', environmentId }),
-        automationsLeftDisabled
-      })
+      const status = noteAutomationsLeftDisabled(targetId, environmentId, automationsLeftDisabled)
+      if (status) {
+        publishHostServerStatus(targetId, status)
+      }
     }
   })
 

@@ -57,7 +57,7 @@ export function reconcileTaskAfterDispatchInterruption(
 }
 
 /**
- * A worker lost with its runtime (restart recovery) leaves its Task ready for a fresh start, or
+ * A worker that failed, or was lost with its runtime, leaves its Task ready for a fresh start, or
  * failed once its retries broke the circuit, while no other attempt runs for it.
  */
 export function settleTaskAfterLostWorker(

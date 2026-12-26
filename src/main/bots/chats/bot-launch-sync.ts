@@ -4,8 +4,8 @@ import {
   isExternalStagedTarget,
   type AgentSessionChangeOrigin
 } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botHomes } from '../../../shared/bots/bot-home-of'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { botHomes } from '../../../shared/bots/chats/bot-home-of'
 import { botLaunchSeedOptions } from '../../../shared/bots/chats/bot-launch'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -16,7 +16,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
 import { readBotGroupPermissionSessions } from '../groups/bot-group-permission-sessions'
 import { botHomeRootOf } from '../workspaces/bot-home-chat-name'
-import { botDefaultTarget } from '../bot-provider-switch-sync'
+import { botDefaultTarget } from './bot-provider-switch-sync'
 import { botEffectiveLaunchOptions } from './bot-start-options'
 import { requireStructuredHost } from '../hosts/bot-structured-host'
 

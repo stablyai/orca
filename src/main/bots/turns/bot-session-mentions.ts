@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotChatRow } from '../../../shared/bots/bot-chat-row'
+import type { BotChatRow } from '../../../shared/bots/chats/bot-chat-row'
 import {
   botMentionContext,
   botMentionTokens,

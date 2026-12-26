@@ -3,7 +3,7 @@
 import { resolve } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 
 const ENVELOPE_PATTERN = /^(?:sealed|plain):[A-Za-z0-9+/=]*$/

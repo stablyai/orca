@@ -27,7 +27,11 @@ import {
 } from '../../shared/connector-bot-discord-contract'
 import { GITHUB_ID_PATTERN } from '../../shared/connector-bot-github-contract'
 import type { ExternalConversationBot } from '../../shared/connectors/external-conversation-link'
-import { BOT_MAX_SHARES, botShareUsable, type BotShare } from '../../shared/bots/bot-team-shares'
+import {
+  BOT_MAX_SHARES,
+  botShareUsable,
+  type BotShare
+} from '../../shared/bots/sharing/bot-team-shares'
 import {
   ConnectorBotShareSchema,
   type ConnectorBotShare

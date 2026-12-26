@@ -1,8 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
 import { botItemEventId } from '../../../shared/bots/items/bot-items'
 import SyncDatabase from '../../sqlite/sync-database'
-import { ensureKeptWaitingAsks } from '../bot-item-waiting-ask-keep'
-import type { BotItemBotActor, BotItemOwnerActor } from '../bot-items-input'
+import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
+import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { migrateBotItems } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
 

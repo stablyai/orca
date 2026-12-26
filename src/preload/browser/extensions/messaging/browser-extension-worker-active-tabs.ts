@@ -1,7 +1,7 @@
 import {
   BROWSER_EXTENSION_API_ACTIVE_TABS_URL,
   decodeBrowserExtensionWireJson
-} from '../../../../shared/browser/extensions/browser-extension-worker-api'
+} from '#shared/browser/extensions/browser-extension-worker-api'
 import type { BrowserExtensionActiveTabsSync } from './browser-extension-runtime-messaging'
 
 const ACTIVE_TABS_READY_TIMEOUT_MS = 500

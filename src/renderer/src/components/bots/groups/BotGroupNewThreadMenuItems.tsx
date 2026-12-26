@@ -4,10 +4,10 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { startBotGroupThread } from '@/lib/bot-group-catalog'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupTabFaces } from '../../../../../shared/bots/groups/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 
 /** The + menu's first item in a group's home: a new thread. */
 export function BotGroupNewThreadMenuItems({ group }: { group: BotGroup }): React.JSX.Element {

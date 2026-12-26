@@ -5,7 +5,7 @@ import { areHostBotsEnabled } from '../access/bot-team-policy'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { BotController } from '../bot-controller'
+import type { BotController } from '../core/bot-controller'
 
 // Partial test hosts may omit deps; tab close already tolerates them.
 type SessionLookup = {

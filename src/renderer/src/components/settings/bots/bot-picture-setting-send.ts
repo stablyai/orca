@@ -2,7 +2,7 @@
 // noted in the picture ledger as acknowledged or failed. See use-bot-picture-setting.ts.
 import { toast } from 'sonner'
 import type { BotPictureValue } from '@/components/bots/avatars/BotPicturePicker'
-import { botErrorMessage } from '@/components/bots/bot-presentation'
+import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { uploadBotAvatar } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
 import {

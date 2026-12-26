@@ -112,6 +112,26 @@ describe('rich markdown round trip', () => {
     ).toBe('<details>\n<summary>Switch ![i](x.png)</summary>\n\nBody\n\n</details>')
   })
 
+  it('keeps tags inside code when a collapsible section is edited', () => {
+    const section = (body: string) =>
+      `<details>\n<summary>Toggle</summary>\n\n${body}\n\n\`a<br>b\`\n\n\`\`\`html\n<p>one<br>two</p>\n\`\`\`\n\n</details>`
+    expect(markdownAfterTextReplace(section('Body'), 'Body', 'Text')).toBe(section('Text'))
+  })
+
+  it('keeps tags in quoted and list code inside a collapsible section', () => {
+    for (const code of [
+      '> ~~~html\n> <p>one<br>two</p>\n> ~~~',
+      '> ```html\n> <p>one<br>two</p>\n> ```',
+      '- Item\n\n    ~~~html\n    <p>one<br>two</p>\n    ~~~'
+    ]) {
+      const source = `<details>\n<summary>\`Array<T>\`</summary>\n\n${code}\n\n</details>`
+      expect(roundTripMarkdown(source)).toContain('<p>one<br>two</p>')
+    }
+    const list = '- ```js\n  a()\n  ```'
+    const source = `<details>\n<summary>Toggle</summary>\n\n${list}\n\n<div align="center">Centered</div>\n\n\`\`\`js\nrun()\n\`\`\`\n\n</details>\n\nBody`
+    expect(markdownAfterTextReplace(source, 'Body', 'Text')).toContain('<div align="center">')
+  })
+
   it('keeps inline formatting and HTML after a fenced block in a tight list', () => {
     const source = '- Run\n  ```js\n  call()\n  ```\n  Check **bold** and List<T>.'
     expect(roundTripMarkdown(source)).toBe(
@@ -271,7 +291,7 @@ describe('rich markdown ordered list start numbers', () => {
     [' 9. Run tests\n10. Publish\n11. Verify', '9. Run tests\n10. Publish\n11. Verify'],
     [
       '1. Release\n\n    9. Run tests\n   10. Publish\n   11. Verify\n2. Done',
-      '1. Release\n   9. Run tests\n   10. Publish\n   11. Verify\n2. Done'
+      '1. Release\n   \n   9. Run tests\n   10. Publish\n   11. Verify\n2. Done'
     ],
     ['  1. a\n1. b\n2. c', '1. a\n2. b\n3. c'],
     [' 1. a\n2. b\n 3. c', '1. a\n2. b\n3. c']
@@ -459,6 +479,17 @@ describe('rich markdown linked images', () => {
   ])('keeps the target of %j without linking its neighbours', (source, expected) => {
     expect(roundTripMarkdown(source)).toBe(expected)
     expect(roundTripMarkdown(expected)).toBe(expected)
+  })
+})
+
+describe('rich markdown links around inline HTML', () => {
+  it.each([
+    '[<img src="logo.svg" alt="Logo" />](https://a.b)',
+    '# Docs [<img width="100" src="logo.svg">](https://a.b/docs "Home")',
+    'See [<b>bold</b> text](https://a.b) and [<img src="i.png">](https://a.b/i) here.',
+    '<b>bold</b> next to [text](https://a.b)'
+  ])('keeps the link in %j', (source) => {
+    expect(roundTripMarkdown(source)).toBe(source)
   })
 })
 

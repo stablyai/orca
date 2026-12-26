@@ -1,6 +1,6 @@
 // Claude's sign-in folder for a bot's tools: its own git repo mirroring the bot's servers, where the
 // CLI keeps them so they can be signed in.
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,7 +12,7 @@ import {
   claudeUnmirrorArgs,
   readClaudeMirror
 } from './bot-tools-claude'
-import { runBotToolsCli, type BotToolsCli } from '../bot-tools-host'
+import { runBotToolsCli, type BotToolsCli } from './bot-tools-host'
 
 /**
  * Claude's sign-in folder, made its own git repo so Claude keys its servers to it even under a home

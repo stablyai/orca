@@ -24,7 +24,7 @@ import { runtimeEnvironmentSupportsTerminalParking } from '@/store/terminals/par
 import {
   invalidateTerminalParkingInputs,
   retireTerminalParkingInputs
-} from '@/components/terminal-pane/parking/terminal-parking-input-events'
+} from '@/store/terminals/parking/terminal-parking-input-events'
 import {
   replacePtyMembership,
   tabIdsOfEnvironment,

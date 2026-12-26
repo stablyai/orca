@@ -1,9 +1,13 @@
 // A group post's chat attachments, admitted on the group's host as chat and item comments admit
 // theirs: images live in this host's attachment store under chat's limits, and every referenced
 // upload is claimed for each current room member so it outlives individual turns and sweeps with the room.
-import { botFailure, BotFailureError, type BotFailure } from '../../../shared/bots/bot-failure-copy'
+import {
+  botFailure,
+  BotFailureError,
+  type BotFailure
+} from '../../../shared/bots/core/bot-failure-copy'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotGroupMessage, BotGroupMessageImage } from '../../../shared/bots/bot-group'
+import type { BotGroupMessage, BotGroupMessageImage } from '../../../shared/bots/groups/bot-group'
 import { stripSentImagePromptMarkers } from '../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { agentSessionAttachmentReferences } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentClaimer } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
@@ -13,7 +17,7 @@ import {
   copyLocalAttachmentToStore,
   hasAttachmentStoreReference,
   type BotAttachmentStore
-} from '../bot-attachment-images'
+} from '../chats/bot-attachment-images'
 
 const GROUP_IMAGE_LABELS = {
   tooMany: 'groupImagesTooMany',

@@ -13,7 +13,7 @@ import type {
   BotChatTreeChat,
   BotChatTreeRead,
   BotChatTreeWorker
-} from '../bot-chat-tree'
+} from './bot-chat-tree'
 import type { BotChatSearchResult } from '../chats/bot-chat-search'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 

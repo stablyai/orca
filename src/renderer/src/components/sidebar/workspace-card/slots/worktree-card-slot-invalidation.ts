@@ -5,10 +5,13 @@ import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-p
 import {
   getLiveTabIdToWorktreeId,
   getTabIdToWorktreeId
-} from '../activity/worktree-agent-row-selectors'
+} from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import { liveEntryWorktreeId } from '@/store/slices/agent-status/projection/worktree-agent-live-index-patch'
-import { createFreshnessDeadlines, forEachPaneDisplayer } from './worktree-card-slot-pane-index'
-import { selectWorktreeAgentOrchestrationIndex } from '../activity/worktree-agent-orchestration-index'
+import {
+  createFreshnessDeadlines,
+  forEachPaneDisplayer
+} from '@/lib/workspace/activity/worktree-card-slot-pane-index'
+import { selectWorktreeAgentOrchestrationIndex } from '@/runtime/agent-orchestration/worktree-agent-orchestration-index'
 import {
   worktreeAgentProjectionInputs,
   type LineageState

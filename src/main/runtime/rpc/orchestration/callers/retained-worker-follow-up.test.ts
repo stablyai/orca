@@ -69,7 +69,10 @@ describe('follow-up custody for retained worker chats', () => {
   let observedCustody: unknown[]
   let observedStages: unknown[]
   let deliveredTo: { sessionId: string; expectedRuntimeFence: number | null }[]
-  let surfaces: Pick<StructuredAgentSessionHost, 'isSessionTabVisible' | 'revealSession' | 'send'>
+  let surfaces: Pick<StructuredAgentSessionHost, 'send'> & {
+    tabs: Pick<StructuredAgentSessionHost['tabs'], 'isSessionTabVisible'>
+    reads: Pick<StructuredAgentSessionHost['reads'], 'revealSession'>
+  }
 
   function custodyRows(): unknown[] {
     return h.db.db
@@ -149,13 +152,15 @@ describe('follow-up custody for retained worker chats', () => {
       })
     )
     surfaces = {
-      isSessionTabVisible: (sessionId) => visible.has(sessionId),
-      revealSession: async (sessionId) => ({
-        sessionId,
-        workspaceId: WORKSPACE_X,
-        agent: 'claude',
-        readable: true
-      }),
+      tabs: { isSessionTabVisible: (sessionId) => visible.has(sessionId) },
+      reads: {
+        revealSession: async (sessionId) => ({
+          sessionId,
+          workspaceId: WORKSPACE_X,
+          agent: 'claude',
+          readable: true
+        })
+      },
       send: async (_caller, request) => {
         const { sessionId, expectedRuntimeFence, clientOperationId } = request.envelope
         deliveredTo.push({ sessionId, expectedRuntimeFence })
@@ -172,16 +177,23 @@ describe('follow-up custody for retained worker chats', () => {
         }
       }
     }
-    Object.assign(hostRef.current!, { captureAgentStartDestination: () => null }, surfaces)
-    vi.spyOn(h.runtime, 'showManagedTerminalWorkspace').mockResolvedValue(worktree)
-    vi.spyOn(h.runtime, 'validateOrchestrationAgentLauncher').mockReturnValue()
-    vi.spyOn(h.runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
+    Object.assign(Reflect.get(hostRef.current!, 'reads'), surfaces.reads)
+    Object.assign(hostRef.current!, {
+      captureAgentStartDestination: () => null,
+      tabs: surfaces.tabs,
+      send: surfaces.send
+    })
+    vi.spyOn(h.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(worktree)
+    vi.spyOn(h.runtime.parts.workers, 'validateOrchestrationAgentLauncher').mockReturnValue()
+    vi.spyOn(h.runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
       supported: true
     })
-    vi.spyOn(h.runtime, 'publishStructuredAgentSessionTab').mockImplementation(async (input) => {
-      recordCustody()
-      visible.add(input.sessionId)
-    })
+    vi.spyOn(h.runtime.parts.chats, 'publishStructuredAgentSessionTab').mockImplementation(
+      async (input) => {
+        recordCustody()
+        visible.add(input.sessionId)
+      }
+    )
     runId = idOf(
       resultOf(
         await h.dispatch(
@@ -236,10 +248,23 @@ describe('follow-up custody for retained worker chats', () => {
     })
   })
 
+  it('records the settings an open chat runs on now, not the ones its worker started with', async () => {
+    visible.add(SESSION_Y)
+    h.records.get(SESSION_Y)!.options = { model: 'opus', effort: 'high' }
+    const receipt = resultOf(await send())
+    expect(receipt.delivery).toBe('follow_up')
+    const worker = h.db.workerDispatches.getWorkerDispatch(String(receipt.dispatchId))
+    expect(JSON.parse(worker!.start_options).launch).toEqual({
+      requested: { agent: null, model: null, effort: null },
+      effective: { agent: 'claude', model: 'opus', effort: 'high' },
+      effectiveSource: 'session'
+    })
+  })
+
   it('stores a competing send on the follow-up that published the tab first', async () => {
     const entered = Promise.withResolvers<void>()
     const workspace = Promise.withResolvers<typeof worktree>()
-    vi.mocked(h.runtime.showManagedTerminalWorkspace)
+    vi.mocked(h.runtime.parts.catalog.showManagedTerminalWorkspace)
       .mockResolvedValueOnce(worktree)
       .mockImplementationOnce(() => {
         entered.resolve()

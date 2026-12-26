@@ -1,6 +1,5 @@
 import { composerSetupCardProps } from './composer-setup-card-props'
-import { resolveComposerAttachmentTarget } from '../attachments/composer-attachment-target'
-import { getAttachmentLabel } from '@/lib/workspace/creation/new-workspace'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { getQuickComposerCreateDisabled } from '@/lib/workspace/creation/new-workspace-create-gates'
 import type { ComposerGroups } from '../composer-groups'
 import { resolveComposerAgentRows } from './composer-agent-rows-target'
@@ -13,7 +12,7 @@ import { composerPickerRepos } from '../workspace-target/composer-picker-repos'
 
 export function buildComposerCardProps(groups: ComposerGroups) {
   const { eligibleRepos, closeModal, onCreated } = groups.composerTargetStore
-  const { projectError } = groups.initialTargetState
+  const { projectError, selectedProjectGroup } = groups.initialTargetState
   const {
     ephemeralVmRecipeError,
     ephemeralVmRecipes,
@@ -22,7 +21,6 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     folderSourceRepos,
     folderTargetConnectInProgress,
     folderTargetConnectionId,
-    folderTargetIsRemote,
     folderTargetRequiresConnection,
     folderTargetSshStatus,
     isProjectGroupTarget,
@@ -36,6 +34,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     selectedRepo,
     selectedRepoConnectInProgress,
     selectedRepoConnectionId,
+    selectedRepoExecutionHostId,
     selectedRepoIsGit,
     selectedRepoProjectId,
     selectedRepoRequiresConnection,
@@ -44,14 +43,10 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     setSelectedEphemeralVmRecipeId
   } = groups.runtimeTargetSelection
   const {
-    agentPrompt,
-    attachmentPaths,
     linkedWorkItem,
     name,
     note,
     selectedRepoGitHubSourceContext,
-    setAgentPrompt,
-    setAttachmentPaths,
     setNote,
     smartNameJiraSourceContext
   } = groups.sourceContextState
@@ -66,10 +61,8 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     sourceIntentBlocksCreate,
     setParentWorktreeId,
     setSmartNameMode,
-    setTuiAgent,
     smartNameMode,
-    startFromResetHint,
-    tuiAgent
+    startFromResetHint
   } = groups.workspaceIdentityState
   const {
     advancedOpen,
@@ -78,43 +71,17 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     createError,
     createMultiple,
     creating,
-    linkDirectLoading,
-    linkItemsLoading,
-    linkPopoverOpen,
-    linkQuery,
     setAdvancedOpen,
     setCreateMultiple,
-    setLinkQuery,
     sparseSelectedPresetId
   } = groups.asyncComposerState
-  const {
-    filteredLinkItems,
-    linkedOnlyTemplatePrompt,
-    normalizedLinkQuery,
-    sparseError,
-    shouldApplyLinkedOnlyTemplate,
-    workspaceSeedName,
-    sparsePresets,
-    groupSetup
-  } = groups.derivedComposerState
+  const { sparseError, workspaceSeedName, sparsePresets, groupSetup } = groups.derivedComposerState
   const { onConnectSelectedProjectGroup, onConnectSelectedRepo } = groups.hostRuntimeEffects
-  const {
-    handleBranchNameOverrideChange,
-    handleLinkPopoverChange,
-    handleNameValueChange,
-    handleRemoveLinkedWorkItem,
-    handleSelectLinkedItem
-  } = groups.sourceIdentityActions
-  const { handleAddAttachment } = groups.attachmentDropState
+  const { handleBranchNameOverrideChange, handleNameValueChange } = groups.sourceIdentityActions
   const { handleFolderSourceRepoChange, handleProjectHostSetupChange, handleRepoChange } =
     groups.targetChangeActions
   const { handleProjectChange } = groups.projectTargetActions
-  const {
-    handleBaseBranchChange,
-    handleBaseBranchMrSelect,
-    handleBaseBranchPrSelect,
-    handleSparseSelectPreset
-  } = groups.branchStartPointActions
+  const { handleBaseBranchChange, handleSparseSelectPreset } = groups.branchStartPointActions
   const { handleSmartGitHubItemSelect } = groups.githubProviderSelection
   const { handleSmartGitLabItemSelect } = groups.gitlabProviderSelection
   const { handleReuseSelectedBranchChange, handleSmartBranchSelect } = groups.workItemSourceActions
@@ -124,11 +91,11 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     handleSmartLinearIssueSelect,
     smartNameSelection
   } = groups.issueSourceActions
-  const { folderCreateDisabled, handleOpenAgentSettings, handleOpenJiraSettings } =
-    groups.composerNavigationActions
+  const { folderCreateDisabled, handleOpenJiraSettings } = groups.composerNavigationActions
 
-  const attachmentTarget = resolveComposerAttachmentTarget(groups)
-  const targetHostId = attachmentTarget.hostId
+  const targetHostId = selectedProjectGroup
+    ? getRepoExecutionHostId(selectedProjectGroup)
+    : selectedRepoExecutionHostId
   const existingBranchWorkspace =
     reuseSelectedBranch && reuseEligibleBranch && targetHostId
       ? selectWorktreesByRepo(useAppStore.getState())[repoId]?.find(
@@ -180,7 +147,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     onBranchNameOverrideChange: isProjectGroupTarget ? () => {} : handleBranchNameOverrideChange,
     parentWorktreeId: isProjectGroupTarget ? null : parentWorktreeId,
     onParentWorktreeIdChange: isProjectGroupTarget ? () => {} : setParentWorktreeId,
-    selectedRepoExecutionHostId: attachmentTarget.hostId,
+    selectedRepoExecutionHostId: targetHostId,
     selectedRepoProjectId: isProjectGroupTarget ? null : selectedRepoProjectId,
     onSmartGitHubItemSelect: handleSmartGitHubItemSelect,
     onSmartGitLabItemSelect: handleSmartGitLabItemSelect,
@@ -206,7 +173,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
         ? () => {
             if (
               activateAndRevealWorktree(existingBranchWorkspace.id, {
-                executionHostId: attachmentTarget.hostId ?? undefined,
+                executionHostId: targetHostId ?? undefined,
                 navigationIntent: 'user-open'
               }) !== false
             ) {
@@ -219,32 +186,9 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     showCreateMultiple: !isProjectGroupTarget,
     createMultiple,
     onCreateMultipleChange: setCreateMultiple,
-    agentPrompt,
-    onAgentPromptChange: setAgentPrompt,
-    linkedOnlyTemplatePreview: shouldApplyLinkedOnlyTemplate ? linkedOnlyTemplatePrompt : null,
-    attachmentPaths,
-    getAttachmentLabel,
-    // Quick create has no attachment display or launch-prompt destination.
-    onNativeFileDrop: undefined,
-    onAddAttachment: () => void handleAddAttachment(),
-    onRemoveAttachment: (pathValue) =>
-      setAttachmentPaths((current) => current.filter((currentPath) => currentPath !== pathValue)),
     linkedWorkItem,
-    onRemoveLinkedWorkItem: handleRemoveLinkedWorkItem,
-    linkPopoverOpen,
-    onLinkPopoverOpenChange: handleLinkPopoverChange,
-    linkQuery,
-    onLinkQueryChange: setLinkQuery,
-    filteredLinkItems,
-    linkItemsLoading,
-    linkDirectLoading,
-    normalizedLinkQuery,
-    onSelectLinkedItem: handleSelectLinkedItem,
-    tuiAgent,
-    onTuiAgentChange: setTuiAgent,
     detectedAgentIds: isProjectGroupTarget ? folderDetectedAgentIds : detectedAgentIds,
     agentRows: resolveComposerAgentRows(groups),
-    onOpenAgentSettings: handleOpenAgentSettings,
     advancedOpen,
     setupChoiceRevealRequest,
     onSetupChoiceRevealed: clearSetupChoiceReveal,
@@ -254,14 +198,6 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     creating,
     baseBranch: isProjectGroupTarget ? undefined : baseBranch,
     onBaseBranchChange: isProjectGroupTarget ? () => {} : handleBaseBranchChange,
-    onBaseBranchPrSelect: isProjectGroupTarget ? () => {} : handleBaseBranchPrSelect,
-    onBaseBranchMrSelect: isProjectGroupTarget ? () => {} : handleBaseBranchMrSelect,
-    baseBranchLinkedPrNumber:
-      linkedWorkItem?.type === 'pr' && baseBranch ? linkedWorkItem.number : null,
-    selectedRepoPath: attachmentTarget.path,
-    selectedRepoIsRemote: isProjectGroupTarget
-      ? folderTargetIsRemote
-      : Boolean(selectedRepo?.connectionId),
     selectedRepoConnectionId: isProjectGroupTarget
       ? folderTargetConnectionId
       : selectedRepoConnectionId,

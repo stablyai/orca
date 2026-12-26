@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs'
 import { claudeUnmirrorArgs, readClaudeMirror } from './bot-tools-claude'
 import { readBotToolServers } from './bot-tools-file'
-import { runBotToolsCli, type BotToolsCli } from '../bot-tools-host'
+import { runBotToolsCli, type BotToolsCli } from './bot-tools-host'
 
 const carriesValues = (entry: unknown): boolean =>
   typeof entry === 'object' &&

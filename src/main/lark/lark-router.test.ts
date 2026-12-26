@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { LarkAppCredential } from './lark-credential-store'
 import {
   DEFAULT_PAIRING_CODE_TTL_MS,

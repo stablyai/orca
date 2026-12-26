@@ -24,10 +24,12 @@ export async function buildCodexRolloutResumeState(
     : {
         ...checkpoint,
         sessionId: context.sessionId,
+        rootSessionId: context.rootSessionId,
         sessionCwd: context.sessionCwd,
         currentCwd: context.currentCwd,
         currentModel: context.currentModel,
         currentTurnId: context.currentTurnId,
+        currentServiceTier: context.currentServiceTier,
         previousTotals: context.previousTotals
       }
 }

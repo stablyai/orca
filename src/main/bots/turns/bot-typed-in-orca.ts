@@ -9,7 +9,7 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import type { AgentJournalTypedBy } from '../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotRequestPerson } from '../../../shared/bots/access/bot-acts-for'
-import { botHomeOpenable, botShareAskerOf } from '../../../shared/bots/bot-home-of'
+import { botHomeOpenable, botShareAskerOf } from '../../../shared/bots/chats/bot-home-of'
 
 /** Whether a person sent a journal item, by Orca's record of the send. Made for one read of a chat's
  *  journal and dropped with it, so it never answers from submissions another read holds. */

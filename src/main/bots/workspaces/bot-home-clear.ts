@@ -5,10 +5,10 @@ import {
   botHomeOfSession,
   botHomeStartedAt,
   type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+} from '../../../shared/bots/chats/bot-home-of'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { BotController } from '../bot-controller'
-import { persistBotStore, requireBotStore } from '../bot-controller-store'
+import type { BotController } from '../core/bot-controller'
+import { persistBotStore, requireBotStore } from '../core/bot-controller-store'
 
 export type ClearedBotChat = {
   botId: string

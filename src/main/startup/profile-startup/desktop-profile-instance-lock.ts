@@ -9,13 +9,19 @@ import { OrcadInstanceLockError } from '../../orcad/instance-lock/orcad-data-roo
 import {
   writeStartupDiagnosticLine,
   type StartupDiagnosticSink
-} from '../diagnostics/startup-diagnostics'
+} from '../../diagnostics/startup-diagnostics'
 
 export type DesktopProfileLockResult =
   | { state: 'acquired'; lock: OrcadInstanceLock }
   | { state: 'held'; message: string }
   /** Unrelated lock failures preserve legacy desktop startup. */
   | { state: 'unavailable' }
+
+let telemetryLockOwnerPath: string | null = null
+export const isDesktopProfileTelemetryOwner = (): boolean => telemetryLockOwnerPath !== null
+export function setDesktopProfileTelemetryOwner(userDataPath: string | null): void {
+  telemetryLockOwnerPath = userDataPath
+}
 
 export function acquireDesktopProfileInstanceLock(
   userDataPath: string,
@@ -25,7 +31,12 @@ export function acquireDesktopProfileInstanceLock(
   try {
     const lock = acquire(userDataPath, {
       role: 'desktop',
-      onExclusivityLost: releaseProfileIndexInThisProcess
+      onExclusivityLost: () => {
+        if (telemetryLockOwnerPath === userDataPath) {
+          telemetryLockOwnerPath = null
+        }
+        releaseProfileIndexInThisProcess()
+      }
     })
     // Best effort: a lock left by a dead pid is reclaimed on the next start anyway.
     process.once('exit', () => lock.release())

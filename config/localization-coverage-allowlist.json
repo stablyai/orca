@@ -357,28 +357,28 @@
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "filePath": "src/shared/bots/connectors/bot-mcp-apps.ts",
     "kind": "object-property:label",
     "text": "Datadog site",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "filePath": "src/shared/bots/connectors/bot-mcp-apps.ts",
     "kind": "object-property:label",
     "text": "GitLab address (optional)",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "filePath": "src/shared/bots/connectors/bot-mcp-apps.ts",
     "kind": "object-property:label",
     "text": "Intercom region",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "filePath": "src/shared/bots/connectors/bot-mcp-apps.ts",
     "kind": "object-property:placeholder",
     "text": "gitlab.example.com",
     "dynamic": false,

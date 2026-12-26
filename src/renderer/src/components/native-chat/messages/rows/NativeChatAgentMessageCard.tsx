@@ -41,9 +41,9 @@ import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-me
 import {
   useAgentMessageSenderBot,
   useAgentMessageSenderName
-} from '../agent-senders/native-chat-agent-message-sender-label'
+} from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { senderBotAvatar } from './NativeChatFoldedMailIcons'
-import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'

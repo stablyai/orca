@@ -5,7 +5,7 @@ import { journalItemHasSideEffects } from '../../agent-session/requests/tool-cal
 import { isAskUserQuestionTool } from '../../agent-status/lifecycle/agent-question-answered-intent'
 import { isQuietBotResult } from '../../bot-quiet-result'
 import { withoutNativeChatVisualDirectiveLines } from '../../native-chat/visuals/native-chat-visual-directive'
-import type { BotGroupTurn } from '../bot-group-schema'
+import type { BotGroupTurn } from './bot-group-schema'
 
 export function isQuietBotGroupWake(
   turn: BotGroupTurn,

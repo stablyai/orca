@@ -3,7 +3,7 @@ import type {
   AgentJournalItemBody,
   AgentJournalPlainStatusItem
 } from '../../agent-session/journal/agent-session-journal-types'
-import { readBotFailure, type BotFailure } from '../bot-failure-copy'
+import { readBotFailure, type BotFailure } from '../core/bot-failure-copy'
 
 export const LOOK_AROUND_OFF_NOTE_PRESENTATION = 'look-around-off'
 

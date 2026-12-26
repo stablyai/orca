@@ -1,11 +1,11 @@
 import { expect, it, vi } from 'vitest'
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalOperationWindowAnchors } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
-import { indexBotGroupTurnStretches } from '../../../shared/bots/bot-group-journal'
+import { indexBotGroupTurnStretches } from '../../../shared/bots/groups/bot-group-journal'
 import { frozenBotGroupTurnItems } from './bot-group-frozen-turn-items'
 import { removeBotFromGroups } from './bot-group-membership'
 import { room as recoveryRoom, setup } from './bot-group-recovery.test-fixture'
-import { groupTurnSnapshot } from '../bot-journal-submission.test-fixture'
+import { groupTurnSnapshot } from '../chats/bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
 vi.mock('../hosts/bot-structured-host', async (load) => ({

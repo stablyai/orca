@@ -210,14 +210,15 @@ export class TerminalStatusIngest {
     const replacesEndedAgent =
       speaksForRunningProgram(event) &&
       this.parts.programClaims.takesOverEndedRow(paneKey, hearsProgram)
+    const previous = replacesEndedAgent ? undefined : recorded
     return {
       ...address,
       event,
-      payload: payloadForRow(event, recorded),
+      payload: payloadForRow(event, recorded, previous),
       paneKey,
       terminalHandle,
       newRun: startsNewRun(event),
-      previous: replacesEndedAgent ? undefined : recorded,
+      previous,
       mutationBefore: moved || (replacesEndedAgent ? recorded : undefined),
       replacesEndedAgent
     }
@@ -292,7 +293,7 @@ export class TerminalStatusIngest {
 
   private apply(report: TerminalReport): void {
     const { paneKey, tabId, worktreeId, connectionId, terminalHandle, payload } = report
-    const { providerSession, mainAgent } = preservedRowIdentity(report)
+    const { providerSession, mainAgent, composerDraft } = preservedRowIdentity(report)
     // Terminal observations cannot establish prompt-sent telemetry.
     this.parts.applier.apply(
       {
@@ -302,7 +303,11 @@ export class TerminalStatusIngest {
         connectionId,
         ...(providerSession ? { providerSession } : {}),
         ...(terminalHandle ? { terminalHandle } : {}),
-        payload: mainAgent ? { ...payload, mainAgent } : payload
+        payload: {
+          ...payload,
+          ...(mainAgent ? { mainAgent } : {}),
+          ...(composerDraft === undefined ? {} : { composerDraft })
+        }
       },
       {
         origin: report.event.origin ?? 'osc',

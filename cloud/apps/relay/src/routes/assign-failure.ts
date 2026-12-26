@@ -30,7 +30,9 @@ export function rejectFailedAssignment(
   const { lane, hinted, relayHostId, targetRegion } = ask
   if (error instanceof ReservePaceError) {
     operations.recordRegionSelection?.({ targetRegion, fallback: false })
-    operations.recordAssignmentUnavailable?.(error.drained ? 'reserve-paced-drained' : 'reserve-paced')
+    operations.recordAssignmentUnavailable?.(
+      error.drained ? 'reserve-paced-drained' : 'reserve-paced'
+    )
     context.header('Retry-After', String(error.retryAfterSeconds))
     return context.json({ error: 'assignment_temporarily_unavailable' }, 503)
   }

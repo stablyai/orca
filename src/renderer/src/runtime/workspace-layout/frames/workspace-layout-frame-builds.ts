@@ -43,12 +43,11 @@ import type {
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-identity'
 import type { LayoutFrameSource } from './layout-frame-stream'
 import { arrivingEditorFiles } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
+import { filesDrawnWithoutText, withUnknownTextsFirst } from '../server/stored-texts-known-here'
 
 export { frameRetiredLocalRowBindingsPatch }
 
@@ -64,7 +63,7 @@ export type LayoutFrameBuildHolds = {
   /** A paired server's frames bring an unsaved text only when its tab arrives from another window. */
   draftsOnArrivalOnly?: boolean
   arrivingFiles?: LayoutFrameSource['arrivingFiles']
-  isShownInAnotherWindow?: (workspaceKey: string) => boolean
+  isShownInAnotherWindow?: (workspaceKey: string, isFileElsewhere?: boolean) => boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -105,15 +104,6 @@ function sliceInput(
   }
 }
 
-/** Only the main window reads the stored texts at start; elsewhere the mirror draws such a file clean. */
-function filesMirroredWithoutText({ openFiles }: AppState): ReadonlySet<string> {
-  return new Set(
-    currentWindowKey() === MAIN_WINDOW_KEY
-      ? []
-      : openFiles.flatMap((file) => (file.mirroredFromRuntimeSession ? [file.id] : []))
-  )
-}
-
 function patchFromSlices(
   state: AppState,
   cache: WorkspaceLayoutCache,
@@ -121,7 +111,8 @@ function patchFromSlices(
   viewAndFacts: { view: DesktopLayoutView; facts: LayoutContentFacts },
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
-  const built = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
+  const slices = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
+  const built = holds.draftsOnArrivalOnly ? withUnknownTextsFirst(state, slices) : slices
   return buildLayoutFrameStorePatch(
     state,
     built,
@@ -135,9 +126,19 @@ function patchFromSlices(
         built.unifiedTabsByWorktree,
         keys,
         holds.arrivingFiles,
-        filesMirroredWithoutText(state)
+        filesDrawnWithoutText(state, built.editorDrafts)
       ),
-    holds.isShownInAnotherWindow
+    ({ worktreeId, filePath }) => {
+      const layout = cache[worktreeId]
+      return (
+        !layout ||
+        (holds.isShownInAnotherWindow?.(
+          worktreeId,
+          layout.filesInOtherWindows?.includes(filePath)
+        ) ??
+          false)
+      )
+    }
   )
 }
 

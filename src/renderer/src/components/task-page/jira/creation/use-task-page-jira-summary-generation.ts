@@ -15,6 +15,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import type { JiraIssueSummaryGenerationRequest } from '../../../../../../shared/jira/jira-issue-summary-generation'
 import { getTaskSourceCacheScope } from '../../../../../../shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function useTaskPageJiraSummaryGeneration(
   groups: Pick<
@@ -177,12 +178,11 @@ export function useTaskPageJiraSummaryGeneration(
         setGenerationError({
           draftKey,
           message:
-            error instanceof Error
-              ? taskProviderErrorText(error.message)
-              : translate(
-                  'components.jiraIssueTitleField.failed',
-                  'Failed to generate a summary from the description.'
-                )
+            taskProviderErrorText(readIpcErrorDetail(error)) ||
+            translate(
+              'components.jiraIssueTitleField.failed',
+              'Failed to generate a summary from the description.'
+            )
         })
       }
     } finally {

@@ -34,7 +34,7 @@ import type {
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { sideChatFailureAlertId } from './bot-side-chat-failure-alert'
 
 const HOME = testOrcaSessionId('00000000-0000-4000-8000-000000000001')

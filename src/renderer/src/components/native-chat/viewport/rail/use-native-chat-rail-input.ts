@@ -1,34 +1,100 @@
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isNativeChatPromptTarget } from '@/lib/text-input/focus/editable-target'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import type { NativeChatRailItem } from './native-chat-message-rail-items'
 import { railWheelSteps } from './native-chat-rail-wheel'
+
+/** Long enough that a pointer aiming for the scrollbar beside the ticks passes without opening them. */
+const RAIL_OPEN_DELAY_MS = 350
+
+export function railKeyStep(key: string, index: number, count: number): number | null {
+  if (key === 'ArrowDown') {
+    return index + 1
+  }
+  if (key === 'ArrowUp') {
+    return index - 1
+  }
+  if (key === 'Home') {
+    return 0
+  }
+  return key === 'End' ? count - 1 : null
+}
 
 export function useNativeChatRailInput({
   railRef,
   marksRef,
+  enabled,
+  openerId,
+  previewId,
+  ticks,
   open,
   index,
   count,
   pageSize,
-  move
+  move,
+  onHoverOpen
 }: {
   railRef: React.RefObject<HTMLDivElement | null>
   marksRef: React.RefObject<HTMLDivElement | null>
+  enabled: boolean
+  openerId: string | null
+  previewId: string | null
+  ticks: readonly (NativeChatRailItem | undefined)[]
   open: boolean
   index: number | null | undefined
   count: number
   pageSize: number
   move: (index: number) => void
+  onHoverOpen: (item: NativeChatRailItem, slot: number) => void
 }): {
   browse: (event: React.WheelEvent) => void
   resetWheel: () => void
   stepTo: (index: number) => void
+  cancelHover: () => void
+  hoverTick: (id: string, pressed: boolean) => void
 } {
+  const hover = useRef({ id: '', timer: 0 })
   const wheel = useRef({ position: 0, direction: 0, timer: 0 })
   useLayoutEffect(() => {
     const input = wheel.current
     return () => window.clearTimeout(input.timer)
   }, [])
+
+  const cancelHover = (): void => {
+    window.clearTimeout(hover.current.timer)
+    hover.current.id = ''
+  }
+
+  const openHovered = useLatestHandler((): void => {
+    const slot = ticks.findIndex((tick) => tick?.id === hover.current.id)
+    const item = ticks[slot]
+    cancelHover()
+    // A move before the opening renders can queue this tick again.
+    if (item && item.id !== previewId) {
+      onHoverOpen(item, slot)
+    }
+  })
+
+  const hoverTick = (id: string, pressed: boolean): void => {
+    if (!pressed && hover.current.id === id) {
+      return
+    }
+    cancelHover()
+    if (!pressed) {
+      hover.current.id = id
+      hover.current.timer = window.setTimeout(openHovered, RAIL_OPEN_DELAY_MS)
+    }
+  }
+
+  // A wait must not outlive the rail, its visibility, or a search.
+  useLayoutEffect(() => {
+    const pending = hover.current
+    return () => {
+      window.clearTimeout(pending.timer)
+      pending.id = ''
+    }
+  }, [enabled, openerId])
 
   const resetWheel = (): void => {
     window.clearTimeout(wheel.current.timer)
@@ -37,6 +103,7 @@ export function useNativeChatRailInput({
   }
 
   const browse = (event: React.WheelEvent): void => {
+    cancelHover()
     if (event.ctrlKey || !event.deltaY || index == null || !count) {
       return
     }
@@ -116,5 +183,5 @@ export function useNativeChatRailInput({
     return () => removeAppKeyListener('keydown', handleKeyDown)
   }, [open])
 
-  return { browse, resetWheel, stepTo }
+  return { browse, resetWheel, stepTo, cancelHover, hoverTick }
 }

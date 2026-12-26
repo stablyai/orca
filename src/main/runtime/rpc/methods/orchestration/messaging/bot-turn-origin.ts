@@ -10,7 +10,7 @@ import {
   type BotWakingPlace
 } from '../../../../../bots/access/bot-request-asker'
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
-import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
+import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
 import {
   isSuppressedSlackAskTurn,
   verifyDirectSlackOrigin,

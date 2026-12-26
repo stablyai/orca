@@ -207,7 +207,19 @@ const FILES_REPAIR_SQL =
       WHERE first.session_row_id = messages.session_row_id AND first.role = 'user'
     )
   )`
-  )
+  ) +
+  // Isolated Antigravity slots and journal rows indexed before task-folder roots resolved their cwd.
+  sessionFilesRepairSql(
+    'antigravity_slot_task_folder_cwd_files_version',
+    `sessions.agent = 'antigravity'`,
+    '*agy-sessions*'
+  ) +
+  sessionFilesRepairSql(
+    'antigravity_fallback_slot_task_folder_cwd_files_version',
+    `sessions.agent = 'antigravity'`,
+    '*[/\\].gemini[/\\]sessions[/\\]*'
+  ) +
+  sessionFilesRepairSql('orca_journal_task_folder_cwd_files_version', '1 = 1', '*#orca-journal:*')
 
 export function openSessionSearchDatabase(path: string): SyncDatabase {
   return openVersionedCacheDatabase(path, {

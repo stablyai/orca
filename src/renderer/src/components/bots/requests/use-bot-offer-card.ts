@@ -30,7 +30,7 @@ import {
   recoverBotOffer,
   type BotOfferRoute
 } from './bot-offer-acceptance'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { useOwnInstallation } from '../hosts/use-paired-server-client-mentions'
 import type { BotOfferDialogAcceptance } from './use-bot-offer-host-choice'
 

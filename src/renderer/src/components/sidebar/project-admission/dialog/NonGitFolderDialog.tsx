@@ -14,8 +14,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   resolveDismissedOnboardingFolderAgentLaunch,
   revealOnboardingFolderWithAgentLaunch
-} from '@/components/onboarding/onboarding-folder-agent-launch'
-import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
+} from '@/store/onboarding/onboarding-folder-agent-launch'
+import { markOnboardingProjectAdded } from '@/store/onboarding/onboarding-project-checklist'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'

@@ -6,7 +6,7 @@ import {
   kiroV3TranscriptPathForManifest
 } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
+import type { AiVaultAgentSource } from '../../discovery/ai-vault-agent-source'
 import { sessionRootDirs } from '../../discovery/session-scanner-roots'
 import { isKiroSessionMetadataPath } from './session-scanner-kiro-parser'
 import {

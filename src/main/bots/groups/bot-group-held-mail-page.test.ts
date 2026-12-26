@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
-import type { BotGroup } from '#shared/bots/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { selectOwnedMail } from '../../runtime/orchestration/structured-mail-owner-narrowing'
@@ -18,8 +18,8 @@ afterEach(() => {
 function installSendAnswer(
   sendAnswer: (sessionId: string, operationId: string) => Promise<{ kind: string }>
 ) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleDeadGroupMailTurns calls only host.sendAnswer.
-  setStructuredAgentSessionHost({ sendAnswer } as unknown as StructuredAgentSessionHost)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleDeadGroupMailTurns calls only host.reads.sendAnswer.
+  setStructuredAgentSessionHost({ reads: { sendAnswer } } as unknown as StructuredAgentSessionHost)
 }
 
 function appendMailLine(

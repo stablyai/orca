@@ -8,7 +8,7 @@ import {
 import {
   getSetAsideButtonLabel,
   getSetAsideNeededLabel
-} from '../../wsl-host-set-aside/wsl-host-set-aside-copy'
+} from '@/runtime/hosts/wsl/wsl-host-set-aside-copy'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import type { NativeChatComposerNotice } from '../composer/controls/native-chat-composer-notice'
 import { nativeChatHostOfflineNoticeContent } from '../attachments/uploads/native-chat-upload-refusal-copy'

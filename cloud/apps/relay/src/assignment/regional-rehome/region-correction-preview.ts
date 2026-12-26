@@ -1,7 +1,5 @@
 import type { RelayDatabase, SqlRow } from '../../database/database.js'
-import {
-  REGIONAL_REHOME_DEFAULT_HOST_COOLDOWN_MS
-} from '../../database/schema/assignment-tables.js'
+import { REGIONAL_REHOME_DEFAULT_HOST_COOLDOWN_MS } from '../../database/schema/assignment-tables.js'
 import { rehomeSourceRegionAllowed } from './idle-regional-rehome-selection.js'
 import { REGIONAL_REHOME_ABORT_REPORT_WINDOW_MS } from './regional-rehome-abort-reason.js'
 import {
@@ -113,32 +111,38 @@ export async function previewRegionalRehomeEligibility(input: {
   for (const host of hosts) {
     let reason: string | null = null
     const source = inventory.get(String(host.cell_id))
-    if (host.generation == null) reason = 'no-verified-decision'
-    else if (Number(host.expires_at) <= now || Number(host.observed_at) < now - maxAge)
+    if (host.generation == null) {
+      reason = 'no-verified-decision'
+    } else if (Number(host.expires_at) <= now || Number(host.observed_at) < now - maxAge) {
       reason = 'expired'
-    else if (
+    } else if (
       Number(host.decision_epoch) !== Number(host.assignment_epoch) ||
       host.incumbent_region !== source?.region
-    )
+    ) {
       reason = 'basis-changed'
-    else if (
+    } else if (
       host.outcome !== 'conclusive' ||
       Number(host.policy_version) !== 1 ||
       host.preferred_region == null
-    )
+    ) {
       reason = 'inconclusive-or-insufficient-improvement'
-    else if (Number(host.cohort_bucket) >= input.cohortPercent) reason = 'outside-cohort'
-    else if (Number(host.open_migrations) > 0) reason = 'migration-open'
-    else if (host.last_attempt_at != null && Number(host.last_attempt_at) > now - cooldown)
+    } else if (Number(host.cohort_bucket) >= input.cohortPercent) {
+      reason = 'outside-cohort'
+    } else if (Number(host.open_migrations) > 0) {
+      reason = 'migration-open'
+    } else if (host.last_attempt_at != null && Number(host.last_attempt_at) > now - cooldown) {
       reason = 'host-cooldown'
-    else if (!source || !available(source)) reason = 'source-ineligible'
-    else if (Number(host.capable_controls) === 0) reason = 'source-control-unsupported-or-inactive'
-    else if (
+    } else if (!source || !available(source)) {
+      reason = 'source-ineligible'
+    } else if (Number(host.capable_controls) === 0) {
+      reason = 'source-control-unsupported-or-inactive'
+    } else if (
       !input.cellIsClean(safety.get(String(host.cell_id)), runtimes.get(String(host.cell_id))!, now)
-    )
+    ) {
       reason = 'source-unclean'
-    else if (!rehomeSourceRegionAllowed(String(source.region), input.directorRegion))
+    } else if (!rehomeSourceRegionAllowed(String(source.region), input.directorRegion)) {
       reason = 'source-outside-director-region'
+    }
     if (reason) {
       count(reason)
       continue
@@ -156,12 +160,19 @@ export async function previewRegionalRehomeEligibility(input: {
         Number(cell.reserved_requests) + Number(host.source_units) + 1 <=
           Number(cell.capacity_requests)
     )
-    if (targets.length === 0) count('no-eligible-target')
-    else if (clean.length === 0) count('target-unclean')
-    else if (capacity.length === 0) count('no-target-headroom')
-    else if (input.globalSafetyFailure) count('global-safety-blocked')
-    else if (openMigrations >= REGIONAL_REHOME_CONCURRENT_LIMIT) count('concurrent-migration-cap')
-    else count(`eligible:${host.incumbent_region}-to-${host.preferred_region}`)
+    if (targets.length === 0) {
+      count('no-eligible-target')
+    } else if (clean.length === 0) {
+      count('target-unclean')
+    } else if (capacity.length === 0) {
+      count('no-target-headroom')
+    } else if (input.globalSafetyFailure) {
+      count('global-safety-blocked')
+    } else if (openMigrations >= REGIONAL_REHOME_CONCURRENT_LIMIT) {
+      count('concurrent-migration-cap')
+    } else {
+      count(`eligible:${host.incumbent_region}-to-${host.preferred_region}`)
+    }
   }
   return {
     observedAt: now,

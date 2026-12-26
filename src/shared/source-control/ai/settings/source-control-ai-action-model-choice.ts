@@ -152,7 +152,9 @@ export function saveSourceControlAiActionModelChoice(
         )
       : { agentArgs: recipe?.agentArgs ?? '', unrecognized: false }
   const nextChoice = writeChoice(choice, input, remoteHostKeys)
-  const modelOverridesByOperation = { ...scope?.modelOverridesByOperation }
+  const modelOverridesByOperation: Partial<Record<AiTextOperation, SourceControlAiModelChoice>> = {
+    ...scope?.modelOverridesByOperation
+  }
   if (nextChoice) {
     modelOverridesByOperation[input.actionId] = nextChoice
   } else {

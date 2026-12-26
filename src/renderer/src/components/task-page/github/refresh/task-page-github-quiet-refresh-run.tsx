@@ -5,9 +5,9 @@ import {
   getOrCreateQuietRevalidateState,
   beginTaskPageQuietRevalidateRun,
   finishTaskPageQuietRevalidateRun
-} from '@/components/task-page/github/refresh/task-page-github-work-item-quiet-state'
-import { taskPageGitHubItemKey } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-keys'
-import { getTaskPageGitHubConfirmedAuthorityItemKeys } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-registry'
+} from '@/store/github/task-records/task-page-github-work-item-quiet-state'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import { getTaskPageGitHubConfirmedAuthorityItemKeys } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import {
   clearTaskPageGitHubAuthorityAbsentFromLoadedItems,
   getTaskPageGitHubRevalidatableAuthorityItemKeys

@@ -12,3 +12,12 @@ export function managedOpenCodeAccountDataDirs(): string[] {
     return []
   }
 }
+
+export function hasManagedOpenCodeAccounts(): boolean {
+  try {
+    return getManagedDataAccountService().list('opencode').accounts.length > 0
+  } catch {
+    // An unreadable list cannot prove that no pane uses an account.
+    return true
+  }
+}

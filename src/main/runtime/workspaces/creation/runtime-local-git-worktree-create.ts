@@ -32,6 +32,8 @@ export type RuntimeLocalBaseRefRefresh = {
 export function startRuntimeLocalBaseRefRefresh(args: {
   repoPath: string
   base: RuntimeLocalWorktreeCreateBase
+  /** The refresh choosing the base already ran. */
+  refreshResult?: RemoteFetchResult
   allowLocalBaseFallback?: boolean
   localWorktreeGitOptions: LocalGitExecOptions
   hasRemoteTrackingRef?: (
@@ -44,16 +46,18 @@ export function startRuntimeLocalBaseRefRefresh(args: {
     base: RemoteTrackingBase,
     options?: LocalGitExecOptions
   ) => Promise<RemoteFetchResult>
-  fetchRemote: (repoPath: string, remote: string, options?: LocalGitExecOptions) => Promise<void>
+  fetchMissingBase: (baseBranch: string, options?: LocalGitExecOptions) => Promise<void>
   timing: WorktreeCreateTimingRecorder
 }): RuntimeLocalBaseRefRefresh {
   const { remoteTrackingBase, deferredRefresh } = args.base
   if (remoteTrackingBase && deferredRefresh === 'tracking_ref') {
-    const refresh = args.refreshRemoteTrackingBase(
-      args.repoPath,
-      remoteTrackingBase,
-      args.localWorktreeGitOptions
-    )
+    const refresh = args.refreshResult
+      ? Promise.resolve(args.refreshResult)
+      : args.refreshRemoteTrackingBase(
+          args.repoPath,
+          remoteTrackingBase,
+          args.localWorktreeGitOptions
+        )
     // Handle refresh rejection even if naming throws before finish awaits it.
     void refresh.catch(() => undefined)
     let settledRefresh: Promise<RemoteFetchResult> | null = null
@@ -96,13 +100,13 @@ export function startRuntimeLocalBaseRefRefresh(args: {
       }
     }
   }
-  if (deferredRefresh === 'origin') {
-    const originFetch = args.fetchRemote(args.repoPath, 'origin', args.localWorktreeGitOptions)
-    void originFetch.catch(() => undefined)
+  if (deferredRefresh === 'remote') {
+    const remoteFetch = args.fetchMissingBase(args.base.baseBranch, args.localWorktreeGitOptions)
+    void remoteFetch.catch(() => undefined)
     return {
       finish: async () => {
         try {
-          await args.timing.time('refresh_base_ref', () => originFetch)
+          await args.timing.time('refresh_base_ref', () => remoteFetch)
         } catch {}
         return undefined
       }

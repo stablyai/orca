@@ -6,7 +6,7 @@ import {
   botFailure,
   type BotFailure,
   type BotFailureCode
-} from '../../../shared/bots/bot-failure-copy'
+} from '../../../shared/bots/core/bot-failure-copy'
 
 type Matcher = { code: BotFailureCode; pattern: RegExp; names: string[] }
 

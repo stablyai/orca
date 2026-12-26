@@ -1,4 +1,4 @@
-import type { BotGroupMessage } from '../../../shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
 
 /** How a member's turn names the post it serves: the owner's words, the owner's automation, or an
  *  update to items made outside the room or a late report or reply after a Stop, which stay quoted data. */

@@ -104,7 +104,7 @@ async function freshInstallGoogleSetupHostWatch() {
   vi.resetModules()
   const { initDataPath } = await import('../persistence/loading-store/user-data-path')
   initDataPath()
-  const { markImmutableBotSnapshot } = await import('../../shared/bots/bot-lookup-index')
+  const { markImmutableBotSnapshot } = await import('../../shared/bots/core/bot-lookup-index')
   const { installGoogleSetupHostWatch } = await import('./google-setup-host-watch')
   return { installGoogleSetupHostWatch, markImmutableBotSnapshot }
 }

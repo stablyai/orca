@@ -5,7 +5,7 @@ import {
   type AutomationRunFailureCodeFields
 } from '../../../shared/automations/history/automation-run-failure-copy'
 import { refusalIsTransientStartFailure } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import type { BotTurnEnd } from '../bot-run-turn-watch'
+import type { BotTurnEnd } from '../runs/bot-run-turn-watch'
 
 /** How a run's failed turn ended beyond its outcome: cut before it recorded one, or refused before it opened. */
 export function botTurnFailureFields(

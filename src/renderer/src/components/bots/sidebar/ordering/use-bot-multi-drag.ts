@@ -15,7 +15,7 @@ import {
   type BotRowBox
 } from './bot-multi-drag-target'
 import { planFolderDrop } from '../../folders/bot-folder-drop-plan'
-import { resolvePinDrop } from '../../bot-pins'
+import { resolvePinDrop } from './bot-pins'
 import type { FolderDrag } from '../../folders/use-bot-folder-drag'
 
 export type FolderListDrag = FolderDrag & {

@@ -11,7 +11,7 @@ import {
 import type { BotItem } from '../../../shared/bots/items/bot-items'
 import { CONNECTOR_SOURCE_NAMES } from '../../../shared/connectors/external-conversation-link'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
-import type { BotItemClose } from '../bot-items-reads'
+import type { BotItemClose } from '../items/bot-items-reads'
 import { cleanBotWorkText } from '../work/bot-work-turn-note'
 
 export type JournalItem = Pick<BotItem, 'number' | 'title' | 'status' | 'links'> & {
@@ -19,6 +19,8 @@ export type JournalItem = Pick<BotItem, 'number' | 'title' | 'status' | 'links'>
   /** Whom its closing chat acted for, when not the owner (see `journalCloseLabel`). */
   closedFor?: string
 }
+
+type PersonSource = Extract<BotRequestAsker, { kind: 'person' }>['source']
 
 /** The label a close for someone other than the owner carries, so the journal never reads as the
  *  owner's work; null for the owner. `askers` is null when Orca can't tell whom it was for. */
@@ -28,12 +30,13 @@ function journalCloserLabel(askers: readonly BotRequestAsker[] | null): string |
   }
   // A name can't add a ` | ` field to the line.
   const clean = (text: string) => cleanBotWorkText(text.replaceAll('|', '/'))
+  const sourceNames: Partial<Record<PersonSource, string>> = CONNECTOR_SOURCE_NAMES
   const people = new Set(
     distinctAskers(askers ?? []).flatMap((asker) => {
       if (asker.kind !== 'person' || asker.role === 'owner') {
         return []
       }
-      const source = CONNECTOR_SOURCE_NAMES[asker.source]
+      const source = sourceNames[asker.source]
       const name = clean(asker.name ?? '') || `${source} user ${clean(asker.userId)}`
       return [`${name} via ${source}`]
     })

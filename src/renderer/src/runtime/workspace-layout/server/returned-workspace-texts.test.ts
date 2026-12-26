@@ -1,13 +1,15 @@
 import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
-import { showClosedUnsavedFilesToast } from '@/components/editor/model-lifetime/retention/closed-unsaved-files-toast'
+import { showClosedUnsavedFilesToast } from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
 import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 import { createPureClientFreezeController } from './pure-client-freeze-controller'
 
 const ENV = 'env-returned'
@@ -95,6 +97,28 @@ it('offers the text of a workspace that is back before the window reported it mi
   await vi.waitFor(() =>
     expect(useAppStore.getState().strandedEditorDrafts).toEqual({ [WS]: [kept] })
   )
+})
+
+it('still calls a workspace missing whose files close with a later change', () => {
+  const patches: PureClientDesktopOverlayPatch[] = []
+  const { sync } = createPureClientDesktopOverlaySync(ENV, {
+    debounceMs: 0,
+    sendPatch: (_env, patch) => patches.push(patch)
+  })
+  const shows = (state: Partial<AppState>): void => {
+    useAppStore.setState(state)
+    sync(useAppStore.getState())
+  }
+  setFrameDrawnServerWorkspaces(ENV, new Set([WS]))
+  shows({
+    groupsByWorktree: { [WS]: [group] },
+    openFiles: [{ ...typed, id: 'a', mode: 'edit', isDirty: true }],
+    editorDrafts: { a: 'typed' }
+  })
+  setFrameDrawnServerWorkspaces(ENV, new Set())
+  shows({ groupsByWorktree: {} })
+  shows({ openFiles: [], editorDrafts: {} })
+  expect(patches.at(-1)).toMatchObject({ workspacesGone: [WS] })
 })
 
 it('does not call a workspace missing that another window took', () => {

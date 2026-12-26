@@ -22,7 +22,7 @@ import {
   NativeChatMentionNamesContext
 } from '../../native-chat/native-chat-markdown-mentions'
 import { useBotChatMentionTitle } from './BotChatMentionTitle'
-import { useNativeChatTabOwnerWorktreeId } from '../../native-chat/pane/ownership/use-native-chat-tab-owner'
+import { useNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/use-native-chat-tab-owner'
 import {
   NativeChatBotChatPickerContext,
   NativeChatBotChatRoomContext,
@@ -30,8 +30,8 @@ import {
   type NativeChatBotChatRoom
 } from '../../native-chat/native-chat-room-context'
 import { useBotChatPicker } from './use-bot-chat-picker'
-import { NativeChatVisualOwnerContext } from '../../native-chat/media/visuals/native-chat-visual-owner'
-import { useBotForWorkspace } from '../workspaces/bot-workspace'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { refreshBotPurposes, useKnownBotPurposes } from '../create/use-bot-purposes'
 import { useBotMentionTargets } from './use-bot-mention-targets'

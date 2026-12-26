@@ -1,5 +1,5 @@
 // The phone's one way to say when a usage limit lifts, for agent rows, Home and chat.
-import type { UsageLimitStop } from '../../../../src/shared/bots/bot-usage-limit-stop'
+import type { UsageLimitStop } from '../../../../src/shared/bots/core/bot-usage-limit-stop'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 const WEEK_MS = 6 * 24 * 60 * 60_000

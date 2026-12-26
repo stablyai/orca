@@ -34,6 +34,9 @@ import type { WorkspaceTabOverviewEntry } from '../window-ownership/window-hidde
 export type PureClientPartitionsHooks = {
   readonly getLiveWindowKeys?: () => readonly string[]
   readonly readStoredSession?: (hostId: ExecutionHostId) => WorkspaceSessionState | null
+  readonly listSavedSessionHostIds?: () => readonly ExecutionHostId[]
+  /** Puts the stored sessions on disk; rejects when that failed. */
+  readonly flushStoredSessions?: () => Promise<void>
   readonly onHandBackToStore?: (hostId: ExecutionHostId, session: WorkspaceSessionState) => void
   readonly onFreezeChanged?: (environmentId: string, frozen: boolean) => void
   readonly readMovedDrafts?: ReadMovedDrafts

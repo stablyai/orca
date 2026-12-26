@@ -1,4 +1,4 @@
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import {
@@ -7,10 +7,10 @@ import {
   type BotGroupCreate,
   type BotGroupMember,
   type BotGroupUpdate
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import { frozenBotGroupTurnItems } from './bot-group-frozen-turn-items'
 import { botChatReads } from '../chats/bot-chat-reads'
-import type { BotGroupTurnStretch } from '../../../shared/bots/bot-group-turn-takeovers'
+import type { BotGroupTurnStretch } from '../../../shared/bots/groups/bot-group-turn-takeovers'
 import { groupTakesOver } from './bot-group-follow-up-delivery'
 import type { Bot } from '../../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'

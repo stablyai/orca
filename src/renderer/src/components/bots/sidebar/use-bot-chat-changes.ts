@@ -1,10 +1,10 @@
 import { useEffect, useMemo } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { BotChatTreeRead } from '../../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeRead } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { OLDER_BOT_CHATS_MIN } from '../../../../../shared/bots/sidebar/bot-sidebar-older-chats'
 import type { BotHostRead } from '../hosts/bot-host-read-store'
-import { onBotDocumentVisibilityChange } from '../bot-visibility-listener'
+import { onBotDocumentVisibilityChange } from '../core/bot-visibility-listener'
 
 export type BotChatChanges = {
   subscribe: (listener: () => void) => () => void

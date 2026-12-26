@@ -2,7 +2,7 @@ import { rm } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import { botLocation, createBotHarness } from './bot-home-wiring.test-fixture'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig

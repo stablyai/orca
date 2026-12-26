@@ -1,6 +1,6 @@
 import { stripQuietBotMarker } from '../../../shared/bot-quiet-result'
 import type { BotGroupReplyRange } from '../../../shared/bots/groups/bot-group-command-schemas'
-import type { BotGroupPostedReply } from '../../../shared/bots/bot-group-schema'
+import type { BotGroupPostedReply } from '../../../shared/bots/groups/bot-group-schema'
 import type { BotGroupTranscript } from '../../../shared/bots/groups/bot-group-transcript'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { BotGroupRuntime } from './bot-group-runtime'

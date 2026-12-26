@@ -21,7 +21,8 @@ import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { AdoptStablePaneResult } from '../ipc/spawn-types'
 import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/terminal-bindings/pty-binding-refusals'
 import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
-import type { ResumeSpawnAdmission } from '../host-env/saved-resume-admission'
+import type { ResumeSpawnAdmission } from '../../../pty/host-env/saved-resume-admission'
+import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
@@ -68,6 +69,7 @@ export type RuntimePtySpawnState = {
   wslHoldReadAnchor: number | undefined
   /** The host's verdict on the spawn's resume; a refused one starts the pane's plain shell. */
   resumeAdmission: ResumeSpawnAdmission | null
+  startAdmission?: PtyStartAdmission
   codexSelectionTarget: CodexAccountSelectionTarget
   antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
   antigravityLaunchAccountId?: string
@@ -176,6 +178,8 @@ export type RuntimePtySpawnArgs = {
   launcherColorQueryReplies?: { foreground?: string; background?: string }
   /** That launcher's palette and cursor, so its PTY's OSC 4/12 agree with its OSC 10/11. */
   launcherViewAttributes?: TerminalViewAttributes
+  /** The launcher's paired device id, whose current theme the PTY's owner answers with. */
+  launcherColorKey?: string
   agentSessionEnsure?: {
     claim: AgentSessionExecutionClaim
     surface: AgentSessionSurfaceBinding
@@ -205,6 +209,12 @@ export type RuntimePtySpawnArgs = {
     materialized?: true
   }
 }
+
+const runtimeWindowsFallbackSpawns = new WeakSet<RuntimePtySpawnState>()
+export const markRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): void =>
+  void runtimeWindowsFallbackSpawns.add(ctx)
+export const takeRuntimeWindowsFallbackSpawn = (ctx: RuntimePtySpawnState): boolean =>
+  runtimeWindowsFallbackSpawns.delete(ctx)
 
 export function createRuntimePtySpawnState(
   deps: PtyRuntimeControllerDeps,

@@ -75,7 +75,7 @@ export const ShareUsageCard = forwardRef<HTMLDivElement, ShareUsageCardProps>(
         <div
           style={{ fontSize: 11, color: '#555', position: 'relative', zIndex: 1, marginBottom: 16 }}
         >
-          {formatDateRange(range, intlLocale)}
+          {formatDateRange(range, intlLocale, t)}
         </div>
 
         <StatsGrid summary={summary} totalTokens={totalTokens} topModel={topModel} />

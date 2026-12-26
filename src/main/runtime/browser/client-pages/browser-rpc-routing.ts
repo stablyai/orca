@@ -1,3 +1,4 @@
+import type { RuntimeKey } from '../../construction/runtime-key'
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import {
   actOnRuntimeBrowserInitialization,
@@ -35,7 +36,9 @@ import type { RpcContext } from '../../rpc/core'
 import { resolveBrowserPageReference, type BrowserPageAliasHost } from '../tabs/browser-page-alias'
 
 /** The runtime as the browser page, lease and bridge registries know it: they are kept per runtime. */
-type BrowserRegistryOwner = { getRuntimeId(): string } & RuntimeBrowserClientPageReleaseHost
+type BrowserRegistryOwner = RuntimeKey & {
+  getRuntimeId(): string
+} & RuntimeBrowserClientPageReleaseHost
 
 export type BrowserRpcRoutingHost = {
   readonly registryOwner: BrowserRegistryOwner

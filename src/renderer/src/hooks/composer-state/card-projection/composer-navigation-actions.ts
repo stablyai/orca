@@ -33,12 +33,6 @@ export function useComposerNavigationActions(
   const { sourceIntentBlocksCreate } = groups.workspaceIdentityState
   const { creating } = groups.asyncComposerState
 
-  const handleOpenAgentSettings = useCallback((): void => {
-    openSettingsTarget({ pane: 'agents', repoId: null })
-    openSettingsPage()
-    closeModal()
-  }, [closeModal, openSettingsPage, openSettingsTarget])
-
   const handleOpenJiraSettings = useCallback((): void => {
     const sourceEnvironmentId = getSourceEnvironmentId(smartNameJiraSourceContext)
     void setActiveRuntimeEnvironmentPreference(sourceEnvironmentId).then((selected) => {
@@ -69,7 +63,6 @@ export function useComposerNavigationActions(
   const jiraSourceIsRelayedWslHost = taskSourceRelayedWslHost(smartNameJiraSourceContext) !== null
 
   return {
-    handleOpenAgentSettings,
     handleOpenJiraSettings: jiraSourceIsRelayedWslHost ? undefined : handleOpenJiraSettings,
     folderCreateDisabled
   }

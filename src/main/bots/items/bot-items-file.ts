@@ -1,7 +1,7 @@
 // The bot-items.sqlite file as this build opens it: its pragmas, migrations and the indexes older files lack.
 import SyncDatabase from '../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
-import { ensureKeptWaitingAsks } from '../bot-item-waiting-ask-keep'
+import { ensureKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { OWED_ATTACHMENT_COMMENTS } from './bot-item-mail-outbox'
 import { migrateBotItems } from './bot-items-schema'
 

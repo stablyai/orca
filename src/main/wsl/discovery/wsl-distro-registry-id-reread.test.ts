@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { readWslDistroRegistryId, readWslDistroRegistryIdShared } from './wsl-distro-registry-id'
+import {
+  parseWslDistroRegistrations,
+  readWslDistroRegistryId,
+  readWslDistroRegistryIdShared
+} from './wsl-distro-registry-id'
 
 const GUID = '11111111-2222-3333-4444-555555555555'
 const LXSS_DUMP =
@@ -21,4 +25,21 @@ it('does not hand a failed read to the next caller', async () => {
   const read = async () => answers.shift() ?? null
   expect(await readWslDistroRegistryIdShared('Debian', () => 0, read)).toBeNull()
   expect(await readWslDistroRegistryIdShared('Debian', () => 0, read)).toBe(GUID)
+})
+
+it('tells WSL 1 from WSL 2 by the VM flag, not by the disk format', () => {
+  const entry = (id: string, distro: string, values: string): string =>
+    `HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss\\{${id}}\r\n` +
+    `    DistributionName    REG_SZ    ${distro}\r\n    Version    REG_DWORD    0x2\r\n${values}\r\n`
+  const dump =
+    entry('11111111-2222-3333-4444-555555555551', 'One', '    Flags    REG_DWORD    0x7\r\n') +
+    entry('11111111-2222-3333-4444-555555555552', 'Two', '    Flags    REG_DWORD    0xf\r\n') +
+    entry('11111111-2222-3333-4444-555555555553', 'Unsaid', '')
+  expect(parseWslDistroRegistrations(dump).map(({ distro, version }) => [distro, version])).toEqual(
+    [
+      ['One', 1],
+      ['Two', 2],
+      ['Unsaid', null]
+    ]
+  )
 })

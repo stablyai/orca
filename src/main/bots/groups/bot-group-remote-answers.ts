@@ -1,5 +1,5 @@
 import { ZodError } from 'zod'
-import type { BotGroupMessage } from '../../../shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'

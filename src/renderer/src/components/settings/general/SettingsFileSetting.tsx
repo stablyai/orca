@@ -7,7 +7,6 @@ import {
 } from '../../../../../shared/settings/settings-file/settings-file-types'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'
 import { useEditConfigFileInOrca } from '../config-file/use-edit-config-file-in-orca'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -119,11 +118,9 @@ export function SettingsFileSettingView({
 
 export function SettingsFileSetting(): React.JSX.Element | null {
   const t = useTranslate()
-  const settings = useAppStoreKey('settings')
   const editInOrca = useEditConfigFileInOrca()
   const [status, setStatus] = useState<SettingsFileStatus | null>(null)
 
-  // Any settings change can be waiting for the file, and its reply also retries that write.
   useEffect(() => {
     let current = true
     const read = (): void => {
@@ -134,14 +131,14 @@ export function SettingsFileSetting(): React.JSX.Element | null {
     }
     read()
     window.addEventListener('focus', read)
-    // Reading retries a waiting write, so a change must not cause another read.
+    // Reading also writes waiting changes, so a push must not cause another read.
     const unsubscribe = window.api.settings.onFileStatusChanged?.(setStatus)
     return () => {
       current = false
       window.removeEventListener('focus', read)
       unsubscribe?.()
     }
-  }, [settings])
+  }, [])
 
   const edit = useCallback(async (): Promise<void> => {
     try {

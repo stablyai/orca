@@ -12,7 +12,7 @@ import {
   type BotRowLineInput as SharedBotRowLineInput,
   type BotRowLineReader
 } from '../../../../../../shared/bots/sidebar/bot-row-line'
-import type { BotGroup } from '../../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
 import { botGroupRowLine } from '../../../../../../shared/bots/sidebar/bot-sidebar-entries'
 import { markdownPlainText } from '../../../../../../shared/markdown/markdown-plain-text'
 

@@ -16,7 +16,7 @@ export function isStopTurnUnproven(worker: WorkerProgress): boolean {
 }
 
 /** worker-stop ended this worker, but its turn may still run; a worker-abandon leaves another stage. */
-export function isEndedWithTurnUnproven(worker: WorkerProgress): boolean {
+function isEndedWithTurnUnproven(worker: WorkerProgress): boolean {
   return worker.state === 'abandoned' && worker.stage === TURN_UNPROVEN_STAGE
 }
 

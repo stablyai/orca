@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import {
@@ -8,6 +7,7 @@ import {
 } from '#shared/agent-hook-listener/presence/agent-hook-owner-presence'
 import { isNewTurnEvent } from '#shared/agent-hook-listener/provider-event-routing'
 import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import { launchTokenHash } from '#shared/agent-hook-listener/transport/agent-hook-spool'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   AgentProcessIdentity,
@@ -42,9 +42,50 @@ export type AgentStatusDispositionEvent = {
 }
 
 type RestartToken = { hash: string; allowRetainedOwner?: true }
+type Disposition = 'accept' | 'restart' | 'suppress'
 type HookDisposition = {
-  disposition: 'accept' | 'restart' | 'suppress'
+  disposition: Disposition
   liftRestartTokenFence?: () => void
+}
+
+/** Only a live tokenless Claude hook lifts a restart fence, and never one held for a retained launch. */
+function mayLiftTokenlessFence(
+  event: AgentStatusDispositionEvent,
+  tokenFence: RestartToken
+): boolean {
+  return (
+    !tokenFence.allowRetainedOwner &&
+    event.source === 'claude' &&
+    event.isReplay !== true &&
+    !event.launchToken?.trim() &&
+    event.onDeferTokenlessFenceLift !== undefined
+  )
+}
+
+/** Reusable panes revive on provider boundaries; older missing sources and future unknown sources need distinct fallbacks. */
+function isProviderBoundary(event: AgentStatusDispositionEvent): boolean {
+  if (event.source !== undefined) {
+    return event.opensTurn === true || isNewTurnEvent(event.source, event.hookEventName)
+  }
+  if (event.rawSource === undefined) {
+    // Older relays omit source; retain their literal boundary fallback.
+    return event.hookEventName === 'UserPromptSubmit' || event.hookEventName === 'SessionStart'
+  }
+  // Unknown providers may use any boundary; false revival expires, but permanent suppression strands the pane.
+  return typeof event.rawSource === 'string' && event.rawSource.trim().length > 0
+}
+
+/** OpenCode MessagePart carries mid-session prompts; mimo-code has no SessionStart. */
+function isOpenCodeFamilyPrompt(event: AgentStatusDispositionEvent): boolean {
+  return (
+    (event.source === 'opencode' || event.source === 'opencode2' || event.source === 'mimo-code') &&
+    event.hookEventName === 'MessagePart' &&
+    event.hasExplicitPrompt === true
+  )
+}
+
+function startsNewRun(event: AgentStatusDispositionEvent): boolean {
+  return isProviderBoundary(event) || isOpenCodeFamilyPrompt(event) || event.processNewTurn === true
 }
 
 /** Decides whether a report may write its pane's status, or revives a retired pane. */
@@ -119,112 +160,95 @@ export class PaneStatusGate {
     })
   }
 
-  decide(paneKey: string, event?: AgentStatusDispositionEvent): 'accept' | 'restart' | 'suppress' {
+  decide(paneKey: string, event?: AgentStatusDispositionEvent): Disposition {
     const ownerPaneKey = this.aliases.resolve(paneKey)
     const paneRetired = this.fences.isPaneClosed(paneKey) || this.fences.isPaneClosed(ownerPaneKey)
     if (this.fences.isShut(ownerPaneKey)) {
       return 'suppress'
     }
-    if (paneRetired && event?.source === 'omp' && this.fences.hasSplitFence(ownerPaneKey)) {
+    if (!paneRetired) {
+      return this.decideOpenPane(ownerPaneKey, event)
+    }
+    if (event?.source === 'omp' && this.fences.hasSplitFence(ownerPaneKey)) {
       return 'suppress'
     }
-    if (!paneRetired) {
-      const tokenFence = this.restartTokens.get(ownerPaneKey)
-      const canLiftTokenlessFence =
-        tokenFence !== undefined &&
-        !tokenFence.allowRetainedOwner &&
-        event?.source === 'claude' &&
-        event.isReplay !== true &&
-        !event.launchToken?.trim() &&
-        event.onDeferTokenlessFenceLift !== undefined
-      const processRooted =
-        canLiftTokenlessFence &&
-        (event.processRooted === true ||
-          (event.localProcess !== undefined &&
-            readHookProcessVerdict(this.state, this.state.lastStatusByPaneKey.get(ownerPaneKey), {
-              paneKey: ownerPaneKey,
-              process: event.localProcess
-            }) === 'root'))
-      // Live SessionStart re-fences a deferred retirement; recurring prompts could revive a stale owner.
-      if (
-        event?.hookEventName === 'SessionStart' &&
-        event.isReplay !== true &&
-        tokenFence !== undefined
-      ) {
-        const startedLaunchToken = event.launchToken?.trim()
-        if (startedLaunchToken) {
-          this.restartTokens.set(ownerPaneKey, {
-            hash: createHash('sha256').update(startedLaunchToken).digest('hex')
-          })
-          return 'accept'
-        }
-        // Only tokenless Claude lifts a non-foreign restart fence, and only once downstream admission commits.
-        if (canLiftTokenlessFence && (processRooted || event.rootEvidenceUnavailable === true)) {
-          event.onDeferTokenlessFenceLift?.(() =>
-            this.liftTokenlessRestartFence(ownerPaneKey, tokenFence)
-          )
-          return 'accept'
-        }
-      }
-      if (event && tokenFence) {
-        if (event.processNewTurn === true) {
-          // Admit the run without lifting the fence: argv carries no token, so stale hooks stay fenced.
-          return !tokenFence.allowRetainedOwner || event.retainedLaunchTokenHash === tokenFence.hash
-            ? 'accept'
-            : 'suppress'
-        }
-        if (canLiftTokenlessFence && processRooted) {
-          event.onDeferTokenlessFenceLift?.(() =>
-            this.liftTokenlessRestartFence(ownerPaneKey, tokenFence)
-          )
-          return 'accept'
-        }
-        const launchToken = event.launchToken?.trim()
-        const tokenHash =
-          event.retainedLaunchTokenHash ??
-          (launchToken ? createHash('sha256').update(launchToken).digest('hex') : undefined)
-        if (tokenHash !== tokenFence.hash) {
-          return 'suppress'
-        }
-      }
+    if (!event || !startsNewRun(event) || event.isReplay === true) {
+      return 'suppress'
+    }
+    this.fences.reopenPane(paneKey)
+    this.fences.reopenPane(ownerPaneKey)
+    this.fenceToLaunch(ownerPaneKey, event.launchToken)
+    return 'restart'
+  }
+
+  private decideOpenPane(
+    ownerPaneKey: string,
+    event: AgentStatusDispositionEvent | undefined
+  ): Disposition {
+    const tokenFence = this.restartTokens.get(ownerPaneKey)
+    if (!event || !tokenFence) {
       return 'accept'
     }
-    // Reusable panes revive on provider boundaries; older missing sources and future unknown sources need distinct fallbacks.
-    const isNewTurn =
-      event?.source !== undefined
-        ? event.opensTurn === true || isNewTurnEvent(event.source, event.hookEventName)
-        : typeof event?.rawSource === 'string' && event.rawSource.trim().length > 0
-          ? // Unknown providers may use any boundary; false revival expires, but permanent suppression strands the pane.
-            true
-          : event?.rawSource === undefined
-            ? // Older relays omit source; retain their literal boundary fallback.
-              event?.hookEventName === 'UserPromptSubmit' || event?.hookEventName === 'SessionStart'
-            : false
-    // OpenCode MessagePart carries mid-session prompts; mimo-code has no SessionStart.
-    const freshOpenCodeFamilyPrompt =
-      (event?.source === 'opencode' ||
-        event?.source === 'opencode2' ||
-        event?.source === 'mimo-code') &&
-      event.hookEventName === 'MessagePart' &&
-      event.hasExplicitPrompt === true
-    // Fence the revived status by launch token without restoring retired orchestration authority.
-    if (
-      (isNewTurn || freshOpenCodeFamilyPrompt || event?.processNewTurn === true) &&
-      event?.isReplay !== true
-    ) {
-      this.fences.reopenPane(paneKey)
-      this.fences.reopenPane(ownerPaneKey)
-      const launchToken = event?.launchToken?.trim()
-      if (launchToken) {
-        this.restartTokens.set(ownerPaneKey, {
-          hash: createHash('sha256').update(launchToken).digest('hex')
-        })
-      } else {
-        this.restartTokens.delete(ownerPaneKey)
-      }
-      return 'restart'
+    // Live SessionStart re-fences a deferred retirement; recurring prompts could revive a stale owner.
+    const isLiveSessionStart = event.hookEventName === 'SessionStart' && event.isReplay !== true
+    if (isLiveSessionStart && event.launchToken?.trim()) {
+      this.fenceToLaunch(ownerPaneKey, event.launchToken)
+      return 'accept'
     }
-    return 'suppress'
+    const mayLiftFence = mayLiftTokenlessFence(event, tokenFence)
+    const processRooted = mayLiftFence && this.isProcessRooted(ownerPaneKey, event)
+    if (
+      isLiveSessionStart &&
+      mayLiftFence &&
+      (processRooted || event.rootEvidenceUnavailable === true)
+    ) {
+      return this.acceptOnceFenceLifts(ownerPaneKey, tokenFence, event)
+    }
+    if (event.processNewTurn === true) {
+      // Admit the run without lifting the fence: argv carries no token, so stale hooks stay fenced.
+      return !tokenFence.allowRetainedOwner || event.retainedLaunchTokenHash === tokenFence.hash
+        ? 'accept'
+        : 'suppress'
+    }
+    if (processRooted) {
+      return this.acceptOnceFenceLifts(ownerPaneKey, tokenFence, event)
+    }
+    const tokenHash = event.retainedLaunchTokenHash ?? launchTokenHash(event.launchToken)
+    return tokenHash === tokenFence.hash ? 'accept' : 'suppress'
+  }
+
+  /** The host proved the sender is this pane's own live agent, not a process nested under it. */
+  private isProcessRooted(ownerPaneKey: string, event: AgentStatusDispositionEvent): boolean {
+    return (
+      event.processRooted === true ||
+      (event.localProcess !== undefined &&
+        readHookProcessVerdict(this.state, this.state.lastStatusByPaneKey.get(ownerPaneKey), {
+          paneKey: ownerPaneKey,
+          process: event.localProcess
+        }) === 'root')
+    )
+  }
+
+  /** The fence lifts only once downstream admission commits. */
+  private acceptOnceFenceLifts(
+    ownerPaneKey: string,
+    tokenFence: RestartToken,
+    event: AgentStatusDispositionEvent
+  ): 'accept' {
+    event.onDeferTokenlessFenceLift?.(() =>
+      this.liftTokenlessRestartFence(ownerPaneKey, tokenFence)
+    )
+    return 'accept'
+  }
+
+  /** Fence the revived status by launch token without restoring retired orchestration authority. */
+  private fenceToLaunch(ownerPaneKey: string, launchToken: string | undefined): void {
+    const hash = launchTokenHash(launchToken)
+    if (hash) {
+      this.restartTokens.set(ownerPaneKey, { hash })
+    } else {
+      this.restartTokens.delete(ownerPaneKey)
+    }
   }
 
   restartRetired(paneKey: string): {

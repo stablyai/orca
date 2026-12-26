@@ -10,12 +10,12 @@ import {
   canUseWorkspaceReviewForChecks,
   isWorkspaceRepositoryAttachment,
   type AttachmentInputKind
-} from './worktree-attachment-editing'
+} from '@/lib/workspace/references/worktree-attachment-editing'
 import { WorkspaceAttachmentComposer } from '../review/WorkspaceAttachmentComposer'
 import {
   appendWorkspaceAttachment,
   isWorkspaceAttachmentLinked
-} from '../review/workspace-attachment-source-result'
+} from '@/lib/workspace/references/workspace-attachment-source-result'
 
 type Props = {
   items: readonly WorkspaceAttachment[]

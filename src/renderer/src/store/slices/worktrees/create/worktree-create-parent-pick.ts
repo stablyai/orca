@@ -27,6 +27,9 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
+import { findIndexedProjectGroupOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { getProjectGroupSubtreeIds } from '../../../../../../shared/project/groups/project-groups'
+import { getFolderSourceRepos } from '../../../../../../shared/folder-workspaces/folder-workspace-source-repos'
 import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import type { AppState } from '../../../types'
@@ -83,6 +86,7 @@ export function resolveWorktreeCreateParent(
   state: AppState,
   requestedParentWorktreeId: string | undefined,
   executionHostId: ExecutionHostId,
+  repoId: string,
   activeWorkspace: ActiveWorkspaceSelection = state
 ): WorktreeCreateParentPick {
   const isOnCreationHost = (candidate: Worktree): boolean => {
@@ -148,6 +152,13 @@ export function resolveWorktreeCreateParent(
   ) {
     return { pickedDisplayName, staleBeforeCreate: Boolean(requestedParentWorktreeId) }
   }
+  // Another project's create must not nest under whatever folder happens to be open.
+  if (
+    activeScope?.type === 'folder' &&
+    !folderGroupHoldsRepo(state, activeFolder, repoId, executionHostId)
+  ) {
+    return { pickedDisplayName, staleBeforeCreate: Boolean(requestedParentWorktreeId) }
+  }
   const activeFolderRow = activeFolder ? getFolderWorkspaceWorktree(activeFolder) : undefined
   const childStore = lineageStoreKeyOfRow({ id: '', hostId: executionHostId })
   const folderStore = activeFolderRow ? lineageStoreKeyOfRow(activeFolderRow) : undefined
@@ -191,6 +202,33 @@ function isActiveHome(
     return isHome({ id: folderWorkspaceId, executionHostId: activeHostId }, owners)
   }
   return owners.some((owner) => owner.folderWorkspaceId === folderWorkspaceId)
+}
+
+/** Group members nest from any host: a paired host's copy of a project joins the user's group. */
+function folderGroupHoldsRepo(
+  state: AppState,
+  folder: FolderWorkspace | undefined,
+  repoId: string,
+  executionHostId: ExecutionHostId
+): boolean {
+  const repo = state.repos.find(
+    (candidate) => candidate.id === repoId && getRepoExecutionHostId(candidate) === executionHostId
+  )
+  const group = folder
+    ? findIndexedProjectGroupOwner(
+        state.projectGroups,
+        folder.projectGroupId,
+        folder.executionHostId ?? undefined
+      )
+    : null
+  if (!repo || !group) {
+    return false
+  }
+  return (
+    (typeof repo.projectGroupId === 'string' &&
+      getProjectGroupSubtreeIds(state.projectGroups, group.id).has(repo.projectGroupId)) ||
+    getFolderSourceRepos([repo], state.projectGroups, group).length > 0
+  )
 }
 
 /** Resolve label only for warnings; missing labels must never fail an already successful create. */

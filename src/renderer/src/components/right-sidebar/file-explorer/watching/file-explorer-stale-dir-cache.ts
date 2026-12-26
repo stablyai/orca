@@ -1,4 +1,4 @@
-import type { DirCache } from '../tree/file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 
 /** Overflow invalidates collapsed cached listings too; mark them stale so re-expansion rereads instead of showing old children. */
 export function collectStaleDirCachePaths(
