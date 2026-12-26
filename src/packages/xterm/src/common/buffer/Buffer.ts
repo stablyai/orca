@@ -19,6 +19,16 @@ import { IBufferService, ILogService, IOptionsService } from '../services/Servic
 
 export const MAX_BUFFER_SIZE = 4294967295; // 2^32 - 1
 
+// Orca: bulk output pushes most lines out of scrollback again within moments, so compacting them can wait until
+// it slows down. Slower output, and scrollback too large for the shared budget, is compacted line by line.
+const BULK_LINES = 256;
+const BULK_MS = 50;
+const COMPACT_CHECK_MS = 200;
+const COMPACT_LINES_PER_SLICE = 1000;
+/** For all terminals together. A cell takes 12 bytes. */
+const MAX_LOOSE_CELLS = 1 << 20;
+let reservedLooseCells = 0;
+
 /**
  * This class represents a terminal buffer (an internal state of the terminal), where the
  * following information is stored (in high-level):
@@ -51,6 +61,12 @@ export class Buffer extends Disposable implements IBuffer {
   private _isClearing: boolean = false;
   private _memoryCleanupQueue: InstanceType<typeof IdleTaskQueue>;
   private _memoryCleanupPosition = 0;
+  /** Orca: number of lines right above `ybase` that still need compacting. */
+  private _looseLines = 0;
+  private _reservedLooseCells = 0;
+  private _bulkLines = 0;
+  private _bulkStart = 0;
+  private _compactTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private _hasScrollback: boolean,
@@ -68,6 +84,7 @@ export class Buffer extends Disposable implements IBuffer {
     this._memoryCleanupQueue = new IdleTaskQueue(this._logService);
     this._register(toDisposable(() => this._memoryCleanupQueue.clear()));
     this._register(toDisposable(() => this.clearAllMarkers()));
+    this._register(toDisposable(() => this._stopDeferring()));
   }
 
   public getNullCell(attr?: IAttributeData): ICellData {
@@ -157,12 +174,76 @@ export class Buffer extends Disposable implements IBuffer {
     this.setupTabStops();
   }
 
+  /** Orca: call after a line moved from the viewport into scrollback. */
+  public compactScrolledLine(): void {
+    this._bulkLines++;
+    if (this._reservedLooseCells > 0 || this._startDeferring()) {
+      this._looseLines = Math.min(this._looseLines + 1, this.ybase);
+    } else {
+      (this.lines.get(this.ybase - 1) as BufferLine | undefined)?.compact();
+    }
+  }
+
+  private _startDeferring(): boolean {
+    if (this._bulkLines < BULK_LINES) {
+      return false;
+    }
+    const now = Date.now();
+    const isBulk = now - this._bulkStart <= BULK_MS;
+    this._bulkLines = 0;
+    this._bulkStart = now;
+    const cells = this.lines.maxLength * this._cols;
+    if (!isBulk || reservedLooseCells + cells > MAX_LOOSE_CELLS) {
+      return false;
+    }
+    this._reservedLooseCells = cells;
+    reservedLooseCells += cells;
+    this._checkLater(COMPACT_CHECK_MS);
+    return true;
+  }
+
+  private _stopDeferring(): void {
+    clearTimeout(this._compactTimer);
+    reservedLooseCells -= this._reservedLooseCells;
+    this._reservedLooseCells = 0;
+    this._looseLines = 0;
+  }
+
+  private _checkLater(delay: number): void {
+    this._compactTimer = setTimeout(() => {
+      const isBulk = this._bulkLines * BULK_MS > BULK_LINES * COMPACT_CHECK_MS;
+      this._bulkLines = 0;
+      if (isBulk) {
+        this._checkLater(COMPACT_CHECK_MS);
+      } else {
+        this._compactLooseLines(COMPACT_LINES_PER_SLICE);
+      }
+    }, delay);
+    // Node only: don't keep the process alive for this.
+    (this._compactTimer as { unref?: () => void }).unref?.();
+  }
+
+  private _compactLooseLines(max: number): void {
+    // Clearing scrollback lowers ybase.
+    this._looseLines = Math.min(this._looseLines, this.ybase);
+    for (let i = 0; i < max && this._looseLines > 0; i++) {
+      (this.lines.get(this.ybase - this._looseLines--) as BufferLine | undefined)?.compact();
+    }
+    if (this._looseLines > 0) {
+      this._checkLater(0);
+    } else {
+      this._stopDeferring();
+    }
+  }
+
   /**
    * Resizes the buffer, adjusting its data accordingly.
    * @param newCols The new number of columns.
    * @param newRows The new number of rows.
    */
   public resize(newCols: number, newRows: number): void {
+    this._compactLooseLines(Infinity);
+
     // store reference to null cell with default attrs
     const nullCell = this.getNullCell(DEFAULT_ATTR_DATA);
 
