@@ -9,12 +9,15 @@ import { REPOSITORY_ICON_IMAGE_TYPES, repositoryIconFromImage } from './reposito
 export function RepositoryIconImageInput({
   disabled = false,
   iconRevision = '',
+  choiceRevision,
   onBusyChange,
   onImage
 }: {
   disabled?: boolean
   /** Changes when the project's icon was changed by a choice other than this input. */
   iconRevision?: string
+  /** External picks advance synchronously, before iconRevision reflects the saved value. */
+  choiceRevision?: React.RefObject<number>
   onBusyChange?: (busy: boolean) => void
   onImage: (icon: RepoIcon) => Promise<boolean>
 }): React.JSX.Element {
@@ -57,21 +60,24 @@ export function RepositoryIconImageInput({
       return
     }
     const pending = ++pendingRef.current
+    const choice = choiceRevision?.current
+    const isCurrent = (): boolean =>
+      mounted.current && pendingRef.current === pending && choiceRevision?.current === choice
     busyRef.current = true
     setBusy(true)
     reportBusy(true)
     setError(false)
     void repositoryIconFromImage(file)
       .then(async (icon) => {
-        if (mounted.current && pendingRef.current === pending) {
+        if (isCurrent()) {
           const saved = await onImage(icon)
-          if (mounted.current && pendingRef.current === pending && !saved) {
+          if (isCurrent() && !saved) {
             setError(true)
           }
         }
       })
       .catch(() => {
-        if (mounted.current && pendingRef.current === pending) {
+        if (isCurrent()) {
           setError(true)
         }
       })

@@ -102,18 +102,65 @@ it('an upload finishing with no newer choice keeps the existing save path', asyn
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
-it('resetting an already-default icon discards an image still being decoded', async () => {
+function renderPicker(save: Promise<boolean> = Promise.resolve(true)) {
   const repo = { ...makeRepo(), repoIcon: null }
-  const update = vi.fn(async () => true)
-  render(
+  const writes: { id: string; icon: RepoIcon | null | undefined }[] = []
+  const update: React.ComponentProps<typeof RepositoryIconPicker>['updateRepo'] = (id, updates) => {
+    writes.push({ id, icon: updates.repoIcon })
+    return save
+  }
+  const view = render(
     <TooltipProvider>
       <RepositoryIconPicker repo={repo} updateRepo={update} />
     </TooltipProvider>
   )
   fireEvent.keyDown(screen.getByRole('tab', { name: 'Avatar' }), { key: 'Enter' })
+  return { repo, writes, unmount: view.unmount }
+}
+
+it('resetting an already-default icon discards an image still being decoded', async () => {
+  const { repo, writes } = renderPicker()
   await pasteImage()
   expect(pendingConversions).toHaveLength(1)
   fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
   await settle(pendingConversions[0]!)
-  expect(update.mock.calls).toEqual([[repo.id, { repoIcon: null }]])
+  expect(writes).toEqual([{ id: repo.id, icon: null }])
+})
+
+it('a newer favicon wins even before persistence updates the saved icon', async () => {
+  const saving = Promise.withResolvers<boolean>()
+  const { repo, writes } = renderPicker(saving.promise)
+  await pasteImage()
+  fireEvent.change(screen.getByPlaceholderText('example.com'), { target: { value: 'example.org' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Favicon' }))
+  await settle(pendingConversions[0]!)
+  saving.resolve(true)
+  expect(writes).toMatchObject([{ id: repo.id, icon: favicon('example.org') }])
+})
+
+it('changing tabs without choosing another icon preserves a pending conversion', async () => {
+  const { repo, writes } = renderPicker()
+  await pasteImage()
+  const letters = screen.getByRole('tab', { name: 'Letters' })
+  fireEvent.keyDown(letters, { key: 'Enter' })
+  expect(letters.getAttribute('aria-selected')).toBe('true')
+  await settle(pendingConversions[0]!)
+  expect(writes).toEqual([{ id: repo.id, icon: uploadIcon() }])
+  await pasteImage()
+  expect(pendingConversions).toHaveLength(1)
+})
+
+it('unmounting the picker discards a pending conversion', async () => {
+  const { writes, unmount } = renderPicker()
+  await pasteImage()
+  unmount()
+  await settle(pendingConversions[0]!)
+  expect(writes).toEqual([])
+})
+
+it('the upload does not supersede its own failed save', async () => {
+  renderPicker(Promise.resolve(false))
+  await pasteImage()
+  await settle(pendingConversions[0]!)
+  expect(screen.queryByRole('alert')).not.toBeNull()
 })

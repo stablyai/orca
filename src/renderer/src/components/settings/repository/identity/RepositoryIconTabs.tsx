@@ -26,6 +26,8 @@ type RepositoryIconTabsProps = {
   lettersPanel: React.ReactNode
   /** Changes when the project's icon was changed outside the image input, invalidating its upload. */
   iconRevision: string
+  choiceRevision: React.RefObject<number>
+  onImage: (repoIcon: RepoIcon) => Promise<boolean>
   selectedLucideName: string | null
   selectedEmoji: string
   loadingGitHub: boolean
@@ -37,6 +39,8 @@ export function RepositoryIconTabs({
   initialTab,
   lettersPanel,
   iconRevision,
+  choiceRevision,
+  onImage,
   selectedLucideName,
   selectedEmoji,
   loadingGitHub,
@@ -44,6 +48,8 @@ export function RepositoryIconTabs({
   onUseGitHubAvatar
 }: RepositoryIconTabsProps): React.JSX.Element {
   const t = useTranslate()
+  const [tab, setTab] = useState<string>(initialTab)
+  const avatarActive = tab === 'avatar'
   const [website, setWebsite] = useState('')
   const [invalidWebsite, setInvalidWebsite] = useState(false)
   const websiteField = useFieldError(
@@ -57,7 +63,7 @@ export function RepositoryIconTabs({
   }
 
   return (
-    <Tabs defaultValue={initialTab} data-project-icon-paste="">
+    <Tabs value={tab} onValueChange={setTab} data-project-icon-paste="">
       <TabsList variant="line" className="h-8">
         <TabsTrigger value="letters" className="h-7">
           {t('auto.components.repo.ProjectPeek.styleLetters', 'Letters')}
@@ -75,50 +81,51 @@ export function RepositoryIconTabs({
 
       <TabsContent value="letters">{lettersPanel}</TabsContent>
 
-      <TabsContent value="avatar" className="space-y-3">
-        <Button
-          type="button"
-          variant="default"
-          className="w-full gap-2"
-          disabled={loadingGitHub}
-          onClick={() => void onUseGitHubAvatar()}
-        >
-          <Github className="size-3.5" />
-          {t('auto.components.settings.RepositoryIconPicker.cc76342291', 'Use GitHub avatar')}
-        </Button>
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'auto.components.settings.RepositoryIconPicker.7da623abcc',
-            "Used by default — GitHub always provides one, even when the owner hasn't set a custom image."
-          )}
-        </p>
-        <RepositoryIconImageInput iconRevision={iconRevision} onImage={onSetIcon} />
-        <div className="flex gap-2">
-          <Input
-            {...websiteField.props}
-            value={website}
-            onChange={(event) => {
-              setInvalidWebsite(false)
-              setWebsite(event.target.value)
-            }}
-            placeholder={t(
-              'auto.components.settings.RepositoryIconPicker.03ca1a4e9b',
-              'example.com'
-            )}
-            className="h-9 text-sm"
-          />
+      {/* Switching tabs must not discard an in-flight image conversion. */}
+      <TabsContent value="avatar" forceMount hidden={!avatarActive}>
+        <div className="space-y-3">
           <Button
             type="button"
-            variant="outline"
-            size="sm"
-            className="h-9 gap-2"
-            onClick={handleUseWebsiteFavicon}
+            variant="default"
+            className="w-full"
+            disabled={loadingGitHub}
+            onClick={() => void onUseGitHubAvatar()}
           >
-            <Link2 className="size-3.5" />
-            {t('auto.components.settings.RepositoryIconPicker.cc1286e263', 'Favicon')}
+            <Github className="size-3.5" />
+            {t('auto.components.settings.RepositoryIconPicker.cc76342291', 'Use GitHub avatar')}
           </Button>
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'auto.components.settings.RepositoryIconPicker.7da623abcc',
+              "Used by default — GitHub always provides one, even when the owner hasn't set a custom image."
+            )}
+          </p>
+          <RepositoryIconImageInput
+            disabled={!avatarActive}
+            iconRevision={iconRevision}
+            choiceRevision={choiceRevision}
+            onImage={onImage}
+          />
+          <div className="flex gap-2">
+            <Input
+              {...websiteField.props}
+              value={website}
+              onChange={(event) => {
+                setInvalidWebsite(false)
+                setWebsite(event.target.value)
+              }}
+              placeholder={t(
+                'auto.components.settings.RepositoryIconPicker.03ca1a4e9b',
+                'example.com'
+              )}
+            />
+            <Button type="button" variant="outline" onClick={handleUseWebsiteFavicon}>
+              <Link2 className="size-3.5" />
+              {t('auto.components.settings.RepositoryIconPicker.cc1286e263', 'Favicon')}
+            </Button>
+          </div>
+          {websiteField.hint}
         </div>
-        {websiteField.hint}
       </TabsContent>
 
       <TabsContent value="icon" className="space-y-3">

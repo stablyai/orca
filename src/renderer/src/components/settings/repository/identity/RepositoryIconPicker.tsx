@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef } from 'react'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   repoIconChoiceKey,
@@ -63,7 +63,11 @@ export function RepositoryIconPicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useRepositoryIconActions(repo, updateRepo)
-  const [resetRevision, setResetRevision] = useState(0)
+  // A new choice wins immediately, even while its write is still queued.
+  const choiceRevision = useRef(0)
+  const beginChoice = (): void => {
+    choiceRevision.current += 1
+  }
   const appearance = useRepoMarkAppearance(repo)
   const selectedLucideName = repo.repoIcon?.type === 'lucide' ? repo.repoIcon.name : null
   const selectedEmoji = repo.repoIcon?.type === 'emoji' ? repo.repoIcon.emoji : ''
@@ -77,8 +81,12 @@ export function RepositoryIconPicker({
           : 'avatar'
   const currentIconLabel = getRepositoryIconLabel(appearance.icon, t)
 
-  const setIcon = async (repoIcon: RepoIcon | null): Promise<boolean> =>
+  const saveIcon = async (repoIcon: RepoIcon | null): Promise<boolean> =>
     (await updateRepo(repo.id, { repoIcon })) !== false
+  const setIcon = (repoIcon: RepoIcon | null): Promise<boolean> => {
+    beginChoice()
+    return saveIcon(repoIcon)
+  }
   const setBadgeColor = (badgeColor: string) => updateRepo(repo.id, { badgeColor })
 
   return (
@@ -99,7 +107,7 @@ export function RepositoryIconPicker({
           className="gap-2"
           onClick={() => {
             // Reset also cancels a pending upload when the saved icon is already the default.
-            setResetRevision((revision) => revision + 1)
+            beginChoice()
             actions.resetToDefault()
           }}
         >
@@ -112,14 +120,19 @@ export function RepositoryIconPicker({
 
       <RepositoryIconTabs
         key={repoMarkKey(repo)}
-        iconRevision={`${resetRevision}:${repoIconChoiceKey(repo.repoIcon)}`}
+        iconRevision={repoIconChoiceKey(repo.repoIcon)}
+        choiceRevision={choiceRevision}
+        onImage={saveIcon}
         initialTab={initialTab}
         lettersPanel={<LettersPanel repo={repo} color={appearance.color} onSetIcon={setIcon} />}
         selectedLucideName={selectedLucideName}
         selectedEmoji={selectedEmoji}
         loadingGitHub={actions.loadingGitHub}
         onSetIcon={setIcon}
-        onUseGitHubAvatar={() => void actions.applyGitHubAvatar()}
+        onUseGitHubAvatar={() => {
+          beginChoice()
+          void actions.applyGitHubAvatar()
+        }}
       />
     </div>
   )
