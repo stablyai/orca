@@ -194,6 +194,28 @@ export class MessageInboxStore extends OrchestrationStore {
     return message ? exposeMessageTimestamps(message) : undefined
   }
 
+  /** The question `dispatchId`'s worker asked, whether by ask or by send. */
+  getQuestionAskedBy(messageId: string, dispatchId: string): MessageRow | undefined {
+    return selectMessageRows(
+      this.orchestration,
+      `FROM messages WHERE id = ?1 AND type = 'question' AND (
+         EXISTS (SELECT 1 FROM question_threads WHERE message_id = ?1 AND dispatch_id = ?2)
+         OR EXISTS (
+           SELECT 1 FROM message_dispatch_provenance WHERE message_id = ?1 AND dispatch_id = ?2))`,
+      messageId,
+      dispatchId
+    )[0]
+  }
+
+  /** Unread mail whose generated id carries `idPrefix`. */
+  getUnreadMessagesByIdPrefix(idPrefix: string): MessageRow[] {
+    return selectMessageRows(
+      this.orchestration,
+      "FROM messages WHERE id > ?1 || '_' AND id < ?1 || '_~' AND read = 0",
+      idPrefix
+    )
+  }
+
   /** `taker` is who this read hands any agent question to, stamped in the same write. */
   markAsRead(ids: string[], taker: MailTaker): void {
     markRead(this.orchestration, ids, taker, '')

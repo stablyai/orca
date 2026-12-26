@@ -1,5 +1,4 @@
 import type { RpcContext } from '../../../core'
-import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
 import { generateId } from '../../../../orchestration/db/generated-id'
 import { peerQuestionNoticeIdPrefix } from '../../../../orchestration/db/questions/question-threads'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
@@ -39,16 +38,11 @@ export function receivePeerQuestionNotice(
   const db = runtime.getOrchestrationDb()
   const committed = db.messages.commitMessageMutation(() => {
     const question = db.questions.getQuestionRaw(questionId)
-    const dispatchId =
-      question?.dispatch_id ?? readMessageSenderDispatch(db, questionId)?.dispatchId
-    const dispatch = dispatchId ? db.dispatches.getDispatchContextById(dispatchId) : undefined
-    const original = db.inbox.getMessageById(questionId)
+    const original = db.inbox.getQuestionAskedBy(questionId, notice.dispatchId)
+    const dispatch = db.dispatches.getDispatchContextById(notice.dispatchId)
     if (
-      original?.type !== 'question' ||
-      original.run_id !== caller.peerRun.run_id ||
-      !dispatch ||
-      dispatch.run_id !== caller.peerRun.run_id ||
-      notice.dispatchId !== dispatch.id ||
+      original?.run_id !== caller.peerRun.run_id ||
+      dispatch?.run_id !== caller.peerRun.run_id ||
       (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
       (question && question.status !== 'pending')
     ) {

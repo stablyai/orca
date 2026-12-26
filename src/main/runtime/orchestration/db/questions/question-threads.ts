@@ -249,12 +249,11 @@ export class QuestionStore extends OrchestrationStore {
   closeQuestionsForDispatch(dispatchId: string): string[] {
     return this.notifyCrewAfter('closeQuestionsForDispatch', dispatchId, () => {
       // Unread automatic notices belong to the ended task; ordinary coordinator mail can start a follow-up.
-      const notices = this.db
-        .prepare("SELECT id FROM messages WHERE id > ?1 || '_' AND id < ?1 || '_~' AND read = 0")
-        .all(peerQuestionNoticeIdPrefix(dispatchId))
+      const { inbox } = this.orchestration
+      const notices = inbox.getUnreadMessagesByIdPrefix(peerQuestionNoticeIdPrefix(dispatchId))
       if (notices.length > 0) {
-        this.orchestration.inbox.markAsReadAndDelivered(
-          notices.flatMap(({ id }) => (typeof id === 'string' ? [id] : [])),
+        inbox.markAsReadAndDelivered(
+          notices.map(({ id }) => id),
           { kind: 'orca' }
         )
       }
