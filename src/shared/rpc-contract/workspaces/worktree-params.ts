@@ -29,6 +29,8 @@ export const WorktreeSet = lazyZodSchema(() =>
   WorktreeSelector.extend({
     // Empty clears to branch/folder fallback; OptionalString would drop remote clears and restore the old name.
     displayName: OptionalPlainString,
+    /** Leaves a name someone chose here alone; older hosts strip it. */
+    onlyIfNameAutomatic: z.literal(true).optional(),
     firstAgentMessageRenameError: z.null().optional(),
     // Preserve empty comment updates instead of coercing them to absent.
     comment: OptionalPlainString,

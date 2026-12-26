@@ -17984,6 +17984,7 @@
           "sharedAgent": "Compartilhado (.agents)"
         },
         "SkillSharedLinksView": {
+          "refreshFailed": "Não foi possível atualizar os links",
           "loading": "Carregando links compartilhados…",
           "noMatches": "Nenhum link corresponde a esta busca."
         },
@@ -20523,12 +20524,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Fechar aba fixada?",
-            "0d1963f4a6": "Esta aba está fixada. Tem certeza de que quer fechá-la?",
-            "dont_ask_again": "Não perguntar novamente para abas fixadas",
             "0b38ee2f86": "Cancelar",
             "c337c9d75c": "Fechar",
             "unsent_notes_title": "Descartar notas não enviadas?",
-            "unsent_notes_description": "Esta aba tem notas que você não enviou. Fechá-la descarta essas notas."
+            "unsent_notes_discard": "Descartar"
           },
           "TerminalRemoteRuntimeReconnectBanner": {
             "disconnectedTitle": "Runtime remoto desconectado",
@@ -27130,6 +27129,7 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
+        "copyId": "Copiar ID",
         "copySessionId": "Copiar ID da Sessão",
         "copySessionIdSuccess": "ID da sessão copiado",
         "copySessionIdError": "Não foi possível copiar o ID da sessão",
@@ -30671,6 +30671,7 @@
   "wslMove": {
     "entry": {
       "hostRow": "Mover projetos desta distro…",
+      "seeWhyNot": "Ver por que não pode ser movido…",
       "projectMenu": "Mover para o host {{distro}}…",
       "hostRowOfferMove": "Mover projetos…",
       "hostRowOffer_one": "{{count}} projeto abre arquivos desta distro pelo Windows.",
@@ -30954,6 +30955,9 @@
       "folderWhy": "O Orca não abre mais pastas do WSL pelo Windows. Mova estes espaços de trabalho de pasta para o host {{distro}} para continuar usando-os, ou remova-os do Orca. Seus arquivos continuam onde estão.",
       "folderDriveWhy": "O Orca não abre mais pastas de unidades do Windows pelo WSL. Abra estes espaços de trabalho de pasta em {{drivePath}} para continuar usando, ou remova-os do Orca. Seus arquivos continuam onde estão.",
       "wsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} e depois mova este projeto para o host, ou remova-o do Orca.",
+      "wsl1CannotMove": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} e depois abra este menu novamente para ver como usar este projeto no host, ou remova-o do Orca.",
+      "cannotMoveWhy": "O Orca não abre mais projetos do WSL pelo Windows, e este projeto não pode ser movido para o host {{distro}} do jeito que está. Veja por que e o que você pode fazer, ou remova-o do Orca. Seus arquivos continuam onde estão.",
+      "triesFailed": "As últimas tentativas de mover projetos para o host {{distro}} falharam.",
       "copyCommand": "Copiar {{command}}",
       "move": "Mover para o host {{distro}}…",
       "openOnDrive": "Abrir em {{drivePath}}…",
@@ -35809,13 +35813,21 @@
       "usePrevious": "Usar opção anterior",
       "keepNew": "Manter novo padrão"
     },
+    "pins": {
+      "saveFailed": "Não foi possível salvar os itens fixados neste dispositivo.",
+      "removed": "Fixação de {{name}} removida",
+      "position": "{{name}}, {{at}} de {{count}}",
+      "last": "Última decisão pendente"
+    },
     "folders": {
       "none": "Sem pasta",
       "invalid": "Pasta de bots inválida",
       "new": "Nova pasta",
       "rename": "Renomear pasta",
       "icon": "Alterar ícone",
+      "hiddenByHost": "O filtro Hosts oculta {{name}}.",
       "add": "Adicionar bots ou chats em grupo",
+      "addTo": "Adicionar a “{{name}}”",
       "delete": "Excluir pasta",
       "keep": "Excluir “{{name}}”? Os bots e chats em grupo voltam ao nível superior. Todas as conversas são mantidas.",
       "moveInto": "Mova os itens selecionados para “{{name}}”.",
@@ -35826,6 +35838,7 @@
       "stale": "Não foi possível aplicar a alteração. Reabra a pasta e tente novamente.",
       "moveSelected": "Mover ({{count}})",
       "moveEmpty": "Mover",
+      "fromFolder": "Da pasta “{{name}}”",
       "create": "Criar pasta",
       "noColor": "Sem cor",
       "missing": "A pasta de destino não existe mais.",
@@ -37011,5 +37024,9 @@
       "untrustedHostKey": "Essa máquina ainda não confia nesta chave de host — conecte-se uma vez a partir de um shell nessa máquina para registrá-la no arquivo known_hosts dela.",
       "httpsSignIn": "Esta clonagem não pode solicitar que você entre na sua conta, então o Git precisa de uma credencial salva para este host na máquina que realiza a clonagem (para o GitHub, entre com gh auth login e depois execute gh auth setup-git). Se houver várias contas salvas, indique qual usar na URL: https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "{{setting}}: valor padrão restaurado",
+    "undo": "Desfazer"
   }
 }
