@@ -5,13 +5,17 @@ import { CLAUDE_AGENT_VIEW_PATH } from '#shared/agent-hook-listener/providers/cl
 import { readRequestBody } from '#shared/agent-hook-listener/request-body'
 import { hookPathname, resolveHookSource } from '#shared/agent-hook-listener/source-routing'
 import type { AgentHookAttributionDiagnostics } from '#shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
-import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import {
+  type AgentHookSource,
+  isAgentHookSource
+} from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import type { createHookTransportInterferenceTracker } from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '#shared/agent-launch/startup/opencode-startup-prompt'
 import {
   CLAUDE_STATUSLINE_PATHNAME,
   readClaudeStatusLineForm
 } from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import { isAgentHookLateStage } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { respondAfterAgentToolPluginHooks } from '../../tool-events/agent-tool-plugin-hooks'
 import type { ClaudePermissionHookHolds } from '../claude/claude-permission-hook-hold'
 import type { PaneClaudeAgentViews } from '../claude/pane-claude-agent-views'
@@ -26,10 +30,12 @@ import type { NormalizedLocalHook } from '../ingest/normalized-local-hook'
 import type { TmuxPaneStatus } from '../ingest/tmux-pane-status'
 import type { PaneKeyAliases } from '../panes/pane-key-aliases'
 import type { HookStatusRows } from '../rows/hook-status-rows'
-import type { StatusSubscribers } from '../rows/status-subscribers'
+import type { LateHookReport, StatusSubscribers } from '../rows/status-subscribers'
 import { respondToHookRequestError } from './hook-request-error'
 import type { HookServerRun } from './hook-server-run'
 import type { StatusHookOwner } from './status-hook-owner'
+
+export const HOOK_LATE_PATH = '/hook-late' as const
 
 /** Answers one HTTP request to the hook server: a hook post, Claude's status line or agent view,
  *  or OpenCode's startup-prompt claim. */
@@ -40,8 +46,8 @@ export class HookRequestHandler {
       run: Pick<HookServerRun, 'acceptsToken' | 'hooksFence'>
       owner: Pick<StatusHookOwner, 'load'>
       aliases: Pick<PaneKeyAliases, 'normalizeHookBody'>
-      localHooks: Pick<LocalHookAdmission, 'filter' | 'acceptsClaudeRoute'>
-      subscribers: Pick<StatusSubscribers, 'claimStartupPrompt'>
+      localHooks: Pick<LocalHookAdmission, 'filter' | 'accepts' | 'acceptsClaudeRoute'>
+      subscribers: Pick<StatusSubscribers, 'claimStartupPrompt' | 'emitLateHook'>
       claudeViews: Pick<PaneClaudeAgentViews, 'bridge' | 'mayGoQuiet'>
       claudeStatusLine: Pick<ClaudeStatusLineIngest, 'ingest'>
       claudePermissionHooks: Pick<ClaudePermissionHookHolds, 'hold'>
@@ -92,6 +98,10 @@ export class HookRequestHandler {
         respond(res, disabledHookStatus)
         return
       }
+      if (pathname === HOOK_LATE_PATH) {
+        this.answerHookLate(res, body)
+        return
+      }
       if (pathname === CLAUDE_AGENT_VIEW_PATH && this.parts.localHooks.acceptsClaudeRoute(body)) {
         await this.answerClaudeAgentView(res, body)
         return
@@ -126,6 +136,14 @@ export class HookRequestHandler {
         transportInterference: this.parts.transportInterference
       })
     }
+  }
+
+  private answerHookLate(res: ServerResponse, body: unknown): void {
+    const report = parseLateHookReport(body)
+    if (report && this.parts.localHooks.accepts(report.agent, null)) {
+      this.parts.subscribers.emitLateHook(report)
+    }
+    respond(res, 204)
   }
 
   private answerStartupPromptClaim(res: ServerResponse, body: unknown): void {
@@ -195,6 +213,18 @@ export class HookRequestHandler {
     // Plugins see only calls status accepted, so a fenced or reused pane's old agent is skipped.
     await respondAfterAgentToolPluginHooks(res, source, aliasedBody, req.headers, toolCallOwner)
   }
+}
+
+function parseLateHookReport(body: unknown): LateHookReport | null {
+  if (!body || typeof body !== 'object') {
+    return null
+  }
+  const agent: unknown = Reflect.get(body, 'agent')
+  const stage: unknown = Reflect.get(body, 'stage')
+  if (!isAgentHookSource(agent) || !isAgentHookLateStage(stage)) {
+    return null
+  }
+  return { agent, stage }
 }
 
 function respond(res: ServerResponse, status: number): void {

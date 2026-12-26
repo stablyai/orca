@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AGENT_HOOK_TARGETS } from '../../agent-hook-listener/configuration/agent-hook-types'
+import { AGENT_HOOK_SOURCES } from '../../agent-hook-listener/transport/agent-hook-relay'
 import { ERRNO_CODE_PATTERN } from '../../errors/errno-code'
 import { errorClassSchema, settingsChangedKeySchema } from './telemetry-property-schemas'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -266,10 +267,29 @@ export const agentHookTransportBlockedSchema = lazyZodSchema(() =>
   z.object({ count: z.number().int().nonnegative() }).strict()
 )
 
+export const AGENT_HOOK_LATE_STAGES = ['start', 'files', 'input', 'listener'] as const
+export type AgentHookLateStage = (typeof AGENT_HOOK_LATE_STAGES)[number]
+const AGENT_HOOK_LATE_STAGE_SET: ReadonlySet<string> = new Set(AGENT_HOOK_LATE_STAGES)
+
+export function isAgentHookLateStage(value: unknown): value is AgentHookLateStage {
+  return typeof value === 'string' && AGENT_HOOK_LATE_STAGE_SET.has(value)
+}
+
+// Closed enums only; the helper sends no pane identifiers, paths or payloads.
+export const agentHookRanLongSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent: z.enum(AGENT_HOOK_SOURCES),
+      stage: z.enum(AGENT_HOOK_LATE_STAGES)
+    })
+    .strict()
+)
+
 export const agentHookEventSchemas = {
   agent_hook_install_failed: agentHookInstallFailedSchema,
   agent_hook_unattributed: agentHookUnattributedSchema,
   agent_hook_transport_blocked: agentHookTransportBlockedSchema,
+  agent_hook_ran_long: agentHookRanLongSchema,
   windows_claude_hook_helper_checked: lazyZodSchema(() =>
     z
       .object({
