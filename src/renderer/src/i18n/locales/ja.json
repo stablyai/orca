@@ -5807,6 +5807,9 @@
             "capacityDetail": "Git Bash がコンソール数の上限（128）に達しました。不要な Git Bash ターミナルを閉じてから、このターミナルを再起動してください。",
             "failedTitle": "ターミナルが終了しました",
             "endedDetail": "ターミナルはもう実行されていません。",
+            "inputClosedTitle": "ターミナルが入力を受け付けなくなりました",
+            "inputClosedDetail": "プログラムはまだ実行中の可能性がありますが、入力はもう届きません。再起動するとそのプログラムが終了し、ここに新しいターミナルが開きます。",
+            "dismiss": "閉じる",
             "close": "閉じる",
             "restart": "再起動"
           },
@@ -7526,7 +7529,7 @@
           "connectHost": "SSH ホストに接続してください"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Orca のコピーに置き換える（バックアップを保持）"
+          "replaceWithOrca": "このバージョンの Orca のコピーに置き換える（バックアップを保持）"
         },
         "host": {
           "local": "このマシン",
