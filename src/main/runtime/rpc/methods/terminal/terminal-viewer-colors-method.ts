@@ -14,6 +14,7 @@ export const TERMINAL_VIEWER_COLORS_METHODS = [
     name: 'terminal.setViewerColors',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: TerminalSetViewerColors,
     // The host-wide default for PTYs no paired client launched: headless hosts take the last pusher's, windowed hosts keep their own.
     handler: async (params, context) => {

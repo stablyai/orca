@@ -1,3 +1,4 @@
+import { getRepoHostIdentity } from '../../repository/repo-host-identity'
 import type { Repo } from '../../repository/repo-types'
 import type { Worktree } from '../../worktree/types'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
@@ -63,7 +64,7 @@ export function buildImportedWorktreesCardRow(
 ): ImportedWorktreesCardRow {
   const row: ImportedWorktreesCardRow = {
     type: 'imported-worktrees-card',
-    key: `imported-worktrees-card:repo-group:${candidate.repo.id}`,
+    key: `imported-worktrees-card:repo-group:${getRepoHostIdentity(candidate.repo)}`,
     repo: candidate.repo,
     hiddenWorktrees: candidate.hiddenWorktrees,
     placement: 'repo-group'
@@ -81,7 +82,7 @@ export function buildNewExternalWorktreesInboxRow(
 ): NewExternalWorktreesInboxRow {
   const row: NewExternalWorktreesInboxRow = {
     type: 'new-external-worktrees-inbox',
-    key: `new-external-worktrees-inbox:${candidate.repo.id}`,
+    key: `new-external-worktrees-inbox:${getRepoHostIdentity(candidate.repo)}`,
     repo: candidate.repo,
     inboxWorktrees: candidate.inboxWorktrees
   }
