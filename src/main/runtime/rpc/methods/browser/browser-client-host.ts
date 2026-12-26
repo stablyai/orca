@@ -284,7 +284,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
       }
       const accepted = pages.updatePageMetadata(params.browserPageId, placement, params)
       if (accepted) {
-        runtime.notifyBrowserPageList(page)
+        runtime.notifyBrowserPageList(page, 'metadata')
       }
       return { accepted }
     }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { createOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
 import type { RpcContext } from '../../../core'
 import { STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS } from './structured-agent-session-prompt-response'
 
@@ -124,5 +125,37 @@ describe('structured-agent-session person caller gate', () => {
         'structured_agent_session_unsupported'
       )
     }
+  })
+
+  it('accepts multi-question answer payloads with five or more questions up to the shared cap', () => {
+    const validEnvelope = {
+      sessionId: 'session-1',
+      clientOperationId: 'op-1',
+      expectedRuntimeFence: 1,
+      payloadFingerprint: '0'.repeat(64)
+    }
+    const buildAnswers = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        questionId: `q${index + 1}`,
+        optionIds: ['o1']
+      }))
+
+    expect(
+      RespondToQuestionParams.safeParse({
+        envelope: validEnvelope,
+        itemId: 'item-1',
+        expectedRevision: 1,
+        answers: buildAnswers(5)
+      }).success
+    ).toBe(true)
+
+    expect(
+      RespondToQuestionParams.safeParse({
+        envelope: validEnvelope,
+        itemId: 'item-1',
+        expectedRevision: 1,
+        answers: buildAnswers(65)
+      }).success
+    ).toBe(false)
   })
 })

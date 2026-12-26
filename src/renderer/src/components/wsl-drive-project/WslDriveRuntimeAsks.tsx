@@ -67,8 +67,8 @@ function GlobalDefaultAsk({
       </p>
       <p className="text-xs leading-snug text-muted-foreground">
         {t(
-          'wslDriveRuntimeAsk.global.unaffected',
-          'Existing projects keep the runtime they use now. Projects inside WSL (\\\\wsl.localhost) are not affected.'
+          'wslDriveRuntimeAsk.global.existingKeep',
+          'Existing projects keep the runtime they use now.'
         )}
       </p>
       {moved.map(({ projectId, name, from, to }) => (

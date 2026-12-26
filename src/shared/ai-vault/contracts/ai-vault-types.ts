@@ -164,6 +164,8 @@ export type AiVaultSession = {
   structuredSession?: {
     sessionId: string
     workspaceId: string
+    /** The chat's agent now; present only when this row's file is from a conversation the chat has left. */
+    agent?: string
   }
   /** The client's pairing with the listing server when it listed this row; host mutations are fenced to it. */
   hostPairingRevision?: number
@@ -241,6 +243,8 @@ export type AiVaultListArgs = {
   afterFingerprint?: string | null
   /** Opt-in promises this client starts IDE history in a new CLI conversation. */
   includeAntigravityIdeSessions?: boolean
+  /** Also return sessions archived in Claude, so a lookup by id can still find one. Older hosts ignore it. */
+  includeArchived?: boolean
   limit?: number
   unlimited?: boolean
   force?: boolean

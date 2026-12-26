@@ -240,19 +240,6 @@ export function createFakeLayoutStreams() {
 
 export const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
-/** What a reattach or an emptied workspace would change: tab ids, groups and pane bindings. */
-export function treeOf(state: AppState, key: string) {
-  const tabIds = (state.tabsByWorktree[key] ?? []).map((tab) => tab.id)
-  return {
-    tabIds,
-    unifiedIds: (state.unifiedTabsByWorktree[key] ?? []).map((tab) => tab.id),
-    groups: (state.groupsByWorktree[key] ?? []).map((group) => [group.id, group.tabOrder]),
-    bindings: Object.fromEntries(
-      tabIds.map((id) => [id, state.terminalLayoutsByTabId[id]?.ptyIdsByLeafId])
-    )
-  }
-}
-
 export type Server = {
   environmentId: string
   runtimeId: string
@@ -268,12 +255,7 @@ export type Server = {
 
 export const CAPABLE: Server = { environmentId: ENV, runtimeId: 'runtime-1', capable: true }
 
-/** ENV's one workspace as the server publishes it, bound to its own `server-pty-1`. */
-export const SERVER_LAYOUT = serverLayout([
-  serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')
-])
-
-export type TestStore = ReturnType<typeof createTestStore>
+type TestStore = ReturnType<typeof createTestStore>
 
 /** The reachable servers and workspace owners a test's mocks read, and its installed managers. */
 export function createServerHarness(mocks: { owners: Map<string, string> }) {

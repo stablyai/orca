@@ -16,6 +16,7 @@ import {
   historyInvocationFields,
   STATUS_TRACKED_TOOL_TYPES
 } from './codex-history-source-facts'
+import { newHelperInvocation } from './codex-history-helper-import'
 import { constrainToolResult } from './codex-history-saved-tool-result'
 
 /** Saved presentation supplies only the constraints and sparse payload it actually retains. */
@@ -36,6 +37,10 @@ export function constrainSavedHistoryItem(
     return null
   }
   if (body.kind === 'tool-call') {
+    const fresh = newHelperInvocation(saved, item, turnId)
+    if (fresh !== undefined) {
+      return fresh
+    }
     if (!constrainToolInvocation(item, body)) {
       return null
     }
@@ -108,7 +113,10 @@ function constrainToolInvocation(item: CodexThreadItem, body: AgentJournalToolCa
       item[key] = fields[key]
     }
   }
-  if (item.type === 'mcpToolCall' || item.type === 'dynamicToolCall') {
+  if (
+    (item.type === 'mcpToolCall' || item.type === 'dynamicToolCall') &&
+    !(body.codexHelperSnapshot && body.input === undefined)
+  ) {
     if (Object.hasOwn(item, 'arguments') && !isDeepStrictEqual(body.input, item.arguments)) {
       return false
     }

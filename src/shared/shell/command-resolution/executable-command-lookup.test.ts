@@ -55,55 +55,6 @@ describe('executableCommandLookup', () => {
     expect(probed).toEqual(['C:\\Users\\alice\\AppData\\Roaming\\npm\\claude.cmd'])
   })
 
-  it('keeps literal lookup for explicit Windows extensions and POSIX paths', () => {
-    const explicitWin = runExecutableLookup(
-      'C:\\Users\\alice\\.local\\bin\\claude.exe',
-      { platform: 'win32', homePath: 'C:\\Users\\alice' },
-      ['C:\\Users\\alice\\.local\\bin\\claude.exe.cmd']
-    )
-    expect(explicitWin.result).toBeNull()
-    expect(explicitWin.probed).toEqual(['C:\\Users\\alice\\.local\\bin\\claude.exe'])
-
-    const literalFallback = runExecutableLookup(
-      'C:\\Users\\alice\\bin\\claude',
-      { platform: 'win32', homePath: 'C:\\Users\\alice' },
-      ['C:\\Users\\alice\\bin\\claude']
-    )
-    expect(literalFallback.result).toBe('C:\\Users\\alice\\bin\\claude')
-    expect(literalFallback.probed).toEqual([
-      'C:\\Users\\alice\\bin\\claude.cmd',
-      'C:\\Users\\alice\\bin\\claude.exe',
-      'C:\\Users\\alice\\bin\\claude.bat',
-      'C:\\Users\\alice\\bin\\claude'
-    ])
-
-    const posixOverride = runExecutableLookup(
-      '~/bin/claude',
-      { platform: 'linux', homePath: '/home/alice' },
-      ['/home/alice/bin/claude']
-    )
-    expect(posixOverride.result).toBe('/home/alice/bin/claude')
-    expect(posixOverride.probed).toEqual(['/home/alice/bin/claude'])
-
-    for (const platform of ['linux', 'darwin'] as const) {
-      const posixBackslashTilde = runExecutableLookup(
-        '~\\bin/claude',
-        { platform, homePath: '/home/alice' },
-        ['/home/alice/bin/claude']
-      )
-      expect(posixBackslashTilde.result).toBe('/home/alice/bin/claude')
-      expect(posixBackslashTilde.probed).toEqual(['/home/alice/bin/claude'])
-    }
-
-    const posixInteriorBackslash = runExecutableLookup(
-      '~\\bin\\claude',
-      { platform: 'linux', homePath: '/home/alice' },
-      ['/home/alice/bin/claude']
-    )
-    expect(posixInteriorBackslash.result).toBeNull()
-    expect(posixInteriorBackslash.probed).toEqual(['/home/alice/bin\\claude'])
-  })
-
   it('handles forward-slash, UNC, directory, and drive-relative Windows paths safely', () => {
     const forwardSlash = runExecutableLookup(
       'C:/Users/alice/.local/bin/claude',

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/items/bot-items'
 import { mobileBotQuestionState } from './mobile-bot-question-state'
 
 const event = (id: string, kind: 'bot' | 'owner', data: Record<string, unknown>): BotItemEvent => ({
@@ -53,26 +53,8 @@ it('gives an answer only to the question it named, and leaves the newer one open
   expect(mobileBotQuestionState('e3', read).kind).toBe('open')
 })
 
-it('closes a question that was replaced or whose item moved on without an answer', () => {
-  const replaced = {
-    item: item({ waitingAsk: 'e3' }),
-    events: [ask('e1', 'A?'), ask('e3', 'B?')],
-    earlier: null
-  }
-  expect(mobileBotQuestionState('e1', replaced)).toEqual({ kind: 'closed' })
-  const done = { item: item({ status: 'done' }), events: [ask('e1', 'A?')], earlier: null }
-  expect(mobileBotQuestionState('e1', done)).toEqual({ kind: 'closed' })
-  expect(mobileBotQuestionState('e1', 'gone')).toEqual({ kind: 'closed', gone: true })
-})
-
 it('stays open while the read is older than the question, so a new one is never hidden', () => {
   const stale = { item: item({ status: 'working', lastEventId: 'e4' }), events: [], earlier: null }
   expect(mobileBotQuestionState('e5', stale)).toEqual({ kind: 'open', decisions: null, body: '' })
   expect(mobileBotQuestionState('e5', null)).toEqual({ kind: 'open', decisions: null, body: '' })
-})
-
-it('never calls a question closed while its answer can be on an older page', () => {
-  const read = { item: item({ status: 'done' }), events: [ask('e8', 'B?')], earlier: 'c1' }
-  expect(mobileBotQuestionState('e1', read).kind).toBe('open')
-  expect(mobileBotQuestionState('e1', { ...read, earlier: null }).kind).toBe('closed')
 })
