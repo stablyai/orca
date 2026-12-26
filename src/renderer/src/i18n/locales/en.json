@@ -36628,7 +36628,8 @@
     "projectName": "Project name",
     "agentIcon": "Agent icon",
     "timestamp": "Last activity time",
-    "status": "Status indicator"
+    "status": "Status indicator",
+    "showOnlyHomeThreads": "Show only Home threads"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",
