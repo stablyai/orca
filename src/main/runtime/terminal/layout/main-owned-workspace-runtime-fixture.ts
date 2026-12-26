@@ -90,6 +90,8 @@ export async function setupMainOwnedWorkspace(
     withRuntimePaneAdmission({
       getRepos: () => [REPO],
       getProjectGroups: () => [],
+      getWorktreeMeta: () => undefined,
+      getAllWorktreeMeta: () => ({}),
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
       getWorkspaceSession: () => current,
       getWorkspaceSessionHostIds: () => ['local'],
