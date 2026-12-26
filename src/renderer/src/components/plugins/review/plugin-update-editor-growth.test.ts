@@ -94,3 +94,30 @@ describe('custom editor lines in the plugin update review', () => {
     expect(editorGrowth(held, unnamed)).toMatchObject({ files: ['.grid'], other: true })
   })
 })
+
+it('names each hostname an update newly routes, not just that links changed', () => {
+  const routed = (linkRoutes: { hostname: string; destination: string }[]): PluginManifest =>
+    pluginManifestSchema.parse({
+      manifestVersion: 2,
+      id: 'routes',
+      publisher: 'example',
+      name: 'Routes',
+      version: '1.0.0',
+      execution: 'declarative',
+      engines: { orca: '>=1.4.324' },
+      capabilities: [],
+      contributes: { linkRoutes }
+    })
+  const held = routed([{ hostname: 'docs.example.com', destination: 'orca-browser' }])
+  const asked = routed([
+    { hostname: 'docs.example.com', destination: 'orca-browser' },
+    { hostname: '*.example.com', destination: 'orca-browser' },
+    { hostname: 'sso.example.com', destination: 'system-browser' }
+  ])
+
+  const accessGrowth = pluginUpdateAccessGrowth(held, asked)
+  expect(updateChanges({ manifest: asked, accessGrowth }, t, held).warnings).toEqual([
+    "Opens links to *.example.com in Orca's built-in browser",
+    'Opens links to sso.example.com in your system browser'
+  ])
+})

@@ -15,7 +15,9 @@ import { fileList } from './plugin-contribution-file-list'
 import {
   fontContributionRows,
   mcpServerContributionRows,
+  nameFromContributionPath,
   statusBarContributionRows,
+  linkRouteContributionRows,
   vmRecipeContributionRows,
   statusBarItemTitles,
   withMode
@@ -66,6 +68,8 @@ export type PluginContributionSource = {
   statusBarItems: readonly string[]
   /** Each server's name with its URL or the command line that starts it. */
   mcpServers: readonly { name: string; detail: string }[]
+  /** Destination is absent when only a catalog summary names the route. */
+  linkRoutes: readonly { hostname: string; destination?: 'orca-browser' | 'system-browser' }[]
 }
 
 export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
@@ -80,17 +84,8 @@ export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
   vmRecipes: [],
   newFiles: [],
   statusBarItems: [],
-  mcpServers: []
-}
-
-/** "recipes/ubuntu-dev.json" → "Ubuntu dev"; manifests name these files by path only. */
-export function nameFromContributionPath(path: string): string {
-  const file = path.split('/').pop() ?? path
-  const words = file
-    .replace(/\.json$/i, '')
-    .replace(/[-_.]+/g, ' ')
-    .trim()
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : path
+  mcpServers: [],
+  linkRoutes: []
 }
 
 export function manifestContributionSource(manifest: PluginManifest): PluginContributionSource {
@@ -116,7 +111,8 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     vmRecipes: contributes.vmRecipes.map((recipe) => nameFromContributionPath(recipe.path)),
     newFiles: contributes.newFiles,
     statusBarItems: statusBarItemTitles(contributes.statusBarItems),
-    mcpServers: contributes.mcpServers.map(pluginMcpServerListing)
+    mcpServers: contributes.mcpServers.map(pluginMcpServerListing),
+    linkRoutes: contributes.linkRoutes
   }
 }
 
@@ -159,7 +155,8 @@ export function summaryContributionSource(
     statusBarItems: of('statusBarItems').map((item) => item.name),
     // Why no detail: install checks a summary's names, not its details, so a catalog's address or
     // command line could differ from what runs.
-    mcpServers: of('mcpServers').map((item) => ({ name: item.name, detail: '' }))
+    mcpServers: of('mcpServers').map((item) => ({ name: item.name, detail: '' })),
+    linkRoutes: of('linkRoutes').map((item) => ({ hostname: item.name }))
   }
 }
 
@@ -304,6 +301,7 @@ export function describePluginContributions(
   rows.push(...statusBarContributionRows(source.statusBarItems, t))
   rows.push(...mcpServerContributionRows(source.mcpServers, t))
   rows.push(...vmRecipeContributionRows(source.vmRecipes, t))
+  rows.push(...linkRouteContributionRows(source.linkRoutes, t))
   return rows
 }
 

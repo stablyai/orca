@@ -15281,7 +15281,8 @@
           },
           "decisionFailed": "Could not save the permission decision. Try again.",
           "fullAccessWarning": "Full access: runs as a normal program and can read your files, use your saved logins and SSH keys, use the network, run other programs and control Orca, including your terminals and agents.",
-          "uiWarning": "Runs the publisher's code inside Orca to draw its view. Orca shows what it can access and asks before enabling it."
+          "uiWarning": "Runs the publisher's code inside Orca to draw its view. Orca shows what it can access and asks before enabling it.",
+          "linkRoutesWarning": "Chooses which browser opens links to the sites it lists"
         },
         "PluginConsentProvenance": {
           "official": "Official",
@@ -16637,7 +16638,9 @@
           "readyToUpdate": "Ready to update",
           "movedRepository": "Comes from a different repository",
           "readsRawBytes": "Can now read and change non-text files it opens, such as images",
-          "changesContentKind": "Now handles the files it opens differently"
+          "changesContentKind": "Now handles the files it opens differently",
+          "linksOpenInOrca": "Opens links to {{value0}} in Orca's built-in browser",
+          "linksOpenInSystem": "Opens links to {{value0}} in your system browser"
         },
         "PluginAuthor": {
           "publisher": "Publisher",
@@ -16746,7 +16749,8 @@
           "addsVmRecipes": "Adds VM recipes",
           "addsMcpServers": "Adds MCP servers",
           "opensAndEditsFiles": "Opens and edits files",
-          "runsPluginCode": "Runs plugin code"
+          "runsPluginCode": "Runs plugin code",
+          "routesLinks": "Routes links"
         },
         "PluginContributionActionCommand": {
           "run": "Run",
@@ -17088,6 +17092,12 @@
           "noArgs": "No args",
           "repoCustomArgs": "Repository custom args",
           "globalCustomArgs": "Global custom args"
+        },
+        "PluginLinkRouteConsentPreview": {
+          "orcaBrowser": "Opens in Orca's built-in browser",
+          "systemBrowser": "Opens in your system browser",
+          "heading": "Link destinations",
+          "conflictWithEnabled": "Another enabled plugin claims this hostname, so neither route works while both are enabled."
         }
       },
       "right": {

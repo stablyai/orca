@@ -12,6 +12,9 @@ export function pluginTrustLabel(trust: PluginTrust, t: Translate = translate): 
     if (trust.serversOnly) {
       return t('auto.components.settings.pluginConsentCopy.addsMcpServers', 'Adds MCP servers')
     }
+    if (trust.linksOnly) {
+      return t('auto.components.settings.pluginConsentCopy.routesLinks', 'Routes links')
+    }
     return trust.recipesOnly
       ? t('auto.components.settings.pluginConsentCopy.addsVmRecipes', 'Adds VM recipes')
       : t('auto.components.settings.pluginConsentCopy.addsCommands', 'Adds commands')
@@ -44,10 +47,15 @@ export function pluginTrustWarnings(trust: PluginTrust, t: Translate = translate
             'auto.components.settings.PluginConsentDialog.mcpServersWarning',
             'Gives your agents its MCP servers, which can start programs and act for them'
           )
-        : t(
-            'auto.components.settings.PluginConsentDialog.instructionalWarning',
-            'Its commands can act for you or your agents'
-          )
+        : trust.linksOnly
+          ? t(
+              'auto.components.settings.PluginConsentDialog.linkRoutesWarning',
+              'Chooses which browser opens links to the sites it lists'
+            )
+          : t(
+              'auto.components.settings.PluginConsentDialog.instructionalWarning',
+              'Its commands can act for you or your agents'
+            )
     )
   }
   if (trust.panel && !trust.worker) {
@@ -67,4 +75,22 @@ export function pluginTrustWarnings(trust: PluginTrust, t: Translate = translate
     )
   }
   return warnings
+}
+
+export type LinkRouteDestination = 'orca-browser' | 'system-browser'
+
+/** Same destination vocabulary as the Link Routing setting (browser-link-routing-copy.ts). */
+export function linkRouteDestinationLabel(
+  destination: LinkRouteDestination,
+  t: Translate = translate
+): string {
+  return destination === 'orca-browser'
+    ? t(
+        'auto.components.settings.PluginLinkRouteConsentPreview.orcaBrowser',
+        "Opens in Orca's built-in browser"
+      )
+    : t(
+        'auto.components.settings.PluginLinkRouteConsentPreview.systemBrowser',
+        'Opens in your system browser'
+      )
 }

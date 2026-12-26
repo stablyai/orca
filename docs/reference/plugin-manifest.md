@@ -47,6 +47,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | `contributes.settings` | [SettingContribution](#settingcontribution)[] | no | 1.4.246 | Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`). At most 64. |
 | `contributes.statusBarItems` | [StatusBarItemContribution](#statusbaritemcontribution)[] | no | 1.4.248 | Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8. |
 | `contributes.mcpServers` | [McpServerContribution](#mcpservercontribution)[] | no | 1.4.276 | MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16. |
+| `contributes.linkRoutes` | [LinkRouteContribution](#linkroutecontribution)[] | no | 1.4.324 | Hostnames whose clicked links open in Orca's built-in browser or the system browser. At most 64. |
 | `contributes.agentHarnesses` | any[] | no | 1.4.245 | Reserved for coding-agent harness definitions; must be empty until their format is defined. |
 | `contributes.skills` | any[] | no | 1.4.245 | Reserved for agent skills; must be empty until their format is defined. |
 | `contributes.taskSources` | any[] | no | 1.4.245 | Reserved for task sources; must be empty until their format is defined. |
@@ -244,6 +245,16 @@ An MCP server Orca offers to the agents it launches, beside the user’s own.
 | `command` | string | no | 1.4.276 | Executable that starts a local (stdio) server. Example: `"npx"` |
 | `args` | string[] | no | 1.4.276 | Arguments for `command`. Example: `["-y","@acme/mcp-server"]` |
 | `env` | object | no | 1.4.276 | Environment variables for `command`; nothing secret. |
+
+## LinkRouteContribution
+
+Opens clicked links to a hostname in a chosen browser.
+
+| Field | Type | Required | Since | Description |
+| --- | --- | --- | --- | --- |
+| `hostname` | string | yes | 1.4.324 | Hostname whose clicked links this route opens: exact (`app.example.com`), one leading label wildcard (`*.example.com`, one label deep, never a public suffix), or a mid-label wildcard under a reserved TLD (`*-devserver.test`, with at least 6 characters between `*` and the first dot). `*` may only be the first character. Each hostname may be listed once. Example: `"*.example.com"` |
+| `destination` | `"orca-browser"` \| `"system-browser"` | yes | 1.4.324 | Where a matching link opens. Example: `"orca-browser"` |
+| `description` | string | no | 1.4.324 | Why the route exists, shown at approval. |
 
 ## Capability
 

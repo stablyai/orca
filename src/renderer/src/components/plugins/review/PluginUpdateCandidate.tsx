@@ -10,6 +10,7 @@ import { builtInActionTitle } from '../page/PluginCommandReplacementRow'
 import type { PluginContributionPoint } from '../../../../../shared/plugins/contributions/plugin-contribution-points'
 import { pluginUpdateGrowsAccess } from '../../../../../shared/plugins/approval/plugin-update-access-growth'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import type { PluginListEntry } from '../list/plugin-list-entries'
 import { PluginRowArt } from '../list/PluginRowArt'
 import { Button } from '../../ui/button'
@@ -92,6 +93,9 @@ const contributionGrowthLabel = (point: PluginContributionPoint, t: Translate): 
   if (point === 'statusBarItems') {
     return t('auto.components.settings.PluginUpdateAllDialog.newStatusBarItems', 'Status bar items')
   }
+  if (point === 'linkRoutes') {
+    return t('auto.components.settings.PluginLinkRouteConsentPreview.heading', 'Link destinations')
+  }
   return t(
     'auto.components.settings.PluginUpdateAllDialog.newContributions',
     'Features that act for you'
@@ -145,6 +149,55 @@ function editorGrowthLines(
     : lines
 }
 
+type LinkRouteManifest = {
+  contributes: { linkRoutes?: NonNullable<PluginHostListEntry['linkRoutes']> }
+}
+
+/** New or redirected hostnames by destination, so approving an update never hides where links go. */
+function linkRouteGrowthLines(
+  installed: LinkRouteManifest | null | undefined,
+  next: LinkRouteManifest,
+  t: Translate
+): string[] {
+  const held = installed?.contributes.linkRoutes ?? []
+  const hostsFor = (destination: 'orca-browser' | 'system-browser'): string =>
+    (next.contributes.linkRoutes ?? [])
+      .filter(
+        (route) =>
+          route.destination === destination &&
+          !held.some(
+            (before) =>
+              before.hostname === route.hostname && before.destination === route.destination
+          )
+      )
+      .map((route) => route.hostname)
+      .join(', ')
+  const orca = hostsFor('orca-browser')
+  const system = hostsFor('system-browser')
+  const lines = [
+    ...(orca
+      ? [
+          t(
+            'auto.components.settings.PluginUpdateAllDialog.linksOpenInOrca',
+            "Opens links to {{value0}} in Orca's built-in browser",
+            { value0: orca }
+          )
+        ]
+      : []),
+    ...(system
+      ? [
+          t(
+            'auto.components.settings.PluginUpdateAllDialog.linksOpenInSystem',
+            'Opens links to {{value0}} in your system browser',
+            { value0: system }
+          )
+        ]
+      : [])
+  ]
+  // Why a fallback: a reworded description alone still asks again.
+  return lines.length > 0 ? lines : [contributionGrowthLabel('linkRoutes', t)]
+}
+
 const replacementLine = (command: string, action: string, t: Translate): string =>
   t(
     'auto.components.settings.PluginUpdateAllDialog.replacesAction',
@@ -157,7 +210,7 @@ export function updateChanges(
   preview: Pick<PluginMarketplaceHostInstallPreview, 'manifest' | 'accessGrowth'>,
   t: Translate,
   /** The installed manifest, when loaded: names the file types a grown editor reaches. */
-  installedManifest?: EditorManifest | null,
+  installedManifest?: (EditorManifest & LinkRouteManifest) | null,
   floatingWorkspaceInSettings = false
 ): {
   capabilities: string[]
@@ -179,7 +232,9 @@ export function updateChanges(
   const contributions = (growth?.contributions ?? []).flatMap((point) =>
     point === 'customEditors'
       ? editorGrowthLines(installedManifest, preview.manifest, t)
-      : [contributionGrowthLabel(point, t)]
+      : point === 'linkRoutes'
+        ? linkRouteGrowthLines(installedManifest, preview.manifest, t)
+        : [contributionGrowthLabel(point, t)]
   )
   // Why named: "Commands" alone would hide that one takes over an Orca action.
   const replacements = growth?.contributions.includes('commands')

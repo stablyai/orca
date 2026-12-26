@@ -5,7 +5,7 @@ import {
   type PluginCapability
 } from '../capabilities/plugin-capabilities'
 import {
-  pluginContributionSummary,
+  pluginContributionItems,
   type PluginContributionSummaryItem
 } from '../contributions/plugin-contribution-summary'
 import {
@@ -132,7 +132,7 @@ export function pluginApprovalGrants(manifest: PluginManifest): PluginApprovalGr
       kind: capability.kind,
       description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
     })),
-    contributions: pluginContributionSummary(manifest),
+    contributions: pluginContributionItems(manifest),
     ...withReplacements(manifest)
   }
 }
@@ -246,7 +246,7 @@ export function formatPluginApprovalMessage(request: PluginApprovalRequest, stal
   ]
   if (request.grants.contributions.length > 0) {
     lines.push(
-      `Adds: ${request.grants.contributions.map((item) => `${item.kind} "${item.name}"`).join(', ')}`
+      `Adds: ${request.grants.contributions.map((item) => `${item.kind} "${item.name}"${item.kind === 'linkRoutes' && item.detail ? ` (${item.detail})` : ''}`).join(', ')}`
     )
   }
   if (request.update) {

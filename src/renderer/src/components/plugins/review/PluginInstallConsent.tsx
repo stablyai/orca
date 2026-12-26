@@ -35,6 +35,7 @@ import {
 import { PluginConsentProvenance, type PluginConsentSource } from './PluginConsentProvenance'
 import { shadowedKeybindingTitles } from '../presentation/plugin-keybinding-conflicts'
 import { PluginVmRecipeConsentPreview } from './PluginVmRecipeConsentPreview'
+import { PluginLinkRouteConsentPreview } from './PluginLinkRouteConsentPreview'
 import type { PluginPageReplacement, PluginPageShortcut } from '../state/use-plugin-page-model'
 import { builtInActionTitle } from '../page/PluginCommandReplacementRow'
 import {
@@ -56,6 +57,8 @@ type PluginInstallConsentProps = {
   replacements?: readonly PluginPageReplacement[] | null
   /** Dotted file suffixes its custom editors open and edit. */
   editorFileTypes?: readonly string[] | null
+  /** Hostnames whose clicked links it sends to a chosen browser. */
+  linkRoutes: NonNullable<PluginHostListEntry['linkRoutes']>
   /** Its files are still being read; no verdict until they are. */
   reading?: boolean
   /** A newer release replaced the one read; its verdict waits for the page to show it. */
@@ -96,6 +99,7 @@ export function PluginInstallConsent({
   shortcuts,
   replacements,
   editorFileTypes,
+  linkRoutes,
   reading = false,
   stale = false,
   failed = false,
@@ -233,6 +237,7 @@ export function PluginInstallConsent({
               <PluginVmRecipeConsentPreview recipes={installed.vmRecipes ?? []} />
             </div>
           ) : null}
+          <PluginLinkRouteConsentPreview routes={linkRoutes} />
           {tags.length > 0 ? (
             <ul className="flex flex-wrap gap-1.5 px-3.5 pb-3 pl-[2.375rem] @max-md/consent:pl-3.5">
               {tags.map((tag) => (

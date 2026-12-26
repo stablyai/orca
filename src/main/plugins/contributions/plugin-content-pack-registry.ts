@@ -17,6 +17,7 @@ import { settleAllOrThrowFirst } from '../../../shared/concurrency/map-with-conc
 import { verifyDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { PluginLinkRouteRegistry } from './plugin-link-route-registry'
 import type { PluginAppearanceService } from '../appearance/plugin-appearance-service'
 import type { PluginServiceOptions } from '../plugin-service-options'
 
@@ -36,6 +37,7 @@ export class PluginContentPackRegistry {
   readonly syntaxes: PluginSyntaxRegistry
   readonly vmRecipes: PluginVmRecipeRegistry
   readonly commands: PluginCommandRegistry
+  readonly linkRoutes: PluginLinkRouteRegistry
   private readonly activationErrors = new Map<string, string>()
 
   constructor(
@@ -58,6 +60,7 @@ export class PluginContentPackRegistry {
     this.syntaxes = new PluginSyntaxRegistry(contentVerifier)
     this.vmRecipes = new PluginVmRecipeRegistry()
     this.commands = new PluginCommandRegistry()
+    this.linkRoutes = new PluginLinkRouteRegistry()
   }
 
   async reconcile(
@@ -121,6 +124,9 @@ export class PluginContentPackRegistry {
           (family) => family.reconcile(discovered, approveAtomically)
         )
       )
+      // Not a family: a route conflict must not exclude the plugin, or a new install could disable
+      // an approved plugin's unrelated routes.
+      this.linkRoutes.reconcile(discovered, approveAtomically)
 
       let foundNewError = false
       for (const pluginKey of approvedKeys) {

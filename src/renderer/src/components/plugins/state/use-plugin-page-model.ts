@@ -22,6 +22,7 @@ import type { PluginPagePreview } from './use-plugin-catalog'
 import { useInstalledPluginManifest } from './use-plugin-contribution-source'
 import type { PluginFileMatch } from '../../../../../shared/plugins/contributions/plugin-file-match'
 import { pluginPreviewCatalogRevision } from './plugin-preview-cache'
+import { pluginReviewLinkRoutes } from '../review/plugin-review-link-routes'
 
 /** A shortcut a plugin binds, by the key as written and the command it runs. */
 export type PluginPageShortcut = { key: string; command: string }
@@ -216,6 +217,8 @@ export function usePluginPageModel({
         ?.filter((item) => item.kind === 'customEditors')
         .flatMap((item) => (item.detail ? item.detail.split(', ') : [])) ?? null)
 
+  const linkRoutes = pluginReviewLinkRoutes(plugin, shownPreview)
+
   const images: PluginHostImages | undefined = servedPluginHostImages(
     plugin?.images ?? listing?.images ?? shownPreview?.images
   )
@@ -241,6 +244,7 @@ export function usePluginPageModel({
     shortcuts,
     replacements,
     editorFileTypes: editorFileTypes ? [...new Set(editorFileTypes)] : null,
+    linkRoutes,
     images
   }
 }
