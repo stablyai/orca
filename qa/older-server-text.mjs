@@ -1,6 +1,6 @@
 // #83537: text typed after a paired server went back to an Orca without layout.remoteClient.v1 survives a restart. The "older" server is this very build with that one capability name changed in its bundle, not a real old release. A second Orca on the runner stands in for the paired computer. No agent involved
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as H from './lib.mjs'
 import * as C from './lib.mjs?second'
@@ -10,7 +10,8 @@ const { step, log, sleep } = H, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n
 const setup = (m) => { throw new Error('SETUP: ' + m) }
 /** the build under test without the capability; everything but out is linked */
 function olderServer() {
-  mkdirSync(OLDER, { recursive: true }); for (const e of readdirSync(H.root, { withFileTypes: true })) { if (/^(out|\.git|qa-harness)$/.test(e.name)) continue; const to = join(OLDER, e.name); if (existsSync(to)) continue; if (e.isDirectory()) H.cmd(`mklink /J "${to}" "${join(H.root, e.name)}"`); else cpSync(join(H.root, e.name), to) }
+  mkdirSync(OLDER, { recursive: true }); for (const e of readdirSync(H.root, { withFileTypes: true })) { if (/^(out|\.git|qa-harness)$/.test(e.name)) continue; const to = join(OLDER, e.name); if (existsSync(to)) continue; if (e.isDirectory()) symlinkSync(join(H.root, e.name), to, 'junction'); else cpSync(join(H.root, e.name), to) }
+  if (!existsSync(join(OLDER, 'node_modules/electron/dist/electron.exe'))) setup('the older server has no Electron')
   cpSync(join(H.root, 'out'), join(OLDER, 'out'), { recursive: true }); let n = 0; const walk = (d) => { for (const e of readdirSync(d, { withFileTypes: true })) { const f = join(d, e.name); if (e.isDirectory()) walk(f); else if (/\.(c|m)?js$/.test(e.name)) { const t = readFileSync(f, 'utf8'); if (t.includes(CAP)) { n++; writeFileSync(f, t.replaceAll(CAP, 'layout.remoteClient.qa')) } } } }; walk(join(OLDER, 'out', 'main')); log(`older server made, ${CAP} changed in ${n} files`); if (!n) setup('the capability is not in the bundle')
 }
 export async function run(mode) {
