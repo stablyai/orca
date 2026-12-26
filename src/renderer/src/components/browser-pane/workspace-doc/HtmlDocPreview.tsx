@@ -162,9 +162,7 @@ export function HtmlDocPreview({
     setBlockedRequests(null)
     setGrant(null)
     resetHistory()
-    if (grantRequestKey) {
-      releaseStaleDocPreviewGrant(previewId, grantRequestKey)
-    }
+    releaseStaleDocPreviewGrant(previewId, grantRequestKey)
     if (rec.waitIfNeeded(awaitingHost, grantRequest)) {
       return
     }

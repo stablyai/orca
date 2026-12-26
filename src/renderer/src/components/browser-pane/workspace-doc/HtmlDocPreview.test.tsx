@@ -251,7 +251,7 @@ const remoteEl = (
   previewId: string,
   worktreeId: string,
   envId: string | null,
-  opts?: { filePath?: string; relativePath?: string; worktreeRoot?: string }
+  opts?: { filePath?: string; relativePath?: string; worktreeRoot?: string | null }
 ) => (
   <HtmlDocPreview
     previewId={previewId}
@@ -259,7 +259,7 @@ const remoteEl = (
     filePath={opts?.filePath ?? '/repo/docs/index.html'}
     relativePath={opts?.relativePath ?? 'docs/index.html'}
     worktreeId={worktreeId}
-    worktreeRoot={opts?.worktreeRoot ?? '/repo'}
+    worktreeRoot={opts?.worktreeRoot === undefined ? '/repo' : opts.worktreeRoot}
     hostLabel={null}
     runtimeEnvironmentId={envId}
     chromeShortcutScope="focused"
@@ -820,6 +820,16 @@ it('releases the stale grant immediately when owner switches to a connecting hos
   view.rerender(wrap(remoteEl('stale-grant-wait', 'wt-stale', 'env-b')))
   expect(view.container.querySelector('webview')).toBeNull()
   expect(api.mintGrant).toHaveBeenCalledTimes(1)
+  await waitFor(() => expect(api.revokeGrant).toHaveBeenCalledWith(grantIdFor(1)))
+})
+
+it('releases the stale grant immediately when worktree root becomes unresolvable', async () => {
+  const api = stubApi()
+  seedWorktree('wt-unresolvable', 'env-a', 'live')
+  const view = renderRemote('stale-grant-null', 'wt-unresolvable', 'env-a')
+  finishLoad(await waitForGuest(view.container), grantUrlFor(1))
+  act(() => useAppStore.setState({ worktreesByRepo: {} }))
+  view.rerender(wrap(remoteEl('stale-grant-null', 'wt-unresolvable', null, { worktreeRoot: null })))
   await waitFor(() => expect(api.revokeGrant).toHaveBeenCalledWith(grantIdFor(1)))
 })
 
