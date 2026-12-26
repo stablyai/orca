@@ -68,7 +68,7 @@ export function browserExtensionPermissionWarning(
 
 const HOST_PATTERN_REGEX = /^([^:]+):\/\/([^/]*)/
 
-/** `*://*.example.com/*` → `example.com`; null when the pattern covers every site. */
+/** `*://*.example.com/*` → `*.example.com`; null when the pattern covers every site. */
 export function browserExtensionHostLabel(pattern: string): string | null {
   if (pattern === '<all_urls>') {
     return null
@@ -78,13 +78,24 @@ export function browserExtensionHostLabel(pattern: string): string | null {
     return null
   }
   // Why: Chromium treats `file:///*`, `file://*` and `file://*/*` as local files only, not every website.
-  if (match[1] === 'file') {
+  if (match[1].toLowerCase() === 'file') {
     return 'file://'
   }
-  if (match[2] === '*' || match[2] === '') {
+  const host = match[2].toLowerCase()
+  if (host === '*' || host === '') {
     return null
   }
-  return match[2].replace(/^\*\./, '')
+  return host
+}
+
+function hostLabelCovers(granted: string, candidate: string): boolean {
+  if (granted === candidate) {
+    return true
+  }
+  if (!granted.startsWith('*.') || granted.length <= 2 || granted.startsWith('*.*.')) {
+    return false
+  }
+  return candidate === granted.slice(2) || candidate.endsWith(granted.slice(1))
 }
 
 export type BrowserExtensionHostWarning =
@@ -102,9 +113,12 @@ export function browserExtensionHostWarning(
   if (labels.includes(null)) {
     return { kind: 'allSites' }
   }
+  const unique = [...new Set(labels.filter((label): label is string => label !== null))]
   return {
     kind: 'sites',
-    hosts: [...new Set(labels.filter((label): label is string => label !== null))]
+    hosts: unique.filter(
+      (label) => !unique.some((other) => other !== label && hostLabelCovers(other, label))
+    )
   }
 }
 
@@ -137,7 +151,10 @@ export function newBrowserExtensionWarnings(
       ? []
       : candidate.hostPermissions.filter((pattern) => {
           const label = browserExtensionHostLabel(pattern)
-          return label === null || !grantedHosts?.hosts.includes(label)
+          return (
+            label === null ||
+            !grantedHosts?.hosts.some((grantedLabel) => hostLabelCovers(grantedLabel, label))
+          )
         })
   return { permissions, hostPermissions }
 }
