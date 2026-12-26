@@ -34,7 +34,8 @@ export const GIT_DIFF_METHODS = [
         remoteDiffContentBudget(clientKind, requestId),
         params.oldPath,
         params.encoding,
-        params.wakeWslDistro === true
+        params.wakeWslDistro === true,
+        params.repoPath
       )
       // Mobile diffs are never editable, so they need no wrapping.
       return clientKind === 'runtime' ? toRemoteGitDiffReply(diff) : diff
@@ -72,7 +73,8 @@ export const GIT_DIFF_METHODS = [
         },
         remoteDiffContentBudget(clientKind, requestId),
         params.encoding,
-        params.wakeWslDistro === true
+        params.wakeWslDistro === true,
+        params.repoPath
       )
   }),
   defineMethod({

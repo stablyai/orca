@@ -16,6 +16,13 @@ import {
   createPluginAgentStatusForwarder,
   watchPluginWorkspaceContext
 } from '../../plugins/runtime/plugin-runtime-binding'
+import { createPluginGitHostRelay } from '../../plugins/runtime/plugin-git-host-relay'
+import { watchPluginGitChanged } from '../../plugins/runtime/plugin-git-changed-forwarder'
+import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
+import { pluginGitChangedWorkspaceId } from '../../plugins/events/plugin-git-changed-workspace-id'
+import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { setPluginHostRendererRequest } from '../../plugins/view/plugin-host-renderer-actions'
 import { bindPluginDesktopViews } from '../../plugins/view/plugin-view-desktop-binding'
 import { mainWindow } from '../../window/app-window-registry'
@@ -83,9 +90,19 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     pluginService,
     runtime,
     agentHookServer,
+    DEFAULT_RPC_DISPATCH_CONFIG,
     undefined,
-    undefined,
-    registerRollback
+    registerRollback,
+    createPluginGitHostRelay({
+      userDataPath: getRuntimeEnvironmentRegistryRoot(),
+      // A plugin call can arrive before any workspace context read, so a miss refreshes once.
+      resolvePairedWorktreeId: (environmentId, instanceId) =>
+        runtime.activeWorkspaceContext.pairedWorktreeIdResolved(
+          toRuntimeExecutionHostId(environmentId),
+          instanceId
+        ),
+      callRuntimeEnvironment
+    })
   )
   registerRollback(() => {
     setPluginServiceForRpc(null)
@@ -114,6 +131,18 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
       events: pluginService,
       onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
       onStateWritten: (listener) => store.onStateWritten(listener)
+    })
+  )
+  // A local watcher's moves reach this forwarder. A paired server's `gitStatusChanged` does not
+  // yet cross the relay's event subscription; paired workspaces get no `workspace.gitChanged`
+  // until a follow-up bridges it with identity mapping (REQ-009 stays local-only for now).
+  registerRollback(
+    watchPluginGitChanged({
+      runtime,
+      events: pluginService,
+      resolveWorkspaceId: (worktreeId) => pluginGitChangedWorkspaceId(store, worktreeId),
+      // A move the watcher could not attribute still names every checkout the catalog listed.
+      resolveRepoWorktreeIds: (repoId) => runtime.workspaceChanges.repoWorktreeIds(repoId)
     })
   )
   registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
