@@ -10170,7 +10170,6 @@
       "noAgent": "無",
       "noChatAgents": "{{host}} 上沒有可用的聊天代理程式。",
       "botsOffOn": "{{host}} 已關閉 Bots 功能",
-      "unconfirmed": "尚未確認建立。再次建立前請先檢查 Bots 列表。",
       "updateDesktopFirst": "請先更新 {{host}} 上的 Orca",
       "checking": "檢查中…",
       "longerPurposeNeedsNewerOrca": "用途超過 200 個字元。請縮短，或更新以支援更長的內容。",

@@ -16,7 +16,6 @@ import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { PhoneBot } from './core/host-bots-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
-import { errorMessage } from '../../../src/shared/errors/error-message'
 import { groupCreate, groupUpdate } from './bot-group-operations'
 import { sendBotCreate } from './core/send-bot-create'
 import { useBotPurposes } from './create/use-bot-purposes'
@@ -123,7 +122,7 @@ export function MobileBotGroupMembers({
           )
       onSaved(result.group)
     } catch (error) {
-      setError(botFailureMessage(error) ?? errorMessage(error))
+      setError(botFailureMessage(error) ?? String(error))
       setOutdatedPeer(botFailureOutdatedPeer(error))
       setBusy(false)
     }

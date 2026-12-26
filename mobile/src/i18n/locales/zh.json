@@ -7622,7 +7622,6 @@
       "noAgent": "无",
       "noChatAgents": "{{host}} 上没有可用的聊天智能体",
       "botsOffOn": "{{host}} 上的 Bots 已关闭",
-      "unconfirmed": "未能确认创建。请先查看 Bots 列表再重试。",
       "updateDesktopFirst": "请先更新 {{host}} 上的 Orca",
       "checking": "检查中…",
       "longerPurposeNeedsNewerOrca": "用途超过 200 个字符。请缩短，或更新以支持更长的内容。",

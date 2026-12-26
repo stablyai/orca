@@ -9686,7 +9686,6 @@
       "noAgent": "Keiner",
       "noChatAgents": "Auf {{host}} sind keine Chat-Agenten verfügbar.",
       "botsOffOn": "Bots sind auf {{host}} ausgeschaltet",
-      "unconfirmed": "Nicht bestätigt. Prüfe die Bot-Liste vor dem erneuten Erstellen.",
       "updateDesktopFirst": "Zuerst Orca auf {{host}} aktualisieren",
       "checking": "Wird geprüft…",
       "longerPurposeNeedsNewerOrca": "Der Zweck hat mehr als 200 Zeichen. Kürze ihn oder aktualisiere für längere.",

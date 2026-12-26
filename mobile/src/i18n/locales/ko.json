@@ -10218,7 +10218,6 @@
       "noAgent": "없음",
       "noChatAgents": "{{host}}에서 사용할 수 있는 채팅 에이전트가 없습니다.",
       "botsOffOn": "{{host}}에서 봇이 꺼져 있음",
-      "unconfirmed": "확인되지 않았습니다. 다시 만들기 전에 봇 목록을 확인하세요.",
       "updateDesktopFirst": "먼저 {{host}}의 Orca를 업데이트하세요",
       "checking": "확인 중…",
       "longerPurposeNeedsNewerOrca": "용도가 200자를 넘습니다. 줄이거나 업데이트하면 더 길게 쓸 수 있습니다.",
