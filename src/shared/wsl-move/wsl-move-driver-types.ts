@@ -68,6 +68,10 @@ export type WslMoveRefusalCode =
   | 'wsl_move_already_in_flight'
   /** Every selected project is already on the host. */
   | 'wsl_move_nothing_new'
+  /** Another distro now has the name: only the user's Move to host goes on there. */
+  | 'wsl_move_distro_replaced'
+  /** Orca could not read whether it is still the same distro. */
+  | 'wsl_move_distro_unverified'
   /** The distro has no connected WSL host. */
   | 'wsl_move_host_unavailable'
   /**
