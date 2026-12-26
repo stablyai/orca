@@ -8,8 +8,8 @@
  * launches again or the time limit. No grant lives past {@link API_KEY_GRANT_MAX_MS}.
  */
 import { randomBytes } from 'node:crypto'
-import type { ApiKeyAuditRecord, ApiKeyEnvLaunch } from '../../shared/api-keys/api-keys-types'
-import type { BrowserPasswordAgentAuditCaller } from '../../shared/browser/passwords/browser-password-agent-access'
+import type { ApiKeyAuditRecord, ApiKeyEnvLaunch } from '#shared/api-keys/api-keys-types'
+import type { BrowserPasswordAgentAuditCaller } from '#shared/browser/passwords/browser-password-agent-access'
 
 export const API_KEY_RUN_LEASE_MS = 2 * 60_000
 export const API_KEY_RUN_RENEW_EVERY_MS = 30_000
