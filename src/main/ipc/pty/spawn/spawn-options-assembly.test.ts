@@ -1,5 +1,9 @@
 import { pinClaudeResume } from './claude-kept-resume'
-import { continueOnAccount } from '../../../runtime/terminal/launch/claude-kept-pane'
+import {
+  continueKeptPane,
+  keptPaneAccount
+} from '../../../runtime/rpc/methods/accounts/kept-pane-account'
+import { resumeAccountErrors } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { checkProfile, checkRows } from './claude-resume-profile.test-fixture'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -152,7 +156,8 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       shell: 'cmd' | 'powershell' | 'posix' = 'posix',
       platform: NodeJS.Platform = 'linux',
       forkParentSessionId?: string,
-      paste = false
+      paste = false,
+      pane?: string
     ) => {
       const plan = buildAgentResumeStartupPlan({
         agent: 'claude',
@@ -175,7 +180,8 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
         env: plan.env,
         resumeProviderSession: providerSession,
         resumeOrigin: 'saved',
-        shellOverride
+        shellOverride,
+        ...(pane && { tabId: 'tab', leafId: id })
       })
       await prepareRuntimePtySpawn(ctx)
       stubPlatform(platform)
@@ -387,18 +393,66 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
     accounts.removeAccount('a')
     await expect(cold()).rejects.toMatchObject({ reason: 'removed' })
     await expect(resume()).rejects.toMatchObject({ reason: 'removed' })
-    // A person continues it on b: that start alone is pinned to b, and only while b stays selected.
-    const stateOfB = claudeStateFile(accounts.homeB.path)
-    writeFileSync(stateOfB, '{}')
-    await expect(continueOnAccount(id, 'b', resume)).rejects.toMatchObject({ reason: 'signed_out' })
-    writeFileSync(stateOfB, JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } }))
-    await continueOnAccount(id, 'b', async () => {
-      const { spawnOptions, applyTeamRules } = await resume()
+    // One press names this pane, this conversation and b; anything else by then starts nothing.
+    const paneKey = `tab:${id}`
+    const press = { worktreeId: 'w', paneKey, conversationId: id, sessionId: id }
+    const started = vi.fn(async () => null)
+    const paneWith = (mainAgent?: object) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pane's row, saved record and start status are all these calls read.
+      ({
+        getAgentStatusRowsForPane: () => [
+          { agentType: 'claude', providerSession, paneKey, stateStartedAt: 2, mainAgent }
+        ],
+        getAgentRowsForProviderSession: () => [],
+        requireStore: () => ({ getSettings: () => accounts.settings }),
+        parts: {
+          records: {
+            paneStarts: {
+              startStatuses: {
+                peek: () =>
+                  mainAgent ? null : { status: 'failed', reason: resumeAccountErrors.removed }
+              }
+            }
+          }
+        },
+        ensureRestoredPaneStarted: started
+      }) as unknown as OrcaRuntimeService
+    pick('automatic')
+    await expect(
+      continueKeptPane(paneWith(), { ...press, accountId: 'b' }, false)
+    ).rejects.toThrow()
+    await expect(
+      continueKeptPane(paneWith(), { ...press, accountId: null }, false)
+    ).rejects.toThrow()
+    pick('person', true)
+    await expect(
+      continueKeptPane(paneWith(), { ...press, accountId: 'a' }, false)
+    ).rejects.toThrow()
+    expect(started).not.toHaveBeenCalled()
+    const pinned = async () => {
+      const { spawnOptions, applyTeamRules } = await resume(
+        undefined,
+        undefined,
+        undefined,
+        false,
+        paneKey
+      )
       expect(spawnOptions.env?.ORCA_CLAUDE_RESUME_HOME).toBe(accounts.homeB.path)
       pick('automatic')
-      expect(() => applyTeamRules(spawnOptions)).toThrow('was removed')
-    })
+      expect(() => applyTeamRules(spawnOptions)).toThrow('could not verify')
+      return null
+    }
+    started.mockImplementationOnce(pinned)
+    await continueKeptPane(paneWith(), { ...press, accountId: 'b' }, false)
     pick('person', true)
+    // A gateway's 401 on b's own terminal is no sign-out of b.
+    providerSession.transcriptPath = original.replace(home, accounts.homeB.path)
+    const gateway401 = {
+      outcome: 'failure',
+      failure: { error: 'authentication_failed', message: 'API Error: 401 bad gateway' }
+    }
+    expect(await keptPaneAccount(paneWith(gateway401), paneKey)).toBeNull()
+    providerSession.transcriptPath = original
     await expect(resume()).rejects.toMatchObject({ reason: 'removed' })
   } finally {
     accounts.uninstall()

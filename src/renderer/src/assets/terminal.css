@@ -422,8 +422,9 @@
   min-width: min(40%, calc(var(--spacing) * 16));
 }
 
-/* Beside the account line the title gives way first, whole, and leaves its icon. */
+/* Beside the account line its address shortens first, then the title goes, whole, and leaves its icon. */
 .pane-title-bar[data-pane-header] .pane-title-main:has(~ [data-kept-account]) {
+  flex: 1 1000 calc(var(--spacing) * 17);
   flex-wrap: wrap;
   align-content: flex-start;
   min-width: 14px;
@@ -440,17 +441,14 @@
 
 /* The terminal's own colors may be dark in a light app, and the other way round. */
 .pane-title-bar [data-kept-account] {
+  flex: 1000 1 min-content;
+  min-width: 0;
+  max-width: max-content;
   --foreground: var(--orca-pane-title-button-hover-fg);
   --accent-foreground: var(--orca-pane-title-button-hover-fg);
   --accent: var(--orca-pane-title-separator);
   --muted-foreground: color-mix(in srgb, var(--orca-pane-title-button-hover-fg) 74%, transparent);
   --background: transparent;
-}
-
-@container (max-width: 480px) {
-  .pane-title-actions:has(~ [data-kept-account]) {
-    display: none;
-  }
 }
 
 .pane-title-bar[data-pane-header] .pane-title-text {

@@ -230,8 +230,8 @@ export const UseAccountParams = lazyZodSchema(() =>
         .min(1)
         .max(500)
     }),
-    /** A terminal that did not start: runs its ordinary start on this account. */
-    KeptPane.extend({ accountId: Account })
+    /** A terminal that did not start: runs its conversation on this account, or nothing. */
+    KeptPane.extend({ conversationId: ShownText, accountId: Account })
   ])
 )
 

@@ -12,6 +12,7 @@ import {
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
 import { isKeptResumeFailure } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { offersKeptAccounts } from '@/components/native-chat/host-access/use-kept-chat-account'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 
@@ -121,7 +122,12 @@ export function showPaneStartFailure(
   session: MainPaneStartWaitSession,
   reason: string | undefined
 ): void {
-  if (isKeptResumeFailure(reason)) {
+  const { runtimeEnvironmentId: environmentId } = session
+  const target = environmentId
+    ? ({ kind: 'environment', environmentId } as const)
+    : ({ kind: 'local' } as const)
+  // The title bar says these, and says them in its place too when it can offer nothing.
+  if (isKeptResumeFailure(reason) && offersKeptAccounts(target)) {
     return
   }
   // Main publishes the code; an RPC refusal carries the sentence instead.

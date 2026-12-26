@@ -18,7 +18,12 @@ export function needsResumeCommand(message: string) {
   )
 }
 
-/** A start refused for the conversation's own account, which the pane's title bar explains and fixes. */
+/** A start refused because the conversation's own account could not be used. */
+export function isResumeAccountFailure(reason: string | undefined): boolean {
+  return Object.values(resumeAccountErrors).some((sentence) => sentence === reason)
+}
+
+/** One of those the pane's title bar explains; the other keeps its ordinary notice. */
 export function isKeptResumeFailure(reason: string | undefined): boolean {
-  return reason === resumeAccountErrors.removed || reason === resumeAccountErrors.signed_out
+  return isResumeAccountFailure(reason) && reason !== resumeAccountErrors.cannot_check
 }

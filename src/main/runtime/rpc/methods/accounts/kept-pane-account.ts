@@ -5,7 +5,11 @@ import {
   claudeSignedOut,
   type ClaudeChatAccount
 } from '../../../../claude/structured/launch/claude-chat-account'
-import { continueOnAccount, keptPaneChat } from '../../../terminal/launch/claude-kept-pane'
+import {
+  joinNamedPane,
+  keptPaneChat,
+  startNamedPane
+} from '../../../terminal/launch/claude-kept-pane'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 
 export function namedKeptAccount(
@@ -29,52 +33,69 @@ export async function keptPaneAccount(
   paneKey: string
 ): Promise<KeptChatAccount | null> {
   const kept = await keptPaneChat(runtime, paneKey)
-  if (!kept || kept.chat.accountId === null) {
+  if (!kept || kept.chat.accountId === null || !(kept.refused || kept.loginFailed)) {
     return null
   }
-  const { chat, reportedAt = 0 } = kept
+  const { chat, session, refused } = kept
   const removed = chat.reason === 'removed'
   const accountId = removed ? (chat.router.hostSelection().hostPick?.id ?? null) : chat.accountId
-  const account = accountId ? chat.router.savedAccount(accountId) : undefined
-  // A running Claude reports a sign-out before any saved mark; a later sign-in ends it.
   const signedOut =
-    !!account &&
-    (account.signedOutAt !== undefined ||
-      (!removed && reportedAt > account.lastAuthenticatedAt) ||
-      (await claudeSignedOut(chat.router, account.id)))
-  return signedOut || removed
-    ? namedKeptAccount(runtime, signedOut ? 'signed_out' : 'removed', chat, accountId)
-    : null
+    (accountId !== null && chat.router.savedAccount(accountId)?.signedOutAt !== undefined) ||
+    (await claudeSignedOut(chat.router, accountId))
+  // A running Claude needs nobody's help once its account is back, nor for a removed one.
+  if (!refused && !(signedOut && !removed)) {
+    return null
+  }
+  const state = signedOut ? 'signed_out' : removed ? 'removed' : 'signed_in'
+  return { ...namedKeptAccount(runtime, state, chat, accountId), conversationId: session.id }
 }
 
-/** Runs the pane's ordinary start, which every other press, window or reconnect of it shares. */
+const CHANGED = 'This terminal or its account changed. Try again.'
+
+/** Starts a refused pane on the account named, or nothing at all. */
 export async function continueKeptPane(
   runtime: OrcaRuntimeService,
-  input: { worktreeId: string; paneKey: string; accountId: string | null },
+  input: { worktreeId: string; paneKey: string; conversationId: string; accountId: string | null },
   full: boolean
 ): Promise<void> {
-  const { worktreeId, paneKey, accountId } = input
+  const { worktreeId, paneKey, conversationId: sessionId, accountId } = input
+  const start = { sessionId, accountId }
   const pane = parsePaneKey(paneKey)
-  const kept = await keptPaneChat(runtime, paneKey)
-  if (!pane) {
-    throw new Error('This terminal is no longer open.')
+  const kept = joinNamedPane(paneKey, start) ? undefined : await keptPaneChat(runtime, paneKey)
+  const running = joinNamedPane(paneKey, start)
+  if (running) {
+    await running
+    return
   }
-  const start = () =>
+  // Another window's press or sign-in started it already.
+  if (kept && !kept.refused && kept.session.id === sessionId) {
+    return
+  }
+  const removed = kept?.chat.reason === 'removed'
+  const current =
+    kept && (removed ? kept.chat.router.hostSelection().hostPick?.id : kept.chat.accountId)
+  if (
+    !pane ||
+    running === false ||
+    !kept?.refused ||
+    kept.session.id !== sessionId ||
+    current !== accountId
+  ) {
+    throw new Error(CHANGED)
+  }
+  const account = accountId === null ? null : kept.chat.router.savedAccount(accountId)
+  if (!account && !(removed && account === null)) {
+    throw new Error(CHANGED)
+  }
+  if (account?.signedOutAt !== undefined || (removed && full)) {
+    throw new Error(
+      `The account is ${account?.signedOutAt === undefined ? 'out of usage' : 'signed out'}.`
+    )
+  }
+  await startNamedPane(paneKey, { sessionId, accountId, selected: removed }, () =>
     runtime.ensureRestoredPaneStarted(
       { worktreeId, ...pane },
       { byLayoutCommand: true, wslUserAct: true }
     )
-  if (kept?.chat.reason !== 'removed') {
-    await start()
-    return
-  }
-  const { router } = kept.chat
-  const account = accountId === null ? null : router.savedAccount(accountId)
-  if (account === undefined || router.hostSelection().hostPick?.id !== accountId) {
-    throw new Error('The selected account changed. Try again.')
-  }
-  if (account?.signedOutAt !== undefined || full) {
-    throw new Error(`The selected account is ${full ? 'out of usage' : 'signed out'}.`)
-  }
-  await continueOnAccount(kept.session.id, accountId, start)
+  )
 }

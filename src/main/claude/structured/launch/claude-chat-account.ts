@@ -1,9 +1,11 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   claudeStateFileAsync,
-  claudeStateLogin
+  isClaudeFolderLoggedOut
 } from '../../../claude-accounts/sign-in/claude-account-folder'
-import { readClaudeStateObjectAsync } from '../../../claude-accounts/sign-in/claude-state-login'
+import { join } from 'node:path'
+import { isPathMissing } from '../../../filesystem/known-sibling-mount-proof'
+import { withoutInheritedClaudeConfigDir } from './claude-config-dir-pin'
 import { claudeProfileMissing } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionResumeOutcome } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-agent-start'
@@ -85,7 +87,7 @@ export async function claudeChatSidecar(
   return recipe && { home: recipe.home, env: claudeTargetEnv(env, recipe) }
 }
 
-/** Claude's own sign-out leaves its account file readable but naming nobody; an unreadable one proves nothing. */
+/** Whether this account's login is proven gone. A key, an override or half a login is no proof. */
 export async function claudeSignedOut(
   router: ClaudeChatAccount['router'],
   accountId: string | null
@@ -93,9 +95,12 @@ export async function claudeSignedOut(
   if (accountId === null || router.coveredBySystemDefault(accountId)) {
     return false
   }
-  const file = await claudeStateFileAsync(router.accountHome(accountId), router.userHome)
-  const state = await readClaudeStateObjectAsync(file)
-  return state.kind === 'parsed' && state.value !== null && !claudeStateLogin(state.value)
+  const home = router.accountHome(accountId)
+  return (
+    (await isClaudeFolderLoggedOut(await claudeStateFileAsync(home, router.userHome))) &&
+    (await isPathMissing(join(home, '.credentials.json'))) &&
+    claudeUsesHostCredentials(home, withoutInheritedClaudeConfigDir(process.env))
+  )
 }
 
 /** The account a chat's last start found signed out, until one works or the app restarts. */

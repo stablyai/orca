@@ -18,9 +18,11 @@ import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import {
   ClaudeResumeAccountError,
-  continuesOnSelected,
-  ownerOf
+  namedPaneStart,
+  ownerOf,
+  type NamedPaneStart
 } from '../../../runtime/terminal/launch/claude-kept-pane'
+import { resolveEarlyPaneKey } from '../pane/spawn-pane-coordinates'
 import type { PtyIpcSpawnState } from '../ipc/spawn-state'
 import type { RuntimePtySpawnState } from '../runtime/spawn-state'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
@@ -31,26 +33,23 @@ async function prepareKept(
   router: ClaudeProfileRouter,
   session: sessions.AgentProviderSessionMetadata,
   env: Record<string, string> = {},
+  /** Only ever this account: anything else by now, or one that cannot be checked, starts nothing. */
+  named?: NamedPaneStart,
   retry = true
 ): Promise<State['claudeAuth'] | undefined> {
   const { host, hostPick } = router.hostSelection()
-  // Continuing is only ever on the account the person saw: any other selection by now refuses.
-  const chosen = continuesOnSelected(session.id)
-  if (!hostPick?.keep) {
-    if (chosen) {
-      throw new ClaudeResumeAccountError('removed')
-    }
+  if (!hostPick?.keep || (named && named.sessionId !== session.id)) {
     return
   }
   try {
-    const terminalOwner = await ownerOf(router, runtime, session)
+    const terminalOwner = named ? named.accountId : await ownerOf(router, runtime, session)
     if (terminalOwner === undefined) {
       return
     }
     const source = { terminalOwner }
     const inherited = withoutInheritedClaudeConfigDir(process.env)
     const prepared = await chats
-      .claudeChatSidecar(source, { ...inherited, ...env }, chosen)
+      .claudeChatSidecar(source, { ...inherited, ...env }, !!named)
       .catch(async () => {
         const reason = chats.claudeChatAccount(source)?.reason
         const signedOut = !reason && (await chats.claudeSignedOut(router, terminalOwner))
@@ -66,10 +65,10 @@ async function prepareKept(
       envPatch: router.terminalEnv(),
       validateResume: () => {
         const next = chats.claudeChatAccount(source)
-        if (chosen && !next?.selected) {
-          throw new ClaudeResumeAccountError('removed')
+        if (named && (!next || (named.selected && !next.selected))) {
+          throw new ClaudeResumeAccountError(next ? 'removed' : 'cannot_check')
         }
-        if (!next || (next.selected && !chosen)) {
+        if (!next || (next.selected && !named)) {
           return undefined
         }
         if (next.reason || next.home() !== configDir) {
@@ -79,8 +78,8 @@ async function prepareKept(
       }
     }
   } catch (error) {
-    if (retry && !chosen && router.hostSelection().host !== host) {
-      return prepareKept(runtime, router, session, env, false)
+    if (retry && !named && router.hostSelection().host !== host) {
+      return prepareKept(runtime, router, session, env, undefined, false)
     }
     throw error instanceof ClaudeResumeAccountError
       ? error
@@ -100,15 +99,20 @@ export async function prepareColdClaudeShell(ctx: PtySpawnOperationState, paneKe
   const saved = savedResumeRecord(store, paneKey)
   const source = coldRestoreSource(runtime, paneKey, saved)
   if (router && source?.agent === 'claude') {
-    const auth = await prepareKept(runtime, router, source.providerSession, args.env)
+    const named = namedPaneStart(paneKey)
+    const auth = await prepareKept(runtime, router, source.providerSession, args.env, named)
     if (auth) {
       throw new Error(RESUME_COMMAND_REQUIRED)
     }
+  }
+  if (namedPaneStart(paneKey)) {
+    throw new ClaudeResumeAccountError('cannot_check')
   }
 }
 
 export async function prepareClaudeTerminal(ctx: State) {
   const { args, codexSelectionTarget: target } = ctx
+  const named = namedPaneStart(resolveEarlyPaneKey(args))
   if (
     args.launchAgent === 'claude' &&
     args.resumeProviderSession &&
@@ -122,11 +126,15 @@ export async function prepareClaudeTerminal(ctx: State) {
     const router = profiles.getClaudeProfileRouter()
     const session = sessions.normalizeAgentProviderSession(args.resumeProviderSession)
     const kept =
-      router && session && (await prepareKept(ctx.deps.runtime, router, session, args.env))
+      router && session && (await prepareKept(ctx.deps.runtime, router, session, args.env, named))
     if (kept) {
       ctx.claudeAuth = kept
       return
     }
+  }
+  // Named, but not pinned above: the ordinary start would run on whatever is selected.
+  if (named) {
+    throw new ClaudeResumeAccountError('cannot_check')
   }
   args.env = profiles.withClaudeProfileTerminalEnv(args.env, target)
   ctx.claudeAuth =

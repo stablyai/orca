@@ -59,8 +59,11 @@ export type AccountRpcResults = {
 
 /** A chat kept on an account it cannot run on now. For `removed`, the selected account's. */
 export type KeptChatAccount = {
-  state: 'removed' | 'signed_out'
+  /** `signed_in`: a terminal that waited for its own account, which is back. */
+  state: 'removed' | 'signed_out' | 'signed_in'
   /** Null is the system default. */
   accountId: string | null
   label?: string
+  /** A terminal's conversation, which a press must name. */
+  conversationId?: string
 }

@@ -1,17 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { KeptAccountWords } from '@/components/provider-accounts/KeptAccountWords'
+import { KeptAccountWords } from '@/components/native-chat/host-access/NativeChatKeptAccountDock'
 import {
-  useKeepsAccounts,
+  offersKeptAccounts,
   useKeptAccountAnswer
 } from '@/components/native-chat/host-access/use-kept-chat-account'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
-import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { isKeptResumeFailure } from '../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
+import {
+  isKeptResumeFailure,
+  isResumeAccountFailure
+} from '../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -22,6 +28,14 @@ const START_TIMEOUT_MS = 60_000
 const readEnvironmentId = (worktreeId: string): string | null =>
   runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId)
 
+/** When a running Claude said it could not log in, on the message it could not answer. */
+const loginFailedAt = (entry: AgentStatusEntry | undefined): number | undefined =>
+  entry?.agentType === 'claude' &&
+  entry.mainAgent?.outcome === 'failure' &&
+  entry.mainAgent.failure?.error === 'authentication_failed'
+    ? (entry.mainAgent.stateStartedAt ?? entry.stateStartedAt)
+    : undefined
+
 type Pane = { paneKey: string; worktreeId: string }
 
 /** In the title bar while the account this terminal's Claude conversation kept is gone or signed out. */
@@ -29,13 +43,16 @@ export function TerminalPaneAccountLine({
   visible,
   ...pane
 }: Pane & { visible: boolean }): React.JSX.Element | null {
+  return visible ? <VisiblePaneAccountLine {...pane} /> : null
+}
+
+function VisiblePaneAccountLine(pane: Pane): React.JSX.Element | null {
   const environmentId = readEnvironmentId(pane.worktreeId)
   const target = useMemo<RuntimeClientTarget>(
     () => (environmentId ? { kind: 'environment', environmentId } : { kind: 'local' }),
     [environmentId]
   )
-  const keeps = useKeepsAccounts(target, 'claude')
-  return keeps && visible ? <StuckAccountLine {...pane} target={target} /> : null
+  return offersKeptAccounts(target) ? <StuckAccountLine {...pane} target={target} /> : null
 }
 
 type Line = Pane & { target: RuntimeClientTarget }
@@ -43,25 +60,17 @@ type Line = Pane & { target: RuntimeClientTarget }
 function StuckAccountLine({ paneKey, worktreeId, target }: Line): React.JSX.Element | null {
   // Main started nothing for one of these reasons, and publishes it on the pane.
   const refusal = useAppStoreEntry('terminalPaneStartsByPaneKey', paneKey, (start) =>
-    start?.status === 'failed' && isKeptResumeFailure(start.reason) ? start.reason : undefined
+    start?.status === 'failed' && isResumeAccountFailure(start.reason) ? start.reason : undefined
   )
-  // A running Claude says so itself, on the message it could not answer.
-  const reportedAt = useAppStoreFields(['agentStatusByPaneKey'], (state) => {
-    const row = state.agentStatusByPaneKey.get(paneKey)
-    return row?.agentType === 'claude' &&
-      row.mainAgent?.outcome === 'failure' &&
-      row.mainAgent.failure?.error === 'authentication_failed'
-      ? (row.mainAgent.stateStartedAt ?? row.stateStartedAt)
-      : undefined
-  })
-  return refusal !== undefined || reportedAt !== undefined ? (
+  const failedAt = useAgentStatusSelector(paneKey, loginFailedAt)
+  return refusal !== undefined || failedAt !== undefined ? (
     <AccountLine
-      key={`${paneKey}:${refusal ?? ''}`}
+      key={paneKey}
       paneKey={paneKey}
       worktreeId={worktreeId}
       target={target}
       refusal={refusal}
-      failures={refusal ?? String(reportedAt)}
+      failures={refusal ?? String(failedAt)}
     />
   ) : null
 }
@@ -81,14 +90,17 @@ function AccountLine({
   const [starting, setStarting] = useState(false)
   const answer = useKeptAccountAnswer(target, pane, `${failures}:${attempt}`)
   const account = answer?.account
-  const start = (accountId: string | null): void => {
+  const start = ({ conversationId, accountId }: KeptChatAccount): void => {
+    if (conversationId === undefined) {
+      return
+    }
     setStarting(true)
     void runWithFinally(
       () =>
         callRuntimeRpc(
           target,
           'accounts.useAccount',
-          { ...pane, accountId },
+          { ...pane, conversationId, accountId },
           { timeoutMs: START_TIMEOUT_MS }
         ),
       () => {
@@ -101,35 +113,39 @@ function AccountLine({
   useEffect(() => {
     startRef.current = start
   })
-  // Signed in again: the terminal that waited for it starts, once. Nothing is sent.
-  const waited = useRef(false)
+  // The one start nobody presses: this terminal's own account was signed out here and is back.
+  const signedOut = useRef<KeptChatAccount>(undefined)
   useEffect(() => {
-    if (account) {
-      waited.current = true
-    } else if (account === null && refusal !== undefined && waited.current) {
-      waited.current = false
-      startRef.current(null)
+    if (account?.state !== 'signed_in') {
+      signedOut.current = account?.state === 'signed_out' ? account : undefined
+      return
     }
-  }, [account, refusal])
-  if (account && (account.state === 'signed_out' || refusal !== undefined)) {
+    const { conversationId, accountId } = signedOut.current ?? {}
+    signedOut.current = undefined
+    if (conversationId === account.conversationId && accountId === account.accountId) {
+      startRef.current(account)
+    }
+  }, [account])
+  if (account && account.state !== 'signed_in') {
     return (
       <div
+        role="status"
         data-kept-account=""
-        className="flex min-w-0 shrink items-center gap-1.5 font-normal whitespace-nowrap"
+        className="flex items-center gap-1.5 font-normal whitespace-nowrap"
       >
         <KeptAccountWords
           account={account}
           target={target}
           place="terminal"
           busy={starting}
-          onUse={() => start(account.accountId)}
+          onUse={() => start(account)}
         />
       </div>
     )
   }
-  // A host that cannot say more still says why nothing started.
-  return answer && refusal !== undefined && !starting ? (
-    <p data-kept-account="" className="min-w-0 shrink truncate font-normal" title={refusal}>
+  // Nothing to offer here any more: the terminal still says why it did not start.
+  return answer && isKeptResumeFailure(refusal) && !starting ? (
+    <p data-kept-account="" className="truncate font-normal" title={refusal}>
       {refusal}
     </p>
   ) : null
