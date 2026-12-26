@@ -9,6 +9,8 @@ import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { formatFileExplorerPathsForClipboard } from './file-explorer-selection'
+import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import {
   applyFileExplorerNavigation,
@@ -35,6 +37,26 @@ export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): b
     (target instanceof Element &&
       target.closest('[data-ignore-file-explorer-keys="true"]') !== null)
   )
+}
+
+function revealSelection(
+  e: KeyboardEvent,
+  target: TreeNode | null,
+  owner: LocalPathOpenOwner
+): void {
+  if (
+    !target ||
+    e.defaultPrevented ||
+    e.isComposing ||
+    hasVisibleOverlay({ ignoreDismissed: true })
+  ) {
+    return
+  }
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  if (!e.repeat) {
+    void revealInFileManager(target.path, owner)
+  }
 }
 
 /** Scope all explorer shortcuts to its focused container so editor/terminal input remains untouched. */
@@ -240,6 +262,17 @@ export function useFileExplorerKeys(opts: {
       ) {
         e.preventDefault()
         startRenameRef.current(node)
+        return
+      }
+
+      if (
+        !inToolbar &&
+        keybindingMatchesAction('fileExplorer.revealInFileManager', e, platform, keybindings)
+      ) {
+        // Reveal one item. Focus can stay on a row the user just deselected.
+        const target =
+          node && selectedPathsRef.current.has(node.path) ? node : (selectedNodeRef.current ?? node)
+        revealSelection(e, target, pathOwnerRef.current)
         return
       }
 

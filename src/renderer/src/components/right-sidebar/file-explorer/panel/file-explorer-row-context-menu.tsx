@@ -25,7 +25,7 @@ import {
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useOptionalShortcutLabel, useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { useShallow } from '@/store/shallow'
 import {
@@ -123,6 +123,7 @@ function FileExplorerRowActions({
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
+  const revealShortcutLabel = useOptionalShortcutLabel('fileExplorer.revealInFileManager')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
   const showRemoteDownloadAction = shouldShowRemoteDownloadAction(
     node,
@@ -289,6 +290,9 @@ function FileExplorerRowActions({
         <ExternalLink />
         {getRevealInFileManagerLabel(t)}
         {revealBlocked ? <LocalOnlyMenuHint /> : null}
+        {!revealBlocked && revealShortcutLabel ? (
+          <ContextMenuShortcut>{revealShortcutLabel}</ContextMenuShortcut>
+        ) : null}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem disabled={writesBlocked} onSelect={() => onStartRename(node)}>
