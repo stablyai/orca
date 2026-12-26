@@ -724,6 +724,23 @@
           }
         ]
       }
+    },
+    {
+      "files": ["src/shared/concurrency/**/*.ts"],
+      "excludeFiles": ["**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["*", "!./*"],
+                "message": "Desktop, renderer and phone code share these helpers, so import only sibling files in this folder."
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
   "ignorePatterns": [
