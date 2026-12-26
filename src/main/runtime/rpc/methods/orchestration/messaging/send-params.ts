@@ -3,7 +3,7 @@ import {
   OptionalString,
   OptionalPlainString,
   OptionalBoolean,
-  requiredString
+  requiredNonBlankString
 } from '../../../../../../shared/rpc-contract/rpc-param-primitives'
 import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
 import { MESSAGE_TYPES } from '../../../../orchestration/db/orchestration-records'
@@ -26,7 +26,7 @@ export const SendParams = lazyZodSchema(() =>
   z
     .object({
       to: OptionalString,
-      subject: requiredString('Missing --subject'),
+      subject: requiredNonBlankString('Missing --subject'),
       from: OptionalString,
       // Kept as '' until the worker_done check below runs, then normalized to undefined.
       body: OptionalPlainString,

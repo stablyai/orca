@@ -78,6 +78,11 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if (rawForQuestion !== undefined && forQuestion === '') {
       throw new RuntimeClientError('invalid_argument', SEND_FOR_QUESTION_EMPTY_ERROR)
     }
+    // Read before any runtime call: a blank --subject must fail like an empty one, not store an empty message.
+    const subject = getRequiredStringFlag(flags, 'subject')
+    if (subject.trim() === '') {
+      throw new RuntimeClientError('invalid_argument', 'Missing required --subject')
+    }
     const outcome = getOptionalStringFlag(flags, 'outcome')
     if (type !== 'worker_done' && outcome !== undefined) {
       throw new RuntimeClientError(
@@ -130,7 +135,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       run,
       on,
       onClient,
-      subject: getRequiredStringFlag(flags, 'subject'),
+      subject,
       body,
       type,
       priority: getOptionalStringFlag(flags, 'priority'),

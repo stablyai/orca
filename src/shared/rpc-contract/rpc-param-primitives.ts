@@ -101,6 +101,17 @@ export const requiredStringAllowingEmpty = memoizeStringResult(
   MAX_CACHED_VALIDATION_MESSAGES
 )
 
+// Blank values read as missing so a whitespace-only flag never stores an empty record;
+// valid values keep their exact bytes.
+export const requiredNonBlankString = memoizeStringResult(
+  (message: string) =>
+    z
+      .unknown()
+      .transform((value) => (typeof value === 'string' ? value : ''))
+      .pipe(z.string().refine((value) => value.trim().length > 0, { message })),
+  MAX_CACHED_VALIDATION_MESSAGES
+)
+
 export const requiredNumber = memoizeStringResult(
   (message: string) =>
     z
