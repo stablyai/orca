@@ -6,9 +6,9 @@ import {
   isOrcadSidecarLaunch
 } from './window/activation/foreground-activation-policy'
 import {
-  createDesktopHandoff,
-  desktopHandoffArguments
-} from './window/activation/macos-desktop-handoff'
+  takeOpenForDesktopApp,
+  type MacOpenOrigin
+} from './startup/serve-launch/macos-desktop-open'
 import {
   focusExistingWindow as focusExistingWindowAction,
   setMainWindowOpener
@@ -24,6 +24,7 @@ import {
   runMainCompileCacheGenerationPreflight,
   scheduleMacMainCompileCachePrune
 } from './startup/main-compile-cache'
+import { scheduleMainCompileCacheRelease } from './startup/main-compile-cache-release'
 import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
 import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/windows-renderer-runtime-files'
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
@@ -56,12 +57,15 @@ import { configureRemoteRuntimeE2EEV2HostLatch } from '../shared/remote-runtime/
 import { ignoreInheritedWslHostsGateState } from '../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import { registerOrcaProtocolClient } from './startup/open-routing/orca-protocol-registration'
 import { clearWindowsStdHandleInheritance } from './startup/windows-startup/windows-std-handle-inheritance'
+import { holdWindowsParentProcess } from './windows/windows-host-job'
 import { installWindowsIsolatedSpawner } from './startup/windows-startup/windows-isolated-spawner'
+import { removeWin32OpenSshPosixFdStateEnv } from '../shared/shell/launch/win32-openssh-posix-fd-state-env'
 import { dropE2eSpawnLogOutsideE2e } from './startup/testing/e2e-spawn-log-env'
 import {
   argvRequestsBackgroundOpen,
   BACKGROUND_OPEN_ARG
 } from '../shared/app-lifecycle/launch/background-open-argv'
+import { errorMessage } from '../shared/errors/error-message'
 import {
   consumePendingOpenMobilePairing,
   dispatchMobilePairingUiOpen,
@@ -77,6 +81,8 @@ import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './window/electron-emit
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
+// `orca serve` over Windows SSH inherits sshd's fd state, which hangs Git's ssh.exe.
+removeWin32OpenSshPosixFdStateEnv(process.env)
 // A fatal OOM must crash with a report, never spin on its own trap.
 installFatalSignalListenerGuard()
 // A dead terminal or full log volume must not turn a console line into a modal crash dialog.
@@ -99,10 +105,6 @@ setMobilePairingUiOpener((envId) =>
   dispatchMobilePairingUiOpen(mainWindow(), envId, focusExistingWindowAction)
 )
 
-const requestDesktopHandoff = createDesktopHandoff({
-  drainArguments: () => desktopHandoffArguments(state)
-})
-
 function publishDeepLink(link: DeepLink): void {
   if (link.kind === 'skill-share') {
     sendToMainWindow('ui:openSkillShare', link.shareId)
@@ -112,7 +114,7 @@ function publishDeepLink(link: DeepLink): void {
   }
 }
 
-function requestDesktopActivation(argv: readonly string[] = []): void {
+function requestDesktopActivation(argv: readonly string[] = [], origin?: MacOpenOrigin): void {
   state.deepLinks.capture(argv, publishDeepLink)
   state.pluginInstallLinks.capture(argv, (link) => {
     sendToMainWindow('ui:openPluginInstallLink', link)
@@ -122,9 +124,7 @@ function requestDesktopActivation(argv: readonly string[] = []): void {
   if (!shouldActivateDesktopForSecondInstance(argv)) {
     return
   }
-  // The sidecar’s throwaway profile must never become the user’s window.
-  if (isOrcadSidecarLaunch()) {
-    requestDesktopHandoff()
+  if (takeOpenForDesktopApp(origin)) {
     return
   }
   state.desktopActivationGate?.requestActivation({
@@ -161,9 +161,11 @@ function publishOsOpenedDocuments(): void {
 
 const handleMacAppActivation = createMacAppActivationHandler({
   getWindow: () => mainWindow(),
-  requestActivation: requestDesktopActivation
+  requestActivation: () => requestDesktopActivation([], 'activate')
 })
 
+// Early, while the process that launched Orca may still run.
+holdWindowsParentProcess()
 // Before anything spawns: no child may inherit Orca's std handles.
 clearWindowsStdHandleInheritance()
 installWindowsIsolatedSpawner()
@@ -184,13 +186,14 @@ const preflightReady =
 if (preflightReady) {
   enableLinearRegexpFallback()
   scheduleMacMainCompileCachePrune()
+  scheduleMainCompileCacheRelease()
   void leaseAppImageGenerationForCurrentProcess()
   // Worker-row writers and exit proofs read the boot id synchronously; read it before they run.
   void import('./system/system-boot').then(({ readSystemBootId }) => readSystemBootId())
   // Before any gate check: saved WSL work keeps a closed gate serving it.
   const wslHostsGateReady = configureWslHostsGateForApp(app)
   configureRemoteRuntimeE2EEV2HostLatch(app.getPath('userData'))
-  // A launch restore is passive (E9): it never boots a WSL host's distro, so drop the old wake list.
+  // A launch restore is passive: it never boots a WSL host's distro, so drop the old wake list.
   if (process.platform === 'win32') {
     void import('./wsl/host-lifecycle/wsl-host-early-wake').then(
       ({ deleteLegacyWslHostWakeList }) => deleteLegacyWslHostWakeList(app.getPath('userData'))
@@ -205,7 +208,7 @@ if (preflightReady) {
       return
     }
     event.preventDefault()
-    requestDesktopActivation([url])
+    requestDesktopActivation([url], 'open')
   })
   // macOS can deliver Open With before ready; claim only supported paths.
   app.on('open-file', (event, filePath) => {
@@ -213,9 +216,9 @@ if (preflightReady) {
       return
     }
     event.preventDefault()
-    // Cold-start activation must wait for Electron readiness; sidecars have no pending window.
-    if (app.isReady() || isOrcadSidecarLaunch()) {
-      requestDesktopActivation()
+    // Cold-start activation must wait for Electron readiness; servers have no pending window.
+    if (app.isReady() || state.isServeMode || isOrcadSidecarLaunch()) {
+      requestDesktopActivation([], 'open')
     }
   })
   registerOrcaProtocolClient(app, {
@@ -236,7 +239,7 @@ if (preflightReady) {
         handleMacAppActivation
       })
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error)
+      const detail = errorMessage(error)
       const message =
         formatProfileStateStartupFailure(error) ?? `Orca could not finish starting: ${detail}`
       const failureClass = profileStateStartupFailureClass(error)

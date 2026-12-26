@@ -1,12 +1,12 @@
-import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { defineMethod } from '../core'
 import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
-import { normalizeBotFolderMirror } from '../../../../shared/bots/bot-folder-mirror'
-import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
-import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { normalizeBotFolderMirror } from '../../../../shared/bots/folders/bot-folder-mirror'
+import { normalizeBotSidebarView } from '../../../../shared/bots/sidebar/bot-sidebar-view'
+import { orcaSignInServer } from '../../../bots/hosts/orca-sign-in-server'
 
 export const BOT_LIST_METHOD = defineMethod({
   name: 'bots.list',

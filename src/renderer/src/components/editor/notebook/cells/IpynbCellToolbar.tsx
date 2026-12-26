@@ -5,7 +5,6 @@ import {
   ArrowUpToLine,
   Clock,
   Ellipsis,
-  Loader2,
   MoveDown,
   MoveUp,
   Play,
@@ -22,13 +21,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { IpynbCellKind } from '../document/ipynb-parse'
+import type { IpynbCellKind } from '@/lib/editor/notebook/ipynb-parse'
 
 const CELL_KINDS: readonly IpynbCellKind[] = ['code', 'markdown', 'raw']
 
@@ -125,13 +125,7 @@ export function IpynbRunPrompt({
           disabled={state !== 'idle'}
           onClick={onRun}
         >
-          {state === 'running' ? (
-            <Loader2 className="animate-spin" />
-          ) : state === 'queued' ? (
-            <Clock />
-          ) : (
-            <Play />
-          )}
+          {state === 'running' ? <LoadingSpinner /> : state === 'queued' ? <Clock /> : <Play />}
         </IpynbToolbarButton>
       </div>
       {duration ? (

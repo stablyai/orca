@@ -27,7 +27,7 @@ import type { GoogleSetupWrite } from '../../../../shared/rpc-contract/google-se
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../core'
-import { sameBotHome } from '../../../../shared/bots/bot-home-of'
+import { sameBotHome } from '../../../../shared/bots/chats/bot-home-of'
 import {
   callerSetupHome,
   joinRunningGoogleSetup,

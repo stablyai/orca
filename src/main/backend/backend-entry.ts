@@ -23,12 +23,13 @@ import { clearWindowsStdHandleInheritance } from '../startup/windows-startup/win
 import { installWindowsIsolatedSpawner } from '../startup/windows-startup/windows-isolated-spawner'
 import { dropE2eSpawnLogOutsideE2e } from '../startup/testing/e2e-spawn-log-env'
 import { ignoreInheritedWslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { createUsageService } from './usage-service'
 import type { DesktopBackendRuntimeHost } from './backend-runtime-host'
 import type { UsageWorktreeCatalog } from '../usage/usage-store-host'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
-import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
+import { stripInternalCompileCacheEnv } from '../../shared/runtime/internal-compile-cache-env'
 import { classifyBackendStartupError } from '../runtime/bun-aot-circuit-breaker'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
 
@@ -283,7 +284,7 @@ parent.on('message', (event) => {
     startup = bootstrap(message.config, port)
     void startup.catch((error: unknown) => {
       const code = error instanceof Error && 'code' in error ? ` (${String(error.code)})` : ''
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       const errorCode = classifyBackendStartupError(error, abort.signal.aborted)
       console.error(`[backend ${incarnation}] Startup failed: ${reason}${code}`)
       parent!.postMessage({ type: 'failed', incarnation, errorCode })

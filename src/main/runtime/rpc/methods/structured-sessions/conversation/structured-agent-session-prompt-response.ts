@@ -1,4 +1,4 @@
-import { SHARE_BY_ENVELOPE_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_ENVELOPE_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
@@ -14,9 +14,6 @@ import {
   SetOptionParams,
   SetTargetSelectionParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { RespondToQuestionParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-question-params'
 
 function requirePersonInteractionCaller(ctx: RpcContext, action: string): void {
@@ -33,10 +30,13 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     params: RespondParams,
     handler: async (params, ctx) => {
       requirePersonInteractionCaller(ctx, 'answer agent session prompts')
-      return requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
-        ...params,
-        kind: 'approval'
-      })
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.respondToPrompt(
+        callerFor(ctx),
+        {
+          ...params,
+          kind: 'approval'
+        }
+      )
     }
   }),
   defineMethod({
@@ -46,10 +46,13 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
     params: RespondToQuestionParams,
     handler: async (params, ctx) => {
       requirePersonInteractionCaller(ctx, 'answer agent session prompts')
-      return requireSessionHost(ctx, params.envelope.sessionId).respondToPrompt(callerFor(ctx), {
-        ...params,
-        kind: 'question'
-      })
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.respondToPrompt(
+        callerFor(ctx),
+        {
+          ...params,
+          kind: 'question'
+        }
+      )
     }
   }),
   defineMethod({
@@ -61,7 +64,7 @@ export const STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS = [
       if (params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
         requirePersonInteractionCaller(ctx, 'change agent session permission mode')
       }
-      return requireSessionHost(ctx, params.envelope.sessionId).setOption(
+      return requireSessionHost(ctx, params.envelope.sessionId).mutations.setOption(
         { ...callerFor(ctx), readsOptionsWithoutModel: clientReadsOptionsWithoutModel(ctx) },
         params
       )

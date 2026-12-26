@@ -4,14 +4,14 @@
 import { useContext, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotItemCommentImage } from '../../../../../shared/bots/bot-items'
+import type { BotItemCommentImage } from '../../../../../shared/bots/items/bot-items'
 import { isNativeChatPastedImagePath } from '../../../../../shared/native-chat/attachments/native-chat-image-label'
 import {
   NativeChatImageTile,
   NativeChatImageViewer
 } from '../../native-chat/media/images/NativeChatImageAttachments'
 import { useNativeChatImagePreviews } from '../../native-chat/media/images/native-chat-image-original'
-import { useNativeChatStagedScopePaths } from '../../native-chat/drafts/native-chat-draft-attachment-staging'
+import { useNativeChatStagedScopePaths } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   LOCAL_STAGED_IMAGE_CONTEXT,
   transcriptImageTiles

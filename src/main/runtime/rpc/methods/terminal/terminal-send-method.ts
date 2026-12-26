@@ -6,7 +6,6 @@ import {
   isTerminalInputPaused,
   TerminalInputPausedError
 } from '../../../terminal/input/terminal-input-admission'
-import { assertLegacyAiVaultResumeCommandAllowed } from '../../../../ai-vault/structured-sessions/structured-session-ownership'
 import { defineMethod } from '../../core'
 import { isUntypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
 import { assertTerminalAgentSendable } from '../../terminal/terminal-agent-send-guard'
@@ -23,10 +22,8 @@ import {
   validateMobileQueryReplyClientId
 } from './terminal-input-delivery'
 import { updateViewportForClient } from './terminal-viewport-update'
-import {
-  assertTerminalSendTextsWithinLimit,
-  isGuardedCombinedTerminalSend
-} from './terminal-send-pre-wake-refusal'
+import { isGuardedCombinedTerminalSend } from './terminal-send-pre-wake-refusal'
+import { assertTerminalSendTextsAllowed } from './terminal-send-text-check'
 import {
   ensureUnsupportedTerminalPromptReceipt,
   observeReplayedTerminalPrompt
@@ -71,16 +68,7 @@ export const TERMINAL_SEND_METHODS = [
         assertSequenceBinding
       ) => {
         const inputSource = terminalInputSourceForClient(params.client, caller)
-        await assertTerminalSendTextsWithinLimit(params)
-        for (const text of [params.text, params.resolvedLaunchDraft?.text]) {
-          if (text) {
-            await assertLegacyAiVaultResumeCommandAllowed(
-              text,
-              () => runtime.ensureStructuredAgentSessionHost(),
-              () => runtime.resolveTerminalResumeScopeForHandle?.(params.terminal)
-            )
-          }
-        }
+        await assertTerminalSendTextsAllowed(params, runtime)
         const canonicalClient = canonicalMobileViewportClient(params.client, pairedDeviceId)
         const queryReplyClientId = validateMobileQueryReplyClientId(
           params,

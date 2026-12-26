@@ -14,11 +14,8 @@ import type {
   BrowserScreencastOptions,
   PendingScreencastFrame
 } from './browser-screencast-stream-types'
-import {
-  positiveInteger,
-  scaleSnapshotToFit,
-  screencastScreenshotClip
-} from './browser-screencast-viewport-fit'
+import { captureScreencastCdpScreenshot } from './browser-screencast-cdp-screenshot'
+import { positiveInteger, scaleSnapshotToFit } from './browser-screencast-viewport-fit'
 import {
   captureScreencastNativePageImage,
   hasActiveScreencastOffscreenCapture
@@ -28,6 +25,7 @@ import {
 const SNAPSHOT_CAPTURE_TIMEOUT_MS = 10_000
 // Clean-frame native capture leaves room for CDP fallback inside the remote clean-frame budget.
 const CLEAN_FRAME_NATIVE_CAPTURE_TIMEOUT_MS = 2_000
+const LAYOUT_METRICS_TIMEOUT_MS = 1_000
 const MAX_UNCONFIRMED_APPLY_RETRIES = 3
 
 export type CleanSnapshotOptions = CleanMarkDeadline
@@ -258,28 +256,28 @@ export function createBrowserScreencastSnapshotCapture(
         if (cleanOptions?.deadlineAt !== undefined && Date.now() >= cleanOptions.deadlineAt) {
           return false
         }
-        const clip = screencastScreenshotClip(viewportWidth, viewportHeight, options)
-        const screenshotParams = {
-          format: options.format,
-          ...(options.format === 'jpeg' ? { quality: options.quality } : {}),
-          ...(clip ? { clip } : {}),
-          captureBeyondViewport: false
-        }
         // Not raced with stop or short clean deadlines: a clipped capture Chromium finishes late re-applies metrics after clear.
-        const result = await runDebuggerCommandWithTimeout('Page.captureScreenshot', () =>
-          holdPaintUntilCdpCaptureSettles(webContents, options.holdPaint, () =>
-            captureOffscreenPage(webContents, () =>
-              dbg.sendCommand('Page.captureScreenshot', screenshotParams)
-            )
-          )
-        )
+        // A failure must still reach the stale check, which hands a live clean mark to the superseding resize.
+        const data = await captureScreencastCdpScreenshot(
+          options,
+          (method, params) =>
+            method === 'Page.captureScreenshot'
+              ? runDebuggerCommandWithTimeout(method, () =>
+                  holdPaintUntilCdpCaptureSettles(webContents, options.holdPaint, () =>
+                    captureOffscreenPage(webContents, () => dbg.sendCommand(method, params))
+                  )
+                )
+              : runDebuggerCommandWithTimeout(
+                  method,
+                  () => dbg.sendCommand(method, params),
+                  LAYOUT_METRICS_TIMEOUT_MS
+                ),
+          isStale
+        ).catch(() => null)
         const bailedAfterCdp = bailIfStale()
         if (bailedAfterCdp !== null) {
           return bailedAfterCdp
         }
-        const payload =
-          result && typeof result === 'object' ? (result as Record<string, unknown>) : {}
-        const data = typeof payload.data === 'string' ? payload.data : null
         if (!data) {
           return false
         }

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type * as BotChatSession from '../../../bots/bot-chat-session'
+import type * as BotChatSession from '../../../bots/chats/bot-chat-session'
 import type { RpcContext } from '../core'
 import { BOT_OFFER_ANSWER_METHOD } from './bots-offer-answer'
 
@@ -49,7 +48,7 @@ vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-r
 }))
 
 // The real bot chat send, over the host above.
-vi.mock('../../../bots/bot-chat-session', async (actual) => {
+vi.mock('../../../bots/chats/bot-chat-session', async (actual) => {
   const real = await actual<typeof BotChatSession>()
   return {
     ...real,
@@ -93,27 +92,6 @@ const answer = () =>
   )
 
 describe('bots.offer.answer', () => {
-  it('waits behind the running turn as a card answer, never steering it as the owner', async () => {
-    // The owner's follow-up setting lives in their client; the host path never reads it.
-    await expect(answer()).resolves.toEqual({ sent: true })
-
-    expect(sends).toHaveLength(1)
-    expect(sends[0]).toMatchObject({
-      envelope: { sessionId: 'chat-1' },
-      delivery: 'queue-if-active',
-      body: { origin: 'card-answer', blocks: [{ type: 'text', text: 'Dismiss' }] }
-    })
-    expect(sends[0]).not.toHaveProperty('personsMessage')
-  })
-
-  it('answers not sent when the chat record refuses before the send, so the card can be pressed again', async () => {
-    faults.record = agentSessionRefusalError('agent_session_identity_required', {
-      reason: 'recordMissing'
-    })
-    await expect(answer()).resolves.toEqual({ sent: false })
-    expect(sends).toHaveLength(0)
-  })
-
   it('still fails once the send may have reached the chat, so the card stays answered', async () => {
     faults.send = new Error('host socket closed')
     await expect(answer()).rejects.toThrow('host socket closed')

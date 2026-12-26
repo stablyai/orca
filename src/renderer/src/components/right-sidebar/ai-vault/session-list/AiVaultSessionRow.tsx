@@ -2,7 +2,7 @@ import {
   orcaChatGroupDeleteReason,
   useOrcaChatDeleteHostReason
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type { AiVaultSubagentResumeActions } from './AiVaultSessionSubagents'
 import { useCallback } from 'react'
@@ -26,7 +26,7 @@ import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
 import { SessionRowTrailingActions } from './SessionRowTrailingActions'
 import { aiVaultSessionDeleteBlockedReason } from '../session-actions/ai-vault-session-deletability'
 import { useAiVaultSessionDeleteHost } from '../session-actions/ai-vault-session-delete-action'
-import type { AiVaultSessionResumeActions } from '../session-actions/ai-vault-session-resume'
+import type { AiVaultSessionResumeActions } from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
   conversationRoleLabel,
@@ -201,8 +201,9 @@ export function VaultSessionRow({
     >
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1">
         <div
+          dir="auto"
           className={cn(
-            'min-w-0 text-[13px] font-medium leading-5 text-foreground',
+            'min-w-0 text-start text-[13px] font-medium leading-5 text-foreground',
             // Only the title drags; previews/details retain normal text selection.
             draggable && 'cursor-grab active:cursor-grabbing',
             detailsExpanded ? 'line-clamp-2 [overflow-wrap:anywhere]' : 'line-clamp-1'
@@ -254,12 +255,15 @@ export function VaultSessionRow({
       </div>
       {searchHit ? <AiVaultSearchEvidence hit={searchHit} /> : null}
       {!detailsExpanded && !searchHit ? (
-        <div className="mt-0.5 min-w-0 line-clamp-2 text-[12px] leading-4 text-muted-foreground">
+        <div
+          dir="auto"
+          className="mt-0.5 min-w-0 line-clamp-2 text-start text-[12px] leading-4 text-muted-foreground"
+        >
           {latestTurn ? (
             <>
-              <span className="font-medium text-foreground/80">
+              <bdi className="font-medium text-foreground/80">
                 {conversationRoleLabel(latestTurn.role, t)}
-              </span>
+              </bdi>
               <span>: {latestTurn.text}</span>
             </>
           ) : (

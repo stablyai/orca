@@ -237,7 +237,7 @@ export function useMobileNativeChatSessionOptions(
   }, [discoveredModels, entry])
 
   useEffect(() => {
-    if (!surface || !scopeKey || !agent || !catalog || !reportedModel) {
+    if (!surface || !scopeKey || !agent || !catalog || (!reportedModel && !reportedEffort)) {
       return
     }
     const currentModelDescriptor = surface.getSnapshot().find((row) => row.id === 'model')

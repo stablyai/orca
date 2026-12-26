@@ -9,6 +9,7 @@ import {
   runCliChatResume,
   useCliChatResumePending
 } from '../../tab-bar/session-actions/cli-chat-resume-run'
+import { CliChatResumeTooltipText } from '../../tab-bar/session-actions/cli-chat-resume-tooltip'
 
 export function TerminalPaneResumeInChatButton({
   tabId,
@@ -30,13 +31,16 @@ export function TerminalPaneResumeInChatButton({
   )
   const pending = useCliChatResumePending(source)
   const updateRequired = source?.hostUpdateRequired === true
-  const label = t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')
-  const tooltip = updateRequired
+  const label = t(
+    'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewNativeChat',
+    'Resume in New Chat'
+  )
+  const updateReason = updateRequired
     ? t(
         'components.native-chat.resumeInNewChat.hostUpdateRequired',
         'Update Orca on this host to continue in Chat UI.'
       )
-    : label
+    : null
 
   return (
     <Tooltip>
@@ -48,7 +52,7 @@ export function TerminalPaneResumeInChatButton({
             variant="pane-title"
             size="icon-xs"
             // A disabled button's tooltip is unreachable by screen readers, so the label carries the reason.
-            aria-label={updateRequired ? `${label}. ${tooltip}` : label}
+            aria-label={updateReason ? `${label}. ${updateReason}` : label}
             disabled={!source || pending || updateRequired}
             aria-busy={pending || undefined}
             onClick={(event) => {
@@ -63,7 +67,12 @@ export function TerminalPaneResumeInChatButton({
         </span>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={4}>
-        {tooltip}
+        {updateReason ?? (
+          <>
+            <span className="block">{label}</span>
+            <CliChatResumeTooltipText />
+          </>
+        )}
       </TooltipContent>
     </Tooltip>
   )

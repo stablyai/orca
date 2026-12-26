@@ -23,7 +23,7 @@ import {
 import {
   isBotSpawnedNewsMuted,
   type BotWorkspacePlace
-} from '../../../../shared/bots/bot-spawned-agent-mute'
+} from '../../../../shared/bots/work/bot-spawned-agent-mute'
 import { agentTurnNotificationFields } from '../../../../shared/notifications/agent-turn-notification-fields'
 import { agentPushTurnId } from '../mobile-push-delivery-policy'
 import { reserveNotificationCooldown } from '../../../../shared/notifications/notification-burst-cooldown'
@@ -32,7 +32,7 @@ import type {
   NotificationDispatchRequest,
   NotificationSettings
 } from '../../../../shared/notifications/notification-settings-types'
-import { buildNotificationOptions } from '../../../ipc/notifications/notification-options'
+import { buildNotificationOptions } from '../../../notifications/notification-options'
 import type { MobileNotificationDispatchEvent } from './runtime-mobile-notification-controller'
 import { TerminalAgentTurnNews } from './terminal-agent-turn-news'
 import type { RuntimeClientEventBus } from '../../client/events/runtime-client-event-bus'

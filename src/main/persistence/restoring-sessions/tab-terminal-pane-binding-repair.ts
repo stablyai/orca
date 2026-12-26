@@ -70,7 +70,10 @@ type SessionRepair = (
 ) => WorkspaceSessionState
 
 /** Repair desktop-restored partitions; paired servers own their layout repairs. */
-function repairRestoredSessions(state: PersistedState, repair: SessionRepair): PersistedState {
+export function repairRestoredSessions(
+  state: PersistedState,
+  repair: SessionRepair
+): PersistedState {
   const sshRepoIds = new Set(state.repos.filter((repo) => repo.connectionId).map((repo) => repo.id))
   const sshRepoWorkspace = (key: string): boolean => sshRepoIds.has(getRepoIdFromWorktreeId(key))
   const workspaceSession = repair(state.workspaceSession, sshRepoWorkspace)

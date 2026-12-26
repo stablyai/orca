@@ -1,6 +1,7 @@
 import { mainSessionFetch } from '../network/main-session-fetch'
 import type { OrcaAccountMachinePlatform } from '../../shared/orca-account-server-sign-in'
 import type { OrcaCloudAuthConfig } from './cloud-auth/profile-cloud-auth-config'
+import { isRecord } from '#shared/validation/record'
 
 const REQUEST_TIMEOUT_MS = 15_000
 const USER_CODE_PATTERN = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/
@@ -216,8 +217,4 @@ function parsePoll(value: unknown): ServerSignInPollResult | null {
   }
   const state = POLL_STATES.find((candidate) => candidate === value.status)
   return state ? { status: state } : null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

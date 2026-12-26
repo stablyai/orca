@@ -1,10 +1,10 @@
 // google.*: this host's Google client, the accounts signed in on it, and which bots may use them.
 // Tokens stay on this host; clients see emails and per-service states only.
-import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { readGoogleStatus } from './google-status-read'
-import { GOOGLE_OWNER_ONLY, readGoogleRefusal } from '../../../bots/bot-google-access'
-import { botOfToken } from '../../../bots/bot-of-caller'
+import { GOOGLE_OWNER_ONLY, readGoogleRefusal } from '../../../bots/connectors/bot-google-access'
+import { botOfToken } from '../../../bots/access/bot-of-caller'
 import type { GoogleConnect } from '../../../google/google-connect'
 import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
@@ -28,7 +28,7 @@ import {
   GoogleStatusParams
 } from '../../../../shared/rpc-contract/google-params'
 import type { Bot } from '../../../../shared/bot-types'
-import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { isAgentRpcCaller, rpcCallerOperationKey } from '../callers/rpc-caller-identity'
 import { googleCallerAccount } from '../google-caller-api'

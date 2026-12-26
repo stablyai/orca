@@ -1,4 +1,4 @@
-import type { CsvTextDocument } from '../document/csv-text-document'
+import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { csvSelectionBounds, type CsvCellSelection } from '../grid/csv-cell-selection'
 import { uiCollator } from '@/i18n/ui-intl-formatters'
 

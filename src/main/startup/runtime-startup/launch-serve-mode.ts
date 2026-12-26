@@ -63,10 +63,10 @@ export async function launchServeMode(
     prepareCodexSessionResumeForLaunch,
     { onCodexHomePtySpawned: handleCodexHomePtySpawned, onPtyExit: handlePtyExit }
   )
-  await runtime.refreshRestoredOrchestrationAuthority()
-  await runtime.reconcileLegacyWorkerTerminals()
+  await runtime.parts.recovery.refreshRestoredOrchestrationAuthority()
+  await runtime.parts.recovery.reconcileLegacyWorkerTerminals()
   runtime.startupWorkerAuthority.finish()
-  void runtime.reportWorkerStopsAcrossRestartOnce()
+  void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
   // Main places unshown live terminals before any client attaches.
 
   await placeUnshownLiveTerminalsBestEffort(runtime)

@@ -2770,6 +2770,20 @@ index 7b286d3d644c26141df516929703aa6e129df4b2..f649cbc15d11f4c55889fc0d6889c0a8
    return exports;
  };
  
+diff --git a/src/win/path_util.cc b/src/win/path_util.cc
+index 764c0330cf3d4b2928c3ef35efa24fa2412d9848..72a2b42456e10a5b94f30520beadda31aad2c70e 100644
+--- a/src/win/path_util.cc
++++ b/src/win/path_util.cc
+@@ -55,7 +55,8 @@ std::wstring get_shell_path(std::wstring filename) {
+   std::wstring shellpath;
+ 
+   if (file_exists(filename)) {
+-    return shellpath;
++    // Orca: return the cwd match instead of an empty path (microsoft/node-pty#1006).
++    return filename;
+   }
+ 
+   wchar_t* buffer_ = new wchar_t[MAX_ENV];
 diff --git a/src/windowsConoutConnection.ts b/src/windowsConoutConnection.ts
 index fa2d62de1b6e252b07892afb87e358fb446e7b7f..7f6fb8b41c607b551b81b0ecd61a641aa6f4ffa7 100644
 --- a/src/windowsConoutConnection.ts

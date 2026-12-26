@@ -30,7 +30,7 @@ function awaitBounded(promise: Promise<void>, timeoutMs: number): Promise<void> 
   })
 }
 
-/** Recompute restored project/bot membership ownership once initial worktree rows arrive, serialized with moves (F2/N2/R1). */
+/** Recompute restored project/bot membership ownership once initial worktree rows arrive, serialized with moves. */
 async function refreshRestoreMembershipToState(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts
@@ -93,10 +93,10 @@ export async function runBeginRestore(
   for (const record of pruned.restorable) {
     state.restoredRecordsByKey.set(record.windowKey, record)
   }
-  // Apply restored claims immediately so `ownership:get` never blocks on a slow worktree scan (N2).
+  // Apply restored claims immediately so `ownership:get` never blocks on a slow worktree scan.
   applyRestoreReserveToState(state, ports, pruned.restorable)
   onClaimsLoaded?.()
-  // Hold main's first snapshot (`ready`) until initial worktree rows load when restoring a project or bot window (F2).
+  // Hold main's first snapshot (`ready`) until initial worktree rows load when restoring a project or bot window.
   // Folder workspaces (such as a bot's home) are present synchronously before git worktrees scan, so always
   // let waitForInitialRows() check whether the initial worktree scan is still pending.
   if (hasMembershipClaim(pruned.windowClaims) && ports.catalog.waitForInitialRows) {

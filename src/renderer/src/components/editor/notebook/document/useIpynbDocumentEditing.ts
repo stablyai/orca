@@ -7,7 +7,7 @@ import {
   useState,
   type MutableRefObject
 } from 'react'
-import { registerPendingEditorFlush } from '../../save/flush/editor-pending-flush'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import {
   focusLeftView,
   notifyStaleViewEditRejected,
@@ -21,7 +21,7 @@ import {
   updateIpynbCellSources,
   type NotebookSource
 } from './ipynb-cell-mutations'
-import { parseIpynb, type IpynbCellKind, type ParsedIpynb } from './ipynb-parse'
+import { parseIpynb, type IpynbCellKind, type ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import {
   getIpynbCellKey,
   rebaseIpynbSourceDrafts,

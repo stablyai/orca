@@ -51,7 +51,12 @@ export function useNativeChatHostSendGate(
   outage: NativeChatHostOutage | null
 ): NativeChatHostPermissionGate {
   const t = useTranslate()
-  const permission = useNativeChatHostPermissionGate(target, agent, structuredAgentLabel(agent))
+  const permission = useNativeChatHostPermissionGate(
+    target,
+    agent,
+    structuredAgentLabel(agent),
+    outage !== null && outage.kind !== 'reconnecting'
+  )
   const outageReason = nativeChatHostOutageSendBlockedReason(outage, t)
   if (permission.sendBlockedReason !== null || outageReason === null) {
     return permission

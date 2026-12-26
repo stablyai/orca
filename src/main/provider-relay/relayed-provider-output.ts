@@ -318,7 +318,7 @@ export class RelayedProviderOutput {
       }
       // Only lines taken before the barrier: a release during it hands on lines it doesn't cover.
       const taken = this.consumption.upTo(this.pushedSeq)
-      const forceSave = ack.force || save || this.cursor.forced
+      const forceSave = ack.ask !== null || save || this.cursor.forced
       let durable: boolean
       try {
         durable = (await this.options.durable?.(forceSave)) !== false

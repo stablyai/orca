@@ -6,14 +6,14 @@ import {
   botItemEventId,
   type BotItem,
   type BotItemStatus
-} from '../../../../shared/bots/bot-items'
-import type { BotItemsListRead } from '../../../../shared/bots/bot-item-schema'
-import { botChatPerson } from '../../../../shared/bots/bot-chat-people'
+} from '../../../../shared/bots/items/bot-items'
+import type { BotItemsListRead } from '../../../../shared/bots/items/bot-item-schema'
+import { botChatPerson } from '../../../../shared/bots/chats/bot-chat-people'
 import type { BotItemsOwnerListParams } from '../../../../shared/rpc-contract/bots-items-params'
-import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-access'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import type { BotItemListQuery } from '../../../bots/bot-items-reads'
-import type { BotItemsRemote } from '../../../bots/bot-items-ops'
+import { botItemListScope, botItemsOfPeople } from '../../../bots/items/bot-item-access'
+import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
+import type { BotItemListQuery } from '../../../bots/items/bot-items-reads'
+import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
 import type { RpcContext } from '../core'
 import { itemsAccess } from './bots-items-caller'
 import { itemsSeenOf, itemsViewerOf, ownerActor } from './bots-items-owner-person'

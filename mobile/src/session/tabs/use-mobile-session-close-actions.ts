@@ -1,3 +1,4 @@
+import type { MobileSessionCloseActionsScope } from './mobile-session-close-actions-scope'
 import {
   pendingSelectionHandle,
   pendingSelectionTabId,
@@ -9,7 +10,6 @@ import { createClosingTerminalTab } from './closing-terminal-tab-handles'
 import { sessionTerminalClose } from '../../terminal/session/mobile-session-terminal-operations'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
-import type { MobileSessionContentCreateActionsModel } from '../use-mobile-session-content-create-actions'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
 import { closeMobileNativeChatTabDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
@@ -37,43 +37,37 @@ export function mobileSessionCloseLanding(
   return tabs.slice(index + 1).find(staying) ?? tabs.slice(0, index).toReversed().find(staying)
 }
 
-export function useMobileSessionCloseActions(scope: MobileSessionContentCreateActionsModel) {
+export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsScope) {
+  const { hostId, worktreeId } = scope.route
+  const { client } = scope.connection
+  const { setTerminals, terminalsRef, closingTerminalTabsRef, terminalRowHandlesRef } =
+    scope.terminalState
   const {
-    hostId,
-    worktreeId,
-    client,
-    setTerminals,
-    terminalsRef,
     setSessionTabs,
-    setFileDocs,
-    setMarkdownDocs,
-    setDiscardMarkdownTarget,
-    orphanedMarkdownTabIdsRef,
     sessionTabsRef,
-    forgetLastSessionTab,
     closedTabTombstonesRef,
-    closingTerminalTabsRef,
-    terminalRowHandlesRef,
     setActiveHandle,
     setActiveSessionTabId,
     activeSessionTabIdRef,
-    selectedSessionTabIdRef,
-    renameTarget,
-    setRenameTarget,
-    terminalRefs,
+    selectedSessionTabIdRef
+  } = scope.tabState
+  const { setFileDocs, setMarkdownDocs, setDiscardMarkdownTarget } = scope.documents
+  const { orphanedMarkdownTabIdsRef } = scope.tabApplication
+  const { forgetLastSessionTab, fetchSessionTabs } = scope.tabReconciliation
+  const { renameTarget, setRenameTarget } = scope.sheets
+  const { terminalRefs } = scope.streams
+  const {
     activeHandleRef,
     activeSessionTabTypeRef,
     pendingSelectionRef,
     pendingBrowserFocusPageIdRef,
-    scheduleDelayedAction,
-    unsubscribeTerminal,
-    subscribeToTerminal,
-    fetchTerminals,
-    fetchSessionTabs,
-    showToast,
-    switchSessionTab,
     switchSessionTabRef
-  } = scope
+  } = scope.selection
+  const { scheduleDelayedAction, showToast } = scope.feedback
+  const { unsubscribeTerminal } = scope.subscriptions
+  const { subscribeToTerminal } = scope.terminalSubscriber
+  const { fetchTerminals } = scope.terminalList
+  const { switchSessionTab } = scope.tabSwitching
   const terminalRenameWrite = useHostMutation(terminalRename, { hostId, client })
   const chatRenameWrite = useHostMutation(chatRename, { hostId, client })
   const supportsExpectedChatRename = useOptionalRouteCapability(
@@ -316,6 +310,3 @@ export function useMobileSessionCloseActions(scope: MobileSessionContentCreateAc
     handleCloseSessionTab
   }
 }
-
-export type MobileSessionCloseActionsModel = MobileSessionContentCreateActionsModel &
-  ReturnType<typeof useMobileSessionCloseActions>

@@ -7,7 +7,7 @@ import type {
   ClaudePermissionHold,
   ClaudePermissionHoldEnd,
   ClaudePermissionHolds
-} from '../../../../agent-hooks/server/claude-permission-hook-hold'
+} from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import type { AgentHookEventPayload } from '../../../../../shared/agent-hook-listener/listener-event'
 import {
   claudeDialogExpiresAt,
@@ -285,7 +285,7 @@ export class TerminalWorkerApprovalHolds
     }, DIALOG_POLL_MS)
   }
 
-  /** A hang-up is not an answer: a killed or crashed hook leaves the dialog up (probes F6, F11). */
+  /** A hang-up is not an answer: a killed or crashed hook leaves the dialog up. */
   private async ended(hold: Hold, why: ClaudePermissionHoldEnd): Promise<void> {
     if (why === 'budget' && hold.state === 'open') {
       if (hold.helper === undefined) {

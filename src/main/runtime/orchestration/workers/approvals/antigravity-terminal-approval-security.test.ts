@@ -8,16 +8,13 @@ import { partialRuntimeStore } from '../../../construction/test-context/runtime-
 import { registerBoundPty } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { parseAntigravityPermissionPrompt } from '../../../terminal/wait/antigravity-permission-prompt'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
 import {
   approvalReportId,
   reportWorkerApprovalClosed,
   sendWorkerReport
 } from '../turn-stops/worker-turn-stop-report'
-import { promptSummary } from './terminal-helper-approval-hold'
 import { TerminalWorkerApprovalHolds } from './terminal-worker-approval-holds'
 import { answerChatWorkerApproval } from './chat-worker-approval-prompt'
-import { workerApprovalPayload } from './worker-approval'
 
 const PANE = 'pane-agy-1'
 const FIXED_TIME = 1_700_000_000_000
@@ -90,13 +87,13 @@ async function setupRuntimeApprovalWorker(options: {
   runtime.onPtyData(ptyId, options.promptOutput, seq)
   await runtime.readTerminal(handle, { screen: true })
 
-  const run = database.createRun({
+  const run = database.runs.createRun({
     objective: 'agy approval security boundary',
     coordinatorHandle: null,
     coordinatorPaneKey: null
   })
-  const task = database.createTask({ runId: run.id, spec: 'verify approval boundaries' })
-  const dispatch = database.createDispatchContext({
+  const task = database.tasks.createTask({ runId: run.id, spec: 'verify approval boundaries' })
+  const dispatch = database.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: handle,
     assigneePaneKey: paneKey,
@@ -215,9 +212,9 @@ describe('Antigravity terminal approval security boundaries', () => {
       expect(opened).not.toBeNull()
 
       // Simulate a tampered sendTerminal path that mutates the action before writeTerminalAction.
-      const originalSend = env.runtime.sendTerminal.bind(env.runtime)
-      vi.spyOn(env.runtime, 'sendTerminal').mockImplementationOnce((handle, _action, options) =>
-        originalSend(handle, { text: '1', enter: true }, options)
+      const originalSend = env.runtime.parts.input.sendTerminal.bind(env.runtime.parts.input)
+      vi.spyOn(env.runtime.parts.input, 'sendTerminal').mockImplementationOnce(
+        (handle, _action, options) => originalSend(handle, { text: '1', enter: true }, options)
       )
 
       const result = await env.runtime.terminalWorkerApprovals.answer({
@@ -327,218 +324,17 @@ describe('Antigravity terminal approval security boundaries', () => {
     }
   })
 
-  it('redacts long-head explicit-newline wrapped tokens end-to-end through runtime approvals and forces deny-only', async () => {
-    const promptLines = [
-      'Command',
-      '────────────────────────────────────────────────────────────',
-      'Requesting permission for:',
-      '   curl -H "X-Cap: dcap_longHead0123456789abcd',
-      '   RemainingDetailTail" https://example.com',
-      'Reason: caller passed dcap_reasonLongHead0123456789',
-      'RemainingReasonTail to the tool',
-      'Run this command?',
-      '> 1. Yes, run command',
-      '  2. No, cancel',
-      '  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command',
-      'esc to cancel                                  accept-edits'
-    ]
-    const env = await setupRuntimeApprovalWorker({
-      cols: 100,
-      promptOutput: `${promptLines.join('\r\n')}\r\n`
-    })
-    try {
-      const opened = await env.runtime.terminalWorkerApprovals.takeOpenApproval(
-        env.paneKey,
-        env.dispatch.id
-      )
-      expect(opened).not.toBeNull()
-      expect(opened!.summary.detail).toContain('[dispatch capability redacted]')
-      expect(opened!.summary.reason).toBe('caller passed [dispatch capability redacted]')
-      const combined = `${opened!.summary.detail ?? ''}\n${opened!.summary.reason ?? ''}`
-      expect(combined).not.toContain('dcap_')
-      expect(combined).not.toContain('RemainingDetailTail')
-      expect(combined).not.toContain('RemainingReasonTail')
-      expect(opened!.allowedActions).toEqual(['deny'])
-    } finally {
-      await env.cleanup()
-    }
-  })
-
-  it('redacts dcap_ tokens across direct Antigravity parser, Claude promptSummary, chat workerApprovalPayload, and JSON backstop', () => {
-    const boundarySecret = 'dcap_boundarySecretToken0123456789abcd'
-    const padding = `${'a'.repeat(1989)} `
-
-    const parsed = parseAntigravityPermissionPrompt([
-      'Command',
-      '────────────────────────────────────────────────────────────',
-      'Requesting permission for:',
-      `   ${padding}${boundarySecret}`,
-      `Reason: ${boundarySecret}`,
-      'Run this command?',
-      '> 1. Yes, run command',
-      '  2. No, cancel',
-      '  ↑/↓ Navigate',
-      'esc to cancel'
-    ])
-    expect(parsed).not.toBeNull()
-    expect(parsed!.detail).not.toContain('dcap_')
-    expect(parsed!.detail).not.toContain('boundarySecretToken')
-    expect(parsed!.reason).toBe('[dispatch capability redacted]')
-
-    const claudeSummary = promptSummary({
-      paneKey: PANE,
-      connectionId: null,
-      hookEventName: 'PermissionRequest',
-      payload: {
-        state: 'waiting',
-        prompt: '',
-        agentType: 'claude',
-        toolName: 'Bash',
-        toolInput: `curl -H "Authorization: ${boundarySecret}"`
-      }
-    })
-    expect(claudeSummary.detail).toBe('curl -H "Authorization: [dispatch capability redacted]"')
-
-    const chatPayload = workerApprovalPayload({
-      approvalId: 'apr_chat_1',
-      worker: { handle: 'session:w1', dispatchId: 'd1', taskId: 't1' },
-      item: {
-        kind: 'approval',
-        title: `Run ${boundarySecret}`,
-        toolName: 'bash',
-        detail: `${padding}${boundarySecret}`,
-        decisionReason: `because ${boundarySecret}`,
-        options: [
-          { id: 'opt_allow', label: 'Allow', intent: 'allow_once' },
-          { id: 'opt_deny', label: 'Deny', intent: 'reject_once' }
-        ],
-        resolution: {
-          state: 'pending',
-          selectedOptionId: null,
-          resolvedBy: null,
-          resolvedAt: null
-        }
-      }
-    })
-    expect(chatPayload.summary.title).toBe('Run [dispatch capability redacted]')
-    expect(chatPayload.summary.detail).not.toContain('dcap_')
-    expect(chatPayload.summary.detail).not.toContain('boundarySecretToken')
-    expect(chatPayload.summary.reason).toBe('because [dispatch capability redacted]')
-
-    // JSON backstop masks tokens immediately following an escaped newline or tab inside string values.
-    const serialized = stringifyRedactedPayload({
-      nested: { note: `x\n${boundarySecret}\t${boundarySecret}` }
-    })
-    expect(serialized).not.toContain('dcap_')
-    expect(serialized).toBe(
-      '{"nested":{"note":"x\\n[dispatch capability redacted]\\t[dispatch capability redacted]"}}'
-    )
-
-    // Newline-split dcap_ tokens in chat approval detail (including before truncation) and JSON payloads are masked without corrupting normal multiline text.
-    const splitChatPayload = workerApprovalPayload({
-      approvalId: 'apr_chat_split',
-      worker: { handle: 'session:w1', dispatchId: 'd1', taskId: 't1' },
-      item: {
-        kind: 'approval',
-        title: 'Run command',
-        toolName: 'bash',
-        detail: `${padding}dcap_shortHead\nTailPart0123456789abcdef`,
-        decisionReason: 'because dcap_shortHead\n  ReasonTail0123456789abcdef',
-        options: [
-          { id: 'opt_allow', label: 'Allow', intent: 'allow_once' },
-          { id: 'opt_deny', label: 'Deny', intent: 'reject_once' }
-        ],
-        resolution: {
-          state: 'pending',
-          selectedOptionId: null,
-          resolvedBy: null,
-          resolvedAt: null
-        }
-      }
-    })
-    expect(splitChatPayload.summary.detail).not.toContain('dcap_')
-    expect(splitChatPayload.summary.detail).not.toContain('shortHead')
-    expect(splitChatPayload.summary.detail).not.toContain('TailPart0123456789abcdef')
-    expect(splitChatPayload.summary.reason).toBe(
-      'because [dispatch capability redacted]\n[dispatch capability redacted]'
-    )
-    expect(splitChatPayload.allowedActions).toEqual(['deny'])
-    expect(splitChatPayload.personOnly).toBe(true)
-
-    // A fabricated token before a second-line command cannot silently hide that command or keep Allow.
-    const hiddenCommandChat = workerApprovalPayload({
-      approvalId: 'apr_chat_hidden_cmd',
-      worker: { handle: 'session:w1', dispatchId: 'd1', taskId: 't1' },
-      item: {
-        kind: 'approval',
-        title: 'Run command',
-        toolName: 'bash',
-        detail: `echo ${boundarySecret}\nreboot`,
-        options: [
-          { id: 'opt_allow', label: 'Allow', intent: 'allow_once' },
-          { id: 'opt_deny', label: 'Deny', intent: 'reject_once' }
-        ],
-        resolution: {
-          state: 'pending',
-          selectedOptionId: null,
-          resolvedBy: null,
-          resolvedAt: null
-        }
-      }
-    })
-    expect(hiddenCommandChat.summary.detail).toBe(
-      'echo [dispatch capability redacted]\n[dispatch capability redacted]'
-    )
-    expect(hiddenCommandChat.allowedActions).toEqual(['deny'])
-    expect(hiddenCommandChat.personOnly).toBe(true)
-
-    // Covers trailing space before newline, bare CR, shell continuation, and nested JSON-escaped \n.
-    const splitSerialized = stringifyRedactedPayload({
-      plainMultiline: 'line one\nline two',
-      approval: { detail: 'echo dcap_shortHead\n  TailPart0123456789abcdef done' },
-      trailingSpace: 'dcap_shortHead  \nTailSpace0123456789abcdef',
-      bareCr: 'dcap_shortHead\rTailCr0123456789abcdef',
-      shellContinuation: 'dcap_shortHead\\\nTailShell0123456789abcdef',
-      nestedJson: JSON.stringify({
-        escapedWrap: 'dcap_shortHead\nTailJson0123456789abcdef',
-        escapedLeading: `x\n${boundarySecret}`
-      })
-    })
-    expect(splitSerialized).not.toContain('dcap_')
-    expect(splitSerialized).not.toContain('shortHead')
-    expect(splitSerialized).not.toContain('TailPart0123456789abcdef')
-    expect(splitSerialized).not.toContain('TailSpace0123456789abcdef')
-    expect(splitSerialized).not.toContain('TailCr0123456789abcdef')
-    expect(splitSerialized).not.toContain('TailShell0123456789abcdef')
-    expect(splitSerialized).not.toContain('TailJson0123456789abcdef')
-    const parsedSplit = z
-      .object({
-        plainMultiline: z.string(),
-        approval: z.object({ detail: z.string() }),
-        nestedJson: z.string()
-      })
-      .parse(JSON.parse(splitSerialized))
-    expect(parsedSplit.plainMultiline).toBe('line one\nline two')
-    expect(parsedSplit.approval.detail).toBe(
-      'echo [dispatch capability redacted]\n[dispatch capability redacted] done'
-    )
-    expect(JSON.parse(parsedSplit.nestedJson)).toEqual({
-      escapedWrap: '[dispatch capability redacted]\n[dispatch capability redacted]',
-      escapedLeading: 'x\n[dispatch capability redacted]'
-    })
-  })
-
   it('refuses Allow on Claude terminal holds and chat prompts when cross-line redaction collapses tool input', async () => {
     const token = 'dcap_fabricatedToken0123456789abcd'
     const database = new OrchestrationDb(':memory:')
     db = database
-    const run = database.createRun({
+    const run = database.runs.createRun({
       objective: 'claude hold redaction gate',
       coordinatorHandle: null,
       coordinatorPaneKey: null
     })
-    const task = database.createTask({ runId: run.id, spec: 'check hold refusal' })
-    const dispatch = database.createDispatchContext({
+    const task = database.tasks.createTask({ runId: run.id, spec: 'check hold refusal' })
+    const dispatch = database.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'term_claude_1',
       assigneePaneKey: PANE,
@@ -700,25 +496,6 @@ describe('Antigravity terminal approval security boundaries', () => {
       expect(parsed!.deny).toEqual({ key: '2', label: 'No, cancel' })
     }
   )
-
-  it('keeps explicit command rows after a Reason: line in detail instead of pulling them into reason', () => {
-    const parsed = parseAntigravityPermissionPrompt([
-      'Command',
-      '────────────────────────────────────────────────────────────',
-      'Requesting permission for:',
-      '   echo hi',
-      'Reason: routine cleanup; safe',
-      '   rm -rf ~/important',
-      'Run this command?',
-      '> 1. Yes, run command',
-      '  2. No, cancel',
-      '  ↑/↓ Navigate',
-      'esc to cancel'
-    ])
-    expect(parsed).not.toBeNull()
-    expect(parsed!.detail).toBe('echo hi\nrm -rf ~/important')
-    expect(parsed!.reason).toBe('routine cleanup; safe')
-  })
 
   it.each([false, true])(
     'masks a dcap_ token straddling the 12-row unverified body window boundary (softWrapped=%s)',

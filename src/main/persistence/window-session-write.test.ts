@@ -195,8 +195,6 @@ const FIELDS: {
     })),
   localOnlyScrollbackByTabId: (ws) => by(ws, tab, (w) => ({ [leaf(w)]: 'scrollback' })),
   remoteSessionIdsByTabId: (ws) => by(ws, tab, (w) => `${w.n}-session`),
-  desktopRelayOwnerByTabId: () => ({}),
-  desktopRelayAdoptionVersion: () => undefined,
   browserPagesByWorkspace: (ws) =>
     by(
       ws,
@@ -298,7 +296,7 @@ function toEntriesPatch(save: WorkspaceSessionState): WorkspaceSessionEntriesPat
 
 function freshStore(): Store {
   const store = createStore()
-  store.setWorkspaceSession(ownSave(), 'local')
+  store.parts.sessionSnapshots.setWorkspaceSession(ownSave(), 'local')
   return store
 }
 
@@ -509,14 +507,13 @@ describe('a window save', () => {
   it('saves and loads a paired-server partition byte-identically', async () => {
     const pairedSave: WorkspaceSessionState = {
       ...ownSave(),
-      desktopRelayOwnerByTabId: undefined,
       terminalSurfaceTombstonesByPaneKey: {},
       terminalTopologyRevisionByRepoId: {}
     }
     expect(windowSessionWrite(PAIRED_HOST, pairedSave, pairedSave)).toBe(pairedSave)
 
     const baselineStore = freshStore()
-    baselineStore.setWorkspaceSession(pairedSave, PAIRED_HOST)
+    baselineStore.parts.sessionSnapshots.setWorkspaceSession(pairedSave, PAIRED_HOST)
     const directSet = JSON.stringify(baselineStore.getWorkspaceSession(PAIRED_HOST))
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })

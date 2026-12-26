@@ -6,7 +6,6 @@ import {
   validatePathExistenceBatch,
   type PathExistenceResult
 } from '../../../../shared/file-access/path-existence-batch'
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { readdir, stat } from 'node:fs/promises'
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
@@ -15,17 +14,17 @@ import type { PathStat } from '../../../../shared/file-access/path-stat'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
 import type { ConvertedImageDestination } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import {
   resolveDesktopAuthorizedPath,
   resolveLocalFileRequestPath,
   resolveLocalListRequestPath
-} from '../access/local-file-access-resolution'
+} from '../../../filesystem/access/local-file-access-resolution'
 import { isPathAbsentError } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { listMarkdownDocuments } from '../search/markdown-documents'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { recordCrashBreadcrumb } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { buildReadDirErrorBreadcrumb, type ReadDirThrowSite } from './readdir-error-diagnostics'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
@@ -42,13 +41,13 @@ import { parseRemoteFilePreviewAddress } from '../../../../shared/file-preview/r
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {
   readLocalFileContent,
-  readLocalLogSnapshot,
-  type LocalFileContent
+  readLocalLogSnapshot
 } from '../../../filesystem/local-file-io/filesystem-file-content-inspection'
+import type { LocalFileContent } from '../../../../shared/file-content/local-file-content'
 
 export function registerFilesystemReadHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   registerFilesystemChunkReadHandler(context, ipc)
   registerSymlinkReadHandlers(context, ipc)
@@ -118,6 +117,8 @@ export function registerFilesystemReadHandlers(
         wakeWslDistro?: boolean
         /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
         rangePreview?: boolean
+        /** Only the text editor sets this: decode BOM-marked UTF-16, which it refuses to save lossily. */
+        decodeUtf16Bom?: boolean
         notebookLimit?: boolean
       }
     ): Promise<LocalFileContent> => {
@@ -142,6 +143,7 @@ export function registerFilesystemReadHandlers(
             ? readLocalLogSnapshot(filePath)
             : readLocalFileContent(filePath, {
                 imageBySignature: args.access?.kind === 'chat-image',
+                decodeUtf16Bom: args.decodeUtf16Bom === true,
                 // Why: the editor picks its view from the requested name, so a link to a
                 // notebook under another name opens as raw text and keeps the text limit.
                 notebookLimit: args.notebookLimit === true && /\.ipynb$/i.test(args.filePath)
@@ -244,12 +246,12 @@ export function registerFilesystemReadHandlers(
   ipc.handle(
     'fs:saveConvertedImage',
     async (
-      _event,
+      event,
       args: { name: string; bytes: Uint8Array; destination: ConvertedImageDestination }
     ) => {
-      const { saveConvertedAgentImage } =
+      const { saveConvertedImageForSender } =
         await import('../../../native-chat/image-conversion/converted-agent-image-save')
-      return saveConvertedAgentImage(args)
+      return saveConvertedImageForSender(event.sender, args)
     }
   )
   ipc.handle('fs:discardConvertedImages', async (_event, paths: unknown) => {

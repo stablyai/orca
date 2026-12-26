@@ -9,6 +9,6 @@ export const TERMINAL_ORPHAN_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalAdoptOrphans,
-    handler: async (params, { runtime }) => runtime.adoptTerminalOrphans(params)
+    handler: async (params, { runtime }) => runtime.parts.recovery.adoptTerminalOrphans(params)
   })
 ]

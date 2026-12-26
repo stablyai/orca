@@ -1,10 +1,13 @@
 import type { StdioOptions } from 'node:child_process'
 import { runProcess } from '@orca/process-host'
+import { resolveWindowsPathExecutableAsync } from '@orca/process-host/windows-path-executable'
 import { access, readdir, readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
 import { homedir, userInfo } from 'node:os'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { expandIdentityFileTokens } from './ssh-identity-file-tokens'
+import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
+import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 
 export type SshResolvedConfig = {
   hostname: string
@@ -207,10 +210,15 @@ export async function resolveWithSshG(host: string): Promise<SshResolvedConfig |
 export async function runSshG(args: string[]): Promise<SshResolvedConfig | null> {
   // -- prevents option injection; process-host hides console windows and bounds this probe (#10488).
   try {
+    const env = createWindowsAppPathSnapshot(process.env)
+    // Async only: a sync merge without the registry addon would cache an empty PATH for the ssh spawns that follow.
+    await mergePersistedWindowsPathAsync(env)
     const result = await runProcess({
       // Honor the user's explicit ssh override; otherwise PATH ssh, which may be newer than the system one.
-      program: process.env.ORCA_SYSTEM_SSH_PATH || 'ssh',
+      // Resolved from the inherited PATH, so the merged one cannot select another ssh.
+      program: process.env.ORCA_SYSTEM_SSH_PATH || (await resolveWindowsPathExecutableAsync('ssh')),
       args,
+      env,
       stdio: SSH_G_STDIO,
       timeoutMs: SSH_G_TIMEOUT_MS
     })
@@ -232,8 +240,8 @@ export function parseSshGOutput(stdout: string): SshResolvedConfig {
     if (spaceIdx === -1) {
       continue
     }
-    const key = line.substring(0, spaceIdx).toLowerCase()
-    const value = line.substring(spaceIdx + 1).trim()
+    const key = line.slice(0, spaceIdx).toLowerCase()
+    const value = line.slice(spaceIdx + 1).trim()
     if (key === 'identityfile') {
       // `IdentityFile none` loads no key; it is not a path.
       if (value.toLowerCase() !== 'none') {

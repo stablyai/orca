@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import type {
   BotAccessDecision,
   ConnectorAccessRequest
@@ -13,11 +13,12 @@ import {
   type BotSlackResult
 } from '../../../shared/connector-bot-slack-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { BOT_ACCESS_COPY } from '../../../shared/bots/bot-access-copy'
+import { BOT_ACCESS_COPY } from '../../../shared/bots/access/bot-access-copy'
 import { readBots, readBotsEnabled, refreshBotHost } from './bot-catalog'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, forEachBotHost } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 /** A request as a host listed it: answered on that host, for that host's bot. */
 export type HostAccessRequest = ConnectorAccessRequest & { hostId: ExecutionHostId }
@@ -34,16 +35,7 @@ const decided = new Set<string>()
 // Per host, every request this window has listed, so it toasts each once; absent until the host
 // first answers, which is silent. A failed read is no answer; signed out is one, of no requests.
 const seenByHost = new Map<ExecutionHostId, Set<string>>()
-const listeners = new Set<() => void>()
-
-function publish(): void {
-  listeners.forEach((listener) => listener())
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+const listeners = createListenerSet()
 
 function openBotWhoCanAsk(botId: string): void {
   openBotSettings(botId, 'who-can-ask')
@@ -59,7 +51,7 @@ export function reviewAccessRequest(request: HostAccessRequest): void {
   if (!requests.some((entry) => sameRequest(entry, request))) {
     requests = [request, ...requests]
   }
-  publish()
+  listeners.notify()
   openBotWhoCanAsk(request.botId)
 }
 
@@ -108,15 +100,12 @@ function show(hostId: ExecutionHostId, listed: readonly HostAccessRequest[]): vo
   if (review && !requests.some((request) => review && sameRequest(request, review))) {
     review = null
   }
-  publish()
+  listeners.notify()
 }
 
 /** Reads one host's waiting requests, and toasts the ones this window has not listed before. */
 async function refreshHostAccessRequests(hostId: ExecutionHostId): Promise<void> {
-  const result = await callRuntimeRpc<BotSlackResult<ConnectorAccessRequest[]>>(
-    botHostTarget(hostId),
-    'bots.access.list'
-  ).catch(() => null)
+  const result = await callRuntimeRpc(botHostTarget(hostId), 'bots.access.list').catch(() => null)
   if (!result) {
     return
   }
@@ -176,12 +165,11 @@ export async function decideAccessRequest(
   if (review && sameRequest(review, request)) {
     review = null
   }
-  publish()
-  const result = await callRuntimeRpc<BotSlackResult<undefined>>(
-    botHostTarget(request.hostId),
-    'bots.access.decide',
-    { requestId: request.requestId, decision }
-  ).catch((): BotSlackResult<undefined> => ({
+  listeners.notify()
+  const result = await callRuntimeRpc(botHostTarget(request.hostId), 'bots.access.decide', {
+    requestId: request.requestId,
+    decision
+  }).catch((): BotSlackResult<undefined> => ({
     ok: false,
     error: BOT_SLACK_DESKTOP_ERRORS.unreachable
   }))
@@ -192,7 +180,7 @@ export async function decideAccessRequest(
   if (!result.ok && result.error !== 'expired') {
     decided.delete(request.requestId)
     requests = [request, ...requests]
-    publish()
+    listeners.notify()
     toast.error(translate('bots.accessRequest.decideFailed', BOT_ACCESS_COPY.decideFailed))
   }
 }
@@ -216,11 +204,11 @@ const readNoRequests = (): readonly HostAccessRequest[] => NO_REQUESTS
 
 export function useAccessRequests(enabled = true): readonly HostAccessRequest[] {
   return useSyncExternalStore(
-    enabled ? subscribe : subscribeToNothing,
+    enabled ? listeners.subscribe : subscribeToNothing,
     enabled ? readRequests : readNoRequests
   )
 }
 
 export function useAccessReview(): HostAccessRequest | null {
-  return useSyncExternalStore(subscribe, readReview)
+  return useSyncExternalStore(listeners.subscribe, readReview)
 }

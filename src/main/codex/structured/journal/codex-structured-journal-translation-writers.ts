@@ -42,6 +42,7 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
   const genericFrames = new CodexJournalGenericFrames(
     {
       ...producerDeps,
+      model: (threadId) => (threadId === primaryThreadId() ? deps.model?.() : undefined),
       stopTurnId: (threadId, providerTurnId) => commands.journalTurnId(threadId, providerTurnId)
     },
     activeTurn

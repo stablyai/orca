@@ -133,7 +133,7 @@ export async function publishAgentLaunchTabEarly(
   let workspace: Awaited<ReturnType<typeof runtime.showTerminalWorkspaceLaunchScope>>
   try {
     // A teammate's own workspace in a Home is headless, as on a paired server: its tab comes at spawn.
-    if (await runtime.tabListHolderOf(params.target.worktree, context.callerScope)) {
+    if (await runtime.callerTabLists.holderOf(params.target.worktree, context.callerScope)) {
       return null
     }
     workspace = await runtime.showTerminalWorkspaceLaunchScope(params.target.worktree)
@@ -179,7 +179,7 @@ export async function publishAgentLaunchTabEarly(
     }
     // A workspace main owns gets its tab in main's layout; any other, the window's.
     publishing =
-      runtime.publishAgentLaunchTabInMainLayout(request) ?? runtime.publishAgentLaunchTab(request)
+      runtime.mainLayoutLaunchTabs.publish(request) ?? runtime.publishAgentLaunchTab(request)
   } catch (error) {
     running.finish({ kind: 'proceed' })
     throw error
@@ -205,7 +205,7 @@ export async function publishAgentLaunchTabEarly(
     report: (verdict) => {
       // Main withdraws panes it owns; the window still receives the verdict to release retained launch state.
       if (verdict.kind === 'withdrawn') {
-        runtime.withdrawAgentLaunchPaneInMainLayout(address)
+        runtime.mainLayoutLaunchTabs.withdraw(address)
       }
       runtime.reportAgentLaunchPaneVerdict(address, verdict)
     }
@@ -259,7 +259,9 @@ function trackEarlyAgentLaunchTab(args: {
       }
       void published.then((answer) => {
         // Remove only this request's new empty tab, never a live pane restored by replay.
-        const nothingWillRunHere = !executing || ranHere === false
+        // `agent_unconfigured` is refused before any spawn, and its caller already has the full reason.
+        const nothingWillRunHere =
+          !executing || ranHere === false || failureCode === 'agent_unconfigured'
         const takeBack = answer?.created === true && nothingWillRunHere && !args.paneIsLive()
         // Every empty published pane needs a verdict: withdrawal, launch elsewhere, failure, or ordinary terminal.
         const live = args.paneIsLive()

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { reserveEmptyTerminalDraft } from './terminal-empty-draft-reservation'
 import { TerminalRunFactsRegister } from '../../../terminal/lifecycle/terminal-run-facts'
 import { RuntimeTerminalWriter } from '../../../terminal/input/runtime-terminal-writer'
-import { WRITE_ACCEPTED } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import { WRITE_ACCEPTED } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 it.each(['before-paste', 'before-enter', 'none'])(
   "never submits another client's draft (%s)",

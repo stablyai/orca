@@ -6,7 +6,7 @@ import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { WorktreeCardMetaBadges } from '../metadata/WorktreeCardMetaBadges'
 import { WorktreeCardPortsTrigger } from './WorktreeCardPorts'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
-import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import type { WorktreeCardLinearIssueDisplay } from '../metadata/worktree-card-meta-types'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
@@ -171,20 +171,20 @@ export function WorktreeCardReferenceDetailsHover({
 }): React.JSX.Element {
   const { worktree, repo, affiliateListMode, titleRenaming, reportReferenceHoverOpen } = card
   const control = useWorktreeCardDetailsHoverControl()
-  const { hoverOpen, closeHover, handleHoverOpenChange } = control
+  const { detailsWanted, closeHover, handleHoverOpenChange } = control
   React.useEffect(() => {
     if (titleRenaming) {
       closeHover()
     }
   }, [titleRenaming, closeHover])
-  // Why: the card only reads linked-item details while one of its hovers is open.
+  // Why: the card only reads linked-item details while one of its hovers is open or about to be.
   React.useEffect(() => {
-    if (!hoverOpen) {
+    if (!detailsWanted) {
       return
     }
     reportReferenceHoverOpen(true)
     return () => reportReferenceHoverOpen(false)
-  }, [hoverOpen, reportReferenceHoverOpen])
+  }, [detailsWanted, reportReferenceHoverOpen])
   const onUnlinkReview = affiliateListMode
     ? undefined
     : linkedItems === 'reviews'

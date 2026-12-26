@@ -3,7 +3,8 @@ import { Editor } from '@tiptap/core'
 import { expect, it } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
-import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
+import { normalizeEmptyListItems, normalizeSoftBreaks } from '../schema/rich-markdown-normalize'
+import { mergeRichMarkdownSource } from './rich-markdown-block-source'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { commitRichMarkdownSerialization } from './rich-markdown-serialization-commit'
 
@@ -115,23 +116,6 @@ it.each([
   }
 )
 
-it.each([
-  ['a blank line', ['<br>', '', '- [ ] task', '- [x] done', '']],
-  ['no blank line', ['<br>', '- [ ] task', '']]
-])('keeps the gap between an HTML line and a task list with %s', (_, head) => {
-  const source = createBigSource(head)
-  const editor = createEditor(source)
-  try {
-    const refs = createCommitRefs(editor, source)
-    appendToText(editor, 'Intro paragraph.', 'XYZ')
-    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
-      source.replace('Intro paragraph.', 'Intro paragraph.XYZ')
-    )
-  } finally {
-    editor.destroy()
-  }
-})
-
 it('keeps other blocks and cell indentation when a table with entity spaces is edited beyond the cap', () => {
   const source = createBigSource([
     'Sizes:',
@@ -191,5 +175,181 @@ it('parses and round-trips list-nested tilde code fences like backtick fences', 
   } finally {
     backtickEditor.destroy()
     tildeEditor.destroy()
+  }
+})
+
+it.each([
+  ['at the end of the file', 'last words', 'last words', { type: 'hardBreak' }, 'last words'],
+  ['before a word', 'last ', 'last words', { type: 'hardBreak' }, 'last   \nwords'],
+  ['before a word of a list', 'first ', '* first item', { type: 'hardBreak' }, '* first   \nitem'],
+  ['at the end of a heading', 'Setext', 'Setext', { type: 'text', text: ' ' }, 'Setext ']
+])(
+  'keeps every other line when whitespace that Markdown cannot hold is typed %s',
+  (_, before, line, typed, savedLine) => {
+    const source = createBigSource(['Setext', '======', ''], ['* first item', '', 'last words', ''])
+    const editor = createEditor(source)
+    try {
+      const refs = createCommitRefs(editor, source)
+      let position = -1
+      editor.state.doc.descendants((node, offset) => {
+        if (node.text?.startsWith(before)) {
+          position = offset + before.length
+        }
+      })
+      editor.commands.insertContentAt(position, typed)
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+        source.replace(line, savedLine)
+      )
+    } finally {
+      editor.destroy()
+    }
+  }
+)
+
+function endOfText(editor: Editor, text: string): number {
+  let end = -1
+  editor.state.doc.descendants((node, position) => {
+    if (node.isTextblock && node.textContent === text) {
+      end = position + 1 + node.content.size
+    }
+  })
+  return end
+}
+
+function deleteLine(editor: Editor, text: string): void {
+  const end = endOfText(editor, text)
+  editor.commands.deleteRange({ from: end - text.length - 1, to: end + 1 })
+}
+
+function addItemAfter(editor: Editor, text: string, itemType: string): void {
+  editor.chain().setTextSelection(endOfText(editor, text)).splitListItem(itemType).run()
+  editor.commands.insertContent('NEW')
+}
+
+const REPORT = [
+  'Browser: Firefox',
+  'Error: profile[0].first_name',
+  '',
+  '<!-- List the steps',
+  'to reproduce -->',
+  '',
+  '1. ```bash',
+  '   curl -X POST https://example.com/v1 \\',
+  '     -d @profile.json',
+  '   ```',
+  '2. Look at the answer',
+  ''
+].join('\r\n')
+
+it.each<[string, string, (editor: Editor) => void, string]>([
+  [
+    'every line but the edited one',
+    REPORT,
+    (editor) => editor.commands.insertContentAt(1, 'My '),
+    `My ${REPORT}`
+  ],
+  [
+    'the blank line after a paragraph whose last line is deleted',
+    'Browser: Firefox\nOS: Linux\nVersion: 1\n\nIt crashes when I click.\n',
+    (editor) => deleteLine(editor, 'Version: 1'),
+    'Browser: Firefox\nOS: Linux\n\nIt crashes when I click.\n'
+  ],
+  [
+    'the blank line inside a quote',
+    '> A\n> B\n>\n> C\n',
+    (editor) => deleteLine(editor, 'B'),
+    '> A\n>\n> C\n'
+  ],
+  [
+    'the marker of a task list with a new task',
+    '* [ ] a\n* [x] b\n',
+    (editor) => addItemAfter(editor, 'a', 'taskItem'),
+    '* [ ] a\n* [ ] NEW\n* [x] b\n'
+  ],
+  [
+    'the marker of a numbered list with a new item',
+    '1) a\n2) b\n3) c',
+    (editor) => addItemAfter(editor, 'a', 'listItem'),
+    '1) a\n2) NEW\n3) b\n4) c'
+  ],
+  [
+    'text that becomes a paragraph out of the task above it, where GitHub would join them,',
+    '- [ ] a\n- [x] b\n## Notes\nabc\n',
+    (editor) => editor.chain().setTextSelection(endOfText(editor, 'Notes')).setParagraph().run(),
+    '- [ ] a\n- [x] b\n\nNotes\n\nabc\n'
+  ],
+  [
+    'text of the bullet around a nested task, where GitHub would join it to the task,',
+    '* S\n  - [ ] b\n  ## gone\n  note\n',
+    (editor) => deleteLine(editor, 'gone'),
+    '- S\n  - [ ] b\n\n  note\n'
+  ],
+  [
+    'the formatting of a line below an image tag, where GitHub would show its marks,',
+    '<img width="8" src="https://e.com/a.png">\nIt fails\n\n__b__\n',
+    (editor) =>
+      editor.chain().setTextSelection(endOfText(editor, 'It fails')).toggleBulletList().run(),
+    '<img width="8" src="https://e.com/a.png">\n\n- It fails\n\n__b__\n'
+  ],
+  [
+    'issue numbers out of the new bullet above them, where GitHub would join them,',
+    'Fixes the crash\n#12\nand more\n\n__b__\n',
+    (editor) =>
+      editor
+        .chain()
+        .setTextSelection(endOfText(editor, 'Fixes the crash'))
+        .toggleBulletList()
+        .run(),
+    '- Fixes the crash\n\n#12\nand more\n\n__b__\n'
+  ],
+  [
+    'text out of a new bullet that starts with an issue number, where GitHub would join it,',
+    '#12\nand more\n\n__b__\n',
+    (editor) => editor.chain().setTextSelection(endOfText(editor, '#12')).toggleBulletList().run(),
+    '- #12\n\nand more\n\n__b__\n'
+  ],
+  [
+    'a new quote below a raw HTML tag, where GitHub would show its mark,',
+    'Hi\n\n<br/>\nIt fails\n\n__b__\n',
+    (editor) =>
+      editor.chain().setTextSelection(endOfText(editor, 'It fails')).toggleBlockquote().run(),
+    'Hi\n\n<br/>\n\n> It fails\n\n__b__\n'
+  ],
+  [
+    'the code block in a list step without text, where GitHub would end the list,',
+    '1. Run\n\n   ```sh\n   npm i\n   ```\n2. Look\n',
+    (editor) => {
+      const end = endOfText(editor, 'Run')
+      editor.commands.deleteRange({ from: end - 3, to: end })
+    },
+    '1. \n   ```sh\n   npm i\n   ```\n2. Look\n'
+  ],
+  [
+    'an answer in the quote whose text above it becomes a heading, where GitHub would end the quote,',
+    '> Title\nanswer\n\n__b__\n',
+    (editor) =>
+      editor.chain().setTextSelection(endOfText(editor, 'Title')).toggleHeading({ level: 2 }).run(),
+    '> ## Title\n>\n> answer\n\n__b__\n'
+  ],
+  [
+    'text in the list step whose line above it becomes a heading, where GitHub would end the list,',
+    '1. a\nLogs\nc\n\n__b__\n',
+    (editor) =>
+      editor.chain().setTextSelection(endOfText(editor, 'Logs')).toggleHeading({ level: 2 }).run(),
+    '1. a\n   ## Logs\n\n   c\n\n__b__\n'
+  ]
+])('keeps %s when an editor that splits lines saves', (_, source, edit, saved) => {
+  const editor = createEditor(source.replaceAll('\r\n', '\n'))
+  normalizeSoftBreaks(editor)
+  edit(editor)
+  // A draft restored after a tab change reopens from the editor's own spelling.
+  const restored = createEditor(editor.getMarkdown())
+  normalizeSoftBreaks(restored)
+  try {
+    expect(mergeRichMarkdownSource(editor, source)).toBe(saved)
+    expect(mergeRichMarkdownSource(restored, source)).toBe(saved)
+  } finally {
+    editor.destroy()
+    restored.destroy()
   }
 })

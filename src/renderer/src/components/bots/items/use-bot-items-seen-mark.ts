@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { noteBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botItemEventId, parseBotItemEventId } from '../../../../../shared/bots/bot-items'
+import { botItemEventId, parseBotItemEventId } from '../../../../../shared/bots/items/bot-items'
 import { openedMarks, openedMarkByRead, sharedBotItemsOpenedMark } from './bot-items-kept-cache'
 import type { BotItemsRead } from './use-bot-items'
 
@@ -68,16 +68,4 @@ export function useMarkBotItemsOpened(
       })
       .catch((error: unknown) => console.warn('[bots] items: marking the tab opened failed', error))
   }, [hostId, id, read, landed, listVisible])
-}
-
-/** The seen mark as the tab opened (`useBotItemsSeenMark`) plus marking the list opened when shown. */
-export function useBotItemsSeenAtOpen(
-  bot: Bot,
-  read: BotItemsRead | null,
-  landed: boolean,
-  listVisible = true
-): string | null {
-  const atOpen = useBotItemsSeenMark(bot, read, landed)
-  useMarkBotItemsOpened(bot, read, landed, listVisible)
-  return atOpen
 }

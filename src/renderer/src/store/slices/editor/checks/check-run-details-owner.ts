@@ -1,5 +1,5 @@
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
-import { getCheckRunTabIdentity } from '@/components/editor/check-details/actions/check-run-details-tab'
+import { getCheckRunTabIdentity } from '@/store/slices/editor/checks/check-run-details-tab'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,

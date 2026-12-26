@@ -26,31 +26,24 @@ export const REPO = {
 export const WORKTREE_ID = 'repo-1::/workspace'
 
 export class ProvisioningRuntime extends OrcaRuntimeService {
-  provisioningHost() {
-    return this.getWorktreeTerminalProvisioningHost()
-  }
   startStatusOf(paneKey: string) {
-    return this.paneStartStatuses.peek(paneKey)
+    return this.parts.records.paneStarts.startStatuses.peek(paneKey)
   }
   /** The host window closed and the runtime fell back to serving without one. */
   closeHostWindow() {
-    this.restoreHeadlessGraphAuthority()
+    this.graphLifecycle.headlessFallback.restore()
   }
   writesMainRowsOf(worktreeId: string) {
-    return this.mainWritesSessionRows(worktreeId)
+    return this.parts.tabs.mainWritesSessionRows(worktreeId)
   }
   resumeOutcomeOf(paneKey: string) {
-    return this.paneResumeOutcomes.peek(paneKey)
+    return this.parts.records.paneStarts.resumeOutcomes.peek(paneKey)
   }
   projectionHost() {
-    return this.getMobileSessionProjectionHost()
+    return this.parts.tabs.getMobileSessionProjectionHost()
   }
   leafRecord(tabId: string, leafId: string) {
-    return this.leaves.get(this.getLeafKey(tabId, leafId))
-  }
-  adoptedTitleForPty(ptyId: string) {
-    const pty = this.ptysById.get(ptyId)
-    return pty ? this.getAdoptedPtyTitle(pty) : null
+    return this.parts.records.leaves.get(this.parts.records.getLeafKey(tabId, leafId))
   }
 }
 
@@ -80,12 +73,18 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
         written.add(listener)
         return () => written.delete(listener)
       },
-      setWorkspaceSession: write,
+      parts: {
+        sessionSnapshots: { setWorkspaceSession: write },
+        ptyBindings: { persistPtyBinding: () => true }
+      },
       applyLayoutCommand: async (
         command: LayoutCommand,
         hostIds: readonly string[] = [],
         run: LayoutCommandRunOptions = {}
       ) => {
+        if (run.admit && !run.admit([session])) {
+          return { ok: false, code: 'tab_not_found' }
+        }
         const live = { ...run.live, visibility: run.visibility }
         const change = applyCommandToSession(
           resolveHostId(hostIds[0]),
@@ -99,18 +98,17 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
         }
         // As the store does: a start, wake or restart's effects run after the write.
         if (change.value.ok && change.effects) {
-          run.onEffects?.(change.effects)
+          run.onEffects?.(change.effects, change.value.result)
         }
         return change.value
       },
       getSettings: () => ({}),
-      persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a default-tab create reaches.
   const runtime = new Runtime(store as never, undefined, deps)
-  Object.assign(runtime, {
+  Object.assign(runtime.parts.catalog, {
     resolveTerminalWorkspaceLaunchScope: vi.fn(async () => ({
       id: WORKTREE_ID,
       path: '/workspace',
@@ -173,7 +171,7 @@ export async function setupTerminals(
     getAllWorktreeMeta: () => ({}),
     getWorktreeMeta: () => undefined
   })
-  Object.assign(runtime, {
+  Object.assign(runtime.parts.catalog, {
     resolveWorkspaceSelector: async (selector: string) => rowFor(selector),
     getResolvedWorktreeMap: async () => rows,
     resolveTerminalWorkspaceLaunchScope: vi.fn(async (selector: string) => {
@@ -238,6 +236,9 @@ export async function setupTerminals(
   }
   // The desktop focuses `worktreeId` in the sidebar.
   const focus = (worktreeId: string) =>
-    store.setWorkspaceSession({ ...store.getWorkspaceSession(), activeWorktreeId: worktreeId })
-  return { runtime, terminals, showInWindow, openEditor, focus }
+    store.parts.sessionSnapshots.setWorkspaceSession({
+      ...store.getWorkspaceSession(),
+      activeWorktreeId: worktreeId
+    })
+  return { runtime, store, terminals, showInWindow, openEditor, focus }
 }

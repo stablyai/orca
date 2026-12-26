@@ -38,7 +38,6 @@ import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
 import {
   describeBrowserExtensionTab,
   resolveBrowserExtensionTab
-  // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 } from '../tabs-and-windows/browser-extension-tab-model'
 
 /** What a click needs, kept in main so the renderer only names a token and an item key. */
@@ -243,7 +242,7 @@ export function runBrowserExtensionContextMenuClick(
 }
 
 /**
- * For the toolbar button's own menu (Wave 2B): this extension's 'action' context items, or null.
+ * For the toolbar button's own menu: this extension's 'action' context items, or null.
  * Pass the returned token with an item key to runBrowserExtensionContextMenuClick.
  */
 export function buildBrowserExtensionActionContextMenu(

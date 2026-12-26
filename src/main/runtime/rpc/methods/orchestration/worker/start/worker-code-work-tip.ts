@@ -1,7 +1,8 @@
 // Once per bot, its first worker start for its owner in a direct chat says they can ask it to do code
 // work itself.
-import { isBotGroupMemberSession } from '../../../../../../../shared/bots/bot-group'
-import { BotItemError } from '../../../../../../bots/bot-item-error'
+import { isBotGroupMemberSession } from '../../../../../../../shared/bots/groups/bot-group'
+import { BotItemError } from '../../../../../../bots/items/bot-item-error'
+import { botOfSession } from '../../../../../../bots/chats/bot-session-tabs'
 import { sessionCallerOf } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../../../../core'
 import { itemsWriter, type BotItemWriter } from '../../../bots-items-caller'
@@ -21,9 +22,13 @@ async function prepareClaim({
   orchestrationCaller
 }: TipContext): Promise<(() => Promise<boolean>) | false> {
   const sessionId = sessionCallerOf(orchestrationCaller)?.sessionId
-  const chat = sessionId ? ownChat(runtime, sessionId) : null
+  // First, as `ownChat` reads the database and most starts come after the tip.
+  if (!sessionId || botOfSession(runtime.bots, sessionId)?.codeWorkTip === 'shown') {
+    return false
+  }
+  const chat = ownChat(runtime, sessionId)
   const bot = chat?.bot
-  if (!bot || bot.codeWorkTip === 'shown') {
+  if (!bot) {
     return false
   }
   if (!bot.codeWorkTip) {

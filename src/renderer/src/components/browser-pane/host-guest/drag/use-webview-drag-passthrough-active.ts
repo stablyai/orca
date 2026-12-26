@@ -3,7 +3,7 @@ import {
   isWebviewDragPassthroughActive,
   isWebviewPointerDragPassthroughActive,
   registerWebviewDragPassthroughSurface
-} from './webview-drag-passthrough'
+} from '@/lib/browser/guest/webview-drag-passthrough'
 
 function subscribe(onStoreChange: () => void): () => void {
   return registerWebviewDragPassthroughSurface(onStoreChange)

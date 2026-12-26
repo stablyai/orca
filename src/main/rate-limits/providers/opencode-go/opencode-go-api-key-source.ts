@@ -13,6 +13,9 @@ import {
   detectOpenCodeCredentialBackend,
   type OpenCodeCredentialBackend
 } from '../../../opencode/accounts/opencode-credential-backend'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 const OPENCODE_GO_INTEGRATION_ID = 'opencode-go'
 // models.dev shares this variable between OpenCode and Go.
@@ -50,12 +53,8 @@ export function getOpenCodeAuthFilePath(
   return join(resolveOpenCodeDataDirectory(environment, homeDirectory), AUTH_FILE_NAME)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function keyFromCredentialRecord(value: unknown): string | null {
-  if (!isRecord(value) || value.type !== 'api') {
+  if (!isPlainRecord(value) || value.type !== 'api') {
     return null
   }
   return trimmedKey(value.key)
@@ -79,7 +78,9 @@ function readOpenCodeInlineGoKey(environment: NodeJS.ProcessEnv): {
       const parsed: unknown = JSON.parse(content)
       return {
         configured: true,
-        key: isRecord(parsed) ? keyFromCredentialRecord(parsed[OPENCODE_GO_INTEGRATION_ID]) : null
+        key: isPlainRecord(parsed)
+          ? keyFromCredentialRecord(parsed[OPENCODE_GO_INTEGRATION_ID])
+          : null
       }
     } catch {
       // V1 ignores invalid inline JSON and then reads auth.json.
@@ -102,22 +103,14 @@ export function readOpenCodeAuthFileGoKey(
     if (raw.length > MAX_AUTH_FILE_BYTES) {
       return null
     }
-    const parsed: unknown = JSON.parse(raw)
-    if (!isRecord(parsed)) {
+    const parsed = parseJsonWithoutByteOrderMark(raw)
+    if (!isPlainRecord(parsed)) {
       return null
     }
     return keyFromCredentialRecord(parsed[OPENCODE_GO_INTEGRATION_ID])
   } catch {
     return null
   }
-}
-
-function isMissingPathError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
 }
 
 /** OpenCode 2 imports auth.json once, then /connect writes SQLite; fresh installs can have no legacy entry.
@@ -133,7 +126,7 @@ export async function readOpenCodeCredentialDatabaseGoKey(
       undefined,
       (path, error) => {
         // UNC databases are never opened here, so their listing failure supplies no read evidence.
-        if (!isWslUncPath(path) && !isMissingPathError(error)) {
+        if (!isWslUncPath(path) && !isDefinitiveAbsence(error)) {
           sawUnreadable = true
         }
       },

@@ -1,5 +1,6 @@
 import {
   onWslDistroGateNote,
+  readConfirmedRunningWslDistros,
   wasWslDistroLastSeenRunningSettled
 } from '../discovery/wsl-background-distro-gate'
 import { onConfirmedRunningWslDistros } from '../discovery/wsl-running-distro-cache'
@@ -39,6 +40,14 @@ export function isWslDistroStoppedHeld(distro: string): boolean {
 export function holdWslDistroStopped(distro: string): void {
   holds.set(key(distro), Date.now() + WSL_STOPPED_DISTRO_HOLD_MS)
   unsubscribe ??= subscribe()
+}
+
+/** For work that comes round rarely: lists once if an answer is held, which ends it for a distro that runs. */
+export async function recheckHeldWslDistros(): Promise<void> {
+  const now = Date.now()
+  if ([...holds.values()].some((until) => until > now)) {
+    await readConfirmedRunningWslDistros({ startedAfter: performance.now() })
+  }
 }
 
 function subscribe(): () => void {

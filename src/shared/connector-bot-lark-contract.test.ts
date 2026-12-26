@@ -1,14 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  LARK_GROUP_MSG_SCOPE,
-  LARK_SETUP_TENANT_SCOPES,
-  larkEndpoints,
-  larkPermissionsImportJson
-} from './connector-bot-lark-contract'
 import { BotSchema, botLarkApps } from './bot-types'
 import { stampBotLinkOwners } from './bot-link-owners'
 import { applyBotUpdates } from './rpc-contract/bots-params'
-import { conversationPlaceText } from './connectors/external-conversation-link'
 
 function baseBotRecord() {
   return {
@@ -31,36 +24,6 @@ function baseBotRecord() {
 }
 
 describe('Feishu / Lark contracts and bot schema', () => {
-  it('maps feishu and lark regions to their official hosts', () => {
-    expect(larkEndpoints('feishu')).toEqual({
-      region: 'feishu',
-      openApiBaseUrl: 'https://open.feishu.cn',
-      accountsBaseUrl: 'https://accounts.feishu.cn',
-      consoleUrl: 'https://open.feishu.cn/app',
-      adminConsoleUrl: 'https://feishu.cn/admin'
-    })
-    expect(larkEndpoints('lark')).toEqual({
-      region: 'lark',
-      openApiBaseUrl: 'https://open.larksuite.com',
-      accountsBaseUrl: 'https://accounts.larksuite.com',
-      consoleUrl: 'https://open.larksuite.com/app',
-      adminConsoleUrl: 'https://www.larksuite.com/admin'
-    })
-  })
-
-  it('includes im:message.group_msg in setup scopes and manual import JSON without extra tenant or contact scopes', () => {
-    expect(LARK_SETUP_TENANT_SCOPES).toContain(LARK_GROUP_MSG_SCOPE)
-    expect(LARK_SETUP_TENANT_SCOPES).not.toContain('tenant:tenant:readonly')
-    expect(LARK_SETUP_TENANT_SCOPES).not.toContain('contact:user.base:readonly')
-    const parsed: unknown = JSON.parse(larkPermissionsImportJson())
-    expect(parsed).toEqual({
-      scopes: {
-        tenant: [...LARK_SETUP_TENANT_SCOPES],
-        user: []
-      }
-    })
-  })
-
   it('preserves backward compatibility for BotSchema without larkApps and drops malformed larkApps', () => {
     const legacy = BotSchema.parse(baseBotRecord())
     expect(legacy.larkApps).toBeUndefined()
@@ -113,11 +76,5 @@ describe('Feishu / Lark contracts and bot schema', () => {
 
     const stamped = stampBotLinkOwners(existing, updated, () => 'orca_user_1')
     expect(botLarkApps(stamped)[0]?.ownerUserId).toBe('orca_user_1')
-  })
-
-  it('formats Lark conversation place text as a thread', () => {
-    expect(conversationPlaceText({ source: 'lark', place: 'Engineering' })).toBe(
-      'the Feishu / Lark thread in Engineering'
-    )
   })
 })

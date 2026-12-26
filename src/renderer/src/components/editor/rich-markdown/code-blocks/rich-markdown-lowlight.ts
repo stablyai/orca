@@ -2,6 +2,7 @@ import { getChangedRanges, getExtensionField } from '@tiptap/core'
 import { CodeBlock, type CodeBlockOptions } from '@tiptap/extension-code-block'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
+import { Mapping, StepMap } from '@tiptap/pm/transform'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { isMarkdownCarouselLanguage } from '../../../../../../shared/markdown/markdown-carousel'
 import { highlightMarkdownCodeSpans } from '@/lib/markdown/markdown-code-highlight'
@@ -12,10 +13,31 @@ import {
 
 type RichMarkdownCodeBlockOptions = CodeBlockOptions & {
   defaultLanguage: string | null | undefined
+  /** Code highlighted in one update, which is synchronous; blocks past it stay plain. */
+  maxHighlightedCode: number
 }
+
+type HighlightOptions = Pick<RichMarkdownCodeBlockOptions, 'defaultLanguage' | 'maxHighlightedCode'>
 
 type CodeBlockAt = { node: ProseMirrorNode; pos: number }
 type DocumentRange = { from: number; to: number }
+
+function highlightBlocks(
+  blocks: CodeBlockAt[],
+  { defaultLanguage, maxHighlightedCode }: HighlightOptions
+): Decoration[] {
+  let remaining = maxHighlightedCode
+  return blocks.flatMap((block) => {
+    if (block.node.content.size > remaining) {
+      return []
+    }
+    const decorations = highlightBlock(block, defaultLanguage)
+    if (decorations.length > 0) {
+      remaining -= block.node.content.size
+    }
+    return decorations
+  })
+}
 
 function highlightBlock(
   block: CodeBlockAt,
@@ -95,23 +117,20 @@ function findCodeBlocksNearRanges(
 function createDecorations(
   doc: ProseMirrorNode,
   name: string,
-  defaultLanguage: string | null | undefined
+  options: HighlightOptions
 ): DecorationSet {
-  return DecorationSet.create(
-    doc,
-    findAllCodeBlocks(doc, name).flatMap((block) => highlightBlock(block, defaultLanguage))
-  )
+  return DecorationSet.create(doc, highlightBlocks(findAllCodeBlocks(doc, name), options))
 }
 
 function updateDecorations(
   transaction: Transaction,
   decorationSet: DecorationSet,
   name: string,
-  defaultLanguage: string | null | undefined,
+  options: HighlightOptions,
   pluginKey: PluginKey<DecorationSet>
 ): DecorationSet {
   if (transaction.getMeta(pluginKey)) {
-    return createDecorations(transaction.doc, name, defaultLanguage)
+    return createDecorations(transaction.doc, name, options)
   }
   if (!transaction.docChanged) {
     return decorationSet
@@ -119,7 +138,7 @@ function updateDecorations(
 
   const changedRanges = getChangedRanges(transaction)
   if (changedRanges.length === 0) {
-    return createDecorations(transaction.doc, name, defaultLanguage)
+    return createDecorations(transaction.doc, name, options)
   }
 
   const oldBlocks = findCodeBlocksNearRanges(
@@ -136,25 +155,20 @@ function updateDecorations(
     return decorationSet.map(transaction.mapping, transaction.doc)
   }
 
-  const mapped = decorationSet.map(transaction.mapping, transaction.doc)
-  const staleDecorations = newBlocks.flatMap((block) =>
-    mapped.find(block.pos, block.pos + block.node.nodeSize)
+  // Mapping over replaced code drops its old colors in one pass; DecorationSet.remove is quadratic.
+  const mapping = new Mapping(
+    oldBlocks.map(({ node, pos }) => new StepMap([pos, node.nodeSize, node.nodeSize]))
   )
-  const cleaned = staleDecorations.length > 0 ? mapped.remove(staleDecorations) : mapped
+  mapping.appendMapping(transaction.mapping)
+  const cleaned = decorationSet.map(mapping, transaction.doc)
 
-  return cleaned.add(
-    transaction.doc,
-    newBlocks.flatMap((block) => highlightBlock(block, defaultLanguage))
-  )
+  return cleaned.add(transaction.doc, highlightBlocks(newBlocks, options))
 }
 
 function createRichMarkdownHighlightPlugin({
   name,
-  defaultLanguage
-}: {
-  name: string
-  defaultLanguage: string | null | undefined
-}): Plugin<DecorationSet> {
+  ...options
+}: HighlightOptions & { name: string }): Plugin<DecorationSet> {
   const key = new PluginKey<DecorationSet>('richMarkdownHighlight')
   let initializedWithHighlights = false
   return new Plugin<DecorationSet>({
@@ -162,10 +176,10 @@ function createRichMarkdownHighlightPlugin({
     state: {
       init: (_, { doc }) => {
         initializedWithHighlights = isPierreHighlightsReady()
-        return createDecorations(doc, name, defaultLanguage)
+        return createDecorations(doc, name, options)
       },
       apply: (transaction, decorationSet) =>
-        updateDecorations(transaction, decorationSet, name, defaultLanguage, key)
+        updateDecorations(transaction, decorationSet, name, options, key)
     },
     view: (editorView) => {
       const refresh = (): void => {
@@ -231,7 +245,8 @@ export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<RichMarkdownCodeBl
   addOptions() {
     return {
       ...CodeBlock.options,
-      defaultLanguage: null
+      defaultLanguage: null,
+      maxHighlightedCode: Infinity
     }
   },
   addKeyboardShortcuts() {
@@ -252,7 +267,8 @@ export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<RichMarkdownCodeBl
       ...(basePlugins?.() ?? []),
       createRichMarkdownHighlightPlugin({
         name: this.name,
-        defaultLanguage: this.options.defaultLanguage
+        defaultLanguage: this.options.defaultLanguage,
+        maxHighlightedCode: this.options.maxHighlightedCode
       })
     ]
   }

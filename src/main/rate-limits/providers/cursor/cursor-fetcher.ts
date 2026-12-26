@@ -188,6 +188,7 @@ export async function fetchCursorRateLimits(
   options: {
     signal?: AbortSignal
     authReadResult?: CursorAuthReadResult
+    onSessionFallback?: (session: CursorAuthSession) => void
     networkProxySettings?: NetworkProxySettings
     retryLinuxKeyringError?: boolean
   } = {}
@@ -305,5 +306,9 @@ export async function fetchCursorRateLimits(
         failureKind: 'network'
       }
     })
+  } finally {
+    if (sessionRef.current !== readResult.session) {
+      options.onSessionFallback?.(sessionRef.current)
+    }
   }
 }

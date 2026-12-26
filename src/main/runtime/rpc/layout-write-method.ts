@@ -1,7 +1,8 @@
-// A method answering a client's layout-changing request; with the switch on its reply waits for main's commit and names the frame that shows it.
+// A method answering a client's layout-changing request; its reply waits for main's commit and names the frame that shows it.
 import type { ZodType } from 'zod'
 import { startSpan } from '../../observability/tracer'
 import { isAgentRpcCaller } from './callers/rpc-caller-identity'
+import type { DeclaresCallers } from './callers/rpc-method-callers'
 import { defineMethod, type RpcTypedMethod } from './core'
 
 function layoutApplyCommandType(params: unknown): string {
@@ -25,7 +26,7 @@ export function defineLayoutWriteMethod<
   TSchema extends ZodType | null,
   TResult extends Promise<object>
 >(
-  spec: Omit<RpcTypedMethod<TName, TSchema, TResult>, 'answersLayoutWrite'>
+  spec: Omit<RpcTypedMethod<TName, TSchema, TResult>, 'answersLayoutWrite'> & DeclaresCallers<TName>
 ): RpcTypedMethod<TName, TSchema, TResult> {
   const { handler } = spec
   return defineMethod({

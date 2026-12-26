@@ -1,4 +1,3 @@
-import { readdir } from 'node:fs/promises'
 import { existsSync, readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
@@ -17,19 +16,6 @@ export function profileStateJsonExportPaths(dataFile: string): readonly string[]
     return []
   }
   return parseExportPaths(dataFile, readdirSync(directory))
-}
-
-export async function profileStateJsonExportPathsAsync(
-  dataFile: string
-): Promise<readonly string[]> {
-  try {
-    return parseExportPaths(dataFile, await readdir(dirname(dataFile)))
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return []
-    }
-    throw error
-  }
 }
 
 function parseExportPaths(dataFile: string, entries: string[]): readonly string[] {

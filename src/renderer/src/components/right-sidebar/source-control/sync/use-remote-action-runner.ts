@@ -16,8 +16,11 @@ import type { SourceControlWorktreeContext } from '../listing/use-worktree-conte
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { refreshSourceControlAfterRemoteAction, resolveRemoteActionError } from './remote-refresh'
 import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
+import { recordFailedRemoteAction } from './settle-worktree-notices'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { runGitRemoteOutcome } from '@/diagnostics/telemetry/workflow-outcomes'
 
 export type SourceControlRemoteActionKind =
   | 'push'
@@ -132,25 +135,27 @@ export function useSourceControlRemoteActionRunner({
           try {
             if (kind === 'publish' || kind === 'push' || kind === 'force_push') {
               if (memberPush && memberReview) {
+                const op = kind === 'force_push' ? 'force_push' : 'push'
                 const end = appStoreActions.beginRemoteOperation(kind, target.worktreeId)
-                await runWithFinally(async () => {
-                  const proof = options?.memberProof ?? memberReview.capture?.()
-                  if (proof && !options?.target && !options?.memberProof) {
-                    await verifyMemberProof(proof, target, head, branchName, entries, {
-                      kind: 'push',
-                      upstream: displayedUpstream
-                    })
-                  }
-                  await memberReview.push(
-                    {
+                const tel = () => useAppStore.getState().settings?.telemetry
+                await runGitRemoteOutcome(tel, op, (markPush) =>
+                  runWithFinally(async () => {
+                    const proof = options?.memberProof ?? memberReview.capture?.()
+                    if (proof && !options?.target && !options?.memberProof) {
+                      const opts = { kind: 'push' as const, upstream: displayedUpstream }
+                      await verifyMemberProof(proof, target, head, branchName, entries, opts)
+                    }
+                    const forceWithLease =
+                      kind === 'force_push' ? reviewedPushLease(displayedUpstream) : false
+                    markPush()
+                    const req = {
                       pushTarget: target.pushTarget,
-                      forceWithLease:
-                        kind === 'force_push' ? reviewedPushLease(displayedUpstream) : false,
+                      forceWithLease,
                       setUpstream: kind === 'publish'
-                    },
-                    proof
-                  )
-                }, end)
+                    }
+                    await memberReview.push(req, proof)
+                  }, end)
+                )
               } else {
                 await pushBranch(
                   target.worktreeId,
@@ -251,7 +256,7 @@ export function useSourceControlRemoteActionRunner({
             const actionError: SourceControlActionError = {
               kind,
               message: resolveRemoteActionError(kind, error),
-              rawError: error instanceof Error ? error.message : String(error),
+              rawError: errorMessage(error),
               syncPushStage: kind === 'sync' ? isSyncPushStageError(error) : false,
               branchName: failureBranchName,
               worktreePath: target.worktreePath,
@@ -259,7 +264,7 @@ export function useSourceControlRemoteActionRunner({
               entriesSnapshotTotalCount: recoveryEntrySnapshot.totalCount,
               sequence
             }
-            operationStore.setState({ remoteActionError: actionError })
+            recordFailedRemoteAction(operationStore, target.worktreeId, actionError)
             return { status: 'failed', error: actionError }
           }
         },

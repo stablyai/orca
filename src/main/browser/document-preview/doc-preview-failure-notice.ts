@@ -1,29 +1,16 @@
+import { webContents } from 'electron'
 import {
   DOC_PREVIEW_LOAD_FAILURE_CHANNEL,
   type DocPreviewFailure
 } from '../../../shared/document-preview/doc-preview-scheme'
+import { sendToSenderWindow } from '../../window/app-window-routing'
+import { getDocPreviewGrantOwnerWebContentsId } from './doc-preview-grant-owners'
 
-type DocPreviewFailureSink = {
-  send: (channel: string, payload: DocPreviewFailure) => void
-  isDestroyed?: () => boolean
-}
-
-let failureSink: DocPreviewFailureSink | null = null
-
-export function setDocPreviewFailureSink(sink: DocPreviewFailureSink | null): void {
-  failureSink = sink
-}
-
-// The shell cannot inspect guest HTTP status; push failures so it can replace the rendered error body.
+// The shell cannot inspect guest HTTP status; push failures to the window that minted the grant.
 export function publishDocPreviewFailure(failure: DocPreviewFailure): void {
-  const sink = failureSink
-  // Reads can outlive their window; a destroyed sink must not break the protocol handler.
-  if (!sink || sink.isDestroyed?.()) {
-    return
-  }
-  try {
-    sink.send(DOC_PREVIEW_LOAD_FAILURE_CHANNEL, failure)
-  } catch {
-    failureSink = null
+  const ownerId = getDocPreviewGrantOwnerWebContentsId(failure.grantId)
+  const owner = ownerId === undefined ? undefined : webContents.fromId(ownerId)
+  if (owner) {
+    sendToSenderWindow(owner, DOC_PREVIEW_LOAD_FAILURE_CHANNEL, failure)
   }
 }

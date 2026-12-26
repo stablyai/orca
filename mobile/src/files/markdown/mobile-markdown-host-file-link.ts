@@ -15,6 +15,7 @@ import {
   type MobileFilePreviewHref,
   type MobileFilePreviewRouteParams
 } from '../preview/mobile-file-preview-route'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 const TIMEOUT_PATTERN = /timed?\s*out|\bETIMEDOUT\b/i
 const RAW_TRANSPORT_DETAIL_PATTERN =
@@ -28,6 +29,9 @@ export type MobileMarkdownHostPathTarget = {
   path: string
   line: number | null
   column: number | null
+  /** Read a plain link such as `/docs/a.md` in a workspace document from the repository root, as
+   *  GitHub does. */
+  rootRelative?: boolean
 }
 
 export type MobileMarkdownHostPathRequest = {
@@ -37,25 +41,24 @@ export type MobileMarkdownHostPathRequest = {
   column: number | null
 }
 
+type MobileMarkdownHostFileLinkFailure = {
+  ok: false
+  kind: 'invalid' | 'directory' | 'not-found' | 'timeout' | 'error'
+  message: string
+}
+
 export type MobileMarkdownHostFileLinkResult =
   | { ok: true; href: MobileFilePreviewHref }
-  | { ok: false; kind: 'invalid' | 'directory' | 'not-found' | 'error'; message: string }
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
+  | MobileMarkdownHostFileLinkFailure
 
 function nonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
-function openFailed(
-  path: string,
-  kind: 'invalid' | 'error' = 'error'
-): Extract<MobileMarkdownHostFileLinkResult, { ok: false }> {
+function openFailed(path: string): MobileMarkdownHostFileLinkFailure {
   return {
     ok: false,
-    kind,
+    kind: 'error',
     message: path
       ? translate('files.markdownFileLink.openFailed', "Couldn't open {{path}}", { path })
       : translate('files.filePreviewScreen.openFailed', 'Unable to open file')
@@ -136,6 +139,11 @@ export function buildMobileMarkdownHostPathRequest(
   if (!path || path.includes('\0')) {
     return null
   }
+  // `/../` leaves the repository.
+  if (target.rootRelative) {
+    const rooted = relativePathFromWorktreeRoot('', path)
+    return rooted && !/^\.\.(?:\/|$)/.test(rooted) ? { requestPath: rooted, line, column } : null
+  }
   if (isRuntimePathAbsolute(path) || isWindowsAbsolutePathLike(path) || /^~[\\/]/.test(path)) {
     return { requestPath: path, line, column }
   }
@@ -158,23 +166,23 @@ export function buildMobileMarkdownHostPathRequest(
   return null
 }
 
-function cleanHostMessage(message: unknown): string | null {
+function hostReportedFailure(message: unknown, path: string): MobileMarkdownHostFileLinkFailure {
   const trimmed = typeof message === 'string' ? message.trim() : ''
   return trimmed && !RAW_TRANSPORT_DETAIL_PATTERN.test(trimmed) && trimmed.length <= 160
-    ? trimmed
-    : null
+    ? { ok: false, kind: 'error', message: trimmed }
+    : openFailed(path)
 }
 
-function transportErrorMessage(error: unknown, path: string): string {
-  const raw = (
-    error instanceof Error ? error.message : typeof error === 'string' ? error : ''
-  ).trim()
-  if (TIMEOUT_PATTERN.test(raw)) {
-    return path
-      ? translate('files.markdownFileLink.timedOut', 'Timed out opening {{path}}', { path })
-      : translate('files.markdownFileLink.timedOutHost', 'Timed out waiting for the host')
+function transportFailure(error: unknown, path: string): MobileMarkdownHostFileLinkFailure {
+  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  if (!TIMEOUT_PATTERN.test(raw)) {
+    return hostReportedFailure(raw, path)
   }
-  return cleanHostMessage(raw) ?? openFailed(path).message
+  return {
+    ok: false,
+    kind: 'timeout',
+    message: translate('files.markdownFileLink.timedOut', 'Timed out opening {{path}}', { path })
+  }
 }
 
 /** Resolve a Markdown file link on the file-owning execution host and return an in-app preview href. */
@@ -185,7 +193,7 @@ export async function resolveMobileMarkdownHostFileLink(
 ): Promise<MobileMarkdownHostFileLinkResult> {
   const request = buildMobileMarkdownHostPathRequest(params, target)
   if (!request) {
-    return openFailed(target.path, 'invalid')
+    return { ...openFailed(target.path), kind: 'invalid' }
   }
   if (params.confined === '1') {
     return {
@@ -210,12 +218,11 @@ export async function resolveMobileMarkdownHostFileLink(
       { timeoutMs: 10_000 }
     )
   } catch (error) {
-    return { ok: false, kind: 'error', message: transportErrorMessage(error, request.requestPath) }
+    return transportFailure(error, request.requestPath)
   }
 
   if (!response.ok) {
-    const message = cleanHostMessage(response.error.message)
-    return message ? { ok: false, kind: 'error', message } : openFailed(request.requestPath)
+    return hostReportedFailure(response.error.message, request.requestPath)
   }
 
   let resolved: Record<string, unknown>
@@ -317,8 +324,7 @@ export async function resolveMobileMarkdownHostFileLink(
       return worktreeResult(nonEmptyString(openTarget.relativePath))
     }
     if (openTarget.kind === 'unsupported') {
-      const message = cleanHostMessage(openTarget.reason)
-      return message ? { ok: false, kind: 'error', message } : openFailed(request.requestPath)
+      return hostReportedFailure(openTarget.reason, request.requestPath)
     }
     return openFailed(request.requestPath)
   }

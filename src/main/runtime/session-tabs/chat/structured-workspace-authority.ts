@@ -31,7 +31,7 @@ import {
 } from '../../workspaces/catalog/runtime-folder-workspace'
 import { scanRuntimeWorktreesUntilNotOvertaken } from '../../workspaces/catalog/runtime-witnessed-worktree-scan'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import type { RuntimeWorktreeScanResult } from '../../workspaces/catalog/repo-worktree-resolution-scan'
 
 export class StructuredWorkspaceUnavailable extends Error {
@@ -62,25 +62,16 @@ function workspacePathsMatch(
   )
 }
 
-/** A moved project's workspace, resolved from the moved-chat record once its retained row is gone. */
-function rowlessMovedWorkspace(
+/** A moved project's workspace, from the moved-chat record where its row can't say. */
+function movedChatWorkspace(
   store: RuntimeStore,
   { executionHostId, workspaceId }: AgentSessionExecutionLocation
 ): { path: string; registered: () => boolean } | null {
-  const project =
-    executionHostId === LOCAL_EXECUTION_HOST_ID
-      ? rowlessWslMovedProjectForWorkspace(store, workspaceId)
-      : null
-  if (!project) {
-    return null
-  }
-  return {
-    path:
-      project.kind === 'folder'
-        ? project.path
-        : (splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ?? project.path),
-    registered: () => rowlessWslMovedProjectForWorkspace(store, workspaceId) !== null
-  }
+  const path =
+    executionHostId === LOCAL_EXECUTION_HOST_ID ? wslMovedChatFolder(store, workspaceId) : null
+  return path === null
+    ? null
+    : { path, registered: () => wslMovedChatFolder(store, workspaceId) !== null }
 }
 
 // A retained record addresses a resource; only that resource's owner can admit publication.
@@ -96,19 +87,19 @@ export async function prepareStructuredWorkspaceAuthority(
   let registered: () => boolean
   let repo: Repo | undefined
   let affirmative = false
-  const moved = rowlessMovedWorkspace(store, location)
+  const moved = movedChatWorkspace(store, location)
   if (moved) {
-    // Its chats stay here once the retained row is gone; the host, not a scan here, owns its files.
+    // Its chats stay here; the host, not a scan here, owns its files.
     ;({ path, registered } = moved)
   } else if (folder?.type === 'folder') {
-    if (!store.getFolderWorkspaces || !store.getProjectGroups) {
+    if (!store.getFolderWorkspaces) {
       throw new StructuredWorkspaceUnavailable('unknown')
     }
     const folderNow = () =>
       resolveQualifiedFolderWorkspaceResult(
         {
           folderWorkspaces: store.getFolderWorkspaces?.(),
-          projectGroups: store.getProjectGroups?.(),
+          projectGroups: store.getProjectGroups(),
           repos: store.getRepos()
         },
         folder.folderWorkspaceId,

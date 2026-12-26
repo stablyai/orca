@@ -5,6 +5,8 @@ export type NormalizedAxFrame = { x: number; y: number; width: number; height: n
 // Matches serve-sim's own snapshot cap; an unbounded tree can flood agent output.
 const MAX_AX_NODES = 500
 
+export type AxOrientation = 'portrait' | 'landscape'
+
 export type NormalizedAxNode = {
   role: string
   type: string
@@ -14,6 +16,8 @@ export type NormalizedAxNode = {
   id?: string
   frame: NormalizedAxFrame
   children: NormalizedAxNode[]
+  /** On the first root: which way up the app is drawn, which can differ from the device's rotation. */
+  orientation?: AxOrientation
   // Present when children were dropped by the node cap.
   truncated?: true
 }
@@ -50,7 +54,10 @@ function round4(value: number): number {
   return Math.round(value * 10_000) / 10_000
 }
 
-function normalizeFrame(frame: NormalizedAxFrame, screen: NormalizedAxFrame): NormalizedAxFrame {
+export function normalizeFrame(
+  frame: NormalizedAxFrame,
+  screen: NormalizedAxFrame
+): NormalizedAxFrame {
   return {
     x: round4((frame.x - screen.x) / screen.width),
     y: round4((frame.y - screen.y) / screen.height),
@@ -102,6 +109,9 @@ export function normalizeServeSimAxTree(roots: unknown[]): NormalizedAxNode[] {
       break
     }
     normalized.push(normalizeNode(root, screen, budget))
+  }
+  if (normalized[0]) {
+    normalized[0].orientation = screen.width > screen.height ? 'landscape' : 'portrait'
   }
   return normalized
 }

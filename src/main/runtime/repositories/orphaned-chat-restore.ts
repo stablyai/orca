@@ -1,5 +1,8 @@
 import type { Repo } from '../../../shared/repository/repo-types'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  isRepoOnCatalogHost
+} from '../../../shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { planOrphanedChatRekeys } from './orphaned-chat-rekey'
 import {
@@ -21,13 +24,18 @@ type ProjectStore = ProjectRuntimeResolutionStore & {
 /** Moves a removed copy's saved chats onto a newly added project once its whole add flow has committed; never throws. */
 export async function restoreOrphanedChats(store: ProjectStore, repo: Repo): Promise<void> {
   try {
+    // Only this machine's removals are recorded; another host's path means nothing on this disk.
+    if (!isRepoOnCatalogHost(repo)) {
+      return
+    }
     // A removed id that is live again keeps its chats.
-    const candidates = (await settledRemovedProjects(repo)).filter(
+    const candidates = (await settledRemovedProjects(repo, await readProjectIdentity(repo))).filter(
       (tombstone) => !store.getRepo(tombstone.repoId)
     )
     if (candidates.length === 0) {
       return
     }
+    // Read again: the folder may have been replaced while the removal settled.
     const identity = await readProjectIdentity(repo)
     // The re-added project may itself have been removed while we waited.
     if (!store.getRepo(repo.id)) {
