@@ -21,6 +21,7 @@ import {
 import { buildSystemSshPortForwardArgs } from '../../ssh/system-transport/forwarding/system-ssh-forward-process'
 import { reserveLocalForwardPort } from '../../ssh/system-transport/forwarding/system-ssh-forward-port-reservation'
 import { cancelMuxedLocalForward } from '../../ssh/system-transport/forwarding/system-ssh-muxed-forward-cancel'
+import type { SystemSshBuildArgsOptions } from '../../ssh/system-transport/system-ssh-args'
 import { errorMessage } from '../../../shared/errors/error-message'
 
 type OrcadManagedTunnelTransportDependencies = {
@@ -35,13 +36,32 @@ type OrcadManagedTunnelTransportDependencies = {
   reserveLocalPort: (conn: SshConnection, options: PortForwardStartOptions) => Promise<unknown>
 }
 
+/** The forward must not ask for a second login when the bridge can reuse the command login. Without a shared login the bridge would ask once per socket, so the forward may ask. */
+function managedTunnelForwardOptions(conn: SshConnection): SystemSshBuildArgsOptions {
+  const options = systemSshForwardBuildArgsOptions(conn)
+  if (conn.sharedLoginSocketPath() === null) {
+    return options
+  }
+  return {
+    ...options,
+    nonInteractive: true,
+    // `sshPath` marks a host with an `-sk` identity; any other host's ssh may predate the option.
+    skipSecurityKeys: options.sshPath !== undefined,
+    // A jump host's ssh inherits this but not BatchMode. An empty askpass asks nowhere; `never` would ask on a terminal.
+    env: { SSH_ASKPASS: '', SSH_ASKPASS_REQUIRE: 'force' }
+  }
+}
+
 export class OrcadManagedTunnelTransportProvider implements SshPortForwardProvider {
   // Reconnect may change sshd or authentication; scope fallback by transport generation.
   private readonly bridgedGenerations = new WeakMap<SshConnection, number>()
 
   constructor(
     private readonly dependencies: OrcadManagedTunnelTransportDependencies = {
-      forwards: [new Ssh2PortForwardProvider(), new SystemSshPortForwardProvider()],
+      forwards: [
+        new Ssh2PortForwardProvider(),
+        new SystemSshPortForwardProvider(managedTunnelForwardOptions)
+      ],
       stdio: new OrcadStdioBridgePortForwardProvider(),
       probe: probeTcpForwarding,
       checkForward: checkForwardChannel,
@@ -161,7 +181,7 @@ export function reserveManagedTunnelLocalPort(
   if (!conn.usesSystemSshTransport()) {
     return reserveLocalForwardPort(options.localPort)
   }
-  const buildArgsOptions = systemSshForwardBuildArgsOptions(conn)
+  const buildArgsOptions = managedTunnelForwardOptions(conn)
   const orphanArgs = buildSystemSshPortForwardArgs(
     conn.getTarget(),
     options.localPort,
