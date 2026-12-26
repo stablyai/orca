@@ -25,6 +25,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import type { WindowOwnershipSnapshot } from '../../../../../../shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
@@ -89,6 +90,11 @@ export function strandedDraftWorkspace(
   const host = parseExecutionHostId(executionHostId)
   // Creating its file on a server that is not connected could start that server.
   if (!host || (host.kind === 'runtime' && !isRuntimeConnected(state, host.environmentId))) {
+    return 'wait'
+  }
+  // Two hosts list this workspace and the other one's is selected: the tab would go there.
+  const tabsGoTo = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
+  if (tabsGoTo !== (host.kind === 'runtime' ? host.environmentId : null)) {
     return 'wait'
   }
   // Its window recovers it; main refuses a tab from this one.

@@ -9,6 +9,7 @@ import {
   assertEditorFileOperationCurrent,
   captureEditorFileOperationProvenance
 } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
@@ -74,6 +75,14 @@ export async function reopenClosedUnsavedFiles(
         { worktreeId, operationProvenance },
         worktree.path
       )
+      const environmentId =
+        context.target.kind === 'environment' ? context.target.environmentId : null
+      const assertTabGoesToOwner = (): void => {
+        if (runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId) !== environmentId) {
+          throw new Error("Another host's copy of the workspace is selected")
+        }
+      }
+      assertTabGoesToOwner()
       const { createUntitledMarkdownFile } = await loadChunkWithRetry(
         () => import('@/lib/editor/file-operations/create-untitled-markdown'),
         { reloadKey: 'closed-unsaved-files-toast', canRecover: () => false }
@@ -106,10 +115,10 @@ export async function reopenClosedUnsavedFiles(
           ...fileInfo,
           id: fileInfo.filePath,
           isDirty: false,
-          runtimeEnvironmentId:
-            context.target.kind === 'environment' ? context.target.environmentId : undefined
+          runtimeEnvironmentId: environmentId ?? undefined
         }
       }
+      assertTabGoesToOwner()
       const store = useAppStore.getState()
       const fileId = await store.openFile(fileInfo, {
         preview: false,

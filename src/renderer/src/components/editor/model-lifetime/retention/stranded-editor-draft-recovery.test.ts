@@ -584,3 +584,54 @@ it('opens a text once when its list is read again while it opens', async () => {
   await vi.dynamicImportSettled()
   expect(created).toEqual(['/other'])
 })
+
+const twinOfServerWorkspace = () =>
+  useAppStore.setState(({ repos, worktreesByRepo }) => ({
+    repos: [...repos, { ...repo('there', 'ssh:box'), connectionId: 'box' }],
+    worktreesByRepo: {
+      ...worktreesByRepo,
+      there: [
+        ...worktreesByRepo.there!,
+        makeWorktree({ id: 'there::/srv', repoId: 'there', path: '/srv', hostId: 'ssh:box' })
+      ]
+    }
+  }))
+const select = (activeWorktreeId: string, activeWorkspaceExecutionHostId: ExecutionHostId) =>
+  useAppStore.setState({ activeWorktreeId, activeWorkspaceExecutionHostId })
+
+it("keeps a server's text while another host's copy of its workspace would get the tab", async () => {
+  twinOfServerWorkspace()
+  connect()
+  useAppStore.setState({ strandedEditorDrafts: { 'there::/srv': [draft('server', 'server')] } })
+  recoverStrandedEditorDrafts()
+  await settle()
+  select('there::/srv', 'ssh:box')
+  await settle()
+  expect(created).toEqual([])
+  expect(Object.keys(useAppStore.getState().strandedEditorDrafts)).toEqual(['there::/srv'])
+
+  select('there::/srv', SERVER)
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  expect(recovered()).toEqual({ server: 'there::/srv' })
+})
+
+it("keeps a server's text when another host's copy is selected while its file is made", async () => {
+  twinOfServerWorkspace()
+  connect()
+  select('there::/srv', SERVER)
+  const reopening = reopenClosedUnsavedFiles(
+    [
+      {
+        fileId: 'a',
+        filePath: '/old/a.ts',
+        content: 'server',
+        workspace: { worktreeId: 'there::/srv', executionHostId: SERVER }
+      }
+    ],
+    { asDirtyDrafts: true }
+  )
+  select('there::/srv', 'ssh:box')
+  expect(await reopening).toHaveLength(1)
+  expect(created).toHaveLength(1)
+  expect(recovered()).toEqual({})
+})

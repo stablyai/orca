@@ -6,6 +6,7 @@ import { sameValues } from './server-layout-frame-routing-inputs'
 import { syncPureClientPartitionFreeze } from './server-layout-stream-policy'
 import { redrawRelistedWorkspaces } from './relisted-server-workspaces'
 import { createReturnedWorkspaceTexts } from './returned-workspace-texts'
+import { createTabsForHiddenUnsavedFiles } from './unsaved-files-without-tab'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 import {
   registerPureClientOverlayFlush,
@@ -30,6 +31,7 @@ export function createPureClientFreezeController(
   let stopFreezeWatch: (() => void) | null = null
   let filesAtLastFrame: readonly unknown[] = []
   const returnedTexts = createReturnedWorkspaceTexts(environmentId)
+  const showHiddenUnsavedFiles = createTabsForHiddenUnsavedFiles(environmentId, getState)
   const overlaySync = createPureClientDesktopOverlaySync(environmentId, {
     readStateForUnload: () => (frozen ? getState() : null),
     sendPatch: (envId, patch) => {
@@ -104,6 +106,7 @@ export function createPureClientFreezeController(
         void flushOverlay()
       }
       void returnedTexts.recover(keys)
+      showHiddenUnsavedFiles(keys)
     },
     unfreeze: (notifyMain) => {
       if (handoverReported || frozen) {
