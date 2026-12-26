@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  effectiveGitHubRemoteHost,
   gitHubSshConfigHostAlias,
   parseGitHubOwnerRepo,
   parseGitHubOwnerRepoWithResolvedSshHostname,
@@ -41,6 +42,48 @@ describe('parseGitHubOwnerRepo', () => {
   it('rejects SCP-style remotes with nested paths or empty repo names', () => {
     expect(parseGitHubRemoteIdentity('git@github.com:group/sub/repo.git')).toBeNull()
     expect(parseGitHubRemoteIdentity('git@github.com:stablyai/.git')).toBeNull()
+  })
+
+  it('normalizes web www.github.com remotes to github.com while preserving SSH alias expansion and rejecting other hosts', () => {
+    const githubIdentity = { host: 'github.com', owner: 'org', repo: 'repo' }
+    const ownerRepo = { owner: 'org', repo: 'repo' }
+    for (const remote of [
+      'https://www.github.com/org/repo.git',
+      'http://www.github.com/org/repo.git'
+    ]) {
+      expect(parseGitHubRemoteIdentity(remote)).toEqual(githubIdentity)
+      expect(parseGitHubOwnerRepo(remote)).toEqual(ownerRepo)
+    }
+
+    for (const remote of [
+      'git@www.github.com:org/repo.git',
+      'ssh://git@www.github.com/org/repo.git'
+    ]) {
+      expect(parseGitHubRemoteIdentity(remote)).toEqual({
+        host: 'www.github.com',
+        owner: 'org',
+        repo: 'repo'
+      })
+      expect(gitHubSshConfigHostAlias(remote)).toBe('www.github.com')
+      expect(parseGitHubOwnerRepoWithResolvedSshHostname(remote, 'www.github.com')).toEqual(
+        ownerRepo
+      )
+      expect(parseGitHubOwnerRepoWithResolvedSshHostname(remote, 'github.com')).toEqual(ownerRepo)
+      expect(parseGitHubOwnerRepoWithResolvedSshHostname(remote, 'github.acme.internal')).toBeNull()
+    }
+    expect(effectiveGitHubRemoteHost('www.github.com')).toBe('github.com')
+    expect(effectiveGitHubRemoteHost('www.github.com', 'github.acme.internal')).toBe(
+      'github.acme.internal'
+    )
+
+    for (const [remote, host] of [
+      ['https://www.github.acme.internal/org/repo.git', 'www.github.acme.internal'],
+      ['https://www.github.com:8443/org/repo.git', 'www.github.com:8443'],
+      ['https://www.ssh.github.com/org/repo.git', 'www.ssh.github.com']
+    ]) {
+      expect(parseGitHubRemoteIdentity(remote)).toEqual({ host, owner: 'org', repo: 'repo' })
+      expect(parseGitHubOwnerRepo(remote)).toBeNull()
+    }
   })
 })
 

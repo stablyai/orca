@@ -3,6 +3,11 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../share
 
 export type GitHubRemoteIdentity = GitHubOwnerRepo & { host: string }
 
+function normalizeGitHubWebHost(host: string): string {
+  const normalized = normalizeGitHubRemoteHost(host)
+  return normalized === 'www.github.com' ? 'github.com' : normalized
+}
+
 /** GitHub SSH certificate users can be org-<id>, not just git. */
 const SCP_REMOTE_PATTERN = /^[^@\s/:]+@([^:\s/]+):(\S+)$/
 
@@ -105,7 +110,16 @@ export function parseGitHubRemoteIdentity(remoteUrl: string): GitHubRemoteIdenti
       return null
     }
     const path = parseGitHubRemotePath(url.pathname)
-    return path ? { host: normalizeGitHubRemoteHost(hostFromRemoteUrl(url)), ...path } : null
+    if (!path) {
+      return null
+    }
+    const protocol = url.protocol.toLowerCase()
+    const parsedHost = hostFromRemoteUrl(url)
+    const host =
+      protocol === 'http:' || protocol === 'https:'
+        ? normalizeGitHubWebHost(parsedHost)
+        : normalizeGitHubRemoteHost(parsedHost)
+    return { host, ...path }
   } catch {
     return null
   }
@@ -138,7 +152,7 @@ export function parseGitHubOwnerRepoWithResolvedSshHostname(
   if (!identity) {
     return null
   }
-  if (normalizeGitHubRemoteHost(resolvedSshHostname.trim()) !== 'github.com') {
+  if (normalizeGitHubWebHost(resolvedSshHostname.trim()) !== 'github.com') {
     return null
   }
   return { owner: identity.owner, repo: identity.repo }
@@ -150,5 +164,5 @@ export function effectiveGitHubRemoteHost(
   resolvedSshHostname?: string | null
 ): string {
   const candidate = resolvedSshHostname?.trim() || parsedHost
-  return normalizeGitHubRemoteHost(candidate)
+  return normalizeGitHubWebHost(candidate)
 }
