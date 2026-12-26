@@ -15,7 +15,7 @@ import {
   agentSessionRefusalError,
   refuse,
   type AgentSessionWireRefusal
-} from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionFingerprintConflict } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { RpcContext } from '../../../core'
@@ -41,7 +41,7 @@ import {
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { expectingCreatorToReadPromptSuggestions } from './structured-agent-session-creator-reads'
 import { createWithLaunchClaudeAccount } from '../../../../orchestration/db/launch-accounts/launch-claude-account-lookup'
-import { AgentLaunchSessionAlreadyExistsError } from '../../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
+import { AgentLaunchSessionAlreadyExistsError } from '#shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { projectReceiptDeviceAttach } from '../subscriptions/structured-agent-session-receipt-devices'
 import {
   structuredAgentSessionClosedBeforeCreate,
@@ -135,17 +135,36 @@ export async function handleStructuredAgentSessionCreate(
       reason: 'requestMalformed'
     })
   }
-  return outsideLaunchAccountCreate(ctx, params.agent, params.envelope.sessionId, async () => {
-    if ('worktree' in params && params.forkFrom) {
-      await ensureHostInstalled(ctx, params.agent)
-      return requireHost(ctx, params.agent).serializeCreateIntent(
-        callerFor(ctx).callerKey,
-        params.envelope,
-        () => resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
-      )
+  let reached = false
+  try {
+    return await outsideLaunchAccountCreate(
+      ctx,
+      params.agent,
+      params.envelope.sessionId,
+      async () => {
+        reached = true
+        if ('worktree' in params && params.forkFrom) {
+          await ensureHostInstalled(ctx, params.agent)
+          return requireHost(ctx, params.agent).serializeCreateIntent(
+            callerFor(ctx).callerKey,
+            params.envelope,
+            () => resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
+          )
+        }
+        return resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
+      }
+    )
+  } catch (error) {
+    if (reached) {
+      throw error
     }
-    return resolveAndCommitStructuredAgentSessionCreate(params, ctx, capture)
-  })
+    // The account step failed before the create ran, so nothing exists: refuse, as the create would.
+    const { refusal } = await resolveUncommittedStructuredCreate<never>(
+      () => Promise.reject(error),
+      params.agent
+    )
+    return { ok: false as const, refusal }
+  }
 }
 
 async function resolveAndCommitStructuredAgentSessionCreate(

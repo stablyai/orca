@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import type { RpcContext } from '../../../core'
 import { createWithLaunchClaudeAccount } from '../../../../orchestration/db/launch-accounts/launch-claude-account-lookup'
 import { handleStructuredAgentSessionCreate } from './structured-agent-session-create-handler'
+import { ensureStructuredHostInstalled } from './structured-agent-session-gate'
 import type * as Gate from './structured-agent-session-gate'
 
 vi.mock('./structured-agent-session-gate', async (importOriginal) => ({
@@ -18,10 +19,12 @@ it('refuses a create of an id an --account launch is still creating, while no ch
   const recorded: string[] = []
   const launch = createWithLaunchClaudeAccount({
     db: {
-      getLaunchClaudeAccount: () => null,
-      recordLaunchClaudeAccount: (sessionId, accountId) =>
-        recorded.push(`${sessionId}=${accountId}`),
-      deleteLaunchClaudeAccount: () => {}
+      launchClaudeAccounts: {
+        getLaunchClaudeAccount: () => null,
+        recordLaunchClaudeAccount: (sessionId, accountId) =>
+          recorded.push(`${sessionId}=${accountId}`),
+        deleteLaunchClaudeAccount: () => {}
+      }
     },
     sessionId: 'session-1',
     accountId: 'work',
@@ -67,9 +70,11 @@ it('clears a binding a crash left for the id of a new Claude chat before creatin
     caller: { kind: 'desktop' },
     runtime: {
       getExistingOrchestrationDbForReceipts: () => ({
-        getLaunchClaudeAccount: () => 'work',
-        recordLaunchClaudeAccount: () => {},
-        deleteLaunchClaudeAccount: (sessionId: string) => deleted.push(sessionId)
+        launchClaudeAccounts: {
+          getLaunchClaudeAccount: () => 'work',
+          recordLaunchClaudeAccount: () => {},
+          deleteLaunchClaudeAccount: (sessionId: string) => deleted.push(sessionId)
+        }
       })
     }
   } as unknown as RpcContext
@@ -87,4 +92,44 @@ it('clears a binding a crash left for the id of a new Claude chat before creatin
   // The create itself fails on the stub runtime; the binding was cleared before it ran.
   await handleStructuredAgentSessionCreate(params, ctx).catch(() => undefined)
   expect(deleted).toEqual(['session-2'])
+})
+
+// A throw would read as a lost answer, and the client could not tell that no chat was made.
+it('refuses a create whose host cannot install as not started, instead of throwing', async () => {
+  vi.mocked(ensureStructuredHostInstalled).mockRejectedValue(new Error('the journal cannot open'))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host fails to install before the handler reads more of the context.
+  const ctx = {
+    caller: { kind: 'desktop' },
+    runtime: { getExistingOrchestrationDbForReceipts: () => null }
+  } as unknown as RpcContext
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a worktree create's fields; the refusal reads only the envelope.
+  const params = {
+    envelope: {
+      sessionId: 'session-3',
+      clientOperationId: 'operation-3',
+      expectedRuntimeFence: null,
+      payloadFingerprint: ''
+    },
+    worktree: 'id:worktree-1',
+    agent: 'claude'
+  } as unknown as CreateParams
+  let release = (): void => {}
+  const launch = createWithLaunchClaudeAccount({
+    db: null,
+    sessionId: 'session-3',
+    accountId: 'work',
+    ensureHost: async () => {},
+    exists: () => false,
+    create: () =>
+      new Promise<{ ok: boolean }>((done) => {
+        release = () => done({ ok: false })
+      })
+  })
+  const refused = handleStructuredAgentSessionCreate(params, ctx)
+  await expect(refused).resolves.toEqual({
+    ok: false,
+    refusal: expect.objectContaining({ code: 'structured_agent_session_unsupported' })
+  })
+  release()
+  await launch
 })
