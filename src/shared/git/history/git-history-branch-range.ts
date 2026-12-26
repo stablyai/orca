@@ -1,7 +1,9 @@
 import {
+  effectiveGitUpstreamRef,
   resolveEffectiveGitUpstream,
   splitRemoteBranchNameByKnownRemote
 } from '../remotes/git-effective-upstream'
+import { resolveCommit } from './git-history-named-refs'
 import type {
   GitHistoryBranchRange,
   GitHistoryExecutor,
@@ -76,17 +78,5 @@ async function resolveEffectiveUpstreamOid(
   cwd: string
 ): Promise<string | null> {
   const upstream = await resolveEffectiveGitUpstream((args) => git(args, cwd)).catch(() => null)
-  if (!upstream || !upstream.upstreamName) {
-    return null
-  }
-  // Resolve the name as git.upstreamStatus does: a local upstream like team/base has no refs/remotes entry.
-  try {
-    const { stdout } = await git(
-      ['rev-parse', '--verify', '--end-of-options', `${upstream.upstreamName}^{commit}`],
-      cwd
-    )
-    return stdout.trim() || null
-  } catch {
-    return null
-  }
+  return upstream ? resolveCommit(git, cwd, effectiveGitUpstreamRef(upstream)) : null
 }

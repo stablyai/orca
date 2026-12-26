@@ -213,6 +213,13 @@ export async function getEffectiveGitUpstreamStatus(
   execGit: GitCommandRunner,
   probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
 ): Promise<GitUpstreamStatus> {
+  return (await resolveGitUpstreamStatus(execGit, probeDivergedUpstream)).status
+}
+
+export async function resolveGitUpstreamStatus(
+  execGit: GitCommandRunner,
+  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
+): Promise<{ upstream: EffectiveGitUpstream | null; status: GitUpstreamStatus }> {
   const runGit = createGitConfigSnapshotRunner(execGit)
   const [currentBranchName, configured] = await Promise.all([
     getGitCurrentBranchName(runGit),
@@ -220,15 +227,16 @@ export async function getEffectiveGitUpstreamStatus(
   ])
   const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
   if (!upstream) {
-    return getNoGitUpstreamStatus(runGit, currentBranchName)
+    return { upstream, status: await getNoGitUpstreamStatus(runGit, currentBranchName) }
   }
 
-  return getGitUpstreamStatusForUpstreamName(
+  const status = await getGitUpstreamStatusForUpstreamName(
     runGit,
     upstream,
     probeDivergedUpstream,
     currentBranchName ?? undefined
   )
+  return { upstream, status }
 }
 
 /** Uses the resolver plain Push uses; first-publish, refusals and read errors count as elsewhere. */
@@ -275,19 +283,20 @@ export async function getNoGitUpstreamStatus(
   }
 }
 
+export function effectiveGitUpstreamRef(upstream: EffectiveGitUpstream): string {
+  // Only configured upstreams have a Git-disambiguated name. A local branch or tag can shadow the rest.
+  return upstream.isConfiguredUpstream ? upstream.upstreamName : getPublishTargetRemoteRef(upstream)
+}
+
 /** Refresh ahead/behind with one rev-list when branch/config-derived upstream resolution is already cached. */
 export async function getGitUpstreamStatusForUpstreamName(
   runGit: GitCommandRunner,
-  upstream: string | EffectiveGitUpstream,
+  upstream: EffectiveGitUpstream,
   probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
   currentBranchName?: string
 ): Promise<GitUpstreamStatus> {
-  const upstreamName = typeof upstream === 'string' ? upstream : upstream.upstreamName
-  // Synthetic upstream names can be shadowed by a local branch or tag.
-  const ref =
-    typeof upstream !== 'string' && !upstream.isConfiguredUpstream
-      ? getPublishTargetRemoteRef(upstream)
-      : upstreamName
+  const { upstreamName } = upstream
+  const ref = effectiveGitUpstreamRef(upstream)
   const { stdout } = await runGit(['rev-list', '--left-right', '--count', `HEAD...${ref}`])
   const counts = parseGitRevListAheadBehindCounts(stdout)
   if (counts.status === 'unexpected-field-count') {
