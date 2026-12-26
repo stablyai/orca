@@ -32863,6 +32863,7 @@
         "filterShow": "Show items from",
         "filterEverywhere": "Everywhere",
         "allClearInGroup": "Nothing needs you in {{group}}",
+        "pairedScopeNote": "Items from paired computers appear under Everywhere.",
         "showEverywhere": "Show everywhere",
         "sourceBotSettings": "Bot settings"
       },

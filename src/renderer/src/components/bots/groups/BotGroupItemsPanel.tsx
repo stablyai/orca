@@ -1,6 +1,4 @@
 import React, { useEffect, useEffectEvent, useMemo, useState } from 'react'
-import { ListChecks } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey, callBotRpc, isSameBot } from '@/lib/bot-hosts'
 import { useBotGroups } from '@/lib/bot-group-list'
@@ -11,13 +9,14 @@ import { botGroupSessionIds, type BotGroup } from '../../../../../shared/bots/gr
 import {
   botGroupItemInGroup,
   botGroupItemSource,
+  botGroupMemberChatIds,
   botGroupNeedSource,
   type BotGroupItemsScope
 } from '../../../../../shared/bots/groups/bot-group-items-scope'
 import { BOT_ITEM_GROUP_IDS, type BotItemFilter } from '../../../../../shared/bots/bot-item-groups'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
-import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
+import { BotGroupItemsEmptyState } from './BotGroupItemsEmptyState'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
 import { shareGroupAvatarUploads } from '../avatars/bot-avatar-image'
 import { useBotGroupMembers } from './use-bot-group-members'
@@ -28,7 +27,6 @@ import {
   BotGroupFacePicturesContext,
   useBotGroupFacePictures
 } from '../items/bot-group-face-pictures'
-import { BotItemsLoading } from '../items/BotItemsLoading'
 import { BotItemsReadFailed } from '../items/BotItemsReadFailed'
 import { BotItemPane } from '../items/BotItemPane'
 import { BotItemRoomContext } from '../items/bot-item-link-context'
@@ -101,7 +99,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const memberChatIds = useMemo(
     () =>
       scope === 'group'
-        ? (bot: Bot) => (bot.hostId !== group.hostId ? null : groupChatIds)
+        ? (bot: Bot) => botGroupMemberChatIds(scope, group.hostId, bot.hostId, groupChatIds)
         : undefined,
     [group.hostId, groupChatIds, scope]
   )
@@ -268,41 +266,6 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     !asking &&
     !offline &&
     merged.list.groups.needs_you.length + merged.list.groups.working.length === 0
-  const note = (): React.ReactNode => {
-    if (members.length === 0) {
-      return null
-    }
-    if (merged.failedRetry && !merged.ready) {
-      return <BotItemsReadFailed onRetry={merged.failedRetry} />
-    }
-    if (!merged.ready) {
-      return rows ? null : <BotItemsLoading />
-    }
-    if (rows) {
-      return null
-    }
-    if (shownScope === 'all' || shownBots.length > 0 || shownFilter.needsYou) {
-      return (
-        <BotGroupItemsFilteredEmpty
-          bots={shownBots}
-          needsYou={shownFilter.needsYou}
-          groupName={shownScope === 'group' ? group.name : null}
-          onClear={clearFilters}
-        />
-      )
-    }
-    return (
-      <div className="flex flex-col items-center gap-2 px-6 py-12 text-center text-xs text-muted-foreground">
-        <ListChecks className="size-5" />
-        <b className="text-[13px] font-medium text-foreground">
-          {t('bots.groups.items.emptyTitle', 'No items from this group yet')}
-        </b>
-        <Button variant="outline" size="xs" onClick={() => setScope('all')}>
-          {t('bots.groups.items.showEverywhere', 'Show everywhere')}
-        </Button>
-      </div>
-    )
-  }
   // The readers stay mounted in one place across list and item: the item's walk and bot come from them.
   return (
     <BotGroupFacePicturesContext.Provider value={facePictures}>
@@ -409,7 +372,18 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               focusFallback={scroll}
               scroller={scroll}
             />
-            {note()}
+            <BotGroupItemsEmptyState
+              group={group}
+              members={members}
+              ready={merged.ready}
+              rows={rows}
+              failedRetry={merged.failedRetry}
+              shownScope={shownScope}
+              shownBots={shownBots}
+              needsYou={shownFilter.needsYou}
+              onClearFilters={clearFilters}
+              onShowEverywhere={() => setScope('all')}
+            />
           </fieldset>
         </div>
       )}
