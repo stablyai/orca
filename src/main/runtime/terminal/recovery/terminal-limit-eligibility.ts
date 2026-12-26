@@ -20,10 +20,10 @@ import { effectiveProviderCooldowns } from '../../../../shared/settings/account-
 import { STALE_THRESHOLD_MS as STALE } from '../../../rate-limits/service/service-types'
 import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
-import type { AgyQuotaGroup } from '../../../antigravity/agy-quota-group'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-route'
-import { antigravitySignInHoldsNativeLogin } from '../../../antigravity/antigravity-chat-sign-in'
+import type { AgyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { savedChatAuthIsPersonal } from '../../../antigravity/chat/antigravity-chat-route'
+import { antigravitySignInHoldsNativeLogin } from '../../../antigravity/chat/antigravity-chat-sign-in'
 
 export type LimitScope = 'claude' | 'fable' | 'codex' | AgyQuotaGroup
 export type LimitUsage = Pick<
@@ -88,10 +88,19 @@ export function limitProjector(
   usage: LimitUsage | null | undefined,
   now: number
 ) {
+  type Obs = ReturnType<LimitUsage['cachedAccountUsage']>
   const observed = new Map<
     'claude' | 'codex',
-    ReturnType<LimitUsage['cachedAccountUsage']> | undefined
+    { service: LimitUsage; revision: number; observations: Obs }
   >()
+  const readObserved = (lane: 'claude' | 'codex') => {
+    if (usage && !observed.has(lane)) {
+      const revision = usage.cachedUsageRevision()
+      const observations = usage.cachedAccountUsage(lane, true)
+      observed.set(lane, { service: usage, revision, observations })
+    }
+    return observed.get(lane)
+  }
   let agy: ReturnType<LimitUsage['cachedAntigravityAccounts']> | undefined
   return (scope: LimitScope, adapter: AutomaticSwitchAdapter) => {
     const provider = scopeProvider(scope)
@@ -114,15 +123,10 @@ export function limitProjector(
     }
     const paused = readPausedAccountIds(settings, provider)
     const demand = demandEval.deriveAccountQuotaDemand({ provider, group: scope })
-    const readObserved = (lane: 'claude' | 'codex') => {
-      if (!observed.has(lane)) {
-        observed.set(lane, usage?.cachedAccountUsage(lane, true))
-      }
-      return observed.get(lane)
-    }
+    const indexed = provider === 'antigravity' ? undefined : readObserved(provider)
     const cdIdx = codec.indexProviderCooldowns(
       provider,
-      effectiveProviderCooldowns(settings, provider, readObserved, now)
+      effectiveProviderCooldowns(settings, provider, usage, now, indexed)
     )
     const cooldown = (id: string | null) => {
       const p = [codec.hostCooldownPayer(provider, id)]
@@ -136,7 +140,7 @@ export function limitProjector(
     if (provider !== 'antigravity') {
       const lane = provider
       const model = scope === 'fable' ? 'fableWeekly' : undefined
-      const readings = readObserved(lane)
+      const readings = indexed?.observations
       const selected = hostSelectionId(lane, settings)
       const system = latestAccountReading(readings, null)
       const target = (id: string | null) => {

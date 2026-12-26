@@ -4,7 +4,7 @@ import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { getQuestionTaker } from '../../../../orchestration/db/messages/mail-taker'
 import {
@@ -257,17 +257,19 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
         chatSessionId: SESSION_X
       })
     ])
-    const surfaces: Pick<
-      StructuredAgentSessionHost,
-      'isSessionTabVisible' | 'revealSession' | 'send'
-    > = {
-      isSessionTabVisible: (sessionId) => visible.has(sessionId),
-      revealSession: async (sessionId) => ({
-        sessionId,
-        workspaceId: WORKSPACE_X,
-        agent: 'claude',
-        readable: true
-      }),
+    const surfaces: Pick<StructuredAgentSessionHost, 'send'> & {
+      tabs: Pick<StructuredAgentSessionHost['tabs'], 'isSessionTabVisible'>
+      reads: Pick<StructuredAgentSessionHost['reads'], 'revealSession'>
+    } = {
+      tabs: { isSessionTabVisible: (sessionId) => visible.has(sessionId) },
+      reads: {
+        revealSession: async (sessionId) => ({
+          sessionId,
+          workspaceId: WORKSPACE_X,
+          agent: 'claude',
+          readable: true
+        })
+      },
       send: async (_caller, request) => {
         const { clientOperationId } = request.envelope
         return {
@@ -291,15 +293,22 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
         }
       }
     }
-    Object.assign(hostRef.current!, { captureAgentStartDestination: () => null }, surfaces)
-    vi.spyOn(h.runtime, 'showManagedTerminalWorkspace').mockResolvedValue(worktree)
-    vi.spyOn(h.runtime, 'validateOrchestrationAgentLauncher').mockReturnValue()
-    vi.spyOn(h.runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
+    Object.assign(Reflect.get(hostRef.current!, 'reads'), surfaces.reads)
+    Object.assign(hostRef.current!, {
+      captureAgentStartDestination: () => null,
+      tabs: surfaces.tabs,
+      send: surfaces.send
+    })
+    vi.spyOn(h.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(worktree)
+    vi.spyOn(h.runtime.parts.workers, 'validateOrchestrationAgentLauncher').mockReturnValue()
+    vi.spyOn(h.runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
       supported: true
     })
-    vi.spyOn(h.runtime, 'publishStructuredAgentSessionTab').mockImplementation(async (input) => {
-      visible.add(input.sessionId)
-    })
+    vi.spyOn(h.runtime.parts.chats, 'publishStructuredAgentSessionTab').mockImplementation(
+      async (input) => {
+        visible.add(input.sessionId)
+      }
+    )
     runId = idOf(
       resultOf(
         await h.dispatch(

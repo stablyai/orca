@@ -315,7 +315,7 @@ export function collectTabPaneInputs(
     return panes
   }
 
-  // Why: split-pane tabs host multiple agents, one title each; mirrors getWorkingAgentsPerWorktree precedence.
+  // Why: split-pane tabs host multiple agents, one title each.
   const tabLayout = sources.terminalLayoutsByTabId?.[tab.id]
   for (const runtimePaneId in paneTitles) {
     if (!Object.hasOwn(paneTitles, runtimePaneId)) {

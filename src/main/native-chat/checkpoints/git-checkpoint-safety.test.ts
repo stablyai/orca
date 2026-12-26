@@ -652,6 +652,27 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     expect(await readFile(path.join(nested, 'draft.txt'), 'utf8')).toBe('feature-draft\n')
   })
 
+  it('captures a submodule checked out on a branch with parentheses in its name', async () => {
+    isolateProcessGitConfig()
+    const source = await createTempRepo()
+    await writeFile(path.join(source, 'lib.txt'), 'v1\n', 'utf8')
+    await git(source, ['add', '.'])
+    await git(source, ['commit', '-m', 'init'])
+    const repo = await createTempRepo()
+    await git(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'sub'])
+    await git(repo, ['commit', '-m', 'add submodule'])
+    const sub = path.join(repo, 'sub')
+    await git(sub, ['checkout', '-q', '-b', 'fix(ui)'])
+    // A commit only this branch holds, so `submodule status` describes the submodule by it.
+    await git(sub, ['commit', '-q', '--allow-empty', '-m', 'on branch'])
+    await writeFile(path.join(sub, 'lib.txt'), 'draft\n', 'utf8')
+
+    const ref = 'refs/orca/checkpoints/s1/submodule-paren-branch'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+
+    expect(await git(sub, ['show', `${ref}:lib.txt`])).toBe('draft')
+  })
+
   it('restores a submodule but leaves its worktree elsewhere in the workspace untouched', async () => {
     isolateProcessGitConfig()
     const source = await createTempRepo()

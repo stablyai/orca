@@ -22,6 +22,7 @@ import { createCliApi } from './preload-api/host-capabilities/web-cli-api'
 import { createWebDiagnosticsApi } from './preload-api/diagnostics/web-diagnostics-api'
 import { withFallback } from './preload-api/web-fallback-api'
 import { createFileApi } from './preload-api/filesystem/web-filesystem-api'
+import { createWebExportApi } from './preload-api/filesystem/web-export-api'
 import { createGitApi } from './preload-api/git/web-git-api'
 import { createWebGithubCacheApi } from './preload-api/github/web-github-cache-api'
 import { createGitHubApi } from './preload-api/github/web-github-api'
@@ -119,6 +120,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     workspaceCleanup: createWorkspaceCleanupApi(),
     workspaceSpace: createWebWorkspaceSpaceApi(),
     fs: createFileApi(),
+    export: createWebExportApi(),
     git: createGitApi(),
     browser: createBrowserApi(),
     emulator: createEmulatorApi(),
@@ -193,6 +195,8 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       cancel: () => Promise.resolve(false),
       listUnfinished: () => Promise.resolve([]),
       listKeptEdits: () => Promise.resolve([]),
+      listStayedWorkspaces: () => Promise.resolve([]),
+      onStayedWorkspaces: () => () => {},
       distroRegistrations: () => Promise.resolve(null),
       isRunning: () => Promise.resolve(false),
       repairWindowsGitWorktrees: () =>

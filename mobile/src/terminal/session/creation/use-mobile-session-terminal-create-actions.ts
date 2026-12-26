@@ -3,6 +3,7 @@ import type { RpcSuccess } from '../../../transport/rpc/rpc-wire-types'
 import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-tab-write-operations'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { terminalCreateCopy } from './mobile-session-terminal-create-copy'
+import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { createMobileSessionTerminalCreateFeedback } from './mobile-session-terminal-create-feedback'
 import { buildTerminalSendParams } from '../../input-delivery/terminal-send-request'
@@ -39,6 +40,7 @@ import { clearPendingTerminalSelection } from '../streaming/mobile-terminal-stre
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { placeCreatedSessionTab } from '../../../../../src/shared/workspace-layout/tab-groups/session-tab-placement'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 
 export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
@@ -56,6 +58,10 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
   const { fetchSessionTabs } = scope.tabReconciliation
   const captureCreateOwner = useMobileTerminalCreateRouteOwner(scope)
   const hostUpdate = useHostUpdateToast()
+  const gates = useOptionalHostProtocolGates()
+  // The gates name the paired host's OS, which an SSH workspace's own machine may not share.
+  const terminalHostPlatform =
+    scope.workspace.worktreeHostId === LOCAL_EXECUTION_HOST_ID ? gates?.hostPlatform : undefined
 
   type CreateOutcome = 'created' | 'accepted' | 'busy' | 'unavailable' | 'reported-failure'
   async function handleCreateTerminal(
@@ -301,6 +307,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
   return {
     handleCreateTerminal,
     launchQuickCommand: (command: TerminalQuickCommand) =>
-      launchMobileSessionQuickCommand(scope, handleCreateTerminal, command)
+      launchMobileSessionQuickCommand(scope, handleCreateTerminal, command, terminalHostPlatform)
   }
 }

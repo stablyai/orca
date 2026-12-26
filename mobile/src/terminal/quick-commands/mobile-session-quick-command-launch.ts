@@ -6,11 +6,6 @@ import { translate } from '../../i18n/mobile-i18n'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import type { MobileNewTabAgentOption } from '../../session/agent-launch/mobile-new-tab-agent-options'
 
-export type MobileSessionQuickCommandLaunchScope = Pick<
-  MobileSessionGroups,
-  'connection' | 'creation' | 'feedback'
->
-
 type launchMobileSessionQuickCommandController = Pick<
   MobileSessionGroups,
   'connection' | 'creation' | 'feedback'
@@ -22,7 +17,8 @@ export function launchMobileSessionQuickCommand(
     agent?: MobileNewTabAgentOption['agent'],
     options?: MobileQuickCommandLaunch['options'] & { errorToast?: string }
   ) => Promise<unknown>,
-  command: TerminalQuickCommand
+  command: TerminalQuickCommand,
+  hostPlatform: NodeJS.Platform | undefined
 ): boolean {
   if (
     !scope.connection.client ||
@@ -33,7 +29,7 @@ export function launchMobileSessionQuickCommand(
   ) {
     return false
   }
-  const launch = buildMobileQuickCommandLaunch(command)
+  const launch = buildMobileQuickCommandLaunch(command, hostPlatform)
   if (!launch) {
     triggerError()
     scope.feedback.showToast(
