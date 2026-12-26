@@ -1,0 +1,330 @@
+// #83364: all worktrees of a C:\ project move out of the distro. No window calls the move yet, so its handler is called in the main process.
+// Moved; refused (open chat, busy terminal, changes, late commit, executable file); failed half way; Orca killed at fixed points; put back without losing a file
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import * as q from './lib.mjs'
+import { app } from './repoint.mjs'
+import { savedTexts } from './saved-paths.mjs'
+import { bash, ENDS, git, holdAt, installHook, KEPT, killHeldGit, main, mainFiles, MOVING, newFolder, oldDisk, oldFolder, oldGit, oldLinux, reached, recordOf, records, refs, release, ROOT, same, savedUnder } from './worktree-move-disk.mjs'
+
+const { log, js, sleep, step } = q
+let TAG = 'mv', OFF = { ORCA_WSL_MOVE_AUTO: '0' }
+// `full`: unsaved edits in both worktrees and a terminal; the rest only have names and notes
+let FULL = ['m-go', 'm-twice', 'm-fwd', 'm-back', 'm-own', 'm-fail', 'm-ctl'], NAMES = [...FULL, 'm-cut', 'm-commit', 'm-stop', 'm-chat']
+const J = (value, n = 1500) => JSON.stringify(value)?.slice(0, n)
+const setup = (why) => { throw new Error('SETUP: ' + why) }
+const verdicts = []
+function verdict(name, checks) {
+  const failed = Object.entries(checks).filter(([, ok]) => ok !== true).map(([what]) => what)
+  const line = `RESULT ${name}: ${failed.length ? 'FAILED ' + failed.join('; ') : 'PASS'} (${Object.keys(checks).length} checks)`
+  log(line); verdicts.push(line)
+}
+const files = () => q.stateFiles(TAG).filter((file) => /\.(json|db|sqlite)$/.test(file))
+const both = (read) => Object.fromEntries(ENDS.map((end) => [end, read(end)]))
+
+// ---- Orca
+const known = (name) => js(`const r=g().repos.find(r=>r.path.replace(/\\\\/g,'/').endsWith('/'+A.name));if(!r)return null;await g().fetchWorktrees(r.id).catch(()=>{});await zz(800);
+  const p=(g().projects||[]).find(p=>p.sourceRepoIds?.includes(r.id));const rows=g().worktreesByRepo[r.id]||[];const own=new Set(rows.map(w=>w.id));
+  return {project:p?.id,path:r.path,runtime:p?.localWindowsRuntimePreference??null,
+    worktrees:rows.map(w=>[w.path,w.displayName,w.comment??'']).sort(),
+    files:(g().openFiles||[]).filter(f=>own.has(f.worktreeId)).map(f=>[f.filePath,f.isDirty,g().editorDrafts?.[f.id]??null]).sort(),
+    terminals:rows.map(w=>[w.path,(g().tabsByWorktree[w.id]||[]).length]).sort()}`, { name })
+const open = (path) => js(`const n=p=>p.replace(/\\\\/g,'/').toLowerCase();const w=Object.values(g().worktreesByRepo).flat().find(w=>n(w.path)===n(A.path));if(!w)return null;g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(5000);return w.id`, { path })
+const screen = () => js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('\\n')`)
+async function enter(text) {
+  await js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);t?.focus();return !!t`)
+  await q.type(text)
+  const window = await q.win(); await window.press('Enter', 13); await sleep(500)
+  await window.send('Input.dispatchKeyEvent', { type: 'char', text: '\r' }); window.close(); await sleep(2500)
+}
+async function terminal(path) {
+  const id = await open(path); if (!id) setup('no workspace ' + path)
+  await js(`if(!(g().tabsByWorktree[A.id]||[]).length)g().createTab(A.id);return 1`, { id })
+  for (let i = 0; i < 40; i++) {
+    if (/u@[^\n]*\$/.test(String(await screen()))) return id
+    if (i % 5 === 1 && !await screen()) log(`terminal tab in front ${await q.click(q.rect(`[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&!/a\\.txt/.test(e.innerText)&&/@|Terminal|bash/i.test(e.innerText))`))}`)
+    await sleep(1000)
+  }
+  await q.shot('no-prompt-' + basename(path)); setup('no WSL prompt in ' + path)
+}
+async function use(name) {
+  for (const end of ENDS) {
+    const id = await open(oldFolder(name, end)); if (!id) setup(`no workspace ${name}-${end}`)
+    await js(`await g().updateWorktreeMeta(A.id,{displayName:'Named '+A.key,comment:'Note '+A.key});await zz(500);return 1`, { id, key: `${name}-${end}` })
+    if (!FULL.includes(name)) continue
+    const left = await js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.id===A.id);const p=w.path+(w.path.includes('\\\\')?'\\\\':'/')+'a.txt';
+      await g().openFile({filePath:p,relativePath:'a.txt',worktreeId:w.id,language:'plaintext',mode:'edit'});await zz(2500);
+      const f=(g().openFiles||[]).find(f=>f.worktreeId===w.id&&f.filePath===p);if(!f)return 'NO TAB';
+      g().setEditorDraft(f.id,'DRAFT-'+A.key);g().markFileDirty(f.id,true);await zz(500);return [f.filePath,g().editorDrafts[f.id]]`, { id, key: `${name}-${end}` })
+    log(`${name}-${end} file ${J(left)}`); if (!Array.isArray(left)) setup(`no file tab in ${name}-${end}`)
+  }
+  if (FULL.includes(name)) { await terminal(oldFolder(name, 'a')); await enter(`cd sub; echo MARK-${name}`) }
+}
+async function saved() {
+  const all = FULL.flatMap((name) => ENDS.map((end) => `DRAFT-${name}-${end}`)); let missing = all
+  for (let i = 0; i < 60; i++) { const texts = new Set(savedTexts(files(), 'qamove').map(([, text]) => text)); missing = all.filter((draft) => !texts.has(draft)); if (!missing.length) return; await sleep(2000) }
+  setup('unsaved edits not on disk: ' + missing)
+}
+
+// ---- the move and its journal
+const call = async (channel, args) => {
+  const answer = await q.mainJs(`const {ipcMain:I,BrowserWindow:B}=require('electron');const f=I._invokeHandlers?.get(${JSON.stringify(channel)});if(!f)return 'NO HANDLER';const w=B.getAllWindows().find(w=>/index\\.html/.test(w.webContents.getURL()));if(!w)return 'NO WINDOW';return JSON.stringify(await f({sender:w.webContents,senderFrame:w.webContents.mainFrame},${JSON.stringify(args)}))`)
+  try { return JSON.parse(answer) } catch { return { outcome: 'NOT CALLED ' + answer } }
+}
+const check = async (name) => { const answer = await call('wslDriveProject:checkWorktreeMoves', { projectId: (await known(name)).project }); log(`${name}: check ${J(answer, 2500)}`); return answer }
+const requestOf = (projectId, plan) => ({ projectId, alignLineEndings: false, worktrees: (plan.worktrees ?? []).filter((row) => row.canMove).map(({ path, branch, commit, targetPath }) => ({ path, branch, commit, targetPath })) })
+/** the check and what the user would confirm; both worktrees must be able to move */
+async function ask(name) {
+  const plan = await check(name), request = requestOf((await known(name)).project, plan)
+  if (request.worktrees.length !== 2) setup(`${name} can not move: ${J(plan)}`)
+  const targets = both((end) => request.worktrees.find(({ path }) => path === oldLinux(name, end))?.targetPath)
+  if (!targets.a || !targets.b || ENDS.some((end) => basename(targets[end].replaceAll('\\', '/')) !== `${name}-${end}`)) setup('unexpected folders ' + J(targets))
+  return { plan, request, targets }
+}
+const move = async (name, request) => { const answer = await call('wslDriveProject:moveWorktrees', request); log(`${name}: move answers ${J(answer, 2500)}`); return answer }
+const journals = () => files().filter((file) => /distro-worktree-moves$/.test(dirname(file))).flatMap((file) => { try { return [{ file, ...JSON.parse(readFileSync(file, 'utf8')) }] } catch { return [] } })
+const journalOf = (name) => journals().find((journal) => journal.worktrees?.some(({ oldPath }) => oldPath === oldLinux(name, 'a')))
+async function until(what, test, ms = 120000) { for (const t = Date.now(); Date.now() - t < ms; await sleep(1000)) if (await test()) return true; log(`not within ${ms / 1000} s: ${what}; journals ${J(journals().map(({ phase, rewrittenStores }) => [phase, rewrittenStores]))}`); return false }
+const finished = (name) => until(name + ' finished', () => journalOf(name)?.phase === 'finished')
+const settledBack = (name) => until(name + ' given back', () => !journalOf(name))
+const killAll = () => q.ps(`Get-CimInstance Win32_Process -Filter "Name='electron.exe'" | ? { $_.CommandLine -match 'ud-${TAG}' } | % { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`)
+async function kill() { await q.killApp(); log(killAll()); log(killHeldGit()); await sleep(3000); release() }
+async function start(title) { q.hold('qarun'); const said = await step(title, () => q.startApp(TAG, OFF)); if (!/page up/.test(String(said))) setup('Orca did not start: ' + title); await sleep(9000) }
+/** Orca dies while Git for Windows is between the checkout of `end` and its answer */
+async function dieAt(name, end) {
+  const { request, targets } = await ask(name)
+  holdAt(targets[end], 'sleep'); const answer = move(name, request).catch((error) => 'cut off: ' + error.message)
+  const held = await until('checkout of ' + end, () => reached(targets[end]), 90000), phase = journalOf(name)?.phase
+  await kill(); log(`${name}: killed after the checkout of ${end}, journal ${phase}; the call ${J(await Promise.race([answer, sleep(5000).then(() => 'did not answer')]))}`)
+  if (!held || phase !== 'prepared') setup(`not held at ${end}, journal ${phase}`)
+  log(`${name}: dead, records ${J(records(name), 3000)}`)
+  return targets
+}
+
+// ---- what has to be true afterwards
+const look = async (name) => ({ state: await known(name), old: both((end) => oldDisk(name, end)), git: both((end) => oldGit(name, end)), records: records(name), refs: refs(name), main: mainFiles(name) })
+/** the terminal of the first worktree still has its text and stands in `sub` */
+async function terminalChecks(title, name, path, linux) {
+  await terminal(path).catch((error) => log(error.message)); const text = String(await screen()); await enter('pwd'); const now = String(await screen()); await q.shot(title.replace(/\W+/g, '-')); log(`${title}: terminal ${J(now.slice(-700))}`)
+  return { 'terminal text kept': (text + now).includes(`MARK-${name}`), 'terminal in its folder': now.replace(/\s+/g, '').includes(`${linux}/sub`) }
+}
+const named = (state, folders) => J(state?.worktrees.filter(([path]) => folders.some((folder) => same(folder, path))).map(([, label, note]) => [label, note]).sort())
+async function moved(title, name, before, targets) {
+  const state = await known(name), old = both((end) => savedUnder(files(), oldFolder(name, end))), now = both((end) => newFolder(targets[end])), gitNow = both((end) => oldGit(name, end))
+  const kept = both((end) => recordOf(name, oldLinux(name, end))), made = both((end) => recordOf(name, targets[end])), journal = journalOf(name)
+  log(`${title}: state ${J(state, 2500)}`); log(`${title}: new folders ${J(now, 2500)}`); log(`${title}: old folders in Git ${J(gitNow)}; records ${J([kept, made], 2500)}`)
+  log(`${title}: the profile still names the old folders at ${J(old, 3000)}`)
+  const full = FULL.includes(name), wanted = [main(name), targets.a, targets.b], olds = [main(name), oldFolder(name, 'a'), oldFolder(name, 'b')]
+  const refOf = (end) => before.git[end][1] === 'detached' ? 'HEAD' : before.git[end][1]
+  verdict(title, {
+    'journal finished': journal?.phase === 'finished',
+    'both worktrees keep their own saved data': !journal?.worktrees?.some(({ keepsSavedState }) => keepsSavedState),
+    'project stays at C:\\': same(state?.path, main(name)),
+    'Git for Windows, terminals in the distro': state?.runtime?.kind === 'wsl' && state.runtime.git === 'windows-host' && state.runtime.distro === 'qarun',
+    'exactly the main checkout and the two new folders': state?.worktrees.length === 3 && wanted.every((folder) => state.worktrees.some(([path]) => same(path, folder))),
+    'names and notes kept': named(state, wanted) === named(before.state, olds),
+    ...(full ? {
+      'open files in the new folders': state?.files.length === 2 && ENDS.every((end) => state.files.some(([path]) => same(path, `${targets[end]}/a.txt`))),
+      'unsaved edits kept': ENDS.every((end) => state?.files.some(([path, dirty, text]) => same(path, `${targets[end]}/a.txt`) && dirty && text === `DRAFT-${name}-${end}`)),
+      'terminal tabs kept': J(state?.terminals.map(([, count]) => count).sort()) === J(before.state.terminals.map(([, count]) => count).sort()),
+      ...(await terminalChecks(title, name, targets.a, q.wp(targets.a)))
+    } : {}),
+    'nothing saved under an old folder': ENDS.every((end) => old[end].entries.length === 0),
+    'new folders: same commit and branch': ENDS.every((end) => now[end]?.head === before.git[end][0] && now[end].ref === refOf(end)),
+    'new folders: exactly the committed files': ENDS.every((end) => now[end]?.status === '' && !now[end].missing.length && !now[end].others.length),
+    'new folders not locked': ENDS.every((end) => made[end] && made[end].locked === null),
+    'old folders: every file as before': J(both((end) => oldDisk(name, end)), 1e7) === J(before.old, 1e7),
+    'old folders: same commit without a branch': ENDS.every((end) => gitNow[end][0] === before.git[end][0] && gitNow[end][1] === 'detached' && J(gitNow[end].slice(2)) === J(before.git[end].slice(2))),
+    'old folders locked as kept': ENDS.every((end) => kept[end]?.locked === KEPT),
+    'no branch or tag changed': refs(name) === before.refs,
+    'main checkout unchanged': J(mainFiles(name), 1e7) === J(before.main, 1e7)
+  })
+}
+/** nothing moved: Orca, both old folders and Git as before. `stays`: new folders that hold somebody's files */
+async function returned(title, name, before, targets = null, stays = {}, terminals = FULL.includes(name)) {
+  const state = await known(name), now = targets && both((end) => newFolder(targets[end])), olds = [main(name), oldFolder(name, 'a'), oldFolder(name, 'b')]
+  const only = (rows) => J(rows?.filter(([path]) => olds.some((folder) => same(path, folder))), 1e5), recordsNow = records(name), were = new Set(before.records.map(({ entry }) => entry)), extra = recordsNow.filter(({ entry }) => !were.has(entry))
+  log(`${title}: state ${J(state, 2500)}`); log(`${title}: records ${J(recordsNow, 2500)}; new folders ${J(now, 2000)}`)
+  verdict(title, {
+    'nothing planned': !journalOf(name),
+    'same runtime': J(state?.runtime) === J(before.state.runtime),
+    'same workspaces, names and notes': only(state?.worktrees) === only(before.state.worktrees),
+    'same open files and unsaved edits': J(state?.files, 1e5) === J(before.state.files, 1e5),
+    'same terminal tabs': only(state?.terminals) === only(before.state.terminals),
+    ...(terminals ? await terminalChecks(title, name, oldFolder(name, 'a'), oldLinux(name, 'a')) : {}),
+    'old folders: every file as before': J(both((end) => oldDisk(name, end)), 1e7) === J(before.old, 1e7),
+    'old folders: same branch, commit and status': J(both((end) => oldGit(name, end)), 1e5) === J(before.git, 1e5),
+    'old records as before, not locked': J(recordsNow.filter(({ entry }) => were.has(entry)), 1e5) === J(before.records, 1e5),
+    'no branch or tag changed': refs(name) === before.refs,
+    'main checkout unchanged': J(mainFiles(name), 1e7) === J(before.main, 1e7),
+    'no other record left': extra.length === Object.keys(stays).length && extra.every(({ locked }) => locked === null),
+    ...(targets ? { 'new folders gone, unless somebody has files there': ENDS.every((end) => !!now[end] === !!stays[end]) } : {})
+  })
+}
+
+async function prepare() {
+  mkdirSync(ROOT, { recursive: true }); release(); q.hold('qarun'); log(q.sh('git', ['--version']))
+  log(bash(`G="git -c user.name=qa -c user.email=qa@example.invalid"; mkdir -p /home/u/qamove
+for r in ${NAMES.join(' ')}; do d=/mnt/c/qamove/$r; mkdir -p $d/sub && cd $d && git init -q -b main && echo "base $r" > a.txt && echo "$r sub" > sub/s.txt && echo two words > "two words.txt" && echo ignored/ > .gitignore && git add -A && $G commit -qm base
+  git worktree add -q -b $r-a /home/u/qamove/$r-a; if [ $r = m-go ]; then git worktree add -q --detach /home/u/qamove/$r-b; else git worktree add -q -b $r-b /home/u/qamove/$r-b; fi
+  for w in $r-a $r-b; do cd /home/u/qamove/$w && echo "work $w" > work.txt && git add work.txt && if [ $w != m-go-b ]; then $G commit -qm "work $w"; else git rm -qf --cached work.txt && rm work.txt; fi; mkdir ignored; echo "only here $w" > ignored/keep.txt; git status --porcelain; done
+done; cat /mnt/c/qamove/m-go/.git/worktrees/*/gitdir; git -C /mnt/c/qamove/m-go config core.fileMode`))
+  for (const name of NAMES) installHook(name)
+  // the agent stand-in for the distro (not the real CLI), as in chat-distro.mjs
+  const out = join(q.bin, 'claude-linux'); q.buildAgent()
+  log('build: ' + q.sh(join(q.root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', '--target=bun-linux-x64', join(import.meta.dirname, 'stand-in-claude.cjs'), '--outfile', out], 240000).slice(-300))
+  log('install: ' + q.wsl('-d', 'qarun', '-u', 'root', '--', 'bash', '-c', `mkdir -p /opt/qa-agent && cp '${q.wp(out)}' /opt/qa-agent/claude && chmod 755 /opt/qa-agent/claude && chown -R u /opt/qa-agent && ln -sf /opt/qa-agent/claude /usr/local/bin/claude; ls -l /usr/local/bin/claude`))
+  await start('start app'); await step('settings', q.basics); await js('await g().updateSettings({experimentalWslHosts:true});await zz(2000);return 1')
+  for (const name of NAMES) {
+    const rows = await js(`const r=await g().addRepoPath(A.p,'git');await zz(2000);if(!r)return null;await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'wsl',distro:'qarun'}});await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await zz(500);await g().fetchWorktrees(r.id).catch(()=>{});await zz(1500);return (g().worktreesByRepo[r.id]||[]).map(w=>w.path)`, { p: main(name) })
+    log(`added ${name} ${J(rows)}`); if (!Array.isArray(rows) || !ENDS.every((end) => rows.some((path) => same(path, oldFolder(name, end))))) setup(`${name}: worktrees not listed`)
+  }
+  for (const name of NAMES) await use(name)
+  await saved()
+}
+
+async function refusals(before) {
+  const name = 'm-stop', { plan, request, targets } = await ask(name)
+  const refused = async (title, answer, checks) => verdict(title, { ...checks, 'nothing planned': !journalOf(name), 'no new folder': ENDS.every((end) => !newFolder(targets[end])), 'both branches still in the old folders, not locked': J(records(name).map(({ entry, head, locked }) => [entry, head, locked])) === J(before.records.map(({ entry, head, locked }) => [entry, head, locked])), 'still WSL Git': J((await known(name)).runtime) === J(before.state.runtime) })
+  await terminal(oldFolder(name, 'a')); await enter('sleep 54321'); const runs = () => bash("pgrep -c -f '^sleep 54321$'")
+  if (runs() !== '1') setup('the program does not run')
+  let answer = await move(name, request)
+  await refused('refused, a program runs in a terminal', answer, { 'terminals-blocked': answer.outcome === 'terminals-blocked', 'the program still runs': runs() === '1' })
+  bash('pkill -f "^sleep 54321$"'); await sleep(3000)
+  bash(`echo new > ${oldLinux(name, 'b')}/new.txt`); const dirty = await check(name); answer = await move(name, requestOf(request.projectId, dirty))
+  await refused('refused, one of two has a new file', answer, { 'the check says so': dirty.worktrees?.some((row) => row.path === oldLinux(name, 'b') && row.blocker?.kind === 'uncommitted-changes'), changed: answer.outcome === 'changed' })
+  bash(`cd ${oldLinux(name, 'b')} && git add new.txt && git -c user.name=qa -c user.email=qa@example.invalid commit -qm late`); answer = await move(name, request)
+  await refused('refused, a commit came after the check', answer, { changed: answer.outcome === 'changed', 'the check was before it': plan.worktrees.find((row) => row.path === oldLinux(name, 'b')).commit !== oldGit(name, 'b')[0] })
+  bash(`cd ${oldLinux(name, 'b')} && git config core.fileMode true && chmod 755 new.txt && git add new.txt && git -c user.name=qa -c user.email=qa@example.invalid commit -qm exec`); const exec = await check(name); answer = await move(name, requestOf(request.projectId, exec))
+  await refused('refused, an executable file with core.fileMode on', answer, { 'the check names the file': exec.worktrees?.some((row) => row.blocker?.kind === 'executable-file' && row.blocker.path === 'new.txt'), changed: answer.outcome === 'changed' })
+}
+
+async function chat() {
+  const name = 'm-chat', tabs = () => js(`return (g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).filter(t=>t.contentType==='agent-session').map(t=>[t.id,t.customLabel||t.label])`)
+  await open(oldFolder(name, 'a'))
+  for (let i = 0; i < 4 && !(await tabs()).length; i++) { log('new chat ' + J(await q.newChat('turn-1 edit-1'), 700)); await sleep(3000); if (!(await tabs()).length) { await q.shot(`no-chat-${i}`); await q.esc() } }
+  if (!(await tabs()).length) setup('no chat in the worktree')
+  await sleep(8000); log(bash(`cd ${oldLinux(name, 'a')} && git status --porcelain && git add -A && git -c user.name=qa -c user.email=qa@example.invalid commit -qm chat; git log --oneline -3`))
+  const { request, plan, targets } = await ask(name), before = await look(name), shown = await tabs(), answer = await move(name, request)
+  verdict('refused, a chat is open', { 'the check shows it open': plan.chats?.some(({ path, isOpen }) => path === oldLinux(name, 'a') && isOpen), 'agents-open': answer.outcome === 'agents-open', 'names the chat': J(answer.openChats) === J(shown.map(([, label]) => label)), 'the chat is still there': J(await tabs()) === J(shown) })
+  log('after the refusal ' + J(await q.say('turn-1', 6000), 500)); log(bash(`cd ${oldLinux(name, 'a')} && git checkout -q -- . && git clean -fdq && git status --porcelain`))
+  await returned('m-chat unchanged', name, before, targets)
+  for (const [id] of shown) await js(`g().closeUnifiedTab(A.id,{recordClose:'user'});await zz(1500);return 1`, { id })
+  if ((await tabs()).length) setup('the chat tab did not close')
+  await sleep(12000); const closed = await ask(name), second = await move(name, closed.request)
+  verdict('the chat is closed, then the move goes on', { 'the check still lists the chat, closed': closed.plan.chats?.some(({ path, isOpen }) => path === oldLinux(name, 'a') && !isOpen), restarting: second.outcome === 'restarting' })
+  if (second.outcome !== 'restarting') return
+  await finished(name); log(killAll()); await sleep(4000); await start('start after the move of m-chat'); await finished(name); await moved('m-chat moved', name, before, closed.targets)
+}
+
+const part = async (title, work) => { log(`\n##### ${title}`); try { await work() } catch (error) { const line = `RESULT ${title}: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw-' + title.replace(/\W+/g, '-')).catch(() => '') } }
+
+export async function run() {
+  app(); const before = {}
+  /** a case that starts with a living Orca, whatever the one before left behind */
+  const alive = async () => { if (!Array.isArray(await js('return [1]').catch(() => null))) { await kill(); await start('start again') } }
+  try { await prepare(); for (const name of NAMES) before[name] = await look(name); log('before m-go: ' + J(before['m-go'], 4000)) } catch (error) { log('RESULT prepare: ' + (error.stack ?? error)); await q.shot('threw-prepare').catch(() => ''); await q.killApp().catch(() => ''); process.exit(0) }
+
+  await part('refusals', () => refusals(before['m-stop']))
+  await part('the second checkout fails, Orca goes on', async () => {
+    const name = 'm-fail', { request, targets } = await ask(name), born = await js('return performance.timeOrigin')
+    holdAt(targets.b, 'fail'); const answer = await move(name, request), tried = reached(targets.b); release()
+    const row = (end) => answer.worktrees?.find(({ path }) => path === oldLinux(name, end))
+    verdict('m-fail answer', { 'the second checkout was tried': tried, 'not-moved': answer.outcome === 'not-moved', 'both put back': ENDS.every((end) => row(end)?.outcome === 'put-back'), 'only the second has a reason': !row('a')?.detail && !!row('b')?.detail, 'no restart': await js('return performance.timeOrigin') === born })
+    await returned('m-fail put back', name, before[name], targets)
+  })
+  await part('normal', async () => {
+    await alive(); const name = 'm-go', { plan, request, targets } = await ask(name), answer = await move(name, request)
+    verdict('m-go accepted', { restarting: answer.outcome === 'restarting', 'names the files that stay behind': plan.worktrees.every((row) => J(row.onlyInOldFolder) === J({ names: ['ignored/'], total: 1 })) })
+    if (answer.outcome !== 'restarting') return
+    await finished(name); log(killAll()); await sleep(4000); await start('start after the move'); await finished(name)
+    await moved('m-go moved', name, before[name], targets)
+    const again = await call('wslDriveProject:checkWorktreeMoves', { projectId: (await known(name)).project }); log('checked again ' + J(again)); verdict('m-go has nothing left to move', { 'no worktree offered': !again.worktrees?.length })
+    await returned('m-ctl after m-go', 'm-ctl', before['m-ctl'])
+  })
+  await part('chat', async () => { await alive(); await chat() })
+  await part('Orca dies after the last checkout', async () => {
+    await alive(); const name = 'm-fwd', targets = await dieAt(name, 'b')
+    await start('start after the crash'); await finished(name); await moved('m-fwd finished by the next start', name, before[name], targets)
+  })
+  await part('Orca dies after the first checkout; the distro is stopped at the next start', async () => {
+    await alive(); const name = 'm-back', targets = await dieAt(name, 'a'); if (recordOf(name, targets.a)?.locked?.startsWith(MOVING) !== true) setup('the first new folder has no lock of the move')
+    log('stop ' + await q.stopDistro('qarun')); const stopped = !q.running().split(',').includes('qarun'); let woke = null
+    const starting = q.startApp(TAG, OFF).catch(String)
+    for (const t = Date.now(); Date.now() - t < 120000; await sleep(100)) { const on = q.running().split(',').includes('qarun'); if (!journalOf(name)) break; if (on) { woke = `${Date.now() - t} ms after the start`; break } }
+    log(`distro ${woke ? 'RUNNING ' + woke + ', before the move was settled' : 'still stopped when the move was settled'}; ${await starting}`)
+    verdict('m-back settled without the distro', { 'distro was stopped': stopped, 'given back before the distro ran': woke === null && !journalOf(name) })
+    await kill(); await start('normal start'); await settledBack(name); await returned('m-back given back', name, before[name], targets)
+  })
+  await part('Orca dies in the middle of the second checkout', async () => {
+    await alive(); const name = 'm-cut', targets = await dieAt(name, 'b'), record = recordOf(name, targets.b)
+    // Git writes the index last, so this is what a checkout cut off earlier leaves
+    rmSync(join(main(name), '.git', 'worktrees', record.entry, 'index')); rmSync(join(targets.b, 'sub', 's.txt'))
+    await start('start after the crash'); await settledBack(name); await returned('m-cut given back', name, before[name], targets)
+  })
+  await part('somebody has files in the new folders', async () => {
+    await alive(); const name = 'm-own', targets = await dieAt(name, 'b'), record = recordOf(name, targets.b)
+    mkdirSync(join(targets.a, 'ignored')); writeFileSync(join(targets.a, 'ignored', 'mine.log'), 'mine'); rmSync(join(main(name), '.git', 'worktrees', record.entry, 'index')); truncateSync(join(targets.b, 'work.txt'), 3)
+    await start('start after the crash'); await settledBack(name); const text = (...path) => { try { return readFileSync(join(...path), 'utf8') } catch (error) { return error.code } }
+    const now = newFolder(targets.a); log(`m-own: ${J([now, text(targets.b, 'work.txt')])}`)
+    verdict('m-own keeps the folders', { 'the ignored file is still there': text(targets.a, 'ignored', 'mine.log') === 'mine', 'with every committed file': now?.missing.length === 0 && now.ref === 'HEAD', 'the cut-off file is still there': text(targets.b, 'work.txt') === 'wor' })
+    await returned('m-own given back', name, before[name], targets, { a: true, b: true })
+  })
+  await part('somebody committed in the new folder', async () => {
+    await alive(); const name = 'm-commit', targets = await dieAt(name, 'b'), was = before[name]
+    appendFileSync(join(targets.a, 'work.txt'), 'more\n'); log(git(targets.a, '-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-qam', 'more')); const made = git(targets.a, 'rev-parse', 'HEAD'); if (made === was.git.a[0]) setup('no new commit')
+    await start('start after the crash'); await settledBack(name); const now = both((end) => newFolder(targets[end])), a = oldGit(name, 'a'); log(`m-commit: ${J([now, a, records(name)], 3500)}`)
+    verdict('m-commit keeps the commit', { 'nothing planned': !journalOf(name), 'the new folder has the branch with the commit': now.a?.head === made && now.a.ref === `refs/heads/${name}-a` && now.a.others.length === 0 && now.a.missing.length === 0, 'the branch has the commit': refs(name).includes(`refs/heads/${name}-a ${made}`), 'the old folder keeps its files and commit': oldDisk(name, 'a') === was.old.a && a[0] === was.git.a[0], 'the other one is back': now.b === null && J(oldGit(name, 'b')) === J(was.git.b) && oldDisk(name, 'b') === was.old.b, 'no lock left': records(name).every(({ locked }) => locked === null), 'same runtime': J((await known(name)).runtime) === J(was.state.runtime) })
+  })
+  await part('Orca dies before the restart, and again while it follows', async () => {
+    await alive(); const name = 'm-twice', { request, targets } = await ask(name), answer = await move(name, request); await kill(); log(`journal ${journalOf(name)?.phase}`)
+    if (answer.outcome !== 'restarting') setup('not accepted ' + J(answer)); if (journalOf(name)?.phase !== 'checked-out') log('NOTE not killed before the restart did something')
+    q.hold('qarun'); const starting = q.startApp(TAG, OFF).catch(String); let at = 'nothing in 100 s'
+    const file = journalOf(name).file
+    for (const t = Date.now(); Date.now() - t < 100000; await sleep(5)) { let phase; try { phase = JSON.parse(readFileSync(file, 'utf8')).phase } catch { continue } if (phase !== 'checked-out') { at = phase; break } }
+    await kill(); await starting; log(`killed when the journal said ${at}, now ${J([journalOf(name)?.phase, journalOf(name)?.rewrittenStores])}`)
+    if (journalOf(name)?.phase === 'finished') log('NOTE the move was over before the second kill; this case then only covers the first')
+    await start('start after the second crash'); await finished(name); await moved('m-twice moved after two crashes', name, before[name], targets)
+  })
+  await part('at the end', async () => { await alive(); await returned('m-ctl at the end', 'm-ctl', before['m-ctl']) })
+  log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
+}
+
+// ---- Git for Windows without `worktree add --lock --reason` (it came with 2.33)
+const OLD = { url: 'https://github.com/git-for-windows/git/releases/download/v2.32.0.windows.2/MinGit-2.32.0.2-64-bit.zip', sha: '40e0e8a8a4ccc3399d323b2edfab34fc4ebac7350471525d679d9839b689f4a6' }
+/** the official portable build in a folder of its own, first on the PATH of the test app only; the Git of the runner stays */
+function oldGitFolder() {
+  const folder = join(q.tmp, 'qa-old-git'), zip = join(q.tmp, 'qa-old-git.zip'), exe = join(folder, 'cmd', 'git.exe')
+  log('download ' + q.sh('curl.exe', ['-fsSL', '--retry', '3', '-o', zip, OLD.url], 180000))
+  const sha = q.ps(`(Get-FileHash '${zip}' -Algorithm SHA256).Hash`).toLowerCase(); if (sha !== OLD.sha) setup('wrong checksum ' + sha)
+  log('unpack ' + q.ps(`Expand-Archive -Path '${zip}' -DestinationPath '${folder}' -Force`, 180000)); if (!existsSync(exe)) setup('no git.exe in the archive')
+  const version = q.sh(exe, ['--version']); log('old Git ' + version); if (!version.includes('2.32.0')) setup('unexpected version')
+  return join(folder, 'cmd')
+}
+export async function runOldGit() {
+  app(); TAG = 'mo'; FULL = NAMES = ['m-old']; const name = 'm-old', normal = OFF; let before
+  try {
+    OFF = { ...normal, PATH: `${oldGitFolder()};${q.bin};${process.env.PATH}` }
+    await prepare(); before = await look(name)
+    const used = await q.mainJs(`return require('node:child_process').execFileSync('git',['--version'],{encoding:'utf8'}).trim()`); log('Git the app finds: ' + used); if (!String(used).includes('2.32.0')) setup('the app does not find the old Git')
+  } catch (error) { log('RESULT prepare: ' + (error.stack ?? error)); await q.shot('threw-prepare-old').catch(() => ''); await q.killApp().catch(() => ''); process.exit(0) }
+  await part('Git for Windows 2.32', async () => {
+    const heads = () => J(records(name).map(({ entry }) => readFileSync(join(main(name), '.git', 'worktrees', entry, 'logs', 'HEAD'), 'utf8')), 1e5), was = heads()
+    await terminal(oldFolder(name, 'a')); await enter('QAKEEP=yes')
+    // a check that already refuses offers nothing to confirm, so the move is then asked with what Git says
+    const plan = await check(name), offered = requestOf((await known(name)).project, plan), folder = (end) => `C:\\qamove-new\\${name}-${end}`
+    const request = offered.worktrees.length === 2 ? offered : { ...offered, worktrees: ENDS.map((end) => ({ path: oldLinux(name, end), branch: before.git[end][1], commit: before.git[end][0], targetPath: folder(end) })) }
+    const targets = both((end) => request.worktrees.find(({ path }) => path === oldLinux(name, end)).targetPath), answer = await move(name, request)
+    await terminal(oldFolder(name, 'a')); await enter('echo KEEP-$QAKEEP-'); const shell = String(await screen()), now = heads()
+    if (now !== was) log(`the old folders' HEAD logs, before ${was}; now ${now}`)
+    verdict('m-old does not move with Git 2.32', { 'does not restart': !/^restarting/.test(answer.outcome), 'says that Git is too old': /too[-_ ]?old/i.test(J([plan, answer], 1e5)) })
+    await returned('m-old after the refusal', name, before, targets)
+    verdict('m-old refused before anything was touched', { 'no old folder let go of its branch, not even for a moment': now === was, 'the shell in the terminal was not ended': shell.includes('KEEP-yes-') })
+  })
+  await part('the same project with the Git of the runner', async () => {
+    await kill(); OFF = normal; await start('start with the newer Git'); const { request, targets } = await ask(name), answer = await move(name, request)
+    if (answer.outcome !== 'restarting') setup('not accepted ' + J(answer))
+    await finished(name); log(killAll()); await sleep(4000); await start('start after the move'); await finished(name); await moved('m-old moved with the newer Git', name, before, targets)
+  })
+  log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
+}

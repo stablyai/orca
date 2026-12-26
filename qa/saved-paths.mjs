@@ -1,6 +1,7 @@
 // what Orca saved on disk about the test projects, and what changed in their folders. No Orca code is used
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
@@ -16,9 +17,24 @@ const folderEnd = '(?![a-z0-9_])(?!-(?!wt))'
 const oldPath = (name) => new RegExp(`/?wsl(?:\\.localhost|\\$)?/qarun/mnt/c/${FOLDER}/${name}${folderEnd}`)
 const newPath = (name) => new RegExp(`c:/${FOLDER}/${name}${folderEnd}`)
 
-const keyOf = (row) => { try { const last = JSON.parse(row.part_key).at(-1); return last && !plain(last).includes(FOLDER) ? ` ${last}` : '' } catch { return '' } }
+const keyOf = (row) => { try { const last = JSON.parse(row.part_key).at(-1); return last && !/qarekey|qamove/.test(plain(last)) ? ` ${last}` : '' } catch { return '' } }
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+/** reads a copy with its log: a running Orca can hold the file itself locked, and a copy never gets in its way */
+function readCopy(file, read) {
+  for (let left = 8; ; left--) {
+    const folder = mkdtempSync(join(tmpdir(), 'qa-db-')), copy = join(folder, 'copy.db'); let db
+    try {
+      for (const end of ['', '-wal']) if (existsSync(file + end)) copyFileSync(file + end, copy + end)
+      db = new DatabaseSync(copy); return read(db)
+    } catch (error) {
+      // the copy was made while Orca wrote
+      if (!left) throw new Error(`${file}: ${error.message}`)
+      pause(400)
+    } finally { try { db?.close() } catch {} rmSync(folder, { recursive: true, force: true, maxRetries: 5 }) }
+  }
+}
 /** every saved text, with where it is: [place, text] */
-export function savedTexts(files) {
+export function savedTexts(files, folder = FOLDER) {
   const found = []
   const walk = (value, place) => {
     if (Array.isArray(value)) return value.forEach((item) => walk(item, `${place}[]`))
@@ -30,7 +46,7 @@ export function savedTexts(files) {
     }
     if (value && typeof value === 'object') {
       for (const [key, item] of Object.entries(value)) {
-        const isPath = plain(key).includes(FOLDER)
+        const isPath = plain(key).includes(folder)
         if (isPath) found.push([`${place}.<key>`, key])
         walk(item, `${place}.${isPath ? '*' : key}`)
       }
@@ -40,22 +56,22 @@ export function savedTexts(files) {
     const name = file.split(/[\\/]/).pop()
     if (/\.json$/.test(name)) {
       const text = readFileSync(file, 'utf8')
-      if (plain(text).includes(FOLDER)) try { walk(JSON.parse(text), name) } catch { found.push([`${name} (not JSON)`, text]) }
+      if (plain(text).includes(folder)) try { walk(JSON.parse(text), name) } catch { found.push([`${name} (not JSON)`, text]) }
       continue
     }
     if (!/\.(db|sqlite)$/.test(name)) continue
-    const db = new DatabaseSync(file, { readOnly: true })
-    db.exec('PRAGMA busy_timeout=20000')
-    try {
+    const before = found.length
+    readCopy(file, (db) => {
+      found.length = before
       for (const { name: table } of db.prepare("select name from sqlite_master where type='table' and name not like 'sqlite_%'").all()) {
         for (const row of db.prepare(`select * from "${table}"`).iterate()) {
           for (const [column, cell] of Object.entries(row)) {
             const text = cell instanceof Uint8Array ? Buffer.from(cell).toString('utf8') : cell
-            if (typeof text === 'string' && (plain(text).includes(FOLDER) || text.includes('DRAFT-'))) walk(text, `${name}:${table}${row.domain ? `(${row.domain}${keyOf(row)})` : ''}.${column}`)
+            if (typeof text === 'string' && (plain(text).includes(folder) || text.includes('DRAFT-'))) walk(text, `${name}:${table}${row.domain ? `(${row.domain}${keyOf(row)})` : ''}.${column}`)
           }
         }
       }
-    } finally { db.close() }
+    })
   }
   return found
 }
