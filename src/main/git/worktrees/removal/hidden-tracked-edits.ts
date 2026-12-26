@@ -6,9 +6,11 @@ import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-s
 import { isGitUsageExitError } from '../../../../shared/git/commands/git-command-failure-text'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
+import { withoutLegacyGitConfigEnv } from '../../refs/maintenance/repo-pack-repack-config'
 
 // People hide a few files by hand; more flags than this come from sparse checkouts or core.ignorestat.
 const MAX_FLAGGED_FILES = 500
@@ -21,6 +23,51 @@ type FlaggedEntry = { mode: string; oid: string }
 // `ls-files -v --stage`: skip-worktree (S) or assume-unchanged (lowercase), excluding gitlinks and sparse directories.
 export function isHiddenTrackedFile(record: string): boolean {
   return /^[Sa-z] 1[02]/.test(record)
+}
+
+// Fail closed only when Git selects a configured filter. Other files can still normalize CRLF.
+async function cleanFilterOverrides(execution: GitExecOptions): Promise<string[]> {
+  // A final command-line key distinguishes no drivers from a redirected or incomplete config read.
+  const probe = 'orca.removalprobe'
+  const { stdout } = await gitExecFileAsync(
+    [
+      '-c',
+      probe,
+      'config',
+      '-z',
+      '--get-regexp',
+      '^(filter\\..*\\.(clean|process)|orca\\.removalprobe)$'
+    ],
+    {
+      ...execution,
+      // Legacy GIT_CONFIG redirects git config but does not affect hash-object.
+      env: process.env.GIT_CONFIG === undefined ? undefined : withoutLegacyGitConfigEnv(),
+      // Bound the generated -c arguments even on Windows.
+      maxBuffer: 4096
+    }
+  )
+  const records = stdout.split('\0')
+  if (records.pop() !== '' || records.pop() !== probe) {
+    throw new Error('Incomplete filter configuration during removal')
+  }
+  const drivers = new Map<string, { clean?: boolean; process?: boolean }>()
+  for (const record of records) {
+    const match = /^(filter\.[^=\p{Cc}\uFFFD]+)\.(clean|process)\n(.*)$/su.exec(record)
+    if (!match) {
+      throw new Error('Cannot override a configured filter during removal')
+    }
+    const [, driver, key, command] = match
+    drivers.set(driver, { ...drivers.get(driver), [key]: Boolean(command) })
+  }
+  const args: string[] = []
+  for (const [driver, commands] of drivers) {
+    // Git prefers process over clean, even when process is explicitly empty.
+    if (commands.process ?? commands.clean) {
+      args.push('-c', `${driver}.process=`, '-c', `${driver}.clean=`)
+      args.push('-c', `${driver}.required=true`)
+    }
+  }
+  return args
 }
 
 /**
@@ -149,10 +196,15 @@ export async function listHiddenTrackedEdits(
       if (edited.length === 0) {
         break
       }
-      const { stdout } = await gitExecFileAsync(['hash-object', ...filterArgs, '--stdin-paths'], {
-        ...execution,
-        stdin: `${edited.join('\n')}\n`
-      })
+      const config =
+        required && filterArgs.length === 0 ? await cleanFilterOverrides(execution) : []
+      const { stdout } = await gitExecFileAsync(
+        [...config, 'hash-object', ...filterArgs, '--stdin-paths'],
+        {
+          ...execution,
+          stdin: `${edited.join('\n')}\n`
+        }
+      )
       const trimmed = stdout.trim()
       const oids = trimmed ? trimmed.split(/\r?\n/) : []
       if (oids.length !== edited.length) {
