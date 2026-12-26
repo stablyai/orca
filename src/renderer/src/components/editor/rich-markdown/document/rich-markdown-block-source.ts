@@ -4,7 +4,7 @@ import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-tr
 import { splitSoftBreakParagraphs } from '../schema/rich-markdown-normalize'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays, type ChangeObject } from 'diff'
-import { joinsParagraphs, joinsTextToBlock } from './rich-markdown-paragraph-joins'
+import { joinsParagraphs, misplacesText } from './rich-markdown-paragraph-joins'
 import {
   parse,
   readCanonicalBlocks,
@@ -63,7 +63,7 @@ export function mergeRichMarkdownSource(editor: Editor, originalSource: string):
       ) {
         return false
       }
-      return !joinsTextToBlock(originalSource, candidate) && !joinsParagraphs(unsplit, parsed)
+      return !misplacesText(originalSource, candidate) && !joinsParagraphs(unsplit, parsed)
     }
     // Blocks first: only their separators tell where a paragraph ended in the original.
     return (

@@ -69,14 +69,15 @@ function dropsParagraphStart(before: boolean[], now: boolean[]): boolean {
 const QUOTE_PREFIX = /^(?:[ \t]*> ?)*/
 const TASK = /^\s*[-+*] +\[[ xX]\] /
 const LIST_ITEM = /^\s*(?:[-+*]|\d{1,9}[.)])(?:\s|$)/
-const AUTOLINK = /^\s*<[a-z][a-z\d+.-]*:/i
+// marked ends a list item at any such line, also at `#12` and `<https://…>`, which open no block on GitHub.
+const ENDS_ITEM = /^\s*(?:#|<[a-z].*>)/i
 const HTML_BLOCK = new RegExp(`^\\s*</?(?:${HTML_BLOCK_TAG})(?:[\\s/>]|$)`, 'i')
 // Opens raw HTML only where no paragraph is open.
-const LONE_TAG = /^\s*<\/?[a-z][a-z\d-]*(?:\s[^<>]*)?>\s*$/i
+const LONE_TAG = /^\s*<\/?[a-z][a-z\d-]*(?:\s[^<>]*)?\/?>\s*$/i
 
-/** Lines GitHub reads as more of the list item or raw HTML above; the editor's reader starts a new block there. */
-function readJoinedText(source: string): Set<string> {
-  const joined = new Set<string>()
+/** Lines GitHub keeps in the list item or raw HTML above, or out of an empty item, unlike the editor's reader. */
+function readMisplacedText(source: string): Set<string> {
+  const misplaced = new Set<string>()
   const fences = createMarkdownFenceTracker()
   let quoteDepth = 0
   // Text left of this column belongs to the item above only while its paragraph is open.
@@ -84,10 +85,15 @@ function readJoinedText(source: string): Set<string> {
   let inTask = false
   let inHtml = false
   let hasOpenText = false
+  // marked ends the item below such a line too.
+  let afterHash = false
+  // GitHub ends an item without text at a blank line.
+  let emptyItem: { indent: number; ended: boolean } | null = null
   for (const line of source.split(/\r?\n/)) {
-    const quotePrefix = QUOTE_PREFIX.exec(line)?.[0] ?? ''
-    const text = line.slice(quotePrefix.length)
-    const depth = quotePrefix.split('>').length
+    const quotes = QUOTE_PREFIX.exec(line)?.[0].match(/[ \t]*> ?/g) ?? []
+    // Raw HTML reads a deeper `>` as text.
+    const depth: number = inHtml ? Math.min(quotes.length, quoteDepth) : quotes.length
+    const text = line.slice(quotes.slice(0, depth).join('').length)
     const indent = text.length - text.trimStart().length
     if (depth > quoteDepth) {
       itemIndent = 0
@@ -95,9 +101,17 @@ function readJoinedText(source: string): Set<string> {
     inHtml &&= depth === quoteDepth && indent >= itemIndent && text.trim() !== ''
     quoteDepth = depth
     const item = LIST_ITEM.exec(text)
+    if (text.trim()) {
+      if (emptyItem?.ended && indent > emptyItem.indent) {
+        misplaced.add(text)
+      }
+      emptyItem = item?.[0].trim() === text.trim() ? { indent, ended: false } : null
+    } else if (emptyItem) {
+      emptyItem.ended = true
+    }
     if (inHtml) {
       if (!text.trimStart().startsWith('<')) {
-        joined.add(text)
+        misplaced.add(text)
       }
     } else if (fences.consume(text) || fences.insideFence || HEADING_OR_BREAK_LINE.test(text)) {
       itemIndent = Math.min(itemIndent, indent)
@@ -111,21 +125,24 @@ function readJoinedText(source: string): Set<string> {
     } else if (item) {
       inTask = TASK.test(text) || (inTask && indent > 0)
       itemIndent = item[0].length
-      hasOpenText = true
+      const itemText = text.slice(item[0].length)
+      hasOpenText = !HEADING_OR_BREAK_LINE.test(itemText)
+      afterHash = itemText.startsWith('#')
     } else {
       if (!hasOpenText) {
         itemIndent = Math.min(itemIndent, indent)
-      } else if (indent < itemIndent && (inTask || AUTOLINK.test(text))) {
-        joined.add(text)
+      } else if (indent < itemIndent && (inTask || afterHash || ENDS_ITEM.test(text))) {
+        misplaced.add(text)
       }
       hasOpenText = true
+      afterHash = text.trimStart().startsWith('#')
     }
   }
-  return joined
+  return misplaced
 }
 
-/** Whether `candidate` joins text to the block above it where `original` did not; no parse here shows that. */
-export function joinsTextToBlock(original: string, candidate: string): boolean {
-  const before = readJoinedText(original)
-  return [...readJoinedText(candidate)].some((text) => !before.has(text))
+/** Whether GitHub puts text of `candidate` in another block than the editor does, where `original` did not. */
+export function misplacesText(original: string, candidate: string): boolean {
+  const before = readMisplacedText(original)
+  return [...readMisplacedText(candidate)].some((text) => !before.has(text))
 }

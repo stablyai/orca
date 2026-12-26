@@ -262,6 +262,39 @@ it.each<[string, string, (editor: Editor) => void, string]>([
     (editor) =>
       editor.chain().setTextSelection(endOfText(editor, 'It fails')).toggleBulletList().run(),
     '<img width="8" src="https://e.com/a.png">\n\n- It fails\n\n__b__\n'
+  ],
+  [
+    'issue numbers out of the new bullet above them, where GitHub would join them,',
+    'Fixes the crash\n#12\nand more\n\n__b__\n',
+    (editor) =>
+      editor
+        .chain()
+        .setTextSelection(endOfText(editor, 'Fixes the crash'))
+        .toggleBulletList()
+        .run(),
+    '- Fixes the crash\n\n#12\nand more\n\n__b__\n'
+  ],
+  [
+    'text out of a new bullet that starts with an issue number, where GitHub would join it,',
+    '#12\nand more\n\n__b__\n',
+    (editor) => editor.chain().setTextSelection(endOfText(editor, '#12')).toggleBulletList().run(),
+    '- #12\n\nand more\n\n__b__\n'
+  ],
+  [
+    'a new quote below a raw HTML tag, where GitHub would show its mark,',
+    'Hi\n\n<br/>\nIt fails\n\n__b__\n',
+    (editor) =>
+      editor.chain().setTextSelection(endOfText(editor, 'It fails')).toggleBlockquote().run(),
+    'Hi\n\n<br/>\n\n> It fails\n\n__b__\n'
+  ],
+  [
+    'the code block in a list step without text, where GitHub would end the list,',
+    '1. Run\n\n   ```sh\n   npm i\n   ```\n2. Look\n',
+    (editor) => {
+      const end = endOfText(editor, 'Run')
+      editor.commands.deleteRange({ from: end - 3, to: end })
+    },
+    '1. \n   ```sh\n   npm i\n   ```\n2. Look\n'
   ]
 ])('keeps %s when an editor that splits lines saves', (_, source, edit, saved) => {
   const editor = createEditor(source.replaceAll('\r\n', '\n'))
