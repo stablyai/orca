@@ -18,6 +18,7 @@ import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-m
 import { nativeChatCaretOnVisualEdge } from './native-chat-prompt-caret-edge'
 import {
   applyPromptTextChanges,
+  clearPromptText,
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
@@ -159,6 +160,7 @@ export function createNativeChatPromptInput({
     insertText: whenLive((text) =>
       pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text)))
     ),
+    clearDraftText: whenLive(() => clearPromptText(mountedEditorView(editor))),
     clearValueAndResetUndoHistory: whenLive(() => {
       input.value = ''
       const { doc, selection, plugins } = editor.state
