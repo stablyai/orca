@@ -178,4 +178,32 @@ describe('NativeChatToolLine and NativeChatToolRun command hover tooltips', () =
     expect(title.length).toBeLessThanOrEqual(COMMAND_HOVER_MAX_CHARS)
     expect(title.endsWith('…')).toBe(true)
   })
+
+  it('keeps the trigger mounted when transitioning between null and non-null commands', async () => {
+    const { NativeChatCommandTooltip } = await import('./NativeChatCommandTooltip')
+    const { rerender, getByRole } = render(
+      <TooltipProvider delayDuration={0}>
+        <NativeChatCommandTooltip command="echo hi" canExpand>
+          <button type="button">Trigger</button>
+        </NativeChatCommandTooltip>
+      </TooltipProvider>
+    )
+    const initialButton = getByRole('button', { name: 'Trigger' })
+    rerender(
+      <TooltipProvider delayDuration={0}>
+        <NativeChatCommandTooltip command={null} canExpand>
+          <button type="button">Trigger</button>
+        </NativeChatCommandTooltip>
+      </TooltipProvider>
+    )
+    expect(getByRole('button', { name: 'Trigger' })).toBe(initialButton)
+    rerender(
+      <TooltipProvider delayDuration={0}>
+        <NativeChatCommandTooltip command="echo hi again" canExpand>
+          <button type="button">Trigger</button>
+        </NativeChatCommandTooltip>
+      </TooltipProvider>
+    )
+    expect(getByRole('button', { name: 'Trigger' })).toBe(initialButton)
+  })
 })
