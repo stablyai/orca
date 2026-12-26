@@ -1,3 +1,4 @@
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { AgentSessionTurnCompletion } from '#shared/agent-session/view/agent-session-turn-completion-wire'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
@@ -7,6 +8,47 @@ import {
   pressureBand,
   readBotContextPolicies
 } from './bot-context-policy'
+
+async function idleTurnFacts(
+  journal: AgentSessionJournal,
+  fence: number,
+  turnId: string,
+  userItemId: string,
+  quiet: boolean
+) {
+  const { reads } = journal
+  const [opener, status, goal, pending, queued, person] = await Promise.all([
+    reads.itemBody(userItemId),
+    reads.statusState(fence),
+    reads.threadGoalSource(),
+    reads.pendingSubmissions(),
+    journal.queuedMessages.list(),
+    reads.latestPersonAcceptedAt()
+  ])
+  if (
+    opener?.kind !== 'message' ||
+    opener.role !== 'user' ||
+    opener.command ||
+    goal.goal ||
+    status.latestRequest?.kind !== 'turn' ||
+    status.latestRequest.id !== turnId ||
+    status.summary.status !== 'idle' ||
+    status.summary.openAsyncQuestion ||
+    pending.length ||
+    queued.length
+  ) {
+    return null
+  }
+  return {
+    personalInput: person !== null || !!opener.carriedCards?.length,
+    // The completion carries the host's Bot-aware verdict. Plain status reads omit quiet markers.
+    quiet,
+    ...(opener.origin === 'automation-run' && opener.automationRun
+      ? { run: opener.automationRun }
+      : {}),
+    ...(status.summary.lastAssistantMessage ? { reply: status.summary.lastAssistantMessage } : {})
+  }
+}
 
 export function createBotContextMonitor(
   context: () => StructuredAgentSessionMutationContext,
@@ -100,44 +142,17 @@ export function createBotContextMonitor(
         )
       )
     }
-    const [opener, status, goal, pending, queued, person] = await Promise.all([
-      reads.itemBody(turn.userItemId),
-      reads.statusState(child.fence),
-      reads.threadGoalSource(),
-      reads.pendingSubmissions(),
-      journal.queuedMessages.list(),
-      reads.latestPersonAcceptedAt()
-    ])
-    if (
-      opener?.kind !== 'message' ||
-      opener.role !== 'user' ||
-      opener.command ||
-      goal.goal ||
-      status.latestRequest?.kind !== 'turn' ||
-      status.latestRequest.id !== turnId ||
-      status.summary.status !== 'idle' ||
-      status.summary.openAsyncQuestion ||
-      pending.length ||
-      queued.length ||
-      !current()
-    ) {
+    const facts = await idleTurnFacts(journal, child.fence, turnId, turn.userItemId, quiet === true)
+    if (!facts || !current()) {
       return
     }
     bands.set(sessionId, band)
     const action = await judgeBotContext(
       config,
       {
+        ...facts,
         pressure,
-        personalInput:
-          person !== null || !!turn.answeredTurnItemIds?.length || !!opener.carriedCards?.length,
-        // The completion carries the host's Bot-aware verdict. Plain status reads omit quiet markers.
-        quiet: quiet === true,
-        ...(opener.origin === 'automation-run' && opener.automationRun
-          ? { run: opener.automationRun }
-          : {}),
-        ...(status.summary.lastAssistantMessage
-          ? { reply: status.summary.lastAssistantMessage }
-          : {})
+        personalInput: facts.personalInput || !!turn.answeredTurnItemIds?.length
       },
       key,
       AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])
