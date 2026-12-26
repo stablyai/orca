@@ -1,6 +1,9 @@
 // Matches quoted text first, so that a `#` line inside a string is kept; `#>` closes a PowerShell comment.
 const QUOTED_TEXT_OR_COMMENT_LINE_RE =
   /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|^[^\S\n]*(#)(?!>).*$/gm
+// After a command, `#` needs a blank: `#word` is an argument in default zsh, and `|#` can be part of a pattern.
+const HASH_COMMENT_START_RE = /#(?:(?<=^\s*#)(?!>)|(?<=(?<!\\)(?:\\\\)*[ \t;&]#)(?=[ \t#]|$))/y
+const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
@@ -25,11 +28,15 @@ const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 
 const QUOTES = new Set<string | undefined>(['"', "'", "$'"])
 
-/** The innermost quote, array, `case` or bracket still open at the end of each line. */
-function findOpenSyntax(lines: string[]): (string | undefined)[] {
+/**
+ * The innermost quote, array, `case` or bracket still open at the end of each line.
+ * With `commentStarts`, also records where each line's `#` comment starts and skips the comment.
+ */
+function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | undefined)[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
-  return lines.map((line) => {
+  let recordedStarts = commentStarts
+  return lines.map((line, lineIndex) => {
     const arrayStarts = new Set(
       Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
     )
@@ -45,6 +52,10 @@ function findOpenSyntax(lines: string[]): (string | undefined)[] {
       if (inside === "'" || inside === "$'") {
         if (char === "'") {
           open.pop()
+          // Fish reads `\'` here as an escaped quote, so what follows may still be text.
+          if (inside === "'" && line[index - 1] === '\\') {
+            recordedStarts = undefined
+          }
         } else if (char === '\\' && inside === "$'") {
           index += 1
         }
@@ -67,6 +78,10 @@ function findOpenSyntax(lines: string[]): (string | undefined)[] {
         if (char === '}') {
           open.pop()
         }
+      } else if (recordedStarts && startsHashComment(line, index) && !open.includes('`')) {
+        // A comment inside backticks ends at the closing one, so it is left in place.
+        recordedStarts[lineIndex] = index
+        break
       } else if (caseWords.get(index) === 'case' && inside !== 'array') {
         open.push('case')
       } else if (caseWords.get(index) === 'esac' && inside === 'case') {
@@ -79,6 +94,23 @@ function findOpenSyntax(lines: string[]): (string | undefined)[] {
     }
     return open.at(-1)
   })
+}
+
+function startsHashComment(line: string, index: number): boolean {
+  HASH_COMMENT_START_RE.lastIndex = index
+  return HASH_COMMENT_START_RE.test(line)
+}
+
+function stripHashComments(lines: string[]): string[] {
+  const commentStarts: number[] = []
+  findOpenSyntax(lines, commentStarts)
+  return lines.map((line, index) => line.slice(0, commentStarts[index]))
+}
+
+/** Trims a line but keeps a blank escaped at its end, or the backslash would escape the joining `;`. */
+function trimPosixLine(line: string): string {
+  const trimmed = line.trim()
+  return ENDS_WITH_ESCAPE_RE.test(trimmed) ? line.trimStart().slice(0, trimmed.length + 1) : trimmed
 }
 
 /** Whether each line is only a `case` pattern, such as `a|b)`. */
@@ -96,14 +128,14 @@ export function joinShellLines(
   rawLines: string[],
   hostPlatform: NodeJS.Platform | undefined
 ): string {
-  const script = rawLines
+  // On Windows a trailing backslash ends a path such as `cd C:\`, and cmd has no `#` comments.
+  const isPosixHost = hostPlatform !== undefined && hostPlatform !== 'win32'
+  const script = (isPosixHost ? stripHashComments(rawLines) : rawLines)
     .join('\n')
     .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) => (comment ? '' : match))
-  // On Windows a trailing backslash ends a path such as `cd C:\`.
-  const isPosixHost = hostPlatform !== undefined && hostPlatform !== 'win32'
   const lines = (isPosixHost ? script.replace(LINE_CONTINUATION_RE, '$1') : script)
     .split('\n')
-    .map((line) => line.trim())
+    .map((line) => (isPosixHost ? trimPosixLine(line) : line.trim()))
     .filter((line) => line.length > 0)
   const unquotedScript = script.replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, '')
   // Fish has no `then`, and reads `else if` as one branch where `else; if` nests.
