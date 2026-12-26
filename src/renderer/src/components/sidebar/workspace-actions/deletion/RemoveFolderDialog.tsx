@@ -22,8 +22,9 @@ import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
 import { projectRemovalTargets } from './removal-unsaved-files'
-import { useRemovalLostTextLines } from './use-removal-lost-texts'
+import { useRemovalLostTextLines, useRemovedTwinEntityIds } from './use-removal-lost-texts'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { removeWslMoveLeftOutFolder } from '@/components/wsl-move/wsl-move-left-out-project'
 import {
@@ -38,6 +39,7 @@ import {
 
 // NUL cannot occur in project names, so translated name-token splitting is unambiguous.
 const NAME_TOKEN = '\u0000'
+const NO_TARGETS: readonly WorktreePurgeTarget[] = []
 
 const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const t = useTranslate()
@@ -99,9 +101,12 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           ),
     [detectedWorktreesByRepo, folderWorkspaceId, hostId, repoId, worktreesByRepo]
   )
+  const projectTargets = folderWorkspaceId ? NO_TARGETS : unsavedTargets
+  const removedTwinIds = useRemovedTwinEntityIds(projectTargets)
   const lostTextLines = useRemovalLostTextLines(
     unsavedTargets,
-    repoId ? [{ repoId, hostId }] : undefined
+    repoId ? [{ repoId, hostId }] : undefined,
+    removedTwinIds
   )
 
   // The main checkout is the project itself; every other row on this host leaves Orca with it (#17645).
@@ -130,7 +135,8 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
     hostId
       ? countOpenTerminalTabs(
           s,
-          unsavedTargets.map(({ id }) => id)
+          unsavedTargets.map(({ id }) => id),
+          removedTwinIds
         )
       : 0
   )
@@ -150,7 +156,8 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
     hostId
       ? countOpenChatTabs(
           s,
-          unsavedTargets.map(({ id }) => id)
+          unsavedTargets.map(({ id }) => id),
+          removedTwinIds
         )
       : 0
   )
@@ -213,7 +220,9 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
       <DialogContent surface="security" className="max-w-sm sm:max-w-sm" showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="text-sm">
-            {t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
+            {folderWorkspaceId
+              ? t('auto.components.sidebar.WorktreeContextMenu.250de158fd', 'Remove Workspace')
+              : t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')}
           </DialogTitle>
           <DialogDescription className="text-xs">
             {descriptionBeforeName}

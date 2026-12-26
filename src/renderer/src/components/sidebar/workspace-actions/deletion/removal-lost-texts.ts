@@ -9,6 +9,7 @@ import { countWorkspaceChatDrafts } from '@/store/slices/worktrees/teardown/work
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { RemovedTwinEntityIds } from '@/store/repos/removed-twin-entity-ids'
 
 export type RemovedProject = { repoId: string; hostId: ExecutionHostId | null }
 
@@ -75,17 +76,26 @@ function removesKeptTextsOf(
 export function collectRemovalLostTexts(
   state: LostTextsState,
   targets: readonly WorktreePurgeTarget[],
-  projects?: readonly RemovedProject[]
+  projects?: readonly RemovedProject[],
+  removedTwinIds: RemovedTwinEntityIds = {}
 ): RemovalLostTexts {
   const draftKeys = captureWorkspaceChatDraftKeys(
     state,
-    targets.map(({ id, hostId }) => ({ workspaceId: id, executionHostId: hostId }))
+    targets.map(({ id, hostId }) => ({
+      workspaceId: id,
+      executionHostId: hostId,
+      ...(removedTwinIds[id] ? { onlyEntityIds: new Set(removedTwinIds[id]) } : {})
+    }))
   )
   return {
     chatDrafts: countWorkspaceChatDrafts(draftKeys),
     // Two hosts can share a workspace id, and its tabs.
     savedTerminals: [...new Set(targets.map(({ id }) => id))]
-      .flatMap((id) => state.tabsByWorktree[id] ?? [])
+      .flatMap((id) =>
+        (state.tabsByWorktree[id] ?? []).filter(
+          (tab) => removedTwinIds[id]?.includes(tab.id) ?? true
+        )
+      )
       .filter(({ id }) => hasSavedTerminalText(state, id)).length,
     keptFiles: textsOfRemovedWorkspaces(
       state.strandedEditorDrafts,

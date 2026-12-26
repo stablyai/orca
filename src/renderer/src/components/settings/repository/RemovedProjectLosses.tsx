@@ -4,7 +4,10 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { countOpenChatTabs } from '@/store/repos/repo-worktree-ids'
 import { projectRemovalTargets } from '@/components/sidebar/workspace-actions/deletion/removal-unsaved-files'
-import { useRemovalLostTextLines } from '@/components/sidebar/workspace-actions/deletion/use-removal-lost-texts'
+import {
+  useRemovalLostTextLines,
+  useRemovedTwinEntityIds
+} from '@/components/sidebar/workspace-actions/deletion/use-removal-lost-texts'
 import { wslMoveOpenChatsClose } from '@/components/wsl-move/wsl-move-left-out-copy'
 import type { ProjectHostSetup } from '#shared/project/project-types'
 
@@ -21,15 +24,17 @@ export function RemovedProjectLosses({
     JSON.stringify(projectRemovalTargets(s, projects))
   )
   const targets = useMemo((): WorktreePurgeTarget[] => JSON.parse(targetsJson), [targetsJson])
+  const removedTwinIds = useRemovedTwinEntityIds(targets)
   const openChatCount = useAppStoreFields(['unifiedTabsByWorktree'], (s) =>
     countOpenChatTabs(
       s,
-      targets.map(({ id }) => id)
+      targets.map(({ id }) => id),
+      removedTwinIds
     )
   )
   const lines = [
     ...(openChatCount > 0 ? [wslMoveOpenChatsClose(openChatCount, t)] : []),
-    ...useRemovalLostTextLines(targets, projects)
+    ...useRemovalLostTextLines(targets, projects, removedTwinIds)
   ]
   return (
     <>

@@ -61,10 +61,12 @@ it('drops only the texts that waited for a missing workspace once it was removed
     dirtyDraftContent: 'typed before a move'
   }
   const waiting = { ...moved, filePath: '/away/a.txt', workspaceMissing: true as const }
+  const otherAway = 'other-repo::/away'
+  const waitingElsewhere = { ...waiting, worktreeId: otherAway }
   const store = createTestStore()
   seedStore(store, {
     repos: [{ ...TEST_REPO, executionHostId: 'local' }],
-    strandedEditorDrafts: { [away]: [moved, waiting] }
+    strandedEditorDrafts: { [away]: [moved, waiting], [otherAway]: [waitingElsewhere] }
   })
   mergeFetchedWorktrees(store.setState, store.getState, {
     repoId,
@@ -83,5 +85,8 @@ it('drops only the texts that waited for a missing workspace once it was removed
       }
     }
   })
-  expect(store.getState().strandedEditorDrafts).toEqual({ [away]: [moved] })
+  expect(store.getState().strandedEditorDrafts).toEqual({
+    [away]: [moved],
+    [otherAway]: [waitingElsewhere]
+  })
 })

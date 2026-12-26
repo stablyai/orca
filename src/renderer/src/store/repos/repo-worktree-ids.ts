@@ -4,6 +4,7 @@ import {
   selectWorktreesByRepo
 } from '../workspaces/catalog/workspace-record-fields'
 import { worktreeBelongsToHost } from './repo-host-identity'
+import type { RemovedTwinEntityIds } from './removed-twin-entity-ids'
 
 type HostScopedWorktreeRef = { id: string; hostId?: string }
 
@@ -38,40 +39,42 @@ type OpenTerminalTabs = {
   ptyIdsByTabId: Readonly<Record<string, readonly string[] | undefined>>
 }
 
-/** Terminal tabs that removing this project's host row will close. */
-export function countOpenRepoTerminalTabs(
-  state: RepoWorktreeCatalog & OpenTerminalTabs,
-  projectId: string,
-  hostId: string
-): number {
-  return countOpenTerminalTabs(state, getKnownRepoWorktreeIds(state, projectId, hostId))
-}
-
+/** Open terminal tabs that removing these workspaces will close. */
 export function countOpenTerminalTabs(
   state: OpenTerminalTabs,
-  workspaceIds: readonly string[]
+  workspaceIds: readonly string[],
+  removedTwinIds: RemovedTwinEntityIds = {}
 ): number {
-  let count = 0
-  for (const worktreeId of workspaceIds) {
-    for (const tab of state.tabsByWorktree[worktreeId] ?? []) {
-      if ((state.ptyIdsByTabId[tab.id]?.length ?? 0) > 0) {
-        count += 1
-      }
-    }
-  }
-  return count
+  return [...new Set(workspaceIds)]
+    .flatMap((id) =>
+      closingIn(id, state.tabsByWorktree[id] ?? [], ({ id: tab }) => tab, removedTwinIds)
+    )
+    .filter((tab) => (state.ptyIdsByTabId[tab.id]?.length ?? 0) > 0).length
 }
 
 /** Chat tabs that removing these workspaces will close. */
 export function countOpenChatTabs(
   state: {
     unifiedTabsByWorktree: Readonly<
-      Record<string, readonly { contentType: TabContentType }[] | undefined>
+      Record<string, readonly { contentType: TabContentType; entityId: string }[] | undefined>
     >
   },
-  workspaceIds: readonly string[]
+  workspaceIds: readonly string[],
+  removedTwinIds: RemovedTwinEntityIds = {}
 ): number {
   return [...new Set(workspaceIds)]
-    .flatMap((worktreeId) => state.unifiedTabsByWorktree[worktreeId] ?? [])
+    .flatMap((id) =>
+      closingIn(id, state.unifiedTabsByWorktree[id] ?? [], (tab) => tab.entityId, removedTwinIds)
+    )
     .filter((tab) => tab.contentType === 'agent-session').length
+}
+
+function closingIn<T>(
+  workspaceId: string,
+  tabs: readonly T[],
+  entityIdOf: (tab: T) => string,
+  removedTwinIds: RemovedTwinEntityIds
+): readonly T[] {
+  const only = removedTwinIds[workspaceId]
+  return only ? tabs.filter((tab) => only.includes(entityIdOf(tab))) : tabs
 }
