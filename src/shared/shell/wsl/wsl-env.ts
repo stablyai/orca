@@ -4,23 +4,34 @@ import {
   RUNTIME_SOURCE_PROFILE_PATH_ENV
 } from '../../remote-runtime/host-catalog/runtime-source-env'
 
+/** A Windows launch environment is a plain object after a spread. Only the container key is
+ * case-insensitive: the names it sends to the guest keep their spelling and flags. */
 export function addWslEnvKeys(
   env: Record<string, string | undefined>,
   keys: readonly string[]
 ): void {
-  const existing = env.WSLENV ?? process.env.WSLENV ?? ''
-  const tokens = existing.split(':').filter(Boolean)
-  const tokenNames = new Set(tokens.map((token) => token.split('/')[0]))
-
-  for (const key of keys) {
-    // Compare by name so a flagged key never duplicates or rewrites an existing entry.
-    const name = key.split('/')[0]
-    if (!tokenNames.has(name)) {
-      tokens.push(key)
-      tokenNames.add(name)
+  let existing = env.WSLENV
+  for (const key of Object.keys(env)) {
+    if (key === 'WSLENV' || key.toUpperCase() !== 'WSLENV') {
+      continue
+    }
+    const value = env[key]
+    delete env[key]
+    if (value !== undefined) {
+      existing = existing === undefined ? value : `${existing}:${value}`
     }
   }
 
+  // An explicit empty list opts out of inheritance. A name may repeat: WSL reads each entry's flags.
+  const tokens = (existing ?? process.env.WSLENV ?? '').split(':').filter(Boolean)
+  const names = new Set(tokens.map((token) => token.split('/')[0]))
+  for (const key of keys) {
+    const name = key.split('/')[0]
+    if (!names.has(name)) {
+      tokens.push(key)
+      names.add(name)
+    }
+  }
   env.WSLENV = tokens.join(':')
 }
 
