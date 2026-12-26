@@ -8,7 +8,10 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { markLiveCodexSessionsForRestart } from '@/lib/agent-session/accounts/codex/codex-session-restart'
-import { notifyWindowsCodexRestartKeptOldAccount } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
+import {
+  notifyWindowsCodexRestartKeptOldAccount,
+  settleKeptWindowsCodexRestartPty
+} from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import * as processInspection from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import * as rendererPlatform from '@/app-shell/platform/renderer-app-platform'
 import { verifyCodexBulkRestartConsentAtClaim } from './codex-bulk-restart-claim'
@@ -495,5 +498,62 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       notifyWindowsCodexRestartKeptOldAccount('pty-1', 'codex', 'pty-old')
     ).resolves.toBe(true)
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.laneKey).toBe('host')
+  })
+
+  it('reattaches a mounted pane and preserves an already-bound unmounted PTY on :kept refusal', () => {
+    vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')
+    const kill = vi.fn(async () => true)
+    const consumeSuppressedPtyExit = vi.fn(() => true)
+    const updateTabPtyId = vi.fn()
+    vi.stubGlobal('window', { api: { pty: { kill }, codexAccounts: {} } })
+    useAppStore.setState({
+      tabsByWorktree: { 'wt-a': [makeTab('tab-1', 'wt-a', 'pty-kept')] },
+      ptyIdsByTabId: { 'tab-1': ['pty-kept'] },
+      terminalLayoutsByTabId: { 'tab-1': makeLayout(LEAF_1, 'pty-kept') },
+      codexRestartNoticeByPtyId: {
+        'pty-kept': {
+          previousAccountLabel: 'Account A',
+          nextAccountLabel: 'Account B',
+          previousAccountId: 'acct-a',
+          nextAccountId: 'acct-b',
+          restartRequested: true
+        }
+      }
+    })
+    const reattach = vi.fn()
+    settleKeptWindowsCodexRestartPty(
+      'pty-kept',
+      {
+        disposed: false,
+        transportStreamGeneration: 1,
+        pane: { leafId: LEAF_1 },
+        tabGeneration: 0,
+        deps: { worktreeId: 'wt-a', tabId: 'tab-1', consumeSuppressedPtyExit, updateTabPtyId }
+      },
+      1,
+      () => {},
+      reattach
+    )
+    expect(reattach).toHaveBeenCalledTimes(1)
+    expect(kill).not.toHaveBeenCalled()
+    expect(
+      useAppStore.getState().codexRestartNoticeByPtyId['pty-kept']?.restartRequested
+    ).toBeUndefined()
+
+    const kept = settleKeptWindowsCodexRestartPty(
+      'pty-kept',
+      {
+        disposed: true,
+        transportStreamGeneration: 1,
+        pane: { leafId: LEAF_1 },
+        tabGeneration: 0,
+        deps: { worktreeId: 'wt-a', tabId: 'tab-1', consumeSuppressedPtyExit, updateTabPtyId }
+      },
+      1,
+      () => {},
+      reattach
+    )
+    expect(kept).toBe('pty-kept')
+    expect(kill).not.toHaveBeenCalled()
   })
 })

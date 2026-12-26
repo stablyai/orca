@@ -1,6 +1,14 @@
 // An unmounted pane main starts restarts in main, as its mounted Restart does; the window never spawns its replacement.
 import { useAppStore } from '@/store/index'
-import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import {
+  sendLayoutApply,
+  type WindowRefusalCode
+} from '@/runtime/workspace-layout/commands/layout-apply-send'
+import {
+  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
+  notifyWindowsCodexRestartKeptOldAccount
+} from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { layoutFrameTerminalTab } from '@/runtime/workspace-layout/frames/layout-frame-terminal-panes'
 import { paneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
@@ -49,7 +57,7 @@ export async function restartsDetachedPaneInMain(
     return false
   }
   const launchAgent = agent === 'codex' || agent === 'antigravity' ? agent : undefined
-  const outcome = await new Promise<'restarted' | 'refused' | 'as-today'>((resolve) => {
+  const outcome = await new Promise<'restarted' | 'as-today' | WindowRefusalCode>((resolve) => {
     const sent = sendLayoutApply(
       useAppStore.getState(),
       tab.worktreeId,
@@ -62,19 +70,25 @@ export async function restartsDetachedPaneInMain(
       {
         apply: () => resolve('restarted'),
         asToday: () => resolve('as-today'),
-        refused: () => resolve('refused')
+        refused: resolve
       }
     )
     if (!sent) {
       resolve('as-today')
     }
   })
-  if (outcome === 'refused') {
-    onRefused()
-  } else if (outcome === 'restarted') {
+  if (
+    outcome === CODEX_WINDOWS_RESTART_UNAVAILABLE ||
+    outcome === CODEX_WINDOWS_RESTART_KEPT_RUNNING
+  ) {
+    throw new Error(outcome)
+  }
+  if (outcome === 'restarted') {
     releaseReplacedCodexPanePty(replacedPtyId)
     useAppStore.getState().clearCodexRestartNotice(replacedPtyId)
-    adoptMainReplacement(tab.worktreeId, tab.id, leafId, replacedPtyId)
+    adoptMainReplacement(tab.worktreeId, tab.id, leafId, replacedPtyId, agent)
+  } else if (outcome !== 'as-today') {
+    onRefused()
   }
   return outcome !== 'as-today'
 }
@@ -84,7 +98,8 @@ function adoptMainReplacement(
   worktreeId: string,
   tabId: string,
   leafId: string,
-  replacedPtyId: string
+  replacedPtyId: string,
+  agent?: AccountRestartAgent
 ): void {
   const adopt = (): boolean => {
     const pane = layoutFrameTerminalTab(worktreeId, tabId)?.terminal?.panes?.find(
@@ -102,6 +117,9 @@ function adoptMainReplacement(
     }
     // Rebinding migrates the old notice onto the replacement.
     useAppStore.getState().clearCodexRestartNotice(pane.ptyId)
+    if (agent === 'codex') {
+      void notifyWindowsCodexRestartKeptOldAccount(pane.ptyId, agent, replacedPtyId)
+    }
     return true
   }
   if (adopt()) {

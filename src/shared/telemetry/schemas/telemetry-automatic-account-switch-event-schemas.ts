@@ -240,6 +240,29 @@ export const nativeChatResetContinueSchema = lazyZodSchema(() =>
 
 const RES = ['ok', 'closed_early', 'cancelled', 'replaced', 'timeout', 'refused', 'error'] as const
 
+export const WINDOWS_CODEX_RESTART_REFUSALS = [
+  'not_local',
+  'viewer_cannot_follow',
+  'no_resume_command',
+  'restart_unavailable',
+  'account_preparation_failed',
+  'busy',
+  'saved_layout_differs',
+  'stop_failed',
+  'create_failed'
+] as const
+export type WindowsCodexRestartRefusal = (typeof WINDOWS_CODEX_RESTART_REFUSALS)[number]
+
+export const WINDOWS_CODEX_RESTART_RESULTS = [
+  'moved',
+  'kept_old_account',
+  ...WINDOWS_CODEX_RESTART_REFUSALS
+] as const
+
+export const windowsCodexRestartResultSchema = lazyZodSchema(() =>
+  z.object({ result: z.enum(WINDOWS_CODEX_RESTART_RESULTS) }).strict()
+)
+
 export const accountSignInResultSchema = lazyZodSchema(() =>
   z
     .object({
@@ -268,5 +291,6 @@ export const automaticAccountSwitchEventSchemas = {
       })
       .strict()
   ),
-  account_sign_in_result: accountSignInResultSchema
+  account_sign_in_result: accountSignInResultSchema,
+  windows_codex_restart_result: windowsCodexRestartResultSchema
 } as const

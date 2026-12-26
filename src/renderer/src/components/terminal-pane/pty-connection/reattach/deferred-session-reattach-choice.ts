@@ -76,6 +76,8 @@ export type DeferredSessionReattachChoiceSession = HiddenAgentResumeDeferralSess
     | 'syncPanePtyLayoutBinding'
     | 'mountFollowsTerminalPark'
     | 'tabGeneration'
+    | 'pendingStartupCommand'
+    | 'transportOptions'
     | 'unservedSshTargetId'
     | 'legacyRelayBridgePtyId'
   >

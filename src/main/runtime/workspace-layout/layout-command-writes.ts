@@ -54,8 +54,17 @@ export class LayoutCommandWrites {
     const placing = this.deps.queries().restoredTerminals.settledFor(command)
     const apply = (): Promise<LayoutApplyReply> => this.apply(command, run)
     return this.answerLayoutWrite(
-      () =>
-        changesWhatRuns(command)
+      async () => {
+        const windowsCodex =
+          process.platform === 'win32' &&
+          command.type === 'restartPane' &&
+          this.keepingOfflineBinding(command).type === 'restartPane'
+            ? await this.deps.restarts().restartWindowsCodexPane(command)
+            : null
+        if (windowsCodex) {
+          return windowsCodex
+        }
+        return changesWhatRuns(command)
           ? // Order sleep/wake/restartPane after previously accepted hook statuses.
             this.deps.resume().inResumeRecordOrder(apply)
           : // Only main-owned layouts keep a reopen stack.
@@ -63,7 +72,8 @@ export class LayoutCommandWrites {
               this.deps.tabEdits().closedTabReopenHost(),
               command,
               () => placing?.then(apply) ?? apply()
-            ),
+            )
+      },
       'workspace' in command
         ? this.deps.browser.ownerWindowKeyForWorkspaceKey(command.workspace)
         : undefined

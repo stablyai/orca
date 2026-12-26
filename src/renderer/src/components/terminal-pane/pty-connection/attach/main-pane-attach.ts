@@ -18,6 +18,15 @@ import {
 } from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
+import {
+  settleKeptCodexRestartPty,
+  type KeptCodexRestartSettleSession
+} from '../spawn/kept-codex-restart-settle'
+import {
+  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
+  notifyWindowsCodexRestartKeptOldAccount,
+  readWindowsCodexRestartRefusal
+} from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { reattachRoutedPaneAfterStart } from './routed-pane-restart-reattach'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
@@ -116,7 +125,7 @@ export function reattachMainStartedPane(session: MainPaneAttachSession): Promise
  * pane again through the same per-pane starter, as a new start; the pane then attaches to it.
  */
 export function restartMainStartedPane(
-  session: MainPaneAttachSession,
+  session: MainPaneAttachSession & KeptCodexRestartSettleSession,
   /** Main ran nothing (a paired server's twin): the window restarts it, as before. */
   asToday?: () => void
 ): void {
@@ -125,6 +134,7 @@ export function restartMainStartedPane(
     session.claimPendingReplacedPtyId() ??
     session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ??
     null
+  const attemptGeneration = session.transportStreamGeneration
   // One Restart sends one restartPane; a later connect of this session attaches.
   session.deps.restartsPane = undefined
   session.userRestart = false
@@ -158,7 +168,7 @@ export function restartMainStartedPane(
         ...(launchAgent ? { launchAgent } : {})
       },
       {
-        apply: (_result, origin) => {
+        apply: (result, origin) => {
           if (session.disposed) {
             return
           }
@@ -166,10 +176,29 @@ export function restartMainStartedPane(
             reattachRoutedPaneAfterStart(session, replaced)
             return
           }
-          attachMainStartedPane(session)
+          void reattachMainStartedPane(session).then((attached) => {
+            if (attached && result.ptyId && !session.disposed) {
+              void notifyWindowsCodexRestartKeptOldAccount(result.ptyId, 'codex', replaced)
+            }
+          })
         },
         asToday: today,
-        refused: (code) => showPaneStartFailure(session, code)
+        refused: (code) => {
+          if (code === CODEX_WINDOWS_RESTART_KEPT_RUNNING && replaced) {
+            settleKeptCodexRestartPty(session, replaced, attemptGeneration, () => {})
+            return
+          }
+          const refusal = readWindowsCodexRestartRefusal(code)
+          if (refusal) {
+            session.deps.releaseResumeInPlace?.()
+            if (!session.disposed) {
+              session.settlePaneAttachAttempt('failed')
+              session.reportError(refusal)
+            }
+            return
+          }
+          showPaneStartFailure(session, code)
+        }
       }
     )
   if (!sent) {

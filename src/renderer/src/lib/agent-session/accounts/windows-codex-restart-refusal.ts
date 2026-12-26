@@ -190,10 +190,10 @@ export function settleKeptWindowsCodexRestartPty(
   const { worktreeId, tabId } = session.deps
   const tab = state.tabsByWorktree[worktreeId]?.find((t) => t.id === tabId)
   const layout = state.terminalLayoutsByTabId[tabId]
-  const leafUnbound = !layout?.ptyIdsByLeafId?.[session.pane.leafId]
+  const bound = layout?.ptyIdsByLeafId?.[session.pane.leafId]
   const leafOpen = layout?.root
-    ? collectLeafIds(layout.root).includes(session.pane.leafId) && leafUnbound
-    : leafUnbound && !tab?.ptyId
+    ? collectLeafIds(layout.root).includes(session.pane.leafId) && (!bound || bound === keptPtyId)
+    : (!bound || bound === keptPtyId) && (!tab?.ptyId || tab.ptyId === keptPtyId)
   if (tab && (tab.generation ?? 0) === (session.tabGeneration ?? 0) && leafOpen) {
     session.deps.updateTabPtyId(tabId, keptPtyId)
     state.replaceTerminalLayoutPanePtyId?.(tabId, session.pane.leafId, keptPtyId)

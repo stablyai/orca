@@ -170,6 +170,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   launchEnv?: NodeJS.ProcessEnv
   worker?: { dispatched: boolean; acquire: () => boolean; stopped: () => void }
   manual?: { stopBegan: boolean }
+  prepFailureRefusal?: Refusal
   claimReplacement?: () => boolean
   checkBeforeStop: () => Refusal | null
 }) {
@@ -269,7 +270,9 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     return stopped ? okResult(prepared.keptOldAccount) : fail(preStopRefusal ?? 'stop_failed')
   } catch {
     return fail(
-      stopped ? 'create_failed' : (preStopRefusal ?? (stopAttempted ? 'stop_failed' : 'busy'))
+      stopped
+        ? 'create_failed'
+        : (preStopRefusal ?? (stopAttempted ? 'stop_failed' : (args.prepFailureRefusal ?? 'busy')))
     )
   }
 }

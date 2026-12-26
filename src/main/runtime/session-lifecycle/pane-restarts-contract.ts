@@ -1,3 +1,4 @@
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { AgentResume } from '../agent-session/lifecycle/agent-resume-contract'
 import type { PaneAgents } from '../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
@@ -36,6 +37,9 @@ export type PaneRestarts = {
     stillCurrent?: () => boolean | Promise<boolean>,
     beforeStop?: (current: RuntimePtyWorktreeRecord) => boolean
   ): Promise<AgentPaneRestartResult>
+  restartWindowsCodexPane(
+    command: Extract<WindowLayoutCommand, { type: 'restartPane' }>
+  ): Promise<LayoutApplyReply | null>
   replacedPaneStopOf(command: WindowLayoutCommand):
     | {
         replacesCodexPtyId?: string

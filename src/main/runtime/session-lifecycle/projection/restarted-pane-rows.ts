@@ -4,7 +4,6 @@ import type {
   WorktreeSleepResumeCapture,
   WorktreeSleepResumeRecorder
 } from '../../terminal/stop/worktree-sleep-resume-records'
-import type { AgentPaneRestartResult } from './restart-agent-pane-types'
 import { withoutStoppedTerminal } from './stopped-pane-terminal'
 
 export type RestartedPaneRowsHost = {
@@ -39,7 +38,7 @@ export class RestartedPaneRows {
     paneRef: { worktreeId: string; tabId: string; leafId: string },
     ptyId: string,
     resumeRecord: WorktreeSleepResumeCapture | null
-  ): Promise<AgentPaneRestartResult> {
+  ): Promise<{ ok: false; reason: 'create_failed' }> {
     const { worktreeId, tabId, leafId } = paneRef
     // A closed tab or a successor terminal owns the pane now: its saved state stays theirs.
     const bound = this.host.storedBindingOf(paneRef)
