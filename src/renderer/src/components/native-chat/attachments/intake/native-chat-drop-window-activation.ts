@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { hasNativeChatPendingAttachment } from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import type { NativeChatPendingAttachmentChips } from './native-chat-session-attachment-drop'
 
 // A slow upload can finish after the user has moved on, so a late attach leaves the front app alone.
@@ -22,7 +23,7 @@ export function activateWindowOnceAttached(): () => void {
   }
 }
 
-/** Every owner's intake ends in one of these two, which are true only when a file really attached. */
+/** Every owner's intake ends in one of these two. */
 export function reportAttachedChips(
   chips: NativeChatPendingAttachmentChips,
   onAttached: (() => void) | undefined
@@ -30,15 +31,24 @@ export function reportAttachedChips(
   if (!onAttached) {
     return chips
   }
-  const report = (attached: boolean): boolean => {
-    if (attached) {
-      onAttached()
-    }
-    return attached
-  }
+  const has = chips.has ?? hasNativeChatPendingAttachment
   return {
     ...chips,
-    resolve: (...args) => report(chips.resolve(...args)),
-    attachReferences: (...args) => report(chips.attachReferences(...args))
+    resolve: (...args) => {
+      const attached = chips.resolve(...args)
+      if (attached) {
+        onAttached()
+      }
+      return attached
+    },
+    attachReferences: (references, options) => {
+      // While an IME is composing this returns true even for a chip the user already removed.
+      const wanted = references.some(({ id }) => has(id))
+      const attached = chips.attachReferences(references, options)
+      if (attached && wanted) {
+        onAttached()
+      }
+      return attached
+    }
   }
 }
