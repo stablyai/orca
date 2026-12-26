@@ -173,7 +173,7 @@ export async function connectWslMoveHost(
   return host
 }
 
-/** Every move passes here twice: before its host connects, and right before it pauses anything. */
+/** Every move passes here before its host connects, before it waits for starting terminals and right before it pauses anything. */
 export async function refuseOtherDistro(
   deps: Pick<WslMoveDriverDeps, 'checkDistro'>,
   distro: string

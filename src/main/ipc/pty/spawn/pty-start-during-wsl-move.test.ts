@@ -37,7 +37,10 @@ function undoMove(): void {
 }
 
 /** `whilePreparing` runs between the start's first check and its shell. */
-function startTerminal(whilePreparing: () => void = () => {}) {
+function startTerminal(
+  whilePreparing: () => void = () => {},
+  admit = () => assertWorkspaceAcceptsNewPty(undefined, WORKTREE)
+) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a plain start reads only these.
   const deps = {
     getLocalPtyStartupPromise: () => undefined,
@@ -49,7 +52,7 @@ function startTerminal(whilePreparing: () => void = () => {}) {
   return runPtySpawn({
     state,
     prepare: async () => {
-      state.startAdmission = (await assertWorkspaceAcceptsNewPty(undefined, WORKTREE)) ?? undefined
+      state.startAdmission = (await admit()) ?? undefined
       if (!prepared) {
         prepared = true
         whilePreparing()
@@ -115,6 +118,21 @@ describe.each([
     )
     expect(spawn).not.toHaveBeenCalled()
   })
+})
+
+it('reattaches a live session at once while the move runs', async () => {
+  let looks = 0
+  const started = startTerminal(
+    () => moveReaches('source-fenced'),
+    async () => {
+      looks += 1
+      if (looks > 1) {
+        throw new Error('asked again, which would loop for ever')
+      }
+      return 'live-session'
+    }
+  )
+  expect((await started).result.id).toBe('pty-new')
 })
 
 it('refuses at once a start held by a move no run here will end', async () => {

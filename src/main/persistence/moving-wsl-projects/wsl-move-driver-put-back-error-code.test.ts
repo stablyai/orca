@@ -93,7 +93,26 @@ describe('a run put back after it reached the host', () => {
 
   it('pauses nothing when the distro was replaced while the host connected', async () => {
     pauseWslMoveScope.mockClear()
-    expect(await run('replaced')).toEqual({ outcome: 'refused', code: 'wsl_move_distro_replaced' })
+    const settleTerminalStarts = vi.fn(async () => [])
+    expect(await run('replaced', { settleTerminalStarts })).toEqual({
+      outcome: 'refused',
+      code: 'wsl_move_distro_replaced'
+    })
+    expect(settleTerminalStarts).not.toHaveBeenCalled()
+    expect(pauseWslMoveScope).not.toHaveBeenCalled()
+  })
+
+  it('pauses nothing when the distro was replaced during the wait for starting terminals', async () => {
+    pauseWslMoveScope.mockClear()
+    let verdict: 'present' | 'replaced' = 'present'
+    const result = await run('present', {
+      checkDistro: async () => verdict,
+      settleTerminalStarts: async () => {
+        verdict = 'replaced'
+        return []
+      }
+    })
+    expect(result).toEqual({ outcome: 'refused', code: 'wsl_move_distro_replaced' })
     expect(pauseWslMoveScope).not.toHaveBeenCalled()
   })
 })

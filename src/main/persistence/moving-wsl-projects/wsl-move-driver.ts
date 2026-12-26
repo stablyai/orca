@@ -137,6 +137,10 @@ async function runMove(
   }
   const { host, scope } = prepared
   running.workspaceKeys = scope.workspaceKeys
+  const distroBeforeWait = await refuseOtherDistro(deps, distro)
+  if (distroBeforeWait) {
+    return distroBeforeWait
+  }
   const starting = (await deps.settleTerminalStarts?.(scope.workspaceIds, distro)) ?? []
   if (starting.length > 0) {
     return refusal('wsl_move_terminals_blocked', {
@@ -144,6 +148,7 @@ async function runMove(
       blockers: [{ kind: 'unverifiable', ids: starting, actions: ['wait'] }]
     })
   }
+  // The wait can take 20 s.
   const otherDistro = await refuseOtherDistro(deps, distro)
   if (otherDistro) {
     return otherDistro
