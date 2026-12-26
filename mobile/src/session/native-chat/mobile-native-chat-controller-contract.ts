@@ -16,6 +16,7 @@ import type {
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import type { MobileChatPermission } from './input/prompts/mobile-native-chat-permission'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
+import type { MobileWorkerDockClear } from './input/tasks/use-mobile-worker-dock-clear'
 import type { MobileNativeChatCollapsedPrompt } from './input/prompts/MobileNativeChatPromptStrip'
 import type { MobileChatQuestion } from './input/prompts/mobile-native-chat-question'
 import type {
@@ -89,6 +90,8 @@ export type MobileNativeChatController = {
   nativeChatWorkerApprovals: MobileWorkerApprovals
   /** Its current workers, for the strip above the message box. */
   nativeChatWorkerDock: readonly WorkerDockEntry[]
+  /** Clears its settled failures on the host; null where the host refuses a phone's Clear. */
+  nativeChatWorkerDockClear: MobileWorkerDockClear | null
   // A new prompt occurrence resets local card submission state only.
   nativeChatPromptKey: string | null
   /** Only a structured chat's journal question; a terminal chat's questions are asks. */

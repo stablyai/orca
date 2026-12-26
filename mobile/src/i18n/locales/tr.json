@@ -1671,6 +1671,7 @@
     "liveRail": {
       "title": "Şu anda çalışanlar",
       "failedSection": "Başarısız işlemler",
+      "clearFailed": "Başarısızları temizle",
       "planSection": "Plan",
       "planProgress": "Tamamlanan: {{value0}}/{{value1}}",
       "tasksSection": "Arka planda",

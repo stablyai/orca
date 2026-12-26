@@ -1891,6 +1891,7 @@
     "liveRail": {
       "title": "En ejecución",
       "failedSection": "Con errores",
+      "clearFailed": "Borrar los que tienen error",
       "planSection": "Plan",
       "planProgress": "Progreso: {{value0}} de {{value1}}",
       "tasksSection": "En segundo plano",

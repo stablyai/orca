@@ -33,6 +33,7 @@ export function useMobileNativeChatControllerTray(
     taskList,
     backgroundTasks: controller.nativeChatBackgroundTasks,
     workerDock: controller.nativeChatWorkerDock,
+    clearWorkerDock: controller.nativeChatWorkerDockClear,
     workerApprovals: controller.nativeChatWorkerApprovals.open
   })
 }

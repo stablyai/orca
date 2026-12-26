@@ -97,9 +97,10 @@ export const EXECUTION_HOST_METHODS = [
   'orchestration.workerApprovalsSubscribe',
   'orchestration.workerApprovalsUnsubscribe',
   'orchestration.approvalAnswer',
-  // Read-only: the chat's worker strip. Stop and Clear stay on the desktop (the host refuses a phone).
+  // The chat's worker strip, and its Clear failed (the host counts a phone as the person). Stop stays on the desktop.
   'orchestration.workerDockRead',
   'orchestration.workerDockSubscribe',
+  'orchestration.workerDockAcknowledge',
   // The worker's own host keeps it open and owns its countdown; older phones still report typing and viewing.
   'orchestration.workerTerminalUserInput',
   'orchestration.workerChatTouch',
