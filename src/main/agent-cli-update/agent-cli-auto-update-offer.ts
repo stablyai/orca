@@ -61,9 +61,12 @@ export async function agentCliAutoUpdateOffer(
 
 export async function localOffer(
   settings: ReturnType<RuntimeStore['getSettings']>,
-  agent: LocalAgent,
-  ready: () => boolean
+  agent: LocalAgent
 ) {
+  const { program, version } = localHint(agent)
+  const optOut = agent === 'codex' ? 'DISABLE_UPDATES' : 'OPENCODE_DISABLE_AUTOUPDATE'
+  const wrapper = `${homedir()}/.local/lib/node_modules/@openai/codex/bin/codex.js`
+  const expected = agent === 'codex' ? wrapper : program
   if (
     settings.agentCliUpdateMode !== 'auto' ||
     settings.checkAgentCliUpdates === false ||
@@ -71,33 +74,29 @@ export async function localOffer(
     effectiveAgentCliUpdateMode(settings, getActiveAgentCliPolicy()) !== 'auto' ||
     !isTuiAgentEnabled(agent, settings.disabledTuiAgents) ||
     hasExplicitTuiLaunchCommand(settings, agent) ||
-    (agent === 'codex' && (process.platform !== 'darwin' || process.arch !== 'arm64'))
-  ) {
-    return
-  }
-  const { program, version } = localHint(agent)
-  const optOut = agent === 'codex' ? 'DISABLE_UPDATES' : 'OPENCODE_DISABLE_AUTOUPDATE'
-  const wrapper = `${homedir()}/.local/lib/node_modules/@openai/codex/bin/codex.js`
-  const expected = agent === 'codex' ? wrapper : program
-  if (
+    (agent === 'codex' && (process.platform !== 'darwin' || process.arch !== 'arm64')) ||
     settings.agentDefaultEnv?.[agent]?.[optOut] ||
-    (version && !stable(agent, version)) ||
+    !version ||
+    !stable(agent, version) ||
     (await realpath(program).catch(() => null)) !== expected ||
     (await hostShellEnvironment(true))[optOut]
   ) {
     return
   }
   const targetVersion = await localTarget(agent)
-  if (!targetVersion || (version && compareAppVersions(targetVersion, version) <= 0) || !ready()) {
+  if (!targetVersion || compareAppVersions(targetVersion, version) <= 0) {
     return
   }
-  const cli = await findOwnAgentCli(agent, settings)
-  if (!cli || cli.env[optOut] || (await hostShellEnvironment(true))[optOut]) {
-    return
+  const discover = async () => {
+    const cli = await findOwnAgentCli(agent, settings)
+    if (!cli || cli.env[optOut] || (await hostShellEnvironment(true))[optOut]) {
+      return
+    }
+    const local = await bindLocal(agent, cli).catch(() => null)
+    if (!local || (local.version && compareAppVersions(targetVersion, local.version) <= 0)) {
+      return
+    }
+    return { local, cli }
   }
-  const local = await bindLocal(agent, cli).catch(() => null)
-  if (!local || (local.version && compareAppVersions(targetVersion, local.version) <= 0)) {
-    return
-  }
-  return { local, cli, targetVersion, settings, channel: 'latest' as const }
+  return { program, targetVersion, channel: 'latest' as const, discover }
 }

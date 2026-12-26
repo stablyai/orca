@@ -2,7 +2,7 @@ import {
   captureAgentCliPolicy,
   onTeamCapabilitiesInvalidated
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import type { AgentCliAutoUpdateState } from '../../shared/updater/agent-cli-update-mode'
+import type { LocalAgent } from './agent-cli-local-update'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { consentWrite } from './agent-cli-consent'
 import { localHint } from './agent-cli-installed-version'
@@ -13,11 +13,7 @@ export function createAgentCliSchedule(
   store: Pick<RuntimeStore, 'onSettingsChanged'>,
   automatic: (fence: Fence) => boolean,
   busy: () => boolean,
-  evaluate: (
-    fence: Fence,
-    row?: undefined,
-    agent?: AgentCliAutoUpdateState['agent']
-  ) => Promise<unknown>,
+  evaluate: (fence: Fence, row?: undefined, agent?: LocalAgent) => Promise<unknown>,
   queued: () => AbortController | undefined,
   idle: () => void,
   start: () => Promise<void>
@@ -68,7 +64,7 @@ export function createAgentCliSchedule(
           }
         }
         for (const agent of ['codex', 'opencode2'] as const) {
-          if (due === timer && automatic(fence) && (hourly || localHint(agent).version)) {
+          if (due === timer && automatic(fence) && localHint(agent).version) {
             await evaluate(fence, undefined, agent)
           }
         }

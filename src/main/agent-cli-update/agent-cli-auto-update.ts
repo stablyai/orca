@@ -147,12 +147,10 @@ export function createAgentCliAutoUpdate(
         return
       }
       const settings = store.getSettings()
-      const ready = () =>
-        !signal.aborted && authorized() && settings === store.getSettings() && !busy(agent)
       const eligible =
         agent === 'claude'
           ? await agentCliAutoUpdateOffer(settings, !!row)
-          : await localOffer(settings, agent, ready)
+          : await localOffer(settings, agent)
       if (
         !eligible ||
         signal.aborted ||
@@ -161,10 +159,15 @@ export function createAgentCliAutoUpdate(
       ) {
         return
       }
-      const { cli, targetVersion, channel } = eligible
-      const local = 'local' in eligible ? eligible.local : undefined
-      const install = { root: history.root, program: cli.program, channel }
-      const valid = () => (!!local || cachedTarget(channel) === targetVersion) && ready()
+      const { targetVersion, channel } = eligible
+      const program = 'cli' in eligible ? eligible.cli.program : eligible.program
+      const install = { root: history.root, program, channel }
+      const valid = () =>
+        !signal.aborted &&
+        authorized() &&
+        !busy(agent) &&
+        store.getSettings() === settings &&
+        (agent !== 'claude' || cachedTarget(channel) === targetVersion)
       const attempt = {
         outcome: 'pending' as const,
         highestTargetVersion: targetVersion,
@@ -176,12 +179,18 @@ export function createAgentCliAutoUpdate(
       if (retryAt !== undefined) {
         attempt.attemptedAt = Math.max(attempt.attemptedAt, retryAt + 1)
       }
-      if (!valid()) {
+      if ('cli' in eligible && !valid()) {
         return
       }
       if (!canRecordAgentCliAttempt(previous, attempt, retryAt)) {
         return row?.retryOfRequestId ? { ...row, outcome: 'manual' as const } : undefined
       }
+      const source = 'discover' in eligible ? valid() && (await eligible.discover()) : eligible
+      if (!source || ('local' in source && !valid())) {
+        return
+      }
+      const { cli } = source
+      const local = 'local' in source ? source.local : undefined
       row ??= history.scheduled(targetVersion, agent)
       if (row.outcome === 'deferred') {
         row.installKey = installKey(install)
@@ -197,7 +206,7 @@ export function createAgentCliAutoUpdate(
       }
       let previousVersion: string | undefined
       let reserved = false
-      const result = await runAgentCliUpdate(agent, eligible.settings, {
+      const result = await runAgentCliUpdate(agent, settings, {
         local,
         valid,
         cli,
@@ -206,14 +215,14 @@ export function createAgentCliAutoUpdate(
         admit: async (current, installedVersion) => {
           if (
             !valid() ||
-            !('candidate' in eligible
+            !('candidate' in source
               ? (await claudeUpdateChannel(current.env)) === install.channel &&
                 (await isAgentCliAutoUpdateEligible({
-                  ...eligible.candidate,
+                  ...source.candidate,
                   cli: current,
                   installedVersion
                 }))
-              : await admitLocal(eligible.local, installedVersion, targetVersion)) ||
+              : await admitLocal(source.local, installedVersion, targetVersion)) ||
             !valid()
           ) {
             return false
