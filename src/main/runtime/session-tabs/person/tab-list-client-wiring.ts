@@ -19,7 +19,7 @@ export function wirePageHolders({
   host,
   browser
 }: Pick<SessionTabListsDeps, 'host' | 'browser'>): void {
-  getRuntimeBrowserPageRegistry(host.service).setHolderLookup((pageId) =>
+  getRuntimeBrowserPageRegistry(host.key).setHolderLookup((pageId) =>
     heldPageOf(browser.heldPageStarts, host.store, pageId)
   )
 }
@@ -64,7 +64,7 @@ export function createTabListClients(
   const mobileSessionTabListeners = new MobileSessionTabListeners({
     reconciliation: hostedPages,
     graph: window.graphAuthority,
-    statusReplicas: () => windowStatusReplicaPool(host.service),
+    statusReplicas: () => windowStatusReplicaPool(host.key),
     flushPendingChanges: () => tabs.sessionTabsPublication.flushAllScheduled(),
     listNameOf: (...client) => sessionTabListOwners.listNameOf(...client),
     listenerRemoved: () => tabs.agentSenderFrames.releaseHistoryIfUnobserved(),
