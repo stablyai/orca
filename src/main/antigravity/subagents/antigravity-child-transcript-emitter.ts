@@ -120,6 +120,7 @@ export function createAntigravityChildTranscriptEmitter(deps: {
     if (child.pendingEmit && !flushPendingEmit(child)) {
       return false
     }
+    const previousOffset = child.tail.offset
     let drained
     try {
       drained = await drainChildTranscript(
@@ -149,6 +150,15 @@ export function createAntigravityChildTranscriptEmitter(deps: {
     }
     child.finalDrainFailures = 0
     child.stepCursor = drained.nextStepCursor
+    if (child.parkedUntilOffset !== undefined) {
+      if (child.tail.offset < previousOffset) {
+        child.parkedUntilOffset = 0
+      }
+      if (drained.updates.length > 0 && child.tail.offset > child.parkedUntilOffset) {
+        child.parkedUntilOffset = undefined
+        child.state = 'working'
+      }
+    }
     if (child.tail.offset >= child.tail.size) {
       child.needsPostReplyDrain = false
     }

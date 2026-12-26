@@ -151,6 +151,7 @@ export function createHookServerParts(
     claudeViews.bridge.close()
     claudePermissionHooks.drain()
     clearAgentToolCallInputs()
+    programStatus.heldStops.landAll()
     // Terminal status may still have a pending write while hook ingress is disabled.
     if (run.statusHooksEnabled || persistence.isPending) {
       persistence.flushSync()
