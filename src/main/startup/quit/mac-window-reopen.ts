@@ -47,6 +47,15 @@ async function reopen(): Promise<void> {
   }
 }
 
+// A relaunch is already registered. The outgoing process can't deliver new opens to its replacement.
+export function isWindowlessBundleRestarting(): boolean {
+  return (
+    process.platform === 'darwin' &&
+    installedBundleRestart.isRestarting() &&
+    appWindows().length === 0
+  )
+}
+
 export function checkMacWindowReopen(): boolean {
   if (
     process.platform !== 'darwin' ||
