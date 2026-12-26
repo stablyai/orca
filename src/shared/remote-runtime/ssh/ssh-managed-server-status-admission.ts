@@ -12,13 +12,13 @@ import {
   SSH_MANAGED_SERVER_UPDATE_STATES
 } from './ssh-types'
 import {
-  isNonNegativeSafeInteger,
   isSshRetainedIdentifier,
   SSH_CONNECTION_ERROR_MAX_UTF8_BYTES,
   SSH_RETAINED_IDENTIFIER_MAX_UTF8_BYTES
 } from './ssh-retained-payload-limits'
 import { clampUtf8TextPrefix } from '../../text/utf8-byte-limits'
 import { isNodeDistMirrorAttempt } from '../../node-runtime/node-dist-mirror'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 type StatusOf<K extends SshManagedServerStatus['kind']> = Extract<
   SshManagedServerStatus,

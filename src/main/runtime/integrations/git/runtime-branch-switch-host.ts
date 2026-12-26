@@ -41,8 +41,8 @@ export function storeBackedBranchSwitchSources(
   return {
     savedTabIds: (workspaceIds) => {
       const store = getStore()
-      return (store?.getWorkspaceSessionHostIds?.() ?? []).flatMap((hostId) => {
-        const tabsByWorktree = store?.getWorkspaceSession?.(hostId)?.tabsByWorktree ?? {}
+      return (store?.getWorkspaceSessionHostIds() ?? []).flatMap((hostId) => {
+        const tabsByWorktree = store?.getWorkspaceSession(hostId).tabsByWorktree ?? {}
         return [...workspaceIds].flatMap((id) => (tabsByWorktree[id] ?? []).map((tab) => tab.id))
       })
     },
