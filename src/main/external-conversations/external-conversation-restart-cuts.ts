@@ -162,7 +162,17 @@ export function heldTurnEnds(seam: () => Pick<ExternalConversationSeam, 'tellTur
         held.push(event)
       }
     },
-    flush: () => held.splice(0).forEach((event) => seam()?.tellTurnEnd(event))
+    flush: () => {
+      const retry: TurnEnded[] = []
+      for (const event of held.splice(0)) {
+        if (!seam()?.tellTurnEnd(event)) {
+          retry.push(event)
+        }
+      }
+      if (retry.length > 0) {
+        held.unshift(...retry)
+      }
+    }
   }
 }
 

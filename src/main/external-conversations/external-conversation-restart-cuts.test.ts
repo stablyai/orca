@@ -3,6 +3,7 @@ import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/
 import type { StructuredAgentSessionRestartCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 import type { LinkedConversation } from './external-conversation-links'
 import {
+  heldTurnEnds,
   restartCutTurnEnds,
   type RestartCutTurnEndsDeps
 } from './external-conversation-restart-cuts'
@@ -88,5 +89,68 @@ describe('restartCutTurnEnds', () => {
   it('ends nothing whose agent may still be running, or whose turn its conversation never heard', async () => {
     expect(await ends({ cutOf: async () => ({ ...CUT, exitUnproven: true }) })).toEqual([])
     expect(await ends({ openerOf: async () => undefined })).toEqual([])
+  })
+})
+
+describe('heldTurnEnds', () => {
+  const makeEvent = (turnId: number) => ({
+    kind: 'turn-ended' as const,
+    conversation: { source: 'slack' as const, externalId: 'C1:111.222' },
+    worktreeId: 'wt-1',
+    paneKey: 'pane-1',
+    turnId,
+    stopReason: 'interruption' as const,
+    at: STARTED_AT + turnId
+  })
+
+  it('keeps undelivered events in order when flush runs unwatched or watch drops mid-flush', () => {
+    let watching = false
+    const deliveredIds: number[] = []
+    const seam = {
+      tellTurnEnd: (event: { turnId: number }) => {
+        if (!watching) {
+          return false
+        }
+        deliveredIds.push(event.turnId)
+        if (event.turnId === 1) {
+          watching = false
+        }
+        return true
+      }
+    }
+    const queue = heldTurnEnds(() => seam)
+    queue.tell(makeEvent(1))
+    queue.tell(makeEvent(2))
+    queue.tell(makeEvent(3))
+
+    queue.flush()
+    expect(deliveredIds).toEqual([])
+
+    watching = true
+    queue.flush()
+    expect(deliveredIds).toEqual([1])
+
+    watching = true
+    queue.flush()
+    expect(deliveredIds).toEqual([1, 2, 3])
+  })
+
+  it('retains held events when flush runs before seam is available', () => {
+    let seam: { tellTurnEnd: (event: { turnId: number }) => boolean } | null = null
+    const deliveredIds: number[] = []
+    const queue = heldTurnEnds(() => seam)
+    queue.tell(makeEvent(10))
+
+    queue.flush()
+    expect(deliveredIds).toEqual([])
+
+    seam = {
+      tellTurnEnd: (event) => {
+        deliveredIds.push(event.turnId)
+        return true
+      }
+    }
+    queue.flush()
+    expect(deliveredIds).toEqual([10])
   })
 })
