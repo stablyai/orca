@@ -2330,6 +2330,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'plugins.getLogs': { phone: 'refused', teammate: 'refused' },
   'plugins.install': { phone: 'refused', teammate: 'refused' },
   'plugins.invokeCommand': { phone: 'refused', teammate: 'refused' },
+  'plugins.invokeTaskSource': { phone: 'refused', teammate: 'refused' },
   'plugins.list': { phone: 'refused', teammate: 'refused' },
   'plugins.open': { phone: 'refused', teammate: 'refused' },
   'plugins.panelAction': { phone: 'refused', teammate: 'refused' },

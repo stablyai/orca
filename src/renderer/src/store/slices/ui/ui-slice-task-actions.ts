@@ -18,6 +18,7 @@ import { stripRepoQualifiers } from '../../../../../shared/work-items/task-query
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
 import { resolveVisibleTaskProvider } from '../../../../../shared/work-items/task-providers'
+import { taskPageOpenPrefersPluginSource } from '@/lib/plugin-task-page-source'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 const LINEAR_TASK_PREFETCH_LIMIT = 36
@@ -175,6 +176,9 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
       }))
       // Warm work-item SWR cache during first render so the page effect joins it (~300–800ms saved).
       const state = get()
+      if (taskPageOpenPrefersPluginSource(data, state.settings?.defaultPluginTaskSource)) {
+        return
+      }
       const resolvedSource = taskPageShownSource(state, data.taskSource)
       const resolvedMode = state.taskResumeState?.githubMode ?? 'items'
       if (resolvedSource === 'github' && resolvedMode === 'items') {

@@ -13,6 +13,7 @@ import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telem
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { TaskResumeState, TopLevelView } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { PluginTaskSourceRef } from '../../../../../shared/plugins/tasks/plugin-task-source-ref'
 import type {
   AutomationListBotFilter,
   AutomationRunPageOrigin,
@@ -93,6 +94,9 @@ export type TaskPageData = {
   openLinearSourceContext?: TaskSourceContext | null
   openJiraIssue?: JiraIssue
   openJiraSourceContext?: TaskSourceContext | null
+  pluginTaskSource?: PluginTaskSourceRef
+  /** Item of `pluginTaskSource` whose detail opens on arrival; `openedAt` tells repeated opens apart. */
+  openPluginTaskItem?: { id: string; title: string; openedAt?: number }
 }
 
 export type NewWorkspaceDraft = {

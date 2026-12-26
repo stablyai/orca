@@ -12,9 +12,11 @@ import {
   LAZY_INTEGRATION_RPC_METHOD_GROUPS
 } from './lazy-integration-rpc-method-groups'
 import { LAZY_REPOSITORY_RPC_METHOD_GROUPS } from './lazy-repository-rpc-method-groups'
+import { PLUGIN_TASK_SOURCE_LAZY_RPC_METHOD_GROUP } from './plugins/plugin-task-source-lazy-rpc-method-group'
 
 const SERVICE_GROUPS = [
   group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
+  PLUGIN_TASK_SOURCE_LAZY_RPC_METHOD_GROUP,
   group([], async () => (await import('./plugins/plugin-list-rpc')).PLUGIN_LIST_METHODS, {
     exactNames: ['plugins.list']
   }),

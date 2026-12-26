@@ -34,9 +34,13 @@ import {
 } from '../../../../shared/plugins/workers/plugin-worker-hooks'
 import {
   createPluginWorkerApiTables,
-  createPluginWorkerOrcaApi,
-  type PluginWorkerOrcaApi
+  createPluginWorkerOrcaApi
 } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
+import {
+  answerWorkerTaskSourceRequest,
+  createWorkerTaskSources,
+  withWorkerTaskSources
+} from './plugin-worker-task-sources'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { createPluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 
@@ -65,6 +69,7 @@ export function createPluginWorkerRuntime(
   const tables = createPluginWorkerApiTables()
   const commandHandlers = tables.commands
   const eventHandlers = tables.events
+  const taskSources = createWorkerTaskSources()
   const pendingHostCalls = createPluginWorkerPendingHostCalls(send)
   const runningCommands = new Map<number, AbortController>()
   const activeHookSignal = new AsyncLocalStorage<AbortSignal>()
@@ -117,7 +122,7 @@ export function createPluginWorkerRuntime(
     if (deactivateExport !== undefined && typeof deactivateExport !== 'function') {
       throw new Error(`plugin entry ${input.mainEntry} has a non-function deactivate export`)
     }
-    const orca: PluginWorkerOrcaApi = createPluginWorkerOrcaApi({
+    const orca = createPluginWorkerOrcaApi({
       tables,
       hostCall: (method, params, callOptions) => hostCall(method, params, callOptions?.signal),
       postToPanels: (post) => send(pluginEvent(WORKER_EVENTS.panelPost, post)),
@@ -125,10 +130,10 @@ export function createPluginWorkerRuntime(
       grantedCapabilities: input.grantedCapabilities,
       allowProposed: input.allowProposed === true
     })
-    await activate(orca)
+    await activate(withWorkerTaskSources(orca, taskSources))
     // Only after activation: a parent lost mid-activation must not run deactivate alongside it.
     deactivate = deactivateExport === undefined ? null : () => deactivateExport()
-    send(pluginEvent(WORKER_EVENTS.ready, { commands: [...commandHandlers.keys()] }))
+    send(pluginEvent(WORKER_EVENTS.ready, taskSources.ready([...commandHandlers.keys()])))
   }
 
   async function handleRequest(request: PluginRequest): Promise<void> {
@@ -153,6 +158,10 @@ export function createPluginWorkerRuntime(
       } catch (error) {
         send(pluginFailure(request.id, pluginError('action_failed', toWorkerErrorMessage(error))))
       }
+      return
+    }
+    if (request.method === WORKER_METHODS.invokeTaskSource) {
+      await answerWorkerTaskSourceRequest(taskSources, request, send, runningCommands)
       return
     }
     if (request.method === WORKER_METHODS.panelRequest) {
