@@ -41,6 +41,7 @@ export type PendingTerminalOnward = {
   sourceAccountId: string | null
   sessionId?: string
   hop: number
+  launchToken?: string
   opening?: TerminalOutcomeEntry['opening']
 }
 
@@ -63,7 +64,7 @@ export function takeTerminalOnward(
   }
   const key = paneIdentityKey(paneKey)
   const pending = map.get(key)
-  if (!pending) {
+  if (!pending || claudeOnward.isPendingClaudeResume(pending, row)) {
     return null
   }
   map.delete(key)
@@ -117,7 +118,7 @@ export function maybeRememberTerminalOnward(
   const latest = context.deps.readHookRow(paneKey)
   const allowed =
     provider === 'claude'
-      ? claudeOnward.canRememberClaudeTerminalOnward(latest, entry, row.turnEndedAt, session?.id)
+      ? claudeOnward.canRememberClaudeTerminalOnward(latest, entry, row, session?.id)
       : !latest || latest.stateStartedAt === entry.stateStartedAt
   if (!allowed) {
     return
@@ -126,7 +127,7 @@ export function maybeRememberTerminalOnward(
   if (
     !replaced ||
     (replaced.pty.ptyId === pty.ptyId && replaced.pty.incarnationId === pty.incarnationId) ||
-    (provider === 'claude' && replaced.session?.id !== session?.id)
+    (provider === 'claude' && (!replaced.pty.launchToken || replaced.session?.id !== session?.id))
   ) {
     return
   }
@@ -150,6 +151,7 @@ export function maybeRememberTerminalOnward(
     accountId: acct,
     sourceAccountId,
     hop,
+    launchToken: provider === 'claude' ? (replaced.pty.launchToken ?? undefined) : undefined,
     opening:
       provider === 'claude' ? (entry.opening ?? claudeOnward.liveClaudeOpening(latest)) : undefined
   })

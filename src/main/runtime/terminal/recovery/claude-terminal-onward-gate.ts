@@ -12,7 +12,12 @@ const isLiveClaude = (r: AgentStatusIpcPayload | null): r is AgentStatusIpcPaylo
   !r.restoredUnconfirmed
 
 export function liveClaudeOpening(row: AgentStatusIpcPayload | null) {
-  if (isLiveClaude(row) && row.mainAgent?.state === 'working' && row.turnStartedAt !== undefined) {
+  if (
+    isLiveClaude(row) &&
+    row.observation?.origin === 'hook' &&
+    row.mainAgent?.state === 'working' &&
+    row.turnStartedAt !== undefined
+  ) {
     return {
       turnStartedAt: row.turnStartedAt,
       launchToken: row.launchToken,
@@ -25,7 +30,7 @@ export function liveClaudeOpening(row: AgentStatusIpcPayload | null) {
 export function canRememberClaudeTerminalOnward(
   latest: AgentStatusIpcPayload | null,
   { stateStartedAt, opening }: TerminalOutcomeEntry,
-  originalEnd: number | undefined,
+  original: AgentStatusIpcPayload,
   sessionId: string | undefined
 ): boolean {
   if (
@@ -43,11 +48,35 @@ export function canRememberClaudeTerminalOnward(
     return false
   }
   return Boolean(
-    (!opening && latest.stateStartedAt === stateStartedAt && latest.turnEndedAt === originalEnd) ||
+    (!opening &&
+      latest.observation?.origin !== 'launch' &&
+      latest.stateStartedAt === stateStartedAt &&
+      latest.turnEndedAt === original.turnEndedAt) ||
+    (!opening &&
+      latest.observation?.origin === 'launch' &&
+      latest.receivedAt === original.receivedAt &&
+      latest.mainAgent?.outcome === 'failure' &&
+      original.mainAgent?.outcome === 'failure' &&
+      latest.mainAgent.stateStartedAt === original.mainAgent.stateStartedAt &&
+      latest.mainAgent.failure?.error === original.mainAgent.failure?.error) ||
     (latest.sessionBoundary && latest.hasEarlierTurns && latest.turnEndedAt === undefined) ||
     (latest.mainAgent?.state === 'working' &&
       latest.prompt === CONTINUE_PROMPT &&
       latest.turnStartedAt !== undefined)
+  )
+}
+
+export function isPendingClaudeResume(pending: PendingTerminalOnward, row: AgentStatusIpcPayload) {
+  return (
+    pending.provider === 'claude' &&
+    !pending.opening &&
+    isLiveClaude(row) &&
+    row.observation?.origin === 'hook' &&
+    row.sessionBoundary &&
+    row.hasEarlierTurns &&
+    row.turnEndedAt === undefined &&
+    row.providerSession?.id === pending.sessionId &&
+    row.launchToken === pending.launchToken
   )
 }
 
@@ -57,7 +86,8 @@ export function takeClaudeTerminalOnward(
 ) {
   if (
     row.prompt !== CONTINUE_PROMPT ||
-    !pending.opening?.launchToken ||
+    !pending.launchToken ||
+    pending.opening?.launchToken !== pending.launchToken ||
     row.launchToken !== pending.opening.launchToken ||
     row.turnStartedAt !== pending.opening.turnStartedAt ||
     !pending.sessionId ||

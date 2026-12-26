@@ -403,6 +403,40 @@ async function withTelemetryCapture(
 }
 
 describe('TerminalUsageLimit Claude refusal and onward gate', () => {
+  it('binds the first prompt hook after accepting a resumed launch before its working report', async () => {
+    for (const message of [
+      'Please run /login · API Error: 401 OAuth token has expired',
+      'OAuth token revoked · Please run /login',
+      'API Error: 403 QA policy refuses this conversation'
+    ]) {
+      await withTelemetryCapture(true, async (events) => {
+        const g = await createClaudeHookGate()
+        try {
+          await g.triggerQuotaOnA(PANE)
+          g.launchReplacement(PANE)
+          await g.accept(PANE)
+          const refused = message.startsWith('API Error')
+          const resume = () => g.post(PANE, { hook_event_name: 'SessionStart', source: 'resume' })
+          if (refused) {
+            await resume()
+          }
+          g.reportWorking()
+          if (!refused) {
+            await resume()
+          }
+          await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
+          await g.stopAuth(PANE, message)
+          expect(g.moves).toEqual(refused ? ['1:acc-b'] : ['1:acc-b', '1:acc-c'])
+          expect(events().filter((e) => e.properties.reason === 'request_refused')).toHaveLength(
+            refused ? 1 : 0
+          )
+        } finally {
+          g.cleanup()
+        }
+      })
+    }
+  })
+
   it('continues on C once for proved sign-out after resume/prompt before acceptance and ignores late old stops', async () => {
     await withTelemetryCapture(true, async (events) => {
       const g = await createClaudeHookGate()

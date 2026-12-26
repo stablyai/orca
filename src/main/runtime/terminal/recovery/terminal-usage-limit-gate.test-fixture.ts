@@ -11,6 +11,7 @@ import { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { readHostAgentProcess } from '../../../agent-hooks/server/exits/windows-hook-agent-process'
 import {
   buildBody,
+  ingestProgramStatusOsc,
   PANE,
   postHookEvent
 } from '../../../agent-hooks/server/testing/server.test-fixtures'
@@ -119,7 +120,11 @@ export async function createClaudeHookGate(
       key: 'session_id',
       id: options.differentSession && account !== 'acc-a' ? sidOf('other') : sidOf(k)
     },
-    pty: { ...makePty(`${k}:${account}`), incarnationId: `inc:${account}` },
+    pty: {
+      ...makePty(`${k}:${account}`),
+      incarnationId: `inc:${account}`,
+      launchToken: account === 'acc-a' ? `old-${k}` : `new-${k}`
+    },
     account
   })
   for (const k of paneKeys) {
@@ -199,6 +204,41 @@ export async function createClaudeHookGate(
     server.clearPaneState(k, { forgetAgentExit: true })
     oldGone.add(k)
   }
+  const launchReplacement = (k: string) => {
+    const stopped = detector.latestRow(k)!
+    const providerSession = stopped.providerSession!
+    clear(k)
+    server.setTerminalPaneLifecycle({
+      ownsProcess: () => true,
+      isStopping: () => false,
+      isReversibleStop: () => false,
+      isPlaced: () => true,
+      readSavedRecord: () => ({
+        paneKey: k,
+        worktreeId: 'wt-1',
+        agent: 'claude',
+        providerSession,
+        state: 'done',
+        mainAgent: stopped.mainAgent,
+        prompt: '',
+        capturedAt: clock,
+        updatedAt: stopped.receivedAt,
+        origin: 'live'
+      })
+    })
+    server.recordLaunchResumeIdentity({
+      paneKey: k,
+      worktreeId: 'wt-1',
+      agentType: 'claude',
+      providerSession,
+      launchedAt: clock
+    })
+    expect(detector.latestRow(k)?.observation?.origin).toBe('launch')
+  }
+  const reportWorking = () => {
+    clock += 20
+    ingestProgramStatusOsc(server, '\x1b]7501;state=working:app=claude-code\x1b\\')
+  }
   const clearAndResume = async (k: string) => {
     clear(k)
     await post(k, { hook_event_name: 'SessionStart', source: 'resume' })
@@ -246,6 +286,8 @@ export async function createClaudeHookGate(
     host: () => host,
     post,
     clearAndResume,
+    launchReplacement,
+    reportWorking,
     accept,
     triggerQuotaOnA,
     clear,

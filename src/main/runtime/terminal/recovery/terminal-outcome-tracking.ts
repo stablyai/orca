@@ -44,12 +44,19 @@ export function trackTerminalWorkingTurn(
   deps: Pick<TerminalUsageLimitDeps, 'readHookRow'>
 ): void {
   const pending =
-    change.kind === 'moved' && pendingByPane.size
+    change.kind !== 'seeded' && pendingByPane.size
       ? pendingByPane.get(paneIdentityKey(change.paneKey))
       : undefined
+  if (
+    change.kind === 'observed' &&
+    (!previousStop?.resolvedAccount || previousStop.opening) &&
+    (pending?.provider !== 'claude' || pending.opening)
+  ) {
+    return
+  }
   const row =
     previousStop || pending?.provider === 'claude' ? deps.readHookRow(change.paneKey) : null
-  if (change.kind === 'moved' && row?.agentType === 'claude') {
+  if (change.kind !== 'seeded' && row?.agentType === 'claude') {
     const opening = liveClaudeOpening(row)
     if (previousStop?.resolvedAccount) {
       previousStop.opening ??= opening
@@ -59,6 +66,7 @@ export function trackTerminalWorkingTurn(
     }
   }
   if (
+    change.kind !== 'observed' &&
     previousStop &&
     (!row ||
       (!previousStop.resolvedAccount && terminalRowTurnEndedAt(row) !== previousStop.turnEndedAt))

@@ -41,7 +41,7 @@ import {
 export class TerminalUsageLimit {
   private readonly outcomeByPane = new Map<string, outcomes.TerminalOutcomeEntry>()
   private readonly settledOutcomeKeys = new Set<string>()
-  private readonly pendingOnwardByPane = new Map<string, PendingTerminalOnward>()
+  private pendingOnwardByPane = new Map<string, PendingTerminalOnward>()
   private readonly inFlightSwitchByProvider = new Map<
     AutomaticSwitchAdapter['provider'],
     InFlightTerminalSwitch
@@ -53,11 +53,25 @@ export class TerminalUsageLimit {
     this.startedAt = deps.now()
   }
 
+  clearPendingOnward(): void {
+    // Deliveries already in flight can only write to the discarded map.
+    this.pendingOnwardByPane = new Map()
+  }
+
+  notePtyExited(ptyId: string): void {
+    for (const [key, pending] of this.pendingOnwardByPane) {
+      if (pending.provider === 'claude' && pending.ptyId === ptyId) {
+        this.pendingOnwardByPane.delete(key)
+      }
+    }
+  }
+
   observe(change: AgentPaneChange, retry?: outcomes.TerminalOutcomeEntry): void {
     const beganWorking =
       (change.kind === 'moved' && change.to === 'working') ||
       (change.kind === 'seeded' && change.fromTitle && change.phase === 'working')
-    if (beganWorking) {
+    // OSC can move the pane to working before the prompt hook supplies the turn identity.
+    if (beganWorking || (change.kind === 'observed' && change.phase === 'working')) {
       outcomes.trackTerminalWorkingTurn(
         change,
         this.outcomeByPane.get(change.paneKey),
@@ -71,7 +85,7 @@ export class TerminalUsageLimit {
     const disabled = !switchingEnabled && this.sawEnabled
     this.sawEnabled = switchingEnabled
     if (disabled) {
-      this.pendingOnwardByPane.clear()
+      this.clearPendingOnward()
       this.deps.paneMover()?.clearHolderSnapshots()
     }
     if (isRestored) {
