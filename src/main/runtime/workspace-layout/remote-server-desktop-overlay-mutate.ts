@@ -33,11 +33,8 @@ import {
   noteTextTakenOver,
   readableDraft
 } from './remote-server-draft-origins'
-import {
-  asUnlistedText,
-  notClosedCheck,
-  type ListedLayoutOf
-} from './remote-server-unlisted-workspaces'
+import { isDraftHandedOver, type OverlayHeldOutsideWindow } from './remote-server-draft-hand-over'
+import { asUnlistedText, notClosedCheck } from './remote-server-unlisted-workspaces'
 import { isMovedDraftsKey, mergeMovedDrafts } from './remote-server-moved-drafts'
 
 export function migrateStoredSessionIntoOverlay(
@@ -101,14 +98,6 @@ export function migrateStoredSessionIntoOverlay(
   if (!isOverlayBucketEmpty(migrated)) {
     entry.byWindow[MIGRATED_WINDOW_KEY] = migrated
   }
-}
-
-/** Whether a tab showing the removed entry is still open outside the window that removes it. */
-export type OverlayHeldOutsideWindow = {
-  readonly browserTab?: (browserTabId: string) => boolean
-  readonly draft?: (draftTabKey: string) => boolean
-  /** The server's current list. */
-  readonly layoutOf?: ListedLayoutOf
 }
 
 /** A window's own texts, open or closed; one only stored, or waiting to be recovered, is no newer copy. */
@@ -178,7 +167,7 @@ export function applyOverlayPatchToEntry(
   for (const tabKey of patch.draftsRemove ?? []) {
     const own = bucket.drafts[tabKey]
     const keptUnlisted = notClosed.draft(own)
-    if (!patch.draftsEnded?.includes(tabKey) && (keptUnlisted || heldOutside?.draft?.(tabKey))) {
+    if (isDraftHandedOver(patch, tabKey, keptUnlisted, heldOutside)) {
       if (own && keptUnlisted) {
         bucket.drafts[tabKey] = asUnlistedText(own)
       }

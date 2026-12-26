@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { botTarget } from '@/lib/bot-hosts'
-import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
+import { buildWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
