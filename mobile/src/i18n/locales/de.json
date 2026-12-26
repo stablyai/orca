@@ -3106,14 +3106,14 @@
       "keepBothCopies": "Speichert jede als Kopie",
       "skip": "Überspringen",
       "skipAll": "Alle überspringen",
-      "uploaded_one": "{{count}} Datei nach {{folder}} hochgeladen",
-      "uploaded_other": "{{count}} Dateien nach {{folder}} hochgeladen",
+      "uploaded_one": "{{count}} Datei hochgeladen · Jetzt in {{folder}}",
+      "uploaded_other": "{{count}} Dateien hochgeladen · Jetzt in {{folder}}",
       "clashTitleSeveral_one": "{{count}} Datei ist bereits in {{folder}}",
       "clashTitleSeveral_other": "{{count}} Dateien sind bereits in {{folder}}",
       "lost_one": "{{count}} Datei wurde nicht hochgeladen, das Telefon hat sie verworfen. Wähle sie erneut aus.",
       "lost_other": "{{count}} Dateien wurden nicht hochgeladen, das Telefon hat sie verworfen. Wähle sie erneut aus.",
       "nameTaken": "Name vergeben · Zum Auswählen tippen",
-      "workspaceRoot": "den Stammordner des Arbeitsbereichs",
+      "workspaceRoot": "dem Stammordner des Arbeitsbereichs",
       "lost": "{{count}} Dateien wurden nicht hochgeladen, das Telefon hat sie verworfen. Wähle sie erneut aus.",
       "uploaded": "{{count}} Dateien nach {{folder}} hochgeladen",
       "clashTitleSeveral": "{{count}} Dateien sind bereits in {{folder}}",
@@ -6623,7 +6623,7 @@
     },
     "github": {
       "needsNewerOrca": "Zum Bearbeiten von GitHub-Elementen ist eine neuere Version nötig.",
-      "repositoryServer": "dem Server, auf dem dieses Repository läuft"
+      "repositoryServer": "dem Server mit diesem Repository"
     },
     "trackerAccount": {
       "destinationChanged": "Der Computer, der dieses Konto speichert, hat sich geändert. Öffne die Einrichtung erneut, um das neue Ziel zu bestätigen.",
@@ -9021,7 +9021,7 @@
       },
       "none": "Keine",
       "from": "{{count}} von {{agent}}",
-      "more": "{{count}} weitere von {{agent}}",
+      "more": "Weitere von {{agent}}: {{count}}",
       "title": "Werkzeuge",
       "readOnly": "Hier nur lesbar. Ändere sie in {{agent}}.",
       "fromYours": "{{count}} aus deinem {{agent}}",
@@ -9659,10 +9659,10 @@
       "needsUpdate": "Um Personen aus {{services}} hinzuzufügen"
     },
     "usageLimit": {
-      "continuesAt": "Fortsetzung um {{time}}",
+      "continuesAt": "Geht weiter · {{time}}",
       "reachedTitle": "Nutzungslimit erreicht",
       "resetsDetail": "Wird zurückgesetzt: {{time}}",
-      "continues": "Fortsetzung um {{time}}",
+      "continues": "Geht weiter · {{time}}",
       "hitLimit": "Limit erreicht · Reset {{time}}"
     },
     "new": {
