@@ -156,22 +156,23 @@ const REQUEST_DIFF_BUDGET_MS = 4
 /** The request's diffs, which its title leaves out. OpenCode's title is the file's path. */
 function proposedEdits({ title, content }: ToolCallUpdate): string | null {
   const deadline = performance.now() + REQUEST_DIFF_BUDGET_MS
+  let diffLength = 0
   const edits = (content ?? []).flatMap((block) => {
     if (block.type !== 'diff') {
       return []
+    }
+    const label = block.path === title ? '' : block.path
+    if (diffLength >= EDIT_DETAIL_LIMITS.inlineHeadBytes) {
+      return [{ path: block.path, label, diff: '' }]
     }
     const patch = boundedPatch(block.path, block.oldText ?? null, block.newText, {
       fullDiffTextLimit: 0,
       timeoutMs: deadline - performance.now()
     })
     const hunks = patch.search(/^@@ /m)
-    return [
-      {
-        path: block.path,
-        label: block.path === title ? '' : block.path,
-        diff: hunks === -1 ? '' : patch.slice(hunks).replace(/\n$/, '')
-      }
-    ]
+    const diff = hunks === -1 ? '' : patch.slice(hunks).replace(/\n$/, '')
+    diffLength += diff.length
+    return [{ path: block.path, label, diff }]
   })
   return fileChangeApprovalDetail(edits, EDIT_DETAIL_LIMITS)
 }
