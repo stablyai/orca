@@ -7,7 +7,7 @@ import { useAppStore } from '@/store/index'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import { AccountUsageList, LiveAccountUsage } from './AccountUsageList'
 
