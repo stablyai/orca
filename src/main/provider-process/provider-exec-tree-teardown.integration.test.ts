@@ -1,10 +1,11 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Duplex, type Readable } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readProviderDetachedJobs } from './provider-detached-jobs'
 import type { ManagedProviderProcess } from './managed-provider-process'
 // Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
 import './managed-provider-process'
@@ -60,7 +61,7 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       await rm(dir, { recursive: true, force: true })
     })
 
-    it('stops a tool that left the CLI session, and nothing it cannot prove is the chat’s', async () => {
+    async function buildProviderExec(): Promise<string> {
       dir = await mkdtemp(join(tmpdir(), 'provider-exec-tree-'))
       const binary = join(dir, 'orca-provider-exec')
       execFileSync(process.platform === 'darwin' ? 'clang' : 'cc', [
@@ -70,10 +71,10 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         '-o',
         binary
       ])
-      // The tool shell takes its own session and exits, orphaning a tagged tool, an untagged one,
-      // and a tagged one standing in for an app `open -a` started as a LaunchServices job.
-      const tool = `echo $$ > ${dir}/s; '${process.execPath}' -e 'setTimeout(() => {}, 30000)' & echo $! > ${dir}/a; env -u ORCA_PROVIDER_TREE sleep 30 & echo $! > ${dir}/b; XPC_SERVICE_NAME=application.com.test.fake.123 '${process.execPath}' -e 'setTimeout(() => {}, 30000)' & echo $! > ${dir}/c`
-      const cli = `require('child_process').spawn('/bin/sh', ['-c', ${JSON.stringify(tool)}], { detached: true, stdio: 'ignore' }).unref(); setTimeout(() => {}, 30000)`
+      return binary
+    }
+
+    async function startCli(binary: string, cli: string) {
       exec = spawn(
         binary,
         [
@@ -98,8 +99,18 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
         }
       )
       const [owner, gate, status] = exec.stdio.slice(3, 6).map(socket)
-      await readLine(status)
+      const { leaderPid } = JSON.parse(await readLine(status))
       gate.write('g\n')
+      return { owner, leaderPid: Number(leaderPid) }
+    }
+
+    it('stops a tool that left the CLI session, and nothing it cannot prove is the chat’s', async () => {
+      const binary = await buildProviderExec()
+      // The tool shell takes its own session and exits, orphaning a tagged tool, an untagged one,
+      // and a tagged one standing in for an app `open -a` started as a LaunchServices job.
+      const tool = `echo $$ > ${dir}/s; '${process.execPath}' -e 'setTimeout(() => {}, 30000)' & echo $! > ${dir}/a; env -u ORCA_PROVIDER_TREE sleep 30 & echo $! > ${dir}/b; XPC_SERVICE_NAME=application.com.test.fake.123 '${process.execPath}' -e 'setTimeout(() => {}, 30000)' & echo $! > ${dir}/c`
+      const cli = `require('child_process').spawn('/bin/sh', ['-c', ${JSON.stringify(tool)}], { detached: true, stdio: 'ignore' }).unref(); setTimeout(() => {}, 30000)`
+      const { owner } = await startCli(binary, cli)
 
       outsider = spawn('sleep', ['1000'], { detached: true, stdio: 'ignore' })
       await vi.waitFor(() => expect(readFileSync(join(dir, 'c'), 'utf8').trim()).not.toBe(''), {
@@ -123,6 +134,42 @@ describe.skipIf(process.platform !== 'darwin' && process.platform !== 'linux')(
       expect(alive(tools[2])).toBe(process.platform === 'darwin')
       expect(outsider.exitCode).toBeNull()
       expect(alive(outsider.pid!)).toBe(true)
+    })
+
+    it('reports a job running on its own only once its own shell is gone, until the stop ends it', async () => {
+      const binary = await buildProviderExec()
+      const job = `'${process.execPath}' -e 'setTimeout(() => {}, 30000)'`
+      // A tool server the CLI still holds stays its child; the job's shell exits when told to.
+      const cli = `const { spawn } = require('child_process'); spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { detached: true, stdio: 'ignore' }); spawn('/bin/sh', ['-c', ${JSON.stringify(`nohup ${job} & echo $! > ${dir}/job; while [ ! -e ${dir}/leave ]; do sleep 0.05; done`)}], { detached: true, stdio: 'ignore' }); setTimeout(() => {}, 30000)`
+      const { owner, leaderPid } = await startCli(binary, cli)
+      await vi.waitFor(() => expect(readFileSync(join(dir, 'job'), 'utf8').trim()).not.toBe(''), {
+        timeout: 5000
+      })
+      expect(await readProviderDetachedJobs(leaderPid, binary)).toBe('none')
+      writeFileSync(join(dir, 'leave'), '')
+      await vi.waitFor(
+        async () => expect(await readProviderDetachedJobs(leaderPid, binary)).toBe('running'),
+        { timeout: 5000 }
+      )
+
+      const completion = readLine(owner)
+      owner.write('term\n')
+      expect(await completion).toBe('group-absent')
+      expect(await readProviderDetachedJobs(leaderPid, binary)).toBe('none')
+    })
+
+    it('lets go of a day-old job, and of nothing when the read fails', async () => {
+      dir = await mkdtemp(join(tmpdir(), 'provider-exec-tree-'))
+      const answer = (script: string) => {
+        writeFileSync(join(dir, 'helper'), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+        return readProviderDetachedJobs(1234, join(dir, 'helper'))
+      }
+      expect(await answer('echo 86399')).toBe('running')
+      expect(await answer('echo 86400')).toBe('none')
+      expect(await answer('exit 71')).toBe('unknown')
+      // A helper from before the question, or gone with its version, closes as it always did.
+      expect(await answer('exit 64')).toBe('none')
+      expect(await readProviderDetachedJobs(1234, join(dir, 'gone'))).toBe('none')
     })
   }
 )
