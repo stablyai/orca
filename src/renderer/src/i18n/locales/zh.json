@@ -4949,6 +4949,7 @@
         "linearEmptyAttributeFilter": "没有匹配所选筛选条件的问题，请清除筛选条件或尝试其他条件",
         "linearEmptyUnfilteredScope": "此工作区范围内没有问题，请尝试搜索或调整团队",
         "linearFetchMore": "加载更多",
+        "linearLoadedSort": "仅排序已加载的事项。加载更多后，事项所在的页码可能会变化。",
         "linearHasWorktreeLoadFailed": "无法加载关联到 Orca 工作区的 Linear 议题",
         "linearHasWorktreePartialLoadFailed": "部分关联到 Orca 工作区的 Linear 议题无法加载，请刷新后重试",
         "linearHasWorktreeSearchPlaceholder": "筛选关联到 Orca 工作区的议题...",
