@@ -1208,8 +1208,7 @@
       "appearance": "Darstellung",
       "notifications": "Benachrichtigungen",
       "keyboardShortcuts": "Tastenkürzel",
-      "privacySecurity": "Datenschutz und Sicherheit",
-      "usageAccounts": "Nutzung und Konten"
+      "privacySecurity": "Datenschutz und Sicherheit"
     },
     "chat": {
       "permissionsAgentsLink": "Einstellungen → Agenten",
@@ -3178,7 +3177,11 @@
       "hostReadFailed": "Einstellungen zum Veröffentlichen von Skills konnten nicht von {{host}} geladen werden.",
       "hostUnsupported": "{{host}} braucht eine neuere Orca-Version, um Skills zu teilen. Aktualisiere Orca auf {{host}}."
     },
+    "orcaAccount": {
+      "optional": "(optional)"
+    },
     "linkedAccounts": {
+      "description": "Damit mit dir geteilte Bots dich auf jedem Dienst erkennen.",
       "unlink": "Verknüpfung aufheben",
       "linkAccount": "Konto verknüpfen",
       "anotherAccount": "Anderes Konto",
@@ -5576,6 +5579,7 @@
         "createWorkspace": "Arbeitsbereich erstellen"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull Request zur Merge-Warteschlange hinzugefügt",
         "closeTitle": "PR #{{number}} schließen?",
         "mergeLabel": "Merge-Commit erstellen",
         "mergeTitle": "PR #{{number}} mit einem Merge-Commit mergen?",
@@ -15607,11 +15611,11 @@
           "reportingDisclosure": "Die Geräteansicht zeigt Orca-Version, Update-Kanal, Gerätename, Plattform, Update-Status, erforderliche Plugins, die Orca nicht installieren konnte, und den Zeitpunkt der letzten Meldung des Geräts.",
           "benefitsTitle": "Im Konto enthalten",
           "artifactsTitle": "Teilen von Artefakten",
-          "artifactsDescription": "HTML- und Markdown-Dateien veröffentlichen und alle geteilten Links in Orca verwalten.",
+          "artifactsDescription": "HTML- und Markdown-Dateien als Links veröffentlichen, die alle öffnen können.",
           "relayTitle": "Orca Relay",
-          "relayDescription": "Orca Mobile über Mobilfunk oder ein beliebiges WLAN mit diesem Desktop verbinden.",
+          "relayDescription": "Diesen Desktop vom Smartphone aus über jedes Netzwerk erreichen.",
           "skillsTitle": "Teilen von Skills",
-          "skillsDescription": "Skills über einen nicht gelisteten Link teilen und auf anderen Geräten installieren.",
+          "skillsDescription": "Skills per Link senden und auf anderen Geräten installieren.",
           "keywordAccount": "Konto",
           "keywordLogin": "Anmeldung",
           "keywordLogout": "Abmeldung",
