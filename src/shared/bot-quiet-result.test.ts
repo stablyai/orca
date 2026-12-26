@@ -34,6 +34,7 @@ it.each([
   ['Done. **NO_REPLY', 'Done. **NO_REPLY'],
   ['Checked *file*. NO_REPLY*', 'Checked *file*.'],
   ['Done. **NO_REPLYgm_**', 'Done.'],
+  ['Done. **_NO_REPLY_.**', 'Done.'],
   ['Done. **NO_REPLY**', 'Done.'],
   ['NO_REPLY Checked it.', 'Checked it.'],
   ['NO_REPLY\r\nChecked it.\r\n**NO_REPLY**', 'Checked it.'],

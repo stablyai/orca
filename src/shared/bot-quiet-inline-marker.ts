@@ -137,11 +137,13 @@ function canStripSpacedDressing(
   streamingLine: boolean
 ): boolean {
   const tail = line.slice(start + open.length + marker.length)
-  // A short suffix may contain its own punctuation before the closing marks.
+  // Periods and exclamation marks can separate nested closers, as in **_NO_REPLY_.**.
   if (open) {
     const close = [...open].toReversed().join('')
-    const growing = streamingLine && (!isDressingCode(tail.charCodeAt(0)) || close.startsWith(tail))
-    if (!growing && !tail.includes(close)) {
+    const suffix = tail.replace(/[.!]/g, '')
+    const growing =
+      streamingLine && (!isDressingCode(tail.charCodeAt(0)) || close.startsWith(suffix))
+    if (!growing && !suffix.includes(close)) {
       return false
     }
   }
