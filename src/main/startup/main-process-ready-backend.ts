@@ -9,13 +9,20 @@ import { createDetachedNativeSettingsProjection } from '../core-desktop/native-s
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
-import { registerLazyWorkspaceSpaceWindowHandlers } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import {
+  registerLazyPetWindowHandlers,
+  registerLazyWorkspaceSpaceWindowHandlers
+} from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
 import { registerRendererShutdownCheckpointHandler } from '../ipc/renderer-shutdown-checkpoint'
 import { routeAppRestartRequest } from '../ipc/renderer-requests/app-restart-request'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-sync-handler'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
-import { setDesktopSettingsSnapshotHandler } from '../ipc/runtime-client/backend-desktop-host-actions'
+import {
+  forwardSystemPowerSignalsToBackend,
+  forwardWslSignalsToBackend,
+  setDesktopSettingsSnapshotHandler
+} from '../ipc/runtime-client/backend-desktop-host-actions'
 import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
 import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
@@ -140,12 +147,14 @@ export async function initializeBackendOwnedMainProcessReady(
     }
   })
 
-  let handleRuntimeControl: ((method: string, params: unknown) => Promise<unknown>) | undefined
+  let handleRuntimeControl:
+    | ((method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>)
+    | undefined
   const backend = new BackendSupervisor(null, {
     role: 'runtime',
-    onRuntimeControl: (method, params) =>
+    onRuntimeControl: (method, params, signal) =>
       handleRuntimeControl
-        ? handleRuntimeControl(method, params)
+        ? handleRuntimeControl(method, params, signal)
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
@@ -153,7 +162,11 @@ export async function initializeBackendOwnedMainProcessReady(
     callRuntimeControl: backend.callRuntimeControl,
     getIncarnation: () => backend.getConnectionState().incarnation
   })
-  installPreviewProtocolHandlers(jiraImages.read)
+  installPreviewProtocolHandlers(jiraImages.read, async (request) => {
+    const { handleBackendMediaPreviewRequest } =
+      await import('../media/backend-media-preview-reader')
+    return handleBackendMediaPreviewRequest(request, backend.callRuntimeControl)
+  })
   const forwarder = createBackendRuntimeForwarder(backend, jiraImages.recordGrants)
   const coreIpcForwarder = createBackendCoreIpcForwarder(backend, {
     trackSender: (sender) => forwarder.trackSender(sender),
@@ -192,6 +205,7 @@ export async function initializeBackendOwnedMainProcessReady(
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
   )
+  registerLazyPetWindowHandlers(() => Promise.resolve(nativeSettings))
   terminalForwarder.register()
   ipcMain.handle('app:restart', async (event) => {
     if (!isFullTrustRendererSender(event.sender)) {
@@ -239,6 +253,8 @@ export async function initializeBackendOwnedMainProcessReady(
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
+  const disposeWslSignals = forwardWslSignalsToBackend(backend, () => state.isQuitting)
+  const disposePowerSignals = forwardSystemPowerSignalsToBackend(backend, () => state.isQuitting)
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
@@ -247,6 +263,8 @@ export async function initializeBackendOwnedMainProcessReady(
     })
     ipcMain.removeHandler('app:restart')
     setDesktopSettingsSnapshotHandler(null)
+    disposePowerSignals()
+    disposeWslSignals()
     disposeUiChromeBridge()
     disposeNativeSettingsEffects()
     disposeBackendNativeIpc()

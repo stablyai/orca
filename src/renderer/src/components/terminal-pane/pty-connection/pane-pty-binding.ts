@@ -6,7 +6,6 @@ import { shouldReconcileMissingSession } from './lifecycle/terminal-dead-session
 import { cancelPendingSafeFitContinuations } from '@/lib/pane-manager/terminal-fit/pane-fit-continuation-registry'
 import { PANE_PTY_RESIZE_HOLD_FLUSH_EVENT } from '@/lib/pane-manager/pane-layout/pane-pty-resize-hold'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
-import '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
 import { releaseRendererPtyVisibilityClaim } from '../pty-transport/delivery/pty-renderer-delivery-claims'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
@@ -99,7 +98,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
     },
     // Why: visible-resume size readback repairs dropped hidden resizes without refitting against xterm's transient hidden DOM fallback.
     noteVisibilityResume() {
-      session.foregroundGridDriftProbeSettled = false
+      session.gridDriftProbe.noteGeometryChange()
       session.armVisibleRemoteViewportClaim()
       session.claimPendingVisibleRemoteViewport()
       session.ptySizeReassertion.request({ fit: false })
@@ -114,7 +113,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.sampleVisiblePaneForegroundAgent()
     },
     reassertPtySizeAfterWindowWake() {
-      session.foregroundGridDriftProbeSettled = false
+      session.gridDriftProbe.noteGeometryChange()
       session.armVisibleRemoteViewportClaim()
       session.claimPendingVisibleRemoteViewport()
       session.ptySizeReassertion.request({ fit: false })
@@ -169,11 +168,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       // Detached observers cede byte-derived agent-status authority to the host’s next mirror snapshot.
       session.releaseRendererOwnedAgentStatusPane?.()
       // Why: a stalled xterm replay may never reach its finally; release live-frame credit when this renderer no longer owns the stream.
-      const queue = session.deferredReattachLiveData
-      session.deferredReattachLiveData = null
-      queue?.discard()
-      session.reattachLiveDataDeferralDepth = 0
-      session.deferredReattachLiveDataOwners = new Map()
+      session.reattachDeferral.dispose()
       cancelPendingSafeFitContinuations(session.pane)
       session.pendingHiddenSnapshotFit = null
       session.pendingReattachFit = null
@@ -192,11 +187,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.ptySizeReassertion.dispose()
       session.terminalSelectionFitGuard?.dispose()
       session.terminalSelectionFitGuard = null
-      if (session.pendingForegroundGridDriftCheckRaf !== null) {
-        cancelAnimationFrame(session.pendingForegroundGridDriftCheckRaf)
-        session.pendingForegroundGridDriftCheckRaf = null
-      }
-      session.clearForegroundGridDriftTrailingProbe()
+      session.gridDriftProbe.dispose()
       // Why: a pane unmount must never leave its PTY delivery gated — the parked watcher or remounted pane re-decides.
       session.releaseHiddenRendererPtyDelivery()
       if (session.terminalKeyTargetSupportsEvents) {
@@ -231,9 +222,8 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.pendingTerminalBellNotification = false
       session.clearTerminalBellNotificationTimer()
       session.clearReattachIdleAgentCursorResetTimer()
-      session.cleanupHiddenOutputRestoreDeferredRetry()
-      session.cleanupHiddenOutputRestoreForegroundDeadline()
-      session.cleanupHiddenOutputRestoreFloodRepaint()
+      session.hiddenRestore.cancelTimers()
+      session.restoreFlood.cancelRepaint()
       session.flushRemoteProgramRedraw()
       session.unregisterBacklogRecovery?.()
       session.unregisterBacklogRecovery = null

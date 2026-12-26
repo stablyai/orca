@@ -50,7 +50,7 @@ export function encodeLiteralEntities(value: string): string {
   return value.replace(ENTITY_REFERENCE, '&amp;$1;')
 }
 
-function encodeOutsideCode(
+export function encodeOutsideCode(
   value: string,
   encode: (plain: string) => string,
   skipUrls = false

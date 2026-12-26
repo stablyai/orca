@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
+import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { buildTaskSourceContextFromRepo } from '../../../../shared/work-items/task-source-context'
@@ -16,7 +17,7 @@ import type { LinearIssue } from '../../../../shared/linear/issue-types'
 import type { LinearConnectionStatus } from '../../../../shared/linear/workspace-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import SmartWorkspaceNameField from './SmartWorkspaceNameField'
-import type { SmartWorkspaceNameFieldProps } from './name-field/smart-workspace-name-field-model'
+import type { SmartWorkspaceNameFieldProps } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 const repo: Repo = {
   id: 'repo-orca',
@@ -229,6 +230,7 @@ function seedSourceProviders(): void {
 
 function ComposerSurfacePreview({ initialQuery = '' }: { initialQuery?: string }) {
   const [value, setValue] = useState(initialQuery)
+  const [pendingEmojiShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
   const [selectedSource, setSelectedSource] =
     useState<SmartWorkspaceNameFieldProps['selectedSource']>(null)
   return (
@@ -244,6 +246,7 @@ function ComposerSurfacePreview({ initialQuery = '' }: { initialQuery?: string }
           onRepoChange={() => {}}
           value={value}
           onValueChange={setValue}
+          pendingEmojiShortcodes={pendingEmojiShortcodes}
           onGitHubItemSelect={() => {}}
           onGitLabItemSelect={() => {}}
           onBranchSelect={() => {}}

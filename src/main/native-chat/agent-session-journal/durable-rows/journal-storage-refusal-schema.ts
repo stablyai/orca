@@ -17,6 +17,7 @@ const refusalDetails = lazyZodSchema(() =>
     rewindReason: text,
     account: text,
     argumentProblem: argumentProblem.optional(),
+    wslOffline: z.object({ distro: z.string(), place: text }).optional(),
     agent: text,
     targetAgent: text,
     agentInstallation: z
@@ -26,13 +27,6 @@ const refusalDetails = lazyZodSchema(() =>
       .object({ installedVersion: z.string().nullable(), minimumVersion: z.string() })
       .optional(),
     expiredAttachments: z.array(z.object({ uploadId: z.string(), name: z.string() })).optional(),
-    queuedCardRefusal: text,
-    botFailure: z
-      .object({
-        code: z.string(),
-        params: z.record(z.string(), z.union([z.string(), z.number()])).optional()
-      })
-      .optional(),
     otherFolder: z.literal(true).optional(),
     currentFence: count,
     currentRevision: count,

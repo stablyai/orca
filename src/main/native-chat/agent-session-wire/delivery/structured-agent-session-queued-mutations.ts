@@ -10,21 +10,28 @@ import type {
   AgentSessionQueuedSendReceipt,
   AgentSessionSendResult
 } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
-import type {
-  AgentSessionQueuedMessageDeleteResult,
-  AgentSessionQueuedMessagesResumeResult
+import {
+  QUEUE_BATCH_BLOCK_COPY,
+  type AgentSessionQueuedMessageDeleteResult
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import {
+  QueuedMessageNotConsumableError,
+  QueuedMessageNotOwedError
+} from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   journalRowReceiptResult,
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
-import { structuredQueueHold } from './structured-agent-session-queued-gate'
+import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
-import * as steerAhead from './structured-agent-session-queued-steer-ahead'
-import { resumeStructuredQueue } from './structured-agent-session-queued-pause'
+import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import {
   mutateStructuredAgentSession,
   type StructuredAgentSessionMutationContext
@@ -79,19 +86,31 @@ export function mutateQueued<TValue>(
   )
 }
 
+/** A usage limit blocks only what would go to the limited provider, so a pick for another passes. */
+function queuedCardLeavesProvider(
+  { deps }: Pick<StructuredAgentSessionMutationContext, 'deps'>,
+  record: AgentSessionRecord | null,
+  card: QueuedMessageRow
+): boolean {
+  const released = deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+  return queuedPick.queuedCardPicksOtherAgent(record, card, released && !card.body.command)
+}
+
+type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string }
+
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
 export async function sendQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope; messageId: string }
+  { envelope, ...fields }: QueuedAction & { expectedBodyFingerprint?: string }
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
-  const { messageId, envelope } = params
-  const operationId = params.envelope.clientOperationId
+  const { messageId, expectedBodyFingerprint } = fields
+  const operationId = envelope.clientOperationId
   /** Sending a pick now while a turn runs ends that turn once the card is marked to go next. */
   let interruptTurnId: string | null = null
   const plan: MutationPlan<AgentSessionSendResult> = {
     method: 'agentSession.queuedMessageSend',
-    fields: { messageId },
+    fields,
     conversationWrite: true,
     commandReceipt: {
       result: (row) => journalRowReceiptResult(row, 'submission'),
@@ -126,6 +145,18 @@ export async function sendQueuedStructuredAgentMessage(
           ? { ok: true, value: { clientMessageId: submission.clientMessageId, submission } }
           : invalid('This queued message was already sent.')
       }
+      if (expectedBodyFingerprint !== undefined && row.fingerprint !== expectedBodyFingerprint) {
+        return invalid(QUEUE_BATCH_BLOCK_COPY.changed)
+      }
+      // A returned card's Retry follows the staged switch, as its dispatch below does.
+      const staged = row.state === 'returned' && record?.stagedTargetSelection
+      const sent = staged ? { ...row, targetSelection: staged } : row
+      const limited = queuedCardLeavesProvider(context, record, sent)
+        ? null
+        : await usageLimitRefusal(context, ctx, record)
+      if (limited) {
+        return limited
+      }
       // Commands cannot steer; enforce idle-only Send even for older clients.
       if (row.body.command && work.working()) {
         return invalid("A command can't be sent while the agent is working.")
@@ -137,7 +168,8 @@ export async function sendQueuedStructuredAgentMessage(
         record,
         row,
         work,
-        journal: ctx.journal
+        journal: ctx.journal,
+        submissionId: operationId
       })
       if (prepared.kind === 'refused') {
         return { ok: false, refusal: prepared.refusal }
@@ -149,46 +181,58 @@ export async function sendQueuedStructuredAgentMessage(
           value: { clientMessageId: operationId, queued: queuedReceipt(prepared.card) }
         }
       }
-      const submissionId = operationId
-      let sentAhead = 0
       try {
-        // A pressed card that would be refused is refused before any steer goes ahead of it.
-        await steerAhead.assertQueuedCardSendable(
-          context,
-          ctx,
-          row,
-          row.state,
-          prepared.switchesAgent
-        )
-        sentAhead = await steerAhead.handOverSteersAheadOfSend(context, ctx, record, work, row)
-        await steerAhead.handOverQueuedCard(
-          context,
-          ctx,
-          row,
-          row.state,
-          submissionId,
-          prepared,
-          ctx.operationReceipt
+        const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
+        await ctx.journal.appendSubmission(
+          {
+            clientMessageId: operationId,
+            origin: 'client',
+            payloadFingerprint: row.fingerprint,
+            body: row.body,
+            ...(prepared.options ? { options: prepared.options } : {}),
+            ...(prepared.targetSelection ? { targetSelection: prepared.targetSelection } : {}),
+            fence: ctx.fence,
+            handoverRecorded: true
+          },
+          { messageId, expect: row.state, ...(owed && { owed }) },
+          ctx.operationReceipt,
+          () => assertUpdateAllowsSend(context, ctx.sessionId, prepared.switchesAgent)
         )
       } catch (error) {
-        const refused = await steerAhead.queuedCardRefusalAnswer(
-          context,
-          ctx,
-          messageId,
-          submissionId,
-          error,
-          sentAhead
-        )
-        if (refused) {
-          return refused
+        if (error instanceof QueuedMessageNotConsumableError) {
+          return invalid('The queued message changed underneath this Send; try again.')
+        }
+        // Typed reasons, so desktop and phone say what happened: one notice, never this prose.
+        if (error instanceof QueuedMessageNotOwedError) {
+          if (error.owed === 'unavailable') {
+            return {
+              ok: false,
+              // Not only after a restart, so never the restart's words: refused before admission, so
+              // the same Send can be pressed again once the mailbox answers.
+              refusal: refuse(
+                'execution_owner_reconciling',
+                { reason: 'mailOwnerUnconfirmed' },
+                "Orca can't confirm this queued mail is still owed to this chat."
+              )
+            }
+          }
+          await ctx.journal.queuedMessages.withdraw([messageId], undefined, true)
+          return {
+            ok: false,
+            refusal: refuse(
+              'agent_session_operation_invalid',
+              { reason: 'continuationSuperseded' },
+              'This message no longer applies to this chat, so it was removed.'
+            )
+          }
         }
         throw error
       }
-      const submission = await ctx.journal.reads.submission(submissionId)
+      const submission = await ctx.journal.reads.submission(operationId)
       if (!submission) {
         throw new Error('agent_session_submission_lost')
       }
-      return { ok: true, value: { clientMessageId: submissionId, submission } }
+      return { ok: true, value: { clientMessageId: operationId, submission } }
     },
     // Replay the receipt’s original handoff, never the card’s newer handoff.
     replay: async (ctx, _outcome, receipt) => {
@@ -212,7 +256,7 @@ export async function sendQueuedStructuredAgentMessage(
         : null
     }
   }
-  const result = await mutateQueued(context, caller, params.envelope, plan)
+  const result = await mutateQueued(context, caller, envelope, plan)
   // Outside the lane, once the card is marked: the turn's end is written on that lane.
   queuedPick.interruptTurnForPick(context, envelope.sessionId, result.ok ? interruptTurnId : null)
   return result
@@ -222,7 +266,7 @@ export async function sendQueuedStructuredAgentMessage(
 export function deleteQueuedStructuredAgentMessage(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope; messageId: string }
+  params: QueuedAction
 ): Promise<AgentSessionMutationResult<AgentSessionQueuedMessageDeleteResult>> {
   const { messageId } = params
   const plan: MutationPlan<AgentSessionQueuedMessageDeleteResult> = {
@@ -268,33 +312,6 @@ export function deleteQueuedStructuredAgentMessage(
       }
       return receipt?.kind === 'queued-draft' ? { deleted: true, messageId } : null
     }
-  }
-  return mutateQueued(context, caller, params.envelope, plan)
-}
-
-/** Lift queue pauses, preserving per-card holds for explicit Send; no-op when unpaused. */
-export function resumeStructuredAgentQueue(
-  context: StructuredAgentSessionMutationContext,
-  caller: StructuredAgentSessionCaller,
-  params: { envelope: AgentSessionMutationEnvelope }
-): Promise<AgentSessionMutationResult<AgentSessionQueuedMessagesResumeResult>> {
-  const plan: MutationPlan<AgentSessionQueuedMessagesResumeResult> = {
-    method: 'agentSession.queuedMessagesResume',
-    fields: {},
-    conversationWrite: true,
-    commandReceipt: {
-      result: (row) => journalRowReceiptResult(row, 'tombstone'),
-      binding: { at: 'last', kinds: ['tombstone'], answer: 'journal-row' },
-      unwritten: () => ({ kind: 'no-op', outcome: { kind: 'queue-resume', resumed: false } })
-    },
-    run: async (ctx) => ({
-      ok: true,
-      value: {
-        resumed: await resumeStructuredQueue(ctx.journal, ctx.fence, ctx.operationReceipt)
-      }
-    }),
-    // Replay must not lift a newer pause.
-    replay: () => ({ resumed: false })
   }
   return mutateQueued(context, caller, params.envelope, plan)
 }

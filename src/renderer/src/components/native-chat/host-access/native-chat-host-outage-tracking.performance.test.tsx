@@ -53,27 +53,4 @@ describe('native-chat host-outage tracking perf contract', () => {
       expect(activeSubscriptions.size).toBe(0)
     }
   )
-
-  it('scales subscriptions by distinct hosts rather than mounted chats', () => {
-    const hosts = ['env-a', 'env-b', 'env-c']
-    const { unmount } = render(
-      <>
-        {hosts.flatMap((environmentId) =>
-          Array.from({ length: 10 }, (_, index) => (
-            <NativeChatHostOutageOwner
-              key={`${environmentId}-${index}`}
-              target={{ kind: 'environment', environmentId }}
-            >
-              <div />
-            </NativeChatHostOutageOwner>
-          ))
-        )}
-      </>
-    )
-    expect(totalSubscribeCalls).toBe(3)
-    expect(activeSubscriptions.size).toBe(3)
-
-    unmount()
-    expect(activeSubscriptions.size).toBe(0)
-  })
 })

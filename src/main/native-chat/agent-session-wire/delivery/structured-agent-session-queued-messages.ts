@@ -1,3 +1,4 @@
+import { moving } from '../host/structured-agent-session-account-move-transition'
 import { randomUUID } from 'node:crypto'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { structuredAgentSessionSendSwitchesAgent } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
@@ -15,21 +16,20 @@ import type {
   JournalAutomaticAdmit,
   JournalAutomaticSelection
 } from '../../agent-session-journal/journal-automatic-submission'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
-import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
-import { tellQueuedMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
 export type QueuedMessageDrainDeps = {
-  assertQueuedMessageAllowed?: StructuredAgentSessionHostDeps['assertQueuedMessageAllowed']
+  assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
@@ -99,12 +99,21 @@ export class StructuredAgentSessionQueuedMessageDrain {
     sessionId: string,
     claimed: { clientMessageId: string; body: AgentJournalMessageItem; steer: boolean }
   ): void {
-    tellQueuedMessageAdmitted(this.deps, sessionId, this.deps.getRecord(sessionId), claimed)
+    const record = this.deps.getRecord(sessionId)
+    if (record) {
+      this.deps.onMessageAdmitted?.({
+        sessionId,
+        workspaceId: record.location.workspaceId,
+        clientMessageId: claimed.clientMessageId,
+        body: claimed.body,
+        joinsRunningTurn: claimed.steer
+      })
+    }
   }
 
   private async step(sessionId: string): Promise<void> {
     const session = this.deps.sessions.get(sessionId)
-    if (this.disposed || !session) {
+    if (this.disposed || !session || moving.has(session.journal)) {
       return
     }
     // Without its kept agent the chat looks idle, and a card claimed now would start a second turn.

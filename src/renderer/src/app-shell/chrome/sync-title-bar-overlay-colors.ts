@@ -88,7 +88,12 @@ export type CssVariableReader = {
   getPropertyValue: (name: string) => string
 }
 
-export type TitleBarOverlaySurface = 'frame' | 'left-titlebar' | 'content' | 'tab-strip'
+export type TitleBarOverlaySurface =
+  | 'frame'
+  | 'left-titlebar'
+  | 'right-sidebar'
+  | 'content'
+  | 'tab-strip'
 
 export type TitleBarOverlayLayoutInput = {
   /** Native buttons sit on the leading (left) edge only (Linux with left-aligned buttons). */
@@ -118,7 +123,7 @@ export function resolveTitleBarOverlaySurface(
     return layout.showSidebar && layout.sidebarOpen ? 'left-titlebar' : 'frame'
   }
   if (layout.showRightSidebarControls && layout.rightSidebarOpen) {
-    return 'frame'
+    return 'right-sidebar'
   }
   if (!layout.workspaceChromeActive) {
     return layout.stackedSidebarOpen || (layout.creationLayoutActive && !layout.cardBelowHeader)
@@ -158,6 +163,7 @@ const FRAME_OWNED_SURFACE_TOKENS: ReadonlySet<string> = new Set([
 ])
 
 const FRAME_SYMBOL_TOKENS = [
+  '--shell-frame-foreground',
   '--worktree-sidebar-foreground',
   '--sidebar-foreground',
   '--foreground'
@@ -270,6 +276,10 @@ function findTopRightStripElement(groupId: string | null | undefined): Element |
 }
 
 function resolveStyleElement(root: HTMLElement, target: TitleBarOverlayTarget): Element {
+  // A tinted frame is scoped to .app-layout; the right sidebar's header keeps the root's frame color.
+  if (target.surface === 'frame') {
+    return document.querySelector('.app-layout') ?? root
+  }
   if (target.surface === 'left-titlebar') {
     return document.querySelector('.titlebar-left') ?? root
   }

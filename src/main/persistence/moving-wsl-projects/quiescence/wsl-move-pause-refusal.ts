@@ -18,6 +18,13 @@ export function wslMovePauseErrorReason(message: string): WslMovePauseReason {
     : 'other'
 }
 
+/** The window whose part of the pause failed, unless it is the main one. */
+export function wslMovePauseErrorWindow(error: unknown): string | undefined {
+  return error instanceof Error && 'windowTitle' in error && typeof error.windowTitle === 'string'
+    ? error.windowTitle
+    : undefined
+}
+
 function quiescePauseReason(
   quiesced: Extract<WslMoveQuiesceResult, { outcome: 'refused' }>
 ): WslMovePauseReason {
@@ -25,7 +32,7 @@ function quiescePauseReason(
     case 'terminals-live':
       return 'terminals_live'
     case 'exit-unverifiable':
-      return 'exit_unverifiable'
+      return quiesced.pauseReason ?? 'exit_unverifiable'
     case 'renderer-unavailable':
     case 'sleep-timed-out':
     case 'sleep-failed':
@@ -55,6 +62,9 @@ export function wslMoveQuiesceRefusal(
     code: 'wsl_move_pause_failed',
     detail: quiesced.detail ? `${quiesced.reason}: ${quiesced.detail}` : quiesced.reason,
     pauseReason: quiescePauseReason(quiesced),
+    ...(quiesced.otherDaemon ? { otherDaemon: quiesced.otherDaemon } : {}),
+    ...(quiesced.terminalNames?.length ? { terminalNames: quiesced.terminalNames } : {}),
+    ...(quiesced.windowTitle ? { windowTitle: quiesced.windowTitle } : {}),
     ...(quiesced.failedWorktreeIds?.length
       ? { reasons: wslMovePauseFailedReasons(quiesced.failedWorktreeIds) }
       : {})
