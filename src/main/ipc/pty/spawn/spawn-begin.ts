@@ -75,7 +75,7 @@ export async function beginPtySpawn(
     paneKey &&
     args.sessionId
   ) {
-    const replacement = ctx.deps.runtime?.pendingPaneReplacement?.(
+    const replacement = ctx.deps.runtime?.parts.restarts.pendingPaneReplacement(
       args.worktreeId,
       paneKey,
       args.sessionId

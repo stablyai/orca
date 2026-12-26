@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { awaitingCurrentRequestsAuthority } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
@@ -66,6 +66,29 @@ export function mobileNativeChatAskDrafts(
         onChange: (saved) => save(key, { saved }, startedAt),
         onStep: (step) => save(key, { step }, startedAt)
       }
+}
+
+/** Part of an ask card's key: steps when the wait's start arrives and the draft shown was an earlier
+ *  wait's, unless its answers were edited while the start was unknown. */
+export function useMobileNativeChatAskCardOccurrence(
+  key: string | undefined,
+  startedAt: number | null
+): number {
+  const saved = key === undefined ? undefined : drafts.get(key)?.saved
+  const [card, setCard] = useState({ key, startedAt, saved, occurrence: 0 })
+  if (card.key === key && card.startedAt === startedAt) {
+    return card.occurrence
+  }
+  const showsEarlierWait =
+    key !== undefined &&
+    card.key === key &&
+    card.startedAt === null &&
+    card.saved === saved &&
+    drafts.has(key) &&
+    held(key, startedAt) === undefined
+  const occurrence = card.occurrence + (showsEarlierWait ? 1 : 0)
+  setCard({ key, startedAt, saved, occurrence })
+  return occurrence
 }
 
 /** The host took the answer. */
