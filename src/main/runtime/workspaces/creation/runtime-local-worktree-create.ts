@@ -35,10 +35,6 @@ import {
   type RemoteTrackingBaseProbes
 } from '../../../workspaces/creation/local-worktree-create-base'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
-import type {
-  RemoteFetchResult,
-  RemoteTrackingBase
-} from '../../repositories/runtime-remote-fetch-controller'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
 import { canCheckoutExistingLocalBranch } from '../../../workspaces/creation/worktree-create-branch'
 import { isRefusedWorktreeAdd } from '../../../workspaces/creation/worktree-create-exact-name'
@@ -62,20 +58,12 @@ import {
   type WorktreeCreateTimingRecorder
 } from '../../../workspaces/creation/worktree-create-timing'
 
-type RuntimeLocalWorktreeCreateArgs<T> = Omit<
-  RemoteTrackingBaseProbes,
-  'getOrStartRemoteTrackingBaseRefresh'
-> & {
+type RuntimeLocalWorktreeCreateArgs<T> = RemoteTrackingBaseProbes & {
   request: RuntimeManagedWorktreeCreateArgs
   repo: Repo
   store: RuntimeStore
   createdWithAgent: RuntimeManagedWorktreeCreateArgs['createdWithAgent']
   hostedReviewExecutionContext?: HostedReviewExecutionOptions
-  refreshRemoteTrackingBase: (
-    path: string,
-    base: RemoteTrackingBase,
-    options?: LocalGitExecOptions
-  ) => Promise<RemoteFetchResult>
   fetchMissingBase: (baseBranch: string, options?: LocalGitExecOptions) => Promise<void>
   onWorktreeMetadataPersisted: (worktree: Worktree) => T
   rearm: PreparationRearmHolder
@@ -147,12 +135,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
     explicitBaseHint: 'pass an explicit --base-branch',
     gitOptions: worktreeGitOptions,
-    probes: {
-      resolveRemoteTrackingBase: args.resolveRemoteTrackingBase,
-      hasRemoteTrackingRef: args.hasRemoteTrackingRef,
-      getOrStartRemoteTrackingBaseRefresh: (...refreshArgs) =>
-        args.timing.time('refresh_base_ref', () => args.refreshRemoteTrackingBase(...refreshArgs))
-    }
+    probes: args
   })
   const [username, chosenBase] = await Promise.all([usernamePromise, chosenBasePromise])
   if (!chosenBase) {
@@ -169,7 +152,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     preprobed: trackingBase ? { remoteTrackingBase: trackingBase } : undefined,
     resolveRemoteTrackingBase: args.resolveRemoteTrackingBase,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,
-    refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
+    refreshRemoteTrackingBase: args.getOrStartRemoteTrackingBaseRefresh,
     fetchMissingBase: args.fetchMissingBase,
     timing: args.timing
   })
@@ -180,7 +163,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
     allowLocalBaseFallback: request.allowLocalBaseFallback === true,
     localWorktreeGitOptions: worktreeGitOptions,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,
-    refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
+    refreshRemoteTrackingBase: args.getOrStartRemoteTrackingBaseRefresh,
     fetchMissingBase: args.fetchMissingBase,
     timing: args.timing
   })
