@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { isUnreadableError } from '#shared/secure-storage/secure-file'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { CoalescingFileWriter } from '../../../filesystem/coalescing-file-writer'
 import {
@@ -245,7 +244,8 @@ export class BrowserExtensionProfileStateStore {
       }
     } catch (error) {
       // The state is still in the file; starting empty would let the next write replace it.
-      if (isUnreadableError(error)) {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      if (code !== undefined && code !== 'ENOENT') {
         if (!this.unreadableReported) {
           this.unreadableReported = true
           console.warn('[browser-extensions] Could not read extension state:', error)
