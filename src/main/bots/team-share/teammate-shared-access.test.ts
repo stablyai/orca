@@ -817,7 +817,7 @@ describe('worker starter refusal', () => {
     expect(stampedDispatch(r, creator).starter_person).toBe(`account:${TEAMMATE.accountId}`)
     const worker = await startWorker(r, creator, r.home)
     expect(await hostChatsOf(r, r.home)).not.toContain(worker.sessionId)
-    expect(r.host.isSessionTabVisible(worker.sessionId)).toBe(false)
+    expect(r.host.tabs.isSessionTabVisible(worker.sessionId)).toBe(false)
     await expect(startTerminalWorker(r, creator, r.home)).rejects.toMatchObject({
       code: 'worker_starter_unknown'
     })
