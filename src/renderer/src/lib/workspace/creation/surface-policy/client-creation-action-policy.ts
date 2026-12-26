@@ -7,6 +7,12 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../ownership/worktree-
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { expectsBrowserClientHosting } from '../../../../../../shared/browser/client-hosting/browser-client-hosting-eligibility'
 import { getOrcadSshDeployment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  isRuntimeHostContactRevokedVerdict,
+  runtimeHostContactForEntry
+} from '../../../../../../shared/remote-runtime/host-status/runtime-host-contact'
+import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { BrowserClientHostPlacementPreference } from '../../../../../../shared/browser/client-hosting/browser-client-host-placement'
@@ -18,6 +24,8 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { translate } from '@/i18n/i18n'
+
+const BROWSER_STATUS_PROBE_TIMEOUT_MS = 2_000
 
 function getManagedBrowserUnavailableMessage(): string {
   return translate(
@@ -143,6 +151,55 @@ export function getWorkspaceClientCreationActionPolicy(
     floatingWorkspace,
     statuses
   )
+}
+
+export function refreshUnknownPairedBrowserStatus(
+  getState: () => AppState,
+  worktreeId: string
+): Promise<void> | undefined {
+  const state = getState()
+  const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
+  const environment = state.runtimeEnvironments?.find((entry) => entry.id === environmentId)
+  if (
+    !environment ||
+    isPairedWebClientWindow() ||
+    getOrcadSshDeployment(environment) ||
+    sharedBotHostFor({ kind: 'environment', environmentId: environment.id })
+  ) {
+    return
+  }
+  const statuses = readAppRuntimeStatuses()
+  if (hostStatusOf(statuses, environment.id)) {
+    return
+  }
+  const unavailable = () =>
+    new Error(
+      translate(
+        'auto.components.status.bar.RuntimeHostStatusRow.host_unreachable',
+        'Orca isn’t reachable on this host'
+      )
+    )
+  const contact = runtimeHostContactForEntry(runtimeHostStatusEntry(statuses, environment.id))
+  if (isRuntimeHostContactRevokedVerdict(contact)) {
+    throw unavailable()
+  }
+  const revision = getRuntimeEnvironmentRevision(environment.id)
+  return withTimeout(
+    state.refreshRuntimeEnvironmentStatus(environment.id, BROWSER_STATUS_PROBE_TIMEOUT_MS, {
+      force: true
+    }),
+    BROWSER_STATUS_PROBE_TIMEOUT_MS,
+    false
+  ).then((refreshed) => {
+    if (
+      !refreshed ||
+      getRuntimeEnvironmentRevision(environment.id) !== revision ||
+      runtimeEnvironmentIdOrLocalUnlessTwin(getState(), worktreeId) !== environment.id ||
+      !hostStatusOf(readAppRuntimeStatuses(), environment.id)
+    ) {
+      throw unavailable()
+    }
+  })
 }
 
 function creationPolicyForRuntime(

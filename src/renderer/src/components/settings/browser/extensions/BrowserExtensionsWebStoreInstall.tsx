@@ -9,6 +9,7 @@ import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 type BrowserExtensionsWebStoreInstallProps = {
   profileId: string
@@ -27,6 +28,7 @@ export function BrowserExtensionsWebStoreInstall({
   const [installing, setInstalling] = useState(false)
   const openBrowserProfileTab = appStoreActions.openBrowserProfileTabInActiveWorkspace
   const closeSettingsPage = appStoreActions.closeSettingsPage
+  const hasWorkspace = useAppStoreKey('activeWorktreeId', Boolean)
 
   const [inputError, setInputError] = useState<string | null>(null)
   const field = useFieldError(inputError)
@@ -75,10 +77,12 @@ export function BrowserExtensionsWebStoreInstall({
       closeSettingsPage()
     } else {
       toast.error(
-        t(
-          'settings.browser.extensions.webStore.openFailed',
-          'Open a workspace to browse the Chrome Web Store.'
-        )
+        hasWorkspace
+          ? t('browser.extensions.openWebStoreFailed', "Couldn't open the Chrome Web Store.")
+          : t(
+              'settings.browser.extensions.webStore.openFailed',
+              'Open a workspace to browse the Chrome Web Store.'
+            )
       )
     }
   }

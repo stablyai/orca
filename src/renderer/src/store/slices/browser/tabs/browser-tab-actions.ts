@@ -1,10 +1,12 @@
+import { toast } from 'sonner'
 import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import {
   assertManagedBrowserMaterializationAllowed,
-  getClientCreationActionPolicy
+  getClientCreationActionPolicy,
+  refreshUnknownPairedBrowserStatus
 } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import {
   assertBrowserPageIdUnused,
@@ -21,6 +23,10 @@ import {
 } from './paired-browser-tab-creator'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
+import {
+  browserOpenSelectionMoved,
+  captureBrowserOpenSelection
+} from './browser-tab-open-selection'
 import { browserTabOpenView } from './browser-tab-open-view'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
 import type { BrowserSlice } from '../browser-slice-contract'
@@ -184,7 +190,14 @@ export function createBrowserTabActions(
       if (!worktreeId) {
         return
       }
-      const browserAvailability = getClientCreationActionPolicy(state, worktreeId)[
+      const selection = captureBrowserOpenSelection(state, worktreeId)
+      const refresh = refreshUnknownPairedBrowserStatus(get, worktreeId)
+      if (refresh) {
+        await refresh
+      }
+      const selectionMoved = (): boolean =>
+        Boolean(refresh) && browserOpenSelectionMoved(selection, get(), worktreeId)
+      const browserAvailability = getClientCreationActionPolicy(get(), worktreeId)[
         'managed-browser'
       ]
       if (browserAvailability.state !== 'enabled') {
@@ -209,7 +222,8 @@ export function createBrowserTabActions(
               get(),
               { workspaceId: worktreeId, targetGroupId: target.groupId, split },
               runtimeEnvironmentId
-            )
+            ),
+            ...(selectionMoved() ? { selectWorktree: false, focusOnCreate: false } : {})
           })
           if (created) {
             get().recordFeatureInteraction('browser-tab-created')
@@ -222,9 +236,11 @@ export function createBrowserTabActions(
         }
         throw new Error('The paired runtime could not create a managed browser tab.')
       }
+      const reveal = !selectionMoved()
       get().createBrowserTab(worktreeId, defaultUrl, {
+        activate: reveal,
         title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
-        focusAddressBar: true,
+        focusAddressBar: reveal,
         browserRuntimeEnvironmentId: null,
         ...(split ? { split } : { targetGroupId: target.groupId })
       })
@@ -237,7 +253,24 @@ export function createBrowserTabActions(
       if (!worktreeId) {
         return false
       }
-      const browserAvailability = getClientCreationActionPolicy(state, worktreeId)[
+      const selection = captureBrowserOpenSelection(state, worktreeId)
+      let verified = false
+      try {
+        const refresh = refreshUnknownPairedBrowserStatus(get, worktreeId)
+        if (refresh) {
+          await refresh
+          verified = true
+        }
+      } catch (error) {
+        // Why: Settings and the toolbar only see false; the host's own message says why.
+        toast.error(error instanceof Error ? error.message : String(error))
+        return false
+      }
+      const selectionMoved = (): boolean =>
+        verified
+          ? browserOpenSelectionMoved(selection, get(), worktreeId)
+          : get().activeWorktreeId !== worktreeId
+      const browserAvailability = getClientCreationActionPolicy(get(), worktreeId)[
         'managed-browser'
       ]
       if (browserAvailability.state !== 'enabled') {
@@ -255,7 +288,8 @@ export function createBrowserTabActions(
             worktreeId,
             environmentId: runtimeEnvironmentId,
             url,
-            profileId: profileId ?? 'default'
+            profileId: profileId ?? 'default',
+            ...(selectionMoved() ? { selectWorktree: false, focusOnCreate: false } : {})
           })
         } catch (error) {
           console.warn('[browser] remote profile tab creation failed:', errorMessage(error))
@@ -263,7 +297,7 @@ export function createBrowserTabActions(
         }
       }
       get().createBrowserTab(worktreeId, url, {
-        activate: true,
+        activate: !selectionMoved(),
         sessionProfileId: profileId,
         browserRuntimeEnvironmentId: null
       })
