@@ -5,7 +5,7 @@ import type {
 import {
   isSameUsageSlot,
   readingSlot
-} from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
+} from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { resolveLocalAccountRuntimeTarget } from '../../../../../shared/agent-accounts/local-account-runtime'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
 import { getRendererAppPlatform } from '../../../app-shell/platform/renderer-app-platform'

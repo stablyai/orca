@@ -1,5 +1,5 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isCodexPlanWorkspaceLabel } from '../../../../shared/agent-accounts/codex/codex-plan-workspace-label'
+import { isCodexPlanWorkspaceLabel } from '#shared/agent-accounts/codex/codex-plan-workspace-label'
 
 // Anthropic renamed Max 5x to Max and Max 20x to Ultra; Claude Code still stores the old tiers.
 const RENAMED_CLAUDE_PLANS = new Map([
