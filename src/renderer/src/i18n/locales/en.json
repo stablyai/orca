@@ -33807,6 +33807,7 @@
       "sortBy": "Sort by",
       "sortManual": "Manual",
       "sortSmart": "Agent Activity",
+      "oldestFirst": "Oldest first",
       "sortRecent": "Recent",
       "sortName": "Name",
       "sortManualDescription": "Drag bots to arrange them. New bots go on top.",
