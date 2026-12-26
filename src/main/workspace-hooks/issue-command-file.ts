@@ -179,8 +179,8 @@ function gitWslDistro(gitOptions: IssueCommandGitOptions): string | undefined {
 }
 
 /**
- * Empty content removes the local override so the shared orca.yaml command applies. Saves run in
- * order, so one waiting on Git never brings back a file that a later clear removed.
+ * Empty content removes the local override so the shared orca.yaml command applies. Review saves run
+ * in order, so one waiting on Git never brings back a file that a later clear removed.
  */
 export function writeIssueCommand(
   repoPath: string,
@@ -188,9 +188,11 @@ export function writeIssueCommand(
   options: IssueCommandGitOptions = {},
   kind: RepoCommandKind = 'issue'
 ): Promise<void> {
-  return serializeArtifactFileChange(join(repoPath, ORCA_DIR), () =>
-    replaceIssueCommand(repoPath, content, options, kind)
-  )
+  const replace = () => replaceIssueCommand(repoPath, content, options, kind)
+  // An issue command never waits behind a review save.
+  return kind === 'review'
+    ? serializeArtifactFileChange(getIssueCommandFilePath(repoPath, kind), replace)
+    : replace()
 }
 
 async function replaceIssueCommand(

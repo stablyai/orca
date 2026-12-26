@@ -60,8 +60,11 @@ describe('issue-command atomic write', () => {
     expect(readdirSync(join(repoDir, '.orca'))).toEqual(['issue-command'])
   })
 
-  it('does not bring back a cleared override when an earlier save is still waiting', async () => {
-    await Promise.all([writeIssueCommand(repoDir, 'echo old'), writeIssueCommand(repoDir, '')])
+  it('does not bring back a cleared review override when an earlier save is still waiting', async () => {
+    await Promise.all([
+      writeIssueCommand(repoDir, 'old', {}, 'review'),
+      writeIssueCommand(repoDir, '', {}, 'review')
+    ])
 
     expect(readdirSync(join(repoDir, '.orca'))).toEqual([])
   })
