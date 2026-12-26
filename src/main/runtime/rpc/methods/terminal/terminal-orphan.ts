@@ -8,6 +8,10 @@ export const TERMINAL_ORPHAN_METHODS = [
     requires: ['unshownPlacement'],
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
+    },
     params: TerminalAdoptOrphans,
     handler: async (params, { runtime }) => runtime.parts.recovery.adoptTerminalOrphans(params)
   })
