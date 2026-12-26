@@ -70,11 +70,15 @@ export function isActiveMoveSourcePath(
   return false
 }
 
-/** Resolves once the moves in progress over this path have rekeyed or rolled back. */
-export function pendingEditorPathMoves(absolutePath: string): Promise<unknown> | undefined {
+/** Resolves once the moves in progress over this path on its own host have rekeyed or rolled back. */
+export function pendingEditorPathMoves(
+  absolutePath: string,
+  isOnSameHost: (worktreeId: string) => boolean
+): Promise<unknown> | undefined {
   const normalizedPath = normalize(absolutePath)
-  const pending = [...operations.values()].filter(({ sourceRoots }) =>
-    sourceRoots.some((root) => isInsideOrEqual(root, normalizedPath))
+  const pending = [...operations.values()].filter(
+    ({ sourceRoots, worktreeId }) =>
+      sourceRoots.some((root) => isInsideOrEqual(root, normalizedPath)) && isOnSameHost(worktreeId)
   )
   return pending.length > 0
     ? Promise.all(

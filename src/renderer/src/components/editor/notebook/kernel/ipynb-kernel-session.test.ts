@@ -22,6 +22,7 @@ import {
 
 const {
   startKernel,
+  listPythonEnvironments,
   execute,
   shutdownKernel,
   frameHandlers,
@@ -37,6 +38,7 @@ const {
   const peerPorts: MessagePort[] = []
   const api = {
     startKernel: vi.fn(),
+    listPythonEnvironments: vi.fn(),
     execute: vi.fn(),
     interrupt: vi.fn(),
     createVenv: vi.fn(),
@@ -81,13 +83,17 @@ vi.mock('../../../../../../preload/backend/acquire-backend-port', () => ({
 }))
 vi.mock('@/store/index', () => ({
   useAppStore: {
+    getState: () => ({}),
     subscribe: (listener: (state: AppState, previous: AppState) => void) => {
       storeListeners.push(listener)
       return () => {}
     }
   }
 }))
-vi.mock('./ipynb-execution-host', () => ({ resolveNotebookExecutionHost: () => 'local' }))
+vi.mock('./ipynb-execution-host', () => ({
+  resolveNotebookExecutionHost: (_state: unknown, worktreeId: string) =>
+    worktreeId === 'ssh-project' ? 'remote' : 'local'
+}))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 const kernelIdOf = (filePath: string): string => notebookBinding(filePath)?.kernelId ?? ''
@@ -369,4 +375,40 @@ it('starts a kernel at the new path when Run lands while the file is being renam
     [{ kernelId: kernelIdOf(to), filePath: to, python: '/envs/a/bin/python' }]
   ])
   expect(getSession(to).status).toBe('ready')
+})
+
+it('does not hold a local kernel start for a rename of the same path on another host', async () => {
+  const filePath = '/project/both-hosts.ipynb'
+  startKernel.mockReset().mockResolvedValue({ status: 'ready' })
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+  beginEditorPathMove({
+    operationId: 'ssh-move',
+    worktreeId: 'ssh-project',
+    runtimeEnvironmentId: null,
+    sourcePaths: [filePath]
+  })
+
+  void runCells(filePath, [], null)
+  await vi.waitFor(() => expect(getSession(filePath).status).toBe('ready'))
+  settleEditorPathMove('ssh-move')
+})
+
+it('runs no workspace Python for a start replaced while the file is being renamed', async () => {
+  const filePath = '/project/replaced.ipynb'
+  startKernel.mockReset().mockResolvedValue({ status: 'ready' })
+  listPythonEnvironments.mockResolvedValue({ workspace: [], path: [] })
+  trustNotebook(filePath)
+  beginEditorPathMove({
+    operationId: 'move',
+    worktreeId: 'project',
+    runtimeEnvironmentId: null,
+    sourcePaths: [filePath]
+  })
+  const replaced = runCells(filePath, [], null)
+  selectEnvironment(filePath, { path: '/envs/b/bin/python', name: 'b' })
+  settleEditorPathMove('move')
+  await replaced
+
+  expect(listPythonEnvironments).not.toHaveBeenCalled()
 })

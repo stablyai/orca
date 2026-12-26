@@ -80,13 +80,19 @@ const errorDetail = (error: unknown): string => readIpcErrorDetail(error) ?? Str
 const isCurrentStart = ({ kernelId }: NotebookBinding, startToken: symbol): boolean =>
   currentStarts.get(kernelId) === startToken
 
+const isLocalWorkspace = (worktreeId: string): boolean =>
+  resolveNotebookExecutionHost(useAppStore.getState(), worktreeId) === 'local'
+
 /** Picks the nearest Python for a notebook that has none: a workspace env, else one on PATH. */
 async function discoverEnvironment(
   binding: NotebookBinding,
   rootPath: string | null,
   startToken: symbol
 ): Promise<PythonEnvironment | undefined> {
-  await pendingEditorPathMoves(binding.filePath)
+  await pendingEditorPathMoves(binding.filePath, isLocalWorkspace)
+  if (!isCurrentStart(binding, startToken)) {
+    return undefined
+  }
   const found = await window.api.notebook.listPythonEnvironments({
     filePath: binding.filePath,
     rootPath,
@@ -115,7 +121,7 @@ async function start(filePath: string, rootPath: string | null = null): Promise<
       store.getState().environments[filePath] ??
       (await discoverEnvironment(binding, rootPath, startToken))
     // Disk is renamed before the editor: starting on the old path then would find no file.
-    const renaming = pendingEditorPathMoves(binding.filePath)
+    const renaming = pendingEditorPathMoves(binding.filePath, isLocalWorkspace)
     if (renaming) {
       await renaming
     }
