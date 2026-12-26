@@ -77,6 +77,8 @@ export const panelActionCallSchema = lazyZodSchema(() =>
   z
     .object({
       sessionToken: panelSessionTokenSchema,
+      /** The displayed frame instance that made the call; a successor frame has a new id. */
+      frameInstanceId: z.string().min(1).max(128).optional(),
       action: z.string().min(1),
       params: z.unknown().optional(),
       /** Set by Orca's renderer for a Link or Markdown link click; frames cannot supply it. */

@@ -38,18 +38,23 @@ export function getPluginDesktopFrameServices(): PluginDesktopFrameServices | nu
   return services
 }
 
-/** The host window whose frame made the call; accepts registered full windows too. */
-function callingWindow(scope: PluginHostCallScope): BrowserWindow {
+/** The host window whose frame made the call, or null when it is gone or untrusted. Accepts
+ *  registered host windows and full app windows (F6). */
+export function pluginCallerWindow(callerWebContentsId?: number): BrowserWindow | null {
   const sender =
-    scope.callerWebContentsId === undefined
-      ? undefined
-      : webContents.fromId(scope.callerWebContentsId)
+    callerWebContentsId === undefined ? undefined : webContents.fromId(callerWebContentsId)
   const window = sender && !sender.isDestroyed() ? BrowserWindow.fromWebContents(sender) : null
-  const trusted =
-    window !== null &&
+  return window !== null &&
     !window.isDestroyed() &&
     (hostWindows.has(window) || (sender !== undefined && isFullTrustWindowSender(sender)))
-  if (!trusted) {
+    ? window
+    : null
+}
+
+/** The host window whose frame made the call; throws when it is gone or untrusted. */
+function callingWindow(scope: PluginHostCallScope): BrowserWindow {
+  const window = pluginCallerWindow(scope.callerWebContentsId)
+  if (!window) {
     throw new PluginHostCallError('unavailable', 'the window that made this call is gone')
   }
   return window
