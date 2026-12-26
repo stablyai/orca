@@ -58,8 +58,6 @@ export const WORKER_DONE_BLANK_BODY_ERROR =
 
 export const SEND_FOR_QUESTION_EMPTY_ERROR = '--for needs a message id.'
 
-export const REPLY_BLANK_BODY_ERROR = 'Missing --body'
-
 export const CheckParams = lazyZodSchema(() =>
   z
     .object({
@@ -108,9 +106,9 @@ export const CheckParams = lazyZodSchema(() =>
 export const ReplyParams = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing --id'),
-    body: requiredString(REPLY_BLANK_BODY_ERROR).refine(
+    body: requiredString('Missing --body').refine(
       (body) => body.trim().length > 0,
-      REPLY_BLANK_BODY_ERROR
+      'Missing --body'
     ),
     from: OptionalString,
     run: OptionalString,
