@@ -28,6 +28,7 @@ export function followAgentChanges(parts: RuntimeParts): void {
   agentTransitions.subscribe((change) => workers.terminalWorkerApprovals.observePaneChange(change))
   agentTransitions.subscribe((change) => workers.terminalWorkerTurnStops.observe(change))
   agentTransitions.subscribe((change) => workers.workerAutoReleaseActivity.observePane(change))
+  offerMailAtKimiTurnEnd(parts)
 
   const saveMovedWorkerSessions = watchMovedWorkerResumeSessions(
     service,
@@ -50,6 +51,19 @@ export function followAgentChanges(parts: RuntimeParts): void {
     isOwnerWorkPane(service, paneKey, worktreeId)
   phoneAlerts.terminalAgentPhonePush.isHostListPane = agentTransitions.isHostListPane
   publishTerminalAgentAttention(agentTransitions, (event) => events.emitClientEvent(event))
+}
+
+/** A statusless Kimi's turn end reaches no title or OSC 7501 edge, so its hook offers the mail. */
+function offerMailAtKimiTurnEnd({ agents, records, mail }: RuntimeParts): void {
+  agents.agentTransitions.subscribe((change) => {
+    if (change.kind !== 'observed' || change.phase === 'working') {
+      return
+    }
+    const ptyId = records.getPtyRecordForPaneKey(change.paneKey)?.ptyId
+    if (ptyId && agents.tuiIdleEvidenceSource.getHookTurn?.(ptyId, 'kimi')?.state === 'done') {
+      mail.deliverPendingMessagesForPty(ptyId)
+    }
+  })
 }
 
 function followAgentsForBots({ agents, bots }: RuntimeParts): void {

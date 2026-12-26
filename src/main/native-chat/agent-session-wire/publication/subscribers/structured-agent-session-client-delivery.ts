@@ -149,14 +149,14 @@ export class StructuredAgentSessionClientDelivery {
   readCommandsSettled = this.commandReads.settled
   readUsageLimitCut = (id: string, sweep = false) =>
     this.statusFeed.journalProjection.usageLimitCut(id, sweep)
-  reobserveTurnEnd = (id: string): void =>
+  reobserveTurnEnd = (id: string): void | Promise<void> =>
     this.statusFeed.publish(id, undefined, undefined, this.observeTurnCompletion)
 
   drainStatusWrites = (): Promise<void> => this.savedStatus.drain()
   drainChildWork = (id?: string): Promise<void> => this.statusFeed.drainChildWork(id)
   publishSavedStatusGroup: StructuredAgentSessionStatusFeed['publishSavedGroup'] = (visit) =>
     this.statusFeed.publishSavedGroup(visit)
-  publishStatus = (id: string): void => this.statusFeed.publish(id)
+  publishStatus = (id: string): void | Promise<void> => this.statusFeed.publish(id)
   publishConversationName = (id: string): void => this.statusFeed.publishConversationName(id)
   publishRecordNotes = (id: string): void => this.statusFeed.publishRecordNotes(id)
 

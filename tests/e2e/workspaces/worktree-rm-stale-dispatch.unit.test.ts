@@ -18,7 +18,7 @@ import {
 } from '../../../src/shared/workspace/identity/workspace-scope'
 import type { IpcHandleRegistrar } from '../../../src/main/ipc/lazy-ipc-handle-group'
 import { registerWorktreeRemovalHandlers } from '../../../src/main/ipc/worktrees/removal/register-worktree-removal-handlers'
-import { createWorktreeRemovalRegistry } from '../../../src/main/ipc/worktrees/worktree-ipc-context'
+import { createWorktreeRemovalRegistry } from '../../../src/main/workspaces/removal/execution/worktree-removal-coordinator'
 import { createSenderScopedRequestCancellations } from '../../../src/main/ipc/renderer-requests/sender-scoped-request-cancellation'
 import { deleteLostContact } from '../../../src/main/runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { LiveChildWorkerRemovalRefusalError } from '../../../src/main/runtime/workspaces/removal/live-child-worker-refusal'
