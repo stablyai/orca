@@ -33,6 +33,7 @@ import * as pauses from './queued-messages/journal-domain-queue-pauses'
 import { writeJournalDomainReopenFloor } from './queued-messages/journal-domain-queue-reopen-mark'
 import { appendJournalSqlEvent } from './maintenance/journal-sql-event-tail'
 import { advanceJournalDomainSubmissionRevision } from './submissions/journal-domain-submission-revision'
+import { submissionPickFields } from './journal-sql-turn-pick'
 import {
   JOURNAL_DOMAIN_SUBMISSION_COLUMNS,
   journalDomainSubmissionColumns
@@ -148,7 +149,7 @@ export function applyJournalDomainSubmission(
       : {}),
     ...(input.source !== undefined ? { source: { kind: input.source.kind } } : {}),
     ...(options ? { options } : {}),
-    ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
+    ...submissionPickFields(input)
   }
   const itemId = agentJournalSubmissionKey(input.clientMessageId)
   const scope = input.handoverRecorded

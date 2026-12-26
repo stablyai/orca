@@ -13,6 +13,7 @@ import type { CoordinatorChatPermission } from './worker-chat-permission'
 import type { WorkerStartMutation } from './worker-start-mutation'
 import type { WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 import type { z } from 'zod'
+import type { WorkerAgentFallbackRecord } from '#shared/orchestration/workers/worker-agent-fallback'
 import type { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 
 export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
@@ -20,6 +21,8 @@ export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   inheritedLaunchPreferences?: boolean
   /** Set internally when `worktree` was defaulted from `--retry-of`, never supplied by callers. */
   inheritedWorktree?: boolean
+  /** Set internally when Orca moves a Task to the next fallback agent, never supplied by callers. */
+  agentFallbackFrom?: WorkerAgentFallbackRecord
 }
 
 export type LocalWorkerStartRequest = {

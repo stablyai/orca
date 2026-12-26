@@ -133,23 +133,41 @@ export function reportWorkerModelWait(
       })
       return true
     }
-    const sent = escalateWorkerFailure(
-      db,
-      dispatch,
-      {
-        id,
-        from: notice.from,
-        mailbox: () => dispatchReportMailbox(db, dispatch),
-        describe: (task) => ({
-          subject,
-          body: describeModelWait(notice, task, dispatchId, toolName)
-        }),
-        payload: { taskId: dispatch.task_id, ...payload }
-      },
-      (handle, type) => notify(handle, type, id)
-    )
-    // Already in mail from an earlier try is sent too.
-    return sent !== null || db.inbox.getMessageById(id) !== undefined
+    const write = (): boolean => {
+      const sent = escalateWorkerFailure(
+        db,
+        dispatch,
+        {
+          id,
+          from: notice.from,
+          mailbox: () => dispatchReportMailbox(db, dispatch),
+          describe: (task) => ({
+            subject,
+            body: describeModelWait(notice, task, dispatchId, toolName)
+          }),
+          payload: { taskId: dispatch.task_id, ...payload }
+        },
+        (handle, type) => notify(handle, type, id)
+      )
+      // Already in mail from an earlier try is sent too.
+      return sent !== null || db.inbox.getMessageById(id) !== undefined
+    }
+    // Silence with no tool running is a hang: the worker moves to its next fallback agent, if it has
+    // one. A quiet tool, a provider retry in this turn or the 2-hour reminder never moves it.
+    const hung = {
+      from: notice.from,
+      reason: 'errored' as const,
+      lastOutput: undefined,
+      hung: true as const
+    }
+    if (
+      notice.kind === 'waiting' &&
+      !notice.lastSeen &&
+      deps.agentFallback?.(db, dispatch, hung, write)
+    ) {
+      return true
+    }
+    return write()
   } catch (error) {
     console.warn(
       '[orchestration] failed to report a worker waiting on its model',

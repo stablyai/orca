@@ -103,6 +103,7 @@ export function createAgentMailControls(
   const chatMail = new StructuredSessionMail({
     getPointerDelivery: () => chatPointers,
     getModelWait: () => workers().chatWorkerModelWait,
+    botStatusChanged: (sessionId, status) => deps.bots.botSessions.statusChanged(sessionId, status),
     getTurnStopReportDeps: () => workers().workerTurnStopReportDeps,
     getExistingDb: () => orchestration.getExistingOrchestrationDb(),
     // Recovery's own open publishes an idle edge: that must not lift the terms its pass runs under.

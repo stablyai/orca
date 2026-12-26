@@ -252,15 +252,14 @@ export class ChatWorkerModelWait {
     }
     if (body.kind === 'status' && body.failure?.kind === 'providerRetrying') {
       watch.lastRetry = body.text
+      // A retrying provider is not a hung one, so a fallback move reads no stall.
+      clearChatWorkerModelWaitStalls(watch)
       watch.retry.record(this.deps, sessionId, watch, watch.turnKey, body.text)
       return
     }
     if (body.kind === 'tool-call' && body.state === 'running') {
       if (body.name === 'wait_agent') {
-        watch.tools.set(itemId, {
-          name: body.name,
-          waitingFor: codexCollabRowAgentIds(body.input)
-        })
+        watch.tools.set(itemId, { name: body.name, waitingFor: codexCollabRowAgentIds(body.input) })
       } else if (watch.tools.get(itemId)?.name !== body.name) {
         watch.tools.set(itemId, { name: body.name })
       }

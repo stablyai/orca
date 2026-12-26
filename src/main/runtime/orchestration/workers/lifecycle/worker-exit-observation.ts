@@ -165,7 +165,14 @@ export function observeWorkerEnd(
         presence: 'gone',
         fence: end.fence,
         legacyStopKey: 'gone',
-        gone: { from: end.from, ...end.gone },
+        gone: {
+          from: end.from,
+          ...end.gone,
+          // Only an end that cut a turn short can move the worker to a fallback agent.
+          ...(readWorkerPresence(db, dispatch.id)?.presence === 'working'
+            ? { midTurn: true as const }
+            : {})
+        },
         settle: () => {
           const settled = db.dispatchCompletion.failDispatch(
             dispatch.id,

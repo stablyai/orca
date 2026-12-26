@@ -46,6 +46,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useBotSettingsModel } from './use-bot-settings-model'
+import { BotFallbackSettings } from './BotFallbackSettings'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -72,30 +73,35 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
     }
   }
   return (
-    <SettingsInsetGroup>
-      <div className="flex flex-col gap-2 px-3 py-2.5">
-        <div className="min-w-0 text-[13px]">
-          <div className="font-medium leading-[18px]">{t('settings.bots.agent', 'Agent')}</div>
-          <p className="text-xs leading-4 text-muted-foreground">
-            {t(
-              'settings.bots.agentModelDescription',
-              'Applies to bot chats and automations. Existing Home Chats update on the next message.'
-            )}
-          </p>
+    <>
+      <SettingsInsetGroup>
+        <div className="flex flex-col gap-2 px-3 py-2.5">
+          <div className="min-w-0 text-[13px]">
+            <div className="font-medium leading-[18px]">{t('settings.bots.agent', 'Agent')}</div>
+            <p className="text-xs leading-4 text-muted-foreground">
+              {t(
+                'settings.bots.agentModelDescription',
+                'Applies to bot chats and automations. Existing Home Chats update on the next message.'
+              )}
+            </p>
+          </div>
+          <BotAgentLaunchPicker
+            model={menu.model}
+            choices={menu.choices}
+            value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
+            worktreeId={worktreeId}
+            defaultModelHint={defaultModelHint}
+            withPermission={false}
+            variant="switcher"
+            browseOnTab
+            onChange={(setup, _permissionPicked, modelLabel) =>
+              void setAgentSetup(setup, modelLabel)
+            }
+          />
         </div>
-        <BotAgentLaunchPicker
-          model={menu.model}
-          choices={menu.choices}
-          value={{ agent: bot.agent, launch: bot.launch, permissionMode: bot.permissionMode }}
-          worktreeId={worktreeId}
-          defaultModelHint={defaultModelHint}
-          withPermission={false}
-          variant="switcher"
-          browseOnTab
-          onChange={(setup, _permissionPicked, modelLabel) => void setAgentSetup(setup, modelLabel)}
-        />
-      </div>
-    </SettingsInsetGroup>
+      </SettingsInsetGroup>
+      <BotFallbackSettings bot={bot} update={update} />
+    </>
   )
 }
 

@@ -77,6 +77,18 @@ function wireBotSessions(
     clientName: (installationId) => listeningClients(host.key, installationId)[0]?.name ?? null,
     scrubToolSecrets: (bot, agent) => bots.scrubBotToolSecrets(bot, agent),
     imessageBotId: () => bots.imessageHost?.connectedBotId() ?? null,
-    orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts()
+    orchestrationDb: () => orchestration.getExistingOrchestrationDbForReceipts(),
+    automationTargetOf: (sessionId) => {
+      const root = createChatOrcaSessionIdResolver()(sessionId)
+      const id = orchestration
+        .getExistingOrchestrationDbForReceipts()
+        ?.botConversationActsFor.getBotConversationActsFor(root)?.automationId
+      if (!id) {
+        return undefined
+      }
+      const automations = store().listAutomations?.()
+      const automation = automations?.find((entry) => entry.id === id)
+      return automation ? automation.bot : automations && 'deleted'
+    }
   })
 }

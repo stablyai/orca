@@ -1,0 +1,316 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Bot } from '#shared/bot-types'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { BotController } from './core/bot-controller'
+import { localBotHomeFilesystem, writeBotHome } from './workspaces/bot-home'
+import { botStructuredSessionWiring } from './chats/bot-structured-session-wiring'
+import { createBotAgentFallback } from './bot-agent-fallback'
+import { NO_BOT_CHAT_JOURNAL } from './turns/bot-turn-rows'
+import { makeTestBot } from './core/bot.test-fixture'
+import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import { HOST_TEST_LOCATION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+
+const tempDirs: string[] = []
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir) {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+})
+
+type StoreSettings = ReturnType<
+  NonNullable<ReturnType<Parameters<typeof botStructuredSessionWiring>[0]['store']>['getSettings']>
+>
+
+async function createBotHarness(
+  initial: Bot,
+  settings: StoreSettings & { sharedFallbackAgents?: string[] } = {}
+) {
+  const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-switch-'))
+  tempDirs.push(botsRoot)
+  let savedBot: Bot = { ...initial, folder: initial.id }
+  await writeBotHome(localBotHomeFilesystem, join(botsRoot, savedBot.id), savedBot)
+  const agentChangedCalls: Bot[] = []
+  const store = {
+    getBots: () => [savedBot],
+    saveBot: (next: Bot) => {
+      savedBot = next
+    },
+    removeBot: () => {},
+    getProjectGroups: () => [],
+    createProjectGroup: () => ({ id: 'pg', name: 'Bots', hidden: true, createdAt: 0 }),
+    getFolderWorkspaces: () => [],
+    updateFolderWorkspace: () => {},
+    getRepos: () => [],
+    getSettings: () => settings,
+    flushPendingOrThrowAsync: async () => undefined
+  }
+  const bots = new BotController({
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RuntimeStore subset for BotController tests.
+    getStore: () => store as never,
+    notifyBotsWritten: () => {},
+    createFolderWorkspace: async () => {
+      throw new Error('unused')
+    },
+    deleteFolderWorkspace: async () => {},
+    deleteBotAutomations: async () => {},
+    botAgentChanged: (next) => agentChangedCalls.push(next),
+    botsRoot: () => botsRoot,
+    slackIconsRoot: () => join(botsRoot, 'icons'),
+    filesystem: localBotHomeFilesystem
+  })
+  const rootBySession = new Map<string, string>()
+  const wiring = botStructuredSessionWiring({
+    store: () => store,
+    bots,
+    chats: NO_BOT_CHAT_JOURNAL,
+    work: {
+      turnNote: async () => null,
+      handedOver: () => {},
+      turnEnded: () => {}
+    },
+    lookAround: {
+      botOfLook: () => null,
+      botOfTidyUp: () => null,
+      lookTurnIsQuiet: () => false
+    },
+    turnReplied: () => {},
+    rootOfSession: (id) => rootBySession.get(id) ?? id
+  })
+  return {
+    botsRoot,
+    bots,
+    wiring,
+    rootBySession,
+    agentChangedCalls,
+    bot: () => savedBot
+  }
+}
+
+describe('bot agent fallback on a usage limit', () => {
+  const botOf = (extra: Partial<Bot> = {}) =>
+    makeTestBot({
+      id: 'bot-1',
+      agent: 'claude',
+      folderWorkspaceId: 'home-bot-1',
+      chatSessionId: 'owner-home',
+      chatAgent: 'claude',
+      fallbackAgents: ['codex', 'gemini'],
+      ...extra
+    })
+  const homeRecord = (provider: 'claude' | 'codex' | 'gemini', model?: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fallback reads only these record fields.
+    ({
+      sessionId: 'owner-home',
+      provider,
+      ...(model ? { options: { model } } : {}),
+      location: { workspaceId: folderWorkspaceKey('home-bot-1') }
+    }) as AgentSessionRecord
+  const named = (...agents: string[]) => agents.map((agent) => ({ agent }))
+
+  it('offers only the agents after the current one, and none to a paused or read-only chat', async () => {
+    const env = await createBotHarness(botOf())
+    const { candidates } = env.wiring.usageLimitProviderFallback!
+    expect(candidates(homeRecord('claude'))).toEqual(named('codex', 'gemini'))
+    expect(candidates(homeRecord('codex'))).toEqual(named('gemini'))
+    expect(candidates(homeRecord('gemini'))).toEqual([])
+    const paused = await createBotHarness(botOf({ paused: true }))
+    expect(paused.wiring.usageLimitProviderFallback!.candidates(homeRecord('claude'))).toEqual([])
+    const none = await createBotHarness(botOf({ fallbackAgents: undefined }))
+    expect(none.wiring.usageLimitProviderFallback!.candidates(homeRecord('claude'))).toEqual([])
+  })
+
+  it('follows the host’s shared list in shared mode, skipping the primary, and none when off', async () => {
+    const settings = { sharedFallbackAgents: ['claude', 'gemini', 'codex'] }
+    const env = await createBotHarness(botOf({ fallbackAgents: undefined }), settings)
+    const { candidates } = env.wiring.usageLimitProviderFallback!
+    expect(candidates(homeRecord('claude'))).toEqual(named('gemini', 'codex'))
+    expect(candidates(homeRecord('gemini'))).toEqual(named('codex'))
+    settings.sharedFallbackAgents = []
+    expect(candidates(homeRecord('claude'))).toEqual([])
+    const off = await createBotHarness(botOf({ fallbackMode: 'off' }), {
+      sharedFallbackAgents: ['codex']
+    })
+    expect(off.wiring.usageLimitProviderFallback!.candidates(homeRecord('claude'))).toEqual([])
+  })
+
+  it('offers another model of the chat’s own agent, by the model the chat runs on', async () => {
+    const sonnet = { agent: 'claude', model: 'sonnet' } as const
+    const settings = {
+      sharedFallbackAgents: ['claude', 'codex'],
+      sharedFallbackEntries: [{ agent: 'claude', model: 'opus', effort: 'high' }, sonnet, 'codex']
+    }
+    const env = await createBotHarness(botOf({ fallbackAgents: undefined }), settings)
+    const { candidates } = env.wiring.usageLimitProviderFallback!
+    expect(candidates(homeRecord('claude'))).toEqual([
+      { agent: 'claude', model: 'opus', effort: 'high' },
+      sonnet,
+      { agent: 'codex' }
+    ])
+    expect(candidates(homeRecord('claude', 'opus'))).toEqual([sonnet, { agent: 'codex' }])
+    expect(candidates(homeRecord('claude', 'sonnet'))).toEqual(named('codex'))
+  })
+
+  it('continues the same chat on the next agent, records it, and keeps the primary agent', async () => {
+    const env = await createBotHarness(botOf())
+    const location = {
+      ...HOST_TEST_LOCATION,
+      workspaceId: folderWorkspaceKey('home-bot-1'),
+      workspaceKind: 'folder' as const
+    }
+    const claudeHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' } as const
+    const codexHome = { variable: 'CODEX_HOME', path: '/private-fixture/codex' } as const
+    const rig = await createQueuedMessageTestRig({
+      agent: 'claude',
+      sessionId: 'owner-home',
+      restartable: true,
+      location,
+      hostDeps: {
+        resolveSwitchAccountHome: async (target) => (target === 'codex' ? codexHome : claudeHome),
+        onProviderSwitched: env.wiring.onProviderSwitched
+      }
+    })
+    try {
+      const { id, result } = rig.send('Continue where you left off.', undefined, {
+        targetSelection: { agent: 'codex' }
+      })
+      env.wiring.usageLimitProviderFallback!.begin('owner-home', { agent: 'codex' }, id)
+      expect((await result).ok).toBe(true)
+      await eventually(() => {
+        expect(rig.store.getRecord('owner-home')?.provider).toBe('codex')
+        expect(env.bot().lastFallback).toMatchObject({
+          from: 'claude',
+          to: 'codex',
+          sessionId: 'owner-home'
+        })
+      })
+      expect(rig.store.getRecord('owner-home')?.sessionId).toBe('owner-home')
+      expect(env.bot().agent).toBe('claude')
+      expect(env.bot().chatAgent).toBe('claude')
+      expect(env.bot().fallbackAgents).toEqual(['codex', 'gemini'])
+      expect(env.agentChangedCalls).toHaveLength(0)
+    } finally {
+      await rig.dispose()
+    }
+  })
+
+  const fakeFallback = (now: () => number = () => 7) => {
+    const updates: unknown[] = []
+    const bot = botOf()
+    const agentFallback = createBotAgentFallback({
+      botOfRecord: () => bot,
+      bots: {
+        update: async (_id, patch) => {
+          updates.push(patch)
+          return bot
+        }
+      },
+      now
+    })
+    return { agentFallback, updates }
+  }
+
+  it('records a move to another model of the same agent once its send is taken', async () => {
+    const { agentFallback, updates } = fakeFallback()
+    const opus = { agent: 'claude', model: 'opus', effort: 'high' } as const
+    agentFallback.fallback.begin('owner-home', { agent: 'claude', model: 'sonnet' }, 'move', opus)
+    agentFallback.fallback.sent!(homeRecord('claude', 'opus'), 'move')
+    await eventually(() =>
+      expect(updates).toEqual([
+        {
+          lastFallback: {
+            from: 'claude',
+            to: 'claude',
+            at: 7,
+            sessionId: 'owner-home',
+            fromModel: 'opus',
+            fromEffort: 'high',
+            toModel: 'sonnet'
+          }
+        }
+      ])
+    )
+  })
+
+  it('records a move to another agent once, when its switch commits', async () => {
+    const { agentFallback, updates } = fakeFallback()
+    const from = { agent: 'claude', model: 'opus' } as const
+    agentFallback.fallback.begin('owner-home', { agent: 'codex' }, 'move', from)
+    agentFallback.fallback.sent!(homeRecord('claude', 'opus'), 'move')
+    expect(updates).toEqual([])
+    expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'move')).toBe(true)
+    agentFallback.fallback.sent!(homeRecord('claude', 'opus'), 'move')
+    expect(updates).toEqual([
+      {
+        lastFallback: {
+          from: 'claude',
+          to: 'codex',
+          at: 7,
+          sessionId: 'owner-home',
+          fromModel: 'opus'
+        }
+      }
+    ])
+  })
+
+  it('claims only the switch its own send commits, however late it lands', async () => {
+    let now = 0
+    const { agentFallback, updates } = fakeFallback(() => now)
+    agentFallback.fallback.begin('owner-home', { agent: 'codex' }, 'fallback-send')
+    expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'person-send')).toBe(false)
+    now += 60 * 60_000
+    expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'fallback-send')).toBe(true)
+    expect(updates).toEqual([
+      { lastFallback: { from: 'claude', to: 'codex', at: now, sessionId: 'owner-home' } }
+    ])
+  })
+
+  it('moves a run on an agent its automation pins only when the automation opts in', () => {
+    const bot = botOf()
+    const pinned: AutomationBotTarget = {
+      botId: 'bot-1',
+      runsIn: 'new',
+      resultsTo: 'chat',
+      agentSetup: { agent: 'grok' }
+    }
+    let target: AutomationBotTarget | undefined = pinned
+    const { candidates } = createBotAgentFallback({
+      botOfRecord: () => bot,
+      bots: { update: async () => bot },
+      automationTargetOf: (sessionId) => (sessionId === 'owner-home' ? target : undefined)
+    }).fallback
+    const runOn = (provider: AgentSessionRecord['provider']): AgentSessionRecord => ({
+      ...homeRecord('claude'),
+      provider
+    })
+    expect(candidates(runOn('grok'))).toEqual([])
+    expect(candidates(runOn('codex'))).toEqual([])
+    target = { ...pinned, useBotFallback: true }
+    expect(candidates(runOn('grok'))).toEqual(named('codex', 'gemini'))
+    expect(candidates(runOn('codex'))).toEqual(named('gemini'))
+    // A pin already in the bot's order moves on from there, never back to an earlier agent.
+    target = { ...pinned, agentSetup: { agent: 'gemini' }, useBotFallback: true }
+    expect(candidates(runOn('gemini'))).toEqual([])
+    // Its automation deleted mid-run: only a run on the bot's own agent still moves.
+    const deleted = createBotAgentFallback({
+      botOfRecord: () => bot,
+      bots: { update: async () => bot },
+      automationTargetOf: () => 'deleted'
+    }).fallback
+    expect(deleted.candidates(runOn('grok'))).toEqual([])
+    expect(deleted.candidates(runOn('claude'))).toEqual(named('codex', 'gemini'))
+    // A run on the bot's own agent follows the bot's list whatever the flag says.
+    target = { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' }
+    expect(candidates(runOn('claude'))).toEqual(named('codex', 'gemini'))
+  })
+})
