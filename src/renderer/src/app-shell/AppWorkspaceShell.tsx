@@ -165,6 +165,10 @@ export function AppWorkspaceShell(props: {
   )
 
   const stacked = layout.rightSidebarStacked
+  const stackedShellStyle: React.CSSProperties &
+    Record<'--collapsed-sidebar-header-width', string> = {
+    '--collapsed-sidebar-header-width': `${layout.collapsedSidebarHeaderWidth}px`
+  }
   const leftListOpen = layout.showSidebar && layout.sidebarOpen
   // Without a docked left rail or open sidebar, inset the card's left edge so its rounded corners stay framed.
   const insetCardLeft =
@@ -212,13 +216,7 @@ export function AppWorkspaceShell(props: {
             : undefined
         }
         // Why: the right panel's header sits outside the workspace subtree, so it reads the measured width here, only while stacked.
-        style={
-          stacked
-            ? ({
-                '--collapsed-sidebar-header-width': `${layout.collapsedSidebarHeaderWidth}px`
-              } as React.CSSProperties)
-            : undefined
-        }
+        style={stacked ? stackedShellStyle : undefined}
         data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}
