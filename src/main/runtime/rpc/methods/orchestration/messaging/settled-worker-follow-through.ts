@@ -128,14 +128,14 @@ async function continueUnreadMail(
           message: receivesMailWhole(startPlan.latest.assignee_handle)
             ? CHAT_FOLLOW_UP_TASK
             : FOLLOW_UP_TASK,
-          takesMailOf: dispatchId
+          takesMailOf: dispatchId,
+          answersDispatch: sender.answersDispatch
         })
-      const sender = followUpSender(db, unread)
-      const oldest = oldestMailSender(db, unread)
+      const sender = followUpSender(db, unread, plan.latest.id)
       outcome = await startAs(sender).catch((error: unknown) => {
-        // A coordinator no longer admitted started nothing, so the oldest mail's own sender may still continue it.
-        if (oldest.from !== sender.from && refusedWithoutEffects(error)) {
-          return startAs(oldest)
+        // The refused answer started nothing, so the oldest mail's own sender may still continue the worker.
+        if (sender.answersDispatch && refusedWithoutEffects(error)) {
+          return startAs(oldestMailSender(db, unread))
         }
         throw error
       })

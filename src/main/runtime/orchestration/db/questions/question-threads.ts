@@ -2,6 +2,7 @@ import { OrchestrationStore } from '../orchestration-store'
 import type { MessageRow, QuestionRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import { exposeQuestionTimestamps } from '../utc-timestamp'
+import { reportedCleanly } from '../dispatch-context/answered-worker-continuation'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
@@ -151,17 +152,6 @@ export class QuestionStore extends OrchestrationStore {
       .get(messageId) as QuestionRow | undefined
   }
 
-  /** Only the worker's own clean report leaves it `succeeded`; a stop, a failure or a Dispatch completed
-   *  over it does not. A paired server's worker continues there, not here. */
-  private reportedCleanly(dispatchId: string): boolean {
-    const { dispatches, workerDispatches, federatedDispatches } = this.orchestration
-    return (
-      dispatches.getDispatchContextById(dispatchId)?.status === 'completed' &&
-      workerDispatches.getWorkerDispatch(dispatchId)?.state === 'succeeded' &&
-      !federatedDispatches.getFederatedDispatch(dispatchId)
-    )
-  }
-
   answerQuestion(
     params: {
       messageId: string
@@ -214,7 +204,7 @@ export class QuestionStore extends OrchestrationStore {
         const continuesWorker =
           question.status === 'closed' &&
           generation !== null &&
-          this.reportedCleanly(question.dispatch_id)
+          reportedCleanly(this.orchestration, question.dispatch_id)
         if (question.status === 'closed' && !continuesWorker) {
           throw new OrchestrationError(
             'dispatch_inactive',

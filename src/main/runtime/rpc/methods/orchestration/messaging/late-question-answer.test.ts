@@ -5,6 +5,8 @@ import {
   isStartReceipt,
   workerPaneKey
 } from '../worker/release/worker-release.test-fixture'
+import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { continueAllUnreadWorkerMail } from './settled-worker-follow-through'
 import { workerAskNotices } from './worker-ask-notices'
 
 afterEach(() => vi.restoreAllMocks())
@@ -197,6 +199,100 @@ it.each([
 
     await expect(answer()).rejects.toMatchObject({ code: 'dispatch_inactive' })
     expect(getFollowUpDispatch(db, dispatchId)).toBeUndefined()
+  } finally {
+    db.close()
+  }
+})
+
+it.each([
+  ['its worker reported failure', 'failed'],
+  ['its follow-up was stopped', 'stopped'],
+  ['its Task has a newer attempt', 'retried'],
+  ['its Task gets a newer attempt while the follow-up is placed', 'retried while placing']
+] as const)('keeps the answer without starting the worker when %s', async (_, change) => {
+  const { db, runtime, call, dispatchId, answer, finish } = await askingWorker()
+  const retryTask = () => {
+    const taskId = db.dispatches.getDispatchContextById(dispatchId)?.task_id ?? ''
+    db.taskStatus.updateTaskStatus(taskId, 'ready')
+    createRootDispatch(db, taskId, 'term_retry')
+  }
+  try {
+    let lastDispatchId = dispatchId
+    if (change === 'failed') {
+      await answer()
+      await finish('failed')
+    } else {
+      await finish()
+      if (change === 'stopped') {
+        await call('orchestration.send', {
+          from: 'term_coord',
+          to: `dispatch:${dispatchId}`,
+          subject: 'Next',
+          body: 'Clean up the branch.'
+        })
+        lastDispatchId = getFollowUpDispatch(db, dispatchId)?.id ?? ''
+        db.workerStops.beginWorkerStop(lastDispatchId, runtime.getRuntimeId())
+        db.workerStops.settleWorkerStop(lastDispatchId)
+      } else if (change === 'retried') {
+        retryTask()
+      } else {
+        vi.mocked(runtime.parts.catalog.showManagedTerminalWorkspace).mockImplementationOnce(
+          async () => {
+            retryTask()
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker start reads only the workspace id.
+            return { id: 'repo::worktree' } as never
+          }
+        )
+      }
+      await answer()
+    }
+
+    // Settled either way: Orca keeps the mail and tells the coordinator, or a follow-up started.
+    await vi.waitFor(() =>
+      expect(
+        getFollowUpDispatch(db, lastDispatchId) ??
+          db.db
+            .prepare('SELECT id FROM messages WHERE subject = ?')
+            .get('Mail did not reach the finished worker')
+      ).toBeDefined()
+    )
+    expect(getFollowUpDispatch(db, lastDispatchId)).toBeUndefined()
+    expect(
+      db.inbox.getUnreadMessages(`dispatch:${dispatchId}`, ['status']).map(({ body }) => body)
+    ).toContain(ANSWER)
+  } finally {
+    db.close()
+  }
+})
+
+it('continues with the answer after a restart cut its follow-up before an agent was placed', async () => {
+  const { db, runtime, activeRunId, dispatchId, questionId, finish } = await askingWorker()
+  try {
+    await finish()
+    db.questions.answerQuestion({
+      messageId: questionId,
+      runId: activeRunId,
+      body: ANSWER,
+      consumerGeneration: db.runs.getRun(activeRunId)?.consumer_generation ?? 0
+    })
+    const { dispatch: cut } = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 5,
+      taskSpec: 'New messages',
+      taskRunId: activeRunId,
+      startOptions: {},
+      runtimeEpoch: 'runtime-before-restart',
+      followUpOf: dispatchId,
+      takesMailOf: dispatchId,
+      answersDispatch: dispatchId
+    })
+    continueAllUnreadWorkerMail(runtime, db)
+
+    await vi.waitFor(() => expect(getFollowUpDispatch(db, cut.id)).toBeDefined())
+    const followUp = getFollowUpDispatch(db, cut.id)
+    expect(
+      followUp && db.inbox.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
+    ).toContain(ANSWER)
   } finally {
     db.close()
   }
