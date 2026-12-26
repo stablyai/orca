@@ -1,4 +1,4 @@
-import { assertBotLinkOpenAuthority } from '../../../../bots/bot-link-open-authority'
+import { assertBotLinkOpenAuthority } from '../../../../bots/connectors/bot-link-open-authority'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { resolveChatTabActivation } from '../../../session-tabs/chat/agent-session-tab-identity'
 import { commitLeafMoveAndRekey } from '../../../../ipc/pty/ipc/leaf-move'
@@ -25,6 +25,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.activate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotLinkActivateTab,
     handler: async (params, context) => {
       const { runtime, clientKind, clientCapabilities } = context
@@ -102,6 +103,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.move',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: MoveTab,
     handler: async (params, context) => {
       const { runtime, clientCapabilities, clientKind } = context
@@ -144,6 +149,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.updatePaneLayout',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: UpdatePaneLayout,
     handler: async (params, context) => {
       const { runtime, clientCapabilities, clientKind } = context
@@ -169,6 +178,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.movePaneToNewTab',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: MovePaneToNewTab,
     handler: async (params, context) => {
       const { runtime, clientCapabilities, clientKind } = context
@@ -180,7 +193,7 @@ export const SESSION_TAB_MUTATION_METHODS = [
         clientKind,
         clientCapabilities
       )
-      return runtime.moveMobileSessionLeafToNewTab(
+      return runtime.headlessPaneMoves.toNewTab(
         tabTarget.selector,
         {
           sourceTabId: params.sourceTabId,
@@ -196,6 +209,10 @@ export const SESSION_TAB_MUTATION_METHODS = [
     name: 'session.tabs.setTabProps',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: SetTabProps,
     handler: async (params, context) => {
       const { runtime, clientCapabilities, clientKind } = context

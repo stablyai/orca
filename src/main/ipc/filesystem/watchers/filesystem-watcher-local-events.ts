@@ -9,24 +9,24 @@ import {
   MAX_BATCHED_WATCHER_EVENTS,
   queueWatcherEvents,
   type WatcherEventBatchState
-} from './filesystem-watcher-event-batch'
+} from '../../../filesystem/local-watchers/filesystem-watcher-event-batch'
 // Filter high-churn events at source; Explorer display filters only hide rows.
-import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
+import { buildParcelWatcherIgnoreOptions } from '../../../filesystem/watcher-process/filesystem-watcher-ignore'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
-import type { WatchedRoot } from './filesystem-watcher-wsl'
+import type { WatchedRoot } from '../../../filesystem/local-watchers/watched-root'
 import {
   setSharedWatcherDeliveryStallListener,
   subscribeViaWatcherProcess
-} from '../watcher-process/parcel-watcher-process'
-import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
-import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
+} from '../../../filesystem/watcher-process/parcel-watcher-process'
+import { normalizeWatcherEventPath } from '../../../filesystem/local-watchers/filesystem-watcher-paths'
+import { watcherLifecycleState } from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 import {
   isWatcherCrashFuseFailure,
   isWatcherSubscribeTimeoutFailure,
   isWatcherWatchLimitFailure,
   WATCHER_ROOT_DELETED
-} from '../watcher-process/parcel-watcher-process-failure'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import {
   noteLocalWatchErrored,
   setLocalWatcherDeliveryStalled
@@ -35,13 +35,16 @@ import {
   retainLocalWatcherPhysicalFailure,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
-import { cancelLocalBatchFlush, createDebouncedBatch } from './filesystem-watcher-batch-control'
+import {
+  cancelLocalBatchFlush,
+  createDebouncedBatch
+} from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import {
   notifyLocalWatcherEvents,
   notifyLocalWatcherInterrupted
-} from './local-watcher-event-observers'
+} from '../../../filesystem/local-watchers/local-watcher-event-observers'
 
 // Why at load: this module is the only path that subscribes local roots on the shared watcher child,
 // and the handlers import it lazily, so the stall listener is in place before any stall can occur.

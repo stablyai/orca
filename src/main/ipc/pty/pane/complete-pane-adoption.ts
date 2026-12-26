@@ -1,3 +1,5 @@
+import * as hooks from '../../../agent-hooks/installation/agent-hook-host-settings'
+import { restorePluginFolders } from '../../../pty/host-env/opencode-config'
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   getPtyEffectiveShell,
@@ -26,7 +28,6 @@ import { seedHeadlessTerminalFromSpawnResult } from './terminal-spawn-restore'
 import { admitProviderReattachLaunchIdentity, reattachLaunchBinding } from './launch-authority'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pty-presence'
-import '../spawn/spawn-outcome'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { ptySizes } from '../delivery/visibility-state'
@@ -34,7 +35,7 @@ import {
   resolveCommittedPtySize,
   reflowHeadlessTerminalToCommittedGrid
 } from '../delivery/attached-pty-size'
-import { rememberPaneKeyForPty } from './key-state'
+import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
   pendingByPaneKey,
   pendingPtyIdBySerializerGeneration,
@@ -61,10 +62,11 @@ export async function completePaneAdoption(
   }
   const cachedBeforeAttach = ptySizes.get(owner.ptyId)
   const claim = runtime?.beginPtyRegistration?.(owner.ptyId, owner.runtimeIncarnationId)
-  runtime?.preparePtyExecutionContext?.(owner.ptyId, null, {
+  runtime?.parts.ptyHost.ptyExecutionContexts.prepare(owner.ptyId, null, {
     preserveExisting: true
   })
   const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
+  const initial = args.connectionId ? undefined : args.store?.getSettings?.()
   let incarnationId = owner.incarnationId
   try {
     const attempt = await attemptStablePaneAttach(args)
@@ -80,7 +82,10 @@ export async function completePaneAdoption(
     }
     incarnationId = result.incarnationId
     const assertClaim = () => {
-      if (claim && !runtime?.narrowPtyRegistration(result.id, claim, result.incarnationId)) {
+      if (
+        claim &&
+        !runtime?.parts.ptyHost.ptyRegistrationClaims.narrow(result.id, claim, result.incarnationId)
+      ) {
         throw new PaneOwnerContentionError()
       }
     }
@@ -102,7 +107,7 @@ export async function completePaneAdoption(
     if (result.wslDistro && !args.connectionId) {
       wslLocalPtyPresence.noteLive(result.id, result.wslDistro)
     }
-    runtime?.preparePtyExecutionContext?.(result.id, result.wslDistro ?? null, {
+    runtime?.parts.ptyHost.ptyExecutionContexts.prepare(result.id, result.wslDistro ?? null, {
       preserveExisting: result.wslDistro === undefined
     })
     admitPtySpawnOwnership(runtime, result)
@@ -211,7 +216,7 @@ export async function completePaneAdoption(
       reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
     })
     seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
-    rememberPaneKeyForPty(result.id, paneKey)
+    rememberPaneKeyForPty(result.id, paneKey, true)
     if (adoptTarget) {
       runtime?.windowOwnership?.bindPty(
         result.id,
@@ -233,6 +238,15 @@ export async function completePaneAdoption(
     )
     if (pending) {
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
+    }
+    if (!args.connectionId && !result.wslDistro) {
+      runtime?.reconcileHydratedTerminalLimit?.(paneKey)
+    }
+    const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
+    if (native && initial && hooks.ptyHookSettings(() => initial, false).awaitingHookDecision) {
+      void restorePluginFolders(result.id, initial, result.launchAgent, (files) =>
+        hooks.catchUpPlugins(files, () => args.store?.getSettings())
+      ).catch(() => {})
     }
     return {
       result: response,

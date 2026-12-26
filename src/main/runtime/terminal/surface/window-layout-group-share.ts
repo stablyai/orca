@@ -1,4 +1,4 @@
-// Per-window projection of workspaces the window draws only some groups of (stage 2 §2.3).
+// Per-window projection of workspaces the window draws only some groups of.
 
 import { projectLayoutGroups } from '../../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
 import type { EditorDraft } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
@@ -38,6 +38,20 @@ export type GroupShareChange = {
   readonly change: WorkspaceLayoutRecordChange | null
   /** The visible files may have changed, so the window's drafts need refiltering. */
   readonly structural: boolean
+}
+
+/** Names the other windows' files too: a tab that went there was not closed. */
+function windowPart(
+  full: PublishedWorkspaceLayout,
+  groups: ReadonlySet<string>
+): PublishedWorkspaceLayout {
+  const others = full.groups.flatMap(({ id }) => (groups.has(id) ? [] : [id]))
+  return {
+    ...projectLayoutGroups(full, groups),
+    filesInOtherWindows: projectLayoutGroups(full, new Set(others)).editorFiles.map(
+      (file) => file.filePath
+    )
+  }
 }
 
 function viewOf(
@@ -149,7 +163,7 @@ export class WindowGroupShareProjector {
     full: PublishedWorkspaceLayout,
     groups: ReadonlySet<string>
   ): PublishedWorkspaceLayout {
-    const projected = projectLayoutGroups(full, groups)
+    const projected = windowPart(full, groups)
     this.views.set(key, viewOf(full, groups, projected))
     return projected
   }
@@ -171,7 +185,7 @@ export class WindowGroupShareProjector {
     groups: ReadonlySet<string>
   ): GroupShareChange {
     const before = this.views.get(key)
-    const projected = projectLayoutGroups(full, groups)
+    const projected = windowPart(full, groups)
     const after = viewOf(full, groups, projected)
     this.views.set(key, after)
     // A tab that was another window's arrives whole, so its drafts and browser state come with it.
@@ -251,7 +265,7 @@ export class WindowGroupShareProjector {
     if (view && sameGroups(view.groups, groups)) {
       return view
     }
-    return full ? viewOf(full, groups, projectLayoutGroups(full, groups)) : view
+    return full ? viewOf(full, groups, windowPart(full, groups)) : view
   }
 
   drafts(

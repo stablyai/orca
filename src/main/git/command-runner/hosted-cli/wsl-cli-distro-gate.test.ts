@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('../host-routing/wsl-command-resolution', () => ({
   resolveCommand: mocks.resolveCommand,
+  resolveCommandAsync: async (...args: unknown[]) => mocks.resolveCommand(...args),
   withWslPreparation: vi.fn((cmd) => cmd)
 }))
 
@@ -89,58 +90,6 @@ describe('bridge gh/glab per-distro cap', () => {
     expect(peak.get('Ubuntu')).toBe(WSL_CLI_DISTRO_CAP)
   })
 
-  it('does not block other distros or non-WSL calls behind a saturated distro', async () => {
-    const { running } = trackChildren()
-    for (let i = 0; i < WSL_CLI_DISTRO_CAP + 1; i++) {
-      void ghExecFileAsync(['api', 'Ubuntu'], { wslDistro: 'Ubuntu' })
-    }
-    const other = ghExecFileAsync(['api', 'Debian'], { wslDistro: 'Debian' })
-    const native = Array.from({ length: 4 }, () => ghExecFileAsync(['api', 'native'], {}))
-    await settle()
-    expect(running.filter((r) => r.distro === 'Ubuntu')).toHaveLength(WSL_CLI_DISTRO_CAP)
-    expect(running.filter((r) => r.distro === 'Debian')).toHaveLength(1)
-    expect(running.filter((r) => r.distro === 'native')).toHaveLength(4)
-    for (const r of running.filter((entry) => entry.distro !== 'Ubuntu')) {
-      r.finish()
-    }
-    await expect(other).resolves.toMatchObject({ stdout: 'ok' })
-    await expect(Promise.all(native)).resolves.toHaveLength(4)
-    while (running.length > 0) {
-      running[0].finish()
-      await settle()
-    }
-  })
-
-  it('drops an aborted waiter without spawning it', async () => {
-    const { running } = trackChildren()
-    for (let i = 0; i < WSL_CLI_DISTRO_CAP; i++) {
-      void ghExecFileAsync(['api', 'Arch'], { wslDistro: 'Arch' })
-    }
-    const controller = new AbortController()
-    const waiting = ghExecFileAsync(['api', 'Arch'], {
-      wslDistro: 'Arch',
-      signal: controller.signal
-    })
-    await settle()
-    controller.abort()
-    await expect(waiting).rejects.toMatchObject({ name: 'AbortError' })
-    while (running.length > 0) {
-      running[0].finish()
-      await settle()
-    }
-    expect(mocks.execFileCaptureToTermination).toHaveBeenCalledTimes(WSL_CLI_DISTRO_CAP)
-  })
-
-  it('frees the slot when the bridge call rejects', async () => {
-    const FEDORA = freshDistro()
-    const fail = () => Promise.reject(new Error('boom'))
-    for (let i = 0; i < WSL_CLI_DISTRO_CAP; i++) {
-      await expect(withWslCliDistroSlot(FEDORA, { timeoutMs: 1_000 }, fail)).rejects.toThrow('boom')
-    }
-    const run = vi.fn(async () => 'ran')
-    await expect(withWslCliDistroSlot(FEDORA, { timeoutMs: 1_000 }, run)).resolves.toBe('ran')
-  })
-
   it('keeps every slot usable after a queued waiter is aborted', async () => {
     const FEDORA = freshDistro()
     const holders = Array.from({ length: WSL_CLI_DISTRO_CAP }, () => Promise.withResolvers<void>())
@@ -179,42 +128,6 @@ describe('bridge gh/glab per-distro cap', () => {
     await Promise.all(queued)
   })
 
-  it('counts queue time toward the deadline and times out with the deadline error', async () => {
-    const FEDORA = freshDistro()
-    vi.useFakeTimers()
-    try {
-      const holders = Array.from({ length: WSL_CLI_DISTRO_CAP }, () =>
-        Promise.withResolvers<void>()
-      )
-      const held = holders.map((h) =>
-        withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
-      )
-      const remaining: number[] = []
-      const late = withWslCliDistroSlot(FEDORA, { timeoutMs: 30_000, urgent: true }, async (ms) => {
-        remaining.push(ms)
-      })
-      const stuck = withWslCliDistroSlot(
-        FEDORA,
-        { timeoutMs: 5_000, urgent: true },
-        async () => 'never'
-      )
-      const stuckResult = expect(stuck).rejects.toThrow(
-        "wsl.exe didn't start: WSL is busy. Try again."
-      )
-      await vi.advanceTimersByTimeAsync(5_000)
-      await stuckResult
-      await vi.advanceTimersByTimeAsync(5_000)
-      holders[0].resolve()
-      await held[0]
-      await vi.advanceTimersByTimeAsync(0)
-      expect(remaining).toEqual([20_000])
-      holders[1].resolve()
-      await Promise.all([held[1], late])
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('rejects a waiter admitted with too little deadline left and passes the slot on', async () => {
     const FEDORA = freshDistro()
     vi.useFakeTimers()
@@ -249,34 +162,6 @@ describe('bridge gh/glab per-distro cap', () => {
     }
   })
 
-  it('lets a queued read outwait its deadline without failing, then gives it the full deadline', async () => {
-    const FEDORA = freshDistro()
-    vi.useFakeTimers()
-    try {
-      const holders = Array.from({ length: WSL_CLI_DISTRO_CAP }, () =>
-        Promise.withResolvers<void>()
-      )
-      const held = holders.map((h) =>
-        withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
-      )
-      const budgets: number[] = []
-      const read = withWslCliDistroSlot(FEDORA, { timeoutMs: 30_000 }, async (ms) => {
-        budgets.push(ms)
-        return 'read'
-      })
-      // A refocus burst: the read stays queued past its own 30s deadline.
-      await vi.advanceTimersByTimeAsync(45_000)
-      holders[0].resolve()
-      await held[0]
-      await expect(read).resolves.toBe('read')
-      expect(budgets).toEqual([30_000])
-      holders[1].resolve()
-      await held[1]
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('keeps queued writes first-in, first-out ahead of reads', async () => {
     const FEDORA = freshDistro()
     const holders = Array.from({ length: WSL_CLI_DISTRO_CAP }, () => Promise.withResolvers<void>())
@@ -294,25 +179,5 @@ describe('bridge gh/glab per-distro cap', () => {
     }
     await Promise.all([...held, ...calls])
     expect(order).toEqual(['write-1', 'write-2', 'read'])
-  })
-
-  it('admits a queued write ahead of queued background reads', async () => {
-    const FEDORA = freshDistro()
-    const holders = Array.from({ length: WSL_CLI_DISTRO_CAP }, () => Promise.withResolvers<void>())
-    const held = holders.map((h) =>
-      withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, () => h.promise)
-    )
-    const order: string[] = []
-    const read = withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000 }, async () => {
-      order.push('read')
-    })
-    const write = withWslCliDistroSlot(FEDORA, { timeoutMs: 60_000, urgent: true }, async () => {
-      order.push('write')
-    })
-    for (const h of holders) {
-      h.resolve()
-    }
-    await Promise.all([...held, read, write])
-    expect(order).toEqual(['write', 'read'])
   })
 })

@@ -1,7 +1,6 @@
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type {
   PRCheckDetail,
@@ -33,8 +32,8 @@ import {
 } from '../work-items/work-item-routing'
 
 export const createCheckActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchPRChecks' | 'fetchPRCheckDetails'> => ({
   fetchPRChecks: async (
     repoPath,
@@ -163,7 +162,7 @@ export const createCheckActions = (
       )
       reply =
         requestContext.target.kind === 'environment'
-          ? callRuntimeRpc<PRCheckDetail[]>(
+          ? callRuntimeRpc(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.prChecks',
               {
@@ -174,7 +173,9 @@ export const createCheckActions = (
                 noCache,
                 ...(userRefresh ? { userRefresh: true } : {}),
                 // A timer tick is budgeted background work the host paces by its own cadence.
-                ...(options?.background && !noCache ? { reason: 'swr' } : {})
+                ...(options?.background && !noCache ? { reason: 'swr' } : {}),
+                // Refresh or a check action may start the host's stopped WSL distro; polls never.
+                ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               },
               { timeoutMs: 30_000 }
             )
@@ -255,7 +256,7 @@ export const createCheckActions = (
       const rawDetails =
         requestTarget.kind === 'environment'
           ? await withGitHubCheckDetailsTimeout((signal) =>
-              callRuntimeRpc<PRCheckRunDetails | null>(
+              callRuntimeRpc(
                 { kind: 'environment', environmentId: requestTarget.environmentId },
                 'github.prCheckDetails',
                 {
@@ -264,7 +265,8 @@ export const createCheckActions = (
                   workflowRunId: args.workflowRunId,
                   checkName: args.checkName,
                   url: args.url,
-                  prRepo: args.prRepo ?? null
+                  prRepo: args.prRepo ?? null,
+                  ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
                 },
                 { timeoutMs: 30_000, signal }
               )

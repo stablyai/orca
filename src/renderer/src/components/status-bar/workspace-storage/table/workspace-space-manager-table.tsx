@@ -154,7 +154,7 @@ export function WorkspaceSpaceManagerTable({
                           getWorkspaceSpaceWorktreeIdentity(inspectedWorktree) === identity
                         }
                         decisionDetails={decisionDetails}
-                        changedFiles={gitStatusByWorktreeIdentity.get(identity)}
+                        changedFiles={gitStatusByWorktreeIdentity.get(identity)?.entries}
                         gitRefreshState={gitRefreshStateByWorktreeId[identity]}
                         deleteState={getDeleteStateForWorktree(worktree)}
                         onToggleSelected={() => toggleSelection(worktree)}
@@ -171,7 +171,7 @@ export function WorkspaceSpaceManagerTable({
                               })
                         }
                         onDelete={() => deleteWorktrees([worktree], { forceOnConfirm: true })}
-                        onForceDelete={() => forceDeleteWorktree(worktree)}
+                        onForceDelete={() => void forceDeleteWorktree(worktree)}
                       />
                     )
                   }}

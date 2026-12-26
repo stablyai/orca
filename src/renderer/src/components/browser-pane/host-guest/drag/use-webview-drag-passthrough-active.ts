@@ -3,7 +3,8 @@ import {
   isWebviewDragPassthroughActive,
   isWebviewPointerDragPassthroughActive,
   registerWebviewDragPassthroughSurface
-} from './webview-drag-passthrough'
+} from '@/lib/browser/guest/webview-drag-passthrough'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 function subscribe(onStoreChange: () => void): () => void {
   return registerWebviewDragPassthroughSurface(onStoreChange)
@@ -22,11 +23,10 @@ export function useWebviewDragPassthroughActive(
     : isWebviewDragPassthroughActive
   // Inactive panes have nothing to defer, so they skip the per-drag re-render.
   return useSyncExternalStore(
-    enabled ? subscribe : subscribeNever,
+    enabled ? subscribe : subscribeToNothing,
     enabled ? readActive : readInactive,
     () => false
   )
 }
 
-const subscribeNever = (): (() => void) => () => {}
 const readInactive = (): boolean => false

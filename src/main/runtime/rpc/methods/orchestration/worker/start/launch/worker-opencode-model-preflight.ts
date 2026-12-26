@@ -12,6 +12,7 @@ import {
   type WorkerStartSelectorLabel
 } from '../worker-start-selector-refusal'
 import type { WorkerStartInput } from '../worker-start-input'
+import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { OPENCODE_RESUME_PREFERENCES_REFUSAL } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -77,7 +78,8 @@ export async function resolveLocalWorkerStartLaunch(args: {
       : launchParams,
     createsWorktree,
     runtime,
-    openCodeModelLaunchSupported
+    openCodeModelLaunchSupported,
+    listedEfforts: await readAntigravityListedEfforts(runtime, launchParams, resolveTarget)
   })
   const warning = probeDropWarning ?? prepared.launch.warning
   return { ...prepared, ...(warning ? { warning } : {}) }

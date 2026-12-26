@@ -1,6 +1,5 @@
 import { BrowserNetworkTunnelEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribePreparedRemoteRuntimeTransport } from '../../../ipc/runtime-environments/shared-host-folder-scope'
 import type {
   RemoteRuntimeTransportSubscription,
@@ -17,6 +16,7 @@ import {
   BROWSER_NETWORK_TUNNEL_SHARED_SOCKET_FLOW_CONTROL,
   BROWSER_NETWORK_TUNNEL_WINDOW_V2_FLOW_CONTROL
 } from '../tunnels/browser-network-tunnel-stream-state'
+import { toError } from '#shared/errors/to-error'
 
 const BROWSER_TUNNEL_WS_SOFT_CAP_BYTES = 1024 * 1024
 const BROWSER_TUNNEL_WS_MAX_QUEUED_BYTES = 7 * 1024 * 1024
@@ -93,20 +93,20 @@ export class PairedRuntimeBrowserNetworkTransport {
     try {
       this.tunnelValue?.close(error)
     } catch (closeError) {
-      failures.push(asError(closeError))
+      failures.push(toError(closeError))
     }
     this.tunnelValue = null
     try {
       this.subscription?.close()
     } catch (closeError) {
-      failures.push(asError(closeError))
+      failures.push(toError(closeError))
     }
     this.subscription = null
     return failures
   }
 
   private async startTransport(): Promise<BrowserNetworkTunnelClient> {
-    // Never dialled while its WSL host is held down idle, first open or reconnect (E9).
+    // Never dialled while its WSL host is held down idle, first open or reconnect.
     const heldDown = browserHostIdleStopRefusal(this.options.environmentId)
     if (heldDown) {
       throw heldDown
@@ -225,7 +225,7 @@ export class PairedRuntimeBrowserNetworkTransport {
       }
       return this.tunnelValue
     } catch (error) {
-      const transportError = asError(error)
+      const transportError = toError(error)
       if (!this.closed) {
         this.fail(transportError, rejectReady)
       }
@@ -276,7 +276,7 @@ export class PairedRuntimeBrowserNetworkTransport {
       this.options.onReady(this, tunnelGeneration)
       resolveReady()
     } catch (error) {
-      this.fail(asError(error), rejectReady)
+      this.fail(toError(error), rejectReady)
     }
   }
 
@@ -292,8 +292,4 @@ export class PairedRuntimeBrowserNetworkTransport {
       // Route failure reporting cannot retain a failed transport.
     }
   }
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

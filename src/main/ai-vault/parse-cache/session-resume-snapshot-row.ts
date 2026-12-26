@@ -1,4 +1,5 @@
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 
 /** A fingerprinted byte window: the file's first bytes, or the bytes just before the offset. */
 export type TranscriptWindow = { bytes: number; hash: string }
@@ -18,16 +19,16 @@ export type PersistedResumeSnapshot = {
 }
 
 export function parsePersistedResumeSnapshot(value: unknown): PersistedResumeSnapshot | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const { byteOffset, mtimeMs, sizeBytes, prefixHash, state } = value
   const head = readWindow(value.head)
   const tail = readWindow(value.tail)
   if (
-    !isOffset(byteOffset) ||
+    !isNonNegativeSafeInteger(byteOffset) ||
     typeof mtimeMs !== 'number' ||
-    (sizeBytes !== null && !isOffset(sizeBytes)) ||
+    (sizeBytes !== null && !isNonNegativeSafeInteger(sizeBytes)) ||
     !head ||
     !tail ||
     head.bytes > byteOffset ||
@@ -40,11 +41,9 @@ export function parsePersistedResumeSnapshot(value: unknown): PersistedResumeSna
 }
 
 function readWindow(value: unknown): TranscriptWindow | undefined {
-  return isRecord(value) && isOffset(value.bytes) && typeof value.hash === 'string'
+  return isPlainRecord(value) &&
+    isNonNegativeSafeInteger(value.bytes) &&
+    typeof value.hash === 'string'
     ? { bytes: value.bytes, hash: value.hash }
     : undefined
-}
-
-function isOffset(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }

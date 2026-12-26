@@ -14,6 +14,7 @@ import {
 import type { RelayClientPlatform, RelayClientSocket } from './relay-client-platform'
 import { relayConnectWebSocketUrl } from './relay-connect-url'
 import { relayOriginKind, type RelayOriginKind } from './relay-origin-kind'
+import { toError } from '../../../errors/to-error'
 
 // Sockets normally emit close immediately after error or a relay-hello
 // refusal; bound the missing-close case so recovery is never left pending.
@@ -148,6 +149,11 @@ export class RelayE2eeLink {
     return !this.closed && this.channel.sendBinary(plaintext)
   }
 
+  /** Sent or queued here, and not yet on the wire. */
+  backlogBytes(): number {
+    return this.socket.bufferedAmount + this.channel.queuedBytes()
+  }
+
   getTranscriptHashB64(): string | null {
     return this.channel.getTranscriptHashB64()
   }
@@ -178,7 +184,7 @@ export class RelayE2eeLink {
     try {
       this.acceptHello(raw)
     } catch (error) {
-      this.fail(asError(error))
+      this.fail(toError(error))
     }
   }
 
@@ -198,7 +204,7 @@ export class RelayE2eeLink {
           })
         )
       } catch (error) {
-        this.fail(asError(error))
+        this.fail(toError(error))
         return
       }
     }
@@ -289,10 +295,6 @@ export class RelayE2eeLink {
 
 function toBase64Url(base64: string): string {
   return base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }
 
 // A token client stamps its token on every request; a device-key socket is itself the principal.

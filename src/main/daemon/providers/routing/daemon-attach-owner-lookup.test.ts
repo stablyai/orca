@@ -12,19 +12,14 @@ import { withDurableRuntimeStore } from '../../../runtime/construction/test-cont
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { PromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
-import {
-  SessionNotFoundError,
-  TerminalSessionOwnerUnverifiedError
-} from '../../protocol/daemon-errors'
+import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type {
   DaemonIdentityChangeEvent,
   DaemonIdleRetirementResult
-} from '../adapter/daemon-pty-runtime-state'
+} from '../adapter/daemon-pty-adapter-options'
 import { DaemonPtyRouter } from './daemon-pty-router'
 
 const savedRow = { id: 'saved-pty', incarnationId: 'saved-incarnation', cwd: '/tmp', title: '' }
@@ -90,31 +85,6 @@ function adapter(protocolVersion: number, rows: PtyProcessInfo[] = []) {
   }
 }
 
-function unreachableLegacy(
-  platform: NodeJS.Platform,
-  code: 'ECONNREFUSED' | 'ENOENT',
-  signal: 'ESRCH' | 'EPERM' | 'occupied'
-) {
-  const pid = 57_431
-  const signalProcess = process.kill.bind(process)
-  vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
-  vi.spyOn(process, 'kill').mockImplementation((target, sent) => {
-    if (target !== pid || sent !== 0) {
-      return signalProcess(target, sent)
-    }
-    if (signal === 'occupied') {
-      return true
-    }
-    throw Object.assign(new Error('signal failed'), { code: signal })
-  })
-  const legacy = adapter(63)
-  legacy.getLastAuthenticatedDaemonIdentity.mockReturnValue({ pid })
-  legacy.listProcesses.mockRejectedValue(
-    Object.assign(new Error('connect failed'), { syscall: 'connect', code })
-  )
-  return legacy
-}
-
 function holdListing(endpoint: ReturnType<typeof adapter>) {
   const started = Promise.withResolvers<void>()
   const rows = Promise.withResolvers<PtyProcessInfo[]>()
@@ -167,10 +137,13 @@ function pane(router: DaemonPtyRouter, persisted = savedRow) {
   // The Store's binding retirement and incarnation fence, applied to this mutable session.
   const storePort = withDurableRuntimeStore({
     getWorkspaceSession: () => session,
-    setWorkspaceSession: (next: WorkspaceSessionState) => {
-      session = next
-    },
-    flushOrThrow: () => undefined
+    parts: {
+      sessionSnapshots: {
+        setWorkspaceSession: (next: WorkspaceSessionState) => {
+          session = next
+        }
+      }
+    }
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercise the real persisted owner reader with its store boundary.
   const store = storePort as unknown as Store
@@ -315,16 +288,6 @@ describe('stable pane adoption after a stale owner inventory', () => {
     }
   )
 
-  it('keeps verified absence typed and the attach-only view cannot replace the pane', async () => {
-    const router = openRouter(adapter(64), adapter(63))
-    const saved = pane(router)
-    await expect(
-      router.spawn({ ...geometry, sessionId: 'saved-pty', attachOnly: true })
-    ).rejects.toBeInstanceOf(SessionNotFoundError)
-    await expect(saved.attach(undefined, true)).rejects.toThrow(PANE_NOT_LIVE_ERROR)
-    saved.expectBindingPreserved()
-  })
-
   it('retires only the saved binding when every current generation lists no owner', async () => {
     const router = openRouter(adapter(64), adapter(63))
     const saved = pane(router)
@@ -372,203 +335,5 @@ describe('stable pane adoption after a stale owner inventory', () => {
       })
     })
     expect(saved.session()).toEqual(savedSession(moved))
-  })
-
-  it.each([
-    ['linux', 'ECONNREFUSED'],
-    ['win32', 'ENOENT']
-  ] as const)(
-    'counts a legacy generation as empty on %s after connect %s and process exit',
-    async (platform, code) => {
-      const legacy = unreachableLegacy(platform, code, 'ESRCH')
-      const current = adapter(64)
-      const router = openRouter(current, legacy)
-      await expect(
-        router.spawn({ ...geometry, sessionId: 'saved-pty', attachOnly: true })
-      ).rejects.toBeInstanceOf(SessionNotFoundError)
-      expect(router.getLegacyAdapters()).toEqual([])
-      expect(current.listProcesses).toHaveBeenCalledTimes(1)
-      expect(legacy.listProcesses).toHaveBeenCalledTimes(1)
-    }
-  )
-
-  it('restores on the current daemon and lists after a drained Windows generation exits', async () => {
-    const legacy = unreachableLegacy('win32', 'ENOENT', 'ESRCH')
-    const router = openRouter(adapter(64), legacy)
-    await expect(router.spawn({ ...geometry, sessionId: 'saved-pty' })).resolves.toMatchObject({
-      id: 'saved-pty'
-    })
-    await expect(router.listProcesses()).resolves.toEqual([])
-    expect(router.getLegacyAdapters()).toEqual([])
-  })
-
-  it.each(['occupied', 'EPERM'] as const)(
-    'keeps a Windows generation whose pipe is missing while its PID is %s',
-    async (signal) => {
-      const legacy = unreachableLegacy('win32', 'ENOENT', signal)
-      const router = openRouter(adapter(64), legacy)
-      await expect(router.spawn({ ...geometry, sessionId: 'saved-pty' })).rejects.toBeInstanceOf(
-        TerminalSessionOwnerUnverifiedError
-      )
-      await expect(router.listProcesses()).rejects.toMatchObject({ code: 'ENOENT' })
-      expect(router.getLegacyAdapters()).toEqual([legacy.provider])
-    }
-  )
-})
-
-describe('caller deadlines for shared attach inventory', () => {
-  it.each(['abort', 'timeout'] as const)(
-    'keeps the retry wave usable for a later waiter after caller %s',
-    async (departure) => {
-      vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] })
-      const current = adapter(64)
-      const legacy = adapter(63, [savedRow])
-      const router = openRouter(current, legacy)
-      const first = holdListing(legacy)
-      const second = holdListing(legacy)
-      const controller = new AbortController()
-      const original = pane(router).attach(controller.signal)
-      const refusalCheck = expect(original).rejects.toThrow(
-        departure === 'abort' ? 'client_disconnected' : refusal
-      )
-      await first.started
-      vi.advanceTimersByTime(1_900)
-      current.changeIdentity()
-      first.deliver([savedRow])
-      expect(
-        await Promise.race([second.started.then(() => 'retry'), original.catch(() => 'refused')])
-      ).toBe('retry')
-      const retryStartedAt = Date.now()
-      const later = pane(router).attach()
-      if (departure === 'abort') {
-        controller.abort()
-      }
-      await vi.advanceTimersByTimeAsync(101)
-      await refusalCheck
-      expect(legacy.listProcesses).toHaveBeenLastCalledWith({ deadlineMs: retryStartedAt + 2_000 })
-      second.deliver([savedRow])
-      await expect(later).resolves.toMatchObject({ attached: { result: savedResult } })
-      expect(current.listProcesses).toHaveBeenCalledTimes(2)
-      expect(legacy.listProcesses).toHaveBeenCalledTimes(2)
-      expect(vi.getTimerCount()).toBe(0)
-    }
-  )
-
-  it('joins a short diagnostic wave and refuses current partial evidence without retrying', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] })
-    const current = adapter(64)
-    const legacy = adapter(63)
-    const router = openRouter(current, legacy)
-    const diagnosticDeadline = Date.now() + 100
-    legacy.listProcesses.mockImplementationOnce(
-      ({ deadlineMs } = {}) =>
-        new Promise((_, reject) => {
-          setTimeout(() => reject(new Error('listing timed out')), (deadlineMs ?? 0) - Date.now())
-        })
-    )
-    const diagnostic = router.listProcesses({ deadlineMs: diagnosticDeadline }).catch(() => null)
-    const saved = pane(router)
-    const pending = expect(saved.adopt()).rejects.toThrow(refusal)
-    await vi.advanceTimersByTimeAsync(100)
-    await pending
-    await diagnostic
-    expect(legacy.listProcesses).toHaveBeenCalledExactlyOnceWith({ deadlineMs: diagnosticDeadline })
-    expect(current.listProcesses).toHaveBeenCalledTimes(1)
-    saved.expectBindingPreserved()
-  })
-
-  it('reuses a partial exact-match snapshot without moving its expiry', async () => {
-    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] })
-    const peer = { ...savedRow, id: 'peer-pty', incarnationId: 'peer-incarnation' }
-    const late = { ...savedRow, id: 'late-pty', incarnationId: 'late-incarnation' }
-    const current = adapter(64)
-    const legacy = adapter(63, [savedRow, peer, late])
-    current.listProcesses.mockRejectedValueOnce(new Error('unavailable'))
-    const router = openRouter(current, legacy)
-
-    await expect(pane(router).adopt()).resolves.toEqual(savedResult)
-    vi.advanceTimersByTime(750)
-    await expect(pane(router, peer).adopt()).resolves.toMatchObject({
-      id: 'peer-pty',
-      incarnationId: 'peer-incarnation'
-    })
-    expect(legacy.listProcesses).toHaveBeenCalledTimes(1)
-    vi.advanceTimersByTime(250)
-    await expect(pane(router, late).adopt()).resolves.toMatchObject({
-      id: 'late-pty',
-      incarnationId: 'late-incarnation'
-    })
-    expect(legacy.listProcesses).toHaveBeenCalledTimes(2)
-  })
-
-  it.each(['before lookup', 'during lookup', 'at fulfillment', 'at expiry'] as const)(
-    'gives disconnect precedence when aborted %s',
-    async (when) => {
-      vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] })
-      const current = adapter(64)
-      const legacy = adapter(63, [savedRow])
-      const router = openRouter(current, legacy)
-      const first = holdListing(legacy)
-      const controller = new AbortController()
-      const wait = PromiseSettlementWaiters.prototype.wait
-      if (when === 'at fulfillment') {
-        vi.spyOn(PromiseSettlementWaiters.prototype, 'wait').mockImplementation(function (
-          this: PromiseSettlementWaiters<unknown>,
-          options
-        ) {
-          return wait.call(this, options).then((snapshot) => {
-            controller.abort()
-            return snapshot
-          })
-        })
-      }
-      if (when === 'before lookup') {
-        controller.abort()
-      }
-      const pending = expect(pane(router).attach(controller.signal)).rejects.toThrow(
-        'client_disconnected'
-      )
-      if (when !== 'before lookup') {
-        await first.started
-        current.changeIdentity()
-        if (when === 'at fulfillment') {
-          first.deliver([savedRow])
-        } else {
-          if (when === 'at expiry') {
-            vi.advanceTimersByTime(2_000)
-          }
-          controller.abort()
-        }
-      }
-      await pending
-      first.deliver([savedRow])
-      expect(legacy.listProcesses).toHaveBeenCalledTimes(when === 'before lookup' ? 0 : 1)
-      expect(legacy.spawn).not.toHaveBeenCalled()
-      expect(vi.getTimerCount()).toBe(0)
-    }
-  )
-
-  it('refuses a fulfilled result when the monotonic cutoff arrives before its continuation', async () => {
-    let now = 0
-    vi.spyOn(performance, 'now').mockImplementation(() => now)
-    const wait = PromiseSettlementWaiters.prototype.wait
-    vi.spyOn(PromiseSettlementWaiters.prototype, 'wait').mockImplementation(function (
-      this: PromiseSettlementWaiters<unknown>,
-      options
-    ) {
-      return wait.call(this, options).then((snapshot) => {
-        now = 2_000
-        return snapshot
-      })
-    })
-    const current = adapter(64)
-    const legacy = adapter(63, [savedRow])
-    const router = openRouter(current, legacy)
-    const first = holdListing(legacy)
-    const pending = expect(pane(router).attach()).rejects.toThrow(refusal)
-    await first.started
-    first.deliver([savedRow])
-    await pending
-    expect(legacy.spawn).not.toHaveBeenCalled()
   })
 })

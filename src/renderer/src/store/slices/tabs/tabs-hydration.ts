@@ -1,6 +1,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { legacyEditorTabs } from './legacy-editor-tab-hydration'
 import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type {
   Tab,
   TabGroup,
@@ -92,6 +93,8 @@ export function buildHydratedTabState(
   const layoutByWorktree: Record<string, TabGroupLayoutNode> = {}
   const tabIdAliasesByWorktree: Record<string, Map<string, Map<string, string>>> = {}
   const persistedEditFileIdsByWorktree = getPersistedEditFileIdsByWorktree(session)
+  // Orca Web saves only its file tabs: a group's other ids hold the places of the tabs the host sends next.
+  const awaitsHostTabs = isWebClientLocation()
 
   for (const [worktreeId, tabs] of Object.entries(
     session.unifiedTabs ?? legacyEditorTabs(session)
@@ -183,14 +186,14 @@ export function buildHydratedTabState(
       const slots = structuredLaunchSlotIds(worktreeId, g.id)
       const tabIdAliases = tabIdAliasesByGroup?.get(g.id)
       const canonicalTabId = (tabId: string): string => tabIdAliases?.get(tabId) ?? tabId
+      const isGroupTab = (tabId: string): boolean =>
+        tabOwners.get(tabId) === g.id || (awaitsHostTabs && !tabOwners.has(tabId))
       // Repair persisted duplicate tabOrder IDs before neighbor/count-dependent operations.
       const tabOrder = dedupeTabOrder(
-        g.tabOrder
-          .map(canonicalTabId)
-          .filter((tid) => tabOwners.get(tid) === g.id || slots.has(tid))
+        g.tabOrder.map(canonicalTabId).filter((tid) => isGroupTab(tid) || slots.has(tid))
       )
       const canonicalActiveTabId = g.activeTabId ? canonicalTabId(g.activeTabId) : null
-      const ownedTabOrder = tabOrder.filter((id) => tabOwners.get(id) === g.id)
+      const ownedTabOrder = tabOrder.filter(isGroupTab)
       // Sanitize stale MRU IDs and put active tab last so first close restores prior selection rather than a neighbor.
       const sanitizedRecent = sanitizeRecentTabIds(
         g.recentTabIds?.map(canonicalTabId),
@@ -198,7 +201,7 @@ export function buildHydratedTabState(
       )
       // Why: a saved active tab that did not restore hands the pane to the last used tab, as closing it does.
       const activeTabId =
-        canonicalActiveTabId && tabOwners.get(canonicalActiveTabId) !== g.id
+        canonicalActiveTabId && !isGroupTab(canonicalActiveTabId)
           ? (sanitizedRecent.at(-1) ?? ownedTabOrder[0] ?? null)
           : canonicalActiveTabId
       // On main-owned layouts, avoid mutating untouched groups' MRU order on hydration; tab activation records the leaving active tab lazily.
@@ -248,6 +251,14 @@ export function buildHydratedTabState(
   }
 
   adoptGrouplessTabs(tabsByWorktree, groupsByWorktree, activeGroupIdByWorktree, layoutByWorktree)
+
+  // A window sharing a workspace gets its splits with main's first frame; keep the saved one in front for it.
+  for (const worktreeId of keepsEmptyGroups ? [] : validWorktreeIds) {
+    const savedGroupId = session.activeGroupIdByWorktree?.[worktreeId]
+    if (savedGroupId && !session.tabGroups?.[worktreeId]) {
+      activeGroupIdByWorktree[worktreeId] ??= savedGroupId
+    }
+  }
 
   return {
     unifiedTabsByWorktree: tabsByWorktree,

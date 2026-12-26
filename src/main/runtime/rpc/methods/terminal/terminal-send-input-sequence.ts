@@ -14,6 +14,7 @@ import {
 } from '../../../../../shared/terminal/input/terminal-ordered-input'
 import { defineMethod, type RpcContext } from '../../core'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
+import { writeUnverifiable } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 type SendParams = z.infer<typeof TerminalSend>
 type BeforeWrite = (ptyId?: string) => void
@@ -34,6 +35,7 @@ export const TERMINAL_INPUT_SESSION_METHOD = defineMethod({
   name: 'terminal.openInputSession',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: TerminalOpenInputSession,
   handler: (params, context) => {
     const owner = mobileOwner(params, context)
@@ -63,8 +65,17 @@ export function withTerminalInputSequence(
       if (params.inputKind === 'query-reply') {
         return send(params, context)
       }
-      const ptyId = owner ? runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId : null
-      if (ptyId && owner && ledger.hasPendingStrict(ptyId, owner)) {
+      const closingOwner =
+        context.caller?.kind === 'paired-device' && params.client?.type !== 'desktop'
+          ? context.caller.deviceId
+          : null
+      const ptyId =
+        owner || closingOwner ? runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId : null
+      if (
+        ptyId &&
+        ((closingOwner && ledger.isClosing(ptyId, closingOwner)) ||
+          (owner && ledger.hasPendingStrict(ptyId, owner)))
+      ) {
         return Promise.resolve(refused(params.terminal))
       }
       return ptyId && owner
@@ -117,12 +128,26 @@ export function withTerminalInputSequence(
           // The existing handler owns this result; the sequence ledger only interprets its provider receipt.
           const receipt = result.send
           if (receipt?.writeSettlement?.outcome === 'unverifiable') {
-            return 'delivery-unknown'
+            return receipt.writeSettlement.reason === 'partial_write'
+              ? 'partial'
+              : 'delivery-unknown'
           }
           return receipt?.accepted === true ? 'applied' : 'refused'
-        }
+        },
+        signal
       )
       .then((admission) => {
+        if (admission.unverifiable) {
+          return {
+            send: {
+              handle: params.terminal,
+              bytesWritten: 0,
+              ...result?.send,
+              accepted: false,
+              writeSettlement: writeUnverifiable(admission.unverifiable, true)
+            }
+          }
+        }
         if (result !== undefined && admission.kind === 'applied') {
           return result
         }

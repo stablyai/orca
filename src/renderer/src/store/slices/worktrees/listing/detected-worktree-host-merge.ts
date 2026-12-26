@@ -1,3 +1,4 @@
+import { structuralValuesEqual } from '../../../../../../shared/collections/structural-value-equality'
 import type { ProjectHostSetup } from '../../../../../../shared/project/project-types'
 import type {
   DetectedWorktree,
@@ -57,6 +58,7 @@ export function mergeDetectedWorktreesForHost(
     current.failureKind === refreshed.failureKind &&
     current.wslDistroStopped?.distro === refreshed.wslDistroStopped?.distro &&
     current.wslDistroStopped?.state === refreshed.wslDistroStopped?.state &&
+    structuralValuesEqual(current.archivedInOrca, refreshed.archivedInOrca) &&
     current.worktrees === worktrees
   ) {
     return current

@@ -15,11 +15,9 @@ import {
   AGENT_TYPE_MAX_LENGTH
 } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { isDashboardLaunchOptions } from './dashboard-agent-launch-validation'
-import {
-  admitDashboardWorkspaces,
-  isDashboardWorkspaceList
-} from './dashboard-workspace-payload-validation'
+import { admitDashboardWorkspaces } from './dashboard-workspace-payload-validation'
 import { isDashboardFilterOptions } from './dashboard-filter-payload-validation'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 const MAX_DASHBOARD_CARDS = 1_000
 const MAX_DASHBOARD_REPO_ICONS = 500
@@ -61,10 +59,6 @@ function isOptionalBoundedString(value: unknown, maxLength: number): boolean {
   return value === undefined || isBoundedString(value, maxLength, true)
 }
 
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
-
 export function isDashboardRevealAgentArgs(value: unknown): value is DashboardRevealAgentArgs {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return false
@@ -83,24 +77,6 @@ export function isDashboardRevealAgentArgs(value: unknown): value is DashboardRe
 
 export function isDashboardPaneKey(value: unknown): value is string {
   return isBoundedString(value, MAX_ID_LENGTH)
-}
-
-export function isDashboardSnapshot(value: unknown): value is DashboardSnapshot {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return false
-  }
-  const snapshot = value as Record<string, unknown>
-  return (
-    isFiniteNumber(snapshot.generatedAt) &&
-    Array.isArray(snapshot.cards) &&
-    snapshot.cards.length <= MAX_DASHBOARD_CARDS &&
-    snapshot.cards.every(isDashboardCard) &&
-    isDashboardWorkspaceList(snapshot.workspaces) &&
-    (snapshot.showIdle === undefined || typeof snapshot.showIdle === 'boolean') &&
-    isDashboardFilterOptions(snapshot.filterOptions) &&
-    isDashboardLaunchOptions(snapshot.launchableAgentsByWorktreeId) &&
-    isDashboardRepoIcons(snapshot.repoIconsByRepoId)
-  )
 }
 
 export type DashboardSnapshotAdmission = {

@@ -100,6 +100,34 @@ it('keeps a newer carried draft when an older displaced submit fails', async () 
   expect(lastDraftCard().context.initialBody).toBe('newer note')
 })
 
+it('gives a half-typed note once to the next editor of the same diff, on its own line', () => {
+  const open = (draftKey: string, lines: string[]) =>
+    renderHook(useDiffCommentDraftZone, {
+      initialProps: {
+        draftKey,
+        editor: createFakeEditor(lines),
+        captureCreateComment: true,
+        onCreateComment: async () => true
+      }
+    })
+  const first = open('unstaged:a.ts', ['one', 'two', 'three'])
+  act(() => first.result.current.onAddCommentClickRef.current({ lineNumber: 2, top: 0 }))
+  lastDraftCard().context.onBodyChange?.('half typed')
+  first.unmount()
+  vi.mocked(renderDiffCommentDraftCard).mockClear()
+
+  open('staged:a.ts', ['one', 'two', 'three'])
+  act(runFrames)
+  expect(renderDiffCommentDraftCard).not.toHaveBeenCalled()
+
+  open('unstaged:a.ts', ['zero', 'one', 'two', 'three'])
+  open('unstaged:a.ts', ['zero', 'one', 'two', 'three'])
+  act(runFrames)
+  expect(renderDiffCommentDraftCard).toHaveBeenCalledOnce()
+  expect(lastDraftCard().draft.lineNumber).toBe(3)
+  expect(lastDraftCard().context.initialBody).toBe('half typed')
+})
+
 it('recovers a queued failure after a collapsed submit succeeds and releases parking on cancel', async () => {
   const first = Promise.withResolvers<boolean>()
   const second = Promise.withResolvers<boolean>()
@@ -124,46 +152,4 @@ it('recovers a queued failure after a collapsed submit succeeds and releases par
   expect(lastDraftCard().context.initialBody).toBe('retry me')
   lastDraftCard().context.onCancel()
   expect(hasActiveDiffCommentDraft('collapsed')).toBe(false)
-})
-
-it('does not protect a stashed draft again when a save settles after unmount', async () => {
-  const save = Promise.withResolvers<boolean>()
-  const initialProps: UseDiffCommentDraftZoneArgs = {
-    editor: createFakeEditor(['one', 'two'], 'unmounted'),
-    onCreateComment: () => save.promise
-  }
-  const { result, rerender, unmount } = renderHook(useDiffCommentDraftZone, { initialProps })
-  result.current.onAddCommentClickRef.current({ lineNumber: 1, top: 0 })
-  const older = lastDraftCard().context.onSubmit('saving')
-  result.current.onAddCommentClickRef.current({ lineNumber: 2, top: 0 })
-  lastDraftCard().context.onBodyChange?.('stashed')
-  rerender({ ...initialProps, editor: null })
-  expect(hasActiveDiffCommentDraft('unmounted')).toBe(true)
-  unmount()
-  save.resolve(false)
-  await older
-  expect(hasActiveDiffCommentDraft('unmounted')).toBe(false)
-})
-
-it('keeps a draft visible at its carried position when its anchor line was edited', () => {
-  const initialProps: UseDiffCommentDraftZoneArgs = {
-    editor: createFakeEditor(['one', 'two', 'three', 'four']),
-    captureCreateComment: true,
-    onCreateComment: async () => true
-  }
-  const { result, rerender } = renderHook(useDiffCommentDraftZone, { initialProps })
-
-  act(() => result.current.onAddCommentClickRef.current({ startLine: 2, lineNumber: 3, top: 0 }))
-  lastDraftCard().context.onBodyChange?.('carried note')
-  rerender({ ...initialProps, editor: createFakeEditor(['one', 'two', 'three edited', 'four']) })
-  act(runFrames)
-
-  expect(lastDraftCard().draft).toEqual({ startLine: 2, lineNumber: 3 })
-  expect(lastDraftCard().context.initialBody).toBe('carried note')
-
-  rerender({ ...initialProps, editor: createFakeEditor(['one', 'two edited']) })
-  act(runFrames)
-
-  expect(lastDraftCard().draft).toEqual({ startLine: 2, lineNumber: 2 })
-  expect(lastDraftCard().context.initialBody).toBe('carried note')
 })

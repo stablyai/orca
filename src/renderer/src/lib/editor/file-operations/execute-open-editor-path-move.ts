@@ -1,16 +1,17 @@
 import { useAppStore } from '@/store/index'
 import { renameRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { requestEditorSaveQuiesce } from '@/components/editor/autosave/editor-autosave'
+import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
 import {
   beginEditorPathMove,
   settleEditorPathMove
-} from '@/components/editor/file-ownership/editor-path-move-inflight'
+} from '@/lib/editor/file-operations/editor-path-move-inflight'
 import {
   followsWorkingFileMove,
   remapOpenEditorTabsForPathChange
 } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
 import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { verifyLatchedMoveDestinations } from '@/hooks/useEditorExternalWatch'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -77,10 +78,9 @@ export async function executeOpenEditorPathMove(args: {
     })
   }
 
-  // Wait for autosaves so a trailing write cannot recreate the old path after rename.
-  await Promise.all(affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id })))
-
   try {
+    // Wait for autosaves so a trailing write cannot recreate the old path after rename.
+    await Promise.all(affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id })))
     await renameRuntimePath(
       context,
       fromPath,
@@ -138,8 +138,7 @@ export async function executeOpenEditorPathMove(args: {
               '{{base}} The on-disk move could not be undone and the file may remain at the new path: {{error}}',
               {
                 base,
-                error:
-                  rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
+                error: errorMessage(rollbackError)
               }
             )
           : base

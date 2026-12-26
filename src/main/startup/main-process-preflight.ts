@@ -32,7 +32,7 @@ import { configureLinuxDevShmUsage } from './linux-runtime/linux-dev-shm-policy'
 import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic
-} from './diagnostics/startup-diagnostics'
+} from '../diagnostics/startup-diagnostics'
 import { startEventLoopDelayProbe } from '../diagnostics/event-loop-delay-probe'
 import { readMainPowerContext } from '../power/read-main-power-context'
 import {
@@ -61,7 +61,6 @@ import { selectLinuxKeyringBackend } from './linux-runtime/select-linux-keyring-
 import { initDataPath, getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { applyMacPressAndHoldDefaultAtStartup } from '../window/desktop-integration/macos-press-and-hold-default'
 import { configureSessionParseCachePersistence } from '../ai-vault/parse-cache/session-parse-cache-options'
-import '../orca-profiles/profile-index-store'
 // oxfmt-ignore
 import { getProfileUserDataPath, initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
 import { recoverPendingProfileProjectMoves } from '../orca-profiles/project-transfer/profile-project-move-intent'
@@ -175,7 +174,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   patchPackagedProcessPath()
   // The synchronous seed covers early IPC; packaged login-shell hydration adds rc PATH later.
   if (app.isPackaged && process.platform !== 'win32') {
-    void import('./shell-environment/hydrate-shell-path').then(
+    void import('../shell-environment/hydrate-shell-path').then(
       async ({ hydrateShellPath, mergePathSegments }) => {
         const result = await hydrateShellPath()
         if (result.ok) {
@@ -200,7 +199,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   startEventLoopDelayProbe('main', getCanonicalUserDataPath(), process.env, readMainPowerContext)
   if (process.platform === 'win32') {
     void Promise.all([
-      import('../antigravity/hook-service'),
+      import('../antigravity/hooks/hook-service'),
       import('../daemon/executable-host/windows/daemon-host-relocation')
     ]).then(([{ antigravityHookService }, { getRelocatedDaemonHost }]) => {
       antigravityHookService.setWindowsRuntimePathProvider(
