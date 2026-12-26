@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -19,9 +27,9 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true }))
 
-function search(query: string, includePattern?: string) {
+function search(query: string, includePattern?: string, excludePattern?: string) {
   return runBundledRipgrepTextSearch({
-    options: { query, rootPath: root, useRegex: true, includePattern },
+    options: { query, rootPath: root, useRegex: true, includePattern, excludePattern },
     rootPath: root,
     resultRootPath: root,
     onSpawn: () => () => undefined
@@ -81,6 +89,27 @@ it('searches every folder named in the include, at any depth, and matches nothin
     'unix.txt',
     'win.txt'
   ])
+})
+
+it('searches one folder without its git-ignored files or a link out of the root', async () => {
+  mkdirSync(join(root, '.git'))
+  writeFileSync(join(root, '.gitignore'), 'dist/\n')
+  mkdirSync(join(root, 'pkgs/[app]/dist'), { recursive: true })
+  writeFileSync(join(root, 'pkgs/[app]/own.txt'), 'a = 1;\n')
+  writeFileSync(join(root, 'pkgs/[app]/dist/built.txt'), 'a = 1;\n')
+  symlinkSync(fixtureBase, join(root, 'link'), 'junction')
+  const files = async (includePattern: string) =>
+    (await search('1;$', includePattern)).files.map((file) => file.relativePath)
+  expect(await files('pkgs/\\[app\\]/**')).toEqual(['pkgs/[app]/own.txt'])
+  // rg reads a bare `-` target as stdin.
+  mkdirSync(join(root, '-'))
+  writeFileSync(join(root, '-', 'dash.txt'), 'a = 1;\n')
+  expect(await files('-/**')).toEqual(['-/dash.txt'])
+  expect(await files('link/**')).toEqual([])
+  expect(await files('missing/**')).toEqual([])
+  writeFileSync(join(root, '.git', 'config'), 'a = 1;\n')
+  expect(await files('.git/**')).toEqual([])
+  expect((await search('1;$', 'pkgs/\\[app\\]/**', 'pkgs')).files).toEqual([])
 })
 
 it('applies a typed (NFC) include or exclude to a folder name stored decomposed (NFD)', async () => {
