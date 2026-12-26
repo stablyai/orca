@@ -1,3 +1,5 @@
+import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
+import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import { recordSuccessor } from '../host/structured-agent-session-account-move-transition'
 import { checkClaudeTarget } from '../../../claude/structured/launch/claude-launch-account'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -96,6 +98,13 @@ export async function acquireOwner(
     ) {
       throw launchAccountFencedError()
     }
+    const named = target || input.restartAccountCurrent
+    const resumeAccount =
+      !named && record.provider === 'claude' && manualAccountMovesEnabled('claude')
+        ? await (input.lock ?? heldStructuredAgentSessionAttachLock()).commit(async () =>
+            claudeChatAccount(input.store.requireWritableRecord(record.sessionId))
+          )
+        : undefined
     const attempt = mintStructuredAgentSessionStartupAttempt({
       record,
       identity: journalIdentityFor(record, input.params),
@@ -112,6 +121,7 @@ export async function acquireOwner(
     const acquired: AgentSessionAcquisition & NamedCheck = await input.adapter
       .acquire({
         ...attempt,
+        resumeAccount,
         ...(target ? { targetAccount: target } : {}),
         restartAccountCurrent: input.restartAccountCurrent,
         startedFor: input.startedFor,

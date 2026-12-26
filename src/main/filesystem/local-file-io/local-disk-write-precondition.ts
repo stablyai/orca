@@ -11,12 +11,13 @@ import {
   type FileWriteDiskPrecondition,
   type FileWriteResult
 } from '../../../shared/file-write/file-write-disk-precondition'
-import { open, readlink, realpath, stat, writeFile, type FileHandle } from 'node:fs/promises'
+import { readlink, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { serializedParentDirectoryKey } from '../destination-serialized-local-rename'
 import { ensureDirectory } from '../ensure-directory'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { writeTextFile } from './in-place-text-file-write'
 import {
   assertLocalWriteTargetIsRegularFile,
   FileTooLargeError,
@@ -154,32 +155,6 @@ async function editorWriteInodeKey(filePath: string): Promise<string | null> {
   }
 }
 
-/** Creates the file with `mode` past the umask; false when the path exists. */
-async function createTextFileWithMode(
-  filePath: string,
-  content: string,
-  mode: number
-): Promise<boolean> {
-  let handle: FileHandle
-  try {
-    // From its first byte the file is no wider than `mode`.
-    handle = await open(filePath, 'wx', mode)
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
-      return false
-    }
-    throw error
-  }
-  try {
-    await handle.writeFile(content, 'utf-8')
-    // A filesystem without modes still keeps the restored text.
-    await handle.chmod(mode).catch(() => {})
-  } finally {
-    await handle.close()
-  }
-  return true
-}
-
 /** Serialize compare/write by canonical path then inode across IPC/runtime writers; external-process races remain possible during the read.
  *  `beforeWrite` runs with `requestedPath` just before the write, after a guarded save's check and under its lock. */
 export async function writeLocalTextFileWithDiskPrecondition(
@@ -194,7 +169,7 @@ export async function writeLocalTextFileWithDiskPrecondition(
   if (!precondition) {
     await assertLocalWriteTargetIsRegularFile(filePath)
     await beforeWrite?.(requestedPath)
-    await writeFile(filePath, content, 'utf-8')
+    await writeTextFile(filePath, content)
     return FILE_WRITE_OK
   }
   const compareAndWrite = async (): Promise<FileWriteResult> => {
@@ -213,15 +188,12 @@ export async function writeLocalTextFileWithDiskPrecondition(
     }
     const { createMode } = precondition
     // The IPC path has no schema, so anything but plain permission bits takes the default mode.
-    const created =
+    const isPermissionBits =
       typeof createMode === 'number' &&
       Number.isInteger(createMode) &&
       createMode >= 0 &&
-      createMode <= 0o777 &&
-      (await createTextFileWithMode(filePath, content, createMode))
-    if (!created) {
-      await writeFile(filePath, content, 'utf-8')
-    }
+      createMode <= 0o777
+    await writeTextFile(filePath, content, isPermissionBits ? createMode : undefined)
     return FILE_WRITE_OK
   }
   // Refuse symlink loops whose baseline and shared lock cannot be proven.

@@ -90,6 +90,8 @@ export function startFailureCopy(t: Translate) {
       t('session.failure.quitTerminalAgent', 'Quit that agent to continue the chat here.', values),
     startNewChat: (values) =>
       t('session.failure.startNewChat', 'Start a new chat to continue.', values),
+    keptSignIn: (values) => t('session.failure.keptSignIn', COPY.keptSignIn, values),
+
     notSignedIn: (values) =>
       t('session.failure.notSignedIn', '{{agent}} is not signed in.', values),
     claudeSystemNotSignedIn: (values) =>

@@ -25,6 +25,8 @@ import {
   type WslHostWindowsDriveRefusal
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
+import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
+import { withoutPastedWindowsPathWrapping } from '../../../../../../shared/file-access/typed-wsl-host-path'
 import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
 
 export function useCreateRepo(
@@ -96,14 +98,15 @@ export function useCreateRepo(
   const handleCreate = useCallback(
     async (kind: 'git' | 'folder') => {
       const name = createName.trim()
-      const typedParent = createParent.trim()
       // Block unresolved hosts so creation cannot silently fall back to this computer.
-      if (!name || !typedParent || options.hostId === null) {
+      if (!name || !createParent.trim() || options.hostId === null) {
         return
       }
-      const access = options.runtimeEnvironmentId?.trim()
-        ? getWindowsPathAccess(toRuntimeExecutionHostId(options.runtimeEnvironmentId))
+      const ownerHostId = options.runtimeEnvironmentId?.trim()
+        ? toRuntimeExecutionHostId(options.runtimeEnvironmentId)
         : null
+      const access = getWindowsPathAccess(ownerHostId)
+      const typedParent = withoutPastedWindowsPathWrapping(createParent.trim())
       // A WSL host checks and maps a path pasted from Explorer as the folder picker does.
       const driveRefusal = access ? wslHostWindowsDriveRefusalForPickedPath(typedParent) : null
       if (driveRefusal && onWindowsDriveRefusal) {
@@ -111,7 +114,10 @@ export function useCreateRepo(
         onWindowsDriveRefusal(driveRefusal, kind)
         return
       }
-      const parentPath = access?.fromWindows(typedParent) ?? typedParent
+      const parentPath = typedPathForHostOrRefuse(typedParent, ownerHostId)
+      if (parentPath === null) {
+        return
+      }
       const requestHostToken = hostTokenRef.current
       const gen = ++createGenRef.current
       const isCurrent = (): boolean =>

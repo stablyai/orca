@@ -121,7 +121,7 @@ export class CheckMailReconciliation {
             this.deadline.signal,
             ...(this.signal ? [this.signal] : [])
           ])
-          hold = await this.within(() => source.holdMailSources(cards, signal))
+          hold = await this.within(() => source.reads.holdMailSources(cards, signal))
           this.assertCurrent(args.revalidate)
           // The deadline may win just as acquisition returns; the aborted signal releases that hold.
           if (hold && !hold.current()) {

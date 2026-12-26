@@ -4371,6 +4371,7 @@
       "claudeAccountSetupFailed": "Das ausgewählte Claude-Konto konnte nicht eingerichtet werden. Erneut versuchen oder ein anderes Konto auswählen.",
       "claudeEffortInvalid": "Der Denkaufwand für Claude ist ungültig; low, medium, high, xhigh oder max auswählen und erneut senden.",
       "claudeManagedNotSignedIn": "Dieses Claude-Konto ist nicht angemeldet. In den Einstellungen unter Claude-Konten erneut anmelden.",
+      "keptSignIn": "Melde dich auf {{host}} beim gespeicherten Konto dieses Chats an und sende erneut.",
       "claudeSystemNotSignedIn": "Claude ist nicht angemeldet. `{{loginCommand}}` ausführen oder in den Einstellungen unter Claude-Konten ein Konto auswählen.",
       "cliMissing": "{{agent}} wurde auf dem Computer, auf dem dieser Chat läuft, nicht gefunden. Installieren oder den Befehl unter Einstellungen → Agenten prüfen.",
       "cliMissingInWslDistro": "{{agent}} ist in der WSL-Distribution {{distro}} nicht installiert. In {{distro}} installieren oder den Befehl unter Einstellungen → Agenten prüfen.",

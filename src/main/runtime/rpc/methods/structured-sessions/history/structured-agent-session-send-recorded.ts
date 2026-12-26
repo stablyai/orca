@@ -37,7 +37,7 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
       const { sessionId, clientMessageId } = params
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       if (!params.closeIfAbsent) {
-        return { recorded: sendRecorded(await host.sendAnswer(sessionId, clientMessageId)) }
+        return { recorded: sendRecorded(await host.reads.sendAnswer(sessionId, clientMessageId)) }
       }
       const answer = await host.closeLostSend(sessionId, clientMessageId)
       return answer.kind === 'absent' || answer.kind === 'refused'

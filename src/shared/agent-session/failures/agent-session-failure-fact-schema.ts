@@ -5,6 +5,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const AgentSessionFailureFactSchema = lazyZodSchema(() =>
   z.object({
     kind: z.string().min(1),
+    keptAccount: z.string().optional(),
     detail: z.object({ text: z.string(), audience: z.string().min(1) }).optional(),
     refusal: z
       .object({ code: z.string().min(1), details: z.looseObject({}).optional() })

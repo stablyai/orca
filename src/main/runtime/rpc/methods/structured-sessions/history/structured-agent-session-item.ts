@@ -1,3 +1,5 @@
+import { provenAccountId } from '../../../../agent-session/records/agent-session-account-move'
+import { claudeChatAccount } from '../../../../../claude/structured/launch/claude-chat-account'
 import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 // Negotiate item-detail.v1 for full journal items beyond preview heads; fit replies to transport limits and mark remaining truncation.
 
@@ -22,21 +24,32 @@ export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
         return { item: null }
       }
       // Only this computer's own window: teammates and paired clients read chats, not its accounts.
-      const account =
+      let launchedAccountId: string | undefined
+      if (
         ctx.caller?.kind === 'desktop' &&
         item.body.kind === 'status' &&
         item.body.failure?.kind === 'notSignedIn'
-          ? await (await host.journalReads(params.sessionId)).itemLaunchAccount(params.itemId)
-          : undefined
+      ) {
+        const journal = await host.journalReads(params.sessionId)
+        if (item.body.failure.keptAccount === 'signed_out') {
+          const fence = await journal.itemFence(params.itemId)
+          const record = host.deps.store.getRecord(params.sessionId)
+          if (record?.launchedAccount && fence && record.launchedAccount.fence <= fence) {
+            const kept = claudeChatAccount(record)?.accountId
+            launchedAccountId = kept && kept === provenAccountId(record) ? kept : undefined
+          }
+        } else {
+          const account = await journal.itemLaunchAccount(params.itemId)
+          launchedAccountId = account?.route === 'managed' ? account.accountId : undefined
+        }
+      }
       // Null only for an item whose identifiers alone exceed a reply; the client keeps its head.
       return {
         item: shortenedAgentJournalItem(
           projectReceiptDeviceItem(item, ctx),
           JOURNAL_ITEM_DETAIL_MAX_BYTES
         ),
-        ...(account?.route === 'managed' && account.accountId
-          ? { launchedAccountId: account.accountId }
-          : {})
+        ...(launchedAccountId ? { launchedAccountId } : {})
       }
     }
   })

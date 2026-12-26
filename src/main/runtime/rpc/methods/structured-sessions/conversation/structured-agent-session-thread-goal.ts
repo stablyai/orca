@@ -14,6 +14,9 @@ export const STRUCTURED_AGENT_SESSION_THREAD_GOAL_METHODS = [
     share: 'not-shared',
     params: ThreadGoalParams,
     handler: async (params, ctx) =>
-      requireSessionHost(ctx, params.envelope.sessionId).changeThreadGoal(callerFor(ctx), params)
+      requireSessionHost(ctx, params.envelope.sessionId).mutations.changeThreadGoal(
+        callerFor(ctx),
+        params
+      )
   })
 ]

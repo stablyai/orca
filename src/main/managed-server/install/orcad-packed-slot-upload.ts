@@ -1,16 +1,14 @@
 /** Sends a slot as its compressed download and lets the host's own Node unpack it, so nothing extra is written there. */
-import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
-import { setTimeout as delay } from 'node:timers/promises'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import type { PackedOrcadSlot } from '../../orcad/bun-linux-server/bun-linux-server-delivery'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { halfSpeed, HALF_SPEED_CHUNK_BYTES } from './half-speed-read'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { orcadNodeSlotRuntimeCommand } from './orcad-remote-runtime'
 
 const UPLOAD_TIMEOUT_MS = 60 * 60_000
-const CHUNK_BYTES = 64 * 1024
 const UNPACKED = 'ORCA_SLOT_UNPACKED'
 /** The host received other bytes than the download had: the local copy is damaged. */
 export const PACKED_SLOT_MISMATCH_EXIT = 66
@@ -35,18 +33,6 @@ const UNPACK_SCRIPT = [
   `await read; tar.stdin.end(); await ended; if (hash.digest('hex') !== sha) process.exit(${PACKED_SLOT_MISMATCH_EXIT}); console.log('${UNPACKED}'); process.exit(0); })().catch(fail);`
 ].join(' ')
 
-/** Waits as long as each chunk took to leave, so terminals sharing the connection keep about half of it. */
-async function* halfSpeed(path: string): AsyncGenerator<Buffer> {
-  let askedAt = 0
-  for await (const chunk of createReadStream(path, { highWaterMark: CHUNK_BYTES })) {
-    if (askedAt) {
-      await delay(Math.min(1_000, performance.now() - askedAt))
-    }
-    askedAt = performance.now()
-    yield chunk
-  }
-}
-
 export async function uploadPackedOrcadSlot(options: {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
@@ -62,7 +48,10 @@ export async function uploadPackedOrcadSlot(options: {
     `${orcadNodeSlotRuntimeCommand(host, source.nodeSlotDir)}"$orcad_runtime" -e ${args}`,
     {
       signal,
-      stdin: Readable.from(halfSpeed(path), { objectMode: false, highWaterMark: CHUNK_BYTES }),
+      stdin: Readable.from(halfSpeed(path), {
+        objectMode: false,
+        highWaterMark: HALF_SPEED_CHUNK_BYTES
+      }),
       timeoutMs: UPLOAD_TIMEOUT_MS
     }
   )

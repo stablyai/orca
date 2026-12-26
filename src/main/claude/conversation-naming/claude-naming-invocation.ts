@@ -1,3 +1,4 @@
+import { claudeChatSidecar } from '../structured/launch/claude-chat-account'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -68,20 +69,21 @@ export function claudeNamingInvocation(
             : {})
       })
       const env = claudeChildEnv(resolved, undefined, { runtimeOnPath: false })
+      const chat = resolved.configuredProgram ? undefined : await claudeChatSidecar(record, env)
       const home = policy
         ? policy.provenance === 'system'
           ? env.CLAUDE_CONFIG_DIR?.trim() || systemHome || policy.configDir
           : policy.configDir
         : savedHome
-      if (policy) {
+      if (policy && !chat) {
         applyClaudeLaunchPreparation(env, policy)
       }
       Object.assign(env, claudeConfigDirEnvPatch(home, { env }))
       return {
         command: resolved.command,
         cwd,
-        home: resolve(cwd, home),
-        env,
+        home: resolve(cwd, chat?.home ?? home),
+        env: chat?.env ?? env,
         extraArgs: configuredArgs.extraArgs
       }
     })()

@@ -38,7 +38,7 @@ export class WorkspaceChatRecords {
     const worktree = await this.locations.resolve(worktreeSelector)
     const host = getStructuredAgentSessionHost()
     const reads = host
-      ? await host.attentionReads.workspace(worktree)
+      ? await host.reads.attentionReads.workspace(worktree)
       : await (await this.host.openRecords()).workspaceAttentionReads(worktree)
     return { worktree, reads }
   }

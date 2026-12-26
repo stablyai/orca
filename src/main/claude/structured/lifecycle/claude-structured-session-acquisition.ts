@@ -236,8 +236,8 @@ export async function acquireClaudeSession(
     ).catch((error: unknown) => {
       throw childEnded ?? error
     })
-    if (input.targetAccount) {
-      await verifyClaudeTargetAuth(connection, initProof, deps.requestTimeoutMs)
+    if (input.targetAccount || launch.resumeAccount) {
+      await verifyClaudeTargetAuth(connection, initProof, deps.requestTimeoutMs, launch)
     }
     acquisitions.assertCurrent(sessionId, attempt)
     if (connection.closed) {

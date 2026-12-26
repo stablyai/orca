@@ -119,15 +119,13 @@ export function createHostAutomaticSwitchAdapters(
     const terminal = provider === 'claude' ? claudeTerminal : codexTerminal
     const otherSavedAccount = createOtherSavedAccountCheck(provider)
     let inFlightSwitch: Promise<void> | null = null
+    const { settings, usageRateLimits } = deps
+    const targetHold = switchTargetHold(provider, settings, usageRateLimits, terminal.hostAccount)
     const deferred = new WeakMap<Promise<void>, Promise<boolean>>()
     return {
       provider,
-      targetHold: switchTargetHold(
-        provider,
-        deps.settings,
-        deps.usageRateLimits,
-        terminal.hostAccount
-      ),
+      targetHold,
+      liveAccount: targetHold.liveAccount,
       label,
       after: () => hostSettings.automaticAccountSwitchAfter(deps.settings(), provider),
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,

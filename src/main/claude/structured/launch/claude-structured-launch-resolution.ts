@@ -1,8 +1,8 @@
+import { chatLaunchAccount } from './claude-chat-account'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
-  prepareClaudeTarget,
   claudeTargetEnv,
   claudeAccountProbe,
   prepareClaudeLaunchAccount
@@ -156,9 +156,10 @@ export function claudeStructuredLaunchPart(
     const sources = await resolveClaudeChildEnvSources(envDeps)
     const followDesktopSelection =
       !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
-    const bound = basis.targetAccount
-      ? await prepareClaudeTarget(router, basis, sources, !!keptAccountHome, followDesktopSelection)
-      : undefined
+    const kept = !!keptAccountHome
+    const desktop = followDesktopSelection
+    const account = await chatLaunchAccount(basis, sources, cwd, deps.cliFlags, kept, desktop)
+    const { resumeAccount, bound } = account
     const probeLaunch = await claudeAccountProbe(
       sources,
       cwd,
@@ -167,11 +168,8 @@ export function claudeStructuredLaunchPart(
       followDesktopSelection,
       bound
     )
-    const launchFlags = resolveClaudeLaunchFlags(
-      { ...deps, prepareVisuals: basis.visuals },
-      record.sessionId,
-      probeLaunch
-    )
+    const flagsDeps = { ...deps, prepareVisuals: basis.visuals }
+    const launchFlags = resolveClaudeLaunchFlags(flagsDeps, record.sessionId, probeLaunch)
     const launchArgs = await deps.resolveLaunchArgs()
     const flags = await launchFlags
     const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = flags
@@ -274,6 +272,7 @@ export function claudeStructuredLaunchPart(
         prefixArgs,
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
+        ...(resumeAccount ? { resumeAccount } : {}),
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,

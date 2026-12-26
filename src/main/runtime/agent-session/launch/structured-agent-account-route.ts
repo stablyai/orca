@@ -1,3 +1,4 @@
+import type { ClaudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -19,6 +20,7 @@ export type StructuredLaunchRequest = {
   spawnToken: string
   accountFence?: AgentSessionRecord['accountHome']
   targetAccount?: TargetAccount
+  resumeAccount?: ClaudeChatAccount
   start?: { startedFor: string | undefined; passive: boolean; current: () => boolean }
   permissionMode?: AgentChatPermissionChoice
 }
@@ -29,17 +31,18 @@ type AccountFacts = {
   hostCredentials: boolean
   live: boolean
   selectedId: string | null
-  hostPick?: { id: string | null; by: 'person' | 'automatic' }
+  hostPick?: { id: string | null; by: 'person' | 'automatic'; keep?: true }
   autoSwitch: boolean
-  availability: ReadonlyMap<string | null, 'available' | 'removed' | 'unavailable'>
+  availability: Pick<ReadonlyMap<string | null, 'available' | 'removed' | 'unavailable'>, 'get'>
   attempt?: { accountId: string | null }
 }
 
+type KeptFailure = 'removed' | 'signed_out' | 'cannot_check'
 export type StructuredAccountRoute =
   | { kind: 'existing' }
   | { kind: 'keep-child' }
   | { kind: 'account'; accountId: string | null }
-  | { kind: 'unavailable' }
+  | { kind: 'unavailable'; reason?: KeptFailure; accountId?: string | null }
 
 export function structuredAgentAccountRoute(
   record: AgentSessionRecord,
@@ -61,6 +64,10 @@ export function structuredAgentAccountRoute(
     return facts.attempt ? { kind: 'unavailable' } : { kind: 'keep-child' }
   }
   const { selectedId, hostPick, availability, attempt } = facts
+  const kept = hostPick?.id === selectedId && hostPick.by === 'person' && hostPick.keep
+  if (!attempt && record.provider === 'claude' && !kept) {
+    return { kind: 'existing' }
+  }
   const automatic =
     hostPick === undefined
       ? facts.autoSwitch
@@ -68,11 +75,13 @@ export function structuredAgentAccountRoute(
   const move = pendingAccountMove(record)
   const keep = move && availability.get(move.accountId) !== 'removed' ? move.accountId : proven
   const accountId = attempt ? attempt.accountId : automatic ? selectedId : keep
-  return validAccountId(accountId) && availability.get(accountId) === 'available'
-    ? { kind: 'account', accountId }
-    : { kind: 'unavailable' }
+  const state = availability.get(accountId)
+  if (validAccountId(accountId) && state === 'available') {
+    return { kind: 'account', accountId }
+  }
+  const reason =
+    state === 'removed' ? 'removed' : state === 'unavailable' ? 'signed_out' : 'cannot_check'
+  return { kind: 'unavailable', accountId, reason }
 }
 
-export function manualAccountMovesEnabled(_provider: string): boolean {
-  return false
-}
+export { manualAccountMovesEnabled } from '../../../providers/accounts/manual-account-moves'

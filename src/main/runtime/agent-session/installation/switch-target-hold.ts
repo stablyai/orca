@@ -1,3 +1,5 @@
+import { automaticHostPick } from '../../../providers/accounts/host-account-mutation-queue'
+import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
 import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
@@ -38,7 +40,7 @@ export function switchTargetHold(
         observations: ReturnType<RateLimitService['cachedAccountUsage']>
       }
     | undefined
-  let authById: Map<string, { lastAuthenticatedAt: number }> | undefined
+  let authById: Map<string, { lastAuthenticatedAt: number; signedOutAt?: number }> | undefined
   let previousRoster: unknown
   type Grp = string | dE.AccountQuotaDemand | undefined
   const observations = (service: ReturnType<typeof rateLimits>) => {
@@ -49,6 +51,26 @@ export function switchTargetHold(
       }
     }
     return service ? cached?.observations : undefined
+  }
+  const managedReading = (
+    selected: string | null,
+    service: ReturnType<typeof rateLimits>,
+    s: ReturnType<typeof settings>
+  ) => {
+    const obs = observations(service)
+    const reading = obs
+      ? getObservedAccountUsage(obs, { accountId: selected, runtime: 'host', wslDistro: null })
+      : null
+    const roster = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
+    if (previousRoster !== roster) {
+      authById = new Map()
+      for (const account of roster ?? []) {
+        authById.set(account.id, account)
+      }
+      previousRoster = roster
+    }
+    const auth = selected ? authById?.get(selected) : undefined
+    return { auth, reading }
   }
   const hold = (account: string | null | undefined, group: Grp, now: number) => {
     const [service, s] = [rateLimits(), settings()]
@@ -87,19 +109,7 @@ export function switchTargetHold(
       return evalHold(account, agy.reading)
     }
     const selected = account === undefined ? (launchAccount?.() ?? null) : account
-    const obs = observations(service)
-    const reading = obs
-      ? getObservedAccountUsage(obs, { accountId: selected, runtime: 'host', wslDistro: null })
-      : null
-    const roster = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
-    if (previousRoster !== roster) {
-      authById = new Map<string, { lastAuthenticatedAt: number }>()
-      for (const account of roster ?? []) {
-        authById.set(account.id, account)
-      }
-      previousRoster = roster
-    }
-    const auth = selected ? authById?.get(selected) : undefined
+    const { auth, reading } = managedReading(selected, service, s)
     return evalHold(
       selected,
       reading,
@@ -108,7 +118,29 @@ export function switchTargetHold(
     )
   }
   readers.set(hold, observations)
-  return hold
+  const liveAccount = (id: string | null | undefined, model: string | undefined, now: number) => {
+    const s = settings()
+    if (provider === 'antigravity' || !s.automaticAccountSwitching) {
+      return
+    }
+    const selected = automaticHostPick(provider, s)
+    if (!selected || selected === id) {
+      return
+    }
+    if (!id) {
+      return 'unknown' as const
+    }
+    const { auth, reading } = managedReading(id, rateLimits(), s)
+    const out = Math.max(
+      auth?.signedOutAt ?? -Infinity,
+      (reading && usageSignedOutAt(reading)) ?? -Infinity
+    )
+    if (auth && out < auth.lastAuthenticatedAt) {
+      return hold(id, model, now) !== undefined ? ('spent' as const) : ('healthy' as const)
+    }
+    return 'unknown' as const
+  }
+  return Object.assign(hold, { liveAccount })
 }
 
 export async function selectedAccountRoom(

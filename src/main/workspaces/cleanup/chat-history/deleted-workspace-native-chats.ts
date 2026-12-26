@@ -137,7 +137,7 @@ export async function forgetHostNativeChats(
         if (host.hasSession(sessionId) || host.deps.hasOpenDispatch?.(chat)) {
           return false
         }
-        const tabShown = host.isSessionTabVisible(sessionId)
+        const tabShown = host.tabs.isSessionTabVisible(sessionId)
         let deleted: boolean | 'uncopied'
         try {
           deleted = await host.deps.store.forgetIdleChat(
@@ -180,7 +180,7 @@ async function closeForgottenChatTab(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: string
 ): Promise<void> {
-  await host.setSessionTabVisibility(sessionId, false).catch((error: unknown) => {
+  await host.tabs.setSessionTabVisibility(sessionId, false).catch((error: unknown) => {
     console.warn('[workspace-cleanup] Closing a deleted chat tab failed', error)
   })
 }

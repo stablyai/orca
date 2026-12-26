@@ -4168,6 +4168,7 @@
       "claudeAccountSetupFailed": "Seçilen Claude hesabı ayarlanamadı. Yeniden deneyin veya başka bir hesap seçin.",
       "claudeEffortInvalid": "Claude'un çaba düzeyi geçersiz; low, medium, high, xhigh veya max seçip yeniden gönderin.",
       "claudeManagedNotSignedIn": "Bu Claude hesabında oturum açık değil. Claude Hesapları ayarlarından yeniden oturum açın.",
+      "keptSignIn": "{{host}} üzerinde bu sohbetin kayıtlı hesabında oturum açıp iletiyi yeniden gönderin.",
       "claudeSystemNotSignedIn": "Claude oturumu açık değil. `{{loginCommand}}` komutunu çalıştırın veya Claude Hesapları ayarlarından bir hesap seçin.",
       "cliMissing": "Bu sohbetin çalıştığı bilgisayarda {{agent}} bulunamadı. Yükleyin veya Ayarlar → Ajanlar bölümündeki Komut ayarını kontrol edin.",
       "cliMissingInWslDistro": "{{agent}}, {{distro}} WSL dağıtımında yüklü değil. {{distro}} içine yükleyin veya Ayarlar → Ajanlar bölümündeki Komut ayarını kontrol edin.",

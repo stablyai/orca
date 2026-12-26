@@ -107,7 +107,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       const reply =
         pickedAgent === undefined
-          ? await host.readCommands(sessionId, clientRequestsCommands(ctx))
+          ? await host.reads.readCommands(sessionId, clientRequestsCommands(ctx))
           : await readPickedAgentCommands(host, ctx.runtime, sessionId, pickedAgent)
       return ctx.clientKind === 'mobile' ? projectCommandsReplyForMobile(reply) : reply
     }
@@ -120,7 +120,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
     handler: async (params, ctx) => {
       const readsWithoutModel = clientReadsOptionsWithoutModel(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      const options = await host.readOptions(params.sessionId, { readsWithoutModel })
+      const options = await host.mutations.readOptions(params.sessionId, { readsWithoutModel })
       const conversation = host.deps.store.getConversation(params.sessionId)
       const result = { ...options, sessionNeverStarted: conversation?.neverStarted }
       if (result.current.model === undefined && !readsWithoutModel) {
@@ -210,7 +210,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         // A floating read lists the folder it resolves to (above), never the unresolved one.
         const demands = !waits && !params.savedOnly && !follows
         const result = host
-          ? await host.readModelCatalog(request)
+          ? await host.reads.readModelCatalog(request)
           : demands
             ? await catalog.demandAndRead(request)
             : await catalog.read(request)

@@ -16,7 +16,7 @@ export const STRUCTURED_AGENT_SESSION_CANCEL_METHOD = defineMethod({
   params: CancelParams,
   handler: async (params, ctx) => {
     assertBotGroupSessionAccess(ctx.runtime, params.envelope.sessionId)
-    return requireStructuredCleanupHost(ctx).cancel(callerFor(ctx), params, {
+    return requireStructuredCleanupHost(ctx).mutations.cancel(callerFor(ctx), params, {
       // A group room shows no task strip, so nothing there could stop a spared task.
       sparesListedTasks: !isBotGroupMemberSession(params.envelope.sessionId)
     })

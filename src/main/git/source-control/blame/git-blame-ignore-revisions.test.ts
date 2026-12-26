@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
@@ -90,6 +91,32 @@ it('refreshes attribution when ignore files or their configuration change at the
   expect(await getBlame(repo, 'src/code.js', {}, ignored.headOid)).toMatchObject({
     kind: 'ready',
     commits: [{ author: 'Formatter Two' }]
+  })
+})
+
+it('refreshes a linked worktree when a deeper clone lets blame skip the ignored tip', async () => {
+  const clone = join(root, 'shallow')
+  const linked = join(root, 'linked')
+  await git(root, ['clone', '-q', '--depth=1', pathToFileURL(repo).href, clone])
+  await git(clone, ['worktree', 'add', '-q', '--detach', linked, 'HEAD'])
+  await writeFile(join(linked, 'ignore-revisions'), `${secondFormat}\n`)
+  await git(linked, ['config', 'blame.ignoreRevsFile', 'ignore-revisions'])
+
+  const before = await getBlame(linked, 'src/code.js')
+  expect(before).toMatchObject({ kind: 'ready', commits: [{ author: 'Formatter Two' }] })
+  if (before.kind !== 'ready') {
+    throw new Error('Expected a committed blame baseline')
+  }
+  await git(clone, ['fetch', '-q', '--deepen=1'])
+  const after = await getBlame(linked, 'src/code.js', {}, before.headOid)
+  expect(after).toMatchObject({ kind: 'ready', commits: [{ author: 'Formatter One' }] })
+  if (after.kind !== 'ready') {
+    throw new Error('Expected a changed blame baseline')
+  }
+  expect(after.headOid).not.toBe(before.headOid)
+  expect(await getBlame(linked, 'src/code.js')).toMatchObject({
+    kind: 'ready',
+    commits: [{ author: 'Formatter One' }]
   })
 })
 

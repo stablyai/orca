@@ -93,10 +93,13 @@ async function launchOverTransport(
   const conn = withOwnBuildLaunchEnv(transport, () => ownBuildVersion)
   // Acquire a holder before launch or WSL can idle-stop orcad's distro.
   const holder = options.holder ?? createWslDistroHolder({ userDataPath: userDataPath() })
-  // Read GUID alongside deploy; failure leaves the record without one.
-  let distroId = (options.readRegistryId ?? readWslDistroRegistryIdShared)(name).catch(() => null)
+  // Read GUID alongside deploy; failure leaves the record without one. A cached one hides a replacement.
+  const readId = options.recordedDistroId
+    ? rereadWslDistroRegistryIdShared
+    : readWslDistroRegistryIdShared
+  let distroId = (options.readRegistryId ?? readId)(name).catch(() => null)
   // No starting-distro stage: the Add boots a cold distro and says so before this; holding one never boots it.
-  const first = await holdWslDistroWithContext(name, target, conn, holder, options)
+  const first = await holdWslDistroWithContext(name, target, conn, holder, options, distroId)
   const { connectState, launchIdentity } = first
   let context = first.context
   const hints = wslOrcadConnectStateHints(connectState, context.activationRecord)

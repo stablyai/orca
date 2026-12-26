@@ -19,6 +19,10 @@ type Answer =
   | { action: 'admitted' }
   | ReturnType<typeof progress>
 type Offer = { id: string; keys: Map<string, string>; running?: Batch['running'] }
+const lane = (p: Provider) =>
+  p === 'claude'
+    ? 'activeClaudeManagedAccountIdsByRuntime'
+    : 'activeCodexManagedAccountIdsByRuntime'
 const none = { action: 'none' } as const
 type Receipt = {
   queue: accounts.HostAccountMutationQueue
@@ -44,6 +48,10 @@ export function watchSelectionReceipts(
   selections.set(runtime, active)
   accounts.selectionCommits.set(store, (queue, accountId, repeat, result) => {
     const { provider } = queue
+    if (repeat && manualAccountMovesEnabled(provider)) {
+      const selection = runtime.requireStore().getSettings()[lane(provider)]
+      repeat = !selection?.hostPick?.keep
+    }
     const prior = active.get(provider)
     if (repeat && prior?.pick.current()) {
       return
@@ -226,6 +234,16 @@ export async function manualSwitch(
       .finally(() => {
         receipt.offer ??= offer
       }))
+  }
+  const store = runtime.requireStore()
+  const key = lane(params.provider)
+  const selected = store.getSettings()[key]
+  if (selected?.hostPick?.keep && selected.host === params.accountId) {
+    if (!store.updateSettings) {
+      return none
+    }
+    const hostPick = { id: params.accountId, by: 'person' as const }
+    store.updateSettings({ [key]: { ...selected, hostPick } })
   }
   clearTimeout(receipt.timer)
   receipt.expires = 0

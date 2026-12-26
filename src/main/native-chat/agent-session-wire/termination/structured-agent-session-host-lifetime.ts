@@ -102,6 +102,7 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
         context.deps.adapter.holdsDispatch?.(sessionId) !== true)
     child.close = {
       cause,
+      ...('onEvicted' in ending && ending.onEvicted ? { onEvicted: ending.onEvicted } : {}),
       ...('evictedBy' in ending && ending.evictedBy ? { evictedBy: ending.evictedBy } : {}),
       ...('quit' in ending && ending.quit ? { quit: true as const } : {}),
       ...(resting ? { resting: true as const } : {}),

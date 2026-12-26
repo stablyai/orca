@@ -26,7 +26,9 @@ afterEach(() => {
 const HOST = LOCAL_EXECUTION_HOST_ID
 const WS = key(1)
 
-/** One workspace: group gA holds t1 and t2, group gB beside it holds t3. */
+const NOTES = '/repo/notes.md'
+
+/** One workspace: group gA holds t1 and t2, group gB beside it holds t3 and a file. */
 function splitSession(): WorkspaceSessionState {
   const session: WorkspaceSessionState = {
     activeRepoId: 'repo-1',
@@ -50,9 +52,19 @@ function splitSession(): WorkspaceSessionState {
   for (const tab of session.unifiedTabs![WS]!) {
     tab.groupId = tab.id === 't3' ? 'gB' : 'gA'
   }
+  session.unifiedTabs![WS]!.push({
+    ...session.unifiedTabs![WS]![0]!,
+    id: 'notes',
+    entityId: NOTES,
+    groupId: 'gB',
+    contentType: 'editor'
+  })
+  session.openFilesByWorktree = {
+    [WS]: [{ filePath: NOTES, relativePath: 'notes.md', worktreeId: WS, language: 'markdown' }]
+  }
   session.tabGroups![WS] = [
     { id: 'gA', worktreeId: WS, activeTabId: 't1', tabOrder: ['t1', 't2'] },
-    { id: 'gB', worktreeId: WS, activeTabId: 't3', tabOrder: ['t3'] }
+    { id: 'gB', worktreeId: WS, activeTabId: 't3', tabOrder: ['t3', 'notes'] }
   ]
   session.tabGroupLayouts![WS] = {
     type: 'split',
@@ -167,7 +179,13 @@ function expectParts(
       expect(held).toBeUndefined()
       continue
     }
-    const expected = share.kind === 'all' ? shared : projectLayoutGroups(shared, share.groupIds)
+    const expected =
+      share.kind === 'all'
+        ? shared
+        : {
+            ...projectLayoutGroups(shared, share.groupIds),
+            filesInOtherWindows: share.groupIds.has('gB') ? [] : [NOTES]
+          }
     expect(held).toEqual(expected)
     tabs.push(...held!.tabs.map((tab) => tab.id))
   }

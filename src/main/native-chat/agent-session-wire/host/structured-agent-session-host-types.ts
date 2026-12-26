@@ -93,6 +93,7 @@ type StructuredAgentSessionChildClose = {
   /** Retain the first Stop cause through all joined requests. */
   readonly cause: StructuredAgentSessionStopCause
   readonly evictedBy?: StructuredAgentSessionEvictedBy
+  onEvicted?: () => void
   /** Quit leftovers recover as crash state on next open. */
   readonly quit?: true
   /** Caller confirmed the child was idle before stopping it (idle sweep/release or idle quit). */
@@ -331,7 +332,7 @@ export type StructuredAgentSessionHostDeps = {
    *  throw while that account's folder is missing; `identity` names it regardless. */
   launchAccountHome?: (
     record: AgentSessionRecord,
-    purpose?: 'read' | 'identity'
+    purpose?: 'read' | 'identity' | 'selection'
   ) => Promise<AccountHome | null>
   /** The MCP servers a chat's agent launched with from Orca (a bot's own, the host list's), against
    *  what its next launch would get; a chat that got none never refreshes for tools. */

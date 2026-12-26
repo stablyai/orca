@@ -52,7 +52,10 @@ export function bindLivePaneMode2031Observation(session: LivePaneMode2031Observa
 }
 
 type PaneMode2031ResetSession = PaneSessionBase &
-  Pick<ConnectPanePtySession, 'clearPaneMode2031State' | 'mode2031ReplyScanState'>
+  Pick<
+    ConnectPanePtySession,
+    'clearPaneMode2031State' | 'mode2031ReplyScanState' | 'terminalCapabilityRepliesDisposable'
+  >
 
 export function bindPaneMode2031Reset(session: PaneMode2031ResetSession): void {
   session.clearPaneMode2031State = function (): void {
@@ -60,6 +63,7 @@ export function bindPaneMode2031Reset(session: PaneMode2031ResetSession): void {
     session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
     // Drop partial CSI tails on PTY replacement so unrelated streams cannot form a fabricated sequence.
     session.mode2031ReplyScanState = INITIAL_MODE_2031_REPLY_SCAN_STATE
+    session.terminalCapabilityRepliesDisposable.setMode2031Subscribed(false)
   }
 }
 
@@ -81,6 +85,7 @@ export function bindHiddenPaneMode2031Facts(
       getSystemPrefersDark()
     )
     session.deps.recordPaneMode2031Subscription?.(session.pane.id, mode)
+    session.terminalCapabilityRepliesDisposable.setMode2031Subscribed(true)
   }
   // Report a mode change skipped while the stream was down or another viewer held the grid (#10913).
   session.catchUpMode2031 = (): void => {
@@ -103,5 +108,6 @@ export function bindHiddenPaneMode2031Facts(
     }
     session.deps.paneMode2031Ref.current.delete(session.pane.id)
     session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
+    session.terminalCapabilityRepliesDisposable.setMode2031Subscribed(false)
   }
 }

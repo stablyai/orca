@@ -12,8 +12,39 @@ import {
 } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import { editorTabShowsFile } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import {
+  delayedEditorViewIds,
+  flushClosingEditorBuffers
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { isEntityOpenPending } from '../intents/layout-owner-pending-tabs'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+
+/** Another client can close a tab right after typing here: its editor hands its text over first. */
+function flushTabsClosedOnServer(
+  state: AppState,
+  changed: readonly string[],
+  cache: WorkspaceLayoutCache
+): void {
+  const views = delayedEditorViewIds()
+  if (views.length === 0) {
+    return
+  }
+  const closed = state.openFiles.filter(
+    (file) =>
+      file.runtimeEnvironmentId &&
+      changed.includes(file.worktreeId) &&
+      views.includes(file.id) &&
+      !cache[file.worktreeId]?.tabs.some(({ entityId }) =>
+        editorTabShowsFile(entityId, file, file.worktreeId)
+      )
+  )
+  if (closed.length > 0) {
+    flushClosingEditorBuffers(
+      state,
+      closed.map(({ id }) => id)
+    )
+  }
+}
 
 /**
  * Main's scan left these workspaces out and kept their unsaved texts. Its frame can arrive before this
@@ -24,7 +55,9 @@ export function keepMissingTexts(
   changed: Iterable<string>,
   cache: WorkspaceLayoutCache
 ): AppState {
-  const missing = [...changed].filter((key) =>
+  const keys = [...changed]
+  flushTabsClosedOnServer(store.getState(), keys, cache)
+  const missing = keys.filter((key) =>
     Object.values(cache[key]?.editorDrafts ?? {}).some((draft) => draft.workspaceMissing)
   )
   // A text recovered already has a tab there, while the waiting copies still carry the mark.

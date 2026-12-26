@@ -1,3 +1,7 @@
+import { setSelectedClaudeAccountIdForTarget } from '../../../claude-accounts/selection/runtime-selection'
+import { setSelectedCodexAccountIdForTarget } from '../../../codex-accounts/account-management/runtime-selection'
+import * as moves from '../../../providers/accounts/manual-account-moves'
+import { manualSwitch, watchSelectionReceipts } from './manual-switch-offer'
 import { selectedMoveTarget } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-selected'
 import { claudeService, fixture, holdOtherMoves } from './manual-switch-offer.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -37,7 +41,7 @@ it('admits only the original desktop once and leaves an idle chat on its exact h
         launchFence: 1
       })
     )
-    expect(rig.host.agentRunning(id)).toBe(false)
+    expect(rig.host.reads.agentRunning(id)).toBe(false)
   } finally {
     rmSync(home, { force: true, recursive: true })
   }
@@ -55,8 +59,39 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
     const adapter = runtime.getAutomaticSwitchRuntime().adapters.get('claude')!
     adapter.idle = service.accountMutationIdle
     adapter.terminal!.hostAccount = () => 'a'
-    const result = await desktopSelection(service.selectAccount('a'), 'a', 'desktop')
-    expect(result.manualSwitchId).toBeTruthy()
+    watchSelectionReceipts(runtime, store, async (_pick, batch) => {
+      batch.rows.set('x', async () => ({ key: 'x', live: false, run: async () => {} }))
+    })
+    const pick = () => desktopSelection(service.selectAccount('a'), 'a', 'desktop')
+    const marker = () => store.getSettings().activeClaudeManagedAccountIdsByRuntime?.hostPick
+    const target = { provider: 'claude', version: 1, accountId: 'a' } as const
+    const list = async () =>
+      manualSwitch(runtime, 'desktop', {
+        ...target,
+        manualSwitchId: (await pick()).manualSwitchId!
+      })
+    store.updateSettings({
+      activeClaudeManagedAccountId: 'a',
+      activeClaudeManagedAccountIdsByRuntime: {
+        host: 'a',
+        wsl: {},
+        hostPick: { id: 'a', by: 'automatic' }
+      }
+    })
+    const first = await list()
+    assert(first.action === 'offer')
+    const second = await list()
+    assert(second.action === 'offer')
+    expect(await manualSwitch(runtime, 'desktop', { ...target, offerId: first.offerId })).toEqual({
+      action: 'none'
+    })
+    expect(marker()?.keep).toBe(true)
+    expect(
+      await manualSwitch(runtime, 'desktop', { ...target, offerId: second.offerId })
+    ).toMatchObject({ action: 'admitted' })
+    expect(marker()).toEqual({ id: 'a', by: 'person' })
+    await pick()
+    expect(marker()).toEqual({ id: 'a', by: 'person' })
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
@@ -114,7 +149,7 @@ it('asks again if a sleeping chat starts before confirmation', async () => {
     await sent.result
     expect(again).toMatchObject({ action: 'offer', count: 1, liveCount: 1 })
     expect(await answer(offer.offerId)).toEqual({ action: 'none' })
-    expect(rig.host.agentRunning(id)).toBe(true)
+    expect(rig.host.reads.agentRunning(id)).toBe(true)
   } finally {
     rmSync(home, { recursive: true, force: true })
   }
@@ -212,5 +247,22 @@ it('lets a handed-over limit recovery resolve its target inside the move', async
     })
   } finally {
     rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('turns an automatic pick into a hand pick once, without undoing Move all', () => {
+  const guard = vi.spyOn(moves, 'manualAccountMovesEnabled')
+  for (const set of [setSelectedClaudeAccountIdForTarget, setSelectedCodexAccountIdForTarget]) {
+    const auto = { host: 'b', wsl: {}, hostPick: { id: 'b', by: 'automatic' } } as const
+    guard.mockReturnValue(false)
+    const moved = set(auto, 'b', undefined, 'person')
+    expect(moved.hostPick).toEqual({ id: 'b', by: 'person' })
+    guard.mockReturnValue(true)
+    expect(set(auto, 'b', undefined, 'person').hostPick).toEqual({
+      id: 'b',
+      by: 'person',
+      keep: true
+    })
+    expect(set(moved, 'b', undefined, 'person').hostPick).toEqual(moved.hostPick)
   }
 })

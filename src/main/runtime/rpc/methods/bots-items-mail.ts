@@ -185,7 +185,10 @@ export async function sendBotItemMail(
   for (const question of answeredChatQuestions(owed.changes)) {
     try {
       await runtime.ensureStructuredAgentSessionHost()
-      await getStructuredAgentSessionHost()?.skipAsyncQuestions(question.sessionId, question.itemId)
+      await getStructuredAgentSessionHost()?.mutations.skipAsyncQuestions(
+        question.sessionId,
+        question.itemId
+      )
     } catch (error) {
       console.warn('[bots] could not settle an answered chat question', error)
     }

@@ -1,3 +1,4 @@
+import { claudeChatAccount } from '../../../claude/structured/launch/claude-chat-account'
 import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import {
   isSignedOutReSignInMove,
@@ -86,14 +87,13 @@ export class UsageLimitAccountHolds {
     id: string,
     host: AttributionHost,
     limited: Omit<HostUsageLimitCut, 'chain'> & SwitchReset,
-    now = Date.now()
+    now = Date.now(),
+    preview = false
   ): Promise<void> {
     const record = host.store.getRecord(id)
-    const hit = usageLimitCutLaunch(
-      record,
-      signedOutCutFence(record?.launchedAccount?.fence, limited),
-      limited.signedOut ? undefined : limited.launchAccount
-    )
+    const fence = signedOutCutFence(record?.launchedAccount?.fence, limited)
+    const account = limited.signedOut ? undefined : limited.launchAccount
+    const hit = usageLimitCutLaunch(record, fence, account)
     const auto = host.usageLimitAutoContinue
     this.auto = auto
     const adapter = record && auto?.automaticSwitchAdapters?.get(record.provider)
@@ -121,12 +121,11 @@ export class UsageLimitAccountHolds {
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
       if (record && record.location.wslDistro === null) {
-        // Off WSL a launch home follows only the provider's selection, never the chat.
-        const target = JSON.stringify([binding.witness, record.provider])
-        const launch =
-          this.launchHomes.get(target) ??
-          Promise.resolve(host.launchAccountHome?.(record)).then((h) => h ?? null)
-        this.launchHomes.set(target, launch)
+        const kept = !preview && claudeChatAccount(record)
+        const target = JSON.stringify([binding.witness, record.provider, kept && [kept.accountId]])
+        const purpose = preview ? 'selection' : undefined
+        const launch = this.launchHomes.get(target) ?? host.launchAccountHome?.(record, purpose)
+        this.launchHomes.set(target, launch ?? Promise.resolve(null))
         let home = (await launch) ?? record.accountHome
         movedTo = hit.home && !sameAccountHome(home, hit.home) ? home : null
         // In the same home, the selected account or sign-in method may differ from the cut's.
@@ -288,10 +287,8 @@ export class UsageLimitAccountHolds {
 
   movedAndDue(id: string, read: HostUsageLimitCut, now: number): boolean {
     const cut = this.withSwitchReset(id, read)
-    const hold =
-      isFreeMove(this.movedSince.get(id), cut) && this.schedulable(id, cut, now)
-        ? this.verdict(id, cut, now)
-        : null
+    const due = isFreeMove(this.movedSince.get(id), cut) && this.schedulable(id, cut, now)
+    const hold = due ? this.verdict(id, cut, now) : null
     return Boolean(hold && !hold.unknownReset && !hold.awaitingRoom && hold.resetsAt <= now)
   }
 

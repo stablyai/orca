@@ -24085,6 +24085,7 @@
         "startTimedOut": "{{agent}} запускается слишком долго: нет ответа на {{method}} за {{seconds}} с.",
         "startTimedOutKeepsHappening": "Если это повторяется, возможно, компьютер с этим чатом перегружен.",
         "notSignedIn": "Вход в {{agent}} не выполнен.",
+        "keptSignIn": "Войдите на {{host}} в сохранённый аккаунт этого чата и отправьте сообщение ещё раз.",
         "claudeSystemNotSignedIn": "Вход в Claude не выполнен. Выполните `{{loginCommand}}` или выберите учётную запись в настройках учётных записей Claude.",
         "claudeManagedNotSignedIn": "Вход в эту учётную запись Claude не выполнен. Войдите снова в настройках учётных записей Claude.",
         "codexSystemNotSignedIn": "Вход в Codex не выполнен. Выполните `{{loginCommand}}`.",

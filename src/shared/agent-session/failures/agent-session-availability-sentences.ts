@@ -22,6 +22,9 @@ export function notSignedInSentence(
   say: AgentSessionFailureSay,
   surface: AgentSessionFailureSurface = 'row'
 ): string {
+  if (fact.keptAccount === 'signed_out') {
+    return say('keptSignIn', { host: context.hostName ?? 'the computer running this chat' })
+  }
   const signIn = agentSessionSetupFor(context.agentName ?? context.provider)
   const copy = say(signIn ? agentSessionSignInCopyId(signIn.agent, fact.account) : 'notSignedIn', {
     ...agent(say, context),

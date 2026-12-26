@@ -182,6 +182,7 @@ export const ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND =
 export type AgentSessionFailureFact = {
   kind: AgentSessionFailureKind
   account?: AgentSessionAccountKind
+  keptAccount?: 'removed' | 'signed_out' | 'cannot_check'
   /** Provider diagnostic, rejected model/plugin identity, or the host error on `launchPreparationFailed`; never Orca's sentence. */
   detail?: ProviderDiagnostic
   /** On `restartFailed` and `startFailed`: the refusal that kept the agent from starting. On
@@ -249,6 +250,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
   const usageLimit = readAgentSessionUsageLimit(extra.usageLimit)
   return {
     kind,
+    ...(extra.keptAccount ? { keptAccount: extra.keptAccount } : {}),
     ...(extra.account ? { account: extra.account } : {}),
     ...(detail ? { detail } : {}),
     ...(extra.refusal ? { refusal: extra.refusal } : {}),
@@ -313,28 +315,27 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
   if (!isPlainRecord(value) || !isAgentSessionFailureKind(value.kind)) {
     return undefined
   }
-  const refusal = readAgentSessionRefusalReference(value.refusal)
-  const attachment = readAttachmentProblem(value.attachment)
-  const retry = readProviderRetry(value.retry)
-  const argumentProblem = readAgentSessionArgumentProblem(value.argumentProblem)
-  const requestTimeout = readAgentSessionRequestTimeout(value.requestTimeout)
+
   const agentSwitch = readAgentSwitchFailure(value.agentSwitch)
+  const kept = value.keptAccount
   return agentSessionFailureFact(value.kind, {
+    keptAccount:
+      kept === 'removed' || kept === 'signed_out' || kept === 'cannot_check' ? kept : undefined,
     ...(value.account === 'managed' || value.account === 'system'
       ? { account: value.account }
       : {}),
     ...(isProviderDiagnostic(value.detail) ? { detail: value.detail } : {}),
-    ...(refusal ? { refusal } : {}),
-    ...(attachment ? { attachment } : {}),
-    ...(retry ? { retry } : {}),
+    refusal: readAgentSessionRefusalReference(value.refusal),
+    attachment: readAttachmentProblem(value.attachment),
+    retry: readProviderRetry(value.retry),
     usageLimit: value.usageLimit,
-    ...(argumentProblem ? { argumentProblem } : {}),
+    argumentProblem: readAgentSessionArgumentProblem(value.argumentProblem),
     ...(value.neverReachedAgent === true ? { neverReachedAgent: true as const } : {}),
     ...(value.startFinal === true ? { startFinal: true as const } : {}),
     ...(value.backgroundStop === 'task' || value.backgroundStop === 'all'
       ? { backgroundStop: value.backgroundStop }
       : {}),
-    ...(requestTimeout ? { requestTimeout } : {}),
+    requestTimeout: readAgentSessionRequestTimeout(value.requestTimeout),
     failedMcpServer: readFailedMcpServer(value.failedMcpServer),
     ...readModelFailureFields(value),
     ...(agentSwitch ? { agentSwitch } : {}),
