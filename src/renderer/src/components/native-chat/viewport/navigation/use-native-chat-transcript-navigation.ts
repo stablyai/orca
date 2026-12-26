@@ -34,7 +34,7 @@ import type { NativeChatNavigationRequest } from './use-native-chat-navigation-r
 import {
   hasBotItemQuestionInChat,
   useQuestionAwareNavigation
-} from '@/components/bots/items/bot-item-question-chat-target'
+} from '@/components/bots/items/opening/bot-item-question-chat-target'
 import { NativeChatViewTabContext } from '../../pane/ownership/native-chat-view-memory'
 
 export { useNativeChatNavigationRequest } from './use-native-chat-navigation-request'

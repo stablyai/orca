@@ -32,14 +32,14 @@ import {
   cancelBotItemQuestionOpen,
   retireFailedQuestionReplacement,
   questionOwnershipUnavailable
-} from '../items/bot-item-question-chat-target'
+} from '../items/opening/bot-item-question-chat-target'
 import {
   botQuestionOpen,
   retryBotQuestionOpen,
   botQuestionFailureFeedback,
   settleBotQuestionOpen,
   type BotQuestionOpen
-} from '../items/bot-question-open'
+} from '../items/opening/bot-question-open'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
 type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost

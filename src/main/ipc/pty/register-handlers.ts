@@ -34,7 +34,8 @@ import {
   setInvalidatePendingPtyDrainPolicy,
   setInvalidatePendingPtyDrainPriority
 } from './delivery/visibility-state'
-import { setRebindProviderListeners, setDidFinishLoadHandler } from './provider/listener-lifecycle'
+import { setRebindProviderListeners } from '../../providers/pty/local-provider-listeners'
+import { setDidFinishLoadHandler } from './provider/listener-lifecycle'
 import { clearDidFinishLoadHandler } from './delivery/lifecycle-reset'
 import {
   disposeActivePtyWindowHolders,

@@ -1,10 +1,10 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
-import type { BotItemQuestionChatTarget } from '@/components/bots/items/bot-item-question-chat-target'
+import type { BotItemQuestionChatTarget } from '@/components/bots/items/opening/bot-item-question-chat-target'
 import {
   isCurrentBotItemQuestionOpen,
   retainQuestionResource,
   useBotItemQuestionChatTarget
-} from '@/components/bots/items/bot-item-question-chat-target'
+} from '@/components/bots/items/opening/bot-item-question-chat-target'
 import { isChatTabDrawnByThisWindow } from '@/lib/workspace/ownership/chat-tab-window'
 import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'

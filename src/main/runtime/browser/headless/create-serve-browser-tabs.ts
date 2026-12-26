@@ -16,8 +16,8 @@ export function createServeBrowserTabs(
         (bindings.agentBridge?.tabList?.(worktreeId).tabs ?? []).map((tab) => tab.browserPageId)
       ),
     savedWorktreeIds: () =>
-      (host.store?.getWorkspaceSessionHostIds?.() ?? []).flatMap((hostId) =>
-        Object.keys(host.store?.getWorkspaceSession?.(hostId)?.browserTabsByWorktree ?? {})
+      (host.store?.getWorkspaceSessionHostIds() ?? []).flatMap((hostId) =>
+        Object.keys(host.store?.getWorkspaceSession(hostId).browserTabsByWorktree ?? {})
       ),
     session: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
     hostId: (worktreeId) => sessions.sessionHostIdOf(worktreeId),

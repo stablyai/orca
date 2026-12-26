@@ -11,8 +11,8 @@ import {
   isQuestionReplacementPending,
   claimBotItemQuestion,
   consumeBotItemQuestion
-} from '@/components/bots/items/bot-item-question-chat-target'
-import type { BotItemQuestionChatTarget } from '@/components/bots/items/bot-item-question-chat-target'
+} from '@/components/bots/items/opening/bot-item-question-chat-target'
+import type { BotItemQuestionChatTarget } from '@/components/bots/items/opening/bot-item-question-chat-target'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { botQuestionMessage } from './bot-question-message'

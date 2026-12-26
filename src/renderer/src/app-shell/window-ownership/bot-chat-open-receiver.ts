@@ -5,7 +5,7 @@ import {
   beginBotItemQuestionOpen,
   isCurrentBotItemQuestionOpen,
   retireFailedQuestionReplacement
-} from '@/components/bots/items/bot-item-question-chat-target'
+} from '@/components/bots/items/opening/bot-item-question-chat-target'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
