@@ -247,9 +247,8 @@ function renderCardPreview(
       Boolean(opts.failed) ||
       canOfferReset(p, { canRedeemReset: count > 0 }))
   const footer =
-    count > 0 ? (
+    count > 0 && !opts.unsupported ? (
       <CodexResetCredits
-        unsupportedRuntime={opts.unsupported}
         resetCreditCount={count}
         resetCreditExpiry={formatResetCreditExpiry(p.rateLimitResetCredits?.nextExpiresAt, count)}
         canRedeemReset={canShow}

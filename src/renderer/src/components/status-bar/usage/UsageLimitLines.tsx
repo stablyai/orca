@@ -9,6 +9,7 @@ import { formatCursorUsageBucketLabel } from '#shared/agent-usage/rate-limits/cu
 import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import {
   createPoolGroupLabelIndex,
+  formatPoolGroupLabel,
   isGroupedUsagePool
 } from '#shared/agent-usage/display/grouped-usage-pool'
 import {
@@ -26,6 +27,9 @@ import { formatLocalizedResetDuration, formatResetsInCaption } from './usage-res
 
 /** The account list's Used/Left setting; null where usage keeps its own layout. */
 export const UsageListContext = createContext<UsagePercentageDisplay | null>(null)
+
+/** Whether the account list has a column for the model a limit belongs to. */
+export const UsageListGroupedContext = createContext(false)
 
 /** When the account list last saw a limit reset; readings are drawn as of then. */
 export const UsageListExpiryContext = createContext(0)
@@ -49,7 +53,7 @@ function useWidestLabel(lines: string): string {
   return useMemo(() => widestLabel(lines.split('\n')), [lines])
 }
 
-/** Limits as "5h ▬▬ 1h 12m", aligned with the other rows of the list. */
+/** Limits as "5h ▬▬ 1h 12m", aligned with the other rows of the list; a model's name stands once, on its first limit. */
 export function UsageLimitLines({
   limits,
   sections,
@@ -66,16 +70,16 @@ export function UsageLimitLines({
   const intlLocale = useIntlLocale()
   const display = useContext(UsageListContext)
   const now = useContext(UsageListTimeContext)
+  const grouped = useContext(UsageListGroupedContext) && !summary
   const shown = sections.filter((section): section is UsageSection => Boolean(section.window))
   const poolLabels = createPoolGroupLabelIndex(limits.buckets ?? [])
   const week = t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk')
   const shortLabel = ({ label, window }: UsageSection): string => {
     if (isGroupedUsagePool(window)) {
-      const ownWindow = summary && !isScopedUsageWindow(limits, window)
-      return (
-        (ownWindow && formatPoolRosterLabel({ ...window, group: '' }, poolLabels, t)) ||
-        formatPoolRosterLabel(window, poolLabels, t)
-      )
+      const ownWindow = grouped || (summary && !isScopedUsageWindow(limits, window))
+      const windowLabel =
+        ownWindow && formatPoolRosterLabel({ ...window, group: '' }, poolLabels, t)
+      return windowLabel || (grouped ? '' : formatPoolRosterLabel(window, poolLabels, t))
     }
     if (window === limits.fableWeekly) {
       return `${label} ${week}`
@@ -88,13 +92,16 @@ export function UsageLimitLines({
     return null
   }
   const blocked = getBlockedUsageWindows(limits)
+  const groupOf = (section: UsageSection | undefined): string | null =>
+    section && isGroupedUsagePool(section.window) ? section.window.group : null
 
   return (
     <div
       data-usage-limits
       className={cn(
-        'grid grid-cols-subgrid text-xs text-muted-foreground',
-        summary ? 'col-span-full' : 'col-[3/-1] @max-[320px]:col-[2/-1]',
+        'grid grid-cols-subgrid text-muted-foreground',
+        summary ? 'col-span-full text-xs' : 'col-[3/-1] text-2xs @max-[320px]:col-[2/-1]',
+        grouped && '@max-[320px]:pt-0.5',
         className
       )}
     >
@@ -105,18 +112,27 @@ export function UsageLimitLines({
         // A blocked limit frees up when its blocker resets, not at its own reset.
         const resetsAt = blocker?.resetsAt ?? section.window.resetsAt
         const caption = formatResetsInCaption(resetsAt, now, intlLocale, t)
+        const dimmed = isUsageDimmed(usedPercent, blocker !== undefined, !summary)
+        const group = grouped ? groupOf(section) : null
+        const startsGroup = index === 0 || group !== groupOf(shown[index - 1])
+        // A window the agent only names, such as "Requests per month", is too long for the short column.
+        const isNamed = group !== null && !(section.window.windowMinutes > 0)
+        const model = group !== null && startsGroup ? formatPoolGroupLabel(group, poolLabels) : ''
         return (
           <UsageLimitLine
             key={section.label}
-            label={labels[index]}
+            label={isNamed ? `${model} ${labels[index]}`.trim() : labels[index]}
             widest={widest}
             reading={formatUsageReading(limits, section, display, t, reason)}
             caption={caption}
             resetsIn={formatLocalizedResetDuration(resetsAt, now, intlLocale)}
+            model={isNamed ? '' : model}
+            place={!grouped ? 'plain' : group === null || isNamed ? 'spanning' : 'short'}
+            spaced={grouped && startsGroup && index > 0}
             usedPercent={usedPercent}
             display={display}
-            dimmed={isUsageDimmed(usedPercent, blocker !== undefined, !summary)}
-            plain={summary}
+            dimmed={dimmed}
+            summary={summary}
           />
         )
       })}
@@ -131,10 +147,13 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
   reading,
   caption,
   resetsIn,
+  model,
+  place,
+  spaced,
   usedPercent,
   display,
   dimmed,
-  plain
+  summary
 }: {
   label: string
   /** The account's widest label, worked out once for all its lines. */
@@ -142,13 +161,45 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
   reading: string
   caption: string | null
   resetsIn: string | null
+  /** The model's name on its first limit, else empty. */
+  model: string
+  /** Whether the list has a model column, and whether the label fits beside it or takes its place too. */
+  place: 'plain' | 'short' | 'spanning'
+  /** The first limit of a further model. */
+  spaced: boolean
   usedPercent: number
   display: UsagePercentageDisplay
   dimmed: boolean
-  plain: boolean
+  summary: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const spoken = [reading, caption].filter(Boolean).join(', ')
+  const inColumns = place !== 'plain'
+  const bar = Number.isFinite(usedPercent) ? (
+    <UsageBar
+      usedPercent={usedPercent}
+      display={display}
+      tone={summary || dimmed ? 'plain' : 'health'}
+      // The first popover's grey bars match the status bar's.
+      trackClassName={summary ? 'bg-foreground/20' : STRONG_USAGE_TRACK_CLASS}
+      className={cn(
+        'h-1 shrink-0',
+        summary && 'w-[72px] *:bg-muted-foreground',
+        inColumns
+          ? cn(
+              'mt-px w-11 @max-[320px]:w-[45px] @max-[215px]:col-span-full @max-[215px]:row-start-2 @max-[215px]:w-full!',
+              dimmed && 'opacity-50'
+            )
+          : '@max-[240px]:col-span-full @max-[240px]:row-start-2 @max-[240px]:w-full!',
+        !summary && !inColumns && 'w-12',
+        getDisplayedUsagePercentage(usedPercent, display) > 0 && '[&>span]:min-w-1'
+      )}
+    />
+  ) : (
+    <span>{formatBareUsagePercentage(usedPercent, display, t)}</span>
+  )
+  // A blocked limit waits for the spent one, whose line already says how long.
+  const time = dimmed && !summary ? null : resetsIn
   return (
     // Without a countdown beside the bar, the hover says when the limit reset.
     <UsageReadingTooltip read={() => (resetsIn ? reading : spoken)}>
@@ -156,37 +207,54 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
         role="img"
         aria-label={spoken}
         className={cn(
-          'col-span-full grid min-h-5 grid-cols-subgrid items-center py-0.5',
-          dimmed && 'opacity-50'
+          'col-span-full grid grid-cols-subgrid items-center',
+          summary
+            ? 'min-h-5 py-0.5'
+            : inColumns
+              ? 'min-h-[15px] leading-[15px] @max-[215px]:pb-[3px]'
+              : 'min-h-4 @max-[240px]:pb-[3px]',
+          spaced && 'mt-2',
+          dimmed && !inColumns && 'opacity-50'
         )}
       >
-        {/* Every label is as wide as the account's widest, so its bars wrap below their labels together. */}
-        <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 @max-[240px]:contents">
-          <span
-            data-usage-label
-            data-widest={widest}
-            className="min-w-0 text-right wrap-anywhere after:invisible after:block after:h-0 after:overflow-hidden after:whitespace-pre after:content-[attr(data-widest)] @max-[240px]:text-left"
-          >
-            {label}
-          </span>
-          {Number.isFinite(usedPercent) ? (
-            <UsageBar
-              usedPercent={usedPercent}
-              display={display}
-              tone={plain || dimmed ? 'plain' : 'health'}
-              // The first popover's grey bars match the status bar's.
-              trackClassName={plain ? 'bg-foreground/20' : STRONG_USAGE_TRACK_CLASS}
+        {inColumns ? (
+          <>
+            {place === 'short' ? (
+              <span className="text-right wrap-anywhere @max-[320px]:text-left">{model}</span>
+            ) : null}
+            <span
+              data-usage-label
               className={cn(
-                plain && '*:bg-muted-foreground',
-                'h-1 w-[72px] shrink-0 @max-[240px]:col-span-full @max-[240px]:row-start-2 @max-[240px]:w-full!',
-                getDisplayedUsagePercentage(usedPercent, display) > 0 && '[&>span]:min-w-1'
+                '-ml-0.5 @max-[320px]:ml-0.5',
+                place === 'spanning' &&
+                  'col-span-2 w-20 min-w-full text-right wrap-anywhere @max-[320px]:ml-0 @max-[320px]:w-0 @max-[320px]:text-left'
               )}
-            />
-          ) : (
-            <span>{formatBareUsagePercentage(usedPercent, display, t)}</span>
+            >
+              {label}
+            </span>
+            {bar}
+          </>
+        ) : (
+          // Every label is as wide as the account's widest, so its bars wrap below their labels together.
+          <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 @max-[240px]:contents">
+            <span
+              data-usage-label
+              data-widest={widest}
+              className="min-w-0 text-right wrap-anywhere after:invisible after:block after:h-0 after:overflow-hidden after:whitespace-pre after:content-[attr(data-widest)] @max-[240px]:text-left"
+            >
+              {label}
+            </span>
+            {bar}
+          </span>
+        )}
+        <span
+          className={cn(
+            'text-right whitespace-nowrap tabular-nums',
+            inColumns && '-ml-0.5 min-w-[41px] @max-[320px]:ml-0.5'
           )}
+        >
+          {time}
         </span>
-        <span className="text-right whitespace-nowrap tabular-nums">{resetsIn}</span>
       </div>
     </UsageReadingTooltip>
   )

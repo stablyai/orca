@@ -146,6 +146,7 @@ export function buildClaudeStatusSwitchGroups(
           const organization =
             getClaudeAccountOrganizationLabel(account) ??
             translate('accounts.claude.personalOrganization', 'Personal')
+          const distro = target.runtime === 'wsl' ? getCodexStatusRuntimeLabel(target) : null
           return {
             id: account.id,
             identityIds: ids,
@@ -155,13 +156,13 @@ export function buildClaudeStatusSwitchGroups(
             label: getManagedAccountInlineLabel(account),
             active: selected !== undefined,
             runtimeTarget: target,
-            detail: [
-              signInCopy.detail,
-              organization,
-              target.runtime === 'wsl' ? getCodexStatusRuntimeLabel(target) : null
-            ]
-              .filter(Boolean)
-              .join(' · '),
+            detail: [signInCopy.detail, organization, distro].filter(Boolean).join(' · '),
+            // Why not "Signed out": the row's heading or its own status already says so.
+            note:
+              [account.mismatchedLogin ? signInCopy.detail : null, distro]
+                .filter(Boolean)
+                .join(' · ') || null,
+            email: account.email,
             ...(signedOut ? { disabled: true, needsSignIn: true, hint: signInCopy.hint } : {})
           }
         })

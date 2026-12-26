@@ -22,6 +22,7 @@ import type {
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-labels'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
@@ -30,12 +31,16 @@ import { antigravityChatBillingSource } from '@/components/provider-accounts/ant
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountUsageGauge } from './AccountUsageGauge'
-import { AntigravityUnreadUsage, antigravityUnreadStatusResolver } from './AntigravityUnreadUsage'
-import { CodexResetCredits } from './CodexResetCredits'
+import {
+  AntigravityLiveSignedOut,
+  AntigravityUnreadUsage,
+  antigravityUnreadStatusResolver,
+  isAntigravitySignedOut
+} from './AntigravityUnreadUsage'
+import { formatResetCreditsAvailableLabel, formatResetCreditsDetail } from './CodexResetCredits'
+import { accountRowNotes } from './account-row-note'
 import { getAccountOwnerKey } from './owner-account-rows'
 import { appStoreActions } from '@/store/actions'
-
-const noop = (): void => {}
 
 type AntigravitySwitcherProps = {
   antigravity: ProviderRateLimits
@@ -48,6 +53,9 @@ type AntigravitySwitcherRow = {
   id: string
   label: string
   detail?: string
+  /** The part of `detail` that stays in sight. */
+  note?: string
+  email: string | null
   active: boolean
   /** True when agy already holds this account and launches keep it, so clicking is a no-op. */
   current: boolean
@@ -257,6 +265,9 @@ function AntigravitySwitcherForOwner({
       : ownerUsage.rateLimits.inactiveAntigravityReads
   )
   const { launchesUse, changed } = antigravityDriftNotes(state)
+  // Why: a signed-out login's last numbers would read as an account that still works.
+  const readingOf = (id: string): ProviderRateLimits | null =>
+    unreadStatusFor(id) === 'sign-in-hold' ? null : (cachedById.get(id)?.rateLimits ?? null)
 
   const sourceAccounts = state
     ? state.accounts.map((account) => ({
@@ -284,24 +295,29 @@ function AntigravitySwitcherForOwner({
   const rows: AntigravitySwitcherRow[] = sourceAccounts.map((account) => {
     const active = activeAccountId === account.id
     const current = active && (selectedAccountId === null || selectedAccountId === account.id)
-    const cachedUsage = cachedById.get(account.id)?.rateLimits ?? null
+    const cachedUsage = readingOf(account.id)
     const label = getOptionalEmailAccountPrimaryLabel(account, savedLabel)
     const namedEmail = account.email && label !== account.email ? account.email : null
-    const statusDetail =
+    const drift =
       account.id === launchesUse
         ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
         : launchesUse && active
           ? t('accounts.antigravity.loginNow', "agy's login right now")
-          : !active && account.id !== liveRowId && cachedUsage?.updatedAt
-            ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
-                time: formatTimeAgo(cachedUsage.updatedAt, t)
-              })
-            : null
-    const detail = [namedEmail, statusDetail].filter(Boolean).join(' · ') || undefined
+          : null
+    const lastRead =
+      !drift && !active && account.id !== liveRowId && cachedUsage?.updatedAt
+        ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
+            time: formatTimeAgo(cachedUsage.updatedAt, t)
+          })
+        : null
+    const note = [namedEmail, drift].filter(Boolean).join(' · ') || undefined
+    const detail = [note, lastRead].filter(Boolean).join(' · ') || undefined
     return {
       id: account.id,
       label,
       detail,
+      note,
+      email: account.email,
       active,
       current,
       cachedUsage
@@ -309,15 +325,25 @@ function AntigravitySwitcherForOwner({
   })
 
   const liveRow = rows.find((row) => row.id === liveRowId)
+  const liveSignedOut = liveRow !== undefined && isAntigravitySignedOut(antigravity)
   const unlistedLabel =
     chatBilling?.name ??
     antigravity.usageMetadata?.account?.email ??
     state?.currentAccount?.email ??
     undefined
 
+  // Why: a switch empties the live reading for a moment; the last numbers keep the list from moving.
+  const liveIsEmpty = antigravity.status === 'fetching' && !hasUsageData(antigravity)
   const renderRowUsage = (row: AntigravitySwitcherRow): React.ReactNode => {
+    if (row === liveRow && liveIsEmpty && row.cachedUsage) {
+      return <AccountUsageGauge limits={row.cachedUsage} isFetching />
+    }
     if (row === liveRow) {
-      return <LiveAccountUsage limits={antigravity} />
+      return liveSignedOut ? (
+        <AntigravityLiveSignedOut limits={antigravity} />
+      ) : (
+        <LiveAccountUsage limits={antigravity} />
+      )
     }
     if (row.cachedUsage) {
       return <AccountUsageGauge limits={row.cachedUsage} isFetching={false} />
@@ -327,36 +353,26 @@ function AntigravitySwitcherForOwner({
   }
 
   const resetCreditCount = antigravity.rateLimitResetCredits?.availableCount ?? 0
-  const resetCreditsFooter =
-    resetCreditCount > 0 ? (
-      <CodexResetCredits
-        unsupportedRuntime="antigravity"
-        resetCreditCount={resetCreditCount}
-        resetCreditExpiry={formatResetCreditExpiry(
-          antigravity.rateLimitResetCredits?.nextExpiresAt,
-          resetCreditCount,
-          t
-        )}
-        canRedeemReset={false}
-        isRedeemingReset={false}
-        onReset={noop}
-      />
-    ) : null
-
-  const readingFooter =
-    changed || resetCreditsFooter ? (
-      <div className="space-y-2">
-        {resetCreditsFooter}
-        {changed ? (
-          <p className="text-[11px] text-muted-foreground">
-            {t(
-              'accounts.antigravity.changed',
-              'The native account changed. Select a saved account again before launching agy.'
-            )}
-          </p>
-        ) : null}
-      </div>
-    ) : undefined
+  const resetDetail =
+    resetCreditCount > 0
+      ? formatResetCreditsDetail(
+          formatResetCreditsAvailableLabel(resetCreditCount, 'antigravity', t),
+          formatResetCreditExpiry(
+            antigravity.rateLimitResetCredits?.nextExpiresAt,
+            resetCreditCount,
+            t
+          )
+        )
+      : null
+  const noteFor = accountRowNotes(rows.map((row) => row.email))
+  const readingFooter = changed ? (
+    <p className="text-[11px] text-muted-foreground">
+      {t(
+        'accounts.antigravity.changed',
+        'The native account changed. Select a saved account again before launching agy.'
+      )}
+    </p>
+  ) : undefined
 
   return (
     <ProviderDetailsMenu
@@ -367,17 +383,22 @@ function AntigravitySwitcherForOwner({
         'accounts.antigravity.openSwitcherAria',
         'Open Antigravity details and account switcher'
       )}
+      signedOut={liveSignedOut}
       open={open}
       onOpenChange={handleOpenChange}
     >
       <AccountSwitchSection
-        readings={[antigravity, ...rows.map((row) => (row === liveRow ? null : row.cachedUsage))]}
+        readings={[
+          antigravity,
+          ...rows.map((row) => (row === liveRow && !liveIsEmpty ? null : row.cachedUsage))
+        ]}
         unlisted={
           liveRow ? null : (
             <UnlistedAccountUsage
               limits={antigravity}
               label={unlistedLabel}
               active={!rows.some((row) => row.active)}
+              detail={resetDetail}
               footer={readingFooter}
             />
           )
@@ -390,7 +411,10 @@ function AntigravitySwitcherForOwner({
           <AccountSwitchRowItem
             key={row.id}
             label={row.label}
-            detail={row.detail}
+            detail={
+              [row.detail, row === liveRow ? resetDetail : null].filter(Boolean).join('\n') || null
+            }
+            note={noteFor(row.email, row.detail, row.note)}
             active={row.active}
             paused={
               owner.wslHostDistro === null &&

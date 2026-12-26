@@ -5,7 +5,9 @@ import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/obser
 import {
   CodexResetActionButton,
   CodexResetConfirmation,
-  CodexResetCredits
+  CodexResetCredits,
+  formatResetCreditsAvailableLabel,
+  formatResetCreditsDetail
 } from './CodexResetCredits'
 import * as copy from './claude-reset-copy'
 import { useClaudeResetAction } from './use-claude-reset-action'
@@ -98,7 +100,7 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
   )
   const now = useResetExpiryClock(a.claude ? usageResetTimes(a.claude) : [])
   if (a.disabled || !a.claude) {
-    return { rowAction: null, dialog: undefined, panelFooter: undefined }
+    return { rowAction: null, dialog: undefined, panelFooter: undefined, panelDetail: null }
   }
   const count = reset.resetCreditCount
   const tooltip =
@@ -128,15 +130,20 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
     hostLabel: a.hostLabel
   })
   const dialog = dialogProps ? <CodexResetConfirmation {...dialogProps} /> : undefined
+  const available =
+    a.needsSignIn || !count
+      ? null
+      : a.isWsl
+        ? formatResetCreditsAvailableLabel(count, 'wsl', t)
+        : copy.formatClaudeResetAvailableLabel(count, t)
   const panelFooter =
-    !a.needsSignIn && count !== null && count > 0 ? (
+    available && count && showResetButton ? (
       <CodexResetCredits
-        unsupportedRuntime={a.isWsl ? 'wsl' : undefined}
         resetCreditCount={count}
         resetCreditExpiry={reset.resetCreditExpiry}
-        availableLabel={a.isWsl ? undefined : copy.formatClaudeResetAvailableLabel(count, t)}
+        availableLabel={available}
         actionTooltip={tooltip}
-        canRedeemReset={showResetButton}
+        canRedeemReset
         isRedeemingReset={reset.isRedeemingReset}
         resetFailed={reset.resetFailed}
         disabled={reset.resetBlocked}
@@ -144,5 +151,7 @@ export function useClaudeResetSlots(a: ClaudeResetSlotsArgs) {
         asMenuItem
       />
     ) : undefined
-  return { rowAction, dialog, panelFooter }
+  // Why on hover too: a reset that cannot be used here shows nowhere else.
+  const panelDetail = available && formatResetCreditsDetail(available, reset.resetCreditExpiry)
+  return { rowAction, dialog, panelFooter, panelDetail }
 }
