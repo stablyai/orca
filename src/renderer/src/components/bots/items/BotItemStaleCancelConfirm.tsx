@@ -1,6 +1,35 @@
 // Inline confirmation card for canceling every item in the Stale group.
+import { useState } from 'react'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+
+// Never apply an open confirmation to a different bot or set of stale items.
+export function useStaleCancellation(
+  items: readonly BotItem[],
+  botOf: (item: BotItem) => BotRef,
+  searching: boolean
+): { confirming: boolean; request: () => void; dismiss: () => void } {
+  const [targets, setTargets] = useState<{ bot: string; uid: string }[] | null>(null)
+  const confirming =
+    targets !== null &&
+    !searching &&
+    targets.length === items.length &&
+    items.every((item, i) => {
+      const target = targets[i]
+      return target?.uid === item.uid && target.bot === botRefKey(botOf(item))
+    })
+  if (targets && !confirming) {
+    setTargets(null)
+  }
+  return {
+    confirming,
+    request: () =>
+      setTargets(items.map((item) => ({ bot: botRefKey(botOf(item)), uid: item.uid }))),
+    dismiss: () => setTargets(null)
+  }
+}
 
 export function BotItemStaleCancelConfirm({
   count,

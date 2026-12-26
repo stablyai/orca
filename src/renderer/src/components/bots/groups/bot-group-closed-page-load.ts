@@ -22,11 +22,11 @@ export type GroupClosedReports<T> = ReadonlyMap<
 export function groupClosedReports<T extends GroupClosedMemberRead>(
   scopes: ReadonlyMap<string, string>,
   shownReads: readonly T[],
-  botIds: readonly string[] | null,
+  memberKeys: readonly string[] | null,
   previous?: GroupClosedReports<T>
 ): GroupClosedReports<T> {
   const members = [...scopes]
-  const selected = botIds && members.filter(([key]) => botIds.some((id) => key.endsWith(`\0${id}`)))
+  const selected = memberKeys && members.filter(([key]) => memberKeys.includes(key))
   const reads = new Map(shownReads.map((read) => [botRefKey(read.bot), read]))
   return new Map(
     (selected?.length ? selected : members).map(([key, scopeKey]) => {

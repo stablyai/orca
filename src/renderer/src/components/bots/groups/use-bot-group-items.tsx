@@ -188,10 +188,9 @@ export type BotGroupItems = {
   offline: boolean
 }
 
-function useMemberReads(): {
-  byBot: ReadonlyMap<string, MemberRead>
-  report: (botId: string, read: MemberRead | null) => void
-} {
+function useMemberReads() {
+  // A retained row can outlive its page. Its bare owner id cannot tell us which host read it.
+  const [ownerKeys] = useState(() => new WeakMap<BotItem, string>())
   const [byBot, setByBot] = useState<ReadonlyMap<string, MemberRead>>(() => new Map())
   const mountedRef = useRef(true)
   const [pending] = useState(() => new Map<string, MemberRead | null>())
@@ -204,8 +203,9 @@ function useMemberReads(): {
     }
   }, [pending])
   const report = useCallback(
-    (botId: string, read: MemberRead | null) => {
-      pending.set(botId, read)
+    (key: string, read: MemberRead | null) => {
+      read?.list.items.forEach((item) => ownerKeys.set(item, key))
+      pending.set(key, read)
       if (flushScheduledRef.current) {
         return
       }
@@ -243,9 +243,9 @@ function useMemberReads(): {
         )
       })
     },
-    [pending]
+    [pending, ownerKeys]
   )
-  return { byBot, report }
+  return { byBot, report, ownerKeys }
 }
 
 export function useBotGroupItems(
@@ -254,9 +254,9 @@ export function useBotGroupItems(
   now: number,
   chatIdsOf?: (bot: Bot) => readonly string[] | null,
   // Disconnects prune the visible filter, but only a new selection should cancel the whole page.
-  selectedBotIds?: BotItemFilter['botIds']
+  selectedMemberKeys?: BotItemFilter['botIds']
 ): BotGroupItems {
-  const { byBot, report } = useMemberReads()
+  const { byBot, report, ownerKeys } = useMemberReads()
   const memberFilters = useMemo(
     () =>
       new Map(
@@ -304,21 +304,18 @@ export function useBotGroupItems(
       }),
     [members, byBot, memberFilters, memberScopes]
   )
-  const shownBotIds = useMemo(
+  const shownMemberKeys = useMemo(
     () => (filter.botIds === null ? null : new Set(filter.botIds)),
     [filter.botIds]
   )
   const shownReads = useMemo(
-    () => (shownBotIds === null ? reads : reads.filter((read) => shownBotIds.has(read.bot.id))),
-    [reads, shownBotIds]
-  )
-  const shownMemberCount = useMemo(
     () =>
-      shownBotIds === null
-        ? members.length
-        : members.filter((bot) => shownBotIds.has(bot.id)).length,
-    [members, shownBotIds]
+      shownMemberKeys === null
+        ? reads
+        : reads.filter((read) => shownMemberKeys.has(botRefKey(read.bot))),
+    [reads, shownMemberKeys]
   )
+  const shownMemberCount = shownMemberKeys?.size ?? members.length
   const ready =
     shownReads.length === shownMemberCount &&
     shownReads.every(
@@ -351,11 +348,10 @@ export function useBotGroupItems(
   const { botOfUid, ...paging } = useGroupPagedClosedItems(
     shownReads,
     memberScopes,
-    { view, botIds: selectedBotIds ?? filter.botIds, needsYou: filter.needsYou },
+    { view, botIds: selectedMemberKeys ?? filter.botIds, needsYou: filter.needsYou },
     botByUid,
     memberClosed
   )
-  const botById = useMemo(() => new Map(members.map((bot) => [bot.id, bot])), [members])
   const needs = useMemo(() => shownReads.flatMap((read) => read.needs), [shownReads])
   const needReads = useMemo(
     () => new Map(shownReads.flatMap((read) => read.needs.map((need) => [need.key, read]))),
@@ -372,8 +368,9 @@ export function useBotGroupItems(
   )
   const needBot = useCallback((need: BotNeedView) => needReads.get(need.key)!.bot, [needReads])
   const botOf = useCallback(
-    (item: BotItem) => botByUid.get(item.uid) ?? botById.get(item.owner.botId)!,
-    [botByUid, botById]
+    (item: BotItem) =>
+      botByUid.get(item.uid) ?? members.find((bot) => botRefKey(bot) === ownerKeys.get(item))!,
+    [botByUid, members, ownerKeys]
   )
   const failed = shownReads.filter((read) => read.state === 'failed')
   const next = reads.reduce<{ bot: Bot; at: number } | null>(
