@@ -2992,7 +2992,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "モバイルエミュレータ"
+            "372d21d428": "モバイルエミュレータ",
+            "shuttingDown": "シャットダウン中…"
           }
         }
       },
@@ -9505,6 +9506,7 @@
           "a122332371": "wrk_… (自動検索の場合は空白のままにします)",
           "dbdb0b0bd8": "ワークスペース ID の上書き",
           "d70a5287a4": "自動検索が失敗した場合は、オプションのワークスペース ID をオーバーライドします。",
+          "d5267cce63": ")。以前の認証 Cookie だけでは不十分です。OpenCode Go の認証は Web ベースであり、Windows と WSL ターミナル間で共有されます。",
           "67e3c33670": "OpenCode Go セッション Cookie",
           "ea631977b5": "OpenCode Go プロバイダー設定を構成します。",
           "4ac10b4d08": "OpenCode Go",
@@ -17211,7 +17213,9 @@
             "currentProjectLower": "現在のプロジェクト",
             "project": "プロジェクト",
             "hostScopeAriaLabel": "セッション履歴のホスト: {{value0}}",
-            "host": "ホスト"
+            "host": "ホスト",
+            "viewOptionsChangedAriaLabel": "セッション履歴の表示オプション（デフォルトから {{count}} 件変更）",
+            "viewOptionsChanged": "表示オプション（{{count}} 件変更済み）"
           },
           "AiVaultSessionDetails": {
             "resumeInWorktree": "ワークツリーで再開",
@@ -17807,6 +17811,7 @@
             "listLabel": "プロジェクト",
             "noProjects": "まだプロジェクトがありません。",
             "projectDetail": "プロジェクト",
+            "hostsConfigured": "{{count}} 台のホストを設定済み",
             "manageProjects": "プロジェクトを管理"
           },
           "RunTargetCombobox": {
@@ -18813,6 +18818,8 @@
           "94756f08ba": "インライン差分に切り替える",
           "c98ce191da": "この差分には開ける変更後のファイルがありません",
           "9b80bbe1de": "ファイルタブを開く",
+          "executableAdded": "実行ビットが追加されました",
+          "executableRemoved": "実行ビットが削除されました",
           "f0fd4174b5": "リッチ Markdown で編集するにはファイルタブを開いてください",
           "a10d9b8337": "ファイルを開く",
           "2076ecfc9c": "前の変更",
