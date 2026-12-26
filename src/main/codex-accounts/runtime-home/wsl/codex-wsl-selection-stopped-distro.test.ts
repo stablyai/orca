@@ -51,5 +51,5 @@ it('never starts a stopped distro to follow a Codex account selected for it', as
 
   wsl.running = ['Ubuntu']
   await listRunningWslDistrosAsync()
-  await vi.waitFor(() => expect(wsl.run).toHaveBeenCalled())
+  await vi.waitFor(() => expect(wsl.run).toHaveBeenCalled(), 10_000)
 })

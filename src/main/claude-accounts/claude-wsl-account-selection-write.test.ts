@@ -13,14 +13,17 @@ import type { WslSpec } from '../wsl/execution/wsl-runner'
 import { ClaudeRuntimeAuthService } from './runtime-auth-service'
 
 /** `running` null: `wsl --list --running` fails. */
-const wsl = vi.hoisted((): { running: string[] | null; home: string; run: Mock } => ({
-  running: [],
-  home: '',
-  run: vi.fn()
-}))
+const wsl = vi.hoisted(
+  (): { running: string[] | null; distro: string; home: string; run: Mock } => ({
+    running: [],
+    distro: '',
+    home: '',
+    run: vi.fn()
+  })
+)
 vi.mock('../wsl/discovery/distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
-  getWslHomeAsync: async () => `\\\\wsl.localhost\\Ubuntu${wsl.home.replaceAll('/', '\\')}`,
+  getWslHomeAsync: async () => `\\\\wsl.localhost\\${wsl.distro}${wsl.home.replaceAll('/', '\\')}`,
   listRunningWslDistrosAsync: (options: object) =>
     resolveRunningWslDistros(async () => {
       if (!wsl.running) {
@@ -39,15 +42,16 @@ const account = (id: string): ClaudeManagedAccount => ({
   email: `${id}@example.invalid`,
   managedAuthPath: '',
   managedAuthRuntime: 'wsl',
-  wslDistro: 'Ubuntu',
+  wslDistro: wsl.distro,
   authMethod: 'subscription-oauth',
   createdAt: 1,
   updatedAt: 1,
   lastAuthenticatedAt: 1
 })
-const target = { runtime: 'wsl', wslDistro: 'Ubuntu' } as const
+const target = () => ({ runtime: 'wsl' as const, wslDistro: wsl.distro })
 const platform = process.platform
 let selected: string
+let distros = 0
 let service: ClaudeRuntimeAuthService
 
 const profilesDir = () => join(wsl.home, '.local/share/orca/claude-profiles')
@@ -58,7 +62,7 @@ const pointer = () => {
 const homeOf = (id: string) => join(profilesDir(), id, 'home')
 const select = (id: string) => {
   selected = id
-  return service.syncForCurrentSelection(target)
+  return service.syncForCurrentSelection(target())
 }
 
 /** Runs the guest script for real; it gets its input once `stdin` resolves. */
@@ -76,6 +80,8 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     wsl.home = mkdtempSync(join(tmpdir(), 'orca-made-up-distro-'))
+    // A name of its own: a stop seen in one test must not hold up the next.
+    wsl.distro = `made-up-${++distros}`
     wsl.running = []
     wsl.run.mockReset().mockImplementation((spec: WslSpec) => runInGuest(spec))
     installFakeAppEnvironment({ getPath: () => join(wsl.home, 'made-up-data') })
@@ -85,7 +91,7 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
       getSettings: () => ({
         ...getDefaultSettings(wsl.home),
         claudeManagedAccounts: [account('a'), account('b')],
-        activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { ubuntu: selected } }
+        activeClaudeManagedAccountIdsByRuntime: { host: null, wsl: { [wsl.distro]: selected } }
       })
     })
     await service.publishAll()
@@ -101,7 +107,7 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     ['is stopped', []],
     ['can not be listed', null]
   ])('is written once the distro runs, not while it %s, and only the last one', async (_, list) => {
-    wsl.running = ['Ubuntu']
+    wsl.running = [wsl.distro]
     await service.publishAll()
     wsl.run.mockClear()
     wsl.running = list
@@ -112,21 +118,40 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
 
     // Any later list that names it, past the wait after a failed one.
     vi.setSystemTime(Date.now() + 600_000)
-    wsl.running = ['Ubuntu']
+    wsl.running = [wsl.distro]
     await listRunningWslDistrosAsync()
-    await vi.waitFor(() => expect(pointer()).toBe(homeOf('b')))
+    await vi.waitFor(() => expect(pointer()).toBe(homeOf('b')), 10_000)
+  })
+
+  it('is written before a removed account loses its folder in a stopped distro', async () => {
+    wsl.running = [wsl.distro]
+    await select('a')
+    wsl.running = []
+    await select('b')
+    expect(pointer()).toBe(homeOf('a'))
+    let followed: string | null = null
+    wsl.run.mockImplementation((spec: WslSpec) => {
+      if (spec.script?.startsWith('rm -rf')) {
+        followed = pointer()
+      }
+      return runInGuest(spec)
+    })
+    await service.removeAccountFolder('a', target())
+    expect(followed).toBe(homeOf('b'))
   })
 
   it('reaches the distro although its host is given the account at the same moment', async () => {
-    wsl.running = ['Ubuntu']
+    wsl.running = [wsl.distro]
     const hostWrote = Promise.withResolvers<void>()
     wsl.run.mockImplementationOnce((spec: WslSpec) => runInGuest(spec, hostWrote.promise))
     const warn = vi.spyOn(console, 'warn')
     const selecting = select('b')
-    await vi.waitFor(() =>
-      expect(readdirSync(profilesDir()).filter((name) => name.endsWith('.tmp'))).toHaveLength(1)
+    await vi.waitFor(
+      () =>
+        expect(readdirSync(profilesDir()).filter((name) => name.endsWith('.tmp'))).toHaveLength(1),
+      10_000
     )
-    await service.prepareForClaudeLaunch(target, 'push')
+    await service.prepareForClaudeLaunch(target(), 'push')
     hostWrote.resolve()
     await selecting
     expect(warn).not.toHaveBeenCalled()

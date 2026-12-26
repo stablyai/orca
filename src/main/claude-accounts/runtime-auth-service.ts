@@ -158,6 +158,9 @@ export class ClaudeRuntimeAuthService {
       await this.router.removeAccount(accountId)
       return
     }
+    // The delete below starts the distro anyway, so a selection still waiting goes first: a terminal
+    // there must never follow the old one to the deleted folder.
+    await this.serializeMutation(() => this.publishWsl(wsl.router, wsl.distro))
     // Deleted distros must not block account removal.
     await wsl.router.removeAccount(wsl.distro, accountId).catch((error: unknown) => {
       console.warn(
