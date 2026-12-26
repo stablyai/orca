@@ -7,8 +7,8 @@ import {
   type LocalWatcherInstallToken,
   WATCHER_TEARDOWN_GRACE_MS,
   watcherLifecycleState
-} from './filesystem-watcher-lifecycle-state'
-import { getLocalWatcherRoot } from './filesystem-watcher-paths'
+} from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
+import { getLocalWatcherRoot } from '../../../filesystem/local-watchers/filesystem-watcher-paths'
 import {
   addCancelledInstallWaiter,
   addInFlightLocalInstallListener,
@@ -22,7 +22,7 @@ import {
   takeLocalCapacityRetryListeners,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
-import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+import { cancelLocalBatchFlush } from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import { scheduleLocalCapacityRetry } from './filesystem-watcher-local-capacity'
 import { installLocalWatcher } from './filesystem-watcher-local-install'
 import { undeliveredBatchPayload } from './filesystem-watcher-local-events'
@@ -31,8 +31,8 @@ import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-pla
 import type { WatchWorktreeResult } from '../../../../shared/file-watch/watch-worktree-result'
 import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-change-event'
 import { publishLocalWatchPause, sendLocalWatchPauseTo } from './filesystem-watcher-pause-state'
-import { observeLocalWatcherEvents } from './local-watcher-event-observers'
-import type { WatchedRoot } from './filesystem-watcher-wsl'
+import { observeLocalWatcherEvents } from '../../../filesystem/local-watchers/local-watcher-event-observers'
+import type { WatchedRoot } from '../../../filesystem/local-watchers/watched-root'
 
 const cancelledInstallWaiters = watcherLifecycleState.cancelledLocalInstallWaiters
 

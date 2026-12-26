@@ -25,7 +25,7 @@ import {
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { getDefaultCreateProjectParent } from './default-create-project-parent'
-import { withoutWin32Namespace } from './win32-namespaced-project-path'
+import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
 
 type RuntimeRepositoryRegistrationDependencies = {
   getStore: () => RuntimeStore | null
