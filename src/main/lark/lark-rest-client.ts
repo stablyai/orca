@@ -257,6 +257,13 @@ export class LarkRestClient {
     )
   }
 
+  async getChatMode(chatId: string): Promise<string | undefined> {
+    const res = await this.authedGet(`/open-apis/im/v1/chats/${enc(chatId)}`, {
+      maxRateLimitRetries: 0
+    })
+    return asLarkString(asLarkRecord(res.data)?.chat_mode)
+  }
+
   async getChat(chatId: string): Promise<LarkChatSummary | null> {
     const res = await this.transport.authedJson('GET', `/open-apis/im/v1/chats/${enc(chatId)}`)
     const data = asLarkRecord(res.data)

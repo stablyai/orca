@@ -79,6 +79,64 @@ function makeRig(options?: {
 }
 
 describe('lark action review guards', () => {
+  it('keeps tool replies quoted even when a native topic shares the root', async () => {
+    const { context, client, stateStore } = makeRig()
+    stateStore.upsertThread({
+      appId: APP_ID,
+      chatId: CHAT_ID,
+      botId: TEST_BOT.id,
+      threadId: 'om_root_woke',
+      rootMessageId: 'om_root_woke',
+      quoteReply: true
+    })
+    client.authedGet.mockResolvedValueOnce({
+      data: { items: [{ message_id: 'om_child', root_id: 'om_root_woke', chat_id: CHAT_ID }] }
+    })
+    client.authedGet.mockResolvedValueOnce({
+      data: { items: [{ message_id: 'om_root_woke', chat_id: CHAT_ID }] }
+    })
+    for (const [thread, messageId] of [
+      ['', 'om_root_woke'],
+      ['', 'om_child'],
+      ['omt_woke', 'om_root_woke']
+    ] as const) {
+      const result = await larkChatActions.act(
+        {
+          verb: 'post',
+          ref: `lark:${APP_ID}:${CHAT_ID}:${thread}:${messageId}`,
+          args: { text: 'Update' }
+        },
+        context
+      )
+      expect(result.ok).toBe(true)
+      expect(client.replyMessage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ messageId, replyInThread: thread !== '' })
+      )
+    }
+  })
+
+  it('protects a waking quote and its replies after the local record is evicted', async () => {
+    const { client, context } = makeRig({
+      wakingTarget: {
+        key: { source: 'lark', externalId: `${APP_ID}:om_evicted` },
+        place: 'Ops',
+        turnId: null,
+        worktreeId: 'ws-1'
+      }
+    })
+    client.authedGet.mockResolvedValueOnce({
+      data: { items: [{ message_id: 'om_child', chat_id: CHAT_ID, root_id: 'om_evicted' }] }
+    })
+    for (const id of ['om_child', 'om_evicted']) {
+      expect(
+        await larkChatActions.act(
+          { verb: 'post', ref: `lark:${APP_ID}:oc_other::${id}`, args: { text: 'duplicate' } },
+          context
+        )
+      ).toMatchObject({ ok: false, refusal: 'use_reply' })
+    }
+  })
+
   it('verifies actual message chat/thread before excluding waking target, even with a spoofed chatId or unindexed omt_ thread', async () => {
     const waking = {
       key: { source: 'lark' as const, externalId: `${APP_ID}:omt_woke` },

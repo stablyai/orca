@@ -119,11 +119,18 @@ export function findLarkGroupThread(
   { appId, threadId, rootId }: Pick<LarkInboundMessageEvent, 'appId' | 'threadId' | 'rootId'>
 ): LarkThreadRecord | null {
   const thread = threadId ? stateStore.findThread(appId, { threadId }) : null
+  if (thread?.quoteReply) {
+    return null
+  }
   if (thread || !rootId) {
     return thread
   }
   // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
   const byRoot = stateStore.findThread(appId, { rootMessageId: rootId })
+  // A native topic may share a root with a quote. Legacy plain-reply fallbacks still match.
+  if (threadId && byRoot?.quoteReply) {
+    return null
+  }
   return byRoot?.threadId.startsWith('omt_')
     ? (stateStore
         .listThreadsForApp(appId)

@@ -101,6 +101,11 @@ export function openLarkMessageTurn(
       appId,
       botName: routed.bot.name,
       chatId: routed.event.chatId,
+      quoteReply: routed.isGroup
+        ? stateStore.findThread(appId, {
+            threadId: parseLarkConversationExternalId(externalId)?.containerId
+          })?.quoteReply
+        : undefined,
       replyToMessageId,
       latestMessageId: messageId,
       isGroup: routed.isGroup,

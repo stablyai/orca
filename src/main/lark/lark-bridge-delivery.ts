@@ -23,6 +23,7 @@ export type LarkDeliveryTarget = {
   botName: string
   chatId: string
   receiveIdType?: 'chat_id' | 'open_id'
+  quoteReply?: boolean
   replyToMessageId?: string
   /** Answered instead when `replyToMessageId` was recalled. */
   latestMessageId?: string
@@ -59,6 +60,7 @@ export function resolveLarkDeliveryTarget(
         appId,
         botName,
         chatId: thread.chatId,
+        quoteReply: thread.quoteReply,
         replyToMessageId: thread.rootMessageId,
         latestMessageId: thread.latestMessageId,
         isGroup: !thread.direct
@@ -122,10 +124,11 @@ export async function replyPreferringThread<T>(
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
   chatId: string,
+  quoteReply = false,
   handlesTextRefusal = false
 ): Promise<T> {
   const key = chatKey(appId, chatId)
-  if (replyInThreadDisabled?.has(key)) {
+  if (quoteReply || replyInThreadDisabled?.has(key)) {
     return reply(false)
   }
   try {
@@ -178,6 +181,7 @@ export async function deliverLarkMessage(
       options.replyInThreadDisabled,
       target.appId,
       target.chatId,
+      target.quoteReply,
       options.handlesTextRefusal
     )
   try {
@@ -193,7 +197,8 @@ export async function deliverLarkMessage(
 export async function openLarkGroupThread(
   client: LarkRestClient,
   routed: LarkRoutedMessage,
-  replyInThreadDisabled: Set<string>
+  replyInThreadDisabled: Set<string>,
+  quoteReply: boolean
 ): Promise<{ threadId: string; statusMessageId?: string }> {
   const initialContainerId = routed.event.threadId ?? routed.event.messageId
   const provisionalExternalId = larkConversationExternalId(routed.app.appId, initialContainerId)
@@ -212,9 +217,12 @@ export async function openLarkGroupThread(
       }),
     replyInThreadDisabled,
     routed.app.appId,
-    routed.event.chatId
+    routed.event.chatId,
+    quoteReply
   )
-  const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
+  const threadId = quoteReply
+    ? routed.event.messageId
+    : (routed.event.threadId ?? res.threadId ?? routed.event.messageId)
   const statusMessageId = res.messageId || undefined
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
   if (statusMessageId && threadId !== initialContainerId) {

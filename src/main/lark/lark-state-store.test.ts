@@ -40,6 +40,17 @@ describe('LarkStateStore', () => {
     )
   })
 
+  it('resolves Stop by quoted root even when the native topic was recorded first', () => {
+    const store = makeStore()
+    const root = { appId: 'cli_a', rootMessageId: 'om_root', chatId: 'oc_group', botId: 'bot' }
+    store.upsertThread({ ...root, threadId: 'omt_native' })
+    store.upsertThread({ ...root, threadId: 'om_root', quoteReply: true })
+    expect(store.findThread('cli_a', { rootMessageId: 'om_root' })?.threadId).toBe('om_root')
+    expect(
+      store.findThread('cli_a', { threadId: 'omt_native', rootMessageId: 'om_root' })?.threadId
+    ).toBe('omt_native')
+  })
+
   it('purges only the target app state on disconnect or bot deletion', () => {
     const store = makeStore()
 
@@ -109,6 +120,36 @@ describe('LarkStateStore', () => {
     }
   })
 
+  it('revokes queued changes on purge without affecting a replacement installation', async () => {
+    const store = makeStore()
+    const group = { appId: 'app', chatId: 'chat', installationId: 'old' }
+    const pending = store.setGroupReplyMode(group, 'thread')
+    store.purgeApp('app')
+    const replacement = store.setGroupReplyMode({ ...group, installationId: 'new' }, 'thread')
+    await expect(pending).rejects.toThrow()
+    await replacement
+    expect(store.prefersThread('app', 'chat', 'new')).toBe(true)
+    expect(store.prefersThread('app', 'chat', 'old')).toBe(false)
+  })
+
+  it('keeps the last saved mode live after a failed snapshot write', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'lark-mode-'))
+    try {
+      const store = new LarkStateStore(join(dir, 'state.json'))
+      await store.load()
+      await store.setGroupReplyMode({ appId: 'app', chatId: 'chat' }, 'thread')
+      await rm(dir, { recursive: true })
+      await writeFile(dir, 'blocked')
+      await expect(
+        store.setGroupReplyMode({ appId: 'app', chatId: 'chat' }, 'quote')
+      ).rejects.toThrow()
+      expect(store.prefersThread('app', 'chat')).toBe(true)
+      store.close()
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
   it('persists threads, seen people, and message dedup across restarts', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'lark-state-'))
     const filePath = join(dir, 'lark-state.json')
@@ -116,6 +157,10 @@ describe('LarkStateStore', () => {
       const first = new LarkStateStore(filePath)
       stores.push(first)
       await first.load()
+      await first.setGroupReplyMode(
+        { appId: 'cli_a1b2c3d4e5f60001', chatId: 'oc_2', installationId: 'original' },
+        'thread'
+      )
       first.upsertThread({
         appId: 'cli_a1b2c3d4e5f60001',
         threadId: 'omt_1',
@@ -131,6 +176,10 @@ describe('LarkStateStore', () => {
       const reopened = new LarkStateStore(filePath)
       stores.push(reopened)
       await reopened.load()
+      expect(reopened.prefersThread('cli_a1b2c3d4e5f60001', 'oc_2', 'original')).toBe(true)
+      expect(reopened.prefersThread('cli_a1b2c3d4e5f60001', 'oc_2', 'replacement')).toBe(false)
+      expect(reopened.prefersThread('cli_a1b2c3d4e5f60001', 'oc_1')).toBe(false)
+      expect(reopened.prefersThread('cli_a1b2c3d4e5f60002', 'oc_2')).toBe(false)
       expect(reopened.findThread('cli_a1b2c3d4e5f60001', { threadId: 'omt_1' })).toMatchObject({
         botId: 'bot-scout',
         rootMessageId: 'om_root_1'

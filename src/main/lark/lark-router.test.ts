@@ -66,11 +66,14 @@ describe('LarkRouter', () => {
     const answers: { promptId: string; optionId: string; actorOpenId: string }[] = []
     let nowMs = 1_700_000_000_000
 
+    const isMessageGone = vi.fn(
+      async (ev: { messageId: string }) => ev.messageId === 'om_grp_recalled'
+    )
     const router = new LarkRouter({
       stateStore,
       getApp: (id) => apps.find((a) => a.appId === id) ?? null,
       getBot: (id) => (id === bot.id ? bot : null),
-      isMessageGone: async (ev) => ev.messageId === 'om_grp_recalled',
+      isMessageGone,
       onAuthorizedMessage: async (msg) => void routed.push(msg),
       sendNotice: async (app, ev, text) =>
         void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
@@ -90,6 +93,7 @@ describe('LarkRouter', () => {
     })
     return {
       router,
+      isMessageGone,
       stateStore,
       routed,
       notices,
@@ -339,6 +343,106 @@ describe('LarkRouter', () => {
       { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') }
     ])
     vi.restoreAllMocks()
+  })
+
+  it.each(['admission', 'recall check', 'save'])(
+    'does not confirm a command after reinstall during %s',
+    async (phase) => {
+      const apps = [makeApp({ installationId: 'original' })]
+      const { router, stateStore, notices, isMessageGone } = setup(apps)
+      const replaceApp = () => {
+        apps[0] = makeApp({ installationId: 'replacement' })
+      }
+      if (phase === 'recall check') {
+        isMessageGone.mockImplementationOnce(async () => {
+          replaceApp()
+          return false
+        })
+      }
+      if (phase === 'save') {
+        const save = stateStore.setGroupReplyMode.bind(stateStore)
+        vi.spyOn(stateStore, 'setGroupReplyMode').mockImplementationOnce((group, mode) => {
+          const writing = save(group, mode)
+          replaceApp()
+          return writing
+        })
+      }
+      const pending = router.handleMessage({
+        appId: APP_A,
+        messageId: 'om_pending',
+        chatId: 'oc_grp_1',
+        chatType: 'group',
+        msgType: 'text',
+        content: JSON.stringify({ text: '@_user_1 /replymode thread' }),
+        senderOpenId: 'ou_owner_ada',
+        senderType: 'user',
+        mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+      })
+      if (phase === 'admission') {
+        replaceApp()
+      }
+      await pending
+      expect(stateStore.prefersThread(APP_A, 'oc_grp_1', 'original')).toBe(phase === 'save')
+      expect(stateStore.prefersThread(APP_A, 'oc_grp_1', 'replacement')).toBe(false)
+      expect(notices).toHaveLength(0)
+    }
+  )
+
+  it('applies a rich-text reply mode command without forwarding it as a prompt', async () => {
+    const { router, stateStore, routed } = setup([makeApp({})])
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_post',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      msgType: 'post',
+      content: JSON.stringify({
+        content: [
+          [
+            { tag: 'at', user_id: '@_user_1' },
+            { tag: 'text', text: ' /replymode thread' }
+          ]
+        ]
+      }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+    })
+    expect(stateStore.prefersThread(APP_A, 'oc_grp_1')).toBe(true)
+    expect(routed).toHaveLength(0)
+  })
+
+  it('preserves quoted teammate context through a reply mode change', async () => {
+    const { router, stateStore, routed } = setup([makeApp({})])
+    stateStore.upsertThread({
+      appId: APP_A,
+      threadId: 'om_root',
+      rootMessageId: 'om_root',
+      chatId: 'oc_grp_1',
+      botId: 'bot-scout',
+      quoteReply: true
+    })
+    const send = (messageId: string, text: string, mentioned = true) =>
+      router.handleMessage({
+        appId: APP_A,
+        messageId,
+        chatId: 'oc_grp_1',
+        chatType: 'group',
+        rootId: 'om_root',
+        msgType: 'text',
+        content: JSON.stringify({ text: mentioned ? `@_user_1 ${text}` : text }),
+        senderOpenId: mentioned ? 'ou_owner_ada' : 'ou_teammate_lin',
+        senderType: 'user',
+        mentions: mentioned ? [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }] : []
+      })
+    await send('om_line', 'deploy finished', false)
+    await send('om_command', '/replymode thread')
+    expect(stateStore.prefersThread(APP_A, 'oc_grp_1')).toBe(true)
+    await send('om_question', 'check staging')
+    expect(routed).toHaveLength(1)
+    expect(routed[0]?.teammateContext).toEqual([
+      { userId: 'ou_teammate_lin', text: 'deploy finished' }
+    ])
   })
 
   it('admits group @mentions in listed groups (not DMs, not unmentioned, not unlisted groups) and refuses approval/Stop for group-only members', async () => {

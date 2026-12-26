@@ -8,7 +8,12 @@ import { replyPreferringThread } from './lark-bridge-delivery'
 import { prepareAnswerDelivery } from './lark-cards'
 import type { LarkMessageResult, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
-import { abortedLarkAction, resolveBotLarkClient, type LarkActionHost } from './lark-action-context'
+import {
+  abortedLarkAction,
+  getLarkMessage,
+  resolveBotLarkClient,
+  type LarkActionHost
+} from './lark-action-context'
 import {
   formatLarkMessageRef,
   larkActionUuid,
@@ -24,7 +29,7 @@ export { checkNotLarkWaking }
 export type ResolvedLarkDeliveryTarget =
   | { kind: 'chat'; chatId: string }
   | { kind: 'user'; openId: string }
-  | { kind: 'reply'; replyId: string; appId: string; chatId: string }
+  | { kind: 'reply'; replyId: string; threadId?: string; appId: string; chatId: string }
 
 async function resolveThreadRootId(
   host: LarkActionHost,
@@ -58,7 +63,27 @@ export async function resolveLarkDeliveryTarget(
     return { kind: 'user', openId: dest.openId }
   }
   if (dest.kind === 'message') {
-    return { kind: 'reply', replyId: dest.messageId, appId: dest.appId, chatId: dest.chatId }
+    let threadId = dest.threadId ?? dest.messageId
+    const direct = host.stateStore.findThread(dest.appId, { threadId: dest.messageId })
+    if (
+      (dest.threadId || !direct) &&
+      host.stateStore.listThreadsForApp(dest.appId).some((t) => t.quoteReply)
+    ) {
+      const message = await getLarkMessage(client, dest.messageId).catch(() => null)
+      if (message?.messageId === dest.messageId) {
+        threadId =
+          message.threadId ||
+          dest.threadId ||
+          (direct ? dest.messageId : message.rootId || dest.messageId)
+      }
+    }
+    return {
+      kind: 'reply',
+      replyId: dest.messageId,
+      threadId,
+      appId: dest.appId,
+      chatId: dest.chatId
+    }
   }
   if (dest.kind === 'thread') {
     const replyId = await resolveThreadRootId(host, client, dest.appId, dest.threadId)
@@ -69,7 +94,13 @@ export async function resolveLarkDeliveryTarget(
         message: "Couldn't find the root message of that Feishu / Lark thread. Nothing sent."
       }
     }
-    return { kind: 'reply', replyId, appId: dest.appId, chatId: dest.chatId }
+    return {
+      kind: 'reply',
+      replyId,
+      threadId: dest.threadId,
+      appId: dest.appId,
+      chatId: dest.chatId
+    }
   }
   return {
     ok: false,
@@ -113,7 +144,9 @@ export async function sendLarkToDestination(
     },
     host.bridge?.replyInThreadDisabled,
     target.appId,
-    target.chatId
+    target.chatId,
+    host.stateStore.findThread(target.appId, { threadId: target.threadId ?? target.replyId })
+      ?.quoteReply
   )
 }
 

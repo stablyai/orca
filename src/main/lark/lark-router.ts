@@ -6,6 +6,7 @@ import { listLarkMessageAttachments } from './lark-attachments'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { larkToast as toast, openLarkQuestionCard, staleLarkCard } from './lark-card-tap-responses'
 import type { LarkAppCredential } from './lark-credential-store'
+import { handleGroupReplyMode, isGroupReplyModeCommand } from './lark-group-reply-mode'
 import { asLarkNumber, asLarkString } from './lark-http-transport'
 import {
   extractLarkMessageText,
@@ -91,7 +92,13 @@ export class LarkRouter {
     }
     const text = extractLarkMessageText(event.msgType, event.content, event.mentions, app.botOpenId)
     if (event.chatType === 'p2p') {
-      if (!bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
+      const { appId, ownerOpenId } = app
+      if (
+        !bot.paused &&
+        text !== null &&
+        this.pairingCodes.consumeMatch(appId, author.id, text, Boolean(ownerOpenId))
+      ) {
+        await this.deps.onOwnerPaired?.(app, author.id, event.chatId)
         return
       }
       await this.inTopicOrder(event, (onQueued) =>
@@ -187,6 +194,11 @@ export class LarkRouter {
     }
     if (await this.deps.isMessageGone?.(event)) {
       decision.restoreTeammateContext()
+      return
+    }
+    if (isGroup && mentionedBot && isGroupReplyModeCommand(event, text, author.fromBot)) {
+      decision.restoreTeammateContext()
+      await handleGroupReplyMode(this.deps, app, event, text, decision.role === 'owner')
       return
     }
     try {
@@ -289,20 +301,5 @@ export class LarkRouter {
     }
     this.promptCards.markSettled(mapKey)
     return staleLarkCard(prompt.title)
-  }
-
-  private async tryManualOwnerPairing(
-    app: LarkAppCredential,
-    event: LarkInboundMessageEvent,
-    text: string | null
-  ): Promise<boolean> {
-    if (
-      text === null ||
-      !this.pairingCodes.consumeMatch(app.appId, event.senderOpenId, text, Boolean(app.ownerOpenId))
-    ) {
-      return false
-    }
-    await this.deps.onOwnerPaired?.(app, event.senderOpenId, event.chatId)
-    return true
   }
 }

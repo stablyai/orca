@@ -181,6 +181,10 @@ export function isOwnLarkMessage(
   return msg.senderId === appId || (Boolean(botOpenId) && msg.senderId === botOpenId)
 }
 
+export function isLarkThreadContainer(id: string): boolean {
+  return id.startsWith('omt_') || id.startsWith('om_')
+}
+
 /** Checks whether a resolved Lark destination targets the exact conversation/thread that woke this run. */
 export function matchesParsedWaking(
   dest: ParsedLarkRef,
@@ -195,22 +199,21 @@ export function matchesParsedWaking(
   }
   const thread = appId ? stateStore?.findThread(appId, { threadId: wakingContainerId }) : null
   const wakingThreadId =
-    thread?.threadId ?? (wakingContainerId.startsWith('omt_') ? wakingContainerId : undefined)
+    thread?.threadId ?? (isLarkThreadContainer(wakingContainerId) ? wakingContainerId : undefined)
   if (wakingThreadId) {
+    const rootId =
+      thread?.rootMessageId ?? (wakingContainerId.startsWith('om_') ? wakingContainerId : undefined)
     if (dest.kind === 'thread') {
       return dest.threadId === wakingThreadId
     }
     if (dest.kind === 'message') {
-      if (
-        dest.threadId === wakingThreadId ||
-        (thread?.rootMessageId !== undefined && dest.messageId === thread.rootMessageId)
-      ) {
+      if (dest.threadId === wakingThreadId || dest.messageId === rootId) {
         return true
       }
       if (fetchedMessage) {
         return (
           fetchedMessage.threadId === wakingThreadId ||
-          (thread?.rootMessageId !== undefined && fetchedMessage.rootId === thread.rootMessageId)
+          (rootId !== undefined && fetchedMessage.rootId === rootId)
         )
       }
     }
