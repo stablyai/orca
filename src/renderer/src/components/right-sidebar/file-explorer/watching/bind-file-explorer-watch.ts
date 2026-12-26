@@ -5,6 +5,7 @@ import {
 } from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 import { useAppStore } from '@/store/index'
 import { isWorktreeCatchUpPayload } from '@/runtime/files/watching/worktree-file-change-event'
+import { isExplorerLinkedFolder } from '@/lib/editor/external-changes/watching/explorer-linked-folders'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { createFileExplorerWatchRefresh } from './file-explorer-watch-refresh'
 import { processFileExplorerFsPayload } from './file-explorer-watch-reconcile'
@@ -131,12 +132,13 @@ export function bindFileExplorerWatch({
     (isDirLoadOutstanding(path) ||
       (!purgedCacheKeysRef.current.has(path) && dirCacheRef.current[path]?.error !== undefined))
 
-  function processPayload(payload: FsChangedPayload): void {
+  function processPayload(payload: FsChangedPayload, fromLinkedFolder = false): void {
     if (ownsCache()) {
       const displayRoot = displayRootPathRef.current
       let needsFullRefresh = false
       const purged = processFileExplorerFsPayload({
         payload,
+        fromLinkedFolder,
         currentWorktreePath,
         worktreeId: currentWorktreeId,
         ...currentTreeView(),
@@ -211,10 +213,10 @@ export function bindFileExplorerWatch({
   }
 
   const handleFsChanged = (payload: FsChangedPayload): void => {
-    if (
+    const fromLinkedFolder =
       normalizeRuntimePathForComparison(payload.worktreePath) !==
       normalizeRuntimePathForComparison(currentWorktreePath)
-    ) {
+    if (fromLinkedFolder && !isExplorerLinkedFolder(currentWorktreeId, payload.worktreePath)) {
       return
     }
     if (disposed) {
@@ -251,7 +253,11 @@ export function bindFileExplorerWatch({
       return
     }
 
-    processPayload(payload)
+    // A linked folder's own watch reports paths under the link, which is inside the worktree.
+    processPayload(
+      fromLinkedFolder ? { ...payload, worktreePath: currentWorktreePath } : payload,
+      fromLinkedFolder
+    )
   }
 
   const unsubscribeWatch = subscribeFileExplorerWatch(

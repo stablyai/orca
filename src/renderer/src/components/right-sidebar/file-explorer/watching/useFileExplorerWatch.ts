@@ -23,6 +23,7 @@ import type { FileExplorerCoverageDebtLedger } from './file-explorer-coverage-de
 import { bindFileExplorerWatch } from './bind-file-explorer-watch'
 import { useWindowsDriveFocusRefresh } from './file-explorer-windows-drive-focus-refresh'
 import { getFileExplorerWatchTarget } from './file-explorer-watch-transport'
+import { useFileExplorerSymlinkDirWatch } from './file-explorer-symlink-dir-watch'
 
 export type WatchRefs = {
   purgedCacheKeysRef: RefObject<Set<string>>
@@ -222,6 +223,15 @@ export function useFileExplorerWatch({
     isDirLoadOutstanding,
     subscribeRestoreSettled
   ])
+
+  useFileExplorerSymlinkDirWatch({
+    worktreeId: activeWorktreeId,
+    localWorktreePath:
+      runtimeEnvironmentId === null && watchConnectionId === null ? worktreePath : null,
+    displayRootPath,
+    dirCache,
+    expanded
+  })
 
   useWindowsDriveFocusRefresh({
     worktreePath,

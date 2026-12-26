@@ -29,6 +29,7 @@ import {
   type HeldWatchRoots
 } from '@/lib/editor/external-changes/watching/editor-external-watch-local-roots'
 import { SymlinkedTabFolderWatches } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-folders'
+import { useExplorerLinkedFolders } from '@/lib/editor/external-changes/watching/explorer-linked-folders'
 import { selectLocalTabFoldersKey } from '@/lib/editor/external-changes/watching/editor-external-watch-tab-folders-key'
 import { SymlinkedTabFiles } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-files'
 import { selectVisibleFileWatchTargets } from '@/lib/editor/external-changes/watching/editor-visible-file-watch-targets'
@@ -73,11 +74,12 @@ export function useEditorExternalWatch(): void {
   const [symlinkedFolders] = useState(
     () => new SymlinkedTabFolderWatches(warnExternalWatchFailure, noteLinkResolved)
   )
+  const explorerLinks = useExplorerLinkedFolders()
   const tabFoldersKey = useAppStoreFields(
     ['openFiles'],
     useCallback(
-      (state) => selectLocalTabFoldersKey(state.openFiles, snapshot.targets),
-      [snapshot.targets]
+      (state) => selectLocalTabFoldersKey(state.openFiles, snapshot.targets, explorerLinks),
+      [snapshot.targets, explorerLinks]
     )
   )
   const [symlinkedFiles] = useState(() => new SymlinkedTabFiles(noteLinkResolved))
