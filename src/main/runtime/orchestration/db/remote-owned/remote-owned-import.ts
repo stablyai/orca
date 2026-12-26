@@ -21,6 +21,7 @@ import {
   recordRemoteDispatchState
 } from './remote-dispatch-records'
 import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
+import { inheritRemoteFollowUpRoomRequest } from './remote-dispatch-identity'
 import { ANSWERED_HERE } from './remote-start-answer'
 import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
 import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
@@ -278,6 +279,7 @@ function importWorkerState(
           agent: dispatch.agent
         }
   )
+  inheritRemoteFollowUpRoomRequest(db, record, dispatch.followUpOf)
   if (state.removed) {
     // No stop there can prove anything about a Dispatch its reset deleted, so nothing is owed for it.
     abandonRemoteDispatchStop(db, dispatch.id)
