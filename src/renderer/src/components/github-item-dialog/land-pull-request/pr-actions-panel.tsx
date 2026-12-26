@@ -4,7 +4,7 @@ import { CircleDot, GitPullRequest, GitPullRequestClosed, LoaderCircle } from 'l
 import { toast } from 'sonner'
 import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { Button } from '@/components/ui/button'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'

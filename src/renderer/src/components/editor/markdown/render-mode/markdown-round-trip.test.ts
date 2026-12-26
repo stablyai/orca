@@ -462,6 +462,17 @@ describe('rich markdown linked images', () => {
   })
 })
 
+describe('rich markdown links around inline HTML', () => {
+  it.each([
+    '[<img src="logo.svg" alt="Logo" />](https://a.b)',
+    '# Docs [<img width="100" src="logo.svg">](https://a.b/docs "Home")',
+    'See [<b>bold</b> text](https://a.b) and [<img src="i.png">](https://a.b/i) here.',
+    '<b>bold</b> next to [text](https://a.b)'
+  ])('keeps the link in %j', (source) => {
+    expect(roundTripMarkdown(source)).toBe(source)
+  })
+})
+
 describe('rich markdown entity references', () => {
   it.each([
     ['a&nbsp;b &mdash; &copy; &#123; &#x41;', 'a\u00a0b — © { A'],

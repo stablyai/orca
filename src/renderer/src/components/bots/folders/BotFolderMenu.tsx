@@ -80,7 +80,7 @@ import {
 } from 'lucide-react'
 import type React from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { isBotPin } from '../bot-pins'
+import { isBotPin } from '../sidebar/ordering/bot-pins'
 import {
   ContextMenuItem,
   ContextMenuSeparator,

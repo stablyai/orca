@@ -10,7 +10,7 @@ import {
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
 import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
-import { preferRepositoryRootHref } from '@/components/editor/markdown/link-routing/markdown-repository-root-link'
+import { preferRepositoryRootHref } from '@/lib/editor/markdown/link-routing/markdown-repository-root-link'
 import { lineRevealNeedsSourceView } from '@/components/editor/view-mode/markdown-preview-controls'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
@@ -199,7 +199,7 @@ export function createMarkdownLinkAction(
             { resolveRemoteMarkdownFileLink, showRemoteMarkdownFileResolutionError },
             { activateAndRevealWorkspace }
           ] = await Promise.all([
-            import('@/components/editor/markdown/link-routing/markdown-remote-file-link'),
+            import('@/lib/editor/markdown/link-routing/markdown-remote-file-link'),
             import('@/lib/workspace/activation/worktree-activation')
           ])
           if (!isCurrent()) {

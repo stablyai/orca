@@ -1,10 +1,10 @@
-import { botGroupRemoteKey, botGroupRoom } from '../../../shared/bots/bot-group'
+import { botGroupRemoteKey, botGroupRoom } from '../../../shared/bots/groups/bot-group'
 import { structuredAgentSessionPayloadFingerprint } from '../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
-import { requireStructuredHost } from '../bot-chat-session'
+import { requireStructuredHost } from '../chats/bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { recordTurnError, stoppedGroupQueuedMessage } from './bot-group-stopped-turn'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
