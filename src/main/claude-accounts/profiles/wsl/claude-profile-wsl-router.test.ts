@@ -110,3 +110,26 @@ it('shares a slow guest check across launches and joins it before setup and remo
     vi.useRealTimers()
   }
 })
+
+it('sets up the folder for a launch that joined a background setup the distro stop ended', async () => {
+  vi.useFakeTimers()
+  try {
+    const router = savedRouter()
+    lstat.mockResolvedValue(null)
+    const nextStep = Promise.withResolvers<void>()
+    guest.helper.mockImplementation(async ({ input, requireRunning }) => {
+      if (!input && requireRunning) {
+        await nextStep.promise
+        throw new Error('made-up stop')
+      }
+      return ''
+    })
+    await router.publish('Ubuntu')
+    const launch = router.prepareLaunch('Ubuntu')
+    await vi.advanceTimersByTimeAsync(1)
+    nextStep.resolve()
+    await expect(launch).resolves.toMatchObject({ provenance: 'profile:acct-1:wsl:Ubuntu' })
+  } finally {
+    vi.useRealTimers()
+  }
+})
