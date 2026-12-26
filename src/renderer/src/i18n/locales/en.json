@@ -22938,6 +22938,7 @@
         "close": "Close",
         "listLabel": "Agents",
         "untitled": "Untitled agent",
+        "dismiss": "Dismiss",
         "dismissAll": "Dismiss all",
         "retry": "Retry",
         "stateStopped": "Stopped",

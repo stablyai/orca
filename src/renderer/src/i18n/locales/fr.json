@@ -22738,6 +22738,7 @@
         "close": "Fermer",
         "listLabel": "Agents",
         "untitled": "Agent sans titre",
+        "dismiss": "Ignorer",
         "dismissAll": "Tout ignorer",
         "retry": "Réessayer",
         "stateStopped": "Arrêté",

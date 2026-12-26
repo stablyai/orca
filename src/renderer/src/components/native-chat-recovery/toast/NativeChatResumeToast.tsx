@@ -15,6 +15,7 @@ export type NativeChatResumeToastProps = {
   onResume: (sessionIds: readonly string[]) => void
   onOpen: (sessionId: string) => void
   /** Local only: deletes the durable offer. A server's chats can only be hidden by closing. */
+  onDismiss?: (sessionId: string) => void
   onDismissAll?: () => void
   onClose: () => void
 }
@@ -93,6 +94,7 @@ export function NativeChatResumeToast({
   defaultExpanded = false,
   onResume,
   onOpen,
+  onDismiss,
   onDismissAll,
   onClose
 }: NativeChatResumeToastProps): React.JSX.Element {
@@ -152,6 +154,8 @@ export function NativeChatResumeToast({
     <section
       aria-labelledby={titleId}
       className="relative w-full rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-floating"
+      // A dismissal shifts the report, so a double-click's second click can land on another action.
+      onClickCapture={(event) => event.detail > 1 && event.stopPropagation()}
     >
       <NoticeCloseButton
         label={t('auto.components.NativeChatResumeToast.close', 'Close')}
@@ -199,6 +203,8 @@ export function NativeChatResumeToast({
               rows={listed}
               rowName={rowName}
               onOpen={onOpen}
+              // A dismissal waits for a resume in flight.
+              onDismiss={view.phase === 'resuming' ? undefined : onDismiss}
               onDismissAll={offering ? onDismissAll : undefined}
             />
           )}

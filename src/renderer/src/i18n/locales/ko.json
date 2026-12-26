@@ -21749,6 +21749,7 @@
         "close": "닫기",
         "listLabel": "에이전트",
         "untitled": "제목 없는 에이전트",
+        "dismiss": "무시",
         "dismissAll": "모두 무시",
         "retry": "다시 시도",
         "stateStopped": "중지됨",

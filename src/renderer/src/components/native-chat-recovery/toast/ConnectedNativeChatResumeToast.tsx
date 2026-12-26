@@ -117,6 +117,7 @@ export function ConnectedNativeChatResumeToast({
           nameFor={nameFor}
           onResume={(ids) => void store.continueNativeChatRestartOffer(ids)}
           onOpen={onOpen}
+          onDismiss={remote ? undefined : (id) => void store.dismissNativeChatRestartOffer([id])}
           onDismissAll={
             remote
               ? undefined

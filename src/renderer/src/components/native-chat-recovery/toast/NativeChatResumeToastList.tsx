@@ -1,7 +1,11 @@
 import { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { restartActivityOnlyWaitsOnPerson } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
 import { resumeFailureGuidance } from '../failures/native-chat-resume-failure-guidance'
 import { resumeActivityLabel } from '../tree/native-chat-resume-activity-label'
 import type { ResumeToastRow } from './native-chat-resume-toast-view'
@@ -17,11 +21,13 @@ export function NativeChatResumeToastList({
   rows,
   rowName,
   onOpen,
+  onDismiss,
   onDismissAll
 }: {
   rows: readonly ResumeToastRow[]
   rowName: (row: ResumeToastRow) => string
   onOpen: (sessionId: string) => void
+  onDismiss?: (sessionId: string) => void
   onDismissAll?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -34,9 +40,9 @@ export function NativeChatResumeToastList({
     const root = rootRef.current
     const target =
       root?.querySelector<HTMLElement>(
-        `li:nth-child(n+${FIRST_ROWS + 1}) button, :scope > button`
+        `li:nth-child(n+${FIRST_ROWS + 1}) > button, :scope > button`
       ) ??
-      [...(root?.querySelectorAll<HTMLElement>('li button') ?? [])].at(-1) ??
+      [...(root?.querySelectorAll<HTMLElement>('li > button') ?? [])].at(-1) ??
       root?.querySelector<HTMLElement>('ul')
     target?.focus()
   }
@@ -50,11 +56,20 @@ export function NativeChatResumeToastList({
         aria-label={t('auto.components.NativeChatResumeToast.listLabel', 'Agents')}
         className={showAll ? 'scrollbar-sleek max-h-64 overflow-y-auto' : undefined}
       >
-        {shown.map((row) => (
-          <li key={row.candidate.sessionId}>
-            <Row row={row} name={rowName(row)} onOpen={onOpen} />
-          </li>
-        ))}
+        {shown.map((row) => {
+          const dismiss = dismissible(row) ? onDismiss : undefined
+          return (
+            <li key={row.candidate.sessionId} className="group/agent relative">
+              <Row row={row} name={rowName(row)} dismissible={!!dismiss} onOpen={onOpen} />
+              {dismiss && (
+                <DismissButton
+                  name={rowName(row)}
+                  onDismiss={() => dismiss(row.candidate.sessionId)}
+                />
+              )}
+            </li>
+          )
+        })}
       </ul>
       {rows.length > shown.length && (
         <button type="button" className={QUIET} onClick={revealAll}>
@@ -72,13 +87,58 @@ export function NativeChatResumeToastList({
   )
 }
 
+/** Failed, or waiting on the person: that holds for a report reopened after closing too. */
+function dismissible(row: ResumeToastRow): boolean {
+  return (
+    !row.openOnly &&
+    (row.state === 'needs-you' || restartActivityOnlyWaitsOnPerson(row.candidate.activity))
+  )
+}
+
+/** Takes the chevron's place while its row is hovered or focused, and always on touch. */
+function DismissButton({
+  name,
+  onDismiss
+}: {
+  name: string
+  onDismiss: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const label = t('auto.components.NativeChatResumeToast.dismiss', 'Dismiss')
+  return (
+    <span className="absolute inset-y-0 right-0.75 my-auto flex h-fit can-hover:opacity-0 can-hover:any-pointer-coarse:opacity-100 group-hover/agent:opacity-100 group-focus-within/agent:opacity-100">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost-muted-inset"
+            size="icon-xs"
+            aria-label={`${label}: ${name}`}
+            onClick={(event) => {
+              // This button leaves with its row; keep keyboard focus in the report.
+              event.currentTarget.closest('ul')?.focus()
+              onDismiss()
+            }}
+          >
+            <X />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+    </span>
+  )
+}
+
 function Row({
   row,
   name,
+  dismissible,
   onOpen
 }: {
   row: ResumeToastRow
   name: string
+  dismissible: boolean
   onOpen: (sessionId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -115,7 +175,7 @@ function Row({
   )
   // A terminal worker's chat has no chat view to open; its coordinator already heard it stopped.
   if (row.candidate.surface === 'terminal') {
-    return <div className={ROW}>{body}</div>
+    return <div className={cn(ROW, dismissible && 'pr-8')}>{body}</div>
   }
   return (
     <button
@@ -126,7 +186,11 @@ function Row({
       {body}
       <ChevronRight
         aria-hidden="true"
-        className="size-3.5 shrink-0 self-center text-muted-foreground"
+        className={cn(
+          'size-3.5 shrink-0 self-center text-muted-foreground',
+          dismissible &&
+            'not-can-hover:invisible any-pointer-coarse:invisible group-hover/agent:invisible group-focus-within/agent:invisible'
+        )}
       />
     </button>
   )
