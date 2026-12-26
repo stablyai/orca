@@ -36,18 +36,7 @@ function isFolderHashAt(text: string, index: number): boolean {
 
 // Give the folder hash lookbehind its missing characters without changing buffer columns.
 export function hardWrappedFragmentText(previous: string, text: string): string {
-  if (text[0] !== '#' && text[1] !== '#') {
-    return text
-  }
-  // Slice up to 4 UTF-16 units so 1–2 trailing code points stay intact across surrogate pairs.
-  const prefix =
-    (text[0] === '#' ? /[\s\S]{1,2}$/u : /[\s\S]$/u).exec(previous.slice(-4))?.[0] ?? ''
-  const fragment = prefix + text
-  const hashIndex = prefix.length + (text[0] === '#' ? 0 : 1)
-  if (isFolderHashAt(fragment, hashIndex)) {
-    return fragment
-  }
-  return /^[CFJQ]#(?:[\\/]|$)/.test(text) && /[\p{L}\p{N}\p{M}._-]$/u.test(prefix) ? fragment : text
+  return /^[CFJQ]?#(?:[\\/]|$)/.test(text) ? previous.slice(text[0] === '#' ? -2 : -1) + text : text
 }
 
 function isHardWrappedPathCharAt(text: string, start: number, end: number): boolean {
