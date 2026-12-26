@@ -47,6 +47,7 @@ import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vaul
 import { usePrefetchAvatarCapability } from '../components/bots/avatars/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
 import * as surfaceSettings from './root-surfaces/app-root-surface-settings'
+import { VoiceControlSurface } from '../components/voice-control/VoiceControlSurface'
 import type { FloatingWorkspacePanelState } from '../components/floating-terminal/workspace/use-floating-workspace-panel'
 import type { OnboardingGate } from './startup/use-onboarding-and-feature-tips'
 
@@ -378,13 +379,14 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             document.body
           )
         : null}
-      {shouldMountDictation && (
+      {shouldMountDictation ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.dictation" resetKey={activeView}>
             <DictationController />
           </OverlayBoundary>
         </Suspense>
-      )}
+      ) : null}
+      <VoiceControlSurface activeView={activeView} />
       <OverlayBoundary boundaryId="overlay.recent-tab-switcher" resetKey={activeView}>
         <RecentTabSwitcher />
       </OverlayBoundary>

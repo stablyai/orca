@@ -73,6 +73,11 @@ export const DictationController = lazy(() =>
     default: module.DictationController
   }))
 )
+export const VoiceControlController = lazy(() =>
+  import('../../components/voice-control/VoiceControlController').then((module) => ({
+    default: module.VoiceControlController
+  }))
+)
 export const SshPassphraseDialog = lazy(() =>
   import('../../components/ssh-authentication/SshPassphraseDialog').then((module) => ({
     default: module.SshPassphraseDialog
