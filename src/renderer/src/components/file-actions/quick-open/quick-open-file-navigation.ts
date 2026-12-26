@@ -11,9 +11,13 @@ import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import type { RuntimeTerminalPathResolution } from '../../../../../shared/terminal/runtime-terminal-file-path'
-import { resolveWslRepoWorktreeBasePath } from '../../../../../shared/file-access/wsl-paths'
 import {
-  isQuickOpenAbsolutePath,
+  parseWslUncPath,
+  resolveWslRepoWorktreeBasePath
+} from '../../../../../shared/file-access/wsl-paths'
+import {
+  isQuickOpenDirectPath,
+  isQuickOpenHomePath,
   type QuickOpenQueryTarget
 } from '../../../../../shared/quick-open/quick-open-query-target'
 import { hostAbsentRefusal } from '@/lib/files/open/host-file-refusal'
@@ -52,8 +56,10 @@ export async function openQuickOpenFile(
     window.api.platform?.get().platform === 'win32'
       ? resolveWslRepoWorktreeBasePath(root, path)
       : path
-  const isAbsolute = isQuickOpenAbsolutePath(selectedPath)
-  let filePath = isAbsolute ? resolvePastedPath(selectedPath) : joinPath(root, selectedPath)
+  const isHome = isQuickOpenHomePath(selectedPath)
+  const isDirect = isQuickOpenDirectPath(selectedPath)
+  assertHomePathSupported(isHome, target, route.connectionId, root)
+  let filePath = isDirect ? resolvePastedPath(selectedPath) : joinPath(root, selectedPath)
   let relativePath = getRelativePathInsideRoot(filePath, root) ?? filePath
   const context = { ...route, worktreeId, worktreePath: root }
   const literalQuery = rawQuery?.trim().replace(/\\/g, '/')
@@ -67,28 +73,22 @@ export async function openQuickOpenFile(
         rankQuickOpenFiles(literalQuery, prepareQuickOpenFiles([normalizedSelection]), 1).length >
           0))
   )
-  if (isAbsolute && rawQuery && rawQuery.trim() !== selectedPath && target.kind !== 'environment') {
-    try {
-      const literalPath = resolvePastedPath(rawQuery.trim())
-      const literalStats = await statUserOpenedPath(context, literalPath)
-      assertCurrent()
-      if (literalStats.isDirectory) {
-        throw new Error(chooseFileNotDirectoryMessage())
-      }
-      filePath = literalPath
-      relativePath = literalStats.escapesWorktree
-        ? filePath
-        : (getRelativePathInsideRoot(filePath, root) ?? filePath)
+  if (isDirect && rawQuery && rawQuery.trim() !== selectedPath && target.kind !== 'environment') {
+    const resolvedLiteral = await tryResolveLiteralLocalPath(
+      context,
+      resolvePastedPath(rawQuery.trim()),
+      root,
+      assertCurrent
+    )
+    if (resolvedLiteral) {
+      filePath = resolvedLiteral.filePath
+      relativePath = resolvedLiteral.relativePath
       literalSelected = true
-    } catch (error) {
-      if (!isMissingRuntimePathError(error)) {
-        throw error
-      }
     }
   }
   let terminalArtifactGrantId: string | undefined
   let grantReadOnly = false
-  if (target.kind === 'environment' && isAbsolute) {
+  if (target.kind === 'environment' && isDirect) {
     let literal: RuntimeTerminalPathResolution | undefined
     if (rawQuery && rawQuery.trim() !== selectedPath) {
       literal = await callRuntimeRpc(target, 'files.resolveTerminalPath', {
@@ -136,14 +136,9 @@ export async function openQuickOpenFile(
       relativePath = resolved.relativePath
     }
   } else {
-    const stats = await statUserOpenedPath(context, filePath)
-    assertCurrent()
-    if (stats.escapesWorktree) {
-      relativePath = filePath
-    }
-    if (stats.isDirectory) {
-      throw new Error(chooseFileNotDirectoryMessage())
-    }
+    const resolvedLocal = await statLocalQuickOpenFile(context, filePath, root, assertCurrent)
+    filePath = resolvedLocal.filePath
+    relativePath = resolvedLocal.relativePath
   }
   assertCurrent()
   const store = useAppStore.getState()
@@ -185,6 +180,56 @@ export async function openQuickOpenFile(
       fileId
     )
   }
+}
+
+function assertHomePathSupported(
+  isHome: boolean,
+  target: { kind: string },
+  connectionId: string | undefined,
+  root: string
+): void {
+  if (isHome && target.kind !== 'environment' && (connectionId || parseWslUncPath(root))) {
+    throw new Error(
+      translate(
+        'auto.components.QuickOpen.homeRelativeHostUnsupported',
+        'Home-relative paths cannot be expanded for this workspace host. Enter the full path instead.'
+      )
+    )
+  }
+}
+
+async function tryResolveLiteralLocalPath(
+  context: Parameters<typeof statUserOpenedPath>[0],
+  literalPath: string,
+  root: string,
+  assertCurrent: () => void
+): Promise<{ filePath: string; relativePath: string } | null> {
+  try {
+    return await statLocalQuickOpenFile(context, literalPath, root, assertCurrent)
+  } catch (error) {
+    if (!isMissingRuntimePathError(error)) {
+      throw error
+    }
+    return null
+  }
+}
+
+async function statLocalQuickOpenFile(
+  context: Parameters<typeof statUserOpenedPath>[0],
+  initialPath: string,
+  root: string,
+  assertCurrent: () => void
+): Promise<{ filePath: string; relativePath: string }> {
+  const stats = await statUserOpenedPath(context, initialPath)
+  assertCurrent()
+  if (stats.isDirectory) {
+    throw new Error(chooseFileNotDirectoryMessage())
+  }
+  const filePath = stats.resolvedPath ?? initialPath
+  const relativePath = stats.escapesWorktree
+    ? filePath
+    : (getRelativePathInsideRoot(filePath, root) ?? filePath)
+  return { filePath, relativePath }
 }
 
 function chooseFileNotDirectoryMessage(): string {

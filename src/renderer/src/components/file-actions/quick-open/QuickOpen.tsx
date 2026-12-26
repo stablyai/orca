@@ -18,7 +18,7 @@ import {
 import {
   parseQuickOpenQueryTarget,
   preferListedQuickOpenTarget,
-  isQuickOpenAbsolutePath
+  isQuickOpenDirectPath
 } from '../../../../../shared/quick-open/quick-open-query-target'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { openQuickOpenFile } from './quick-open-file-navigation'
@@ -88,7 +88,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   const isDeferredSymbolMode = deferredQuery.trimStart().startsWith('#')
   const symbolQuery = isSymbolMode ? query.trimStart().slice(1) : ''
   const parsedTarget = useMemo(() => parseQuickOpenQueryTarget(deferredQuery), [deferredQuery])
-  const absoluteQuery = isQuickOpenAbsolutePath(parsedTarget.pathQuery)
+  const directPathQuery = isQuickOpenDirectPath(parsedTarget.pathQuery)
   const [openError, setOpenError] = useState<string | null>(null)
   const { opening, invalidate, begin } = useQuickOpenInteraction(activeWorktreeId)
   const [selectedPath, setSelectedPath] = useState('')
@@ -102,7 +102,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     recentError,
     hostSearch
   } = useRuntimeFileListForWorktree({
-    enabled: visible && !absoluteQuery && !isSymbolMode && !isDeferredSymbolMode,
+    enabled: visible && !directPathQuery && !isSymbolMode && !isDeferredSymbolMode,
     worktreeId: activeWorktreeId,
     query: parsedTarget.pathQuery,
     recentPaths: history,
@@ -141,7 +141,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     if (isSymbolMode) {
       return []
     }
-    if (absoluteQuery) {
+    if (directPathQuery) {
       return [{ path: parsedTarget.pathQuery, score: 0 }]
     }
     return rankQuickOpenFilesWithHistory(
@@ -153,7 +153,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     )
   }, [
     isSymbolMode,
-    absoluteQuery,
+    directPathQuery,
     parsedTarget.pathQuery,
     effectiveTarget.pathQuery,
     files,
@@ -302,11 +302,11 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
             disabled={opening}
             onSelectSymbol={handleSelectSymbol}
           />
-        ) : loading && !absoluteQuery ? (
+        ) : loading && !directPathQuery ? (
           <div className="py-6 text-center text-sm text-muted-foreground">
             {t('auto.components.QuickOpen.722a21e1a8', 'Loading files...')}
           </div>
-        ) : loadError && !absoluteQuery ? (
+        ) : loadError && !directPathQuery ? (
           (() => {
             const guidance = parseQuickOpenInstallRgGuidance(loadError)
             return guidance ? (
