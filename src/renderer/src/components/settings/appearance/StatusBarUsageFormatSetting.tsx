@@ -22,7 +22,7 @@ type StatusBarUsageFormatSettingProps = {
 
 /** The built-in Detailed text as a template: the field starts from it while the setting is empty. */
 export const DEFAULT_USAGE_TEMPLATE =
-  '[{5h}][ {5h.reset}][[ · ]][{7d}][ {7d.reset}][[ · ]][{fable} Fable][[ · ]][{30d}][ {30d.reset}][[ · ]][{buckets}]'
+  '[{5h}][ {5h.reset}][[ · ]][{7d}][ {7d.reset}][[ · ]][{fable} Fable][[ · ]][{30d}][ {30d.reset}][[ · ]][{buckets}][[ · ]][{balance}]'
 
 /** Fixed sample so the preview reads meaningfully before any provider has reported usage. */
 function sampleLimits(now: number): ProviderRateLimits {
@@ -140,7 +140,10 @@ export function StatusBarUsageFormatSetting({
     setDraft(shown)
     onChange({ ...format, template })
   }
-  const offerUndo = useResetUndo({ label: entry.title, atDefault: format.template === '' })
+  const offerUndo = useResetUndo({
+    label: entry.title,
+    atDefault: format.template === '' && draft === DEFAULT_USAGE_TEMPLATE
+  })
   // Why: the sample's reset times are relative to `now`, so a mount-time clock keeps the preview stable.
   const [now] = useState(() => Date.now())
   const preview = useMemo(() => {
@@ -166,7 +169,8 @@ export function StatusBarUsageFormatSetting({
               size="sm"
               onClick={() => {
                 save('', DEFAULT_USAGE_TEMPLATE)
-                offerUndo(() => save(format.template, draft))
+                // Nothing saved was reset: put back only the text, not this moment's provider formats.
+                offerUndo(() => (hasTemplate ? save(format.template, draft) : setDraft(draft)))
               }}
             >
               {t('auto.components.settings.StatusBarUsageFormatSetting.reset', 'Reset')}

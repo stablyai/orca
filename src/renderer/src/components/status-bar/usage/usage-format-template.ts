@@ -20,8 +20,9 @@ export type UsageFormatValues = Record<string, string>
 // Why: `%` lets `{5h.time%}` match; a `{...%}` that is no key still stays verbatim.
 const PLACEHOLDER_RE = /\{([a-zA-Z0-9_.%]+)\}/g
 // Why: one level of brackets only — nested optional groups aren't worth the parsing cost for a footer string.
-// `[[...]]` (a separator) is tried first, so it is never read as a group.
-const SEGMENT_RE = /\[\[([^[\]]*)\]\]|\[([^[\]]*)\]/g
+// `[[...]]` (a separator) is tried first, so it is never read as a group. One with a placeholder is
+// not a separator: a saved `[[{5h}]]` keeps showing a group in literal brackets.
+const SEGMENT_RE = /\[\[([^[\]{}]*)\]\]|\[([^[\]]*)\]/g
 
 /** Replaces known `{key}` placeholders; unknown ones are left verbatim. */
 function substitute(text: string, values: UsageFormatValues): string {
@@ -55,13 +56,21 @@ export function renderUsageFormatTemplate(template: string, values: UsageFormatV
     )
   }
   segments.push({ kind: 'text', text: template.slice(last) })
+  let nextShows = false
+  const nextGroupShows = segments
+    .toReversed()
+    .map((segment) => {
+      const shows = nextShows
+      nextShows = segment.kind === 'group' ? segment.text !== null : nextShows
+      return shows
+    })
+    .toReversed()
   // Why "a group before", not "the group before": `[A][[, ]][B][[, ]][C]` without B reads "A, C".
   let shownBefore = false
   return segments
     .map((segment, index) => {
       if (segment.kind === 'separator') {
-        const next = segments.slice(index + 1).find((s) => s.kind === 'group')
-        return shownBefore && next?.text != null ? substitute(segment.text ?? '', values) : ''
+        return shownBefore && nextGroupShows[index] ? segment.text : ''
       }
       if (segment.kind === 'group' && segment.text !== null) {
         shownBefore = true
