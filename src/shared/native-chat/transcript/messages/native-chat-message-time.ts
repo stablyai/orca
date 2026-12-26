@@ -3,6 +3,12 @@ const timeFormat: Intl.DateTimeFormatOptions = {
   minute: '2-digit'
 }
 
+const timeOfDayFormat: Intl.DateTimeFormatOptions = {
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit'
+}
+
 function isDayBefore(date: Date, now: Date): boolean {
   const dayBefore = new Date(now)
   dayBefore.setDate(now.getDate() - 1)
@@ -15,8 +21,10 @@ function createNativeChatMessageTimeFormatter(
 ) {
   let tzOption: Pick<Intl.DateTimeFormatOptions, 'timeZone'> = timeZone ? { timeZone } : {}
   let time: Intl.DateTimeFormat
+  let timeOfDay: Intl.DateTimeFormat
   try {
     time = new Intl.DateTimeFormat(locale, { ...timeFormat, ...tzOption })
+    timeOfDay = new Intl.DateTimeFormat(locale, { ...timeOfDayFormat, ...tzOption })
   } catch (error) {
     // Broken/missing OS tzdata (e.g. Linux /etc/localtime) can yield 'Etc/Unknown' from resolvedOptions().
     if (!(error instanceof RangeError) || !tzOption.timeZone) {
@@ -24,6 +32,7 @@ function createNativeChatMessageTimeFormatter(
     }
     tzOption = {}
     time = new Intl.DateTimeFormat(locale, timeFormat)
+    timeOfDay = new Intl.DateTimeFormat(locale, timeOfDayFormat)
   }
   const dateOptions: Intl.DateTimeFormatOptions = {
     ...timeFormat,
@@ -61,6 +70,10 @@ function createNativeChatMessageTimeFormatter(
       return formatDated(date, now)
     },
     formatDated,
+    /** Locale wall-clock time with seconds (`14:32:05` or `2:32:05 PM`), independent of day. */
+    formatTimeOfDay(date: Date): string {
+      return timeOfDay.format(date)
+    },
     /** For a narrow column: today's time, else only the day, with `yesterday` as its word. */
     formatCompact(date: Date, now = new Date(), yesterday?: string): string {
       if (date.toDateString() === now.toDateString()) {

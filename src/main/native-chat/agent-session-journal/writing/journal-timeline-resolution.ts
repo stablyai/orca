@@ -21,6 +21,7 @@ export type JournalResolvedItem = {
 }
 import type { JournalTimelineView } from './journal-timeline-view'
 import { requiresTerminalSettlement } from '../item-lifecycle/journal-terminal-settlement'
+import { keepToolCallTiming } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { relightsProviderTimelineBackgroundTask } from '../../agent-session-timeline/provider-timeline-background-tasks'
 import * as timeline from '../../agent-session-timeline/provider-timeline-writer-resolution'
 import {
@@ -292,21 +293,19 @@ export function resolveJournalGuardedItem(
 ): JournalTimelineItemResult {
   const held = view.item(agentJournalItemKey(given.identity))
   const resolution = given.kind === 'guarded-item' ? withSavedCall(given, held?.body) : given
+  const body = keepToolCallTiming(resolution.body, held?.body)
   const scope = held ? (held.turnScope ?? AGENT_JOURNAL_THREAD_SCOPE) : placement
   if (resolution.kind === 'guarded-item') {
     if (
       (held?.body.kind === 'tool-call' &&
         held.body.state !== 'running' &&
-        (resolution.change === 'close' || !isDeepStrictEqual(held.body, resolution.body))) ||
-      relightsProviderTimelineBackgroundTask(held?.body ?? null, resolution.body)
+        (resolution.change === 'close' || !isDeepStrictEqual(held.body, body))) ||
+      relightsProviderTimelineBackgroundTask(held?.body ?? null, body)
     ) {
       return { kind: 'dropped', reason: 'item-settled' }
     }
-    if (
-      !requiresTerminalSettlement(resolution.body) ||
-      (held && requiresTerminalSettlement(held.body))
-    ) {
-      return { kind: 'resolved', item: { identity: resolution.identity, body: resolution.body } }
+    if (!requiresTerminalSettlement(body) || (held && requiresTerminalSettlement(held.body))) {
+      return { kind: 'resolved', item: { identity: resolution.identity, body } }
     }
   }
   if (scope.kind === 'turn') {
@@ -315,5 +314,5 @@ export function resolveJournalGuardedItem(
       return { kind: 'dropped', reason: 'turn-settled', turnItemId: scope.turnItemId }
     }
   }
-  return { kind: 'resolved', item: { identity: resolution.identity, body: resolution.body } }
+  return { kind: 'resolved', item: { identity: resolution.identity, body } }
 }

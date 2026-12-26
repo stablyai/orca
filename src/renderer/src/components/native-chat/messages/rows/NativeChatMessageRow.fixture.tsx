@@ -4,6 +4,9 @@ import { agentJournalSubmissionKey } from '../../../../../../shared/agent-sessio
 import { MessageRow } from './NativeChatMessageRow'
 import { useStructuredAgentSessionDeliveryNotices } from '../../session/structured/delivery/use-structured-agent-session-delivery-notices'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
+import type { NativeChatToolCallBlock } from '#shared/native-chat/native-chat-types'
+import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
+import { NativeChatToolLine } from '../../tools/lines/NativeChatToolLine'
 
 const signInView = { signIn: { signingIn: false, signIn: () => {} }, install: null }
 
@@ -246,4 +249,84 @@ export const rtlBidi = defineFixture({
       />
     </div>
   )
+})
+
+const TOOL_START = new Date(2026, 11, 15, 14, 32, 5).getTime()
+
+const toolTimingBlocks: NativeChatToolCallBlock[] = [
+  {
+    type: 'tool-call',
+    name: 'Bash',
+    callId: 'tool-running-cargo',
+    input: { command: 'cargo test --workspace --release' },
+    state: 'running',
+    startedAt: TOOL_START
+  },
+  {
+    type: 'tool-call',
+    name: 'Bash',
+    callId: 'tool-done-derived',
+    input: { command: 'cargo clippy --all-targets -- -D warnings' },
+    state: 'completed',
+    startedAt: TOOL_START - 190_000,
+    completedAt: TOOL_START - 36_000
+  },
+  {
+    type: 'tool-call',
+    name: 'Bash',
+    callId: 'tool-failed-exit',
+    input: { command: './scripts/check-release.sh --strict' },
+    state: 'failed',
+    exitCode: 1,
+    durationMs: 8_400,
+    startedAt: TOOL_START - 20_000,
+    completedAt: TOOL_START - 11_600
+  },
+  {
+    type: 'tool-call',
+    name: 'Read',
+    callId: 'tool-read-fallback',
+    input: { file_path: '/home/dev/orca/src/main/session/store.ts' },
+    state: 'completed',
+    startedAt: TOOL_START + 4_000,
+    completedAt: TOOL_START + 4_120
+  },
+  {
+    type: 'tool-call',
+    name: 'Grep',
+    callId: 'tool-legacy-duration',
+    input: { pattern: 'formatToolDuration', path: 'src' },
+    state: 'completed',
+    durationMs: 42
+  },
+  {
+    type: 'tool-call',
+    name: 'Grep',
+    callId: 'tool-legacy-plain',
+    input: { pattern: 'startedAt', path: 'src' },
+    state: 'completed'
+  }
+]
+
+function ToolTimingRows() {
+  return (
+    <div
+      className="native-chat-appearance flex flex-col gap-2 bg-chat-canvas p-4"
+      style={nativeChatAppearanceStyle({})}
+    >
+      {toolTimingBlocks.map((block) => (
+        <NativeChatToolLine key={block.callId} block={block} />
+      ))}
+    </div>
+  )
+}
+
+export const toolTiming = defineFixture({
+  width: 680,
+  render: () => <ToolTimingRows />
+})
+
+export const toolTimingNarrow = defineFixture({
+  width: 380,
+  render: () => <ToolTimingRows />
 })

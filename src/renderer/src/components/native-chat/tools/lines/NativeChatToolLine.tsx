@@ -79,6 +79,7 @@ export function NativeChatToolLine({
   block,
   result,
   disclosureKey,
+  messageId,
   defaultOpen = false
 }: {
   block: NativeChatBlock
@@ -86,6 +87,7 @@ export function NativeChatToolLine({
   result?: NativeChatToolResultBlock
   /** Identity this line's open state is remembered under while it is unmounted. */
   disclosureKey?: string
+  messageId?: string
   defaultOpen?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -193,7 +195,7 @@ export function NativeChatToolLine({
               {found ?? label?.target ?? resultPreview}
             </span>
           ) : null}
-          {isCall ? <NativeChatCommandMetadata block={block} /> : null}
+          {isCall ? <NativeChatCommandMetadata block={block} messageId={messageId} /> : null}
         </span>
         {hasDetail ? (
           <NativeChatTimelineRightSlot kind="chevron" open={expanded} className="ms-0 size-3.5" />

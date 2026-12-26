@@ -15,6 +15,7 @@ import { readJournalDomainDispatchItem } from '../dispatch/journal-domain-dispat
 import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
 import { isProviderUserMessageEcho } from '../projection/journal-item-echo'
 import { journalItemRevisionValue } from '../projection/journal-item-fold'
+import { stampToolCallTiming } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { journalRenderItem } from '../projection/journal-render-item'
 import { journalRowBase } from '../writing/journal-row-builders'
 import {
@@ -37,6 +38,7 @@ export function writeJournalDomainLifecycleItem(
     sequenceIndex: number
     savedAt: number
     stopSettle?: JournalStopSettleFact
+    liveToolTiming?: boolean
   }
 ) {
   const prefix = [target.sessionId, target.epoch] as const
@@ -83,6 +85,12 @@ export function writeJournalDomainLifecycleItem(
   if (body.kind === 'tool-call' && verifiedPushEdges(body, evidence?.updates)) {
     body = { ...body, verifiedPushEdges: true }
   }
+  body = stampToolCallTiming(
+    body,
+    previous?.item.body,
+    position.savedAt,
+    position.liveToolTiming !== false && !position.recovered
+  )
   const row: JournalItemRow = {
     kind: 'item',
     itemId: rawId,

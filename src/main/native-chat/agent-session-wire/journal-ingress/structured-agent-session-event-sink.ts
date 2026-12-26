@@ -52,6 +52,7 @@ export type StructuredAgentSessionSinkBarrier = { ok: true } | { ok: false; erro
 export type StructuredAgentSessionAppendOptions = AgentJournalProducerLinkage & {
   lifecycle?: boolean
   observedAt?: number
+  liveToolTiming?: boolean
 }
 
 /** Creation fixes turn scope; revisions keep it. */
@@ -248,18 +249,20 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
 
   const appendLifecycleBatch = (
     settlementId: string,
-    mutations: readonly JournalLifecycleIdentityMutationInput[]
+    mutations: readonly JournalLifecycleIdentityMutationInput[],
+    options?: StructuredAgentSessionAppendOptions
   ): StructuredAgentSessionSinkAdmission => {
-    const reservedBytes =
-      Buffer.byteLength(JSON.stringify({ settlementId, mutations }), 'utf8') + 1024
+    const bytes = Buffer.byteLength(JSON.stringify({ settlementId, mutations }), 'utf8') + 1024
+    const timing =
+      options?.liveToolTiming === undefined ? {} : { liveToolTiming: options.liveToolTiming }
     return queue.submit({
-      bytes: reservedBytes,
+      bytes,
       operations: Math.max(1, mutations.length),
       steps: (bound) => [
         {
           kind: 'lifecycle',
-          reservedBytes,
-          input: { settlementId, mutations, fence: bound.fence, ownerFence: bound.fence }
+          reservedBytes: bytes,
+          input: { settlementId, mutations, fence: bound.fence, ownerFence: bound.fence, ...timing }
         }
       ]
     })
@@ -301,8 +304,8 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
       snapshotCurrent: queue.snapshots.settled,
       onJournalBound: queue.onJournalBound,
       journalHistory: queue.journalHistory,
-      appendLifecycleBatch: (settlementId, mutations) => {
-        const admission = appendLifecycleBatch(settlementId, mutations)
+      appendLifecycleBatch: (settlementId, mutations, options) => {
+        const admission = appendLifecycleBatch(settlementId, mutations, options)
         if (!admission.accepted) {
           failed(
             new Error(

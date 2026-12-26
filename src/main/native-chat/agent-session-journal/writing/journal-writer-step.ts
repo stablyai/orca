@@ -75,7 +75,10 @@ export type JournalWriterStep =
   | {
       kind: 'lifecycle'
       reservedBytes: number
-      input: Pick<JournalLifecycleBatchInput, 'settlementId' | 'mutations' | 'fence' | 'ownerFence'>
+      input: Pick<
+        JournalLifecycleBatchInput,
+        'settlementId' | 'mutations' | 'fence' | 'ownerFence' | 'liveToolTiming'
+      >
     }
   | (Omit<JournalItemAppendInput, 'body'> & {
       kind: 'creation-fact'

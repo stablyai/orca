@@ -20,6 +20,7 @@ import {
   journalLifecycleMutationFitsOneBatch
 } from '../writing/journal-lifecycle-batch-partition'
 import { assertJournalFence } from '../writing/journal-write-guards'
+import { keepToolCallTiming } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
 import { spendJournalSqlCommandCards } from '../writing/journal-sql-message-effects'
 import { writeJournalDomainLifecycleItem } from './journal-domain-lifecycle-item'
@@ -166,7 +167,10 @@ export function applyJournalDomainLifecycle(
         (mutation.kind === 'tombstone'
           ? tombstone
           : previous &&
-            isDeepStrictEqual(previous.item.body, mutation.body) &&
+            isDeepStrictEqual(
+              previous.item.body,
+              keepToolCallTiming(mutation.body, previous.item.body)
+            ) &&
             (!Object.hasOwn(mutation, 'echoOf') ||
               db
                 .prepare(
@@ -198,7 +202,8 @@ export function applyJournalDomainLifecycle(
           sequence,
           sequenceIndex: oversized ? 0 : index,
           savedAt,
-          stopSettle
+          stopSettle,
+          liveToolTiming: input.liveToolTiming
         })
         const revived = commit.items[0]!.itemId
         removedItemIds.splice(

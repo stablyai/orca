@@ -146,6 +146,8 @@ export type JournalItemAppendOptions = AgentJournalRowAttribution & {
   executionOwner?: number
   observedAt?: number
   recovered?: true
+  /** False on recovery/replay snapshots so host start/end stamps are never invented. */
+  liveToolTiming?: boolean
 }
 export type JournalTombstoneInput = { fence: number }
 
@@ -164,6 +166,8 @@ export type JournalLifecycleBatchInput = {
   /** Provider generation producing every item; host bookkeeping omits it. */
   ownerFence?: number
   recovered?: true
+  /** False on history catch-up so host start/end stamps are never invented for replayed rows. */
+  liveToolTiming?: boolean
   /** Commit settlement verdicts before item rows. */
   dispatches?: readonly ResolveDispatchInput[]
   /** Atomically reject queued sends before the batch; skip the batch when none remain. */
