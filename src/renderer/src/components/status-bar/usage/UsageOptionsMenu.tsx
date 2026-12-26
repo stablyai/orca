@@ -20,9 +20,12 @@ import {
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { appStoreActions } from '@/store/actions'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { UsageWindowPreferenceSection } from './UsageWindowPreferenceSelector'
+import { OPTIONS_MENU_ATTR } from './status-bar-menu-handoff'
 
 const COLLISION_PADDING = { top: 8, bottom: 32, left: 8, right: 8 } as const
-export const OPTIONS_MENU_ATTR = { 'data-usage-options-menu': '' } as const
+export { OPTIONS_MENU_ATTR }
 
 /**
  * Lets a popup trigger also be a menu item, since Radix menus swallow Tab and only roving focus
@@ -81,8 +84,14 @@ export function UsageHeaderRefreshButton({
   )
 }
 
-/** Header options button (sliders) for the usage popover: Detailed/Compact and Left/Used. */
-export function UsageOptionsMenu(): React.JSX.Element {
+/** Header options button (sliders) for the usage popover: Detailed/Compact, Left/Used and window pins. */
+const EMPTY_USAGE_PROVIDERS: readonly ProviderRateLimits[] = []
+
+export function UsageOptionsMenu({
+  providers = EMPTY_USAGE_PROVIDERS
+}: {
+  providers?: readonly ProviderRateLimits[]
+} = {}): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
@@ -105,12 +114,16 @@ export function UsageOptionsMenu(): React.JSX.Element {
           {title}
         </TooltipContent>
       </Tooltip>
-      {hasOpened ? <UsageOptionsMenuContent /> : null}
+      {hasOpened ? <UsageOptionsMenuContent providers={providers} /> : null}
     </DropdownMenu>
   )
 }
 
-function UsageOptionsMenuContent(): React.JSX.Element {
+function UsageOptionsMenuContent({
+  providers
+}: {
+  providers: readonly ProviderRateLimits[]
+}): React.JSX.Element {
   return (
     <DropdownMenuContent
       {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
@@ -121,8 +134,11 @@ function UsageOptionsMenuContent(): React.JSX.Element {
       collisionPadding={COLLISION_PADDING}
       className="w-60"
     >
-      <ViewToggle />
-      <DisplayToggle />
+      <div className="scrollbar-sleek max-h-[min(28rem,var(--radix-dropdown-menu-content-available-height))] overflow-y-auto">
+        <ViewToggle />
+        <DisplayToggle />
+        <UsageWindowPreferenceSection providers={providers} />
+      </div>
     </DropdownMenuContent>
   )
 }

@@ -1,5 +1,7 @@
 import { useRef } from 'react'
 
+export const OPTIONS_MENU_ATTR = { 'data-usage-options-menu': '' } as const
+
 // Status bar triggers import these without loading ProviderDetailsMenu's panels.
 export function isUsageDialogTarget(target: EventTarget | null): boolean {
   return (

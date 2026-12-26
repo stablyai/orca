@@ -3,6 +3,7 @@ import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-no
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
 import { createWebStatusBarCompat, webStatusBarHostKey } from './web-status-bar-compat'
+import { createWebPinWrites } from './web-pin-writes'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
@@ -24,19 +25,11 @@ import {
   writeWebSecretClipboardText,
   writeWebClipboardText
 } from '../clipboard/web-clipboard-api'
-import {
-  mergeContextualTourSeenIds,
-  mergeFeatureInteractionState,
-  mergeHostWebUIState,
-  mergeOsc52ClipboardNoticePending,
-  mergeWebUIState,
-  readLocalWebUIState
-} from './web-ui-state'
+import { mergeWebUIState, persistHostWebUIState, readLocalWebUIState } from './web-ui-state'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
 import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-read-mark-storage'
-import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 
 type UIUpdates = Parameters<PreloadApi['ui']['set']>[0]
 export type WebUiApi = NonNullable<PreloadApi['ui']> & {
@@ -74,30 +67,39 @@ export function createWebUiApi(): WebUiApi {
       throw new Error('Explorer root preference is pending host support')
     }
   }
-  let zoomLevel = readLocalWebUIState().uiZoomLevel
-  const persistLocalUpdates = (updates: UIUpdates): void => {
+  const initialUI = readLocalWebUIState()
+  let zoomLevel = initialUI.uiZoomLevel
+  const persistLocalUpdates = (updates: UIUpdates) => {
     const next = mergeWebUIState(readLocalWebUIState(), updates)
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
-  }
-  const persistHostState = (hostUI: PairedUiState) => {
-    const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
-    const local = readLocalWebUIState()
-    const next = {
-      ...mergeHostWebUIState(local, incoming),
-      osc52ClipboardDefaultOnNoticePending: mergeOsc52ClipboardNoticePending(local, incoming),
-      featureInteractions: mergeFeatureInteractionState(
-        local.featureInteractions,
-        incoming.featureInteractions
-      ),
-      contextualToursSeenIds: mergeContextualTourSeenIds(
-        local.contextualToursSeenIds,
-        incoming.contextualToursSeenIds
-      )
-    }
-    writeJson(UI_STORAGE_KEY, next)
-    zoomLevel = next.uiZoomLevel
     return next
+  }
+  const persistHostState = (hostUI: PairedUiState) =>
+    persistHostWebUIState(
+      readLocalWebUIState(),
+      hostUI,
+      requireActiveEnvironmentOrNull()?.id,
+      (level) => {
+        zoomLevel = level
+      }
+    )
+  const pinWrites = createWebPinWrites({
+    activeHostKey,
+    initialOverrides: initialUI.statusBarUsageWindowOverrides,
+    persistLocalUpdates,
+    sendHostUiSet
+  })
+  const writeUiUpdates = async (updates: UIUpdates): Promise<void> => {
+    persistLocalUpdates(updates)
+    // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
+    const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
+    try {
+      await sendHostUiSet(hostKey, hostUpdates)
+      explorerRoots.acknowledge(environmentId, hostUpdates)
+    } catch {
+      // Why: unpaired/offline web clients still need local UI persistence.
+    }
   }
   return {
     ...createWebJiraFilterStateApi(),
@@ -106,6 +108,7 @@ export function createWebUiApi(): WebUiApi {
       try {
         const environmentId = requireActiveEnvironmentOrNull()?.id
         const hostKey = activeHostKey()
+        const pinReadGen = pinWrites.readGeneration(hostKey)
         const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
         if (hostKey !== activeHostKey()) {
           return readLocalWebUIState()
@@ -115,23 +118,15 @@ export function createWebUiApi(): WebUiApi {
         if (hostKey !== activeHostKey()) {
           return readLocalWebUIState()
         }
-        return persistHostState(result.ui)
+        const next = persistHostState(pinWrites.reconcileHostRead(hostKey, result.ui, pinReadGen))
+        pinWrites.observeHydrated(next.statusBarUsageWindowOverrides, hostKey, pinReadGen)
+        return next
       } catch {
         return readLocalWebUIState()
       }
     },
     /** Persists locally first and attempts the host write without propagating offline failures to fire-and-forget callers. */
-    set: async (updates) => {
-      persistLocalUpdates(updates)
-      // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
-      const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
-      try {
-        await sendHostUiSet(hostKey, hostUpdates)
-        explorerRoots.acknowledge(environmentId, hostUpdates)
-      } catch {
-        // Why: unpaired/offline web clients still need local UI persistence.
-      }
-    },
+    set: (updates) => pinWrites.set(updates, writeUiUpdates),
     /** Rejects failed or stripped host updates so the diff writer cannot acknowledge preferences the host never received. */
     setWithAck: async (updates) => {
       persistLocalUpdates(updates)
@@ -222,8 +217,8 @@ export function createWebUiApi(): WebUiApi {
     onOpenSetupGuide: () => noopUnsubscribe,
     onOpenFeatureTour: () => noopUnsubscribe,
     onOpenCrashReport: () => noopUnsubscribe,
-    // No desktop main process to push state changes; the web client re-reads via ui.get on interaction.
-    onStateChanged: () => noopUnsubscribe,
+    // No desktop main process push; only local merges that reconcile a stale map notify subscribers.
+    onStateChanged: pinWrites.onStateChanged,
     onToggleLeftSidebar: () => noopUnsubscribe,
     onToggleRightSidebar: () => noopUnsubscribe,
     onToggleWorktreePalette: () => noopUnsubscribe,

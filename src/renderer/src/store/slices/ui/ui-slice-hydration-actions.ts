@@ -1,4 +1,3 @@
-import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice } from './ui-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { normalizeRightSidebarRoute } from '../right-sidebar/right-sidebar-route'
@@ -65,6 +64,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { hydrateChatReadMarks } from './hydrate-chat-read-marks'
 import { rebaseWebReadMarks, rebaseWindowActivityMarks } from './activity-mark-write-rebase'
+import { hydrateStatusBarUsageWindows } from './ui-slice-hydration-usage-windows'
 import {
   MAX_LEFT_SIDEBAR_WIDTH,
   MAX_RIGHT_SIDEBAR_WIDTH
@@ -162,7 +162,7 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           usagePercentageDisplay: normalizeUsagePercentageDisplay(ui.usagePercentageDisplay),
           statusBarUsageMode: normalizeStatusBarUsageMode(ui.statusBarUsageMode),
           usageMachine: normalizeUsageMachine(ui.usageMachine),
-          statusBarUsageFormat: normalizeStatusBarUsageFormat(ui.statusBarUsageFormat),
+          ...hydrateStatusBarUsageWindows(ui),
           ...hydratePet(ui),
           dismissedUpdateVersion: ui.dismissedUpdateVersion ?? null,
           ...hydrateUnexpectedSignoutDismissal(s, ui.dismissedUnexpectedSignoutVersion),

@@ -53,6 +53,25 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
   })
 )
 
+const StatusBarUsageWindowOverrides = lazyZodSchema(() =>
+  z.object({
+    claude: z.string().max(200).optional(),
+    codex: z.string().max(200).optional(),
+    gemini: z.string().max(200).optional(),
+    'opencode-go': z.string().max(200).optional(),
+    kimi: z.string().max(200).optional(),
+    minimax: z.string().max(200).optional(),
+    grok: z.string().max(200).optional(),
+    antigravity: z.string().max(200).optional(),
+    cursor: z.string().max(200).optional(),
+    copilot: z.string().max(200).optional(),
+    zcode: z.string().max(200).optional(),
+    muse: z.string().max(200).optional(),
+    deepseek: z.string().max(200).optional(),
+    'mistral-vibe': z.string().max(200).optional()
+  })
+)
+
 const OptionalBoolean = lazyZodSchema(() => z.boolean().optional())
 
 export const ClientUiStatusBarFields = {
@@ -86,5 +105,6 @@ export const ClientUiStatusBarFields = {
   statusBarVisible: OptionalBoolean,
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),
   statusBarUsageMode: lazyZodSchema(() => z.enum(['verbose', 'compact']).optional()),
-  statusBarUsageFormat: lazyZodSchema(() => StatusBarUsageFormat.optional())
+  statusBarUsageFormat: lazyZodSchema(() => StatusBarUsageFormat.optional()),
+  statusBarUsageWindowOverrides: lazyZodSchema(() => StatusBarUsageWindowOverrides.optional())
 }

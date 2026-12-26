@@ -33,7 +33,7 @@ import {
   isUsageStatusNotice,
   isUsageWaitingForCli
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import { getTightestUsageSection, getUsageHeadlineSection } from './usage-headline-sections'
+import { getTightestUsageSection } from './usage-headline-sections'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import { formatUsageChipTitle } from './usage-chip-title'
@@ -42,8 +42,10 @@ import { formatBalanceOnlyLabel, formatCompactExtraUsage } from './format-compac
 import { useTranslate, useIntlLocale } from '@/i18n/use-translate'
 import {
   getStatusBarCountdownResetTimestamps,
+  getStatusBarTightestUsageSection,
   getStatusBarUsageSections
 } from '../composition/status-bar-usage-sections'
+import { getStatusBarUsageWindowPreference } from '../../../../../shared/status-bar/status-bar-usage-window-preference'
 import { GroupedPoolUsage } from './usage-grouped-pools'
 import { formatStatusBarSectionLabel } from './usage-pool-label'
 import {
@@ -245,16 +247,15 @@ export function ProviderSegment({
   const intlLocale = useIntlLocale()
   const provider = p?.provider ?? 'claude'
   const usageFormat = useAppStoreKey('statusBarUsageFormat')
+  const windowPreference = useAppStoreKey('statusBarUsageWindowOverrides', (overrides) =>
+    getStatusBarUsageWindowPreference(overrides, provider)
+  )
   const template = resolveStatusBarUsageTemplate(usageFormat, provider)
   const statusLabel = p ? getProviderUsageStatusLabel(p, t) : ''
   // Why: not a problem; the CLI updates its own login the next time it runs.
   const calm = p ? isUsageWaitingForCli(p) : false
   const calmClock = useNow(60_000, calm && p?.status === 'error')
-  const tightest = p
-    ? mode === 'compact' || p.provider === 'antigravity' || p.provider === 'claude'
-      ? getUsageHeadlineSection(p, t, 'all')
-      : getTightestUsageSection(p, t, 'all')
-    : null
+  const tightest = getStatusBarTightestUsageSection(p, mode, t, windowPreference)
   const showLabels = mode === 'verbose' || !compact
   // Why: gate only the clock, never the label, so visibility can't change width and re-trigger itself.
   const now = useResetCountdownClock(
@@ -262,12 +263,12 @@ export function ProviderSegment({
       ? []
       : template
         ? getUsageFormatResetTimestamps(p)
-        : getStatusBarCountdownResetTimestamps(p, mode),
+        : getStatusBarCountdownResetTimestamps(p, mode, windowPreference),
     countdownActive
   )
   const activeNow = countdownActive ? now : undefined
   // Why: measuring copies have no clock, so they measure the widest form a lifting block returns to.
-  const sections = getStatusBarUsageSections(p, mode, t, activeNow, !measuring)
+  const sections = getStatusBarUsageSections(p, mode, t, activeNow, !measuring, windowPreference)
   const groupedBuckets = sections.map((section) => section.window).filter(isGroupedUsagePool)
 
   const compactBar = barMode === 'compact'
