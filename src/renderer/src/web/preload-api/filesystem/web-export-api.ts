@@ -1,5 +1,5 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { pdfExportFailure } from '../../../../../shared/document-preview/pdf-export-failure-copy'
+import { pdfExportFailure } from '#shared/document-preview/pdf-export-failure-copy'
 
 // As on desktop: an image that never answers must not keep the export waiting forever.
 const LOAD_TIMEOUT_MS = 60_000
