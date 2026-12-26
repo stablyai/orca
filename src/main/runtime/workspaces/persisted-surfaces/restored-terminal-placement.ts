@@ -13,7 +13,7 @@ import {
   type LiveTerminalPlacement,
   type LiveTerminalPlacementPorts
 } from '../../terminal/adoption/unshown-live-terminal-placement'
-import { onLocalPtyProviderRebound } from '../../../providers/pty/local-provider-rebound'
+import { onLocalPtyProviderRebound } from '../../../providers/pty/local-provider-listeners'
 import {
   panesBoundToAnotherWorkspace,
   panesBoundToGoneLocalTerminals,
