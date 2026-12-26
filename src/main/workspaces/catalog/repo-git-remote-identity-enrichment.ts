@@ -170,8 +170,9 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
       result.status === 'resolved'
         ? await withGlabWebOrigin(result.identity, repo.gitRemoteIdentity, git)
         : null
-    // Aborted probes resolve as unavailable; prevent retired probes from re-seeding deadlines.
-    if (controller.signal.aborted) {
+    const recheckRequested = inFlightProbesByLocation.get(locationKey)?.recheckRequested
+    // Publishing a superseded identity would exclude the repo from the queued sweep for six hours.
+    if (controller.signal.aborted || (identity && recheckRequested)) {
       return false
     }
     if (isWslMoveRepoBlocked(repo)) {
@@ -179,8 +180,7 @@ async function enrichRepoGitRemoteIdentity(store: RepoIdentityStore, repo: Repo)
       return false
     }
     if (!identity) {
-      // A config event during this read already queued a sweep. Don't delay its fresh probe.
-      if (!inFlightProbesByLocation.get(locationKey)?.recheckRequested) {
+      if (!recheckRequested) {
         probeRetryAfterByLocation.set(locationKey, Date.now() + missTtlMs)
       }
       // Unreachable hosts leave identity pending; only a successful git read can settle no-remote.
