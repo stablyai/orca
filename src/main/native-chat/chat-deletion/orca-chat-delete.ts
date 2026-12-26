@@ -197,7 +197,7 @@ export async function stopChat(
         })
       }
       const closed = await closeStructuredAgentSessionChild(sessionId, {
-        evictedBy: 'chat-delete',
+        evictedBy: forMove ? 'chat-move' : 'chat-delete',
         runtime,
         chatGone: true,
         skipBotHandover: true,
