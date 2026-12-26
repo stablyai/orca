@@ -235,14 +235,25 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       provenance: 'profile:a',
       validateResume: () => home
     }
-    for (const arg of ['say "q" & a | b > c', 'a^b', 'a!b!', '%PATH%', 'R&D', 'a\\"b']) {
+    const cmd = {
+      launchAgent: 'claude' as const,
+      cols: 80,
+      rows: 24,
+      command:
+        'claude --model "claude-opus-5-6[1m]" "C:\\Program Files (x86)\\José, R&D" "a^b" "a!b!" "say ""q"" & echo unexpected"'
+    }
+    pinClaudeResume(cmd, auth, 'cmd')
+    expect(cmd.command).toContain(
+      '"claude" "--model" "claude-opus-5-6[1m]" "C:\\Program Files (x86)\\José, R&D" "a^b" "a!b!" "say ""q"" & echo unexpected"'
+    )
+    for (const arg of ['say "q" & a | b > c', 'line\nbreak', '%PATH%', 'a\\"b']) {
       expect(() =>
         pinClaudeResume(
           { launchAgent: 'claude', cols: 80, rows: 24, command: `claude "${arg}"` },
           auth,
           'cmd'
         )
-      ).toThrow('cannot_check')
+      ).toThrow('could not verify')
     }
     stubPlatform('linux')
     for (const shellOverride of ['tcsh', 'csh', 'unknown']) {
@@ -252,7 +263,7 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
           auth,
           'posix'
         )
-      ).toThrow('cannot_check')
+      ).toThrow('could not verify')
     }
     stubPlatform('win32')
     const sequenced = { [sequence]: 'claude --resume fork' }
@@ -324,10 +335,8 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       ctx.applyTeamRules(ctx.spawnOptions)
       return ctx.spawnOptions.env?.CLAUDE_CONFIG_DIR
     }
-    await expect(cold()).rejects.toThrow('terminal_resume_command_required')
-    await expect(resume('cmd', 'win32', undefined, true)).rejects.toThrow(
-      'terminal_resume_command_required'
-    )
+    await expect(cold()).rejects.toThrow('Reopen it from History')
+    await expect(resume('cmd', 'win32', undefined, true)).rejects.toThrow('Reopen it from History')
     expect((await resume('cmd', 'win32')).spawnOptions.command).toContain('ORCA_CLAUDE_RESUME_HOME')
     const second = accounts.savedAccount('b')!
     second.signedOutAt = 2

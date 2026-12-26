@@ -1,4 +1,3 @@
-import { connectFresh } from '../startup/host-resume-command'
 import { applyTerminalLaunchResult } from '../startup/terminal-launch-result-policy'
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
@@ -102,7 +101,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
     const restoreKept = (id: string) =>
       settleKeptCodexRestartPty(session, id, outputCallbacks.generation, cleanupUnbound)
     const { cols, rows } = session.pane.terminal
-    const spawnedRaw = connectFresh(session, {
+    const spawnedRaw = session.transport.connect({
       url: '',
       cols,
       rows,

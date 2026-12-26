@@ -98,8 +98,8 @@ function connectDeferredSessionReattach(
   let heldByNewerDaemon = false
   let heldForStoppedDistro: ReturnType<typeof parseWslDistroHold> = null
   // Why: main started this pane's agent; the window's attach never resumes it a second time.
-  const attachOnlyView = mainStartsPane(session)
-  const resumeStartup = session.buildColdRestoreAgentResumeStartup()
+  const attachOnlyView = !options.resumeWithCommand && mainStartsPane(session)
+  const resumeStartup = options.resumeWithCommand ?? session.buildColdRestoreAgentResumeStartup()
   const coldRestoreStartup = attachOnlyView ? null : resumeStartup
   const resumedAgent = attachResumeCheck(session, coldRestoreStartup)
   const outputCallbacks = session.captureTransportOutputCallbacks(
@@ -253,7 +253,7 @@ function connectDeferredSessionReattach(
           return restore.NOT_REOPENED
         }
         if (needsResumeCommand(missing)) {
-          return restore.reopenWithCommand(session, deferredReattachSessionId, missing)
+          return restore.reopenWithCommand(session, retrySameTarget, options)
         }
         session.clearExitedPanePtyLayoutBinding(deferredReattachSessionId)
         session.deps.clearTabPtyId(session.deps.tabId, deferredReattachSessionId)
@@ -283,7 +283,7 @@ function connectDeferredSessionReattach(
         return restore.NOT_REOPENED
       }
       if (needsResumeCommand(message)) {
-        return restore.reopenWithCommand(session, deferredReattachSessionId, message)
+        return restore.reopenWithCommand(session, retrySameTarget, options)
       }
       if (isPaneOwnerRefusal(message)) {
         outputCallbacks.callbacks.onError(message)
