@@ -79,7 +79,7 @@ describe('scanPlatformListeningPorts on Windows with ancestor terminal PTYs', ()
     }
   })
 
-  it('attributes relative-command dev servers via their workspace PTY ancestor and rejects recycled PIDs', async () => {
+  it('attributes relative-command dev servers via their workspace PTY ancestor but not recycled PIDs or container backends', async () => {
     registeredPtyIds.push('pty-win-1', 'pty-win-recycled', 'pty-win-ended')
     registerPty({
       ptyId: 'pty-win-1',
@@ -106,7 +106,8 @@ describe('scanPlatformListeningPorts on Windows with ancestor terminal PTYs', ()
     winTestHost.netstatOutput = [
       '  TCP    127.0.0.1:43112        0.0.0.0:0              LISTENING       20396',
       '  TCP    127.0.0.1:43113        0.0.0.0:0              LISTENING       20400',
-      '  TCP    127.0.0.1:43114        0.0.0.0:0              LISTENING       20404'
+      '  TCP    127.0.0.1:43114        0.0.0.0:0              LISTENING       20404',
+      '  TCP    127.0.0.1:43115        0.0.0.0:0              LISTENING       20408'
     ].join('\r\n')
     winTestHost.rows = [
       {
@@ -159,6 +160,13 @@ describe('scanPlatformListeningPorts on Windows with ancestor terminal PTYs', ()
         name: 'node.exe',
         command: 'node other.js',
         creationTimeMs: 21_000
+      },
+      {
+        pid: 20408,
+        ppid: 4000,
+        name: 'com.docker.backend.exe',
+        command: 'com.docker.backend.exe',
+        creationTimeMs: 1300
       }
     ]
 
@@ -180,6 +188,14 @@ describe('scanPlatformListeningPorts on Windows with ancestor terminal PTYs', ()
       }),
       expect.objectContaining({
         port: expect.objectContaining({ port: 43114, pid: 20404 }),
+        owner: undefined
+      }),
+      expect.objectContaining({
+        port: expect.objectContaining({
+          port: 43115,
+          pid: 20408,
+          terminalWorktreeId: 'repo1::D:\\work\\app'
+        }),
         owner: undefined
       })
     ])

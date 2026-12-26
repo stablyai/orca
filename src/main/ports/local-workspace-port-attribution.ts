@@ -24,7 +24,7 @@ const HTTP_PORTS = new Set([80, 3000, 3001, 4200, 5000, 5173, 5174, 8000, 8080, 
 const HTTPS_PORTS = new Set([443, 8443])
 
 export function attributePortToWorkspace(
-  port: Pick<RawListeningPort, 'cwd' | 'commandLine' | 'terminalWorktreeId'>,
+  port: Pick<RawListeningPort, 'cwd' | 'commandLine' | 'processName' | 'terminalWorktreeId'>,
   worktrees: WorkspacePortProbe[]
 ): WorkspacePortOwner | undefined {
   const index = new WorkspacePortPathIndex(normalizeWorkspacePortProbes(worktrees))
@@ -89,7 +89,7 @@ type WorkspacePortMatch = {
 }
 
 export function attributePortToNormalizedWorkspaces(
-  port: Pick<RawListeningPort, 'cwd' | 'commandLine' | 'terminalWorktreeId'>,
+  port: Pick<RawListeningPort, 'cwd' | 'commandLine' | 'processName' | 'terminalWorktreeId'>,
   index: WorkspacePortPathIndex
 ): WorkspacePortMatch | undefined {
   const cwd = port.cwd ? normalizeComparablePath(port.cwd) : null
@@ -106,7 +106,8 @@ export function attributePortToNormalizedWorkspaces(
     }
   }
 
-  if (port.terminalWorktreeId) {
+  // A container backend started from a terminal serves every workspace; Stop must not end it.
+  if (port.terminalWorktreeId && !isContainerProcess(port)) {
     const terminalMatch = index.findWorktreeId(port.terminalWorktreeId)
     if (terminalMatch) {
       return { probe: terminalMatch.worktree, confidence: 'command' }
