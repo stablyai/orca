@@ -93,10 +93,12 @@ function start(...texts: PersistedOpenFile[]): void {
     runtimeStatusByEnvironmentId: new Map([['server', runtimeStatusEntry('r1', true, true)]]),
     activeWorktreeId: 'here::/main',
     activeWorkspaceExecutionHostId: 'local',
-    strandedEditorDrafts: Object.groupBy(texts, ({ worktreeId }) => worktreeId) as Record<
-      string,
-      PersistedOpenFile[]
-    >
+    strandedEditorDrafts: Object.fromEntries(
+      texts.map(({ worktreeId }) => [
+        worktreeId,
+        texts.filter((other) => other.worktreeId === worktreeId)
+      ])
+    )
   })
   recoverStrandedEditorDrafts()
 }
@@ -182,7 +184,10 @@ it('waits for the word on a distro, and withdraws the notice once the text opens
     })
   useAppStore.setState({
     runtimeEnvironments: [
-      { ...environment, orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' } as never }
+      {
+        ...environment,
+        orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', localPort: 6768, remotePort: 6768 }
+      }
     ]
   })
   showWorkspace('there::/srv', SERVER)
