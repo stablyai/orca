@@ -15,7 +15,7 @@ export async function readHelperMemory(pid: number): Promise<HelperMemory | unde
       return { memory_mb: Math.round(pssKb / 1024), memory_metric: 'pss' }
     }
   } else if (process.platform === 'darwin') {
-    const bytes = (await readDarwinProcessFootprints())?.get(pid)
+    const bytes = (await readDarwinProcessFootprints())?.footprints.get(pid)
     if (bytes) {
       return { memory_mb: Math.round(bytes / 1024 ** 2), memory_metric: 'footprint' }
     }

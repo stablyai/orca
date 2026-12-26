@@ -23,6 +23,8 @@ import {
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getRegisteredPtyMemory } from '../../../memory/pty-registry'
 
 /** One terminal of a workspace, as main's runtime lists it. */
 export type PluginWorkspaceTerminal = {
@@ -33,6 +35,7 @@ export type PluginWorkspaceTerminal = {
   paneKey?: string
   /** The pane an orphaned live terminal (one no window shows) last recorded; absent if unknown. */
   recordedPaneKey?: string
+  localPtyId?: string
 }
 
 /** One terminal as the runtime's `listTerminals` returns it. */
@@ -40,12 +43,17 @@ export type PluginListedTerminal = Pick<
   RuntimeTerminalSummary,
   'handle' | 'title' | 'paneTitle' | 'recordedPaneKey'
 > &
-  Partial<Pick<RuntimeTerminalSummary, 'tabId' | 'leafId'>>
+  Partial<
+    Pick<RuntimeTerminalSummary, 'tabId' | 'leafId' | 'ptyId' | 'executionHostId' | 'connected'>
+  >
 
 export function pluginWorkspaceTerminal(terminal: PluginListedTerminal): PluginWorkspaceTerminal {
   return {
     id: terminal.handle,
     title: pluginTerminalTitle(terminal),
+    ...(terminal.connected && terminal.ptyId && terminal.executionHostId === LOCAL_EXECUTION_HOST_ID
+      ? { localPtyId: terminal.ptyId }
+      : {}),
     ...(terminal.tabId && terminal.leafId
       ? { paneKey: `${terminal.tabId}:${terminal.leafId}` }
       : {}),
@@ -182,9 +190,14 @@ export function projectPluginWorkspaceAgents(
   const taskTitles = listed.length > 0 ? readTaskTitles() : new Map<string, string>()
   return listed.map((row) => {
     const terminal = terminalForPane(terminals, row)
+    const memory =
+      terminal?.localPtyId && !row.connectionId
+        ? getRegisteredPtyMemory(terminal.localPtyId)
+        : undefined
     const taskTitle = taskTitles.get(row.paneKey)
     return {
       terminalId: terminal?.id ?? null,
+      ...(memory && { memory }),
       title: terminal?.title ?? null,
       agent: row.agentType?.slice(0, 128) ?? null,
       state: row.state,

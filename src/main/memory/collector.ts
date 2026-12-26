@@ -6,7 +6,13 @@ import type {
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
-import { countPtysWithoutPid, partitionRegisteredPtys, type PtyRegistration } from './pty-registry'
+import {
+  countPtysWithoutPid,
+  listRegisteredPtys,
+  partitionRegisteredPtys,
+  recordPtyMemory,
+  type PtyRegistration
+} from './pty-registry'
 import { TeammateUsage } from './teammate-resource-usage'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
@@ -84,8 +90,12 @@ function addUsage(target: RowTotals, usage: UsageValues): void {
 async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> {
   const projectGroupName = createProjectGroupNameLookup(store)
   const agentMark = agentRegistrationMark()
+  // A terminal registered during enumeration may have inherited a sampled PID.
+  const ptysBeforeSweep = new Set<PtyRegistration>(listRegisteredPtys())
   const [processIndex, host] = await Promise.all([
-    enumerateHostProcesses({ withStartTimes: hasAgentProcessRegistrations() }),
+    enumerateHostProcesses({
+      withStartTimes: hasAgentProcessRegistrations() || (ptysBeforeSweep.size > 0 && 'optional')
+    }),
     collectHostMemory()
   ])
   // Orca itself is always running, so an empty process table means the ps/CIM sweep failed.
@@ -104,7 +114,9 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   // Registered PTYs whose process already exited are dropped from rows and intentionally not counted as unmeasured.
   const measured = ({ pty, rows }: { pty: PtyRegistration; rows: ProcRow[] }): boolean =>
     rows.length > 0 || (pty.pid !== null && claimed.has(pty.pid))
-  const ptyTrees = claimPtyProcessTrees(processIndex, registered.owner, claimed).filter(measured)
+  const ptyTrees = claimPtyProcessTrees(processIndex, registered.owner, claimed, true).filter(
+    measured
+  )
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
     ...root,
     // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
@@ -143,6 +155,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
 
   // Per workspace, sessions whose pane key came from startup restore.
   const restoredSessionIds = new Map<string, Set<string>>()
+  const now = Date.now()
   for (const { pty, rows } of ptyTrees) {
     // This machine's panel names a restored terminal by its pane before the pane mounts; paired replies don't carry it.
     const paneKey = pty.paneKey
@@ -162,6 +175,9 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
       cpu: clampMemoryMetric(sessionCpu),
       memory: clampMemoryMetric(sessionMemory),
       ...optionalCommitField(hasPrivateMemory, sessionPrivateMemory)
+    }
+    if (ptysBeforeSweep.has(pty)) {
+      recordPtyMemory(pty, session.memory, rows, processIndex, now)
     }
     const bucket = pty.worktreeId ? bucketFor(pty.worktreeId) : orphan
     if (restoredPaneKey) {
@@ -225,7 +241,6 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   }
 
   // Write before reading history to include this sample and refresh active-worktree retention.
-  const now = Date.now()
   pushAppMemoryHistory(appBuckets.memory, now)
   const teammateRows = teammates.finish(registered.teammates, () => store.getBots?.() ?? [], now)
   // Teammates' usage counts in every total, as the owner's terminals do.

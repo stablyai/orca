@@ -51,6 +51,14 @@ const agentsListResult = lazyZodSchema(() =>
           /** Its terminal, as `workspace.readContext` and `terminal.sendText` name it; null when
            *  Orca cannot tie the agent's pane to a terminal it lists. */
           terminalId: z.string().min(1).max(1024).nullable(),
+          /** Latest local terminal process-tree sample. collectedAt is epoch milliseconds. */
+          memory: z
+            .object({
+              bytes: z.number().nonnegative(),
+              metric: z.enum(['rss', 'working-set', 'footprint']),
+              collectedAt: z.number().finite()
+            })
+            .optional(),
           title: z.string().max(512).nullable(),
           /** Which agent runs there (`claude`, `codex`, ...), when Orca knows. */
           agent: z.string().max(128).nullable(),
@@ -93,7 +101,7 @@ export const PLUGIN_PANEL_BRIDGE_API = {
   }),
   'agents.list': spec({
     summary:
-      'The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
+      'The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session and dispatched task. Optional `memory` is the latest cached Resource Manager or diagnostics sample for the local terminal process tree. Check `collectedAt` (epoch ms) for freshness. Listing agents does not trigger a sample. `agent.status.changed` reports each status change. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent.',
     since: 2,
     paramsSince: { workspaceId: 10 },
     scope: 'any-workspace',

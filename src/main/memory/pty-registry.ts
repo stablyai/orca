@@ -1,5 +1,8 @@
 // Only local PTYs belong here; remote PIDs cannot be sampled by this host.
 import { isTeammatePty } from '../runtime/terminal/records/pty-audience'
+import type { ProcessMemoryMetric } from '#shared/diagnostics/process-stats-types'
+import type { ProcIndex, ProcRow } from './process-index'
+import { WINDOWS_UNIX_EPOCH_TICKS } from './windows-process-sample-parsing'
 
 export type PtyRegistration = {
   ptyId: string
@@ -16,6 +19,9 @@ export type PtyRegistration = {
 export type RegisteredPty = PtyRegistration & { registeredAtMs: number }
 
 const registry = new Map<string, RegisteredPty>()
+type PtyMemorySample = { bytes: number; metric: ProcessMemoryMetric; collectedAt: number }
+// A re-registered terminal must never inherit the previous process tree's sample.
+const memoryByRegistration = new WeakMap<PtyRegistration, PtyMemorySample>()
 // Kept on mutation so a per-tick "anything to sample?" check stays O(1).
 let registeredWithPid = 0
 
@@ -36,6 +42,42 @@ export function unregisterPty(ptyId: string): void {
 /** The shell PID a PTY published at spawn or adoption; null when its host published none. */
 export function getRegisteredPtyPid(ptyId: string): number | null {
   return registry.get(ptyId)?.pid ?? null
+}
+
+export function recordPtyMemory(
+  pty: PtyRegistration,
+  bytes: number,
+  rows: readonly ProcRow[],
+  index: ProcIndex,
+  now: number
+): void {
+  const current = registry.get(pty.ptyId)
+  const root = rows.find((row) => row.pid === pty.pid)
+  if (current !== pty || !root) {
+    return
+  }
+  const metric = root.memoryMetric ?? index.memoryMetric
+  if (root.memoryMetric && rows.some((row) => row.memoryMetric !== metric)) {
+    return
+  }
+  if (metric === 'working-set') {
+    if (root.startTicks === undefined || rows.some((row) => row.startTicks === undefined)) {
+      return
+    }
+    const startedAtMs = Number((root.startTicks - WINDOWS_UNIX_EPOCH_TICKS) / 10_000n)
+    if (startedAtMs > current.registeredAtMs) {
+      return
+    }
+  }
+  const collectedAt = metric === 'footprint' ? index.footprintCollectedAt : now
+  if (collectedAt !== undefined) {
+    memoryByRegistration.set(pty, { bytes, metric, collectedAt })
+  }
+}
+
+export function getRegisteredPtyMemory(ptyId: string): PtyMemorySample | undefined {
+  const pty = registry.get(ptyId)
+  return pty && memoryByRegistration.get(pty)
 }
 
 export function hasRegisteredPtyWithPid(): boolean {

@@ -11,11 +11,13 @@ export type ProcRow = {
   cpu: number
   /** Bytes in the snapshot's processMemoryMetric (footprint on macOS when available, else RSS/working set). */
   memory: number
+  /** A cached macOS footprint table may omit new processes, which keep their RSS. */
+  memoryMetric?: ProcessMemoryMetric
   /** Committed bytes, including paged-out memory; absent when unavailable. */
   privateMemory?: number
   /** Executable basename; never a path or command line. */
   name?: string
-  /** Creation time in 100 ns ticks (Windows CIM only); orders a parent before its children. */
+  /** Windows creation time in .NET ticks, derived from elapsed time for Typeperf. */
   startTicks?: bigint
 }
 
@@ -25,6 +27,7 @@ export type ProcIndex = {
   /** Missing commit counters must not look like measured zero. */
   hasPrivateMemory: boolean
   memoryMetric: ProcessMemoryMetric
+  footprintCollectedAt?: number
 }
 
 /** Index one host process sweep; macOS footprints replace RSS so shared framework pages are not summed per process. */
@@ -38,6 +41,9 @@ export function buildProcessIndex(
   let hasPrivateMemory = false
   for (const row of rows) {
     const footprint = footprints?.get(row.pid)
+    if (footprints) {
+      row.memoryMetric = footprint === undefined ? fallbackMetric : 'footprint'
+    }
     if (footprint !== undefined) {
       row.memory = footprint
     }

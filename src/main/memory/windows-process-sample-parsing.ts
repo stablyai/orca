@@ -12,8 +12,8 @@ export const TYPEPERF_COUNTERS = [
 ] as const
 /** Requested only while agent trees are sampled, which need start order. */
 export const TYPEPERF_START_COUNTER = '\\Process(*)\\Elapsed Time'
-// Elapsed seconds become start order within one sample, so a reused parent PID is detectable.
-const TYPEPERF_START_ORIGIN_TICKS = 10n ** 17n
+/** CIM reports .NET UTC ticks, 100 ns intervals since 0001-01-01. */
+export const WINDOWS_UNIX_EPOCH_TICKS = 621_355_968_000_000_000n
 
 const TYPEPERF_MAX_INSTANCES = 4_096
 // Derive both caps from counter count so adding counters cannot silently reduce supported processes.
@@ -137,6 +137,14 @@ export function parseTypeperfProcessOutput(
     return []
   }
 
+  // PDH-CSV timestamps are local MM/DD/YYYY HH:mm:ss.SSS. Parsing later must not shift starts.
+  const stamp = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}:\d{2}:\d{2}\.\d{3})$/.exec(values[0])
+  const sampledAt = stamp
+    ? Date.parse(`${stamp[3]}-${stamp[1]}-${stamp[2]}T${stamp[4]}`)
+    : Number.NaN
+  const observedTicks = Number.isFinite(sampledAt)
+    ? WINDOWS_UNIX_EPOCH_TICKS + BigInt(sampledAt) * 10_000n
+    : undefined
   const byInstance = new Map<string, TypeperfProcessFields>()
   for (let index = 1; index < headers.length; index += 1) {
     const path = parseTypeperfCounterPath(headers[index])
@@ -179,10 +187,12 @@ export function parseTypeperfProcessOutput(
         ? { privateMemory: row.privateMemory }
         : {}),
       ...(row.name ? { name: row.name } : {}),
-      ...(row.elapsedSeconds !== undefined && row.elapsedSeconds >= 0 && row.elapsedSeconds < 1e9
+      ...(observedTicks !== undefined &&
+      row.elapsedSeconds !== undefined &&
+      row.elapsedSeconds >= 0 &&
+      row.elapsedSeconds < 1e9
         ? {
-            startTicks:
-              TYPEPERF_START_ORIGIN_TICKS - BigInt(Math.round(row.elapsedSeconds * 10_000_000))
+            startTicks: observedTicks - BigInt(Math.round(row.elapsedSeconds * 10_000_000))
           }
         : {})
     })

@@ -39,7 +39,7 @@ export async function enumerateWindowsProcessResources({
 }: {
   trackCpu?: boolean
   withNames?: boolean
-  withStartTimes?: boolean
+  withStartTimes?: boolean | 'optional'
 } = {}): Promise<WindowsProcessResourceRow[]> {
   // Reuse one CIM sweep for resources and identity instead of spawning PowerShell twice per poll.
   if (processBackend === 'typeperf') {
@@ -125,7 +125,7 @@ async function enumerateWindowsWithCim(withNames: boolean): Promise<WindowsProce
 
 async function enumerateWindowsWithTypeperf(
   withNames: boolean,
-  withStartTimes: boolean
+  withStartTimes: boolean | 'optional'
 ): Promise<WindowsProcessResourceRow[]> {
   try {
     // Immediate fallback fits the two-second poll budget without inventing CPU rates.
@@ -137,11 +137,18 @@ async function enumerateWindowsWithTypeperf(
       '-si',
       '0'
     ])
-    return parseTypeperfProcessOutput(stdout, withNames)
+    const rows = parseTypeperfProcessOutput(stdout, withNames)
+    if (rows.length || withStartTimes !== 'optional') {
+      return rows
+    }
   } catch (err) {
-    console.warn('[memory] typeperf process enumeration failed', err)
-    return []
+    if (withStartTimes !== 'optional') {
+      console.warn('[memory] typeperf process enumeration failed', err)
+      return []
+    }
   }
+  // Elapsed Time can be unavailable even when the resource counters work.
+  return enumerateWindowsWithTypeperf(withNames, false)
 }
 
 async function execFileText(file: string, args: string[]): Promise<string> {
