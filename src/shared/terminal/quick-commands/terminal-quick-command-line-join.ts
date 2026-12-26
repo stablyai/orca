@@ -8,6 +8,9 @@ const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
 const ENDS_WITH_BLOCK_OPENER_RE = /(?:^|[;&|(])\s*(?:then|do|[{(])$|\)\s*[{(]$|\$\($/
 const ENDS_WITH_ELSE_RE = /(?:^|[;&|(])\s*else$/
 const FISH_END_RE = /(?:^|[;&|(])[^\S\n]*end(?=[\s;&|)]|$)/m
+const ESAC_RE = /(?:^|[;&|()])[^\S\n]*esac(?=[\s;&|)`]|$)/m
+const CASE_OR_ESAC_RE =
+  /(?:^|[;&|(){`])\s*(?:(?:then|do|else)\s+)?(case(?=\s)|esac(?=[\s;&|)`]|$))/g
 const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin$/
 const ENDS_CASE_BRANCH_RE = /(?<!\\)(?:\\\\)*;(?:;&?|&)$/
 const CASE_PATTERN_RE = /^(?!esac\b)\(?[^()]*\)$/
@@ -20,12 +23,18 @@ const BEFORE_ARRAY_RE =
 const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 
 /** Whether each line ends inside a multi-line array, where the shell takes words and no `;`. */
-function findArrayLines(lines: string[], opensCase: boolean[]): boolean[] {
+function findArrayLines(lines: string[]): boolean[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
-  return lines.map((line, lineIndex) => {
+  return lines.map((line) => {
     const arrayStarts = new Set(
       Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
+    )
+    const caseWords = new Map(
+      Array.from(line.matchAll(CASE_OR_ESAC_RE), (match) => [
+        match.index + match[0].length - 4,
+        match[1]
+      ])
     )
     for (let index = 0; index < line.length; index += 1) {
       const char = line[index]
@@ -55,15 +64,15 @@ function findArrayLines(lines: string[], opensCase: boolean[]): boolean[] {
         if (char === '}') {
           open.pop()
         }
+      } else if (caseWords.get(index) === 'case' && inside !== 'array') {
+        open.push('case')
+      } else if (caseWords.get(index) === 'esac' && inside === 'case') {
+        open.pop()
       } else if (char === '(') {
         open.push(arrayStarts.has(index) ? 'array' : '(')
       } else if (char === ')' && inside !== 'case') {
         open.pop()
       }
-    }
-    // The `)` of its patterns closes nothing, so the rest of an array around it keeps `;`.
-    if (open.at(-1) === '(' && opensCase[lineIndex]) {
-      open.push('case')
     }
     return open.at(-1) === 'array'
   })
@@ -97,9 +106,9 @@ export function joinShellLines(
   // Fish has no `then`, and reads `else if` as one branch where `else; if` nests.
   const hasThen = THEN_KEYWORD_RE.test(unquotedScript)
   // In fish, `case x in` and `function f` are complete commands.
-  const isFish = FISH_END_RE.test(unquotedScript)
+  const isFish = FISH_END_RE.test(unquotedScript) && !ESAC_RE.test(unquotedScript)
   const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
-  const arrayLines = findArrayLines(lines, opensCase)
+  const arrayLines = findArrayLines(lines)
   const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {

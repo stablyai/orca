@@ -89,7 +89,19 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'array elements that run several commands',
     'linux',
     ['a=(', "$'\\'('", '`b', 'c`', '$(case a in', 'a)', 'd', 'e', ';;', 'esac)', ')', 'ls'],
-    "a=( $'\\'(' `b; c` $(case a in a) d; e; ;; esac); ); ls"
+    "a=( $'\\'(' `b; c` $(case a in a) d; e; ;; esac) ); ls"
+  ],
+  [
+    'one-line case blocks in array elements',
+    'linux',
+    ['a=(', '$(', 'case a in a) b;; esac', 'c', ')', '`case a in a) d;; esac`', ')', 'ls'],
+    'a=( $( case a in a) b;; esac; c; ) `case a in a) d;; esac` ); ls'
+  ],
+  [
+    'case pattern named end',
+    'linux',
+    ['case $x in', 'start)', 'a', ';;', 'end)', 'b', ';;', 'esac', 'ls'],
+    'case $x in start) a; ;; end) b; ;; esac; ls'
   ],
   ['array text in an open string', 'linux', ['echo " a=(', 'b"', 'ls'], 'echo " a=(; b"; ls'],
   [
