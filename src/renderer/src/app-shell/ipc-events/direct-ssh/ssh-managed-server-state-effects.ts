@@ -174,6 +174,8 @@ async function loadManagedServerCatalogs(targetId: string, load: CatalogLoad): P
     )
     return {
       ...withoutConvertedSshHostRows(state, targetId),
+      // Rows no move took go too, until startup reads the list again.
+      startupLocalProjectsRead: false,
       ...(lastVisitedAtByWorktreeId === state.lastVisitedAtByWorktreeId
         ? {}
         : { lastVisitedAtByWorktreeId })

@@ -1,5 +1,5 @@
 import { BrowserError } from '../../browser-error'
-import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import { commitGuestMouseEvent, sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { restoreFailedPointerInput } from './agent-browser-pointer-recovery'
 import {
@@ -15,6 +15,7 @@ import {
   resolveCdpPointerReleaseButton as releaseButton,
   type CdpPointerState
 } from '../../cdp/input/cdp-pointer-input'
+import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { prepareGuestCdpInput } from '../../cdp/debugger/guest-cdp-input-scale'
@@ -78,7 +79,6 @@ export class AgentBrowserPointerCommands {
     let release: CdpPointerEventParams | undefined
     let moved = false
     let releaseDebugger = (): void => {}
-    let releaseFocusGuard = (): void => {}
     try {
       releaseDebugger = acquireElectronDebugger(wc).release
       const { params, preMoveParams, captureClipboard, result } = build(state)
@@ -99,20 +99,23 @@ export class AgentBrowserPointerCommands {
         moved = true
       }
       await this.executor.browserManager.control.showAgentPointer(wc, params)
-      if (press) {
-        releaseFocusGuard = await focusPageForPress(
-          this.executor.browserManager,
-          wc,
-          target.webContentsId
-        )
-      }
-      assertExpectedPageUrlForStep()
-      if (params.button === 'right' && (press || params.type === 'mouseReleased')) {
-        noteInjectedRightPress(wc, press ? 'mousePressed' : 'mouseReleased')
-      }
-      return await runPreparedViewerClipboardCapture(wc, clip, async () => {
-        await sendGuestCdpCommand(wc, 'Input.dispatchMouseEvent', params)
-        return result
+      return await commitGuestMouseEvent(wc, params, async (deliver) => {
+        const releaseFocusGuard = press
+          ? await focusPageForPress(this.executor.browserManager, wc, target.webContentsId)
+          : undefined
+        try {
+          assertRemoteCliBrowserAccess(target.webContentsId)
+          assertExpectedPageUrlForStep()
+          if (params.button === 'right' && (press || params.type === 'mouseReleased')) {
+            noteInjectedRightPress(wc, press ? 'mousePressed' : 'mouseReleased')
+          }
+          return await runPreparedViewerClipboardCapture(wc, clip, async () => {
+            await deliver()
+            return result
+          })
+        } finally {
+          releaseFocusGuard?.()
+        }
       })
     } catch (error) {
       await restoreFailedPointerInput(wc, state, preDispatch, release, error)
@@ -129,7 +132,6 @@ export class AgentBrowserPointerCommands {
         `Failed to ${describe} in browser page ${target.browserPageId}: ${errorMessage(error)}`
       )
     } finally {
-      releaseFocusGuard()
       releaseDebugger()
     }
   }
