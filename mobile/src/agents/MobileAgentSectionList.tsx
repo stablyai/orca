@@ -118,6 +118,7 @@ export function MobileAgentSectionList(props: {
               row={item.row}
               host={hostById.get(item.row.hostId) ?? null}
               footer={section.section.footer}
+              project={item.row.entry.bot ? undefined : item.row.entry.repo?.trim()}
               nameDesktop={section.section.nameDesktop}
               workersOpen={item.workersOpen}
               onToggleWorkers={actions.onToggle}
