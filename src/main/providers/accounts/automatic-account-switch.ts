@@ -27,7 +27,6 @@ import {
 } from './account-recovery-history'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
-import { resolveNextHostAccountLogged } from './next-account-resolution'
 import {
   MANAGED_ACCOUNT_LANES,
   provenManagedSwitchCooldown,
@@ -143,8 +142,7 @@ export async function switchAccountAfterLimit(
   const affected = pending.filter(
     (c) => (onward || c.hostSpent || sameAccountHome(c.home, launch)) && isCurrent(c)
   )
-  const charges = affected.map(late.forCommit)
-  const trigger = affected[0]
+  let trigger = affected[0]
   const active = accounts.find((account) => account.id === id)
   if (!trigger || (id !== null && !active)) {
     return stop?.('source_unknown')
@@ -194,7 +192,7 @@ export async function switchAccountAfterLimit(
     isCurrent(trigger)
   const preparing = () => deps.canPrepare() && current()
   const assertCurrent = () => {
-    if (!preparing()) {
+    if (!preparing() || deps.now() >= deadlineAt) {
       throw superseded
     }
   }
@@ -203,30 +201,30 @@ export async function switchAccountAfterLimit(
       active && router && !('managedHomePath' in active)
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
         : false
-    const next = await bound(
-      resolveNextHostAccountLogged({
+    const result = await bound(
+      late.search(affected, {
         provider,
         settings: deps.settings(),
         observations: deps.rateLimits?.cachedAccountUsage(provider, true),
         cooldowns: settings.accountCooldowns?.[provider],
         launchEnv,
         activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-        affectedChats: affected.map((c) =>
-          c.record
-            ? { record: c.record }
-            : { accountHome: c.home, ...(c.subject?.model ? { model: c.subject.model } : {}) }
-        ),
-        excludeTried: late.excluded(affected),
         skipHistoryCheck: true,
         recordsRenewed: true,
         now,
         assertCurrent
       })
     )
-    if (!preparing()) {
-      return stop?.('person_or_newer_work')
+    if (!preparing() || deps.now() >= deadlineAt) {
+      return stop?.(deps.now() >= deadlineAt ? 'timeout' : 'person_or_newer_work')
     }
-    const handledIds = affected.map((entry) =>
+    if (!result.next) {
+      return result
+    }
+    const { next, batch } = result
+    trigger = batch[0]
+    const charges = batch.map(late.forCommit)
+    const handledIds = batch.map((entry) =>
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : late.marker(entry)
     )
     if ('reason' in next) {
@@ -241,7 +239,7 @@ export async function switchAccountAfterLimit(
       const rec = createManagedRollbackRecorder(
         provider,
         deps,
-        () => current() && late.current(affected) && deps.now() < deadlineAt,
+        () => current() && late.current(batch) && deps.now() < deadlineAt,
         superseded,
         next.renewed,
         () => provenManagedSwitchCooldown(provider, charges, handled, onward, now, payer, deps),
@@ -264,7 +262,7 @@ export async function switchAccountAfterLimit(
           ...(onwardFrom ? { movedFrom: onwardFrom } : {}),
           movedTo: next.candidate.label,
           ...(onwardHop !== undefined ? { hop: onwardHop } : {}),
-          handled: affected
+          handled: batch
         }
       } catch (error) {
         if (error === SWITCH_BOUNDED_TIMEOUT) {

@@ -1,3 +1,4 @@
+import { isFableModel, resolveNextHostAccountLogged } from './next-account-resolution'
 import type { AutomaticAccountSwitchRequest } from './automatic-account-switch'
 import { filterManagedSwitchCuts } from './automatic-switch-onward-cuts'
 import { effectiveCutCooldownResetAt } from '../../../shared/agent-accounts/account-cooldown-codec'
@@ -7,7 +8,10 @@ import {
 } from '../../../shared/settings/host-owned-settings'
 import { automaticHostPick } from './host-account-mutation-queue'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
-import type { AutomaticAccountSwitchCut as Cut } from './automatic-switch-adapter'
+import type {
+  AutomaticAccountSwitchCut as Cut,
+  AutomaticAccountSwitchSkip
+} from './automatic-switch-adapter'
 
 export function lateManagedSwitch(
   request: AutomaticAccountSwitchRequest,
@@ -39,6 +43,39 @@ export function lateManagedSwitch(
     }
     return [...ids]
   }
+  // An exhausted model or a tried account rules out a destination only for that chat.
+  async function search(
+    cuts: Cut[],
+    input: Omit<Parameters<typeof resolveNextHostAccountLogged>[0], 'affectedChats'>
+  ) {
+    const groups = () =>
+      Map.groupBy(cuts, (c) => {
+        const scope = provider === 'claude' && isFableModel(c.record?.options?.model)
+        return JSON.stringify([scope, c.hostSpent && tried(c).sort()])
+      })
+    const batches = cuts.some((c) => c.hostSpent)
+      ? [...groups().values()].sort((a, b) => Number(!!a[0].hostSpent) - Number(!!b[0].hostSpent))
+      : [cuts]
+    const reasons: AutomaticAccountSwitchSkip[] = []
+    for (const batch of batches) {
+      const next = await resolveNextHostAccountLogged({
+        ...input,
+        affectedChats: batch.map((c) =>
+          c.record
+            ? { record: c.record }
+            : { accountHome: c.home, ...(c.subject?.model ? { model: c.subject.model } : {}) }
+        ),
+        skipIds: batch[0].hostSpent ? new Set(tried(batch[0])) : undefined
+      })
+      if ('candidate' in next || batches.length === 1) {
+        return { next, batch }
+      }
+      for (const cut of batch) {
+        reasons.push({ cut, reason: next.reason })
+      }
+    }
+    return { reasons }
+  }
   return {
     filter: (after: number, at: number, count: number) =>
       filterManagedSwitchCuts(
@@ -55,10 +92,7 @@ export function lateManagedSwitch(
         include
       ),
     current,
-    excluded: (cuts: readonly Cut[]) =>
-      cuts.some((c) => c.hostSpent)
-        ? new Set(cuts.filter((c) => c.hostSpent).flatMap(tried))
-        : undefined,
+    search,
     marker: (c: Cut) => (c.hostSpent ? formatHandledSwitchWalkEntry(key(c), tried(c)) : key(c)),
     // The original charge was recorded before selection. Never charge the host for it.
     forCommit: (c: Cut): Cut => (c.hostSpent ? { ...c, sourceProof: { kind: 'legacy' } } : c)

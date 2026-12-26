@@ -1,8 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { expect } from 'vitest'
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { expect, vi } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { automaticAccountSwitchAfter } from '../../../shared/settings/host-owned-settings'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -26,20 +25,10 @@ import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/in
 import { MANAGED_ACCOUNT_LANES, switchAccountAfterLimit } from './automatic-account-switch'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
-import { makeCodexAccounts, makeReading } from './automatic-switch.test-fixture'
+import { makeCodexAccounts, makeLimitFailure, makeReading } from './automatic-switch.test-fixture'
 
 export const NOW = 1_800_000_000_000
 export const HOUR = 60 * 60_000
-
-const makeLimitFailure = (provider: 'claude' | 'codex', resetsAt: number, weekly: boolean) => {
-  const blocker =
-    provider === 'claude'
-      ? { provider, scope: '7d' as const, resetsAt }
-      : { provider, scope: 'window' as const, minutes: 10080, resetsAt }
-  return agentSessionFailureFact('usageLimitReached', {
-    usageLimit: { resetsAt, ...(weekly && { window: 'weekly', blockers: [blocker] }) }
-  })
-}
 
 /** Real selection, usage and sweep code over fixture accounts, with one chat attached on A. */
 export async function createRenewalRig(
@@ -145,6 +134,7 @@ export async function createRenewalRig(
   let clock = NOW + 1000
   let enabled = false
   let refusing = false
+  const lookup = vi.fn(async () => launchHome())
   const now = () => clock
   const moves: string[] = []
   const select = async (id: string, commit: (stillIdle: () => boolean) => void) => {
@@ -176,7 +166,7 @@ export async function createRenewalRig(
           rateLimits,
           now,
           launchEnv: () => ({}),
-          launchHome: async () => launchHome(),
+          launchHome: lookup,
           hostLaunchHome: async () => launchHome(),
           transcript: async () => transcriptPath,
           canPrepare: () => true,
@@ -233,6 +223,7 @@ export async function createRenewalRig(
     },
     rateLimits,
     targetHold,
+    lookup,
     moves,
     select,
     transcriptPath,
@@ -260,10 +251,11 @@ export async function createRenewalRig(
         provider,
         makeReading(provider, active(), { weekly: [usedPercent, resetsAt], updatedAt: clock })
       ),
-    attachOn: async (sessionId: string, account: string) => {
+    attachOn: async (sessionId: string, account: string, model?: string) => {
       attachingOn = account
       const params = hostTestAttachParams(null, {
         accountHome: launchHome(),
+        ...(model && { options: { model } }),
         ...(provider === 'claude'
           ? {
               provider,
@@ -296,7 +288,7 @@ export async function createRenewalRig(
       id: string,
       resetsAt: number,
       at: number,
-      weekly = false,
+      weekly: boolean | '5h' | 'fableWeekly' = false,
       name = 'usage-limited'
     ) => {
       const { journal } = await rig.host.conversation(id)

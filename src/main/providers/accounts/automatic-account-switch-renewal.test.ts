@@ -495,3 +495,68 @@ it('releases the coordinator once when a late chat finds no usable account', asy
     )
   ).toBe('stays')
 })
+
+it.each([false, true])(
+  'a waiting Fable chat lets Opus use A after reset, restart %s',
+  async (restart) => {
+    const t = await start('claude', ['a', 'b'], 'a', {
+      'v1:m:b:c.fableWeekly': UNTIL,
+      'v1:m:a:c.5h': NOW + 60000
+    })
+    await t.attachOn('session-fable', 'a', 'claude-fable-5')
+    await t.attachOn('session-opus', 'b', 'claude-opus-4-8')
+    await t.select('b', () => {})
+    t.enable()
+    await t.stop('session-fable', UNTIL, NOW + 100, 'fableWeekly')
+    await t.sweep()
+    t.setClock(NOW + 4000)
+    await t.stop('session-opus', NOW + 4 * HOUR, NOW + 3000, '5h')
+    await t.sweep()
+    expect(t.moves).toEqual(['b'])
+    if (restart) {
+      await t.restart()
+    }
+    t.setClock(NOW + 400000)
+    await t.sweep()
+    await t.sweep()
+    expect(t.moves).toEqual(['b', 'a'])
+    await eventually(() => expect(t.sends('session-opus')).toBe(1))
+    expect(t.sends('session-fable')).toBe(0)
+  }
+)
+
+it('rechecks a late limit when the old process retires during selection', async () => {
+  const t = await start('claude', ['a', 'b', 'c'], 'b', { 'v1:m:b:all': UNTIL })
+  await t.select('b', () => {})
+  const before = t.record().lease.runtimeFence
+  await t.stop(SESSION, NOW + HOUR, NOW)
+  t.lookup.mockImplementationOnce(async () => {
+    await t.host.releaseOffAccount(SESSION, () => true)
+    return t.launchHome()
+  })
+  t.enable()
+  await t.sweep()
+  expect(t.record().lease.runtimeFence).not.toBe(before)
+  await t.sweep()
+  expect(t.moves).toEqual(['b', 'c'])
+  await eventually(() => expect(t.sends()).toBe(1))
+})
+
+it('continues a late Opus chat even when another late chat cannot use Fable on C', async () => {
+  const t = await start('claude', ['a', 'b', 'c'], 'a', {
+    'v1:m:b:all': UNTIL,
+    'v1:m:c:c.fableWeekly': UNTIL
+  })
+  await t.attachOn('session-fable', 'a', 'claude-fable-5')
+  await t.attachOn('session-opus', 'a', 'claude-opus-4-8')
+  await t.select('b', () => {})
+  await t.stop('session-fable', UNTIL, NOW + 100, 'fableWeekly')
+  await t.stop('session-opus', NOW + HOUR, NOW + 200, '5h')
+  await t.restart()
+  t.enable()
+  await t.sweep()
+  await t.sweep()
+  expect(t.moves).toEqual(['b', 'c'])
+  await eventually(() => expect(t.sends('session-opus')).toBe(1))
+  expect(t.sends('session-fable')).toBe(0)
+})
