@@ -17,6 +17,8 @@ export type BotItemsCleanupHoldsQuery = {
 
 export type BotItemsCleanupHoldsResult = {
   dispatches: string[]
+  /** Subset of `dispatches` linked to an item that still owes mail. */
+  owedMailDispatches: string[]
   prs: string[]
   automations: string[]
   /** Subset of queried `worktreePaths` that contain at least one active bot-item file link. */
@@ -164,6 +166,7 @@ export function readActiveBotItemCleanupHolds(
   if (!hasTable) {
     return {
       dispatches: [],
+      owedMailDispatches: [],
       prs: [],
       automations: [],
       heldWorktreePaths: [],
@@ -171,18 +174,22 @@ export function readActiveBotItemCleanupHolds(
       verified: false
     }
   }
-  const dispatches =
+  const dispatchRows =
     query.dispatches.length > 0
       ? db
           .prepare(
-            `SELECT DISTINCT l.ref
+            `SELECT l.ref,
+                    MAX(EXISTS (SELECT 1 FROM item_events AS e
+                                 WHERE e.item_uid = l.item_uid AND e.mail = 'owed')) AS owed
                FROM json_each(?) AS target
                CROSS JOIN active_item_links AS l
-                 ON l.kind = 'dispatch' AND l.ref = target.value`
+                 ON l.kind = 'dispatch' AND l.ref = target.value
+              GROUP BY l.ref`
           )
           .all(JSON.stringify(query.dispatches))
-          .map((row) => String(row.ref))
       : []
+  const dispatches = dispatchRows.map((row) => String(row.ref))
+  const owedMailDispatches = dispatchRows.filter((row) => row.owed).map((row) => String(row.ref))
   const prs = new Set<string>()
   if (query.prs.length > 0) {
     const prJson = JSON.stringify(query.prs)
@@ -238,5 +245,13 @@ export function readActiveBotItemCleanupHolds(
         .all()
         .map((row) => String(row.ref))
     : []
-  return { dispatches, prs: [...prs], automations, heldWorktreePaths, files, verified: true }
+  return {
+    dispatches,
+    owedMailDispatches,
+    prs: [...prs],
+    automations,
+    heldWorktreePaths,
+    files,
+    verified: true
+  }
 }

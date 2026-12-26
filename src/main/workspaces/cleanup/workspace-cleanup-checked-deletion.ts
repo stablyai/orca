@@ -24,7 +24,7 @@ import {
   type BotOrchestrationSnapshot
 } from './scan/workspace-cleanup-bot-orchestration'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
-import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-holds'
+import { isHeldByItemDispatch, type BotAutomationIndex } from './scan/workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import { mayWorktreeWorkStartDistro } from '../../git/worktrees/catalog/worktree-list-from-records'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
@@ -155,7 +155,7 @@ export async function deleteCheckedWorkspace(args: {
       throw new WorkspaceCleanupHold('bot-storage-unverified')
     }
     if (items.status === 'ok') {
-      if (items.dispatches.size || items.prsLower.size || items.automations.size) {
+      if (items.prsLower.size || items.automations.size) {
         throw new WorkspaceCleanupHold('bot-work-active')
       }
       if (items.heldWorktreePaths.has(path)) {
@@ -165,6 +165,13 @@ export async function deleteCheckedWorkspace(args: {
     // Verify that neither the worker's item snapshot nor its lookup keys changed across the await.
     const current = readOrchestration()
     assertNoOrchestrationHold(current, worktreeId)
+    const currentOrch = current.status === 'ok' ? current.byWorktreeId.get(worktreeId) : undefined
+    if (
+      items.status === 'ok' &&
+      isHeldByItemDispatch(items, currentOrch, workspace.input.createdAt)
+    ) {
+      throw new WorkspaceCleanupHold('bot-work-active')
+    }
     if (
       JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
       runtime.botItems !== itemHost ||
@@ -205,7 +212,19 @@ export async function deleteCheckedWorkspace(args: {
         throw new WorkspaceCleanupHold(evaluation.cause)
       }
       // An open dispatch can keep an idle terminal alive without changing its process evidence.
-      assertNoOrchestrationHold(readOrchestration(), worktreeId)
+      const latest = readOrchestration()
+      assertNoOrchestrationHold(latest, worktreeId)
+      // A checkout created at this path while removal was queued is a replacement, not the worker's.
+      const latestOrch = latest.status === 'ok' ? latest.byWorktreeId.get(worktreeId) : undefined
+      if (
+        items.status === 'ok' &&
+        isHeldByItemDispatch(items, latestOrch, evidence.summary.createdAt)
+      ) {
+        throw new WorkspaceCleanupHold('bot-work-active')
+      }
+      if (runtime.botItems !== itemHost || itemHost?.itemWrites.value !== itemWrites) {
+        throw new WorkspaceCleanupHold('bot-storage-unverified')
+      }
     }
     if (recheck.action === 'archive') {
       const archived = await runtime.archiveManagedWorktree(selector, { hostId, beforePtyStop })

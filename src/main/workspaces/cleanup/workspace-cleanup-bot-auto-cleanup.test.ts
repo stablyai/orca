@@ -108,7 +108,8 @@ function createRealGitRepoAndWorktree(options?: {
     badgeColor: '#000',
     addedAt: 0
   }
-  return { repo, worktreePath, worktreeId: `${repo.id}::${worktreePath}` }
+  const gitPath = git(worktreePath, ['rev-parse', '--show-toplevel'])
+  return { repo, worktreePath: gitPath, worktreeId: `${repo.id}::${gitPath}` }
 }
 
 function makeSummary(args: {
@@ -116,6 +117,7 @@ function makeSummary(args: {
   repoId: string
   path: string
   branch: string
+  createdAt?: number
 }): RuntimeWorktreePsSummary {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
   return {
@@ -129,7 +131,7 @@ function makeSummary(args: {
     isPinned: false,
     isActive: false,
     isArchived: false,
-    createdAt: OLD_ACTIVITY - 60_000,
+    createdAt: args.createdAt ?? OLD_ACTIVITY - 60_000,
     lastActivityAt: OLD_ACTIVITY,
     unverifiableTerminalCount: 0,
     agents: []
@@ -149,7 +151,12 @@ function makePR(overrides: Partial<PRInfo> = {}): PRInfo {
   }
 }
 
-function seedSettledBotWorker(db: OrchestrationDb, dispatchId: string, worktreeId: string): void {
+function seedSettledBotWorker(
+  db: OrchestrationDb,
+  dispatchId: string,
+  worktreeId: string,
+  createdCheckout = true
+): void {
   db.db.prepare(`INSERT OR IGNORE INTO runs (id, objective) VALUES ('run-1', 'bot work')`).run()
   db.db
     .prepare(
@@ -166,7 +173,9 @@ function seedSettledBotWorker(db: OrchestrationDb, dispatchId: string, worktreeI
       dispatchId,
       worktreeId,
       `worker:${dispatchId}`,
-      JSON.stringify([{ kind: 'worktree', id: worktreeId, action: 'created_child' }])
+      JSON.stringify(
+        createdCheckout ? [{ kind: 'worktree', id: worktreeId, action: 'created_child' }] : []
+      )
     )
   const createdAt = new Date(OLD_ACTIVITY - 30_000).toISOString().replace('T', ' ').slice(0, 19)
   db.db
@@ -559,7 +568,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
 
   it.each([
     { change: 'active dispatch', outcome: 'kept' },
-    { change: 'item on a newly bound dispatch', outcome: 'kept' },
+    { change: 'owed mail on a newly bound dispatch', outcome: 'kept' },
     { change: 'pending question', outcome: 'kept' },
     { change: 'pending question after switching rules', outcome: 'kept' },
     { change: 'pending question with a general rule', outcome: 'kept' },
@@ -571,6 +580,18 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       outcome: 'kept'
     },
     { change: 'cleanup stops while deletion waits for sleep', outcome: 'failed' },
+    { change: 'an open item on the finished dispatch', outcome: 'removed' },
+    { change: 'a closed item still owing mail on the finished dispatch', outcome: 'kept' },
+    { change: 'a follow-up worker on an open item while queued', outcome: 'kept' },
+    { change: 'an open item on the settled dispatch of a reused checkout', outcome: 'kept' },
+    {
+      change: 'an open item on the settled dispatch of a replacement checkout',
+      outcome: 'kept'
+    },
+    {
+      change: 'an open item on the settled dispatch of a checkout replaced while queued',
+      outcome: 'kept'
+    },
     { change: 'no change', outcome: 'removed' }
   ])('rechecks bot work before removal with $change', async ({ change, outcome }) => {
     const { repo, worktreeId, worktreePath } = createRealGitRepoAndWorktree()
@@ -579,19 +600,30 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     const items = BotItemsStore.open(':memory:')
     openDbs.push({ close: () => items.dispose() })
     const generalCandidate = change === 'worker attaches to a general candidate while queued'
-    const itemOnNewDispatch = change === 'item on a newly bound dispatch'
+    const itemOnNewDispatch = change === 'owed mail on a newly bound dispatch'
     const lateItem = change === 'item attaches after the final item snapshot'
     const sameIdRemoteTwin =
       change === 'an automation item on a local worktree with a same-ID remote twin'
+    const owedMail = change === 'a closed item still owing mail on the finished dispatch'
+    const followUp = change === 'a follow-up worker on an open item while queued'
+    const reusedCheckout =
+      change === 'an open item on the settled dispatch of a reused checkout' ||
+      change === 'an open item on the settled dispatch of a replacement checkout'
+    const replacementCheckout =
+      change === 'an open item on the settled dispatch of a replacement checkout'
+    const replacedWhileQueued =
+      change === 'an open item on the settled dispatch of a checkout replaced while queued'
     if (!generalCandidate && !sameIdRemoteTwin) {
-      seedSettledBotWorker(db, 'finished', worktreeId)
+      seedSettledBotWorker(db, 'finished', worktreeId, !reusedCheckout || replacementCheckout)
     }
 
     const summary = makeSummary({
       worktreeId,
       repoId: repo.id,
       path: worktreePath,
-      branch: 'refs/heads/bot/task-1'
+      branch: 'refs/heads/bot/task-1',
+      // A person's checkout at the path a worker created and lost; it postdates that worker's start.
+      ...(replacementCheckout ? { createdAt: OLD_ACTIVITY - 10_000 } : {})
     })
     const metadata = sameIdRemoteTwin
       ? { state: metadataWithRemoteLegacyOwner(repo, worktreeId) }
@@ -614,7 +646,10 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
     })
     const switchRules = change === 'pending question after switching rules'
     const useGeneralRule =
-      generalCandidate || sameIdRemoteTwin || change === 'pending question with a general rule'
+      generalCandidate ||
+      sameIdRemoteTwin ||
+      reusedCheckout ||
+      change === 'pending question with a general rule'
     const now = () => NOW + (switchRules || useGeneralRule ? 2 * 24 * 60 * 60 * 1000 : 0)
     const generalRules = {
       ...getDefaultWorkspaceCleanupRules(),
@@ -672,6 +707,9 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       workRuntime: {}
     } as BotItemsHostDeps)
     const remote = itemHost.store(false)
+    if (change === 'an open item on the finished dispatch' || followUp || replacedWhileQueued) {
+      items.add(itemInput('dispatch', 'finished'), itemActor)
+    }
     const stop = new AbortController()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the host services used by cleanup.
     const runtime = {
@@ -685,7 +723,14 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       listTerminals: async () => ({ terminals: [], truncated: false }),
       getLocalProvider: () => ({ listProcesses: async () => [] }),
       workspaceLifecycle: queue,
-      removeManagedWorktree: async () => {
+      removeManagedWorktree: async (
+        _selector: string,
+        options: { beforePtyStop?: () => Promise<void> }
+      ) => {
+        // Other rows leave the late check out so they still prove the earlier ones.
+        if (replacedWhileQueued) {
+          await options.beforePtyStop?.()
+        }
         git(repo.path, ['worktree', 'remove', worktreePath])
         return {}
       }
@@ -708,6 +753,10 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       stopWhileQueued ||
       generalCandidate ||
       sameIdRemoteTwin ||
+      owedMail ||
+      followUp ||
+      reusedCheckout ||
+      replacedWhileQueued ||
       change === 'pending question while deletion waits for sleep'
         ? queue.submit(queueKey, { kind: 'sleep', run: () => releaseSleep.promise })
         : undefined
@@ -718,10 +767,17 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
             try {
               if (stopWhileQueued) {
                 stop.abort()
-              } else if (generalCandidate) {
+              } else if (generalCandidate || followUp) {
                 addWorker()
+              } else if (owedMail) {
+                const { uid } = items.add(itemInput('dispatch', 'finished'), itemActor)
+                items.ownerStatus({ uids: [uid], to: 'done' }, { kind: 'owner' })
               } else if (sameIdRemoteTwin) {
                 itemWrite = items.add(itemInput('automation', 'local-automation'), itemActor)
+              } else if (reusedCheckout) {
+                itemWrite = items.add(itemInput('dispatch', 'finished'), itemActor)
+              } else if (replacedWhileQueued) {
+                summary.createdAt = OLD_ACTIVITY - 10_000
               } else {
                 addQuestion()
               }
@@ -738,6 +794,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       } else if (itemOnNewDispatch) {
         seedSettledBotWorker(db, 'linked', worktreeId)
         itemWrite = items.add(itemInput('dispatch', 'linked'), itemActor)
+        // A settled dispatch's open item no longer holds; mail it still owes does.
+        items.ownerStatus({ uids: [itemWrite.uid], to: 'done' }, { kind: 'owner' })
       } else if (
         change === 'pending question' ||
         switchRules ||
@@ -756,7 +814,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
         removals: [{ workspace, ref: workspace.ref, reason }],
         signal: stop.signal
       })
-      if (itemOnNewDispatch || sameIdRemoteTwin) {
+      if (itemOnNewDispatch || sameIdRemoteTwin || reusedCheckout) {
         expect(itemWrite?.created).toBe(true)
       }
       expect(result.outcome).toEqual(

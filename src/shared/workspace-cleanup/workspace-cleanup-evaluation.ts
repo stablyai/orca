@@ -61,7 +61,7 @@ export type WorkspaceCleanupEvaluation =
 
 export type WorkspaceCleanupEvaluationInput = Pick<
   WorkspaceCleanupCandidate,
-  'reasons' | 'blockers' | 'lastActivityAt' | 'git'
+  'reasons' | 'blockers' | 'lastActivityAt' | 'git' | 'createdAt'
 > & {
   /** True when the workspace is bot-associated (or bot storage could not be verified on a bot host). */
   botAssociated?: boolean

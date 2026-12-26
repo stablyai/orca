@@ -46,6 +46,7 @@ export async function readBotItemsCleanupHolds(args: {
     return {
       status: 'ok',
       dispatches: new Set(),
+      owedMailDispatches: new Set(),
       prsLower: new Set(),
       automations: new Set(),
       heldWorktreePaths: new Set(),
@@ -66,6 +67,7 @@ export async function readBotItemsCleanupHolds(args: {
     return {
       status: 'ok',
       dispatches: new Set(result.dispatches),
+      owedMailDispatches: new Set(result.owedMailDispatches),
       prsLower: new Set(result.prs.map((pr) => pr.toLowerCase())),
       automations: new Set(result.automations),
       heldWorktreePaths: new Set(result.heldWorktreePaths ?? []),

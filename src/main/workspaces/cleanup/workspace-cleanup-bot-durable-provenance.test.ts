@@ -458,12 +458,23 @@ describe('bot durable provenance, paired-server fail-closed, host-scoped meta, a
     const item = addItem(items, 'dispatch', 'dheld')
     expect(await retire('rheld')).toBe('skipped')
     expect(batches).toEqual([64, 2])
-    const heldOpts = { meta: B_META, db, botItems: host }
+    const summaryExtra = { createdAt: Date.parse('2020-01-01T00:00:00Z') }
+    const heldOpts = { meta: B_META, db, botItems: host, summaryExtra }
     const evalHeld = () => runPass(wtHeld, 'refs/heads/bot/item-held', heldOpts)
-    expect(await evalHeld()).toEqual(HOLD)
+    // A settled, released dispatch's open item no longer holds the checkout; owed mail does.
+    expect(await evalHeld()).toEqual(DEL)
+    // Only the bot rule holds a closed PR it can't recheck; a branch with an open PR stays as well.
+    const stalePr: PrCache = {
+      'repo-1::bot/item-held': { data: { ...BASE_PR, state: 'closed' }, fetchedAt: 0 }
+    }
+    expect(
+      await runPass(wtHeld, 'refs/heads/bot/item-held', { ...heldOpts, prCache: stalePr })
+    ).toEqual(keep('open-pr'))
     items.ownerStatus({ uids: [item.uid], to: 'done' }, { kind: 'owner' })
+    expect(await evalHeld()).toEqual(HOLD)
     expect(await retire('rheld')).toBe('skipped')
     closeAndMail(items, item.uid)
+    expect(await evalHeld()).toEqual(DEL)
     let reheld: ReturnType<typeof addItem> | undefined
     const addMid = () => {
       reheld = addItem(items, 'dispatch', 'dheld')
@@ -479,7 +490,7 @@ describe('bot durable provenance, paired-server fail-closed, host-scoped meta, a
       cnt("dispatch_contexts WHERE id='dheld'")
     ]
     expect(afterMid).toEqual([0, 1, 1, 1])
-    expect(await evalHeld()).toEqual(HOLD)
+    expect(await evalHeld()).toEqual(DEL)
     closeAndMail(items, reheld!.uid)
     failHold = true
     expect(await retire('rheld')).toBe('skipped')
