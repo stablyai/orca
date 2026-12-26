@@ -13,6 +13,7 @@ import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
+import { KEPT_ACCOUNT_SETTINGS } from '../../../../../shared/agent-accounts/kept-account-settings'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   beginSleptRemoteMirroredPtyDropBatch,
@@ -21,7 +22,7 @@ import {
 
 const automaticAccountSwitchChanged = hostWindowEvent('orca:automatic-account-switch-changed')
 export const onAutomaticAccountSwitchChanged = automaticAccountSwitchChanged.on
-export const hostSettingsChanged = hostWindowEvent('orca:host-settings-changed')
+export const keptAccountsChanged = hostWindowEvent('orca:kept-accounts-changed')
 export type RuntimeClientEventSubscription = {
   unsubscribe: () => void
 }
@@ -109,7 +110,7 @@ function handleRuntimeClientEventResponse(
     onReady?.()
     const hostId = toRuntimeExecutionHostId(environmentId)
     automaticAccountSwitchChanged.emit(hostId)
-    hostSettingsChanged.emit(hostId)
+    keptAccountsChanged.emit(hostId)
     emitMcpServersChangedWindowEvent(hostId)
     for (const sshState of message.snapshot?.sshStates ?? []) {
       const state = admitSshConnectionState(sshState.state, sshState.targetId)
@@ -131,7 +132,9 @@ function handleRuntimeClientEventResponse(
   }
   // The host's own PR auto-refresh setting governs this client's timers for that host's workspaces.
   if (message.type === 'settingsChanged') {
-    hostSettingsChanged.emit(toRuntimeExecutionHostId(environmentId))
+    if (KEPT_ACCOUNT_SETTINGS.some((key) => message.keys?.includes(key))) {
+      keptAccountsChanged.emit(toRuntimeExecutionHostId(environmentId))
+    }
     if (Array.isArray(message.keys) && message.keys.includes('prAutoRefresh')) {
       void readHostPRAutoRefreshCadence(environmentId)
     }
