@@ -3,7 +3,7 @@ import {
   getObservedAccountUsage,
   type AccountUsageObservations
 } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { formatPlanLabel } from '@/components/status-bar/usage/usage-roster-formatting'
+import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 import { isCodexPlanWorkspaceLabel } from '../../../../shared/agent-accounts/codex/codex-plan-workspace-label'
 
 type AccountSlot = { runtime: 'host' | 'wsl'; wslDistro: string | null }

@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionQueuedMessage,
@@ -12,17 +13,21 @@ import {
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { translate } from '@/i18n/i18n'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentSessionSendResult } from '../../../../../shared/agent-session/agent-session-wire'
-import { agentSessionWriteFailureText } from '../messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   findStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
-} from '../session/structured/delivery/structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   pendingStructuredAgentSessionSendSettlement,
   stopStructuredAgentSessionPendingSend
-} from '../session/structured/delivery/structured-agent-session-message-sender'
-import type { StructuredAgentSessionMutate } from '../session/structured/writes/use-structured-agent-session-mutate'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
+import type {
+  AdmitStructuredAgentSessionAction,
+  StructuredAgentSessionMutate
+} from '../session/structured/writes/use-structured-agent-session-mutate'
 
 /** A send whose reply was lost stays unknown until the host records its id, as a row or a card. */
 export function unconfirmedSendAwaitsHost(
@@ -81,10 +86,9 @@ export function pendingSendsOutsideQueuedCards<
 export function pendingQueueSendsOnTheirWay(
   pending: readonly StructuredAgentSessionPendingSend[],
   heldIds: readonly string[],
-  isWorking: boolean,
   submissions: readonly AgentJournalSubmission[]
 ): StructuredAgentSessionPendingSend[] {
-  if (!isWorking || pending.length === 0) {
+  if (pending.length === 0) {
     return []
   }
   const recorded = handedOffQueuedMessageIds(submissions)
@@ -183,16 +187,27 @@ export function alreadySentQueuedMessageNotice(): void {
 export async function sendQueuedMessageCard(args: {
   sessionId: string
   messageId: string
+  sending: readonly StructuredAgentSessionPendingSend[]
+  sendFingerprintCapable: boolean
   cards: readonly QueuedMessageCard[]
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
   mutate: StructuredAgentSessionMutate | null
 }): Promise<void> {
+  const { messageId } = args
+  // Bind Send to the visible draft before waiting for a pending send to settle.
+  const body =
+    args.queuedMessages?.find((card) => card.messageId === messageId)?.body ??
+    args.sending.find((entry) => entry.clientMessageId === messageId)?.body
+  const reviewed =
+    args.sendFingerprintCapable && body
+      ? { expectedBodyFingerprint: agentSessionSendBodyFingerprint(args.sessionId, body) }
+      : {}
   if ((await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'send' })) === 'queued') {
     await args.mutate?.<AgentSessionSendResult>(
       'agentSession.queuedMessageSend',
       'agentSession.queuedMessageSend',
-      { messageId: args.messageId }
+      { messageId, ...reviewed }
     )
   }
 }
@@ -226,4 +241,60 @@ export async function deleteQueuedMessageCard(args: {
   if (args.isCurrent() && result && !result.deleted && result.disposition === 'dispatched') {
     alreadySentQueuedMessageNotice()
   }
+}
+
+export type QueuedCommandStop = {
+  /** What a confirmation agrees to: this runtime, message, outgoing agent and destination. */
+  key: string
+  messageId: string
+  agent: string
+  request: () => Promise<unknown>
+}
+
+/** Offers the chat's ordinary background Stop on the switch its commands hold; the queue is untouched. */
+export function queuedCommandStop(
+  args: {
+    commandStopFence?: number | null
+    chatAgent?: string
+    hasPendingPrompt: boolean
+    stopping: boolean
+    sending?: readonly StructuredAgentSessionPendingSend[]
+    admit: AdmitStructuredAgentSessionAction
+    editTransport: { sessionId: string }
+  },
+  cards: readonly QueuedMessageCard[],
+  run: (keys: string[], pending: 'send', action: () => Promise<unknown>) => Promise<unknown>
+): { commandStop?: QueuedCommandStop } {
+  const { admit, chatAgent, commandStopFence: fence = null } = args
+  if (
+    fence === null ||
+    args.hasPendingPrompt ||
+    args.stopping ||
+    args.sending?.some((entry) => entry.phase === 'sending')
+  ) {
+    return {}
+  }
+  const card = cards.find(
+    (held) =>
+      held.waitsForBackgroundTasks &&
+      !held.from &&
+      !held.orca &&
+      !held.automationRun &&
+      !held.itemOwner
+  )
+  if (!card || !isTuiAgent(card.switchesTo)) {
+    return {}
+  }
+  const { messageId, switchesTo: agent } = card
+  // Its own lock, never a message id: Edit and Delete stay available while the request is out.
+  const request = () =>
+    run(['\u0000command-stop'], 'send', async () => {
+      const action = admit()
+      const method = 'agentSession.cancel'
+      const fields = { turnId: 'background-tasks', scope: 'background-tasks', commandsOnly: true }
+      // Consent was for this runtime; a newer one needs its own.
+      return action?.fence === fence ? action.mutate(method, method, fields) : null
+    })
+  const key = JSON.stringify([args.editTransport.sessionId, fence, messageId, chatAgent, agent])
+  return { commandStop: { key, messageId, agent, request } }
 }

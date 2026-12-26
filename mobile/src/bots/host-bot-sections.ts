@@ -1,7 +1,7 @@
 import {
   arrangeBotSidebarEntries,
   DEFAULT_BOT_SIDEBAR_VIEW
-} from '../../../src/shared/bots/bot-sidebar-view'
+} from '../../../src/shared/bots/sidebar/bot-sidebar-view'
 import { groupedBy } from '../../../src/shared/collections/grouped-by'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -28,12 +28,11 @@ import {
   type DrawnBotEntry,
   type HostBotSectionInputs
 } from './host-bot-entries'
-import { lazyHostBotLineage } from './host-bot-worker-lines'
+import { lazyHostBotLineage } from './work/host-bot-worker-lines'
 import type { Translate } from '../i18n/mobile-i18n'
 import { capHostBotEntries, type HostBotsCap } from './host-bots-cap'
 
 export type { HostBotListing } from './host-bot-listing'
-export type { HostBotSectionInputs } from './host-bot-entries'
 
 export type HostBotSections = {
   sections: Section[]
@@ -48,7 +47,7 @@ export type HostBotSections = {
 const NO_BOTS: HostBotSections = { sections: [], listedIdentities: new Set() }
 
 /** The computer "+" makes a bot on first: this one, else the first that takes one. */
-export function defaultNewBotHostId(listings: readonly HostBotListing[]): ExecutionHostId | null {
+function defaultNewBotHostId(listings: readonly HostBotListing[]): ExecutionHostId | null {
   const takers = listings.filter(
     (listing): listing is ListedHostBots =>
       listing.kind === 'listed' && !listing.createRefusal && !listing.offline

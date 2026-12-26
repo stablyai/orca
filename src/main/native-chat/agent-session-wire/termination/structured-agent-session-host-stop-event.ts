@@ -67,17 +67,30 @@ export async function stopEndsWork(
   }
   // Failed drains leave current state authoritative; timed-out drains may still owe an accepted turn row.
   const drain = await drainStructuredAgentSessionProviderEvidence(context.runtimeState, sessionId)
-  const work = await heldStructuredAgentSessionCurrentWork(
-    context.deps.store,
-    sessionId,
-    journal,
-    session
-  )
-  const working =
-    (drain === 'slow' && (await journal.stopMarks.latestAcceptedSendUnopened())) || work.working()
-  return working && (ending.cause === 'user-close' || !(await defersToPersonsStop(session, work)))
-    ? { turnId: work.activeTurnId() }
-    : null
+  try {
+    const work = await heldStructuredAgentSessionCurrentWork(
+      context.deps.store,
+      sessionId,
+      journal,
+      session
+    )
+    const working =
+      (drain === 'slow' && (await journal.stopMarks.latestAcceptedSendUnopened())) || work.working()
+    return working && (ending.cause === 'user-close' || !(await defersToPersonsStop(session, work)))
+      ? { turnId: work.activeTurnId() }
+      : null
+  } catch (error) {
+    if (ending.cause !== 'host-stop' || child.phase !== 'starting') {
+      throw error
+    }
+    // A failed start must still close its child when the journal cannot tell us which turn to mark.
+    context.deps.logger.warn('could not read work while closing a failed start', {
+      scope: 'stop-event',
+      sessionId,
+      error
+    })
+    return null
+  }
 }
 
 /** Host Stops must not overwrite personal cancellation or lift its still-active queue pause. */

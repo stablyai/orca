@@ -17,11 +17,11 @@ import {
   TriangleAlert,
   Wrench
 } from 'lucide-react-native'
-import { allMemory, pickedOf } from '../../../../src/shared/bots/bot-share-pick-lists'
+import { allMemory, pickedOf } from '../../../../src/shared/bots/sharing/bot-share-pick-lists'
 import {
   pickedSkillNames,
   unpackableSkills
-} from '../../../../src/shared/bots/bot-share-skill-picks'
+} from '../../../../src/shared/bots/sharing/bot-share-skill-picks'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { ListRow } from '../../components/list/ListGroup'
@@ -32,7 +32,7 @@ import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botShareCheckSummary, botShareLines } from './bot-share-copy'
 import type { useHostOrcaSignIn } from './use-host-orca-sign-in'
 import type { PhoneShareLinkState } from './use-phone-bot-share-link'

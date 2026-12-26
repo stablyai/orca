@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { makeTestBot } from '../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../shared/bots/core/bot.test-fixture'
 import { publishBots, setBotHostListing } from './bot-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from './bots-changed-window-event'
 import { useAllBotOthersWorkPaneKeys } from './bot-own-work'

@@ -27,6 +27,7 @@ import {
 } from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import { waitForPagePaint, focusPageForPress } from './agent-browser-page-input'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'
@@ -84,11 +85,11 @@ export class AgentBrowserPointerCommands {
       const press = params.type === 'mousePressed'
       release = params.type === 'mouseReleased' ? params : undefined
       const clip = params.button === 'left' ? captureClipboard : undefined
-      const isPerson = this.executor.browserManager.isPersonCommandRunning(wc.id)
+      const isPerson = this.executor.browserManager.control.isPersonCommandRunning(wc.id)
       prepareViewerPointerClipboard(wc, params.type, isPerson, clip)
       await waitForPagePaint(this.executor.browserManager, wc, target.webContentsId)
       if (preMoveParams) {
-        await this.executor.browserManager.showAgentPointer(wc, preMoveParams)
+        await this.executor.browserManager.control.showAgentPointer(wc, preMoveParams)
         assertExpectedPageUrlForStep()
         if (params.type === 'mouseWheel') {
           prepareGuestCdpInput(wc, 'Input.dispatchMouseEvent', params)
@@ -97,7 +98,7 @@ export class AgentBrowserPointerCommands {
         Object.assign(preDispatch, { x: preMoveParams.x, y: preMoveParams.y })
         moved = true
       }
-      await this.executor.browserManager.showAgentPointer(wc, params)
+      await this.executor.browserManager.control.showAgentPointer(wc, params)
       if (press) {
         releaseFocusGuard = await focusPageForPress(
           this.executor.browserManager,
@@ -125,7 +126,7 @@ export class AgentBrowserPointerCommands {
       }
       throw new BrowserError(
         'browser_error',
-        `Failed to ${describe} in browser page ${target.browserPageId}: ${error instanceof Error ? error.message : String(error)}`
+        `Failed to ${describe} in browser page ${target.browserPageId}: ${errorMessage(error)}`
       )
     } finally {
       releaseFocusGuard()
@@ -148,13 +149,7 @@ export class AgentBrowserPointerCommands {
           state.x = x
           state.y = y
           return {
-            params: {
-              type: 'mouseMoved',
-              x,
-              y,
-              button: state.button,
-              buttons: state.buttons
-            },
+            params: { type: 'mouseMoved', x, y, button: state.button, buttons: state.buttons },
             result: { moved: true }
           }
         }),
