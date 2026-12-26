@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as glabExecution from '../git/command-runner/hosted-cli/glab-exec-file'
+import { _resetKnownHostsCache } from '../gitlab/projects/gitlab-known-host-probe'
 import { buildPullRequestFieldsPrompt } from '../../shared/source-control/ai/generation/pull-request-generation'
 import {
   linkedIssueNumberForTemplate,
@@ -13,6 +14,7 @@ import {
 let checkout: string
 
 beforeEach(() => {
+  _resetKnownHostsCache()
   checkout = mkdtempSync(join(tmpdir(), 'orca-mr-linked-issue-'))
   const git = (...args: string[]) => execFileSync('git', ['-C', checkout, ...args])
   git('init', '-q')
@@ -116,4 +118,32 @@ it('leaves {linkedIssue} empty unless a bare number means the linked GitLab issu
   git('remote', 'set-url', 'origin', 'https://git.acme.dev:8443/team/app.git')
   expect(await numberFor('https://git.acme.dev:8443/team/app/-/issues/12')).toBe(12)
   expect(await numberFor('https://git.acme.dev:9443/team/app/-/issues/12')).toBeNull()
+})
+
+it('leaves {linkedIssue} empty while the upstream project cannot be read', async () => {
+  const git = (...args: string[]) => execFileSync('git', ['-C', checkout, ...args])
+  git('remote', 'set-url', 'upstream', 'git@ssh.acme.dev:group/app.git')
+  let failure = '502 Bad Gateway'
+  // Two GitLab servers share the SSH host, so only reading the project tells which one it is on.
+  const servers = ['one.acme.dev', 'two.acme.dev']
+  vi.spyOn(glabExecution, 'glabExecFileAsync').mockImplementation(async (args) => {
+    if (args[0] !== 'auth') {
+      throw new Error(failure)
+    }
+    if (args.includes('ssh.acme.dev')) {
+      throw new Error('ssh.acme.dev has not been authenticated with glab')
+    }
+    const stdout = servers
+      .map((host) => `${host}\n  ✓ Logged in to ${host} as example\n  ✓ SSH Host: ssh.acme.dev`)
+      .join('\n')
+    return { stdout, stderr: '' }
+  })
+  const number = () =>
+    linkedIssueNumberForTemplate({ meta: { linkedGitLabIssue: 12 }, repoPath: checkout })
+
+  expect(await number()).toBeNull()
+  // Once both servers answer that they do not have it, upstream is not a GitLab project.
+  _resetKnownHostsCache()
+  failure = '404 Project Not Found'
+  expect(await number()).toBe(12)
 })
