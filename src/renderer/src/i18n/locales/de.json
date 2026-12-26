@@ -2431,7 +2431,7 @@
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
       "pictureCurrent": "Aktuelles Bild",
       "agent": "Agent",
-      "agentModelDescription": "Gilt für Bot-Chats und Automatisierungen. Bestehende Home-Chats werden mit der nächsten Nachricht aktualisiert.",
+      "agentModelDescription": "Gilt für Bot-Chats und Automatisierungen. Bestehende Home-Chats und Gruppen werden mit der nächsten Nachricht aktualisiert.",
       "permissions": "Berechtigungen",
       "permissionsDescription": "Gilt für neue Chats und bestehende Home-Chats.",
       "active": "Aktiv",
@@ -35434,7 +35434,7 @@
       "title": "{{name}} zu {{agent}} wechseln?",
       "titleWithModel": "{{name}} zu {{agent}} · {{model}} wechseln?",
       "action": "Zu {{agent}} wechseln",
-      "body": "Der Home-Chat, neue Chats und Automatisierungen verwenden {{agent}}. Andere Chats und Slack-Threads bleiben unverändert."
+      "body": "Der Home-Chat, neue Chats und Automatisierungen verwenden {{agent}}. Gruppen wechseln ebenfalls. Andere Chats und Slack-Threads bleiben unverändert."
     },
     "followUpsChangeNotice": {
       "title": "Neu: Bots lesen Nachrichten früher",

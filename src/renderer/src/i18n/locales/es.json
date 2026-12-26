@@ -1134,7 +1134,7 @@
       "fileChangedOnDisk": "{{file}} cambió en el disco.",
       "pictureCurrent": "Imagen actual",
       "agent": "Agente",
-      "agentModelDescription": "Se aplica a chats de bots y automatizaciones. Los Home Chats existentes se actualizan con el próximo mensaje.",
+      "agentModelDescription": "Se aplica a chats de bots y automatizaciones. Los Home Chats y grupos existentes se actualizan con el próximo mensaje.",
       "permissions": "Permisos",
       "permissionsDescription": "Se aplica a chats nuevos y a los Home Chats existentes.",
       "active": "Activo",
@@ -36199,7 +36199,7 @@
       "title": "¿Cambiar {{name}} a {{agent}}?",
       "titleWithModel": "¿Cambiar {{name}} a {{agent}} · {{model}}?",
       "action": "Cambiar a {{agent}}",
-      "body": "Home Chat, los chats nuevos y las automatizaciones usarán {{agent}}. Los demás chats y los hilos de Slack no cambiarán."
+      "body": "Home Chat, los chats nuevos y las automatizaciones usarán {{agent}}. Los grupos también cambian. Los demás chats y los hilos de Slack no cambiarán."
     },
     "followUpsChangeNotice": {
       "title": "Nuevo: los bots te leen antes",
