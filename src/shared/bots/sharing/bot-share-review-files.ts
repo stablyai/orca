@@ -1,6 +1,6 @@
 // A received link's review, read as the sharer's Share bot pages are: the same flag spots, and each
 // part's files taken from the review instead of a candidate.
-import { botShareFlagSpot, type BotShareFlagSpot } from './bot-share-flag-spots'
+import { botShareFlagSpot, type BotShareFlagSpot, type Words } from './bot-share-flag-spots'
 import { BOT_SHARE_MEMORY_INDEX, type BotShareReview } from './bot-share-received'
 import type { BotTextFlag } from './bot-text-scan'
 
@@ -22,7 +22,7 @@ export type BotShareReviewSource = {
 export type BotShareReviewFile = { path: string; text: string; flags: BotTextFlag[] }
 
 /** Where each of the review's flags shows, as the sharer's Share bot places them. */
-export function reviewFlagSpots(review: BotShareReviewSource): BotShareFlagSpot[] {
+export function reviewFlagSpots(review: BotShareReviewSource, t: Words): BotShareFlagSpot[] {
   const { bot } = review
   const source = {
     bot,
@@ -34,7 +34,7 @@ export function reviewFlagSpots(review: BotShareReviewSource): BotShareFlagSpot[
       skills: bot.skills.map(({ name }) => ({ name, homePath: `skills/${name}` }))
     }
   }
-  return review.flags.map((flag) => botShareFlagSpot(flag, source))
+  return review.flags.map((flag) => botShareFlagSpot(flag, source, t))
 }
 
 /** A bot.json text as a file: its flagged lines are the review's flags on that field. */

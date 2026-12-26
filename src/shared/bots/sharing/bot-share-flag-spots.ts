@@ -1,5 +1,6 @@
 // Where each safety-check flag of a shared bot is: the page part that shows it, and its home file.
 import type { BotShareFlag } from './bot-package'
+import { withoutUnsafeText } from './bot-text-scan'
 
 /** A flag placed: the share page part that shows it, the file on that page, and where it lives in
  *  the bot home (null for text kept in bot.json, which has no file to open). */
@@ -11,6 +12,8 @@ export type BotShareFlagSpot = {
   file: string
   homePath: string | null
 }
+
+export type Words = (key: string, english: string) => string
 
 type Named = readonly { name: string }[]
 
@@ -52,9 +55,7 @@ function manifestSpot(
       }
     }
   }
-  return field === 'setupNote'
-    ? { part: 'note', where: 'setup note', file: field, homePath: null }
-    : { part: null, where: field, file: field, homePath: null }
+  return { part: null, where: field, file: field, homePath: null }
 }
 
 function placeFlag(flag: BotShareFlag, candidate: BotShareFlagSource): BotShareFlagSpot {
@@ -90,8 +91,28 @@ function placeFlag(flag: BotShareFlag, candidate: BotShareFlagSource): BotShareF
 
 export function botShareFlagSpot(
   flag: BotShareFlag,
-  candidate: BotShareFlagSource
+  candidate: BotShareFlagSource,
+  t: Words
 ): BotShareFlagSpot {
+  if (flag.where === 'bot.json#setupNote') {
+    const where = t('bots.share.setupNote', 'Setup note')
+    return { flag, part: 'note', where, file: 'setupNote', homePath: null }
+  }
   const spot = placeFlag(flag, candidate)
   return candidate.rewritten?.includes(flag.where) ? { ...spot, homePath: null } : spot
+}
+
+/** Whether the note on screen isn't the one the candidate was checked with; publishing checks it. */
+export function noteChanged(note: string, { bot }: { bot: { setupNote?: string } }): boolean {
+  return withoutUnsafeText(note).trim() !== withoutUnsafeText(bot.setupNote ?? '').trim()
+}
+
+/** A candidate's flags, placed; a note changed since its check has none until publishing checks it. */
+export function candidateFlagSpots(
+  candidate: BotShareFlagSource & { flags: readonly BotShareFlag[]; bot: { setupNote?: string } },
+  note: string,
+  t: Words
+): BotShareFlagSpot[] {
+  const spots = candidate.flags.map((flag) => botShareFlagSpot(flag, candidate, t))
+  return noteChanged(note, candidate) ? spots.filter((spot) => spot.part !== 'note') : spots
 }

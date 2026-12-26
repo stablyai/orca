@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BotShareCandidateSummary } from '../../../../../shared/bots/sharing/bot-package'
 import { type BotRef, botRefKey, useStableBotRef } from '@/lib/bot-hosts'
-import { noteChanged } from '#shared/bots/sharing/bot-share-pick-lists'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { prepareBotShare, settleBotShare, type BotShareSelection } from './bot-share-rpc'
 import { applyTicks, recordTicks, type BotShareTicks } from './bot-share-ticks'
@@ -25,8 +24,6 @@ export type BotShareCandidateState = {
     change: Partial<BotShareSelection>,
     fresh?: { setupNote: string }
   ) => Promise<BotShareCandidateSummary | null>
-  /** Builds again when the note on screen isn't the one checked, as leaving its page does. */
-  recheckNote: () => void
   /** Builds again from the bot as it is now, after the owner fixed a source file. */
   rebuild: () => void
   /** Hands the unpublished edits to this bot's next Share dialog, which a paired computer's sign-in
@@ -166,11 +163,6 @@ export function useBotShareCandidate(
     setSelection(next)
     return fresh ? build(next, source, fresh.setupNote) : build(next, source, undefined, true)
   }
-  const committed =
-    built !== null &&
-    !building &&
-    !error &&
-    JSON.stringify(built.selection) === JSON.stringify(selection)
 
   return {
     candidate: built?.candidate ?? null,
@@ -180,15 +172,14 @@ export function useBotShareCandidate(
       noteEdited.current = true
       setNote(next)
     },
-    committed,
+    committed:
+      built !== null &&
+      !building &&
+      !error &&
+      JSON.stringify(built.selection) === JSON.stringify(selection),
     building,
     error,
     select,
-    recheckNote: () => {
-      if (built && (!committed || noteChanged(noteRef.current, built.candidate))) {
-        void select({})
-      }
-    },
     rebuild: () => void build(selection, !built && begin === 'last' ? 'last' : source),
     keepEdits: () => {
       if (noteEdited.current || ticks.current.size > 0) {

@@ -3,8 +3,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { CloudOff, Link2, ShieldAlert } from 'lucide-react-native'
 import { BOT_SHARE_ERRORS } from '../../../../src/shared/bots/sharing/bot-share-errors'
-import { botShareFlagSpot } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
-import { noteChanged } from '../../../../src/shared/bots/sharing/bot-share-pick-lists'
+import {
+  candidateFlagSpots,
+  noteChanged
+} from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -76,14 +78,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
   const [nav, setNav] = useState<SharePage[]>([])
   const clipboard = useClipboardWriter()
   const signIn = useHostOrcaSignIn(client, reread)
-  const page = nav.at(-1)
-  const leavePage = () => {
-    setNav((current) => current.slice(0, -1))
-    if (page?.kind === 'list' && page.list === 'note') {
-      state.recheckNote()
-    }
-  }
-  const popPage = page ? leavePage : null
+  const popPage = nav.length > 0 ? () => setNav((current) => current.slice(0, -1)) : null
   useBottomDrawerModalHostBackClaim(popPage)
   useBackClaim(
     popPage
@@ -95,11 +90,12 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
   )
 
   const spots = useMemo(
-    () => (candidate ? candidate.flags.map((flag) => botShareFlagSpot(flag, candidate)) : []),
-    [candidate]
+    () => (candidate ? candidateFlagSpots(candidate, state.note, t) : []),
+    [candidate, state.note, t]
   )
   const secret = spots.find((spot) => spot.flag.kind === 'secret') ?? null
-  const open = (page: SharePage) => setNav((current) => [...current, page])
+  const open = (page: SharePage) =>
+    setNav((nav) => (page.kind === 'list' && page.list === 'note' ? [page] : [...nav, page]))
   const upToDate =
     link && candidate && state.committed && link.digest !== null
       ? candidate.botDigest === link.digest && !noteChanged(state.note, candidate)
@@ -151,6 +147,10 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
           return publish(true, rebuilt)
         }
       }
+      if (code === BOT_SHARE_ERRORS.noteSecret && (await state.select({}))) {
+        setPhase({ kind: 'idle' })
+        return
+      }
       if (code === BOT_SHARE_ERRORS.signIn || code === BOT_SHARE_ERRORS.reconnect) {
         setPhase({ kind: 'idle' })
         reread()
@@ -196,6 +196,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
       }
     : null
 
+  const page = nav.at(-1)
   const pageTitle = (entry: SharePage) =>
     entry.kind === 'part' ? entry.title : shareListTitle(entry.list, t)
   // Each list or part slides in over the one it opened from.
@@ -221,7 +222,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
                     })
                   : undefined
             }
-            onBack={{ label: backLabel, onPress: leavePage }}
+            onBack={{ label: backLabel, onPress: () => setNav((current) => current.slice(0, -1)) }}
           />
           {page.kind === 'part' ? (
             <SharePartFiles
@@ -357,11 +358,7 @@ export function MobileBotShareFlow(props: ShareFlowProps) {
           secret={secret !== null}
           upToDate={upToDate}
           ready={
-            candidate !== null &&
-            !candidate.blocked &&
-            state.committed &&
-            props.online &&
-            read.kind === 'read'
+            candidate !== null && !secret && state.committed && props.online && read.kind === 'read'
           }
           building={state.building}
           signIn={signIn}

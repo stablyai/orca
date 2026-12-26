@@ -17,6 +17,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
 import { botShareCheckSummary } from './bot-share-flags'
+import { noteChanged } from '#shared/bots/sharing/bot-share-flag-spots'
 import { allMemory, pickedOf } from '../../../../../shared/bots/sharing/bot-share-pick-lists'
 import { unpackableSkills } from '../../../../../shared/bots/sharing/bot-share-skill-picks'
 import {
@@ -171,6 +172,7 @@ export function BotShareOverview({ ctx }: { ctx: BotShareContext }): React.JSX.E
   const memorySecret = ctx.spots.some(
     (spot) => spot.flag.kind === 'secret' && spot.part?.startsWith('memory:')
   )
+  const noteUnchecked = noteChanged(ctx.note, candidate)
   const secrets = ctx.spots.filter((spot) => spot.flag.kind === 'secret').length
   const lines =
     available.soulLines === 1
@@ -270,10 +272,10 @@ export function BotShareOverview({ ctx }: { ctx: BotShareContext }): React.JSX.E
             <>
               {secrets > 0 ? null : ctx.spots.length > 0 ? (
                 <TriangleAlert className="size-3 shrink-0" />
-              ) : (
+              ) : noteUnchecked ? null : (
                 <Check className="size-3 shrink-0" />
               )}
-              {botShareCheckSummary(ctx.spots)}
+              {ctx.spots.length === 0 && noteUnchecked ? null : botShareCheckSummary(ctx.spots)}
             </>
           }
           onOpen={ctx.spots.length > 0 ? list('check') : undefined}

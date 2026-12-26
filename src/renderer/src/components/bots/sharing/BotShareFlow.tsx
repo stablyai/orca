@@ -8,10 +8,10 @@ import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/sharing/bot-share-errors'
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
-import { noteChanged } from '#shared/bots/sharing/bot-share-pick-lists'
 import { botShareFlagPage } from './bot-share-flags'
 import {
-  botShareFlagSpot,
+  candidateFlagSpots,
+  noteChanged,
   type BotShareFlagSpot
 } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
 import { openBotHomeFileAtLine } from './bot-share-go-to-line'
@@ -109,11 +109,13 @@ function ShareBody({
   const [nav, setNav] = useState<BotSharePage[]>([])
 
   const spots = useMemo(
-    () => (candidate ? candidate.flags.map((flag) => botShareFlagSpot(flag, candidate)) : []),
-    [candidate]
+    () => (candidate ? candidateFlagSpots(candidate, state.note, t) : []),
+    [candidate, state.note, t]
   )
   const secret = spots.find((spot) => spot.flag.kind === 'secret') ?? null
-  const open = (page: BotSharePage): void => setNav((current) => [...current, page])
+  // The note goes back to the front: editing it can empty the Safety check it was opened from.
+  const open = (page: BotSharePage): void =>
+    setNav((nav) => (page.kind === 'list' && page.list === 'note' ? [page] : [...nav, page]))
   const goToLine = (spot: BotShareFlagSpot): void => {
     if (spot.homePath && spot.flag.line !== null) {
       if (openBotHomeFileAtLine(bot, spot.homePath, spot.flag.line)) {
@@ -166,6 +168,11 @@ function ShareBody({
           }
           return publish(true, rebuilt)
         }
+      }
+      // Built with the refused note, the preview shows its warning.
+      if (result.code === BOT_SHARE_ERRORS.noteSecret && (await state.select({}))) {
+        setPhase({ kind: 'idle' })
+        return
       }
       setPhase({ kind: 'idle' })
       const moved = result.code === BOT_SHARE_ERRORS.moved
@@ -236,16 +243,11 @@ function ShareBody({
         <div className={BODY}>
           <BotShareDrillIn
             // Each page mounts fresh, so it takes focus as it opens.
-            key={nav.length}
+            key={`${nav.length} ${pageTitle(page, t)}`}
             page={page}
             ctx={ctx}
             backLabel={nav.length > 1 ? pageTitle(nav.at(-2)!, t) : bot.name}
-            onBack={() => {
-              setNav((current) => current.slice(0, -1))
-              if (page.kind === 'list' && page.list === 'note') {
-                state.recheckNote()
-              }
-            }}
+            onBack={() => setNav((current) => current.slice(0, -1))}
           />
         </div>
         <Footer

@@ -2,12 +2,7 @@
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  botShareCheckSummary,
-  botShareFlagLabel,
-  botShareFlagPage,
-  botShareFlagWhere
-} from './bot-share-flags'
+import { botShareFlagLabel, botShareFlagPage, botShareFlagWhere } from './bot-share-flags'
 import { BOT_SHARE_MAX_PICKS } from '../../../../../shared/rpc-contract/bots-share-params'
 import { allMemory, toggled } from '../../../../../shared/bots/sharing/bot-share-pick-lists'
 import type { BotShareContext } from './bot-share-pages'
@@ -81,7 +76,6 @@ export function SafetyCheckList({ ctx }: { ctx: BotShareContext }): React.JSX.El
   const t = useTranslate()
   return (
     <>
-      {ctx.spots.length === 0 ? <BotShareItem title={botShareCheckSummary([])} /> : null}
       {ctx.spots.map((spot) => {
         const secret = spot.flag.kind === 'secret'
         const page = botShareFlagPage(spot)
