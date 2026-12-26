@@ -73,6 +73,9 @@ type RepositoryPaneProps = {
   ) => void | Promise<unknown>
   /** Lets the repository's text pickers save model lists its host reports. */
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
+  /** Follows the same Settings discard approval as the global AI prompt drafts. */
+  sourceControlAiPromptDiscardSignal?: number
+  onRepositoryAiPromptDirtyChange?: (dirty: boolean) => void
   subPage?: ProjectSettingsSubpage | null
   onSubPageChange?: (page: ProjectSettingsSubpage | null) => void
 }
@@ -94,6 +97,8 @@ export function RepositoryPane({
   wslCapabilitiesLoading = false,
   updateProject,
   writeSourceControlAiSettings,
+  sourceControlAiPromptDiscardSignal,
+  onRepositoryAiPromptDirtyChange,
   subPage,
   onSubPageChange
 }: RepositoryPaneProps): React.JSX.Element {
@@ -273,6 +278,8 @@ export function RepositoryPane({
         repo={repo}
         updateRepo={updateSelectedRepo}
         writeSourceControlAiSettings={writeSourceControlAiSettings}
+        discardSignal={sourceControlAiPromptDiscardSignal}
+        onDraftDirtyChange={onRepositoryAiPromptDirtyChange}
       />
     ) : null,
     !isFolder &&
@@ -358,6 +365,8 @@ export function RepositoryPane({
           updateSelectedRepo={updateSelectedRepo}
           updateProject={updateProject}
           writeSourceControlAiSettings={writeSourceControlAiSettings}
+          sourceControlAiPromptDiscardSignal={sourceControlAiPromptDiscardSignal}
+          onRepositoryAiPromptDirtyChange={onRepositoryAiPromptDirtyChange}
           refreshRepoWorktrees={refreshRepoWorktrees}
           onBack={onSubPageChange ? undefined : () => setActiveSubpage(null)}
         />

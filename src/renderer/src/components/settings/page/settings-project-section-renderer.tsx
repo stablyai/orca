@@ -41,6 +41,7 @@ export function renderProjectSettingsSections(
     }),
     onBack: () => void actions.scrollToSection(PROJECT_SETTINGS_SECTION_ID)
   }
+  // Back, hub cards and the subpage list pass through the same discard check as rail and pane navigation.
   return (
     <>
       <SettingsSection
@@ -121,7 +122,7 @@ export function renderProjectSettingsSections(
                     label: t('settings.breadcrumb.back', 'Back to {{label}}', {
                       label: projectTitle
                     }),
-                    onBack: () => model.setProjectSubPage(null)
+                    onBack: () => void actions.changeProjectSubPage(null)
                   }
                 : projectSettingsBack
             }
@@ -169,8 +170,10 @@ export function renderProjectSettingsSections(
                   model.updateProject(projectId, updates, getRepoExecutionHostId(repo))
                 }
                 writeSourceControlAiSettings={interactions.writeSourceControlAiSettings}
+                sourceControlAiPromptDiscardSignal={model.sourceControlAiPromptDiscardSignal}
+                onRepositoryAiPromptDirtyChange={interactions.setHasUnsavedRepoAiPromptChanges}
                 subPage={model.projectSubPage}
-                onSubPageChange={model.setProjectSubPage}
+                onSubPageChange={(page) => void actions.changeProjectSubPage(page)}
               />
             ) : null}
           </SettingsSection>
