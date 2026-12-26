@@ -8,10 +8,19 @@ import type { RpcContext } from '../core'
 import { BOT_CHATS_METHODS } from './bots-chats'
 
 const showBotSessionTab = vi.hoisted(() => vi.fn(async () => {}))
-const groups = vi.hoisted((): { list: BotGroup[] } => ({ list: [] }))
+const groups = vi.hoisted((): { list: BotGroup[]; broken?: boolean } => ({ list: [] }))
 vi.mock('../../construction/bot-subsystems-slot', () => ({
   loadBotSubsystems: async () => ({
-    runtimeBotGroups: () => ({ store: { list: () => groups.list } })
+    runtimeBotGroups: () => ({
+      store: {
+        list: () => {
+          if (groups.broken) {
+            throw new Error('unreadable')
+          }
+          return groups.list
+        }
+      }
+    })
   })
 }))
 vi.mock('../../orchestration/db/orchestration-db-class', () => ({
@@ -62,6 +71,7 @@ beforeEach(() => {
   showBotSessionTab.mockClear()
   focusLaunchedChatInHostWindow.mockClear()
   groups.list = [ROOM]
+  groups.broken = false
   hasWindow = true
 })
 
@@ -79,7 +89,14 @@ it('gives no tab to a former member chat, which its room still holds', async () 
 
 it.each([
   ['there is no window to open the room', () => (hasWindow = false)],
-  ['its group was deleted', () => (groups.list = [])]
+  ['its group was deleted', () => (groups.list = [])],
+  [
+    'the room store cannot be read',
+    () => {
+      vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
+      groups.broken = true
+    }
+  ]
 ])('gives a member chat its tab when %s', async (_, arrange) => {
   arrange()
   const opened = await open(MEMBER, true)

@@ -24,6 +24,13 @@ vi.mock('@/lib/agent-session/open/activate-ai-vault-structured-session', () => (
   activateAiVaultStructuredSession
 }))
 
+// What the computer answers when the window reads its group list again.
+const readBotGroupsForOpen = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/bot-group-list', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  readBotGroupsForOpen
+}))
+
 const HOME = 'repo-1::/bots/home'
 const MEMBER = 'bot-group-member-scout'
 type Listener = (payload: unknown) => void
@@ -35,6 +42,7 @@ beforeEach(() => {
   resetWebSessionTabsSyncTestState()
   localStructuredSessionVersionByWorktree.clear()
   activateAiVaultStructuredSession.mockClear()
+  readBotGroupsForOpen.mockReset().mockResolvedValue(undefined)
   const ui = new Proxy(
     {},
     {
@@ -61,7 +69,7 @@ afterEach(() => {
 })
 
 /** The home lists these chats as tabs, `side` shown. */
-function homeLists(sessionIds: string[]): void {
+function homeLists(sessionIds: string[], snapshotVersion = 1): void {
   const ids = sessionIds.map((sessionId) => `agent-session:${sessionId}`)
   const snapshot = makeSnapshot(
     sessionIds.map((sessionId, index) => ({
@@ -75,7 +83,7 @@ function homeLists(sessionIds: string[]): void {
     {
       worktree: HOME,
       publicationEpoch: 'structured:1',
-      snapshotVersion: 1,
+      snapshotVersion,
       activeGroupId: 'host-group',
       activeTabId: 'agent-session:side',
       activeTabType: 'agent-session',
@@ -139,8 +147,17 @@ it.each([
   expect(shown()).toBe('side')
 })
 
-it('opens the room of a member chat the group list holds', async () => {
-  publishBotGroups([room(MEMBER)], 'local')
+/** The window's own list, and the one its computer answers with now. */
+function groupLists(stale: string[], fresh: string[]): void {
+  publishBotGroups(stale.map(room), 'local')
+  readBotGroupsForOpen.mockResolvedValue(fresh.map(room))
+}
+
+it.each([
+  ['the window’s list holds it', [MEMBER]],
+  ['the window’s list is too old to hold it', []]
+])('opens the room of a member chat when %s', async (_, stale) => {
+  groupLists(stale, [MEMBER])
   useAppStore.setState({ activeWorktreeId: HOME })
   homeLists(['side', MEMBER])
   focus(MEMBER, true)
@@ -148,8 +165,11 @@ it('opens the room of a member chat the group list holds', async () => {
   expect(shown()).toBe('side')
 })
 
-it('shows the tab of a member chat whose room is gone', async () => {
-  publishBotGroups([], 'local')
+it.each([
+  ['the window’s list lost it', []],
+  ['the window’s list is too old to know', [MEMBER]]
+])('shows the tab of a member chat whose room is gone, when %s', async (_, stale) => {
+  groupLists(stale, [])
   useAppStore.setState({ activeWorktreeId: HOME })
   homeLists(['side', MEMBER])
   focus(MEMBER, true)
@@ -158,11 +178,29 @@ it('shows the tab of a member chat whose room is gone', async () => {
 })
 
 it('follows a member chat whose room is gone once its tab is listed', async () => {
-  publishBotGroups([], 'local')
+  groupLists([], [])
   useAppStore.setState({ activeWorktreeId: HOME })
   homeLists(['side'])
   focus(MEMBER, true)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  homeLists(['side', MEMBER], 2)
+  expect(shown()).toBe(MEMBER)
+  expect(activateAiVaultStructuredSession).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['a room that is there', [MEMBER]],
+  ['a room that is gone', []]
+])('takes no one back from where they went while %s was read', async (_, fresh) => {
+  const read = Promise.withResolvers<unknown>()
+  readBotGroupsForOpen.mockReturnValue(read.promise)
+  useAppStore.setState({ activeWorktreeId: HOME })
   homeLists(['side', MEMBER])
+  focus(MEMBER, true)
+  useAppStore.setState({ activeWorktreeId: 'repo-2::/elsewhere' })
+  read.resolve(fresh.map(room))
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(activateAiVaultStructuredSession).not.toHaveBeenCalled()
+  expect(useAppStore.getState().activeWorktreeId).toBe('repo-2::/elsewhere')
+  expect(shown()).toBe('side')
 })

@@ -16,12 +16,6 @@ import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-sur
 import { CLOSE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { isBotPage } from '@/lib/bots/workspaces/bot-workspace'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { writeNativeChatViewMemory } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
-import { roomTab, roomTabIsElsewhere } from '@/lib/bot-group-catalog'
-import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
-import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
-import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import {
   findTabByChatPaneKey,
   findTabByIdOrChatAlias,
@@ -29,6 +23,7 @@ import {
 } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { focusTerminalInitiatedTab } from '@/hooks/ipc-events/terminal/terminal-command-state'
 import { applyRuntimePaneTitle } from './terminal-pane-title-ipc-bridge'
+import { openLikeSessionHistory, openMemberRoomOr } from './focused-chat-open'
 import {
   isStructuredAgentSessionHostTabId,
   structuredAgentSessionHostTabId
@@ -59,26 +54,6 @@ function focusChatWhenListed(worktreeId: string, hostTabId: string): void {
   )
 }
 
-/** False only once the group list is read and no room holds the member's chat. */
-function mayHaveRoom(sessionId: string, workspaceId: string): boolean {
-  const groups = readBotGroupsOnHost(LOCAL_EXECUTION_HOST_ID)
-  return (
-    !groups || botGroupRoomOfRow(groups, { structuredSession: { sessionId, workspaceId } }) !== null
-  )
-}
-
-/** Opens a chat the way Session History opens one: a group member's as its room. */
-function openLikeSessionHistory(sessionId: string, worktreeId: string, showLatest: boolean): void {
-  void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
-    .then(async ({ activateAiVaultStructuredSession }) => {
-      const session = { structuredSession: { sessionId, workspaceId: worktreeId } }
-      if ((await activateAiVaultStructuredSession(session)) && showLatest) {
-        showLatestInFrontRoom(session)
-      }
-    })
-    .catch(() => {})
-}
-
 /** The host's chat becomes its workspace's tab, now or once listed, while the window stays where it is. */
 function selectChatInPlace(worktreeId: string, hostTabId: string, tab: Tab | undefined): void {
   const store = useAppStore.getState()
@@ -98,17 +73,6 @@ function selectChatInPlace(worktreeId: string, hostTabId: string, tab: Tab | und
   // The host's pick, not a user visit: recent-tab order stays the user's.
   store.activateTab(tab.id, { worktreeId, recordFocus: false })
   store.setActiveTabType('agent-session', worktreeId)
-}
-
-/** Asks the member's room for its newest posts, if that room is now in front in this window. */
-function showLatestInFrontRoom(session: Parameters<typeof botGroupRoomOfRow>[1]): void {
-  const room = botGroupRoomOfRow(readBotGroupsOnHost(LOCAL_EXECUTION_HOST_ID) ?? [], session)
-  const state = useAppStore.getState()
-  const tab = room && roomTab(state, room.group, room.roomId)
-  if (tab && tab === selectFrontTab(state) && !roomTabIsElsewhere(room.group, tab.id)) {
-    const viewTab = { tabId: tab.id, worktreeId: tab.worktreeId }
-    writeNativeChatViewMemory(viewTab, 'bot-group-show-latest', {})
-  }
 }
 
 type TerminalOwnershipEvidence = {
@@ -259,7 +223,8 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
   )
 
   unsubs.push(
-    window.api.ui.onFocusEditorTab(({ tabId, worktreeId, paneKey, userInitiated, inPlace }) => {
+    window.api.ui.onFocusEditorTab(function focusEditorTab(focus, roomGone?: boolean) {
+      const { tabId, worktreeId, paneKey, userInitiated, inPlace } = focus
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
       const store = useAppStore.getState()
       const tab = paneKey
@@ -278,9 +243,11 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
             ? tabId.slice(structuredAgentSessionHostTabId('').length)
             : null))
         : null
-      if (isBotGroupMemberSession(memberSessionId) && mayHaveRoom(memberSessionId, worktreeId)) {
+      if (!roomGone && isBotGroupMemberSession(memberSessionId)) {
         // Only a notification click names the pane.
-        openLikeSessionHistory(memberSessionId, worktreeId, paneKey !== undefined)
+        void openMemberRoomOr(memberSessionId, worktreeId, paneKey !== undefined, () =>
+          focusEditorTab(focus, true)
+        )
         return
       }
       // Courtesy completion reveals must not undo user navigation; explicit notification clicks may reveal before async activation updates the active ID.

@@ -15,7 +15,14 @@ export async function focusOpensBotGroupRoom(
   if (!isBotGroupMemberSession(sessionId) || !runtime.isAuthoritativeWindowLive(null)) {
     return false
   }
-  // Room storage may create the orchestration DB synchronously.
-  const [bots] = await Promise.all([loadBotSubsystems(), loadOrchestrationDbClass()])
-  return findBotGroupRoomOfSession(bots.runtimeBotGroups(runtime).store.list(), sessionId) !== null
+  try {
+    // Room storage may create the orchestration DB synchronously.
+    const [bots] = await Promise.all([loadBotSubsystems(), loadOrchestrationDbClass()])
+    const groups = bots.runtimeBotGroups(runtime).store.list()
+    return findBotGroupRoomOfSession(groups, sessionId) !== null
+  } catch (error) {
+    // An unreadable room store must not keep the chat from opening.
+    console.warn('[bots] Could not read group rooms for a member chat:', error)
+    return false
+  }
 }
