@@ -17,6 +17,7 @@ export type MainLayoutRowCloseHost = {
   getMainSurfaces(): Pick<MainSurfacePublisher, 'ownsWorkspace' | 'panesOfTab'> | null
   applyLayoutCommand: MainLayoutCloseHost['applyLayoutCommand']
   stop: MainLayoutCloseHost['stop']
+  whileClosing: MainLayoutCloseHost['whileClosing']
   getSession(worktreeId: string): WorkspaceSessionState | null
   getRows(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   storeRows(worktreeId: string, rows: RuntimeMobileSessionTabsSnapshot): void
@@ -51,6 +52,7 @@ export class MainLayoutRowClose {
         panesOfTab: (id) => surfaces.panesOfTab(id),
         applyLayoutCommand: (command) => this.host.applyLayoutCommand(command),
         stop: (ptyIds, addressed) => this.host.stop(ptyIds, addressed),
+        whileClosing: this.host.whileClosing,
         remoteSessionIdOf: (id) => this.host.getSession(worktreeId)?.remoteSessionIdsByTabId?.[id]
       },
       {

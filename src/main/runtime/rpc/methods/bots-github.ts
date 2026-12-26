@@ -16,6 +16,7 @@ export const BOT_GITHUB_METHODS = [
     name: 'bots.github.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
     // What the owner sees is what the next hello says, so a finished install reaches GitHub at once.
     handler: async (_params, context) => {
@@ -38,6 +39,7 @@ export const BOT_GITHUB_METHODS = [
     name: 'bots.github.users',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotGitHubUsers,
     handler: async ({ query }, context) =>
       withHostCloudClient(context, (client) => client.githubUsers(query))
@@ -46,6 +48,7 @@ export const BOT_GITHUB_METHODS = [
     name: 'bots.github.unlink',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotGitHubUnlink,
     handler: async ({ userId }, context) =>
       withHostCloudClient(context, (client) => client.unlinkGitHub(userId))
@@ -54,6 +57,7 @@ export const BOT_GITHUB_METHODS = [
     name: 'bots.github.setDefaultBot',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotGitHubDefaultBot,
     handler: async ({ botId, userId }, context) =>
       withHostCloudClient(context, (client) => client.setGitHubDefaultBot(botId, userId))

@@ -1,6 +1,7 @@
 import type { WebContents } from 'electron'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import type { RemoteCliBrowserController } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 export type PageViewportSize = { width: number; height: number }
 
@@ -33,10 +34,6 @@ export const createPageActivity = (
   controller,
   agentSessionId
 })
-
-export function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
 
 // Input points are in the page's CSS px; innerWidth/innerHeight include classic scrollbars,
 // matching the webview box the renderer scales against, where clientWidth would not.
