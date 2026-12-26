@@ -61,15 +61,12 @@ it.each([
   [
     glabStderr(
       'acme/app',
-      'Post https://gitlab.com/api/v4/projects/acme%2Fapp/merge_requests: 400 {message: {source_branch: [authentication]}}.'
+      'Creating merge request for authentication into main failed because the source branch is missing.'
     ),
     'unknown'
   ],
   [
-    glabStderr(
-      'acme/app',
-      'Creating merge request for authentication into main failed because the source branch is missing.'
-    ),
+    '\nCreating draft merge request for authentication into main in acme/app\n\n   ERROR  \n\n  Post https://gitlab.com/api/v4/projects/acme%2Fapp/merge_requests: 400 {message: {target_branch: [does not exist]}}.\n',
     'unknown'
   ],
   [
