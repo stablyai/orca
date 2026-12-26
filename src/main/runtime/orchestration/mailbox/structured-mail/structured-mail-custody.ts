@@ -62,12 +62,18 @@ export function structuredMailOwed(input: {
     const delivery = db.mailboxDeliveries.getOutstandingMailboxDelivery(mailboxHandle)
     const held = delivery?.id === input.claimedDeliveryId ? undefined : delivery?.messageIds
     // A card is owed only whole: one a check took part of goes back, and the rest is sent again.
-    const here =
+    const unread =
       input.messageIds.length > 0 &&
-      input.messageIds.every(
-        (id) => !held?.includes(id) && db.inbox.areUnreadMessages(mailboxHandle, [id])
-      )
-    if (!here || input.ended(mailboxHandle)) {
+      input.messageIds.every((id) => db.inbox.areUnreadMessages(mailboxHandle, [id]))
+    const here = unread && input.messageIds.every((id) => !held?.includes(id))
+    if (input.ended(mailboxHandle)) {
+      return 'stale'
+    }
+    // Why: an unacked claim is not a readable consumption fact, so a whole unread card stays held.
+    if (unread && held && input.messageIds.every((id) => held.includes(id))) {
+      return 'unavailable'
+    }
+    if (!here) {
       return 'stale'
     }
     const target = input.resolve(mailboxHandle)

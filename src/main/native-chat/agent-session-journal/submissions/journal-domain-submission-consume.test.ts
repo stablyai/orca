@@ -82,6 +82,57 @@ it('asks once for Tasks whose records cannot be read, and still sends the person
   }
 })
 
+it('hands later owed mail over while an earlier mail card stays unavailable', () => {
+  const db = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(db)
+    db.prepare(
+      "INSERT INTO journal_chat_state(session_id,workspace_id,epoch) VALUES('chat','workspace','epoch')"
+    ).run()
+    const insert = db.prepare(`INSERT INTO journal_queue_cards(session_id,epoch,message_id,revision,
+      state,position,payload_json) VALUES('chat','epoch',?,1,'waiting',?,?)`)
+    const mail = (messageId: string): AgentMessageSource => ({
+      kind: 'agent',
+      senders: [],
+      orchestration: {
+        message: 'mail-notice',
+        mailbox: 'run:r1',
+        dispatchId: null,
+        messages: [{ messageId, runId: 'r1', from: 'peer' }]
+      }
+    })
+    const card = (messageId: string, position: number, from: AgentMessageSource) =>
+      insert.run(
+        messageId,
+        position,
+        JSON.stringify({ holdReason: null, deliveryMode: 'queue', body: { text: messageId, from } })
+      )
+    const first = mail('m1')
+    const later = mail('m2')
+    card('held', 1, first)
+    card('later', 2, later)
+    const next = (answers?: [string, 'unavailable' | 'owed'][]) =>
+      nextJournalDomainQueueCard(
+        db,
+        { sessionId: 'chat', epoch: 'epoch' },
+        { reopenFloor: null, now: 0, steer: false, automatic: true, mail: answers }
+      )
+    expect(next()).toEqual({ kind: 'needs-custody', source: first })
+    expect(next([[journalMailSenderKey(first), 'unavailable']])).toEqual({
+      kind: 'needs-custody',
+      source: later
+    })
+    expect(
+      next([
+        [journalMailSenderKey(first), 'unavailable'],
+        [journalMailSenderKey(later), 'owed']
+      ])
+    ).toMatchObject({ card: { messageId: 'later' }, owed: 'owed' })
+  } finally {
+    db.close()
+  }
+})
+
 it('keeps a stored card whose orchestration kind a newer build wrote behind a released failure', () => {
   const held = (message: string) =>
     queuedBefore(
