@@ -110,7 +110,8 @@ function Phase({
   const unlisted = phase.hidden - phase.rest.length
   const waiting = phase.state !== 'running' && phase.state !== 'done' && phase.state !== 'failed'
   const heading = (
-    <>
+    // Ends its counts on the agent rows' right edge.
+    <span className="-mr-0.5 ml-0.5 flex min-w-0 flex-1 items-center gap-2">
       <WorkerDockGlyph glyph={WORKFLOW_GLYPH[phase.state]} />
       <span
         className={cn(
@@ -143,10 +144,8 @@ function Phase({
           </span>
         ) : null}
       </span>
-    </>
+    </span>
   )
-  // Ends its counts on the agent rows' right edge.
-  const headingClass = 'h-6 w-full justify-start gap-2 pl-2 pr-1'
   return (
     <div data-worker-dock-workflow-phase={phase.state} className="relative">
       {/* The run's rail: it passes each phase's mark, and stops at the first and last. */}
@@ -159,12 +158,12 @@ function Phase({
           size="xs-compact"
           aria-expanded={open}
           onClick={onToggle}
-          className={headingClass}
+          className="h-6 w-full justify-start"
         >
           {heading}
         </Button>
       ) : (
-        <div className={cn('flex items-center text-muted-foreground', headingClass)}>{heading}</div>
+        <div className="flex h-6 w-full items-center px-1.5 text-muted-foreground">{heading}</div>
       )}
       <Collapsible open={open && phase.total > 0}>
         <CollapsibleContent animation="height" className="relative" inert={!open}>
@@ -184,12 +183,12 @@ function Phase({
                   aria-expanded={showAll}
                   onClick={onToggleAll}
                   // Its words start where the agents' names do.
-                  className="w-full justify-start gap-2 pl-1.5 pr-1"
+                  className="w-full justify-start"
                 >
                   <ChevronRight
                     aria-hidden="true"
                     className={cn(
-                      'size-3 transition-transform duration-200 motion-reduce:transition-none',
+                      'mr-1 size-3 transition-transform duration-200 motion-reduce:transition-none',
                       showAll && 'rotate-90'
                     )}
                   />

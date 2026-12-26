@@ -23055,7 +23055,7 @@
         "earlierSteps": "以前のステップは表示されません",
         "stepsUnread": "ステップを読み取れませんでした",
         "readOnly": "読み取り専用",
-        "readOnlyReason": "サブエージェントにはメッセージを送れません"
+        "readOnlyReason": "サブ Agent にはメッセージを送れません"
       },
       "drop": {
         "messageTitle": "ドロップしてこのメッセージに添付",
