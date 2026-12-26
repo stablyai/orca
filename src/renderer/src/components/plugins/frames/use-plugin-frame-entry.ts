@@ -18,7 +18,8 @@ export type PluginFrameEntryState =
 
 /**
  * A plugin frame's document (panel or custom editor), reread on every plugin change. Only new
- * HTML bumps the revision that remounts the frame; a suspended frame stays suspended until then.
+ * HTML bumps the revision that remounts the frame; a suspended frame stays suspended until then,
+ * or until the person reloads it.
  */
 const GUEST_REMOUNT_LIMIT = 3
 const GUEST_REMOUNT_WINDOW_MS = 60_000
@@ -29,9 +30,15 @@ export function usePluginFrameEntry(
   pluginKey: string | null,
   /** The panel or custom editor id in the plugin's manifest. */
   contributionId: string | null
-): { entry: PluginFrameEntryState; markUnresponsive: () => void; remountGone: () => void } {
+): {
+  entry: PluginFrameEntryState
+  markUnresponsive: () => void
+  remountGone: () => void
+  reload: () => void
+} {
   const [entry, setEntry] = useState<PluginFrameEntryState>({ status: 'loading' })
   const remountRef = useRef<() => void>(() => {})
+  const reloadRef = useRef<() => void>(() => {})
 
   useEffect(() => {
     if (!pluginKey || !contributionId) {
@@ -101,6 +108,12 @@ export function usePluginFrameEntry(
         })
     }
     load()
+    // Forgetting the shown document makes the next read count as a new one.
+    const reloadDocument = (): void => {
+      currentHtml = null
+      load()
+    }
+    reloadRef.current = reloadDocument
     // A guest main closed (revoked, crashed) at an unchanged URL would stay blank: re-read the
     // entry and force a new document; a few tries, then the error state.
     const goneAt: number[] = []
@@ -114,8 +127,7 @@ export function usePluginFrameEntry(
         fail()
         return
       }
-      currentHtml = null
-      load()
+      reloadDocument()
     }
     const unsubscribe = pluginsApi.onChanged ? pluginsApi.onChanged(load) : null
     return () => {
@@ -126,5 +138,6 @@ export function usePluginFrameEntry(
 
   const markUnresponsive = useCallback(() => setEntry({ status: 'unresponsive' }), [])
   const remountGone = useCallback(() => remountRef.current(), [])
-  return { entry, markUnresponsive, remountGone }
+  const reload = useCallback(() => reloadRef.current(), [])
+  return { entry, markUnresponsive, remountGone, reload }
 }

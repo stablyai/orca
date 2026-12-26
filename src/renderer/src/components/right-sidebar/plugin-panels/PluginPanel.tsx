@@ -18,6 +18,7 @@ import {
   usePluginPanels,
   usePluginPanelsStore
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
@@ -49,7 +50,7 @@ function PluginPanel({
     ? (panels.find((entry) => entry.tabKey === tabKey) ?? null)
     : null
   const frameRef = useRef<PluginFrameElement | null>(null)
-  const { entry, markUnresponsive, remountGone } = usePluginFrameEntry(
+  const { entry, markUnresponsive, remountGone, reload } = usePluginFrameEntry(
     'panel',
     panel?.pluginKey ?? null,
     panel?.id ?? null
@@ -141,10 +142,15 @@ function PluginPanel({
   if (entry.status === 'unresponsive') {
     return (
       <PluginPanelMessage>
-        {t(
-          'auto.components.right.sidebar.PluginPanel.unresponsive',
-          'This plugin panel stopped responding and was suspended.'
-        )}
+        <div className="flex flex-col items-center gap-3">
+          {t(
+            'auto.components.right.sidebar.PluginPanel.unresponsive',
+            'This plugin panel stopped responding and was suspended.'
+          )}
+          <Button type="button" variant="outline" size="sm" onClick={reload}>
+            {t('auto.components.right.sidebar.PluginPanel.reload', 'Reload panel')}
+          </Button>
+        </div>
       </PluginPanelMessage>
     )
   }
