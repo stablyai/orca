@@ -31,7 +31,14 @@ export async function nestedWorktreesToSkip({
     READ_TIMEOUT_MS,
     []
   )
-  return prefixes.some((prefix) => prefix.split('/').some((part) => names.includes(part)))
+  // Include globs match composed and decomposed names alike.
+  const named = new Set(names.map((name) => name.normalize('NFC')))
+  return prefixes.some((prefix) =>
+    prefix
+      .normalize('NFC')
+      .split('/')
+      .some((part) => named.has(part))
+  )
     ? []
     : prefixes
 }
