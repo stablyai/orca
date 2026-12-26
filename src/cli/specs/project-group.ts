@@ -52,6 +52,7 @@ export const PROJECT_GROUP_COMMAND_SPECS: CommandSpec[] = [
       GROUP_SELECTOR_NOTE,
       '--no-group moves the repo back to the top level of the sidebar.',
       '--order sets its position among the projects in the target group; by default it goes last.',
+      "The position shows when the sidebar's Project order is Manual, not Recent.",
       'Only the sidebar changes: terminals, agents and worktrees are not touched.'
     ],
     examples: [

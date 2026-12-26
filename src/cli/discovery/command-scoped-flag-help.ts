@@ -167,7 +167,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'project group move': {
     group: '--group <group>        Project group to move the repo into (id or name)',
     'no-group': '--no-group             Move the repo out of every group, to the top level',
-    order: "--order <n>            Position among the target group's projects (default: last)"
+    order:
+      "--order <n>            Position among the target group's projects (default: last; Manual order only)"
   },
   'repo hide': {
     host: "--host <host>          Which host's copy to hide: local, ssh:<target-id>, runtime:<id>, or a host name"

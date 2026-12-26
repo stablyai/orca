@@ -126,7 +126,7 @@ orca project group move --repo name:acme-web --group Customers --json
 orca project group move --repo name:acme-web --no-group --json
 ```
 
-`--group` and `--parent-group` take a group id or name from `project group list` (`id:` or `name:` forces one kind); a name shared by several groups is refused, so use the id. `--order <n>` places the repo among the group's projects; by default it goes last.
+`--group` and `--parent-group` take a group id or name from `project group list` (`id:` or `name:` forces one kind); a name shared by several groups is refused, so use the id. `--order <n>` places the repo among the group's projects; by default it goes last. The position shows when the sidebar's Project order is Manual; with Recent, projects are sorted by activity.
 
 `repo add` defaults to `--kind git`. Use `--kind folder` to open an ordinary directory, including a repo-tool root containing separate Git repositories, as a folder workspace without Git worktrees or source control. With `--environment`, use an absolute path on that Orca server.
 
