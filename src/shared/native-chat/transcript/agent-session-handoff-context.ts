@@ -22,6 +22,8 @@ const MAX_TOOL_OUTPUT_CHARS = 2_000
 const MIN_ENTRY_CHARS = 256
 const OMISSION_MARKER = '[Orca: some saved chat messages or tool details omitted from this excerpt]'
 const SWITCH_NOTICE_CHARS = 192
+const SPEAKER_LABEL =
+  /^\[(?:user(?: queued| unsent)?|assistant|system|reasoning|other input|tool(?: result(?: error)?)?)\](?!\()/
 const SHORTENING_MARKER = '\n[Orca: middle omitted]\n'
 const INLINE_SHORTENING_MARKER = SHORTENING_MARKER.replaceAll('\n', ' ')
 
@@ -39,7 +41,8 @@ export function buildAgentSessionHandoffContext(
   reservedChars = 0,
   providerSwitch?: { journalTruncated: boolean }
 ): string {
-  const { candidates, prompts } = prioritizeConversation(messages, providerSwitch !== undefined)
+  const switching = providerSwitch !== undefined
+  const { candidates, prompts } = prioritizeConversation(messages, providerSwitch)
   const tools = selectToolEvidence(messages, prompts)
   const entries: ContextEntry[] = [...tools.entries]
   let remaining =
@@ -55,7 +58,7 @@ export function buildAgentSessionHandoffContext(
       break
     }
     const limit = Math.min(MAX_MESSAGE_CHARS, remaining) - 2
-    const selected = excerptConversation(candidate.entries, limit)
+    const selected = excerptConversation(candidate.entries, limit, switching)
     entries.push(...selected.entries)
     remaining -= contextEntryChars(selected.entries)
     omitted--
@@ -87,7 +90,11 @@ function contextEntryChars(entries: readonly { text: string }[]): number {
   return entries.reduce((chars, entry) => chars + entry.text.length + 2, 0)
 }
 
-function prioritizeConversation(messages: readonly NativeChatMessage[], switching: boolean) {
+function prioritizeConversation(
+  messages: readonly NativeChatMessage[],
+  providerSwitch?: { journalTruncated: boolean }
+) {
+  const switching = providerSwitch !== undefined
   const prompts = switching ? new Set<number>() : undefined
   const candidates = messages.flatMap((message, messageIndex) => {
     if (isNativeChatOrcaCard(message) || message.role === 'reasoning') {
@@ -100,7 +107,18 @@ function prioritizeConversation(messages: readonly NativeChatMessage[], switchin
         text =
           message.role === 'user' ? block.text : withoutNativeChatVisualDirectiveLines(block.text)
       } else if (block.type === 'image-ref') {
-        text = `[image] ${excerpt(block.path ?? (block.url && !isInlineDataUrl(block.url) ? block.url : null) ?? block.alt ?? 'image omitted', MAX_MESSAGE_CHARS / 2)}`
+        const label =
+          block.path ??
+          (block.url && !isInlineDataUrl(block.url) ? block.url : null) ??
+          block.alt ??
+          'image omitted'
+        text = `[image] ${excerpt(previewSource(label, switching), MAX_MESSAGE_CHARS / 2, switching)}`
+      }
+      // A journal excerpt may already have put an inline label after its own cut.
+      if (providerSwitch?.journalTruncated) {
+        text = text.replace(/\n…\n(?=\[)/g, (cut, offset: number) =>
+          SPEAKER_LABEL.test(text.slice(offset + cut.length)) ? '\n… ' : cut
+        )
       }
       return text.trim() ? [{ messageIndex, blockIndex, text }] : []
     })
@@ -117,6 +135,11 @@ function prioritizeConversation(messages: readonly NativeChatMessage[], switchin
       message.sentAs !== 'goal'
     ) {
       prompts.add(messageIndex)
+    }
+    if (switching && entries.length > 1) {
+      for (const entry of entries.slice(1)) {
+        entry.text = entry.text.replace(SPEAKER_LABEL, '\\$&')
+      }
     }
     const delivery = message.queued ? ' queued' : message.unsent ? ' unsent' : ''
     const role =
@@ -239,7 +262,8 @@ function selectToolEvidence(
 
 function excerptConversation(
   entries: readonly ContextEntry[],
-  maxChars: number
+  maxChars: number,
+  switching: boolean
 ): { entries: readonly ContextEntry[]; shortened: boolean } {
   const text = entries.map((entry) => entry.text).join('\n\n')
   if (text.length <= maxChars) {
@@ -250,7 +274,9 @@ function excerptConversation(
   const head = sliceConversation(entries, 0, headEnd)
   const tail = sliceConversation(entries, tailStart, text.length)
   const lastHead = head.at(-1)
-  if (lastHead) {
+  if (switching && tail[0]?.text.startsWith('[')) {
+    tail[0].text = INLINE_SHORTENING_MARKER + tail[0].text
+  } else if (lastHead) {
     lastHead.text += SHORTENING_MARKER
   }
   return { entries: [...head, ...tail], shortened: true }
@@ -269,31 +295,44 @@ function sliceConversation(
   })
 }
 
+function previewSource(value: string, switching: boolean): string {
+  return switching ? value.replace(/(?:\r\n?|\n|\u2028|\u2029)(?=\[)/g, '\\n') : value
+}
+
 function formatToolPair(
   pair: NativeChatToolPair,
   maxChars: number,
   switching: boolean
 ): { parts: ToolEvidencePart[]; shortened: boolean } {
   const parts: ToolEvidencePart[] = []
+  let shortened = false
+  // Neither an original newline nor a cut before a role label may start a speaker row.
+  const preview = (value: string, limit: number): string => {
+    const source = previewSource(value, switching)
+    const text = excerpt(source, limit, switching)
+    shortened ||= text !== source
+    return text
+  }
+  const reference = (id: string | undefined) =>
+    id ? `call=${switching ? preview(id, 100) : excerpt(id, 100)} ` : ''
   if (pair.call) {
     const call = pair.call
     const state = agentJournalToolCallLifecycle(call)
     parts.push({
       block: call,
-      text: `[tool ${excerpt(call.name, 100)}${state ? ` ${state}` : ''} input preview] ${toolCallReference(call.callId)}`
+      text: `[tool ${preview(call.name, 100)}${state ? ` ${state}` : ''} input preview] ${reference(call.callId)}`
     })
   }
   if (pair.result) {
     parts.push({
       block: pair.result,
-      text: `[tool result${pair.result.isError ? ' error' : ''}] ${toolCallReference(pair.result.callId)}`
+      text: `[tool result${pair.result.isError ? ' error' : ''}] ${reference(pair.result.callId)}`
     })
   }
   let remaining = maxChars - contextEntryChars(parts)
   if (remaining < 0) {
     return { parts: [], shortened: true }
   }
-  let shortened = Boolean(pair.call && excerpt(pair.call.name, 100) !== pair.call.name)
   for (const part of parts) {
     const input = part.block.type === 'tool-call'
     const value =
@@ -301,18 +340,11 @@ function formatToolPair(
     const limit = input
       ? Math.min(MAX_TOOL_INPUT_CHARS, pair.result ? Math.floor(remaining / 2) : remaining)
       : Math.min(MAX_TOOL_OUTPUT_CHARS, remaining)
-    // Neither an original newline nor a cut before a role label may start a speaker row.
-    const source = switching ? value.replace(/(?:\r\n?|\n|\u2028|\u2029)(?=\[)/g, '\\n') : value
-    const preview = excerpt(source, limit, switching)
-    part.text += preview
-    remaining -= preview.length
-    shortened ||= preview !== source
+    const text = preview(value, limit)
+    part.text += text
+    remaining -= text.length
   }
   return { parts, shortened }
-}
-
-function toolCallReference(callId: string | undefined): string {
-  return callId ? `call=${excerpt(callId, 100)} ` : ''
 }
 
 function excerpt(value: string, maxChars: number, inlineMarker = false): string {

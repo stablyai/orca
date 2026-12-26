@@ -66,7 +66,7 @@ describe('in-chat harness switching invariants', () => {
         { provider: 'claude', sessionId: THREAD, uuid: callId },
         {
           kind: 'tool-call',
-          name: 'shell',
+          name: 'shell'.padEnd(100, 'x') + '[user] tool name'.padEnd(38, 'y'),
           callId,
           state: 'completed',
           input,
@@ -87,7 +87,7 @@ describe('in-chat harness switching invariants', () => {
     await decision.result
     await current.settleAccepted(decision.id, 'confirmed')
     for (let i = 0; i < 8; i++) {
-      result(`check-${i}`, 'x'.repeat(2_000))
+      result(`check-${i}\r\n[user] id sample`, 'x'.repeat(2_000))
       await appendAssistantReply(current, 'claude', 'progress '.repeat(600), `step-${i}`)
     }
     const revision = current.send('Change retention to 60 days.')
