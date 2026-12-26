@@ -20,7 +20,7 @@ export async function stopRemoteAttachment(
   params: { dispatchId: string }
 ): Promise<WorkerStopReceipt> {
   const db = runtime.getOrchestrationDb()
-  const begun = db.beginRemoteAttachmentStop(params.dispatchId)
+  const begun = db.remoteStops.beginRemoteAttachmentStop(params.dispatchId)
   if (['succeeded', 'failed', 'stopped', 'abandoned'].includes(begun.state)) {
     return {
       dispatchId: params.dispatchId,
@@ -34,7 +34,7 @@ export async function stopRemoteAttachment(
     // After a host restart, process-table proof of exit settles stop without touching any other terminal (#49602).
     const liveness = await observeRemoteAttachmentLiveness(runtime, params.dispatchId)
     if (liveness.terminal === null && liveness.exact && liveness.status === 'exited') {
-      const attachment = db.settleRemoteAttachmentStop(params.dispatchId)
+      const attachment = db.remoteStops.settleRemoteAttachmentStop(params.dispatchId)
       await closeStoppedWorkerTerminals(runtime, db, params.dispatchId)
       return {
         dispatchId: params.dispatchId,
@@ -43,7 +43,7 @@ export async function stopRemoteAttachment(
         processAction: 'none'
       }
     }
-    const attachment = db.markRemoteAttachmentStopUnknown(
+    const attachment = db.remoteStops.markRemoteAttachmentStopUnknown(
       params.dispatchId,
       `The recorded worker process is ${observation.status}; no terminal was closed.`
     )
@@ -72,7 +72,7 @@ async function closeAttachedWorkerTerminal(
   const turnEnded = !turn || (await turn.stop())
   // The user may have kept the pane open during that wait.
   if (isUserKeptWorkerTerminalOwner(db, params.dispatchId)) {
-    const attachment = db.markRemoteAttachmentStopUnknown(
+    const attachment = db.remoteStops.markRemoteAttachmentStopUnknown(
       params.dispatchId,
       'The worker terminal is retained; no terminal was closed.'
     )
@@ -96,7 +96,7 @@ async function closeAttachedWorkerTerminal(
     if (!close.ptyKilled || !turnEnded) {
       // The tab is retired but the process or its turn was never confirmed stopped, so
       // the coordinator must not be told this dispatch reached 'stopped'.
-      const attachment = db.markRemoteAttachmentStopUnknown(
+      const attachment = db.remoteStops.markRemoteAttachmentStopUnknown(
         params.dispatchId,
         describeUnconfirmedAgentStop(close)
       )
@@ -112,7 +112,7 @@ async function closeAttachedWorkerTerminal(
         close
       }
     }
-    const attachment = db.settleRemoteAttachmentStop(params.dispatchId)
+    const attachment = db.remoteStops.settleRemoteAttachmentStop(params.dispatchId)
     await closeStoppedWorkerTerminals(runtime, db, params.dispatchId)
     return {
       dispatchId: params.dispatchId,
@@ -123,7 +123,7 @@ async function closeAttachedWorkerTerminal(
     }
   } catch (error) {
     const reason = errorMessage(error)
-    const attachment = db.markRemoteAttachmentStopUnknown(params.dispatchId, reason)
+    const attachment = db.remoteStops.markRemoteAttachmentStopUnknown(params.dispatchId, reason)
     return {
       dispatchId: params.dispatchId,
       state: attachment.state,

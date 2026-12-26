@@ -10,6 +10,7 @@ import type {
   WslMoveInitiator
 } from './wsl-move-cutover'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
+import type { WslMoveOutsideFolders } from './wsl-move-repo-folders'
 import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
 import type { WslMovePauseReason } from './wsl-move-pause-reason'
 
@@ -107,6 +108,8 @@ export type WslMovePreview =
       blockers: WslMoveBlocker[]
       /** Set when the host's browser would start signed out; listed, never a blocker. */
       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
+      /** A phone reaches this computer through another one, which won't show it the host. */
+      relayedPhonesLoseProjects?: true
       /** Drive letters mapped into the distro that this preview read; the start sends them back. */
       mappedDrives?: WslMappedDrive[]
       /** What the move would carry, counted from the export the move itself sends. */
@@ -125,6 +128,11 @@ export type WslMoveRefusal = {
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
+  /**
+   * With `wsl_move_export_incomplete`: the caught failure's code, or the code-shaped word its text
+   * starts with. Telemetry sends only the fixed reason it maps to.
+   */
+  errorCode?: string
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
   /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
@@ -168,12 +176,15 @@ export type WslMoveResult =
       outcome: 'reset'
       migrationId: string
       detail: string
+      /** The failure's own code, or its error class. */
+      errorCode?: string
     }
   | {
       /** It may have reached the host; the projects stay read-only until the host answers. */
       outcome: 'waiting-for-host'
       migrationId: string
       detail: string
+      errorCode?: string
       /** As for `moved`: what this move left on this computer. */
       refused?: WslMoveRefusedProject[]
     }
@@ -185,6 +196,8 @@ export type WslMoveRefusedProject = {
   reason: string
   /** User-facing: which saved state can't move. */
   details?: string[]
+  /** With `mixed-locations`: the folders that keep it here. */
+  outsideFolders?: WslMoveOutsideFolders
   /** Its folder as the host names it, set where the host can hold a project of its own there. */
   hostPath?: string
   /** With `outside-workspace-tabs`: the workspace folders whose tabs keep it here. */

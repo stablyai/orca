@@ -85,7 +85,7 @@ function outsideWorkspaceTabsReason(workspaces: readonly string[], t: Translate)
       )
     : t(
         'wslMove.scopeRefused.outsideWorkspaceTabs',
-        'It has open tabs in a folder this distro can’t reach ({{paths}}). Mount its drive in WSL, or close the terminals, files and browser tabs there, then Check again. Chats can stay open.',
+        'It has open tabs in places this distro can’t reach ({{paths}}). For each folder, mount its drive in WSL, or close the terminals, files and browser tabs there. Then choose Check again. Chats can stay open.',
         { paths }
       )
 }
@@ -93,4 +93,9 @@ function outsideWorkspaceTabsReason(workspaces: readonly string[], t: Translate)
 /** Refusals the move dialog offers "Repair" for: the WSL host's Git can rewrite those links. */
 export function wslMoveRefusalRepairable(reason: string): boolean {
   return reason === 'windows-git-worktrees'
+}
+
+/** Opens the move dialog where Move would, for a project its "Not moving" list explains. */
+export function wslMoveSeeWhyNotLabel(t: Translate = translate): string {
+  return t('wslMove.entry.seeWhyNot', 'See why it can’t move…')
 }

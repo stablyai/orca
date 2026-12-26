@@ -205,7 +205,7 @@ export type AutomationRun = {
   handledInTurn?: true
   /** The run failed before any agent turn started (for example a pre-start refusal after admission). */
   notStarted?: true
-  /** A transient pre-start failure that a one-time wait may retry with bounded backoff. */
+  /** A transient pre-start failure that its scheduler may retry with bounded backoff. */
   retryableStartFailure?: true
   /** Setup was skipped: the new workspace's branch has different setup than the automation approved. */
   setupSkippedReason?: AutomationRunSetupSkippedReason

@@ -10,6 +10,7 @@ import {
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import { hasControlByte } from '../../shell/launch/startup-command-submission'
+import { AGENT_PROMPT_FLAGS } from '../catalog/agent-prompt-flags'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { StartupCommandDelivery } from './codex-startup-delivery'
 import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
@@ -18,7 +19,7 @@ import { inlineAgentDraftFitsPlatform } from './agent-draft-platform-limit'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { AgentLaunchOptionInputs } from '../../agent-session/options/launch/agent-session-option-launch'
-import { withLaunchEnv } from './launch-env'
+import { resolveLaunchEnvs } from './launch-env'
 import { resolveAgentLaunchCommand } from './tui-agent-launch-command'
 import { withPlanPowerShellCallOperator } from './powershell-call-operator'
 import { argvPromptSeparator } from './argv-prompt-separator'
@@ -103,14 +104,12 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
         isRemote: args.isRemote
       })
     : baseCommand
-  const sessionEnv = withLaunchEnv(args.agentEnv, baseCommand.sessionOptionEnv)
+  const { savedEnv, agentEnv } = resolveLaunchEnvs(args.agentEnv, baseCommand)
   const launchConfig = buildSleepingAgentLaunchConfig({
     ...args,
-    agentEnv: sessionEnv,
+    agentEnv: savedEnv,
     ...(recordedCommand.ok ? recordedCommand.resumeLaunch : baseCommand.resumeLaunch)
   })
-  // Updater overrides belong to this launch, not the saved session's environment.
-  const agentEnv = withLaunchEnv(sessionEnv, baseCommand.startupEnv)
 
   if (!trimmedPrompt) {
     if (!allowEmptyPromptLaunch) {
@@ -195,7 +194,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   if (config.promptInjectionMode === 'flag-prompt-interactive' && !windowsUnsafeInlinePrompt) {
     return {
       agent,
-      launchCommand: `${launchCommand} --prompt-interactive ${quotedPrompt}`,
+      launchCommand: `${launchCommand} ${AGENT_PROMPT_FLAGS['flag-prompt-interactive']} ${quotedPrompt}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,
@@ -207,7 +206,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   if (config.promptInjectionMode === 'flag-interactive' && !windowsUnsafeInlinePrompt) {
     return {
       agent,
-      launchCommand: `${launchCommand} -i ${quotedPrompt}`,
+      launchCommand: `${launchCommand} ${AGENT_PROMPT_FLAGS['flag-interactive']} ${quotedPrompt}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,

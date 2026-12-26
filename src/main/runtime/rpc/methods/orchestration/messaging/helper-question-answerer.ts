@@ -31,7 +31,7 @@ export function helperQuestionAnswerer(
   })
   const own = runtime
     .getOrchestrationDb()
-    .getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)
+    .dispatchLookup.getActiveDispatchForIdentity(caller.address, caller.paneKey ?? undefined)
   return own?.id === askedOf
     ? { dispatchId: own.id, consumerGeneration: own.consumer_generation }
     : undefined

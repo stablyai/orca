@@ -7,7 +7,11 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
-import { scanRepoWorktreeRows, type RepoWorktreeRowDeps } from './repo-worktree-row-resolution'
+import {
+  resolveRepoWorktreeRows,
+  scanRepoWorktreeRows,
+  type RepoWorktreeRowDeps
+} from './repo-worktree-row-resolution'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import { resolveScopedWorktreeIdRow } from './scoped-worktree-row-resolution'
 
@@ -78,8 +82,28 @@ function createHarness(options: {
       : {}),
     listFolderWorkspaces: () => []
   }
-  return { deps, removeWorktreeLineage }
+  return { deps, removeWorktreeLineage, meta }
 }
+
+it('stores no record for a prunable registration, and keeps the record of a checkout that turned prunable', async () => {
+  const otherHost = '/work/orca/.git/worktrees/sockeye/C:/Users/me/orca/sockeye'
+  let worktrees: GitWorktreeInfo[] = [
+    checkout('/work/orca', 'refs/heads/main', true),
+    checkout('/drive/wt-a', 'refs/heads/feat-a'),
+    { ...checkout(otherHost, ''), prunable: true }
+  ]
+  const { deps, meta } = createHarness({ scanRepo: async () => ({ ok: true, worktrees }) })
+  const resolveAll = () => resolveRepoWorktreeRows(deps, repo, Object.fromEntries(meta), new Map())
+  const storedIds = [`${repo.id}::/work/orca`, `${repo.id}::/drive/wt-a`]
+
+  expect(await resolveAll()).toHaveLength(3)
+  expect([...meta.keys()]).toEqual(storedIds)
+
+  worktrees = worktrees.map((row) => (row.isMainWorktree ? row : { ...row, prunable: true }))
+  const unplugged = (await resolveAll()).find((row) => row.path === '/drive/wt-a')
+  expect(unplugged?.instanceId).toBe(`instance:${repo.id}::/drive/wt-a`)
+  expect([...meta.keys()]).toEqual(storedIds)
+})
 
 describe('scanRepoWorktreeRows transient failure fallback', () => {
   it('restores last-known cached rows on transient failure without pruning lineage', async () => {
