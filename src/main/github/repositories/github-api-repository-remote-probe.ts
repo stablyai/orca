@@ -145,8 +145,12 @@ export async function getOriginGitHubApiRepository(
   localGitOptions: LocalGitExecOptions = {},
   probeOptions: GitHubRemoteIdentityProbeOptions = {}
 ): Promise<GitHubApiRepository | null> {
-  return resolveOriginWithStandIn(repoPath, connectionId, localGitOptions, (name) =>
-    getGitHubApiRepositoryForRemote(repoPath, name, connectionId, localGitOptions, probeOptions)
+  return resolveOriginWithStandIn(
+    repoPath,
+    connectionId,
+    { ...localGitOptions, requireVerifiedProbe: probeOptions.requireVerifiedProbe },
+    (name) =>
+      getGitHubApiRepositoryForRemote(repoPath, name, connectionId, localGitOptions, probeOptions)
   )
 }
 

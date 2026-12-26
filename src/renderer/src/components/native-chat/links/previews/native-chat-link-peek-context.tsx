@@ -12,7 +12,6 @@ import {
 
 export type NativeChatLinkPeek = {
   githubRepo: NativeChatGitHubRepo | null
-  referenceOwner?: string
   /** The chat's host, where GitHub links off `githubRepo`'s hosts find a repo to answer them; null
    *  leaves those links to the web preview. */
   githubRoutingAuthorityKey: HostAuthorityKey | null
@@ -55,7 +54,6 @@ export function NativeChatLinkPeekProvider({
   })
   const value = useMemo(
     () => ({
-      referenceOwner: githubRepo?.referenceRepo?.owner,
       // With a reference repo the host is github.com, so `owner/repo#123` stays linked without it.
       githubRepo:
         !linksBareReferences && githubRepo?.referenceRepo

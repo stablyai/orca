@@ -87,7 +87,9 @@ export function resolveReferenceSource(
         error instanceof RuntimeRpcCallError &&
         (error.code === 'method_not_found' || error.code === 'forbidden')
       ) {
-        return repoUpstreamIdentityKey(repo, originKey) ?? originKey
+        return repo.issueSourcePreference === 'origin'
+          ? originKey
+          : (repoUpstreamIdentityKey(repo, originKey) ?? originKey)
       }
       return undefined
     })

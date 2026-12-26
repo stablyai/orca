@@ -20,20 +20,19 @@ import {
   githubReferenceRepo,
   type GitHubProjectReferences
 } from '#shared/github/markdown/github-reference-links'
+import { githubHostFromIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type { Repo } from '#shared/repository/repo-types'
 import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
 import { resolveReferenceSource, ISSUE_SOURCE_TTL_MS } from './native-chat-github-repo'
 
 export const ProjectGitHubReposContext = createContext<{
   projects?: GitHubProjectReferences
+  owners?: ReadonlyMap<Repo, string>
   retain?: () => () => void
 }>({})
 
 async function issueSource(repo: Repo) {
   const origin = await resolveRepoSlug(repo)
-  if (origin && repo.issueSourcePreference === 'origin') {
-    return origin
-  }
   // The verified issue-source RPC distinguishes a missing remote (null) from a failed lookup.
   return resolveReferenceSource(repo, origin)
 }
@@ -53,6 +52,10 @@ export function useProjectGitHubRepos(isVisible: boolean) {
   }, [])
   const active = isVisible && readers > 0
   const repos = useAppStoreKey('repos')
+  const visible = useMemo(
+    () => repos.filter((repo) => isGitRepoKind(repo) && !isRepoHiddenFromProjects(repo)),
+    [repos]
+  )
   const version = useSyncExternalStore(subscribeRepoSlugCache, getRepoSlugCacheVersion)
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [attempt, setAttempt] = useState(0)
@@ -63,17 +66,16 @@ export function useProjectGitHubRepos(isVisible: boolean) {
       return
     }
     let cancelled = false
-    const projects = repos.filter((repo) => isGitRepoKind(repo) && !isRepoHiddenFromProjects(repo))
-    void Promise.all(projects.map(issueSource)).then((keys) => {
+    void Promise.all(visible.map(issueSource)).then((keys) => {
       if (!cancelled) {
-        const sources = [...new Set(keys.filter((key) => !!key))].sort().join('\n')
+        const sources = keys.join('\n')
         setSnapshot({ repos, version, sources, complete: keys.every((key) => key !== undefined) })
       }
     })
     return () => {
       cancelled = true
     }
-  }, [repos, version, active, attempt])
+  }, [repos, visible, version, active, attempt])
 
   // An old snapshot cannot establish uniqueness after a project or remote changes.
   const current = snapshot?.repos === repos && snapshot.version === version ? snapshot : undefined
@@ -88,20 +90,32 @@ export function useProjectGitHubRepos(isVisible: boolean) {
 
   const sources = active ? current?.sources : undefined
   const complete = current?.complete === true
-  const projects = useMemo(() => {
+  return useMemo(() => {
     if (!sources) {
-      return undefined
+      return { retain }
     }
-    return { repos: sources.split('\n').flatMap((key) => githubReferenceRepo(key) ?? []), complete }
-  }, [sources, complete])
-  return useMemo(() => ({ projects, retain }), [projects, retain])
+    const owners = new Map<Repo, string>()
+    const candidates = sources.split('\n').flatMap((key, index) => {
+      const host = githubHostFromIdentityKey(key)
+      const ref = githubReferenceRepo(host ? key.slice(host.length + 1) : key)
+      if (!ref) {
+        return []
+      }
+      if (!host) {
+        owners.set(visible[index], ref.owner)
+      }
+      return [{ ...ref, host }]
+    })
+    return { projects: { repos: candidates, complete }, owners, retain }
+  }, [sources, complete, visible, retain])
 }
 
 const PROJECT_REFERENCE = /[a-zA-Z0-9_.-]#[1-9]/
 
 export function useChatGitHubReferences(isDocument: boolean, content: string) {
-  const { githubRepo, referenceOwner } = useContext(NativeChatLinkPeekContext)
-  const { projects, retain } = useContext(ProjectGitHubReposContext)
+  const { githubRepo } = useContext(NativeChatLinkPeekContext)
+  const { projects, owners, retain } = useContext(ProjectGitHubReposContext)
+  const referenceOwner = githubRepo ? (owners?.get(githubRepo.repo) ?? null) : null
   const wantsProjects = isDocument && PROJECT_REFERENCE.test(content)
   useEffect(() => (wantsProjects ? retain?.() : undefined), [wantsProjects, retain])
   const projectGitHubRepos = useMemo(

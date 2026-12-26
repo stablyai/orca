@@ -166,7 +166,7 @@ function endsInsideRawAnchor(html: string, inside: boolean): boolean {
 export type GitHubProjectReferences = {
   repos: readonly GitHubRepoReference[]
   complete: boolean
-  owner?: string
+  owner?: string | null
 }
 
 type ReferenceOptions = {
@@ -182,11 +182,16 @@ function repoNamed(
   projects: GitHubProjectReferences
 ): GitHubRepoReference | null {
   const key = name.toLowerCase()
-  const owner = (defaultRepo?.owner ?? projects.owner)?.toLowerCase()
+  const owner = (projects.owner === undefined ? defaultRepo?.owner : projects.owner)?.toLowerCase()
   let match: GitHubRepoReference | null = null
   let ambiguous = false
   for (const project of projects.repos) {
     if (project.repo.toLowerCase() !== key) {
+      continue
+    }
+    // Enterprise hosts count towards ambiguity but aren't targets of short links.
+    if (project.host) {
+      ambiguous = true
       continue
     }
     const candidate = project.owner.toLowerCase()
