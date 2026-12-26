@@ -65,6 +65,11 @@ export async function readWorkers(
       state: read?.state ?? 'unverifiable',
       idle: resting && !waitsOnBackground,
       waitsOnBackground,
+      turnEnded:
+        read?.state === 'working' &&
+        read.activity === 'done' &&
+        !read.pendingQuestion &&
+        !read.backgroundWait,
       ...(read?.progressNote
         ? { progressNote: read.progressNote, progressUpdatedAt: read.progressUpdatedAt ?? null }
         : {}),
