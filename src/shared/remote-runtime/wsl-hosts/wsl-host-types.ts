@@ -44,6 +44,8 @@ export type WslHostStatus = {
   environmentId: string
   distro: string
   state: WslHostConnectionState
+  /** A person's request is starting the stopped distro; absent when nobody asked, and from older mains. */
+  startingForUser?: true
   /** Why it failed or is unverifiable, in the main process's words. */
   detail: string | null
   /** `detail`'s WSL_HOST_STATUS_DETAIL_COPY code; absent when `detail` is verbatim diagnostic text. */
