@@ -21744,7 +21744,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "Kaydedilen çalıştırma ana makinesi artık bu proje kurulumuyla eşleşmiyor.",
-          "projectSetupNotReady": "Seçilen otomasyon ana bilgisayarındaki proje kurulumu {{setupState}}."
+          "projectSetupNotReady": "Seçilen otomasyon ana bilgisayarındaki proje kurulumu {{setupState}}.",
+          "missingProject": "Hedef proje artık kullanılamıyor.",
+          "missingWorkspace": "Hedef çalışma alanı artık kullanılamıyor.",
+          "connectSshHost": "Elle çalıştırmadan önce bu SSH sunucusuna bağlanın.",
+          "sshHostConnecting": "Bu SSH sunucusuna hâlâ bağlanılıyor.",
+          "checkingRemoteServer": "Elle çalıştırmadan önce seçilen uzak sunucu kontrol ediliyor.",
+          "reconnectRemoteServer": "Elle çalıştırmadan önce bu uzak sunucuya yeniden bağlanın.",
+          "remoteServerNotReady": "Seçilen uzak sunucu henüz otomasyonları çalıştırmaya hazır değil."
         },
         "launchSettings": {
           "needsFreshSession": "Aracı başlatma ayarları her çalıştırmada yeni bir oturum gerektirir."
