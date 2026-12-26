@@ -40,7 +40,7 @@ import {
 } from '../../permissions/daemon-tcc-attribution'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonSessionInfo, SessionInfo } from '../../protocol/daemon-session-info'
-import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
+import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-adapter-options'
 import {
   canStartDeferredDaemonForManualRestart as canManualRestartDeferred,
   cancelDeferredDaemonProviderInit,

@@ -7,7 +7,7 @@ import {
   trackRetiredLeafIds
 } from './terminal-live-layout-reconciliation'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import type { TerminalPaneMountedController } from '../../mounting/use-terminal-pane-lifecycle-stage'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import { useAppStore } from '@/store/index'
 import { frameDrawnServerEnvironmentId } from '@/runtime/workspace-layout/frames/paired-server-workspace'
 import {
@@ -17,36 +17,37 @@ import {
 import { withoutLayoutPersist } from '../persistence/without-layout-persist'
 
 export function useHostTerminalLayoutReconciliation({
-  executeClosePane,
-  hostRetiredLeafIdsRef,
-  isActive,
-  managerRef,
-  terminalManager,
-  paneCount,
-  paneTransportsRef,
-  persistLayoutSnapshot,
-  ptyRecoveryStatesByPaneId,
-  restoredLayout,
-  suppressLayoutPersistRef,
-  tabId,
-  worktreeId,
+  tabSurface,
+  paneHost,
+  expansion,
+  paneProcess,
+  savedTab,
+  persistence,
+  expandActions,
+  closeActions,
+  mount,
   hostLayoutLeafIdsRef
 }: Pick<
-  TerminalPaneMountedController,
-  | 'executeClosePane'
-  | 'hostRetiredLeafIdsRef'
-  | 'isActive'
-  | 'managerRef'
-  | 'terminalManager'
-  | 'paneCount'
-  | 'paneTransportsRef'
-  | 'persistLayoutSnapshot'
-  | 'ptyRecoveryStatesByPaneId'
-  | 'restoredLayout'
-  | 'suppressLayoutPersistRef'
-  | 'tabId'
-  | 'worktreeId'
+  TerminalPaneGroups,
+  | 'tabSurface'
+  | 'paneHost'
+  | 'expansion'
+  | 'paneProcess'
+  | 'savedTab'
+  | 'persistence'
+  | 'expandActions'
+  | 'closeActions'
+  | 'mount'
 > & { hostLayoutLeafIdsRef: React.RefObject<ReadonlySet<string>> }): void {
+  const { isActive, tabId, worktreeId } = tabSurface
+  const { managerRef, paneCount, paneTransportsRef } = paneHost
+  const { expandedPaneIdRef } = expansion
+  const { ptyRecoveryStatesByPaneId } = paneProcess
+  const { restoredLayout } = savedTab
+  const { hostRetiredLeafIdsRef, persistLayoutSnapshot, suppressLayoutPersistRef } = persistence
+  const { toggleExpandPane } = expandActions
+  const { executeClosePane } = closeActions
+  const { terminalManager } = mount
   useEffect(() => {
     const manager = managerRef.current
     if (!terminalManager || manager !== terminalManager || !restoredLayout.root) {
@@ -160,6 +161,11 @@ export function useHostTerminalLayoutReconciliation({
     const nextActivePaneId =
       requestedPaneId ?? ownSplitActivePaneId ?? activePaneId ?? fallbackActivePaneId
     if (nextActivePaneId !== null) {
+      // An expanded sibling would keep the activated pane hidden; setActivePane alone decides focus.
+      const expandedPaneId = expandedPaneIdRef.current
+      if (expandedPaneId !== null && expandedPaneId !== nextActivePaneId) {
+        toggleExpandPane(expandedPaneId, { focus: false })
+      }
       manager.setActivePane(nextActivePaneId, { focus: isActive })
     }
     // Why ptyRecoveryStatesByPaneId: a host-retired pane whose PTY has not yet
@@ -168,6 +174,7 @@ export function useHostTerminalLayoutReconciliation({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- hostLayoutLeafIdsRef keeps the same mount-owned identity.
   }, [
     executeClosePane,
+    expandedPaneIdRef,
     isActive,
     paneCount,
     persistLayoutSnapshot,
@@ -179,6 +186,7 @@ export function useHostTerminalLayoutReconciliation({
     paneTransportsRef,
     suppressLayoutPersistRef,
     tabId,
+    toggleExpandPane,
     worktreeId
   ])
 }

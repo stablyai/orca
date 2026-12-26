@@ -41,7 +41,8 @@ import { terminalLastOutput } from '../terminal/output/tail/terminal-tail-read'
 import type { RuntimeSkillCommandOwner } from '../integrations/skill/runtime-skill-command-contract'
 import { RuntimeTerminalStreamConsumers } from '../terminal/output/runtime-terminal-stream-consumers'
 import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
-import { structuredMailboxCustody } from '../orchestration/mailbox/routing/structured-session-mail-target'
+import { readIssuedTerminalHandlesFromIdentity } from '../terminal/identity/terminal-issued-handle-reader'
+import { coordinatorMailboxDeps } from '../orchestration/workers/turn-stops/worker-coordinator-mailbox-deps'
 import { RecentPtyOutputs } from '../terminal/output/recent-pty-outputs'
 
 export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspaceCatalog {
@@ -76,7 +77,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
     listMobileSnapshots: () => this.mobileSessionTabsByWorktree,
     setMobileSnapshot: (worktreeId, snapshot) =>
       this.storeMobileSessionSnapshot(worktreeId, snapshot),
-    scheduleMobileSnapshot: (worktreeId) => this.scheduleMobileSessionTabsChanged(worktreeId),
+    scheduleMobileSnapshot: (worktreeId) => this.sessionTabsPublication.schedule(worktreeId),
     notifyResolved: (owner, resolution, event) => {
       this.notifier?.nativeChatLaunchDraftResolved?.(owner.tabId, resolution, owner.worktreeId)
       this.emitClientEvent(event)
@@ -93,14 +94,21 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
   protected readonly agentProjections = createRuntimeAgentProjections(this, {
     ...this.agentOrchestrationDependencies(),
     hasPublishedScope: (id) => this.mobileSessionTabsByWorktree.has(id),
-    ...this.terminalHandleAccess()
+    issueLeafHandle: (leaf) => this.issueHandle(leaf),
+    issuePtyHandle: (pty) => this.issuePtyHandle(pty),
+    // Lazy: agentProjections is built before the subclass that owns terminalIdentity.
+    ...readIssuedTerminalHandlesFromIdentity(
+      () => this.terminalIdentity,
+      () => this.runtimeId,
+      this
+    )
   })
 
   protected readonly agentOrchestrationProjection = this.agentProjections.orchestration
 
   protected readonly terminalList = new LazyTerminalIo.LazyRuntimeTerminalList({
     getGraphEpoch: () => (this.graphStatus === 'ready' ? this.rendererGraphEpoch : null),
-    assertGraphEpoch: (epoch) => this.assertStableReadyGraph(epoch),
+    assertGraphEpoch: (epoch) => this.graphAuthority.assertStableReady(epoch),
     getExplicitWorktreeId: (selector) => this.getExplicitSessionWorktreeIdSelector(selector),
     getResolvedCache: () => this.resolvedWorktrees.peek(),
     buildWorktreeFromId: (worktreeId) => this.worktreeCatalog.fromId(worktreeId),
@@ -189,7 +197,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
   protected readonly crewDatabaseWatch = new CrewDatabaseWatch(this.crewChanges)
   /** Hook rows whose clocks moved with no row change (repeated waits); only crew reads note them. */
   readonly crewStatusFreshness = new CrewChanges()
-  protected _orchestrationDb: OrchestrationDb | null = null
+  protected abstract _orchestrationDb: OrchestrationDb | null
 
   protected getOrchestrationDbIfAvailable(): OrchestrationDb | null {
     return this._orchestrationDb
@@ -215,7 +223,7 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
     canProbePtyLiveness: () => Boolean(this.ptyController?.probePtyLiveness),
     controllerKnowsPtyIsLive: (ptyId) => this.leafPtyAbsence.controllerKnowsPtyIsLive(ptyId),
     isLeafPtyProvenAbsent: (ptyId) => this.leafPtyAbsence.isProvenAbsent(ptyId),
-    foregroundShellProbe: (ptyId) => this.mailForegroundShellProbe(ptyId)
+    foregroundShellProbe: (ptyId) => this.mailForeground.shellProbe(ptyId)
   })
 
   protected readonly orchestrationMailboxPointerDelivery = new OrchestrationMailboxPointerDelivery({
@@ -294,8 +302,10 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends RuntimeWorkspac
     isWaitingForMail: (mailbox) => this.messageWaiters.has(mailbox),
     notify: (...mail) => this.orchestrationMailboxNotifications.notifyWorkerReport(...mail),
     retryGoneReport: (id, retry) => this.mailPointerRepointScheduler.retryGoneReport(id, retry),
-    isChatMailbox: (mailbox) =>
-      typeof structuredMailboxCustody(mailbox, this._orchestrationDb) === 'object',
+    ...coordinatorMailboxDeps(
+      () => this._orchestrationDb,
+      (mailbox) => this.orchestrationMailboxDeliveryTarget.resolveTerminal(mailbox)
+    ),
     coordinatorApprovals: () => this.coordinatorApprovalsEnabled(),
     ...hostWorkerTurnStopDeps(() => this.workerTurnStopReportDeps)
   }

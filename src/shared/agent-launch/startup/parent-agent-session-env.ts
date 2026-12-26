@@ -57,7 +57,7 @@ export function canonicalAgentSessionStampEnvKey(key: string, platform: NodeJS.P
 
 function stripParentAgentToolOverrides(
   env: NodeJS.ProcessEnv,
-  launchEnv: NodeJS.ProcessEnv,
+  launchEnv: Readonly<Record<string, string | undefined>>,
   platform: NodeJS.Platform
 ): void {
   const matches = (key: string, name: string): boolean =>

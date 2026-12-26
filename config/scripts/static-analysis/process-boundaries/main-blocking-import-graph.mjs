@@ -43,7 +43,12 @@ const STUB_SUFFIX = '#stub'
 const ENTRY_NAME = 'main-blocking-import-graph-entry.js'
 
 /** Edges of `files` from a real esbuild bundle. `resolveKnown` answers keep it from loading files beyond `files`. */
-async function collectEsbuildImportGraph(root, files, resolveKnown = undefined) {
+async function collectEsbuildImportGraph(
+  root,
+  files,
+  resolveKnown = undefined,
+  onExternalImport = undefined
+) {
   const workspace = createWorkspaceSourceResolver(root)
   const relative = (file) => path.relative(root, path.resolve(root, file)).split(path.sep).join('/')
   const sourceFiles = {
@@ -123,6 +128,9 @@ async function collectEsbuildImportGraph(root, files, resolveKnown = undefined) 
         targets.push(edge.path.slice(knownPrefix.length, -STUB_SUFFIX.length))
       } else if (!edge.external) {
         targets.push(relative(edge.path))
+      } else if (edge.path !== '<runtime>') {
+        // `<runtime>` is esbuild's own helper code.
+        onExternalImport?.(relative(file), edge.path, edge.kind)
       }
     }
     graph.set(relative(file), targets)
@@ -138,10 +146,16 @@ async function collectEsbuildImportGraph(root, files, resolveKnown = undefined) 
  * Repo-relative file -> repo-relative files it imports, for `files` and everything they reach.
  * Bun's scanner reads plain static imports without bundling. Files it cannot answer exactly, or with a specifier
  * the resolver is unsure of, go to esbuild, which also reports unresolvable imports and syntax errors.
+ * `onExternalImport(file, specifier, kind)` hears each import left out of the graph: packages, builtins, addons.
  */
-export async function collectImportGraph(root, files, sources = undefined) {
+export async function collectImportGraph(
+  root,
+  files,
+  sources = undefined,
+  onExternalImport = undefined
+) {
   if (typeof Bun === 'undefined') {
-    return collectEsbuildImportGraph(root, files)
+    return collectEsbuildImportGraph(root, files, undefined, onExternalImport)
   }
   const { preload, resolve, usesRootConfig } = createRepoSourceResolver(root)
   await preload(files)
@@ -168,6 +182,13 @@ export async function collectImportGraph(root, files, sources = undefined) {
         uncertain.push(file)
         continue
       }
+      if (onExternalImport) {
+        for (const [index, target] of targets.entries()) {
+          if (target === null) {
+            onExternalImport(file, specifiers[index], 'import-statement')
+          }
+        }
+      }
       graph.set(
         file,
         targets.filter((target) => target !== null)
@@ -175,7 +196,12 @@ export async function collectImportGraph(root, files, sources = undefined) {
       follow(graph.get(file))
     }
     if (uncertain.length > 0) {
-      for (const [file, targets] of await collectEsbuildImportGraph(root, uncertain, resolve)) {
+      for (const [file, targets] of await collectEsbuildImportGraph(
+        root,
+        uncertain,
+        resolve,
+        onExternalImport
+      )) {
         seen.add(file)
         graph.set(file, targets)
         follow(targets)

@@ -14,7 +14,7 @@ import {
 import { importPairedServerItem } from '../../federation/paired-server-asks/paired-server-ask-import'
 import { pairedServerPullParams } from '../../federation/paired-server-asks/paired-server-asks-loop'
 import type { PairedServerAsks } from '../../federation/paired-server-asks/paired-server-asks-pull'
-import { makeTestBot } from '../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../bots/core/bot.test-fixture'
 
 // A database from a build with per-agent allowances, opened by this one.
 describe('migrating per-agent allowances from an older build to per-computer switches', () => {
@@ -182,7 +182,7 @@ describe('migrating per-agent allowances from an older build to per-computer swi
         INSERT INTO paired_server_introductions (server_key, root_session, bot_id, environment_id)
           VALUES ('S_intro', 'orca_session_id:chat', 'a', 'env_intro');
       `)
-      db.enqueueFederationRelay({
+      db.relayQueue.enqueueFederationRelay({
         dispatchId: 'peerconv_000000000101',
         direction: 'to_home',
         messageId: 'm_prev_declined',

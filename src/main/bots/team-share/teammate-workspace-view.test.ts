@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -17,7 +17,7 @@ import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dis
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
 
@@ -132,8 +132,10 @@ beforeEach(() => {
     tabs(OWNERS, [])
   ])
   // Chat records: Alice's and the owner's chats live in the bot's home.
-  db.recordBotConversationActsFor(ALICES_CHAT, { actsFor: [alice] })
-  db.recordBotConversationActsFor(OWNERS_CHAT, { actsFor: [...OWNER_ACTS_FOR] })
+  db.botConversationActsFor.recordBotConversationActsFor(ALICES_CHAT, { actsFor: [alice] })
+  db.botConversationActsFor.recordBotConversationActsFor(OWNERS_CHAT, {
+    actsFor: [...OWNER_ACTS_FOR]
+  })
   const workspaceOf = new Map([
     [ALICES_CHAT, HOME],
     [OWNERS_CHAT, HOME],

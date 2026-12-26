@@ -12,6 +12,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../ui/dialog'
+import { DialogError } from '@/components/ui/dialog-parts'
 
 type PluginRollbackDialogProps = {
   plugin: PluginHostListEntry | null
@@ -35,7 +36,9 @@ export function PluginRollbackDialog({
     <Dialog open={Boolean(plugin)} onOpenChange={(open) => !open && !busy && onCancel()}>
       <DialogContent
         surface="security"
-        size="compact"
+        size="confirm"
+        showCloseButton
+        scrollable
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           cancelRef.current?.focus()
@@ -60,13 +63,14 @@ export function PluginRollbackDialog({
                 )}
           </DialogDescription>
         </DialogHeader>
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {error ? <DialogError>{error}</DialogError> : null}
         <DialogFooter>
-          <Button ref={cancelRef} variant="ghost" disabled={busy} onClick={onCancel}>
+          <Button ref={cancelRef} variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
             {t('auto.components.settings.PluginRollbackDialog.cancel', 'Cancel')}
           </Button>
           <Button
             variant="destructive"
+            size="sm"
             disabled={busy || !plugin}
             onClick={() => plugin && onConfirm(plugin.pluginKey)}
           >
