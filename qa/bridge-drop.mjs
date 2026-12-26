@@ -4,7 +4,7 @@ import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
 import { recordEnd } from './settle.mjs'
 import { execFile, spawn, spawnSync } from 'node:child_process'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 const { step, log, js, guest, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 1200) => JSON.stringify(x)?.slice(0, n)
 const up = () => q.running().split(',').includes('qarun'), hosts = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>[x.distro,x.state])`).catch(String)
@@ -116,6 +116,17 @@ cases.alone = async (tag, w) => {
   for (let i = 1; i <= 3; i++) { await sleep(20000); const p = root("ps -eo pid=,comm= | awk '$2 ~ /^(MainThread|node|orca-node)$/ {print $1}' | tr '\\n' ' '"); log(`server processes ${p}`); if (!p.trim()) { log('SETUP: no server process found ' + root('ps -eo pid,comm')); break } log('ended ' + root(`kill -9 ${p.trim()}; echo ok`)); await follow(`server ended ${i}`, 180000) }
   for (let i = 1; i <= 3; i++) { if (!await ready(5)) { log('host asked for again by hand ' + short(await hostButton())); if (!await ready(90)) { log('SETUP: host not connected'); break } await q.leaveSettings() } await sleep(30000); q.wsl('--terminate', 'qarun'); let s = null; for (const t = Date.now(); Date.now() - t < 60000; await sleep(500)) { s = short(await hosts()); if (up()) break } if (up()) { log(`outside start ${i}: Orca started it itself, not this case, host ${s}`); await sleep(60000); continue } log(`stopped for 60 s, host ${s}; started outside Orca now`); q.hold('qarun'); await follow(`started outside ${i}`, 240000) }
   await recordEnd(R.dir, R.stop, R.from)
+}
+/** stopped within a second of ready, so that a bridge is refused; then started outside Orca. Notes only: by itself, or after one click */
+cases.held = async (tag, w) => {
+  await hostProject(tag, w); if (!await answers()) throw new Error('SETUP: the terminal does not answer'); const refused = () => readdirSync(q.out).filter((f) => f.startsWith(`app-${tag}`)).reduce((n, f) => n + (readFileSync(join(q.out, f), 'utf8').match(/WSL_DISTRO_STOPPED/g)?.length ?? 0), 0)
+  for (let i = 1; i <= 4; i++) {
+    let r0 = refused(); q.wsl('--terminate', 'qarun'); await sleep(20000); if (up()) { log(`SETUP: held ${i}, the distro does not stay stopped`); await sleep(60000); continue }
+    const c = await hostButton(); let at = null; for (const t = Date.now(); Date.now() - t < 90000 && !at; await sleep(40)) if (/"ready"/.test(short(await hosts()))) at = Date.now(); if (!at) { log(`SETUP: held ${i}, not ready after the click ${short(c)}`); await q.leaveSettings(); continue }
+    r0 = refused(); const t0 = Date.now(); q.wsl('--terminate', 'qarun'); await q.leaveSettings(); let ran = false; for (const t = Date.now(); Date.now() - t < 60000; await sleep(500)) ran ||= up() && Date.now() - t0 > 5000; const n = refused() - r0, before = short(await hosts()); if (up()) { log(`held ${i}: Orca started the distro again itself, no outside start; refused bridges ${n}`); await sleep(60000); continue }
+    q.hold('qarun'); const t1 = Date.now(); let back = null; while (Date.now() - t1 < 120000 && !back) { if (/"ready"/.test(short(await hosts()))) back = Date.now() - t1; await sleep(300) } let click = null; if (!back) { await hostButton(); const t2 = Date.now(); click = await ready(90) ? Date.now() - t2 : 'not in 90 s'; await q.leaveSettings() } await sleep(4000)
+    log(`RESULT held ${i}: stop sent ${t0 - at} ms after ready, refused bridges in Orca's log ${n}, started again meanwhile ${ran}, host before the outside start ${before}; reconnected by itself ${back === null ? 'NO, not in 2 minutes' : `after ${back} ms`}${click === null ? '' : `, after one click ${click}`}; terminal answers ${await answers()}`); await q.shot(`held-${i}`); await sleep(20000)
+  }
 }
 /** just-opened terminals, typed into with real keys only */
 cases.fresh = async (tag, w) => { real = true; await hostProject(tag, w); await answers(); for (let i = 1; i <= 3; i++) { const n = await js(`return document.querySelectorAll('[data-tab-id]').length`), W = await q.win(); await W.press('t', 84, 2); W.close(); await sleep(6000); log(`new terminal ${i}: tabs ${n} to ${await js(`return document.querySelectorAll('[data-tab-id]').length`)}`); await answers() } }
