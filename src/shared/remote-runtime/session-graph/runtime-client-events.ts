@@ -122,6 +122,7 @@ export type RuntimeClientEventStreamMessage =
         botQueueFollowUps?: boolean
         nativeChatQueueFollowUps?: boolean
         nativeChatCiResultLines?: boolean
+        nativeChatA2uiSurfaces?: boolean
         repos?: unknown[]
         sshStates?: { targetId: string; state: SshConnectionState }[]
       }

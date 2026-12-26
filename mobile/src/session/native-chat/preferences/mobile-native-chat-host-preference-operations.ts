@@ -63,6 +63,17 @@ const rawCiResultLinesRead = bindDeferredRpcOperation(
 )
 export const nativeChatCiResultLinesRead = connectionHostSettingsRead(rawCiResultLinesRead)
 
+const rawA2uiSurfacesRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'settings.native-chat-a2ui-surfaces-or-skip',
+    method: 'settings.get',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: reportedBooleanSettingReader('nativeChatA2uiSurfaces', 'a2ui-surfaces')
+  })
+)
+export const nativeChatA2uiSurfacesRead = connectionHostSettingsRead(rawA2uiSurfacesRead)
+
 const rawBareGitHubReferencesRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.native-chat-bare-github-references-or-skip',

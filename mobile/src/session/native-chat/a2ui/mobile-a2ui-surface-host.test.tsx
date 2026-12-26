@@ -181,18 +181,18 @@ function chatTree(content: string, gate: Gate | null): ReactTestRenderer {
 }
 
 const textNodes = (tree: ReactTestRenderer): ReactTestInstance[] =>
-  tree.root.findAll((node) => node.type === 'Text')
+  tree.root.findAll((node) => String(node.type) === 'Text')
 
 const rendersText = (tree: ReactTestRenderer, text: string): boolean =>
   textNodes(tree).some((node) => node.children.includes(text))
 
 const buttons = (tree: ReactTestRenderer): ReactTestInstance[] =>
   tree.root.findAll(
-    (node) => node.type === 'Pressable' && node.props.accessibilityRole === 'button'
+    (node) => String(node.type) === 'Pressable' && node.props.accessibilityRole === 'button'
   )
 
 const codeBlocks = (tree: ReactTestRenderer): ReactTestInstance[] =>
-  tree.root.findAll((node) => node.type === 'MobileMarkdownCodeBlock')
+  tree.root.findAll((node) => String(node.type) === 'MobileMarkdownCodeBlock')
 
 afterEach(() => {
   for (const tree of mounted) {

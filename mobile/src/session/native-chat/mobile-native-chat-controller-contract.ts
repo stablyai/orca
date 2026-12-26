@@ -68,6 +68,8 @@ export type MobileNativeChatController = {
   nativeChatItemSource: MobileNativeChatVisualSource | null
   /** The paired desktop's CI result lines setting; false until it reports one. */
   nativeChatShowsCiResultLines: boolean
+  /** The route's paired host: the client host-preference reads answer, settings included. */
+  pairedHostClient: RpcClient | null
   /** The paired desktop's choice to link bare `#123`; true until it answers. */
   nativeChatLinksBareGitHubReferences: boolean
   /** Working or waiting on the reader: keeps the turn clock running. */

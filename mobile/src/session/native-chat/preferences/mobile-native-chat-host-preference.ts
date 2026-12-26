@@ -1,5 +1,6 @@
 import {
   botQueueFollowUpsRead,
+  nativeChatA2uiSurfacesRead,
   nativeChatCiResultLinesRead,
   nativeChatQueueFollowUpsRead
 } from './mobile-native-chat-host-preference-operations'
@@ -18,8 +19,13 @@ export type MobileNativeChatHostPreferenceKind = {
     | typeof botQueueFollowUpsRead
     | typeof nativeChatQueueFollowUpsRead
     | typeof nativeChatCiResultLinesRead
+    | typeof nativeChatA2uiSurfacesRead
   changed: (event: SharedClientEvent) => unknown
-  snapshotKey: 'botQueueFollowUps' | 'nativeChatQueueFollowUps' | 'nativeChatCiResultLines'
+  snapshotKey:
+    | 'botQueueFollowUps'
+    | 'nativeChatQueueFollowUps'
+    | 'nativeChatCiResultLines'
+    | 'nativeChatA2uiSurfaces'
   /** What the phone uses while this host hasn't reported the value. */
   unreported: boolean
 }
@@ -46,6 +52,15 @@ export const CI_RESULT_LINES_PREFERENCE: MobileNativeChatHostPreferenceKind = {
   changed: (event) =>
     event.type === 'nativeChatCiResultLinesChanged' ? event.ciResultLines : undefined,
   snapshotKey: 'nativeChatCiResultLines',
+  unreported: false
+}
+
+// No dedicated host event exists for this key yet; the gate reads at connect and a mid-session
+// flip applies at the next open (the desktop's own gate-timing precedent).
+export const A2UI_SURFACES_PREFERENCE: MobileNativeChatHostPreferenceKind = {
+  read: nativeChatA2uiSurfacesRead,
+  changed: () => undefined,
+  snapshotKey: 'nativeChatA2uiSurfaces',
   unreported: false
 }
 

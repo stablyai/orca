@@ -70,6 +70,7 @@ export function useMobileNativeChatSessionLane({
     | 'nativeChatPromptSuggestion'
     | 'nativeChatRewindUnavailable'
     | 'nativeChatPickedTargetSelection'
+    | 'pairedHostClient'
   >
 } {
   const appendComposerText: MobileComposerWriter = Object.assign(
@@ -169,6 +170,7 @@ export function useMobileNativeChatSessionLane({
     sessionCommands,
     controllerFields: {
       nativeChatSessionCommands: sessionCommands,
+      pairedHostClient,
       nativeChatWorkerApprovals: { ...workerApprovals, pairedServerAsks },
       nativeChatWorkerDock: workerDock,
       nativeChatPromptSuggestion: structured ? structuredSession.promptSuggestion : null,

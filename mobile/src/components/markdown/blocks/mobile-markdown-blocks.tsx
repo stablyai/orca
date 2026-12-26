@@ -16,6 +16,8 @@ import {
 } from 'react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { isMobileMermaidLanguage } from './mobile-mermaid-language'
+import { isMobileA2uiLanguage } from '../../../session/native-chat/a2ui/mobile-a2ui-language'
+import { MobileA2uiSurfaceHost } from '../../../session/native-chat/a2ui/MobileA2uiSurfaceHost'
 import { renderMobileMarkdownCarouselCode } from './MobileMarkdownImageCarousel'
 import { renderTable } from './mobile-markdown-table'
 import {
@@ -92,6 +94,18 @@ export type ParagraphText = { style: StyleProp<TextStyle>; selectable: boolean }
 function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNode {
   // Keep streaming/unclosed Mermaid fences as code; per-tick WebView mounts would reload document up to 20x/sec. Render diagram only once complete.
   const closed = codeFenceClosed(node)
+  const codeBlock = (
+    <MobileMarkdownCodeBlock
+      key={key}
+      code={node.value}
+      language={node.lang ?? undefined}
+      codeText={ctx.styles.codeText}
+      textScale={ctx.textScale}
+      sourceLine={node.position?.start.line}
+      fadeColor={String(ctx.styles.codeFade.backgroundColor)}
+      streaming={ctx.growing && !closed}
+    />
+  )
   if (!ctx.growing && closed && isMobileMermaidLanguage(node.lang ?? undefined)) {
     const occurrence = ctx.mermaidOccurrences.get(node.value) ?? 0
     ctx.mermaidOccurrences.set(node.value, occurrence + 1)
@@ -99,21 +113,14 @@ function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNo
       <MermaidDiagram key={`${node.value}:${occurrence}`} source={node.value} base={MERMAID_BASE} />
     )
   }
+  // The host reads the a2ui context itself; a gate-off or malformed fence falls back to the code block.
+  if (!ctx.growing && closed && isMobileA2uiLanguage(node.lang ?? undefined)) {
+    return <MobileA2uiSurfaceHost key={key} source={node.value} fallback={codeBlock} />
+  }
   return (
     (!ctx.growing && closed
       ? renderMobileMarkdownCarouselCode(node.lang, node.value, key, ctx.renderImage)
-      : null) ?? (
-      <MobileMarkdownCodeBlock
-        key={key}
-        code={node.value}
-        language={node.lang ?? undefined}
-        codeText={ctx.styles.codeText}
-        textScale={ctx.textScale}
-        sourceLine={node.position?.start.line}
-        fadeColor={String(ctx.styles.codeFade.backgroundColor)}
-        streaming={ctx.growing && !closed}
-      />
-    )
+      : null) ?? codeBlock
   )
 }
 

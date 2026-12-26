@@ -140,10 +140,10 @@ describe('mobile a2ui envelope shim', () => {
   })
 
   it('leaves a vendor-native v0.9 envelope untouched', () => {
-    const v09: A2uiWireMessage = {
+    const v09 = {
       version: 'v0.9',
       createSurface: { surfaceId: 'order_summary', catalogId: V0_9_CATALOG_ID }
-    }
+    } as A2uiWireMessage
     expect(mobileA2uiEnvelopeShim(v09)).toEqual([v09])
   })
 
