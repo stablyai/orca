@@ -258,7 +258,7 @@ export async function startBotSession(
 ): Promise<string> {
   const sessionId = input.sessionId ?? randomUUID()
   const start = () => createBotSession(runtime, bot, sessionId, input)
-  return await claimingNewBotChat(sessionId, input.alwaysNew, start)
+  return await claimingNewBotChat(bot.id, sessionId, input.alwaysNew, start)
 }
 
 async function createBotSession(

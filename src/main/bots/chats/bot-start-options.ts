@@ -18,7 +18,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 /** Chats an `alwaysNew` start opened for a caller that sends next: kept out of empty-chat reuse
  *  while still empty, so a plain New Chat cannot adopt the conversation a caller is about to write
  *  its first message into. In memory only, so a host restart releases the claim. */
-const claimedNewChats = new Map<string, 'starting' | 'started'>()
+const claimedNewChats = new Map<string, { botId: string; state: 'starting' | 'started' }>()
 
 /** Whether a chat is empty right now, by the same fields `botChatRecordEmpty` reads.
  *  Null when the host has no record of it, undefined while there is no host to ask. */
@@ -42,30 +42,34 @@ export function currentBotChatEmpty(chatId: string): boolean | null | undefined 
 /** Runs a chat's start, claiming the chat from before it exists when `alwaysNew`. A failed start
  *  drops its claim: no caller holds that chat, so a plain start may reuse it. */
 export async function claimingNewBotChat(
+  botId: string,
   sessionId: string,
   alwaysNew: boolean | undefined,
   start: () => Promise<void>
 ): Promise<string> {
-  // Every start prunes, so hosts whose callers only ever start `alwaysNew` chats release claims too.
+  if (alwaysNew !== true) {
+    await start()
+    return sessionId
+  }
+  // Only `alwaysNew` starts prune, and only their own bot's claims, so other starts never pay for them.
   // A chat that is still empty is never pruned, nor one whose record is still being created.
-  for (const [claimedId, state] of claimedNewChats) {
+  for (const [claimedId, { botId: claimedBotId, state }] of claimedNewChats) {
+    if (claimedBotId !== botId) {
+      continue
+    }
     const empty = currentBotChatEmpty(claimedId)
     if (empty === false || (empty === null && state === 'started')) {
       claimedNewChats.delete(claimedId)
     }
   }
-  if (alwaysNew !== true) {
-    await start()
-    return sessionId
-  }
-  claimedNewChats.set(sessionId, 'starting')
+  claimedNewChats.set(sessionId, { botId, state: 'starting' })
   try {
     await start()
   } catch (error) {
     claimedNewChats.delete(sessionId)
     throw error
   }
-  claimedNewChats.set(sessionId, 'started')
+  claimedNewChats.set(sessionId, { botId, state: 'started' })
   return sessionId
 }
 

@@ -103,9 +103,9 @@ describe('claims of alwaysNew starts', () => {
 
   it('keeps every empty chat claimed, however many starts follow', async () => {
     hostWithChats()
-    await claimingNewBotChat('first', true, persist('first'))
+    await claimingNewBotChat('bot', 'first', true, persist('first'))
     for (let i = 0; i < 600; i++) {
-      await claimingNewBotChat(`later-${i}`, true, persist(`later-${i}`))
+      await claimingNewBotChat('bot', `later-${i}`, true, persist(`later-${i}`))
     }
     expect(reusable('first')).toBe(false)
   })
@@ -114,11 +114,12 @@ describe('claims of alwaysNew starts', () => {
     hostWithChats()
     let finish = () => {}
     const creating = claimingNewBotChat(
+      'bot',
       'creating',
       true,
       () => new Promise<void>((resolve) => (finish = resolve))
     )
-    await claimingNewBotChat('beside', true, persist('beside'))
+    await claimingNewBotChat('bot', 'beside', true, persist('beside'))
     await persist('creating')()
     expect(reusable('creating')).toBe(false)
     finish()
@@ -128,7 +129,7 @@ describe('claims of alwaysNew starts', () => {
 
   it('releases the claim of a start that fails after its chat was saved', async () => {
     hostWithChats()
-    const failed = claimingNewBotChat('failed', true, async () => {
+    const failed = claimingNewBotChat('bot', 'failed', true, async () => {
       await persist('failed')()
       throw new Error('undelivered')
     })
@@ -138,11 +139,11 @@ describe('claims of alwaysNew starts', () => {
 
   it('releases claims of chats with a turn or no record at the next start', async () => {
     hostWithChats()
-    await claimingNewBotChat('answered', true, persist('answered'))
-    await claimingNewBotChat('deleted', true, persist('deleted'))
+    await claimingNewBotChat('bot', 'answered', true, persist('answered'))
+    await claimingNewBotChat('bot', 'deleted', true, persist('deleted'))
     chats.set('answered', { lastTurn: { id: 't1' }, providerHandleChain: [] })
     chats.delete('deleted')
-    await claimingNewBotChat('next', true, persist('next'))
+    await claimingNewBotChat('bot', 'next', true, persist('next'))
     // Empty again only here, to see the claims themselves.
     await persist('answered')()
     await persist('deleted')()
