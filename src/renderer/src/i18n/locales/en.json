@@ -18411,7 +18411,8 @@
             "hostScopeAriaLabel": "Session History host: {{value0}}",
             "host": "Host",
             "viewOptionsChangedAriaLabel": "Session History view options ({{count}} changed from default)",
-            "viewOptionsChanged": "View options ({{count}} changed)"
+            "viewOptionsChanged": "View options ({{count}} changed)",
+            "otherConfiguredHosts": "Other configured hosts"
           },
           "AiVaultSessionDetails": {
             "latestTurns": "Latest turns",

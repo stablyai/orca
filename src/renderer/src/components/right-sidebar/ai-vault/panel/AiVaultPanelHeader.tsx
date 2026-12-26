@@ -23,6 +23,7 @@ type AiVaultPanelHeaderProps = {
   scope: AiVaultScope
   executionHostScope: ExecutionHostScope
   hostScopeOptions: readonly AiVaultHostScopeOption[]
+  otherHostScopeOptions?: readonly AiVaultHostScopeOption[]
   agents: readonly AiVaultAgent[]
   group: AiVaultGroup
   hideEmptySessions: boolean
@@ -55,6 +56,7 @@ export function AiVaultPanelHeader({
   scope,
   executionHostScope,
   hostScopeOptions,
+  otherHostScopeOptions,
   agents,
   group,
   hideEmptySessions,
@@ -104,6 +106,7 @@ export function AiVaultPanelHeader({
           <VaultHostScopeMenu
             executionHostScope={executionHostScope}
             hostOptions={hostScopeOptions}
+            otherHostOptions={otherHostScopeOptions}
             onExecutionHostScopeChange={onExecutionHostScopeChange}
           />
           <VaultViewMenu
