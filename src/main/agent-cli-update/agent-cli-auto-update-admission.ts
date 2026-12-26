@@ -143,7 +143,8 @@ export async function isAgentCliAutoUpdateEligible({
   if (
     unwritableDirectory ||
     program !== join(home, '.local/bin/claude') ||
-    (bundle && (remote || !explicitAuto || claudeMacBundleVersion(realPath) !== installedVersion)) ||
+    (bundle &&
+      (remote || !explicitAuto || claudeMacBundleVersion(realPath) !== installedVersion)) ||
     env.HOME !== home ||
     env.CLAUDE_CONFIG_DIR ||
     disablesUpdates(userEnv) ||
