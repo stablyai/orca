@@ -17,7 +17,8 @@ import {
   usageLimitCutDisposition,
   type UsageLimitContinueAttempt,
   isUsageLimitChatOpen,
-  usageLimitAsleep
+  usageLimitAsleep,
+  waitingForManualContinue
 } from './structured-agent-session-usage-limit-disposition'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
@@ -156,11 +157,13 @@ export function start(
       // Settings and cancellation can change after a sweep, even before the next card is claimed.
       const binding = holds.attributionBinding(id)
       const key = attemptIdentity(cut)
+      const manualDeps = { host: context.deps, now: context.now }
       const current = (sweep = false) => {
         if (cut.resetsAt === undefined) {
           return false
         }
-        const wait = { ...cut, resetsAt: cut.resetsAt }
+        // Queued mail never spends the one early try: its turn would start a new chain.
+        const wait = { ...cut, resetsAt: cut.resetsAt, chain: Math.max(cut.chain, 1) }
         if (groupWaitOver(id, wait, holds, context.now())) {
           return true
         }
@@ -170,13 +173,15 @@ export function start(
         // An unconfirmed final send may already have started the continuation.
         const eligible =
           !attempt?.unconfirmed &&
-          usageLimitCutDisposition({
+          (usageLimitCutDisposition({
             cut,
             turnItemId: cut.turnItemId,
             continuable: auto?.isEnabled() !== false,
             cancel: record?.usageLimitContinueCancel,
             attempt
-          }) === 'ended' &&
+          }) === 'ended' ||
+            (auto?.isAutomaticAccountSwitchingOn?.() !== true &&
+              waitingForManualContinue(manualDeps, holds, id, cut))) &&
           record?.location.executionHostId === store.hostId &&
           isUsageLimitChatOpen(store, id) &&
           !usageLimitAsleep(auto, record) &&

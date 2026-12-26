@@ -161,7 +161,7 @@ F 64 0 b0 - 1:1
 F 36 16 b0 - 171:5
 M 65 src/main/memory/host-malloc-tunables.ts
 F 65 0 b0 - 1:1
-M 66 src/main/ipc/pty/host-env/host-process-token.ts
+M 66 src/main/pty/host-env/host-process-token.ts
 F 66 0 b0 - 1:1
 M 67 src/shared/agent-session/identity/orca-session-address-prefix.ts
 F 67 0 b0 - 1:1

@@ -174,6 +174,7 @@ export function buildAiVaultLocalResumeStartup(
       },
       resumeInLaunchCwd: true,
       displayName: args.displayName,
+      keepForkArg: true,
       ...(session.agent === 'omp' && resumeFilePath ? { ompResumeFilePath: resumeFilePath } : {})
     })
     if (startupPlan) {
