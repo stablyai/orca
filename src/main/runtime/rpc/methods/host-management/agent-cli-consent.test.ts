@@ -1,5 +1,7 @@
 import { receiptStatus } from './status'
 import { prepareAgentCliConsent } from '../../../../agent-cli-update/agent-cli-consent'
+import { ProfileStateSqliteAuthority } from '../../../../persistence/profile-state/profile-state-sqlite-authority'
+import { ProfileStateWriterError } from '../../../../persistence/profile-state/writer/profile-state-writer-errors'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -106,3 +108,34 @@ it('preserves a paired Off save when a prepared local Auto save resumes', async 
   expect((await get.handler({}, owner)).effective).toBe('off')
   expect(store.getSettings().checkAgentCliUpdates).toBe(false)
 })
+
+it.skipIf(process.platform === 'win32')(
+  'recovers an uncertain Auto save when Auto becomes the default',
+  async () => {
+    const { runtime, store, owner } = setup()
+    registerAgentCliConsent(runtime, store)
+    store.updateSettings({ agentCliAutoUpdateDefault: { installedVersion: '1.0.0', startsAt: 1 } })
+    await store.flushPendingOrThrowAsync()
+    const initial = await get.handler({}, owner)
+    vi.spyOn(
+      ProfileStateSqliteAuthority.prototype,
+      'writeSerializedDomains'
+    ).mockImplementationOnce(() => {
+      throw new ProfileStateWriterError('io', 'disk full', 'indeterminate')
+    })
+    await expect(
+      set.handler({ mode: 'auto', expectedRevision: initial.revision }, owner)
+    ).rejects.toThrow('disk full')
+    store.updateSettings({ agentCliAutoUpdateDefault: 'on' })
+    const confirmed = await get.handler({}, owner)
+    expect(confirmed).toMatchObject({ stored: 'auto', explicit: false })
+    expect(confirmed.revision).not.toBe(initial.revision)
+    await expect(
+      set.handler({ mode: 'auto', expectedRevision: confirmed.revision }, owner)
+    ).resolves.toMatchObject({ stored: 'auto', explicit: true })
+    await closeTestStores()
+    const saved = createStore().getSettings()
+    expect(saved.agentCliUpdateMode).toBe('auto')
+    expect(saved.agentCliAutoUpdateDefault).toBeUndefined()
+  }
+)

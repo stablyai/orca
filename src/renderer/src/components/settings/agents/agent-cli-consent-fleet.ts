@@ -222,7 +222,7 @@ export function useConsentFleet(scope: SettingsHostScope) {
         if (!outcome && consent) {
           if (mode === 'auto' && !consent.canAuto) {
             outcome = 'failed'
-          } else if ((reread || consent.explicit) && consent.stored === mode) {
+          } else if (consent.explicit && consent.stored === mode) {
             outcome = 'unchanged'
           } else {
             const updated = await rpc(machine, { mode, expectedRevision: consent.revision }).catch(
