@@ -77,10 +77,11 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
     resumeSleptWorkspaceAgents: async (worktreeId) => {
       log.push(`wake ${worktreeId}`)
     },
-    ensureRestoredPaneStarted: async () => null,
     wakeWindowHibernatedAgents: () => {}
   }
-  const sleeps = new WorkspaceSleepCoordinator(runtime)
+  const sleeps = new WorkspaceSleepCoordinator(runtime, {
+    ensureRestoredPaneStarted: async () => null
+  })
   /** Holds a workspace's queue with an earlier command until released. */
   const holdQueue = (worktreeId: string) => {
     const hold = deferred()

@@ -1,3 +1,6 @@
+import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
+import type { SqlJournalQueuedMessages } from '../../agent-session-journal/store/journal-sql-queued-messages'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isOrchestrationMessage } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
@@ -33,4 +36,15 @@ export function admitQueuedMessage(
     deps.assertQueuedMessageAllowed?.(sessionId, messageId)
   }
   return owed
+}
+
+/** A card whose turn ended for good returns as stopped; any other refusal is held as a failed send. */
+export function settleRefusedQueuedCard(
+  queuedMessages: Pick<SqlJournalQueuedMessages, 'hold' | 'returnStopped'>,
+  messageId: string,
+  error: unknown
+): Promise<unknown> {
+  return error instanceof BotFailureError && error.data.botFailure.code === 'groupTurnInactive'
+    ? queuedMessages.returnStopped([messageId])
+    : queuedMessages.hold({ messageIds: [messageId], reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED })
 }

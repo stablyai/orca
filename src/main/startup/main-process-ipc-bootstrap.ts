@@ -57,8 +57,8 @@ export function registerMainProcessIpcHandlers(): void {
       localPtyProviderStartupReady: state.localPtyProviderStartupReady,
       reconcile: async () => {
         try {
-          await state.core.runtime?.refreshRestoredOrchestrationAuthority()
-          return await state.core.runtime?.reconcileLegacyWorkerTerminals({
+          await state.core.runtime?.parts.recovery.refreshRestoredOrchestrationAuthority()
+          return await state.core.runtime?.parts.recovery.reconcileLegacyWorkerTerminals({
             materializeRenderer: true
           })
         } finally {
@@ -76,7 +76,7 @@ export function registerMainProcessIpcHandlers(): void {
       // Only the pass after terminal reconnect leaves every restored worker terminal resolvable.
       if (options?.afterReconnect === true) {
         state.core.runtime?.startupWorkerAuthority.finish()
-        void state.core.runtime?.reportWorkerStopsAcrossRestartOnce()
+        void state.core.runtime?.parts.recovery.reportWorkerStopsAcrossRestartOnce()
       }
     })
   })
