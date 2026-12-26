@@ -116,7 +116,7 @@ export type BotPaneFacts = {
   groupRoomOf: (sessionId: string) => string | null
   /** A Dispatch's worker pane. */
   terminalDispatch: (paneKey: string) => string | undefined
-  workerPhase: (dispatchId: string) => void
+  workerPhase: (dispatchId: string, coveredBot: string | null) => void
   /** Reads the chats of bots never read yet; false when one can't be read, so a worker pane may be an
    *  unread bot's. */
   readEveryBot: () => boolean
@@ -145,8 +145,8 @@ export function botPhaseChangeScopes(
   const sessionId = tabId ? structuredAgentSessionIdOfTab(tabId) : null
   const chatWorker = sessionId && resolveStructuredWorkerIdentityForSession(sessionId, null)
   const dispatchId = worker ?? (chatWorker && linkedWorkerDispatches.get(chatWorker))
-  if (dispatchId) {
-    facts.workerPhase(dispatchId)
+  if (dispatchId && everyBotRead) {
+    facts.workerPhase(dispatchId, worker ? botId : null)
   }
   const kinds: BotChangeKind[] = worker ? ['status', 'workers'] : ['status']
   if (botId) {
