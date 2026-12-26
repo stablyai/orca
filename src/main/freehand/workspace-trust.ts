@@ -200,32 +200,38 @@ function queueFreehandConfigWrite<T>(key: string, work: () => Promise<T>): Promi
   return result
 }
 
-/** freehand records trust per repository root, under `projects` in $FREEHAND_HOME/config.json. */
-export function markFreehandWorkspaceTrusted(
+/** freehand records trust per repository root, under `projects` in $FREEHAND_HOME/config.json.
+ *  Resolves true when the folder is trusted afterwards, false when the grant was skipped or failed. */
+export async function markFreehandWorkspaceTrusted(
   freehandHome: string,
   trustRoot: string
-): Promise<void> {
-  // Resolve the home folder too, so two homes that are one directory through a symlink share a queue.
-  return realpath(freehandHome)
-    .catch(() => freehandHome)
-    .then(async (home) => {
-      const target = await freehandConfigTarget(join(home, 'config.json'))
-      return queueFreehandConfigWrite(target, async () => {
-        const lock = await holdFreehandConfigLock(home).catch(() => null)
-        if (!lock) {
-          // Without freehand's own lock a write could overwrite a concurrent save; let freehand ask.
-          return
-        }
-        try {
-          await grantFreehandTrust(target, trustRoot)
-        } finally {
-          await lock.release()
-        }
-      })
+): Promise<boolean> {
+  try {
+    // Resolve the home folder too, so two homes that are one directory through a symlink share a queue.
+    const home = await realpath(freehandHome).catch(() => freehandHome)
+    const target = await freehandConfigTarget(join(home, 'config.json'))
+    return await queueFreehandConfigWrite(target, async () => {
+      const lock = await holdFreehandConfigLock(home).catch(() => null)
+      if (!lock) {
+        // Without freehand's own lock a write could overwrite a concurrent save; let freehand ask.
+        return false
+      }
+      try {
+        return await grantFreehandTrust(target, trustRoot)
+      } catch (error) {
+        console.warn('[agent-trust] granting Freehand workspace trust failed', error)
+        return false
+      } finally {
+        await lock.release()
+      }
     })
+  } catch (error) {
+    console.warn('[agent-trust] granting Freehand workspace trust failed', error)
+    return false
+  }
 }
 
-async function grantFreehandTrust(configPath: string, trustRoot: string): Promise<void> {
+async function grantFreehandTrust(configPath: string, trustRoot: string): Promise<boolean> {
   let originalText: string | null = null
   let config: Record<string, unknown> = {}
   try {
@@ -235,7 +241,7 @@ async function grantFreehandTrust(configPath: string, trustRoot: string): Promis
     const parsed: unknown = parseJsonc(text, errors, { allowTrailingComma: true })
     if (errors.length > 0 || !parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       console.warn(`[agent-trust] skipping unparseable Freehand config at ${configPath}`)
-      return
+      return false
     }
     originalText = raw
     config = Object.fromEntries(Object.entries(parsed))
@@ -245,7 +251,7 @@ async function grantFreehandTrust(configPath: string, trustRoot: string): Promis
       console.warn(
         `[agent-trust] skipping unreadable Freehand config at ${configPath}${code ? ` (${code})` : ''}`
       )
-      return
+      return false
     }
   }
   const existing = config.projects
@@ -254,7 +260,7 @@ async function grantFreehandTrust(configPath: string, trustRoot: string): Promis
       ? Object.fromEntries(Object.entries(existing))
       : {}
   if (projects[trustRoot] === 'trusted') {
-    return
+    return true
   }
   projects[trustRoot] = 'trusted'
   let serialized: string
@@ -269,6 +275,7 @@ async function grantFreehandTrust(configPath: string, trustRoot: string): Promis
   try {
     await writeFile(staged, serialized, { mode: 0o600 })
     await rename(staged, configPath)
+    return true
   } catch (error) {
     await unlink(staged).catch(() => undefined)
     throw error

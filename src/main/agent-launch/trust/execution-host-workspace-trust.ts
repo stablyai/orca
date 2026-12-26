@@ -177,7 +177,8 @@ async function writePreset(
       if (await wouldTrustAHomeAsync(trustRoot, homes)) {
         return
       }
-      return markFreehandWorkspaceTrusted(freehandHome, trustRoot)
+      // Terminal path: a skipped grant is fine, freehand shows its own trust prompt there.
+      await markFreehandWorkspaceTrusted(freehandHome, trustRoot)
     }
   }
 }
