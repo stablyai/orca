@@ -14,7 +14,7 @@ import {
   signedIn,
   store,
   wait
-} from '@/components/bots/items/bot-item-link-chips-fixtures'
+} from '@/components/bots/items/links/bot-item-link-chips-fixtures'
 import { ActivityInboxBotItemPopoverFrame } from './ActivityInboxBotItemPopover'
 
 const NOW = Date.now()
