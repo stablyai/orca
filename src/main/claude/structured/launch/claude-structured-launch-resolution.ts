@@ -209,7 +209,9 @@ export function claudeStructuredLaunchPart(
         adopted: continuesChain && origin === 'adopted',
         providerSessionId,
         claudeConfigDir,
-        cwdBucketOnly: head === null && !active.pendingClear,
+        // After an earlier run, Claude would start empty beside a transcript kept under the old folder.
+        cwdBucketOnly:
+          head === null && !active.pendingClear && record.lastRunPlacement === undefined,
         ephemeral: basis.readOnly !== null
       })
     // Fixed homes can be checked before the final account-routing recheck.

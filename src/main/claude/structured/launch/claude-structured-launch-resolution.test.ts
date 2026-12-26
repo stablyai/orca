@@ -70,6 +70,34 @@ it('resumes the transcript a chat wrote before its first turn committed a handle
   }
 })
 
+it('resumes a first turn cut off before its handle when the chat folder has since moved', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-moved-first-turn-'))
+  roots.push(root)
+  const accountHome = join(root, 'claude-home')
+  const movedRepo = join(root, 'moved-repo')
+  mkdirSync(movedRepo)
+  const providerSessionId = '5cb2acdc-b8f7-42d0-a39f-296b59100b52'
+  const oldBucket = join(accountHome, 'projects', '-old-repo')
+  mkdirSync(oldBucket, { recursive: true })
+  writeFileSync(join(oldBucket, `${providerSessionId}.jsonl`), '{}\n')
+
+  const { launch } = await resolveClaudeLaunchPartFixture(
+    {
+      ...agentSessionRecordFixture(
+        agentSessionLeaseFixture({ sessionId: 'sess-first-turn-crash' })
+      ),
+      provider: 'claude',
+      providerHandleChain: [],
+      lastRunPlacement: { kind: 'direct', fence: 1 },
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: accountHome }
+    },
+    { cwd: movedRepo, providerHandle: null }
+  )
+
+  expect(launch.options.resume).toBe(providerSessionId)
+  expect(launch.options.sessionId).toBeUndefined()
+})
+
 it('never starts a taken-over conversation fresh before its first turn', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-adopted-resume-'))
   roots.push(root)
