@@ -1,3 +1,4 @@
+import { TerminalProfilesSection } from './TerminalProfilesSection'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useChatSettingsOwnPermissions } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { toast } from 'sonner'
@@ -64,6 +65,9 @@ export function AgentLaunchSettingsSection({
         <SettingsHostScopeUnavailableNotice />
       ) : (
         <AgentLaunchSettingsLoading />
+      )}
+      {hostScope.available && (!environmentId || environment) && (
+        <TerminalProfilesSection key={environmentId ?? 'local'} environmentId={environmentId} />
       )}
     </section>
   )
