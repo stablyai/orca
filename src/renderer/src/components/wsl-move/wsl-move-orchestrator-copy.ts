@@ -92,7 +92,7 @@ export function wslMoveOrchestratorLine(
       kind: 'distro-replaced',
       text: t(
         'wslMove.orchestrator.distroReplaced',
-        '{{distro}} was replaced or restored since your projects moved to it. Move them to its host, or remove the host from Orca. Nothing in the distro is deleted.',
+        '{{distro}} was replaced, restored or imported again since Orca last used it. If it is the distro you want, choose Move to host and your projects go on there. If not, remove the host from Orca. Nothing in the distro is deleted.',
         { distro: record.distro }
       )
     }
@@ -204,7 +204,7 @@ function waitingLine(
     const detail =
       connectFailed && host.failure !== undefined
         ? host.failure
-        : connected
+        : connected || state.reason === 'wsl_move_distro_unverified'
           ? wslMoveFailureReason(state, distro, t)
           : state.error && wslFailureWithoutCommand(state.error)
     return {

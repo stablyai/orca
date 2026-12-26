@@ -10,7 +10,7 @@ import {
   applyWslMoveNewHostRefused,
   applyWslMoveNewHostReleased
 } from './wsl-move-orchestrator-external-transitions'
-import type { WslMoveFinishedMove } from './wsl-move-orchestrator-ports'
+import type { WslMoveFinishedMove } from '../quiescence/wsl-move-moved-distro-check'
 import type { WslMoveOrchestratorStepContext } from './wsl-move-orchestrator-step'
 
 /** The record to go on with; null when the step ends here. */
@@ -22,7 +22,7 @@ export async function releaseOldMovesForNewHost(
     commit
   }: Pick<WslMoveOrchestratorStepContext, 'ports' | 'record' | 'changedUnder' | 'commit'>,
   distro: string,
-  finished: WslMoveFinishedMove
+  finished: WslMoveFinishedMove | null
 ): Promise<WslMoveOrchestratorRecord | null> {
   const release = await ports
     .releaseForNewHost(distro)
@@ -37,18 +37,17 @@ export async function releaseOldMovesForNewHost(
     }
     return null
   }
+  if (release.kind === 'held') {
+    if (!finished) {
+      // Nothing moved into the old distro: its host now names the new one, so the first move goes on.
+      return record
+    }
+    const { distroGuid, left } = release
+    commit(applyWslMoveNewHostAccepted(record, finished, distroGuid, left, ports.now()))
+    return null
+  }
   if (release.kind !== 'released') {
-    commit(
-      release.kind === 'held'
-        ? applyWslMoveNewHostAccepted(
-            record,
-            finished,
-            release.distroGuid,
-            release.left,
-            ports.now()
-          )
-        : applyWslMoveNewHostRefused(record, newHostRefusal(release), ports.now())
-    )
+    commit(applyWslMoveNewHostRefused(record, newHostRefusal(release), ports.now()))
     return null
   }
   return commit(applyWslMoveNewHostReleased(record, release, ports.now()))

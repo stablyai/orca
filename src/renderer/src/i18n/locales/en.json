@@ -29707,7 +29707,9 @@
       "nothingMovable": "None of these projects can move to the {{distro}} host yet. Each one says why.",
       "unsavedTextNotKept": "Nothing was moved, because the move could not keep the unsaved changes in the files below. Save or undo those changes, then try again. If a file is not open, reopen the changes view where you edited it, such as All Changes. Restarting Orca also lets the move start, but can discard these changes.",
       "windowNotSaved": "Nothing was moved, because an Orca window could not save its unsaved text in time. Try again.",
-      "windowNotPaused": "Nothing was moved, because Orca could not pause its window “{{window}}”. Try again. If this keeps happening, close that window first."
+      "windowNotPaused": "Nothing was moved, because Orca could not pause its window “{{window}}”. Try again. If this keeps happening, close that window first.",
+      "distroReplaced": "{{distro}} was replaced, restored or imported again since Orca last used it, so nothing was moved. To go on with it as it is now, choose Move to host on the {{distro}} host in Settings.",
+      "distroUnverified": "Orca couldn't check with Windows whether {{distro}} is still the same distro, so nothing was moved. Try again."
     },
     "step": {
       "preparing": "Preparing",

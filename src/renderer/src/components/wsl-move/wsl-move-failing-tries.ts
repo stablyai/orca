@@ -44,6 +44,7 @@ export function wslMoveFailureReason(
       return unsavedTextReason(detail, distro, t)
     case 'wsl_move_host_update_required':
     case 'wsl_move_pause_failed':
+    case 'wsl_move_distro_unverified':
       return wslMoveRefusalMessage({ outcome: 'refused', code: reason }, distro, 'result', t)
     case 'wsl_move_host_not_wsl_launched':
       return wslMoveResetReason(ORCAD_MIGRATION_SOURCE_NOT_THIS_HOST, distro, t)

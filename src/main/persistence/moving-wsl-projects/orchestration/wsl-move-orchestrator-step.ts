@@ -7,6 +7,7 @@ import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-reque
 import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-code'
 import type {
   WslMovePreview,
+  WslMoveRefusal,
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type {
@@ -26,7 +27,6 @@ import {
   type WslMovedDistroVerdict
 } from './wsl-move-orchestrator-external-transitions'
 import type {
-  WslMoveFinishedMove,
   WslMoveHostReadiness,
   WslMoveOrchestratorPorts,
   WslMovePresence
@@ -37,6 +37,8 @@ import {
   withWslMoveOrchestratorState,
   wslMoveIsWaiting
 } from './wsl-move-orchestrator-transitions'
+import { withAcceptedWslDistro } from '../quiescence/wsl-move-moved-distro-check'
+import { readWslMoveFinishedMove } from './wsl-move-orchestrator-finished-move'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
 import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
@@ -67,27 +69,9 @@ export type WslMoveOrchestratorStepContext = {
   ) => WslMoveOrchestratorRecord
 }
 
-/** The newest finished move; `unknown` when the journal cannot be read. */
-export function readWslMoveFinishedMove(
-  ports: Pick<WslMoveOrchestratorPorts, 'finishedMove'>,
-  distro: string
-): WslMoveFinishedMove | null | 'unknown' {
-  try {
-    return ports.finishedMove(distro)
-  } catch {
-    return 'unknown'
-  }
-}
-
-/** The finished move as the replaced-distro check sees it: a new GUID the user's Move accepted counts as its own. */
-export function wslMoveAcceptedFinishedMove(
-  record: WslMoveOrchestratorRecord,
-  finished: WslMoveFinishedMove
-): WslMoveFinishedMove {
-  const accepted = record.acceptedDistro
-  return accepted?.migrationId === finished.migrationId
-    ? { ...finished, distroGuid: accepted.distroGuid }
-    : finished
+const DISTRO_UNVERIFIED: WslMoveRefusal = {
+  outcome: 'refused',
+  code: 'wsl_move_distro_unverified'
 }
 
 /** A port that throws is a transient failure, never a lost record. */
@@ -135,13 +119,17 @@ export async function runWslMoveOrchestratorStep(
     record: WslMoveOrchestratorRecord,
     cause: WslMovePreview | WslMoveResult,
     paused = false
-  ): WslMoveOrchestratorRecord =>
-    applyWslMoveOutcome(record, classifyWslMoveOutcome(cause), {
-      now: now(),
-      appVersion: ports.appVersion,
-      trigger,
-      paused
-    })
+  ): WslMoveOrchestratorRecord => {
+    const outcome = classifyWslMoveOutcome(cause)
+    return outcome.next === 'distro-replaced'
+      ? applyWslMovedDistroVerdict(record, 'replaced', now())
+      : applyWslMoveOutcome(record, outcome, {
+          now: now(),
+          appVersion: ports.appVersion,
+          trigger,
+          paused
+        })
+  }
   let record = context.record
   // Before anything that could connect, add or move: even the user's Retry waits for the Remove.
   let removalPending: boolean
@@ -167,22 +155,25 @@ export async function runWslMoveOrchestratorStep(
     }
     record = commit(applyWslMoveHostRemovalSettled(record, hostKept, now()))
   }
-  // A timer re-check leaves the replaced-distro check to the triggers, so a deferred move never polls the registry.
-  const finished = trigger === 'timer' ? null : readWslMoveFinishedMove(ports, distro)
+  const finished = readWslMoveFinishedMove(ports, distro)
   if (finished === 'unknown') {
     return
   }
-  const confirmed = finished
-    ? withWslMoveAutoMoveNoticeConfirmed(record, finished.migrationId)
-    : record
+  const confirmed =
+    finished && trigger !== 'timer'
+      ? withWslMoveAutoMoveNoticeConfirmed(record, finished.migrationId)
+      : record
   if (confirmed !== record) {
     record = commit(confirmed)
   }
   // The user's Move to a replaced distro's host already answered that check: it goes ahead.
-  if (finished && context.newHost !== 'taken') {
-    const verdict = await ports
-      .checkMovedDistro(distro, wslMoveAcceptedFinishedMove(record, finished))
+  const checkDistro = (): Promise<WslMovedDistroVerdict> =>
+    ports
+      .checkMovedDistro(distro, finished && withAcceptedWslDistro(finished, record.acceptedDistro))
       .catch((): WslMovedDistroVerdict => 'unknown')
+  let verdict: WslMovedDistroVerdict | null = null
+  if (finished && trigger !== 'timer' && context.newHost !== 'taken') {
+    verdict = await checkDistro()
     if (changedUnder(record)) {
       return
     }
@@ -191,12 +182,12 @@ export async function runWslMoveOrchestratorStep(
       return
     }
     record = commit(applyWslMovedDistroVerdict(record, verdict, now()))
-    if (record.state.kind === 'distro-replaced') {
+    if (verdict === 'replaced' || record.state.kind === 'distro-replaced') {
       // Only the user's Move to host releases the old moves first; a plain Retry gets that offer.
       return
     }
   }
-  if (finished && trigger === 'user' && context.newHost === 'taken') {
+  if (trigger === 'user' && context.newHost === 'taken') {
     const released = await releaseOldMovesForNewHost(
       { ports, record, changedUnder, commit },
       distro,
@@ -211,8 +202,29 @@ export async function runWslMoveOrchestratorStep(
   if (lapsed !== record) {
     record = commit(lapsed)
   }
+  /**
+   * Asked right before an automatic step connects, which may install Orca's server: a timer only
+   * here, so waiting never polls the registry. The user's own step is asked by the driver.
+   */
+  const isSameDistro = async (): Promise<boolean> => {
+    if (verdict !== 'present') {
+      verdict = await checkDistro()
+      if (changedUnder(record)) {
+        return false
+      }
+      if (verdict === 'gone' && !finished) {
+        return true
+      }
+      record = commit(
+        verdict === 'unknown'
+          ? apply(record, DISTRO_UNVERIFIED)
+          : applyWslMovedDistroVerdict(record, verdict, now())
+      )
+    }
+    return verdict === 'present'
+  }
   if (trigger !== 'user') {
-    const step = { ports, record, changedUnder, commit, apply }
+    const step = { ports, record, changedUnder, commit, apply, isSameDistro }
     const settled = await settleUnfinishedWslMove(step, distro, trigger)
     if ('end' in settled) {
       return settled.end
@@ -253,6 +265,9 @@ export async function runWslMoveOrchestratorStep(
   const present = own ? userPresent(ports) : undefined
   if (present) {
     return present
+  }
+  if (trigger !== 'user' && !(await isSameDistro())) {
+    return
   }
   if (trigger !== 'user' && (trigger !== 'timer' || !ports.isHostReady(distro))) {
     const seen = record

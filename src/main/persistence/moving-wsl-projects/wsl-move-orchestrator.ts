@@ -7,10 +7,7 @@
  */
 import type { WslMovePreview, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveOrchestratorPorts } from './orchestration/wsl-move-orchestrator-ports'
-import {
-  readWslMoveFinishedMove,
-  runWslMoveOrchestratorStep
-} from './orchestration/wsl-move-orchestrator-step'
+import { runWslMoveOrchestratorStep } from './orchestration/wsl-move-orchestrator-step'
 import { wslMoveJournalKey } from '../../../shared/wsl-move/wsl-move-cutover'
 import type {
   WslMoveOrchestratorDeclineCause,
@@ -23,6 +20,7 @@ import {
   sameWslMoveOrchestratorRecord,
   wslMoveStepRecordChanged
 } from './orchestration/wsl-move-orchestrator-record-compare'
+import { readWslMoveFinishedMove } from './orchestration/wsl-move-orchestrator-finished-move'
 import { turnOnDroppedWslMoveRetake } from './orchestration/wsl-move-orchestrator-retake'
 import { adoptWslMoveRecord } from './orchestration/wsl-move-orchestrator-settle'
 import {
@@ -324,9 +322,9 @@ export class WslMoveOrchestrator {
     ).then((end) => this.timers.afterStep(key, this.recordFor(key, distro), end, this.disposed))
   }
 
-  /** The user's own move from a project's menu finished: a parked choice no longer hides the replaced-distro check. */
-  userMoveCommitted(distro: string): void {
-    this.choose(distro, (record) => applyWslMoveMenuMove(record, this.ports.now()))
+  /** The user's own move from a project's menu ended: a parked choice no longer hides the replaced-distro check. */
+  userMoveEnded(distro: string, result: 'moved' | 'distro-replaced'): void {
+    this.choose(distro, (record) => applyWslMoveMenuMove(record, this.ports.now(), result))
   }
 
   /** Stores the user's choice, also over a sidecar read later. */
