@@ -57,12 +57,15 @@ export function higherAccountReturn(
       // A spent window with no date still vetoes an older reset, even after the reading ages.
       const opts = { auth: a, staleMs: Infinity }
       const valid = r?.provider === p && r.updatedAt >= login && r.updatedAt <= now ? r : null
-      const v = evaluatePayerDemand({ provider: p, scope: 'all' }, valid, now, opts)
+      // A failed refresh can retain full windows, but cannot establish room.
+      const windows = valid?.status === 'error' ? { ...valid, status: 'ok' as const } : valid
+      const v = evaluatePayerDemand({ provider: p, scope: 'all' }, windows, now, opts)
       const active = limits.some((m) => m.until > now && effective?.[m.key] === m.until)
       const reset = Math.max(0, ...known)
       const at = Math.max(reset, v.freesAt ?? 0, returned + HOLD_MS)
       const freed = reset !== prior?.reset && reset <= now && reset > Math.max(login, returned)
-      const fresh = valid && v.status === 'room' && now - valid.updatedAt < 30 * 60_000
+      const fresh =
+        valid?.status === 'ok' && v.status === 'room' && now - valid.updatedAt < 30 * 60_000
       if (!active && v.status !== 'spent' && now >= returned + HOLD_MS && (freed || fresh)) {
         return { id, current, reset }
       }

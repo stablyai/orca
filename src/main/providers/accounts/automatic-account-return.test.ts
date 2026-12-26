@@ -133,6 +133,26 @@ it('uses a passed reset once on reopening after the access token expired, never 
   expect(select).toHaveBeenCalledTimes(1)
   expect(read).not.toHaveBeenCalled()
 })
+it('kept numbers after a failed refresh veto a return until reset but cannot prove room', async () => {
+  const { t, bind, put, cache, select, changed } = await start('claude', 'b', NOW + 1000)
+  const failed = (used: number) => {
+    put('a', used)
+    cache.set('a', { ...cache.get('a')!, status: 'error' })
+  }
+  t.updateSettings({ accountCooldowns: {} })
+  failed(5)
+  bind()
+  expect(select).not.toHaveBeenCalled()
+  t.updateSettings({ accountCooldowns: { claude: { a: NOW + 1000 } } })
+  failed(100)
+  changed()
+  await vi.advanceTimersByTimeAsync(HOUR - 1)
+  expect(select).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(2)
+  vi.useRealTimers()
+  vi.spyOn(Date, 'now').mockReturnValue(NOW + HOUR + 2)
+  await eventually(() => expect(t.active()).toBe('a'))
+})
 it('waits for the last spent window, including the Fable week', async () => {
   const { t, bind, put, select } = await start('claude', 'b', NOW + 1000)
   put('a', 5, NOW, 'a', 100)
