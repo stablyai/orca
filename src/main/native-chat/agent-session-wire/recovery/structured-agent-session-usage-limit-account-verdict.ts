@@ -5,7 +5,7 @@ import {
   NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
   type NativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
+import type { UsageLimitHoldCut } from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,
   UsageLimitAccountVerdict
@@ -45,6 +45,21 @@ const stoppingWindowRecovered = (
   (window === 'session' || window === 'weekly') &&
   (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
 
+/** Some refusals only name a deadline. Room alone cannot identify their stopping window. */
+const deadlineOnlyStopRecovered = (
+  { window, blockers }: Pick<NativeChatUsageLimitCut, 'window' | 'blockers'>,
+  turnEndedAt: number,
+  reading: ProviderRateLimits,
+  redeemedAt: number | undefined
+) =>
+  !window &&
+  !blockers?.length &&
+  redeemedAt !== undefined &&
+  redeemedAt > turnEndedAt &&
+  reading.updatedAt >= redeemedAt &&
+  (reading.session?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT &&
+  (reading.weekly?.usedPercent ?? 100) < 100
+
 export function accountHoldVerdict({
   cut,
   movedCut,
@@ -56,8 +71,7 @@ export function accountHoldVerdict({
   now,
   roomAt
 }: {
-  cut: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset &
-    Pick<NativeChatUsageLimitCut, 'window'>
+  cut: UsageLimitHoldCut
   movedCut: boolean
   awaitingRoom: boolean
   relaunched: boolean
@@ -94,6 +108,12 @@ export function accountHoldVerdict({
     typeof covering === 'number' ? covering : cut.resetsAt
   )
   const spentUntil = spent(currentReading)
+  const resolvesUnknown =
+    hold.unknownReset === true &&
+    typeof spentUntil === 'number' &&
+    reading?.status === 'ok' &&
+    reading.usageMetadata?.source !== 'live-session' &&
+    reading.updatedAt > (hold.spentSeenAt ?? Number.NEGATIVE_INFINITY)
   // A spent reading always holds a still-recoverable moved or relaunched cut, even when the reading
   // itself is older than its turn. It cannot make an expired task eligible again. Only non-live room
   // clears an unknown reset, so a live-session reading without one can't latch it.
@@ -107,6 +127,7 @@ export function accountHoldVerdict({
     if (spentUntil === null) {
       hold.unknownReset = true
     } else {
+      hold.unknownReset &&= !resolvesUnknown
       hold.heldUntil = Math.max(hold.heldUntil ?? spentUntil, spentUntil)
     }
     hold.spentSeenAt = Math.max(hold.spentSeenAt ?? reading.updatedAt, reading.updatedAt)
@@ -124,6 +145,7 @@ export function accountHoldVerdict({
       if (spentUntil === null) {
         hold.unknownReset = true
       } else {
+        hold.unknownReset &&= !resolvesUnknown
         hold.heldUntil = Math.max(hold.heldUntil ?? spentUntil, spentUntil)
       }
       hold.spentSeenAt = Math.max(hold.spentSeenAt ?? reading.updatedAt, reading.updatedAt)
@@ -146,7 +168,8 @@ export function accountHoldVerdict({
     currentReading &&
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
-    stoppingWindowRecovered(cut, currentReading)
+    (stoppingWindowRecovered(cut, currentReading) ||
+      deadlineOnlyStopRecovered(cut, cut.turnEndedAt, currentReading, account?.redeemedAt))
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&
@@ -188,7 +211,7 @@ export function accountHoldVerdict({
   }
 }
 
-export function isAccountHoldReady({
+export function accountHoldReadiness({
   hold,
   record,
   scope,
@@ -202,19 +225,19 @@ export function isAccountHoldReady({
   now: number
   notBefore: number
   movedFree: boolean
-}): boolean {
+}) {
   if (hold.awaitingRoom || hold.unknownReset) {
     if (hold.unknownReset) {
       scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)
     }
-    return false
+    return 'reading_unknown_reset'
   }
   const waitUntil = hold.resetsAt + (hold.releasedByRoom || movedFree ? 0 : GRACE_MS)
-  if (now < Math.max(waitUntil, notBefore)) {
-    return false
+  if (now < waitUntil || now < notBefore) {
+    return now < waitUntil ? 'reading_spent' : 'send_refused'
   }
   if (movedFree) {
-    return true
+    return 'ready'
   }
   const refresh = scope?.account?.refresh ?? scope?.bootstrap
   if (
@@ -226,5 +249,5 @@ export function isAccountHoldReady({
   ) {
     record.refreshedFor = hold.resetsAt
   }
-  return !hold.awaitingReading
+  return hold.awaitingReading ? 'reading_stale' : 'ready'
 }

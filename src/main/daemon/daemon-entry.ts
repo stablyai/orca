@@ -2,7 +2,7 @@ import {
   claimHostMallocTunables,
   dropInheritedOrcaIdentityEnv,
   withHostProcessBootstrap
-} from '../ipc/pty/host-env/host-process-bootstrap'
+} from '../pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -50,6 +50,7 @@ import {
   uncaughtExceptionLogDetails
 } from './pty-subprocess/daemon-native-pty-exception'
 import { startDaemonScopeDeathWatch } from './process-scopes/daemon-scope-death-watch'
+import { holdWindowsParentProcess } from '../windows/windows-host-job'
 import { isWindowsProcessTableAvailable } from '../windows/windows-process-table'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
@@ -63,6 +64,7 @@ async function main(): Promise<void> {
   })
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
+  holdWindowsParentProcess()
   setDaemonProcessName()
 
   const {
@@ -153,10 +155,7 @@ async function main(): Promise<void> {
 
   const finishHostShutdown = (): void => {
     // Keep the original deadline while the PTY host detaches, even after the server has closed.
-    void shutdownSharedRustPtyHostClient().finally(() => {
-      shutdownDeadline.cancel()
-      process.exit(0)
-    })
+    void shutdownSharedRustPtyHostClient().finally(() => shutdownDeadline.finish())
   }
 
   const shutdown = async (reason: string): Promise<void> => {
@@ -174,8 +173,7 @@ async function main(): Promise<void> {
     } catch (err) {
       daemonLog.log('shutdown-error', { message: (err as Error)?.message })
     } finally {
-      shutdownDeadline.cancel()
-      process.exit(0)
+      shutdownDeadline.finish()
     }
   }
 
@@ -300,6 +298,7 @@ async function main(): Promise<void> {
     onShutdownRequested: beginShutdown,
     onParkWithoutExit: () => shutdownDeadline.cancel()
   })
+  shutdownDeadline.exitIfStarted()
   deathWatch?.start()
 
   reportDaemonReady(readyIdentity, daemonLog)

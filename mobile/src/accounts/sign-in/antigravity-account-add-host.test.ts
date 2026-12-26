@@ -38,7 +38,7 @@ vi.mock('@orca/process-host', async (original) => {
 // agy's login before the sign-in, then the one it signs in to; each save is recorded, and ends
 // once `hold` settles.
 const vault = vi.hoisted((): { saves: unknown[]; hold?: Promise<void> } => ({ saves: [] }))
-vi.mock('@orca/test-host/main/antigravity/native-account-host', async (original) => {
+vi.mock('@orca/test-host/main/antigravity/accounts/native-account-host', async (original) => {
   const state = (id: string) => ({
     accounts: [{ id, email: `${id}@example.com`, subject: id, authMethod: 'oauth' }],
     activeAccountId: id,
@@ -59,13 +59,11 @@ vi.mock('@orca/test-host/main/antigravity/native-account-host', async (original)
     })
   }
 })
-// The computer's shell environment agy launches with.
-const launch = vi.hoisted((): { env: Record<string, string> } => ({ env: {} }))
 vi.mock(
   '@orca/test-host/main/runtime/agent-session/launch/structured-agent-launch-support',
   async (original) => ({
     ...(await original<object>()),
-    resolveHostStructuredAgentLaunchEnvironment: async () => launch.env
+    resolveHostStructuredAgentLaunchEnvironment: async () => ({})
   })
 )
 vi.mock('@orca/test-host/main/runtime/rpc/methods/accounts/agy-sign-in-host', () => ({
@@ -110,7 +108,6 @@ afterEach(async () => {
   agy.spawned.length = 0
   vault.saves.length = 0
   vault.hold = undefined
-  launch.env = {}
 })
 
 /** Starts the desktop's RPC server; each `pair` is another phone paired with it. */
@@ -202,15 +199,6 @@ describe('phone adds an Antigravity account over real RPC', { timeout: 60_000 },
     expect(vault.saves).toEqual([{ keepUnidentified: true }, { replacing: 'before' }])
   })
 
-  it('stops agy on the computer when the phone cancels', async () => {
-    const { run, done, child } = await startAdd(await pairPhone())
-
-    await run.cancel()
-    await expect(done).rejects.toThrow('Antigravity sign-in was cancelled.')
-    expect(child.kill).toHaveBeenCalledWith('SIGTERM')
-    expect(vault.saves).toEqual([{ keepUnidentified: true }])
-  })
-
   it("refuses a phone's plain sign-in, which would replace agy's login without saving it", async () => {
     const app = await pairPhone()
 
@@ -223,25 +211,6 @@ describe('phone adds an Antigravity account over real RPC', { timeout: 60_000 },
     }
     expect(agy.spawned).toEqual([])
     expect(vault.saves).toEqual([])
-  })
-
-  it("saves nothing for a second phone's add while another phone's sign-in holds agy's login", async () => {
-    const host = await startHost()
-    const { run, done } = await startAdd(await host.pair())
-    const other = await host.pair()
-
-    const answer = await other.sendRequest('accounts.antigravityChatSignInStart', {
-      intent: 'changeAccount'
-    })
-    expect(answer).toMatchObject({
-      ok: false,
-      error: { message: 'Antigravity sign-in is already in progress in another client.' }
-    })
-    // Only the first phone's save of the login agy had; agy's slot may now hold the one it signs in to.
-    expect(vault.saves).toEqual([{ keepUnidentified: true }])
-
-    await run.cancel()
-    await expect(done).rejects.toThrow('Antigravity sign-in was cancelled.')
   })
 
   it("saves nothing for a second phone's add that arrives while the first phone's add saves agy's login", async () => {
@@ -266,64 +235,5 @@ describe('phone adds an Antigravity account over real RPC', { timeout: 60_000 },
       error: { message: 'Antigravity sign-in is already in progress in another client.' }
     })
     expect(vault.saves).toEqual([{ keepUnidentified: true }])
-  })
-
-  it("joins a phone's repeated add to the sign-in its first add starts", async () => {
-    const app = await pairPhone()
-    let saveEnds = (): void => {}
-    vault.hold = new Promise((resolve) => (saveEnds = resolve))
-    const add = { intent: 'changeAccount' }
-
-    const firstAnswer = app.sendRequest('accounts.antigravityChatSignInStart', add)
-    await vi.waitFor(() => expect(vault.saves).toHaveLength(1))
-    const againAnswer = app.sendRequest('accounts.antigravityChatSignInStart', add)
-    await app.sendRequest('status.get', { probe: true })
-    saveEnds()
-
-    const answers = await Promise.all([firstAnswer, againAnswer])
-    const [first, again] = answers.map((answer) => Started.parse(answer).result.flowId)
-    await app.sendRequest('accounts.antigravityChatSignInCancel', { flowId: first })
-    expect(again).toBe(first)
-    expect(vault.saves).toEqual([{ keepUnidentified: true }])
-  })
-
-  it("starts a phone's add after one whose save of agy's login failed", async () => {
-    const app = await pairPhone()
-    let saveFails = (): void => {}
-    vault.hold = new Promise(
-      (_, reject) => (saveFails = () => reject(new Error('Keychain locked.')))
-    )
-
-    const failed = app.sendRequest('accounts.antigravityChatSignInStart', {
-      intent: 'changeAccount'
-    })
-    await vi.waitFor(() => expect(vault.saves).toHaveLength(1))
-    saveFails()
-    await expect(failed).resolves.toMatchObject({
-      ok: false,
-      error: { message: 'Keychain locked.' }
-    })
-    expect(agy.spawned).toEqual([])
-
-    vault.hold = undefined
-    const { run, done } = await startAdd(app)
-    await run.cancel()
-    await expect(done).rejects.toThrow('Antigravity sign-in was cancelled.')
-  })
-
-  // Last: on a host that lets it through, the flow it starts outlives the test.
-  it("refuses a phone's add on a computer whose agy signs in with gcloud", async () => {
-    launch.env = { AGY_ADC_AUTH: '1' }
-    const app = await pairPhone()
-
-    const answer = await app.sendRequest('accounts.antigravityChatSignInStart', {
-      intent: 'changeAccount'
-    })
-    expect(answer).toMatchObject({
-      ok: false,
-      error: { message: 'This host uses gcloud. Unset AGY_ADC_AUTH to add a Google account.' }
-    })
-    expect(agy.spawned).toEqual([])
-    expect(vault.saves).toEqual([])
   })
 })

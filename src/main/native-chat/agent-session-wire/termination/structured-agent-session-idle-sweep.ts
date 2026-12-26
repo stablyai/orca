@@ -9,7 +9,7 @@ import type { AgentSessionIdleConfirmation } from '../providers/structured-agent
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { readHostStructuredAgentSessionWork as readHostWork } from '../observations/structured-agent-session-read-work'
-import type { JournalWorkAnswer } from '../../agent-session-journal/journal-work-read'
+import type { JournalWorkAnswer } from '../../agent-session-journal/current-work/journal-work-read'
 import { unchangedStructuredAgentSessionChild } from './structured-agent-session-unchanged-child'
 
 type RunningChild = NonNullable<StructuredAgentSessionHostSession['child']>
@@ -38,7 +38,9 @@ export type StructuredAgentSessionIdleSweepDeps = {
   providerHoldsDispatch: (sessionId: string) => boolean
   /** Provider-declared background work, asked fresh before a running child's idle stop. */
   confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
-  /** Settle stale provider child work past its bounded idle hold before checking childWorkOpen. */
+  /** A provider schedule soon starts a turn, which stopping the child would lose. */
+  awaitsSchedule?: (sessionId: string, now: number) => boolean
+  /** Settle provider child work whose process exited or idle hold elapsed, before checking childWorkOpen. */
   reconcileStaleChildWork?: (sessionId: string) => boolean
   /** Bounded wait for provider writes already admitted; never rejects. */
   drainProviderEvidence: (sessionId: string) => Promise<unknown>
@@ -140,8 +142,9 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
-  /** Stop now what a sweep past the window would, for a finished run nobody watches; Never keeps
-   *  it. `anyway` also stops a viewed or Never chat's idle agent, e.g. after an account switch. */
+  /** Stop now what a sweep past the window would, for a finished run nobody watches, even with a
+   *  schedule pending; Never keeps it. `anyway` also stops a viewed or Never chat's idle agent,
+   *  e.g. after an account switch. */
   async release(sessionId: string, anyway = false, onlyAccountKey?: string): Promise<void> {
     const window = (): 0 | null => (anyway ? 0 : this.releaseWindow(sessionId))
     if (!this.deps.isDisposed() && window() === 0) {
@@ -272,6 +275,9 @@ export class StructuredAgentSessionIdleSweep {
       this.deps.reconcileStaleChildWork?.(sessionId)
     ) {
       await this.deps.drainProviderEvidence(sessionId)
+      // Work settled here was owed until now, so its wake-up gets the full window too.
+      this.deps.sessions.touch(sessionId)
+      return null
     }
     // Renew owed work every tick to allow a full window for the lead’s post-child wake-up.
     if (
@@ -300,6 +306,9 @@ export class StructuredAgentSessionIdleSweep {
           return null
         }
         await this.deps.stopStartingAgent(sessionId)
+        return null
+      }
+      if (!releasing && this.deps.awaitsSchedule?.(sessionId, this.deps.now())) {
         return null
       }
       if (session.child !== confirmed) {

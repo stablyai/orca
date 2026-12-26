@@ -345,7 +345,20 @@
       "certificateChallengeChanged": "证书请求已更改，请重试该页面并查看新的警告",
       "certificateProceedFailed": "Orca 无法批准此证书请求，请重试该页面后再试，",
       "certificateChallengeUnavailable": "此证书请求已不可用，请重试该页面以重新请求",
-      "thisAddress": "此地址"
+      "thisAddress": "此地址",
+      "cantReachHost": "无法访问 {{value0}}",
+      "cantLoadPage": "无法加载此页面",
+      "blockedTitle": "{{host}} 已被阻止",
+      "blockedDescription": "某个扩展程序阻止了此页面。要打开它，请在该扩展程序中允许此网站，然后重试",
+      "notRunningTitle": "{{host}} 上还没有运行任何服务",
+      "notRunningDescription": "请启动此地址的开发服务器",
+      "refusedTitle": "{{host}} 拒绝了连接",
+      "refusedDescription": "网站可能已关闭，或地址有误",
+      "dnsTitle": "找不到 {{host}}",
+      "dnsDescription": "请检查地址是否有拼写错误",
+      "offlineTitle": "你已离线",
+      "timeoutTitle": "{{host}} 响应时间过长",
+      "resetTitle": "与 {{host}} 的连接已中断"
     },
     "pagePrompt": {
       "downloadStarted": "正在下载到主机上的 {{path}}",
@@ -412,6 +425,14 @@
       "soulUpdated": "灵魂已更新",
       "bothUpdated": "灵魂与记忆已更新",
       "memoryUpdated": "记忆已更新"
+    },
+    "sessionDivider": {
+      "newAgentSession": "新的 {{agent}} 会话",
+      "newSession": "新的智能体会话",
+      "historyNotCarried": "之前的消息未带入",
+      "earlierMessages": "之前的消息",
+      "notCarriedOver": "未带入",
+      "carriedOver": "已带入"
     },
     "tidyUp": {
       "tidiedMemory": "已整理记忆",
@@ -487,6 +508,7 @@
       "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
       "continuedInNewHome": "已在新的主聊天中继续",
       "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
+      "dshSandboxKept": "此聊天保存时开启了 DeepSeek Harness 沙盒，因此命令和文件更改会从沙盒中开始。在“完全访问”模式下，Orca 会自动批准在沙盒外运行的请求。如需不使用沙盒工作，请开始新聊天",
       "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
       "historyItemTooLarge": "聊天的这一部分过大，无法显示",
       "historyRepaired": "此聊天的部分历史记录无法加载"
@@ -613,6 +635,7 @@
       "signIn": "登录",
       "signInHint": "在运行此聊天的电脑上打开终端",
       "forkedFrom": "分支来源",
+      "forkedFromSchedules": "计划任务仍保留在原聊天中。",
       "notSignedIn": "{{agent}} 尚未登录",
       "signInAccountHint": "在运行此聊天的电脑上重新登录此账户",
       "signedInSendAgain": "已登录，请重新发送",
@@ -764,11 +787,11 @@
       "effort": "推理强度",
       "fast": "快速",
       "fastMode": "快速模式",
-      "high": "高",
-      "low": "低",
-      "max": "最大",
-      "medium": "中",
-      "mediumShort": "中",
+      "high": "High",
+      "low": "Low",
+      "max": "Max",
+      "medium": "Medium",
+      "mediumShort": "Med",
       "minimal": "最小",
       "minimalShort": "最小",
       "model": "模型",
@@ -972,6 +995,7 @@
       "temporaryErrorWithHttpStatusRetryingIn": "临时错误 · {{duration}}后重试 (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "临时错误 · 正在重试 ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetrying": "临时错误 · 正在重试 (HTTP {{httpStatus}})",
+      "waitingForYou": "等待你处理",
       "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
     },
     "usageLimit": {
@@ -1039,7 +1063,10 @@
         "task": "任务来自",
         "update": "更新来自",
         "message": "消息来自",
-        "notSentYet": "尚未发送"
+        "notSentYet": "尚未发送",
+        "workerWaiting": "等待中",
+        "notTakenYet": "尚未接收",
+        "namesAndMore": "{{names}} 以及另外 {{count}} 个"
       },
       "unnamedRecipient": "一个智能体",
       "recipientName": "{{name}}",
@@ -1098,6 +1125,22 @@
       "checks_other": "{{count}} 次检查",
       "last-check": "上次目标检查"
     },
+    "piGoal": {
+      "label": "目标",
+      "statusLabel": "状态",
+      "objectiveLabel": "目标",
+      "usageLabel": "用量",
+      "tokenUsage": "{{used}} / {{budget}} 个 Token",
+      "status": {
+        "active": "进行中",
+        "continuation": "继续中",
+        "paused": "已暂停",
+        "resumed": "已恢复",
+        "cleared": "已清除",
+        "budgetLimited": "已达预算上限",
+        "complete": "已达成"
+      }
+    },
     "rewind": {
       "title": "回溯到此处？",
       "confirmation": "要丢弃此消息及其之后的所有内容吗？该消息会返回到输入框，以便你编辑并重新发送。磁盘上的文件更改会保留",
@@ -1116,6 +1159,8 @@
       "outcomeUnknownReturned": "Orca 无法确认对话是否已返回到此消息。你的消息已回到输入框中，Orca 会在发送你的下一条消息前检查对话",
       "timeout": "返回到此消息后聊天未更新。请重新打开以查看最新内容",
       "pending": "请等待对话回溯到更早的消息",
+      "folderUnverified": "Orca 无法确认此驱动器指向何处。未做任何更改。请重试。如果问题仍然存在，请重启或更新 Orca",
+      "folderChanged": "Orca 无法确认此驱动器号是否仍指向创建快照时所在的文件夹。未做任何更改",
       "checkpointUnavailable": "此消息的文件快照已失效。未做任何更改。",
       "workspaceBusy": "此工作区内还有其他聊天正在运行。要回退文件，请先停止该聊天；也可以保留文件更改。",
       "gitIndexLocked": "Git 正在此工作区中执行操作（.git/index.lock 已被占用）。请等该操作完成后重试。",
@@ -1124,6 +1169,8 @@
       "unavailableWorkspaceBusy": "此工作区内还有其他聊天正在运行。请先停止该聊天，再回退文件。",
       "unavailableCaptureFailed": "无法保存此消息的文件快照。",
       "unavailableNoCheckpoint": "此消息没有已保存的文件快照。",
+      "unavailableFolderUnverified": "Orca 无法确认此驱动器指向何处。请重试。如果问题仍然存在，请重启或更新 Orca",
+      "unavailableFolderChanged": "Orca 无法确认此驱动器号是否仍指向创建快照时所在的文件夹",
       "unavailableExpired": "此消息的文件快照已失效。",
       "confirmationBase": "此消息及之后的所有内容都将被丢弃。此消息会回到输入框，你可以编辑后重新发送。",
       "confirmWithFiles": "回退聊天和文件",
@@ -1131,6 +1178,7 @@
       "restoreFilesDescription": "撤销自该回合以来智能体和你手动对文件所做的更改。",
       "checkingSnapshot": "正在检查文件快照…",
       "filesRestoreFailedAfterRewind": "聊天已回退，但无法还原工作区文件。磁盘上的文件更改已保留。",
+      "filesPartlyRestored": "聊天已回溯，但 {{folder}} 中的文件可能只还原了一部分。原文件的备份已保留在 {{backupDir}} 中",
       "filesRestorePartialAfterRewind": "聊天已回退，但工作区文件还原及随后的回滚未能全部完成。原文件的备份已保留在磁盘上。"
     },
     "urlRequest": {
@@ -1231,7 +1279,9 @@
         "pairedComputer": "已配对的电脑",
         "notConnected": "未连接",
         "declined": "已拒绝",
-        "waitingOn": "正在等待 {{computer}} 上的批准"
+        "waitingOn": "正在等待 {{computer}} 上的批准",
+        "couldNotReach": "无法连接到 {{name}}",
+        "waiting": "正在等待回复"
       },
       "offer": {
         "unknownAgent": "{{bot}} 使用的智能体此应用无法识别。请编辑并选择一个智能体",
@@ -1526,6 +1576,15 @@
         "notSet": "无",
         "startsRealRun": "会启动一次真实运行"
       },
+      "tool": {
+        "needsSignIn": "{{tool}} 需要登录",
+        "signInAgain": "重新登录 {{tool}}",
+        "finishInBrowser": "完成 {{tool}} 登录",
+        "finishing": "正在完成 {{tool}} 登录…",
+        "cantReach": "无法连接到 {{tool}}",
+        "unsupported": "暂不支持 {{tool}}",
+        "updateNeeded": "{{tool}} 需要更新版本的 Orca"
+      },
       "finishOnComputer": "请在电脑上的 Orca 中完成",
       "importPlan": {
         "bringAgain": "再次从 {{app}} 迁移 {{name}}",
@@ -1589,11 +1648,17 @@
     },
     "tidyUpOff": {
       "turnedOff_one": "整理已关闭：最近 {{count}} 次整理失败。{{error}}",
-      "turnedOff_other": "整理已关闭：最近 {{count}} 次整理失败。{{error}}"
+      "turnedOff_other": "整理已关闭：最近 {{count}} 次整理失败。{{error}}",
+      "title": "整理已关闭",
+      "meta_one": "最近一次整理失败",
+      "meta_other": "最近 {{count}} 次整理均失败"
     },
     "lookAroundOff": {
       "turnedOff_one": "已关闭巡视：最近 {{count}} 次巡视失败。可在设置中重新开启。",
-      "turnedOff_other": "已关闭巡视：最近 {{count}} 次巡视均失败。可在设置中重新开启。"
+      "turnedOff_other": "已关闭巡视：最近 {{count}} 次巡视均失败。可在设置中重新开启。",
+      "title": "巡视已关闭",
+      "meta_one": "最近一次巡视失败",
+      "meta_other": "最近 {{count}} 次巡视均失败"
     },
     "sharedHeld": {
       "waiting": "正在等待 {{owner}} 的电脑",
@@ -1732,13 +1797,42 @@
       "taskCount_one": "{{count}} 个任务",
       "taskCount_other": "{{count}} 个任务",
       "workerCount_one": "{{count}} 个工作者",
-      "workerCount_other": "{{count}} 个工作者"
+      "workerCount_other": "{{count}} 个工作者",
+      "workflow": "工作流",
+      "doneCount": "{{count}} 个已完成",
+      "endedTitle": "已结束",
+      "workflowsSection": "工作流",
+      "workflowFailed": "失败",
+      "workflowRunning": "运行中",
+      "workflowQueued": "排队中",
+      "workflowStopped": "已停止",
+      "workflowUnknown": "状态未知",
+      "workflowNotRun": "未运行",
+      "workflowDone": "已完成",
+      "workflowAgents": "智能体",
+      "workflowMore": "另有 {{count}} 个",
+      "workflowRunFailed": "运行失败",
+      "workflowProgress": "已派发的 {{total}} 个智能体中 {{done}} 个已完成",
+      "workflowCount_one": "{{count}} 个工作流",
+      "workflowCount_other": "{{count}} 个工作流",
+      "workflowPhaseNumber": "阶段 {{number}}",
+      "workflowNotListed": "另有 {{count}} 个未列出",
+      "workflowPhasePosition": "阶段 {{position}}/{{phases}}"
     },
     "liveLine": {
       "waitingOnCommands_one": "正在等待 {{count}} 条命令执行完毕",
       "waitingOnCommands_other": "正在等待 {{count}} 条命令执行完毕",
       "waitingOnTasks_one": "正在等待 {{count}} 个后台任务完成",
       "waitingOnTasks_other": "正在等待 {{count}} 个后台任务完成"
+    },
+    "botNotice": {
+      "settings": "设置"
+    },
+    "automation": {
+      "waitingUntil": "等待至 {{time}}",
+      "updated": "已更新",
+      "created": "已创建",
+      "ran": "已运行"
     },
     "question": {
       "fromChat": "来自“{{chat}}”",
@@ -2314,7 +2408,6 @@
         "ranTimes": "已运行 {{count}} 次",
         "didNotFinish": "{{count}} 次未完成",
         "messages": "{{count}} 条消息",
-        "since": "自 {{time}} 起",
         "count": "{{count}} 条更新",
         "memoryUpdated": "已更新记忆",
         "toolAdded": "已添加工具",
@@ -3191,6 +3284,11 @@
       "discoveryFailed": "无法加载 {{host}} 上的服务器。",
       "readFailed": "无法加载 {{host}} 上的 bots。",
       "invites": "邀请",
+      "listedElsewhere": "已单独列出：{{names}}",
+      "pinPlace": "已置顶，第 {{position}} 个，共 {{count}} 个",
+      "pinnedOne": "已置顶 {{name}}",
+      "pinsNotSaved": "无法保存置顶",
+      "unpinnedOne": "已取消置顶 {{name}}",
       "cantReachMany": "无法连接到 {{count}} 台电脑。它们恢复连接后会显示其 bots",
       "allBots": "所有 bots"
     },
@@ -4233,6 +4331,7 @@
       "historyTooLarge": "此对话的历史记录过大，无法在此恢复",
       "hostFault": "Orca 遇到问题，因此此操作未完成",
       "hostFaultTryAgain": "Orca 遇到问题，因此此操作未完成。请重试",
+      "hostDiskFull": "运行此聊天的电脑磁盘已满，{{agent}} 已停止",
       "hostRestarted": "此消息发送前 Orca 已重新启动",
       "hostStopped": "{{agent}} 始终未完成启动，因此 Orca 已将其停止",
       "interactiveAgentNotSignedIn": "请在运行此聊天的电脑上启动 `{{loginCommand}}` 并使用 `{{slashCommand}}` 登录 {{agent}}",
@@ -5381,7 +5480,8 @@
     },
     "commitRunners": {
       "actionFailed": "源代码控制操作失败",
-      "commitFailed": "提交失败"
+      "commitFailed": "提交失败",
+      "unconfirmed": "未能确认提交。请先查看提交记录再重试。"
     },
     "conflictAbort": {
       "abortMerge": "中止合并",
@@ -5545,6 +5645,7 @@
       "discardButton": "放弃",
       "discardConfirmMessage": "放弃对“{{path}}”的更改？此操作无法撤销",
       "discardTitle": "放弃更改",
+      "loadBranchesFailed": "无法加载分支",
       "openPrMessage": "在浏览器中打开？",
       "openPrWithWarning": "在浏览器中打开？\n\n{{warning}}",
       "prCreatedTitle": "PR 已创建",
@@ -5907,6 +6008,7 @@
     "githubProjectList": {
       "browseProjects": "浏览项目",
       "chooseProject": "选择 GitHub 项目",
+      "currentIteration": "当前",
       "emptyField": "空",
       "issueSubtitle": "议题 · {{repository}}{{number}}",
       "itemSubtitle": "项目事项 · {{repository}}{{number}}",
@@ -5915,6 +6017,7 @@
       "moreFields_other": "+{{count}} 个字段",
       "loading": "正在加载项目…",
       "noMatches": "没有匹配的事项",
+      "noField": "无 {{field}}",
       "noItems": "此项目暂无事项",
       "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "另有 {{count}} 个"
@@ -6348,10 +6451,10 @@
       "nothingForYou": "没有分配给你的事项"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "你的密钥存储在 Orca 用于任务的电脑上。",
       "connect": "连接",
       "createWorkspaceIn": "选择创建工作区的仓库",
       "description": "描述",
-      "keySecurityHint": "密钥通过主机操作系统的钥匙串加密，并存储在本地",
       "linearSettingsLink": "打开 Linear 设置",
       "linearTeam": "Linear 团队",
       "origin": "origin",
@@ -6435,11 +6538,15 @@
       "hostBusy": "此主机繁忙，请稍后重试"
     },
     "jiraConnect": {
+      "savedTitle": "Jira 账号已保存",
+      "refreshFailed": "暂时无法刷新 Jira。",
+      "refreshStillFailed": "仍然无法刷新 Jira。",
+      "savedTargetMoved": "Jira 已保存，但任务现在使用的是另一台电脑。",
+      "tasksComputerStorageHint": "你的令牌存储在 Orca 用于任务的电脑上。",
       "title": "连接 Jira",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian 邮箱",
       "apiToken": "API 令牌",
-      "storageHint": "你的令牌存储在此主机上，并在其系统支持时加密。",
       "createToken": "创建 API 令牌",
       "failed": "连接失败",
       "serverNeedsUpdate": "此服务器需要先更新 Orca。请改为在 Orca 桌面版中连接 Jira。",
@@ -6464,6 +6571,7 @@
     "listErrors": {
       "connectJiraFailed": "连接 Jira 失败",
       "connectLinearFailed": "连接 Linear 失败",
+      "createIssueUnconfirmed": "未能确认创建。请先查看 Issue 再重试。",
       "createLinearIssueFailed": "创建 Linear 议题失败",
       "createProviderIssueFailed": "创建 {{provider}} 议题失败",
       "createTaskFailed": "创建任务失败",
@@ -6505,8 +6613,6 @@
     "hostedReview": {
       "priorityUrgent": "紧急",
       "noReviewers": "无审查者",
-      "unknownHead": "未知分支",
-      "base": "基准",
       "closePullRequestTitle": "关闭拉取请求",
       "closePrConfirm": "确定关闭 PR #{{number}}？",
       "closePrLabel": "关闭 PR",
@@ -7136,6 +7242,11 @@
                 "message": "请在运行 Orca 的电脑上的终端中运行 cursor-agent login，然后重新刷新用量"
               }
             },
+            "copilot": {
+              "cached": {
+                "label": "缓存用量"
+              }
+            },
             "usage": {
               "noSubscription": {
                 "label": "无订阅"
@@ -7262,6 +7373,11 @@
           "copilotNoWslSignIn": "在 WSL（{{distro}}）中未找到 GitHub Copilot CLI 登录状态 — 请在其中运行 `copilot login`。",
           "copilotUnexpectedUsageResponse": "GitHub Copilot 用量 API 返回了意外响应。",
           "copilotCreditsNotReadYet": "已找到 Copilot CLI 登录状态，但暂无法读取 AI 额度。请运行一条 Copilot CLI 命令，或使用 `gh auth login` 登录同一账号。",
+          "copilotCachedGhSignedOut": "当前显示 Copilot CLI 的缓存用量。请使用 `gh auth login` 登录以刷新",
+          "copilotCachedGhMissing": "当前显示 Copilot CLI 的缓存用量。请安装 GitHub CLI 并登录以刷新",
+          "copilotCachedGhMismatch": "当前显示 @{{copilotLogin}} 的 Copilot CLI 缓存用量。GitHub CLI 当前登录的是 @{{ghLogin}}",
+          "copilotCachedRefreshFailed": "GitHub CLI 无法刷新 Copilot CLI 的缓存用量",
+          "copilotCachedWslGhSetup": "当前显示来自 WSL（{{distro}}）的 Copilot CLI 缓存用量。请以 @{{login}} 登录 Windows 上的 GitHub CLI 以刷新",
           "grokRefreshCancelled": "已取消 Grok 用量刷新。",
           "grokCapabilityCheckFailed": "Grok CLI 能力检查失败",
           "grokUsageTimedOut": "Grok 用量请求超时",
@@ -7427,7 +7543,8 @@
       "deleteDetailNoPath": "它的文件夹会保留在 {{host}} 上，连同其灵魂与记忆",
       "backToAgent": "返回智能体和模型",
       "tidyEveryDayLine": "每天 {{time}} 之后",
-      "tidyEveryWeekLine": "每 7 天 {{time}} 之后"
+      "tidyEveryWeekLine": "每 7 天 {{time}} 之后",
+      "backToChat": "返回对话"
     },
     "newHomeChat": {
       "action": "新的主聊天",
@@ -8911,8 +9028,10 @@
       "signInFailure": {
         "unsupported": "暂不支持此应用",
         "unavailable": "无法连接此应用。请检查地址后重试",
+        "privateSignInServer": "此应用的登录服务器 {{origin}} 位于私有地址。对于使用公有地址的应用，Orca 会阻止这种做法",
         "noTool": "这个机器人已经没有那个工具了",
         "desktopOnly": "请在 {{host}} 上的 Orca 中登录",
+        "noKeyring": "这台电脑没有系统密钥环，因此 Orca 无法在此保存登录信息",
         "denied": "未获得访问授权",
         "expired": "登录已过期。请重试",
         "couldNotSignIn": "无法登录。请重试"
@@ -10490,6 +10609,63 @@
       "screen": "让此页面出错",
       "app": "让应用崩溃",
       "native": "让原生代码崩溃"
+    }
+  },
+  "account": {
+    "title": "账户",
+    "signIn": {
+      "title": "登录 Orca",
+      "apple": "使用 Apple 继续",
+      "google": "使用 Google 继续",
+      "github": "使用 GitHub 继续",
+      "email": "使用邮箱继续",
+      "company": "使用公司 SSO 登录",
+      "companyRequired": "你的公司仅允许通过 SSO 登录",
+      "unreachable": "无法连接到 Orca。请检查网络连接",
+      "failed": "无法登录。请重试"
+    },
+    "delete": {
+      "confirmEmail": "输入你的邮箱以确认",
+      "title": "删除你的 Orca 账户？",
+      "message": "这将永久删除 {{email}} 及其云端数据。你电脑上的项目和文件会保留",
+      "action": "删除账户",
+      "manualTitle": "我们无法自动删除此账户",
+      "manualMessage": "请发送邮件至 help@stably.ai，我们会为你删除",
+      "unnamedTeam": "某个团队",
+      "ownerTitle": "你是 {{name}} 的所有者",
+      "ownerMessage": "将其他人设为所有者并请其将你移除，或删除该团队",
+      "memberTitle": "你是 {{name}} 的成员",
+      "memberMessage": "请团队管理员将你移出团队，之后你再删除自己的账户",
+      "startedTitle": "删除已开始，但遇到了问题",
+      "startedMessage": "如需帮助，请发送邮件至 help@stably.ai",
+      "unsureTitle": "无法确认删除结果",
+      "unsureMessage": "请检查网络连接后重试，或发送邮件至 help@stably.ai",
+      "failedTitle": "无法删除你的账户",
+      "failedMessage": "未做任何更改。请重试，或发送邮件至 help@stably.ai",
+      "failed": "无法删除你的账户。未做任何更改。请重试，或发送邮件至 help@stably.ai"
+    },
+    "noComputer": {
+      "message": "在电脑上以 {{email}} 登录后，它就会显示在这里",
+      "title": "在你的电脑上\n打开 Orca",
+      "scan": "改为扫描二维码",
+      "waiting": "正在等待你的电脑"
+    },
+    "signOut": {
+      "title": "退出 Orca 登录？",
+      "message": "通过二维码配对的电脑会保留在此手机上",
+      "action": "退出登录"
+    },
+    "signedInAs": "登录身份",
+    "start": {
+      "scan": "扫描二维码",
+      "or": "或",
+      "title": "你的智能体，\n就在手机上",
+      "message": "扫描电脑上 Orca 中的二维码，或直接登录"
+    },
+    "workEmail": {
+      "placeholder": "邮箱",
+      "title": "输入你的工作邮箱",
+      "unknownCompany": "此邮箱未设置公司登录"
     }
   },
   "github": {

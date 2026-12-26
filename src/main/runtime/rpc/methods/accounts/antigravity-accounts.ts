@@ -4,15 +4,15 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import * as paramsSchema from '../../../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import { AntigravityChatAuthConfigSchema } from '../../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { pruneRemovedAgyCooldownsOnStore } from '../../../../providers/accounts/automatic-switch-source-recording'
-import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
-import { antigravityLoginIsDead } from '../../../../antigravity/native-account-state'
+import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
+import { antigravityLoginIsDead } from '../../../../antigravity/accounts/native-account-state'
 import * as chatBackend from './antigravity-chat-backend'
-import * as chatRoute from '../../../../antigravity/antigravity-chat-route'
-import { readyAntigravityHostAcpVersion } from '../../../../antigravity/antigravity-host-acp'
-import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
+import * as chatRoute from '../../../../antigravity/chat/antigravity-chat-route'
+import { readyAntigravityHostAcpVersion } from '../../../../antigravity/acp/antigravity-host-acp'
+import { antigravityChatSignIn } from '../../../../antigravity/chat/antigravity-chat-account'
 import { agentModelCatalogStore } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-store'
-import * as chatSignIn from '../../../../antigravity/antigravity-chat-sign-in'
-import { waitAntigravityChatSignIn } from '../../../../antigravity/antigravity-chat-sign-in-wait'
+import * as chatSignIn from '../../../../antigravity/chat/antigravity-chat-sign-in'
+import { waitAntigravityChatSignIn } from '../../../../antigravity/chat/antigravity-chat-sign-in-wait'
 import * as loginChange from './agy-login-change'
 import { selectAntigravityAccount } from './antigravity-account-select'
 import { prunePausedAccountsOnStore } from '../../../../../shared/settings/paused-accounts'
@@ -20,11 +20,11 @@ import { antigravityAccountRenameMethod } from './antigravity-account-rename'
 import { antigravityAccountReorderMethod } from './antigravity-account-reorder'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../../agent-session/launch/structured-agent-launch-support'
-import * as chatAuth from '../../../../antigravity/antigravity-chat-auth-settings'
-import * as chatApiKey from '../../../../antigravity/antigravity-chat-api-key'
-import { detectAntigravityChatAuth } from '../../../../antigravity/antigravity-chat-auth-detect'
+import * as chatAuth from '../../../../antigravity/chat/antigravity-chat-auth-settings'
+import * as chatApiKey from '../../../../antigravity/chat/antigravity-chat-api-key'
+import { detectAntigravityChatAuth } from '../../../../antigravity/chat/antigravity-chat-auth-detect'
 import { ANTIGRAVITY_LOGIN_METHODS } from './antigravity-login-methods'
-import { withStrictMacOSProbeRunner } from '../../../../antigravity/native-macos-credentials'
+import { withStrictMacOSProbeRunner } from '../../../../antigravity/credentials/native-macos-credentials'
 import { createAgySignInHost } from './agy-sign-in-host'
 import { ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 
@@ -187,7 +187,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
     name: 'accounts.antigravityChatSignInStart',
     ...notShared('accounts-admin'),
     params: paramsSchema.AntigravityChatSignInStartParams,
-    handler: async ({ intent }, ctx) => {
+    handler: async ({ intent, signInAgain }, ctx) => {
       const owner = signInOwner(ctx)
       // A client that left (Ctrl+C) or stopped waiting gets no save, and no flow it could never
       // finish or cancel.
@@ -218,12 +218,13 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
         // signs in to, so Start only rejoins or refuses that flow.
         const host = agySignInHost(ctx.runtime, intent)
         if (intent !== 'changeAccount' || chatSignIn.antigravitySignInHoldsNativeLogin()) {
-          return chatSignIn.startAntigravityChatSignIn(host, owner, intent)
+          return chatSignIn.startAntigravityChatSignIn(host, owner, intent, signInAgain)
         }
         const accounts = await getAntigravityAccountService({ runtime: 'host' })
         let held = await accounts.listAccounts()
         const cur = held.currentAccount
-        if (cur && !antigravityLoginIsDead(cur)) {
+        const expired = Boolean(cur && antigravityLoginIsDead(cur))
+        if (cur && !expired) {
           stillAsked()
           held = await accounts.addCurrentAccount({ keepUnidentified: true })
         }
@@ -232,7 +233,8 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
             ? held.activeAccountId
             : null
         stillAsked()
-        const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent)
+        const repeat = Boolean(signInAgain || expired)
+        const started = chatSignIn.startAntigravityChatSignIn(host, owner, intent, repeat)
         // A refused request throws above, and one that rejoins the running flow keeps its record.
         if (selectionSignedInOver?.flowId !== started.flowId) {
           selectionSignedInOver = { flowId: started.flowId, replacing }

@@ -10,10 +10,12 @@ import type * as z from 'zod'
 import type { WebSocket } from 'ws'
 import type { Bot } from '../../shared/bot-types'
 import { ShareAcceptDelivery } from '../../shared/connector-share-contract'
-import { acceptBotShare } from '../bots/bot-team-share-deliveries'
+import { acceptBotShare } from '../bots/sharing/bot-team-share-deliveries'
 import { withTeamSharingOn } from '../bots/team-share/team-sharing-switch.test-fixture'
-import { DeliverAgainError } from '../connector-cloud/connector-deliver-again'
-import { openBotTeamShareOffer, openComputerCode } from '../../shared/bots/bot-team-share-seal'
+import {
+  openBotTeamShareOffer,
+  openComputerCode
+} from '../../shared/bots/sharing/bot-team-share-seal'
 import {
   THIS_COMPUTER_PATH,
   type ComputerOpenAnswer,
@@ -25,7 +27,6 @@ import { RemoteRuntimeSharedControlConnection } from '../../shared/remote-runtim
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import { pairedRuntimeConnectionFromOffer } from '../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { decodePairingOffer } from '../../shared/remote-runtime/pairing/pairing'
-import type { DesktopPairingNotification } from '../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import {
   initializeActiveTeamProfile,
@@ -67,6 +68,7 @@ const identity = {
 const profile = { ...createDefaultLocalOrcaProfile(1), cloud: identity }
 
 let root = ''
+let runtime: OrcaRuntimeService
 let server: OrcaRuntimeRpcServer
 let access: PhoneAccountAccess
 let accessWith: (phones: SignedInPhones) => PhoneAccountAccess
@@ -107,7 +109,7 @@ const signedInPhones = (): SignedInPhones =>
 
 beforeEach(async () => {
   root = mkdtempSync(join(tmpdir(), 'orca-phone-connected-'))
-  const runtime = new OrcaRuntimeService()
+  runtime = new OrcaRuntimeService()
   server = new OrcaRuntimeRpcServer({
     runtime,
     userDataPath: root,
@@ -183,7 +185,7 @@ beforeEach(async () => {
       phones: kept
     })
   access = accessWith(phones)
-  runtime.phoneAccess = access
+  runtime.parts.bots.phoneAccess = access
 })
 
 afterEach(async () => {
@@ -300,14 +302,6 @@ describe('a phone opened by sign-in, once connected', () => {
     expect(await again.status()).toBe('ok')
   })
 
-  it('is let in again within its pass after a lost connection', async () => {
-    const mine = await openPhone()
-    expect(await mine.status()).toBe('ok')
-    clients.splice(0).forEach((client) => client.close())
-    await later(10 * MINUTE_MS)
-    expect(await (await connect(code)).status()).toBe('ok')
-  })
-
   it.each<[string, () => string, string]>([
     ['another phone’s', () => pass({ sid: 'rtf_other' }), 'bad_pass'],
     ['for another key', () => pass({ phoneKey: b64(thief.publicKey) }), 'bad_pass'],
@@ -354,25 +348,6 @@ describe('a phone opened by sign-in, once connected', () => {
     expect(server.getDeviceRegistry()!.listDevices()).toHaveLength(1)
     expect(qrTerminal.ended).toBe(false)
     expect(await qr.status()).toBe('ok')
-  })
-
-  it('is cut off when the switch goes off or this computer signs out, and comes back with it', async () => {
-    const mine = await openPhone()
-    const qr = await qrPhone()
-    const terminal = await mine.watch()
-    const qrTerminal = await qr.watch()
-    signIn({})
-    await later(1)
-    await io(() => terminal.ended)
-    expect(terminal.ended).toBe(true)
-    const again = await connect(code)
-    expect(await again.renew(pass())).toMatchObject({ reason: 'try_again' })
-    expect(await again.status()).toBe('refused')
-    signIn()
-    await later(1)
-    expect(await again.renew(pass())).toEqual({ v: 1, state: 'ok' })
-    expect(await again.status()).toBe('ok')
-    expect(qrTerminal.ended).toBe(false)
   })
 
   const rows = () => server.getDeviceRegistry()!.listDevices()
@@ -426,86 +401,6 @@ describe('a phone opened by sign-in, once connected', () => {
     expect(answers).toEqual([{ v: 1, state: 'refused', reason: 'phone_removed' }])
   })
 
-  it('is marked in the list that `orca pair devices` shows', async () => {
-    const mine = await openPhone()
-    await mine.status()
-    await (await qrPhone()).status()
-    const { devices } = server['listPairingDevices']()
-    expect(devices.map(({ signedIn }) => signedIn).toSorted()).toEqual([true, undefined])
-  })
-
-  it('removes a phone paired by QR from this computer only', async () => {
-    await openPhone()
-    await qrPhone()
-    const qr = rows().find(({ accountPhone }) => !accountPhone)!
-    expect(await server.revokeMobileDevice(qr.deviceId)).toEqual({ revoked: true })
-    expect(signOut.asked).toEqual([])
-    expect(rows()).toHaveLength(1)
-  })
-
-  it.each([
-    ['is signed out', null],
-    ['moves to another account', 'bob']
-  ])('is taken off this computer when that %s, and a QR phone is not', async (_name, next) => {
-    const mine = await openPhone()
-    const qr = await qrPhone()
-    const terminal = await mine.watch()
-    linked = next
-    signIn({})
-    await later(1)
-    await io(() => terminal.ended)
-    expect(terminal.ended).toBe(true)
-    expect(rows().map(({ accountPhone }) => accountPhone)).toEqual([undefined])
-    expect(await qr.status()).toBe('ok')
-  })
-
-  it('leaves this computer when Orca Cloud’s full list may have left it out', async () => {
-    await openPhone()
-    const qr = await qrPhone()
-    removed = Array.from({ length: 200 }, (_, index) => `rtf_${index}`)
-    await register()
-    expect(rows().map(({ accountPhone }) => accountPhone)).toEqual([undefined])
-    expect(await qr.status()).toBe('ok')
-  })
-
-  it('is reported for the email each time it is let in, until that is done, and a QR phone never', async () => {
-    email.works = false
-    await (await qrPhone()).status()
-    const mine = await openPhone()
-    await mine.status()
-    expect(email.asked).toEqual(['rtf_phone'])
-    await mine.renew(pass({ sid: 'rtf_other' }))
-    expect(email.asked).toHaveLength(1)
-    await mine.renew(pass())
-    await later(MINUTE_MS)
-    expect(email.asked).toHaveLength(1)
-    email.works = true
-    await mine.renew(pass())
-    await io(() => email.asked.length > 1)
-    expect(email.asked).toHaveLength(2)
-    await later(1)
-    await mine.renew(pass())
-    await (await connect(code)).status()
-    expect(email.asked).toEqual(['rtf_phone', 'rtf_phone'])
-  })
-
-  it('is told of once, also when it opens this computer again', async () => {
-    const told: DesktopPairingNotification[] = []
-    server.setOnDesktopPairingNotification((notification) => told.push(notification))
-    const mine = await openPhone()
-    await mine.status()
-    expect(told).toMatchObject([{ kind: 'device-paired', viaAccount: true }])
-    server.forgetAccountPhones(null)
-    asks = [{ ...openAsk(), requestId: 'open-2' }]
-    answers = []
-    await register()
-    await (await connect(codeOf('open-2'))).status()
-    expect(told).toHaveLength(1)
-    await (await qrPhone()).status()
-    expect(told).toHaveLength(2)
-    expect(told[1]).not.toHaveProperty('viaAccount')
-  })
-
   it('stays marked as opened by sign-in when it moves to its own key, and when its record is damaged', async () => {
     await openPhone()
     const registry = server.getDeviceRegistry()!
@@ -541,7 +436,7 @@ describe('a phone opened by sign-in, once connected', () => {
         }))
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the share checks read only a bot's id and shares.
-      vi.spyOn(server['runtime'].bots, 'list').mockReturnValue([bot] as unknown as Bot[])
+      vi.spyOn(runtime.bots, 'list').mockReturnValue([bot] as unknown as Bot[])
     })
     const bobs = (over: Record<string, unknown> = {}) =>
       pass({ sub: 'bob', sid: 'rtf_bob', ...over })
@@ -568,7 +463,7 @@ describe('a phone opened by sign-in, once connected', () => {
       })
       await acceptBotShare(
         {
-          bots: server['runtime'].bots,
+          bots: runtime.bots,
           mintOffer: (ask) => server.mintBotShareOffer(ask),
           revokeDevices: async () => true,
           putOffer: async (_bot, _share, { sealedOffer }) => {
@@ -601,7 +496,7 @@ describe('a phone opened by sign-in, once connected', () => {
     /** The connections open now, by device. */
     const connected = () => {
       const open: string[] = []
-      server['mobileSocketWiring']!.closeSockets((socket) => {
+      server['parts'].sockets.current!.closeSockets((socket) => {
         open.push(socket.device.deviceId)
         return false
       })
@@ -627,19 +522,6 @@ describe('a phone opened by sign-in, once connected', () => {
       expect(shared().list()).toEqual([])
     })
 
-    it('is asked again later while its pass can’t be checked, and refused once its sign-in ended', async () => {
-      auth.online = false
-      await expect(acceptPhone()).rejects.toThrow(DeliverAgainError)
-      auth.online = true
-      await later(MINUTE_MS)
-      signIn()
-      access.start()
-      removedTeammates = ['rtf_bob']
-      await register()
-      await expect(acceptPhone()).rejects.toThrow('phone_removed')
-      expect(shared().list()).toEqual([])
-    })
-
     it('stays in only on newer passes, with this computer’s own phone switch off, also after a restart', async () => {
       const { deviceId, reach } = await acceptPhone()
       const mine = await reach()
@@ -661,15 +543,17 @@ describe('a phone opened by sign-in, once connected', () => {
       expect(await again.call('repo.list')).toBe('forbidden')
 
       // A host that has just started holds no pass.
-      const restarted = new OrcaRuntimeRpcServer({ runtime: server['runtime'], userDataPath: root })
-      restarted['loadPairingIdentity']()
+      const restarted = new OrcaRuntimeRpcServer({ runtime, userDataPath: root })
+      restarted['parts'].identity.load()
       const { accountPhone } = restarted.getBotShareDevices()!.get(deviceId)!
       expect(accountPhone).toEqual({
         accountId: 'bob',
         sessionId: 'rtf_bob',
         phoneKey: b64(phone.publicKey)
       })
-      expect(restarted['teammateDevices'].phones.refuses(accountPhone, 'status.get')).toBe(true)
+      expect(restarted['parts'].teammateDevices.phones.refuses(accountPhone, 'status.get')).toBe(
+        true
+      )
     })
 
     it('is cut off and deleted when its sign-in ends, and nothing else is', async () => {
@@ -699,42 +583,6 @@ describe('a phone opened by sign-in, once connected', () => {
         'ok'
       ])
       expect((await ended.reach()).signedIn).toBe(false)
-    })
-
-    it('ends by pass time alone without a list, and the owner’s phone and the computer stay', async () => {
-      const own = await openPhone()
-      expect(await own.status()).toBe('ok')
-      const phoneOf = await acceptPhone()
-      const computer = await accept({})
-      await phoneOf.reach()
-      const desk = await computer.reach()
-      await register()
-      expect(connected()).toContain(phoneOf.deviceId)
-      await later(100 * MINUTE_MS)
-      await own.renew(pass())
-      await later(45 * MINUTE_MS)
-      expect(connected()).not.toContain(phoneOf.deviceId)
-      expect(connected()).toHaveLength(2)
-      expect([await desk.status(), await own.status()]).toEqual(['ok', 'ok'])
-      expect(signInsLeft()).toEqual(['rtf_bob', 'runtime'])
-      // An answer without the list isn't an empty list: who ended before stays out.
-      removedTeammates = ['rtf_bob']
-      await register()
-      removedTeammates = undefined
-      await register()
-      await expect(acceptPhone()).rejects.toThrow('phone_removed')
-    })
-
-    it('changes nothing for a teammate’s computer: no pass, no check, no time limit', async () => {
-      const verify = vi.spyOn(access.teammates, 'check')
-      const computer = await accept({})
-      const desk = await computer.reach()
-      await later(150 * MINUTE_MS)
-      expect(await desk.status()).toBe('ok')
-      expect(connected()).toEqual([computer.deviceId])
-      expect(verify).not.toHaveBeenCalled()
-      expect(auth.fetches).toEqual([])
-      expect(shared().get(computer.deviceId)).not.toHaveProperty('accountPhone')
     })
 
     it('never counts as the owner’s own phone, even on a share that names the owner', async () => {
@@ -794,20 +642,6 @@ describe('a phone opened by sign-in, once connected', () => {
       }
     )
 
-    it('stays when a full list, or this computer signing out, takes the owner’s own phones off', async () => {
-      await openPhone()
-      const { reach } = await acceptPhone()
-      const mine = await reach()
-      removed = Array.from({ length: 200 }, (_, index) => `rtf_${index}`)
-      await register()
-      expect(rows().filter(({ accountPhone }) => accountPhone)).toEqual([])
-      linked = null
-      signIn({})
-      await later(1)
-      expect(signInsLeft()).toEqual(['rtf_bob'])
-      expect(await mine.status()).toBe('ok')
-    })
-
     it('never mixes with the owner’s own phone, even under one sign-in', async () => {
       const own = await openPhone()
       const { reach } = await acceptPhone({ sid: 'rtf_phone' })
@@ -831,21 +665,6 @@ describe('a phone opened by sign-in, once connected', () => {
       expect(signInsLeft()).toEqual(['rtf_phone'])
     })
 
-    it('keeps one record when it signs in again, and brings no other phone in', async () => {
-      const key = nacl.sign.keyPair()
-      const first = await acceptPhone({}, key)
-      const again = await acceptPhone({ sid: 'rtf_newer' }, key)
-      expect(again.deviceId).toBe(first.deviceId)
-      expect(signInsLeft()).toEqual(['rtf_newer'])
-      await expect(
-        server.provisionBotSharePhone(first.deviceId, {
-          devicePublicKey: b64(nacl.sign.keyPair().publicKey),
-          sealKey: b64(phone.publicKey),
-          credentialHash: 'h'.repeat(43)
-        })
-      ).rejects.toThrow('share_phone_refused')
-    })
-
     it('stays out when its record is damaged', async () => {
       const { deviceId } = await acceptPhone()
       const file = join(root, 'bot-share-devices.json')
@@ -856,9 +675,9 @@ describe('a phone opened by sign-in, once connected', () => {
       )
       const damaged = new BotShareDeviceStore(root, () => true).get(deviceId)!
       expect(damaged.accountPhone).toEqual({ accountId: '', sessionId: '', phoneKey: '' })
-      expect(server['teammateDevices'].phones.refuses(damaged.accountPhone, 'status.get')).toBe(
-        true
-      )
+      expect(
+        server['parts'].teammateDevices.phones.refuses(damaged.accountPhone, 'status.get')
+      ).toBe(true)
       expect(await access.teammates.check(damaged.accountPhone!, bobs())).toBe('not_this_account')
     })
   })

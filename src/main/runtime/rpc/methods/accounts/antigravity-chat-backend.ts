@@ -7,28 +7,28 @@ import {
   forgetAntigravityHostAcpChecks,
   isAntigravityHostAccountHome,
   readyAntigravityHostAcpVersion
-} from '../../../../antigravity/antigravity-host-acp'
-import { antigravityLaunchSettingsSignature } from '../../../../antigravity/antigravity-host-acp-version'
-import { isAntigravityAgyOrcaAccountHome } from '../../../../antigravity/antigravity-agy-orca-home'
+} from '../../../../antigravity/acp/antigravity-host-acp'
+import { antigravityLaunchSettingsSignature } from '../../../../antigravity/acp/antigravity-host-acp-version'
+import { isAntigravityAgyOrcaAccountHome } from '../../../../antigravity/orca-home/antigravity-agy-orca-home'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   resolveHostStructuredAgentLaunchEnvironment,
   type LaunchEnvironmentSettings
 } from '../../../agent-session/launch/structured-agent-launch-support'
 import { acpHostBackendInput } from '../../../../acp/launch/acp-launch-command'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/acp/antigravity-acp-launch-spec'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   antigravityAgySignIn,
   savedChatAuthIsPersonal,
   savedChatAuthUsesAgyLogin
-} from '../../../../antigravity/antigravity-chat-route'
+} from '../../../../antigravity/chat/antigravity-chat-route'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import { antigravityUsesFileStoreAsync } from '../../../../antigravity/native-file-credentials'
-import { envSelectsAgyAdcAuth } from '../../../../antigravity/antigravity-chat-credential'
-import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
-import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login-revision'
+import { antigravityUsesFileStoreAsync } from '../../../../antigravity/credentials/native-file-credentials'
+import { envSelectsAgyAdcAuth } from '../../../../antigravity/chat/antigravity-chat-credential'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account-selection'
+import { retireAgySharedServers } from '../../../../antigravity/login/agy-direct-login-revision'
 import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
