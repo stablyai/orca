@@ -24,7 +24,7 @@ function tagRefForBase(base: string): string | null {
   return base.startsWith('refs/tags/') && isSafeGitRefName(base) ? base : null
 }
 
-/** Fetches origin, then a commit id or tag that only the recorded remote has. When that is the only remote, its branch of the same name wins. */
+/** Fetches origin, then a commit id or tag that only the recorded remote has. If that remote also has a branch of that name, it fetches the branch, not the tag. */
 export async function fetchMissingCreateBase(
   repo: Pick<Repo, 'path' | 'gitRemoteIdentity'>,
   baseBranch: string,
@@ -63,21 +63,7 @@ export async function fetchMissingCreateBase(
     })
   const remotes = await listCachedRemoteNames(repo.path, null, options)
   try {
-    if (remotes?.length === 1 && remotes[0] === recorded) {
-      if (tagRef !== baseBranch) {
-        const branch = await fetches.resolveRemoteTrackingBase(
-          repo.path,
-          `${recorded}/${baseBranch}`,
-          options
-        )
-        // Base resolution prefers a tag, so take one only when no branch has this name.
-        const refresh =
-          branch && (await fetches.getOrStartRemoteTrackingBaseRefresh(repo.path, branch, options))
-        if (!refresh || refresh.ok || refresh.errorKind !== 'missing_remote_ref') {
-          return
-        }
-      }
-    } else {
+    if (remotes?.length !== 1 || remotes[0] !== recorded) {
       if (!originFetch.ok && originFetch.errorKind !== 'missing_remote_ref') {
         return
       }
@@ -85,6 +71,19 @@ export async function fetchMissingCreateBase(
       const originRefs = tagRef === baseBranch ? [tagRef] : [`refs/heads/${baseBranch}`, tagRef]
       const { stdout } = await runNetworkGit(['ls-remote', '--', 'origin', ...originRefs])
       if (stdout.trim()) {
+        return
+      }
+    }
+    if (tagRef !== baseBranch) {
+      const branch = await fetches.resolveRemoteTrackingBase(
+        repo.path,
+        `${recorded}/${baseBranch}`,
+        options
+      )
+      // Base resolution prefers a tag, so take one only when no branch has this name.
+      const refresh =
+        branch && (await fetches.getOrStartRemoteTrackingBaseRefresh(repo.path, branch, options))
+      if (!refresh || refresh.ok || refresh.errorKind !== 'missing_remote_ref') {
         return
       }
     }

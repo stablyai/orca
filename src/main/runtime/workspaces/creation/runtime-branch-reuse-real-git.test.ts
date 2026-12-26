@@ -229,9 +229,10 @@ describe('missing base with real Git', () => {
     const { root, repoPath } = await fixture()
     const upstream = join(root, 'upstream')
     await git(root, 'clone', '--quiet', repoPath, upstream)
-    for (const tag of ['v2', 'v3', 'v4']) {
+    for (const tag of ['v2', 'v3', 'v4', 'v5']) {
       await git(upstream, 'tag', tag)
     }
+    await git(upstream, 'branch', 'v5')
     await git(repoPath, 'branch', 'v2')
     const clone = join(root, 'clone')
     await git(root, 'clone', '--quiet', '--single-branch', '--branch', 'main', repoPath, clone)
@@ -249,6 +250,7 @@ describe('missing base with real Git', () => {
     for (const originTag of ['v3', 'refs/tags/v3', 'v3^0']) {
       await fetchMissingCreateBase(repo, originTag, fetches)
     }
+    await fetchMissingCreateBase(repo, 'v5', fetches)
     expect(await git(clone, 'tag', '--list')).toBe('')
     await fetchMissingCreateBase(repo, 'v4', fetches)
     expect(await git(clone, 'tag', '--list')).toBe('v4')
