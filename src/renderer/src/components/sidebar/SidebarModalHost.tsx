@@ -1,6 +1,7 @@
 import React from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { AgentSessionForkSurface } from '../terminal-pane/session-fork/AgentSessionForkSurface'
 
 const WorktreeMetaDialog = lazyWithRetry(
   () => import('./workspace-card/metadata/WorktreeMetaDialog')
@@ -25,13 +26,16 @@ const WslDriveUncConversionDialog = lazyWithRetry(
 export function SidebarModalHost(): React.JSX.Element {
   const activeModal = useAppStoreKey('activeModal')
   return (
-    <React.Suspense fallback={null}>
-      {activeModal === 'edit-meta' ? <WorktreeMetaDialog /> : null}
-      {activeModal === 'confirm-remove-folder' ? <RemoveFolderDialog /> : null}
-      {activeModal === 'confirm-sleep-twin' ? <SleepTwinWorkspaceDialog /> : null}
-      {activeModal === 'worktree-visibility' ? <WorktreeVisibilityDialog /> : null}
-      {activeModal === 'forget-ssh-workspace' ? <ForgetSshWorkspaceDialog /> : null}
-      {activeModal === 'wsl-drive-unc-convert' ? <WslDriveUncConversionDialog /> : null}
-    </React.Suspense>
+    <>
+      <React.Suspense fallback={null}>
+        {activeModal === 'edit-meta' ? <WorktreeMetaDialog /> : null}
+        {activeModal === 'confirm-remove-folder' ? <RemoveFolderDialog /> : null}
+        {activeModal === 'confirm-sleep-twin' ? <SleepTwinWorkspaceDialog /> : null}
+        {activeModal === 'worktree-visibility' ? <WorktreeVisibilityDialog /> : null}
+        {activeModal === 'forget-ssh-workspace' ? <ForgetSshWorkspaceDialog /> : null}
+        {activeModal === 'wsl-drive-unc-convert' ? <WslDriveUncConversionDialog /> : null}
+      </React.Suspense>
+      <AgentSessionForkSurface />
+    </>
   )
 }

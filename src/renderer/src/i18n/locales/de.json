@@ -6897,15 +6897,6 @@
             "2f7b4d1e95": "Steuerung für alle zurücknehmen",
             "3a9c5f7e12": "Minimieren"
           },
-          "TerminalAgentSessionForkDialog": {
-            "17fc841e59": "Kontext kopieren",
-            "0c8a8629b1": "Die Abzweigung erscheint als eigener Arbeitsbereich, nicht als untergeordneter Arbeitsbereich. Der neue Agent erhält ein begrenztes Protokoll als bearbeitbaren Entwurf.",
-            "620461df22": "Abzweigung auf oberster Ebene",
-            "619b5a35d2": "Einen Arbeitsbereich auf oberster Ebene abzweigen und einen neuen Agenten-Tab mit dem erfassten Kontext starten.",
-            "64e292e8e3": "Agentensitzung abzweigen",
-            "9d25de2920": "Abzweigung erstellen",
-            "2b10412cfc": "Wird erstellt…"
-          },
           "TerminalContextMenu": {
             "b4cdd9314e": "Bildschirm leeren",
             "resetTerminal": "Terminal zurücksetzen",
@@ -7060,16 +7051,10 @@
               "session": {
                 "fork": {
                   "2317900211": "Der Kontext der Abzweigung konnte nicht kopiert werden.",
-                  "88e34d00eb": "Abzweigung der Sitzung auf oberster Ebene in einem neuen Arbeitsbereich geöffnet",
-                  "fd3d12a1e1": "Der Arbeitsbereich für die Abzweigung konnte nicht erstellt werden.",
-                  "38e41edc6e": "Dieser Arbeitsbereich kann nicht in einen Git-Worktree abgezweigt werden.",
-                  "f867385bb5": "Der ursprüngliche Arbeitsbereich für diese Abzweigung konnte nicht gefunden werden.",
-                  "046e8d853c": "Kein Terminal-Kontext zum Abzweigen vorhanden",
                   "c00421d320": "Kontext der Abzweigung kopiert. Einen Agenten starten und den Kontext einfügen, um die Abzweigung zu starten.",
                   "f62b40e2c7": "Kein Terminal-Kontext zum Kopieren vorhanden",
                   "373a3103e7": "Kontext kopiert",
-                  "3fc568a49d": "Der Kontext konnte nicht kopiert werden.",
-                  "displayName": "Fork von {{name}}"
+                  "3fc568a49d": "Der Kontext konnte nicht kopiert werden."
                 }
               }
             },
@@ -27272,6 +27257,58 @@
         "addedCount_other": "{{count}} Dateien hinzugefügt",
         "moreFailures": "…und {{count}} weitere"
       }
+    },
+    "agentSessionFork": {
+      "advanced": "Erweitert",
+      "alreadyCreating": "Von diesem Arbeitsbereich wird bereits eine Abzweigung erstellt.",
+      "asChild": "Dem ursprünglichen Arbeitsbereich unterordnen",
+      "base": "Ausgangspunkt",
+      "cancel": "Abbrechen",
+      "carry": "Nicht committete Änderungen kopieren",
+      "carryBaseChanged": "Der ursprüngliche Arbeitsbereich steht inzwischen auf einem anderen Commit.",
+      "carryCheckAgain": "Erneut prüfen",
+      "carryCollision": "Der neue Arbeitsbereich enthält bereits Änderungen oder Dateien unter denselben Pfaden.",
+      "carryContinue": "Ohne Änderungen öffnen",
+      "carryContinueAnyway": "Trotzdem öffnen",
+      "carryFailed": "Die nicht committeten Änderungen konnten nicht kopiert werden.",
+      "carryFailedTitle": "Änderungen wurden nicht kopiert",
+      "carryNeedsBase": "Zum Kopieren der Änderungen ist der ursprüngliche Commit erforderlich.",
+      "carryNeedsHost": "Zum Kopieren der Änderungen ist ein kompatibler Host erforderlich.",
+      "carryOmitted": "Einige Änderungen sind im ursprünglichen Arbeitsbereich geblieben.",
+      "carryOutcomeUnknown": "Der Host hat das Kopieren nicht bestätigt und fügt möglicherweise noch Dateien hinzu.",
+      "carryResultLost": "Der Host führt diesen Kopiervorgang nicht aus und hat kein Ergebnis dafür. Den Arbeitsbereich vor dem Öffnen prüfen.",
+      "carryRetry": "Erneut versuchen",
+      "carryReviewTitle": "Kopierte Änderungen prüfen",
+      "carrySourceSnapshotFailed": "Git konnte die ursprünglichen Änderungen nicht erfassen.",
+      "carryStartupBlocked": "Der Arbeitsbereich wurde erstellt. Einrichtung und Agent können erst starten, wenn der Host bestätigt.",
+      "carryStartupPaused": "Der Arbeitsbereich wurde erstellt. Einrichtung und Agent starten, sobald er hier geöffnet wird.",
+      "carryStop": "Schließen",
+      "carryTooLarge": "Es gibt zu viele nicht verfolgte Dateien, oder sie überschreiten 200 MB.",
+      "carryUncertain": "Das Kopieren wurde mittendrin abgebrochen. Die Änderungen im Arbeitsbereich vor dem Öffnen prüfen.",
+      "carryUnconfirmedTitle": "Kopieren nicht bestätigt",
+      "carryWorktreeUnavailable": "Der Host konnte nicht beide Worktrees im selben Repository öffnen.",
+      "conversation": "Unterhaltung",
+      "copyContext": "Kontext kopieren",
+      "copying": "Änderungen werden kopiert…",
+      "create": "Abzweigung erstellen",
+      "creating": "Arbeitsbereich wird erstellt…",
+      "description": "Einen Arbeitsbereich aus {{name}} erstellen.",
+      "launchFailed": "Der Arbeitsbereich wurde erstellt. Der Agent wurde nicht gestartet.",
+      "leftPaused": "Der Arbeitsbereich wurde erstellt. Einrichtung und Agent wurden nicht gestartet.",
+      "menuItem": "Agentensitzung abzweigen…",
+      "name": "Name des Arbeitsbereichs",
+      "noAgent": "Nur Arbeitsbereich",
+      "otherBase": "Anderer Branch",
+      "preparing": "Ursprung wird geprüft…",
+      "sessionChanged": "Die ausgewählte Unterhaltung hat sich geändert. Bitte erneut auswählen.",
+      "sourceCommit": "Commit des ursprünglichen Arbeitsbereichs",
+      "sourceUnavailable": "Dieser Arbeitsbereich kann nicht mehr abgezweigt werden.",
+      "sshRouteUnavailable": "Dieses SSH-Ziel benötigt eine Orca-Host-Verbindung, um einen Arbeitsbereich abzuzweigen.",
+      "starting": "Arbeitsbereich wird geöffnet…",
+      "statusUnavailable": "Der ursprüngliche Branch und Commit konnten nicht gelesen werden.",
+      "terminalsUnconfirmed": "Im neuen Arbeitsbereich wurden die Einrichtung oder einige Tabs möglicherweise nicht gestartet.",
+      "title": "Agentensitzung abzweigen",
+      "transcript": "Terminal-Kontext als Entwurf"
     }
   },
   "dashboardPopout": {

@@ -6511,15 +6511,6 @@
             "2f7b4d1e95": "Reprenez tout",
             "3a9c5f7e12": "Minimiser"
           },
-          "TerminalAgentSessionForkDialog": {
-            "17fc841e59": "Copier le contexte",
-            "0c8a8629b1": "Le fork apparaît comme son propre espace de travail, et non comme un enfant imbriqué. Le nouvel agent reçoit une transcription limitée sous forme de brouillon modifiable.",
-            "620461df22": "Fork de premier niveau",
-            "619b5a35d2": "Créer un fork d'espace de travail au premier niveau et démarrer un nouvel onglet d'agent avec le contexte capturé.",
-            "64e292e8e3": "Forker la session d'agent",
-            "9d25de2920": "Créer un fork",
-            "2b10412cfc": "Création..."
-          },
           "TerminalContextMenu": {
             "b4cdd9314e": "Effacer l'écran",
             "resetTerminal": "Réinitialiser le terminal",
@@ -6674,16 +6665,10 @@
               "session": {
                 "fork": {
                   "2317900211": "Échec de la copie du contexte du fork.",
-                  "88e34d00eb": "Fork de session de premier niveau ouvert dans un nouvel espace de travail",
-                  "fd3d12a1e1": "Échec de la création de l'espace de travail fork.",
-                  "38e41edc6e": "Cet espace de travail ne peut pas être forké en worktree Git.",
-                  "f867385bb5": "Impossible de trouver l'espace de travail source de ce fork.",
-                  "046e8d853c": "Aucun contexte de terminal à forker",
                   "c00421d320": "Contexte du fork copié. Lancez un agent et collez-le pour démarrer le fork.",
                   "f62b40e2c7": "Aucun contexte de terminal à copier",
                   "373a3103e7": "Contexte copié",
-                  "3fc568a49d": "Échec de la copie du contexte.",
-                  "displayName": "Fork de {{name}}"
+                  "3fc568a49d": "Échec de la copie du contexte."
                 }
               }
             },
@@ -27249,6 +27234,58 @@
         "moreFailures": "…et {{count}} de plus",
         "addedCount_many": "{{count}} fichiers ajoutés"
       }
+    },
+    "agentSessionFork": {
+      "advanced": "Avancé",
+      "alreadyCreating": "Un fork de cet espace de travail est déjà en cours de création.",
+      "asChild": "Imbriquer sous l'espace de travail source",
+      "base": "Partir de",
+      "cancel": "Annuler",
+      "carry": "Copier les modifications non commitées",
+      "carryBaseChanged": "La source est passée à un autre commit.",
+      "carryCheckAgain": "Vérifier à nouveau",
+      "carryCollision": "Le nouvel espace de travail contient déjà des modifications ou des fichiers aux mêmes chemins.",
+      "carryContinue": "Ouvrir sans les modifications",
+      "carryContinueAnyway": "Ouvrir quand même",
+      "carryFailed": "Les modifications non commitées n'ont pas pu être copiées.",
+      "carryFailedTitle": "Modifications non copiées",
+      "carryNeedsBase": "La copie des modifications nécessite le commit source.",
+      "carryNeedsHost": "La copie des modifications nécessite un hôte compatible.",
+      "carryOmitted": "Certaines modifications sont restées dans l'espace de travail source.",
+      "carryOutcomeUnknown": "L'hôte n'a pas confirmé la copie ; il ajoute peut-être encore des fichiers.",
+      "carryResultLost": "L'hôte n'exécute pas cette copie et n'en a pas le résultat. Vérifiez l'espace de travail avant de l'ouvrir.",
+      "carryRetry": "Réessayer",
+      "carryReviewTitle": "Vérifier les modifications copiées",
+      "carrySourceSnapshotFailed": "Git n'a pas pu capturer les modifications de la source.",
+      "carryStartupBlocked": "L'espace de travail a été créé. Sa configuration et son agent ne peuvent pas démarrer avant la confirmation de l'hôte.",
+      "carryStartupPaused": "L'espace de travail a été créé. Sa configuration et son agent démarrent lorsque vous l'ouvrez ici.",
+      "carryStop": "Fermer",
+      "carryTooLarge": "Il y a trop de fichiers non suivis, ou ils dépassent 200 Mo.",
+      "carryUncertain": "La copie s'est arrêtée en cours de route. Vérifiez les modifications dans l'espace de travail avant de l'ouvrir.",
+      "carryUnconfirmedTitle": "Copie non confirmée",
+      "carryWorktreeUnavailable": "L'hôte n'a pas pu ouvrir les deux worktrees dans le même dépôt.",
+      "conversation": "Conversation",
+      "copyContext": "Copier le contexte",
+      "copying": "Copie des modifications…",
+      "create": "Créer un fork",
+      "creating": "Création de l'espace de travail…",
+      "description": "Créer un espace de travail à partir de {{name}}.",
+      "launchFailed": "L'espace de travail a été créé. L'agent n'a pas démarré.",
+      "leftPaused": "L'espace de travail a été créé. Sa configuration et son agent n'ont pas été lancés.",
+      "menuItem": "Forker la session d'agent…",
+      "name": "Nom de l'espace de travail",
+      "noAgent": "Espace de travail uniquement",
+      "otherBase": "Autre branche",
+      "preparing": "Vérification de la source…",
+      "sessionChanged": "La conversation sélectionnée a changé. Sélectionnez-la à nouveau.",
+      "sourceCommit": "Commit de l'espace de travail source",
+      "sourceUnavailable": "Cet espace de travail ne peut plus être forké.",
+      "sshRouteUnavailable": "Cette cible SSH nécessite une connexion à un hôte Orca pour forker un espace de travail.",
+      "starting": "Ouverture de l'espace de travail…",
+      "statusUnavailable": "Impossible de lire la branche et le commit source.",
+      "terminalsUnconfirmed": "La configuration ou certains onglets n'ont peut-être pas été lancés dans le nouvel espace de travail.",
+      "title": "Forker la session d'agent",
+      "transcript": "Contexte du terminal comme brouillon"
     }
   },
   "dashboardPopout": {

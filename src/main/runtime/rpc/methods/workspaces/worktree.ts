@@ -41,6 +41,7 @@ import {
 } from '../../../workspaces/removal/reply-before-caller-stop'
 import { WORKTREE_SLEEP_METHOD } from './worktree-sleep-method'
 import { WORKTREE_SHOW_METHOD } from './worktree-show-method'
+import { WORKTREE_START_TERMINALS_METHOD } from './worktree-start-terminals-method'
 import { WORKTREE_ACTIVATE_METHOD } from './worktree-activate-method'
 import { WORKTREE_SET_METHOD } from './worktree-set-method'
 import { runApprovedCreatedWorktreeSetup } from '../../../workspaces/creation/created-worktree-approved-setup'
@@ -115,6 +116,7 @@ export const WORKTREE_METHODS = [
       )
   }),
   WORKTREE_SHOW_METHOD,
+  WORKTREE_START_TERMINALS_METHOD,
   WORKTREE_SLEEP_METHOD,
   WORKTREE_ACTIVATE_METHOD,
   defineLayoutWriteMethod({

@@ -1,11 +1,23 @@
 import { normalizeSourceControlAiActionDefaults } from '../../source-control/ai/recipes/source-control-ai-actions'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { OptionalString } from '../rpc-param-primitives'
 import { OptionalTuiAgent } from '../workspaces/worktree-params'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { FullGitObjectId, WorktreeSelector } from './git-core-params'
 
 export * from './git-core-params'
+
+export const GitWorkingTreeCarry = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    sourceWorktree: z.string().min(1),
+    // Refuses another workspace that took the same path since the caller created this one.
+    worktreeInstanceId: OptionalString,
+    clientMutationId: z.string().min(1).max(128),
+    // Asks for the result of the copy with this ID, and never starts one.
+    clientMutationReplayOnly: z.boolean().optional()
+  })
+)
 
 export const CommitMessageModelCapability = lazyZodSchema(() =>
   z.object({

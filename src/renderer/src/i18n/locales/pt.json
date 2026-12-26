@@ -20383,16 +20383,10 @@
               "session": {
                 "fork": {
                   "2317900211": "Falha ao copiar o contexto do fork.",
-                  "88e34d00eb": "Fork da sessão de nível superior aberto em um novo espaço de trabalho",
-                  "fd3d12a1e1": "Falha ao criar o espaço de trabalho do fork.",
-                  "38e41edc6e": "Este espaço de trabalho não pode ter fork feito em uma worktree git.",
-                  "f867385bb5": "Não foi possível encontrar o espaço de trabalho de origem deste fork.",
-                  "046e8d853c": "Nenhum contexto de terminal para fazer fork",
                   "c00421d320": "Contexto do fork copiado. Inicie um agente e cole-o para começar o fork.",
                   "f62b40e2c7": "Nenhum contexto de terminal para copiar",
                   "373a3103e7": "Contexto copiado",
-                  "3fc568a49d": "Falha ao copiar o contexto.",
-                  "displayName": "Fork de {{name}}"
+                  "3fc568a49d": "Falha ao copiar o contexto."
                 }
               }
             },
@@ -20537,15 +20531,6 @@
                 }
               }
             }
-          },
-          "TerminalAgentSessionForkDialog": {
-            "17fc841e59": "Copiar contexto",
-            "0c8a8629b1": "O fork aparece como seu próprio espaço de trabalho, não como um filho aninhado. O novo agente recebe uma transcrição limitada como um rascunho editável.",
-            "620461df22": "Fork de nível superior",
-            "619b5a35d2": "Crie um fork de espaço de trabalho de nível superior e inicie uma nova aba de agente com o contexto capturado.",
-            "64e292e8e3": "Fazer Fork da Sessão do Agente",
-            "9d25de2920": "Criar fork",
-            "2b10412cfc": "Criando..."
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Limite de console do Git Bash atingido",
@@ -28471,6 +28456,58 @@
         "moreFailures": "…e mais {{count}}",
         "addedCount_many": "{{count}} arquivos adicionados"
       }
+    },
+    "agentSessionFork": {
+      "advanced": "Avançado",
+      "alreadyCreating": "Um fork deste espaço de trabalho já está sendo criado.",
+      "asChild": "Aninhar no espaço de trabalho de origem",
+      "base": "Começar de",
+      "cancel": "Cancelar",
+      "carry": "Copiar alterações não commitadas",
+      "carryBaseChanged": "A origem mudou para outro commit.",
+      "carryCheckAgain": "Verificar novamente",
+      "carryCollision": "O novo espaço de trabalho já contém alterações ou arquivos nos mesmos caminhos.",
+      "carryContinue": "Abrir sem as alterações",
+      "carryContinueAnyway": "Abrir mesmo assim",
+      "carryFailed": "Não foi possível copiar as alterações não commitadas.",
+      "carryFailedTitle": "As alterações não foram copiadas",
+      "carryNeedsBase": "Copiar alterações requer o commit de origem.",
+      "carryNeedsHost": "Copiar alterações requer um host compatível.",
+      "carryOmitted": "Algumas alterações ficaram no espaço de trabalho de origem.",
+      "carryOutcomeUnknown": "O host não confirmou a cópia, então ainda pode estar adicionando arquivos.",
+      "carryResultLost": "O host não está executando esta cópia e não tem o resultado dela. Verifique o espaço de trabalho antes de abri-lo.",
+      "carryRetry": "Tentar novamente",
+      "carryReviewTitle": "Verifique as alterações copiadas",
+      "carrySourceSnapshotFailed": "O Git não conseguiu capturar as alterações de origem.",
+      "carryStartupBlocked": "O espaço de trabalho foi criado. A configuração e o agente não podem iniciar até o host confirmar.",
+      "carryStartupPaused": "O espaço de trabalho foi criado. A configuração e o agente iniciam quando você o abre aqui.",
+      "carryStop": "Fechar",
+      "carryTooLarge": "Há arquivos não rastreados demais, ou eles excedem 200 MB.",
+      "carryUncertain": "A cópia parou no meio. Revise as alterações no espaço de trabalho antes de abri-lo.",
+      "carryUnconfirmedTitle": "Cópia não confirmada",
+      "carryWorktreeUnavailable": "O host não conseguiu abrir as duas worktrees no mesmo repositório.",
+      "conversation": "Conversa",
+      "copyContext": "Copiar contexto",
+      "copying": "Copiando alterações…",
+      "create": "Criar fork",
+      "creating": "Criando espaço de trabalho…",
+      "description": "Crie um espaço de trabalho a partir de {{name}}.",
+      "launchFailed": "O espaço de trabalho foi criado. O agente não iniciou.",
+      "leftPaused": "O espaço de trabalho foi criado. A configuração e o agente não foram iniciados.",
+      "menuItem": "Fazer Fork da Sessão do Agente…",
+      "name": "Nome do espaço de trabalho",
+      "noAgent": "Somente o espaço de trabalho",
+      "otherBase": "Outra branch",
+      "preparing": "Verificando a origem…",
+      "sessionChanged": "A conversa selecionada mudou. Selecione-a novamente.",
+      "sourceCommit": "Commit do espaço de trabalho de origem",
+      "sourceUnavailable": "Este espaço de trabalho não está mais disponível para fork.",
+      "sshRouteUnavailable": "Este destino SSH precisa de uma conexão com um host do Orca para fazer fork de um espaço de trabalho.",
+      "starting": "Abrindo espaço de trabalho…",
+      "statusUnavailable": "Não foi possível ler a branch e o commit de origem.",
+      "terminalsUnconfirmed": "A configuração ou algumas abas podem não ter sido iniciadas no novo espaço de trabalho.",
+      "title": "Fazer Fork da Sessão do Agente",
+      "transcript": "Contexto do terminal como rascunho"
     }
   },
   "csv": {

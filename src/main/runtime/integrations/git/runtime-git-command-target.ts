@@ -100,45 +100,51 @@ export function requireLocalRuntimeGitRoute(
   return route
 }
 
+/** Links Orca shares into the target's project; `stage` marks a user's act, which may wake WSL. */
+export async function readRuntimeSharedLinkPaths(
+  target: RuntimeGitTarget,
+  purpose: 'read' | 'stage'
+): Promise<readonly string[]> {
+  const { repo } = target
+  if (!repo) {
+    return []
+  }
+  if (getRepoExecutionHostId(repo) === target.executionHostId) {
+    return purpose === 'stage'
+      ? getInteractiveSharedLinkPaths(repo)
+      : getWorktreeSharedLinkPathsAsync(repo)
+  }
+  const local = localGitOptionsForTarget(target)
+  // Resolve the selected host's project without letting a linked checkout set its own exclusions.
+  const checkout = resolveWorktreeHostPath(target.worktree.path, local)
+  const { symlinkPaths } = repo
+  if (!checkout) {
+    return symlinkPaths ?? []
+  }
+  const read = async () => {
+    const check = wslStopTripwireForPath(checkout)
+    const project = target.worktree.git?.isMainWorktree
+      ? checkout
+      : await readLinkedCheckoutProject(checkout, local, purpose)
+    check()
+    return project
+      ? getWorktreeSharedLinkPathsAsync({ path: project, symlinkPaths }, purpose)
+      : (symlinkPaths ?? [])
+  }
+  return purpose === 'stage' && wslDistroForPath(checkout)
+    ? guardWslUncPathAccess(checkout, read, { wake: true })
+    : read()
+}
+
 /** A provider for the target's own host; an `ssh:` host and a `runtime:` host both throw. */
 export function requireRuntimeGitProvider(
   target: RuntimeGitTarget,
   options?: Pick<LocalGitProviderOptions, 'diffContent'>
 ): LocalGitProvider {
-  const { repo } = target
-  const local = localGitOptionsForTarget(target)
   return requireLocalRuntimeGitRoute(target).createProvider({
-    ...local,
+    ...localGitOptionsForTarget(target),
     ...options,
-    getSharedLinkPaths: async (purpose) => {
-      if (!repo) {
-        return []
-      }
-      if (getRepoExecutionHostId(repo) === target.executionHostId) {
-        return purpose === 'stage'
-          ? getInteractiveSharedLinkPaths(repo)
-          : getWorktreeSharedLinkPathsAsync(repo)
-      }
-      // Resolve the selected host's project without letting a linked checkout set its own exclusions.
-      const checkout = resolveWorktreeHostPath(target.worktree.path, local)
-      const { symlinkPaths } = repo
-      if (!checkout) {
-        return symlinkPaths ?? []
-      }
-      const read = async () => {
-        const check = wslStopTripwireForPath(checkout)
-        const project = target.worktree.git?.isMainWorktree
-          ? checkout
-          : await readLinkedCheckoutProject(checkout, local, purpose)
-        check()
-        return project
-          ? getWorktreeSharedLinkPathsAsync({ path: project, symlinkPaths }, purpose)
-          : (symlinkPaths ?? [])
-      }
-      return purpose === 'stage' && wslDistroForPath(checkout)
-        ? guardWslUncPathAccess(checkout, read, { wake: true })
-        : read()
-    }
+    getSharedLinkPaths: (purpose) => readRuntimeSharedLinkPaths(target, purpose)
   })
 }
 

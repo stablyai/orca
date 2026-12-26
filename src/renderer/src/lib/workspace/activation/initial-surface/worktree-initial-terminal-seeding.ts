@@ -8,6 +8,7 @@ import { awaitsWorktreeDeleteRetry } from '@/lib/workspace/activation/initial-su
 import { hasSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import { isTerminalWorkspaceEmptiedOnPurpose } from '../../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../../../shared/worktree/creation/worktree-first-surface'
+import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { createSequencedSetupAgentCommands } from '../../../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { getSetupRunnerCommandPlatformForPath } from '../../../../../../shared/agent-launch/startup/setup-runner-command'
 import { agentKindToTuiAgent } from '../../../../../../shared/agent-status/identity/agent-kind'
@@ -34,6 +35,35 @@ function getSetupRunnerCommandPlatformForLaunch(setup: WorktreeSetupLaunch): 'wi
     setup.runnerScriptPath,
     navigator.userAgent.includes('Windows') ? 'windows' : 'posix'
   )
+}
+
+/** Makes `startup` wait until `setup` finishes. */
+export function sequenceStartupAfterSetup<
+  TStartup extends { command: string; env?: Record<string, string> }
+>(
+  startup: TStartup,
+  setup: WorktreeSetupLaunch,
+  launchAgent: TuiAgent | undefined
+): { startup: TStartup; setup: WorktreeSetupLaunch & { command: string } } {
+  const sequenced = createSequencedSetupAgentCommands({
+    runnerScriptPath: setup.runnerScriptPath,
+    startupCommand: startup.command,
+    launchAgent,
+    platform: getSetupRunnerCommandPlatformForLaunch(setup),
+    shell: setup.shell
+  })
+  return {
+    startup: {
+      ...startup,
+      command: sequenced.startupCommand,
+      ...(sequenced.startupEnv ? { env: { ...startup.env, ...sequenced.startupEnv } } : {})
+    },
+    setup: {
+      ...setup,
+      command: sequenced.setupCommand,
+      envVars: { ...setup.envVars, ...sequenced.setupEnv }
+    }
+  }
 }
 
 export type GatedEmptyWorkspaceReseedIntent = {
@@ -92,21 +122,10 @@ export function ensureWorktreeHasInitialTerminal(
   let wrappedSetupCommandStr: string | undefined
 
   if (startup && setup?.waitForAgentStartup === true) {
-    const platform = getSetupRunnerCommandPlatformForLaunch(setup)
-    const sequenced = createSequencedSetupAgentCommands({
-      runnerScriptPath: setup.runnerScriptPath,
-      startupCommand: startup.command,
-      launchAgent: startup.launchAgent,
-      platform,
-      shell: setup.shell
-    })
-    sequencedStartup = {
-      ...startup,
-      command: sequenced.startupCommand,
-      ...(sequenced.startupEnv ? { env: { ...startup.env, ...sequenced.startupEnv } } : {})
-    }
-    wrappedSetupCommandStr = sequenced.setupCommand
-    setup = { ...setup, envVars: { ...setup.envVars, ...sequenced.setupEnv } }
+    const sequenced = sequenceStartupAfterSetup(startup, setup, startup.launchAgent)
+    sequencedStartup = sequenced.startup
+    wrappedSetupCommandStr = sequenced.setup.command
+    setup = sequenced.setup
   }
 
   const backendStartupTerminalSpawned = opts?.backendStartupTerminalSpawned === true

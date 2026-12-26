@@ -3,10 +3,8 @@ import { writeCredentialFileAtomic } from '../../credentials/integration-credent
 import { isDeepStrictEqual } from 'node:util'
 import { basename, dirname, join } from 'node:path'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
-import {
-  openPinnedSubdirectory,
-  readBoundedUserFile
-} from '../orca-home/antigravity-orca-home-config-sync'
+import { openPinnedSubdirectory } from '../../filesystem/pinned-subdirectory'
+import { readBoundedUserFile } from '../orca-home/antigravity-orca-home-config-sync'
 import { parseAntigravityNativeCredential as parse } from '../credentials/native-credential-codec'
 import * as slots from '../credentials/native-credential-slot'
 import * as files from '../credentials/native-file-credentials'
@@ -100,10 +98,7 @@ export async function publishProfileCredential(
   if (!live) {
     segments.push(basename(antigravityProfileAppDataDir(dir)))
   }
-  const pinned = await openPinnedSubdirectory(dirname(dir), segments, {
-    create: false,
-    rejectLinks: true
-  })
+  const pinned = await openPinnedSubdirectory(dirname(dir), segments, { create: false })
   if (!pinned) {
     conflict()
   }

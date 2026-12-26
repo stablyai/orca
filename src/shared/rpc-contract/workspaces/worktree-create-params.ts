@@ -134,6 +134,8 @@ export const WorktreeCreate = lazyZodSchema(() =>
         })
         .optional(),
       setupOnly: z.boolean().optional(),
+      // The reply carries the setup and default tabs; `worktree.startTerminals` opens them later.
+      holdTerminals: z.boolean().optional(),
       setupDecision: z
         .unknown()
         .transform((v) =>
@@ -206,6 +208,15 @@ export const WorktreeCreate = lazyZodSchema(() =>
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: 'startupPrompt requires startupAgent'
+        })
+      }
+      if (
+        params.holdTerminals &&
+        (params.startupCommand || params.startupAgent || params.startupDraft)
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'holdTerminals cannot be combined with a startup command, agent or draft'
         })
       }
       if (params.clientMutationReplayOnly === true && !params.clientMutationId) {

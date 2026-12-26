@@ -4,10 +4,8 @@ import { openDirectory } from '../../../shared/open-directory'
 import { parseJsonWithoutByteOrderMark as parseJson } from '../../../shared/text/byte-order-mark'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import { AGY_HOME_SKILL_FOLDERS } from '../chat/antigravity-chat-user-skills'
-import {
-  openPinnedSubdirectory,
-  readBoundedUserFile
-} from '../orca-home/antigravity-orca-home-config-sync'
+import { openPinnedSubdirectory } from '../../filesystem/pinned-subdirectory'
+import { readBoundedUserFile } from '../orca-home/antigravity-orca-home-config-sync'
 import {
   getAntigravityManagedCommand,
   getAntigravityManagedScriptPath
@@ -137,8 +135,7 @@ export async function seedAntigravityProfile(
     const segments = [basename(profileDir), ...path.split(sep)]
     const file = segments.pop()!
     await assertReserved()
-    const options = { create: true, rejectLinks: true }
-    const pinned = await openPinnedSubdirectory(dirname(profileDir), segments, options)
+    const pinned = await openPinnedSubdirectory(dirname(profileDir), segments, { create: true })
     if (!pinned) {
       throw new Error('Unsafe profile directory')
     }

@@ -1,4 +1,4 @@
-import { launchSessionForkInWindow } from '@/components/terminal-pane/session-fork/terminal-agent-session-fork-launch'
+import { launchSessionForkFromCrossWindowPayload } from '@/components/terminal-pane/session-fork/terminal-agent-session-fork-launch'
 import { translate } from '@/i18n/i18n'
 import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
 import { openRunChat } from '@/components/automations/runs/automation-run-workspace-action'
@@ -87,18 +87,13 @@ async function executeOwnerWindowAgentLaunch(
         hostId,
         request.payload
       )
-    case 'session-fork': {
-      const { accepted } = launchSessionForkInWindow({
-        requestId: request.requestId,
+    case 'session-fork':
+      return launchSessionForkFromCrossWindowPayload(
+        request.requestId,
         worktreeId,
-        executionHostId: hostId,
-        agent: request.payload.agent,
-        prompt: request.payload.prompt,
-        launchPlatform: request.payload.launchPlatform,
-        activate: false
-      })
-      return accepted ? { ok: true } : { ok: false }
-    }
+        hostId,
+        request.payload
+      )
     case 'worktree-creation-prepare':
       return { ok: true }
     case 'worktree-creation':

@@ -6826,15 +6826,6 @@
             "2f7b4d1e95": "Tümünün kontrolünü geri al",
             "3a9c5f7e12": "Simge durumuna küçült"
           },
-          "TerminalAgentSessionForkDialog": {
-            "17fc841e59": "Bağlamı kopyala",
-            "0c8a8629b1": "Fork, iç içe bir alt öğe olarak değil, kendi çalışma alanı olarak görünür. Yeni ajan, düzenlenebilir bir taslak olarak sınırlı bir döküm alır.",
-            "620461df22": "Üst düzey fork",
-            "619b5a35d2": "Üst düzey bir çalışma alanı fork'u oluşturun ve yakalanan bağlamla yeni bir ajan sekmesi başlatın.",
-            "64e292e8e3": "Ajan Oturumunu Fork'la",
-            "9d25de2920": "Fork oluştur",
-            "2b10412cfc": "Oluşturuluyor..."
-          },
           "TerminalContextMenu": {
             "b4cdd9314e": "Ekranı Temizle",
             "resetTerminal": "Terminali Sıfırla",
@@ -6986,16 +6977,10 @@
               "session": {
                 "fork": {
                   "2317900211": "Fork bağlamı kopyalanamadı.",
-                  "88e34d00eb": "Üst düzey oturum fork'u yeni bir çalışma alanında açıldı",
-                  "fd3d12a1e1": "Fork çalışma alanı oluşturulamadı.",
-                  "38e41edc6e": "Bu çalışma alanı bir git worktree'sine fork'lanamaz.",
-                  "f867385bb5": "Bu fork için kaynak çalışma alanı bulunamadı.",
-                  "046e8d853c": "Fork'lanacak terminal bağlamı yok",
                   "c00421d320": "Fork bağlamı kopyalandı. Fork'u başlatmak için bir ajan başlatın ve yapıştırın.",
                   "f62b40e2c7": "Kopyalanacak terminal bağlamı yok",
                   "373a3103e7": "Bağlam kopyalandı",
-                  "3fc568a49d": "Bağlam kopyalanamadı.",
-                  "displayName": "{{name}} çatalı"
+                  "3fc568a49d": "Bağlam kopyalanamadı."
                 }
               }
             },
@@ -27123,6 +27108,58 @@
         "addedCount_other": "{{count}} dosya eklendi",
         "moreFailures": "…ve {{count}} tane daha"
       }
+    },
+    "agentSessionFork": {
+      "advanced": "Gelişmiş",
+      "alreadyCreating": "Bu çalışma alanından zaten bir fork oluşturuluyor.",
+      "asChild": "Kaynak çalışma alanının altına yerleştir",
+      "base": "Başlangıç noktası",
+      "cancel": "İptal",
+      "carry": "Commit edilmemiş değişiklikleri kopyala",
+      "carryBaseChanged": "Kaynak farklı bir commit'e geçti.",
+      "carryCheckAgain": "Yeniden kontrol et",
+      "carryCollision": "Yeni çalışma alanında zaten değişiklikler veya aynı yollarda dosyalar var.",
+      "carryContinue": "Değişiklikler olmadan aç",
+      "carryContinueAnyway": "Yine de aç",
+      "carryFailed": "Commit edilmemiş değişiklikler kopyalanamadı.",
+      "carryFailedTitle": "Değişiklikler kopyalanmadı",
+      "carryNeedsBase": "Değişiklikleri kopyalamak için kaynak commit gerekir.",
+      "carryNeedsHost": "Değişiklikleri kopyalamak için uyumlu bir ana makine gerekir.",
+      "carryOmitted": "Bazı değişiklikler kaynak çalışma alanında kaldı.",
+      "carryOutcomeUnknown": "Ana makine kopyalamayı doğrulamadı, bu yüzden hâlâ dosya ekliyor olabilir.",
+      "carryResultLost": "Ana makine bu kopyalamayı yürütmüyor ve sonucuna sahip değil. Açmadan önce çalışma alanını kontrol edin.",
+      "carryRetry": "Yeniden deneyin",
+      "carryReviewTitle": "Kopyalanan değişiklikleri kontrol edin",
+      "carrySourceSnapshotFailed": "Git kaynak değişiklikleri alamadı.",
+      "carryStartupBlocked": "Çalışma alanı oluşturuldu. Ana makine doğrulayana kadar kurulumu ve ajanı başlatılamaz.",
+      "carryStartupPaused": "Çalışma alanı oluşturuldu. Burada açtığınızda kurulumu ve ajanı başlar.",
+      "carryStop": "Kapat",
+      "carryTooLarge": "Çok fazla izlenmeyen dosya var veya toplamları 200 MB'ı aşıyor.",
+      "carryUncertain": "Kopyalama yarıda kaldı. Açmadan önce çalışma alanındaki değişiklikleri inceleyin.",
+      "carryUnconfirmedTitle": "Kopyalama doğrulanmadı",
+      "carryWorktreeUnavailable": "Ana makine aynı depodaki iki worktree'yi de açamadı.",
+      "conversation": "Görüşme",
+      "copyContext": "Bağlamı kopyala",
+      "copying": "Değişiklikler kopyalanıyor…",
+      "create": "Fork oluştur",
+      "creating": "Çalışma alanı oluşturuluyor…",
+      "description": "{{name}} çalışma alanından yeni bir çalışma alanı oluşturun.",
+      "launchFailed": "Çalışma alanı oluşturuldu. Ajan başlamadı.",
+      "leftPaused": "Çalışma alanı oluşturuldu. Kurulumu ve ajanı başlatılmadı.",
+      "menuItem": "Ajan Oturumunu Fork'la…",
+      "name": "Çalışma alanı adı",
+      "noAgent": "Yalnızca çalışma alanı",
+      "otherBase": "Başka bir branch",
+      "preparing": "Kaynak kontrol ediliyor…",
+      "sessionChanged": "Seçilen görüşme değişti. Yeniden seçin.",
+      "sourceCommit": "Kaynak çalışma alanının commit'i",
+      "sourceUnavailable": "Bu çalışma alanı artık fork'lanamaz.",
+      "sshRouteUnavailable": "Bu SSH hedefinde çalışma alanı fork'lamak için bir Orca ana makine bağlantısı gerekir.",
+      "starting": "Çalışma alanı açılıyor…",
+      "statusUnavailable": "Kaynak branch ve commit okunamadı.",
+      "terminalsUnconfirmed": "Yeni çalışma alanında kurulum veya bazı sekmeler başlamamış olabilir.",
+      "title": "Ajan Oturumunu Fork'la",
+      "transcript": "Taslak olarak terminal bağlamı"
     }
   },
   "dashboardPopout": {

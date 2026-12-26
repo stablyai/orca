@@ -5754,15 +5754,6 @@
             "2f7b4d1e95": "모두 회수",
             "3a9c5f7e12": "최소화"
           },
-          "TerminalAgentSessionForkDialog": {
-            "17fc841e59": "컨텍스트 복사",
-            "0c8a8629b1": "포크는 중첩된 하위 항목이 아닌 자체 워크스페이스로 나타납니다. 새 에이전트는 편집 가능한 초안으로 한정된 기록을 받습니다.",
-            "620461df22": "최상위 포크",
-            "619b5a35d2": "최상위 워크스페이스 포크를 만들고 캡처된 컨텍스트로 새 에이전트 탭을 시작합니다.",
-            "64e292e8e3": "에이전트 세션 포크",
-            "9d25de2920": "포크 만들기",
-            "2b10412cfc": "만드는 중..."
-          },
           "TerminalContextMenu": {
             "b4cdd9314e": "화면 지우기",
             "resetTerminal": "터미널 초기화",
@@ -5888,16 +5879,10 @@
               "session": {
                 "fork": {
                   "2317900211": "포크 컨텍스트를 복사하지 못했습니다.",
-                  "88e34d00eb": "새 워크스페이스에서 열린 최상위 세션 포크",
-                  "fd3d12a1e1": "포크 워크스페이스를 생성하지 못했습니다.",
-                  "38e41edc6e": "이 워크스페이스는 git 워크트리로 포크할 수 없습니다.",
-                  "f867385bb5": "이 포크의 소스 워크스페이스를 찾을 수 없습니다.",
-                  "046e8d853c": "포크할 터미널 컨텍스트가 없습니다.",
                   "c00421d320": "포크 컨텍스트가 복사되었습니다. 에이전트를 실행하고 붙여넣어 포크를 시작합니다.",
                   "f62b40e2c7": "복사할 터미널 컨텍스트가 없습니다",
                   "373a3103e7": "컨텍스트가 복사되었습니다",
-                  "3fc568a49d": "컨텍스트 복사 실패",
-                  "displayName": "{{name}}의 포크"
+                  "3fc568a49d": "컨텍스트 복사 실패"
                 }
               }
             },
@@ -26149,6 +26134,58 @@
         "addedCount_other": "파일 {{count}}개 추가됨",
         "moreFailures": "…외 {{count}}개"
       }
+    },
+    "agentSessionFork": {
+      "advanced": "고급",
+      "alreadyCreating": "이 워크스페이스의 포크를 이미 만들고 있습니다.",
+      "asChild": "원본 워크스페이스 아래에 중첩",
+      "base": "시작 지점",
+      "cancel": "취소",
+      "carry": "커밋되지 않은 변경 사항 복사",
+      "carryBaseChanged": "원본이 다른 커밋으로 이동했습니다.",
+      "carryCheckAgain": "다시 확인",
+      "carryCollision": "새 워크스페이스에 이미 변경 사항이 있거나 같은 경로에 파일이 있습니다.",
+      "carryContinue": "변경 사항 없이 열기",
+      "carryContinueAnyway": "그래도 열기",
+      "carryFailed": "커밋되지 않은 변경 사항을 복사하지 못했습니다.",
+      "carryFailedTitle": "변경 사항이 복사되지 않았습니다",
+      "carryNeedsBase": "변경 사항을 복사하려면 원본 커밋이 필요합니다.",
+      "carryNeedsHost": "변경 사항을 복사하려면 호환되는 호스트가 필요합니다.",
+      "carryOmitted": "일부 변경 사항이 원본 워크스페이스에 남아 있습니다.",
+      "carryOutcomeUnknown": "호스트가 복사를 확인하지 않아 아직 파일을 추가하고 있을 수 있습니다.",
+      "carryResultLost": "호스트에서 이 복사를 실행하고 있지 않으며 결과도 없습니다. 열기 전에 워크스페이스를 확인하세요.",
+      "carryRetry": "다시 시도",
+      "carryReviewTitle": "복사된 변경 사항 확인",
+      "carrySourceSnapshotFailed": "Git에서 원본 변경 사항을 가져오지 못했습니다.",
+      "carryStartupBlocked": "워크스페이스를 만들었습니다. 호스트가 확인할 때까지 설정과 에이전트를 시작할 수 없습니다.",
+      "carryStartupPaused": "워크스페이스를 만들었습니다. 여기에서 열면 설정과 에이전트가 시작됩니다.",
+      "carryStop": "닫기",
+      "carryTooLarge": "추적되지 않은 파일이 너무 많거나 200MB를 초과합니다.",
+      "carryUncertain": "복사가 중간에 중단되었습니다. 열기 전에 워크스페이스의 변경 사항을 검토하세요.",
+      "carryUnconfirmedTitle": "복사가 확인되지 않음",
+      "carryWorktreeUnavailable": "호스트에서 같은 저장소의 두 워크트리를 열지 못했습니다.",
+      "conversation": "대화",
+      "copyContext": "컨텍스트 복사",
+      "copying": "변경 사항 복사 중…",
+      "create": "포크 만들기",
+      "creating": "워크스페이스 만드는 중…",
+      "description": "{{name}}에서 워크스페이스를 만듭니다.",
+      "launchFailed": "워크스페이스를 만들었습니다. 에이전트가 시작되지 않았습니다.",
+      "leftPaused": "워크스페이스를 만들었습니다. 설정과 에이전트는 시작되지 않았습니다.",
+      "menuItem": "에이전트 세션 포크…",
+      "name": "워크스페이스 이름",
+      "noAgent": "워크스페이스만",
+      "otherBase": "다른 브랜치",
+      "preparing": "원본 확인 중…",
+      "sessionChanged": "선택한 대화가 변경되었습니다. 다시 선택하세요.",
+      "sourceCommit": "원본 워크스페이스 커밋",
+      "sourceUnavailable": "이 워크스페이스는 더 이상 포크할 수 없습니다.",
+      "sshRouteUnavailable": "이 SSH 대상에서 워크스페이스를 포크하려면 Orca 호스트 연결이 필요합니다.",
+      "starting": "워크스페이스 여는 중…",
+      "statusUnavailable": "원본 브랜치와 커밋을 읽지 못했습니다.",
+      "terminalsUnconfirmed": "새 워크스페이스에서 설정 또는 일부 탭이 시작되지 않았을 수 있습니다.",
+      "title": "에이전트 세션 포크",
+      "transcript": "터미널 컨텍스트를 초안으로"
     }
   },
   "dashboardPopout": {

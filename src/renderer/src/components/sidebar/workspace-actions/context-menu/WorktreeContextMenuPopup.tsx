@@ -5,12 +5,13 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import { DropdownMenuPointAnchor } from '@/components/ui/dropdown-menu-point-anchor'
-import { Bell, BellOff, Pencil, Pin, PinOff, Unlink } from 'lucide-react'
+import { Bell, BellOff, GitFork, Pencil, Pin, PinOff, Unlink } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { WorktreeRowOpenInSubMenu } from '../open/WorktreeRowOpenInSubMenu'
 import { WorktreeDeveloperMenu } from '../open/WorktreeDeveloperMenu'
 import { WorkspaceSleepMenuItems } from '../sleep/WorkspaceSleepMenuItems'
 import { WorkspaceVmLifecycleMenuItems } from '../sleep/WorkspaceVmLifecycleMenuItems'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import { WorktreeStatusMenuItems } from '../../workspace-status/presentation/WorktreeStatusMenuItems'
@@ -250,6 +251,20 @@ export function WorktreeContextMenuPopup({
                   />
                   <WorktreeCopySubMenu model={model} />
                   <WorktreeLineageSubMenu model={model} />
+                  {model.canCreateChildWorktree && !worktree.isBare && worktree.branch?.trim() ? (
+                    <DropdownMenuItem
+                      disabled={isDeleting}
+                      onSelect={() =>
+                        appStoreActions.openModal('agent-session-fork', {
+                          worktreeId: worktree.id,
+                          hostId: worktree.hostId
+                        })
+                      }
+                    >
+                      <GitFork className="size-3.5" />
+                      {t('components.agentSessionFork.menuItem', 'Fork Agent Session…')}
+                    </DropdownMenuItem>
+                  ) : null}
                   <WorktreeProjectGroupSubMenu model={model} />
                   {folderWorkspaceId ? (
                     <WslMoveFolderWorkspaceMenuItem folderWorkspaceId={folderWorkspaceId} />

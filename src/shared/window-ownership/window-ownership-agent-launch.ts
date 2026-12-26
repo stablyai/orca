@@ -1,4 +1,6 @@
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
+import type { AiVaultAgent } from '../ai-vault/contracts/ai-vault-types'
+import type { AiVaultResumeStartup } from '../ai-vault/resume/ai-vault-resume-startup'
 import type { AgentLaunchInputViews } from '../agent-launch/choices/agent-launch-choices'
 import type { AgentStartupPlan } from '../agent-launch/startup/tui-agent-startup'
 import type { AgentJournalSkillRef } from '../agent-session/journal/agent-session-journal-types'
@@ -49,9 +51,21 @@ export type OwnershipWorkItemDirectLaunchPayload = {
 export type OwnershipSessionForkLaunchPayload = {
   readonly kind: 'session-fork'
   readonly repoId: string
-  readonly agent: TuiAgent
-  readonly prompt: string
-  readonly launchPlatform?: NodeJS.Platform
+  readonly setup?: WorktreeSetupLaunch
+  readonly defaultTabs?: WorktreeDefaultTabsLaunch
+  readonly conversation:
+    | {
+        readonly kind: 'draft'
+        readonly agent: TuiAgent
+        readonly prompt: string
+        readonly launchPlatform?: NodeJS.Platform
+      }
+    /** The CLI's own fork command, run as given. */
+    | {
+        readonly kind: 'cli-fork'
+        readonly agent: AiVaultAgent
+        readonly startup: AiVaultResumeStartup
+      }
 }
 
 export type OwnershipWorktreeCreationComposerDraftImage = {

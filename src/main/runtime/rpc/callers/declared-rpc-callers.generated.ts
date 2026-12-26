@@ -30,6 +30,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
+  'git.carryWorkingTreeChanges': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
   'git.checkIgnored': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
@@ -461,6 +465,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'worktree.show': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   'worktree.sleep': {
     phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
+  },
+  'worktree.startTerminals': {
+    phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
   },
   'worktree.teardownMissingTerminals': {

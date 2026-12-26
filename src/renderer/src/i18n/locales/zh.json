@@ -5767,15 +5767,6 @@
             "2f7b4d1e95": "全部收回",
             "3a9c5f7e12": "最小化"
           },
-          "TerminalAgentSessionForkDialog": {
-            "17fc841e59": "复制上下文",
-            "0c8a8629b1": "派生会话会显示为独立工作区，而非嵌套子项。新智能体会收到一份限定范围的对话记录，可作为可编辑草稿。",
-            "620461df22": "顶级派生",
-            "619b5a35d2": "创建一个顶级工作区分支并使用捕获的上下文启动一个新的智能体选项卡",
-            "64e292e8e3": "派生智能体会话",
-            "9d25de2920": "创建派生",
-            "2b10412cfc": "创建中..."
-          },
           "TerminalContextMenu": {
             "b4cdd9314e": "清屏",
             "resetTerminal": "重置终端",
@@ -5901,16 +5892,10 @@
               "session": {
                 "fork": {
                   "2317900211": "无法复制派生上下文",
-                  "88e34d00eb": "顶级会话分支在新工作区中打开",
-                  "fd3d12a1e1": "无法创建派生工作区",
-                  "38e41edc6e": "该工作区无法派生为 Git 工作树",
-                  "f867385bb5": "找不到此派生的源工作区",
-                  "046e8d853c": "没有要派生的终端上下文",
                   "c00421d320": "已复制派生上下文，启动智能体并粘贴它以开始派生",
                   "f62b40e2c7": "没有可复制的终端上下文",
                   "373a3103e7": "已复制上下文",
-                  "3fc568a49d": "无法复制上下文",
-                  "displayName": "{{name}} 的派生"
+                  "3fc568a49d": "无法复制上下文"
                 }
               }
             },
@@ -26180,6 +26165,58 @@
         "addedCount_other": "已添加 {{count}} 个文件",
         "moreFailures": "…还有 {{count}} 个"
       }
+    },
+    "agentSessionFork": {
+      "advanced": "高级",
+      "alreadyCreating": "正在从该工作区创建派生",
+      "asChild": "嵌套在源工作区下",
+      "base": "起始位置",
+      "cancel": "取消",
+      "carry": "复制未提交的更改",
+      "carryBaseChanged": "源工作区已切换到其他提交",
+      "carryCheckAgain": "重新检查",
+      "carryCollision": "新工作区已包含更改，或在相同路径下已有文件",
+      "carryContinue": "不带更改打开",
+      "carryContinueAnyway": "仍然打开",
+      "carryFailed": "无法复制未提交的更改",
+      "carryFailedTitle": "未复制更改",
+      "carryNeedsBase": "复制更改需要使用源提交",
+      "carryNeedsHost": "复制更改需要兼容的工作区主机",
+      "carryOmitted": "部分更改留在了源工作区",
+      "carryOutcomeUnknown": "主机尚未确认复制，可能仍在添加文件",
+      "carryResultLost": "主机未在执行此复制，也没有其结果，请先检查工作区再打开",
+      "carryRetry": "重试",
+      "carryReviewTitle": "检查已复制的更改",
+      "carrySourceSnapshotFailed": "Git 无法获取源更改",
+      "carryStartupBlocked": "工作区已创建，在主机确认之前无法开始设置或启动智能体",
+      "carryStartupPaused": "工作区已创建，在此处打开后将开始设置并启动智能体",
+      "carryStop": "关闭",
+      "carryTooLarge": "未跟踪的文件过多，或总大小超过 200 MB",
+      "carryUncertain": "复制中途停止，请先检查工作区中的更改再打开",
+      "carryUnconfirmedTitle": "复制未确认",
+      "carryWorktreeUnavailable": "主机无法打开同一仓库中的两个工作树",
+      "conversation": "对话",
+      "copyContext": "复制上下文",
+      "copying": "正在复制更改…",
+      "create": "创建派生",
+      "creating": "正在创建工作区…",
+      "description": "从 {{name}} 创建工作区",
+      "launchFailed": "工作区已创建，但智能体未启动",
+      "leftPaused": "工作区已创建，但未运行设置，也未启动智能体",
+      "menuItem": "派生智能体会话…",
+      "name": "工作区名称",
+      "noAgent": "仅工作区",
+      "otherBase": "其他分支",
+      "preparing": "正在检查源工作区…",
+      "sessionChanged": "所选对话已更改，请重新选择",
+      "sourceCommit": "源工作区提交",
+      "sourceUnavailable": "该工作区已无法派生",
+      "sshRouteUnavailable": "此 SSH 目标需要 Orca 主机连接才能派生工作区",
+      "starting": "正在打开工作区…",
+      "statusUnavailable": "无法读取源分支和提交",
+      "terminalsUnconfirmed": "新工作区中的设置或部分标签页可能未启动",
+      "title": "派生智能体会话",
+      "transcript": "将终端上下文作为草稿"
     }
   },
   "dashboardPopout": {
