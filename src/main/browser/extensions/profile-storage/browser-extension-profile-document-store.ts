@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { isUnreadableError } from '#shared/secure-storage/secure-file'
 import { setImmediate } from 'node:timers/promises'
 import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import {
   durableWriteTempPath,
   writeFileDurableIfCurrent
@@ -317,7 +318,10 @@ export class BrowserExtensionProfileDocumentStore {
       }
     }
     if (pending.length > 0) {
-      await Promise.allSettled(pending)
+      const drained = await withTimeoutResult(Promise.allSettled(pending), 2_000)
+      if (!drained.ok) {
+        console.warn('[browser-extensions] Timed out waiting for storage reads before quit')
+      }
     }
     this.closed = true
     await this.flush()
