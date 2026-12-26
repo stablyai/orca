@@ -2158,7 +2158,8 @@
     "openInApp": {
       "preset": {
         "devinDesktop": "Devin Desktop",
-        "antigravityIde": "Antigravity IDE"
+        "antigravityIde": "Antigravity IDE",
+        "webstorm": "WebStorm"
       }
     },
     "network": {
