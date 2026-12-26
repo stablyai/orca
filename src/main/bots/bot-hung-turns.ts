@@ -7,7 +7,7 @@ import { BotChatStallWatch, type HungBotTurn } from './bot-chat-stall-watch'
 
 type Host = Pick<
   StructuredAgentSessionHost,
-  'cancel' | 'usageLimitContinue' | 'deps' | 'conversation'
+  'mutations' | 'usageLimitContinue' | 'deps' | 'conversation'
 >
 
 const HUNG_STOP_CALLER = 'bot-chat-stall'
@@ -48,7 +48,7 @@ export function createBotHungTurns(deps: {
       return
     }
     stopped.set(sessionId, turn)
-    const result = await host.cancel(
+    const result = await host.mutations.cancel(
       { callerKey: HUNG_STOP_CALLER },
       {
         envelope: {
