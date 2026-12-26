@@ -1,7 +1,11 @@
 import { measureUtf8ByteLength } from '../../../../../shared/text/utf8-byte-limits'
 import { assertCsvTableEditBytes } from './csv-table-edit-budget'
 import { CSV_RECORD_BYTES } from './csv-byte-index'
-import { detectCsvDelimiter, isBlankCsvSniffText } from './csv-delimiter-detection'
+import {
+  CSV_SNIFF_RECORDS,
+  detectCsvDelimiter,
+  isBlankCsvSniffText
+} from './csv-delimiter-detection'
 import { CSV_PAGED_PREVIEW_BYTES } from './csv-file-limits'
 import { csvRecordTokens } from './csv-source-record'
 import { serializeCsvRecord } from './csv-serialization'
@@ -85,35 +89,55 @@ export function editCsvTextCells(
     return result
   }
 
-  // Untouched spans alternate with edited records. Only an edited first nonblank record can be a header.
-  const header = parts.findIndex(
-    (part, index) => !isBlankCsvSniffText(index === 0 ? part.slice(document.bom.length) : part)
-  )
-  if (header === -1 || header % 2 === 0) {
-    return result
-  }
-  const [row, values] = entries[(header - 1) / 2]!
-  const original = document.rows[row]!
-  if (
-    !values.some((value, column) => value !== original[column] && value.includes(',')) ||
-    detectCsvDelimiter('', result) === document.delimiter
-  ) {
+  const addsComma = ([row, values]: [number, string[]]): boolean =>
+    values.some((value, column) => value !== document.rows[row]![column] && value.includes(','))
+  if (!entries.some(addsComma) || detectCsvDelimiter('', result) === document.delimiter) {
     return result
   }
 
-  const quoted = serializeCsvRecord(
-    values,
-    document.delimiter,
-    original,
-    csvRecordTokens(document, row),
-    { quoteCommas: true }
-  )
-  // Only the extra ASCII quotes count toward the size limit.
-  const extra = quoted.length - parts[header]!.length
-  if (!extra || bytes + extra >= CSV_PAGED_PREVIEW_BYTES) {
-    return result
+  // A delimiter the user picked by hand is no reason to requote data rows.
+  const wasDetected = detectCsvDelimiter('', document.source) === document.delimiter
+  let extra = 0
+  const joinIfDetected = (): string | null => {
+    if (bytes + extra >= CSV_PAGED_PREVIEW_BYTES) {
+      return null
+    }
+    const candidate = parts.join('')
+    return detectCsvDelimiter('', candidate) === document.delimiter ? candidate : null
   }
-  parts[header] = quoted
-  const candidate = parts.join('')
-  return detectCsvDelimiter('', candidate) === document.delimiter ? candidate : result
+  let sampled = 0
+  let edited = 0
+  for (let row = 0; edited < entries.length && sampled < CSV_SNIFF_RECORDS; row += 1) {
+    const entry = entries[edited]!
+    const isEdited = entry[0] === row
+    // Untouched spans alternate with edited records.
+    const part = edited * 2 + 1
+    const record = isEdited
+      ? parts[part]!
+      : document.source.slice(document.starts[row], document.contentEnds[row])
+    if (isEdited) {
+      edited += 1
+    }
+    if (isBlankCsvSniffText(record)) {
+      continue
+    }
+    sampled += 1
+    if (isEdited && (sampled === 1 || wasDetected) && addsComma(entry)) {
+      parts[part] = serializeCsvRecord(
+        entry[1],
+        document.delimiter,
+        document.rows[row]!,
+        csvRecordTokens(document, row),
+        { quoteCommas: true }
+      )
+      // Only the extra ASCII quotes count toward the size limit.
+      extra += parts[part].length - record.length
+      // Quoting the header alone is often enough.
+      const headerOnly = sampled === 1 ? joinIfDetected() : null
+      if (headerOnly !== null) {
+        return headerOnly
+      }
+    }
+  }
+  return joinIfDetected() ?? result
 }

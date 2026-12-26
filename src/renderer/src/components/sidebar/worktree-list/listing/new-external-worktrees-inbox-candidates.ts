@@ -1,9 +1,17 @@
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '#shared/repository/repo-host-identity'
+import { detectedWorktreesForNotice } from './external-worktree-notice-owner'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type {
   WorktreeVisibilityDefaults,
   Repo
 } from '../../../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
 import { getNewExternalWorktreeInboxWorktrees } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
@@ -13,6 +21,7 @@ import type { NewExternalWorktreesInboxCandidate } from '../../../../../../share
 
 export function buildNewExternalWorktreesInboxCandidates(args: {
   repos: readonly Repo[]
+  allRepos: readonly Repo[]
   visibleWorktrees?: readonly Worktree[]
   detectedWorktreesByRepo: Readonly<Record<string, DetectedWorktreeListResult | undefined>>
   filterRepoIds?: readonly string[]
@@ -20,15 +29,23 @@ export function buildNewExternalWorktreesInboxCandidates(args: {
   visibilityDefaultsByHost?: Partial<Record<ExecutionHostId, WorktreeVisibilityDefaults | null>>
 }): Map<string, NewExternalWorktreesInboxCandidate> {
   const visibleRepoIds = args.visibleWorktrees
-    ? new Set(args.visibleWorktrees.map((worktree) => worktree.repoId))
+    ? new Set(
+        args.visibleWorktrees.map((worktree) =>
+          getRepoHostIdentityForParts(
+            worktree.repoId,
+            getWorktreeExecutionHostId(worktree, undefined)
+          )
+        )
+      )
     : null
   const filterRepoIds = args.filterRepoIds?.length ? new Set(args.filterRepoIds) : null
   const candidates = new Map<string, NewExternalWorktreesInboxCandidate>()
   for (const repo of args.repos) {
+    const repoKey = getRepoHostIdentity(repo)
     if (filterRepoIds && !filterRepoIds.has(repo.id)) {
       continue
     }
-    if (visibleRepoIds && !visibleRepoIds.has(repo.id)) {
+    if (visibleRepoIds && !visibleRepoIds.has(repoKey)) {
       continue
     }
     // A hidden project draws nothing in the sidebar, notices included.
@@ -36,7 +53,7 @@ export function buildNewExternalWorktreesInboxCandidates(args: {
       continue
     }
     const inboxWorktrees = getNewExternalWorktreeInboxWorktrees(
-      args.detectedWorktreesByRepo[repo.id],
+      detectedWorktreesForNotice(args.detectedWorktreesByRepo[repo.id], repo, args.allRepos),
       repo,
       getRepoOwnerWorktreeVisibilityDefaults(
         repo,
@@ -45,7 +62,7 @@ export function buildNewExternalWorktreesInboxCandidates(args: {
       )
     )
     if (inboxWorktrees.length > 0) {
-      candidates.set(repo.id, { repo, inboxWorktrees })
+      candidates.set(repoKey, { repo, inboxWorktrees })
     }
   }
   return candidates

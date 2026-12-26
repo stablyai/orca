@@ -1,10 +1,11 @@
 import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
 import { MCP_SKILL_NOTICES } from '../../../../shared/native-chat/input/composer/native-chat-reported-skill'
-import { record, stringRecord, type McpSkillEntry } from '../../../mcp-skills/mcp-skill-entries'
+import { stringRecord, type McpSkillEntry } from '../../../mcp-skills/mcp-skill-entries'
 import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'
 import type { ClaudeOAuthCredentialReadResult } from '../../../rate-limits/providers/claude/claude-oauth-credentials'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export type McpSkillOffer = { server: McpSkillsServer; entry: McpSkillEntry }
 export type ClaudeOAuthMetadata = Pick<
@@ -29,11 +30,11 @@ const RAW_PLAN = /^(?:(pro|max(?:_\d+x)?)|(team|enterprise))$/i
 const DISPLAY_PLAN = /^claude (?:(pro|max(?: \d+x)?)|(team|enterprise))$/i
 const MANAGED = new Set(['plugin', 'managed', 'enterprise'])
 const escToken = (s: string) => s.replace(/%/g, '%25').replace(/:/g, '%3A')
-const isStdio = (row: McpServerStatus) => (record(row.config)?.type ?? 'stdio') === 'stdio'
+const isStdio = (row: McpServerStatus) => (asPlainRecord(row.config)?.type ?? 'stdio') === 'stdio'
 const isManagedOrPlugin = (r: McpServerStatus) =>
   MANAGED.has(String(r.source ?? '')) || MANAGED.has(String(r.scope ?? ''))
 const httpServerOf = (row: McpServerStatus): McpSkillsServer | null => {
-  const c = record(row.config)
+  const c = asPlainRecord(row.config)
   return c?.type === 'http' && typeof c.url === 'string'
     ? { name: row.name, transport: 'http', url: c.url, headers: stringRecord(c.headers) }
     : null
@@ -58,8 +59,8 @@ function createClaudeManagedOAuthMatcher(entries: ClaudeOAuthMetadata['mcpOAuthS
 }
 
 function mcpSkillsPolicy(settings: unknown, account: unknown, rawPlanType?: string) {
-  const root = record(settings)
-  const acct = record(account)
+  const root = asPlainRecord(settings)
+  const acct = asPlainRecord(account)
   if (!root || root.withheld === true || !Array.isArray(root.sources) || !acct) {
     return undefined
   }
@@ -72,12 +73,12 @@ function mcpSkillsPolicy(settings: unknown, account: unknown, rawPlanType?: stri
     acct.tokenSource === 'none'
   const raw = typeof rawPlanType === 'string' ? rawPlanType.trim() : ''
   const match = blocked ? null : raw ? RAW_PLAN.exec(raw) : DISPLAY_PLAN.exec(display)
-  const managed = root.sources.map(record).filter((e) => e?.source === 'policySettings')
+  const managed = root.sources.map(asPlainRecord).filter((e) => e?.source === 'policySettings')
   const strictPluginOnly = managed.some((e) => {
-    const v = record(e?.settings)?.strictPluginOnlyCustomization
+    const v = asPlainRecord(e?.settings)?.strictPluginOnlyCustomization
     return v === true || (Array.isArray(v) && v.includes('skills'))
   })
-  const flags = managed.map((e) => record(e?.settings)?.disableDirectMcpSkills)
+  const flags = managed.map((e) => asPlainRecord(e?.settings)?.disableDirectMcpSkills)
   return match?.[1]
     ? { allowed: !flags.includes(true), strictPluginOnly }
     : match?.[2]
@@ -218,7 +219,7 @@ export class ClaudeMcpSkills {
       })
     )
     for (const { row, server, listing } of listings) {
-      const http = record(row.config)?.type === 'http'
+      const http = asPlainRecord(row.config)?.type === 'http'
       const notice =
         http && row.status === 'pending'
           ? MCP_SKILL_NOTICES.connecting

@@ -256,7 +256,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   }
 
   async scrubBotToolSecrets(bot: Bot, agent?: BotAgent) {
-    const { scrubBotToolSecrets: scrub } = await import('../rpc/methods/bots-tools')
+    const { scrubBotToolSecrets: scrub } = await import('../rpc/methods/bots/tools/bots-tools')
     return scrub(this.deps.host.service, bot, agent)
   }
 

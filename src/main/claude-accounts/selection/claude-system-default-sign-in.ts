@@ -16,7 +16,7 @@ import {
   parseClaudeOAuthCredentialsJson,
   type ClaudeOAuthCredentialReadResult
 } from '../../rate-limits/providers/claude/claude-oauth-credentials'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { readUserClaudeConfigDir } from '../profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../profiles/routing/claude-profile-installed-router'
 import { claudeStateFileAsync } from '../sign-in/claude-account-folder'

@@ -7,8 +7,8 @@ import { dfAvailableKb } from '../../managed-server/host-state/remote-filesystem
 import { halfSpeed, HALF_SPEED_CHUNK_BYTES } from '../../managed-server/install/half-speed-read'
 import { isGlibcBelow } from '../../managed-server/install/pinned-runtime-host-target'
 import { probeLinuxLibc, UnidentifiedHostLibcError } from '../../node-runtime/linux-libc-probe'
-import { BunAotDownloadError } from '../../runtime/bun-aot-runtime-stream'
-import { guestHelpersFileSelection } from '../../runtime/linux-server-selection'
+import { BunAotDownloadError } from '../../bun-runtime/bun-aot-runtime-stream'
+import { guestHelpersFileSelection } from '../../bun-runtime/linux-server-selection'
 import {
   downloadGuestHelpers,
   findGuestHelpers,
