@@ -13,7 +13,7 @@ export function localGenerationLaneKey(
   laneId?: string
 ): string {
   const key = `${operation}:local:${cwd}`
-  return laneId ? `${key}:${laneId}` : key
+  return laneId ? `${key}\0${laneId}` : key
 }
 
 export function cancelLocalGeneration(
@@ -25,8 +25,15 @@ export function cancelLocalGeneration(
 }
 
 export function cancelLocalNaming(cwd: string): void {
-  cancelLocalGeneration('branch-name', cwd)
-  cancelLocalGeneration('conversation-name', cwd)
+  const baseKeys = [
+    localGenerationLaneKey('branch-name', cwd),
+    localGenerationLaneKey('conversation-name', cwd)
+  ]
+  for (const [laneKey, cancel] of cancelTokensByLane) {
+    if (baseKeys.some((base) => laneKey === base || laneKey.startsWith(`${base}\0`))) {
+      cancel()
+    }
+  }
 }
 
 export function setLocalGenerationCancelToken(laneKey: string, cancel: () => void): void {
