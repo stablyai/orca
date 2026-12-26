@@ -52,6 +52,7 @@ import {
   isStaleSelfDelivery,
   prepareRoutedPdfRequest
 } from './bot-open-target'
+import { showRoutedGroupRoom } from './routed-group-room-open'
 
 /** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
 export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
@@ -62,7 +63,10 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openRequestedBotTarget(request, signal))
   }
-  if (target.kind === 'groupRoom' || target.kind === 'needsYou') {
+  if (target.kind === 'groupRoom') {
+    return showRoutedGroupRoom(request, target.roomId)
+  }
+  if (target.kind === 'needsYou') {
     await openRequestedBotTarget(request)
     return
   }
