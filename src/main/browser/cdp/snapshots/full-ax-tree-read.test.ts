@@ -1,6 +1,11 @@
 import { EventEmitter } from 'node:events'
 import { expect, it } from 'vitest'
-import { readFullAxTree, type AxTreePage } from './full-ax-tree-read'
+import {
+  isPieceReadEvent,
+  noteClientAccessibility,
+  readFullAxTree,
+  type AxTreePage
+} from './full-ax-tree-read'
 
 type Tree = Record<string, string[]>
 
@@ -52,4 +57,29 @@ it.each<[string, Tree, (id: string, debug: EventEmitter) => void]>([
   ]
 ])('reads the page whole when %s', async (_what, tree, onRead) => {
   expect(await read(tree, onRead)).toEqual(FRESH)
+})
+
+// These events skip password masking, so a client must not see the ones Orca's own read causes.
+it('claims change events only while it reads', async () => {
+  const seen: boolean[] = []
+  const page = openPage({ root: ['a'], a: ['x'] }, () => {
+    seen.push(isPieceReadEvent(page, 'Accessibility.nodesUpdated'))
+  })
+  await readFullAxTree(page, {}, undefined, () => false)
+  expect(seen).toEqual([true, true])
+  expect(isPieceReadEvent(page, 'Accessibility.nodesUpdated')).toBe(false)
+})
+
+it('leaves accessibility off when the client turns it off during a read', async () => {
+  const sent: string[] = []
+  const page = openPage({ root: ['a'], a: ['x'] }, () =>
+    noteClientAccessibility(page, 'Accessibility.disable')
+  )
+  const { sendCommand } = page.debugger
+  page.debugger.sendCommand = (method, params) => {
+    sent.push(method)
+    return sendCommand(method, params)
+  }
+  expect(await readFullAxTree(page, {}, undefined, () => false)).toEqual(FRESH)
+  expect(sent).not.toContain('Accessibility.enable')
 })

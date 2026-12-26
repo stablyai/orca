@@ -1,5 +1,8 @@
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
-import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
+import {
+  assertRemoteCliPageAccess,
+  readRemoteCliAdmittedPage
+} from '../../routing/input-ownership/remote-cli-page-admission'
 
 type SendCdp = (method: string, params: Record<string, unknown>) => Promise<unknown>
 type DebuggerListener = (event: unknown, method: string, params: unknown, from?: string) => void
@@ -25,8 +28,29 @@ const CONCURRENT_READS = 64
 const CHANGED_READS_BEFORE_PAUSE = 2
 const PAUSE_MS = 5_000
 const changedReads = new WeakMap<AxTreePage, { count: number; at: number }>()
-/** Pages being read in pieces: ending one read stops the change events another would rely on. */
-const pagesInPieces = new WeakSet<AxTreePage>()
+type PieceRead = { sessionId?: string; interrupted: boolean; turnedOff: boolean }
+/** One per page: ending a read stops the change events another would rely on. */
+const pieceReads = new WeakMap<AxTreePage, PieceRead>()
+
+/** True for change events only Orca's own read asked for: they bypass password masking. */
+export function isPieceReadEvent(page: AxTreePage, method: string, sessionId?: string): boolean {
+  const read = pieceReads.get(page)
+  return method === 'Accessibility.nodesUpdated' && !!read && read.sessionId === sessionId
+}
+
+/** Call before forwarding a client's command: its choice to turn accessibility off must stand. */
+export function noteClientAccessibility(
+  page: AxTreePage,
+  method: string,
+  sessionId?: string
+): void {
+  const read = pieceReads.get(page)
+  const turnsOff = method === 'Accessibility.disable'
+  if (read?.sessionId === sessionId && read && (turnsOff || method === 'Accessibility.enable')) {
+    read.interrupted = true
+    read.turnedOff = turnsOff
+  }
+}
 
 function recentChangedReads(page: AxTreePage): number {
   const seen = changedReads.get(page)
@@ -93,6 +117,9 @@ async function walkAxTree(
     next += batch.length
     await Promise.all(batch.map(readChildren))
   }
+  if (mustStop()) {
+    return null
+  }
   // Events for changes made during the walk arrive before this reply; a new document has a new root.
   const last = await readRoot(send, frame)
   return mustStop() || last?.nodeId !== root.nodeId ? null : inTreeOrder(root, nodes)
@@ -107,10 +134,11 @@ async function readInPieces(
 ): Promise<AxNode[] | null> {
   const { debugger: dbg } = page
   let changed = false
+  const read: PieceRead = { sessionId, interrupted: false, turnedOff: false }
   const onMessage: DebuggerListener = (_event, method, _params, from) => {
-    changed ||= method === 'Accessibility.nodesUpdated' && (from || undefined) === sessionId
+    changed ||= isPieceReadEvent(page, method, from || undefined)
   }
-  pagesInPieces.add(page)
+  pieceReads.set(page, read)
   dbg.on('message', onMessage)
   try {
     // Fails when accessibility is off for this client, which must then stay off.
@@ -119,11 +147,11 @@ async function readInPieces(
       return null
     }
     try {
-      return await walkAxTree(send, frame, root, () => changed || isCancelled())
+      return await walkAxTree(send, frame, root, () => changed || read.interrupted || isCancelled())
     } finally {
       // Otherwise every node read keeps sending events, and a large later change stalls main.
       // Sent directly: it reads nothing, and must run after access is revoked too.
-      if (!page.isDestroyed() && dbg.isAttached()) {
+      if (!read.turnedOff && !page.isDestroyed() && dbg.isAttached()) {
         const reset = ['Accessibility.disable', 'Accessibility.enable']
         await Promise.allSettled(reset.map((method) => dbg.sendCommand(method, {}, sessionId)))
       }
@@ -133,7 +161,7 @@ async function readInPieces(
       changedReads.set(page, { count: recentChangedReads(page) + 1, at: Date.now() })
     }
     dbg.removeListener('message', onMessage)
-    pagesInPieces.delete(page)
+    pieceReads.delete(page)
   }
 }
 
@@ -157,12 +185,14 @@ export async function readFullAxTree(
     Object.keys(rest).length === 0 &&
     // Chromium itself must refuse a malformed frame.
     (frameId === undefined || typeof frameId === 'string') &&
-    !pagesInPieces.has(page) &&
+    !pieceReads.has(page) &&
     recentChangedReads(page) < CHANGED_READS_BEFORE_PAUSE
   ) {
     const frame = frameId === undefined ? {} : { frameId }
     const nodes = await readInPieces(page, send, frame, sessionId, isCancelled).catch(() => null)
     if (nodes) {
+      // The clean-up waited after the last checked step.
+      assertRemoteCliPageAccess(page.id)
       return { nodes }
     }
   }

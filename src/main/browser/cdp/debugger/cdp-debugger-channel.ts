@@ -13,7 +13,11 @@ import {
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
 import { noteGuestNetworkCommand } from './guest-network-record-release'
-import { readFullAxTree } from '../snapshots/full-ax-tree-read'
+import {
+  isPieceReadEvent,
+  noteClientAccessibility,
+  readFullAxTree
+} from '../snapshots/full-ax-tree-read'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
 import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
 import {
@@ -69,10 +73,11 @@ export class CdpDebuggerChannel {
         Record<string, unknown>,
         string | undefined
       ]
-      // Hide Orca-owned frame sessions and drags that the client did not request.
+      // Hide Orca-owned frame sessions, drags and page reads that the client did not request.
       if (
         isOrcaFrameSessionTraffic(this.webContents, method, params, sessionId || undefined) ||
-        isOrcaInterceptedDrag(this.webContents, method)
+        isOrcaInterceptedDrag(this.webContents, method) ||
+        isPieceReadEvent(this.webContents, method, sessionId || undefined)
       ) {
         return
       }
@@ -194,6 +199,7 @@ export class CdpDebuggerChannel {
     let screencastHold: (() => void) | null = null
     try {
       screencastHold = this.trackScreencast(method, msgSessionId)
+      noteClientAccessibility(this.webContents, method, sessionId)
       const pending =
         method === 'Accessibility.getFullAXTree'
           ? readFullAxTree(
