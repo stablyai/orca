@@ -1,4 +1,4 @@
-/** Trims unescaped whitespace like before, but keeps a `\ `-escaped trailing space: dropping it leaves a dangling `\` that rg rejects. */
+/** Trims whitespace but keeps an escaped trailing space, since a dangling `\` makes rg reject the glob. */
 function trimSearchGlobPattern(pattern: string): string {
   let end = pattern.length
   while (end > 0 && /\s/.test(pattern[end - 1])) {
