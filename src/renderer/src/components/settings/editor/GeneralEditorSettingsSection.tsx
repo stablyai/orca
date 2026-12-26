@@ -17,6 +17,7 @@ import { EditorFontFamilySetting } from './EditorFontFamilySetting'
 import { EditorFormatOnSaveSetting } from './EditorFormatOnSaveSetting'
 import { EditorInsertFinalNewlineSetting } from './EditorInsertFinalNewlineSetting'
 import { EditorEndOfLineSetting } from './EditorEndOfLineSetting'
+import { EditorGitChangeGutterSetting } from './EditorGitChangeGutterSetting'
 import { EditorTypographySettings } from './EditorTypographySettings'
 import { AutoSaveDelaySetting } from './AutoSaveDelaySetting'
 import { DiffDefaultViewSetting } from './DiffDefaultViewSetting'
@@ -103,6 +104,7 @@ export function GeneralEditorSettingsSection({
             onChange={() => updateSettings({ editorInlineBlame: !settings.editorInlineBlame })}
           />
         </SearchableSetting>
+        <EditorGitChangeGutterSetting settings={settings} updateSettings={updateSettings} />
       </SettingsGroup>
       <SettingsGroup title={t('settings.general.editorGroups.diffs', 'Diffs')}>
         <DiffDefaultViewSetting settings={settings} updateSettings={updateSettings} />
