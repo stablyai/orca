@@ -43,7 +43,7 @@ async function listUntracked(
     .filter(({ path }) => !parents.has(path))
 }
 
-type NamedFolder = { prefix: string; suffix: string; maxDepth: number }
+type NamedFolder = { prefix: string; suffix: string; maxDepth: number; wildcardOnly: boolean }
 
 /** Folder names a pattern spells out before its last segment, as literal text around any wildcards. */
 function namedFolders(patterns: readonly string[]): NamedFolder[] {
@@ -59,10 +59,11 @@ function namedFolders(patterns: readonly string[]): NamedFolder[] {
       return folders.map((segment) => ({
         prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
         suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase(),
-        maxDepth
+        maxDepth,
+        wildcardOnly: /^[*?]+$/.test(segment) && segment !== '**'
       }))
     })
-    .filter(({ prefix, suffix }) => prefix || suffix)
+    .filter(({ prefix, suffix, wildcardOnly }) => prefix || suffix || wildcardOnly)
 }
 
 /** Git for Windows turns a pathspec backslash into a slash, so wildcards are escaped as one-character classes. */
@@ -90,7 +91,11 @@ function searchScope(
   }
   const isNodeModules = (path: string): boolean => `/${path}`.endsWith(`/${NODE_MODULES}`)
   // One rule covers every node_modules, since a monorepo can hold more than a command line can list.
-  const excludes = isNamed(NODE_MODULES) ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
+  const nodeModulesNamed = named.some(
+    ({ prefix, suffix }) =>
+      (prefix || suffix) && NODE_MODULES.startsWith(prefix) && NODE_MODULES.endsWith(suffix)
+  )
+  const excludes = nodeModulesNamed ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
   for (const { path, isDirectory } of ignored) {
     if (isDirectory && !isNodeModules(path) && !isNamed(path)) {
       excludes.push(`:(exclude,glob)${escapeGlobPath(path)}/**`)
