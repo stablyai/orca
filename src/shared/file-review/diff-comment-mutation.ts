@@ -23,7 +23,10 @@ export function sameReviewedCommit(
   a: ReviewedCommit | undefined,
   b: ReviewedCommit | undefined
 ): boolean {
-  return a?.commitOid === b?.commitOid && a?.parentOid === b?.parentOid
+  return (
+    a?.commitOid.toLowerCase() === b?.commitOid.toLowerCase() &&
+    a?.parentOid?.toLowerCase() === b?.parentOid?.toLowerCase()
+  )
 }
 
 export function matchesDeliveredDiffComment(
@@ -103,7 +106,20 @@ function keepReviewedCommit(current: DiffComment, requested: DiffComment): DiffC
   }
   // Older clients can edit a note without carrying its immutable creation metadata.
   const { reviewedCommit: _requestedCommit, ...body } = requested
-  return current.reviewedCommit ? { ...body, reviewedCommit: current.reviewedCommit } : body
+  const restored = current.reviewedCommit
+    ? { ...body, reviewedCommit: current.reviewedCommit }
+    : body
+  // A writer that did not see this commit cannot acknowledge delivery of it.
+  if (
+    requested.sentAt !== undefined &&
+    !sameReviewedCommit(current.reviewedCommit, requested.reviewedCommit)
+  ) {
+    const { sentAt: _requestedSentAt, ...note } = restored
+    return matchesDeliveredDiffComment(current, restored) && current.sentAt !== undefined
+      ? { ...note, sentAt: current.sentAt }
+      : note
+  }
+  return restored
 }
 
 function preserveReviewedCommits(
@@ -140,6 +156,14 @@ export function mergeDiffCommentMutation(
     if (!after) {
       // A legacy list writer cannot retire a commit context it never received.
       return sameReviewedCommit(before.reviewedCommit, comment.reviewedCommit) ? [] : [comment]
+    }
+    if (
+      after.sentAt !== undefined &&
+      after.sentAt !== before.sentAt &&
+      matchesDeliveredDiffComment(before, after) &&
+      !sameReviewedCommit(after.reviewedCommit, comment.reviewedCommit)
+    ) {
+      return [comment]
     }
     return [
       JSON.stringify(before) === JSON.stringify(after)
