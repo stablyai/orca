@@ -1,3 +1,4 @@
+import { holdAllowance, noteCodexRefusal, type Owner } from './codex-allowance'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
@@ -32,6 +33,8 @@ type BackendRateLimitWindow = {
 type BackendUsageResponse = {
   plan_type?: string
   rate_limit?: {
+    allowed?: unknown
+    limit_reached?: unknown
     primary_window?: BackendRateLimitWindow | null
     secondary_window?: BackendRateLimitWindow | null
   } | null
@@ -77,21 +80,23 @@ export async function fetchCodexRateLimitsViaBackend(
   if (!headers || signal.aborted) {
     return null
   }
-  return requestCodexBackendUsage(request, headers, signal)
+  return requestCodexBackendUsage(request, headers, signal, options?.allowanceOwner)
 }
 
 /** One usage GET with resolved auth headers; null when the response has no usable reading. */
 export async function requestCodexBackendUsage(
   request: CodexBackendRequest,
   headers: Record<string, string>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  owner?: Owner
 ): Promise<ProviderRateLimits | null> {
   const response = await request(CODEX_USAGE_URL, { headers, signal })
   if (!response.ok) {
-    await cancelUnreadResponseBody(response)
     if (response.status === 429) {
       const now = Date.now()
       const retryAfter = parseUsageRetryAfterMs(response.headers.get('retry-after'), now)
+      const hold = owner && holdAllowance(owner, now + (retryAfter ?? 0))
+      await Promise.all([cancelUnreadResponseBody(response), hold])
       return {
         provider: 'codex',
         session: null,
@@ -106,6 +111,7 @@ export async function requestCodexBackendUsage(
         }
       }
     }
+    await cancelUnreadResponseBody(response)
     if (response.status === 401) {
       return {
         provider: 'codex',
@@ -120,6 +126,15 @@ export async function requestCodexBackendUsage(
     return null
   }
   const payload = (await response.json()) as BackendUsageResponse
+  const limit = payload?.rate_limit
+  if (
+    owner &&
+    (limit?.allowed === false ||
+      limit?.limit_reached === true ||
+      [limit?.primary_window, limit?.secondary_window].some((w) => w?.used_percent === 100))
+  ) {
+    noteCodexRefusal(owner.login, Date.now())
+  }
   if (typeof payload.plan_type !== 'string') {
     return null
   }

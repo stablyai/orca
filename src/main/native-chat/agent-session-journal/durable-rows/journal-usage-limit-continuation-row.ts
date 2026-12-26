@@ -5,8 +5,8 @@ export function isUsageLimitContinuationRow(value: unknown): boolean {
     isPlainRecord(value) &&
     typeof value.turnItemId === 'string' &&
     value.turnItemId.length > 0 &&
-    typeof value.resetsAt === 'number' &&
-    Number.isFinite(value.resetsAt) &&
-    value.resetFromSwitch === true
+    ((value.resetFromSwitch === false && value.resetsAt === undefined) ||
+      (typeof value.resetsAt === 'number' && Number.isFinite(value.resetsAt))) &&
+    typeof value.resetFromSwitch === 'boolean'
   )
 }

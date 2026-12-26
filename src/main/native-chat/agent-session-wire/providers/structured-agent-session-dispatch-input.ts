@@ -1,3 +1,4 @@
+import type { RefillGuard } from '../../../codex/structured/launch/codex-refill-login'
 import { StructuredAgentSessionInputNotAdmitted } from '../delivery/structured-agent-session-input-admission'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -10,7 +11,7 @@ import type { StructuredAgentSessionAdmitFreshInput } from '../delivery/structur
  *  characters of the one text block their words were merged into. */
 export type AgentSessionPrependedContext = { blocks: number } | { textChars: number }
 
-export type StructuredAgentSessionDispatchInput = {
+export type StructuredAgentSessionDispatchInput = RefillGuard & {
   /** A live batch may only be delivered to this turn. */
   liveTurnId?: string
   sessionId: string

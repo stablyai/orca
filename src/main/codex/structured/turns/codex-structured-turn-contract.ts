@@ -15,6 +15,7 @@ export type CodexTurnHost = {
   threadId: string
   permissions?: CodexSession['permissions']
   options: Map<string, string>
+  refillTurn?: CodexSession['refillTurn']
   appliedTurnOptions?: Readonly<Record<string, string>>
   appliedTurnInputOptions?: Readonly<Record<string, string>>
   appliedSettings?: CodexSession['appliedSettings']
@@ -29,6 +30,7 @@ export type CodexTurnHost = {
 }
 
 export type CodexTurnInput = {
+  canStartRefill?: (model: string | undefined) => boolean
   clientMessageId: string
   body: AgentJournalMessageItem
   requestedAt?: number

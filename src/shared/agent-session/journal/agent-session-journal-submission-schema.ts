@@ -29,9 +29,10 @@ export const AgentJournalSubmissionSchema = lazyZodSchema(() =>
     usageLimitContinuation: z
       .object({
         turnItemId: z.string().min(1),
-        resetsAt: z.number().finite(),
-        resetFromSwitch: z.literal(true)
+        resetsAt: z.number().finite().optional(),
+        resetFromSwitch: z.boolean()
       })
+      .refine((t) => !t.resetFromSwitch || t.resetsAt !== undefined)
       .optional(),
     // The kind only; an object's other keys (a sender) are stripped, never published.
     source: z.object({ kind: z.string() }).optional(),

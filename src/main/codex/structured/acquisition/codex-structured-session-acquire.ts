@@ -1,10 +1,7 @@
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import * as accounts from '../launch/codex-structured-launch-account'
-import {
-  CODEX_STRUCTURED_HANDLE_NAMESPACE,
-  isAgentSessionProviderHandleInNamespace
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import * as handles from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type * as Adapter from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import * as acqLifecycle from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
@@ -47,15 +44,16 @@ export async function acquireCodexStructuredSession(input: {
   const { previousAttempt, attempt } = acquisitions.start(sessionId)
   const start = {
     startedFor: acquireInput.startedFor,
+    codexRefill: acquireInput.restartAccountCurrent?.codexRefill,
     passive: acquireInput.startedFor === undefined && acquireInput.passiveRelayRebind === true,
     current: () => !attempt.cancelled && !acquireInput.signal?.aborted
   }
   const acquisition = attempt.window
   let unbindReadingControl: (() => void) | undefined
   const provenHandle = acquireInput.identity.providerHandle
+  const namespace = handles.CODEX_STRUCTURED_HANDLE_NAMESPACE
   let primaryThreadId =
-    provenHandle &&
-    isAgentSessionProviderHandleInNamespace(provenHandle, CODEX_STRUCTURED_HANDLE_NAMESPACE)
+    provenHandle && handles.isAgentSessionProviderHandleInNamespace(provenHandle, namespace)
       ? provenHandle.nativeId
       : null
   const subagentExecutions = new CodexSubagentExecutions()

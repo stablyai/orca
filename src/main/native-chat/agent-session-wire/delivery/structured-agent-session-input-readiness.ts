@@ -14,7 +14,11 @@ import type {
 } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
-import { structuredAgentSessionStartFailure } from '../startup/structured-agent-session-failure-text'
+import {
+  structuredAgentSessionStartFailure,
+  structuredAgentSessionStartFailureFact,
+  type StructuredAgentSessionStartFailureCause
+} from '../startup/structured-agent-session-failure-text'
 import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
@@ -49,6 +53,58 @@ export function followRestartSelection(
   return cardId
 }
 
+export function refillNoLongerCurrent(
+  session: StructuredAgentSessionHostSession,
+  next: AgentJournalSubmission
+): boolean {
+  const pin = session.restartSelection
+  return (
+    next.usageLimitContinuation?.resetFromSwitch === false &&
+    (pin?.messageId !== next.clientMessageId ||
+      'targetAccount' in pin ||
+      !pin.current.codexRefill ||
+      !pin.current(undefined))
+  )
+}
+
+// The first child refused before enqueue, and its replacement never took the input.
+export function neverReachedAgent(cause?: StructuredAgentSessionStartFailureCause) {
+  const fact = cause
+    ? structuredAgentSessionStartFailureFact(cause)
+    : agentSessionFailureFact('restartFailed')
+  return { failure: { ...fact, neverReachedAgent: true as const } }
+}
+
+export function undeliveredRefill() {
+  return {
+    state: 'rejected' as const,
+    ...agentSessionFailureWords(
+      agentSessionFailureFact('notDelivered', { neverReachedAgent: true }),
+      { surface: 'rejection' }
+    )
+  }
+}
+
+export function rejectRefill(
+  session: StructuredAgentSessionHostSession,
+  next: AgentJournalSubmission,
+  fence: number
+) {
+  return rejectUnreadyInput(session, next, fence, undeliveredRefill(), false)
+}
+
+export function restartChecks(
+  session: StructuredAgentSessionHostSession,
+  next: AgentJournalSubmission
+) {
+  const pin = session.restartSelection
+  return {
+    ...(pin?.messageId === next.clientMessageId &&
+      !('targetAccount' in pin) && { codexRefill: pin.current.codexRefill }),
+    settled: (id: string) => settleRestartSelection(session, id)
+  }
+}
+
 /** A settled restart send needs no account check and no journal read on the next restart. */
 export function settleRestartSelection(
   session: Pick<StructuredAgentSessionHostSession, 'restartSelection'> | undefined,
@@ -67,14 +123,18 @@ export function settlePublishedRestartSelection(
   const dispatch = publication.promptDispatches?.find(
     (entry) => entry.clientMessageId === selection?.messageId
   )
-  if (!dispatch) {
+  if (!selection || !dispatch) {
     return
+  }
+  // A cancelled cut won't be scanned again. Release its trial only on committed non-delivery.
+  if (dispatch.state === 'rejected' && dispatch.refillUnsent && 'current' in selection) {
+    selection.current.releaseRefill?.()
   }
   // A refused send returned to its card keeps the account check for redelivery.
   const cardId = dispatch.queuedMessageId ?? dispatch.clientMessageId
   if (
     dispatch.state === 'accepted' ||
-    (dispatch.state === 'unknown' && selection && 'targetAccount' in selection) ||
+    (dispatch.state === 'unknown' && 'targetAccount' in selection) ||
     (dispatch.state === 'rejected' &&
       !publication.cards.some(
         (card) => card.messageId === cardId && isUnsettledQueuedMessage(card)
@@ -212,6 +272,7 @@ export async function assertStructuredAgentSessionInputReady(input: {
   }
   const selection = session.restartSelection
   if (
+    refillNoLongerCurrent(session, next) ||
     (replayAccount && !replayIdentityValid) ||
     (selection?.messageId === next.clientMessageId &&
       !('targetAccount' in selection

@@ -11,6 +11,7 @@ import type { AgentJournalCursor } from '../../../../shared/agent-session/journa
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalAcceptanceReceipt } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { refusedUsageLimitRefill } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { JournalWriterOperation } from '../writing/journal-writer-command'
 import {
@@ -288,14 +289,13 @@ export function applyJournalDomainDispatch(
     observedAt: savedAt,
     clientMessageId: input.clientMessageId
   })
-  const current = journalDomainSubmission(
-    new JournalSqlScope(db, target.sessionId, target.epoch),
-    input.clientMessageId
-  )
+  const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
+  const current = journalDomainSubmission(scope, input.clientMessageId)
   result.promptDispatches = [
     {
       clientMessageId: input.clientMessageId,
       state: input.state,
+      ...(current && refusedUsageLimitRefill(current) && { refillUnsent: true as const }),
       ...(current?.queuedMessageId ? { queuedMessageId: current.queuedMessageId } : {})
     }
   ]

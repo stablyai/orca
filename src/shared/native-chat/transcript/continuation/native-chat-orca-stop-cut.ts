@@ -90,6 +90,7 @@ export function latestNativeChatTurnSinceRequest(
   onPassed?: (item: AgentJournalRenderItem) => void,
   options?: {
     ignoreUnconfirmedPending?: boolean
+    skipUser?: (itemId: string) => boolean
     /** A conversation command (e.g. /compact) counts as a request and its turn as the latest
      *  turn; only steers are skipped. */
     countCommandTurns?: boolean
@@ -132,6 +133,9 @@ export function latestNativeChatTurnSinceRequest(
       continue
     }
     if (item.body.kind === 'message' && item.body.role === 'user') {
+      if (options?.skipUser?.(item.itemId)) {
+        continue
+      }
       return null
     }
     const turn = readAgentJournalTurn(item.body)

@@ -18,21 +18,16 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import type { AgentSessionLaunchAccountProof } from '../../../runtime/agent-session/ownership/agent-session-owner-proof'
-import type {
-  CodexAppServerConnection,
-  CodexLaunchAccountBinding
-} from '../../app-server/codex-app-server-connection-types'
+import type * as connections from '../../app-server/codex-app-server-connection-types'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { codexReplayAuthEpochForHome, codexAuthIdentityCurrent } from './codex-auth-epoch'
-import {
-  bindReplayAccountIdentity,
-  hasReplayAccountIdentity,
-  replayAccountIdentityCurrent
-} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
+import * as replay from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
+import { codexRefillLogin, currentCodexLogin } from './codex-refill-login'
 
 export type NamedCheck = Pick<CodexPreparedLaunchAccount, 'checkNamed'>
 export type CodexPreparedLaunchAccount = {
+  refill?: connections.CodexLaunchAccountBinding['refill']
   home: AgentSessionAccountHome
   route: AgentSessionLaunchedAccountRoute
   accountId?: string
@@ -61,7 +56,9 @@ export function classifyPreparedCodexLaunchAccount(
   const owners = hostAccounts.filter((a) => same(a.managedHomePath))
   if (hostId !== null && hostId === hostIdBefore) {
     if (owners.length === 1 && owners[0].id === hostId) {
-      return { home, route: 'managed', accountId: hostId }
+      const refill = codexRefillLogin(owners[0])
+      const verified = refill && currentCodexLogin(path, hostId) === refill.login
+      return { home, route: 'managed', accountId: hostId, ...(verified && { refill }) }
     }
   } else if (
     hostId === null &&
@@ -77,7 +74,7 @@ export function classifyPreparedCodexLaunchAccount(
 export function verifyCodexLaunchAccountBinding(
   prepared: CodexPreparedLaunchAccount | null,
   codexHome: string
-): CodexLaunchAccountBinding {
+): connections.CodexLaunchAccountBinding {
   const preparedPath = prepared ? requireLegacyAgentSessionAccountHome(prepared.home).path : null
   if (
     prepared &&
@@ -87,6 +84,7 @@ export function verifyCodexLaunchAccountBinding(
   ) {
     return {
       route: prepared.route,
+      ...(prepared.refill && { refill: prepared.refill }),
       ...(prepared.accountId ? { accountId: prepared.accountId } : {}),
       codexHome
     }
@@ -97,10 +95,10 @@ export function verifyCodexLaunchAccountBinding(
 export function codexRunAccount(
   launch: {
     codexHome: string | null
-    launchAccount?: CodexLaunchAccountBinding
+    launchAccount?: connections.CodexLaunchAccountBinding
     checkNamed?: () => Promise<void>
   },
-  connection?: Pick<CodexAppServerConnection, 'relay' | 'launchAccount'>
+  connection?: Pick<connections.CodexAppServerConnection, 'relay' | 'launchAccount'>
 ): AgentSessionLaunchAccountProof {
   if (connection?.relay?.reattached === true || connection?.relay?.rebuilt === true) {
     return { kind: 'kept' }
@@ -160,7 +158,7 @@ export function codexAcquireReplayAccount(
   }
   return acquire.startedFor !== undefined
     ? codexReplayAccount(launch)
-    : bindReplayAccountIdentity(
+    : replay.bindReplayAccountIdentity(
         agentSessionAccountHome(CODEX_STRUCTURED_AGENT, replayHome(launch)),
         () => false,
         launch.cwd
@@ -182,7 +180,7 @@ export async function codexReplayAccount(launch: ReplayLaunch): Promise<AgentSes
   const versions = codexAuthIdentityCurrent(path, epoch)
     ? await Promise.all(files.map(replayFileVersion))
     : null
-  return bindReplayAccountIdentity(
+  return replay.bindReplayAccountIdentity(
     agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path),
     async () => {
       if (
@@ -215,7 +213,7 @@ export async function codexReplayAccountMatches(
   ) {
     return false
   }
-  return replayAccountIdentityCurrent(fence)
+  return replay.replayAccountIdentityCurrent(fence)
 }
 
 type PrepareHome = NonNullable<RuntimeConstructionDependencies['prepareCodexStructuredLaunch']>
@@ -254,7 +252,7 @@ export function fencedCodexLaunchPreparer(
     const home = await prepare({
       ...input,
       assertHome,
-      reusePreparedLaunch: hasReplayAccountIdentity(fence)
+      reusePreparedLaunch: replay.hasReplayAccountIdentity(fence)
     })
     await assertHome(home)
     return home

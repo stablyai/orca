@@ -386,6 +386,7 @@ export type StructuredAgentSessionConversationNaming = {
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
+  codexRefill?: Provider.RestartAccountCheck['codexRefill']
   admitFreshInput?: inputAdmission.StructuredAgentSessionAdmitHostInput
   continueInput?: inputAdmission.StructuredAgentSessionContinueInput
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>

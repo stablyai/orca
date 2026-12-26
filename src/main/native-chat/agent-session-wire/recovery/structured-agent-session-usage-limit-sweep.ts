@@ -1,3 +1,4 @@
+import { firstPerPool } from './structured-agent-session-usage-limit-codex-refill'
 import type { SelectedAccountChats } from './structured-agent-session-usage-limit-selected'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import * as disp from './structured-agent-session-usage-limit-disposition'
@@ -6,7 +7,7 @@ import type { UsageLimitSweepDeps } from './structured-agent-session-host-backgr
 import {
   attemptIdentity,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
-  usageLimitContinueIdentity as identity,
+  usageLimitCancelIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
@@ -27,6 +28,7 @@ export function resolveUsageLimitReadState(args: {
   const now = deps.now()
   if (
     !cut ||
+    cut.allowanceOnly ||
     deps.host.ephemeralSession?.(id) === true ||
     !holds.schedulable(id, cut, now) ||
     deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt)
@@ -61,11 +63,12 @@ export async function updateUsageLimitCancel(args: {
     const read = activeCut(input.sessionId, await cold.read(input.sessionId, true))
     const cut = read && holds.withSwitchReset(input.sessionId, read)
     const switched = allowSwitch && cut?.resetFromSwitch && cut.turnItemId === input.turnItemId
-    if (!cut || (identity(cut) !== identity(input) && !switched)) {
+    const target = cut ?? (!allowSwitch && (await deps.pendingRefill?.(input.sessionId)))
+    if (!target || (identity(target) !== identity(input) && !switched)) {
       return
     }
     await write(input.sessionId, { turnItemId: input.turnItemId, resetsAt: input.resetsAt })
-    if (allowSwitch) {
+    if (allowSwitch && cut) {
       const provider = deps.host.store.getRecord(input.sessionId)?.provider
       deps.host.usageLimitAutoContinue?.allowSwitchForCut?.(provider, cut.turnEndedAt)
     }
@@ -186,7 +189,7 @@ export async function runUsageLimitContinueSweep(args: {
             }
             await deps.host.store.cancelUsageLimitContinue(id, {
               turnItemId: cut.turnItemId,
-              resetsAt: cut.resetsAt ?? 0
+              resetsAt: cut.allowanceOnly ? 0 : (cut.resetsAt ?? 0)
             })
             deps.publish(id)
           })
@@ -234,7 +237,7 @@ export async function runUsageLimitContinueSweep(args: {
       resetContinue?.observe(id, read, true)
     }
     if (cut && canTry) {
-      holds.askForRelaunchRoom(id, cut, deps.now())
+      holds.askForRelaunchRoom(id, cut, deps.now(), true)
     }
     if (!cut || !canTry || !eligible(id, cut)) {
       let gate: 'switch_pending' | 'not_eligible' | undefined
@@ -261,7 +264,8 @@ export async function runUsageLimitContinueSweep(args: {
     const now = deps.now()
     const readiness = holds.readiness(id, cut, now, retryAt)
     if (readiness === 'ready') {
-      due.push({ kind: 'continue', id, cut, at: attempt?.at ?? 0 })
+      const allowance = holds.verdict(id, cut, now).allowance
+      due.push({ kind: 'continue', id, cut, at: attempt?.at ?? 0, allowance: allowance?.login })
     } else {
       resetContinue?.report(id, readiness)
       if (now >= retryAt && read && deps.accountSwitch?.isSwitchedPending(id, read)) {
@@ -291,7 +295,7 @@ export async function runUsageLimitContinueSweep(args: {
     return send.sendSwitchedUsageLimitContinue({ ...sendCtx, id, cut, onResetGate })
   }
   await send.sendDueUsageLimitContinues({
-    due,
+    due: firstPerPool(due),
     deps,
     restarts,
     onDeferred: (entry, reason) =>

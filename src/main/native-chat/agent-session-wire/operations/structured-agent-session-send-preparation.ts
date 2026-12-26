@@ -20,10 +20,7 @@ import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { journalOpenRefusal } from '../../agent-session-journal/replay/journal-open-failure'
-import {
-  structuredAgentSessionAwaitedCommand,
-  type StructuredAgentSessionAwaitedCommandJournal
-} from './structured-agent-session-command-turn'
+import * as commands from './structured-agent-session-command-turn'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { ReadyOperationSelection } from './structured-agent-session-operation-child'
 import { operationDidNotRun } from './structured-agent-session-operation-did-not-run'
@@ -32,10 +29,7 @@ import type { AgentSessionMutationSessionPreparation } from './structured-agent-
 import { agentSessionOperationOutcomeUnknown } from './structured-agent-session-replay-outcome'
 import { rewindRefusal } from '../rewind/structured-rewind-refusal'
 import { recoverStructuredRewind } from '../rewind/structured-rewind-recovery'
-import {
-  sameProviderChild,
-  structuredAgentSessionConversationFence
-} from '../host/structured-agent-session-provider-child'
+import * as children from '../host/structured-agent-session-provider-child'
 import { conversationCommandInFlight } from './structured-conversation-command-admission'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
@@ -115,7 +109,7 @@ async function recoverRewindOnLiveChild(
       context.deps,
       sessionId,
       journal,
-      structuredAgentSessionConversationFence(context.deps.store, sessionId),
+      children.structuredAgentSessionConversationFence(context.deps.store, sessionId),
       context.deps.adapter
     )
   } catch (error) {
@@ -173,7 +167,7 @@ export function sendPreparation(
       !child ||
       child.phase !== 'ready' ||
       child.close ||
-      !sameProviderChild(child, selection.child)
+      !children.sameProviderChild(child, selection.child)
     ) {
       return rewindRefusal('outcome-unknown')
     }
@@ -187,9 +181,9 @@ export function sendPreparation(
 /** Name the recorded agent and any command a failed start leaves to retry. */
 export function structuredAgentSessionFailureWordsContext(
   record: Pick<AgentSessionRecord, 'provider'> | null,
-  journal?: StructuredAgentSessionAwaitedCommandJournal
+  journal?: commands.StructuredAgentSessionAwaitedCommandJournal
 ): AgentSessionFailureWordsContext {
-  const command = journal && structuredAgentSessionAwaitedCommand(journal)
+  const command = journal && commands.structuredAgentSessionAwaitedCommand(journal)
   return {
     ...(record && isTuiAgent(record.provider)
       ? { agentName: TUI_AGENT_DISPLAY_NAMES[record.provider] }
@@ -282,7 +276,8 @@ export async function beforeSend(
     params.continuation && caller === STRUCTURED_AGENT_SESSION_RESTART_CONTINUATION_CALLER
   const target = params.targetAccount
   const session =
-    record && (target || (restart && record.provider === 'antigravity'))
+    record &&
+    (target || params.restartAccount?.codexRefill || (restart && record.provider === 'antigravity'))
       ? context.sessions.get(record.sessionId)
       : undefined
   if (
@@ -297,6 +292,9 @@ export async function beforeSend(
     throw new RestartContinuationSupersededError()
   }
   const current = session && !target && (params.restartAccount ?? captureRestartAccount())
+  if (params.restartAccount?.codexRefill && !session) {
+    throw new RestartContinuationSupersededError()
+  }
   if (session?.restartSelection) {
     const { messageId, cardId } = session.restartSelection
     const card = await session.journal.queuedMessages.get(cardId ?? messageId)

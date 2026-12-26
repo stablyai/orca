@@ -5,15 +5,11 @@ import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-
 
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
 import { withLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
-import { followRestartSelection } from './structured-agent-session-input-readiness'
+import * as readiness from './structured-agent-session-input-readiness'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
-import {
-  oldestQueuedSubmission,
-  recordStructuredAgentSessionDeliveryFailure,
-  startThatFailedWhileQueued
-} from '../startup/structured-agent-session-start-failure-row'
+import * as failures from '../startup/structured-agent-session-start-failure-row'
 import type { StructuredAgentSessionPendingHandover } from './structured-agent-session-handover'
 import { closeStructuredAgentSessionHandovers } from './structured-agent-session-handing-over'
 import { structuredAgentSessionNextHandover } from './structured-agent-session-opening-send'
@@ -38,7 +34,7 @@ type Prepared =
       before: Promise<void>
     }
 
-type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
+type StartFailure = NonNullable<Awaited<ReturnType<typeof failures.startThatFailedWhileQueued>>>
 
 export class StructuredAgentSessionDeliveryLoop {
   private readonly running = new Map<string, DeliveryProgress>()
@@ -152,7 +148,7 @@ export class StructuredAgentSessionDeliveryLoop {
       await owned(async () => {
         try {
           const session = this.deps.sessions.get(sessionId)
-          const selected = session && (await oldestQueuedSubmission(session))
+          const selected = session && (await failures.oldestQueuedSubmission(session))
           await this.fail(sessionId, { startKey: null, cause }, selected?.clientMessageId ?? null)
         } finally {
           this.stop(sessionId)
@@ -191,11 +187,15 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
     }
-    followRestartSelection(session, oldest)
+    readiness.followRestartSelection(session, oldest)
+    if (readiness.refillNoLongerCurrent(session, oldest)) {
+      await readiness.rejectRefill(session, oldest, this.deps.conversationFence(sessionId))
+      return 'continue'
+    }
     if (this.deps.startFlights?.get(sessionId)) {
       return { start: await progress.claim(sessionId, this.deps, oldest) }
     }
-    const failedStart = await startThatFailedWhileQueued(session, oldest)
+    const failedStart = await failures.startThatFailedWhileQueued(session, oldest)
     if (failedStart) {
       return this.fail(sessionId, failedStart, oldest.clientMessageId)
     }
@@ -266,7 +266,7 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!next) {
       return this.stop(sessionId)
     }
-    followRestartSelection(session, next)
+    readiness.followRestartSelection(session, next)
     if (waited || (await this.deps.childOnOtherAccount?.(sessionId))) {
       await this.deps.retireOutgrownChild(sessionId, undefined, next)
       if (session.child !== awaitedChild || awaitedChild.close) {
@@ -307,7 +307,7 @@ export class StructuredAgentSessionDeliveryLoop {
     const session = this.deps.sessions.get(sessionId)
     if (session) {
       const ctx = await this.deps.failureTextContext(sessionId)
-      await recordStructuredAgentSessionDeliveryFailure(
+      await failures.recordStructuredAgentSessionDeliveryFailure(
         session,
         this.deps.conversationFence(sessionId),
         failure,

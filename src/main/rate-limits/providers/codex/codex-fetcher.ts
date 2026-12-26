@@ -1,3 +1,6 @@
+import { readCodexRefillIdentity } from '../../../codex/structured/launch/codex-refill-login'
+import { allowanceBackoffs } from './codex-allowance-backoff'
+import { refreshRetryFor } from './codex-usage-refresh-retry'
 import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits
@@ -146,7 +149,27 @@ export async function consumeCodexRateLimitResetCredit(options: {
 export async function fetchCodexRateLimits(
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
-  return withUsageReadingAccount(await readCodexRateLimits(options), options?.readingAccount)
+  const slot = options?.readingAccount
+  const owner =
+    slot?.runtime === 'host' && slot.accountId
+      ? await readCodexRefillIdentity(options?.codexHomePath, slot.accountId)
+      : undefined
+  if (owner) {
+    const backoffs = allowanceBackoffs()
+    await backoffs.loaded
+    const until = backoffs.read(owner.subject)
+    if (Number.isFinite(until) && until > Date.now() && !refreshRetryFor(options)) {
+      return withUsageReadingAccount(
+        {
+          ...codexUnavailable('Codex usage is temporarily rate limited.', 'error'),
+          usageMetadata: { failureKind: 'rate-limited', retryAtMs: until }
+        },
+        slot
+      )
+    }
+  }
+  const result = await readCodexRateLimits(owner ? { ...options, allowanceOwner: owner } : options)
+  return withUsageReadingAccount(result, slot)
 }
 
 async function readCodexRateLimits(

@@ -1,3 +1,4 @@
+import type { RefillGuard } from '../../../codex/structured/launch/codex-refill-login'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
@@ -19,7 +20,11 @@ export type StructuredLaunchRequest = {
   spawnToken: string
   accountFence?: AgentSessionRecord['accountHome']
   targetAccount?: TargetAccount
-  start?: { startedFor: string | undefined; passive: boolean; current: () => boolean }
+  start?: {
+    startedFor: string | undefined
+    passive: boolean
+    current: () => boolean
+  } & RefillGuard
   permissionMode?: AgentChatPermissionChoice
 }
 

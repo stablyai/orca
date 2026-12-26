@@ -8,7 +8,11 @@ import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
-import { isJournalSqlSkippedRequestRow } from './request-failures/journal-request-boundary-row'
+import {
+  collectRefillRetries,
+  isJournalSqlSkippedRequestRow,
+  skipRefill
+} from './request-failures/journal-request-boundary-row'
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { JournalStatusItem } from './status/journal-status-items'
@@ -39,6 +43,7 @@ export function latestRequestBoundary(
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
       kind: 'turn'
+      refillRetry?: ReturnType<typeof collectRefillRetries>['retry']
       item: JournalStatusItem['item']
       position: JournalStatusItem['position']
       lifecycle: NonNullable<ReturnType<typeof readAgentJournalTurn>>
@@ -57,6 +62,7 @@ export function latestRequestBoundary(
     return item && (!floor || item.sequence > floor) ? item.body : null
   })
   const maxRows = budget?.remaining
+  const retries = collectRefillRetries()
   const hit = scanJournalRequestBoundary(
     state
       .select({ kind: 'turns', root: true, floor, ...(maxRows !== undefined ? { maxRows } : {}) })
@@ -67,6 +73,7 @@ export function latestRequestBoundary(
     budget,
     ({ item }) =>
       isJournalSqlSkippedRequestRow(state, item, commands) ||
+      skipRefill(state, item, retries.collect) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -78,15 +85,18 @@ export function latestRequestBoundary(
     return { kind: 'user', candidate: hit.candidate }
   }
   const lifecycle = readAgentJournalTurn(item.body)!
+  const { retry: refillRetry } = retries
+  const outcome = readAgentJournalTurnOutcome(lifecycle)
+  if (refillRetry && (item.itemId !== refillRetry.turnItemId || outcome !== 'failure')) {
+    return { kind: 'none' }
+  }
   return {
     kind: 'turn',
+    ...(refillRetry && { refillRetry }),
     item,
     position,
     lifecycle,
-    verdict: agentTurnVerdict({
-      state: lifecycle.state,
-      outcome: readAgentJournalTurnOutcome(lifecycle)
-    })
+    verdict: agentTurnVerdict({ state: lifecycle.state, outcome })
   }
 }
 
@@ -116,7 +126,8 @@ function usageLimitCutForTurn(
     return { bounded: true, cut: null }
   }
   const limit = readJournalSqlTurnUsageLimit(state, latest.item.itemId, floor)
-  if (!limit) {
+  const retry = latest.refillRetry
+  if (!limit || (retry && retry.resetsAt !== limit.resetsAt)) {
     return { bounded: false, cut: null }
   }
   const chainResult = readUsageLimitChain(state, latest.item.itemId, latest.position, budget)
@@ -130,6 +141,9 @@ function usageLimitCutForTurn(
     cut: {
       turnItemId: latest.item.itemId,
       chain: chainResult.chain,
+      ...(retry && {
+        refillRetry: { messageId: retry.messageId, at: retry.at, count: retry.count }
+      }),
       ...(fence === undefined ? {} : { fence }),
       ...(launchAccount ? { launchAccount } : {}),
       ...limit,
@@ -228,7 +242,8 @@ export function readUsageLimitChain(
       budget,
       (candidate) =>
         openerKeys.has(candidate.item.itemId) ||
-        isJournalSqlSkippedRequestRow(state, candidate.item, commands)
+        isJournalSqlSkippedRequestRow(state, candidate.item, commands) ||
+        skipRefill(state, candidate.item, (_, refill) => usageLimitContinueTag(refill) === tag)
     )
     if (prevScan.kind === 'bounded') {
       return { bounded: true, chain }
@@ -256,7 +271,11 @@ export function readUsageLimitChain(
         ? input.usageLimitContinuation.resetsAt
         : undefined)
     if (
-      reset === undefined ||
+      (reset === undefined &&
+        !(
+          input.usageLimitContinuation?.resetFromSwitch === false &&
+          input.usageLimitContinuation.turnItemId === previous.item.itemId
+        )) ||
       usageLimitContinueTag({ turnItemId: previous.item.itemId, resetsAt: reset }) !== tag
     ) {
       break

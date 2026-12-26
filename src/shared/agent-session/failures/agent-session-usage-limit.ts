@@ -15,7 +15,13 @@ type ClaudeBlockerScope = (typeof CLAUDE_BLOCKER_SCOPES)[number]
 
 export type AgentSessionUsageLimitBlocker = { resetsAt?: number } & (
   | { provider: 'claude'; scope: ClaudeBlockerScope }
-  | { provider: 'codex'; scope: 'window'; minutes: number }
+  // An inexact Codex refusal can invalidate an earlier reading, but cannot prove a refill.
+  | {
+      provider: 'codex'
+      scope: 'window'
+      minutes: number
+      reported?: { binding: string; model: string; inexact?: true }
+    }
   | { provider: 'codex'; scope: 'credits' }
 )
 
@@ -52,11 +58,31 @@ function blockerReset(value: unknown): number | undefined {
   return typeof value === 'number' && value > 0 && value <= 8.64e15 ? value : undefined
 }
 
+function readCodexReport(value: unknown) {
+  if (
+    value &&
+    typeof value === 'object' &&
+    'binding' in value &&
+    'model' in value &&
+    typeof value.binding === 'string' &&
+    /^[a-f0-9]{64}$/.test(value.binding) &&
+    typeof value.model === 'string' &&
+    /^[a-zA-Z0-9_.-]{1,128}$/.test(value.model)
+  ) {
+    return {
+      binding: value.binding,
+      model: value.model,
+      ...('inexact' in value && { inexact: true as const })
+    }
+  }
+  return undefined
+}
+
 function readBlocker(value: unknown): AgentSessionUsageLimitBlocker | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return undefined
   }
-  const { provider, scope, minutes, resetsAt } = value as Record<string, unknown>
+  const { provider, scope, minutes, resetsAt, reported } = value as Record<string, unknown>
   const time = { resetsAt: blockerReset(resetsAt) }
   if (provider === 'claude') {
     const known = CLAUDE_BLOCKER_SCOPES.find((entry) => entry === scope)
@@ -66,8 +92,9 @@ function readBlocker(value: unknown): AgentSessionUsageLimitBlocker | undefined 
     return { provider, scope, ...time }
   }
   if (provider === 'codex' && scope === 'window' && typeof minutes === 'number') {
+    const report = readCodexReport(reported)
     return Number.isSafeInteger(minutes) && minutes > 0
-      ? { provider, scope, minutes, ...time }
+      ? { provider, scope, minutes, ...time, ...(report && { reported: report }) }
       : undefined
   }
   return undefined
@@ -96,6 +123,9 @@ export function usageLimitFromBlockers(
     const key = `${blocker.provider}:${blocker.scope}:${'minutes' in blocker ? blocker.minutes : ''}`
     const previous = byIdentity.get(key)
     if (previous) {
+      if (blocker.provider === 'codex' && blocker.scope === 'window') {
+        delete blocker.reported
+      }
       blocker.resetsAt =
         Math.max(previous.resetsAt ?? Number.NaN, blocker.resetsAt ?? Number.NaN) || undefined
     }

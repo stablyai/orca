@@ -2,12 +2,9 @@ import { refuseLiveInput } from '../../../native-chat/agent-session-wire/provide
 import { peekMcpAppModelContext } from '../../../native-chat/mcp-apps/mcp-app-model-context'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
-import {
-  codexMessageInputOptions,
-  compileCodexMessageOptions
-} from '../../../../shared/agent-session/options/codex-message-compiler'
+import * as compiler from '../../../../shared/agent-session/options/codex-message-compiler'
 import { steerCodexTurn } from './codex-structured-turn-steer'
-import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
+import * as authority from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { prepareCodexKickoffTurn, turnInputFor } from './codex-structured-message-options'
 import { reportedCodexPermissionMode } from '../threads/codex-structured-thread-open'
@@ -38,6 +35,10 @@ export async function startCodexTurn(
   if (!host.dispatchEchoes.arm(input.clientMessageId, input.requestedAt)) {
     return false
   }
+  // A new turn already owns this chat. An automatic refill never steers it.
+  if (input.canStartRefill && input.liveTurnId !== undefined) {
+    authority.refuseRefill(host, input.clientMessageId)
+  }
   // Interrupt-acknowledged turns cannot take steers while awaiting completion.
   const steerable = (turnId: string | null | undefined): turnId is string =>
     typeof turnId === 'string' && turnId !== '' && !host.abortedTurnIds?.has(turnId)
@@ -53,6 +54,9 @@ export async function startCodexTurn(
     refuseLiveInput()
   }
   const { runningTurnId, kickoffModels } = await prepareCodexKickoffTurn(host, input)
+  if (input.canStartRefill && (runningTurnId || host.activeTurnIds?.size)) {
+    authority.refuseRefill(host, input.clientMessageId)
+  }
   let steered = steerable(runningTurnId) ? await steerCodexTurn(host, runningTurnId, input) : null
   // Retry steering once if another turn opened during the refused request.
   const runningSince = steered ? undefined : [...(host.activeTurnIds ?? [])].at(-1)
@@ -76,7 +80,7 @@ export async function startCodexTurn(
     body = input.body,
     mode = host.permissions?.acquiredMode
   ) => {
-    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+    authority.checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
     // turn/start can steer too; a refused steer must not bypass the final policy boundary.
     if (
       host.permissions &&
@@ -93,14 +97,14 @@ export async function startCodexTurn(
     if (input.turnOptions) {
       host.options.clear()
       for (const [key, value] of Object.entries(
-        codexMessageInputOptions(inputChoices, {}, input.turnOptions)
+        compiler.codexMessageInputOptions(inputChoices, {}, input.turnOptions)
       )) {
         host.options.set(key, value)
       }
     }
     requested = {
       interactionMode: 'default',
-      ...compileCodexMessageOptions(
+      ...compiler.compileCodexMessageOptions(
         captureCodexMessageCompilerInputs(host, kickoffModels),
         input.turnOptions ?? Object.fromEntries(host.options)
       )
@@ -127,6 +131,15 @@ export async function startCodexTurn(
         ? { effort: collaborationMode.settings.reasoning_effort }
         : {})
     }
+    if (
+      input.canStartRefill &&
+      (codexStopTarget(host) !== null ||
+        (previousApplied?.model && previousApplied.model !== requestControls.model) ||
+        !input.canStartRefill(requestControls.model))
+    ) {
+      authority.restoreCodexOptions(host, previousOptions)
+      authority.refuseRefill(host, input.clientMessageId)
+    }
     retainedApplied = { ...previousApplied }
     const knownInput = { ...previousInput }
     for (const key of new Set([...Object.keys(requested), ...Object.keys(inputChoices)])) {
@@ -148,6 +161,7 @@ export async function startCodexTurn(
       ...open,
       ...opening
     ])
+    const threadId = host.threadId
     const previousMode = host.permissions?.appliedMode
     if (host.permissions && mode) {
       host.permissions.appliedMode = mode
@@ -158,7 +172,7 @@ export async function startCodexTurn(
         .request(
           'turn/start',
           {
-            threadId: host.threadId,
+            threadId,
             clientUserMessageId: input.clientMessageId,
             input: turnInputFor(host, body, input.mcpAppContext),
             ...permission,
@@ -171,6 +185,13 @@ export async function startCodexTurn(
               // Record before the rest of the reply's stdout chunk is translated.
               const turnId = readCodexTurnId(reply)
               if (turnId) {
+                host.refillTurn = {
+                  messageId: input.clientMessageId,
+                  threadId,
+                  turnId,
+                  model: requestControls.model,
+                  usedAllowance: !!input.canStartRefill
+                }
                 host.dispatchEchoes.repliedTurn(input.clientMessageId, host.threadId, turnId)
               }
               input.onReply?.()
@@ -205,23 +226,18 @@ export async function startCodexTurn(
   } catch (error) {
     if (!enqueued) {
       host.dispatchEchoes.disarm(input.clientMessageId)
-      checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+      authority.checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
     }
     if (isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)) {
       discardSettingsAttempt?.()
       host.appliedTurnOptions = previousApplied
       host.appliedTurnInputOptions = previousInput
-      if (previousOptions) {
-        host.options.clear()
-        for (const [key, value] of previousOptions) {
-          host.options.set(key, value)
-        }
-      }
+      authority.restoreCodexOptions(host, previousOptions)
     }
     throw error
   }
   host.appliedTurnOptions = { ...retainedApplied, ...requested }
-  host.appliedTurnInputOptions = codexMessageInputOptions(
+  host.appliedTurnInputOptions = compiler.codexMessageInputOptions(
     inputChoices,
     {
       serviceTier: 'default',

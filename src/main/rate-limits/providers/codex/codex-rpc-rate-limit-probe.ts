@@ -1,20 +1,14 @@
+import { startAllowanceRead } from './codex-allowance'
 import type {
   CodexRateLimitResetOutcome,
   ProviderRateLimits
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { extractCodexAuthError } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { codexSpawnEnoent, isSpawnEnoent } from '../../../codex-cli/windows-only-agent-cli'
-import {
-  excerptAgentFailureOutput,
-  sanitizeAgentFailureDetail
-} from '../../../../shared/source-control/ai/generation/commit-message-agent-output'
+import * as output from '../../../../shared/source-control/ai/generation/commit-message-agent-output'
 import { withMacTailscaleDnsHint } from '../../../network/macos-tailscale-dns-diagnostic'
 import { mapCodexRpcRateLimits, type RpcRateLimitsResponse } from './codex-rpc-rate-limit-mapper'
-import {
-  classifyCodexProbeContact,
-  classifyCodexRpcErrorFailureKind,
-  type CodexProbeContact
-} from './codex-rpc-failure-kind'
+import * as rpcFailure from './codex-rpc-failure-kind'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 import { mapRpcConsumeOutcome } from './codex-reset-credit-client'
@@ -56,7 +50,8 @@ type CodexAppServerBaseOptions = {
   rpcTimeoutMs: number
   signal?: AbortSignal
   onSpawnError?: (error: Error) => void
-  onContact?: (contact: CodexProbeContact) => void
+  onRequest?: () => void
+  onContact?: (contact: rpcFailure.CodexProbeContact) => void
   terminate: () => Promise<void>
 }
 
@@ -97,7 +92,7 @@ function runCodexAppServerRequest(
         return
       }
       resolved = true
-      options.onContact?.(classifyCodexProbeContact(result, requestId !== null))
+      options.onContact?.(rpcFailure.classifyCodexProbeContact(result, requestId !== null))
       cleanupListeners()
       if (kill) {
         void options.terminate().then(
@@ -182,6 +177,7 @@ function runCodexAppServerRequest(
               child.stdin.write(
                 `${JSON.stringify({ jsonrpc: '2.0', method: 'initialized', params: {} })}\n`
               )
+              options.onRequest?.()
               requestId = sendRpc(options.method, options.params)
             } catch (error) {
               onStdinError(error instanceof Error ? error : new Error(String(error)))
@@ -220,7 +216,7 @@ function runCodexAppServerRequest(
 function codexRpcErrorResult(
   error: string,
   status: 'error' | 'unavailable' = 'error',
-  failureKind?: ReturnType<typeof classifyCodexRpcErrorFailureKind>
+  failureKind?: ReturnType<typeof rpcFailure.classifyCodexRpcErrorFailureKind>
 ): ProviderRateLimits {
   return {
     provider: 'codex',
@@ -258,14 +254,18 @@ function formatCodexRpcFailure(
 export async function readCodexRateLimitsViaRpc(
   options: Omit<CodexAppServerBaseOptions, 'signal'> & { fetchOptions?: CodexRateLimitFetchOptions }
 ): Promise<ProviderRateLimits> {
+  let request: ReturnType<typeof startAllowanceRead>
   const response = await runCodexAppServerRequest({
     ...options,
+    onRequest: () => {
+      request = startAllowanceRead(options.fetchOptions?.allowanceOwner)
+    },
     signal: options.fetchOptions?.signal,
     method: 'account/rateLimits/read'
   })
   if (response.kind === 'ok') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shared mapper reads only optional fields from the Codex rate-limit reply.
-    return mapCodexRpcRateLimits(response.result as RpcRateLimitsResponse)
+    return mapCodexRpcRateLimits(response.result as RpcRateLimitsResponse, request)
   }
   if (response.kind === 'aborted') {
     return abortedCodexRateLimitResult()
@@ -275,7 +275,9 @@ export async function readCodexRateLimitsViaRpc(
   }
   const { message, missingBinary } = formatCodexRpcFailure(response, options.codexCommand)
   const failureKind =
-    response.kind === 'rpc-error' ? classifyCodexRpcErrorFailureKind(response.message) : undefined
+    response.kind === 'rpc-error'
+      ? rpcFailure.classifyCodexRpcErrorFailureKind(response.message)
+      : undefined
   return codexRpcErrorResult(message, missingBinary ? 'unavailable' : 'error', failureKind)
 }
 
@@ -316,7 +318,7 @@ function describeCodexRpcExit(
   }
   const reason =
     code !== null ? `exit code ${code}` : signal ? `signal ${signal}` : 'no exit status'
-  const detail = sanitizeAgentFailureDetail(excerptAgentFailureOutput('', stderr))
+  const detail = output.sanitizeAgentFailureDetail(output.excerptAgentFailureOutput('', stderr))
   return detail
     ? `Codex RPC process exited (${reason}): ${detail}`
     : `Codex RPC process exited (${reason})`

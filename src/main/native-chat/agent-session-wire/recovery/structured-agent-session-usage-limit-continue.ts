@@ -8,7 +8,7 @@ import type {
   UsageLimitSweepDeps
 } from './structured-agent-session-host-background'
 import {
-  usageLimitContinueIdentity as identity,
+  usageLimitCancelIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import {
@@ -122,7 +122,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     })
     deps.accountSwitch?.bind({
       running: () => !this.disposed,
-      cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
+      cancelling: (id, cut) => this.cancelling.has(identity(cut, id)),
       readCut: async (id) => {
         // A sweep already in flight may have read the journal before this turn failed.
         const c = deps.sessions.has(id)
@@ -295,6 +295,7 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
     !this.disposed &&
+    !this.cancelling.has(identity(cut, id)) &&
     usageLimitCutContinuable(this.deps.host, id, cut) &&
     (!cut.switchOnly || (this.holds.isSwitchedMove(id, cut) && followMove(this.deps, id, cut))) &&
     isSignedOutContinueAllowed(this.deps.host, id, cut)
@@ -315,7 +316,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     })
 
   cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
-    const key = JSON.stringify([input.sessionId, identity(input)])
+    const key = identity(input, input.sessionId)
     this.cancelling.add(key)
     return this.updateCancel(input, this.deps.host.store.cancelUsageLimitContinue).finally(() =>
       this.cancelling.delete(key)

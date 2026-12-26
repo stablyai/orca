@@ -5,7 +5,11 @@ import { readAgentJournalTurn } from '../../../agent-session/lifecycle/records/a
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { readAgentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
 import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
-import type { AgentJournalCardSubmission } from '../../../agent-session/requests/agent-session-queued-submission'
+import { agentJournalSubmissionKey } from '../../../agent-session/journal/agent-session-journal-item-key'
+import {
+  refusedUsageLimitRefill,
+  type AgentJournalCardSubmission
+} from '../../../agent-session/requests/agent-session-queued-submission'
 import type { AgentSessionUsageLimit } from '../../../agent-session/failures/agent-session-usage-limit'
 import type { UsageLimitContinueIdentity } from '../../../agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { findInNativeChatTurn, latestNativeChatTurnSinceRequest } from './native-chat-orca-stop-cut'
@@ -48,15 +52,40 @@ export function isNativeChatUsageLimitCutSchedulable(
   )
 }
 
-function usageLimitCutFromLatest(
+function readUsageCut(
   items: readonly AgentJournalRenderItem[],
-  latest: ReturnType<typeof latestNativeChatTurnSinceRequest>
+  submissions: readonly AgentJournalCardSubmission[],
+  bodyOf: Parameters<typeof latestNativeChatTurnSinceRequest>[2],
+  latestTurn: AgentSessionLatestTurn | null | undefined,
+  ignoreUnconfirmedPending: boolean,
+  countCommandTurns = false
 ): NativeChatUsageLimitCut | null {
+  let original: ReturnType<typeof refusedUsageLimitRefill>
+  const latest = latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, {
+    latestTurn,
+    ignoreUnconfirmedPending,
+    countCommandTurns,
+    skipUser(id) {
+      const send = submissions.findLast(
+        (s) => s.dispatchState === 'rejected' && agentJournalSubmissionKey(s.clientMessageId) === id
+      )
+      const tag = send && refusedUsageLimitRefill(send)
+      if (!tag) {
+        return false
+      }
+      original ??= tag
+      return tag.turnItemId === original.turnItemId && tag.resetsAt === original.resetsAt
+    }
+  })
   if (!latest || latest.verdict !== 'failure') {
     return null
   }
   const limit = findInNativeChatTurn(items, latest.turnItem.itemId, nativeChatUsageLimitOfRow)
-  if (limit === null) {
+  if (
+    limit === null ||
+    (original &&
+      (original.turnItemId !== latest.turnItem.itemId || original.resetsAt !== limit.resetsAt))
+  ) {
     return null
   }
   const turn = readAgentJournalTurn(latest.turnItem.body)
@@ -74,10 +103,7 @@ export function latestNativeChatUsageLimitCut(
   bodyOf?: Parameters<typeof latestNativeChatTurnSinceRequest>[2],
   latestTurn?: AgentSessionLatestTurn | null
 ): NativeChatUsageLimitCut | null {
-  return usageLimitCutFromLatest(
-    items,
-    latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, { latestTurn })
-  )
+  return readUsageCut(items, submissions, bodyOf, latestTurn, false)
 }
 
 /** Same usage-limit cut, retained across unconfirmed pending/held submissions until an accepted
@@ -89,13 +115,7 @@ export function latestUnresolvedNativeChatUsageLimitCut(
   bodyOf?: Parameters<typeof latestNativeChatTurnSinceRequest>[2],
   latestTurn?: AgentSessionLatestTurn | null
 ): NativeChatUsageLimitCut | null {
-  return usageLimitCutFromLatest(
-    items,
-    latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, {
-      ignoreUnconfirmedPending: true,
-      latestTurn
-    })
-  )
+  return readUsageCut(items, submissions, bodyOf, latestTurn, true)
 }
 
 /** The latest root turn, a conversation command's included, when nothing was sent since: its
@@ -109,7 +129,10 @@ export function latestNativeChatTurnItemIdSinceSend(
     latestNativeChatTurnSinceRequest(items, submissions, undefined, undefined, {
       countCommandTurns: true,
       latestTurn
-    })?.turnItem.itemId ?? null
+    })?.turnItem.itemId ??
+    (submissions.some(refusedUsageLimitRefill)
+      ? (readUsageCut(items, submissions, undefined, latestTurn, false, true)?.turnItemId ?? null)
+      : null)
   )
 }
 

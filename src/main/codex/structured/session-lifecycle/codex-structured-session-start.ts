@@ -11,10 +11,7 @@ import {
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type {
-  StructuredAgentSessionProviderOpenInput,
-  StructuredAgentSessionProviderOpenResult
-} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
+import type * as startup from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import { initializeCodexAppServerConnection } from '../../app-server/codex-app-server-handshake'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import {
@@ -68,8 +65,8 @@ type CodexOpenContext = {
 /** The host owns the open promise and closes the spawned child if this rejects. */
 export async function openCodexStructuredSession(
   start: CodexOpenContext,
-  openInput: StructuredAgentSessionProviderOpenInput
-): Promise<StructuredAgentSessionProviderOpenResult> {
+  openInput: startup.StructuredAgentSessionProviderOpenInput
+): Promise<startup.StructuredAgentSessionProviderOpenResult> {
   const { input, deps, launch, sessions, acquisitions, attempt, connection, translator } = start
   const sessionId = input.identity.sessionId
   const log = { sessionId, ...(deps.logger ? { logger: deps.logger } : {}) }
@@ -215,6 +212,7 @@ export async function openCodexStructuredSession(
     events: input.events,
     account: start.account,
     codexHome: launch.codexHome,
+    launchAccount: connection.launchAccount ?? launch.launchAccount,
     launchedCli,
     connection,
     ...sessionState.codexSessionLifecycle(input.fence, generation, attempt.auth ?? { epoch: 0 }),

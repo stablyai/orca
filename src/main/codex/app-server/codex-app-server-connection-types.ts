@@ -1,6 +1,8 @@
+import type { CodexRefillLogin } from '../structured/launch/codex-refill-login'
 import type { AgentSessionLaunchedAccountRoute } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 export type CodexLaunchAccountBinding = {
+  refill?: CodexRefillLogin
   route: AgentSessionLaunchedAccountRoute
   accountId?: string
   codexHome: string | null

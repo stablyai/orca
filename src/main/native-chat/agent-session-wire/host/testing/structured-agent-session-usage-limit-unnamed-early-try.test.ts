@@ -144,11 +144,12 @@ async function sameAccountLimitedChat(opts: {
   usageLimit: AgentSessionUsageLimit
   settings?: AutomaticAccountSwitchSettings
   enabled?: () => boolean
+  redeemedAt?: number
 }) {
   const provider = opts.provider ?? 'codex'
   let clock = NOW
   const homePath = join(tmpdir(), 'orca-usage-fixture', `same-${provider}`)
-  const readingSource = { home: homePath, provenance: 'fixture' }
+  const readingSource = { home: homePath, provenance: 'fixture', redeemedAt: opts.redeemedAt }
   const settings: AutomaticAccountSwitchSettings = { ...opts.settings }
   const accountSettings = {}
   let limits: ProviderRateLimits | null = null
@@ -258,7 +259,7 @@ it.each([
     )
   },
   {
-    label: 'Codex stop with two limits',
+    label: 'Codex stop with two limits after a confirmed reset',
     provider: 'codex' as const,
     resetsAt: NOW + 24 * HOUR_MS,
     usageLimit: usageLimitFromBlockers([
@@ -285,7 +286,8 @@ it.each([
   async ({ provider, resetsAt, usageLimit, blocked, recovered }) => {
     const { current, fence, pass, actions } = await sameAccountLimitedChat({
       provider,
-      usageLimit
+      usageLimit,
+      ...(provider === 'codex' && { redeemedAt: NOW + 5_000 })
     })
     const queuedFirst = await actions.queue('first')
     const queuedSecond = await actions.queue('second')
@@ -361,6 +363,21 @@ it.each([
     expect(second).toHaveLength(1)
   }
 )
+
+it('keeps a two-window Codex stop held on low percentages alone', async () => {
+  const { pass } = await sameAccountLimitedChat({
+    provider: 'codex',
+    usageLimit: usageLimitFromBlockers([
+      { provider: 'codex', scope: 'window', minutes: 300, resetsAt: NOW + 2 * HOUR_MS },
+      { provider: 'codex', scope: 'window', minutes: 10_080, resetsAt: NOW + 24 * HOUR_MS }
+    ])!
+  })
+  const low = sameAccountReading(NOW + 27_000, {
+    session: rateWindow(0, NOW + 2 * HOUR_MS, 300),
+    weekly: rateWindow(50, NOW + 24 * HOUR_MS, 10_080)
+  })
+  expect(await pass(NOW + 43_000, low)).toEqual([])
+})
 
 it('skips early try for pre-cutoff, mixed model/credit, monthly-only, and Codex date-only stops', async () => {
   const resetsAt = NOW + 2 * HOUR_MS

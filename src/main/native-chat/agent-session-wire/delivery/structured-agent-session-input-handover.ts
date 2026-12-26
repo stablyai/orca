@@ -21,11 +21,7 @@ import {
   beginSubmissionHandover,
   type StructuredAgentSessionPendingHandover
 } from './structured-agent-session-handover'
-import {
-  assertStructuredAgentSessionInputReady,
-  rejectUnreadyInput,
-  settleRestartSelection
-} from './structured-agent-session-input-readiness'
+import * as readiness from './structured-agent-session-input-readiness'
 import { providerStartupFailureFact } from '../startup/structured-agent-session-failure-text'
 import {
   refusedStructuredAgentSessionStart,
@@ -59,7 +55,7 @@ export async function beginStructuredAgentSessionInputHandover(
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
   const validate = (signal?: AbortSignal) =>
-    assertStructuredAgentSessionInputReady({
+    readiness.assertStructuredAgentSessionInputReady({
       deps,
       sessionId,
       session,
@@ -74,7 +70,7 @@ export async function beginStructuredAgentSessionInputHandover(
     if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
       throw error
     }
-    return rejectUnreadyInput(session, next, binding.fence, error.outcome, isDisposed())
+    return readiness.rejectUnreadyInput(session, next, binding.fence, error.outcome, isDisposed())
   }
   const failureTextContext = await deps.failureTextContext(sessionId)
   return beginSubmissionHandover(
@@ -119,7 +115,9 @@ export async function beginStructuredAgentSessionInputHandover(
           failedStructuredAgentSessionInputContinuation(
             session.journal,
             failureTextContext,
-            cause,
+            next.usageLimitContinuation?.resetFromSwitch === false
+              ? readiness.neverReachedAgent(cause)
+              : cause,
             fence,
             startKey
           )
@@ -296,7 +294,7 @@ export async function beginStructuredAgentSessionInputHandover(
       quitting: isDisposed,
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
-      settled: (id) => settleRestartSelection(session, id),
+      ...readiness.restartChecks(session, next),
       settleEndedInput: async (owner) => {
         if (session.lastEndedChild && sameProviderChild(session.lastEndedChild, binding)) {
           await deps.settleLeftovers?.(sessionId, owner)

@@ -12,11 +12,9 @@ import type { CodexAppServerConnection } from '../../app-server/codex-app-server
 import type { openCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
 import type { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
 import type { CodexBotLaunchOptions } from '../launch/codex-bot-launch-options'
+import type { CodexRefillReply } from '../launch/codex-refill-login'
 import type { CodexSessionAuthState } from '../launch/codex-auth-retirement'
-import type {
-  CodexCliFreshnessSnapshot,
-  CodexLaunchedCli
-} from '../launch/codex-launched-cli-freshness'
+import type * as freshness from '../launch/codex-launched-cli-freshness'
 import { createCodexAcquisitionAttempt } from '../acquisition/codex-structured-acquisition-lifecycle'
 import { AgentSessionStartEndings } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import {
@@ -165,8 +163,9 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   codexHome?: string | null
   /** Auth retirement epoch and status captured when this child launched. */
   auth?: CodexSessionAuthState
+  launchAccount?: CodexBotLaunchOptions['launchAccount']
   /** CLI binary/version identity captured at launch for upgrade detection. */
-  launchedCli?: CodexLaunchedCli
+  launchedCli?: freshness.CodexLaunchedCli
   /** Whether this thread was opened with async compaction; absent on reattached kept threads. */
   backgroundCompactionApplied?: boolean
   connection: CodexAppServerConnection
@@ -215,6 +214,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   /** The configured personality and tier a reset returns to, read before the first override. */
   nativeDefaults?: { personality?: string; serviceTier?: string }
   /** Acquisition facts overlaid by controls actually sent, independently of reports or saved picks. */
+  refillTurn?: CodexRefillReply
   appliedTurnOptions?: Readonly<Record<string, string>>
   /** Saved/start input choices before protocol shaping; later catalogs cannot change eligibility. */
   appliedTurnInputOptions?: Readonly<Record<string, string>>
@@ -271,7 +271,7 @@ export function requireLiveCodexSession(
 
 export type CodexAcquisitionAttempt = {
   window: CodexAcquisitionWindow
-  readonly freshness: CodexCliFreshnessSnapshot
+  readonly freshness: freshness.CodexCliFreshnessSnapshot
   auth?: CodexSessionAuthState
   acquisitionGeneration?: string
   open?: StructuredAgentSessionProviderOpen

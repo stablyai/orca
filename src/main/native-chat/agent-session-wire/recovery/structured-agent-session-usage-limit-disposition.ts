@@ -60,11 +60,11 @@ export function isUsageLimitCutStillBlocked(
   now: number
 ): boolean {
   const cut = read && holds.withSwitchReset(id, read)
-  if (!cut || cut.resetsAt === undefined) {
+  if (!cut || cut.allowanceOnly || cut.resetsAt === undefined) {
     return Boolean(cut)
   }
   const hold = holds.verdict(id, { ...cut, resetsAt: cut.resetsAt }, now)
-  return hold.unknownReset || hold.resetsAt > now
+  return !!hold.allowance || hold.unknownReset || hold.resetsAt > now
 }
 
 export function usageLimitAsleep(
@@ -133,7 +133,9 @@ export const cancelsCut = (
   cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'> & SwitchReset
 ) =>
   cancel?.turnItemId === cut.turnItemId &&
-  (cut.resetFromSwitch === true || cut.resetsAt === undefined || cancel.resetsAt === cut.resetsAt)
+  (cut.resetFromSwitch === true ||
+    cut.resetsAt === undefined ||
+    (cut.allowanceOnly ? cancel.resetsAt === 0 : cancel.resetsAt === cut.resetsAt))
 
 /** Pending through a temporary hold (asleep workspace, moving attribution, an unread reset);
  *  ambiguous after a send that threw unconfirmed; ended once no continue will come for this cut:

@@ -12,6 +12,7 @@ import type {
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
 
+import * as refill from './structured-agent-session-usage-limit-codex-refill'
 type QRec = { provider: string; options?: { model?: string } } | null | undefined
 export const recordQuotaDemand = (r: QRec, group?: string) => {
   const [p, model] = [r?.provider, r?.options?.model]
@@ -180,6 +181,34 @@ export function accountHoldVerdict({
       hold.unknownReset = false
     }
   }
+  const allowance =
+    !movedCut &&
+    !relaunched &&
+    (cut.allowanceOnly || cut.resetsAt > now) &&
+    !hold.unknownReset &&
+    (hold.heldUntil ?? 0) <= now &&
+    (hold.spentSeenAt ?? 0) < (reading?.updatedAt ?? 0) &&
+    refill.allowanceFor(scope, cut, now)
+  if (allowance) {
+    return {
+      resetsAt: allowance.at,
+      unknownReset: false,
+      awaitingReading: false,
+      awaitingRoom: false,
+      releasedByRoom: true,
+      early: 'named',
+      allowance
+    }
+  }
+  if (cut.allowanceOnly) {
+    return {
+      resetsAt: cut.resetsAt,
+      unknownReset: false,
+      awaitingReading: false,
+      awaitingRoom: true,
+      releasedByRoom: false
+    }
+  }
   // A plan upgrade frees the same account's window while its reset stays the same.
   const sameAccountRoom =
     !movedCut &&
@@ -187,6 +216,10 @@ export function accountHoldVerdict({
     currentReading &&
     currentReading.updatedAt >
       Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
+    (currentReading.provider !== 'codex' ||
+      (account?.redeemedAt !== undefined &&
+        account.redeemedAt > cut.turnEndedAt &&
+        currentReading.updatedAt >= account.redeemedAt)) &&
     (stoppingWindowRecovered(
       cut,
       currentReading,
@@ -202,7 +235,9 @@ export function accountHoldVerdict({
     now - currentReading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
     demandEval.demandReadingShowsRoom(currentReading, demand, now)
       ? currentReading.updatedAt
-      : roomAt(account?.key, reading, demand)
+      : reading?.provider === 'codex' && !movedCut && !refill.unmanagedRelaunch(scope, cut)
+        ? undefined
+        : roomAt(account?.key, reading, demand)
   // Room read since a relaunch outranks any earlier spending, as it does for a resetless cut.
   if (relaunched && room !== undefined) {
     hold.unknownReset = false
@@ -252,6 +287,9 @@ export function accountHoldReadiness({
   notBefore: number
   movedFree: boolean
 }) {
+  if (hold.allowance && !hold.allowance.available()) {
+    return 'send_refused'
+  }
   if (hold.awaitingRoom || hold.unknownReset) {
     if (hold.unknownReset) {
       scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)

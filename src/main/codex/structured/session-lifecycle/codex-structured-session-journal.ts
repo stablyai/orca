@@ -1,3 +1,8 @@
+import { codexAcquireCatalogListing } from '../catalog/codex-structured-catalog-entry'
+import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
+import { noteAllowanceProgress } from '../../../rate-limits/providers/codex/codex-allowance'
+import { currentCodexLogin } from '../launch/codex-refill-login'
+import { isCodexSessionAuthRetired } from '../launch/codex-auth-retirement'
 import { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
@@ -33,6 +38,7 @@ export function createCodexSessionJournalTranslator(input: {
   onAuthFailure?: () => void
 }): CodexJournalTranslator | null {
   const { sink, account, sessionId, acquisitionId, deps, dispatchEchoes, prompts } = input
+  let started: { turnId: string | null; model?: string | null } | undefined
   return sink
     ? createCodexJournalTranslator({
         sink,
@@ -44,6 +50,77 @@ export function createCodexSessionJournalTranslator(input: {
             : undefined
         },
         localClock: input.localClock,
+        onRefillProgress: ({ threadId, method, params }) => {
+          if (
+            method !== 'item/agentMessage/delta' ||
+            threadId !== input.primaryThreadId() ||
+            !params ||
+            typeof params !== 'object' ||
+            !('delta' in params) ||
+            typeof params.delta !== 'string' ||
+            !params.delta.trim()
+          ) {
+            return
+          }
+          const turnId = readCodexTurnId(params)
+          if (!turnId) {
+            return
+          }
+          const s = input.session()
+          const reply = s?.refillTurn
+          if (
+            s?.connection === input.connection() &&
+            reply?.threadId === threadId &&
+            reply.turnId === turnId &&
+            started?.turnId === turnId
+          ) {
+            noteAllowanceProgress(reply.messageId)
+          }
+        },
+        onRefillTurnStarted: (turnId) => {
+          started = { turnId, model: input.session()?.appliedTurnOptions?.model }
+        },
+        refillTurn: (threadId, turnId) => {
+          const session = input.session()
+          const reply = session?.refillTurn
+          // An explicit model is temporarily absent from applied options in the reply's stdout batch.
+          const model = session?.appliedTurnOptions?.model ?? reply?.model
+          if (
+            !threadId ||
+            !turnId ||
+            !model ||
+            started?.turnId !== turnId ||
+            (started.model && started.model !== model) ||
+            (reply
+              ? reply.threadId !== threadId || reply.turnId !== turnId || reply.model !== model
+              : !started.model) ||
+            !session ||
+            session.ended ||
+            session.threadId !== threadId ||
+            session.acquisitionGeneration !== acquisitionId ||
+            session.connection !== input.connection() ||
+            session.connection.relay?.reattached ||
+            session.connection.relay?.rebuilt ||
+            session.connection.relay?.replaying?.() ||
+            session.auth?.unverified ||
+            isCodexSessionAuthRetired(session)
+          ) {
+            return
+          }
+          const launch = session.launchAccount
+          return launch?.refill &&
+            launch.route === 'managed' &&
+            launch.refill.login === currentCodexLogin(launch.codexHome, launch.accountId)
+            ? {
+                ...launch.refill,
+                model,
+                usedAllowance: reply?.usedAllowance,
+                listed: codexAcquireCatalogListing(session.catalogAccess, true)?.models.some(
+                  (m) => m.id === model
+                )
+              }
+            : undefined
+        },
         sessionId,
         acquisitionId,
         ...(deps.now ? { now: deps.now } : {}),

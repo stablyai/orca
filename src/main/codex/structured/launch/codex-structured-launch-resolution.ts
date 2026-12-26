@@ -198,6 +198,13 @@ export function codexStructuredLaunchPart(
     const { accountHome, codexHome, launchAccount, checkNamed } = prepared
     const current = () =>
       basis.start?.current() !== false && basis.targetAccount?.current() !== false
+    const refill = basis.start?.codexRefill
+    if (
+      refill &&
+      (!refill(launchAccount, model) || !agentSessionAccountHomesEqual(accountHome, recordHome))
+    ) {
+      throw new Error('Codex continuation superseded')
+    }
     const placed = codexPooledRunOf(record.sessionId)
     const kept =
       placed !== null &&

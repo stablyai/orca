@@ -28,48 +28,31 @@ import {
   type UsageLimitAttributionBinding
 } from './structured-agent-session-usage-limit-relaunch'
 import { UsageLimitSavedAccountResets } from './structured-agent-session-usage-limit-saved-accounts'
-import {
-  isFreeMove,
-  isMoveSchedulable,
-  accountMoveSchedule,
-  untrackedAccountVerdict,
-  accountSwitchReset,
-  accountSwitchRoom,
-  cutRefForMovedCheck,
-  noteAccountMove,
-  type UsageLimitAccountMove
-} from './structured-agent-session-usage-limit-account-cache'
-import {
-  accountHoldReadiness,
-  accountHoldVerdict,
-  recordQuotaDemand,
-  type UsageLimitAccountHold
-} from './structured-agent-session-usage-limit-account-verdict'
-import type {
-  UsageLimitAccountScope,
-  UsageLimitAccountVerdict
-} from './structured-agent-session-usage-limit-account-types'
+import * as cache from './structured-agent-session-usage-limit-account-cache'
+import * as quotaVerdict from './structured-agent-session-usage-limit-account-verdict'
+import type * as scopeTypes from './structured-agent-session-usage-limit-account-types'
+import * as refill from './structured-agent-session-usage-limit-codex-refill'
 type AttributionHost = Pick<
   StructuredAgentSessionHostDeps,
   'launchAccountHome' | 'usageLimitAutoContinue'
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
 export class UsageLimitAccountHolds {
-  private readonly holds = new Map<string, UsageLimitAccountHold>()
-  private readonly scopes = new Map<string, UsageLimitAccountScope | undefined>()
+  private readonly holds = new Map<string, quotaVerdict.UsageLimitAccountHold>()
+  private readonly scopes = new Map<string, scopeTypes.UsageLimitAccountScope | undefined>()
   private readonly bindings = new Map<string, UsageLimitAttributionBinding>()
   private readonly providers = new Map<string, AgentSessionRecord['provider']>()
   private readonly demands = new Map<string, AccountQuotaDemand>()
-  private readonly movedSince = new Map<string, UsageLimitAccountMove>()
+  private readonly movedSince = new Map<string, cache.UsageLimitAccountMove>()
   private readonly savedAccounts = new UsageLimitSavedAccountResets()
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
-  private readings = new Map<string, Promise<UsageLimitAccountScope | undefined>>()
+  private readings = new Map<string, Promise<scopeTypes.UsageLimitAccountScope | undefined>>()
   private auto?: AttributionHost['usageLimitAutoContinue']
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
-    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean
+    private isMoved?: (id: string, cut: Parameters<typeof cache.cutRefForMovedCheck>[0]) => boolean
   ) {}
 
   beginPass(now = Date.now()): void {
@@ -102,7 +85,7 @@ export class UsageLimitAccountHolds {
       launchFence: record?.launchedAccount?.fence,
       runtimeFence: record?.lease?.runtimeFence
     }
-    let scope: UsageLimitAccountScope | undefined
+    let scope: scopeTypes.UsageLimitAccountScope | undefined
     let selected: string | undefined
     let movedTo: AgentSessionAccountHome | null = null
     let savedMove: ReturnType<UsageLimitSavedAccountResets['move']> = null
@@ -169,9 +152,12 @@ export class UsageLimitAccountHolds {
     if (record && !this.bindingHolds(id, host, binding)) {
       return
     }
-    this.scopes.set(id, scope)
+    this.scopes.set(
+      id,
+      refill.codexRefillScope(scope, () => host.store.getRecord(id), hit, limited)
+    )
     this.bindings.set(id, binding)
-    const demand = record ? recordQuotaDemand(record, group) : undefined
+    const demand = record ? quotaVerdict.recordQuotaDemand(record, group) : undefined
     if (record) {
       this.providers.set(id, record.provider)
     }
@@ -179,7 +165,7 @@ export class UsageLimitAccountHolds {
       this.demands.set(id, demand)
     }
     const cut = switchFreeIdentity(limited)
-    noteAccountMove(this.movedSince, id, {
+    cache.noteAccountMove(this.movedSince, id, {
       cut,
       to: movedTo,
       now: Math.max(now, limited.turnEndedAt ?? now),
@@ -231,11 +217,23 @@ export class UsageLimitAccountHolds {
   withSwitchReset = <T extends NativeChatUsageLimitCut & { switchOnly?: true }>(
     id: string,
     cut: T
-  ) => accountSwitchReset(id, cut, this.movedSince, this.relaunched)
-  askForRelaunchRoom = (id: string, cut: NativeChatUsageLimitCut & SwitchReset, now = Date.now()) =>
-    accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now, this.demands)
-  verdict(id: string, limited: UsageLimitHoldCut, now: number): UsageLimitAccountVerdict {
-    const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(
+  ): T & SwitchReset => {
+    const reset = cache.accountSwitchReset(id, cut, this.movedSince, this.relaunched)
+    return refill.withAllowance(this.scopes.get(id), reset)
+  }
+  askForRelaunchRoom(id: string, cut: HostUsageLimitCut & SwitchReset, now: number, poll = false) {
+    if (poll && !this.isSwitchedMove(id, cut)) {
+      refill.requestAllowance(this.scopes.get(id), cut, now)
+    }
+    const { providers, scopes, relaunched, demands } = this
+    cache.accountSwitchRoom(id, cut, providers, scopes, relaunched, now, demands)
+  }
+  verdict(
+    id: string,
+    limited: UsageLimitHoldCut,
+    now: number
+  ): scopeTypes.UsageLimitAccountVerdict {
+    const { cut, movedCut, blocked, outOfQuota } = cache.accountMoveSchedule(
       this.movedSince.get(id),
       limited,
       now
@@ -246,7 +244,7 @@ export class UsageLimitAccountHolds {
     const relaunchedCut = this.relaunched.at(id, switchFreeIdentity(limited)) !== undefined
     const awaitingRoom = limited.resetFromSwitch === true && relaunchedCut
     if (!hold && !scope) {
-      return untrackedAccountVerdict(cut.resetsAt, blocked === null, awaitingRoom, outOfQuota)
+      return cache.untrackedAccountVerdict(cut.resetsAt, blocked === null, awaitingRoom, outOfQuota)
     }
     if (
       hold?.cut !== identity(cut) ||
@@ -257,7 +255,7 @@ export class UsageLimitAccountHolds {
       this.holds.set(id, hold)
     }
     hold.account = scope?.account?.key ?? hold.account
-    const verdict = accountHoldVerdict({
+    const verdict = quotaVerdict.accountHoldVerdict({
       cut,
       movedCut,
       awaitingRoom,
@@ -284,12 +282,12 @@ export class UsageLimitAccountHolds {
     cut: NativeChatUsageLimitCut & SwitchReset,
     now: number
   ): cut is NativeChatUsageLimitCut & { resetsAt: number; turnEndedAt: number } =>
-    isMoveSchedulable(cut, now, this.movedSince.get(id), (l) => this.verdict(id, l, now))
+    cache.isMoveSchedulable(cut, now, this.movedSince.get(id), (l) => this.verdict(id, l, now))
 
   movedAndDue(id: string, read: HostUsageLimitCut, now: number): boolean {
     const cut = this.withSwitchReset(id, read)
     const hold =
-      isFreeMove(this.movedSince.get(id), cut) && this.schedulable(id, cut, now)
+      cache.isFreeMove(this.movedSince.get(id), cut) && this.schedulable(id, cut, now)
         ? this.verdict(id, cut, now)
         : null
     return Boolean(hold && !hold.unknownReset && !hold.awaitingRoom && hold.resetsAt <= now)
@@ -301,15 +299,15 @@ export class UsageLimitAccountHolds {
     now: number,
     notBefore = 0
   ) {
-    return accountHoldReadiness({
+    return quotaVerdict.accountHoldReadiness({
       hold: this.verdict(id, cut, now),
       record: this.holds.get(id),
       scope: this.scopes.get(id),
       now,
       notBefore,
       movedFree:
-        this.isMoved?.(id, cutRefForMovedCheck(cut)) === true &&
-        isFreeMove(this.movedSince.get(id), cut)
+        this.isMoved?.(id, cache.cutRefForMovedCheck(cut)) === true &&
+        cache.isFreeMove(this.movedSince.get(id), cut)
     })
   }
   ready = (...args: Parameters<UsageLimitAccountHolds['readiness']>) =>

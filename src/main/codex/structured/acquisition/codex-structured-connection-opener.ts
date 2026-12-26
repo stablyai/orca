@@ -34,12 +34,7 @@ import { codexSharedJoinProblemFacts } from '../../app-server/shared-servers/cod
 import { CodexSharedServerUncontainedError } from '../../app-server/shared-servers/codex-shared-server-windows-job'
 import { codexSkillRoots } from '../launch/codex-structured-skill-roots'
 import { codexSystemHomeMissingCheck } from './codex-system-home-missing'
-import {
-  KeptProviderRelayEndedError,
-  KeptProviderRelayUnreachableError,
-  providerRelayRouteInstalled,
-  takeProviderRelayHandedBack
-} from '../../../provider-relay/app-provider-relays'
+import * as relays from '../../../provider-relay/app-provider-relays'
 import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
 import { refuseUnprovenUnroutedRun } from '../../../provider-relay/provider-relay-unrouted-gate'
 import { traceRelayFallback } from '../../../provider-relay/provider-relay-route'
@@ -172,7 +167,7 @@ export function codexConnectionOpener(
     ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {})
   })
   const open: CodexConnectionOpen = async (connectionLaunch, handlers) => {
-    if (!providerRelayRouteInstalled()) {
+    if (!relays.providerRelayRouteInstalled()) {
       // No daemon to ask: the setting alone picks the path, and the last run's proof runs once in it.
       if (!pooled) {
         sharedOpeners.delete(open)
@@ -190,7 +185,7 @@ export function codexConnectionOpener(
     if (ownNext) {
       const current = currentPooledRun()
       if (current && !sameCodexRun(placed, current)) {
-        throw new KeptProviderRelayUnreachableError(sessionId, 'held-by-other')
+        throw new relays.KeptProviderRelayUnreachableError(sessionId, 'held-by-other')
       }
       sharedOpeners.delete(open)
       return own(pooledRun ? (ineligibleReason() ?? initialIneligible) : 'own_run_kept')(
@@ -208,7 +203,7 @@ export function codexConnectionOpener(
     }
     refuseFrontOutsideRelay(sessionId)
     // A pooled launch retires a hand-back's exemption, as a relayed one does.
-    takeProviderRelayHandedBack(sessionId)
+    relays.takeProviderRelayHandedBack(sessionId)
     return openSharedCodexChat(pool(), connectionLaunch, handlers ?? {}, {
       sessionId,
       start: startup.start,
@@ -272,8 +267,8 @@ export async function prepareCodexConnectionLaunch(
     ...(acquireInput.permissionMode ? { permissionMode: acquireInput.permissionMode } : {})
   }).catch((error: unknown) => {
     if (
-      error instanceof KeptProviderRelayUnreachableError ||
-      error instanceof KeptProviderRelayEndedError
+      error instanceof relays.KeptProviderRelayUnreachableError ||
+      error instanceof relays.KeptProviderRelayEndedError
     ) {
       throw error
     }
@@ -306,7 +301,11 @@ export async function prepareCodexConnectionLaunch(
     }
     await resolvedLaunch.checkNamed()
   }
-  return withLaunchModel(resolvedLaunch, acquireInput.options)
+  const launch = withLaunchModel(resolvedLaunch, acquireInput.options)
+  if (start?.codexRefill && !start.codexRefill(launch.launchAccount, launch.model)) {
+    throw launchPreparationFailure(new Error('Codex continuation superseded'))
+  }
+  return launch
 }
 
 // Acquisition publishes ownership before thread open, so named launches need the handshake now.

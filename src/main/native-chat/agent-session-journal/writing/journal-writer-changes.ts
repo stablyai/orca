@@ -16,6 +16,7 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 export type JournalPromptDispatch = {
   clientMessageId: string
   queuedMessageId?: string
+  refillUnsent?: true
   state: 'pending' | 'accepted' | 'rejected' | 'unknown'
 }
 

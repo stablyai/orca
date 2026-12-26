@@ -65,7 +65,7 @@ export type StructuredSendAdmissionParams = {
   continuation?: true
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
-  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
+  usageLimitContinuation?: { turnItemId: string; resetsAt?: number; resetFromSwitch: boolean }
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
 } & Pick<StructuredAgentSessionCaller, 'readsAgent'> &

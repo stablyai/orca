@@ -8,24 +8,15 @@ import {
   type CodexHistoryTranslator,
   type CodexJournalTranslatorDeps
 } from './codex-structured-journal-contracts'
-import {
-  settleCodexGoneCommands,
-  settleCodexJournalSession
-} from './codex-structured-journal-settlement'
-import {
-  restoreCodexHistoryItem,
-  restoreCodexJournalThread
-} from './codex-structured-journal-translation-restore'
+import * as settlement from './codex-structured-journal-settlement'
+import * as restore from './codex-structured-journal-translation-restore'
 import { CodexJournalTurnBoundaries } from './codex-structured-journal-translation-turn-boundaries'
 import { createCodexJournalTranslatorWriters } from './codex-structured-journal-translation-writers'
 import { publishCodexTurnLifecycle } from './codex-structured-journal-translation-turns'
 import { codexProviderRetryRowBody, isCodexProviderRetryFrame } from './codex-provider-retry-row'
 import { createCodexThreadItemRouter } from './codex-structured-journal-thread-item-routing'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
-import {
-  observeCodexExecutionFrame,
-  readCodexBackgroundTaskFrame
-} from '../background-work/codex-background-task-frames'
+import * as background from '../background-work/codex-background-task-frames'
 
 export function createCodexJournalTranslator(
   deps: CodexJournalTranslatorDeps
@@ -89,16 +80,23 @@ function createCodexTranslation(
       items.streams.seedText(threadId, itemId, output),
     seedKeptTurns: (threadId, turns) => turnBoundaries.seedKept(threadId, turns),
     settleGoneCommands: (owner, threadId, itemIds) =>
-      settleCodexGoneCommands({ owner, threadId, itemIds, sink: deps.sink, items, attributionFor }),
+      settlement.settleCodexGoneCommands({
+        owner,
+        threadId,
+        itemIds,
+        sink: deps.sink,
+        items,
+        attributionFor
+      }),
     restoreThread: (threadId, thread) => {
       resetActivityReader(threadId)
-      return restoreCodexJournalThread({
+      return restore.restoreCodexJournalThread({
         threadId,
         thread,
         currentTurnIds: activeTurns.byThread,
         ordinals: items.ordinals,
         handleItem: (event) =>
-          restoreCodexHistoryItem(event, {
+          restore.restoreCodexHistoryItem(event, {
             primaryThreadId: deps.primaryThreadId?.() ?? null,
             compactions,
             items,
@@ -124,9 +122,9 @@ function createCodexTranslation(
       genericFrames.receive(event.type === 'notification' ? event.observedAt : undefined)
       if (event.type === 'notification' && primaryThreadId !== null) {
         // Register execution first so rows from this frame carry the child's run.
-        observeCodexExecutionFrame(
+        background.observeCodexExecutionFrame(
           executions,
-          readCodexBackgroundTaskFrame(event, primaryThreadId),
+          background.readCodexBackgroundTaskFrame(event, primaryThreadId),
           primaryThreadId
         )
       }
@@ -140,7 +138,7 @@ function createCodexTranslation(
           return suppressionAdmission
         }
         const settledTurnIds = new Set<string>()
-        const admission = settleCodexJournalSession({
+        const admission = settlement.settleCodexJournalSession({
           event,
           sink: deps.sink,
           streams: items.streams,
@@ -178,6 +176,9 @@ function createCodexTranslation(
       if (event.type === 'notification') {
         const streamResult = items.openText.handleStream(event)
         if (streamResult.handled) {
+          if (streamResult.admission.accepted) {
+            deps.onRefillProgress?.(event)
+          }
           return publishActivity(event, streamResult.admission)
         }
         if (event.method === CODEX_TOKEN_USAGE_METHOD) {
@@ -221,6 +222,11 @@ function createCodexTranslation(
       }
       if (event.method === 'turn/started' || event.method === 'turn/completed') {
         if (event.method === 'turn/started') {
+          if (event.threadId === primaryThreadId) {
+            const id = readCodexTurnId(event.params)
+            genericFrames.failures.start(event.threadId, id)
+            deps.onRefillTurnStarted?.(id)
+          }
           return turnBoundaries.start(event)
         }
         const turnId = readCodexTurnId(event.params) ?? activeTurns.current(event.threadId)

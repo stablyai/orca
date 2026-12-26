@@ -34,6 +34,7 @@ const USAGE_LIMIT_RESTART_HOLD_MS = 10 * 60_000
 export type UsageLimitRestart = { at: number; idleSince?: number }
 
 export type UsageLimitContinueSendCut = HostUsageLimitCut & {
+  allowanceOnly?: true
   resetsAt: number
   turnEndedAt: number
 }
@@ -119,6 +120,10 @@ export async function sendUsageLimitContinue(args: {
     count: (attempts.get(id)?.count ?? 0) + 1,
     at
   }
+  const allowance = !args.selected && holds.verdict(id, cut, at).allowance
+  let guard:
+    | ReturnType<NonNullable<ReturnType<UsageLimitAccountHolds['verdict']>['allowance']>['guard']>
+    | undefined
   let supersededGate: HeldReason = 'send_refused'
   try {
     const record =
@@ -136,9 +141,18 @@ export async function sendUsageLimitContinue(args: {
       sessionId: id,
       cut: args.switched ? { ...cut, resetFromSwitch: true } : cut,
       at,
+      early: !!allowance,
       expectedRuntimeFence: runtimeFence
     })
+    if (allowance) {
+      guard = allowance.guard(
+        mutation.envelope.clientOperationId,
+        () => eligible(id, cut),
+        deps.now
+      )
+    }
     const result = await deps.send({
+      ...(guard && { admitting: guard.admitting, restartAccount: guard.restartAccount }),
       ...mutation,
       ...(targetAccount ? { targetAccount } : {}),
       expectedContinuationLaunch: { runtimeFence, launchFence },
@@ -173,6 +187,7 @@ export async function sendUsageLimitContinue(args: {
       void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
       return
     }
+    guard?.release()
     if (result.refusal.details?.reason === 'continuationSuperseded') {
       return await deferOrEnd(at, 'queue_or_busy')
     }
@@ -182,6 +197,12 @@ export async function sendUsageLimitContinue(args: {
       await onTerminalFailure?.('failed')
     }
   } catch (error) {
+    if (
+      error instanceof AgentSessionPreDispatchError ||
+      error instanceof RestartContinuationSupersededError
+    ) {
+      guard?.release()
+    }
     if (error instanceof RestartContinuationSupersededError) {
       return deferOrEnd(at, supersededGate)
     }
@@ -205,6 +226,7 @@ export async function sendUsageLimitContinue(args: {
 export type UsageLimitDueEntry =
   | {
       kind: 'continue'
+      allowance?: string
       id: string
       cut: UsageLimitContinueSendCut
       at: number

@@ -1,16 +1,11 @@
+import { pendingRefill } from './structured-agent-session-usage-limit-codex-refill'
 import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 export { startStructuredAgentSessionIdleCompaction as startIdleCompaction } from './structured-agent-session-idle-compaction'
-import {
-  attemptIdentity,
-  readMigratedSavedUsageLimitCut,
-  readSavedUsageLimitSweepCut,
-  readUsageLimitCandidateSessions,
-  type HostUsageLimitCut
-} from './structured-agent-session-usage-limit-chain'
+import * as cuts from './structured-agent-session-usage-limit-chain'
 import { usageLimitAttributionBindingHolds } from './structured-agent-session-usage-limit-relaunch'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import {
@@ -40,11 +35,14 @@ export type UsageLimitMailHoldWake = {
 }
 
 export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
+  pendingRefill?: (
+    id: string
+  ) => Promise<Pick<cuts.HostUsageLimitCut, 'turnItemId' | 'resetsAt'> | undefined>
   accountSwitch?: ReturnType<typeof createAccountSwitchController>
   updateMailHold?: (
     id: string,
-    saved: HostUsageLimitCut,
-    cut: HostUsageLimitCut,
+    saved: cuts.HostUsageLimitCut,
+    cut: cuts.HostUsageLimitCut,
     holds: UsageLimitAccountHolds,
     attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
   ) => UsageLimitMailHoldWake | undefined
@@ -55,7 +53,7 @@ export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
 export type UsageLimitDeliveryHooks = {
   read: (
     id: string,
-    cut: HostUsageLimitCut | null
+    cut: cuts.HostUsageLimitCut | null
   ) => AgentSessionStatusSummary['usageLimitContinue']
   holdsEnd?: StructuredAgentSessionUsageLimitContinue['switchHoldsEnd']
 }
@@ -105,14 +103,15 @@ export function start(
     onRecovered: (id) => limit?.recovered(id),
     logger: context.deps.logger
   })
-  const emptyCuts = new WeakSet<HostUsageLimitCut>()
+  const emptyCuts = new WeakSet<cuts.HostUsageLimitCut>()
   limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
     sessions: context.sessions,
     readLoadedCut: readLoaded,
-    readSavedCut: (id) => readSavedUsageLimitSweepCut(db, id),
-    readUsageLimitCandidates: (ids) => readUsageLimitCandidateSessions(db, ids),
-    readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),
+    pendingRefill: (id) => pendingRefill(context.sessions.get(id)),
+    readSavedCut: (id) => cuts.readSavedUsageLimitSweepCut(db, id),
+    readUsageLimitCandidates: (ids) => cuts.readUsageLimitCandidateSessions(db, ids),
+    readMigratedSavedCut: (id, options) => cuts.readMigratedSavedUsageLimitCut(db, id, options),
     onReadSuccess: () => conversationDelivery.pendingGoneRunRepairs?.promoteOnReaderSuccess(),
     serialize: context.serialize,
     agentHasOpenWork: async (id, fence) => {
@@ -156,7 +155,7 @@ export function start(
       const { store, usageLimitAutoContinue: auto } = context.deps
       // Settings and cancellation can change after a sweep, even before the next card is claimed.
       const binding = holds.attributionBinding(id)
-      const key = attemptIdentity(cut)
+      const key = cuts.attemptIdentity(cut)
       const manualDeps = { host: context.deps, now: context.now }
       const current = (sweep = false) => {
         if (cut.resetsAt === undefined) {
@@ -299,7 +298,7 @@ type PublishedHost = Pick<StructuredAgentSessionHost, 'deps'> & {
   >
 }
 
-export function published(host: PublishedHost, id: string, cut: HostUsageLimitCut | null) {
+export function published(host: PublishedHost, id: string, cut: cuts.HostUsageLimitCut | null) {
   return cut && isUsageLimitChatOpen(host.deps.store, id)
     ? host.usageLimitContinue?.readState(id, cut)
     : undefined

@@ -7,13 +7,7 @@ import {
   type CodexJournalTranslatorDeps,
   CODEX_JOURNAL_ADMITTED
 } from './codex-structured-journal-contracts'
-import {
-  MAX_CODEX_GENERIC_BOOKKEEPING_BYTES,
-  MAX_CODEX_GENERIC_BOOKKEEPING_ENTRIES,
-  MAX_CODEX_GENERIC_ROWS_PER_TURN,
-  MAX_CODEX_GENERIC_TURN_BUCKETS,
-  MAX_CODEX_WORDLESS_ROWS_PER_TURN
-} from './codex-structured-journal-limits'
+import * as limits from './codex-structured-journal-limits'
 import {
   readCodexTurnId,
   readCodexErrorWillRetry
@@ -22,13 +16,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/jou
 import { isWordlessProviderFrame } from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import { CodexTurnFailures } from './codex-turn-failures'
-import {
-  defaultCodexFrameSchedule,
-  isUncappedCodexFrameRow,
-  publishCodexFrames,
-  writeCodexFrameRow,
-  type CodexFrameRow
-} from './codex-frame-row-write'
+import * as frames from './codex-frame-row-write'
 import { CodexStartupWarnings } from './codex-startup-warnings'
 import { boundedTurnBucket } from './codex-generic-frame-bucket'
 
@@ -52,7 +40,7 @@ export class CodexJournalGenericFrames {
   private bookkeepingBytes = 0
   private fallbackSequence = 0
   private cancelSuppressionFlush: (() => void) | null = null
-  private readonly failures: CodexTurnFailures
+  readonly failures: CodexTurnFailures
   private receivedAt: number | undefined
 
   constructor(
@@ -64,6 +52,7 @@ export class CodexJournalGenericFrames {
       | 'acquisitionId'
       | 'account'
       | 'localClock'
+      | 'refillTurn'
       | 'now'
       | 'onAuthFailure'
     > & {
@@ -77,12 +66,13 @@ export class CodexJournalGenericFrames {
       account: deps.account,
       model: deps.model,
       localClock: deps.localClock === true,
+      refillTurn: deps.refillTurn,
       activeTurn,
       receivedAt: () => this.receiptTime(),
       append: (threadId, payload, frame) => this.appendFrameRow(threadId, payload, frame),
       ...(deps.onAuthFailure ? { onAuthFailure: deps.onAuthFailure } : {})
     })
-    this.schedule = deps.schedule ?? defaultCodexFrameSchedule
+    this.schedule = deps.schedule ?? frames.defaultCodexFrameSchedule
     this.suppressionCoalesceMs = deps.coalesceMs ?? 60
   }
 
@@ -91,7 +81,7 @@ export class CodexJournalGenericFrames {
     payload: unknown,
     threadId: string
   ): CodexJournalTranslationAdmission {
-    if (this.failures.observe(kind, payload)) {
+    if (this.failures.observe(kind, payload, threadId)) {
       return CODEX_JOURNAL_ADMITTED
     }
     if (kind === 'notification:error' && !readCodexErrorWillRetry(payload)) {
@@ -131,7 +121,7 @@ export class CodexJournalGenericFrames {
   appendFrameRow(
     threadId: string,
     payload: unknown,
-    translated: CodexFrameRow & {
+    translated: frames.CodexFrameRow & {
       classification: UnhandledProviderFrameJournalItem['classification']
       turnScope?: UnhandledProviderFrameJournalItem['turnScope']
     }
@@ -142,13 +132,18 @@ export class CodexJournalGenericFrames {
     const rows = this.genericRowsByTurn.get(bucket) ?? { drawn: 0, wordless: 0 }
     // Errors bypass the noise cap; suppressed visible frames are counted in a summary.
     const isError = translated.classification === 'error-surface'
-    const isUncapped = isUncappedCodexFrameRow(translated.body, payload)
+    const isUncapped = frames.isUncappedCodexFrameRow(translated.body, payload)
     // Do not create visible summaries for rows no client draws.
     const wordless = !isUncapped && isWordlessProviderFrame(translated.body)
-    if (!isError && wordless && rows.wordless >= MAX_CODEX_WORDLESS_ROWS_PER_TURN) {
+    if (!isError && wordless && rows.wordless >= limits.MAX_CODEX_WORDLESS_ROWS_PER_TURN) {
       return CODEX_JOURNAL_ADMITTED
     }
-    if (!isError && !isUncapped && !wordless && rows.drawn >= MAX_CODEX_GENERIC_ROWS_PER_TURN) {
+    if (
+      !isError &&
+      !isUncapped &&
+      !wordless &&
+      rows.drawn >= limits.MAX_CODEX_GENERIC_ROWS_PER_TURN
+    ) {
       this.addSuppressed(bucket, 1, { threadId, turnId })
       this.recordBucket(bucket)
       this.scheduleSuppressedRows()
@@ -163,7 +158,7 @@ export class CodexJournalGenericFrames {
     this.fallbackSequence += 1
     const attribution = this.deps.attributionFor(threadId, frameTurnId)
     attribution.turnScope = translated.turnScope ?? attribution.turnScope
-    const admission = writeCodexFrameRow(this.deps.sink, attribution, translated, {
+    const admission = frames.writeCodexFrameRow(this.deps.sink, attribution, translated, {
       threadId,
       frameTurnId,
       fallbackKey: `${this.deps.acquisitionId ?? 'acquisition'}:${this.fallbackSequence}`,
@@ -183,7 +178,7 @@ export class CodexJournalGenericFrames {
           : { ...rows, drawn: rows.drawn + 1 }
     )
     this.recordBucket(bucket)
-    const publication = publishCodexFrames(this.deps.sink)
+    const publication = frames.publishCodexFrames(this.deps.sink)
     if (publication.accepted && translated.body.failure?.kind === 'providerRetrying') {
       this.failures.observeRetry(payload, threadId)
     }
@@ -231,7 +226,7 @@ export class CodexJournalGenericFrames {
       wrote = true
     }
     if (wrote) {
-      const admission = publishCodexFrames(this.deps.sink)
+      const admission = frames.publishCodexFrames(this.deps.sink)
       if (!admission.accepted) {
         blocked ??= admission
       } else {
@@ -266,7 +261,7 @@ export class CodexJournalGenericFrames {
 
   private bucketFor(threadId: string, turnId: string): string {
     const requested = boundedTurnBucket(threadId, turnId)
-    return Buffer.byteLength(requested, 'utf8') > MAX_CODEX_GENERIC_BOOKKEEPING_BYTES
+    return Buffer.byteLength(requested, 'utf8') > limits.MAX_CODEX_GENERIC_BOOKKEEPING_BYTES
       ? OVERFLOW_BUCKET
       : requested
   }
@@ -291,10 +286,10 @@ export class CodexJournalGenericFrames {
       this.bookkeepingBytes += Buffer.byteLength(bucket, 'utf8')
     }
     while (
-      (this.bucketOrder.size > MAX_CODEX_GENERIC_TURN_BUCKETS ||
+      (this.bucketOrder.size > limits.MAX_CODEX_GENERIC_TURN_BUCKETS ||
         this.genericRowsByTurn.size + this.suppressedRowsByTurn.size >
-          MAX_CODEX_GENERIC_BOOKKEEPING_ENTRIES ||
-        this.bookkeepingBytes > MAX_CODEX_GENERIC_BOOKKEEPING_BYTES) &&
+          limits.MAX_CODEX_GENERIC_BOOKKEEPING_ENTRIES ||
+        this.bookkeepingBytes > limits.MAX_CODEX_GENERIC_BOOKKEEPING_BYTES) &&
       this.bucketOrder.size > 1
     ) {
       const oldest = [...this.bucketOrder.entries()]

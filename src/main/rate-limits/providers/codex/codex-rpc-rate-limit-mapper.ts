@@ -1,9 +1,9 @@
+import { observeAllowance, type Bucket, type startAllowanceRead } from './codex-allowance'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   classifyCodexRateLimitWindows,
   CODEX_SESSION_WINDOW_MINUTES,
-  CODEX_WEEKLY_WINDOW_MINUTES,
-  type CodexRateLimitWindowsSnapshot
+  CODEX_WEEKLY_WINDOW_MINUTES
 } from './codex-rate-limit-window-classification'
 import { mapCodexCredits } from './codex-credit-balance'
 import {
@@ -16,11 +16,17 @@ import {
 } from './codex-reset-credit-client'
 
 export type RpcRateLimitsResponse = {
-  rateLimits?: CodexRateLimitWindowsSnapshot | null
+  rateLimits?: Bucket | null
+  ordinaryUsageAllowed?: unknown
+  accountId?: unknown
+  rateLimitsByLimitId?: unknown
   rateLimitResetCredits?: RpcRateLimitResetCredits
 }
 
-export function mapCodexRpcRateLimits(wrapper: RpcRateLimitsResponse): ProviderRateLimits {
+export function mapCodexRpcRateLimits(
+  wrapper: RpcRateLimitsResponse,
+  request?: ReturnType<typeof startAllowanceRead>
+): ProviderRateLimits {
   const classified = classifyCodexRateLimitWindows(wrapper?.rateLimits)
   const credits = mapRpcRateLimitResetCredits(wrapper?.rateLimitResetCredits)
   const extraUsage = mapCodexCredits(wrapper?.rateLimits?.credits)
@@ -30,7 +36,7 @@ export function mapCodexRpcRateLimits(wrapper: RpcRateLimitsResponse): ProviderR
   const monthly =
     session || weekly ? null : mapCodexIndividualLimitWindow(wrapper?.rateLimits?.individualLimit)
   const planType = wrapper?.rateLimits?.planType
-  return {
+  const reading: ProviderRateLimits = {
     provider: 'codex',
     session,
     weekly,
@@ -42,6 +48,10 @@ export function mapCodexRpcRateLimits(wrapper: RpcRateLimitsResponse): ProviderR
     error: null,
     status: 'ok'
   }
+  if (request) {
+    observeAllowance(request, wrapper, reading)
+  }
+  return reading
 }
 
 export type CodexAccountUsageRead = {
