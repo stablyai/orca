@@ -15,11 +15,12 @@ import {
   type ClaudeLoginCheck
 } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 import { hasClaudeSecureStorageOverride } from '../../claude-accounts/runtime-auth/environment'
-import { record, stringRecord } from '../../mcp-skills/mcp-skill-entries'
+import { stringRecord } from '../../mcp-skills/mcp-skill-entries'
 import { toClaudeTrustKey } from '../configuration/claude-folder-trust-file'
 import { resolveClaudeGitTrustRoot } from '../configuration/claude-git-trust-root'
 import { resolveClaudeGlobalConfigFileAsync } from '../configuration/claude-folder-trust-file-async'
 import { hasExplicitAuthHeader } from '../structured/mcp-skills/claude-mcp-skills'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 // Parsing blocks the main process, and a workspace controls its own file.
 const MAX_PROJECT_CONFIG_BYTES = 256 * 1024
@@ -30,12 +31,12 @@ async function readConfig(path: string, maxBytes: number) {
     const { handle, stats } = await openLocalRegularFile(path)
     try {
       const bytes = await readLocalFileBounded(handle, maxBytes, stats.size)
-      return record(JSON.parse(withoutByteOrderMark(bytes.toString('utf8'))))
+      return asPlainRecord(JSON.parse(withoutByteOrderMark(bytes.toString('utf8'))))
     } finally {
       await handle.close()
     }
   } catch (error) {
-    if (record(error)?.code === 'ENOENT') {
+    if (asPlainRecord(error)?.code === 'ENOENT') {
       return {}
     }
     return null
@@ -43,7 +44,7 @@ async function readConfig(path: string, maxBytes: number) {
 }
 
 function staticHeaders(value: unknown, url: URL): boolean {
-  const headers = record(value)
+  const headers = asPlainRecord(value)
   if (!headers || (url.protocol === 'http:' && !isLoopbackAddress(url.hostname))) {
     return false
   }
@@ -62,7 +63,7 @@ function staticHeaders(value: unknown, url: URL): boolean {
 }
 
 function promptTarget(value: unknown) {
-  const server = record(value)
+  const server = asPlainRecord(value)
   if (server?.type !== 'http' || server.disabled || 'headersHelper' in server) {
     return null
   }
@@ -72,7 +73,7 @@ function promptTarget(value: unknown) {
     !/^https?:\/\//i.test(url) ||
     !URL.canParse(url) ||
     (headers !== undefined && !staticHeaders(headers, new URL(url))) ||
-    (oauth !== undefined && !record(oauth))
+    (oauth !== undefined && !asPlainRecord(oauth))
   ) {
     return null
   }
@@ -98,7 +99,7 @@ export async function claudeUserPromptServers(
     homedir()
   const path = await resolveClaudeGlobalConfigFileAsync({ env, homeDir, style, cwd })
   const config = await readConfig(path, MAX_USER_CONFIG_BYTES)
-  const servers = record(config?.mcpServers)
+  const servers = asPlainRecord(config?.mcpServers)
   if (!servers) {
     return {}
   }
@@ -109,10 +110,12 @@ export async function claudeUserPromptServers(
   // Claude keys disabled and local servers to the main checkout, also for linked worktrees.
   const projectRoot =
     (await resolveClaudeGitTrustRoot(cwd)) ?? (await realpath(cwd).catch(() => cwd))
-  const folder = record(record(config?.projects)?.[toClaudeTrustKey(projectRoot, style)])
+  const folder = asPlainRecord(
+    asPlainRecord(config?.projects)?.[toClaudeTrustKey(projectRoot, style)]
+  )
   const excluded = new Set([
-    ...Object.keys(record(project.mcpServers) ?? {}),
-    ...Object.keys(record(folder?.mcpServers) ?? {}),
+    ...Object.keys(asPlainRecord(project.mcpServers) ?? {}),
+    ...Object.keys(asPlainRecord(folder?.mcpServers) ?? {}),
     ...(Array.isArray(folder?.disabledMcpServers) ? folder.disabledMcpServers : [])
   ])
   const targets = Object.entries(servers).flatMap(([name, value]) => {

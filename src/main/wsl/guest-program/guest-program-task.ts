@@ -1,5 +1,9 @@
 /** Runs a one-shot task on the guest helpers when they are installed, and says when today's command may run instead. */
-import { GUEST_TASK_RUNNING, type GuestTaskName } from '#shared/runtime/guest-program'
+import {
+  GUEST_READER_NAME,
+  GUEST_TASK_RUNNING,
+  type GuestTaskName
+} from '#shared/runtime/guest-program'
 import { guestHelpersSelection } from '../../bun-runtime/linux-server-selection'
 import {
   findGuestHelpers,
@@ -58,6 +62,28 @@ export function startGuestTask(
     removeUnwantedGuestHelpers()
   }
   return selection === 'on' ? createLaunch(host, task) : null
+}
+
+/** The reader broke after its check passed: the host's next check is skipped, so reads go back to Node. */
+export async function failGuestReader(
+  host: GuestHelpersHost,
+  reason: 'crashed' | 'timed_out',
+  code: number | null
+): Promise<boolean> {
+  // A distro that the user stopped also ends its reader.
+  if (!(await host.mayRun().catch(() => false))) {
+    return false
+  }
+  failed.add(`${host.key}\0opencode-reader-check`)
+  console.warn(`[guest-helpers] ${GUEST_READER_NAME} ${reason} (code ${String(code)}); using Node`)
+  trackGuestHelperOnce(host.key, {
+    phase: 'fell_back',
+    host: host.kind,
+    helper: GUEST_READER_NAME,
+    reason,
+    ...(code === null ? {} : { exit_code: code })
+  })
+  return true
 }
 
 async function createLaunch(host: GuestHelpersHost, task: GuestTaskName): Promise<GuestTaskLaunch> {

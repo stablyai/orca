@@ -29,7 +29,7 @@ const store = createReleaseFileStore({
   dirName: 'guest-helpers',
   asset: `${GUEST_HELPERS_ASSET}.zst`,
   urlEnv: 'ORCA_GUEST_HELPERS_URL',
-  // About twice today's sizes (24 MB packed, 68 MB unpacked).
+  // About twice today's sizes (33 MB packed, 81 MB unpacked).
   limits: { packed: 60 * MIB, unpacked: 150 * MIB, free: 512 * MIB },
   isWanted: () => guestHelpersFileSelection() === 'on',
   describe: async ({ staging, unpackedPath, unpackedSha256, appVersion, signal }) => {
