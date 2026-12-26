@@ -31,10 +31,10 @@ import {
   forgetRefusedResume,
   resumeSpawnRefusal,
   savedResumeResult
-} from '../host-env/saved-resume-admission'
-import { PtyStartMetMoveError } from '../host-env/spawn-cwd'
+} from '../../../pty/host-env/saved-resume-admission'
+import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
+import { PtyStartMetMoveError } from '../../../pty/host-env/spawn-cwd'
 import { trackPtyStart } from './pty-starts-in-progress'
-import { savedResumeRecord } from '../host-env/saved-resume-record'
 
 export function normalizePtySpawnSessionId(sessionId: string | undefined): string | undefined {
   return typeof sessionId === 'string' ? sessionId.trim() || undefined : undefined

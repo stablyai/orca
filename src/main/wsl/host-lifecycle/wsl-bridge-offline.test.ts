@@ -18,7 +18,7 @@ const { assertWslUncPathRunning, blockedWslDistroForPath, guardWslUncPathAccess 
   await import('../filesystem/wsl-unc-access-gate')
 const { resolveCommand } =
   await import('../../git/command-runner/host-routing/wsl-command-resolution')
-const { assertWorkspaceAcceptsNewPty } = await import('../../ipc/pty/host-env/spawn-cwd')
+const { assertWorkspaceAcceptsNewPty } = await import('../../pty/host-env/spawn-cwd')
 const {
   noteWslBridgeOffline,
   resetWslBridgeOfflineForTests,

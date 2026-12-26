@@ -16,7 +16,7 @@ import {
 import { loadWslMoveFence } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import { assertWorkspaceAcceptsNewPty } from '../host-env/spawn-cwd'
+import { assertWorkspaceAcceptsNewPty } from '../../../pty/host-env/spawn-cwd'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
 import { runPtySpawn } from './spawn-operation'

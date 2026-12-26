@@ -21,7 +21,7 @@ import {
   SavedResumeFreshRefusal,
   suppressSavedResumeLaunch,
   type ResumeSpawnRefusal
-} from '../host-env/saved-resume-admission'
+} from '../../../pty/host-env/saved-resume-admission'
 import { failPtySpawnExecute } from './spawn-execute-failure'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
@@ -34,7 +34,7 @@ import {
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
-import { assertNoMoveMetPtyStart } from '../host-env/spawn-cwd'
+import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 
 export async function executePtySpawn(

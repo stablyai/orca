@@ -35,7 +35,7 @@ vi.mock('../../workspaces/catalog/repo-worktrees', () => ({
     return mocks.liveWorktreePaths.map((path) => ({ path }))
   }
 }))
-vi.mock('../worktrees/removal/registered-worktree-roots-cache', () => ({
+vi.mock('../../workspaces/authorized-roots/registered-worktree-roots-cache', () => ({
   resolveRegisteredWorktreePath: async (path: string) => resolve(path)
 }))
 vi.mock('../../source-control/hosted-review-creation', () => ({

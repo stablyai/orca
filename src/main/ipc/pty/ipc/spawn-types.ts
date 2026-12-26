@@ -22,8 +22,8 @@ import type {
 } from '../../../pty/host-env/types'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { ResolvedPtyHost } from '../../../providers/pty/registry'
-import type { PtyStartAdmission } from '../host-env/spawn-cwd'
-import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env-types'
+import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'
+import type { PtySpawnCodexResumeDeps } from '../spawn/spawn-host-env-types'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 
 export type PtySpawnIpcArgs = {

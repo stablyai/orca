@@ -9,7 +9,7 @@ import { normalizeNodePtySpawnError } from '../provider/liveness'
 import { restoreProvisionalPtySize, type PtySpawnSizeSeed } from './spawn-size-seed'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
-import { PtyStartMetMoveError } from '../host-env/spawn-cwd'
+import { PtyStartMetMoveError } from '../../../pty/host-env/spawn-cwd'
 
 type PtySpawnExecuteState = {
   deps: { runtime?: OrcaRuntimeService }

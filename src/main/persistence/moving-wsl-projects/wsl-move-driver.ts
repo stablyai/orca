@@ -32,7 +32,11 @@ import {
 } from './terminal-state/wsl-move-slept-scrollback'
 import { reportWslMoveRunEnd, wslMoveFocusInScope } from './execution/wsl-move-driver-run-end'
 import { wslMoveQuiesceRefusal } from './quiescence/wsl-move-pause-refusal'
-import { prepareWslMove, type WslMovePrepared } from './execution/wsl-move-driver-plan'
+import {
+  prepareWslMove,
+  refuseOtherDistro,
+  type WslMovePrepared
+} from './execution/wsl-move-driver-plan'
 import {
   exportRequestOf,
   isWslMoveScopeChanged,
@@ -139,6 +143,10 @@ async function runMove(
       detail: 'terminals-starting',
       blockers: [{ kind: 'unverifiable', ids: starting, actions: ['wait'] }]
     })
+  }
+  const otherDistro = await refuseOtherDistro(deps, distro)
+  if (otherDistro) {
+    return otherDistro
   }
   if (signal.aborted || deps.mayPause?.() === false) {
     return refusal('wsl_move_cancelled')

@@ -11,11 +11,11 @@ import type {
   AntigravityTerminalAccountNotice,
   SleepingAgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { ResumeSpawnAdmission } from '../host-env/saved-resume-admission'
-import type { PtyStartAdmission } from '../host-env/spawn-cwd'
+import type { ResumeSpawnAdmission } from '../../../pty/host-env/saved-resume-admission'
+import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { type PtySpawnTiming, createPtySpawnTiming } from '../spawn/pty-spawn-timing'
-import { noCodexResumeLaunch, type CodexResumeLaunch } from '../host-env/codex-resume'
+import { noCodexResumeLaunch, type CodexResumeLaunch } from '../../../pty/host-env/codex-resume'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
