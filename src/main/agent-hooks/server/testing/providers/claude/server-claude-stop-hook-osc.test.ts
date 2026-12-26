@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -28,7 +28,7 @@ const stop = (payload: Record<string, unknown> = {}) =>
   hook('Stop', { last_assistant_message: REPLY, background_tasks: [], ...payload })
 
 beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'] })
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-claude-stop-hook-'))
   server = new AgentHookServer()
   await server.start({ env: 'production', userDataPath })
@@ -218,7 +218,7 @@ it('holds a Stop relayed from a remote host the same way', () => {
   })
 })
 
-it('marks a background shell as watched only while this server polls for its end', async () => {
+it('marks a background shell as watched only while this server reads for its end', async () => {
   const watched = () => row().mainAgent?.shellEndWatched
   const shell = { background_tasks: [{ id: 'task-1', type: 'shell', status: 'running' }] }
   const session = { session_id: 'session-1' }
@@ -227,9 +227,17 @@ it('marks a background shell as watched only while this server polls for its end
   expect(watched()).toBeUndefined()
 
   const transcript = { ...session, transcript_path: join(userDataPath, 'session-1.jsonl') }
+  writeFileSync(transcript.transcript_path, '')
   await stop({ ...transcript, ...shell })
-  expect(watched()).toBe(true)
+  expect(watched()).toBeUndefined()
   const { receivedAt } = row()
+  const restated = new Promise<void>((resolve) => {
+    server.setListener(({ identityOnly }) => identityOnly && resolve())
+  })
+  vi.advanceTimersByTime(1_000)
+  await restated
+  expect(row()).toMatchObject({ state: 'working', workingMode: 'monitoring', receivedAt })
+  expect(watched()).toBe(true)
   server.setStatusHooksEnabled(false)
   expect(row()).toMatchObject({ state: 'working', workingMode: 'monitoring', receivedAt })
   expect(watched()).toBeUndefined()

@@ -32,7 +32,13 @@ export class ClaudeHelperKills {
         return row && this.accepts(row) ? row : undefined
       },
       publish: (event) => parts.restate(event),
-      listening: () => parts.run.isListening && parts.run.statusHooksEnabled && parts.ownerLoaded()
+      listening: () => parts.run.isListening && parts.run.statusHooksEnabled && parts.ownerLoaded(),
+      readabilityChanged: (paneKey) => {
+        const row = parts.rows.get(paneKey)
+        if (row) {
+          this.restateShellEndWatch(row)
+        }
+      }
     })
   }
 
@@ -47,8 +53,7 @@ export class ClaudeHelperKills {
     if (!mainAgent) {
       return row
     }
-    const watched =
-      this.poller.watchesShellEnd(row, this.applying !== undefined) && this.accepts(row)
+    const watched = this.poller.watchesShellEnd(row) && this.accepts(row)
     if (watched === (mainAgent.shellEndWatched === true)) {
       return row
     }
@@ -65,10 +70,14 @@ export class ClaudeHelperKills {
   /** What may be polled changed: rows follow, and their status and clocks stay. */
   restateShellEndWatches(): void {
     for (const [, row] of this.parts.rows.entries()) {
-      const next = this.withShellEndWatch(row)
-      if (next !== row && this.parts.rows.write(next)) {
-        this.parts.publisher.publishIdentity(next)
-      }
+      this.restateShellEndWatch(row)
+    }
+  }
+
+  private restateShellEndWatch(row: EnrichedAgentHookEventPayload): void {
+    const next = this.withShellEndWatch(row)
+    if (next !== row && this.parts.rows.write(next)) {
+      this.parts.publisher.publishIdentity(next)
     }
   }
 
@@ -99,7 +108,7 @@ export class ClaudeHelperKills {
       if (after?.observation?.origin === 'hook' && after.observation !== before?.observation) {
         this.poller.schedule(after, hook.receivedAt)
       }
-    } else if (after?.payload.mainAgent?.shellEndWatched) {
+    } else if (after) {
       // An inferred turn end leaves the lead idle without a hook.
       this.poller.resume(after.paneKey)
     }

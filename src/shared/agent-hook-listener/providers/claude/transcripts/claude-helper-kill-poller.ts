@@ -43,6 +43,8 @@ type Observation = ClaudeHelperTranscriptEvidence & {
   launchToken?: string
   parent: ClaudeTranscriptCursor
   children: Map<string, ClaudeChildTranscript>
+  /** Whether the last poll could read the lead transcript; undefined before the first one. */
+  readable?: boolean
   anchor?: HookRow
   pending?: Promise<void>
 }
@@ -50,20 +52,8 @@ type Host = {
   current: (paneKey: string) => HookRow | undefined
   publish: (event: HookRow) => void
   listening: () => boolean
-}
-
-/** The session a row's transcript is polled for; undefined when this host cannot poll it. */
-function observedSession(row: HookRow): { id: string; path: string } | undefined {
-  const { id, transcriptPath: path } = row.providerSession ?? {}
-  return row.payload.agentType === 'claude' &&
-    row.connectionId === null &&
-    !row.providerSessionOnly &&
-    !row.structuredHost &&
-    id &&
-    path &&
-    isLocalClaudeTranscriptPath(path)
-    ? { id, path }
-    : undefined
+  /** The answer of `watchesShellEnd` may have changed for this pane. */
+  readabilityChanged?: (paneKey: string) => void
 }
 
 /** Cursor/evidence lifetime belongs to the execution host; status remains in its existing store. */
@@ -84,8 +74,17 @@ export class ClaudeHelperKillPoller {
   }
 
   schedule(row: HookRow, receivedAt = Date.now()): void {
-    const session = observedSession(row)
-    if (!session) {
+    if (
+      row.payload.agentType !== 'claude' ||
+      row.connectionId !== null ||
+      row.providerSessionOnly ||
+      row.structuredHost
+    ) {
+      return
+    }
+    const path = row.providerSession?.transcriptPath
+    const sessionId = row.providerSession?.id
+    if (!path || !sessionId || !isLocalClaudeTranscriptPath(path)) {
       return
     }
     let entry = this.observations.get(row.paneKey)
@@ -93,10 +92,10 @@ export class ClaudeHelperKillPoller {
       this.clear(row.paneKey)
       entry = {
         paneKey: row.paneKey,
-        sessionId: session.id,
+        sessionId,
         launchToken: row.launchToken,
         ...createClaudeHelperEvidence(Math.min(receivedAt, Date.now())),
-        parent: createClaudeTranscriptCursor(session.path),
+        parent: createClaudeTranscriptCursor(path),
         children: new Map()
       }
       this.observations.set(row.paneKey, entry)
@@ -106,14 +105,14 @@ export class ClaudeHelperKillPoller {
     readMissingClaudeSubagentLabel({ state, entry, host, row: () => this.current(entry) }, row)
   }
 
-  /** Whether this poller reads the end of the shell the row's idle lead waits on. `starting`: the row is about to start its observation. */
-  watchesShellEnd(row: HookRow, starting: boolean): boolean {
+  /** Whether this poller reads the end of the shell the row's idle lead waits on. */
+  watchesShellEnd(row: HookRow): boolean {
     const entry = this.observations.get(row.paneKey)
     return (
-      claudeIdlePaneAwaitsShellEnd(this.state, row.paneKey) &&
+      entry?.readable === true &&
+      this.owns(entry, row) &&
       this.host.listening() &&
-      observedSession(row) !== undefined &&
-      (starting || (entry !== undefined && this.owns(entry, row)))
+      claudeIdlePaneAwaitsShellEnd(this.state, row.paneKey)
     )
   }
 
@@ -210,6 +209,19 @@ export class ClaudeHelperKillPoller {
     }
   }
 
+  private noteReadable(entry: Observation, readable: boolean): void {
+    if (entry.readable === readable) {
+      return
+    }
+    entry.readable = readable
+    const anchored = this.current(entry) === entry.anchor
+    this.host.readabilityChanged?.(entry.paneKey)
+    if (anchored) {
+      // The host may restate the row; that is no newer hook, so this poll still applies.
+      entry.anchor = this.current(entry)
+    }
+  }
+
   private async read(entry: Observation): Promise<void> {
     entry.anchor = this.current(entry)
     if (!entry.anchor) {
@@ -230,7 +242,11 @@ export class ClaudeHelperKillPoller {
       },
       consume: (record, progress) => applyClaudeHelperEvidence(entry, record, current, progress)
     })
-    if (!parent?.caughtUp || !this.current(entry)) {
+    if (!this.current(entry)) {
+      return
+    }
+    this.noteReadable(entry, parent !== undefined)
+    if (!parent?.caughtUp) {
       return
     }
     const roster = this.state.claudeSubagentRosterByPaneKey.get(entry.paneKey)

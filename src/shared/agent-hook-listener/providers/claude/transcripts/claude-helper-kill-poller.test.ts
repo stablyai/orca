@@ -113,13 +113,14 @@ it('keeps a restored agent working when a restart replays its earlier turn-limit
 it('watches only a shell whose end it can read, and settles the row when that shell is killed', async () => {
   const { transcriptPath, published, poller, send, current } = createHarness()
   const watched = (overrides: Partial<AgentHookEventPayload> = {}) =>
-    poller.watchesShellEnd({ ...current()!, ...overrides }, true)
+    poller.watchesShellEnd({ ...current()!, ...overrides })
   send('2026-12-07T10:19:05.000Z', { hook_event_name: 'UserPromptSubmit', prompt: 'serve it' })
   send('2026-12-07T10:19:06.000Z', {
     hook_event_name: 'Stop',
     background_tasks: [{ type: 'shell', status: 'running', command: 'pnpm dev' }]
   })
   expect(current()?.payload).toMatchObject({ state: 'working', workingMode: 'monitoring' })
+  await poller.poll('pane')
   expect(watched()).toBe(false)
 
   send('2026-12-07T10:19:07.000Z', {
@@ -144,5 +145,26 @@ it('watches only a shell whose end it can read, and settles the row when that sh
   await poller.poll('pane')
   expect(published).toHaveLength(1)
   expect(published[0].payload.state).toBe('done')
+  poller.clearAll()
+})
+
+it('watches a shell only while the transcript that reports its end can be read', async () => {
+  const { transcriptPath, poller, send, current } = createHarness()
+  const watchedAfterPoll = async () => {
+    await poller.poll('pane')
+    return poller.watchesShellEnd(current()!)
+  }
+  rmSync(transcriptPath)
+  send('2026-12-07T10:19:05.000Z', { hook_event_name: 'UserPromptSubmit', prompt: 'serve it' })
+  send('2026-12-07T10:19:06.000Z', {
+    hook_event_name: 'Stop',
+    background_tasks: [{ id: 'b1', type: 'shell', status: 'running', command: 'pnpm dev' }]
+  })
+  expect(poller.watchesShellEnd(current()!)).toBe(false)
+  expect(await watchedAfterPoll()).toBe(false)
+  writeFileSync(transcriptPath, '')
+  expect(await watchedAfterPoll()).toBe(true)
+  rmSync(transcriptPath)
+  expect(await watchedAfterPoll()).toBe(false)
   poller.clearAll()
 })
