@@ -11,10 +11,11 @@ import {
   DialogTitle
 } from '../../../ui/dialog'
 import { DialogDisclosure } from '@/components/ui/dialog-parts'
+import { removedSshConfigAliases } from '@/components/settings/ssh/targets/removed-ssh-config-aliases'
 
 type RemovedAliases =
   | { status: 'loading' }
-  | { status: 'ready'; aliases: string[]; complete: boolean }
+  | { status: 'ready'; aliases: string[] }
   | { status: 'unavailable' }
 
 export function SshRestoreRemovedHostsDialog({
@@ -43,13 +44,8 @@ export function SshRestoreRemovedHostsDialog({
       .listConfigHosts({ refresh: true })
       .then((result) => {
         if (!cancelled) {
-          const aliases = result.hosts.filter((host) => host.previouslyRemoved)
-          setRemoved({
-            status: 'ready',
-            aliases: aliases.map((host) => host.alias),
-            // The host list is capped; a cut-off list has no exact count.
-            complete: result.hosts.length === result.matchCount
-          })
+          const aliases = removedSshConfigAliases(result)
+          setRemoved(aliases ? { status: 'ready', aliases } : { status: 'unavailable' })
         }
       })
       // The list informs confirmation; unreadability must not block restore.
@@ -60,8 +56,7 @@ export function SshRestoreRemovedHostsDialog({
   }, [open])
 
   const aliases = removed.status === 'ready' ? removed.aliases : []
-  // A cut-off list with no removed host shown may still hide some, so it is not empty.
-  const nothingToRestore = removed.status === 'ready' && removed.complete && aliases.length === 0
+  const nothingToRestore = removed.status === 'ready' && aliases.length === 0
   return (
     <Dialog
       open={open}
@@ -88,7 +83,7 @@ export function SshRestoreRemovedHostsDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {removed.status === 'ready' && removed.complete && aliases.length > 0
+            {aliases.length > 0
               ? t(
                   'auto.components.settings.SshRestoreRemovedHosts.titleCount',
                   'Restore {{count}} removed hosts?',
