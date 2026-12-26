@@ -134,6 +134,22 @@ it.runIf(process.platform !== 'win32')(
           platform: 'linux'
         })?.launchCommand
       ).toBe("polytoken continue '0a78mj-stock'")
+      const cancelledDir = join(home, 'cancelled-profile')
+      let calls = 0
+      const latched = await polytokenHookService.install(
+        { agentDefaultEnv: { polytoken: { POLYTOKEN_CONFIG_PATH: cancelledDir } } },
+        () => ++calls !== 2
+      )
+      expect(latched.state).toBe('skipped')
+      await expect(readFile(join(cancelledDir, 'hooks.json'), 'utf8')).rejects.toThrow()
+      await expect(
+        readFile(
+          getSharedManagedScriptPath(
+            polytokenProfileFiles(join(cancelledDir, 'hooks.json')).script
+          ),
+          'utf8'
+        )
+      ).rejects.toThrow()
     } finally {
       await rm(home, { recursive: true, force: true })
     }

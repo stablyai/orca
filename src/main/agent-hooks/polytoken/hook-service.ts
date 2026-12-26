@@ -54,6 +54,20 @@ function cancelled() {
   return skippedStatus('polytoken', 'hooks_disabled', 'Hook installation cancelled.')
 }
 
+function latchShouldContinue(shouldContinue?: () => boolean): (() => boolean) | undefined {
+  if (!shouldContinue) {
+    return undefined
+  }
+  let stopped = false
+  return () => {
+    if (stopped || !shouldContinue()) {
+      stopped = true
+      return false
+    }
+    return true
+  }
+}
+
 function manualMerge(configPath: string, template: string, ready: boolean) {
   return hooksJsonErrorStatus(
     'polytoken',
@@ -144,7 +158,8 @@ async function localHooks(
             detail: 'Polytoken hooks are inactive or outdated. Retry setup to enable this profile.'
           }
     }
-    if (shouldContinue && !shouldContinue()) {
+    const keepGoing = latchShouldContinue(shouldContinue)
+    if (keepGoing && !keepGoing()) {
       return cancelled()
     }
     if (raw !== null && !current) {
@@ -155,10 +170,10 @@ async function localHooks(
         await writeHooksJsonAsync(
           template,
           {},
-          { serialized: managed, expectedRaw: null, shouldContinue }
+          { serialized: managed, expectedRaw: null, shouldContinue: keepGoing }
         )
       }
-      return shouldContinue && !shouldContinue()
+      return keepGoing && !keepGoing()
         ? cancelled()
         : manualMerge(configPath, template, existing === null || existing === managed)
     }
@@ -166,14 +181,14 @@ async function localHooks(
       await writeHooksJsonAsync(
         configPath,
         {},
-        { serialized: next.text, expectedRaw: null, shouldContinue }
+        { serialized: next.text, expectedRaw: null, shouldContinue: keepGoing }
       )
     }
-    if (shouldContinue && !shouldContinue()) {
+    if (keepGoing && !keepGoing()) {
       return cancelled()
     }
-    await restoreManagedScript(script, content, { shouldContinue })
-    return shouldContinue && !shouldContinue() ? cancelled() : next.status
+    await restoreManagedScript(script, content, { shouldContinue: keepGoing })
+    return keepGoing && !keepGoing() ? cancelled() : next.status
   })
     .then(async (status) => {
       if (action !== 'status') {
@@ -206,7 +221,8 @@ export const polytokenHookService = {
     configDir: string | undefined,
     shouldContinue: () => boolean = () => true
   ): Promise<AgentHookInstallStatus> {
-    if (!shouldContinue()) {
+    const keepGoing = latchShouldContinue(shouldContinue) ?? (() => true)
+    if (!keepGoing()) {
       return cancelled()
     }
     if (!configDir || !posix.isAbsolute(configDir) || configDir.includes('\0')) {
@@ -220,7 +236,7 @@ export const polytokenHookService = {
     const files = polytokenProfileFiles(configPath)
     const script = posix.join(home, '.orca', 'agent-hooks', files.script)
     const raw = await readTextFileRemote(sftp, configPath)
-    if (!shouldContinue()) {
+    if (!keepGoing()) {
       return cancelled()
     }
     const next = planHooks(raw, 'install', script, configPath)
@@ -233,19 +249,19 @@ export const polytokenHookService = {
       const ready = await writeTextFileRemoteAtomic(sftp, template, managed, {
         computedFrom: null,
         publish: sftp.publishGuarded,
-        shouldContinue
+        shouldContinue: keepGoing
       })
-      return shouldContinue() ? manualMerge(configPath, template, ready) : cancelled()
+      return keepGoing() ? manualMerge(configPath, template, ready) : cancelled()
     }
     if (
       raw === null &&
       !(await writeTextFileRemoteAtomic(sftp, configPath, next.text, {
         computedFrom: raw,
         publish: sftp.publishGuarded,
-        shouldContinue
+        shouldContinue: keepGoing
       }))
     ) {
-      if (!shouldContinue()) {
+      if (!keepGoing()) {
         return cancelled()
       }
       return hooksJsonErrorStatus(
@@ -254,15 +270,15 @@ export const polytokenHookService = {
         'Polytoken hooks changed during installation'
       )
     }
-    if (!shouldContinue()) {
+    if (!keepGoing()) {
       return cancelled()
     }
     const content = polytokenHookScript(
       posix.dirname(configPath),
       sftp.publishGuarded ? files.id : undefined
     )
-    const published = await writeManagedScriptRemote(sftp, script, content, shouldContinue)
-    if (!published || !shouldContinue()) {
+    const published = await writeManagedScriptRemote(sftp, script, content, keepGoing)
+    if (!published || !keepGoing()) {
       return cancelled()
     }
     if (sftp.publishGuarded) {
@@ -271,7 +287,7 @@ export const polytokenHookService = {
         readTextFileRemote(sftp, script),
         getRemoteFileModeOrDefault(sftp, script, 0)
       ])
-      if (!shouldContinue()) {
+      if (!keepGoing()) {
         return cancelled()
       }
       if (
