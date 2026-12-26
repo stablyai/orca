@@ -123,7 +123,8 @@ const activity = (status: 'working' | 'permission' | 'idle') =>
   server.observeClaudeTerminalEvidence(PANE, { kind: 'activity', status })
 
 // Both dialogs were queued before Claude reported the block, so the later sole call is the second's.
-it('keeps a later permission wait after an earlier queued dialog is approved', async () => {
+it('keeps and alerts for a later permission wait after an earlier queued dialog is approved', async () => {
+  const alerts = recordAlerts()
   const other = { command: 'rm -rf "$(cat /tmp/other-path)"' }
   await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'clean up' })
   await hook({
@@ -144,6 +145,9 @@ it('keeps a later permission wait after an earlier queued dialog is approved', a
   await hook({ hook_event_name: 'PostToolBatch', tool_calls: [{ tool_use_id: 'toolu_a' }] })
   activity('working')
   expect(row()?.state).toBe('waiting')
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(row()?.state).toBe('waiting')
+  expect(alerts).toEqual([other.command])
 })
 
 /** Every needs-input alert the push lane sends, by the command the row asked about. */
@@ -222,6 +226,38 @@ it('alerts for the request still open when a hook answered its parallel sibling'
   expect(row()?.state).toBe('working')
   expect(interrupt()).toBe(true)
   expect(row()?.state).toBe('done')
+})
+
+it('alerts for the pending request, not for the later one a hook answered, until it ends', async () => {
+  const alerts = recordAlerts()
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  await pre('pending')
+  await pre('allowed')
+  await ask('pending')
+  await vi.advanceTimersByTimeAsync(100)
+  await ask('allowed')
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(alerts).toEqual(['pending'])
+  await post('allowed')
+  expect(row()).toMatchObject({ state: 'waiting', toolInput: 'pending' })
+  await post('pending')
+  expect(row()?.state).toBe('working')
+})
+
+it('waits on the second pending request once the first is answered', async () => {
+  const alerts = recordAlerts()
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'build' })
+  await pre('first')
+  await pre('second')
+  await ask('first')
+  await vi.advanceTimersByTimeAsync(100)
+  await ask('second')
+  await vi.advanceTimersByTimeAsync(5_000)
+  await post('first')
+  expect(row()).toMatchObject({ state: 'waiting', toolInput: 'second' })
+  expect(alerts).toEqual(['first'])
+  await post('second')
+  expect(row()?.state).toBe('working')
 })
 
 it('settles a restored permission wait when Claude reports work after the dialog', async () => {

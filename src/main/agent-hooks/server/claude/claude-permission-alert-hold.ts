@@ -2,6 +2,7 @@ import type {
   ClaudeToolCall,
   ClaudeToolRequest
 } from '#shared/agent-hook-listener/claude-tool-request-identity'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { resumeClaudePermissionWait } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-tool-request-wait'
 import { isClaudePluginToolUseId } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-tool-events'
@@ -20,6 +21,8 @@ export class ClaudePermissionAlertHold {
     ClaudeToolCall,
     { timer: ReturnType<typeof setTimeout>; lapse: () => void }
   >()
+  /** Open past their hold while another request was already the pane's wait. */
+  private readonly queued = new WeakSet<ClaudeToolCall>()
 
   constructor(
     private readonly state: HookListenerState,
@@ -39,6 +42,20 @@ export class ClaudePermissionAlertHold {
     return held === (row.payload.awaitingPermissionHook === true)
       ? row
       : { ...row, payload: { ...row.payload, awaitingPermissionHook: held || undefined } }
+  }
+
+  /** Once the pane's own request ended, the next one still open is its wait instead of work. */
+  nextWait(event: AgentHookEventPayload): AgentHookEventPayload {
+    const { agentType, state } = event.payload
+    const inTurn = agentType === 'claude' && state === 'working'
+    if (!inTurn || event.hasExplicitPrompt || event.opensTurn) {
+      return event
+    }
+    const call = this.openRequests(event.paneKey).find(
+      (request): request is ClaudeToolCall =>
+        request.kind === 'tool' && request.awaitingUser === true && this.queued.has(request)
+    )
+    return (call && !this.turnEnded(event, call) && this.waitOn(event, call)) || event
   }
 
   /** The host is stopping and cannot check later, so what is still open alerts now. */
@@ -114,23 +131,29 @@ export class ClaudePermissionAlertHold {
       delete call.awaitingUser
       return
     }
-    if (row.payload.awaitingPermissionHook) {
-      this.host.restate({ ...row, payload: { ...row.payload, awaitingPermissionHook: undefined } })
-    } else if (row.payload.state !== 'waiting' && !this.turnEnded(row, call)) {
-      this.restoreWait(row, call)
+    if (row.payload.state === 'waiting' && !row.payload.awaitingPermissionHook) {
+      this.queued.add(call)
+      return
+    }
+    // The row may show another request, or work after a parallel one settled first; this one still waits.
+    const waiting = this.turnEnded(row, call) ? null : this.waitOn(row, call)
+    if (waiting) {
+      this.host.restate(waiting)
+      if (row.payload.state !== 'waiting') {
+        this.host.waitResumed(row.paneKey)
+      }
     }
   }
 
   /** An interrupt ends the lead's turn without settling its open calls. */
-  private turnEnded(row: Row, call: ClaudeToolCall): boolean {
+  private turnEnded(row: AgentHookEventPayload, call: ClaudeToolCall): boolean {
     return call.toolAgentId === undefined && row.payload.mainAgent?.state === 'done'
   }
 
-  /** A parallel request that settled first took the row back to work; this one still waits. */
-  private restoreWait(row: Row, call: ClaudeToolCall): void {
+  private waitOn(row: AgentHookEventPayload, call: ClaudeToolCall): AgentHookEventPayload | null {
     const payload = resumeClaudePermissionWait(this.state, row.paneKey, call)
-    if (payload) {
-      this.host.restate({
+    return (
+      payload && {
         ...row,
         hookEventName: 'PermissionRequest',
         hasExplicitPrompt: undefined,
@@ -138,8 +161,7 @@ export class ClaudePermissionAlertHold {
         toolAgentId: call.toolAgentId,
         toolAgentType: call.toolAgentType,
         payload
-      })
-      this.host.waitResumed(row.paneKey)
-    }
+      }
+    )
   }
 }

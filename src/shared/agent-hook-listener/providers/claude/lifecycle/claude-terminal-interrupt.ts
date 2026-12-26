@@ -182,20 +182,23 @@ export class ClaudeTerminalInterruptTracker<Row extends AgentHookEventPayload> {
     }
     const wasBlocked = observed.blocked === true
     observed.blocked = status === 'permission'
-    if (status !== 'working') {
-      observed.dialogClosedAt = undefined
-    } else if (wasBlocked) {
-      observed.dialogClosedAt = now
-    }
     if (observed.blocked) {
+      observed.dialogClosedAt = undefined
       observed.closedPermissionCall = undefined
       this.bindPermissionCall(observed, row)
       return undefined
     }
     // A dialog that opened before its hook landed binds the call as it closes.
-    const permissionCall =
-      observed.permissionCall ??
-      (wasBlocked && !observed.permissionAmbiguous ? this.leadPermissionCall(row) : undefined)
+    if (wasBlocked) {
+      this.bindPermissionCall(observed, row)
+    }
+    const { permissionCall, permissionAmbiguous } = observed
+    if (status !== 'working') {
+      observed.dialogClosedAt = undefined
+    } else if (wasBlocked) {
+      // With several requests waiting, the closed dialog does not say which one it answered.
+      observed.dialogClosedAt = permissionAmbiguous ? undefined : now
+    }
     observed.permissionCall = undefined
     observed.permissionAmbiguous = undefined
     if (status === 'working') {

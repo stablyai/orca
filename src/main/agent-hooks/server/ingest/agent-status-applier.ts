@@ -65,7 +65,7 @@ export class AgentStatusApplier {
       cliWriters: Pick<CliWriterExecutions, 'derive'>
       facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt'>
       heldStops: Pick<HeldClaudeStops, 'follow'>
-      permissionAlerts: Pick<ClaudePermissionAlertHold, 'mark'>
+      permissionAlerts: Pick<ClaudePermissionAlertHold, 'mark' | 'nextWait'>
       agents: Pick<PaneAgents, 'keepsStoppedRow'>
       terminals: Pick<TerminalPaneHost, 'isStopping'>
       exits: Pick<AgentExits, 'of' | 'forget'>
@@ -301,8 +301,9 @@ export class AgentStatusApplier {
     if (!identity.inheritedFromActivePane) {
       this.parts.promptSent.trackAccepted(effectivePayload, previous)
     }
-    const pairedPayload = withPairedClaudeWork(previous, effectivePayload)
     const fromAgentHook = origin === 'hook' && !restatement
+    const paired = withPairedClaudeWork(previous, effectivePayload)
+    const pairedPayload = fromAgentHook ? this.parts.permissionAlerts.nextWait(paired) : paired
     const enriched = this.parts.cliWriters.derive(
       {
         ...this.parts.rowTiming.attach(pairedPayload, now, observedAt, replacesEndedAgent),
