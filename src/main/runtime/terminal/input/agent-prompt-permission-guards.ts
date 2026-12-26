@@ -30,6 +30,8 @@ export type AgentPromptPermissionGuardsHost = {
   getOutputSequence(ptyId: string): number
   readWaitScreen(ptyId: string): Promise<RuntimeVisibleTerminalState | null | undefined>
   getRecipientAgent(ptyId: string): TerminalAgent | null
+  /** Whether Pi's input box holds text, as Orca's Pi extension last reported it. */
+  readReportedDraft(ptyId: string, agent: TerminalAgent | null): boolean | undefined
   /** A mail notice is being typed into this pane now. */
   hasMailFlight(ptyId: string): boolean
 }
@@ -117,12 +119,14 @@ export class AgentPromptPermissionGuards {
   }
 
   holdsUnsentDraft(ptyId: string): boolean {
+    const agent = this.host.getRecipientAgent(ptyId)
     return (
       !this.holdsOwnMailNotice(ptyId) &&
       agentComposerProvablyOccupied(
         this.screens.wholeModel(ptyId),
         this.host.getOutputSequence(ptyId),
-        this.host.getRecipientAgent(ptyId)
+        agent,
+        this.host.readReportedDraft(ptyId, agent)
       )
     )
   }

@@ -246,3 +246,45 @@ it('never repairs a running turn and retries transient write failures without ca
   await reconciler.reconcile({ record: view, journal, logger })
   expect(await readTexts(journal)).toContain('Recovered reply')
 })
+
+it('imports a completed peer turn once without replaying the hidden SendMessage as user text', async () => {
+  const delivery = {
+    ...claudePrompt('u1', 'd0', 10, '<cross-session-message>done</cross-session-message>'),
+    isMeta: true
+  }
+  const reply = claudeReply('a1', 'u1', 11, 'Peer reply')
+  const peer = { ...delivery, origin: { kind: 'peer' } }
+  const chat = await setup({ rows: [...BASE_CLAUDE_ROWS, delivery, reply] })
+  const history = createClaudeAtRestHistoryReconciler()
+  const advance = {
+    ...input(chat),
+    settlement: {
+      epoch: chat.journal.cursor().epoch,
+      turns: [],
+      committedAt: TEST_NOW,
+      fence: 1,
+      generation: null
+    }
+  }
+  expect(await history.proveAdvance(advance)).toBeUndefined()
+  const rows = [...BASE_CLAUDE_ROWS, peer, reply]
+  await writeClaudeRows(chat.transcriptPath, rows)
+  const apply = await history.proveAdvance(advance)
+  expect(await apply?.()).toBe(true)
+  await history.reconcile(input(chat))
+  expect(await readTexts(chat.journal)).toEqual(['Initial prompt', 'Initial reply', 'Peer reply'])
+
+  // A legacy transcript can omit the streamed index and the blank block at position zero.
+  await chat.journal.appendItem(
+    { provider: 'claude', sessionId: TEST_PROVIDER, uuid: 'block:msg-a2:1' },
+    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Saved reply' }] },
+    { fence: 1, turnScope: { kind: 'thread' } }
+  )
+  await writeClaudeRows(chat.transcriptPath, [
+    ...rows,
+    { ...peer, uuid: 'u2', parentUuid: 'a1' },
+    claudeReply('a2', 'u2', 13, 'Saved reply'),
+    claudeReply('fix', 'a2', 14, 'Updated reply')
+  ])
+  expect(await history.proveAdvance(advance)).toBeUndefined()
+})

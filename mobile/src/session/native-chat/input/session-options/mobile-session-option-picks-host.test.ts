@@ -25,7 +25,7 @@ import { parsePairingCode } from '@orca/test-host/shared/remote-runtime/pairing/
 import type { GlobalSettings } from '@orca/test-host/shared/settings/global-settings-types'
 import type { StructuredAgentSessionHost } from '@orca/test-host/main/native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '@orca/test-host/main/native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { RuntimeStore } from '@orca/test-host/main/runtime/construction/runtime-store-contract'
+import { partialRuntimeStore } from '@orca/test-host/main/runtime/construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '@orca/test-host/main/runtime/orca-runtime'
 import { CLIENT_UI_METHODS } from '@orca/test-host/main/runtime/rpc/methods/client-state/client-ui'
 import { RUNTIME_CLIENT_CAPABILITY_METHODS } from '@orca/test-host/main/runtime/rpc/methods/client-events/runtime-client-capabilities'
@@ -96,9 +96,8 @@ async function startDesktop(initial: { globalModel: string; botModel: string }) 
   }
   const bots = new Map<string, Bot>([['bot-1', makeBot(initial.botModel)]])
 
-  const store: Partial<RuntimeStore> = {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settings.mutateNativeChatSessionOptions only reads botsEnabled and nativeChatSessionOptions.
-    getSettings: () => settings as GlobalSettings,
+  const store = partialRuntimeStore({
+    getSettings: () => settings,
     updateSettings: (updates) => {
       settings = { ...settings, ...updates }
     },
@@ -113,7 +112,7 @@ async function startDesktop(initial: { globalModel: string; botModel: string }) 
     },
     getFolderWorkspaces: () => [],
     updateFolderWorkspace: () => null
-  }
+  })
 
   const conversations = new Map<string, { location: { workspaceId: string } }>([
     [BOT_SESSION_ID, { location: { workspaceId: `folder:${BOT_HOME_WORKSPACE_ID}` } }],
@@ -130,8 +129,7 @@ async function startDesktop(initial: { globalModel: string; botModel: string }) 
     }
   } as unknown as StructuredAgentSessionHost)
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService only reads settings and bots from store during settings.mutateNativeChatSessionOptions.
-  const runtime = new OrcaRuntimeService(store as RuntimeStore)
+  const runtime = new OrcaRuntimeService(store)
   const server = new OrcaRuntimeRpcServer({
     runtime,
     userDataPath,

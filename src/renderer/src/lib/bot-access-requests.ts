@@ -19,6 +19,7 @@ import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, forEachBotHost } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { createListenerSet } from '../../../shared/collections/listener-set'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** A request as a host listed it: answered on that host, for that host's bot. */
 export type HostAccessRequest = ConnectorAccessRequest & { hostId: ExecutionHostId }
@@ -199,7 +200,6 @@ export function takeAccessReview(
 export const readRequests = (): readonly HostAccessRequest[] => requests
 const readReview = (): HostAccessRequest | null => review
 
-const subscribeToNothing = (): (() => void) => () => {}
 const readNoRequests = (): readonly HostAccessRequest[] => NO_REQUESTS
 
 export function useAccessRequests(enabled = true): readonly HostAccessRequest[] {
