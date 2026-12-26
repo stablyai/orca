@@ -29789,6 +29789,9 @@
     "copyCommitId": "Copiar ID de commit"
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "No se pudo buscar en {{value0}}."
+    },
     "branchChoice": {
       "title": "Rama para este árbol de trabajo",
       "existing": "Rama existente",
@@ -37312,6 +37315,9 @@
     "noticeSettingsLink": "Ajustes › Agentes",
     "turnOff": "Desactivar",
     "gotIt": "Entendido"
+  },
+  "links": {
+    "openRequestFailed": "Orca no pudo abrirlo. Inténtalo de nuevo."
   },
   "repoClone": {
     "guidance": {
