@@ -8,6 +8,7 @@ import { AgentDefaultArgsInput } from './AgentLaunchDefaultsEditor'
 import { AgentPermissionMenu } from './AgentPermissionMenu'
 import type { AgentPermissionChoiceRow } from './agent-permission-choice-row'
 import { agentModelChoiceChips } from './agent-model-choice-chips'
+import { agentDefaultSpeedOption, withoutUnofferedSpeed } from './agent-default-speed'
 import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
 import { reconcileAgentChoiceArgs } from '../../../../../shared/agent-launch/choices/agent-choice-reconciliation'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
@@ -45,6 +46,7 @@ export function AgentLaunchChoiceEditor({
     catalogTarget,
     choices?.model
   )
+  const speedInput = { agent, listing: liveCatalog, saved: choices }
   const menu = useRef({ open: false, committed: false })
   const editorRef = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<string | null>(null)
@@ -79,8 +81,9 @@ export function AgentLaunchChoiceEditor({
     }
     menu.current = { open, committed: false }
   }
-  const commit = (patch: AgentChoicePatch, raw = text): string => {
+  const commit = (picked: AgentChoicePatch, raw = text): string => {
     menu.current.committed = true
+    const patch = withoutUnofferedSpeed(speedInput, picked)
     const result = reconcileAgentChoiceArgs({
       agent,
       choices: { ...choices, permissionMode: permission?.choice },
@@ -128,6 +131,13 @@ export function AgentLaunchChoiceEditor({
           usesSeedModels={usesSeedModels}
           onOpenChange={onOpenChange}
           optionIds={['effort']}
+          speedOption={agentDefaultSpeedOption(speedInput)}
+          // German and Portuguese have one word for Default and for Codex's Standard.
+          defaultLabels={{
+            options: {
+              serviceTier: t('settings.sourceControl.actionModel.agentDefault', 'Agent default')
+            }
+          }}
           onSelect={(patch) => commit(patch)}
         />
         {permission ? (
