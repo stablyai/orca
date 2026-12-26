@@ -7124,7 +7124,9 @@
             "6d0a8cd179": "Afficher le compagnon",
             "1fbc51cc77": "Masquer le compagnon",
             "petFallbackLabel": "Compagnon",
-            "petHiddenLabel": "{{pet}} (non visible)"
+            "petHiddenLabel": "{{pet}} (non visible)",
+            "showOutsideWindow": "Afficher hors de la fenêtre Orca",
+            "outsideUnavailable": "Indisponible sous Wayland"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "Aucun port externe détecté",
@@ -30717,6 +30719,11 @@
       "importKittyConfig": "Importer la configuration Kitty",
       "pickAppIcon": "Choisir l'icône de l'application",
       "appIconImage": "Image de l'icône de l'application"
+    },
+    "pet": {
+      "openOrca": "Ouvrir Orca",
+      "moveInside": "Ramener dans la fenêtre Orca",
+      "hide": "Masquer le compagnon"
     }
   },
   "taskProviders": {
