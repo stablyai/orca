@@ -2,6 +2,7 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { endInterruptedMessage } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
@@ -73,7 +74,7 @@ export function useReportNativeChatQuestionDraft(
 
 /** Escape closes an active context overlay first, then folds the card unless it comes from a text field. */
 export function foldNativeChatQuestionOnEscape(
-  event: React.KeyboardEvent,
+  event: React.KeyboardEvent<HTMLElement>,
   collapse: (() => void) | undefined,
   overlayRef?: RefObject<{ escape: () => boolean } | null>
 ): void {
@@ -90,6 +91,7 @@ export function foldNativeChatQuestionOnEscape(
   ) {
     event.preventDefault()
     event.stopPropagation()
+    endInterruptedMessage(event.currentTarget)
     collapse()
   }
 }
