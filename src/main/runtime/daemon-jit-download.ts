@@ -34,11 +34,13 @@ import {
   throwIfAborted
 } from './bun-aot-runtime-stream'
 
-/** About twice today's sizes (37 MB packed, 92 MB unpacked). */
-const MAX_PACKED_BYTES = 80 * 1024 * 1024
-const MAX_UNPACKED_BYTES = 200 * 1024 * 1024
-/** Leaves room for the user after both files are on disk. */
-const MIN_FREE_BYTES = 512 * 1024 * 1024
+const MIB = 1024 * 1024
+/** About twice today's sizes (37 MB packed, 92 MB unpacked); `free` leaves room for the user after both are on disk. */
+const DAEMON_LIMITS: PackedDownloadLimits = {
+  packed: 80 * MIB,
+  unpacked: 200 * MIB,
+  free: 512 * MIB
+}
 const SELF_CHECK_TIMEOUT_MS = 30_000
 const BUSY_FILE_RETRIES = 20
 const BUSY_FILE_RETRY_MS = 50
@@ -75,14 +77,19 @@ function asDownloadError(
   )
 }
 
-async function unpack(packedPath: string, outPath: string, signal: AbortSignal): Promise<string> {
+async function unpack(
+  packedPath: string,
+  outPath: string,
+  maxBytes: number,
+  signal: AbortSignal
+): Promise<string> {
   const hash = createHash('sha256')
   let bytes = 0
   const meter = new Transform({
     transform(chunk: Buffer, _encoding, done) {
       bytes += chunk.byteLength
-      if (bytes > MAX_UNPACKED_BYTES) {
-        done(new BunAotDownloadError('too_large', 'The unpacked daemon runtime is too large.'))
+      if (bytes > maxBytes) {
+        done(new BunAotDownloadError('too_large', 'The unpacked download is too large.'))
         return
       }
       hash.update(chunk)
@@ -189,6 +196,8 @@ export async function selfCheckDaemonJitRuntime(
   }
 }
 
+export type PackedDownloadLimits = { packed: number; unpacked: number; free: number }
+
 export type DaemonJitInstallOptions = {
   url: string
   appVersion: string
@@ -199,11 +208,15 @@ export type DaemonJitInstallOptions = {
 
 /** Downloads one version's asset to its own temporary file and hands over only bytes that match both checksums. */
 export async function withDownloadedDaemonJit(
-  options: DaemonJitInstallOptions,
+  options: Omit<DaemonJitInstallOptions, 'appVersion'> & {
+    limits?: PackedDownloadLimits
+    /** Moves the verified packed file here instead of deleting it. */
+    keepPackedAt?: string
+  },
   attempt: string,
-  publish: (unpackedPath: string, signal: AbortSignal) => Promise<void>
+  publish: (unpackedPath: string, signal: AbortSignal, unpackedSha256: string) => Promise<void>
 ): Promise<{ downloadedBytes: number }> {
-  const { url, retryDelayMs } = options
+  const { url, retryDelayMs, limits = DAEMON_LIMITS } = options
   const packedPath = `${attempt}.zst.download.tmp`
   const unpackedPath = `${attempt}.download.tmp`
   const refusal = new AbortController()
@@ -211,7 +224,7 @@ export async function withDownloadedDaemonJit(
   let tooLarge = false
   try {
     const volume = await statfs(dirname(attempt))
-    if (volume.bavail * volume.bsize < MIN_FREE_BYTES) {
+    if (volume.bavail * volume.bsize < limits.free) {
       throw new BunAotDownloadError('no_space', 'Not enough free disk space for the runtime.')
     }
     // First, so a release missing its checksum never costs the large download.
@@ -227,7 +240,7 @@ export async function withDownloadedDaemonJit(
       readIdleTimeoutMs: DEFAULT_READ_IDLE_TIMEOUT_MS,
       retryDelayMs,
       onProgress: (bytes, total) => {
-        tooLarge ||= Math.max(bytes, total ?? 0) > MAX_PACKED_BYTES
+        tooLarge ||= Math.max(bytes, total ?? 0) > limits.packed
         if (tooLarge || !options.isWanted()) {
           refusal.abort()
         }
@@ -239,15 +252,17 @@ export async function withDownloadedDaemonJit(
         'The download does not match its checksum.'
       )
     }
-    if (unpackedSha !== (await unpack(packedPath, unpackedPath, signal))) {
+    if (unpackedSha !== (await unpack(packedPath, unpackedPath, limits.unpacked, signal))) {
       throw new BunAotDownloadError('checksum_mismatch', 'The unpacked file does not match.')
     }
-    await rm(packedPath, { force: true })
-    await publish(unpackedPath, signal)
+    await (options.keepPackedAt
+      ? rename(packedPath, options.keepPackedAt)
+      : rm(packedPath, { force: true }))
+    await publish(unpackedPath, signal, unpackedSha)
     return { downloadedBytes }
   } catch (error) {
     if (tooLarge) {
-      throw new BunAotDownloadError('too_large', 'The daemon runtime download is too large.')
+      throw new BunAotDownloadError('too_large', 'The download is too large.')
     }
     throwIfAborted(signal)
     throw asDownloadError(error, 'write_error')
@@ -258,7 +273,10 @@ export async function withDownloadedDaemonJit(
   }
 }
 
-export function throwIfUnwanted({ isWanted }: DaemonJitInstallOptions, signal: AbortSignal): void {
+export function throwIfUnwanted(
+  { isWanted }: Pick<DaemonJitInstallOptions, 'isWanted'>,
+  signal: AbortSignal
+): void {
   throwIfAborted(signal)
   if (!isWanted()) {
     throw new BunAotDownloadError('aborted', 'The runtime is no longer wanted.')

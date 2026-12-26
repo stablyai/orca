@@ -2,7 +2,7 @@ import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle
 import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { AgentResumeDeps } from '../agent-session/lifecycle/agent-resume-contract'
 import type { RestoredPane } from '../terminal/recovery/restored-pane-start'
-import { dropStrandedSleepRecord } from '../terminal/stop/worktree-sleep-resume-records'
+import { dropStrandedSleepRecords } from '../terminal/stop/worktree-sleep-resume-records'
 import { workspaceWakePanes } from './projection/slept-workspace-wake'
 
 /** Wakes a slept workspace: main resumes the panes it holds, and the window the rest. */
@@ -71,11 +71,11 @@ export class SleptWorkspaces {
     return !resumed && passiveInRemovedTab() ? 'removing' : resumed
   }
 
-  /** The window reopened a slept agent whose tab is gone in a fresh tab; this record is spent. */
-  async retireStrandedRecord(worktreeId: string, paneKey: string): Promise<void> {
+  /** The window settled agents whose tabs are gone, reopening any that still had work; these records are spent. */
+  async retireStrandedRecords(worktreeId: string, paneKeys: readonly string[]): Promise<void> {
     const { sessions } = this.deps
     await sessions.commitWorkspaceSessionEdit(sessions.sessionHostIdOf(worktreeId), (session) =>
-      dropStrandedSleepRecord(session, worktreeId, paneKey)
+      dropStrandedSleepRecords(session, worktreeId, paneKeys)
     )
   }
 
