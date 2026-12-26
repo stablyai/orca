@@ -84,6 +84,7 @@ export function resolveConflict(
         const lines = await findLeftoverConflictMarkers(
           worktreePath,
           pathspec,
+          reportedPath,
           record,
           executionOptions
         )

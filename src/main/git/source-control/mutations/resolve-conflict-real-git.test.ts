@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { getConflictResolutions } from '../../../../shared/source-control/listing/source-control-entry-actions'
@@ -79,5 +79,84 @@ describe('resolveConflict on a real merge conflict', () => {
     write('guide.md', `both\n${ownText}both\n`)
     await resolveConflict(repoPath, 'guide.md', 'mark_resolved')
     expect(git('ls-files', '--unmerged', '--', 'guide.md')).toBe('')
+  })
+
+  it('refuses UTF-16 files using working-tree-encoding while markers are left', async () => {
+    const { repoPath, git, write } = createConflictingRebaseRepo(tempPaths)
+    const encodeUtf16 = (text: string, encoding: 'le' | 'be', bom: boolean): Buffer => {
+      const body = Buffer.from(text, 'utf16le')
+      if (encoding === 'be') {
+        body.swap16()
+      }
+      if (!bom) {
+        return body
+      }
+      return Buffer.concat([Buffer.from(encoding === 'le' ? [0xff, 0xfe] : [0xfe, 0xff]), body])
+    }
+    const cases = [
+      { path: 'deploy.ps1', encoding: 'le', bom: true, eol: '\r\n' },
+      { path: 'deploy-be.ps1', encoding: 'be', bom: true, eol: '\r\n' },
+      { path: 'deploy-nobom.le.ps1', encoding: 'le', bom: false, eol: '\r\n' },
+      { path: 'deploy-nobom.be.ps1', encoding: 'be', bom: false, eol: '\n' }
+    ] as const
+    const script = (target: string, eol: string) =>
+      `param()${eol}$target = "${target}"${eol}Write-Output $target${eol}`
+    const writeScript = (entry: (typeof cases)[number], target: string) =>
+      writeFileSync(
+        join(repoPath, entry.path),
+        encodeUtf16(script(target, entry.eol), entry.encoding, entry.bom)
+      )
+
+    const base = git('merge-base', 'main', 'feature').trim()
+    git('checkout', '--quiet', '-b', 'utf16-base', base)
+    write(
+      '.gitattributes',
+      `${[
+        '*.ps1 text working-tree-encoding=UTF-16 eol=crlf -diff',
+        '*.le.ps1 text working-tree-encoding=UTF-16LE eol=crlf diff',
+        '*.be.ps1 text working-tree-encoding=UTF-16BE eol=lf diff'
+      ].join('\n')}\n`
+    )
+    for (const entry of cases) {
+      writeScript(entry, 'base')
+    }
+    git('add', '.gitattributes', ...cases.map((entry) => entry.path))
+    git('commit', '--quiet', '-m', 'utf16 base')
+
+    for (const branch of ['utf16-main', 'utf16-feature'] as const) {
+      git('checkout', '--quiet', '-b', branch, 'utf16-base')
+      for (const entry of cases) {
+        writeScript(entry, branch)
+      }
+      git('add', ...cases.map((entry) => entry.path))
+      git('commit', '--quiet', '-m', branch)
+    }
+    expect(() => git('merge', 'utf16-main')).toThrow()
+    // Git smudges working-tree-encoding=UTF-16 as LE on glibc; rewrite deploy-be.ps1 with a BE BOM.
+    const conflictedBe =
+      'param()\r\n<<<<<<< HEAD\r\n$target = "utf16-feature"\r\n=======\r\n$target = "utf16-main"\r\n>>>>>>> utf16-main\r\nWrite-Output $target\r\n'
+    writeFileSync(join(repoPath, 'deploy-be.ps1'), encodeUtf16(conflictedBe, 'be', true))
+
+    const status = await getStatus(repoPath)
+    for (const entry of cases) {
+      const head = readFileSync(join(repoPath, entry.path)).subarray(0, 2)
+      const expectedBom = entry.bom ? (entry.encoding === 'le' ? [0xff, 0xfe] : [0xfe, 0xff]) : null
+      if (expectedBom) {
+        expect([...head]).toEqual(expectedBom)
+      } else {
+        expect([...head]).not.toEqual([0xff, 0xfe])
+        expect([...head]).not.toEqual([0xfe, 0xff])
+      }
+      const before = status.entries.find((item) => item.path === entry.path)
+      expect(before && getConflictResolutions(before)).toEqual(['mark_resolved'])
+      await expect(resolveConflict(repoPath, entry.path, 'mark_resolved')).rejects.toThrow(
+        `${entry.path} still has conflict markers (lines 2, 6).`
+      )
+      expect(git('ls-files', '--unmerged', '--', entry.path)).not.toBe('')
+
+      writeScript(entry, 'resolved')
+      await resolveConflict(repoPath, entry.path, 'mark_resolved')
+      expect(git('ls-files', '--unmerged', '--', entry.path)).toBe('')
+    }
   })
 })
