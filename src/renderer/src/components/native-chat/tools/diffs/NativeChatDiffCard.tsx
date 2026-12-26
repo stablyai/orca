@@ -2,14 +2,17 @@ import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpand
 import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTimelineRightSlot } from '../../messages/events/native-chat-timeline-row'
-import { FilePlus2, FileMinus2, FilePen } from 'lucide-react'
+import { ClipboardCopy, FilePlus2, FileMinus2, FilePen } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatToolFileTarget } from '../lines/NativeChatToolFileTarget'
 import { nativeChatToolRowVerb } from '../lines/native-chat-tool-line-label'
-import { nativeChatEditFilePatchText } from '../../../../../../shared/native-chat/tools/native-chat-edit-cards'
+import {
+  nativeChatCreatedFileText,
+  nativeChatEditFilePatchText
+} from '../../../../../../shared/native-chat/tools/native-chat-edit-cards'
 import {
   nativeChatEditFileBaseName,
   type NativeChatEditFile
@@ -61,6 +64,7 @@ export function NativeChatDiffCard({
     }
   }, [revealSignal, onReveal, setExpanded])
   const copyText = useMemo(() => nativeChatEditFilePatchText(file.lines), [file.lines])
+  const createdText = useMemo(() => nativeChatCreatedFileText(file), [file])
   const hasBody = file.lines.length > 0
   const warm = hasBody ? () => warmNativeChatDiffCard(file.path) : undefined
 
@@ -117,11 +121,20 @@ export function NativeChatDiffCard({
             <NativeChatTimelineRightSlot kind="chevron" open={expanded} className="ms-0 size-3.5" />
           ) : null}
         </button>
-        <NativeChatCopyButton
-          text={copyText}
-          label={t('components.native-chat.tool.copyDiff', 'Copy diff')}
-          className="ml-auto shrink-0"
-        />
+        <div className="ml-auto flex shrink-0 items-center">
+          {createdText === null ? null : (
+            <NativeChatCopyButton
+              text={createdText}
+              label={t('components.native-chat.tool.copyFileText', 'Copy file text')}
+              icon={ClipboardCopy}
+              platformLineEndings
+            />
+          )}
+          <NativeChatCopyButton
+            text={copyText}
+            label={t('components.native-chat.tool.copyDiff', 'Copy diff')}
+          />
+        </div>
       </div>
       {hasBody ? (
         <NativeChatExpandable open={expanded}>

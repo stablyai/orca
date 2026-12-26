@@ -23844,6 +23844,7 @@
         "fullOutputFailed": "Couldn't load the full output.",
         "fullOutputPartial": "Showing {{shown}} of {{total}}.",
         "copyDiff": "Copy diff",
+        "copyFileText": "Copy file text",
         "diffGap": "Lines not shown",
         "diffTruncated": "Diff truncated",
         "row": {

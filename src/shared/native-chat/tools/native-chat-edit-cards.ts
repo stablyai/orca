@@ -20,6 +20,20 @@ export function nativeChatEditFilePatchText(lines: readonly NativeChatEditLine[]
     .join('\n')
 }
 
+// A host that shortens a long tool call ends each cut string this way and marks nothing else.
+const CUT_TEXT_RE = /…(?: \(truncated\))?$/
+
+/** A created file's own text; null when the card doesn't hold the whole file. */
+export function nativeChatCreatedFileText(file: NativeChatEditFile): string | null {
+  const isWholeFile =
+    file.changeKind === 'added' &&
+    !file.truncated &&
+    file.lines.length > 0 &&
+    file.lines.every((line) => line.kind === 'add') &&
+    !CUT_TEXT_RE.test(file.lines.at(-1)?.text ?? '')
+  return isWholeFile ? file.lines.map((line) => line.text).join('\n') : null
+}
+
 const normalizedEdits = new WeakMap<
   NativeChatBlock,
   {
