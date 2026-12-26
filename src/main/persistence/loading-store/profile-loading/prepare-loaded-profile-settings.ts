@@ -67,242 +67,211 @@ export type PreparedLoadedProfileSettings = {
   normalizedProjectGroups: ProjectGroup[]
 }
 
+type SavedSettings = GlobalSettings | undefined
+
+/** Stamps of migrations that run once; a profile missing any of them is saved with it set. */
+const ONE_SHOT_SETTING_STAMPS = [
+  'uiLanguagePortugueseMigrationApplied',
+  'pluginSystemDefaultedOn',
+  'experimentalWslHostsDefaultedOn',
+  'nativeChatAutoContinueAfterUsageLimitDefaultedOn',
+  'nestedWorkerMaxDepthDefaultedToFour',
+  'terminalCursorStyleDefaultedToBlock',
+  'terminalRightClickToPasteDefaultedForPlatform',
+  'visibleTaskProvidersDefaultedForJira',
+  'claudeAgentTeamsDefaultDisabledMigrated',
+  'agentYoloDefaultsMigrated',
+  'localAccountRuntimeDefaultedToAutoForAllUsers',
+  'autoRenameBranchFromWorkDefaultedOn'
+] as const satisfies readonly (keyof GlobalSettings)[]
+
+const lacksOneShotStamp = (settings: SavedSettings) =>
+  ONE_SHOT_SETTING_STAMPS.some((stamp) => settings?.[stamp] !== true)
+
+function migrateTaskProviders(
+  settings: SavedSettings
+): PreparedLoadedProfileSettings['taskProviderSettings'] {
+  const saved = normalizeTaskProviderSettings({
+    visibleTaskProviders: settings?.visibleTaskProviders,
+    defaultTaskSource: settings?.defaultTaskSource
+  })
+  const addsJira =
+    settings?.visibleTaskProvidersDefaultedForJira !== true &&
+    !saved.visibleTaskProviders.includes('jira')
+  return normalizeTaskProviderSettings({
+    visibleTaskProviders: addsJira
+      ? [...saved.visibleTaskProviders, 'jira' as const]
+      : saved.visibleTaskProviders,
+    defaultTaskSource: saved.defaultTaskSource
+  })
+}
+
+function planPrimarySelectionMigration(settings: SavedSettings, defaults: GlobalSettings) {
+  const primarySelectionDefaultedForLinux =
+    settings?.primarySelectionMiddleClickPasteDefaultedForLinux === true
+  const primarySelectionDefaultedForTerminalDefaults =
+    settings?.primarySelectionMiddleClickPasteDefaultedForTerminalDefaults === true
+  const stampPrimarySelectionTerminalDefaults =
+    defaults.primarySelectionMiddleClickPaste === true &&
+    !primarySelectionDefaultedForTerminalDefaults
+  return {
+    primarySelectionDefaultedForLinux,
+    primarySelectionDefaultedForTerminalDefaults,
+    migratePrimarySelectionPlatformDefault:
+      stampPrimarySelectionTerminalDefaults &&
+      !(process.platform === 'linux' && primarySelectionDefaultedForLinux),
+    stampPrimarySelectionTerminalDefaults
+  }
+}
+
+function migrateDisabledTuiAgents(settings: SavedSettings): GlobalSettings['disabledTuiAgents'] {
+  const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
+  const disablesAgentTeams =
+    settings?.claudeAgentTeamsDefaultDisabledMigrated !== true &&
+    !disabled.includes('claude-agent-teams')
+  return disablesAgentTeams ? [...disabled, 'claude-agent-teams'] : disabled
+}
+
+/** Replaces the ambiguous legacy host default once so WSL users follow their selected runtime. */
+function migrateLocalAccountRuntime(
+  settings: SavedSettings,
+  defaults: GlobalSettings
+): GlobalSettings['localAccountRuntime'] {
+  if (settings?.localAccountRuntimeDefaultedToAutoForAllUsers === true) {
+    return settings.localAccountRuntime ?? defaults.localAccountRuntime
+  }
+  return settings?.localAccountRuntime === 'wsl' ? 'wsl' : 'auto'
+}
+
+function agentPermissionNeedsSave(
+  settings: SavedSettings,
+  yoloDefaults: PreparedLoadedProfileSettings['migratedAgentYoloDefaults'],
+  permission: PreparedLoadedProfileSettings['migratedAgentPermission']
+): boolean {
+  return (
+    !hasTypedAgentPermission(settings) ||
+    settings?.agentLaunchChoices === undefined ||
+    JSON.stringify(settings.agentLaunchChoices) !== JSON.stringify(permission.agentLaunchChoices) ||
+    settings.agentDefaultArgs?.devin !== yoloDefaults.agentDefaultArgs?.devin ||
+    hasUnsupportedTuiAgentArgs('opencode', settings.agentDefaultArgs?.opencode) ||
+    hasUnsupportedTuiAgentArgs('kilo', settings.agentDefaultArgs?.kilo)
+  )
+}
+
+function normalizeMobilePairingAddresses(settings: SavedSettings) {
+  const mobilePairingCustomAddress = normalizeMobilePairingCustomAddress(
+    settings?.mobilePairingCustomAddress
+  )
+  const saved = normalizeMobilePairingCustomAddresses(settings?.mobilePairingCustomAddresses)
+  return {
+    mobilePairingCustomAddress,
+    mobilePairingCustomAddresses: mobilePairingCustomAddress
+      ? addMobilePairingCustomAddress(saved, mobilePairingCustomAddress)
+      : saved
+  }
+}
+
+/** Whether a saved value the normalizer rejected must be replaced on disk; an absent one need not be. */
+const savedValueRepaired = (saved: unknown, normalized: unknown) =>
+  saved !== undefined && saved !== normalized
+
+function mobilePairingAddressesNeedSave(
+  settings: SavedSettings,
+  {
+    mobilePairingCustomAddress,
+    mobilePairingCustomAddresses
+  }: ReturnType<typeof normalizeMobilePairingAddresses>
+): boolean {
+  if (savedValueRepaired(settings?.mobilePairingCustomAddress, mobilePairingCustomAddress)) {
+    return true
+  }
+  const saved = settings?.mobilePairingCustomAddresses
+  if (saved === undefined && mobilePairingCustomAddress === null) {
+    return false
+  }
+  return !(
+    Array.isArray(saved) &&
+    saved.length === mobilePairingCustomAddresses.length &&
+    saved.every((address, index) => address === mobilePairingCustomAddresses[index])
+  )
+}
+
 export function prepareLoadedProfileSettings(
   parsed: PersistedState,
   defaults: PersistedState,
   markNeedsSave: () => void
 ): PreparedLoadedProfileSettings {
-  const migratedPortugueseUiLanguage = migratePortugueseUiLanguageOnLoad(parsed.settings)
-  if (
-    parsed.settings?.uiLanguage !== migratedPortugueseUiLanguage.uiLanguage ||
-    parsed.settings?.uiLanguagePortugueseMigrationApplied !== true
-  ) {
-    markNeedsSave()
-  }
-  const experimentalActivityDefaultedOffForAllUsers =
-    parsed.settings?.experimentalActivityDefaultedOffForAllUsers === true
-  // Preserve the pre-graduation Agents-tab rollout boundary.
-  const migratedExperimentalActivity = experimentalActivityDefaultedOffForAllUsers
-    ? (parsed.settings?.experimentalActivity ?? false)
-    : false
-  const autoRenameBranchFromWorkDefaultedOn =
-    parsed.settings?.autoRenameBranchFromWorkDefaultedOn === true
-  // Migrate default-on once so subsequent opt-outs survive.
-  const migratedAutoRenameBranchFromWork = normalizeAutoRenameBranchFromWorkDefaultOn(
-    parsed.settings
-  )
-  const migratedPluginSystemEnabled = normalizePluginSystemEnabledDefaultOn(parsed.settings)
-  if (parsed.settings?.pluginSystemDefaultedOn !== true) {
-    markNeedsSave()
-  }
-  // normalizeLoadedGlobalSettings applies the WSL hosts default-on rollout; persist its guard.
-  if (parsed.settings?.experimentalWslHostsDefaultedOn !== true) {
-    markNeedsSave()
-  }
-  // normalizeLoadedGlobalSettings applies the usage-limit continue flip; this saves its stamp.
-  if (parsed.settings?.nativeChatAutoContinueAfterUsageLimitDefaultedOn !== true) {
-    markNeedsSave()
-  }
-  const migratedNestedWorkerMaxDepth = migrateNestedWorkerMaxDepthDefault(parsed.settings)
-  if (parsed.settings?.nestedWorkerMaxDepthDefaultedToFour !== true) {
-    markNeedsSave()
-  }
-  const migratedTerminalCursorStyle = normalizeTerminalCursorStyleDefault(parsed.settings)
-  if (
-    parsed.settings?.terminalCursorStyle !== migratedTerminalCursorStyle.terminalCursorStyle ||
-    parsed.settings?.terminalCursorStyleDefaultedToBlock !== true
-  ) {
-    markNeedsSave()
-  }
-  const migratedTerminalLineHeight = normalizeTerminalLineHeight(
-    parsed.settings?.terminalLineHeight
-  )
-  const terminalRightClickToPasteDefaultedForPlatform =
-    parsed.settings?.terminalRightClickToPasteDefaultedForPlatform === true
-  if (!terminalRightClickToPasteDefaultedForPlatform) {
-    markNeedsSave()
-  }
-  if (
-    parsed.settings?.terminalLineHeight !== undefined &&
-    parsed.settings.terminalLineHeight !== migratedTerminalLineHeight
-  ) {
-    markNeedsSave()
-  }
-  const rawTaskProviderSettings = normalizeTaskProviderSettings({
-    visibleTaskProviders: parsed.settings?.visibleTaskProviders,
-    defaultTaskSource: parsed.settings?.defaultTaskSource
-  })
-  const visibleTaskProvidersDefaultedForJira =
-    parsed.settings?.visibleTaskProvidersDefaultedForJira === true
-  const migratedVisibleTaskProviders = visibleTaskProvidersDefaultedForJira
-    ? rawTaskProviderSettings.visibleTaskProviders
-    : rawTaskProviderSettings.visibleTaskProviders.includes('jira')
-      ? rawTaskProviderSettings.visibleTaskProviders
-      : [...rawTaskProviderSettings.visibleTaskProviders, 'jira' as const]
-  const taskProviderSettings = normalizeTaskProviderSettings({
-    visibleTaskProviders: migratedVisibleTaskProviders,
-    defaultTaskSource: rawTaskProviderSettings.defaultTaskSource
-  })
-  const primarySelectionDefaultedForLinux =
-    parsed.settings?.primarySelectionMiddleClickPasteDefaultedForLinux === true
-  const primarySelectionDefaultedForTerminalDefaults =
-    parsed.settings?.primarySelectionMiddleClickPasteDefaultedForTerminalDefaults === true
-  const primarySelectionPlatformDefaultEnabled =
-    defaults.settings.primarySelectionMiddleClickPaste === true
-  const primarySelectionAlreadyDefaultedForPlatform =
-    primarySelectionDefaultedForTerminalDefaults ||
-    (process.platform === 'linux' && primarySelectionDefaultedForLinux)
-  const migratePrimarySelectionPlatformDefault =
-    primarySelectionPlatformDefaultEnabled && !primarySelectionAlreadyDefaultedForPlatform
-  const stampPrimarySelectionTerminalDefaults =
-    primarySelectionPlatformDefaultEnabled && !primarySelectionDefaultedForTerminalDefaults
-  if (migratePrimarySelectionPlatformDefault || stampPrimarySelectionTerminalDefaults) {
-    markNeedsSave()
-  }
-  if (!visibleTaskProvidersDefaultedForJira) {
-    markNeedsSave()
-  }
-  const claudeAgentTeamsDefaultDisabledMigrated =
-    parsed.settings?.claudeAgentTeamsDefaultDisabledMigrated === true
-  if (!claudeAgentTeamsDefaultDisabledMigrated) {
-    markNeedsSave()
-  }
-  const migratedDisabledTuiAgents = normalizeDisabledTuiAgents(parsed.settings?.disabledTuiAgents)
-  const migratedAgentYoloDefaults = migrateAgentYoloDefaults(parsed.settings)
+  const settings: SavedSettings = parsed.settings
+  const migratedPortugueseUiLanguage = migratePortugueseUiLanguageOnLoad(settings)
+  const migratedTerminalCursorStyle = normalizeTerminalCursorStyleDefault(settings)
+  const migratedTerminalLineHeight = normalizeTerminalLineHeight(settings?.terminalLineHeight)
+  const primarySelection = planPrimarySelectionMigration(settings, defaults.settings)
+  const migratedAgentYoloDefaults = migrateAgentYoloDefaults(settings)
   const migratedAgentPermission = migrateAgentPermissionChoice(
     {
       ...migratedAgentYoloDefaults,
-      agentLaunchChoices: parsed.settings?.agentLaunchChoices,
-      agentPermissionDefault: parsed.settings?.agentPermissionDefault,
-      agentPermissionOverrides: parsed.settings?.agentPermissionOverrides
+      agentLaunchChoices: settings?.agentLaunchChoices,
+      agentPermissionDefault: settings?.agentPermissionDefault,
+      agentPermissionOverrides: settings?.agentPermissionOverrides
     },
     process.platform
   )
-  if (
-    parsed.settings?.agentYoloDefaultsMigrated !== true ||
-    !hasTypedAgentPermission(parsed.settings) ||
-    parsed.settings?.agentLaunchChoices === undefined ||
-    JSON.stringify(parsed.settings.agentLaunchChoices) !==
-      JSON.stringify(migratedAgentPermission.agentLaunchChoices) ||
-    parsed.settings?.agentDefaultArgs?.devin !==
-      migratedAgentYoloDefaults.agentDefaultArgs?.devin ||
-    hasUnsupportedTuiAgentArgs('opencode', parsed.settings?.agentDefaultArgs?.opencode) ||
-    hasUnsupportedTuiAgentArgs('kilo', parsed.settings?.agentDefaultArgs?.kilo)
-  ) {
-    markNeedsSave()
-  }
-  if (
-    !claudeAgentTeamsDefaultDisabledMigrated &&
-    !migratedDisabledTuiAgents.includes('claude-agent-teams')
-  ) {
-    migratedDisabledTuiAgents.push('claude-agent-teams')
-  }
   const migratedWindowsRuntimeDefault =
-    parsed.settings?.localWindowsRuntimeDefault === undefined
-      ? deriveGlobalWindowsRuntimeDefaultFromLegacySettings(parsed.settings).defaultRuntime
-      : parsed.settings.localWindowsRuntimeDefault
-  if (
-    parsed.settings?.localWindowsRuntimeDefault === undefined &&
-    migratedWindowsRuntimeDefault.kind === 'wsl'
-  ) {
-    markNeedsSave()
-  }
-  // Replace the ambiguous legacy host default once so WSL users follow their selected runtime.
-  const localAccountRuntimeAlreadyMigrated =
-    parsed.settings?.localAccountRuntimeDefaultedToAutoForAllUsers === true
-  const migratedLocalAccountRuntime: GlobalSettings['localAccountRuntime'] =
-    localAccountRuntimeAlreadyMigrated
-      ? (parsed.settings?.localAccountRuntime ?? defaults.settings.localAccountRuntime)
-      : parsed.settings?.localAccountRuntime === 'wsl'
-        ? 'wsl'
-        : 'auto'
-  if (!localAccountRuntimeAlreadyMigrated) {
-    markNeedsSave()
-  }
-  if (!autoRenameBranchFromWorkDefaultedOn) {
-    markNeedsSave()
-  }
-  const normalizedOnboarding = normalizeLoadedOnboardingState(
-    parsed.onboarding,
-    defaults.onboarding
-  )
-  if (!parsed.onboarding) {
-    markNeedsSave()
-  }
-  const normalizedProjectGroups = normalizeProjectGroups(parsed.projectGroups)
-  const loadedCompactWorktreeCards =
-    parsed.settings?.compactWorktreeCards ??
-    parsed.settings?.experimentalCompactWorktreeCards ??
-    defaults.settings.compactWorktreeCards
-  const mobilePairingCustomAddress = normalizeMobilePairingCustomAddress(
-    parsed.settings?.mobilePairingCustomAddress
-  )
-  const rawMobilePairingCustomAddresses = parsed.settings?.mobilePairingCustomAddresses
-  const mobilePairingCustomAddresses = mobilePairingCustomAddress
-    ? addMobilePairingCustomAddress(
-        normalizeMobilePairingCustomAddresses(rawMobilePairingCustomAddresses),
-        mobilePairingCustomAddress
-      )
-    : normalizeMobilePairingCustomAddresses(rawMobilePairingCustomAddresses)
-  if (
-    parsed.settings?.mobilePairingCustomAddress !== undefined &&
-    parsed.settings.mobilePairingCustomAddress !== mobilePairingCustomAddress
-  ) {
-    markNeedsSave()
-  }
-  const customAddressesMatch =
-    Array.isArray(rawMobilePairingCustomAddresses) &&
-    rawMobilePairingCustomAddresses.length === mobilePairingCustomAddresses.length &&
-    rawMobilePairingCustomAddresses.every(
-      (address, index) => address === mobilePairingCustomAddresses[index]
-    )
-  if (
-    (rawMobilePairingCustomAddresses !== undefined || mobilePairingCustomAddress !== null) &&
-    !customAddressesMatch
-  ) {
-    markNeedsSave()
-  }
-  const normalizedNotifications = normalizeNotificationSettings(parsed.settings?.notifications)
-  // Persist repaired notification fields so bad disk values do not recur on launch.
-  if (
-    persistedNotificationSettingsRepaired(parsed.settings?.notifications, normalizedNotifications)
-  ) {
-    markNeedsSave()
-  }
+    settings?.localWindowsRuntimeDefault === undefined
+      ? deriveGlobalWindowsRuntimeDefaultFromLegacySettings(settings).defaultRuntime
+      : settings.localWindowsRuntimeDefault
+  const mobilePairingAddresses = normalizeMobilePairingAddresses(settings)
+  const normalizedNotifications = normalizeNotificationSettings(settings?.notifications)
   const normalizedSourceControlGroupOrder = normalizeSourceControlGroupOrder(
-    parsed.settings?.sourceControlGroupOrder
+    settings?.sourceControlGroupOrder
   )
   if (
-    parsed.settings?.sourceControlGroupOrder !== undefined &&
-    parsed.settings.sourceControlGroupOrder !== normalizedSourceControlGroupOrder
+    lacksOneShotStamp(settings) ||
+    !parsed.onboarding ||
+    settings?.uiLanguage !== migratedPortugueseUiLanguage.uiLanguage ||
+    settings?.terminalCursorStyle !== migratedTerminalCursorStyle.terminalCursorStyle ||
+    savedValueRepaired(settings?.terminalLineHeight, migratedTerminalLineHeight) ||
+    primarySelection.stampPrimarySelectionTerminalDefaults ||
+    agentPermissionNeedsSave(settings, migratedAgentYoloDefaults, migratedAgentPermission) ||
+    (settings?.localWindowsRuntimeDefault === undefined &&
+      migratedWindowsRuntimeDefault.kind === 'wsl') ||
+    mobilePairingAddressesNeedSave(settings, mobilePairingAddresses) ||
+    // Persist repaired notification fields so bad disk values do not recur on launch.
+    persistedNotificationSettingsRepaired(settings?.notifications, normalizedNotifications) ||
+    savedValueRepaired(settings?.sourceControlGroupOrder, normalizedSourceControlGroupOrder)
   ) {
     markNeedsSave()
   }
   return {
     migratedPortugueseUiLanguage,
-    migratedExperimentalActivity,
-    migratedAutoRenameBranchFromWork,
-    migratedPluginSystemEnabled,
-    migratedNestedWorkerMaxDepth,
+    // Preserve the pre-graduation Agents-tab rollout boundary.
+    migratedExperimentalActivity:
+      settings?.experimentalActivityDefaultedOffForAllUsers === true
+        ? (settings.experimentalActivity ?? false)
+        : false,
+    // Migrate default-on once so subsequent opt-outs survive.
+    migratedAutoRenameBranchFromWork: normalizeAutoRenameBranchFromWorkDefaultOn(settings),
+    migratedPluginSystemEnabled: normalizePluginSystemEnabledDefaultOn(settings),
+    migratedNestedWorkerMaxDepth: migrateNestedWorkerMaxDepthDefault(settings),
     migratedTerminalCursorStyle,
     migratedTerminalLineHeight,
-    terminalRightClickToPasteDefaultedForPlatform,
-    taskProviderSettings,
-    primarySelectionDefaultedForLinux,
-    primarySelectionDefaultedForTerminalDefaults,
-    migratePrimarySelectionPlatformDefault,
-    stampPrimarySelectionTerminalDefaults,
-    migratedDisabledTuiAgents,
+    terminalRightClickToPasteDefaultedForPlatform:
+      settings?.terminalRightClickToPasteDefaultedForPlatform === true,
+    taskProviderSettings: migrateTaskProviders(settings),
+    ...primarySelection,
+    migratedDisabledTuiAgents: migrateDisabledTuiAgents(settings),
     migratedAgentYoloDefaults,
     migratedAgentPermission,
     migratedWindowsRuntimeDefault,
-    migratedLocalAccountRuntime,
-    loadedCompactWorktreeCards,
-    mobilePairingCustomAddress,
-    mobilePairingCustomAddresses,
+    migratedLocalAccountRuntime: migrateLocalAccountRuntime(settings, defaults.settings),
+    loadedCompactWorktreeCards:
+      settings?.compactWorktreeCards ??
+      settings?.experimentalCompactWorktreeCards ??
+      defaults.settings.compactWorktreeCards,
+    ...mobilePairingAddresses,
     normalizedNotifications,
     normalizedSourceControlGroupOrder,
-    normalizedOnboarding,
-    normalizedProjectGroups
+    normalizedOnboarding: normalizeLoadedOnboardingState(parsed.onboarding, defaults.onboarding),
+    normalizedProjectGroups: normalizeProjectGroups(parsed.projectGroups)
   }
 }

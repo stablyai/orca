@@ -4,7 +4,10 @@ import type {
   RelayTransactionOptions,
   SqlRow
 } from './database.js'
-import { timedRelayOperation, type RelayRuntimeObserver } from '../observability/relay-observability.js'
+import {
+  timedRelayOperation,
+  type RelayRuntimeObserver
+} from '../observability/relay-observability.js'
 
 export function observeRelayDatabase(
   database: RelayDatabase,

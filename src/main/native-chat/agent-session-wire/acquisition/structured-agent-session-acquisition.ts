@@ -1,3 +1,4 @@
+import { recordSuccessor } from '../host/structured-agent-session-account-move-transition'
 import { checkClaudeTarget } from '../../../claude/structured/launch/claude-launch-account'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isStructuredAgentSessionStartupExpired } from '../startup/structured-agent-session-startup-attempt-contract'
@@ -26,7 +27,8 @@ import type {
   AgentSessionProcessIdentity,
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import '../providers/structured-agent-session-adapter'
+import type { AgentSessionAcquisition } from '../providers/structured-agent-session-adapter'
+import type { NamedCheck } from '../../../codex/structured/launch/codex-structured-launch-account'
 import {
   AgentSessionPreSpawnError,
   launchAccountFencedError,
@@ -35,7 +37,6 @@ import {
 import { rethrowAfterAgentSessionAcquisitionCleanup } from '../termination/structured-agent-session-provider-exit-proof'
 import { journalIdentityFor } from './structured-agent-session-attach'
 import type { AttachFlowInput } from './structured-agent-session-attach-flow'
-import '../startup/structured-agent-session-startup-attempt'
 import { mintStructuredAgentSessionStartupAttempt } from '../startup/structured-agent-session-startup-attempt-mint'
 import { noteAgentProcessChat } from '../../../memory/agent-process-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -57,9 +58,8 @@ export async function acquireOwner(
 ): Promise<{
   record: AgentSessionRecord
   acquisitionGeneration: string
-  accountHome?: AgentSessionAccountHome
-  accountKey?: string
-  accountTarget?: string
+  launched: { accountHome?: AgentSessionAccountHome; accountKey?: string; accountTarget?: string }
+  checkSuccessor?: () => void
 }> {
   const fence = record.lease.runtimeFence
   const spawnToken = record.lease.reservedSpawnToken
@@ -89,7 +89,7 @@ export async function acquireOwner(
     const target = input.targetAccount
     if (
       target &&
-      (record.provider !== 'claude' ||
+      ((record.provider !== 'claude' && record.provider !== 'codex') ||
         record.location.wslDistro !== null ||
         input.restartAccountCurrent ||
         !target.current())
@@ -109,7 +109,7 @@ export async function acquireOwner(
       ...(input.accountFence ? { accountFence: input.accountFence } : {})
     })
     const progress = input.onStartupAttempt?.(attempt)
-    const acquired = await input.adapter
+    const acquired: AgentSessionAcquisition & NamedCheck = await input.adapter
       .acquire({
         ...attempt,
         ...(target ? { targetAccount: target } : {}),
@@ -148,7 +148,34 @@ export async function acquireOwner(
     ) {
       noteAgentProcessChat(acquired.process.pid, record.sessionId)
     }
-    if (target) {
+    if (target && record.provider === 'codex') {
+      const proof = acquired.launchAccount
+      if (!acquired.checkNamed) {
+        throw new Error('agent_session_ownership_unknown')
+      }
+      try {
+        await acquired.checkNamed()
+        input.acquireSignal?.throwIfAborted()
+      } catch {
+        throw new Error('agent_session_ownership_unknown')
+      }
+      if (
+        !target.current() ||
+        proof.kind !== 'fresh' ||
+        proof.accountAcquisition ||
+        !proof.accountHome ||
+        !('path' in proof.accountHome) ||
+        proof.accountHome.variable !== 'CODEX_HOME' ||
+        !proof.accountHome.path ||
+        !('preparedCodexHome' in proof) ||
+        proof.accountHome.path !== proof.preparedCodexHome ||
+        (target.accountId === null
+          ? proof.route !== 'system' || proof.accountId !== undefined
+          : proof.route !== 'managed' || proof.accountId !== target.accountId)
+      ) {
+        throw new Error('agent_session_ownership_unknown')
+      }
+    } else if (target) {
       const proof = acquired.launchAccount
       const recipe = proof.kind === 'fresh' ? proof.accountAcquisition?.recipe : undefined
       if (!recipe) {
@@ -205,9 +232,21 @@ export async function acquireOwner(
     return {
       record: proved,
       acquisitionGeneration: acquired.acquisitionGeneration,
-      ...(accountHome ? { accountHome } : {}),
-      ...(accountKey !== undefined ? { accountKey } : {}),
-      ...(accountTarget !== undefined ? { accountTarget } : {})
+      checkSuccessor: target
+        ? () =>
+            recordSuccessor(
+              target,
+              proved,
+              acquired.acquisitionGeneration,
+              acquired.launchAccount,
+              fence
+            )
+        : undefined,
+      launched: {
+        ...(accountHome ? { accountHome } : {}),
+        ...(accountKey !== undefined ? { accountKey } : {}),
+        ...(accountTarget !== undefined ? { accountTarget } : {})
+      }
     }
   } catch (error) {
     if (isAgentSessionPreSpawnError(error)) {

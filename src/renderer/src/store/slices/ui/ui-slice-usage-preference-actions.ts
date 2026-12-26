@@ -3,11 +3,12 @@ import {
   DEFAULT_USAGE_ORDER,
   normalizeUsageOrder
 } from '../../../../../shared/agent-usage/display/usage-order'
-import type { UISlice, UISliceSet } from './ui-slice-contract'
+import type { AppStoreSet } from '../../types'
+import type { UISlice } from './ui-slice-contract'
 
 /** Defaults and setters for which machine's usage shows, and in what order. */
 export function createUsagePreferenceActions(
-  set: UISliceSet
+  set: AppStoreSet
 ): Pick<UISlice, 'usageMachine' | 'setUsageMachine' | 'usageOrder' | 'setUsageOrder'> {
   return {
     usageMachine: null,

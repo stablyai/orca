@@ -107,6 +107,7 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       }
     }
 
+    let transitionGeneration = 0
     const apply = (incoming: DashboardSnapshot): void => {
       // Retain omitted icon maps to avoid cloning data URLs on every publish; opening/requesting always sends a full map.
       const next =
@@ -139,14 +140,18 @@ export function useDashboardSnapshot(): DashboardSnapshot {
         setSnapshot(next)
         return
       }
-      // Commit DOM synchronously for the transition’s after-image; consume only occlusion aborts and surface other failures.
-      void startViewTransition(() => {
+      const transition = startViewTransition(() => {
+        // Commit the new layout before the browser captures the next frame.
         flushSync(() => setSnapshot(next))
-      }).ready.catch((error: unknown) => {
+      })
+      // Starting a new transition can reject the previous one's ready promise.
+      const generation = transitionGeneration + 1
+      transitionGeneration = generation
+      void transition.ready.catch((error: unknown) => {
         if (
-          documentIsHidden() &&
           error instanceof DOMException &&
-          error.name === 'InvalidStateError'
+          ((error.name === 'AbortError' && generation !== transitionGeneration) ||
+            (error.name === 'InvalidStateError' && documentIsHidden()))
         ) {
           return
         }

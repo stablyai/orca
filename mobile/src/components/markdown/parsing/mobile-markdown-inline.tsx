@@ -1,9 +1,11 @@
 import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
-import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
+import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
 import { openExternalLink } from '../../../platform/external-links/external-link'
+import type { FileLinkExists } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
 import {
+  detectedFilePathLinks,
   detectFilePathSegments,
   isFilePathCodeSpan,
   resolveFilePathCodeSpan
@@ -14,6 +16,8 @@ import { MarkdownText } from '../mobile-markdown-text'
 import { inlineLabel } from './mobile-markdown-plain-text'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 import { LINK_UNDERLINE } from '../mobile-markdown-link-underline'
+import type { MobileMarkdownWordFade } from './mobile-markdown-word-fade'
+import { fadeInSpan } from './mobile-markdown-fade-in'
 
 export type MarkdownInlineContext = {
   // File targets call this when viewer exists; omit to keep paths plain.
@@ -22,13 +26,19 @@ export type MarkdownInlineContext = {
   onOpenItem?: (number: number) => void
   // Web links other than mail go here; the screen decides where they open.
   onOpenLink: (url: string) => void
-  /** Host-confirmed paths are already links in the tree; draw no others. */
+  /** In-page links (`#install`) call this with the id; omit where the text cannot scroll to it. */
+  onOpenAnchor?: (anchor: string) => void
+  /** Every file link to draw is already in the tree (authored or host-confirmed); draw no others. */
   filePathsLinkedInTree?: boolean
+  /** Whether a path the phone detects here exists; without it every detected path links. */
+  detectedFileExists?: FileLinkExists
   tone: MarkdownTone
   styles: MarkdownStyles
   textScale: number
   /** Chat text: desktop chat's math delimiters and sizes; otherwise GitHub's. */
   chatMath: boolean
+  /** The text drawn in the last fade window of growing text, which fades in as it mounts. */
+  fade?: MobileMarkdownWordFade
 }
 
 type SpanStyle = TextProps['style']
@@ -36,9 +46,13 @@ type SpanStyle = TextProps['style']
 // Send web/mail links to system handler; desktop-compatible file:/scheme-less targets go to onOpenFile.
 export function openMarkdownHref(
   href: string,
-  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenItem' | 'onOpenLink'>
+  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenItem' | 'onOpenLink' | 'onOpenAnchor'>
 ): void {
   const route = routeMarkdownHref(href)
+  if (route.kind === 'none' && href.startsWith('#')) {
+    ctx.onOpenAnchor?.(href.slice(1))
+    return
+  }
   if (route.kind === 'web') {
     // Mail links skip the screen's choices: the Orca browser can't open them.
     if (/^mailto:/i.test(route.url)) {
@@ -73,34 +87,80 @@ function fileLinkStyle(ctx: MarkdownInlineContext, outer: SpanStyle): SpanStyle 
   ]
 }
 
+/** `text`, which starts at `start` in the drawing, with each step's part of it from the fade's
+ *  start on as a span keyed by where that step starts, so it keeps its span, and its fade plays
+ *  once, as later steps arrive. */
+function fadingSteps(
+  text: string,
+  start: number,
+  fade: MobileMarkdownWordFade,
+  key: string
+): ReactNode {
+  const { steps } = fade
+  const end = start + text.length
+  if (!fadeInSpan || end <= steps[0]!) {
+    return text
+  }
+  const pieces: ReactNode[] = []
+  let at = start
+  for (const [index, step] of steps.entries()) {
+    const to = Math.min(steps[index + 1] ?? end, end)
+    if (to <= at) {
+      continue
+    }
+    if (step > at) {
+      pieces.push(text.slice(at - start, step - start))
+      at = step
+    }
+    pieces.push(fadeInSpan(text.slice(at - start, to - start), `${key}~${step}`))
+    at = to
+  }
+  return pieces
+}
+
 // A plain text run, with tappable file paths split out when onOpenFile is provided.
 function renderTextRun(
   text: string,
   key: string,
   ctx: MarkdownInlineContext,
-  outer: SpanStyle
+  outer: SpanStyle,
+  /** Where the text starts in the drawing, when it reaches into the fade. */
+  fadeStart: number | undefined
 ): ReactNode {
-  const { onOpenFile, filePathsLinkedInTree } = ctx
-  if (!onOpenFile || filePathsLinkedInTree) {
-    return text
+  const { onOpenFile, filePathsLinkedInTree, detectedFileExists, fade } = ctx
+  const segments = onOpenFile && !filePathsLinkedInTree ? detectFilePathSegments(text) : null
+  if (!segments || (segments.length === 1 && segments[0]!.type === 'text')) {
+    return fade && fadeStart !== undefined ? fadingSteps(text, fadeStart, fade, key) : text
   }
-  const segments = detectFilePathSegments(text)
-  if (segments.length === 1 && segments[0]!.type === 'text') {
-    return text
-  }
-  return segments.map((segment, segmentIndex) =>
-    segment.type === 'file' ? (
-      <MarkdownText
-        key={`${key}:${segmentIndex}`}
-        style={fileLinkStyle(ctx, outer)}
-        onPress={() => onOpenFile(segment.path)}
-      >
-        {segment.value}
-      </MarkdownText>
-    ) : (
-      <Fragment key={`${key}:${segmentIndex}`}>{segment.value}</Fragment>
+  let end = fadeStart ?? 0
+  return segments.map((segment, segmentIndex) => {
+    const start = end
+    end += segment.value.length
+    if (
+      segment.type === 'file' &&
+      detectedFilePathLinks(segment.value, segment.path, detectedFileExists)
+    ) {
+      const link = (
+        <MarkdownText
+          key={`${key}:${segmentIndex}`}
+          style={fileLinkStyle(ctx, outer)}
+          onPress={() => onOpenFile?.(segment.path)}
+        >
+          {segment.value}
+        </MarkdownText>
+      )
+      return fade && fadeStart !== undefined && start >= fade.steps[0]! && fadeInSpan
+        ? fadeInSpan(link, `${key}:${segmentIndex}~`)
+        : link
+    }
+    return (
+      <Fragment key={`${key}:${segmentIndex}`}>
+        {fade && fadeStart !== undefined
+          ? fadingSteps(segment.value, start, fade, `${key}:${segmentIndex}`)
+          : segment.value}
+      </Fragment>
     )
-  )
+  })
 }
 
 function renderLink(
@@ -131,13 +191,14 @@ function renderInlineCode(
   code: string,
   ctx: MarkdownInlineContext,
   outer: SpanStyle,
-  onPress?: () => void
+  onPress?: () => void,
+  fades = false
 ): ReactNode {
   const size =
     ctx.textScale !== 1 ? { fontSize: ctx.styles.inlineCode.fontSize * ctx.textScale } : null
   const style = [outer, ctx.styles.inlineCode, size, ctx.tone.inlineCode]
   // Code that opens something keeps the code face; its underline says it opens, so the fill goes.
-  return onPress ? (
+  const span = onPress ? (
     <MarkdownText key={key} style={fileLinkStyle(ctx, outer)} onPress={onPress}>
       {code}
     </MarkdownText>
@@ -146,6 +207,8 @@ function renderInlineCode(
       {code}
     </MarkdownText>
   )
+  // A new span fades as a whole, its fill with it.
+  return fades && fadeInSpan ? fadeInSpan(span, `${key}~`) : span
 }
 
 function renderPhrasing(
@@ -156,7 +219,11 @@ function renderPhrasing(
 ): ReactNode {
   switch (node.type) {
     case 'text':
-      return <Fragment key={key}>{renderTextRun(node.value, key, ctx, outer)}</Fragment>
+      return (
+        <Fragment key={key}>
+          {renderTextRun(node.value, key, ctx, outer, ctx.fade?.starts.get(node))}
+        </Fragment>
+      )
     case 'break':
       return <Fragment key={key}>{'\n'}</Fragment>
     case 'emphasis':
@@ -177,11 +244,13 @@ function renderPhrasing(
       )
     }
     case 'inlineCode': {
+      const start = ctx.fade?.starts.get(node)
+      const fades = start !== undefined && start >= ctx.fade!.steps[0]!
       const target =
         ctx.onOpenFile && !ctx.filePathsLinkedInTree ? resolveFilePathCodeSpan(node.value) : null
-      return target
-        ? renderInlineCode(key, node.value, ctx, outer, () => ctx.onOpenFile?.(target))
-        : renderInlineCode(key, node.value, ctx, outer)
+      return target && detectedFilePathLinks(node.value, target, ctx.detectedFileExists)
+        ? renderInlineCode(key, node.value, ctx, outer, () => ctx.onOpenFile?.(target), fades)
+        : renderInlineCode(key, node.value, ctx, outer, undefined, fades)
     }
     case 'link': {
       const only = node.children.length === 1 ? node.children[0] : undefined

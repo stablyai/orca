@@ -7,7 +7,7 @@ import {
   pushTargetWithLocalBranch,
   resolveDefaultWorktreePushTarget
 } from '../../../git/remotes/worktree-push-target-ownership'
-import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
+import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
 import type { LocalGitProvider } from '../../../providers/git/local-provider'
 import {
   localGitOptionsForTarget,

@@ -1,4 +1,4 @@
-import React, { useId, useRef } from 'react'
+import React, { useId, useMemo, useRef } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
@@ -30,7 +31,9 @@ import {
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import { sortUsageRosterProviders } from './usage/usage-headline-sections'
-import { useSortedUsageProviders } from './usage/use-sorted-usage-providers'
+import { useResetExpiryClock } from './usage/useResetCountdownClock'
+import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
@@ -61,7 +64,7 @@ export function StatusBarUsageArea({
     isEmptyUsageState,
     isRefreshing,
     remoteOwner,
-    rosterProviders: unsortedProviders,
+    rosterProviders: readings,
     showEmptyUsageCta,
     statusBarUsageMode,
     usageSurface,
@@ -69,11 +72,18 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
-  const rosterProviders = useSortedUsageProviders(unsortedProviders)
+  const now = useResetExpiryClock(readings.flatMap(usageResetTimes))
+  // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
+  const order = useAppStoreKey('usageOrder')
+  const adjusted = useMemo(() => readings.map((p) => usageAfterReset(p, now)), [readings, now])
+  const rosterProviders = useMemo(
+    () => sortUsageRosterProviders(adjusted, order, now),
+    [adjusted, order, now]
+  )
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
   // Why re-sorted: a narrow bar folds chips from the end, so keep the ones nearest their limit in any order.
-  const chipFacts: UsageChipFacts[] = sortUsageRosterProviders(unsortedProviders).map((p) => ({
+  const chipFacts: UsageChipFacts[] = sortUsageRosterProviders(adjusted).map((p) => ({
     provider: p.provider,
     urgent: isUsageUrgent(p),
     percentage: [

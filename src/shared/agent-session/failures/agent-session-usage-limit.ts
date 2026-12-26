@@ -119,7 +119,7 @@ export function usageLimitFromBlockers(
 const MIN_WEEKLY_WINDOW_MINUTES = 7 * 24 * 60 - 1
 const MIN_MONTHLY_WINDOW_MINUTES = 28 * 24 * 60 - 60
 
-function legacyBlockerWindow(
+export function legacyBlockerWindow(
   blocker: AgentSessionUsageLimitBlocker
 ): AgentSessionUsageLimitWindow | undefined {
   if (blocker.provider === 'claude') {
