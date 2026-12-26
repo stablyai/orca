@@ -6,6 +6,8 @@ const SESSION_ID = /^[0-9a-f-]{36}$/
 export type CloudChatThread = {
   threadId: string | null
   readTo: string | null
+  /** Set from each message until its turn is seen to end. */
+  unsettled: boolean
 }
 
 /**
@@ -30,10 +32,15 @@ export class CloudChatThreadStore {
       throw error
     }
     const saved: unknown = JSON.parse(text)
-    const { threadId, readTo }: { threadId?: unknown; readTo?: unknown } = Object(saved)
+    const {
+      threadId,
+      readTo,
+      unsettled
+    }: { threadId?: unknown; readTo?: unknown; unsettled?: unknown } = Object(saved)
     return {
       threadId: typeof threadId === 'string' ? threadId : null,
-      readTo: typeof readTo === 'string' ? readTo : null
+      readTo: typeof readTo === 'string' ? readTo : null,
+      unsettled: unsettled === true
     }
   }
 

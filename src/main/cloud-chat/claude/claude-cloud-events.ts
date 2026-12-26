@@ -28,7 +28,8 @@ export type ClaudeCloudEventsQuery = {
 
 export type ClaudeCloudEventsAnswer =
   | { kind: 'page'; page: ClaudeCloudPage }
-  | { kind: 'refused'; why: string }
+  /** `lasting`: another try can't go better. */
+  | { kind: 'refused'; why: string; lasting?: true }
 
 type StreamStep = ClaudeCloudEventsAnswer | { kind: 'extra-tools'; names: string[] }
 
@@ -68,9 +69,11 @@ export class ClaudeCloudEventsStream {
 
   private offer(tools: readonly string[]): StreamStep | null {
     if (!tools.includes(LIST_EVENTS)) {
-      return refused(
-        'This Claude Code can’t read cloud sessions. Update it and sign in with claude.ai.'
-      )
+      return {
+        kind: 'refused',
+        why: 'This Claude Code can’t read cloud sessions. Update it and sign in with claude.ai.',
+        lasting: true
+      }
     }
     const names = tools.filter((name) => name !== LIST_EVENTS)
     this.offered = names.length === 0

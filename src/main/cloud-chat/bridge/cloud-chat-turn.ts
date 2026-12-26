@@ -4,6 +4,8 @@ export type CloudChatTurnInput = {
   threadId: string | null
   /** How far that conversation was already shown, for a vendor that is asked for news. */
   readTo: string | null
+  /** The cloud may still work on an earlier message, whose turn was not seen to its end. */
+  unsettled: boolean
   text: string
   /** The cloud conversation exists from here on, even if this turn fails later. */
   onThread(threadId: string): void
@@ -19,7 +21,8 @@ export type CloudChatTool = {
   input: Record<string, unknown>
 }
 
-export type CloudChatTurnEnd = 'completed' | 'stopped'
+/** `unread`: the message arrived, but the agent has not got to it yet. */
+export type CloudChatTurnEnd = 'completed' | 'stopped' | 'unread'
 
 export type CloudChatTurn = {
   /** Rejects with a `CloudChatTurnError` when the turn failed or its outcome is unknown. */

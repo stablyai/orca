@@ -2,6 +2,7 @@ import type { CloudChatTool } from '../bridge/cloud-chat-turn'
 import { jsonField, jsonList, parseCliJson } from '../bridge/cloud-cli-json'
 import {
   readClaudeCloudEvents,
+  type ClaudeCloudEventsAnswer,
   type ClaudeCloudEventsQuery,
   type ClaudeCloudProgram
 } from './claude-cloud-events'
@@ -29,7 +30,7 @@ type EventsReader = (query: ClaudeCloudEventsQuery) => ReturnType<typeof readCla
 
 export type ClaudeCloudNews =
   | { kind: 'rows'; rows: ClaudeCloudRow[]; readTo: string | null; more: boolean }
-  | { kind: 'refused'; why: string }
+  | Extract<ClaudeCloudEventsAnswer, { kind: 'refused' }>
 
 const cutsReply = ({ rows }: ClaudeCloudPage): boolean =>
   rows.some((row) => row.kind === 'claude' && row.cut)

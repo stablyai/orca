@@ -10,6 +10,8 @@ const METHOD_NOT_FOUND = -32601
 const INTERNAL_ERROR = -32603
 const AUTH_REQUIRED = -32000
 
+const NEW_THREAD: Readonly<CloudChatThread> = { threadId: null, readTo: null, unsettled: false }
+
 class RequestError extends Error {
   constructor(
     readonly code: number,
@@ -113,7 +115,7 @@ export class CloudChatAcpServer {
         }
       case 'session/new':
         this.sessionId = randomUUID()
-        this.deps.threads.write(this.sessionId, { threadId: null, readTo: null })
+        this.deps.threads.write(this.sessionId, NEW_THREAD)
         return { sessionId: this.sessionId }
       case 'session/resume':
         return this.resume(params.sessionId)
@@ -151,13 +153,15 @@ export class CloudChatAcpServer {
         method: 'session/update',
         params: { sessionId, update: value }
       })
-    const thread = this.deps.threads.read(sessionId) ?? { threadId: null, readTo: null }
+    const thread = this.deps.threads.read(sessionId) ?? { ...NEW_THREAD }
     const save = (change: Partial<CloudChatThread>): void => {
       Object.assign(thread, change)
       this.deps.threads.write(sessionId, thread)
     }
+    const before = { ...thread }
+    save({ unsettled: true })
     const turn = this.deps.startTurn({
-      ...thread,
+      ...before,
       text,
       onThread: (threadId) => save({ threadId }),
       onRead: (readTo) => save({ readTo }),
@@ -181,6 +185,9 @@ export class CloudChatAcpServer {
     this.turn = turn
     try {
       const end = await turn.ended
+      if (end === 'completed') {
+        save({ unsettled: false })
+      }
       return { stopReason: end === 'stopped' ? 'cancelled' : 'end_turn' }
     } catch (error) {
       if (!(error instanceof CloudChatTurnError)) {
