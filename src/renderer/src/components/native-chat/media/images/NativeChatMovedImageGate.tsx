@@ -1,6 +1,6 @@
 import { useContext, type ReactNode } from 'react'
 import { useWslHostHold } from '@/runtime/hosts/wsl/use-wsl-host-hold'
-import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { routeNativeChatHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import { NativeChatStartHostToLoad } from '../../host-access/NativeChatStartHostToLoad'
 import { NativeChatMarkdownImageOwnerContext } from './native-chat-markdown-image-owner'
 

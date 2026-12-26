@@ -1,7 +1,7 @@
 import { useContext, useMemo } from 'react'
 import { useWslHostHold, type WslHostHold } from '../../../../runtime/hosts/wsl/use-wsl-host-hold'
 import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime-file-client-types'
-import { isCommittedAgentSessionAttachmentPath } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { isCommittedAgentSessionAttachmentPath } from '#shared/agent-session/agent-session-attachments'
 import {
   isWslMovedChatPathKnown,
   wslMovedChatPathText
