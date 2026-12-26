@@ -1,3 +1,11 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { claudeStateFile } from '../claude-accounts/sign-in/claude-account-folder'
+import { createClaudeAccountRouting } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-claude-account-routing.test-fixture'
+import { measureClaudeAccount } from './session-account-measurement'
+import { telemetryEventSampleRate } from './event-sampling'
+import { flushSessionStarts } from './pending-session-starts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import { automaticAccountSwitchEventSchemas as schemas } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
@@ -48,24 +56,32 @@ beforeEach(() => {
     wsl: {},
     hostPick: { id: 'b', by: 'person' }
   }
-  vi.spyOn(client, 'sessionStartSettings').mockReturnValue(settings)
+  settings.telemetry = { installId: 'local', existedBeforeTelemetryRelease: false }
+  vi.spyOn(client, 'sessionStartStore').mockReturnValue({
+    getSettings: () => settings,
+    updateSettings: (patch) => {
+      return Object.assign(settings, patch)
+    }
+  })
   vi.spyOn(client, 'isTelemetryEnabled').mockReturnValue(true)
   vi.spyOn(client, 'track').mockImplementation(capture)
-  vi.spyOn(Math, 'random').mockReturnValue(0.99)
 })
 afterEach(() => {
+  flushSessionStarts()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   capture.mockClear()
 })
 
 it('uses the child reply, fences old turns, and publishes only closed labels once', async () => {
   chatStart(record)
-  runningAccount('private', 1, async () => ({ account: { email: 'b@example.test' } }))
+  runningAccount('private', 1, async () => ({ actual: 'b' }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only published root item bodies are read.
   const commit = {
     publication: { items: [{ body: { kind: 'turn', state: 'done', outcome: 'success' } }] }
   } as unknown as Parameters<typeof chatTurn>[2]
   chatTurn('private', 0, commit)
+  await new Promise((resolve) => setImmediate(resolve))
   expect(capture).not.toHaveBeenCalled()
   chatTurn('private', 1, commit)
   chatTurn('private', 1, commit)
@@ -101,8 +117,7 @@ it('measures the new terminal hook, sampling selected starts but keeping mismatc
     terminalHook({ ...row, launchToken: 'stale' }, '/a/projects/x/foo.jsonl')
     terminalHook(row, `/${actual}/projects/x/live.jsonl`)
   }
-  run('b')
-  expect(capture).not.toHaveBeenCalled()
+
   run('a')
   expect(capture.mock.calls[0]?.[1]).toMatchObject({
     surface: 'terminal',
@@ -111,12 +126,34 @@ it('measures the new terminal hook, sampling selected starts but keeping mismatc
   })
   run('c')
   expect(capture.mock.calls[1]?.[1]).toMatchObject({ wanted: 'current', ran_on: 'other' })
-  vi.spyOn(Math, 'random').mockReturnValue(0.01)
+
   for (const owner of ['a', 'b', 'unknown']) {
     run('b', owner)
     expect(capture.mock.calls.at(-1)?.[1]).toMatchObject({ wanted: 'current', ran_on: 'current' })
   }
   expect(capture).toHaveBeenCalledTimes(5)
+  const rate = (props: Record<string, unknown>) =>
+    telemetryEventSampleRate(
+      'existing_session_started',
+      props,
+      Date.now(),
+      () => settings.telemetry
+    )
+  for (const [, event] of capture.mock.calls) {
+    expect(rate(event)).toBe(0.05)
+  }
+  settings.activeClaudeManagedAccountIdsByRuntime!.hostPick = { id: 'b', by: 'person' }
+  for (const ran_on of ['unknown', 'not_started', 'own', 'current']) {
+    expect(rate({ wanted: 'own', ran_on })).toBe(0.05)
+  }
+  vi.useFakeTimers()
+  run('c')
+  run('c')
+  expect(capture).toHaveBeenCalledTimes(6)
+  expect(rate(capture.mock.calls[5][1])).toBe(1)
+  vi.advanceTimersByTime(86_400_000)
+  run('c')
+  expect(capture).toHaveBeenCalledTimes(7)
 })
 it('does not leak refusal details, inspect a single account or emit after opt out', () => {
   const failure = Object.assign(new Error('private'), { reason: 'removed' })
@@ -134,4 +171,68 @@ it('does not leak refusal details, inspect a single account or emit after opt ou
   settings.claudeManagedAccounts?.splice(1)
   expect(chatStart(record)).toBeUndefined()
   expect(capture.mock.calls).toHaveLength(1)
+})
+
+it('drops cancelled and superseded starts and distinguishes a long turn from an idle chat', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  startRefused(chatStart(record), new Error('cancelled'))
+  chatStart(record)
+  chatStart(record)
+  runningAccount('private', 1, async () => ({ oldCli: true }))
+  await new Promise((resolve) => setImmediate(resolve))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only published root item bodies are read.
+  const commit = {
+    publication: { items: [{ body: { kind: 'turn', state: 'running' } }] }
+  } as unknown as Parameters<typeof chatTurn>[2]
+  chatTurn('private', 1, commit)
+  vi.advanceTimersByTime(300000)
+  expect(capture.mock.calls).toEqual([
+    [
+      'existing_session_started',
+      expect.objectContaining({ first_turn: 'running', ran_on: 'unknown', reason: 'old_cli' })
+    ]
+  ])
+})
+
+it('distinguishes System default, a verified login and a CLI without account reporting', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'session-start-'))
+  const accounts = createClaudeAccountRouting().install(root, () => {
+    throw new Error('no launch')
+  })
+  try {
+    const email = 'a@example.test'
+    const launch = { launchExternalAuth: {}, claudeConfigDir: accounts.systemHome.path }
+    const facts = { initialization: { account: { email } }, init: null }
+    expect(await measureClaudeAccount(launch, facts)).toEqual({ actual: null })
+    launch.claudeConfigDir = accounts.homeA.path
+    const user = { id: 'stable', organizationUuid: 'org' }
+    settings.claudeManagedAccounts![1].claudeUser = user
+    writeFileSync(
+      claudeStateFile(launch.claudeConfigDir),
+      JSON.stringify({
+        oauthAccount: { emailAddress: email, accountUuid: user.id, organizationUuid: 'org' }
+      })
+    )
+    expect(await measureClaudeAccount(launch, facts)).toEqual({ actual: 'b' })
+    expect(
+      await measureClaudeAccount(launch, {
+        ...facts,
+        initialization: { account: { email: 'different' } }
+      })
+    ).toEqual({})
+    expect(
+      await measureClaudeAccount(launch, {
+        ...facts,
+        init: {
+          message: { claude_code_version: '2.1.68' },
+          providerSessionId: 'test',
+          uuid: null,
+          model: null
+        }
+      })
+    ).toEqual({ oldCli: true })
+  } finally {
+    accounts.uninstall()
+    rmSync(root, { recursive: true, force: true })
+  }
 })

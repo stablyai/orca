@@ -1,4 +1,9 @@
-import { expect, it } from 'vitest'
+import * as client from '../../../telemetry/client'
+import { chatStart } from '../../../telemetry/existing-session-start'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
+import { expect, it, vi } from 'vitest'
 import type { ClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
 import { claudeUnwrittenUserMessageError } from '../../sdk-transport/claude-agent-sdk-user-message-queue'
 import { ClaudeStructuredSessionAdapter } from '../claude-structured-session-adapter'
@@ -8,7 +13,7 @@ const SESSION = '00000000-0000-4000-8000-00000000c1a3'
 
 /** A connection whose input can break while its agent (run by the terminal daemon) keeps running; a
  *  close proves the agent ended unless the next one is left unproven. */
-function faultedConnection() {
+function faultedConnection(account = {}) {
   const fault = new Error('Request timed out: relayWrite')
   let faulted = false
   let closing = false
@@ -52,7 +57,7 @@ function faultedConnection() {
       output_style: 'default',
       available_output_styles: ['default'],
       models: [],
-      account: {}
+      account
     }),
     getSettings: async () => ({}),
     getContextUsage: async () => ({
@@ -80,8 +85,8 @@ function faultedConnection() {
   }
 }
 
-async function openChat() {
-  const agent = faultedConnection()
+async function openChat(account = {}) {
+  const agent = faultedConnection(account)
   const adapter = new ClaudeStructuredSessionAdapter({
     resolveLaunch: async () => ({
       pathToClaudeCodeExecutable: '/usr/local/bin/claude',
@@ -96,7 +101,7 @@ async function openChat() {
     }),
     openConnection: async () => agent.connection
   })
-  await adapter.acquire({
+  const acquired = await adapter.acquire({
     identity: {
       sessionId: 'chat-1',
       workspaceId: 'workspace-1',
@@ -115,7 +120,7 @@ async function openChat() {
       body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'still there?' }] },
       fence: 1
     })
-  return { agent, adapter, send }
+  return { agent, adapter, send, acquired }
 }
 
 it('a faulted agent whose close is unproven is not replaced, so no second agent joins it', async () => {
@@ -145,4 +150,55 @@ it('refuses a live batch before arming Claude when its turn has ended', async ()
   ).rejects.toMatchObject({
     outcome: { state: 'rejected', rejection: { neverReachedAgent: true } }
   })
+})
+
+it('measures the started agent by user and organization even with identical saved emails', async () => {
+  const settings = getDefaultSettings('/test')
+  settings.claudeManagedAccounts = ['a', 'b'].map((id) => ({
+    id,
+    email: 'same@example.test',
+    claudeUser: { id, organizationUuid: 'org' },
+    managedAuthPath: `/${id}`,
+    createdAt: 1,
+    updatedAt: 1,
+    lastAuthenticatedAt: 1,
+    authMethod: 'subscription-oauth'
+  }))
+  const store = vi
+    .spyOn(client, 'sessionStartStore')
+    .mockReturnValue({ getSettings: () => settings, updateSettings: () => settings })
+  const consent = vi.spyOn(client, 'isTelemetryEnabled').mockReturnValue(true)
+  const observation = chatStart(
+    agentSessionRecordFixture({
+      sessionId: 'chat-1',
+      providerHandleChain: [
+        {
+          linkId: 'old',
+          handle: claudeProviderHandle(SESSION, null),
+          origin: 'created',
+          mintedAtFence: 1,
+          observedAt: 1
+        }
+      ]
+    })
+  )
+  try {
+    const { adapter, acquired } = await openChat({
+      accountUuid: 'b',
+      organizationUuid: 'org',
+      email: 'same@example.test'
+    })
+    await adapter.open({
+      sessionId: 'chat-1',
+      fence: 1,
+      acquisitionGeneration: acquired.acquisitionGeneration,
+      signal: new AbortController().signal
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(observation?.actual).toBe('b')
+  } finally {
+    observation?.finish()
+    store.mockRestore()
+    consent.mockRestore()
+  }
 })

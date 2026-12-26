@@ -259,11 +259,11 @@ export const automaticAccountSwitchEventSchemas = {
       surface: automaticAccountSwitchSurfaceSchema,
       last_pick: z.enum(['person', 'automatic', 'none']),
       wanted: z.enum(['own', 'current']),
-      ran_on: z.enum(['own', 'current', 'other', 'unknown', 'not_started']),
+      ran_on: z.enum(['own', 'current', 'other', 'system_default', 'unknown', 'not_started']),
       reason: z
         .enum(['removed', 'signed_out', 'cannot_check', 'old_cli', 'unknown_owner'])
         .optional(),
-      first_turn: z.enum(['completed', 'limited', 'refused', 'failed', 'none'])
+      first_turn: z.enum(['completed', 'limited', 'refused', 'failed', 'running', 'none'])
     })
   ),
   automatic_account_switch_attempt: lazyZodSchema(() =>

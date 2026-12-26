@@ -261,7 +261,7 @@ export async function acquireOwner(
       }
     }
   } catch (error) {
-    startRefused(observation, error)
+    startRefused(observation, input.acquireSignal?.aborted ? undefined : error)
     if (isAgentSessionPreSpawnError(error)) {
       throw error
     }
