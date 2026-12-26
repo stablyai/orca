@@ -1,5 +1,5 @@
 // #83497/#83522/#83688: a C:\ project with worktrees in a stopped distro. checks: a worktree's workspace opened with the Checks panel visible. removal: a removal that a closed Orca left unfinished. No agent, no WSL host
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
@@ -16,6 +16,7 @@ const card = (n) => q.click(q.rect(`[...document.querySelectorAll('[data-worktre
 const follow = async (ms) => { const l = [], t0 = Date.now(); while (Date.now() - t0 < ms) { const u = up(); if (l.at(-1)?.[1] !== u) l.push([Date.now() - t0, u]); await sleep(300) } return l }
 const panel = () => js(`return {open:g().rightSidebarOpen,tab:g().rightSidebarTab,active:(g().activeWorktreeId||'').replace(/^.*?::/,''),tabs:(g().tabsByWorktree[g().activeWorktreeId]||[]).length,text:document.body.innerText.replace(/\\s*\\n+\\s*/g,' | ').slice(-700)}`).catch(String)
 const starts = (rec, from, to) => { const f = join(rec.dir, 'process-starts-wsl.txt'); return existsSync(f) ? readFileSync(f, 'utf8').split('\n').filter((l) => l.startsWith('OTHER') && !/--list|--status|wslhost/.test(l)).filter((l) => { const t = l.match(/\d\d:\d\d:\d\d\.\d+/)?.[0]; return t >= from && t <= to }).slice(0, 12).map((l) => l.slice(0, 260)) : ['no record'] }, now = () => new Date().toISOString().slice(11, 23), marks = []
+const appLog = () => readdirSync(q.out).filter((f) => f.startsWith(`app-${tag}`)).sort().map((f) => readFileSync(join(q.out, f), 'utf8')).join('\n')
 const cases = {
   /** the workspace stays in front with the Checks panel visible, without a terminal or a file of the distro; nothing is clicked after the stop, so any start is Orca's own */
   async panel() {
@@ -33,8 +34,11 @@ const cases = {
       const at = now(), c = await card('stw-a'), l = await follow(120000), p = await panel(); marks.push([how, at, now()]); await q.shot(`checks-stopped-${how.replace(/\W+/g, '-')}`); log(`RESULT checks, ${how} (${c}), 120 s: distro ${l.some(([, u]) => u) ? 'STARTED' : 'stayed stopped'} ${short(l)}; ${short(p)}`)
     }
   },
-  async removal() {
-    for (const [n, other] of [['stw-b', 'the worktree itself is in the distro'], ['stw-c', 'the worktree is on C:, another one of the project is in the distro']]) {
+  /** the worktree in the distro only. far: made by Git for Windows. guest: made by the distro's Git, and the project runs in the distro */
+  async far() { await cases.removal([['stw-b', 'the worktree is in the distro, made by Git for Windows']]); log('RESULT far, what Orca said: ' + short(appLog().split('\n').filter((l) => /worktrees:remove|submodule/.test(l)).slice(0, 4).map((l) => l.slice(0, 420)))) },
+  async guest() { log('worktrees ' + short(await js(`return Object.values(g().worktreesByRepo).flat().map(w=>w.path)`))); await cases.removal([['stw-b', "the worktree is in the distro, made by the distro's Git, the project runs in the distro"]]); log('RESULT guest, what Orca said: ' + short(appLog().split('\n').filter((l) => /worktrees:remove|submodule/.test(l)).slice(0, 4).map((l) => l.slice(0, 420)))) },
+  async removal(list = [['stw-b', 'the worktree itself is in the distro'], ['stw-c', 'the worktree is on C:, another one of the project is in the distro']]) {
+    for (const [n, other] of list) {
       q.hold('qarun'); const far = n === 'stw-b', path = far ? U(n) : `${B}\\${n}`; await openIt(R); await sleep(3000); const id = (await listed(n))?.[0]?.[1]; if (!id) { log(`RESULT removal, ${other}: SETUP, not listed`); continue }
       const left = () => far ? inside(`ls -d /home/u/${n} /home/u/.orca-trash* 2>/dev/null; find /home/u/${n} -type f 2>/dev/null | wc -l`).replace(/\s+/g, ' ') : `${existsSync(path)}`, ask = menu(id, '/^(Delete|Remove)(?! with)/').then((x) => log('menu said ' + short(x))).catch((e) => log('menu ended with ' + e.message)); const t0 = Date.now(); let r = []; while (Date.now() - t0 < 60000 && !r.length) { r = record(); await sleep(30) }
       const killed = await q.killApp().catch(String); log(`record ${Date.now() - t0} ms after the menu was opened ${short(r)}; Orca ended at once ${String(killed).slice(0, 50)}`); await Promise.race([ask, sleep(20000)]); await sleep(3000); const rest = record(), half = left(); if (!rest.length) { log(`RESULT removal, ${other}: SETUP, no unfinished removal was left (${half})`); await step('start app', () => q.startApp(tag, OFF)); await sleep(12000); continue }
@@ -45,12 +49,12 @@ const cases = {
   }
 }
 export async function run(...names) {
-  app(); let rec = null
+  app(); let rec = null; const guest = names.includes('guest')
   try {
     mkdirSync(R, { recursive: true }); q.hold('qarun'); log(sh('git', ['config', '--global', '--add', 'safe.directory', '*'])); log(git(R, 'init', '-q', '-b', 'main')); writeFileSync(join(R, 'a.txt'), 'base\n'); writeFileSync(join(R, '.gitignore'), 'bulk/\n'); git(R, 'add', '-A'); git(R, 'commit', '-qm', 'base')
-    for (const [n, p] of [['stw-a', U('stw-a')], ['stw-b', U('stw-b')], ['stw-c', `${B}\\stw-c`]]) log(`add ${n}: ` + git(R, 'worktree', 'add', '-b', n, p)); log('files that Git ignores ' + inside('mkdir -p ~/stw-b/bulk && cd ~/stw-b/bulk && seq 1 40000 | split -l 1 -a 5 && ls | wc -l'))
+    for (const [n, p] of [['stw-a', U('stw-a')], ['stw-b', U('stw-b')], ['stw-c', `${B}\\stw-c`]]) log(`add ${n}: ` + (guest && n === 'stw-b' ? inside(`git -C /mnt/c/qastw/repo worktree add -b ${n} /home/u/${n} 2>&1`) : guest && n === 'stw-a' ? 'left out' : git(R, 'worktree', 'add', '-b', n, p))); log('files that Git ignores ' + inside('mkdir -p ~/stw-b/bulk && cd ~/stw-b/bulk && seq 1 40000 | split -l 1 -a 5 && ls | wc -l'))
     mkdirSync(`${B}\\stw-c\\bulk`); for (let i = 0; i < 15000; i++) writeFileSync(`${B}\\stw-c\\bulk\\f${i}`, String(i))
-    await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics); await step('show other worktrees', () => js(`await g().updateSettings({worktreeVisibilityDefaults:{external:'show'},localWindowsRuntimeDefault:{kind:'windows-host'}});await zz(1500);return 1`)); await step('add project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(4000);return r?.path`, { p: R })); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); rec = recorder('starts-stw'); await step('start app', () => q.startApp(tag, OFF)); await sleep(15000)
+    await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics); await step('show other worktrees', () => js(`await g().updateSettings({worktreeVisibilityDefaults:{external:'show'},localWindowsRuntimeDefault:A.r});await zz(1500);return 1`, { r: guest ? { kind: 'wsl', distro: 'qarun' } : { kind: 'windows-host' } })); await step('add project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(4000);return r?.path`, { p: R })); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); rec = recorder('starts-stw'); await step('start app', () => q.startApp(tag, OFF)); await sleep(15000)
     for (const n of names) try { log(`##### ${n}`); await cases[n]() } catch (e) { log(`CASE ${n} THREW ` + e.stack); await q.shot(`threw-${n}`).catch(() => '') }
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { try { await q.killApp() } catch {} if (rec) { await recordEnd(rec.dir, rec.stop, rec.from).catch((e) => log('trace ' + e.message)); for (const [n, a, b] of marks) log(`STARTS during "${n}" ${short(starts(rec, a, b), 4000)}`) } process.exit(0) }
 }
