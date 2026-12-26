@@ -1,7 +1,9 @@
 // The group composer's structured transport: routes sends and attachment uploads to the room's host
 // using a stable member session id, and falls back to text-only on older paired servers.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { smartReplyPlan } from '#shared/bots/groups/bot-group-smart-replies'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -49,6 +51,8 @@ export function useBotGroupComposerTransport(props: {
   group: BotGroup | undefined
   /** The room's members on its host, whom a quoted reply addresses. */
   bots: readonly Bot[]
+  messages: readonly BotGroupMessage[]
+  previewRecipientId: string | null
   chosen: BotGroupSession | undefined
   onSent: (message: BotGroupMessage) => void
   onError: (error: string | null) => void
@@ -60,6 +64,7 @@ export function useBotGroupComposerTransport(props: {
     settings ? (settings.botFollowUps ?? 'steer') : undefined
   )
   const [pendingPost, setPendingPost] = useState<BotGroupPendingPost | null>(null)
+  const unconfirmed = useRef<{ request: string; id: string } | null>(null)
   const activeRef = useRef<PendingUploadControl | null>(null)
   const suppressNextSyntheticErrorRef = useRef(false)
 
@@ -67,6 +72,7 @@ export function useBotGroupComposerTransport(props: {
     return () => {
       const active = activeRef.current
       activeRef.current = null
+      unconfirmed.current = null
       setPendingPost(null)
       if (active) {
         discardBotItemPendingUpload(active.id)
@@ -114,19 +120,59 @@ export function useBotGroupComposerTransport(props: {
     images: readonly string[]
   ): Promise<BotGroupMessage | null> => {
     try {
-      const { message } = await callBotRpc<{ message: BotGroupMessage }>(
-        sendGroup,
-        'bots.groups.send',
-        {
-          groupId: sendGroup.id,
-          threadId: sendThreadId,
-          revision: sendGroup.revision,
-          messageId,
-          followUps,
+      const post = {
+        groupId: sendGroup.id,
+        threadId: sendThreadId,
+        revision: sendGroup.revision,
+        messageId,
+        followUps
+      }
+      const plan =
+        sendGroup.hostId === 'local' && !isWebClientLocation()
+          ? smartReplyPlan(sendGroup, bots, props.messages, text, Date.now())
+          : null
+      let message: BotGroupMessage
+      if (plan) {
+        // A preview is a constraint on the host's choice, never a user-authored mention.
+        const request = {
+          ...post,
+          text,
+          expectedRecipient: props.previewRecipientId ?? plan.pick?.id,
+          ...(images.length > 0 ? { images: [...images] } : {})
+        }
+        // A failed invocation may have lost its acknowledgement. Reuse its ID on a manual retry.
+        const identity = JSON.stringify({ ...request, messageId: undefined })
+        if (unconfirmed.current?.request === identity) {
+          request.messageId = unconfirmed.current.id
+        }
+        unconfirmed.current = { request: identity, id: request.messageId }
+        const result = await window.api.botGroupJev?.send(request)
+        if (unconfirmed.current?.id === request.messageId) {
+          unconfirmed.current = null
+        }
+        if (result === 'unavailable') {
+          onError(
+            t(
+              'bots.groups.smartUnavailable',
+              'Jev is unavailable. Check your key or mention a bot with @.'
+            )
+          )
+          return null
+        }
+        if (!result) {
+          onError(t('bots.groups.smartChoose', 'No clear recipient. Mention a bot with @ to send.'))
+          return null
+        }
+        message = result
+      } else {
+        unconfirmed.current = null
+        const sent = await callBotRpc<{ message: BotGroupMessage }>(sendGroup, 'bots.groups.send', {
+          ...post,
           text,
           ...(images.length > 0 ? { images } : {})
-        }
-      )
+        })
+        message = sent.message
+      }
       onSent(message)
       onError(null)
       return message

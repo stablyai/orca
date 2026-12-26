@@ -121,8 +121,13 @@ export class BotGroupStore {
     return botGroupRoom(this.get(groupId), threadId)
   }
 
-  put(group: BotGroup): void {
-    this.backend.records.putBotGroup(group)
+  smartReplyRoom(groupId: string, threadId?: string): { room: BotGroup; sealedKey: string | null } {
+    const { group, sealedKey } = this.backend.records.getSmartReplyRecord(groupId)
+    return { room: botGroupRoom(group, threadId), sealedKey }
+  }
+
+  put(group: BotGroup, sealedKey?: string | null): void {
+    this.backend.records.putBotGroup(group, sealedKey)
   }
 
   /** The group and everything kept for it: messages, pending sends, operation and worker links. */

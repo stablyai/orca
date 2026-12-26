@@ -88,6 +88,16 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       assertRemoteRosterCaller(context, params.remoteBots)
       const groups = await botGroups(context.runtime)
+      // Only the hosting desktop can configure routing that may use its saved credential.
+      if (params.replyMode?.kind === 'mentions' && params.replyMode.smart) {
+        throw new Error('Use Smart replies on the hosting desktop to configure topics.')
+      }
+      if (params.replyMode && context.caller?.kind !== 'desktop') {
+        const current = groups.store.get(params.groupId).replyMode
+        if (current.kind === 'mentions' && current.smart) {
+          throw new Error('Change Smart replies on the hosting desktop.')
+        }
+      }
       return { group: await groups.update(params) }
     }
   }),

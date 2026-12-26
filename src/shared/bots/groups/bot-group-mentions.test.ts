@@ -5,6 +5,7 @@ import {
   botGroupDraftAudience,
   botGroupReplyMentions
 } from './bot-group-mentions'
+import { smartReplyText } from './bot-group-smart-replies'
 import { botGroupPostReach } from './bot-group-post-reach'
 import { BotFailureError } from '../core/bot-failure-copy'
 import type { BotGroup } from './bot-group-schema'
@@ -184,4 +185,29 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
       expect(replyTo(text, roster)).toEqual(reply)
     }
   })
+})
+
+it('preserves explicit addresses and avoids sending incidental word fragments to a bot', async () => {
+  const room: BotGroup = {
+    ...group,
+    id: 'crew',
+    name: 'Crew',
+    hostId: 'local',
+    revision: 1,
+    createdAt: 1,
+    folder: 'crew',
+    folderWorkspaceId: 'home',
+    replyMode: { kind: 'mentions', smart: { 'bot-alice': 'hi, disk, 文件' } }
+  }
+  const members = [
+    { ...bots[0], paused: false },
+    { ...bots[1], name: 'Art', paused: false }
+  ]
+  const route = (text: string) => smartReplyText(room, members, [], text, async () => null)
+  expect(await route('this will start')).toBeNull()
+  expect(await route('Check disk @work')).toBe('@Alice Check disk @work')
+  expect(await route('打开文件夹')).toBe('@Alice 打开文件夹')
+  expect(await route('Ask Art!')).toBe('@Art Ask Art!')
+  expect(await route('@Art check disk')).toBe('@Art check disk')
+  expect(await route('@unknown disk')).toBe('@unknown disk')
 })

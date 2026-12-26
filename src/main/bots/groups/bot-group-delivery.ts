@@ -1,6 +1,9 @@
 import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import type { z } from 'zod'
+import type { Bot } from '#shared/bot-types'
+import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type {
+  BotGroup,
   BotGroupMessage,
   BotGroupSend,
   BotGroupTurn
@@ -38,6 +41,13 @@ import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
   local?: boolean
+  /** Trusted desktop only. Resolve a recipient inside the same queue as edits and deletion. */
+  address?: (
+    room: BotGroup,
+    bots: Bot[],
+    sealedKey: string | null,
+    localOnly: boolean
+  ) => Promise<string>
 }
 
 export async function sendBotGroupMessage(
@@ -47,20 +57,31 @@ export async function sendBotGroupMessage(
 ): Promise<BotGroupMessage> {
   // The remote questions of a post stored by this call; a replayed send dispatches none.
   let remoteBodies: Map<string, string> | null = null
+  const smartRequestFingerprint = options.address
+    ? structuredAgentSessionPayloadFingerprint({
+        method: 'botGroupJev:send',
+        sessionId: input.groupId,
+        fields: input
+      })
+    : undefined
   const message = await runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
     const existing = groups.store.message(input.messageId)
     if (existing) {
       if (
         existing.groupId !== input.groupId ||
         existing.threadId !== input.threadId ||
-        existing.text !== input.text ||
+        existing.smartRequestFingerprint !== smartRequestFingerprint ||
+        (!smartRequestFingerprint && existing.text !== input.text) ||
         (existing.images?.length ?? 0) !== (input.images?.length ?? 0)
       ) {
         throw new BotFailureError('groupMessageIdReused')
       }
       return existing
     }
-    const group = groups.store.room(input.groupId, input.threadId)
+    const smart = options.address
+      ? groups.store.smartReplyRoom(input.groupId, input.threadId)
+      : undefined
+    const group = smart?.room ?? groups.store.room(input.groupId, input.threadId)
     if (group.revision !== input.revision) {
       throw new BotFailureError('groupChangedBeforeSend')
     }
@@ -72,8 +93,19 @@ export async function sendBotGroupMessage(
       group.members.map((member) => member.botId)
     )
     const requestedImages = input.images ?? []
-    const { audience, command } = botGroupPostReach(input.text, requestedImages.length, group, bots)
-    if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
+    // Resolve the audience before claiming uploads. File and image posts stay entirely local.
+    const attachmentsPresent = requestedImages.length > 0 || hasAttachmentStoreReference(input.text)
+    const text =
+      smart && options.address
+        ? await options.address(
+            group,
+            bots,
+            attachmentsPresent ? null : smart.sealedKey,
+            attachmentsPresent
+          )
+        : input.text
+    const { audience, command } = botGroupPostReach(text, requestedImages.length, group, bots)
+    if (attachmentsPresent) {
       await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
     }
     const images = await admitBotGroupMessageAttachments(
@@ -98,32 +130,42 @@ export async function sendBotGroupMessage(
       audience,
       history,
       completed,
-      { id: input.messageId, text: input.text, images, ...(command ? { command } : {}) },
+      { id: input.messageId, text, images, ...(command ? { command } : {}) },
       groups.store.get(group.id).name
     )
-    const stored = groups.store.append(
-      {
-        id: input.messageId,
-        groupId: group.id,
-        ...(input.threadId ? { threadId: input.threadId } : {}),
-        author: { kind: 'owner' },
-        text: input.text,
-        ...(input.followUps ? { followUps: input.followUps } : {}),
-        ...(images.length > 0 ? { images } : {}),
-        ...(command ? { command } : {}),
-        createdAt: Date.now(),
-        turns,
-        ...(remote ? { remoteAsks: remote.asks } : {})
-      },
-      contexts,
-      botGroupMessageSummary
-    )
-    if (input.threadId && !command) {
-      titleThread(groups, input.threadId, stored)
-    }
+    const append = () =>
+      groups.store.append(
+        {
+          id: input.messageId,
+          groupId: group.id,
+          ...(input.threadId ? { threadId: input.threadId } : {}),
+          author: { kind: 'owner' },
+          text,
+          ...(smartRequestFingerprint ? { smartRequestFingerprint } : {}),
+          ...(input.followUps ? { followUps: input.followUps } : {}),
+          ...(images.length > 0 ? { images } : {}),
+          ...(command ? { command } : {}),
+          createdAt: Date.now(),
+          turns,
+          ...(remote ? { remoteAsks: remote.asks } : {})
+        },
+        contexts,
+        botGroupMessageSummary
+      )
     remoteBodies = remote?.bodies ?? null
+    const { threadId } = input
+    if (!threadId || command) {
+      return append()
+    }
+    // An untitled thread must not retain a post reported as failed if the title write fails.
+    let stored!: BotGroupMessage
+    groups.store.transaction(() => {
+      stored = append()
+      titleThread(groups, threadId, stored)
+    })
     return stored
   })
+  // Replays resume only undelivered operations. deliverTurn checks the reservation and journal.
   // Marks its asks in flight before any reader can see the post.
   void deliverRemoteAsks(groups, message, remoteBodies)
   groups.changed(message.groupId)
