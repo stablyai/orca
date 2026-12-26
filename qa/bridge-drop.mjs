@@ -159,6 +159,22 @@ cases.used = async (tag, w, how) => {
   { const W = await q.win(); await W.send('Page.reload', {}); W.close(); await sleep(20000); await openIt(made.path); log(`RESULT used ${how}: after reloading the window it answers ${await answers()}`) }
   await q.killApp().catch(() => ''); q.hold('qarun'); await step('restart the second Orca', () => q.startApp(tag, OFF)); await sleep(12000); await openIt(made.path); log(`RESULT used ${how}: after restarting Orca it answers ${await answers()}`); host('at the end')
 }
+/** new profile on a used distro: a number typed into the just-opened terminal, how long until it is answered. One remedy per distro, 20 s after typing; nothing else touches the terminal */
+cases.remedy = async (tag, w, how) => {
+  real = true; await hostProject(tag, w); const a = await answers(); log(`RESULT remedy ${how}: first Orca, its terminal answers ${a}`); if (!a) throw new Error('SETUP: the first terminal does not answer')
+  await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); await sleep(5000); q.hold('qarun'); tag += 'b'; w += 'b'; const made = await hostProject(tag, w), opened = Date.now()
+  const enter = async () => { const W = await q.win(), e = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }; await W.send('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', unmodifiedText: '\r', ...e }); await W.send('Input.dispatchKeyEvent', { type: 'keyUp', ...e }); W.close() }
+  const shell = () => guest('qarun', 'shell-read.sh', w).trim(), k = String(1000 + Math.floor(Math.random() * 8000)), before = shell(); log('shell before ' + before); log('at ' + short(await terminal())); await keys(`factor ${k}`); await enter(); const typed = Date.now()
+  let shown = null, reached = null; const watch = async (ms) => { for (const t = Date.now(); Date.now() - t < ms && shown === null; await sleep(500)) { if (reached === null && shell() !== before) reached = Date.now() - typed; if (await js(`return ${screen}.includes(A.k+':')`, { k }).catch(() => false)) shown = Date.now() - typed } }
+  await watch(20000); log(`RESULT remedy ${how}: typed ${typed - opened} ms after opening; within 20 s answered ${shown}, shell read ${reached}`); await q.shot('typed-20s'); if (shown !== null) return log(`RESULT remedy ${how}: NOT FAILING in this round`)
+  const t1 = Date.now(), back = async () => { await openIt(made.path); await sleep(3000) }
+  if (how === 'newterm') { const W = await q.win(); await W.press('t', 84, 2); W.close(); await sleep(6000); log(`RESULT remedy newterm: the new terminal answers ${await answers(1)}`) }
+  if (how === 'switch') { const other = await js(`return Object.values(g().worktreesByRepo).flat().find(x=>x.id!==A.id&&/\\/cw$/.test(x.path))?.path`, { id: made.id }); await openIt(other); await sleep(5000); log(`RESULT remedy switch: terminal of ${other} answers ${await answers(1)}`); await back() }
+  if (how === 'resize') log('resized ' + await q.mainJs(`const {BrowserWindow}=require('electron');for(const x of BrowserWindow.getAllWindows())x.setSize(1200,820);return 1`).catch(String))
+  if (how === 'reload') { const W = await q.win(); await W.send('Page.reload', {}); W.close(); await sleep(15000); await back() }
+  if (how === 'restart') { await q.killApp().catch(() => ''); q.hold('qarun'); await step('restart', () => q.startApp(tag, OFF)); await sleep(8000); await back() }
+  log(`remedy ${how} took ${Date.now() - t1} ms`); await watch(how === 'none' ? 360000 : 20000); log(`RESULT remedy ${how}: the first number answered ${shown === null ? 'NOT' : shown + ' ms'} after typing, shell read ${reached === null ? 'NOT' : reached + ' ms'}`); await q.shot('after-remedy'); log(`RESULT remedy ${how}: the same terminal now answers ${await answers(1)}`)
+}
 /** just-opened terminals, typed into with real keys only */
 cases.fresh = async (tag, w) => { real = true; await hostProject(tag, w); await answers(); for (let i = 1; i <= 3; i++) { const n = await js(`return document.querySelectorAll('[data-tab-id]').length`), W = await q.win(); await W.press('t', 84, 2); W.close(); await sleep(6000); log(`new terminal ${i}: tabs ${n} to ${await js(`return document.querySelectorAll('[data-tab-id]').length`)}`); await answers() } }
 cases.switched = async (tag, w) => { real = true; await cases.starts(tag, w, 'old') }
