@@ -1,10 +1,10 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
-import { isCurrentFallbackEntry } from '../../../../shared/settings/fallback-agent-entries'
+import { isCurrentFallbackEntry } from '#shared/settings/fallback-agent-entries'
 import { runsOnEntry } from './structured-agent-session-usage-limit-fallback-model'
 import {
   cancelsCut,

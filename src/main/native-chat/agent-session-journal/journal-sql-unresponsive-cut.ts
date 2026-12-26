@@ -1,11 +1,11 @@
 // A root turn its agent failed to run, crashed in, or lost to a busy provider: what a fallback agent can take.
-import { readAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import {
   agentFallbackFailureTrigger,
   type AgentFallbackFailureTrigger
-} from '../../../shared/agent-session/failures/agent-fallback-failure-trigger'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import { orcaStopCauseOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+} from '#shared/agent-session/failures/agent-fallback-failure-trigger'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { orcaStopCauseOfRow } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import type { HostUsageLimitCut } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { readJournalSqlRefusedSendCut } from './journal-sql-refused-send-cut'
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
