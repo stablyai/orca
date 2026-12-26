@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderPlus, Plus } from 'lucide-react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { FolderPlus, Plus, X } from 'lucide-react'
+import { selectAppRailAutoHide } from '@/components/app-rail/app-rail-layout'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -17,6 +18,36 @@ import { AddProjectMenu } from '../project-admission/menu/AddProjectMenu'
 import SidebarWorkspaceOptionsMenu from '../worktree-list/controls/SidebarWorkspaceOptionsMenu'
 import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 import { appStoreActions } from '@/store/actions'
+
+function CloseActivityButton(): React.JSX.Element | null {
+  const t = useTranslate()
+  const autoHide = useAppStoreFields(
+    ['settings', 'appRailIntroStage', 'appRailPreview'],
+    selectAppRailAutoHide
+  )
+  if (!autoHide) {
+    return null
+  }
+  const label = t('dashboard.sidebar.closeActivity', 'Turn off activity view')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="icon-xs"
+          aria-label={label}
+          onClick={() => appStoreActions.setSidebarBody('workspaces')}
+        >
+          <X className="size-3.5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
 
 function AddProjectButton({
   preserveWorkspaceBoardOpen,
@@ -183,7 +214,9 @@ export function SidebarHeaderActions({
           />
         )}
       </div>
-      {inboxShowing ? null : (
+      {inboxShowing ? (
+        <CloseActivityButton />
+      ) : (
         <>
           {/* The activity view lists agents, not projects. */}
           {hideAddProject || agentsViewActive ? null : (
