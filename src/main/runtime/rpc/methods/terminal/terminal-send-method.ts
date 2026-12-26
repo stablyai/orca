@@ -99,7 +99,10 @@ export const TERMINAL_SEND_METHODS = [
         }
         // A chat pane's shell is refused when this host knows or just read that its agent left; the client holds the
         // message. An inconclusive read with no recorded exit still sends.
-        const chatRefusal = await runtime.chatSendRefusal(params.terminal, params.chatInput)
+        const chatRefusal = await runtime.parts.restarts.chatSendRefusal(
+          params.terminal,
+          params.chatInput
+        )
         const paused = leaf?.ptyId && isTerminalInputPaused(runtime, leaf.ptyId, inputSource)
         if (paused || chatRefusal) {
           return refusedSend(params.terminal, chatRefusal)
@@ -172,7 +175,7 @@ export const TERMINAL_SEND_METHODS = [
             : undefined
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
-        const assertChatAgentPresent = chatAgentPresenceGuard(runtime, params)
+        const assertChatAgentPresent = chatAgentPresenceGuard(runtime.parts.restarts, params)
         const beforeWrite =
           assertSequenceBinding ||
           assertSendPreconditions ||

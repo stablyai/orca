@@ -40,6 +40,6 @@ export function registerHeadlessPtyRuntime(
     return Promise.resolve()
   }
   return hydrateLocalPtyRegistryAtBoot(store).then(() => {
-    runtime.startChatAgentWatchdog()
+    runtime.parts.restarts.startChatAgentWatchdog()
   })
 }

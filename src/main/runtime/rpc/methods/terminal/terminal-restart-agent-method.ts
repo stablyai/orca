@@ -21,13 +21,13 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     params: TerminalChatAgentState,
     handler: async (params, { runtime }) => {
       if (params.cancelRestart) {
-        await runtime.cancelChatAgentAutoRestart(params)
+        await runtime.parts.restarts.cancelChatAgentAutoRestart(params)
       }
       const chatAgent = params.terminal
-        ? await runtime.chatAgentStateForHandle(params.terminal)
-        : await runtime.chatAgentStateForPaneKey(params.paneKey ?? '')
+        ? await runtime.parts.restarts.chatAgentStateForHandle(params.terminal)
+        : await runtime.parts.restarts.chatAgentStateForPaneKey(params.paneKey ?? '')
       return params.history
-        ? { chatAgent, history: await runtime.chatAgentSavedHistory(params) }
+        ? { chatAgent, history: await runtime.parts.restarts.chatAgentSavedHistory(params) }
         : { chatAgent }
     }
   }),
@@ -39,13 +39,15 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     handler: async (params, { runtime }): Promise<{ restart: PaneAgentRestartResult }> => {
       const paneKey = runtime.getLiveTerminalPaneKey(params.terminal)
       // The user's own Resume or Start new replaces any automatic resume still waiting to run.
-      await runtime.cancelChatAgentAutoRestart({ terminal: params.terminal })
+      await runtime.parts.restarts.cancelChatAgentAutoRestart({ terminal: params.terminal })
       if (!paneKey) {
         return { restart: { ok: false, reason: 'pane_unavailable' } }
       }
       // After an Orca restart the chat may know no session: the watchdog's saved one and its recipe stand in.
       const record =
-        params.mode === 'resume' ? runtime.chatAgentResumeRecord(params.terminal) : null
+        params.mode === 'resume'
+          ? runtime.parts.restarts.chatAgentResumeRecord(params.terminal)
+          : null
       const saved = record?.state.agent === params.agent ? record : null
       const sessionId = params.sessionId ?? saved?.state.sessionId ?? null
       const sameSession = saved?.state.sessionId === sessionId ? saved : null
@@ -78,7 +80,9 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
           return { restart: reply.result }
         }
       }
-      return { restart: await runtime.restartPaneAgentOnHost(params.terminal, request) }
+      return {
+        restart: await runtime.parts.restarts.restartPaneAgentOnHost(params.terminal, request)
+      }
     }
   })
 ]

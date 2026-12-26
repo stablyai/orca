@@ -201,7 +201,7 @@ export const TERMINAL_QUERY_METHODS = [
       const agentStatus = await runtime.getTerminalAgentStatus(params.terminal, {
         retryForegroundWrappers: params.retryForegroundWrappers
       })
-      const chatAgent = await runtime.chatAgentStateForHandle(params.terminal)
+      const chatAgent = await runtime.parts.restarts.chatAgentStateForHandle(params.terminal)
       return { agentStatus: chatAgent ? { ...agentStatus, chatAgent } : agentStatus }
     }
   }),
