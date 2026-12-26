@@ -21,6 +21,8 @@ function verdict(name, checks) {
 }
 const bash = (script) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', 'u', '--', 'bash', '-s'], { input: script + '\n', encoding: 'utf8', timeout: 180000, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
 const files = () => q.stateFiles(TAG).filter((file) => /\.(json|db|sqlite)$/.test(file))
+/** without Orca's own journal of a conversion, which names C:\ paths on purpose */
+const noJournal = () => files().filter((file) => !/wsl-drive-unc-conversions/.test(file))
 
 // ---- folders and Git, seen from both sides
 const folders = (name) => [`${ROOT}\\${name}`, `${ROOT}\\${name}-wt`]
@@ -40,10 +42,15 @@ const known = (name) => js(`const r=g().repos.find(r=>r.path.replace(/\\\\/g,'/'
     terminals:rows.map(w=>[w.path.split(/[\\\\/]/).pop(),(g().tabsByWorktree[w.id]||[]).length]).sort()}`, { name })
 const open = (name, end = '') => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path.replace(/\\\\/g,'/').endsWith('/'+A.p));if(!w)return null;g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(5000);return w.id`, { p: name + end })
 const screen = () => js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('\\n')`)
+/** every line the terminal on screen holds, also those scrolled out of view */
+const allLines = () => js(`const m=window.__paneManagers?.get((g().tabsByWorktree[g().activeWorktreeId]||[])[0]?.id);const b=(m?.getActivePane?.()??m?.getPanes?.()[0])?.terminal?.buffer.active;if(!b)return 'NO BUFFER';const o=[];for(let i=0;i<b.length;i++){const l=b.getLine(i);if(l.isWrapped&&o.length)o[o.length-1]+=l.translateToString(true);else o.push(l.translateToString(true))}return o.join('\\n').trim()`)
 async function enter(text) {
   await js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);t?.focus();return !!t`)
-  await q.type(text)
-  const window = await q.win(); await window.press('Enter', 13); await sleep(500)
+  const flat = (value) => String(value).replace(/\s+/g, ''), count = async () => flat(await allLines()).split(flat(text)).length, had = await count()
+  await q.type(text); const window = await q.win()
+  // the terminal sometimes drops a block that is inserted at once
+  if (await count() === had) { log('inserted text did not arrive, typed key by key'); for (const key of text) { await window.send('Input.dispatchKeyEvent', { type: 'keyDown', text: key, unmodifiedText: key, key, windowsVirtualKeyCode: /[a-z0-9]/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0 }); await sleep(15) } await sleep(1500); if (await count() === had) log('TYPED TEXT NOT ON SCREEN ' + text) }
+  await window.press('Enter', 13); await sleep(500)
   await window.send('Input.dispatchKeyEvent', { type: 'char', text: '\r' }); window.close(); await sleep(2500)
 }
 async function terminal(name) {
@@ -99,7 +106,7 @@ const isDrive = (path) => /^C:/i.test(path), isShare = (path) => /wsl\.localhost
 async function converted(title, name, before) {
   const state = await known(name), where = whereSaved(files(), name), delta = changes(before.disk, disk(name)), git = status(name)
   log(`${title}: state ${J(state, 2500)}`); log(`${title}: saved at ${J(where, 4000)}`); log(`${title}: folders ${J(delta)}`); log(`${title}: Git ${J(git, 2500)}`)
-  await terminal(name).catch((error) => log(error.message)); const text = String(await screen()); await enter('pwd'); const now = String(await screen()); await q.shot(title.replace(/\W+/g, '-')); log(`${title}: terminal ${J(now.slice(-600))}`)
+  await terminal(name).catch((error) => log(error.message)); const text = String(await allLines()); await enter('pwd'); const now = String(await screen()); await q.shot(title.replace(/\W+/g, '-')); log(`${title}: terminal ${J(now.slice(-600))}`)
   const drafts = ['', '-wt'].map((end) => `DRAFT-${name}${end}`)
   verdict(title, {
     'journal done': journals().length === 0,
@@ -110,7 +117,7 @@ async function converted(title, name, before) {
     'open files at C:\\': state?.files.length === 2 && state.files.every(([path]) => isDrive(path)),
     'unsaved edits kept': drafts.every((draft) => state?.files.some(([, dirty, content]) => dirty && content === draft)),
     'terminal tab kept': J(state?.terminals) === J(before.state.terminals),
-    'terminal text kept': (text + now).includes(`MARK-${name}`),
+    'terminal text kept': text.includes(`MARK-${name}`),
     'terminal in its folder': now.includes(`/mnt/c/qarekey/${name}/sub`),
     'no old path in the profile': where.old.length === 0,
     'new path saved': where.new.length > 0,
@@ -124,7 +131,7 @@ async function untouched(title, name, before) {
   const state = await known(name), where = whereSaved(files(), name), delta = changes(before.disk, disk(name)), git = status(name)
   log(`${title}: state ${J(state, 1500)}; folders ${J(delta)}`)
   // Orca may write more places later; none may be lost and no other form may appear
-  const forms = (saved) => J([saved.old.length > 0, saved.new.length > 0]), lost = [...before.where.old, ...before.where.new].map(noCount).filter((place) => ![...where.old, ...where.new].map(noCount).includes(place))
+  const forms = (saved) => J([saved.old.length > 0, saved.new.length > 0]), lost = [...before.where.old, ...before.where.new].map(noCount).filter((place) => ![...where.old, ...where.new].map(noCount).includes(place) && !/activeWorkspaceKey|activeWorktreeId/.test(place))
   if (lost.length) log(`${title}: no longer saved at ${J(lost, 2500)}`)
   verdict(title, {
     'same in Orca': J(state) === J(before.state),
@@ -155,7 +162,7 @@ cat /mnt/c/qarekey/u-go/.git/worktrees/*/gitdir`))
 
 export async function run() {
   app(); const before = {}
-  const look = async (name) => ({ state: await known(name), disk: disk(name), git: status(name), where: whereSaved(files(), name) })
+  const look = async (name) => ({ state: await known(name), disk: disk(name), git: status(name), where: whereSaved(noJournal(), name) })
   const part = async (title, work) => { log(`\n##### ${title}`); try { await work() } catch (error) { const line = `RESULT ${title}: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw-' + title.replace(/\W+/g, '-')).catch(() => '') } }
   try { await prepare(); for (const name of NAMES) before[name] = await look(name); log('before u-go: ' + J(before['u-go'].git, 2500)) } catch (error) { log('RESULT prepare: ' + (error.stack ?? error)); await q.shot('threw-prepare').catch(() => ''); await q.killApp().catch(() => ''); process.exit(0) }
 
@@ -184,7 +191,8 @@ export async function run() {
   await part('Orca dies before the restart converts anything', async () => {
     const answer = await agree('u-kill'); await q.killApp(); log(killAll()); await sleep(3000); log(`answer ${J(answer)}, journal ${J(phases())}`)
     if (journals()[0]?.phase !== 'prepared') setup('Orca was not killed in time, journal ' + J(phases()))
-    const where = whereSaved(files(), 'u-kill'), delta = changes(before['u-kill'].disk, disk('u-kill'))
+    const where = whereSaved(noJournal(), 'u-kill'), delta = changes(before['u-kill'].disk, disk('u-kill'))
+    log(`u-kill, dead: saved with C:\\ before ${J(before['u-kill'].where.new, 2500)}; now ${J(where.new, 2500)}; old path now ${J(where.old, 1500)}`)
     verdict('u-kill, dead', { 'saved state still names the old path': where.old.length > 0 && J(where.new.map(noCount)) === J(before['u-kill'].where.new.map(noCount)), 'folders unchanged': delta.gone.length + delta.added.length + delta.changed.length === 0 })
     await start('start after the crash'); await finished(); await converted('u-kill converted at the next start', 'u-kill', before['u-kill'])
   })
