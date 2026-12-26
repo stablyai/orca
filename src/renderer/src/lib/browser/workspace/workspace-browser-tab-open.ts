@@ -233,20 +233,18 @@ export async function openWorkspaceBrowserTab(
       host?.kind === 'runtime' && route.executionHostId ? route.executionHostId : localHostId
     return createClientBrowserTab(state, request, localHostId, presentation, ownerHostId)
   }
+  const hostId = route.executionHostId
   const destination =
-    request.linkContext && route.executionHostId
-      ? {
-          ...workspaceBrowserLinkDestination(
-            request,
-            route.executionHostId,
-            environmentId,
-            route.executionHostId
-          ),
-          reuseWebsite: request.linkContext.reuseWebsite
-        }
+    request.linkContext && hostId
+      ? workspaceBrowserLinkDestination(request, hostId, environmentId, hostId)
       : null
+  const profileId = resolveRuntimeBrowserLinkProfileId(state, request.workspaceId, destination)
   const placement = destination
-    ? prepareRuntimeBrowserLink(request, destination)
+    ? prepareRuntimeBrowserLink(request, {
+        ...destination,
+        // When tabCreate leaves the profile to the host, its current default may differ from our cache.
+        reuseWebsite: profileId != null && request.linkContext?.reuseWebsite
+      })
     : { status: 'create' as const, groupId: request.targetGroupId }
   if (placement.status !== 'create') {
     request.onLinkOutcome?.(placement)
@@ -265,7 +263,7 @@ export async function openWorkspaceBrowserTab(
         { ...request, targetGroupId, ...(destination ? { split: placement.split } : {}) },
         environmentId
       ),
-      profileId: resolveRuntimeBrowserLinkProfileId(state, request.workspaceId, destination),
+      profileId,
       ...(request.linkContext ? { isCurrentRequest: request.linkContext.isCurrentRequest } : {}),
       initialNavigationSignal: request.linkContext?.initialNavigationSignal,
       ...(destination

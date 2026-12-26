@@ -194,12 +194,16 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
     showLinkOpenInGroupRefusedToast()
     return
   }
-  const linkContext = deps.sourceTabId ? { linkIntent, isCurrentRequest } : undefined
+  const linkContext = {
+    linkIntent,
+    ...(deps.sourceTabId ? { isCurrentRequest } : {}),
+    reuseWebsite: !deps.openInSourceGroup
+  }
   // Why: the clicked link's owner beats the global active runtime for both local and remote routes.
   const sourceOwner = deps.sourceOwner ?? { kind: 'local' }
   if (deps.forceDestination) {
     openHttpLink(url, {
-      ...(linkContext ? { linkContext } : {}),
+      linkContext,
       allowRemoteInApp: true,
       worktreeId: deps.worktreeId,
       forceInApp: deps.forceDestination === 'orca',
@@ -212,7 +216,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
   if (deps.modifierHeld) {
     // Explicit modifier routing skips the one-time preference prompt; openHttpLink resolves its destination.
     openHttpLink(url, {
-      ...(linkContext ? { linkContext } : {}),
+      linkContext,
       allowRemoteInApp: true,
       worktreeId: deps.worktreeId,
       modifierHeld: true,
@@ -227,7 +231,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
     sourceOwner.kind === 'local' ? deps.requestOpenLinksInAppPreference?.(url) : null
   if (preferenceDecision === null || preferenceDecision === undefined) {
     openHttpLink(url, {
-      ...(linkContext ? { linkContext } : {}),
+      linkContext,
       allowRemoteInApp: true,
       worktreeId: deps.worktreeId,
       sourceOwner,
@@ -240,7 +244,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
   void Promise.resolve(preferenceDecision)
     .then((openInOrca) => {
       openHttpLink(url, {
-        ...(linkContext ? { linkContext } : {}),
+        linkContext,
         allowRemoteInApp: true,
         worktreeId: deps.worktreeId,
         forceSystemBrowser: !openInOrca,
@@ -250,7 +254,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
     })
     .catch(() => {
       openHttpLink(url, {
-        ...(linkContext ? { linkContext } : {}),
+        linkContext,
         allowRemoteInApp: true,
         worktreeId: deps.worktreeId,
         forceSystemBrowser: true,

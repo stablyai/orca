@@ -54,7 +54,7 @@ export type BrowserLinkOpenContext = {
   onBeforeReveal?: () => void
   /** An explicit browser choice presents the tab even when ordinary links open in background. */
   foreground?: boolean
-  /** Setup pages may reopen an existing tab with the same URL and browser profile. */
+  /** Reveal a matching page in the same browser profile without navigating again. */
   reuseWebsite?: boolean
   /** Wait for the initial remote navigation while the caller still owns the open. */
   initialNavigationSignal?: AbortSignal
