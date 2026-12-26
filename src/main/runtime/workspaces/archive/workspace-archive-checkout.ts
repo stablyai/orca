@@ -1,11 +1,15 @@
-import { realpath } from 'node:fs/promises'
+import { lstat, mkdir, realpath, rmdir } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { queryWslWorktreeAdmin } from '../../../workspaces/removal/local-worktree-filesystem'
 import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ArchivedCheckout } from '#shared/worktree/meta-types'
+import type { ArchivedCheckout, WorktreeMeta } from '#shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { readCheckedOutBranchRef } from '../../../git/worktrees/catalog/worktree-list-reader'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
@@ -35,6 +39,7 @@ import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/wor
 import { resolveWorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import {
   captureAcceptedCheckoutGuard,
+  readCheckoutMarkerIdentity,
   readCheckoutRootState
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
@@ -134,6 +139,18 @@ export function archiveMarkStep(
   )
 }
 
+function sameArchive(
+  current: WorktreeMeta | undefined,
+  mark: ArchivedCheckout,
+  instanceId?: string
+): boolean {
+  return (
+    (instanceId === undefined || current?.instanceId === instanceId) &&
+    current?.archivedCheckout?.archivedAt === mark.archivedAt &&
+    current.archivedCheckout.branch === mark.branch
+  )
+}
+
 // A listing may fail after a refusal or point at a replacement. Only unmark the accepted checkout.
 export async function unmarkArchiveIfCheckoutRemains(
   store: RuntimeStore,
@@ -151,51 +168,92 @@ export async function unmarkArchiveIfCheckoutRemains(
   const gitOptions = getLocalProjectWorktreeGitOptions(store, owner.repo)
   // The original folder and marker can survive after Git drops the registration.
   const registered = await listWorktreesStrict(owner.repo.path, gitOptions).catch(() => null)
-  if (registered) {
-    if (!registered.some((row) => areWorktreePathsEqual(row.path, target.path))) {
-      return
-    }
-  } else {
-    const link = await resolveLinkedWorktreeAdminDir(
-      owner.repo.path,
-      target.path,
-      gitOptions
-    ).catch(() => null)
-    if (!link?.adminDir) {
-      return
-    }
-  }
-  const guard = await captureAcceptedCheckoutGuard(target.path, gitOptions, attempt).catch(
-    () => null
-  )
-  if (!guard || (!guard.gitdir && !attempt.root)) {
-    return
-  }
-  if (attempt.root) {
-    const root = await readCheckoutRootState(target.path, gitOptions).catch(() => null)
-    if (root?.kind !== 'directory' || root.identity !== attempt.root) {
-      return
-    }
-  }
+  const atPath = registered
+    ? registered.some((row) => areWorktreePathsEqual(row.path, target.path))
+    : (
+        await resolveLinkedWorktreeAdminDir(owner.repo.path, target.path, gitOptions).catch(
+          () => null
+        )
+      )?.adminDir
+  const guard =
+    atPath &&
+    (await captureAcceptedCheckoutGuard(target.path, gitOptions, attempt).catch(() => null))
+  const root =
+    guard && attempt.root
+      ? await readCheckoutRootState(target.path, gitOptions).catch(() => null)
+      : null
+  const remains =
+    guard &&
+    (attempt.root ? root?.kind === 'directory' && root.identity === attempt.root : guard.gitdir)
   const current = readWorktreeMetaForHost(store, target.id, hostId)
-  if (
-    (target.instanceId !== undefined && current?.instanceId !== target.instanceId) ||
-    current?.archivedCheckout?.archivedAt !== mark.archivedAt ||
-    current.archivedCheckout.branch !== mark.branch
-  ) {
+  if (!sameArchive(current, mark, target.instanceId)) {
     return
   }
   try {
-    store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
-      isArchived: mark.wasArchived === true,
-      archivedCheckout: undefined
-    })
+    store.setWorktreeMeta(
+      hostWorktreeTarget({ id: target.id, hostId }),
+      remains
+        ? { isArchived: mark.wasArchived === true, archivedCheckout: undefined }
+        : { archivedCheckout: { ...mark, restoreGuard: 'vacant' } }
+    )
     await flushArchiveChange(store).catch((error) => {
       console.warn('[archive] Failed to save rollback, retrying', error)
       return flushArchiveChange(store)
     })
   } catch (error) {
     console.error('[archive] Failed to roll back archive mark', error)
+  }
+}
+
+function unverifiedCheckout(path: string): Error {
+  return new Error(`Orca could not verify the checkout at ${path}. Move it away and restore again.`)
+}
+
+const WSL_RESTORE_STAT = "LC_ALL=C TZ=UTC stat -c '%F#%d:%i:%w' --"
+
+// Include birth time where available: a remove + add can reuse an inode.
+async function restoreRootIdentity(
+  path: string,
+  wslDistro?: string,
+  reserve = false
+): Promise<string> {
+  const distro = wslDistroForCommand(path, wslDistro)
+  if (distro) {
+    const entry = await queryWslWorktreeAdmin(distro, [dirname(path), path], (parent, target) => {
+      const create = reserve ? `mkdir -p -- ${parent} && mkdir -- ${target} && ` : ''
+      return `${create}${WSL_RESTORE_STAT} ${target}`
+    })
+    if (!entry.startsWith('directory#')) {
+      throw unverifiedCheckout(path)
+    }
+    return entry
+  }
+  if (reserve) {
+    await mkdir(dirname(path), { recursive: true })
+    await mkdir(path)
+  }
+  const entry = await lstat(path, { bigint: true })
+  if (!entry.isDirectory() || !entry.ino) {
+    throw unverifiedCheckout(path)
+  }
+  return `${entry.dev}:${entry.ino}:${entry.birthtimeNs}`
+}
+
+async function releaseEmptyRestoreRoot(
+  path: string,
+  root: string,
+  wslDistro?: string
+): Promise<void> {
+  const distro = wslDistroForCommand(path, wslDistro)
+  if (distro) {
+    await queryWslWorktreeAdmin(
+      distro,
+      [path],
+      (target) =>
+        `current=$(${WSL_RESTORE_STAT} ${target}) && [ "$current" = ${quotePosixShell(root)} ] && rmdir -- ${target}`
+    )
+  } else if ((await restoreRootIdentity(path)) === root) {
+    await rmdir(path)
   }
 }
 
@@ -208,6 +266,27 @@ export async function recreateArchivedCheckout(
   branch: string
 ): Promise<{ includeCopyWarning?: string }> {
   const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const hostId = getRepoExecutionHostId(repo)
+  const meta = readWorktreeMetaForHost(store, worktreeId, hostId)
+  const archive = meta?.archivedCheckout
+  const guard = archive?.restoreGuard
+  const assertCurrent = () => {
+    if (
+      !archive ||
+      !sameArchive(readWorktreeMetaForHost(store, worktreeId, hostId), archive, meta?.instanceId)
+    ) {
+      throw new Error('The archived workspace has changed. Retry restoration.')
+    }
+  }
+  const verify = async (root: string, gitdir?: string) => {
+    if (
+      (await restoreRootIdentity(path, gitOptions.wslDistro)) !== root ||
+      (gitdir !== undefined && (await readCheckoutMarkerIdentity(path, gitOptions)) !== gitdir)
+    ) {
+      throw unverifiedCheckout(path)
+    }
+    assertCurrent()
+  }
   let registered = await listWorktreesStrict(repo.path, gitOptions)
   let atPath = registered.find((worktree) => areWorktreePathsEqual(worktree.path, path))
   if (atPath && normalizeLocalBranchRef(atPath.branch) === branch) {
@@ -221,6 +300,12 @@ export async function recreateArchivedCheckout(
     }
   }
   if (atPath) {
+    if (guard === 'vacant') {
+      throw unverifiedCheckout(path)
+    }
+    if (guard) {
+      await verify(guard.root, guard.gitdir)
+    }
     // A stale registration can name a clean checkout from another repository.
     if (
       normalizeLocalBranchRef(atPath.branch) !== branch ||
@@ -260,6 +345,9 @@ export async function recreateArchivedCheckout(
         `The checkout at ${path} is incomplete or changed. Move it away and restore again.`
       )
     }
+    if (guard) {
+      await verify(guard.root, guard.gitdir)
+    }
     return materializeWorktreeContentPaths(repo, path, gitOptions, untimed)
   }
   const holder = registered.find((worktree) => normalizeLocalBranchRef(worktree.branch) === branch)
@@ -269,15 +357,54 @@ export async function recreateArchivedCheckout(
   if (!(await localBranchExists(repo.path, branch, gitOptions))) {
     throw new Error(`Branch "${branch}" no longer exists, so this workspace cannot be restored.`)
   }
-  const sparse = readWorktreeMetaForHost(
-    store,
-    worktreeId,
-    getRepoExecutionHostId(repo)
-  )?.sparseDirectories
-  const addOptions = { ...gitOptions, checkoutExistingBranch: true }
-  await (sparse?.length
-    ? addSparseWorktree(repo.path, path, branch, sparse, undefined, false, addOptions)
-    : addWorktree(repo.path, path, branch, undefined, false, false, addOptions))
+  const sparse = meta?.sparseDirectories
+  const add = (verifyCheckoutRoot?: () => Promise<void>) => {
+    const addOptions = { ...gitOptions, checkoutExistingBranch: true, verifyCheckoutRoot }
+    return sparse?.length
+      ? addSparseWorktree(repo.path, path, branch, sparse, undefined, false, addOptions)
+      : addWorktree(repo.path, path, branch, undefined, false, false, addOptions)
+  }
+  if (guard && archive) {
+    if ((await readCheckoutRootState(path, gitOptions)).kind !== 'absent') {
+      throw unverifiedCheckout(path)
+    }
+    const save = async (restoreGuard: ArchivedCheckout['restoreGuard']) => {
+      assertCurrent()
+      if (guard !== restoreGuard) {
+        store.setWorktreeMeta(hostWorktreeTarget({ id: worktreeId, hostId }), {
+          archivedCheckout: { ...archive, restoreGuard }
+        })
+      }
+      await flushArchiveChange(store)
+      assertCurrent()
+    }
+    // Never let a crash or a failed add turn an unverified path into a resumable checkout.
+    await save('vacant')
+    const root = await restoreRootIdentity(path, gitOptions.wslDistro, true).catch(
+      async (error) => {
+        if ((await readCheckoutRootState(path, gitOptions)).kind !== 'absent') {
+          throw unverifiedCheckout(path)
+        }
+        throw error
+      }
+    )
+    try {
+      await add(() => verify(root))
+    } catch (error) {
+      // An early refusal can strand our reservation. Never remove a replacement or a populated checkout.
+      await releaseEmptyRestoreRoot(path, root, gitOptions.wslDistro).catch(() => {})
+      throw error
+    }
+    const gitdir = await readCheckoutMarkerIdentity(path, gitOptions)
+    if (!gitdir) {
+      throw unverifiedCheckout(path)
+    }
+    await verify(root)
+    await save({ root, gitdir })
+    await verify(root, gitdir)
+  } else {
+    await add()
+  }
   runWorktreeChangeInvalidators(repo.id)
   return materializeWorktreeContentPaths(repo, path, gitOptions, untimed)
 }

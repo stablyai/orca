@@ -46,6 +46,8 @@ export type VerifiedWorktreeBase = {
 
 export type AddWorktreeOptions = GitWorktreeExecOptions & {
   checkoutExistingBranch?: boolean
+  /** Recheck the directory reserved by an archive restore before Git writes or rolls it back. */
+  verifyCheckoutRoot?: () => Promise<void>
   /** The caller saw the target path absent and claimed it, so a failed `-b` add may remove its checkout. */
   pathProvenAbsent?: boolean
   /** Require a remote-tracking start point; set its upstream after creation when Git permits it. */

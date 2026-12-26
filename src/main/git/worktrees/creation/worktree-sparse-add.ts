@@ -1,3 +1,5 @@
+import { unconfirmedCheckoutAtPathError } from '#shared/worktree/removal/removal'
+import { readCheckoutMarkerIdentity } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { retryOnGitLockContention } from '../../../../shared/git/commands/git-lock-contention'
@@ -24,7 +26,9 @@ export async function addSparseWorktree(
   refreshLocalBaseRef = false,
   options: AddWorktreeOptions = {}
 ): Promise<AddWorktreeResult> {
-  let created = false
+  let rollback: 'force' | 'clean' | null = null
+  let expectedMarker: string | undefined
+  let verifyCheckout: (() => Promise<void>) | undefined
   let addResult: AddWorktreeResult = {}
   try {
     const added = await addWorktreeDeferringLocalBaseUpdate(
@@ -37,7 +41,22 @@ export async function addSparseWorktree(
       options
     )
     addResult = added.result
-    created = true
+    // A checkout hook can replace the registration without replacing the reserved directory.
+    const verifyRoot = options.verifyCheckoutRoot
+    if (verifyRoot) {
+      expectedMarker = await readCheckoutMarkerIdentity(worktreePath, options)
+      if (!expectedMarker) {
+        throw unconfirmedCheckoutAtPathError(worktreePath)
+      }
+      await verifyRoot()
+      verifyCheckout = async () => {
+        await verifyRoot()
+        if ((await readCheckoutMarkerIdentity(worktreePath, options)) !== expectedMarker) {
+          throw unconfirmedCheckoutAtPathError(worktreePath)
+        }
+      }
+    }
+    rollback = verifyCheckout ? 'clean' : 'force'
     const [checkoutWorkersArgs] = await Promise.all([
       checkoutWorkersGitArgs(worktreePath, options),
       // Why: init is a multi-step config migration that skips itself once begun, so it is never retried.
@@ -54,6 +73,11 @@ export async function addSparseWorktree(
       ...gitExecOptions(worktreePath, options),
       admissionClass: 'checkout'
     })
+    if (verifyCheckout) {
+      // Checkout and its hook succeeded. A failed verification must leave their files in place.
+      rollback = null
+      await verifyCheckout()
+    }
     if (options.checkoutExistingBranch) {
       await runWithGitReadCacheInvalidation(() =>
         trackReusedBranchRemoteBase(worktreePath, branch, options)
@@ -64,7 +88,7 @@ export async function addSparseWorktree(
   } catch (error) {
     const wrapped: SparseWorktreeCreateError =
       error instanceof Error ? (error as SparseWorktreeCreateError) : new Error(String(error))
-    if (created) {
+    if (rollback) {
       if (!options.checkoutExistingBranch) {
         try {
           await unsetWorktreeCreationBase(worktreePath, branch, options)
@@ -76,8 +100,10 @@ export async function addSparseWorktree(
         }
       }
       try {
-        await removeWorktree(repoPath, worktreePath, true, {
+        await removeWorktree(repoPath, worktreePath, rollback === 'force', {
           deleteBranch: !options.checkoutExistingBranch,
+          beforeCheckoutDelete: verifyCheckout,
+          expectedMarker,
           // Roll back only the new branch, which has no user commits.
           forceBranchDelete: !options.checkoutExistingBranch,
           ...(options.wslDistro ? { wslDistro: options.wslDistro } : {})

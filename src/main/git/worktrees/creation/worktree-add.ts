@@ -111,6 +111,7 @@ async function performAddWorktree(
   const workspaceRoot = dirname(worktreePath)
   const useCowTemplate =
     !noCheckout &&
+    !options.verifyCheckoutRoot && // CoW seeding replaces the reserved directory.
     getReadyCowTemplate(repoPath, workspaceRoot) !== null &&
     (await supportsGitHookRun(repoPath, options))
 
