@@ -117,12 +117,12 @@ function assertMailMayStartAgent(
 
 /** Before the send: settling a rewind in doubt would start the agent ahead of `beginMailStart`. */
 export function assertMailMaySettleRewind(
-  host: Pick<StructuredAgentSessionHost, 'deps' | 'agentRunning'>,
+  host: Pick<StructuredAgentSessionHost, 'deps' | 'reads'>,
   send: MailSend
 ): void {
   if (
     rewindInDoubt(host.deps.store.getRecord(send.sessionId)) &&
-    !host.agentRunning(send.sessionId)
+    !host.reads.agentRunning(send.sessionId)
   ) {
     assertMailMayStartAgent(host, send)
   }
@@ -131,11 +131,11 @@ export function assertMailMaySettleRewind(
 /** At admission: throws when no agent answers and this mail may not start one. Call the result once
  *  nothing else refuses the send, so recovery knows which start is its own. */
 export function beginMailStart(
-  host: Pick<StructuredAgentSessionHost, 'deps' | 'agentRunning' | 'reads'>,
+  host: Pick<StructuredAgentSessionHost, 'deps' | 'reads'>,
   send: MailSend
 ): () => void {
   const { sessionId, mailboxHandle } = send
-  if (host.agentRunning(sessionId) && !host.reads.agentStarting(sessionId)) {
+  if (host.reads.agentRunning(sessionId) && !host.reads.agentStarting(sessionId)) {
     return () => {}
   }
   assertMailMayStartAgent(host, send)
@@ -149,13 +149,13 @@ export function beginMailStart(
 
 /** Restored mail may go to this chat now: its agent runs, or recovery may start it. */
 export function chatTakesRestoredMail(
-  host: Pick<StructuredAgentSessionHost, 'deps' | 'agentRunning'> | null,
+  host: Pick<StructuredAgentSessionHost, 'deps' | 'reads'> | null,
   sessionId: string,
   mailboxHandle: string
 ): boolean {
   return (
     host !== null &&
-    (host.agentRunning(sessionId) || mailStartBlock(host, sessionId, mailboxHandle) === null)
+    (host.reads.agentRunning(sessionId) || mailStartBlock(host, sessionId, mailboxHandle) === null)
   )
 }
 
@@ -206,10 +206,11 @@ async function botChatMayLiftRestartHold(
 /** Open a cold idle-evicted worker or coordinator chat with restored mail, or a bot chat the restart
  *  held, lift its restart hold, and stay in flight through delivery. Other chats get a plain wake. */
 export async function wakeStructuredMailQueue(
-  host: Pick<
-    StructuredAgentSessionHost,
-    'deps' | 'conversation' | 'serialize' | 'wakeQueuedMessages'
-  > | null,
+  host:
+    | (Pick<StructuredAgentSessionHost, 'deps' | 'conversation' | 'serialize'> & {
+        queued: Pick<StructuredAgentSessionHost['queued'], 'refresh'>
+      })
+    | null,
   sessionId: string,
   mailboxHandle?: string
 ): Promise<void> {
@@ -219,7 +220,7 @@ export async function wakeStructuredMailQueue(
     restoredMailNeedsRunningAgent(mailboxHandle) &&
     canResumeEvictedIdleChat(host, sessionId, mailboxHandle)
   if (!host || !mailboxHandle || (!evictedIdle && !canWakeRestartHeldBotChat(host, sessionId))) {
-    host?.wakeQueuedMessages(sessionId)
+    host?.queued.refresh(sessionId)
     return
   }
   try {
@@ -246,11 +247,11 @@ export async function wakeStructuredMailQueue(
         return true
       })
       if (!lifted) {
-        host.wakeQueuedMessages(sessionId)
+        host.queued.refresh(sessionId)
         return
       }
     }
-    await host.wakeQueuedMessages.andDeliver(sessionId)
+    await host.queued.refresh.andDeliver(sessionId)
   } catch (error) {
     console.warn('[orchestration] waking a restart-held chat queue failed', {
       sessionId,

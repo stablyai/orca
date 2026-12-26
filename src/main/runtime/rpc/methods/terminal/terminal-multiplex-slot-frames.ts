@@ -11,6 +11,7 @@ import * as snapshotPub from './terminal-snapshot-publication'
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
+import { flushHeldOutput } from './terminal-multiplex-snapshot-lead'
 import * as yieldedQueries from './terminal-multiplex-yielded-queries'
 import * as multiplexConn from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream, TerminalViewportClient } from './terminal-stream-types'
@@ -75,7 +76,7 @@ export function installMultiplexSlotFrames(state: multiplexConn.TerminalMultiple
       }
       if (payload.paused) {
         // Why: main yielded these batched bytes' query replies to this view at ingestion, so deliver them rather than drop them.
-        stream.outputBatcher.flush()
+        flushHeldOutput(stream)
       }
       stream.outputPaused = payload.paused
       if (stream.outputPaused) {
