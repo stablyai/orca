@@ -21,11 +21,13 @@ export function useGitLabPrimaryActions(
   const {
     claimDetailsOwner,
     commentDraft,
+    details,
     mountedRef,
     setActionInFlight,
     setCommentDraftState,
     setCommentSubmitting
   } = state
+  const shownHeadSha = details?.headSha ?? null
   const handleClose = useCallback(async (): Promise<void> => {
     if (!item || !repoSelector || item.type !== 'mr') {
       return
@@ -128,7 +130,8 @@ export function useGitLabPrimaryActions(
       const res = await gitLabApiFor(repoSelector).mergeMR({
         ...repoSelector,
         iid: item.number,
-        projectRef: item.projectRef
+        projectRef: item.projectRef,
+        expectedHeadSha: shownHeadSha
       })
       if (res.ok) {
         if (mountedRef.current) {
@@ -162,7 +165,8 @@ export function useGitLabPrimaryActions(
     mountedRef,
     onItemChanged,
     repoSelector,
-    setActionInFlight
+    setActionInFlight,
+    shownHeadSha
   ])
 
   const handleSubmitComment = useCallback(async (): Promise<void> => {

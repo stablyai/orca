@@ -2,6 +2,7 @@ import {
   CLAUDE_IDLE,
   containsAgentSpinnerGlyph
 } from '../../../../agent-status/title/agent-title-glyphs'
+import { escapeInputEvent } from '../../../../terminal/input/agent-interrupt-key'
 import { isAskUserQuestionTool } from '../../../../agent-status/lifecycle/agent-question-answered-intent'
 import type { AgentHookEventPayload } from '../../../listener-event'
 import type { AgentStatus } from '../../../../agent-status/title/agent-title-core'
@@ -16,20 +17,6 @@ export type ClaudeTerminalEvidence =
 const TITLE_CONFIRMATION_WINDOW_MS = 5_000
 // Why shorter: Claude reports idle as Escape lands; a later idle is likelier the turn finishing.
 const ACTIVITY_CONFIRMATION_WINDOW_MS = 1_500
-
-// oxlint-disable-next-line no-control-regex -- kitty CSI-u reports the Escape key, not terminal text.
-const KITTY_ESCAPE_RE = /^\x1b\[27(?:;1(?::([123]))?)?u$/
-
-function escapeInputEvent(data: string): 'press' | 'repeat' | 'release' | null {
-  if (data === '\x1b') {
-    return 'press'
-  }
-  const match = KITTY_ESCAPE_RE.exec(data)
-  if (!match) {
-    return null
-  }
-  return match[1] === '3' ? 'release' : match[1] === '2' ? 'repeat' : 'press'
-}
 
 type Observation<Row> = {
   working: boolean

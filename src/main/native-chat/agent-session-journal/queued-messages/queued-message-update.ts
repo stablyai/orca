@@ -6,7 +6,7 @@ import {
   queuedMessageWithEdit,
   type QueuedMessageEdit
 } from '../../../../shared/native-chat/input/queued-messages/queued-message-edit'
-import { botItemMailOwner, readBotItemOwner } from '../../../../shared/bots/bot-item-owner'
+import { botItemMailOwner, readBotItemOwner } from '../../../../shared/bots/items/bot-item-owner'
 import { isUnsettledQueuedMessage, type QueuedMessageRow } from './queued-message-table'
 
 export type QueuedMessageUpdate = QueuedMessageEdit & {

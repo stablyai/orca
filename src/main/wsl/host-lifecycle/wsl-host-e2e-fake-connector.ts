@@ -158,7 +158,7 @@ export function createFakeWslHostConnector(
     // Use real terminal RPCs against the headless fixture server for removal proof; fake only decommission.
     stopServer: async (distro, environmentId) => {
       // As the real connector: the fake distro always runs, so an unbridged server is reconnected
-      // to stop it, rather than read as stopped (a re-enable connects nothing since E9).
+      // to stop it, rather than read as stopped (a re-enable connects nothing).
       if (!active.get(key(distro))) {
         await connect(distro)
       }

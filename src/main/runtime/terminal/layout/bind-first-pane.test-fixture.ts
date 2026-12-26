@@ -1,4 +1,4 @@
-// L80: emulate the PTY host's binding commit before registration.
+// Emulate the PTY host's binding commit before registration.
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { asProfileSessionStore, storeOf } from './profile-session-store.test-fixture'
@@ -101,11 +101,11 @@ export function closeTabFirst(
 ): void {
   const store = storeOf(runtime)
   const session = store?.getWorkspaceSession?.(hostId)
-  if (!store?.setWorkspaceSession || !session) {
+  if (!store?.parts?.sessionSnapshots?.setWorkspaceSession || !session) {
     throw new Error('closeTabFirst needs a pane bindPaneFirst bound')
   }
   const { [tab.tabId]: _left, ...layouts } = session.terminalLayoutsByTabId
-  store.setWorkspaceSession(
+  store.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...session,
       tabsByWorktree: {

@@ -17,7 +17,7 @@ import {
 import {
   TERMINAL_TAB_COLD_PARK_DELAY_MS,
   selectColdParkedTerminalTabs
-} from '../retention/terminal-hidden-view-parking'
+} from '@/store/terminals/parking/terminal-hidden-view-parking'
 import { usePairedRuntimeParkingEnvironmentIds } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { ParkVerdictFlipRecord } from '../verdict/terminal-park-verdict-flip-telemetry'
 import {

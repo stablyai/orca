@@ -219,7 +219,7 @@ it('allows removal for dead-handle, settled, and DB-error cases without blocking
     // Unreadable/throwing orchestration DB fails open with a warning (never "Could not verify"),
     // and childless removals skip opening or querying the orchestration DB altogether.
     const childless = addWorktree('childless-no-db')
-    const getDbSpy = vi.spyOn(runtime, 'getExistingOrchestrationDb')
+    const getDbSpy = vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb')
     expect((await runRm(`id:${childless.id}`)).result.removed).toBe(true)
     expect(getDbSpy).not.toHaveBeenCalled()
     getDbSpy.mockRestore()
@@ -234,7 +234,7 @@ it('allows removal for dead-handle, settled, and DB-error cases without blocking
     runtime.registerPty('pty-db-err-child', dbErrChild.id)
     await runtime.listTerminals(`id:${dbErrChild.id}`, 10)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.spyOn(runtime, 'getExistingOrchestrationDb').mockImplementation(() => {
+    vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb').mockImplementation(() => {
       throw new Error('unable to open database file')
     })
     expect((await runRm(`id:${dbErrParent.id}`)).result.removed).toBe(true)
@@ -402,7 +402,7 @@ it('guards nested A -> B -> C before deleting any child (CLI and desktop IPC), w
     expect(existsSync(middle.path)).toBe(true)
     expect(existsSync(outer.path)).toBe(true)
 
-    // 2. Owner decision (C): removing A while grandchild C runs under a KEPT B is allowed.
+    // 2. Removing A while grandchild C runs under a KEPT B is allowed.
     const keptA = addWorktree('kept-a')
     const keptB = addWorktree('kept-b')
     const keptC = addWorktree('kept-c')
@@ -580,7 +580,7 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       LiveChildWorkerRemovalRefusalError
     )
     // Unrelated Windows workers with minted handles trigger zero orchestration DB requests on a childless target.
-    const unrelatedDbSpy = vi.spyOn(runtime, 'getExistingOrchestrationDb')
+    const unrelatedDbSpy = vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb')
     expect(() =>
       runtime.assertNoLiveChildWorker('other-repo::C:/UnrelatedTarget', 'local')
     ).not.toThrow()

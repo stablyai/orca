@@ -15,7 +15,7 @@ import {
 import WorktreeCard from './WorktreeCard'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
-import { getWorkspaceReferenceRequest } from '../review/workspace-reference-details'
+import { getWorkspaceReferenceRequest } from '@/lib/workspace/references/workspace-reference-details'
 import { getWorktreeReviewCacheKeys } from '../review/worktree-card-pr-derivation'
 
 // Title-line icons (link, automation, PR count) must share one right-aligned column at every

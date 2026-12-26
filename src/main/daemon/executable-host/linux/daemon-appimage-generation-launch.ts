@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { relativePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
 import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '../../../../shared/desktop-distribution/appimage/appimage-node-runtime'
+import { ORCA_APP_RESOURCES_PATH_ENV } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { openAppImageRuntimeIdentity } from '../../../updater/linux-package/appimage-runtime-identity'
 import {
   isAppImageExtractionComplete,
@@ -17,6 +19,8 @@ export type AppImageGenerationDaemonLaunch = {
   entryPath: string
   /** Mount-independent identity shared with own-mount daemons. */
   identityPath: string
+  /** Runs instead of the bundled Node, with the copy's resources. */
+  bunRuntimePath?: string
 }
 
 export type AppImageGenerationFallback =
@@ -111,5 +115,17 @@ export function buildAppImageGenerationDaemonCommand(
   // Do not let the daemon or its terminals inherit paths into the window's FUSE mount.
   const childEnv = envWithoutAppImageRuntime(env)
   delete childEnv.ELECTRON_RUN_AS_NODE
+  if (launch.bunRuntimePath) {
+    const resourcesPath = join(launch.generationRoot, 'resources')
+    return {
+      command: launch.bunRuntimePath,
+      args: buildOrcaInternalChildArgs('daemon-entry', scriptArgs),
+      env: {
+        ...childEnv,
+        [ORCA_APP_RESOURCES_PATH_ENV]: resourcesPath,
+        ORCA_TERMINAL_HOST_BIN: join(resourcesPath, 'bin', 'orca-terminal-host')
+      }
+    }
+  }
   return { command: launch.nodePath, args: [launch.entryPath, ...scriptArgs], env: childEnv }
 }

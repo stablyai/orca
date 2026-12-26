@@ -157,6 +157,7 @@ function seedCodexOpen(size: number, withRunningTurn: boolean, io: ReturnType<ty
   const agents = new StructuredAgentRegistry([{ definition: CODEX_STRUCTURED_AGENT, adapter }])
   const host = new StructuredAgentSessionHost({
     agents,
+    checkpointFolder: (_location, folder) => folder,
     logger,
     store,
     adapter,

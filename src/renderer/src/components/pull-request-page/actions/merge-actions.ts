@@ -39,6 +39,7 @@ export async function changePullRequestState(args: {
   }) => Promise<boolean>
   setStatePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
   if (!args.canMutateState || args.statePending) {
@@ -79,7 +80,7 @@ export async function changePullRequestState(args: {
       prRepo: args.prRepo,
       updates: { state: args.nextState }
     })
-    toast.success(
+    args.announce(
       args.nextState === 'closed'
         ? translate('auto.components.PullRequestPage.7aa3b5f706', 'Pull request closed')
         : translate('auto.components.PullRequestPage.710e47aa06', 'Pull request reopened')
@@ -124,6 +125,7 @@ export async function mergePullRequest(args: {
   }) => Promise<boolean>
   setMergePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
   if (args.mergeDisabled) {
@@ -145,7 +147,7 @@ export async function mergePullRequest(args: {
   try {
     const result =
       args.mergeTarget.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
+        ? await callRuntimeRpc(
             args.mergeTarget,
             'github.mergePR',
             {
@@ -183,7 +185,7 @@ export async function mergePullRequest(args: {
         { local: false }
       )
     }
-    toast.success(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
+    args.announce(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
   } catch (err) {
     toast.error(
       readIpcErrorDetail(err) ??
@@ -217,7 +219,7 @@ export async function setPullRequestAutoMerge(args: {
   try {
     const result =
       args.mergeTarget.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
+        ? await callRuntimeRpc(
             args.mergeTarget,
             'github.setPRAutoMerge',
             {
