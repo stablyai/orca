@@ -86,6 +86,13 @@ function refusalReason(
       return t('workspaceDeletion.branchRefusal.notPending', 'No longer pending deletion.')
     case 'branch_checked_out':
       return t('workspaceDeletion.branchRefusal.checkedOut', 'Checked out in another worktree.')
+    case 'branch_protected':
+      return t('workspaceDeletion.protectedBranchDescription', 'This branch is protected.')
+    case 'default_branch_unverified':
+      return t(
+        'workspaceDeletion.branchRefusal.unverified',
+        'Could not verify the default branch. Review it in Git.'
+      )
     case 'branch_moved':
       return t('workspaceDeletion.branchRefusal.moved', 'Changed since the workspace was deleted.')
     case 'host_ambiguous':

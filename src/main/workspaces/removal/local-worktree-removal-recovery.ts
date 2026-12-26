@@ -1,3 +1,7 @@
+import {
+  defaultBranchProtection,
+  retainedDefaultBranch
+} from '../../git/worktrees/removal/verified-merged-branch-guard'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
@@ -68,10 +72,12 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   requireMissingCheckout?: boolean
 }
 
-function preservedBranchResult(
-  registeredWorktree: Pick<GitWorktreeInfo, 'branch' | 'head'>,
-  deleteBranch: boolean
-): RemoveWorktreeResult {
+async function preservedBranchResult({
+  registeredWorktree,
+  deleteBranch,
+  repoPath,
+  localWorktreeGitOptions
+}: StaleLocalWorktreeRegistrationArgs): Promise<RemoveWorktreeResult> {
   const branchName = normalizeLocalBranchRef(registeredWorktree.branch)
   if (!branchName) {
     return { branchDeleted: false, branchDeleteOutcome: 'detached' }
@@ -79,17 +85,15 @@ function preservedBranchResult(
   if (!deleteBranch) {
     return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
   }
+  const head = registeredWorktree.head
+  const protection = await defaultBranchProtection(repoPath, branchName, localWorktreeGitOptions)
+  if (protection) {
+    return retainedDefaultBranch(branchName, protection, head)
+  }
   return {
     branchDeleted: false,
     branchDeleteOutcome: 'preserved',
-    ...(registeredWorktree.head
-      ? {
-          preservedBranch: {
-            branchName,
-            head: registeredWorktree.head
-          }
-        }
-      : {})
+    ...(head ? { preservedBranch: { branchName, head } } : {})
   }
 }
 
@@ -142,7 +146,6 @@ export async function removeStaleLocalWorktreeRegistration(
     throw new Error(staleExistingWorktreeGuidance(args.canonicalWorktreePath))
   }
 
-  let result: RemoveWorktreeResult | undefined
   let detachedResult: RemoveWorktreeResult | undefined
   let sawStagedHead = false
   let removalError: unknown
@@ -164,7 +167,6 @@ export async function removeStaleLocalWorktreeRegistration(
         detachedResult = await parkStagedDetachedHead(stagedDir)
       }
     })
-    result = preservedBranchResult(args.registeredWorktree, args.deleteBranch)
   } catch (error) {
     if (args.requireMissingCheckout && error instanceof MissingCheckoutReappearedError) {
       return { replacementCheckoutAtPath: true }
@@ -194,7 +196,7 @@ export async function removeStaleLocalWorktreeRegistration(
     }
   }
   // Preserve the branch when Git may have detached the row before reporting a filesystem error.
-  return result ?? preservedBranchResult(args.registeredWorktree, args.deleteBranch)
+  return preservedBranchResult(args)
 }
 
 export async function recoverPartialLocalWorktreeRemoval(

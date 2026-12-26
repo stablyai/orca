@@ -25,9 +25,8 @@ export async function completePreservedBranchCleanup({
   if (!preservedBranch) {
     return false
   }
-  // A detached checkout's commits live only on the branch Orca just made, so the always-delete
-  // preference never applies to it.
-  const honorsAlwaysDelete = preservedBranch.reason !== 'detached-commits'
+  // Detached commits need confirmation. An incomplete default check needs a manual retry.
+  const honorsAlwaysDelete = preservedBranch.reason === undefined
   const autoDeleted =
     preservedBranch.head &&
     honorsAlwaysDelete &&
