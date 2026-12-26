@@ -496,7 +496,6 @@
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
 2 src/main/git/command-runner/host-routing/wsl-command-resolution.ts
-1 src/main/git/command-runner/host-routing/wsl-drive-checkout-git-routing.ts
 2 src/main/git/command-runner/host-routing/wsl-git-read-environment.ts
 1 src/main/git/command-runner/host-routing/wsl-windows-checkout-git-probe.ts
 1 src/main/git/command-runner/hosted-cli/default-wsl-cli-fallback.ts
@@ -707,7 +706,7 @@
 1 src/main/mcp-servers/terminal/terminal-mcp-cli-support.ts # runWslProcess for a WSL CLI's --help/--version probe, once per CLI and distro per 10 minutes
 1 src/main/mcp-servers/terminal/terminal-mcp-launch.ts # the stale-terminal count reads the host list once per count (after an MCP edit or a host start), in place of one read per terminal
 1 src/main/mcp-servers/terminal/terminal-mcp-servers.ts # wslGuestOrcaLauncher: the managed WSL CLI launcher, resolved once per data folder per run
-3 src/main/mcp-servers/terminal/terminal-mcp-wsl-servers.ts # resolves the managed WSL CLI launcher (getManagedWslCliDir) once per data folder per run; settleWslAutomountRoot reads a distro mount root once per distro start (cached after)
+2 src/main/mcp-servers/terminal/terminal-mcp-wsl-servers.ts # resolves the managed WSL CLI launcher (getManagedWslCliDir) once per data folder per run
 1 src/main/memory/hydrate-local-pty-registry.ts
 13 src/main/mimo/hook-service.ts
 1 src/main/muse-usage/muse-usage-provider.ts
@@ -1688,7 +1687,7 @@
 2 src/main/workspaces/creation/preparation/worktree-create-preparation.ts
 1 src/main/workspaces/execution-host/local-project-runtime-pty-options.ts
 1 src/main/workspaces/execution-host/local-project-runtime-resolution.ts
-4 src/main/workspaces/execution-host/project-runtime-git-router.ts
+3 src/main/workspaces/execution-host/project-runtime-git-router.ts
 1 src/main/workspaces/removal/retirement/worktree-retirement-discovery.ts
 1 src/main/workspaces/removal/worktree-removal-process-cleanup.ts
 1 src/main/workspaces/space-analysis/workspace-space-analysis.ts
@@ -1712,7 +1711,6 @@
 2 src/main/wsl/execution/wsl-node-runtime-prefetch.ts
 4 src/main/wsl/execution/wsl-runner.ts
 2 src/main/wsl/filesystem/unc-path-access.ts
-4 src/main/wsl/filesystem/wsl-automount-root.ts
 1 src/main/wsl/filesystem/wsl-drive-project-new-default.ts
 1 src/main/wsl/filesystem/wsl-drive-unc-conversion-journal.ts
 5 src/main/wsl/filesystem/wsl-drive-unc-conversion-startup.ts

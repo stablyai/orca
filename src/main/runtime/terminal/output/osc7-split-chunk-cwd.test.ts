@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { TerminalOscCwdTitleScanner } from '../../../daemon/emulation/terminal-osc-cwd-title-scanner'
+import { TerminalCwdTracker } from './terminal-cwd-tracker'
+import { wslAutomountRoots } from '../../../wsl/filesystem/wsl-automount-roots'
 
 class CwdProbeRuntime extends OrcaRuntimeService {
   trackedCwd(ptyId: string): string | undefined {
@@ -38,4 +40,20 @@ it.each([
     }
   }
   expect(missed).toEqual([])
+})
+
+it('maps a WSL pane folder under a custom automount root to its Windows drive', () => {
+  // wsl.conf `[automount] root = /` mounts C: at /c, not /mnt/c.
+  wslAutomountRoots.set('ubuntu', '/')
+  try {
+    const tracker = new TerminalCwdTracker({
+      getPty: () => undefined,
+      getWslDistro: () => 'Ubuntu'
+    })
+    const cwdOf = (path: string) => tracker.recordOutput('pty-wsl', `\x1b]7;file://${path}\x07`).cwd
+    expect(cwdOf('/c/Users/me/repo')).toBe('C:\\Users\\me\\repo')
+    expect(cwdOf('/home/me/repo')).toBe('\\\\wsl.localhost\\Ubuntu\\home\\me\\repo')
+  } finally {
+    wslAutomountRoots.delete('ubuntu')
+  }
 })

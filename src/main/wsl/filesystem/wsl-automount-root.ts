@@ -14,18 +14,21 @@ import {
   onWslDistroGateNote,
   wasWslDistroLastSeenRunningSettled
 } from '../discovery/wsl-background-distro-gate'
-import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
+import { resolveWslInteropSpawnCwdAsync } from '../execution/wsl-interop-spawn-directory'
 import {
   onConfirmedRunningWslDistros,
   onRunningWslDistrosStopped
 } from '../discovery/wsl-running-distro-cache'
-import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
+import { resolveWslExecutablePathAsync } from '../execution/wsl-executable-path'
+import { parseWslUncPath, toWindowsWslNameChars } from '../../../shared/file-access/wsl-paths'
 import {
   DEFAULT_WSL_AUTOMOUNT_ROOT,
   distroKey,
   notifyWslAutomountRootsChanged,
   parseWslAutomountRoot,
-  wslAutomountRoots as roots
+  wslAutomountRootFor,
+  wslAutomountRoots as roots,
+  wslDrivePathUnderRoots
 } from './wsl-automount-roots'
 
 export {
@@ -134,6 +137,33 @@ export function settleWslAutomountRoot(
   })()
 }
 
+// A one-letter segment may be a drive under a root not read yet (`/c/src` with `root = /`).
+const ONE_LETTER_SEGMENT = /\/[A-Za-z](?:\/|$)/
+
+/**
+ * A WSL pane folder under a custom root (`\\wsl.localhost\Ubuntu\c\src` with `root = /`) as its
+ * drive path, so it matches the drive worktree the pane is in. A folder with a one-letter segment
+ * that no known root explains reads its distro's root once; the pane runs there, so it is up.
+ */
+export function wslPaneCwdOnDrive(cwd: string): string {
+  const wsl = parseWslUncPath(cwd)
+  if (!wsl) {
+    return cwd
+  }
+  const drive = wslDrivePathUnderRoots(toWindowsWslNameChars(wsl.linuxPath), [
+    wslAutomountRootFor(wsl.distro)
+  ])
+  if (drive) {
+    return drive
+  }
+  // On POSIX, //wsl$/x is an ordinary folder and there is no wsl.exe to ask.
+  if (process.platform === 'win32' && ONE_LETTER_SEGMENT.test(wsl.linuxPath)) {
+    // Read once per distro start; a failure backs off as it does for Git.
+    void settleWslAutomountRoot(wsl.distro)?.catch(() => undefined)
+  }
+  return cwd
+}
+
 /**
  * Follows the running-distro probes for the distros `wanted` names (the WSL projects' distros):
  * reads a root on a confirmed start, forgets it on a stop. Returns the unsubscribe.
@@ -202,10 +232,10 @@ async function readWslAutomountRoot(
 ): Promise<string | null> {
   const fence = buildPosixStdoutFence("wslpath -u 'C:\\'", 'WSL')
   const result = await runProcess({
-    program: resolveWslExecutablePath(),
+    program: await resolveWslExecutablePathAsync(),
     args: buildWslExecArgs(distro, ['sh', '-c', fence.command]),
     env: { ...process.env, WSL_UTF8: '1' },
-    cwd: resolveWslInteropSpawnCwd(),
+    cwd: await resolveWslInteropSpawnCwdAsync(),
     timeoutMs,
     maxOutputBytes: 4_096
   })

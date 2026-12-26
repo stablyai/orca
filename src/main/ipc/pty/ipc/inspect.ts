@@ -22,6 +22,7 @@ import {
 import { installPtySessionListingIpcHandler } from './session-listing'
 import { ptySizes } from '../delivery/visibility-state'
 import { isValidPaneKey } from '../../../pty/pane/key-state'
+import { wslPaneCwdOnDrive } from '../../../wsl/filesystem/wsl-automount-root'
 import {
   declarePendingPaneSerializer,
   deletePendingPtyIdIfUnowned,
@@ -248,7 +249,9 @@ export function installPtyInspectIpcHandlers(deps: {
   // Split panes inherit live shell cwd; empty means unknown and lets the renderer fall back.
   ipcMain.handle('pty:getCwd', async (_event, args: { id: string }): Promise<string> => {
     try {
-      return await getProviderForPty(args?.id).getCwd(args.id)
+      const cwd = await getProviderForPty(args?.id).getCwd(args.id)
+      // This computer's WSL panes only: a remote host's paths name its own distros.
+      return hasPtyProviderForInspection(args.id) ? wslPaneCwdOnDrive(cwd) : cwd
     } catch {
       return ''
     }

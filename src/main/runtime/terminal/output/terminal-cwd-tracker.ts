@@ -10,6 +10,7 @@ import { extractUncShareHost } from '../../../../shared/file-access/unc-host'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { wslPaneCwdOnDrive } from '../../../wsl/filesystem/wsl-automount-root'
 
 const findOsc7PrefixCarry = createTrailingMarkerPrefixFinder(OSC7_PREFIX)
 
@@ -65,7 +66,7 @@ export class TerminalCwdTracker {
     const worktreePath = pty?.worktreeId
       ? splitWorktreeIdForFilesystem(pty.worktreeId)?.worktreePath
       : undefined
-    return uri
+    const report = uri
       ? parseFileUriPathParts(uri, {
           pathFlavor,
           remotePosixAuthority: !!pty?.connectionId && pathFlavor !== 'win32',
@@ -75,6 +76,10 @@ export class TerminalCwdTracker {
           uncHost: worktreePath ? extractUncShareHost(worktreePath) : undefined
         })
       : null
+    // A remote host's WSL paths name its distros, not this computer's.
+    return report && !pty?.connectionId
+      ? { ...report, path: wslPaneCwdOnDrive(report.path) }
+      : report
   }
 
   recordOutput(ptyId: string, data: string): { cwd: string | null; cwdChanged: boolean } {
