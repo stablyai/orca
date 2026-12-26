@@ -170,7 +170,8 @@ describe('flags on bot text', () => {
     for (const line of [
       'Configure `https://api.example.com/mcp?api_key=abc123` before sharing.',
       'See [MCP endpoint](https://api.example.com/mcp?token=abc123).',
-      '{"url":"https://api.example.com/mcp?api_key=abc123"}'
+      '{"url":"https://api.example.com/mcp?api_key=abc123"}',
+      'Open https://api.example.com/mcp?password=!#abc123'
     ]) {
       expect(kindsOn(line), line).toEqual([['secret', 2]])
     }

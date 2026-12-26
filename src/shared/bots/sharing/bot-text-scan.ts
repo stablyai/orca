@@ -140,7 +140,16 @@ const SECRET_PARAM_WORDS = new Set([
   'credentials'
 ])
 
-const TRAILING_URL_DELIMITERS = /["'`<>)\]}.,;:!?]+$/
+const TRAILING_URL_DELIMITERS = new Set('"\'`<>)]}.,;:!?')
+
+/** Where a URL ends once the Markdown, quote or punctuation after it is dropped. A loop, since `[…]+$` is quadratic. */
+function urlEnd(word: string): number {
+  let end = word.length
+  while (end > 0 && TRAILING_URL_DELIMITERS.has(word[end - 1])) {
+    end--
+  }
+  return end
+}
 
 function hasSecretQueryParam(line: string): boolean {
   for (const word of line.split(/\s+/)) {
@@ -149,8 +158,7 @@ function hasSecretQueryParam(line: string): boolean {
     if (query === -1) {
       continue
     }
-    const rawQuery = word.slice(query + 1).split('#')[0]
-    const queryText = rawQuery.replace(TRAILING_URL_DELIMITERS, '')
+    const queryText = word.slice(query + 1, urlEnd(word)).split('#')[0]
     // Decoded as a server reads them, so `%74oken=` is the `token` it is.
     for (const [name, value] of new URLSearchParams(queryText)) {
       const words = wordsOf(name)
