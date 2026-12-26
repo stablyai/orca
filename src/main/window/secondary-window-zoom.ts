@@ -82,14 +82,19 @@ export function installSecondaryFullWindowInputRouting(
       isAutoRepeat,
       floatingTerminalInputFocused: focusMirror.isFloatingTerminalInputFocused(),
       floatingPanelFocused: focusMirror.isFloatingPanelFocused(),
+      sandboxedFrameFocused: true,
       voice: nativeSettings?.getSettings().voice
     })
     if (dispatch === 'pass') {
       return false
     }
-    event.preventDefault()
-    if (dispatch === 'dispatch') {
-      sendResolvedWindowShortcutAction(window, action)
+    if (dispatch !== 'dispatch-pass') {
+      event.preventDefault()
+    }
+    if (dispatch === 'dispatch' || dispatch === 'dispatch-pass') {
+      sendResolvedWindowShortcutAction(window, action, undefined, {
+        dictationHold: dispatch === 'dispatch-pass'
+      })
     }
     return true
   }

@@ -41,7 +41,7 @@ import type {
 } from '../../../shared/project/move/project-move-pause'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
-import type { KeybindingActionId } from '../../../shared/keybindings/types'
+import type { KeybindingActionId, PhysicalModifierToken } from '../../../shared/keybindings/types'
 import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import type { BrowserFindSource } from '../../../shared/browser/guest-lifecycle/browser-find-source'
 import type {
@@ -80,6 +80,7 @@ import type { AgentHeldForUnsentTextEvent } from '../../../shared/agent-accounts
 
 export type CloseActiveTabPayload = { sourceId: string }
 
+type ModifierToken = PhysicalModifierToken
 export type UiCommandEventApi = {
   /** Desktop only. */
   onAgentHeldForUnsentText?: (callback: (event: AgentHeldForUnsentTextEvent) => void) => () => void
@@ -194,6 +195,7 @@ export type UiCommandEventApi = {
   onToggleStatusBar: (callback: () => void) => () => void
   onMoveActiveTabToNewWindow: (callback: () => void) => () => void
   onDictationKeyDown: (callback: () => void) => () => void
+  onDictationHoldStart: (callback: (data: { modifier: ModifierToken }) => void) => () => void
   onExportPdfRequested: (callback: () => void) => () => void
   onAppMenuPaste: (callback: () => void) => () => void
   onAppMenuSelectionAction: (callback: (action: AppMenuSelectionAction) => void) => () => void

@@ -10,6 +10,7 @@ import type {
 import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
 import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import { browserFindSubscriptions } from '../../renderer/renderer-runtime'
+import type { PhysicalModifierToken } from '../../../shared/keybindings/types'
 import type { PreloadApi } from '../../api-types'
 import type { UiActivateWorktreePayload } from './ui-activate-worktree-payload'
 
@@ -180,6 +181,19 @@ export const uiTabAndBrowserCommandsApi = {
   onDictationKeyDown: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:dictationKeyDown', listener)
+  },
+  onDictationHoldStart: (
+    callback: (data: { modifier: PhysicalModifierToken }) => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      data: { modifier: PhysicalModifierToken }
+    ): void => {
+      if (data?.modifier) {
+        callback(data)
+      }
+    }
+    return subscribeToIpc('ui:dictationHoldStart', listener)
   },
   onActivateWorktree: (callback: (data: UiActivateWorktreePayload) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: UiActivateWorktreePayload) =>
