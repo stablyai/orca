@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWslHostsConnect } from './wsl-host-connect-gate'
 import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
@@ -9,7 +10,10 @@ export function wslHostsAvailable(): boolean {
 
 /** True once main reported that this build lacks the files WSL hosts deploy from. */
 export function useWslHostServerFilesMissing(): boolean {
-  return useAppStore((s) => s.wslHostServerFiles === 'missing')
+  return useAppStoreKey(
+    'wslHostServerFiles',
+    (wslHostServerFiles) => wslHostServerFiles === 'missing'
+  )
 }
 
 export { selectWslHostsConnect, selectWslHostsServing } from './wsl-host-connect-gate'
@@ -25,19 +29,19 @@ export function useWslHostsEnabled(): boolean {
 
 /** Available, and the user's WSL hosts setting is on. */
 export function useWslHostsSettingOn(): boolean {
-  const settingOn = useAppStore((s) => isWslHostsSettingOn(s.settings))
+  const settingOn = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
   return settingOn && wslHostsAvailable()
 }
 
 /** The setting on, and not serve-only: the entry points that add a host or move a project. */
 export function useWslHostsAcceptNewWork(): boolean {
-  const accepts = useAppStore((s) => s.wslHostsAcceptNewWork)
+  const accepts = useAppStoreKey('wslHostsAcceptNewWork')
   return useWslHostsSettingOn() && accepts
 }
 
 /** Serve-only: saved hosts work, but adding hosts and moving projects is paused. */
 export function useWslHostsPaused(): boolean {
-  const paused = useAppStore((s) => s.wslHostsNewWorkPaused)
+  const paused = useAppStoreKey('wslHostsNewWorkPaused')
   return paused && wslHostsAvailable()
 }
 

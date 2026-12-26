@@ -1,4 +1,4 @@
-import { IMAGE_VIEWER_ZOOM_STEP } from '@/components/editor/viewer-viewport/image-viewer-zoom'
+import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
 import type {
   PanZoomCursor,
   PanZoomViewport
@@ -195,7 +195,9 @@ export function handleNativeChatMediaDialogKey(
   const platform = getShortcutPlatform()
   const matches = (binding: string): boolean => keybindingMatchesInput(binding, event, platform)
   if (matches('Mod+Z') || matches('Mod+Shift+Z')) {
-    if (event.shiftKey ? editor.redo() : editor.undo()) {
+    const applied = event.shiftKey ? editor.redo() : editor.undo()
+    // Chromium can otherwise undo typing in a blurred note when history can't move.
+    if (applied || annotating) {
       event.preventDefault()
     }
     return

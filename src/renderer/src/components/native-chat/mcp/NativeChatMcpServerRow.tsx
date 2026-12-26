@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { hostCopyMessageText } from '@/lib/host-copy/host-copy-text'
 import { mcpServerStatusLine } from './native-chat-mcp-server-text'
 import {
   agentSessionMcpRowFailure,
@@ -21,7 +22,9 @@ import { useDeferredPending } from './use-deferred-pending'
 
 export type McpServerAction = Exclude<AgentSessionMcpOperation, { action: 'status' }>
 
-const DOT_CLASS: Record<Exclude<AgentSessionMcpServer['status'], 'pending'>, string> = {
+const DOT_CLASS: Record<Exclude<AgentSessionMcpServer['status'], 'pending'>, string> & {
+  pending?: undefined
+} = {
   connected: 'bg-status-success',
   'needs-auth': 'bg-status-warning',
   failed: 'bg-destructive',
@@ -205,8 +208,9 @@ export function NativeChatMcpServerRow({
               )
             : refusal.kind === 'stillFailing'
               ? t('components.native-chat.mcp.stillFailing', 'Still failing after reconnecting.')
-              : (refusal.message ??
-                t('components.native-chat.mcp.actionFailed', 'Couldn’t do that. Try again.'))}
+              : refusal.message === null
+                ? t('components.native-chat.mcp.actionFailed', 'Couldn’t do that. Try again.')
+                : hostCopyMessageText(refusal.message, t)}
         </p>
       ) : null}
     </li>

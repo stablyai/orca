@@ -8,6 +8,7 @@ import type {
 import type { AutomationOwnerRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { EXTERNAL_AUTOMATION_PROVIDERS } from '../../../../../shared/automations/external/external-automation-scope'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   externalAutomationScopeGateFromError,
   resolveExternalAutomationScopeGate
@@ -25,7 +26,7 @@ export type ScopedExternalAutomationManager = {
   manager: ExternalAutomationManager
 }
 
-/** A scope that answered with neither a manager nor a denial: it was not checked. */
+/** A scope that could not be checked; its manager, if any, holds only what could still be read. */
 export type ScopedExternalAutomationFailure = {
   scope: ExternalAutomationScope
   message: string
@@ -86,7 +87,7 @@ export async function listScopedExternalAutomationManagers(
           scope,
           result: {
             manager: null,
-            error: error instanceof Error ? error.message : String(error),
+            error: readIpcErrorDetail(error) ?? String(error),
             updatedAt: 0
           }
         }
@@ -99,6 +100,10 @@ export async function listScopedExternalAutomationManagers(
     }
     if (!result.manager) {
       continue
+    }
+    const { status, error } = result.manager
+    if (status === 'unavailable' && error) {
+      failures.push({ scope, message: error })
     }
     managers.push({ scope, manager: result.manager })
   }

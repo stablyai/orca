@@ -9,8 +9,10 @@ export type GuestSessionCdpSender = (
   sessionId?: string
 ) => Promise<unknown>
 
-// Paused pages and dialogs must not block input routing indefinitely.
-const PAGE_PROBE_TIMEOUT_MS = 500
+/** Long waits out a briefly busy page, as Chromium's own input queue does for a desktop tab. */
+export type ProbeWait = 'short' | 'long'
+// Paused pages, dialogs and hung frames must not block input routing indefinitely.
+const PROBE_TIMEOUT_MS: Record<ProbeWait, number> = { short: 500, long: 10_000 }
 // Reuse target discovery across bursts of keystrokes.
 const TARGET_LIST_TTL_MS = 1_000
 
@@ -26,6 +28,11 @@ type FrameSessions = {
 export type CrossSiteFrameTargets = ReadonlyMap<string, string | null>
 
 const frameSessionsByGuest = new WeakMap<WebContents, FrameSessions>()
+const forgetGuestSessionListeners = new Set<(webContents: WebContents) => void>()
+
+export function onForgetGuestFrameSessions(listener: (webContents: WebContents) => void): void {
+  forgetGuestSessionListeners.add(listener)
+}
 
 function frameSessionsFor(webContents: WebContents): FrameSessions {
   let sessions = frameSessionsByGuest.get(webContents)
@@ -59,16 +66,20 @@ export function readString(value: Record<string, unknown> | null, key: string): 
 
 export type Settled<T> = { outcome: 'ok'; value: T } | { outcome: 'failed' | 'timeout' }
 
-export async function settle<T>(request: Promise<T>): Promise<Settled<T>> {
+export async function settle<T>(
+  request: Promise<T>,
+  wait: ProbeWait = 'short'
+): Promise<Settled<T>> {
+  const answer = request.then(
+    (value): Settled<T> => ({ outcome: 'ok', value }),
+    (): Settled<T> => ({ outcome: 'failed' })
+  )
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     return await Promise.race([
-      request.then(
-        (value): Settled<T> => ({ outcome: 'ok', value }),
-        (): Settled<T> => ({ outcome: 'failed' })
-      ),
+      answer,
       new Promise<Settled<T>>((resolve) => {
-        timer = setTimeout(() => resolve({ outcome: 'timeout' }), PAGE_PROBE_TIMEOUT_MS)
+        timer = setTimeout(() => resolve({ outcome: 'timeout' }), PROBE_TIMEOUT_MS[wait])
       })
     ])
   } finally {
@@ -122,6 +133,9 @@ export function forgetFrameSession(webContents: WebContents, sessionId: string):
 /** After a debugger detach, which ends every session it opened. */
 export function forgetGuestFrameSessions(webContents: WebContents): void {
   frameSessionsByGuest.delete(webContents)
+  for (const listener of forgetGuestSessionListeners) {
+    listener(webContents)
+  }
 }
 
 /** Share concurrent attaches and retain sessions that answer after the caller times out. */
@@ -222,13 +236,11 @@ export async function isCrossSiteFrameTarget(
   )
 }
 
-export async function sendFrameSessionInput(
+export async function emulateFrameFocus(
   webContents: WebContents,
   send: GuestSessionCdpSender,
-  sessionId: string,
-  method: string,
-  params: Record<string, unknown>
-): Promise<unknown> {
+  sessionId: string
+): Promise<void> {
   const sessions = frameSessionsFor(webContents)
   if (!sessions.emulatedSessionIds.has(sessionId)) {
     // Editors need document.hasFocus(); cache successful emulation but keep input best effort.
@@ -241,6 +253,16 @@ export async function sendFrameSessionInput(
       sessions.emulatedSessionIds.add(sessionId)
     }
   }
+}
+
+export async function sendFrameSessionInput(
+  webContents: WebContents,
+  send: GuestSessionCdpSender,
+  sessionId: string,
+  method: string,
+  params: Record<string, unknown>
+): Promise<unknown> {
+  await emulateFrameFocus(webContents, send, sessionId)
   return await send(method, params, sessionId)
 }
 

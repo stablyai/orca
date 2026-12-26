@@ -1,11 +1,12 @@
 import { ipcMain } from 'electron'
-import type {
-  AccountDeletionPreviewResult,
-  AccountDeletionStartResult
+import {
+  typedEmailMatchesAccount,
+  type AccountDeletionPreviewResult,
+  type DesktopAccountDeletionStartResult
 } from '../../../shared/orca-profiles/account-deletion'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { isTrustedUIRendererMainFrame } from '../ui'
+import { isFullTrustUIRendererMainFrame } from '../ui'
 
 function accountDeletionEmailFromUnknown(args: unknown): string {
   if (typeof args !== 'object' || args === null || !('email' in args)) {
@@ -24,7 +25,7 @@ export function registerOrcaProfileAccountDeletionHandlers(
   ipc.handle(
     'orcaProfiles:accountDeletionPreview',
     async (event): Promise<AccountDeletionPreviewResult> => {
-      if (!isTrustedUIRendererMainFrame(event)) {
+      if (!isFullTrustUIRendererMainFrame(event)) {
         return { status: 'failed', error: 'unauthorized_sender' }
       }
       return orcaAccount.accountDeletionPreview()
@@ -33,8 +34,8 @@ export function registerOrcaProfileAccountDeletionHandlers(
 
   ipc.handle(
     'orcaProfiles:accountDeletionStart',
-    async (event, rawArgs: unknown): Promise<AccountDeletionStartResult> => {
-      if (!isTrustedUIRendererMainFrame(event)) {
+    async (event, rawArgs: unknown): Promise<DesktopAccountDeletionStartResult> => {
+      if (!isFullTrustUIRendererMainFrame(event)) {
         return {
           status: 'failed',
           error: 'unauthorized_sender',
@@ -52,7 +53,7 @@ export function registerOrcaProfileAccountDeletionHandlers(
       if (!signedInEmail || !expectedUserId) {
         return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
       }
-      if (submittedEmail.toLowerCase() !== signedInEmail.toLowerCase()) {
+      if (!typedEmailMatchesAccount(submittedEmail, signedInEmail)) {
         return { status: 'failed', error: 'email_mismatch', errorCode: 'email_mismatch' }
       }
       return orcaAccount.accountDeletionStart(signedInEmail, expectedUserId)

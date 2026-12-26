@@ -18,11 +18,12 @@ import { projectGroupSetupExample } from '../../../../../../shared/project/group
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { getFolderWorkspaceAgentLaunchFact } from '@/components/sidebar/workspace-creation/folder/folder-workspace-agent-startup'
+import { getFolderWorkspaceAgentLaunchFact } from '@/lib/workspace/creation/folder/folder-workspace-agent-startup'
 import { RepositoryHooksSection } from './RepositoryHooksSection'
 import { groupHookYamlPresentation } from './repository-hook-settings-draft'
 import type {
@@ -214,7 +215,7 @@ function GroupHooksEditor({
       }
       setUpgrading(false)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
       setUpgrading(false)
     }
   }

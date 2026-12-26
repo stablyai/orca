@@ -1,5 +1,6 @@
 import type { PluginSurface } from '../frames/plugin-protocol'
 import type { PluginManifest } from '../manifest/plugin-manifest'
+import { normalizePluginManifestEntryPath } from '../installation/plugin-path-safety'
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import { PLUGIN_HOST_API_MAJOR } from '../workers/plugin-host-api-major'
 import {
@@ -69,7 +70,8 @@ function resolveInPlugin(from: string, reference: string): string | null {
  * rescans the rest of the page at every `<script`, and a body may hold `<script` in strings.
  */
 function htmlScripts(html: string): HtmlScripts {
-  const lower = html.toLowerCase()
+  // Why ASCII only: toLowerCase turns İ into two code units, and these offsets also index `html`.
+  const lower = html.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
   const sources: string[] = []
   let inlineCode = false
   let at = lower.indexOf('<script')
@@ -108,11 +110,12 @@ function* references(code: string, scripts: HtmlScripts | null): Generator<strin
 function entryFiles(manifest: PluginManifest): ScanTarget[] {
   const c = manifest.contributes
   const worker: ScanTarget[] = manifest.main ? [[manifest.main, 'worker']] : []
-  return [
+  const targets: ScanTarget[] = [
     ...worker,
     ...c.panels.map((panel): ScanTarget => [panel.entry, 'panel']),
     ...c.customEditors.map((editor): ScanTarget => [editor.entry, 'editor'])
   ]
+  return targets.map(([path, surface]) => [normalizePluginManifestEntryPath(path), surface])
 }
 
 /**

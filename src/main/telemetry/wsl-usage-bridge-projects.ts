@@ -27,6 +27,7 @@ const PARKED_AS: Record<WslMoveOrchestratorParkReason, WslUsageBridgeMoveState> 
   'manifest-too-large': 'failed',
   'host-update-required': 'failed',
   'attempts-exhausted': 'failed',
+  'path-conflict': 'failed',
   stuck: 'failed'
 }
 

@@ -7,3 +7,7 @@ export function updateHostDescriptor(
 ): Promise<void> {
   return Promise.resolve()
 }
+
+export function clearPersistedHostInstallation(_hostId: string): Promise<void> {
+  return Promise.resolve()
+}

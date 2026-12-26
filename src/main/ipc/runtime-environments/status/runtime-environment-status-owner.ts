@@ -1,11 +1,12 @@
+import { receiptFeed } from '../../settings/receipt-feed'
 import { isRuntimeRelayEndpoint } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import '../../../../shared/remote-runtime/protocol/protocol-version'
 import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '../../../../shared/remote-runtime/protocol/host-runtime-capabilities'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import {
   getPreferredPairedRuntimeConnection,
+  isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { managedOrcadRefusalNeedingUserCode } from '../../../managed-server/lifecycle/orcad-managed-tunnel-identity'
@@ -14,6 +15,7 @@ import { recordRuntimeEnvironmentUsage } from '../../../../shared/remote-runtime
 import { RuntimeHostStatusOwner } from '../../../../shared/remote-runtime/host-status/runtime-host-status-owner'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  isRuntimeHostPairingRefused,
   RUNTIME_HOST_STATUS_CHANNEL,
   type RuntimeHostStatusSnapshot,
   runtimeHostStatusError,
@@ -30,7 +32,10 @@ import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtim
 import { runtimeEnvironmentChangedFailure } from '../requests/runtime-environment-revision-guard'
 import { resolveManagedRuntimeEnvironment } from '../managed-orcad/runtime-environment-managed-tunnel'
 import { isRecipeVmEnvironmentAsleep } from '../../../ephemeral-vm/recipe-vm-asleep'
-import { noteRuntimeEnvironmentStatusContact } from './runtime-environment-contact-loss'
+import {
+  isRuntimeEnvironmentUnanswered,
+  noteRuntimeEnvironmentStatusContact
+} from './runtime-environment-contact-loss'
 import {
   RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
   RUNTIME_ENVIRONMENT_ASLEEP_MESSAGE
@@ -38,6 +43,7 @@ import {
 import { pairedRuntimeConnectionToken } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { sharedHostEnvironment } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { isTeammateViewOwner } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { createHostRecoveryTracker } from '../../../telemetry/remote-outcome-rollup'
 
 const statusListeners = new Set<(snapshot: RuntimeHostStatusSnapshot) => void>()
 
@@ -99,6 +105,7 @@ export function createRuntimeEnvironmentStatusOwner(
 ): RuntimeHostStatusOwner {
   const connection = getPreferredPairedRuntimeConnection(environment)
   let evidence = captureRuntimeEnvironmentCapabilityEvidence(environment.id, connection)
+  let clearedInstallationOnRefusal = false
   const probe = async (signal: AbortSignal): Promise<RuntimeHostStatusResponse> => {
     const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environment.id)
     const isCurrent = (): boolean =>
@@ -165,16 +172,28 @@ export function createRuntimeEnvironmentStatusOwner(
       ? answerRefusedPairing(environment, response)
       : response
   }
+  const isSharedHost =
+    !isTeammateViewOwner(environment.id) && Boolean(sharedHostEnvironment(environment.id))
+  const isWslHost = isWslHostRuntimeEnvironment(environment)
+  let observeRecovery = !isSharedHost && !isWslHost ? createHostRecoveryTracker() : null
   return new RuntimeHostStatusOwner({
     environmentId: environment.id,
     pairingRevision: environment.pairingRevision ?? environment.createdAt,
-    ...(!isTeammateViewOwner(environment.id) && sharedHostEnvironment(environment.id)
-      ? { sharedHost: true }
-      : {}),
+    ...(isSharedHost ? { sharedHost: true } : {}),
+    // A WSL host is dialed over loopback, so a lost network never reads as its silence.
+    ...(isWslHost ? { isUnanswered: () => isRuntimeEnvironmentUnanswered(environment.id) } : {}),
     // Each probe's outcome is evidence for whether the server's host is still there (#34089).
     request: async (signal) => {
       try {
         const response = await probe(signal)
+        if (
+          observeRecovery &&
+          !signal.aborted &&
+          !response.ok &&
+          response.error.code === RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE
+        ) {
+          observeRecovery = createHostRecoveryTracker()
+        }
         noteRuntimeEnvironmentStatusContact(environment.id, response)
         return response
       } catch (error) {
@@ -197,9 +216,12 @@ export function createRuntimeEnvironmentStatusOwner(
         runtimeId: response._meta.runtimeId
       })
       if (accepted && active && !isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+        clearedInstallationOnRefusal = false
         recordRuntimeEnvironmentUsage(userDataPath, environment.id, {
           runtimeId: response._meta.runtimeId,
+          hostPlatform: response.result.hostPlatform,
           pairedDeviceId: response.result.pairedDeviceId,
+          installationId: response.result.hostDescriptor?.installationId ?? null,
           pairingDeviceToken: pairedRuntimeConnectionToken(connection)
         })
         if (capable) {
@@ -211,10 +233,30 @@ export function createRuntimeEnvironmentStatusOwner(
       return capable && active
     },
     publish: (snapshot) => {
+      // Clear persisted installationId on refusal so a later desktop restart never advertises a revoked server.
+      if (!clearedInstallationOnRefusal && isRuntimeHostPairingRefused({ snapshot })) {
+        clearedInstallationOnRefusal = true
+        recordRuntimeEnvironmentUsage(userDataPath, environment.id, {
+          installationId: null,
+          pairingDeviceToken: pairedRuntimeConnectionToken(connection)
+        })
+      }
+      receiptFeed.status?.(snapshot)
+      stripReceiptToken(snapshot)
       getRuntimeDesktopSurface().sendToRenderers?.(RUNTIME_HOST_STATUS_CHANNEL, snapshot)
       for (const listener of statusListeners) {
         listener(snapshot)
       }
+      try {
+        observeRecovery?.(snapshot)
+      } catch {}
     }
   })
+}
+
+export function stripReceiptToken(snapshot: RuntimeHostStatusSnapshot) {
+  if (snapshot.status && 'agentCliReceiptToken' in snapshot.status) {
+    // Drop the transport hint from the owner's replay cache as well as the broadcast.
+    delete snapshot.status.agentCliReceiptToken
+  }
 }

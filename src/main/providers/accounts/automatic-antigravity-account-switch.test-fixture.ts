@@ -1,20 +1,21 @@
+import type { AutomaticSwitchStop } from './automatic-switch-adapter'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, vi } from 'vitest'
+import { expect } from 'vitest'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import { antigravityHostAccountHome } from '../../antigravity/antigravity-host-acp'
-import { credential } from '../../antigravity/native-account-test-fixtures'
-import { createAntigravityFileCredentialBackend } from '../../antigravity/native-file-credentials'
+import { antigravityHostAccountHome } from '../../antigravity/acp/antigravity-host-acp'
+import { credential } from '../../antigravity/accounts/native-account-test-fixtures'
+import { createAntigravityFileCredentialBackend } from '../../antigravity/credentials/native-file-credentials'
 import {
   ANTIGRAVITY_CREDENTIAL_CONFLICT,
   markPublishedError
-} from '../../antigravity/native-file-credential-stage'
-import { AntigravityKeychainAccessError } from '../../antigravity/native-macos-credentials'
-import { AntigravityAccountService } from '../../antigravity/native-account-service'
+} from '../../antigravity/credentials/native-file-credential-stage'
+import { AntigravityKeychainAccessError } from '../../antigravity/credentials/native-macos-credentials'
+import { AntigravityAccountService } from '../../antigravity/accounts/native-account-service'
 import type {
   AntigravityAccountStore,
   AntigravityAccountVault
-} from '../../antigravity/native-account-store'
+} from '../../antigravity/accounts/native-account-store'
 import type { projectAntigravityUsageLimits } from '../../rate-limits/providers/antigravity/antigravity-usage-response'
 import { createAntigravityAccountUsageRecorderForService } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -54,7 +55,7 @@ export function storedAccount(
     authMethod: 'consumer',
     createdAt: NOW,
     updatedAt: NOW,
-    ...(usage ? { usage: [{ target: TARGET, rateLimits: usage }] } : {})
+    ...(usage ? { usage: [{ target: TARGET, rateLimits: usage, source: 'active' as const }] } : {})
   }
 }
 
@@ -125,13 +126,14 @@ export async function createAgyHarness(
         }
         if (options.keychainReadbackTimeout) {
           await backend.write(contents, expected, beforeWrite)
-          throw markPublishedError(new AntigravityKeychainAccessError('readback timed out'))
+          throw markPublishedError(
+            new AntigravityKeychainAccessError('antigravityKeychainUnanswered')
+          )
         }
         await backend.write(contents, expected, beforeWrite)
       }
     },
     () => NOW,
-    undefined,
     undefined,
     () => true
   )
@@ -189,10 +191,14 @@ export async function createAgyHarness(
       }
     }
   }
+  const stops: AutomaticSwitchStop[] = []
   const runSwitch = async (cuts: HostAutomaticAccountSwitchRequest['cuts'], now = NOW) =>
     switchAntigravityAfterLimit(
       {
         provider: 'antigravity',
+        stop: (reason) => {
+          stops.push(reason)
+        },
         hostId: cuts[0].record?.location.executionHostId ?? 'local',
         cuts,
         isCurrent: () => true,
@@ -225,9 +231,12 @@ export async function createAgyHarness(
     rateLimits,
     makeCut,
     runSwitch,
+    stops,
     settleRateLimits: async () => {
-      await rateLimits?.syncAntigravityAccountsSnapshot()
-      await vi.waitFor(async () => expect(await service.automaticSelectionBlock()).toBeNull())
+      // Drain the post-switch active fetch so its late finish() op cannot race the next switch.
+      await rateLimits?.refreshForAntigravityAccountChange(undefined, { awaitFetch: true })
+      await service.settled()
+      expect(await service.automaticSelectionBlock()).toBeNull()
     },
     settings: () => settings,
     setPaused: (ids: string[]) => {

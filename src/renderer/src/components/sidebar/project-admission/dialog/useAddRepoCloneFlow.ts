@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { getCloneDestinationAutoFill } from '../create/clone-defaults'
+import { rememberCloneParentFolder } from '../create/clone-parent-memory'
 import type { AddRepoDialogStep } from './add-repo-dialog-types'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -142,6 +142,7 @@ export function useAddRepoCloneFlow({
     const dir = await window.api.repos.pickDirectory()
     if (dir && gen === cloneGenRef.current) {
       setCloneDestination(dir)
+      rememberCloneParentFolder(dir)
       setCloneError(null)
     }
   }, [activeRuntimeEnvironmentId])
@@ -167,7 +168,7 @@ export function useAddRepoCloneFlow({
         target.kind === 'environment'
           ? // Cloning is the user's act: it may wake an idle-stopped WSL host (#46567).
             (
-              await callRuntimeRpc<{ repo: Repo }>(target, 'repo.clone', cloneArgs, {
+              await callRuntimeRpc(target, 'repo.clone', cloneArgs, {
                 timeoutMs: 10 * 60_000,
                 wake: true
               })

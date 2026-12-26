@@ -1,4 +1,9 @@
-import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import type {
+  BotChatOrigin,
+  BotChatTreeChat
+} from '../../../../shared/bots/chat-tree/bot-chat-tree'
+import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import {
   BotChatAdoptContinuedHome,
   BotChatSearch,
@@ -9,10 +14,10 @@ import {
   readSharedBotChatTreeParts,
   runtimeBotChatTreeHost,
   type BotChatTreeParts
-} from '../../../bots/bot-chat-tree-host'
-import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
-import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
-import { runtimeBotChats } from '../../../bots/bot-chat-session'
+} from '../../../bots/chat-tree/bot-chat-tree-host'
+import { readBotOwnWork } from '../../../bots/chats/bot-own-chat-panes'
+import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/chats/bot-chat-search-host'
+import { runtimeBotChats } from '../../../bots/chats/bot-chat-session'
 import { defineMethod, notShared } from '../core'
 import {
   botChatsOfPerson,
@@ -24,7 +29,7 @@ import {
   botChatTreeForViewer,
   hostChatId,
   type BotChatTreeViewer
-} from '../../../bots/bot-chat-tree-viewer'
+} from '../../../bots/chat-tree/bot-chat-tree-viewer'
 import type { RpcContext } from '../core'
 import type { BotChatHostWork } from '../../../bots/team-share/bot-share-chats'
 
@@ -59,6 +64,44 @@ function chatTreeViewerOf(
     : { person: { accountId: share.accountId }, ownerName: hostOwnerName() }
 }
 
+const LEGACY_CHAT_ORIGINS = new Set<BotChatOrigin>([
+  'home',
+  'slack',
+  'linear',
+  'github',
+  'automation',
+  'side'
+])
+
+// Remove when every supported release renders Discord/Telegram/Lark/iMessage chat origins (BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY).
+function readsConnectorOrigins(
+  context: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
+): boolean {
+  // An in-process or local-socket caller is this build; only a negotiated client can predate it.
+  return (
+    context.clientKind === undefined ||
+    context.clientCapabilities?.includes(BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY) === true
+  )
+}
+
+function botChatOriginsForClient<T extends { chats: BotChatTreeChat[] }>(
+  result: T,
+  context: Pick<RpcContext, 'clientKind' | 'clientCapabilities'>
+): T {
+  if (readsConnectorOrigins(context)) {
+    return result
+  }
+  let changed = false
+  const chats = result.chats.map((chat) => {
+    if (LEGACY_CHAT_ORIGINS.has(chat.origin)) {
+      return chat
+    }
+    changed = true
+    return { ...chat, origin: 'side' as const }
+  })
+  return changed ? { ...result, chats } : result
+}
+
 export const BOT_CHAT_TREE_METHODS = [
   defineMethod({
     name: 'bots.chatTree',
@@ -76,7 +119,10 @@ export const BOT_CHAT_TREE_METHODS = [
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
       const parts = await readSharedBotChatTreeParts(runtime, read)
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
-      return withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts))
+      return botChatOriginsForClient(
+        withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts)),
+        context
+      )
     }
   }),
   // Each bot's own side chats, pane and title, so its row's line says what any of them is doing.
@@ -113,17 +159,20 @@ export const BOT_CHAT_TREE_METHODS = [
         .treeParts(params.botId)
         .then(hostWorkOf)
         .catch(() => undefined)
-      return withBotChatPeople(
-        context.runtime,
-        bot,
-        await searchBotChats(
-          host,
-          params,
-          viewer,
-          botChatsOfPerson(context.runtime, bot, viewer.person, params.person, work)
+      return botChatOriginsForClient(
+        withBotChatPeople(
+          context.runtime,
+          bot,
+          await searchBotChats(
+            host,
+            params,
+            viewer,
+            botChatsOfPerson(context.runtime, bot, viewer.person, params.person, work)
+          ),
+          viewer.person,
+          work
         ),
-        viewer.person,
-        work
+        context
       )
     }
   }),

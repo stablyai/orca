@@ -4,7 +4,6 @@ import {
 } from '../../../session-tabs/person/person-workspace-target'
 import { defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { remoteFileContentBudget } from '../files/files-remote-content-budget'
 import { remoteRpcResultExceedsContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
@@ -14,6 +13,7 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import {
   TerminalAgentId,
+  TerminalAgentStatus,
   TerminalHandle,
   TerminalInspectProcess,
   TerminalListParams,
@@ -33,9 +33,9 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     params: TerminalListParams,
     handler: async (params, { runtime, callerScope }) => {
-      // Switch point: main places the swept workspace's live terminals itself, so this listing
+      // Main places the swept workspace's live terminals itself, so this listing
       // names their panes and the window's sweep only reads it.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN && params.placeUnshownLiveTerminals && params.worktree) {
+      if (params.placeUnshownLiveTerminals && params.worktree) {
         await runtime.placeUnshownLiveTerminalsOf(params.worktree)
       }
       const includePreview = params.includePreview !== false
@@ -79,9 +79,19 @@ export const TERMINAL_QUERY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalResolvePane,
-    handler: async (params, { runtime }) => ({
-      terminal: runtime.resolveTerminalPane(params.paneKey, params.worktreeId)
-    })
+    handler: async (params, { runtime }) => {
+      const terminal = runtime.resolveTerminalPane(params.paneKey, params.worktreeId)
+      if (!params.conversationId) {
+        return { terminal }
+      }
+      return {
+        terminal,
+        conversationCameFromPane: await agentHookServer.paneConversationCameFrom(
+          params.paneKey,
+          params.conversationId
+        )
+      }
+    }
   }),
   defineMethod({
     // The id lives with the pane's hook server, so a failed earlier commit is retried here.
@@ -112,7 +122,7 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     params: TerminalRecoverPane,
     handler: async (params, { runtime }) => ({
-      terminal: await runtime.recoverTerminalPane(
+      terminal: await runtime.terminalPaneRecovery.recover(
         params.paneKey,
         params.worktreeId,
         params.expectedTerminal
@@ -161,7 +171,10 @@ export const TERMINAL_QUERY_METHODS = [
         ...(params.expectedIncarnationId
           ? { expectedIncarnationId: params.expectedIncarnationId }
           : {}),
-        ...(params.scanChildProcesses === true ? { scanChildProcesses: true } : {})
+        ...(params.scanChildProcesses === true ? { scanChildProcesses: true } : {}),
+        ...(params.includeForegroundCommandLines === true
+          ? { includeForegroundCommandLines: true }
+          : {})
       }
       return {
         process: await runtime.inspectTerminalProcess(
@@ -184,9 +197,11 @@ export const TERMINAL_QUERY_METHODS = [
     name: 'terminal.agentStatus',
     permission: 'workspace',
     share: 'not-shared',
-    params: TerminalHandle,
+    params: TerminalAgentStatus,
     handler: async (params, { runtime }) => ({
-      agentStatus: await runtime.getTerminalAgentStatus(params.terminal)
+      agentStatus: await runtime.getTerminalAgentStatus(params.terminal, {
+        retryForegroundWrappers: params.retryForegroundWrappers
+      })
     })
   }),
   defineLayoutWriteMethod({
@@ -231,7 +246,7 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     params: TerminalReadKittyFile,
     handler: async (params, { runtime, signal, clientKind, requestId }) => {
-      const result = await runtime.readKittyFile(params.terminal, params, signal)
+      const result = await runtime.kittyFiles.read(params.terminal, params, signal)
       const budget = remoteFileContentBudget(clientKind, requestId)
       if (budget !== undefined && remoteRpcResultExceedsContentBudget(result, budget)) {
         throw new Error('Kitty image file exceeds the connection reply limit')

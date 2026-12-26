@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
-import { isWatcherProcessFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
+import { subscribeViaWatcherProcess } from '../../../filesystem/watcher-process/parcel-watcher-process'
+import { isWatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type { WorktreeBaseWatchTarget } from '../creation/worktree-base-directory-event-filter'
 import type {
   WorktreeBasePollEvent,
@@ -10,7 +10,7 @@ import type {
 import { readWorktreeStats } from '../stat-worker/worktree-stat-client'
 import { createSingleFlight } from './single-flight-promise'
 import { createGitCommonWatchReconciliation } from './worktree-git-common-watch-reconciliation'
-import { onRepoActivity } from './worktree-activity-signal'
+import { onRepoActivity } from '../../../workspaces/catalog/worktree-activity-signal'
 import { startGitCommonPolling } from './worktree-git-common-polling'
 import { createNativeUpgradePoll } from './worktree-git-common-native-upgrade-poll'
 
@@ -68,10 +68,20 @@ export async function startGitCommonNarrowWatch(
 
   const shouldUsePollingFallback = (error: unknown): boolean =>
     isWatcherProcessFailure(error) &&
-    (error.code === 'supervisor_crash_fuse' || error.code === 'process_unavailable')
+    ['supervisor_crash_fuse', 'process_unavailable', 'subscribe_timeout'].includes(error.code)
 
-  const ensurePollingFallback = (): Promise<void> =>
-    pollingFallback.run(() => {
+  const reportWatchIssue = (error: Error): void =>
+    onWatchError ? onWatchError(error) : onEvents([{ type: 'update', path: worktreesDir }])
+
+  const disableNativeUpgradeIfTimeout = (error: unknown): void => {
+    if (isWatcherProcessFailure(error) && error.code === 'subscribe_timeout') {
+      upgradePoll.disable()
+    }
+  }
+
+  const ensurePollingFallback = (error?: unknown): Promise<void> => {
+    disableNativeUpgradeIfTimeout(error)
+    return pollingFallback.run(() => {
       stopExistencePoll()
       usingPollingFallback = true
       return reconciliation
@@ -97,6 +107,7 @@ export async function startGitCommonNarrowWatch(
           upgradePoll.arm()
         })
     })
+  }
 
   const upgradeFromPollingFallback = async (): Promise<void> => {
     if (
@@ -215,14 +226,10 @@ export async function startGitCommonNarrowWatch(
             return
           }
           if (error) {
-            if (onWatchError) {
-              onWatchError(error)
-            } else {
-              onEvents([{ type: 'update', path: worktreesDir }])
-            }
+            reportWatchIssue(error)
             if (shouldUsePollingFallback(error)) {
               teardown()
-              void ensurePollingFallback().catch(() => {
+              void ensurePollingFallback(error).catch(() => {
                 if (!disposed) {
                   armExistencePoll()
                 }
@@ -247,11 +254,7 @@ export async function startGitCommonNarrowWatch(
           // Child crashes lose events during resubscribe; force structural resync.
           onInterruption: () => {
             if (!disposed && active && generation === nativeSubscriptionGeneration) {
-              if (onWatchError) {
-                onWatchError(new Error('Git common watcher interrupted'))
-              } else {
-                onEvents([{ type: 'update', path: worktreesDir }])
-              }
+              reportWatchIssue(new Error('Git common watcher interrupted'))
             }
           },
           // Dropped/overflowed batches identify no paths; always widen beyond the watcher-error cooldown.
@@ -261,10 +264,8 @@ export async function startGitCommonNarrowWatch(
             }
             if (onOverflow) {
               onOverflow()
-            } else if (onWatchError) {
-              onWatchError(new Error('Git common watcher overflowed'))
             } else {
-              onEvents([{ type: 'update', path: worktreesDir }])
+              reportWatchIssue(new Error('Git common watcher overflowed'))
             }
           }
         }
@@ -285,10 +286,11 @@ export async function startGitCommonNarrowWatch(
         return false
       }
       if (shouldUsePollingFallback(error)) {
+        disableNativeUpgradeIfTimeout(error)
         if (usingPollingFallback) {
           return false
         }
-        await ensurePollingFallback()
+        await ensurePollingFallback(error)
         return subscription !== null
       }
       return false

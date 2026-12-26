@@ -1,4 +1,4 @@
-import type { BrowserWindow } from 'electron'
+import type { BroadcastableWindow } from '../../../host/full-window-broadcast-port'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   clearSparseCheckoutStateCache,
@@ -6,7 +6,7 @@ import {
   onSparseCheckoutStateChanged
 } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
-import { notifyWorktreesChanged } from '../worktree-remote'
+import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
 
 let activeStore: Store | undefined
 
@@ -22,7 +22,7 @@ export function invalidateSparseCheckoutCacheForRepoId(repoId: string): void {
 
 /** Publish stale-while-revalidate sparse flips as worktree changes and keep store lookup wired for watcher invalidation. */
 export function registerSparseCheckoutCacheInvalidation(
-  mainWindow: BrowserWindow,
+  mainWindow: BroadcastableWindow | null,
   store: Store
 ): () => void {
   activeStore = store

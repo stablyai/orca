@@ -10,8 +10,7 @@ import {
   KEYBINDING_DEFINITIONS,
   getKeybindingPlatform,
   getLegacySearchBindings,
-  isDigitIndexActionId,
-  isKeybindingActionId
+  isDigitIndexActionId
 } from './definitions'
 import { keybindingConflictIdentities } from './matching-key'
 import {
@@ -66,29 +65,6 @@ export function getDefaultBindings(
   return normalized.slice()
 }
 
-export function hasCustomEditorF1Binding(overrides?: KeybindingOverrides): boolean {
-  return Object.entries(overrides ?? {}).some(([actionId, bindings]) => {
-    if (
-      actionId === 'editor.commandPalette' ||
-      !isKeybindingActionId(actionId) ||
-      !Array.isArray(bindings)
-    ) {
-      return false
-    }
-    const definition = DEFINITIONS_BY_ID.get(actionId)
-    if (definition?.scope !== 'editor' && definition?.conflictGroup !== 'editor') {
-      return false
-    }
-    return bindings.some((binding) => {
-      const normalized = normalizeKeybindingWithOptions(
-        binding,
-        normalizeOptionsForAction(actionId)
-      )
-      return normalized.ok && normalized.value === 'F1'
-    })
-  })
-}
-
 function getConfiguredBindings(
   actionId: KeybindingActionId,
   platform: NodeJS.Platform,
@@ -115,9 +91,6 @@ function getConfiguredBindings(
       )
       return normalized.ok ? [normalized.value] : []
     })
-  }
-  if (actionId === 'editor.commandPalette' && hasCustomEditorF1Binding(overrides)) {
-    return []
   }
   return definition ? getDefaultBindings(definition, platform) : []
 }
@@ -320,4 +293,21 @@ export function keybindingIsActiveInContext(
     return true
   }
   return isKeybindingAllowedInTerminal(definition)
+}
+
+export function getActiveKeybindingsInContext(
+  definition: KeybindingDefinition,
+  platform: NodeJS.Platform,
+  overrides?: KeybindingOverrides,
+  options?: KeybindingMatchOptions
+): string[] {
+  if (keybindingIsActiveInContext(definition, options)) {
+    return getEffectiveKeybindingsForDefinition(definition, platform, overrides)
+  }
+  if (definition.allowInTerminal !== 'non-default-chords' || !overrides?.[definition.id]) {
+    return []
+  }
+  return getEffectiveKeybindingsForDefinition(definition, platform, overrides).filter(
+    (binding) => !isDefaultKeybinding(definition, binding, platform)
+  )
 }

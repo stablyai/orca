@@ -1,8 +1,6 @@
-import { copyFileSync } from 'node:fs'
 import { expect, it, vi } from 'vitest'
 import { retryRead } from './imessage-retry'
-import { disconnect } from './imessage-state'
-import { connect, scan } from './chat-db-reader'
+import { scan } from './chat-db-reader'
 import { fixture, rich, start } from './self-chat.test-fixture'
 import { decodeBody } from './text-codec'
 
@@ -38,13 +36,20 @@ it('only reads fresh verified text and recovers a late WAL join once across rest
   expect(messages).toEqual(['“hi”\n🍏', 'late'])
 })
 
-it('pauses durably on replacement', () => {
-  const { reader, writer } = fixture()
-  writer.exec('PRAGMA wal_checkpoint(TRUNCATE)')
-  const path = `${reader.path}.copy`
-  copyFileSync(reader.path, path)
-  expect(() => scan({ ...reader, path }, start, () => {})).toThrow('IMESSAGE_PAUSED')
-  expect(() => scan(reader, start, () => {})).toThrow('IMESSAGE_PAUSED')
+it('reads the caption of a real photo, not of other attachments', () => {
+  const { reader, addPhoto } = fixture()
+  // NSMutableAttributedString body: U+FFFC, then "what is this?"
+  const caption = Buffer.from(
+    '040b73747265616d747970656481e803840140848484194e534d757461626c6541747472696275746564537472696e67008484124e5341747472696275746564537472696e67008484084e534f626a6563740085928484840f4e534d757461626c65537472696e67018484084e53537472696e67019584012b10efbfbc7768617420697320746869733f86',
+    'hex'
+  )
+  addPhoto(caption, 0, start, 'image/heic')
+  addPhoto('\ufffc', 0, start)
+  addPhoto('\ufffd\ufffc', 0, start)
+  addPhoto('\ufffcnotes', 0, start, 'application/pdf')
+  const messages: string[] = []
+  scan(reader, start, (row) => messages.push(row.text))
+  expect(messages).toEqual(['what is this?'])
 })
 
 it('rejects malformed rich text without extracting partial commands', () => {
@@ -72,30 +77,17 @@ it('rolls back extended SQLite busy and locked errors without losing the deliver
   expect(scan(reader, start, () => {}).accepted).toBe(0)
 })
 
-it('resumes after a missing file and allows an explicit fresh connection after a durable pause', () => {
-  const { reader, add, writer } = fixture()
-  add('pending')
-  expect(() =>
-    retryRead(() => scan({ ...reader, path: `${reader.path}.missing` }, start, () => {}))
-  ).toThrow('IMESSAGE_BUSY')
+it('revalidates a replacement database and retains unread rows after the previous cursor', () => {
+  const { reader, add } = fixture()
+  add('seen')
   expect(scan(reader, start, () => {}).accepted).toBe(1)
-  writer.exec('DELETE FROM message WHERE ROWID=2')
-  expect(() => scan(reader, start, () => {})).toThrow('IMESSAGE_PAUSED')
-  disconnect(reader.state, reader.connection, reader.target)
-  const next = connect(reader.state, reader.path, reader.target, start)
-  expect(scan({ ...reader, connection: next }, start, () => {}).accepted).toBe(0)
-})
-
-it.each(['EPERM', 'EACCES'])('keeps the reader paused across restart after %s', (code) => {
-  const { reader, add, restart } = fixture()
-  add('pending')
-  expect(() =>
-    retryRead(() =>
-      scan(reader, start, () => {
-        throw Object.assign(new Error('permission denied'), { code })
-      })
-    )
-  ).toThrow('IMESSAGE_PAUSED')
-  restart()
-  expect(() => scan(reader, start, () => {})).toThrow('IMESSAGE_PAUSED')
+  const replacement = fixture()
+  replacement.add('seen')
+  replacement.add('unread')
+  const { path } = replacement.reader
+  const restored = { ...reader, path }
+  const seen: string[] = []
+  scan(restored, start, (row) => seen.push(row.text))
+  scan(restored, start, (row) => seen.push(row.text))
+  expect(seen).toEqual(['unread'])
 })

@@ -1,9 +1,11 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyCreationDisposition } from '../../../shared/terminal/pty/lifecycle/pty-creation-disposition'
 import { TerminalCreationWork } from '../terminal-host/terminal-creation-work'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
 import { normalizePtySize } from '../protocol/daemon-pty-size'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { createDaemonPtyEnvironment } from './spawn-environment'
+import { isInheritedVsCodeGitAskpassDead } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { createPtyShellLaunchPlan } from './shell-launch-plan'
 import { spawnNativeDaemonPty, type SpawnedDaemonPty } from './native-pty-spawn'
 import {
@@ -24,6 +26,7 @@ export type PtySubprocessOptions = {
   sessionId: string
   cols: number
   rows: number
+  cell?: PtyCellSize
   cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -70,7 +73,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
   const work = new TerminalCreationWork()
   try {
     const size = normalizePtySize(opts.cols, opts.rows)
-    const env = createDaemonPtyEnvironment(opts)
+    const env = createDaemonPtyEnvironment(opts, await isInheritedVsCodeGitAskpassDead())
     const launch = createPtyShellLaunchPlan(opts, env)
 
     await preflightPtySpawn({
@@ -94,6 +97,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         env,
         cols: size.cols,
         rows: size.rows,
+        cell: opts.cell,
         windowsFallbackAttempts: launch.windowsFallbackAttempts,
         // User-configured shell args can carry a command (`pwsh -Command ...`); never respawn those.
         primaryArgsRespawnSafe:
