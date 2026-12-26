@@ -24042,7 +24042,8 @@
         },
         "empty": {
           "title": "開始與 {{value0}} 聊天",
-          "subtitle": "讓 {{value0}} 檢查程式碼、解釋輸出或進行修改。"
+          "subtitle": "讓 {{value0}} 檢查程式碼、解釋輸出或進行修改。",
+          "readOnlySubtitle": "讓 {{value0}} 檢查程式碼或解釋輸出。"
         }
       },
       "stop": "停止代理程式",
@@ -25743,6 +25744,15 @@
       },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
+      },
+      "runLocation": {
+        "title": "這個對話在哪裏執行",
+        "local": "本機",
+        "cloud": "雲端",
+        "localDescription": "處理這個工作區的檔案",
+        "cloudPushesDescription": "在 {{agent}} 的雲端執行，使用你 GitHub 儲存庫的副本。它可以不先詢問就推送分支並開啟 pull request。",
+        "cloudChangesStayDescription": "在 {{agent}} 的雲端執行，使用你 GitHub 存放庫的副本。它修改的檔案只會留在雲端。",
+        "moveFailed": "無法更改這個對話的執行位置，請再試一次。"
       }
     },
     "tab": {

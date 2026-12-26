@@ -24004,7 +24004,8 @@
         },
         "empty": {
           "title": "Chat mit {{value0}} starten",
-          "subtitle": "{{value0}} bitten, Code zu prüfen, Ausgaben zu erklären oder eine Änderung vorzunehmen."
+          "subtitle": "{{value0}} bitten, Code zu prüfen, Ausgaben zu erklären oder eine Änderung vorzunehmen.",
+          "readOnlySubtitle": "{{value0}} bitten, Code zu prüfen oder Ausgaben zu erklären."
         }
       },
       "stop": "Agenten stoppen",
@@ -25699,6 +25700,15 @@
         "phaseTitle": "Phase {{index}}",
         "phasePosition": "Phase {{position}}/{{phases}}",
         "notListed": "{{count}} weitere nicht aufgeführt"
+      },
+      "runLocation": {
+        "title": "Wo dieser Chat läuft",
+        "local": "Lokal",
+        "cloud": "Cloud",
+        "localDescription": "Arbeitet mit den Dateien in diesem Workspace",
+        "cloudPushesDescription": "Läuft in der Cloud von {{agent}} mit einer Kopie deines GitHub-Repos. Ohne Rückfrage kann dort ein Branch gepusht und ein Pull Request geöffnet werden.",
+        "cloudChangesStayDescription": "Läuft in der Cloud von {{agent}} mit einer Kopie deines GitHub-Repos. Dort geänderte Dateien bleiben in der Cloud.",
+        "moveFailed": "Der Ort für diesen Chat konnte nicht geändert werden. Versuch es noch einmal."
       }
     },
     "tab": {

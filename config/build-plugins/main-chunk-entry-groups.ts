@@ -39,6 +39,7 @@ export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
   'journal-sql-reader-entry',
   'plugin-host-entry',
   'browser-extension-native-host-supervisor-entry',
+  'cloud-chat-bridge-entry',
   'computer-sidecar',
   'parcel-watcher-process-entry',
   'orcad/orcad-local-serve-selection-entry'
@@ -94,6 +95,7 @@ export const ZOD_FREE_WORKER_ENTRY_NAMES = [
   'codex-project-trust-worker-entry',
   'codex-history-disk-usage-worker-entry',
   'codex-rollout-history-references-worker-entry',
+  'cloud-chat-bridge-entry',
   'computer-sidecar',
   'github-cache-writer-worker-entry',
   'parcel-watcher-process-entry',

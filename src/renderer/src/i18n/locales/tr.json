@@ -23909,7 +23909,8 @@
         },
         "empty": {
           "title": "{{value0}} ile bir sohbet başlatın",
-          "subtitle": "{{value0}} ajanından kodu incelemesini, çıktıyı açıklamasını veya bir değişiklik yapmasını isteyin."
+          "subtitle": "{{value0}} ajanından kodu incelemesini, çıktıyı açıklamasını veya bir değişiklik yapmasını isteyin.",
+          "readOnlySubtitle": "{{value0}} ajanından kodu incelemesini veya çıktıyı açıklamasını isteyin."
         }
       },
       "stop": "Ajanı durdur",
@@ -25567,6 +25568,15 @@
         "phaseTitle": "Aşama {{index}}",
         "phasePosition": "Aşama {{position}}/{{phases}}",
         "notListed": "{{count}} tanesi daha listelenmiyor"
+      },
+      "runLocation": {
+        "title": "Bu sohbetin çalıştığı yer",
+        "local": "Yerel",
+        "cloud": "Bulut",
+        "localDescription": "Bu çalışma alanındaki dosyalarla çalışır",
+        "cloudPushesDescription": "{{agent}} bulutunda, GitHub deponuzun bir kopyasıyla çalışır. Sormadan bir dal gönderip pull request açabilir.",
+        "cloudChangesStayDescription": "{{agent}} bulutunda, GitHub deponuzun bir kopyasıyla çalışır. Yaptığı dosya değişiklikleri orada kalır.",
+        "moveFailed": "Bu sohbetin çalıştığı yer değiştirilemedi. Tekrar deneyin."
       }
     },
     "tab": {

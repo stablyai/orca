@@ -22730,7 +22730,8 @@
         },
         "empty": {
           "title": "{{value0}} とチャットを開始する",
-          "subtitle": "{{value0}} にコードの検査、出力の説明、または変更を依頼してください。"
+          "subtitle": "{{value0}} にコードの検査、出力の説明、または変更を依頼してください。",
+          "readOnlySubtitle": "{{value0}} にコードの検査または出力の説明を依頼してください。"
         }
       },
       "stop": "Agent を停止",
@@ -24557,6 +24558,15 @@
         "phaseTitle": "フェーズ {{index}}",
         "phasePosition": "フェーズ {{position}}/{{phases}}",
         "notListed": "他 {{count}} 件は一覧にありません"
+      },
+      "runLocation": {
+        "title": "このチャットの実行場所",
+        "local": "ローカル",
+        "cloud": "クラウド",
+        "localDescription": "このワークスペースのファイルで作業します",
+        "cloudPushesDescription": "{{agent}} のクラウドで、GitHub リポジトリのコピーを使って実行します。確認なしでブランチをプッシュし、プルリクエストを作成することがあります。",
+        "cloudChangesStayDescription": "{{agent}} のクラウドで、GitHub リポジトリのコピーを使って実行します。ファイルの変更はクラウドに残り、ここには反映されません。",
+        "moveFailed": "チャットの実行場所を変更できませんでした。もう一度お試しください。"
       }
     },
     "tab": {

@@ -5,7 +5,10 @@ import {
   hasReplayAccountIdentity,
   replayLaunchDirectoryMatches
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
-import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  agentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { applyStructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { ACP_LAUNCH_SPECS } from '../../../agent-acp/acp-launch-registry'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
@@ -23,6 +26,12 @@ import { CODEX_CLI_CONVERSATIONS } from '../../../codex/history/journal-views/co
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import { followsDesktopClaudeSelection } from '../../../claude/structured/launch/claude-launch-account'
 import { supportsClaudeStructuredLocation } from '../../../claude/structured/launch/claude-structured-location-support'
+import {
+  hostRunsCloudChats,
+  supportsCloudChatLocation
+} from '../../../cloud-chat/launch/cloud-chat-bridge-launch'
+import { resolveClaudeCloudAccountHome } from './claude-cloud-account-home'
+import { isCloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { supportsAcpStructuredLocation } from '../../../acp/session/acp-structured-location-support'
 import { PI_RPC_RUNTIME_METADATA } from '../../../pi/rpc-runtime-metadata'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -168,10 +177,10 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
   }
 }
 
-async function resolveCodexAccountHomePath(
+async function resolveCodexAccountHome(
   request: StructuredAgentAccountHomeRequest,
   services: StructuredAgentAccountHomeServices
-): Promise<string> {
+): Promise<AgentSessionAccountHome> {
   const { launchEnv, purpose, workspacePath, location } = request
   const codexHome = await resolveStructuredCodexAccountHomePath({
     launchEnv,
@@ -192,7 +201,17 @@ async function resolveCodexAccountHomePath(
       repoDecision: services.workspaceTrustRepoDecision(location)
     })
   }
-  return codexHome
+  return agentSessionAccountHome(CODEX_STRUCTURED_AGENT, codexHome)
+}
+
+/** A cloud chat belongs to the account that started it: the one its agent's local chats would use. */
+function cloudChatMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
+  return {
+    ...acpMetadata(spec),
+    supportsLocation: supportsCloudChatLocation,
+    resolveAccountHome:
+      spec.agent === 'claude-cloud' ? resolveClaudeCloudAccountHome : resolveCodexAccountHome
+  }
 }
 
 // One roster supplies both metadata readers and the host's synchronous adapter factories.
@@ -207,11 +226,7 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
       ...CODEX_CLI_CONVERSATIONS,
       supportsLocation: (location) => supportsCodexStructuredLocation(location),
       launchFollowsSelection: () => true,
-      resolveAccountHome: async (request, services) =>
-        agentSessionAccountHome(
-          CODEX_STRUCTURED_AGENT,
-          await resolveCodexAccountHomePath(request, services)
-        )
+      resolveAccountHome: resolveCodexAccountHome
     }
   },
   {
@@ -237,11 +252,13 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
         )
     }
   },
-  ...ACP_LAUNCH_SPECS.map((spec): StructuredAgentRuntimeCatalogEntry => ({
-    kind: 'acp',
-    metadata: acpMetadata(spec),
-    spec
-  }))
+  ...ACP_LAUNCH_SPECS.filter((spec) => !isCloudChatAgent(spec.agent) || hostRunsCloudChats()).map(
+    (spec): StructuredAgentRuntimeCatalogEntry => ({
+      kind: 'acp',
+      metadata: isCloudChatAgent(spec.agent) ? cloudChatMetadata(spec) : acpMetadata(spec),
+      spec
+    })
+  )
 ]
 
 export const STRUCTURED_AGENT_RUNTIME_METADATA: readonly StructuredAgentRuntimeMetadata[] =

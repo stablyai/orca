@@ -1,5 +1,6 @@
 // Install on the agent's chat host without a workspace; negotiate install.v1/remove.v1 and stream a snapshot followed by state revisions.
 
+import { agentWithLocalSettings } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   ManagedRuntimeAgentParams,
@@ -160,7 +161,7 @@ function acpInstallation(
     // New chats start on a ready host program instead, so it needs no install.
     findExternal: async () =>
       (await findExternalCommand()) || (await structuredAgentHostAlternativeReady(agent, runtime)),
-    ...managedRuntimeUpdatePolicy(runtime, spec.agent, spec),
+    ...managedRuntimeUpdatePolicy(runtime, agentWithLocalSettings(spec.agent), spec),
     // Chats, starts, copies, sign-ins and children not proven gone all hold the gate's fence.
     fence: (work) =>
       launchGate

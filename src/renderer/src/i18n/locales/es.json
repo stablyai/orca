@@ -23000,7 +23000,8 @@
         },
         "empty": {
           "title": "Iniciar un chat con {{value0}}",
-          "subtitle": "Pídale a {{value0}} que inspeccione el código, explique el resultado o realice un cambio."
+          "subtitle": "Pídale a {{value0}} que inspeccione el código, explique el resultado o realice un cambio.",
+          "readOnlySubtitle": "Pídale a {{value0}} que inspeccione el código o explique el resultado."
         }
       },
       "stop": "Detener el agente",
@@ -24850,6 +24851,15 @@
         "phaseTitle": "Fase {{index}}",
         "phasePosition": "Fase {{position}}/{{phases}}",
         "notListed": "{{count}} más sin mostrar"
+      },
+      "runLocation": {
+        "title": "Dónde se ejecuta este chat",
+        "local": "Local",
+        "cloud": "Nube",
+        "localDescription": "Trabaja con los archivos de este espacio de trabajo",
+        "cloudPushesDescription": "Se ejecuta en la nube de {{agent}} con una copia de tu repositorio de GitHub. Puede subir una rama y abrir un pull request sin preguntar.",
+        "cloudChangesStayDescription": "Se ejecuta en la nube de {{agent}} con una copia de tu repositorio de GitHub. Los cambios que haga en los archivos se quedan allí.",
+        "moveFailed": "No se pudo cambiar dónde se ejecuta este chat. Inténtalo de nuevo."
       }
     },
     "tab": {

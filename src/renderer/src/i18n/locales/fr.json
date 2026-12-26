@@ -23657,7 +23657,8 @@
         },
         "empty": {
           "title": "Démarrer un chat avec {{value0}}",
-          "subtitle": "Demandez à {{value0}} d'inspecter du code, d'expliquer une sortie ou de faire une modification."
+          "subtitle": "Demandez à {{value0}} d'inspecter du code, d'expliquer une sortie ou de faire une modification.",
+          "readOnlySubtitle": "Demandez à {{value0}} d'inspecter du code ou d'expliquer une sortie."
         }
       },
       "stop": "Arrêter l'agent",
@@ -25507,6 +25508,15 @@
         "phaseTitle": "Phase {{index}}",
         "phasePosition": "Phase {{position}}/{{phases}}",
         "notListed": "{{count}} de plus non répertorié(s)"
+      },
+      "runLocation": {
+        "title": "Où s’exécute ce chat",
+        "local": "Local",
+        "cloud": "Cloud",
+        "localDescription": "Travaille sur les fichiers de cet espace de travail",
+        "cloudPushesDescription": "S’exécute dans le cloud de {{agent}} sur une copie de votre dépôt GitHub. Il peut pousser une branche et ouvrir une pull request sans demander.",
+        "cloudChangesStayDescription": "S’exécute dans le cloud de {{agent}} sur une copie de votre dépôt GitHub. Les fichiers qu’il modifie y restent.",
+        "moveFailed": "Impossible de changer l’endroit où s’exécute ce chat. Réessayez."
       }
     },
     "tab": {

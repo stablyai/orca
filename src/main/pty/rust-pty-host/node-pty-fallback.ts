@@ -14,7 +14,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 
 let ensureSpawnHelperPromise: Promise<void> | null = null
 
-async function ensureNodePtySpawnHelperExecutableAsync(): Promise<void> {
+export async function ensureNodePtySpawnHelperExecutableAsync(): Promise<void> {
   if (!usesNodePtySpawnHelper(process.platform)) {
     return
   }

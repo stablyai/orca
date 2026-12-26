@@ -24056,7 +24056,8 @@
         },
         "empty": {
           "title": "Start a chat with {{value0}}",
-          "subtitle": "Ask {{value0}} to inspect code, explain output, or make a change."
+          "subtitle": "Ask {{value0}} to inspect code, explain output, or make a change.",
+          "readOnlySubtitle": "Ask {{value0}} to inspect code or explain output."
         }
       },
       "stop": "Stop the agent",
@@ -25757,6 +25758,15 @@
         "phaseTitle": "Phase {{index}}",
         "phasePosition": "Phase {{position}}/{{phases}}",
         "notListed": "{{count}} more not listed"
+      },
+      "runLocation": {
+        "title": "Where this chat runs",
+        "local": "Local",
+        "cloud": "Cloud",
+        "localDescription": "Works on the files in this workspace",
+        "cloudPushesDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It can push a branch and open a pull request without asking.",
+        "cloudChangesStayDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. File changes it makes stay there.",
+        "moveFailed": "Couldn't change where this chat runs. Try again."
       }
     },
     "tab": {

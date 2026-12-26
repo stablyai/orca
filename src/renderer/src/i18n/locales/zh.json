@@ -22647,7 +22647,8 @@
         },
         "empty": {
           "title": "开始与 {{value0}} 聊天",
-          "subtitle": "让 {{value0}} 检查代码、解释输出或进行修改"
+          "subtitle": "让 {{value0}} 检查代码、解释输出或进行修改",
+          "readOnlySubtitle": "让 {{value0}} 检查代码或解释输出"
         }
       },
       "stop": "停止智能体",
@@ -24482,6 +24483,15 @@
         "phaseTitle": "阶段 {{index}}",
         "phasePosition": "阶段 {{position}}/{{phases}}",
         "notListed": "另有 {{count}} 个未列出"
+      },
+      "runLocation": {
+        "title": "此聊天的运行位置",
+        "local": "本地",
+        "cloud": "云端",
+        "localDescription": "处理此工作区中的文件",
+        "cloudPushesDescription": "在 {{agent}} 的云端运行，使用 GitHub 仓库的副本。它可以不经询问就推送分支并创建 pull request。",
+        "cloudChangesStayDescription": "在 {{agent}} 的云端运行，使用 GitHub 仓库的副本。它修改的文件只会留在云端。",
+        "moveFailed": "无法更改此聊天的运行位置，请重试。"
       }
     },
     "tab": {

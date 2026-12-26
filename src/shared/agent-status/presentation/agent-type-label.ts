@@ -6,7 +6,9 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   ...TUI_AGENT_DISPLAY_NAMES,
   qodercli: 'Qoder CLI',
   qoderclicn: 'Qoder CLI China',
-  dsb: 'DeepSeek Build'
+  dsb: 'DeepSeek Build',
+  'claude-cloud': 'Claude Cloud',
+  'codex-cloud': 'Codex Cloud'
 }
 
 export function formatAgentTypeLabel(
