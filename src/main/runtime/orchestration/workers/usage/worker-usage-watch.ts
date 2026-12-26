@@ -6,7 +6,7 @@ import {
   recordSettledWorkerUsage,
   type FederatedWorkerUsageRead
 } from './worker-usage-recorder'
-import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../../host/host-shutdown-state'
 
 /** A written Dispatch may just have settled: read it once its usage logs have its last turn. */
 const FIRST_PASS_DELAY_MS = SETTLE_DELAY_MS + 5_000
