@@ -1,4 +1,4 @@
-import { needsResumeCommand } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { needsResumeCommand } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { forgetHostSleptTerminal, isHostSleptTerminal } from './attachment/host-slept-terminals'
 import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'

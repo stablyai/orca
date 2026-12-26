@@ -1,5 +1,5 @@
 import { paneFailure } from './manual-switch-progress'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as timeout } from '../../session-lifecycle/projection/automatic-pane-move'
 import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
 import { discoverChats, quotaCheck } from './manual-switch-chats'

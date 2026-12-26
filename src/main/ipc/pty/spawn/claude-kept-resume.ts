@@ -1,21 +1,21 @@
 import {
   RESUME_COMMAND_REQUIRED,
   resumeAccountErrors
-} from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+} from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { coldRestoreSource } from '../../../pty/host-env/saved-resume-admission'
 import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
 import type { PtySpawnOperationState } from './spawn-operation-state'
 import { dirname } from 'node:path'
-import * as folders from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import * as folders from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   tokenizeStartupCommand,
   quoteStartupArg,
   type AgentStartupShell
-} from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { nameLocalTypedLineShell } from '../../../runtime/terminal/launch/agent-launch-typed-line-shell'
-import * as sessions from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import * as sessions from '#shared/agent-session/lifecycle/agent-session-resume'
 import { claudeProfileHomeAccountId } from '../../../claude-accounts/profiles/claude-profile-paths'
 import * as profiles from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'

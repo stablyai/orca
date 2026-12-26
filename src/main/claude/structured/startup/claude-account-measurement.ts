@@ -1,5 +1,5 @@
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
-import { claudeConfigFolderKey } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { claudeConfigFolderKey } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import {
   parseClaudeCliVersion,
   claudeVersionReaches
