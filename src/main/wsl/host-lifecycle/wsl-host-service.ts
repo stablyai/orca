@@ -191,8 +191,8 @@ export class WslHostService {
     if (!options.background && !options.noBoot) {
       this.requestedReconnects.reset(environmentId)
     }
-    const { deps, removing, parked } = this
-    const port = { deps, connector: this.wsl, removing, parked }
+    const { deps, removing, parked, board } = this
+    const port = { deps, connector: this.wsl, removing, parked, board }
     await this.requestedReconnects.holdDuring(environmentId, () =>
       connectWslHostForUser(port, record, { ...options, withdrawPendingRemoval })
     )

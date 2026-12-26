@@ -2227,6 +2227,7 @@
       "ambiguousCharactersKeywordHighlight": "surligner",
       "settingsFile": {
         "edit": "Modifier le fichier",
+        "footer": "Les préférences transférables sont enregistrées dans <path />.",
         "unreadable": "Orca ne peut pas lire ce fichier et conserve donc les paramètres précédents.",
         "unwritable": "Orca ne peut pas enregistrer les modifications dans ce fichier.",
         "pending": "Les modifications apportées ici sont conservées sur cet ordinateur.",
@@ -3556,7 +3557,8 @@
           "pendingRemovalRefused": "Le serveur a conservé un projet que vous avez supprimé pendant qu'il était hors ligne",
           "removeProjectHostUnreachable": "Son serveur est injoignable. Supprimez-le maintenant de ce bureau, et Orca le supprimera du serveur à la reconnexion.",
           "removeProjectLocallyNow": "Supprimer de ce bureau maintenant",
-          "removeProjectHostDisconnected": "Son serveur est déconnecté. Supprimez-le maintenant de ce bureau, et Orca le supprimera du serveur lorsque vous vous reconnecterez."
+          "removeProjectHostDisconnected": "Son serveur est déconnecté. Supprimez-le maintenant de ce bureau, et Orca le supprimera du serveur lorsque vous vous reconnecterez.",
+          "actionNotLoaded": "Réessayez. En cas de nouvel échec, redémarrez Orca."
         },
         "settings": {
           "e12dab333b": "Échec du changement de serveur"
@@ -8743,6 +8745,7 @@
           "folder": "Dossier",
           "projectType": "Type de projet",
           "gitRequiredForGitRepo": "Git est requis pour un dépôt Git. Choisissez Dossier pour en créer un sans Git.",
+          "insideGitRepo": "Cet emplacement se trouve dans le dépôt Git {{repo}}. Le projet sera un dépôt distinct, imbriqué dans celui-ci. Choisissez Dossier pour en créer un sans dépôt propre.",
           "c7b9f94456": "Créer un nouveau projet",
           "b100311784": "Nommez-le et Orca créera un vrai projet avec des valeurs par défaut sensées.",
           "685b5eefe1": "{{kind}} dans {{parent}}",
@@ -10655,6 +10658,7 @@
           "a5c16712c1": "Plusieurs remotes détectés. Tapez un nom de remote (par ex.",
           "9a14ec7400": "Choisissez une branche de base ci-dessous",
           "086ce7f369": "Suit la branche principale ({{value0}})",
+          "followingReviewBase": "Suit la PR ou MR de cette branche",
           "2f3cda96f5": "Épinglé pour ce dépôt",
           "ee110e1830": "Aucun ref de base par défaut"
         },
@@ -15880,7 +15884,8 @@
           "windowsBuildUnsupported": "Cet hôte exécute une version de Windows antérieure à Windows 10 et Windows Server 2016 ; il ne peut donc pas exécuter le serveur d’Orca. Utilisez un hôte avec une version plus récente de Windows, ou un hôte Linux ou macOS.",
           "windowsNoExtractor": "Cet hôte Windows ne dispose ni de tar.exe ni de la commande Expand-Archive de PowerShell ; Orca ne peut donc pas y décompresser son serveur. Installez Windows PowerShell 5.1 sur l’hôte, puis reconnectez-vous.",
           "linkedProjects": "Le serveur Orca de cet hôte avait déjà {{paths}} ; ce bureau utilise donc maintenant la copie du serveur. Les onglets de ce bureau et {{count}} automatisations à cet endroit n’ont pas été déplacés, et les worktrees qu’il y a créés apparaissent comme worktrees externes.",
-          "olderTerminals": "{{count}} terminaux lancés par une version antérieure d’Orca sont toujours en cours d’exécution sur cet hôte et ne s’arrêtent pas d’eux-mêmes. Fermez-les dans cette version d’Orca ou arrêtez-les sur l’hôte, puis reconnectez-vous."
+          "olderTerminals": "{{count}} terminaux lancés par une version antérieure d’Orca sont toujours en cours d’exécution sur cet hôte et ne s’arrêtent pas d’eux-mêmes. Fermez-les dans cette version d’Orca ou arrêtez-les sur l’hôte, puis reconnectez-vous.",
+          "runtimeMissingLibrary": "Il manque à cet hôte une bibliothèque système dont le serveur d’Orca a besoin, généralement libstdc++. Installez-la sur l’hôte (Alpine : apk add libstdc++ ; Debian ou Ubuntu : apt install libstdc++6), puis reconnectez-vous."
         },
         "deltaMove": {
           "action": "Déplacer les nouveaux projets…",
@@ -23983,7 +23988,6 @@
         "prompt": "Prompt",
         "result": "Résultat",
         "close": "Fermer",
-        "needsYou": "Vous attend",
         "agentNeedsYou": "{{name}} vous attend",
         "mainNeedsYou": "L’agent principal vous attend",
         "show": "Afficher",
@@ -23992,7 +23996,9 @@
         },
         "loadingSteps": "Chargement de ses étapes…",
         "earlierSteps": "Les étapes précédentes ne sont pas affichées",
-        "stepsUnread": "Impossible de lire ses étapes"
+        "stepsUnread": "Impossible de lire ses étapes",
+        "readOnly": "Lecture seule",
+        "readOnlyReason": "Vous ne pouvez pas envoyer de message à un sous-agent"
       },
       "drop": {
         "messageTitle": "Déposez pour joindre à ce message",
@@ -27633,6 +27639,7 @@
       "fullPageView": "Cette page n’a pas de ligne dans la barre latérale",
       "archived": "Les espaces de travail archivés ne sont pas listés dans la barre latérale",
       "botsOff": "Ce bot ne figure pas dans la liste, car les bots sont masqués dans la barre latérale",
+      "projectsHidden": "Affichez la section Projets pour voir cet espace de travail",
       "botHidden": "Ce bot est en pause et masqué par les options des bots",
       "renameBotPage": "La page d’un bot ou d’un groupe n’est pas un worktree. Pour le renommer, utilisez Renommer dans le menu de sa ligne.",
       "renameUnlisted": "Cet espace de travail n’est pas listé dans la barre latérale pour le moment, il ne peut donc pas y être renommé."
@@ -27956,7 +27963,8 @@
     "workspaceDelete": {
       "startFailed": "Impossible de lancer la suppression",
       "startFailedDetail": "Rien n'a été supprimé. Réessayez."
-    }
+    },
+    "workspaceChangeNotSaved": "Impossible d'enregistrer la modification. Réessayez."
   },
   "editor": {
     "richMarkdown": {
@@ -28864,6 +28872,7 @@
       "systemDefaultNamed": "Système par défaut : {{value0}}",
       "systemDefaultMissingSignIn": "Aucune connexion Claude trouvée pour {{value0}}.",
       "systemDefaultExpiredSignIn": "La connexion Claude pour {{value0}} nécessite une nouvelle connexion.",
+      "systemDefaultSignInHelp": "Exécutez claude auth login dans un nouveau terminal sur {{value0}}, puis actualisez l'utilisation.",
       "systemDefaultIsSaved": "Système par défaut est connecté en tant que {{value0}}, qui est aussi un compte enregistré. Une version antérieure d'Orca a peut-être copié cette connexion à cet endroit. S'il ne s'agit pas de votre propre connexion, sélectionnez Système par défaut et exécutez claude /login.",
       "systemDefaultIsSavedDismiss": "Ignorer",
       "signInRequired": "Reconnectez-vous pour utiliser ce compte",
