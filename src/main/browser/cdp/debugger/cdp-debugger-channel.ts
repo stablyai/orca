@@ -13,6 +13,7 @@ import {
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
 import { noteGuestNetworkCommand } from './guest-network-record-release'
+import { readFullAxTree } from '../snapshots/full-ax-tree-read'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
 import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
 import {
@@ -20,6 +21,7 @@ import {
   runBoundedNativeDescribeNode,
   syncDescribeProbeBudgetAfterLeaseRelease
 } from './cdp-describe-probe-budget'
+import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
 type DeviceMetrics = Record<string, unknown> & { touch?: boolean }
@@ -193,7 +195,17 @@ export class CdpDebuggerChannel {
     let screencastHold: (() => void) | null = null
     try {
       screencastHold = this.trackScreencast(method, msgSessionId)
-      const pending = this.sendDebuggerCommand(method, params, sessionId)
+      const pending =
+        method === 'Accessibility.getFullAXTree'
+          ? readRemoteCliAdmittedPage(this.webContents.id, () =>
+              readFullAxTree(
+                (step, stepParams) =>
+                  this.webContents.debugger.sendCommand(step, stepParams, sessionId),
+                params,
+                () => !this.responder.isActiveClient(client)
+              )
+            )
+          : this.sendDebuggerCommand(method, params, sessionId)
       const reply = isAccessibilityTreeMethod(method)
         ? pending.then((result) => {
             if (!this.responder.isActiveClient(client)) {
