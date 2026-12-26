@@ -3048,7 +3048,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Emulador móvil"
+            "372d21d428": "Emulador móvil",
+            "shuttingDown": "Apagando…"
           }
         }
       },
@@ -9740,6 +9741,7 @@
           "a122332371": "wrk_… (dejar en blanco para búsqueda automática)",
           "dbdb0b0bd8": "Override de Workspace ID",
           "d70a5287a4": "Override opcional de Workspace ID si falla la búsqueda automática.",
+          "d5267cce63": "). La cookie de autenticación antigua por sí sola no es suficiente. La autenticación de OpenCode Go está basada en la web y se comparte entre las terminales de Windows y WSL.",
           "67e3c33670": "Cookie de sesión de OpenCode Go",
           "ea631977b5": "Configura los ajustes del proveedor OpenCode Go.",
           "4ac10b4d08": "OpenCode Go",
@@ -17504,7 +17506,9 @@
             "currentProjectLower": "proyecto actual",
             "project": "Proyecto",
             "hostScopeAriaLabel": "Host del historial de sesiones: {{value0}}",
-            "host": "Host"
+            "host": "Host",
+            "viewOptionsChangedAriaLabel": "Opciones de vista del historial de sesiones (cambiadas respecto al valor predeterminado: {{count}})",
+            "viewOptionsChanged": "Opciones de vista (cambiadas: {{count}})"
           },
           "AiVaultSessionDetails": {
             "resumeInWorktree": "Reanudar en worktree",
@@ -19113,6 +19117,8 @@
           "94756f08ba": "Cambiar a diff inline",
           "c98ce191da": "Este diff no tiene ningún archivo del lado modificado para abrir",
           "9b80bbe1de": "Abrir pestaña de archivo",
+          "executableAdded": "Bit de ejecución agregado",
+          "executableRemoved": "Bit de ejecución eliminado",
           "f0fd4174b5": "Abre la pestaña de archivo para usar la edición enriquecida de Markdown",
           "a10d9b8337": "Abrir archivo",
           "2076ecfc9c": "Cambio anterior",
