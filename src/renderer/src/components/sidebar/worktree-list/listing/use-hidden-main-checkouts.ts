@@ -7,9 +7,9 @@ import {
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getHiddenMainCheckouts } from '../../../../../../shared/sidebar-list/selection/hidden-main-checkouts'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getHiddenMainCheckouts } from '#shared/sidebar-list/selection/hidden-main-checkouts'
 
 type RecencyRows = { worktrees: Worktree[]; folderWorkspaces: FolderWorkspace[] }
 

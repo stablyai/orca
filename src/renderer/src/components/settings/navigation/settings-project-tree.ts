@@ -4,8 +4,8 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderWorkspaceHostIdentity } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { folderWorkspaceActivityAt } from '#shared/sidebar-list/folders/folder-workspace-order'
 import { isProjectsHiddenHost } from '../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
