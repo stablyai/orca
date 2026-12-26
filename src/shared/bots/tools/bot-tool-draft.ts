@@ -8,7 +8,7 @@ import {
   type BotToolServer
 } from '../../bot-tools'
 import type { CopyTranslate } from '../../i18n/english-translate'
-import { botFailure, botFailureText } from '../bot-failure-copy'
+import { botFailure, botFailureText } from '../core/bot-failure-copy'
 
 export type SecretDraft = {
   id: string

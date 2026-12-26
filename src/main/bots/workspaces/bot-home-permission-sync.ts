@@ -1,14 +1,14 @@
 // Carry a bot's Permissions choice into its existing Home chats and group seats, through the composer pill's own path.
 import { isAgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-values'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotHomeFollowChanges } from '../bot-controller-store'
+import type { BotHomeFollowChanges } from '../core/bot-controller-store'
 import {
   readBotGroupPermissionSessions,
   type BotGroupPermissionLookup
 } from '../groups/bot-group-permission-sessions'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botHomes } from '../../../shared/bots/bot-home-of'
-import { createBotLookupIndex } from '../../../shared/bots/bot-lookup-index'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { botHomes } from '../../../shared/bots/chats/bot-home-of'
+import { createBotLookupIndex } from '../../../shared/bots/core/bot-lookup-index'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'

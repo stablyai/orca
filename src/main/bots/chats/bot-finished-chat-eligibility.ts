@@ -4,7 +4,7 @@ import {
   isOrcaSessionId,
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
