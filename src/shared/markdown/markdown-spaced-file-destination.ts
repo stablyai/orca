@@ -11,7 +11,10 @@ const LOCAL_ROOT =
   /^(?:file:(?:\/\/(?:localhost)?)?\/|sandbox:\/|[A-Za-z]:[\\/]|~\/|\.{1,2}[\\/]|\/[^/]+\/)(?!\/)/i
 // `see src/a.ts` is prose: a relative path starts with a folder that has no space.
 const RELATIVE_ROOT = /^(?!#|www\.|[a-z][\w+.-]*:)[^\s\\/]+[\\/]/i
-const FILE_OR_FOLDER_END = /(?:\.\w{1,16}(?:[:#][\w-]+)*|[\\/])$/
+// An extension has a letter: `docs/Dockerfile, line 4.2` ends in a number.
+const FILE_OR_FOLDER_END = /(?:\.(?=\d*[a-z_])\w{1,16}(?:[:#][\w-]+)*|[\\/])$/i
+// A link reads these as URL syntax, so `What now?.md` or `50%20off.md` would open another path.
+const URL_SYNTAX = /\?|%[\da-f]{2}/i
 // `a.ts, src/b.ts`, `a.ts line 42.5` and `x / y.length` go on past one path.
 const PAST_ONE_PATH =
   /[\\/]\s|\s(?:~|\.{1,2})?[\\/]|[^\s\\/]\.[a-z]\w{0,15}(?:[:#][\w-]+)*[,;:]?\s/i
@@ -53,6 +56,7 @@ export function isSpacedFileDestination(destination: string): boolean {
     destination.includes(' ') &&
     destination === destination.trim() &&
     !QUOTED_TITLE.test(destination) &&
+    !URL_SYNTAX.test(destination) &&
     (LOCAL_ROOT.test(destination) || RELATIVE_ROOT.test(destination)) &&
     FILE_OR_FOLDER_END.test(destination) &&
     !PAST_ONE_PATH.test(destination)

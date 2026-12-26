@@ -38,6 +38,8 @@ it.each([
   ['[both](src/a.ts, src/b.ts)', []],
   ['[1](see src/a.ts)', []],
   ['arr[0](x / y.length)', []],
+  ['[1](and/or section 2.3)', []],
+  ['[a](/x/y z?.md) [b](/x/y 50%20z.md)', []],
   ['Logs (see [logs](C:\\Users\\Ann Lee\\)) are kept', ['C:\\Users\\Ann Lee\\']]
 ])('keeps the Markdown rules for %s', (markdown, urls) => {
   expect(destinations(markdown)).toEqual(urls)
