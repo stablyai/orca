@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import os from 'node:os'
 import path from 'node:path'
-import { decodeHostResourcesSnapshot } from '../../shared/host-resources'
+import { decodeHostResourcesSnapshot } from '#shared/host-resources'
 import type { CpuTimeSample, HostVolumeMeasurement } from './host-resources'
 
 const { runProcessMock } = vi.hoisted(() => ({

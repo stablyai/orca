@@ -1,6 +1,6 @@
 import type { runProcess } from '@orca/process-host'
 import path from 'node:path'
-import type { HostResourcesSnapshot } from '../../shared/host-resources'
+import type { HostResourcesSnapshot } from '#shared/host-resources'
 
 const SWAP_TIMEOUT_MS = 1_000
 const SWAP_MAX_OUTPUT_BYTES = 65_536

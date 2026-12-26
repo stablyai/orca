@@ -1,5 +1,5 @@
 import os from 'node:os'
-import { HOST_RESOURCES_METHOD } from '../../../../shared/host-resources'
+import { HOST_RESOURCES_METHOD } from '#shared/host-resources'
 import { collectHostResources } from '../../../memory/host-resources'
 import type { HostResourceVolumePath } from '../../../memory/host-volume-usage'
 import { defineMethod, notShared } from '../core'

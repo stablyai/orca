@@ -1,5 +1,5 @@
 import type { CpuInfo } from 'node:os'
-import type { HostResourcesSnapshot } from '../../shared/host-resources'
+import type { HostResourcesSnapshot } from '#shared/host-resources'
 
 const CPU_SAMPLE_MAX_AGE_MS = 10_000
 const CPU_RESAMPLE_WAIT_MS = 200

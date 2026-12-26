@@ -1,5 +1,5 @@
 import path from 'node:path'
-import type { HostResourcesVolume } from '../../shared/host-resources'
+import type { HostResourcesVolume } from '#shared/host-resources'
 
 export type HostResourceVolumePath = {
   role: 'home' | 'workspace'

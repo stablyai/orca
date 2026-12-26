@@ -1,10 +1,7 @@
 import { runProcess } from '@orca/process-host'
 import { readFile, stat, statfs } from 'node:fs/promises'
 import os from 'node:os'
-import {
-  decodeHostResourcesSnapshot,
-  type HostResourcesSnapshot
-} from '../../shared/host-resources'
+import { decodeHostResourcesSnapshot, type HostResourcesSnapshot } from '#shared/host-resources'
 import { collectHostMemory } from './host-memory'
 import { readHostCpu, type HostCpuReaders } from './host-cpu-sample'
 import { readHostSwap, type HostSwapReaders } from './host-swap-usage'
