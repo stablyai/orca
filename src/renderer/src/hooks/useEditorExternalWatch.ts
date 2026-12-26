@@ -72,21 +72,6 @@ function warnExternalWatchFailure(target: EditorExternalWatchTarget, err: unknow
   })
 }
 
-/** A fresh request has no size limit; a link only the Explorer shows is left for it to release. */
-function rewatchLargeLinkIfNeeded(
-  worktreePath: string,
-  targets: readonly EditorExternalWatchTarget[],
-  heldWatchRoots: HeldWatchRoots
-): Promise<WatchRootStatus | undefined> | undefined {
-  if (!isFolderWatchNeeded(worktreePath, targets, useAppStore.getState().openFiles)) {
-    return undefined
-  }
-  const root = localWatchRoot(worktreePath)
-  return revalidateWatchRoot(heldWatchRoots, root, (error) =>
-    console.warn('[filesystem-watch] failed to rewatch large linked folder', error)
-  )?.then(() => watchRootStatus(heldWatchRoots, root))
-}
-
 export function useEditorExternalWatch(): void {
   const sectionTargets = useSourceControlWatchConsumers()
   const snapshot = useAppStore(
@@ -195,12 +180,19 @@ export function useEditorExternalWatch(): void {
           (error) => console.warn('[filesystem-watch] failed to rewatch deferred root', error)
         )?.then(() => symlinkedFolders.noteSettled(payload.worktreePath, heldWatchRoots))
       }
-      if (payload.linkTooLarge) {
-        const { worktreePath } = payload
-        const targets = findTargets(worktreePath, null, undefined)
-        void rewatchLargeLinkIfNeeded(worktreePath, targets, heldWatchRoots)?.then((status) =>
-          catchUpAfterReacquire(worktreePath, status)
+      const { linkTooLarge, worktreePath } = payload
+      if (
+        linkTooLarge &&
+        isFolderWatchNeeded(
+          worktreePath,
+          findTargets(worktreePath, null, undefined),
+          useAppStore.getState().openFiles
         )
+      ) {
+        const root = localWatchRoot(worktreePath)
+        void revalidateWatchRoot(heldWatchRoots, root, (error) =>
+          console.warn('[filesystem-watch] failed to rewatch large linked folder', error)
+        )?.then(() => catchUpAfterReacquire(worktreePath, watchRootStatus(heldWatchRoots, root)))
       }
       handleFsChanged(payload, null)
     })
