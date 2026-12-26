@@ -35,7 +35,8 @@ __orca_undo_zsh_handoff() {
   [[ -n "\${__orca_zsh_handoff:-}" ]] || return 0
   export ZDOTDIR="$ORCA_ORIG_ZDOTDIR"
   [[ -n "$ZDOTDIR" ]] || unset ZDOTDIR
-  unset ORCA_ORIG_ZDOTDIR ${SHELL_STARTUP_FEATURE_ENV} __orca_zsh_handoff
+  [[ -z "$__orca_bash_histfile" ]] || export ORCA_HISTFILE="$__orca_bash_histfile"
+  unset ORCA_ORIG_ZDOTDIR ${SHELL_STARTUP_FEATURE_ENV} __orca_zsh_handoff __orca_bash_histfile
 }
 # Record the functrace the guard itself turned on, so only that is ever turned off.
 __orca_trace_startup() { __orca_exec_guard_traced=1; set -T; }
@@ -100,6 +101,7 @@ __orca_exec_guard() {
       export ORCA_ORIG_ZDOTDIR="\${ZDOTDIR:-}" ZDOTDIR="$__orca_zsh_dir"
       export ${SHELL_STARTUP_FEATURE_ENV}="${zshFeatures}\${__orca_ready_marker:+,ready}"
       # This names bash's history file; zsh would trim it to its own SAVEHIST.
+      __orca_bash_histfile="\${ORCA_HISTFILE:-}"
       unset ORCA_HISTFILE
       ;;
     set)

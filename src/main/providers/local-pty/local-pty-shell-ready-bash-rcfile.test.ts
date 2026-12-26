@@ -109,13 +109,13 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
 
     // fish or tmux never consumes the handoff, so it would keep these variables for its whole session.
     expect(run(`exec "${stubShell('tmux')}"\nexec zsh\n`, 'claude\n')).toContain('STARTED:||||')
-    // An exec that fails gives the user's ZDOTDIR back.
+    // An exec that fails gives back the user's ZDOTDIR and bash's history file.
     expect(
       run(
         'shopt -s execfail\nexec /nonexistent/zsh\n',
-        'echo "BACK:$ZDOTDIR|${ORCA_ORIG_ZDOTDIR-}|${ORCA_SHELL_FEATURES-}|"\nexit 0\n',
-        { ZDOTDIR: home }
+        'echo "BACK:$ZDOTDIR|${ORCA_ORIG_ZDOTDIR-}|${ORCA_SHELL_FEATURES-}|${ORCA_HISTFILE-}|"\nexit 0\n',
+        { ZDOTDIR: home, ORCA_HISTFILE: join(home, 'hist') }
       )
-    ).toContain(`BACK:${home}|||`)
+    ).toContain(`BACK:${home}|||${join(home, 'hist')}|`)
   })
 })
