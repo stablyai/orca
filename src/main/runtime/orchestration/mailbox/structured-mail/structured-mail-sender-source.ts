@@ -265,7 +265,7 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
             dispatchId: input.dispatchId,
             messages: [mailNoticeMessage(entry.message)],
             ...(input.itemOwner ? { itemOwner: input.itemOwner } : {}),
-            ...structuredMailReplyExpectation([entry.message])
+            ...structuredMailReplyExpectation([entry.message], input.sessionId)
           }
         }
       }
@@ -284,7 +284,7 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
         ...senderIndexes.get(batchIndex)
       })),
       ...(input.itemOwner ? { itemOwner: input.itemOwner } : {}),
-      ...structuredMailReplyExpectation(input.batch)
+      ...structuredMailReplyExpectation(input.batch, input.sessionId)
     }
   }
   const resolvedMembers: (StructuredMailSourceResult | undefined)[] = []
