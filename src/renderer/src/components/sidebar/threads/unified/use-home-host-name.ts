@@ -7,7 +7,7 @@ import {
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../../../shared/execution-host/execution-host'
-import { isThreadHomeWorktree } from '../../../../../../shared/folder-workspaces/thread-home'
+import { isThreadHomeWorktree } from '../../../../../../shared/folder-workspaces/thread-home-worktree'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 
 /** The other computer a row without a project is on, named under the same rule as on its card. */

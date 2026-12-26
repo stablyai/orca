@@ -10,7 +10,7 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { isThreadHomeWorktree } from '../../../../../../shared/folder-workspaces/thread-home'
+import { isThreadHomeWorktree } from '../../../../../../shared/folder-workspaces/thread-home-worktree'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   activeWorkspaceRowFilterKeys,
