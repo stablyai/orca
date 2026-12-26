@@ -139,6 +139,20 @@ export declare function tcpClientOwnerAsync(
  */
 export declare function driveConnectionsAsync(letters: string): Promise<(string | null)[]>
 
+/** Times are 100 ns ticks; `startTicks` counts from 1601 and is 0 when Windows records none. */
+export type WindowsProcessResources = {
+  pid: number
+  ppid: number
+  name: string
+  workingSetBytes: number
+  pagefileBytes: number
+  cpuTicks: bigint
+  startTicks: bigint
+}
+
+/** Every process except the idle one, from one system snapshot; opens and starts no process. */
+export declare function processResourcesAsync(): Promise<WindowsProcessResources[]>
+
 /**
  * Decrypts a current-user DPAPI blob (no entropy, never prompts). Returns null when DPAPI refuses
  * it (wrong user or machine, corruption). Replaces a PowerShell Add-Type path that Constrained
