@@ -142,14 +142,25 @@ try {
     const inBrowser = (...args) => {
       const command = [orca, '--pairing-code', pairingCode, 'browser', ...args]
       const target = ['--worktree', `path:${projectRoot}`, '--json']
-      const done = run([...command, ...target], clientProfile, { timeout: 90_000 })
+      const attempt = () => run([...command, ...target], clientProfile, { timeout: 90_000 })
+      let done = attempt()
+      // A browser's first start on a slow Mac outlasts the 10 s the server waits for it.
+      const giveUpAt = Date.now() + 90_000
+      while (done.stdout.includes('browser_unavailable') && Date.now() < giveUpAt) {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_000)
+        done = attempt()
+      }
       assert(done.status === 0, `browser ${args[0]} failed:\n${done.stderr}\n${done.stdout}`)
       return done.stdout
     }
+    const openedAt = Date.now()
     inBrowser('tab', 'create', '--url', 'about:blank')
+    const openMs = Date.now() - openedAt
     const answer = inBrowser('eval', '--expression', "'smoke' + 6 * 7")
     assert(answer.includes('smoke42'), `the page answered: ${answer}`)
-    console.log('PASS the server drove a browser with its bundled driver')
+    console.log(
+      `PASS the server drove a browser with its bundled driver, first tab in ${openMs} ms`
+    )
   }
 } finally {
   stopServersFrom(install)
