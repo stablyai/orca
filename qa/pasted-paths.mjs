@@ -17,14 +17,14 @@ const said = () => js(`const d=${DLG};return {dialog:d?.innerText.replace(/\\n+/
 const listed = () => js(`await g().fetchReposForAllHosts?.();return g().repos.map(r=>[r.path,r.executionHostId||'local'])`)
 const button = (re) => q.click(q.rect(`[...(${DLG})?.querySelectorAll('button')||[]].find(b=>b.getClientRects().length&&!b.disabled&&new RegExp(${JSON.stringify(re)}).test(b.innerText.trim()))`))
 const close = () => js(`g().closeModal();await zz(1500);return 1`)
-const open = (kind) => js(`g().closeModal();await zz(800);g().openModal('add-repo',{entryRequest:{id:Date.now(),kind:A.kind,hostId:A.host}});await zz(3500);return ${DLG}?.innerText.replace(/\\n+/g,' | ').slice(0,500)??'NO DIALOG'`, { kind, host: HOST })
+const open = (kind, host = HOST) => js(`g().closeModal();await zz(800);g().openModal('add-repo',{entryRequest:{id:Date.now(),kind:A.kind,hostId:A.host}});await zz(3500);return ${DLG}?.innerText.replace(/\\n+/g,' | ').slice(0,500)??'NO DIALOG'`, { kind, host })
 const gone = async (ms = 25000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(700)) { const s = await said(); if (s.alerts.length || s.toasts.length || s.dialog === 'closed') return s } return said() }
 
 async function addField(w, H) {
   user(`for p in p1 p2 p3; do cp -r ${H}/cw ${H}/$p; done; ls ${H}`); const F = `document.getElementById('server-project-path')`
   for (const [t, text, want, kind] of [
     ['own distro, \\\\wsl.localhost', share(`${H}/p1`), `${H}/p1`, 'works'], ['own distro, \\\\wsl$', share(`${H}/p2`).replace('wsl.localhost', 'wsl$'), `${H}/p2`, 'works'],
-    ['a C: folder', 'C:\\Users\\Public', null, 'drive'], ['quoted, as Copy as path gives it', `"${share(`${H}/p3`)}"`, `${H}/p3`, 'note']
+    ['a C: folder', 'C:\\Users\\Public', null, 'drive'], ['quoted, as Copy as path gives it', `"${share(`${H}/p3`)}"`, `${H}/p3`, globalThis.QUOTED ? 'works' : 'note'], ...(globalThis.QUOTED ? [['quoted C: folder', '"C:\\Users\\Public"', null, 'drive']] : [])
   ]) {
     log(`\n##### Host path, ${t}`); log('dialog ' + await open('browse-runtime')); if (!await js(`return !!${F}`)) log('leave the folder list ' + await button('^Cancel$')); await sleep(800); if (!await js(`return !!${F}`)) log('open the field ' + await button('Enter host path')); await sleep(800)
     if (!await paste(F, text)) { await q.shot(`add-${kind}-not-pasted`); verdict(`Host path, ${t}`, null, 'the field did not take the text'); continue }
@@ -37,7 +37,7 @@ async function addField(w, H) {
 }
 async function createField(w, H) {
   user(`mkdir -p ${H}/loc`); const F = `[...(${DLG})?.querySelectorAll('input')||[]].find(e=>e.getClientRects().length&&e.getAttribute('aria-labelledby')&&(document.getElementById(e.getAttribute('aria-labelledby'))?.innerText||'').trim()==='Location')`
-  let i = 0; for (const [t, text, kind] of [['own distro, \\\\wsl.localhost', share(`${H}/loc`), 'works'], ['own distro, \\\\wsl$', share(`${H}/loc`).replace('wsl.localhost', 'wsl$'), 'works'], ['a C: folder', 'C:\\Users\\Public', 'drive'], ['quoted, as Copy as path gives it', `"${share(`${H}/loc`)}"`, 'note']]) {
+  let i = 0; for (const [t, text, kind] of [['own distro, \\\\wsl.localhost', share(`${H}/loc`), 'works'], ['own distro, \\\\wsl$', share(`${H}/loc`).replace('wsl.localhost', 'wsl$'), 'works'], ['a C: folder', 'C:\\Users\\Public', 'drive'], ['quoted, as Copy as path gives it', `"${share(`${H}/loc`)}"`, globalThis.QUOTED ? 'works' : 'note'], ...(globalThis.QUOTED ? [['quoted C: folder', '"C:\\Users\\Public"', 'drive']] : [])]) {
     const name = `made${++i}`; log(`\n##### Location, ${t}`); log('dialog ' + await open('create'))
     if (!await js(`return !!(${F})`)) { log('open the location ' + await q.click(q.rect(`[...(${DLG})?.querySelectorAll('button[aria-expanded=false]')||[]].find(b=>b.getClientRects().length&&!/Host/.test(b.getAttribute('aria-label')||''))`))); await sleep(1200) }
     await paste(`document.getElementById('create-project-name')`, name)
@@ -48,6 +48,17 @@ async function createField(w, H) {
     else log(`RESULT Location, ${t}: ${J([fresh, disk, s, end], 2500)}`)
     await close()
   }
+}
+/** the same fields with this computer as the host */
+async function localFields(w, H) {
+  const D = 'C:\\qa paste', F = `[...(${DLG})?.querySelectorAll('input')||[]].find(e=>e.getClientRects().length&&e.getAttribute('aria-labelledby')&&(document.getElementById(e.getAttribute('aria-labelledby'))?.innerText||'').trim()==='Location')`; q.ps(`New-Item -ItemType Directory -Force '${D}\\loc' | Out-Null`); user(`mkdir -p ${H}/locwin`); let i = 0
+  for (const [t, text, want] of [['C: without quotes', `${D}\\loc`, D + '\\loc'], ['quoted C:', `"${D}\\loc"`, D + '\\loc'], ['quoted \\\\wsl.localhost', `"${share(`${H}/locwin`)}"`, null]]) {
+    const name = `here${++i}`; log(`\n##### Location on this computer, ${t}`); log('dialog ' + await open('create', 'local')); if (!await js(`return !!(${F})`)) { log('open the location ' + await q.click(q.rect(`[...(${DLG})?.querySelectorAll('button[aria-expanded=false]')||[]].find(b=>b.getClientRects().length&&!/Host/.test(b.getAttribute('aria-label')||''))`))); await sleep(1200) }
+    await paste(`document.getElementById('create-project-name')`, name); if (!await paste(F, text)) { await q.shot(`local-${i}-not-pasted`); verdict(`this computer, Location, ${t}`, null, ['the field did not take the text', await said()]); await close(); continue }
+    const before = await listed(); log('Create ' + await button('^Create project')); const s = await gone(); await sleep(3000); const now = await listed(), fresh = now.filter(([p]) => !before.some(([b]) => b === p)), end = await said(); await q.shot(`local-create-${i}`)
+    const disk = want ? q.ps(`Test-Path '${want}\\${name}\\.git'`).trim() : user(`ls -d ${H}/locwin/${name}/.git`); if (want) verdict(`this computer, Location, ${t}: created in that folder`, fresh.length === 1 && fresh[0][0].replaceAll('/', '\\').toLowerCase() === `${want}\\${name}`.toLowerCase() && /True/.test(disk), [fresh, disk, s]); else log(`RESULT this computer, Location, ${t}: ${J([fresh, disk, s, end], 2500)}`); await close()
+  }
+  log('\n##### Host path with this computer chosen'); log('dialog ' + await open('browse-runtime', 'local')); log(`RESULT is there a Host path field for this computer: ${await js(`return !!document.getElementById('server-project-path')`)}; ${J(await said())}`); await q.shot('local-host-path'); await close()
 }
 async function settingsFields(w, H, made) {
   const repo = made.id.split('::')[0], ls = () => user(`ls -A ${H}/cw | tr '\\n' ' '`), own = ls()
@@ -85,6 +96,6 @@ async function settingsFields(w, H, made) {
 }
 export async function run(...names) {
   app(); const w = `pp${Date.now().toString(36).slice(-4)}`, H = `/home/u/${w}`
-  try { const made = await hostProject('paths', w); user('git config --global user.name QA; git config --global user.email qa@example.invalid'); for (const n of names) try { log(`\n===== ${n}`); await { add: addField, create: createField, settings: settingsFields }[n](w, H, made) } catch (e) { log(`CASE ${n} THREW ${e.stack}`); await q.shot(`threw-${n}`).catch(() => '') } } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') }
+  try { const made = await hostProject('paths', w); user('git config --global user.name QA; git config --global user.email qa@example.invalid'); for (const n of names) try { log(`\n===== ${n}`); await { add: addField, create: createField, settings: settingsFields, local: localFields }[n](w, H, made) } catch (e) { log(`CASE ${n} THREW ${e.stack}`); await q.shot(`threw-${n}`).catch(() => '') } } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') }
   log('\n' + verdicts.join('\n')); try { await q.killApp() } catch {} process.exit(0)
 }

@@ -37,3 +37,4 @@ async function go(full) {
   const heard = new Set(); let e; for (let i = 0; i < 20; i++) { await sleep(2000); for (const m of await js(`return [...document.querySelectorAll('[data-sonner-toast],[role=dialog],[role=alertdialog]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,400))`)) heard.add(m); e = await host(); if (!e.listed && i > 4) break } await q.shot('removed'); verdict('Remove: the host is gone after one confirmed Remove', e.listed === false, [e, [...heard]]); verdict('Remove: nothing was installed in the distro', !/\.orca/.test(state()) && /server=0/.test(state()), state()); log('shown after Remove ' + short([...heard]))
 }
 export async function run(full = true) { app(); await cases([full ? 'replaced distro, all steps' : 'replaced distro, case 1', () => go(full)]) }
+export { export_, replace, row, wait, ready, host }

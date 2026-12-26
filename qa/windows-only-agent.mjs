@@ -97,6 +97,12 @@ async function parts(mode) {
     windowsCopy: existsSync(winLog) ? readFileSync(winLog, 'utf8').trim().split('\n') : [],
     distroCopy: user("ps -eo pid,args | grep '[c]laude' | cut -c1-160").split('\n')
   })
+  if (mode === 'later') {
+    // #84488: the call of a direct task start; the board itself needs a GitHub sign-in and is not used
+    const terms = async (id) => { const r = await rpc('session.tabs.list', { worktree: `id:${id}` }); return r?.ok ? short(r.result, 700) : short(r?.error) }
+    const make = async (t, params, expectCreated) => { const was = await state(), a = await rpc('worktree.create', { repo, ...params }); await sleep(10000); const now = await state(), id = a?.result?.worktree?.id; log(`RESULT ${t}: ${a?.ok ? 'CREATED' : 'REFUSED ' + short(a?.error ?? a, 2000)}\n  before ${short(was)}\n  after  ${short(now)}\n  tabs on the host ${id ? await terms(id) : '-'}`); await q.shot('later-' + params.name); log(`VERDICT ${(!!a?.ok) === expectCreated && (+now.worktrees > +was.worktrees) === expectCreated ? 'PASS' : 'FAIL'} ${t}`) }
+    log('claude in the distro: ' + (user('command -v claude; true') || 'none')); await make('agent only on Windows, started later: refused before anything is made', { name: `later-${w}`, agentStartedLater: 'claude' }, false); await make('no agent named: created', { name: `none-${w}` }, true); linuxAgent(); await sleep(35000); await make('agent in the distro, started later: created', { name: `have-${w}`, agentStartedLater: 'claude' }, true); root('rm -f /usr/local/bin/claude'); return
+  }
   if (mode === 'gitwin' || mode === 'gitbrief' || /^gitreal/.test(mode)) return gitWindow(repo, w, H, state, /^gitreal/.test(mode) ? mode.slice(3) : mode === 'gitbrief')
   if (mode === 'cli' || mode === 'leftover') {
     // #84129: typed in a terminal of the workspace on the host, as a user does it; each answer goes to a file so the screen can't cut it
