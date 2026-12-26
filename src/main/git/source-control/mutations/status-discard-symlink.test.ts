@@ -84,20 +84,6 @@ describe('discardChanges symlink safety', () => {
     await expect(access(outsideFile)).resolves.toBeUndefined()
   })
 
-  it('removes ignored paths selected for discard', async () => {
-    const { repo } = await createRepoWithOutsideDirectory()
-    await writeFile(path.join(repo, '.gitignore'), 'ignored/\n')
-    execFileSync('git', ['add', '.gitignore'], { cwd: repo })
-    execFileSync('git', ['commit', '-q', '-m', 'ignore ignored dir'], { cwd: repo })
-    const ignoredFile = path.join(repo, 'ignored', 'file.txt')
-    await mkdir(path.dirname(ignoredFile))
-    await writeFile(ignoredFile, 'ignored')
-
-    await discardChanges(repo, 'ignored')
-
-    await expect(access(path.join(repo, 'ignored'))).rejects.toThrow()
-  })
-
   it('treats untracked discard paths with Git glob characters as literal paths', async () => {
     const { repo } = await createRepoWithOutsideDirectory()
     await writeFile(path.join(repo, '.gitignore'), 'ignored.log\n')
@@ -147,15 +133,30 @@ describe('discardChanges symlink safety', () => {
     }
   )
 
-  it('removes untracked nested git repos selected for discard', async () => {
+  it('never discards a linked worktree inside the checkout, only the files beside it', async () => {
     const { repo } = await createRepoWithOutsideDirectory()
-    const nestedRepo = path.join(repo, 'nested')
-    await mkdir(nestedRepo)
-    execFileSync('git', ['init', '-q'], { cwd: nestedRepo })
-    await writeFile(path.join(nestedRepo, 'file.txt'), 'nested')
+    const trackedFile = path.join(repo, '.gitkeep')
+    const nestedFile = path.join(repo, '.claude/worktrees/agent/work.txt')
+    execFileSync('git', ['worktree', 'add', '-q', '.claude/worktrees/agent'], { cwd: repo })
+    await writeFile(nestedFile, 'uncommitted')
+    await writeFile(trackedFile, 'edited')
+    await writeFile(path.join(repo, 'notes.txt'), 'untracked')
 
-    await discardChanges(repo, 'nested')
-
-    await expect(access(nestedRepo)).rejects.toThrow()
+    await expect(
+      bulkDiscardChanges(repo, ['.gitkeep', 'notes.txt', '.claude/worktrees/agent/'])
+    ).resolves.toEqual({
+      refused: [
+        {
+          path: '.claude/worktrees/agent/',
+          reason: expect.stringContaining('a Git worktree is checked out at')
+        }
+      ]
+    })
+    await expect(readFile(trackedFile, 'utf8')).resolves.toBe('')
+    await expect(access(path.join(repo, 'notes.txt'))).rejects.toThrow()
+    await expect(discardChanges(repo, '.claude/')).rejects.toThrow(
+      'a Git worktree is checked out at'
+    )
+    await expect(readFile(nestedFile, 'utf8')).resolves.toBe('uncommitted')
   })
 })

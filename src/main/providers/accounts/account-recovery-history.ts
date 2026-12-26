@@ -8,11 +8,11 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
-import { isCodexHistorySharedAcrossAccounts } from '../../codex-accounts/runtime-home/routing/codex-history-sharing'
+import {
+  CLAUDE_NON_SUBSCRIPTION_ENV,
+  isNonSubscriptionEnvInUse
+} from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 
 type RecoveryHistory = 'blocked' | 'reachable' | { projects: string }
 
@@ -34,40 +34,6 @@ export type RecoveryTranscriptReader = (
   env: NodeJS.ProcessEnv,
   assertCurrent: () => void
 ) => Promise<string | undefined>
-
-export async function collectRecoveryHistorySubjects(
-  affected: readonly AutomaticAccountSwitchCut[],
-  transcript: RecoveryTranscriptReader,
-  launchEnv: NodeJS.ProcessEnv,
-  assertCurrent: () => void,
-  codexSettings?: Pick<GlobalSettings, 'codexShareHistoryAcrossAccounts'>
-): Promise<RecoveryHistorySubject[] | null> {
-  if (
-    codexSettings &&
-    affected.some((entry) => entry.subject?.kind === 'terminal') &&
-    !isCodexHistorySharedAcrossAccounts(codexSettings)
-  ) {
-    return null
-  }
-  const subjects: RecoveryHistorySubject[] = []
-  for (const { record, subject, home } of affected) {
-    assertCurrent()
-    if (record) {
-      const transcriptPath = await transcript(record, launchEnv, assertCurrent)
-      if (!transcriptPath) {
-        return null
-      }
-      subjects.push({ record, transcriptPath })
-    } else if (subject?.kind === 'terminal' && subject.resumes) {
-      subjects.push({
-        accountHome: home,
-        transcriptPath: subject.transcriptPath,
-        ...(subject.model && { model: subject.model })
-      })
-    }
-  }
-  return subjects
-}
 
 export async function readRecoveryHistory(
   provider: OrderedAccountProvider,
@@ -101,6 +67,16 @@ export async function readRecoveryHistory(
   return projects ? { projects } : 'reachable'
 }
 
+export function initialSwitchStop(provider: string, env: NodeJS.ProcessEnv, pastFloor: boolean) {
+  if (pastFloor) {
+    return 'person_or_newer_work'
+  }
+  return provider === 'claude' &&
+    CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => isNonSubscriptionEnvInUse(name, env[name]))
+    ? 'external_login'
+    : 'unnamed'
+}
+
 export async function hasClaudeNonSubscriptionSettingsEnv(configDir: string): Promise<boolean> {
   try {
     const parsed: unknown = parseJsonWithoutByteOrderMark(
@@ -115,7 +91,7 @@ export async function hasClaudeNonSubscriptionSettingsEnv(configDir: string): Pr
         const value: unknown = Object.hasOwn(env, key)
           ? Object.getOwnPropertyDescriptor(env, key)?.value
           : null
-        return typeof value === 'string' ? value.trim().length > 0 : value != null
+        return isNonSubscriptionEnvInUse(key, value)
       })
     )
   } catch {

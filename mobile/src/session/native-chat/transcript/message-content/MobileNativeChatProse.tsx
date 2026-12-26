@@ -1,41 +1,28 @@
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
-import { mobileNativeChatImageLabel } from './mobile-native-chat-image-label'
 import { mobileNativeChatMarkdownImageBlock } from './mobile-native-chat-markdown-image-block'
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Image, Pressable, Text, View, type HostInstance } from 'react-native'
+import { useCallback } from 'react'
+import { Text } from 'react-native'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
 import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
-import {
-  classifyRemoteChatImageUrl,
-  classifyRemoteImageRefBlock
-} from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
+import { classifyRemoteChatImageUrl } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
 import {
   isImageRefBlock,
   isTextBlock,
   type NativeChatBlock,
-  type NativeChatImageRefBlock,
   type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { isAgentSessionHostStatusPresentation } from '../../../../../../src/shared/agent-session/view/agent-session-host-status-rows'
+import { withoutPendingCodexAutomationCard } from '../../../../../../src/shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { stripNativeChatAttachmentTokens } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
-import {
-  MobileNativeChatImageRowContext,
-  MobileNativeChatRowOverlaysContext,
-  type MobileNativeChatViewedImage
-} from '../message-actions/mobile-native-chat-row-overlays'
 import { MobileNativeChatMarkdownRowKeyContext } from '../viewport/mobile-native-chat-disclosure-store'
-import {
-  isRenderableImageUri,
-  readHostChatImage,
-  type MobileNativeChatImageSource
-} from '../../visual/mobile-native-chat-image-preview'
-import { scaledType, stylesSheet, TEXT_SIZE } from '../messages/mobile-native-chat-message-styles'
+import { ImageAttachment } from './MobileNativeChatImageAttachment'
+import { scaledType, stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import type { MobileNativeChatVisualRender } from '../../visual/mobile-native-chat-visual-context'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { nativeChatHostStatusCopy } from '../notices/native-chat-notice-copy'
-import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
@@ -124,7 +111,7 @@ export function Prose({
           selectable={INLINE_TEXT_SELECTION}
           style={[
             styles.hostNotice,
-            scaledType(TEXT_SIZE, fontScale),
+            scaledType(chatReadingSize().body, fontScale),
             block.tone === 'warning' && { color: colors.statusAmber }
           ]}
         >
@@ -146,16 +133,18 @@ export function Prose({
         />
       ) : null
     }
+    const shownText = growing || revealing ? withoutPendingCodexAutomationCard(text) : text
     return (
       <MobileNativeChatMarkdownRowKeyContext.Provider value={rowKey}>
         <MobileNativeChatMarkdown
           content={
             renderVisual && (growing || revealing)
-              ? withoutPendingNativeChatVisualDirectiveTail(text)
-              : text
+              ? withoutPendingNativeChatVisualDirectiveTail(shownText)
+              : shownText
           }
           growing={growing || revealing}
           streaming={growing || revealing}
+          fadeWords
           renderVisual={renderVisual}
           tone="reply"
           // Where text selection is inline, long-press opens the message's menu instead, so it can't select.
@@ -171,121 +160,4 @@ export function Prose({
     return <ImageAttachment block={block} fontScale={fontScale} onLongPress={onLongPress} />
   }
   return null
-}
-
-// Host paths cannot load on the phone; the chat's host reads them, and a refused read stays a placeholder.
-function ImageAttachment({
-  block,
-  fontScale,
-  onLongPress,
-  allowRemote = false
-}: {
-  block: NativeChatImageRefBlock
-  fontScale: number
-  onLongPress?: () => void
-  allowRemote?: boolean
-}): React.JSX.Element {
-  const remote = !allowRemote ? classifyRemoteImageRefBlock(block) : null
-  if (remote) {
-    const resolvedBlock = { ...block, url: remote.url }
-    return (
-      <MobileMarkdownRemoteImageGate
-        key={remote.url}
-        remote={remote}
-        alt={block.alt}
-        renderLoaded={() => (
-          <ImageAttachment
-            block={resolvedBlock}
-            fontScale={fontScale}
-            onLongPress={onLongPress}
-            allowRemote
-          />
-        )}
-      />
-    )
-  }
-  return <ImageAttachmentContent block={block} fontScale={fontScale} onLongPress={onLongPress} />
-}
-
-function ImageAttachmentContent({
-  block,
-  fontScale,
-  onLongPress
-}: {
-  block: NativeChatImageRefBlock
-  fontScale: number
-  onLongPress?: () => void
-}): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const { openImage, registerImage, failImage, imageSource } = useContext(
-    MobileNativeChatRowOverlaysContext
-  )
-  const thumb = useRef<HostInstance>(null)
-  const direct = block.url ?? block.path
-  const renderable = isRenderableImageUri(direct) ? direct : null
-  const hostPath = !renderable && imageSource && block.path ? block.path : null
-  const [hostRead, setHostRead] = useState<{
-    source: MobileNativeChatImageSource
-    path: string
-    uri: string | null
-  } | null>(null)
-  useEffect(() => {
-    if (!imageSource || !hostPath) {
-      return
-    }
-    const unmounted = new AbortController()
-    void readHostChatImage(imageSource, hostPath, unmounted.signal).then((uri) => {
-      if (!unmounted.signal.aborted) {
-        setHostRead({ source: imageSource, path: hostPath, uri })
-      }
-    })
-    return () => unmounted.abort()
-  }, [imageSource, hostPath])
-  const read =
-    hostPath && hostRead?.path === hostPath && hostRead.source === imageSource ? hostRead : null
-  const uri = renderable ?? read?.uri ?? null
-  const label = block.alt ?? t('chat.nativeChatProse.attachedImage', 'Attached image')
-  const source = renderable ?? hostPath
-  const failed = read !== null && !read.uri
-  const row = useContext(MobileNativeChatImageRowContext)
-  const slot = useMemo(() => (source ? { row, source } : null), [source, row])
-  const viewed = useMemo<MobileNativeChatViewedImage | null>(
-    () => (slot ? { uri, label, slot, ...(failed ? { failed: true } : {}) } : null),
-    [slot, uri, label, failed]
-  )
-  // Joins before it loads, so the viewer can step to it and show it once it arrives.
-  useEffect(
-    () => (viewed ? registerImage?.(viewed, () => thumb.current) : undefined),
-    [viewed, registerImage]
-  )
-  if (hostPath && !read) {
-    return <View ref={thumb} style={styles.imageThumb} accessibilityLabel={label} />
-  }
-  if (!viewed || !uri) {
-    // Never the host's path (another person's folders on a shared agent): the desktop's label.
-    return (
-      <Text ref={thumb} style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>
-        🖼 {mobileNativeChatImageLabel(block, t)}
-      </Text>
-    )
-  }
-  return (
-    <Pressable
-      style={({ pressed }) => pressed && pressedStyle}
-      ref={thumb}
-      onPress={() => openImage?.(viewed)}
-      onLongPress={onLongPress}
-      accessibilityRole="imagebutton"
-      accessibilityLabel={label}
-      accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
-    >
-      <Image
-        source={{ uri }}
-        style={styles.imageThumb}
-        resizeMode="contain"
-        onError={() => failImage?.(viewed)}
-      />
-    </Pressable>
-  )
 }

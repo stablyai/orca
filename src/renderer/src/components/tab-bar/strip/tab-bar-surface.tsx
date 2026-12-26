@@ -19,8 +19,9 @@ import { renderTabBarItems } from '../model/tab-bar-item-surface'
 import { WindowedTabStrip } from './WindowedTabStrip'
 import type { TabStripSegment } from './tab-strip-window'
 import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRows'
+import type { ChatTabBotLookup } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
 import {
   LazyTabBarNewTabMenuContent,
@@ -58,6 +59,8 @@ export function renderTabBarSurface(
     tabStripDragScroll,
     activeClientHostedBrowserRowId,
     itemActions,
+    homeBotFor,
+    legacyOwner,
     surfaceRef,
     bot,
     sharedBot,
@@ -73,6 +76,8 @@ export function renderTabBarSurface(
     tabStripDragScroll: ReturnType<typeof useTabStripDragScrollHandlers>
     activeClientHostedBrowserRowId: string | null
     itemActions: TabBarItemActions
+    homeBotFor: ChatTabBotLookup | null
+    legacyOwner: string | null
     surfaceRef: (node: HTMLDivElement | null) => void
     /** Set in a bot's home, where the menu leads with a new chat with the bot. */
     bot: Bot | null
@@ -103,6 +108,8 @@ export function renderTabBarSurface(
   ): React.ReactNode[] =>
     renderTabBarItems({
       items: orderedItems,
+      homeBotFor,
+      legacyOwner,
       props,
       runtime,
       actions: itemActions,
@@ -152,16 +159,21 @@ export function renderTabBarSurface(
         sortableIds={sortableIds}
         activeVisibleTabId={activeVisibleTabId}
         renderStrip={(segments) => (
-          // Why pills own no-drag instead of this full-height wrapper: the gaps above and below the pills stay window-draggable.
           <div
             // Why: tabs are the only drag source, so a narrow pane clips the "+" before the last tab sliver.
             className={`group/tab-strip relative flex min-h-0 w-max max-w-full ${stripSizeClassName(strip)}`}
           >
+            {/* Why an unscrolled pill-height box owns no-drag, not the pills: Chromium reports app-region boxes unclipped by overflow, so scrolled-out pills would cut holes in neighboring drag areas. */}
+            <div
+              aria-hidden
+              className="titlebar-no-drag pointer-events-none absolute inset-0 my-auto h-pill"
+            />
             <div
               ref={tabStripRef}
               // Tab drags clip drop targets to this box (tab-drag-collision.ts).
               data-tab-strip-scroller=""
-              className={`terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-center gap-tab-strip-gap overflow-x-auto overflow-y-hidden ${
+              // Why initial, not none (which computes to no-drag): scrolled tabs must emit no app-region box at all.
+              className={`terminal-tab-strip flex h-full min-w-0 max-w-full flex-1 items-center gap-tab-strip-gap overflow-x-auto overflow-y-hidden [-webkit-app-region:initial] ${
                 strip.stripHasTabs ? 'px-tab-strip-inset' : ''
               }`}
             >

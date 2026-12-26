@@ -26,6 +26,18 @@ import type {
 } from '../../../../shared/notifications/notification-settings-types'
 import type { SourceControlAiActionDefaults } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import {
+  applyHostChatNamingUpdate,
+  projectHostChatNamingSettings,
+  type HostChatNamingSettings,
+  type HostChatNamingUpdate
+} from '../../../../shared/settings/host-chat-naming-settings'
+
+/** Which Orca cloud services this host registered; hosts that predate them register none. */
+export type RuntimeSharingServicePresence = {
+  artifacts(): boolean
+  skills(): boolean
+}
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
@@ -51,6 +63,7 @@ export type RuntimeClientSettings = Pick<
   | 'githubProjects'
   | 'experimentalNewWorktreeCardStyle'
   | 'experimentalWorktreeCardV2'
+  | 'skillsPageAvailable'
   | 'worktreeCardStyleInSettings'
   | 'worktreeCardDetailsRow'
   | 'compactWorktreeCards'
@@ -66,6 +79,7 @@ export type RuntimeClientSettings = Pick<
   | 'botFollowUps'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
+  | 'nativeChatLinkBareGitHubReferences'
   | 'sourceControlGroupOrder'
   | 'sourceControlCompareAgainstUpstream'
   | 'prAutoRefresh'
@@ -87,6 +101,8 @@ export type RuntimeClientSettings = Pick<
   voice: Pick<VoiceSettings, 'enabled' | 'sttModel'>
   /** Not `notifications`: older paired browsers merge that key over their own switches. */
   hostNotifications: HostNotificationSettings
+  /** This host's conversationName recipe, model override, and custom naming command. Projected only for paired desktop callers (#72122). */
+  chatNaming?: HostChatNamingSettings
   /** Where a phone's Linear account setup goes (the "New projects open on" host); the phone reads it once
    *  when setup starts so a later change cannot move the key. Absent on older hosts. */
   trackerAccountHost: ExecutionHostId
@@ -94,18 +110,24 @@ export type RuntimeClientSettings = Pick<
 
 export function projectRuntimeClientSettingsDefaults(
   settings: Parameters<typeof hostNativeChatDefaults>[0] &
-    Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'botsEnabled'>>,
+    Partial<
+      Pick<
+        GlobalSettings,
+        'localWindowsRuntimeDefault' | 'botsEnabled' | 'sourceControlAi' | 'commitMessageAi'
+      >
+    >,
   isHeadless: boolean
 ): Pick<
   RuntimeClientSettings,
-  'nativeChatDefaults' | 'localWindowsRuntimeDefault' | 'botsEnabled'
+  'nativeChatDefaults' | 'localWindowsRuntimeDefault' | 'botsEnabled' | 'chatNaming'
 > {
   return {
     botsEnabled: isBotsEnabled(settings),
     nativeChatDefaults: hostNativeChatDefaults(settings, isHeadless),
     localWindowsRuntimeDefault: normalizeGlobalWindowsRuntimeDefault(
       settings.localWindowsRuntimeDefault
-    )
+    ),
+    chatNaming: projectHostChatNamingSettings(settings)
   }
 }
 
@@ -120,17 +142,37 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
   'terminalUseSeparateLightTheme'
 ]
 
-/** Paired web tabs merge generic settings.update replies into local settings. Only echo bots and themes when edited.
- *  Scroll to Bottom on Input and pinned placement are read-only for paired clients, so update replies never carry them and web tabs keep their own. */
+/** Paired web tabs merge generic settings.update replies into local settings. Only echo bots, themes, and chat naming when edited.
+ *  Scroll to Bottom on Input, pinned placement and bare #123 linking are read-only for paired clients, so update replies never carry them and web tabs keep their own. */
 export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
   | HostTerminalThemeSettingKey
   | 'botsEnabled'
+  | 'antigravityChatNaming'
+  | 'chatNaming'
   | 'terminalScrollOnUserInput'
   | 'showPinnedWorktreesInGroups'
+  | 'nativeChatLinkBareGitHubReferences'
   | 'localWindowsRuntimeDefault'
 > &
-  Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey | 'botsEnabled'>>
+  Partial<
+    Pick<
+      RuntimeClientSettings,
+      HostTerminalThemeSettingKey | 'botsEnabled' | 'antigravityChatNaming' | 'chatNaming'
+    >
+  >
+
+/** Strip desktop-only chatNaming from settings replies sent to non-desktop callers (#72122). */
+export function omitChatNamingForNonDesktopCaller<T extends { chatNaming?: unknown }>(
+  settings: T
+): T {
+  if (!Object.hasOwn(settings, 'chatNaming')) {
+    return settings
+  }
+  const { chatNaming: _chatNaming, ...rest } = settings
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chatNaming is optional on T.
+  return rest as T
+}
 
 export function projectRuntimeClientSettingsUpdateReply(
   reply: RuntimeClientSettings,
@@ -139,8 +181,11 @@ export function projectRuntimeClientSettingsUpdateReply(
   const {
     terminalScrollOnUserInput: _terminalScrollOnUserInput,
     showPinnedWorktreesInGroups: _showPinnedWorktreesInGroups,
+    nativeChatLinkBareGitHubReferences: _nativeChatLinkBareGitHubReferences,
     localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
     botsEnabled,
+    antigravityChatNaming,
+    chatNaming,
     terminalThemeDark,
     terminalThemeLight,
     terminalUseSeparateLightTheme,
@@ -149,6 +194,8 @@ export function projectRuntimeClientSettingsUpdateReply(
   return {
     ...rest,
     ...(updates.botsEnabled !== undefined ? { botsEnabled } : {}),
+    ...(updates.antigravityChatNaming !== undefined ? { antigravityChatNaming } : {}),
+    ...(updates.chatNaming !== undefined && chatNaming !== undefined ? { chatNaming } : {}),
     ...(HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)
       ? { terminalThemeDark, terminalThemeLight, terminalUseSeparateLightTheme }
       : {})
@@ -194,17 +241,16 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
-  | 'nativeChatResumeWorkOnRestart'
   | 'botFollowUps'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
-  | 'antigravityChatNaming'
   | 'prAutoRefresh'
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'
 > & {
   workspaceCleanupPolicy?: WorkspaceCleanupRulesInput
   hostNotifications?: Partial<HostNotificationSettings>
+  chatNaming?: HostChatNamingUpdate
 } & Partial<HostOwnedSettings>
 
 export function projectHostNotificationSettings(
@@ -226,7 +272,10 @@ export function runtimeClientSettingsUpdateMovesWorktreeRoots(
 
 export function buildRuntimeClientSettingsPatch(
   beforeSettings: Parameters<typeof legacyLaunchTextUpdates>[0] &
-    Pick<Partial<GlobalSettings>, 'workspaceCleanupPolicy' | 'notifications'>,
+    Pick<
+      Partial<GlobalSettings>,
+      'workspaceCleanupPolicy' | 'notifications' | 'sourceControlAi' | 'commitMessageAi'
+    >,
   updates: RuntimeClientSettingsUpdate,
   platform: NodeJS.Platform
 ): Partial<GlobalSettings> {
@@ -235,10 +284,14 @@ export function buildRuntimeClientSettingsPatch(
     agentDefaultEnv,
     hostNotifications,
     workspaceCleanupPolicy,
+    chatNaming,
     ...otherUpdates
   } = updates
   return {
     ...otherUpdates,
+    ...(chatNaming !== undefined
+      ? { sourceControlAi: applyHostChatNamingUpdate(beforeSettings, chatNaming) }
+      : {}),
     ...(workspaceCleanupPolicy !== undefined
       ? {
           workspaceCleanupPolicy: mergeWorkspaceCleanupRulesInput(

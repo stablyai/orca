@@ -2,14 +2,14 @@ import type { DashboardBucket } from '../../../../../../shared/agent-status/pres
 import {
   dashboardRowBucketProjection,
   readAgentRowTurnRecords
-} from '@/components/dashboard/rows/dashboard-row-bucket'
-import { collectActiveDashboardOwnerIds } from '@/components/dashboard/snapshot/dashboard-snapshot-workspaces'
+} from '@/store/slices/agent-status/projection/dashboard-row-bucket'
+import { collectActiveDashboardOwnerIds } from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
 import {
   selectWorktreesByRepo,
   selectFolderWorkspaces
 } from '../../../workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../../types'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { readRecordChanges } from '../../../record-transitions/keyed-record-change-reads'
 import { structuralValuesEqualIgnoringUndefined as equal } from '../../../../../../shared/collections/structural-value-equality'
 import {

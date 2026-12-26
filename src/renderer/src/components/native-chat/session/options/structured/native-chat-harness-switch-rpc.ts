@@ -9,9 +9,10 @@ import {
   structuredAgentSessionPayloadFingerprint
 } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { StructuredAgentSessionStagedTargetSelection } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatComposerPickedSwitch } from '../controls/native-chat-harness-switcher-options'
-import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerTargetSelection } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 export async function setStructuredSessionStagedTarget(args: {
   target: RuntimeClientTarget
@@ -66,9 +67,9 @@ export function resolveHarnessSwitchCurrent(args: {
   activeAgent: string
   picked: NativeChatComposerTargetSelection | undefined
   activeOptimistic: OptimisticHarnessSwitchState | null
-  stagedTargetSelection: StructuredAgentSessionTargetSelection | null | undefined
+  stagedTargetSelection: StructuredAgentSessionStagedTargetSelection | null | undefined
   stagedTargetSupported: boolean
-}): NativeChatComposerTargetSelection | undefined {
+}): (NativeChatComposerTargetSelection & StructuredAgentSessionStagedTargetSelection) | undefined {
   const { activeAgent, picked, activeOptimistic, stagedTargetSelection, stagedTargetSupported } =
     args
   if (activeOptimistic) {
@@ -83,15 +84,14 @@ export function resolveHarnessSwitchCurrent(args: {
       ? stagedTargetSelection
       : undefined
   if (hostStaged) {
-    return {
-      ...hostStaged,
-      ...(localCurrent?.agent === hostStaged.agent &&
-      localCurrent.options?.model === hostStaged.options?.model &&
-      localCurrent.modelLabel
-        ? { modelLabel: localCurrent.modelLabel }
-        : {}),
-      pickedFromAgent: activeAgent
-    }
+    // The host's label names what it staged; a matching local pick's label fills in for older hosts.
+    const modelLabel =
+      hostStaged.modelLabel ??
+      (localCurrent?.agent === hostStaged.agent &&
+      localCurrent.options?.model === hostStaged.options?.model
+        ? localCurrent.modelLabel
+        : undefined)
+    return { ...hostStaged, ...(modelLabel ? { modelLabel } : {}), pickedFromAgent: activeAgent }
   }
   return stagedTargetSupported && stagedTargetSelection !== undefined ? undefined : localCurrent
 }

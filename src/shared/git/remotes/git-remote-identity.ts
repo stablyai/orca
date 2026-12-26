@@ -4,6 +4,8 @@ export type GitRemoteIdentity = {
   canonicalKey: string
   remoteName: string
   remoteUrl: string
+  /** Set when an SSH remote's web UI is not at `https://<host>`. */
+  webOrigin?: string
 }
 
 export type GitRemoteKeyParts = {
@@ -63,7 +65,22 @@ export function isLocalFilesystemRemote(remoteUrl: string): boolean {
   return /^[A-Za-z]:[\\/]/.test(remoteUrl)
 }
 
-export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
+function httpScheme(url: string): string | null {
+  return /^(https?):\/\//i.exec(url.trim())?.[1]?.toLowerCase() ?? null
+}
+
+/** Only URLs with the same HTTP scheme can disagree on the port: one server uses different ports for SSH, HTTP and HTTPS. */
+export function isSameCloneRemote(left: string, right: string): boolean {
+  const scheme = httpScheme(left)
+  const keepPort = scheme !== null && scheme === httpScheme(right)
+  const key = normalizeGitRemoteUrl(left, { keepPort })
+  return key !== null && key === normalizeGitRemoteUrl(right, { keepPort })
+}
+
+export function normalizeGitRemoteUrl(
+  remoteUrl: string,
+  { keepPort = false }: { keepPort?: boolean } = {}
+): string | null {
   const trimmed = remoteUrl.trim()
   if (!trimmed) {
     return null
@@ -81,7 +98,7 @@ export function normalizeGitRemoteUrl(remoteUrl: string): string | null {
 
   try {
     const parsed = new URL(trimmed)
-    const host = normalizeRemoteHost(parsed.hostname)
+    const host = normalizeRemoteHost(keepPort ? parsed.host : parsed.hostname)
     const path = normalizeRemotePath(parsed.pathname)
     return host && path ? `${host}/${path}` : null
   } catch {

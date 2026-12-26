@@ -4,7 +4,7 @@ import {
   dispatchWebActivateWorktree,
   dispatchWebFocusEditorTab,
   dispatchWebFocusTerminal
-} from '../preferences/web-ui-api'
+} from '../preferences/web-ui-routing-events'
 
 export function handleWebNotificationClick(request: NotificationDispatchRequest): void {
   const route = resolveNotificationClickRoute(

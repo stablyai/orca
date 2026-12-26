@@ -1,10 +1,11 @@
 // `bots.items.owner.*`: the owner's panel, on the desktop or a paired phone; an agent's CLI is refused.
-// Every comment and status change mails the item's chat, one mail per action and chat; a snooze mails none.
+// Every comment and status change mails the item's chat (an answer: the chat that asked), one mail per
+// action and chat; a snooze mails none.
 import {
   BOT_ITEM_LIMITS,
   botItemEventId,
   parseBotItemEventId
-} from '../../../../shared/bots/bot-items'
+} from '../../../../shared/bots/items/bot-items'
 import {
   BotItemsOwnerList,
   BotItemsOwnerMark,
@@ -13,10 +14,14 @@ import {
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
-import { BotItemError } from '../../../bots/bot-item-error'
-import { readOwnerStatusCloseInputs } from '../../../bots/bot-item-passive-wake'
-import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
-import { mergeBotItemActivityMarks } from '../../../../shared/bots/bot-item-activity-marks'
+import { botItemCommentMail } from '../../../bots/items/bot-item-comment-mail'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import { readOwnerStatusCloseInputs } from '../../../bots/items/bot-item-passive-wake'
+import { closeFinishedBotChat } from '../../../bots/chats/bot-finished-chat-close'
+import {
+  BOT_ITEM_ACTIVITY_MARKS_PER_BOT,
+  mergeBotItemActivityMarks
+} from '../../../../shared/bots/items/bot-item-activity-marks'
 import { defineMethod } from '../core'
 import {
   currentBotItemMarkFacts,
@@ -25,7 +30,7 @@ import {
   withBotItemMarkWrites
 } from './bots-items-owner-mark-prune'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import {
   assertItemsOfBot,
   itemsSeenOf,
@@ -49,6 +54,9 @@ const LIST = defineMethod({
   handler: listOwnerItems
 })
 
+// Enough to find a comment just sent; one under more events shows no waiting card.
+const RECENT_EVENTS = 10
+
 const SHOW = defineMethod({
   name: 'bots.items.owner.show',
   permission: 'workspace',
@@ -65,10 +73,15 @@ const SHOW = defineMethod({
       throw new BotItemError('invalid_argument', 'after and before take an event id such as e41.')
     }
     const limit = BOT_ITEM_LIMITS.eventsPage
-    const [item] = botItemsForClient(
-      await botItems.views([record], false, true, itemsViewerOf(context)),
-      context
-    )
+    const [views, recent] = await Promise.all([
+      botItems.views([record], false, true, itemsViewerOf(context)),
+      botItems.eventsBefore(record.uid, 0, RECENT_EVENTS)
+    ])
+    const commentMail = botItemCommentMail(recent, context.runtime.getOrchestrationDb())
+    const [item] = botItemsForClient(views, context)
+    if (commentMail && item) {
+      item.commentMail = commentMail
+    }
     if (params.newest) {
       // The newest page; `earlierCursor` pages back from its oldest event.
       const events = await botItems.eventsBefore(record.uid, before, limit + 1)
@@ -202,6 +215,19 @@ const MARK = defineMethod({
   params: BotItemsOwnerMark,
   handler: async (params, context) => {
     ownerActor(context)
+    const mobile = context.callerScope?.kind === 'mobile'
+    const writes = mobile ? Object.entries(params.marks) : []
+    if (
+      mobile &&
+      (params.clearedThrough !== undefined ||
+        params.prune !== undefined ||
+        writes.length !== 1 ||
+        writes.some(
+          ([, mark]) => !mark?.cleared || mark.seen !== undefined || mark.unread !== undefined
+        ))
+    ) {
+      throw new Error('mobile_item_clear_required')
+    }
     // An item this call writes is the caller's to decide: never pruned in the same call.
     const prune = (params.prune ?? []).filter((uid) => !Object.hasOwn(params.marks, uid))
     return withBotItemMarkWrites(params.botId, async () => {
@@ -210,14 +236,41 @@ const MARK = defineMethod({
       // are read, and a call whose asks name none has nothing to verify.
       const saved = context.runtime.bots.list().find((bot) => bot.id === params.botId)
       const savedMarks = saved ? itemMarksOf(context, saved) : {}
-      const marked = prune.filter((uid) => Object.hasOwn(savedMarks, uid))
+      const needRoom =
+        mobile &&
+        Object.keys(savedMarks).length >= BOT_ITEM_ACTIVITY_MARKS_PER_BOT &&
+        writes.some(([uid]) => !Object.hasOwn(savedMarks, uid))
+      const marked = needRoom
+        ? Object.keys(savedMarks).filter((uid) => !Object.hasOwn(params.marks, uid))
+        : prune.filter((uid) => Object.hasOwn(savedMarks, uid))
       const host = context.runtime.botItems
-      const read = marked.length > 0 ? await readBotItemMarkFacts(host, params.botId, marked) : null
+      const verify = mobile ? [...marked, ...writes.map(([uid]) => uid)] : marked
+      const read =
+        verify.length > 0
+          ? await readBotItemMarkFacts(
+              host,
+              params.botId,
+              verify,
+              undefined,
+              mobile ? 'mobile' : 'prune'
+            )
+          : null
       let verified = marked.length === 0
       const bot = await context.runtime.bots.update(params.botId, (current) => {
         // Checked at the write: an item written while this waited (unsnoozed, back in Needs you) may no longer be
         // as read. Snoozes are told by the clock now.
         const facts = currentBotItemMarkFacts(read, host)
+        for (const [uid, mark] of writes) {
+          const item = facts?.get(uid)
+          if (
+            !item ||
+            item.status !== 'needs_you' ||
+            !mark?.cleared ||
+            mark.cleared > item.othersLastEventId
+          ) {
+            throw new Error('mobile_item_clear_unverified')
+          }
+        }
         verified ||= facts !== null
         // Pruned before the merge, so past the cap a mark that no longer decides anything makes room, not an
         // older one that still does. The call's own writes are never pruned, so nothing else changes.
@@ -225,7 +278,12 @@ const MARK = defineMethod({
         const pruned = facts
           ? prunedBotItemActivityMarks(stored, marked, facts, Date.now())
           : stored
-        const marks = mergeBotItemActivityMarks(pruned, params.marks, itemsSeenOf(context, current))
+        // A phone clear cannot retire reads that an open desktop still needs with its older cursor.
+        const cursor = mobile ? 0 : itemsSeenOf(context, current)
+        const marks = mergeBotItemActivityMarks(pruned, params.marks, cursor)
+        if (mobile && Object.keys(pruned).some((uid) => !Object.hasOwn(marks, uid))) {
+          throw new Error('mobile_item_mark_limit')
+        }
         return itemMarksChange(context, current, marks, clearTo)
       })
       // The edits landed either way; an unverified prune is left for the device to ask again.

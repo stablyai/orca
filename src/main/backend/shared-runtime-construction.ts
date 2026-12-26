@@ -1,18 +1,24 @@
 import { join } from 'node:path'
 import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { toAgentStatusIpcPayload } from '../agent-hooks/server/server-status-identity'
+import { toAgentStatusIpcPayload } from '../agent-hooks/server/rows/status-ipc-payload'
+import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
 import { agentHookRuntimeDeps } from '../agent-hooks/runtime/agent-hook-runtime-deps'
-import { getLocalPtyProvider } from '../ipc/pty/provider/registry'
+import { getLocalPtyProvider } from '../providers/pty/registry'
 import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/client-hosted-browser-tab-records'
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { installWindowlessWorktreeChangeCheck } from '../runtime/workspaces/catalog/windowless-worktree-change-check'
 import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
 import {
   AgentStatusObservedPaneIdentities,
   type AgentStatusObservedPaneIdentityCapture
 } from '../runtime/terminal/identity/agent-status-observed-pane-identity'
+import { ArtifactCloudService } from '../artifacts/artifact-cloud-service'
+import { SkillCloudService } from '../skills/cloud/skill-cloud-package-service'
+import { isArtifactSharingEnabled } from '../../shared/artifacts/artifact-sharing-gate'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-package-download-origins'
 import type {
   RuntimeAccountsHostPort,
@@ -115,6 +121,10 @@ export function createSharedOrcaRuntime(
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
+  // Fixed at startup: orcad has no desktop host, and Electron serve says so.
+  if (!options.desktopHost || options.desktopHost.headlessServer) {
+    runtime.markHeadlessServer()
+  }
   if (options.ptyHost?.awaitLocalPtyProviderStartup) {
     runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
   }
@@ -145,7 +155,15 @@ export function bindSharedRuntimeAgentHooks(
   observedStatusCapture?.attach(runtime, recordResume, (clear) =>
     runtime.forgetHookStatusResume(clear)
   )
+  const stopAgentTurnActivity = installAgentTurnWorktreeActivity(agentHookServer)
+  const stopWorktreeChangeCheck = installWindowlessWorktreeChangeCheck({
+    getRepos: () => runtime.listRepos(),
+    repoScans: runtime.repoScans,
+    announce: (repoId) => runtime.workspaceChanges.notifyWorktreesChanged(repoId)
+  })
   return () => {
+    stopAgentTurnActivity()
+    stopWorktreeChangeCheck()
     unsubscribeEnriched()
     unsubscribeClear()
     unsubscribeDrop()
@@ -169,11 +187,22 @@ export function attachSharedRuntimeHostPorts(
   }
 }
 
-export function configureSharedBotShareClient(
+/** Desktop and headless hosts publish artifacts, skills and bots under their own Orca account. */
+export function configureSharedCloudServices(
   runtime: OrcaRuntimeService,
-  options: { userDataPath: string; isPackaged: boolean }
+  options: { userDataPath: string; isPackaged: boolean; getSettings: () => GlobalSettings }
 ): void {
-  const { userDataPath, isPackaged } = options
+  const { userDataPath, isPackaged, getSettings } = options
+  runtime.artifacts.setService(
+    new ArtifactCloudService(
+      userDataPath,
+      () => isArtifactSharingEnabled(getSettings()),
+      () => runtime.publishingServerName()
+    )
+  )
+  runtime.setSkillCloudService(
+    new SkillCloudService(userDataPath, () => runtime.publishingServerName())
+  )
   runtime.setBotShareClient(
     async () =>
       (await import('../bots/sharing/bot-share-client')).BotShareClient.forProfile(userDataPath),

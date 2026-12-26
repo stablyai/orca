@@ -51,17 +51,34 @@ export function AgentLaunchPickerPane(
     open: true,
     discardOnUnmount: browsing
   })
+  // Show and edit the selection the composer shows; it already carries an in-flight pick.
+  const settled =
+    props.variant === 'switcher' &&
+    current &&
+    !props.disabled &&
+    selected?.choices.model === setup.draft.choices.model
+      ? selected
+      : undefined
+  const getEditDraft = () => {
+    const draft = setup.getDraft()
+    return draft && (settled ?? draft)
+  }
   // Why: a form that keeps a permission apart from the agent must tell a chosen one from one only shown.
   const permissionPicked = useRef(false)
   /** Takes the pane's setup into the form; `surface` when the user named where it opens. */
-  const commit = (close: boolean, surface?: AgentPickerSurface) => {
-    const draft = setup.getDraft()
+  const commit = (
+    close: boolean,
+    surface?: AgentPickerSurface,
+    modelPicked = false,
+    submitted?: AgentPickerDraft
+  ) => {
+    const draft = submitted ?? setup.getDraft()
     const accepted = draft && acceptAgentPickerArguments(entry, draft)
     const picked = accepted && (surface ? { ...accepted, surface } : accepted)
     if (!picked || !setup.accept(picked, !close)) {
       return
     }
-    onPick(entry.agent, picked, entry, surface, permissionPicked.current)
+    onPick(entry.agent, picked, entry, surface, permissionPicked.current, modelPicked)
     if (close) {
       onClose()
     }
@@ -71,12 +88,12 @@ export function AgentLaunchPickerPane(
   /** A model pick applies at once; `close` (Enter) also opens it the default way, as the filled button does. */
   const pickModel = (draft: AgentPickerDraft, close: boolean) => {
     setup.change(draft)
-    commit(close, close ? openSurface : undefined)
+    commit(close, close ? openSurface : undefined, true)
   }
   const pickSearchResult = (result: AgentPickerSetup, close: boolean) => {
     const edit = { kind: 'choice' as const, patch: result.choices }
     if (result.entry.agent === entry.agent) {
-      const draft = setup.getDraft()
+      const draft = getEditDraft()
       if (draft) {
         pickModel(applyAgentPickerEdit(entry, draft, edit), close)
       }
@@ -88,12 +105,13 @@ export function AgentLaunchPickerPane(
       draftForEntry?.(other) ??
       agentPickerDraft(other)
     const edited = applyAgentPickerEdit(other, base, edit)
+    const modelPicked = true
     if (close) {
       const surface = offeredSurface(other, base.surface)
-      onPick(other.agent, { ...edited, surface }, other, surface)
+      onPick(other.agent, { ...edited, surface }, other, surface, undefined, modelPicked)
       onClose()
     } else {
-      onPick(other.agent, edited, other)
+      onPick(other.agent, edited, other, undefined, undefined, modelPicked)
       onShowAgent(other.agent, edited)
     }
   }
@@ -133,9 +151,9 @@ export function AgentLaunchPickerPane(
   return (
     <AgentLaunchSetupPanel
       {...{ entry, browseOnTab: props.browseOnTab, browsing }}
-      mode="select"
-      draft={setup.draft}
-      getDraft={setup.getDraft}
+      flatModelList={props.flatModelList}
+      draft={settled ?? setup.draft}
+      getDraft={getEditDraft}
       disabled={props.disabled}
       optionWriteInFlight={props.optionWriteInFlight}
       autoFocus={Boolean(props.focusSearch)}
@@ -171,13 +189,13 @@ export function AgentLaunchPickerPane(
           permissionPicked.current = true
         }
         setup.change(draft)
-        // Effort, speed and a kept permission apply at once to the agent in use; another agent's wait.
-        if (current && (edit === 'choice' || edit === 'speed' || edit === 'permission')) {
+        // Effort, speed and a kept permission apply at once, except while browsing another agent in a switcher.
+        if (!browsing && (edit === 'choice' || edit === 'speed' || edit === 'permission')) {
           commit(false)
         }
       }}
       onPickModel={pickModel}
-      onUse={(draft) => commit(true, draft.surface)}
+      onUse={(draft) => commit(true, draft.surface, true, draft)}
     >
       {props.selectAgentOnTab || entry.textGeneration ? null : (
         <AgentLaunchOpenIn

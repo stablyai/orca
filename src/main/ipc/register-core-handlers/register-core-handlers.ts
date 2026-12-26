@@ -1,6 +1,8 @@
 import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
-import { app, ipcMain } from 'electron'
+import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
 import { registerAppHandlers } from '../app'
 import { registerBunAotRuntimeHandlers } from '../bun-aot-runtime'
@@ -26,7 +28,10 @@ import { registerRuntimeHandlers } from '../runtime'
 import { registerRuntimeHostHandlers } from './runtime-host-handler-registration'
 import { registerLazyEphemeralVmHandlers } from '../ephemeral-vm/lazy-ephemeral-vm-handlers'
 import { registerLazyAiVaultHandlers } from '../ai-vault/lazy-ai-vault-handlers'
-import { folderWorkspacePathsFromList } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
+import {
+  folderWorkspacePathsFromList,
+  taskFolderRootsFromStore
+} from '../../ai-vault/discovery/ai-vault-session-sources-registry'
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
@@ -50,7 +55,7 @@ import { registerOrcaProfileHandlers } from '../profiles/orca-profiles'
 import { registerLazyCodexAccountHandlers } from '../accounts/lazy-codex-accounts-handlers'
 import { registerAgentHookHandlers } from '../agent-hooks/agent-hooks'
 import { tagAgentStatusSnapshotForSender } from '../runtime-client/backend-core-ipc-forwarding'
-import { getPtyIdForPaneKey } from '../pty/pane/key-state'
+import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { registerLazyClaudeAccountHandlers } from '../accounts/lazy-claude-accounts-handlers'
 import { registerUpdaterHandlers } from '../../updater/lifecycle/updater-ipc-handlers'
 import { registerLazyClipboardHandlers } from '../../window/clipboard/lazy-clipboard-ipc-handlers'
@@ -137,7 +142,7 @@ export async function registerCoreHandlers(
     registerStatsHandlers(stats)
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
-    registerAgentCliAutoUpdate(runtime)
+    registerAgentCliAutoUpdate(runtime, store)
     registerDesktopReceipts(runtime)
     registerLazySkillsHandlers(store, runtime)
     registerLazySkillDeleteIpcHandlers(store, runtime)
@@ -183,11 +188,39 @@ export async function registerCoreHandlers(
       hub.setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
       hub.registerBrowserHandlers(store, registrar)
     })
-    registerSessionHandlers(store, runtime)
+    registerSessionHandlers(store, runtime, ipcMain, (event: IpcMainInvokeEvent) => {
+      const sender = event?.sender ? windowOfSender(event.sender) : null
+      if (sender) {
+        return sender.trust === 'full'
+          ? {
+              windowKey: sender.windowKey,
+              windowKind: sender.kind,
+              webContentsId: sender.webContentsId
+            }
+          : null
+      }
+      return hasFullTrustWindow()
+        ? null
+        : {
+            windowKey: MAIN_WINDOW_KEY,
+            ...(typeof event?.sender?.id === 'number' ? { webContentsId: event.sender.id } : {})
+          }
+    })
     registerUIHandlers(store)
     registerLazyEmulatorHandlers(
       (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),
-      () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false
+      (url) => runtime.getEmulatorBridge()?.getIosDeviceForStreamUrl(url),
+      () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false,
+      () => store.getSettings().mobileEmulatorIosClipboardSync === true,
+      (stop) =>
+        store.onSettingsChanged((updates) => {
+          if (
+            'mobileEmulatorIosClipboardSync' in updates &&
+            updates.mobileEmulatorIosClipboardSync !== true
+          ) {
+            stop()
+          }
+        })
     )
     registerLazyWorkspacePortHandlers(store)
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
@@ -207,7 +240,7 @@ export async function registerCoreHandlers(
           import('../wsl/wsl-move-driver-wiring'),
           import('../wsl/lazy-wsl-drive-project-handlers')
         ])
-      registerWslMoveWiring(store, runtime)
+      registerWslMoveWiring(store, runtime, () => lifecycleOptions.getPairedDevices?.() ?? null)
       registerLazyWslDriveProjectHandlers(store, runtime)
     } else {
       registerNonWindowsWslIpcStubs()
@@ -238,6 +271,7 @@ export async function registerCoreHandlers(
       ensureStructuredSessionOwnership,
       getAdditionalCodexHomePaths: lifecycleOptions.getAdditionalAiVaultCodexHomePaths,
       getFolderWorkspacePathsById: () => folderWorkspacePathsFromList(store.getFolderWorkspaces()),
+      getTaskFolderRootsByWorkspaceId: () => taskFolderRootsFromStore(store),
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
     registerLazyNativeChatHandlers()

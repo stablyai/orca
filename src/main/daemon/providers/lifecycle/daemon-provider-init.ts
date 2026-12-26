@@ -1,4 +1,4 @@
-import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { rebindLocalProviderListeners } from '../../../ipc/pty/provider/listener-lifecycle'
 import {
   isStartupDiagnosticsEnabled,
@@ -29,10 +29,8 @@ import {
   getDaemonRuntimeDir as getRuntimeDir,
   resolveStaleDaemonRecycleVersion
 } from '../../launch/daemon-launch-paths'
-import {
-  createOutOfProcessLauncher,
-  type DaemonLaunchPolicy
-} from '../../launch/daemon-out-of-process-launcher'
+import { createOutOfProcessLauncher } from '../../launch/daemon-out-of-process-launcher'
+import type { DaemonLaunchPolicy } from '../../launch/daemon-spawner-types'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import { disposeProviderSubscriptionsOnly, type DaemonProvider } from './daemon-provider-routing'
 import { installDaemonProvider } from './daemon-provider-state'
@@ -42,10 +40,14 @@ import {
   rememberAbandonedDaemonSpawner
 } from './daemon-provider-lazy-init'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { reportAdoptedDaemonRuntimes } from '../../observability/daemon-runtime-health'
 import { trackDaemonAdopted } from '../../observability/daemon-adoption-telemetry-event'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getMacDaemonTccAttributionHealth } from '../../permissions/daemon-tcc-attribution'
-import { createCurrentDaemonAdapter } from './daemon-current-adapter'
+import {
+  createCurrentDaemonAdapter,
+  noteDaemonIncarnationLeasedAtInit
+} from './daemon-current-adapter'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { isDaemonRestartInFlight, isElevatedDaemonRestartInFlight } from './daemon-restart-state'
@@ -127,6 +129,7 @@ export async function initDaemonPtyProvider(
     }
 
     newAdapter = createCurrentDaemonAdapter(newSpawner, info, runtimeDir, getHistoryDir())
+    noteDaemonIncarnationLeasedAtInit(newSpawner, handle?.observedIdentity)
     // Overlap temporary and permanent leases so adoption never leaves a gap.
     await newAdapter.establishLifecycleLease()
     releaseDaemonAdoptionLease(newSpawner.getHandle())
@@ -172,10 +175,17 @@ export async function initDaemonPtyProvider(
             onLegacyRetainedForChats,
             fallback: getLocalPtyProvider(),
             // A severed daemon can pass health checks; require a new incarnation before routing fresh terminals.
-            probeCurrentDaemonSpawn: async () =>
-              (quarantine !== 'host-image-severed' ||
-                hasSeveredDaemonBeenReplaced(getDaemonPidPath(runtimeDir))) &&
-              (await checkDaemonHealth(info.socketPath, info.tokenPath)) === 'healthy'
+            probeCurrentDaemonSpawn: async () => {
+              const health = await checkDaemonHealth(info.socketPath, info.tokenPath)
+              if (health === 'unreachable') {
+                return health
+              }
+              return health === 'healthy' &&
+                (quarantine !== 'host-image-severed' ||
+                  hasSeveredDaemonBeenReplaced(getDaemonPidPath(runtimeDir)))
+                ? 'healthy'
+                : 'cannot-spawn'
+            }
           })
         : legacyAdapters.length > 0 || isHoldingForNewerProtocolDaemon()
           ? new DaemonPtyRouter({
@@ -220,6 +230,9 @@ export async function initDaemonPtyProvider(
     logDaemonMilestone('daemon-init-done', {
       legacyAdapters: legacyAdapters.length
     })
+    void reportAdoptedDaemonRuntimes(
+      [newAdapter, ...legacyAdapters].map((adapter) => adapter.getDaemonIdentity())
+    )
     if (process.platform === 'darwin' && newSpawner.getHandle()?.adopted) {
       void reportDaemonAdoption(runtimeDir, info.socketPath, info.tokenPath, newAdapter)
     }
