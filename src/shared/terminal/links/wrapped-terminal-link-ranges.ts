@@ -224,7 +224,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
         break
       }
       const fragmentText = hardWrappedFragmentText(previous, row.text)
-      previous = row.text.length === 1 ? previous.slice(-1) + row.text : row.text
+      previous = row.text
       sourceRows.push({ row, y: rowY, fragmentText })
       if (!isHardWrappedPathContinuation(fragmentText)) {
         break
@@ -236,7 +236,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
       let text = ''
       const rows: WrappedLogicalRow[] = []
       for (const sourceRow of sourceRows) {
-        if (sourceRow.y > startY && !isHardWrappedPathFragment(sourceRow.fragmentText, text)) {
+        if (sourceRow.y > startY && !isHardWrappedPathFragment(sourceRow.fragmentText)) {
           break
         }
         rows.push(toWrappedLogicalRow(sourceRow.row, sourceRow.y, text.length))

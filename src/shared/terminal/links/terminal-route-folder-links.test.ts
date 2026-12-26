@@ -16,7 +16,6 @@ it.each([
 })
 
 it.each([
-  ['/long/sample/C', '#\n/\na.cs', '/long/sample/C#/a.cs'],
   ['/very/long/directory/sample/C', '#/Program.cs', '/very/long/directory/sample/C#/Program.cs'],
   ['C:\\src\\sample\\', 'F#\\app.fs (entry)', 'C:\\src\\sample\\F#\\app.fs'],
   ['/very/long/directory/sample/C#/Progr', 'am.cs', '/very/long/directory/sample/C#/Program.cs'],
@@ -29,7 +28,7 @@ it.each([
   ],
   ['/very/long/directory/src/on.tsx#anch', 'or/b.ts', '/very/long/directory/src/on.tsx']
 ])('joins rows %s and %s up to an anchor', (first, second, path) => {
-  const rows = [first, ...second.split('\n')].map((row) => {
+  const rows = [first, second].map((row) => {
     const text = `  ${row}`.padEnd(40)
     return {
       isWrapped: false,
