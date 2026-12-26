@@ -294,6 +294,27 @@ describe('a named tab whose session is swapped', () => {
     settle()
     expect(savedName('third')).toBe('Gamma')
     expect(savedName('first')).toBe('From phone')
+
+    // Also when it ends on the name the tab already had.
+    now = Date.now()
+    useAppStore.setState({ agentStatusByPaneKey: acceptedAgentStatuses([]) })
+    rename('Delta')
+    rename('Gamma')
+    runSession('fourth')
+    settle()
+    expect(savedName('fourth')).toBe('Gamma')
+  })
+
+  it('keeps another client rename off the next session when both arrive together', () => {
+    now += 31_000
+    showName('From phone')
+    runSession('second')
+    settle()
+    expect(savedName('second')).toBeNull()
+
+    runSession('first')
+    settle()
+    expect(savedName('first')).toBe('From phone')
   })
 
   it.each([false, true])(

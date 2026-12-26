@@ -112,15 +112,16 @@ type TerminalSessionNamePassOptions = {
 /** The session the tab's name, or lack of one, was set for. */
 function nameSetFor(tabId: string, binding: Binding, name: string): string {
   const write = localNameWriteByTabId.get(tabId)
-  if (write?.setFor && write.name === name) {
-    return write.setFor
+  // Renamed here while no session was running: it is for the next one.
+  const forNextSession = renamedFromByTabId.has(tabId)
+  if (write?.name === name && (write.setFor || forNextSession)) {
+    return write.setFor ?? binding.key
   }
   const previous = lastSeenByTabId.get(tabId)
   if (previous?.name === name) {
     return previous.setFor
   }
-  // Renamed here while no session was running: it is for the next one.
-  if (renamedFromByTabId.has(tabId)) {
+  if (forNextSession) {
     return binding.key
   }
   if (previous) {
