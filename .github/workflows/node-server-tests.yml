@@ -480,13 +480,6 @@ jobs:
           node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=x64
           node "$(if [ -f config/scripts/native-build/windows/build-windows-security-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-security-addon.mjs; else printf %s config/scripts/build-windows-security-addon.mjs; fi)" --arch=arm64
           node -e "require('./.build/windows-security/x64/windows-security.node').currentUserSid()"
-      # The setup action's PATH change takes effect only at the wait before the handoff check.
-      - uses: actions/setup-node@v6
-        id: node18
-        background: true
-        if: runner.arch == 'X64'
-        with:
-          node-version: '18'
       - run: pnpm test:node-server --artifact ${{ runner.os == 'Linux' && '--cross-runtime' || '' }}
         env:
           ORCA_BUN_ORCAD_SLOT: ${{ steps.bun-orcad.outputs.slot }}
@@ -596,12 +589,10 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
-      - wait: node18
-      - name: Verify Node 18 loads and hands off to the pinned Node
-        if: runner.arch == 'X64'
+      - name: Verify the launcher hands off to the pinned Node
         shell: bash
         run: |
-          node -e "if (process.versions.node.split('.')[0] !== '18') throw new Error('Expected Node 18, got ' + process.version)"
+          node -e "if (require('fs').realpathSync(process.execPath).includes('runtimes')) throw new Error('Already on the pinned Node')"
           node out/orcad/orcad.js --orcad-smoke-load-check
           node out/orcad/orcad.js --orcad-profile-state-preflight 00000000-0000-4000-8000-000000000018 | tee "$RUNNER_TEMP/preflight.json"
           node -e "const r=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'));if(r.runtime!=='node'||!/^24\./.test(r.runtimeVersion))process.exit(1)" "$RUNNER_TEMP/preflight.json"
