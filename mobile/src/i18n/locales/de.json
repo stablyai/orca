@@ -1997,7 +1997,7 @@
       "expiryNowMultiple": "Die nächste läuft jetzt ab",
       "expiryNowSingle": "Läuft jetzt ab",
       "invalidResponse": "Ungültige Antwort des Hosts zur Zurücksetzung",
-      "noResetMessage": "Für dieses Konto sind keine erworbenen Credits zum Zurücksetzen verfügbar.",
+      "noResetMessage": "Für dieses Konto sind keine verdienten Credits zum Zurücksetzen verfügbar.",
       "noResetTitle": "Keine Zurücksetzung verfügbar",
       "nothingToResetMessage": "In keinem zurücksetzbaren Codex-Zeitfenster ist das Ratenlimit ausgeschöpft.",
       "nothingToResetTitle": "Nichts zum Zurücksetzen",
@@ -2305,8 +2305,8 @@
       "runArchiveTitle": "Archivierungsskript aus {{repoName}} ausführen?",
       "archiveScriptChangedTitle": "Archivierungsskript von {{repoName}} geändert",
       "archiveDescription": "Die orca.yaml dieses Repositorys wird vor dem Löschen des Arbeitsbereichs ausgeführt. Nur ausführen, wenn das Repository vertrauenswürdig ist.",
-      "archiveSharedFolderDescription": "Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner {{folder}}. Das Archiv-Skript aus der orca.yaml dieses Projekts wird dort vor dem Löschen des Arbeitsbereichs ausgeführt. Nur ausführen, wenn das Projekt vertrauenswürdig ist.",
-      "archiveSharedFolderUnnamedDescription": "Alle Arbeitsbereiche dieses Projekts teilen sich einen Ordner. Das Archiv-Skript aus der orca.yaml dieses Projekts wird dort vor dem Löschen des Arbeitsbereichs ausgeführt. Nur ausführen, wenn das Projekt vertrauenswürdig ist.",
+      "archiveSharedFolderDescription": "Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner {{folder}}. Das Archivierungsskript aus der orca.yaml dieses Projekts wird dort vor dem Löschen des Arbeitsbereichs ausgeführt. Nur ausführen, wenn das Projekt vertrauenswürdig ist.",
+      "archiveSharedFolderUnnamedDescription": "Alle Arbeitsbereiche dieses Projekts teilen sich einen Ordner. Das Archivierungsskript aus der orca.yaml dieses Projekts wird dort vor dem Löschen des Arbeitsbereichs ausgeführt. Nur ausführen, wenn das Projekt vertrauenswürdig ist.",
       "archiveScriptLabel": "Archivierungsskript",
       "newArchiveScriptLabel": "Neues Archivierungsskript",
       "runOnce": "Einmal ausführen",
@@ -2365,7 +2365,7 @@
       "removeShortcut": "{{label}} entfernen",
       "moreKeys": "Weitere Tasten",
       "showDirectionPad": "Steuerkreuz anzeigen",
-      "showDirectionPadDescription": "Das Steuerkreuz in der Seitenleiste anheften. Andernfalls werden dort die einzelnen Pfeiltasten angezeigt.",
+      "showDirectionPadDescription": "Das Steuerkreuz in der seitlichen Tastenleiste anheften. Andernfalls werden dort die einzelnen Pfeiltasten angezeigt.",
       "swipeToRemove": "Eine Taste nach links wischen, um sie zu entfernen.",
       "addKey": "Taste hinzufügen",
       "newKey": "Neue Taste…",
@@ -3708,7 +3708,7 @@
       "removeHostFailed": "Host konnte nicht entfernt werden. Erneut versuchen."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Archivskript konnte nicht als vertrauenswürdig eingestuft werden.",
+      "trustArchiveScriptFailed": "Archivierungsskript konnte nicht als vertrauenswürdig eingestuft werden.",
       "keptUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher hat Orca den Arbeitsbereich behalten.",
       "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten."
     }
