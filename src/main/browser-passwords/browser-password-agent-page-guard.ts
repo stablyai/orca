@@ -90,7 +90,7 @@ function watchDocument(webContentsId: number): void {
   // `did-navigate` fires for main-frame cross-document commits only; in-page routes keep the document.
   contents.on('did-navigate', () => browserPasswordAgentDocumentChanged(webContentsId))
   // The filled values stay: another tab or a reply still on its way can carry them.
-  contents.once('destroyed', () => pages.delete(webContentsId))
+  contents.on('destroyed', () => pages.delete(webContentsId))
 }
 
 /**
