@@ -27,8 +27,11 @@ const ACTIVE: AgentSessionThreadGoalChange = {
 /** The automatic continue's calls into the host, made as Orca's own usage-limit caller. */
 export function usageLimitContinueHostCalls(
   host: GoalHost,
-  context: Pick<StructuredAgentSessionMutationContext, 'deps' | 'now'>
-): Pick<UsageLimitContinueDeps, 'send' | 'resumeStoppedGoal' | 'canSwitchTo' | 'distroAsleep'> {
+  context: Pick<StructuredAgentSessionMutationContext, 'deps' | 'sessions' | 'now'>
+): Pick<
+  UsageLimitContinueDeps,
+  'send' | 'resumeStoppedGoal' | 'readUnresponsiveCut' | 'canSwitchTo' | 'distroAsleep'
+> {
   const { store, resolveWorkspacePath, logger } = context.deps
   return {
     distroAsleep: async (id) => {
@@ -46,6 +49,8 @@ export function usageLimitContinueHostCalls(
       }
     },
     send: (params) => host.send(CALLER, params),
+    readUnresponsiveCut: async (id, target) =>
+      (await context.sessions.get(id)?.journal.reads.unresponsiveCut(target)) ?? null,
     canSwitchTo: (record, agent) =>
       refuseUnsupportedTargetPick(context.deps, record, agent) === null,
     resumeStoppedGoal: (id, continueId) =>
