@@ -97,15 +97,13 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
         const agent = await agentOf(ctx, sessionId)
         const call = {
+          itemId,
           server: app.server,
           tool: name,
           arguments: args,
           ...(confirmed ? { confirmed } : {})
         }
-        return agent.callTool(sessionId, call, async (resourceUri) => {
-          if (resourceUri !== app.resourceUri) {
-            return undefined
-          }
+        return agent.callTool(sessionId, call, async () => {
           const source = (await readMcpAppSnapshot(app))?.tool
           return source?.name === app.tool ? source : undefined
         })

@@ -1,5 +1,6 @@
 // Codex reports an MCP App on its tool-call item; the app's document and calls go through its app-server.
 
+import { createHash } from 'node:crypto'
 import {
   MCP_APP_MAX_SNAPSHOT_BYTES,
   mcpAppToolCallableByApp,
@@ -39,6 +40,7 @@ const CODEX_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000
 // An app calling tools in a loop reads its server's listing once in this window, not per call.
 const LISTING_TTL_MS = 30_000
 const MAX_KEPT = 64
+const MAX_PENDING_CONFIRMATIONS = 4096
 const listings = new Map<string, { at: number; tools: Promise<Record<string, unknown>> }>()
 // The completion that last wrote each row: Codex reuses an item id, and so its row, in a later turn.
 const MAX_ROW_WRITERS = 4096
@@ -79,40 +81,43 @@ async function codexMcpTools(
   return tools
 }
 
-const SUNO_SESSION = 'audio-embed-session'
-const SUNO_QUALIFIED_SESSION = 'suno.audio-embed-session'
-const SUNO_PLAYER_URI = 'ui://suno/player.html'
-
-function sunoSessionTool(
+function matchingTool(
   tools: Record<string, unknown>,
   requested: string,
   source: Record<string, unknown> | undefined
-): string | null {
+): string | undefined {
   const origin = source?._meta
   if (
-    source?.name !== 'suno.audio-wait' ||
     !isPlainRecord(origin) ||
-    !isPlainRecord(origin.ui) ||
-    origin.ui.resourceUri !== SUNO_PLAYER_URI
+    typeof origin.connector_id !== 'string' ||
+    !origin.connector_id.trim() ||
+    typeof origin.link_id !== 'string' ||
+    !origin.link_id.trim()
   ) {
-    return null
+    return
   }
-  // Only a missing short name permits fallback. Never retry a denied exact match.
-  const name =
-    requested === SUNO_SESSION && !Object.hasOwn(tools, requested)
-      ? SUNO_QUALIFIED_SESSION
-      : requested
-  const target = Object.hasOwn(tools, name) ? tools[name] : undefined
-  if (!isPlainRecord(target) || target.name !== name || !isPlainRecord(target._meta)) {
-    return null
-  }
-  for (const field of ['connector_id', 'link_id']) {
-    const id = origin[field]
-    if (typeof id !== 'string' || !id.trim() || target._meta[field] !== id) {
-      return null
+  const suffix = `.${requested}`
+  let match: string | undefined
+  for (const name of Object.keys(tools)) {
+    if (!name.endsWith(suffix)) {
+      continue
     }
+    const target = tools[name]
+    if (
+      !isPlainRecord(target) ||
+      !isPlainRecord(target._meta) ||
+      target._meta.connector_id !== origin.connector_id ||
+      target._meta.link_id !== origin.link_id
+    ) {
+      continue
+    }
+    // Count hidden candidates too. Visibility cannot disambiguate a name.
+    if (match || target.name !== name) {
+      return
+    }
+    match = name
   }
-  return name
+  return match
 }
 
 function readResource(request: CodexMcpRequest, threadId: string, server: string, uri: string) {
@@ -315,16 +320,19 @@ type AppSession = Pick<CodexSession, 'threadId' | 'ended'> & {
   connection: Pick<CodexSession['connection'], 'closed' | 'request'>
 }
 
+type PendingPrompts = Map<string, { tool: string; count: number }>
+
 function liveThread(
   sessions: ReadonlyMap<string, AppSession>,
   sessionId: string
-): { request: CodexMcpRequest; threadId: string } {
+): { session: AppSession; request: CodexMcpRequest; threadId: string } {
   const session = sessions.get(sessionId)
   if (!session || session.ended || session.connection.closed || !session.threadId) {
     throw new Error('Codex is not running in this chat. Send a message to start it again.')
   }
   const { connection } = session
   return {
+    session,
     request: (method, params, options) => connection.request(method, params, options),
     threadId: session.threadId
   }
@@ -334,23 +342,43 @@ function liveThread(
 export function createCodexMcpApps(
   sessions: ReadonlyMap<string, AppSession>
 ): StructuredAgentSessionMcpApps {
+  // The renderer retries the original name with only a boolean. Never retain app arguments.
+  const prompts = new WeakMap<AppSession, PendingPrompts>()
   return {
     callTool: async (sessionId, call, readSourceTool) => {
-      const { request, threadId } = liveThread(sessions, sessionId)
+      const { session, request, threadId } = liveThread(sessions, sessionId)
       const tools = await codexMcpTools(request, threadId, call.server)
-      const tool =
-        call.server === 'codex_apps' &&
-        (call.tool === SUNO_SESSION || call.tool === SUNO_QUALIFIED_SESSION)
-          ? sunoSessionTool(tools, call.tool, await readSourceTool?.(SUNO_PLAYER_URI))
-          : call.tool
+      const tool = Object.hasOwn(tools, call.tool)
+        ? call.tool
+        : matchingTool(tools, call.tool, await readSourceTool?.())
       const definition = tool && tools[tool]
       if (!tool || !isPlainRecord(definition) || !mcpAppToolCallableByApp(definition._meta)) {
         throw new Error(`The app cannot call ${call.tool}.`)
       }
       const annotations = isPlainRecord(definition.annotations) ? definition.annotations : {}
-      if (annotations.readOnlyHint !== true && !call.confirmed) {
-        // The tool's real name: a server-supplied title could make a destructive tool look harmless.
-        throw new McpAppConfirmationRequired(tool)
+      if (call.confirmed || annotations.readOnlyHint !== true) {
+        const scope = [sessionId, threadId, call.itemId, call.server, call.tool, call.arguments]
+        const key = createHash('sha256').update(JSON.stringify(scope)).digest('hex')
+        const pending: PendingPrompts = prompts.get(session) ?? new Map()
+        const prompt = pending.get(key)
+        if (!call.confirmed) {
+          if (prompt && prompt.tool !== tool) {
+            throw new Error('The requested tool changed during confirmation. Try again.')
+          }
+          // Evicting a live prompt would let a later request replace its approved name.
+          if (!prompt && pending.size >= MAX_PENDING_CONFIRMATIONS) {
+            throw new Error('Too many unanswered tool confirmations in this chat.')
+          }
+          pending.set(key, { tool, count: (prompt?.count ?? 0) + 1 })
+          prompts.set(session, pending)
+          throw new McpAppConfirmationRequired(tool)
+        }
+        if (prompt && --prompt.count === 0) {
+          pending.delete(key)
+        }
+        if (prompt?.tool !== tool) {
+          throw new McpAppConfirmationRequired(tool)
+        }
       }
       const reply = await request(
         'mcpServer/tool/call',
