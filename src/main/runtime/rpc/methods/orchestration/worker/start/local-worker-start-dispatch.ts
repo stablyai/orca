@@ -31,7 +31,7 @@ function fallbackStartOptions(
       : readWorkerFallbackEntries(params.fallbackAgents, params.fallbackEntries)
   const list = resolveWorkerFallbackAgents({
     requested,
-    shared: requested === undefined ? runtime.parts.catalog.getSharedFallbackAgents() : [],
+    shared: requested === undefined ? runtime.parts.workers.getSharedFallbackAgents() : [],
     movedByFallback: params.agentFallbackFrom !== undefined,
     modelPinned: params.model !== undefined,
     reusedTerminal: Boolean(params.terminal),

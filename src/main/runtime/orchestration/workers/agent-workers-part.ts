@@ -3,6 +3,10 @@ import {
   INTERRUPT_UNAVAILABLE,
   type SendInterruptStatus
 } from '#shared/rpc-contract/orchestration/orchestration-params'
+import {
+  readSharedFallbackEntries,
+  type FallbackAgentEntry
+} from '#shared/settings/fallback-agent-entries'
 import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { TerminalModelWait } from '../../../agent-hooks/server/turns/terminal-model-waits'
 import type { ActiveWorkspaceContextResolver } from '../../terminal/wait/active-workspace-context'
@@ -85,6 +89,11 @@ export class AgentWorkersPart implements AgentWorkers {
 
   resolveActiveWorktreeContext(): Promise<ActiveWorkspaceContext | null> {
     return this.activeWorkspaceContext.resolve()
+  }
+
+  /** The host's shared fallback list, which workers started without `--fallback-agent` use. */
+  getSharedFallbackAgents(): FallbackAgentEntry[] {
+    return readSharedFallbackEntries(this.deps.host.store?.getSettings?.())
   }
 
   // Setup terminals
