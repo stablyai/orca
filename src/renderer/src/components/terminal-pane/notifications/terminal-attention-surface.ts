@@ -17,7 +17,11 @@ import {
   isCurrentKnownPaneKey,
   isCurrentLivePaneKey
 } from './terminal-notification-liveness'
-import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
+import {
+  isActiveWorkspaceUncovered,
+  isTabOnScreen,
+  isWorkspaceOnScreen
+} from '@/attention/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 
@@ -52,17 +56,34 @@ function isViewedTerminalPane(state: StoreSnapshot, workspaceId: string, paneKey
   return tabId !== null && isTabOnScreen(state, workspaceId, tabId, 'terminal')
 }
 
-export function createTerminalAttentionSurface(state: StoreSnapshot): AgentAttentionSurface {
+export function createTerminalAttentionSurface(
+  state: StoreSnapshot,
+  options?: { ownerWindowClosed?: boolean }
+): AgentAttentionSurface {
+  const ownerWindowClosed = options?.ownerWindowClosed === true
   return {
     // Shutdown clears PTY IDs before async kills; checking liveness here rejects every late timer/closure source.
     hasLiveSession: (subject: AgentAttentionSubject) =>
-      hasLivePtyForNotification(state, subject.workspaceId, subject.surfaceKey),
-    admitSurface: (subject, liveness) => admitTerminalPane(state, subject, liveness),
+      ownerWindowClosed
+        ? Boolean(subject.surfaceKey && state.agentStatusByPaneKey.has(subject.surfaceKey))
+        : hasLivePtyForNotification(state, subject.workspaceId, subject.surfaceKey),
+    admitSurface: (subject, liveness) => {
+      if (ownerWindowClosed) {
+        // Delegated closed-main workspaces hold no local tabs here; main already verified the hook.
+        const tabId = getPaneKeyTabId(subject.surfaceKey)
+        return tabId !== null
+          ? { admitted: true, groupId: tabId }
+          : { admitted: false, cause: 'unknown-surface' }
+      }
+      return admitTerminalPane(state, subject, liveness)
+    },
     isSurfaceViewed: (subject) =>
-      isViewedTerminalPane(state, subject.workspaceId, subject.surfaceKey),
+      !ownerWindowClosed && isViewedTerminalPane(state, subject.workspaceId, subject.surfaceKey),
     // Why: in-app selection alone is not viewing — a backgrounded Orca, Settings or an away user still need unread.
-    isWorkspaceViewed: (workspaceId) => isWorkspaceOnScreen(state, workspaceId),
-    isWorkspaceActive: (workspaceId) => state.activeWorktreeId === workspaceId,
+    isWorkspaceViewed: (workspaceId) =>
+      !ownerWindowClosed && isWorkspaceOnScreen(state, workspaceId),
+    isWorkspaceActive: (workspaceId) =>
+      !ownerWindowClosed && isActiveWorkspaceUncovered(state, workspaceId),
     isWorkspaceMuted: (workspaceId) =>
       isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
     resolveViewedSubjectKey: (groupId) => resolveViewedPaneKey(state, groupId)

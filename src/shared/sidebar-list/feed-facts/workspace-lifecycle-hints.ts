@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-export const WORKSPACE_LIFECYCLE_KINDS = ['create', 'sleep', 'wake', 'close', 'delete'] as const
+const WORKSPACE_LIFECYCLE_KINDS = ['create', 'sleep', 'wake', 'close', 'delete'] as const
 
 export type WorkspaceLifecycleKind = (typeof WORKSPACE_LIFECYCLE_KINDS)[number]
 
@@ -14,11 +14,6 @@ const WorkspaceLifecycleHintSchema = lazyZodSchema(() =>
     /** Last outcome unconfirmed by host; pause the queue pending proof. */
     paused: z.literal(true).optional()
   })
-)
-
-/** Keyed by the workspace's host-qualified key (`hostId|id`). */
-export const WorkspaceLifecycleHintsSchema = lazyZodSchema(() =>
-  z.record(z.string(), WorkspaceLifecycleHintSchema)
 )
 
 export type WorkspaceLifecycleHint = z.infer<typeof WorkspaceLifecycleHintSchema>

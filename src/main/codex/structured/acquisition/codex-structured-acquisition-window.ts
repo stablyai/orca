@@ -1,6 +1,5 @@
 import { CodexAppliedSettings } from '../catalog/codex-structured-applied-settings'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import '../prompts/codex-structured-prompt-replies'
 import { CodexPromptRegistry } from '../prompts/codex-prompt-registry'
 
 // Bound events retained before a session can route them.

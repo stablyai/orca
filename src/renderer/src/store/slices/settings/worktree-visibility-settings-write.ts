@@ -1,11 +1,84 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
+import { structuralValuesEqualInOrder } from '../../../../../shared/collections/structural-value-equality'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreSet } from '../../types'
+
+function writeRuntimeWorktreeVisibilityDefaults(
+  target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
+  worktreeVisibilityDefaults: WorktreeVisibilityDefaults | undefined
+) {
+  return callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
+    target,
+    'settings.update',
+    { worktreeVisibilityDefaults },
+    { timeoutMs: 15_000 }
+  )
+}
+
+export function saveWorktreeVisibilityDefaults(set: AppStoreSet, get: () => AppState) {
+  return async (
+    owner: RuntimeClientTarget,
+    defaults: WorktreeVisibilityDefaults
+  ): Promise<void> => {
+    const ownerHostId = getRuntimeTargetHostId(owner)
+    const settings =
+      owner.kind === 'environment'
+        ? (await writeRuntimeWorktreeVisibilityDefaults(owner, defaults)).settings
+        : await window.api.settings.set({ worktreeVisibilityDefaults: defaults })
+    const saved = settings.worktreeVisibilityDefaults
+    if (!saved) {
+      throw new Error('Host did not save worktree visibility defaults.')
+    }
+    set((state) => ({
+      worktreeVisibilityDefaultsByHost: {
+        ...state.worktreeVisibilityDefaultsByHost,
+        [ownerHostId]: saved
+      }
+    }))
+    await get().fetchAllWorktrees({ visibilityOwnerHostId: ownerHostId })
+  }
+}
+
+async function writeLocalSettings(updates: Partial<GlobalSettings>) {
+  const settings = await window.api.settings.set(updates)
+  if ('providerAccountOrder' in updates) {
+    emitProviderAccountOrderChanged(LOCAL_EXECUTION_HOST_ID)
+  }
+  return settings
+}
+
+// Settings writes echo the whole object. A cloned account list would reload every model catalog.
+function keepUnchangedSettings(
+  current: GlobalSettings | null,
+  saved: GlobalSettings,
+  updates: Partial<GlobalSettings>
+): GlobalSettings {
+  if (!current || current === saved) {
+    return saved
+  }
+  const next = { ...saved }
+  const fields: Record<string, unknown> = next
+  const previous: Record<string, unknown> = current
+  for (const key of Object.keys(fields)) {
+    const value = fields[key]
+    if (!value || typeof value !== 'object' || Object.hasOwn(updates, key)) {
+      continue
+    }
+    if (structuralValuesEqualInOrder(previous[key], value)) {
+      fields[key] = previous[key]
+    }
+  }
+  return next
+}
 
 export async function persistVisibilityAwareSettings(args: {
   normalizedUpdates: Partial<GlobalSettings>
@@ -42,18 +115,13 @@ export async function persistVisibilityAwareSettings(args: {
     }
     const localSettings =
       Object.keys(localUpdates).length > 0
-        ? ((await window.api.settings.set(localUpdates)) as GlobalSettings)
+        ? await writeLocalSettings(localUpdates)
         : currentSettings
     let nextSettings = localSettings
     if (target.environmentId === supportedRuntimeEnvironmentId) {
       let result: { settings: Partial<GlobalSettings> }
       try {
-        result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(
-          target,
-          'settings.update',
-          { worktreeVisibilityDefaults },
-          { timeoutMs: 15_000 }
-        )
+        result = await writeRuntimeWorktreeVisibilityDefaults(target, worktreeVisibilityDefaults)
       } catch (error) {
         if (localSettings && shouldPublish()) {
           set((state) => {
@@ -105,14 +173,16 @@ export async function persistVisibilityAwareSettings(args: {
     })
     return
   }
-  const nextSettings = await window.api.settings.set(normalizedUpdates)
+  const nextSettings = await writeLocalSettings(normalizedUpdates)
   onAcknowledged?.(nextSettings)
   if (!shouldPublish()) {
     return
   }
   set((state) => ({
     settings: (() => {
-      const persisted = (nextSettings as GlobalSettings | undefined) ?? state.settings
+      const persisted = nextSettings
+        ? keepUnchangedSettings(state.settings, nextSettings, normalizedUpdates)
+        : state.settings
       if (!persisted || target.kind !== 'environment') {
         return persisted
       }

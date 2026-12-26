@@ -26,6 +26,17 @@ export function nativeChatToolRowVerbCopy(t: Translate): Record<NativeChatToolRo
     triedFetch: t('chat.nativeChatToolLine.triedFetch', 'Tried to fetch'),
     searchingWeb: t('chat.nativeChatToolLine.searchingWeb', 'Searching the web'),
     searchedWeb: t('chat.nativeChatToolLine.searchedWeb', 'Searched the web'),
-    triedSearchWeb: t('chat.nativeChatToolLine.triedSearchWeb', 'Tried to search the web')
+    triedSearchWeb: t('chat.nativeChatToolLine.triedSearchWeb', 'Tried to search the web'),
+    updatingPlan: t('chat.toolRun.liveTodoListOnce', 'Updating the plan'),
+    updatedPlan: t('chat.toolRun.settledTodoListOnce', 'Updated the plan'),
+    task: t('chat.nativeChatToolLine.task', 'Task'),
+    scheduling: t('chat.nativeChatToolLine.scheduling', 'Scheduling'),
+    scheduled: t('chat.nativeChatToolLine.scheduled', 'Scheduled'),
+    checkingSubagents: t('chat.nativeChatToolLine.checkingSubagents', 'Checking on subagents'),
+    checkedSubagents: t('chat.nativeChatToolLine.checkedSubagents', 'Checked on subagents'),
+    stoppingSubagent: t('chat.nativeChatToolLine.stoppingSubagent', 'Stopping a subagent'),
+    stoppedSubagent: t('chat.nativeChatToolLine.stoppedSubagent', 'Stopped a subagent'),
+    stoppingSubagents: t('chat.nativeChatToolLine.stoppingSubagents', 'Stopping all subagents'),
+    stoppedSubagents: t('chat.nativeChatToolLine.stoppedSubagents', 'Stopped all subagents')
   }
 }

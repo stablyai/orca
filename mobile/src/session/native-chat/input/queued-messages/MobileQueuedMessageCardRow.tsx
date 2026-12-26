@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { Text, View, type LayoutRectangle } from 'react-native'
 import {
   AlertCircle,
@@ -10,16 +10,23 @@ import {
   Send,
   SquareTerminal
 } from 'lucide-react-native'
+import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
 import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
-import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
+import { queuedMessageCardOffersSend } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
+import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/items/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
+import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
+import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { MobileQueuedMessageComposer } from './MobileQueuedMessageComposer'
 import { MobileQueuedCardText } from './MobileQueuedCardText'
 import type { MobileQueuedHeadLight } from './mobile-queued-head-light'
 import { MobileAgentMessageSenders } from '../../transcript/agent-messages/MobileAgentMessageSenders'
-import { MobileQueuedTypedByLine } from '../../transcript/messages/MobileNativeChatUserMessageMarks'
+import {
+  MobileQueuedTypedByLine,
+  usePhoneOtherPersonTypist
+} from '../../transcript/messages/MobileNativeChatUserMessageMarks'
 import {
   QUEUE_ICON_SIZE,
   QUEUE_SEND_HIT_SLOP,
@@ -32,12 +39,92 @@ import {
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { useMobileAgentMessageView } from '../../transcript/agent-messages/mobile-agent-message-context'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
-import type { MobileQueuedCardControl } from './mobile-queued-card-actions'
+import type { MobileQueuedCardActions, MobileQueuedCardControl } from './mobile-queued-card-actions'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
-const subscribeNever = () => () => undefined
+/** Never a message id, so Edit and Delete stay available while the request is out. */
+const COMMAND_STOP_KEY = '\u0000command-stop'
+
+/** True for the first answer only, so a press on a closing sheet does nothing. */
+function firstAnswer(): () => boolean {
+  let open = true
+  return () => {
+    const first = open
+    open = false
+    return first
+  }
+}
+
+/** The card's button and its ⋯ row, and the one sheet both open; only a confirmed request takes the lock. */
+export function useQueuedCommandStopSheet(
+  cards: readonly MobileQueuedMessageCard[] | undefined,
+  { busyIds, run }: MobileQueuedCardActions,
+  t: Translate
+) {
+  const [question, setQuestion] = useState<{
+    consent: object
+    agent: string
+    open: boolean
+    answer: () => boolean
+  } | null>(null)
+  const offer = question?.open ? cards?.find((card) => card.stopCommands)?.stopCommands : undefined
+  // A changed or lost offer closes its question for good: a later offer is a new consent.
+  const visible = question?.open === true && question.consent === offer?.consent
+  if (question?.open && !visible) {
+    setQuestion({ ...question, open: false })
+  }
+  const close = () => {
+    question?.answer()
+    setQuestion(question && { ...question, open: false })
+  }
+  const action = (card: MobileQueuedMessageCard | undefined): ActionSheetAction | undefined => {
+    if (!card?.stopCommands || !card.switchesTo) {
+      return undefined
+    }
+    const { consent } = card.stopCommands
+    const agent = mobileTuiAgentLabel(card.switchesTo)
+    return {
+      id: 'stopCommands',
+      label: t(
+        'chat.queuedMessages.stopCommands',
+        'Stop all commands to switch harness to {{agent}}',
+        { agent }
+      ),
+      icon: CircleStop,
+      disabled: busyIds.has(COMMAND_STOP_KEY),
+      closeBeforePress: true,
+      onPress: () => setQuestion({ consent, agent, open: true, answer: firstAnswer() })
+    }
+  }
+  // Kept after closing, so the sheet can slide away.
+  const sheet = question ? (
+    <ConfirmModal
+      visible={visible}
+      title={t(
+        'chat.queuedMessages.stopCommandsTitle',
+        'Stop all {{from}} background commands so this chat can switch harness to {{agent}}?',
+        { from: mobileTuiAgentLabel('codex'), agent: question.agent }
+      )}
+      message={t(
+        'chat.queuedMessages.stopCommandsWarning',
+        "This includes every command running when Codex handles the request, even ones started after you confirm. Dev servers may stop and won't restart on their own. Your message stays queued."
+      )}
+      confirmLabel={t('chat.queuedMessages.stopCommandsConfirm', 'Stop all commands')}
+      onConfirm={() => {
+        if (visible && offer && question.answer()) {
+          run(COMMAND_STOP_KEY, offer.request)
+        }
+      }}
+      onCancel={close}
+    />
+  ) : null
+  return { action, sheet }
+}
 
 type QueuedMessageCardRowProps = {
   dragHandle?: ReactNode
@@ -59,6 +146,8 @@ type QueuedMessageCardRowProps = {
   onToggleExpanded: () => void
   onSend: () => void
   onMore: () => void
+  /** Set on the switch that only this chat's background commands hold. */
+  stopCommands?: ActionSheetAction
   onEditorLayout: (row: LayoutRectangle) => void
   /** The compact row's height, so the list can scroll to a row that needs attention. */
   onRowHeight?: (height: number) => void
@@ -101,6 +190,7 @@ function QueuedMessageCardContents({
   onToggleExpanded,
   onSend,
   onMore,
+  stopCommands,
   onRowHeight,
   dragHandle
 }: Omit<QueuedMessageCardRowProps, 'editor' | 'onEditorLayout'>): React.JSX.Element {
@@ -108,17 +198,18 @@ function QueuedMessageCardContents({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const returned = card.state === 'returned'
+  const typist = usePhoneOtherPersonTypist(card.typist)
   // A card that needs attention offers its retry unless sending now would cancel the running turn.
   const busy = busyControl !== undefined
   const sendNow = queuedMessageCardSendNowAction(
     card,
-    agentWorking && (steerInterrupts || !card.needsAttention),
+    agentWorking && (steerInterrupts || card.interruptsTurn || !card.needsAttention),
     steerInterrupts
   )
   const interrupts = sendNow === 'interrupt'
   const count = card.images?.length ?? 0
   const lit = useSyncExternalStore(
-    headLight?.subscribe ?? subscribeNever,
+    headLight?.subscribe ?? subscribeToNothing,
     () => headLight?.get() === true
   )
   return (
@@ -146,13 +237,17 @@ function QueuedMessageCardContents({
                     name: resolveBotItemOwnerName(card.itemOwner)
                   })}
                 </Text>
-                {card.typedByOther ? (
-                  <MobileQueuedTypedByLine typist={card.typedByOther} textStyle={styles.metaText} />
+                {typist ? (
+                  <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
                 ) : null}
               </>
-            ) : card.typedByOther ? (
-              <MobileQueuedTypedByLine typist={card.typedByOther} textStyle={styles.metaText} />
-            ) : (
+            ) : typist ? (
+              <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
+            ) : card.sender ? (
+              <Text style={styles.metaText} numberOfLines={1}>
+                {card.sender}
+              </Text>
+            ) : card.orca ? null : (
               <Text style={styles.metaText} numberOfLines={1}>
                 {t('session.queuedMessageCardRow.you', 'You')}
               </Text>
@@ -179,13 +274,25 @@ function QueuedMessageCardContents({
             onToggle={onToggleExpanded}
           />
           {card.caption && !returned ? (
-            <Text style={styles.caption} numberOfLines={2}>
-              {card.caption}
-            </Text>
+            card.switchesTo && card.hold !== 'paused' && isTuiAgent(card.switchesTo) ? (
+              <View style={styles.metaLine}>
+                <MobileAgentIcon agentId={card.switchesTo} size={12} />
+                <Text
+                  style={styles.caption}
+                  numberOfLines={card.waitsForBackgroundTasks ? undefined : 2}
+                >
+                  {card.caption}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.caption} numberOfLines={2}>
+                {card.caption}
+              </Text>
+            )
           ) : null}
         </View>
         <View style={styles.iconColumns}>
-          {card.waitsForAgent ? null : (
+          {!queuedMessageCardOffersSend(card, agentWorking) ? null : (
             <MobilePendingButton
               label={
                 interrupts
@@ -247,6 +354,17 @@ function QueuedMessageCardContents({
           />
         </View>
       </View>
+      {stopCommands ? (
+        <MobilePendingButton
+          label={stopCommands.label}
+          numberOfLines={0}
+          style={[styles.headerAction, styles.card]}
+          labelStyle={styles.actionLabel}
+          spinnerColor={colors.textPrimary}
+          disabled={stopCommands.disabled}
+          onPress={stopCommands.onPress}
+        />
+      ) : null}
       {returned && card.caption ? (
         <View style={styles.expandedBody}>
           <Text style={[styles.caption, styles.captionReturned]}>{card.caption}</Text>

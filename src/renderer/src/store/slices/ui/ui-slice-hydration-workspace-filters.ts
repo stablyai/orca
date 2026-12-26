@@ -10,6 +10,7 @@ import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../../../../../shared/workspac
 import { parsePersistedAutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import {
   normalizeActivityGroupBy,
+  normalizeActivityInboxStatusFilter,
   normalizeThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
@@ -48,6 +49,7 @@ export function hydrateWorkspaceFilters(
     hideCliCreatedWorkspaces: ui.hideCliCreatedWorkspaces === true,
     hideDetachedHeadWorkspaces: ui.hideDetachedHeadWorkspaces === true,
     hideWorkspacesFromOtherDevices: ui.hideWorkspacesFromOtherDevices === true,
+    hidePoppedOutWorkspaces: ui.hidePoppedOutWorkspaces === true,
     // Why !== false: profiles written before #8873 have no key, and they are
     // precisely the ones showing the bug, so absence must mean "exempt".
     alwaysShowDefaultBranchWorkspace: ui.alwaysShowDefaultBranchWorkspace !== false,
@@ -79,6 +81,8 @@ export function hydrateWorkspaceFilters(
     agentsCompactMode: ui.agentsCompactMode !== false,
     agentsShowSearch: ui.agentsShowSearch !== false,
     agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),
-    agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy)
+    agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
+    agentsCollapsedGroups: new Set(ui.agentsCollapsedGroups ?? []),
+    activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter)
   }
 }

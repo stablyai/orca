@@ -1,4 +1,5 @@
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import { readLegacyImportTranscript } from './journal-legacy-transcript-stream'
@@ -21,6 +22,7 @@ export async function prepareRecordIdTranscriptImport(input: {
   ) => { recordId: string; message: NativeChatMessage } | null
   observe?: (line: string) => boolean
   validate?: () => Promise<void>
+  salvageTrailingZstdError?: boolean
   signal?: AbortSignal
   limits: JournalPayloadLimits
   retainedBytes: number
@@ -29,8 +31,15 @@ export async function prepareRecordIdTranscriptImport(input: {
     const retained = createNewestItemWindow(input.retainedBytes)
     let decoded = 0
     let observed = !input.observe
-    const { consumedBytes } = await readLegacyImportTranscript(
-      { filePath: input.filePath, codex: false },
+    const { consumedBytes, salvaged } = await readLegacyImportTranscript(
+      {
+        filePath: input.filePath,
+        codex: false,
+        signal: input.signal,
+        salvageTrailingZstdError: input.salvageTrailingZstdError
+          ? () => observed && decoded > 0 && !input.signal?.aborted
+          : undefined
+      },
       (line, fallbackId) => {
         input.signal?.throwIfAborted()
         observed ||= input.observe?.(line) ?? true
@@ -54,11 +63,15 @@ export async function prepareRecordIdTranscriptImport(input: {
       }
     )
     await input.validate?.()
-    return { ok: true, items: retained.items(), sourceEmpty: consumedBytes === 0 || decoded === 0 }
+    return {
+      ok: true,
+      items: retained.items(),
+      sourceEmpty: (!salvaged && consumedBytes === 0) || decoded === 0
+    }
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       cause: error
     }
   }

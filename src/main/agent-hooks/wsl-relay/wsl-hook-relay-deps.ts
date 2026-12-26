@@ -10,8 +10,8 @@ import {
   createLocalPtyInventoryReader,
   createWslBridgePaneRootReader
 } from '../observations/local-tmux-managed-pty'
-import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
-import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
+import { getLocalPtyProvider } from '../../providers/pty/registry'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import {
@@ -24,7 +24,8 @@ import type { PluginSources } from '../../../wsl-guest/plugins/installation/plug
 import {
   resolveWslHookRelayBundle,
   runWslInstallProcess,
-  spawnWslRelayProcess
+  spawnWslRelayProcess,
+  type WslRelayLaunchIo
 } from './wsl-hook-relay-launch'
 import { waitForWslRelaySentinel } from './wsl-hook-relay-sentinel'
 import { resolveWslDefaultDistro as resolveSharedWslDefaultDistro } from '../../wsl/discovery/wsl-default-distro'
@@ -33,12 +34,14 @@ import {
   isWslDistroRunning
 } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isWslAgentHookRelayEnabled } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { wslBridgePtyPresence, type WslBridgePtyPresence } from './wsl-bridge-pty-presence'
-import {
-  readDaemonBridgeSessions,
-  type DaemonBridgeSessionVerdict
-} from './wsl-bridge-daemon-sessions'
+import { wslLocalPtyPresence, type WslLocalPtyPresence } from './wsl-local-pty-presence'
+import { readDaemonWslSessions, type DaemonWslSessionVerdict } from './wsl-daemon-pane-sessions'
 import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
+import { startGuestHelperLaunch } from '../../wsl/guest-program/guest-program-launch'
+import { wslGuestHelpersHost } from '../../wsl/guest-program/wsl-guest-program-host'
+import type { WslHookInstallProps } from '../../../shared/telemetry/schemas/telemetry-wsl-hook-install-schema'
+import { isDesktopProfileTelemetryOwner } from '../../startup/profile-startup/desktop-profile-instance-lock'
+import { isTelemetryEnabled, track } from '../../telemetry/client'
 
 // Concurrent wsl.exe spawns can trigger transient E_UNEXPECTED failures.
 export const WSL_RELAY_TRANSIENT_RETRY_DELAY_MS = 2_000
@@ -67,11 +70,12 @@ export type WslHookRelayManagerDeps = {
   /** Recovery must not boot a distro the user shut down. */
   isDistroRunning: typeof isWslDistroRunning
   deferUntilRunning: typeof deferUntilWslDistroRunning
-  /** Starting a relay runs wsl.exe; only a running distro, or a user act's, may get one (E9). */
+  /** Starting a relay runs wsl.exe; only a running distro, or a user act's, may get one. */
   blockedForExec: typeof blockedWslDistroForExec
   spawnRelay: typeof spawnWslRelayProcess
   runInstall: typeof runWslInstallProcess
   waitForSentinel: typeof waitForWslRelaySentinel
+  startGuestHelper?: WslRelayLaunchIo['startGuestHelper']
   ingest: (envelope: Record<string, unknown>, connectionId: string) => void
   beginRelaySession?: (connectionId: string) => void
   receiveClaudeAgentView?: (body: unknown) => unknown
@@ -90,10 +94,11 @@ export type WslHookRelayManagerDeps = {
   warn: (message: string) => void
   transientRetryDelayMs: number
   /** Live bridge terminals per distro; a relay idles out only when its distro has none. */
-  bridgePtyPresence: Pick<WslBridgePtyPresence, 'count' | 'onChange'>
+  bridgePtyPresence: Pick<WslLocalPtyPresence, 'count' | 'onChange'>
   /** Whether the terminal daemon still runs a bridge session there, mounted or not. */
-  daemonBridgeSessions: (distro: string) => Promise<DaemonBridgeSessionVerdict>
+  daemonBridgeSessions: (distro: string) => Promise<DaemonWslSessionVerdict>
   idleStopMs?: number
+  reportHookInstall?: (outcome: WslHookInstallProps) => void
 }
 
 /** Read the hooks setting live for spawn, reattach, and crash recovery. */
@@ -123,8 +128,8 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
     const source = agentHookServer.endpointFilePath
     return source ? createHash('sha256').update(source).digest('hex').slice(0, 12) : null
   },
-  bridgePtyPresence: wslBridgePtyPresence,
-  daemonBridgeSessions: readDaemonBridgeSessions,
+  bridgePtyPresence: wslLocalPtyPresence,
+  daemonBridgeSessions: readDaemonWslSessions,
   resolveBundle: resolveWslHookRelayBundle,
   readBundle: (jsPath) => readFileSync(jsPath),
   // The exec gate's resolver: inside a user act it returns the act's own default.
@@ -138,6 +143,7 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
   spawnRelay: spawnWslRelayProcess,
   runInstall: runWslInstallProcess,
   waitForSentinel: waitForWslRelaySentinel,
+  startGuestHelper: (distro) => startGuestHelperLaunch(wslGuestHelpersHost(distro), 'hook-relay'),
   // WSL advertises no run-serving capability; annotate a copy of the received notification.
   ingest: (envelope, connectionId) => {
     const capped = {
@@ -173,5 +179,10 @@ export const defaultWslHookRelayDeps: WslHookRelayManagerDeps = {
     ompExtensionSource: getPiAgentStatusExtensionSource('omp')
   }),
   warn: (message) => console.warn(message),
-  transientRetryDelayMs: WSL_RELAY_TRANSIENT_RETRY_DELAY_MS
+  transientRetryDelayMs: WSL_RELAY_TRANSIENT_RETRY_DELAY_MS,
+  reportHookInstall: (outcome) => {
+    if (isDesktopProfileTelemetryOwner() && isTelemetryEnabled()) {
+      track('wsl_hook_install', outcome)
+    }
+  }
 }

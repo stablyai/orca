@@ -5,6 +5,10 @@ import { dispatchReportMailbox } from '../../../../orchestration/workers/reports
 import { reportCorrectsUnobservedPrompt } from '../../../../orchestration/workers/reports/worker-report-admission'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import {
+  openDispatchForResend,
+  workerDoneResendCommand
+} from '../../../../orchestration/workers/lifecycle/worker-done-resend'
 import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import type { MessageRouting } from '../routing'
 
@@ -28,7 +32,7 @@ export function finishedWorkerDispatch(
   }
   const dispatch = routing.dispatchId
     ? routing.dispatch
-    : db.getLatestDispatchForTerminal(sender.address, sender.paneKey ?? undefined)
+    : db.dispatchLookup.getLatestDispatchForTerminal(sender.address, sender.paneKey ?? undefined)
   if (
     !dispatch ||
     dispatch.status === 'pending' ||
@@ -36,17 +40,17 @@ export function finishedWorkerDispatch(
     !isDispatchAssignee(dispatch, sender.address, sender.paneKey) ||
     (!sender.orcaSessionId &&
       dispatch.process_incarnation &&
-      !db.isDispatchProcessCurrent({
+      !db.workerStops.isDispatchProcessCurrent({
         dispatchId: dispatch.id,
         paneKey: sender.paneKey,
         processIncarnation: sender.processIncarnation() ?? null
       })) ||
-    db.getFederatedDispatch(dispatch.id)
+    db.federatedDispatches.getFederatedDispatch(dispatch.id)
   ) {
     return undefined
   }
-  const task = type === 'worker_done' ? db.getTask(dispatch.task_id) : undefined
-  return task && reportCorrectsUnobservedPrompt(dispatch, task) ? undefined : dispatch
+  const task = type === 'worker_done' ? db.tasks.getTask(dispatch.task_id) : undefined
+  return task && reportCorrectsUnobservedPrompt(db, dispatch, task) ? undefined : dispatch
 }
 
 /** Mail from a finished worker is ordinary mail to its coordinator, so no report or escalation reopens the Task. */
@@ -72,7 +76,7 @@ export function finishedWorkerSend<P extends { to?: string; type?: string }>(
       type: isDispatchMutationMessageType(params.type) ? 'status' : params.type,
       to: ownDispatch ? dispatchReportMailbox(db, finished) : params.to
     },
-    routing: { run: db.getRun(finished.run_id), dispatchId: undefined, dispatch: undefined },
+    routing: { run: db.runs.getRun(finished.run_id), dispatchId: undefined, dispatch: undefined },
     // Older CLIs confirm a worker_done only by a verdict; the Task's recorded one stands.
     receipt: (receipt) =>
       params.type === 'worker_done'
@@ -94,14 +98,13 @@ function refuseStaleWorkerDone(
   sender: FinishedSender,
   finished: DispatchContextRow
 ): void {
-  const open = db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
-  // A pending Dispatch's preamble has not reached the worker, so it cannot be the one meant.
-  if (!open || open.id === finished.id || open.status !== 'dispatched') {
+  const open = openDispatchForResend(db, sender.address, sender.paneKey)
+  if (!open || open.id === finished.id) {
     return
   }
   throw new OrchestrationError(
     'dispatch_inactive',
-    `Dispatch ${finished.id} (task ${finished.task_id}) is already ${finished.status}. Your open Dispatch is ${open.id} (task ${open.task_id}). Nothing was sent. If this report is for task ${open.task_id}, resend with your Orca CLI's \`orchestration send --from ${sender.address} --type worker_done --subject "<short status>" --body "<summary>" --task-id ${open.task_id} --dispatch-id ${open.id} --outcome <succeeded|failed>\`. If it is about task ${finished.task_id}, send it with \`--type status\` instead.`,
+    `Dispatch ${finished.id} (task ${finished.task_id}) is already ${finished.status}. Your open Dispatch is ${open.id} (task ${open.task_id}). Nothing was sent. If this report is for task ${open.task_id}, resend with your Orca CLI's ${workerDoneResendCommand(sender.address, open)}. If it is about task ${finished.task_id}, send it with \`--type status\` instead.`,
     { effectsApplied: false, taskId: open.task_id, dispatchId: open.id }
   )
 }
@@ -115,14 +118,14 @@ export function refuseFinishedRemoteWorker(
   to: string | undefined
 ): void {
   const { address, paneKey } = sender
-  const attachment = paneKey ? db.findLatestRemoteAttachmentForPane(paneKey) : undefined
+  const attachment = paneKey ? db.remoteStops.findLatestRemoteAttachmentForPane(paneKey) : undefined
   if (!attachment) {
     return
   }
   if (to === `dispatch:${attachment.dispatch_id}`) {
     throw finishedRemoteUnreachable(attachment.dispatch_id)
   }
-  if (!to && !db.getActiveDispatchForIdentity(address, paneKey)) {
+  if (!to && !db.dispatchLookup.getActiveDispatchForIdentity(address, paneKey)) {
     throw finishedRemoteUnreachable(attachment.dispatch_id)
   }
 }

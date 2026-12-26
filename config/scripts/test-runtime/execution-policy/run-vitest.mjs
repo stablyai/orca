@@ -2,7 +2,6 @@ import os from 'node:os'
 import { resolve } from 'node:path'
 import { runProcess, runProcessSync, spawnProcess } from '@orca/process-host'
 import { hasNoChangedFiles } from './vitest-changed-precheck.mjs'
-import { RUN_ARGS_ENV } from './vitest-run-filters.mjs'
 import { localModuleCacheEnv } from '../module-cache/vitest-local-module-cache.mjs'
 import { createRunTempDirectory } from './vitest-run-temp-directory.mjs'
 import { createVitestZodBundle } from '../module-cache/vitest-zod-bundle.mjs'
@@ -81,7 +80,6 @@ async function runVitest() {
         ORCA_TEST_NODE_EXECUTABLE: process.execPath,
         ORCA_TEST_NODE_VERSION: process.versions.node,
         ORCA_UNIT_ZOD_BUNDLE: zodBundle.path,
-        [RUN_ARGS_ENV]: JSON.stringify(vitestArgs),
         // The config's TypeScript and CommonJS package scope are intended; the notice is noise.
         VITE_CONFIG_NATIVE_IGNORE_WARNING: 'true'
       },

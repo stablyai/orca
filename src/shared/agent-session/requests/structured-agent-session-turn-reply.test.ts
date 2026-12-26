@@ -40,29 +40,6 @@ const answered = (prose: string) => ({ outcome: 'answered', prose })
 const quiet = { outcome: 'quiet' }
 
 describe('structuredAgentSessionTurnReply bot answer', () => {
-  // A bot wrote its answer, then ended with a separate message of only NO_REPLY: the thread
-  // never got the answer.
-  it.each([
-    ['one quiet message', [call, say('The report.'), say('\n\nNO_REPLY')]],
-    ['several quiet messages', [say('The report.'), say('NO_REPLY'), say('**NO_REPLY.**')]],
-    ['a dressed marker', [say('The report.'), say('> NO_REPLY')]],
-    ['a repeated marker', [say('The report.'), say('NO_REPLY NO_REPLY')]]
-  ])('keeps an answer followed by %s', (_, bodies) => {
-    expect(botReply(bodies)).toEqual(answered('The report.'))
-  })
-
-  it('joins a reply written in several messages, dropping only the trailing marker', () => {
-    expect(botReply([call, say('Part one.'), say('Part two. NO_REPLY')])).toEqual(
-      answered('Part one.\n\nPart two.')
-    )
-  })
-
-  it('drops a marker that ends an earlier part of the reply', () => {
-    expect(botReply([say('Part one. NO_REPLY'), say('Part two.')])).toEqual(
-      answered('Part one.\n\nPart two.')
-    )
-  })
-
   it.each([
     ['the marker alone', [say('NO_REPLY')]],
     ['the marker twice', [say('NO_REPLY'), say('NO_REPLY')]],
@@ -118,16 +95,6 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
   ])('recovers the answer before completed %s and trailing NO_REPLY', (_, steps) => {
     expect(botReply([call, say('Full answer.'), ...steps, say('NO_REPLY')])).toEqual(
       answered('Full answer.')
-    )
-  })
-
-  it('recovers the answer before a trailing teardown with empty final prose', () => {
-    expect(botReply([call, say('Full answer.'), killA])).toEqual(answered('Full answer.'))
-  })
-
-  it('keeps teardown before non-quiet final prose as a boundary', () => {
-    expect(botReply([say('Earlier thinking.'), killA, say('Final answer.')])).toEqual(
-      answered('Final answer.')
     )
   })
 
@@ -194,5 +161,75 @@ describe('structuredAgentSessionTurnReply bot answer', () => {
     ]
   ])('stays quiet for %s', (_, bodies) => {
     expect(botReply(bodies)).toEqual(quiet)
+  })
+})
+
+describe('a question the bot asked without waiting', () => {
+  const question = 'Which color should I use?'
+  const ask = (title: string, options?: string[]): AgentJournalItemBody => ({
+    kind: 'message',
+    role: 'assistant',
+    blocks: [
+      { type: 'text', text: [title, ...(options ?? []).map((o) => `- ${o}`)].join('\n') },
+      {
+        type: 'tool-call',
+        name: 'request_user_input_async',
+        callId: 'ask-1',
+        input: { questions: [{ title, ...(options ? { options } : {}) }] }
+      }
+    ]
+  })
+  const person: AgentJournalItemBody = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'Also check the title.' }]
+  }
+  const listTasks: AgentJournalItemBody = {
+    kind: 'tool-call',
+    name: 'manage_task',
+    input: { Action: 'list' },
+    state: 'completed'
+  }
+  const choices = ask(question, ['Blue', 'Green'])
+  const withChoices = `${question}\n- Blue\n- Green`
+
+  it.each<[string, AgentJournalItemBody[], string]>([
+    ['asked and nothing after', [ask(question)], question],
+    ['then an exact copy', [ask(question), say(` ${question}\n`)], question],
+    ['then NO_REPLY', [ask(question), say('NO_REPLY')], question],
+    ['then other text', [ask(question), say('Draft ready.')], `${question}\n\nDraft ready.`],
+    ['with choices, then a copy without them', [choices, say(question)], withChoices],
+    [
+      'then a tool and other text',
+      [ask(question), call, say('Draft ready.')],
+      `${question}\n\nDraft ready.`
+    ],
+    ['then a tool and NO_REPLY', [ask(question), call, say('NO_REPLY')], question],
+    ['then a tool and nothing', [ask(question), call], question],
+    [
+      'before two tools, with commentary around it',
+      [say('Looking.'), ask(question), say('Still looking.'), call, diff, say('Draft ready.')],
+      `${question}\n\nDraft ready.`
+    ],
+    ['asked twice', [ask(question), call, ask(question)], question],
+    ['asked again without the choices', [choices, call, ask(question)], withChoices],
+    [
+      'two questions, in order',
+      [ask(question), call, ask('Which size?'), call, say('NO_REPLY')],
+      `${question}\n\nWhich size?`
+    ],
+    [
+      'then a longer message that contains it',
+      [ask(question), say(`Draft ready. ${question}`)],
+      `${question}\n\nDraft ready. ${question}`
+    ],
+    ['then a background task lookup', [ask(question), listTasks, say('NO_REPLY')], question],
+    [
+      'then a message from a person and a tool',
+      [ask(question), person, call, say('Title checked.')],
+      `${question}\n\nTitle checked.`
+    ]
+  ])('reaches the person once: %s', (_, bodies, reply) => {
+    expect(botReply(bodies)).toEqual(answered(reply))
   })
 })

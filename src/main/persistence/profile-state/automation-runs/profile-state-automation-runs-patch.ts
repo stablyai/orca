@@ -37,19 +37,9 @@ import {
 } from './profile-state-automation-runs-patch-apply'
 
 export {
-  PROFILE_STATE_AUTOMATION_RUNS_PATCH_FALLBACK_CODE,
-  automationRunsPatchFallbackError,
-  isAutomationRunsPatchFallbackError,
-  isEmptyProfileStateAutomationRunsPatch,
-  isProfileStateAutomationRunsPatch,
-  serializeAutomationRunsPatch
-} from './profile-state-automation-runs-patch-codec'
-export {
   applyProfileStateAutomationRunsPatch,
   forgetCommittedAutomationRunsCheckpoints,
-  rememberCommittedAutomationRunsCheckpoints,
-  type CommittedAutomationRunsCheckpoints,
-  type PreparedAutomationRunsPatch
+  rememberCommittedAutomationRunsCheckpoints
 } from './profile-state-automation-runs-patch-apply'
 
 /**
@@ -314,6 +304,9 @@ export function prepareProfileStateAutomationRunsPatch(
     kind: 'patch',
     changed,
     deletes: [...deletesToApply],
+    ...(deleteSet.size === 1 && deletesToApply.size === 1
+      ? { singleDeletedOrdinal: matched.get([...deletesToApply][0]!)?.ordinal }
+      : {}),
     updates,
     shiftedOrdinals,
     inserts,

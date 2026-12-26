@@ -1,30 +1,30 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { Columns2, LayoutGrid, Rows2, SquareTerminal } from 'lucide-react-native'
 import { ActionSheetModal } from '../../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useWindowDimensions } from 'react-native'
 import { windowFitsSideBySide } from './mobile-terminal-pane-layout'
 import type { TerminalSplitLayout } from '../../../storage/preferences'
-import type { MobileSessionController } from '../../../session/use-mobile-session-controller'
+
+export type MobileSessionTerminalLayoutSheetController = Pick<
+  MobileSessionGroups,
+  'terminalPreferences' | 'terminalWebview'
+>
 
 export function MobileSessionTerminalLayoutSheet({
   controller,
   visible,
   onClose
 }: {
-  controller: MobileSessionController
+  controller: MobileSessionTerminalLayoutSheetController
   visible: boolean
   onClose: () => void
 }) {
   const t = useMobileTranslation()
   // Too narrow for columns (a phone held upright): one terminal or two stacked, as the split draws.
   const wide = windowFitsSideBySide(useWindowDimensions().width)
-  const {
-    canSplitTerminals,
-    terminalSplitActive,
-    toggleTerminalSplit,
-    terminalSplitLayout,
-    setTerminalSplitLayout
-  } = controller
+  const { canSplitTerminals, terminalSplitActive, toggleTerminalSplit } = controller.terminalWebview
+  const { terminalSplitLayout, setTerminalSplitLayout } = controller.terminalPreferences
   const chooseSplitLayout = (layout: TerminalSplitLayout) => {
     setTerminalSplitLayout(layout)
     if (!terminalSplitActive) {

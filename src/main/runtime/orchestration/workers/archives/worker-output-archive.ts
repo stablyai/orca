@@ -1,7 +1,7 @@
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import type { WorkerStructuredJournalArchive } from './structured-worker-journal-archive'
-import { canReadWorkerTranscript } from '../transcripts/worker-transcript-read'
+import { canReadWorkerTranscript } from '../transcripts/worker-transcript-capability'
 import {
   ORCHESTRATION_WORKER_READ_FALLBACK_REASONS,
   type ExactWorkerProviderSession,
@@ -196,6 +196,10 @@ function transcriptUnreachableReason(
   const isWslSession = isWslHookRelayConnectionId(session.connectionId)
   // No SSH filesystem provider is installed, so remote transcripts are unreachable.
   if ((isWslSession && !session.wslDistro) || (session.connectionId && !isWslSession)) {
+    return 'remote_capability_unavailable'
+  }
+  // Muse has no WSL ID lookup, and attested WSL sessions never fall back to host roots.
+  if (isWslSession && session.agent === 'muse' && !session.providerSession.transcriptPath) {
     return 'remote_capability_unavailable'
   }
   // The released read uses the same reader, so record only what it can open.

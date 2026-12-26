@@ -3,7 +3,7 @@ import path from 'node:path'
 
 const PLURAL_KEY_RE = /^(.*)_(zero|one|two|few|many|other)$/
 
-// Locales with more CLDR plural categories than English (ru few/many) source those forms from `_other`.
+// Locales with extra CLDR categories (ru few/many) or optional `_zero` overrides (pt 0 -> plural) source from `_other`.
 export function resolveLocaleSourceKey(enEntries, localeName, key) {
   if (enEntries.has(key)) {
     return key
@@ -12,7 +12,9 @@ export function resolveLocaleSourceKey(enEntries, localeName, key) {
   if (!plural || !localeName || !enEntries.has(`${plural[1]}_other`)) {
     return undefined
   }
-  return pluralCategories(localeName).includes(plural[2]) ? `${plural[1]}_other` : undefined
+  return plural[2] === 'zero' || pluralCategories(localeName).includes(plural[2])
+    ? `${plural[1]}_other`
+    : undefined
 }
 
 // translate('x', other, { count, defaultValue_one }) names the English catalog keys x_one and x_other.
@@ -20,7 +22,13 @@ export function pluralFamilyDefaults(ts, key, fallback, options) {
   if (PLURAL_KEY_RE.test(key) || !options || !ts.isObjectLiteralExpression(options)) {
     return undefined
   }
-  const property = (name) => options.properties.find((entry) => entry.name?.getText() === name)
+  const property = (name) =>
+    options.properties.find(
+      (entry) =>
+        entry.name &&
+        (ts.isIdentifier(entry.name) || ts.isStringLiteral(entry.name)) &&
+        entry.name.text === name
+    )
   const one = property('defaultValue_one')
   // Without defaultValue_one, count only fills {{count}} in a singular key; without count, i18next reads the base key.
   if (!one || !property('count')) {

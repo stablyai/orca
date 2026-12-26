@@ -1,7 +1,13 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { CODEX_GLOBAL_INSTRUCTIONS_ENTRY } from './codex-home-path-resolution'
+
+/** `isLink`: a link whose source can change, recorded so sync can tell it from the user's own. */
+export type CopiedResourceMarker = { sourcePath: string; contentHash?: unknown; isLink?: boolean }
 
 // Mark fallback copies so sync can refresh/remove them without touching user-created resources.
 function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {
@@ -11,32 +17,54 @@ function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): 
 export function markCopiedResource(
   managedHomePath: string,
   entryName: string,
-  sourcePath: string
+  sourcePath: string,
+  { contents, isLink }: { contents?: Buffer; isLink?: boolean } = {}
 ): void {
   const markerPath = getResourceCopyMarkerPath(managedHomePath, entryName)
   mkdirSync(dirname(markerPath), { recursive: true })
-  writeFileSync(markerPath, `${JSON.stringify({ sourcePath }, null, 2)}\n`, {
-    encoding: 'utf-8',
-    mode: 0o600
-  })
+  // Atomic: a truncated marker would pass the copy off as the user's own and freeze it.
+  const marker: CopiedResourceMarker = {
+    sourcePath,
+    contentHash: contents && hashContents(contents),
+    isLink
+  }
+  writeFileAtomically(markerPath, `${JSON.stringify(marker, null, 2)}\n`, { mode: 0o600 })
 }
 
-function parseCopiedResourceSourcePath(text: string): string | null {
+function hashContents(contents: Buffer): string {
+  return createHash('sha256').update(contents).digest('hex')
+}
+
+/** Markers from before hashes were recorded cannot rule an edit out. */
+export function mayHoldUserEdits(marker: CopiedResourceMarker, contents: Buffer): boolean {
+  return marker.contentHash !== hashContents(contents)
+}
+
+function parseCopiedResourceMarker(text: string): CopiedResourceMarker | null {
   try {
     const parsed: unknown = JSON.parse(text)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       return null
     }
     const sourcePath = 'sourcePath' in parsed ? parsed.sourcePath : null
-    return typeof sourcePath === 'string' ? sourcePath : null
+    return typeof sourcePath === 'string'
+      ? {
+          sourcePath,
+          contentHash: 'contentHash' in parsed ? parsed.contentHash : undefined,
+          isLink: 'isLink' in parsed && parsed.isLink === true
+        }
+      : null
   } catch {
     return null
   }
 }
 
-function readCopiedResourceSourcePath(managedHomePath: string, entryName: string): string | null {
+export function readCopiedResourceMarker(
+  managedHomePath: string,
+  entryName: string
+): CopiedResourceMarker | null {
   try {
-    return parseCopiedResourceSourcePath(
+    return parseCopiedResourceMarker(
       readFileSync(getResourceCopyMarkerPath(managedHomePath, entryName), 'utf-8')
     )
   } catch {
@@ -52,7 +80,7 @@ export async function readCopiedResourceSource(
   const text = await readFile(getResourceCopyMarkerPath(managedHomePath, entryName), 'utf-8').catch(
     () => null
   )
-  return text === null ? null : parseCopiedResourceSourcePath(text)
+  return text === null ? null : (parseCopiedResourceMarker(text)?.sourcePath ?? null)
 }
 
 export function clearCopiedResourceMarker(managedHomePath: string, entryName: string): void {
@@ -63,25 +91,31 @@ export function clearCopiedResourceMarker(managedHomePath: string, entryName: st
   })
 }
 
-export function targetIsOwnedFallbackCopy(
+/** The marker of a fallback copy Orca made at `targetPath`; null when the entry is not one. */
+export function readFallbackCopyMarker(
   targetPath: string,
   managedHomePath: string,
   entryName: string,
   sourcePath: string
-): boolean {
-  const recorded = readCopiedResourceSourcePath(managedHomePath, entryName)
-  if (recorded === null || !isSameCopySource(recorded, sourcePath)) {
-    return false
+): CopiedResourceMarker | null {
+  const marker = readCopiedResourceMarker(managedHomePath, entryName)
+  // A file where Orca left a link is the user's: an editor or the user replaced the link.
+  if (marker === null || marker.isLink || !isSameCopySource(marker.sourcePath, sourcePath)) {
+    return null
   }
   try {
-    return existsSync(targetPath) && !lstatSync(targetPath).isSymbolicLink()
+    const target = lstatSync(targetPath)
+    // Orca only copies a file here. Another kind is the user's, and reading a FIFO can block launch.
+    const isCopy =
+      entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY ? target.isFile() : !target.isSymbolicLink()
+    return isCopy ? marker : null
   } catch {
-    return false
+    return null
   }
 }
 
 // Copies a Windows-side pass made in a WSL home recorded the distro file by its \\wsl$ or drive spelling.
-function isSameCopySource(recorded: string, sourcePath: string): boolean {
+export function isSameCopySource(recorded: string, sourcePath: string): boolean {
   if (recorded === sourcePath) {
     return true
   }

@@ -3,7 +3,8 @@ import { useAppStore } from '@/store/index'
 import type { PtyListedSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import {
   parsePtySessionId,
-  PTY_SESSION_ID_SEPARATOR
+  PTY_SESSION_ID_SEPARATOR,
+  windowsDriveSeparatorKey
 } from '../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -11,7 +12,6 @@ import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
 import { listActivationPtySessions } from './worktree-activation-pty-inventory'
 import { resumeSleepingAgentSessionsForWorktree } from '../../agent-session/resume/resume-sleeping-agent-session'
 import type { ResumeSleepingAgentSessionsOptions } from '../../agent-session/resume/sleeping-agent-session-launch'
-import '../../agent-session/resume/sleeping-agent-pane-ownership'
 import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import {
   adoptLiveWorkspacePtySurfaces,
@@ -98,7 +98,11 @@ function hasStructuredSession(store: ActivationStore, worktreeId: string): boole
 }
 
 function sessionBelongsToWorkspace(sessionId: string, worktreeId: string): boolean {
-  if (parsePtySessionId(sessionId).worktreeId === worktreeId) {
+  const mintedFor = parsePtySessionId(sessionId).worktreeId
+  if (
+    mintedFor !== null &&
+    windowsDriveSeparatorKey(mintedFor) === windowsDriveSeparatorKey(worktreeId)
+  ) {
     return true
   }
   const scope = parseWorkspaceKey(worktreeId)

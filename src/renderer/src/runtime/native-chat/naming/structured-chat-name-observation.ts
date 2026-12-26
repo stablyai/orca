@@ -1,9 +1,10 @@
+import { ownerInputs } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tab-owner-cache'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useMemo } from 'react'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
-import { getStructuredAgentSessionTabs } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { getStructuredAgentSessionTabs } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
   sameStructuredAgentSessionOwnerInputs,
   structuredAgentSessionOwnerInputs,
@@ -18,6 +19,7 @@ import {
 import { isUnifiedTabOwnedByWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type NamingFeedStamp = { feed: unknown; revision: number }
 
@@ -120,7 +122,7 @@ function observe(): () => void {
     }
     notice()
   }
-  const stopStore = useAppStore.subscribe((state, previous) => {
+  const stopStore = useAppStore.subscribeKeys(ownerInputs, (state, previous) => {
     if (
       state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree ||
       !sameStructuredAgentSessionOwnerInputs(state, previous)
@@ -184,10 +186,6 @@ function worktreeChatNameEntries(
   )
 }
 
-function subscribeNothing(): () => void {
-  return () => {}
-}
-
 /** One workspace's chat names: a name arriving for another workspace's chat neither re-renders
  *  the caller nor changes the returned map. `tabsKey` is that workspace's tab list, whose identity
  *  changes whenever the map's tab keys do. */
@@ -197,7 +195,7 @@ export function useWorktreeStructuredChatTabNames(
   enabled: boolean
 ): StructuredChatTabNames {
   const signature = useAppViewExternalStore(
-    enabled && worktree ? subscribeStructuredChatTabNames : subscribeNothing,
+    enabled && worktree ? subscribeStructuredChatTabNames : subscribeToNothing,
     () =>
       enabled && worktree
         ? JSON.stringify(

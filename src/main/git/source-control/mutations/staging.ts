@@ -19,6 +19,7 @@ import {
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import { checkIgnoredPaths } from '../ignores/check-ignored-paths'
 import { withoutPathsInsideSubmodules } from '../submodules/submodule-paths'
+import { findLeftoverConflictMarkers } from './leftover-conflict-markers'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
 import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
@@ -70,16 +71,28 @@ export function resolveConflict(
           (line) => line.startsWith('u ') && line.split(' ').slice(10).join(' ') === reportedPath
         )
       const entry = record ? await parseUnmergedEntry(worktreePath, record) : null
-      if (!entry) {
+      if (!record || !entry) {
         throw new Error(`${filePath} is no longer in conflict. Refresh to see its current state.`)
       }
-      // The UI's own rule on the live conflict (no git rm for a both-modified file), plus a present file to keep:
-      // the shared status ignores worktree presence for both-modified/added, where git add would stage a deletion.
-      const keepsMissingFile = resolution !== 'keep_deletion' && record?.split(' ')[6] === '000000'
-      if (!getConflictResolutions(entry).includes(resolution) || keepsMissingFile) {
+      // The UI's own rule on the live conflict: a file missing from disk only offers keep_deletion.
+      if (!getConflictResolutions(entry).includes(resolution)) {
         throw new Error(
           `${filePath} has changed since this list loaded. Refresh to see its current state.`
         )
+      }
+      if (resolution === 'mark_resolved') {
+        const lines = await findLeftoverConflictMarkers(
+          worktreePath,
+          pathspec,
+          record,
+          executionOptions
+        )
+        if (lines.length > 0) {
+          const listed = lines.slice(0, 4).join(', ') + (lines.length > 4 ? ', …' : '')
+          throw new Error(
+            `${filePath} still has conflict markers (${lines.length > 1 ? 'lines' : 'line'} ${listed}). Remove them, or stage the file from a terminal if they belong in it.`
+          )
+        }
       }
       if (resolution !== 'keep_deletion') {
         await stageFile(worktreePath, filePath, executionOptions)

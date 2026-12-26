@@ -1,10 +1,11 @@
 import type { StructuredAgentLaunchReceipt as LaunchReceipt } from './structured-agent-session-launch-recovery'
 import { StructuredAgentSessionCreateRefusalError } from './structured-agent-session-launch-errors'
 import { agentSessionThrownFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
-import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
-import { noteStructuredAgentSessionFence } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-attempt'
-import { publishStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
+import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
+import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
+import { publishStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   unstageStructuredLaunchPrompt,
   handBackStagedLaunchPrompt,
@@ -63,7 +64,7 @@ function sendStagedPrompt(
         unstageStructuredLaunchPrompt(prompt)
         const inComposer = handBackStagedLaunchPrompt(prompt)
         publishStructuredAgentSessionSends(prompt.sessionId, {
-          notice: error instanceof Error ? error.message : String(error)
+          notice: errorMessage(error)
         })
         return { delivered: false, inComposer, failureNotified: true }
       }

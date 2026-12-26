@@ -37,11 +37,15 @@ export type RelayedProviderAckOptions = {
   canScheduleAck?: () => boolean
 }
 
+/** `openedSpan`: a short answer to this ask opened the kept span, so later acks still keep it. */
+type Ask = { through: number; openedSpan: boolean }
+
 type Ack = {
   target: number
   keepFrom: number | null
   held: boolean
-  force: boolean
+  ask: Ask | null
+  cutsSpan: boolean
   names: boolean
 }
 
@@ -53,11 +57,12 @@ export class RelayedProviderAckCursor {
   releasedThrough = 0
   private savedSeq = 0
   private keptFrom: number | null = null
-  private askedThrough: number | null = null
+  private asked: Ask | null = null
+  private releaseFloor = false
   pendingCut = false
 
   get forced(): boolean {
-    return this.askedThrough !== null
+    return this.asked !== null
   }
 
   restart(fromSeq: number | undefined, pushedSeq: number): void {
@@ -65,16 +70,19 @@ export class RelayedProviderAckCursor {
       // A held ack could have covered lines the new attachment has to replay.
       this.ackedSeq = Math.min(this.ackedSeq, pushedSeq)
     } else {
-      this.askedThrough = null
+      this.asked = null
+      this.releaseFloor = false
       this.ackedSeq = this.savedSeq = this.releasedThrough = fromSeq
       this.keptFrom = null
       this.pendingCut = false
     }
   }
 
-  ask(through: number): void {
+  ask(through: number, releaseFloor = false): void {
+    this.releaseFloor ||= releaseFloor
     if (through > this.ackedSeq || this.keptFrom !== null) {
-      this.askedThrough = Math.max(this.askedThrough ?? 0, through)
+      // A new object: an ack already under way must not count as this ask's answer.
+      this.asked = { through: Math.max(this.asked?.through ?? 0, through), openedSpan: false }
     }
   }
 
@@ -99,17 +107,18 @@ export class RelayedProviderAckCursor {
     if (target < this.ackedSeq) {
       return null
     }
-    const force = this.forced
+    const ask = this.asked
     const floor = ackFloor?.floor(target, this.releasedThrough) ?? null
     const usable = floor !== null && floor > this.releasedThrough && floor <= target
     const keepAt = usable ? Math.min(floor, heldFrom ?? floor) : heldFrom
-    // The first forced ack can start keeping an open item; a later ask releases that span.
-    const releasing = force && this.keptFrom !== null && heldFrom === null
-    const keepFrom = releasing ? null : keepAt
+    // The first forced ack can start keeping an open item; a later ask or exit releases that span.
+    const held = heldFrom !== null
+    const cutsSpan = !held && ask?.openedSpan === false && this.keptFrom !== null
+    const keepFrom = cutsSpan || (this.releaseFloor && !held) ? null : keepAt
     const names = ackFloor?.namesEveryAck === true
-    const unsaved = names && (force || save) && this.savedSeq < target
+    const unsaved = names && (ask !== null || save) && this.savedSeq < target
     const idle = target === this.ackedSeq && keepFrom === this.keptFrom && !this.pendingCut
-    return idle && !unsaved ? null : { target, keepFrom, held: heldFrom !== null, force, names }
+    return idle && !unsaved ? null : { target, keepFrom, held, ask, cutsSpan, names }
   }
 
   flags(
@@ -119,34 +128,38 @@ export class RelayedProviderAckCursor {
     taken: number,
     ackFloor?: ProviderRelayAckFloor
   ) {
-    const { target, keepFrom, force, held } = ack
+    const { target, keepFrom, held } = ack
     if (durable && save) {
       this.savedSeq = Math.max(this.savedSeq, Math.min(target, taken))
     }
     this.pendingCut ||= ackFloor?.tookCut?.() === true
-    const cut = this.pendingCut || (force && keepFrom === null && this.keptFrom !== null)
+    const cut = this.pendingCut || ack.cutsSpan
     const flags = relayAckFlags(ackFloor, cut, held || !durable, keepFrom, target, this.savedSeq)
     return Object.keys(flags).length === 0 ? undefined : flags
   }
 
   applied(ack: Ack, reply: unknown, durable: boolean, ackFloor?: ProviderRelayAckFloor): void {
-    const { target, keepFrom, force, held } = ack
+    const { target, keepFrom, ask, held } = ack
     // The first ask can open a span when no previously kept lines were owed.
-    const openedSpan = force && durable && !held && this.keptFrom === null && keepFrom !== null
+    const openedSpan =
+      ask !== null &&
+      durable &&
+      !held &&
+      keepFrom !== null &&
+      (this.keptFrom === null || ask.openedSpan)
     this.ackedSeq = Math.max(this.ackedSeq, target)
     this.pendingCut = false
     this.keptFrom = keepFrom
     const ackedThrough = jsonProperty(reply, 'ackedThrough')
     const fullyReleased =
       keepFrom === null && (typeof ackedThrough !== 'number' || ackedThrough >= target)
-    if (
-      (fullyReleased || openedSpan) &&
-      this.askedThrough !== null &&
-      target >= this.askedThrough
-    ) {
-      this.askedThrough = null
+    if (ask) {
+      ask.openedSpan = openedSpan
     }
-    if (force && fullyReleased) {
+    if ((fullyReleased || openedSpan) && this.asked !== null && target >= this.asked.through) {
+      this.asked = null
+    }
+    if (ask && fullyReleased) {
       this.releasedThrough = Math.max(this.releasedThrough, target)
       ackFloor?.released?.(target)
     }

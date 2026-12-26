@@ -2,6 +2,7 @@ import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import { flushHeldOutput, takeOutputPastSnapshotLead } from './terminal-multiplex-snapshot-lead'
 import { recordYieldedTerminalQueries } from './terminal-multiplex-yielded-queries'
 import { EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
 import { iterateTerminalOutputFrameChunks } from '../../terminal/terminal-output-frame-chunks'
@@ -48,6 +49,7 @@ export async function initializeMultiplexStream(
     supportsEndpointLossNotice:
       request.capabilities?.writeUnavailable === 1 && request.capabilities.endpointLossNotice === 1,
     inputSessionId: request.capabilities?.inputAck === 1 ? (request.inputSessionId ?? null) : null,
+    supportsQueryReplyInputFlag: request.capabilities?.inputQueryReplyFlag === 1,
     unsequencedInputTail: Promise.resolve(),
     outputPaused: false,
     supportsOutputCadence,
@@ -95,6 +97,7 @@ export async function initializeMultiplexStream(
     unsubscribeFit: () => {},
     unsubscribeDriver: () => {},
     unregisterBinaryHandler: () => {},
+    releaseHeldScreen: runtime.holdHeadlessTerminalThroughExit(ptyId),
     exitWaiterAbort: new AbortController()
   }
   streams.set(request.streamId, stream)
@@ -112,11 +115,15 @@ export async function initializeMultiplexStream(
       return
     }
     const yieldedQuery = recordYieldedTerminalQueries(runtime, stream, data, meta)
-    if (stream.buffering) {
-      appendPendingMultiplexOutput(stream, data, meta)
+    const output = takeOutputPastSnapshotLead(state, stream, data, meta)
+    if (!output) {
       return
     }
-    stream.outputBatcher.push(data, meta)
+    if (stream.buffering) {
+      appendPendingMultiplexOutput(stream, output.data, output.meta)
+      return
+    }
+    stream.outputBatcher.push(output.data, output.meta)
     if (yieldedQuery) {
       // Why: this view answers the query; a background coalescing window would stall the app's reply wait.
       stream.outputBatcher.flush()
@@ -130,14 +137,17 @@ export async function initializeMultiplexStream(
     stream.supportsOutputPause && request.capabilities?.paneVisibility === 1,
     state.viewer
   )
-  // Report daemon death now, before the next refused keystroke.
-  const unsubscribeEndpointLoss = stream.supportsEndpointLossNotice
-    ? subscribeToPtyEndpointLoss(ptyId, () => {
-        if (isMultiplexStreamAttached(state, stream)) {
-          state.sendFrame(stream.streamId, TerminalStreamOpcode.WriteUnavailable)
-        }
-      })
-    : () => {}
+  const unsubscribeEndpointLoss = subscribeToPtyEndpointLoss(ptyId, () => {
+    if (!isMultiplexStreamAttached(state, stream)) {
+      return
+    }
+    // The bytes still on their way are gone, so what follows is new output.
+    flushHeldOutput(stream)
+    if (stream.supportsEndpointLossNotice) {
+      // Report daemon death now, before the next refused keystroke.
+      state.sendFrame(stream.streamId, TerminalStreamOpcode.WriteUnavailable)
+    }
+  })
   stream.unsubscribeData = () => {
     releaseViewSubscriber()
     unsubscribeStreamData()
@@ -145,7 +155,9 @@ export async function initializeMultiplexStream(
   }
 
   if (isMobile && request.client?.id) {
-    await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport)
+    await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport, {
+      presenceOwner: stream.exitWaiterAbort.signal
+    })
   } else if (request.client?.id && request.viewport) {
     // Subscribe records cleanup/geometry without ownership; later activity claims it.
     stream.registeredRemoteDesktopDriver = true

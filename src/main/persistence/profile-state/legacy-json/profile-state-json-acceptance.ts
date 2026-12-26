@@ -3,12 +3,12 @@ import type Database from '../../../sqlite/sync-database'
 import { PROFILE_STATE_META_LEGACY_JSON_ACCEPTANCE } from '../database/profile-state-database-schema'
 import {
   hashProfileStatePayload,
-  isRecord,
   parseProfileStateRoot,
   ProfileStateDocumentCorruptionError,
   ProfileStateRevisionConflictError
 } from '../documents/profile-state-document-validation'
 import { readProfileStateRevision } from '../database/profile-state-revision'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type ProfileStateJsonAcceptanceVersion = {
   jsonHash: string
@@ -28,7 +28,7 @@ export function readProfileStateJsonAcceptance(
   if (row === undefined) {
     return undefined
   }
-  if (!isRecord(row) || typeof row.value !== 'string') {
+  if (!isPlainRecord(row) || typeof row.value !== 'string') {
     throw new ProfileStateDocumentCorruptionError('Legacy JSON acceptance marker is invalid')
   }
   let parsed: unknown
@@ -59,7 +59,7 @@ export function readProfileStateJsonAcceptance(
 
 function isJsonAcceptanceVersion(value: unknown): value is ProfileStateJsonAcceptanceVersion {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.jsonHash === 'string' &&
     /^[a-f0-9]{64}$/.test(value.jsonHash) &&
     typeof value.acceptedRevision === 'number' &&

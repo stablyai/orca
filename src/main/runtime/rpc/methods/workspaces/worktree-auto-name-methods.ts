@@ -22,6 +22,8 @@ export const WORKTREE_AUTO_NAME_METHODS = [
   defineMethod({
     name: AUTO_NAME_RPC_METHODS.availability,
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeAutoNameParams,
     handler: (params, { runtime }) =>
       getFirstWorkRetryAvailability(
@@ -33,6 +35,8 @@ export const WORKTREE_AUTO_NAME_METHODS = [
   defineMethod({
     name: AUTO_NAME_RPC_METHODS.retry,
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeAutoNameParams,
     handler: (params, { runtime }) =>
       retryFirstWorkRename(params.worktreeId, firstWorkRetryDeps(runtime.requireStore(), runtime))
@@ -40,6 +44,8 @@ export const WORKTREE_AUTO_NAME_METHODS = [
   defineMethod({
     name: AUTO_NAME_RPC_METHODS.dismiss,
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeAutoNameParams,
     handler: async (params, { runtime }) =>
       dismissFirstWorkRename(
@@ -50,6 +56,8 @@ export const WORKTREE_AUTO_NAME_METHODS = [
   defineMethod({
     name: AUTO_NAME_RPC_METHODS.wait,
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeAutoNameWaitParams,
     handler: async (params) =>
       (await waitForFirstWorkAttempt(params.worktreeId, params.attemptId)) ?? null

@@ -1,5 +1,6 @@
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
-import { getGiteaAuthConfig, giteaAuthHeadersForBaseUrl } from './auth-config'
+import { getGiteaAuthConfig, giteaAuthHeadersForBaseUrl, type GiteaAuthConfig } from './auth-config'
+import { mainSessionFetch } from '../network/main-session-fetch'
 
 const REQUEST_TIMEOUT_MS = 5000
 
@@ -8,6 +9,8 @@ export type GiteaRequestOptions = {
   timeoutMs?: number
   // Why: only a single-resource fetch may read 404 as "absent". See requestJsonAtBase.
   allowNotFound?: true | 'api'
+  /** Credentials the caller already read; omitted, they are read here. */
+  authConfig?: GiteaAuthConfig
 }
 
 function apiUrl(
@@ -24,16 +27,15 @@ function apiUrl(
   return url
 }
 
-export async function requestJsonAtBase<T>(
+async function requestJsonResponseAtBase<T>(
   baseUrl: string,
   path: string,
-  options: GiteaRequestOptions = {},
-  // Creation needs transport/auth failures distinguished from confirmed absence.
-  throwOnFailure = false
-): Promise<T | null> {
-  const config = getGiteaAuthConfig()
+  options: GiteaRequestOptions,
+  throwOnFailure: boolean
+): Promise<{ data: T; headers: Headers } | null> {
+  const config = options.authConfig ?? (await getGiteaAuthConfig())
   try {
-    const response = await fetch(apiUrl(baseUrl, path, options.searchParams), {
+    const response = await mainSessionFetch(apiUrl(baseUrl, path, options.searchParams), {
       headers: {
         Accept: 'application/json',
         ...giteaAuthHeadersForBaseUrl(baseUrl, config)
@@ -41,13 +43,15 @@ export async function requestJsonAtBase<T>(
       signal: AbortSignal.timeout(options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     })
     if (!response.ok) {
-      if (response.status === 404 && options.allowNotFound === 'api') {
-        // Older servers return a router 404 for the missing exact-lookup route.
-        if (response.headers.get('content-type')?.includes('application/json')) {
-          const error: { message?: unknown; url?: unknown } | null = await response.json()
-          if (typeof error?.message === 'string' && typeof error.url === 'string') {
-            return null
-          }
+      // Older servers return a router 404 for the missing exact-lookup route.
+      if (
+        response.status === 404 &&
+        options.allowNotFound === 'api' &&
+        response.headers.get('content-type')?.includes('application/json')
+      ) {
+        const error: { message?: unknown; url?: unknown } | null = await response.json()
+        if (typeof error?.message === 'string' && typeof error.url === 'string') {
+          return null
         }
       }
       await cancelUnreadResponseBody(response)
@@ -58,14 +62,60 @@ export async function requestJsonAtBase<T>(
       return null
     }
     const data: T | null = await response.json()
-    if (data === null && throwOnFailure) {
-      throw new Error('Gitea returned an empty response')
+    if (data === null) {
+      if (throwOnFailure) {
+        throw new Error('Gitea returned an empty response')
+      }
+      return null
     }
-    return data
+    return { data, headers: response.headers }
   } catch (error) {
     if (throwOnFailure) {
       throw error
     }
     return null
   }
+}
+
+export async function requestJsonAtBase<T>(
+  baseUrl: string,
+  path: string,
+  options: GiteaRequestOptions = {},
+  // Creation needs transport/auth failures distinguished from confirmed absence.
+  throwOnFailure = false
+): Promise<T | null> {
+  const response = await requestJsonResponseAtBase<T>(baseUrl, path, options, throwOnFailure)
+  return response ? response.data : null
+}
+
+function hasNextPage(link: string | null): boolean | undefined {
+  // Gateways may unquote `rel="next"`; URLs and quoted values match whole so text inside them is ignored.
+  const tokens = (link ?? '').matchAll(
+    /<[^<>]*>|(?<![^\s;,>"])rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))|"(?:\\.|[^"\\])*"/gi
+  )
+  const relations = [...tokens].flatMap((match) =>
+    (match[1] ?? match[2] ?? '').toLowerCase().split(/\s+/)
+  )
+  if (relations.includes('next')) {
+    return true
+  }
+  return relations.some((relation) => ['first', 'prev', 'previous', 'last'].includes(relation))
+    ? false
+    : undefined
+}
+
+/** `hasMore` is undefined when the server sent no pagination links. */
+export async function requestJsonPageAtBase<T>(
+  baseUrl: string,
+  path: string,
+  options: GiteaRequestOptions = {},
+  throwOnFailure = false
+): Promise<{ list: T[]; hasMore?: boolean } | null> {
+  const response = await requestJsonResponseAtBase<T[]>(baseUrl, path, options, throwOnFailure)
+  return (
+    response && {
+      list: response.data,
+      hasMore: hasNextPage(response.headers.get('link'))
+    }
+  )
 }

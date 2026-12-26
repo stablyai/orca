@@ -1,14 +1,18 @@
 /* Shared markdown also renders sidebar comments, so chat styling stays opt-in. */
-/* Bold and headings stand out by weight alone, in the text color around them (body text in
-   replies, the bubble's color in user messages); a theme may still color bold. :where keeps this
-   below the link-label rule, so bold link text takes the link color. */
 .native-chat-markdown :where(strong) {
   color: var(--chat-bold-foreground, currentColor);
 }
 
-/* Match chat headings' semibold; inherited `bolder` resolved to 700 and outweighed them. */
 .native-chat-markdown :is(strong, b) {
   font-weight: 600;
+}
+
+/* Only reply prose gets stronger emphasis. Keep headings semibold and let link colors win. */
+:where([data-native-chat-message-author='agent'])
+  > .native-chat-markdown
+  :is(strong, b):not(:where(h1, h2, h3, h4, h5, h6, [role='heading']) *) {
+  font-weight: 700;
+  color: var(--chat-bold-foreground, var(--chat-foreground-strong));
 }
 
 .native-chat-markdown h1 {
@@ -23,6 +27,17 @@
   font-size: 1.0714285714em;
 }
 
+/* Agents structure a subagent's prompt with headings; at document size they shout over the chat. */
+.native-chat-markdown.native-chat-subagent-prompt :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: calc(var(--spacing) * 3) var(--spacing);
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.native-chat-markdown.native-chat-subagent-prompt > :first-child {
+  margin-top: 0;
+}
+
 /* A step under body text; em follows Text size the way headings do. */
 .native-chat-markdown table {
   font-size: 0.9285714286em;
@@ -33,12 +48,12 @@
   overflow-wrap: anywhere;
   color: var(--chat-link);
   text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-  /* Clears descenders; on file-link code chips it deliberately lands on the bottom border. */
+  /* On file-link code chips the underline clears descenders and meets the bottom edge. */
   text-underline-offset: 0.25em;
 }
 
 /* File links wrap inline code, so formatted labels follow the link color. */
-.native-chat-markdown a :is(code, strong) {
+.native-chat-markdown a :is(code, strong, b) {
   color: inherit;
 }
 
@@ -48,12 +63,30 @@
 }
 
 .native-chat-markdown code {
-  border: 1px solid var(--chat-inline-code-border-color);
-  border-radius: var(--radius-sm, 0.375rem);
-  background: var(--chat-inline-code-surface);
-  padding: 0.0625rem 0.3125rem;
-  color: var(--chat-inline-code-foreground, var(--chat-code-foreground));
-  font-size: var(--chat-inline-code-ratio, 0.8571428571em);
+  /* A theme's own border only; an inset ring stays inside clipped containers. */
+  box-shadow: inset 0 0 0 1px var(--chat-inline-code-border, transparent);
+  outline: 1px solid transparent; /* Forced colors hide the shadow and restore the outline. */
+  border-radius: 4px;
+  background: var(--chat-inline-code-fill);
+  /* Side padding leaves small gaps in Chromium's selection highlight; kept so the fill clears the text. */
+  padding: 1px 4px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  color: var(--chat-inline-code-foreground, inherit);
+  font-size: var(--chat-inline-code-size, 0.9em);
+  line-height: 1; /* Keeps lines with code as tall as the rest. */
+}
+
+/* Sent desktop user-bubble bot mentions only; replies, item comments, @everyone and Slack mentions keep baseline styling. */
+[data-native-chat-message-author='user'] [data-native-chat-user-bubble] [data-orca-mention='bot'] {
+  outline: 1px solid transparent; /* Forced colors hide the fill and restore the outline. */
+  border-radius: 4px;
+  background: var(--chat-mention-surface);
+  padding: 1px 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  color: var(--chat-mention-foreground);
+  font-weight: 500;
 }
 
 .native-chat-markdown pre:not([data-native-chat-code-content]) {
@@ -63,13 +96,27 @@
   color: var(--chat-code-foreground);
 }
 
+/* Dark code colors are translucent. Keep the chat canvas behind them inside a colored bubble. */
+[data-native-chat-user-bubble]
+  .native-chat-markdown
+  :is(table, [data-native-chat-code-block], pre:not([data-native-chat-code-content])) {
+  background-color: var(--chat-canvas);
+  background-image: linear-gradient(var(--chat-code-surface), var(--chat-code-surface));
+}
+
+[data-native-chat-user-bubble] .native-chat-markdown th {
+  background-color: var(--chat-inline-code-surface);
+}
+
 .native-chat-markdown pre code {
-  border: none;
+  box-shadow: none;
+  outline: none;
   border-radius: 0;
   background: transparent;
   padding: 0;
   color: inherit;
   font-size: inherit;
+  line-height: inherit;
 }
 
 [data-native-chat-message-tone='faint']
@@ -99,4 +146,14 @@
       opacity: 0;
     }
   }
+}
+
+/* KaTeX's 2px .vlist-s strut overflows fitting LTR inline-math scrollers (#56850); :not() not :dir(), which lightningcss rewrites to :lang(). */
+[data-math-source]:not([dir='rtl'] *) > .katex .vlist-t2 {
+  margin-right: 0;
+}
+
+[data-math-source]:not([dir='rtl'] *) > .katex .vlist-s {
+  width: 0;
+  min-width: 0;
 }

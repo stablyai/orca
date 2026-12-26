@@ -28,13 +28,7 @@ async function detect(settings: OverrideSettings): Promise<ReadonlySet<TuiAgent>
   return new Set(BARE_SHELL_PLUGIN_AGENTS.filter((agent) => presence[agent]?.state === 'found'))
 }
 
-/**
- * CLIs on this host's PATH; plain shells install plugins only for these (#43445).
- * Stale results serve while a refresh runs; a slow first probe yields an empty set.
- */
-export function detectBareShellPluginAgentsOnPath(
-  settings: OverrideSettings
-): Promise<ReadonlySet<TuiAgent>> {
+export function bareShellPluginPresence(settings: OverrideSettings): Readonly<PresenceEntry> {
   const key = JSON.stringify(BARE_SHELL_PLUGIN_AGENTS.map((a) => settings?.agentCmdOverrides?.[a]))
   const now = Date.now()
   if (!cached || cached.key !== key || now - cached.at > PRESENCE_TTL_MS) {
@@ -55,7 +49,25 @@ export function detectBareShellPluginAgentsOnPath(
     })
     cached = entry
   }
-  return cached.settled
-    ? Promise.resolve(cached.settled)
-    : withTimeout(cached.agents, FIRST_PROBE_WAIT_MS, new Set<TuiAgent>())
+  return cached
+}
+
+/** Plain shells can use stale results during refresh. A waiting pane keeps a late first probe. */
+export function detectBareShellPluginAgentsOnPath(
+  settings: OverrideSettings,
+  files?: { probing?: PresenceEntry['agents'] }
+): Promise<ReadonlySet<TuiAgent> | undefined> {
+  const { agents, settled } = bareShellPluginPresence(settings)
+  if (settled) {
+    return Promise.resolve(settled)
+  }
+  if (!files) {
+    return withTimeout(agents, FIRST_PROBE_WAIT_MS, new Set<TuiAgent>())
+  }
+  return withTimeout(agents, FIRST_PROBE_WAIT_MS, undefined).then((found) => {
+    if (!found) {
+      files.probing = agents
+    }
+    return found
+  })
 }

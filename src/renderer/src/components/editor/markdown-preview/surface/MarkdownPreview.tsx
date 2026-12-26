@@ -2,11 +2,14 @@ import { useCallback, useRef } from 'react'
 import { VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { MarkdownPreviewSurface } from './MarkdownPreviewSurface'
+import { useViewerPendingFocus } from '../../commands/use-viewer-pending-focus'
 import type { MarkdownPreviewProps } from '../render-tree/markdown-preview-types'
 import { useMarkdownPreviewAnnotationRenderers } from '../review/use-markdown-preview-annotation-renderers'
 import { MarkdownPreviewAnnotationContext } from '../review/markdown-preview-annotation-context'
-import { MarkdownPreviewDocumentIndexContext } from '../render-tree/MarkdownPreviewDocLink'
-import { useMarkdownPreviewComponents } from '../render-tree/use-markdown-preview-components'
+import {
+  MarkdownPreviewDocIndexContext,
+  useMarkdownPreviewComponents
+} from '../render-tree/use-markdown-preview-components'
 import { MarkdownPreviewImageContext } from '../render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
 import { useMarkdownPreviewReviewActions } from '../review/use-markdown-preview-review-actions'
@@ -30,7 +33,9 @@ export default function MarkdownPreview({
   sourceRelativePath = null,
   sourceRuntimeEnvironmentId = undefined,
   scrollCacheKey,
+  focusPane = null,
   initialAnchor = null,
+  onInitialAnchorSettled,
   showTableOfContents = false,
   onCloseTableOfContents,
   markdownDocuments = EMPTY_MARKDOWN_DOCUMENTS,
@@ -51,6 +56,7 @@ export default function MarkdownPreview({
     largePreview: incomingLargePreview
   })
   const { rootRef } = foundation
+  useViewerPendingFocus(focusPane, rootRef)
   const largePreview = exceedsMarkdownRichModeSizeLimit(foundation.renderedContent)
   const recordBeforeSwap = useCallback(() => {
     rootRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
@@ -68,6 +74,7 @@ export default function MarkdownPreview({
     foundation,
     scrollCacheKey,
     initialAnchor,
+    onInitialAnchorSettled,
     content,
     markdownAnnotationsEnabled: annotationsEnabled,
     largePreview,
@@ -96,9 +103,9 @@ export default function MarkdownPreview({
   const chatRelativePath = sourceRelativePath
 
   return (
-    <MarkdownPreviewDocumentIndexContext value={foundation.markdownDocumentIndex}>
-      <MarkdownPreviewAnnotationContext value={annotationRenderers}>
-        <MarkdownPreviewImageContext value={previewImageContext}>
+    <MarkdownPreviewAnnotationContext value={annotationRenderers}>
+      <MarkdownPreviewImageContext value={previewImageContext}>
+        <MarkdownPreviewDocIndexContext value={foundation.markdownDocumentIndex}>
           <MarkdownPreviewSurface
             largePreview={largePreview}
             documentState={documentState}
@@ -113,27 +120,27 @@ export default function MarkdownPreview({
             showTableOfContents={showTableOfContents}
             onCloseTableOfContents={onCloseTableOfContents}
           />
-        </MarkdownPreviewImageContext>
-        <SelectionAddToChatPopover
-          rootRef={foundation.rootRef}
-          enabled={chatWorktreeId !== null && chatRelativePath !== null}
-          readQuotable={(root) =>
-            chatRelativePath === null
-              ? null
-              : readMarkdownPreviewChatSelection(root, displayedContent, chatRelativePath)
-          }
-          onAdd={(text, button) =>
-            chatWorktreeId &&
-            openAddToChatMenuAt({
-              worktreeId: chatWorktreeId,
-              quote: formatNativeChatQuote(text),
-              launchSource: 'native_chat',
-              x: button.left,
-              y: button.bottom
-            })
-          }
-        />
-      </MarkdownPreviewAnnotationContext>
-    </MarkdownPreviewDocumentIndexContext>
+        </MarkdownPreviewDocIndexContext>
+      </MarkdownPreviewImageContext>
+      <SelectionAddToChatPopover
+        rootRef={foundation.rootRef}
+        enabled={chatWorktreeId !== null && chatRelativePath !== null}
+        readQuotable={(root) =>
+          chatRelativePath === null
+            ? null
+            : readMarkdownPreviewChatSelection(root, displayedContent, chatRelativePath)
+        }
+        onAdd={(text, button) =>
+          chatWorktreeId &&
+          openAddToChatMenuAt({
+            worktreeId: chatWorktreeId,
+            quote: formatNativeChatQuote(text),
+            launchSource: 'native_chat',
+            x: button.left,
+            y: button.bottom
+          })
+        }
+      />
+    </MarkdownPreviewAnnotationContext>
   )
 }

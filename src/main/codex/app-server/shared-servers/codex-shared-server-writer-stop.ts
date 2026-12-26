@@ -6,8 +6,7 @@ import type {
 import { isCodexAppServerRequestError } from '../codex-app-server-request-error'
 import { readRecord } from '../codex-item-field-readers'
 import { readCodexTurnStatus } from '../codex-structured-thread-facts'
-import { CodexSharedServerLease } from './codex-shared-server-lease'
-import type { CodexLeaseRelease } from './codex-shared-lease-host'
+import type { CodexSharedServerLease } from './codex-shared-server-lease'
 import type { CodexSharedServer } from './codex-shared-server'
 import type { CodexSharedServerTurns } from './codex-shared-server-turns'
 import { CODEX_SHARED_METADATA_READS } from './codex-shared-server-open-work'
@@ -19,6 +18,7 @@ const TURN_STOP_PROOF_MS = 10_000
 type Reads = Pick<CodexAppServerConnection, 'request'>
 
 export type StopCodexLeaseWriterOptions = {
+  quietOnly?: (threads: readonly string[]) => boolean
   spawnSources?: CodexThreadSpawnSources
   isHeldByOther?: (threadId: string) => boolean
   claimDiscovered?: (threadId: string) => void
@@ -31,6 +31,26 @@ function isCodexUnmaterializedThreadTurnsError(error: unknown): boolean {
     error.code === -32600 &&
     /not materialized yet/i.test(error.message)
   )
+}
+
+/** Ephemeral threads have no persisted history, so Codex rejects `thread/turns/list` with -32600. */
+function isCodexEphemeralThreadTurnsError(error: unknown): boolean {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.code === -32600 &&
+    /ephemeral threads do not support thread\/turns\/list/i.test(error.message)
+  )
+}
+
+/** Live thread status for an ephemeral thread: true only when Codex positively reports no active turn. */
+async function isCodexEphemeralThreadIdle(
+  reads: Reads,
+  threadId: string,
+  timeoutMs: number
+): Promise<boolean> {
+  const raw = await reads.request('thread/read', { threadId, includeTurns: false }, { timeoutMs })
+  const status = readRecord(readRecord(readRecord(raw).thread).status)
+  return status.type === 'idle' || status.type === 'notLoaded' || status.type === 'systemError'
 }
 
 /** Turns that started before this app attached (or via a subagent mailbox after an interrupt) may
@@ -56,6 +76,12 @@ export async function seedRunningCodexTurns(
         )
       } catch (error) {
         if (isCodexUnmaterializedThreadTurnsError(error)) {
+          return
+        }
+        if (
+          isCodexEphemeralThreadTurnsError(error) &&
+          (await isCodexEphemeralThreadIdle(reads, threadId, timeoutMs))
+        ) {
           return
         }
         throw error
@@ -117,6 +143,17 @@ export async function stopCodexLeaseWriter(
   const seeded =
     discovered.ok &&
     (await seedRunningCodexTurns(reads, discovered.loadedSubtree, turns, requestTimeoutMs))
+  if (writerOptions.quietOnly) {
+    if (!seeded || !writerOptions.quietOnly([...lease.threads, ...lease.abandonedThreads])) {
+      return false
+    }
+    const final = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
+    return (
+      final.ok &&
+      final.loadedSubtree.every((id) => discovered.loadedSubtree.includes(id)) &&
+      writerOptions.quietOnly([...lease.threads, ...lease.abandonedThreads])
+    )
+  }
   // Opens that answer from here on are abandoned (lease.ts), so none outlives the chat.
   await turns.waitUntil(
     () => lease.pendingOpens.size === 0 && !turns.anyStartPending([...lease.threads]),
@@ -129,12 +166,13 @@ export async function stopCodexLeaseWriter(
   // Shared with earlier attempts, so a retry never interrupts the same turn twice.
   const interrupted = lease.interruptedTurns
   let recheckOk = true
+  let lastDiscovery = discovered
   for (let pass = 0; pass < 2; pass += 1) {
     const running = [...lease.threads, ...lease.abandonedThreads].flatMap((threadId) => {
       const turnId = turns.runningOn(threadId)
       return turnId && !interrupted.has(turnId) ? [{ threadId, turnId }] : []
     })
-    if (running.length === 0) {
+    if (running.length === 0 && pass > 0) {
       break
     }
     const completions: Promise<boolean>[] = []
@@ -161,31 +199,40 @@ export async function stopCodexLeaseWriter(
       }
     )
     await Promise.all(completions)
-    // Re-check after every interrupt pass (including the final pass) so any follow-up turn or
-    // late-spawning child is either interrupted on pass 1 or fails quiescence proof on pass 2.
-    const rechecked = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
+    // A child can appear between the first listing and turn seeding, even on an empty first pass.
+    // Re-check after interrupts too, so a new turn on the final pass leaves Stop unproven.
+    lastDiscovery = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
     const reseeded =
-      rechecked.ok &&
-      (await seedRunningCodexTurns(reads, rechecked.loadedSubtree, turns, requestTimeoutMs))
+      lastDiscovery.ok &&
+      (await seedRunningCodexTurns(reads, lastDiscovery.loadedSubtree, turns, requestTimeoutMs))
     recheckOk = recheckOk && reseeded
   }
-  const readsOk = seeded && abandonedSeeded && recheckOk
+  const quiet = (): boolean => {
+    const threads = [...lease.threads, ...lease.abandonedThreads]
+    return (
+      lease.pendingOpens.size === 0 &&
+      !turns.anyStartPending(threads) &&
+      threads.every((threadId) => turns.runningOn(threadId) === undefined)
+    )
+  }
+  let readsOk = seeded && abandonedSeeded && recheckOk
+  if (readsOk && quiet()) {
+    // After the last turn reads, an additional descendant leaves this attempt unproven.
+    const checked = new Set(lastDiscovery.loadedSubtree)
+    const final = await discoverAndClaimSubtree(reads, lease, requestTimeoutMs, writerOptions)
+    readsOk = final.ok && final.loadedSubtree.every((threadId) => checked.has(threadId))
+  }
   // A read that failed may fail again: a retry waits for a change, or a slow timer.
   lease.readsFailed = !readsOk
-  const threads = [...lease.threads, ...lease.abandonedThreads]
-  return (
-    readsOk &&
-    lease.pendingOpens.size === 0 &&
-    !turns.anyStartPending(threads) &&
-    threads.every((threadId) => turns.runningOn(threadId) === undefined)
-  )
+  return readsOk && quiet()
 }
 
 /** Stops a shared server lease's writer using the server's shared read limiter, spawn cache, and router. */
 export function stopSharedServerLeaseWriter(
   server: CodexSharedServer,
   lease: CodexSharedServerLease,
-  requestTimeoutMs: number
+  requestTimeoutMs: number,
+  quietOnly?: (() => void) | undefined
 ): Promise<boolean> {
   if (!server.physicalConnection) {
     return Promise.resolve(true)
@@ -197,6 +244,24 @@ export function stopSharedServerLeaseWriter(
     requestTimeoutMs,
     server.keep.limited(server.physicalConnection, { priority: -1 }),
     {
+      ...(quietOnly
+        ? {
+            quietOnly: (threads: readonly string[]) => {
+              const live =
+                lease.pendingOpens.size > 0 ||
+                server.turns.anyStartPending(threads) ||
+                threads.some(
+                  (id) =>
+                    server.turns.runningOn(id) !== undefined ||
+                    server.keep.requests.takeFor(id).length > 0
+                )
+              if (live) {
+                quietOnly()
+              }
+              return !live
+            }
+          }
+        : {}),
       spawnSources: server.keep.spawnSources,
       isHeldByOther: (threadId) => server.router.heldByOther(threadId, lease),
       claimDiscovered: (threadId) => server.router.claim(threadId, lease)
@@ -204,76 +269,4 @@ export function stopSharedServerLeaseWriter(
   )
 }
 
-/** In-flight unopened-kept delete teardowns per server so concurrent deletes join one proof. */
-const inFlightKeptDeletes = new WeakMap<CodexSharedServer, Map<string, Promise<boolean>>>()
-
-/** Stops an unopened kept chat's threads on a shared server (delete before tab reopen): interrupts
- *  its loaded root + subagent subtree, stops its workload commands, unsubscribes its threads, and
- *  retires its kept-run entry. False when turn-stop proof failed or another lease owns a root. */
-export function stopUnopenedKeptCodexChat(
-  server: CodexSharedServer,
-  input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
-): Promise<boolean> {
-  const key = `${input.sessionId}\0${input.workload}`
-  let active = inFlightKeptDeletes.get(server)
-  if (!active) {
-    active = new Map()
-    inFlightKeptDeletes.set(server, active)
-  }
-  const existing = active.get(key)
-  if (existing) {
-    return existing
-  }
-  const run = runUnopenedKeptDelete(server, input).finally(() => {
-    if (active.get(key) === run) {
-      active.delete(key)
-    }
-  })
-  active.set(key, run)
-  return run
-}
-
-async function runUnopenedKeptDelete(
-  server: CodexSharedServer,
-  input: { sessionId: string; workload: string; rootThreadIds: readonly string[] }
-): Promise<boolean> {
-  if (server.exited) {
-    await server.afterReap()
-    if (server.workloadVerdict() !== 'exited') {
-      return false
-    }
-    server.keep.partEnded(input.sessionId, input.workload)
-    return true
-  }
-  const lease = new CodexSharedServerLease(server, {}, input.sessionId, {}, input.workload, true)
-  server.leases.add(lease)
-  lease.beginDeleteRelease()
-  for (const threadId of input.rootThreadIds) {
-    if (!threadId) {
-      continue
-    }
-    if (server.router.heldByOther(threadId, lease)) {
-      lease.endQuietly()
-      server.router.leave(lease)
-      server.leases.delete(lease)
-      server.ended()
-      return false
-    }
-    server.router.claim(threadId, lease, false, true)
-  }
-  const result = await server
-    .release(lease)
-    .catch((): CodexLeaseRelease => ({ writerStopped: false, workloadGone: false }))
-  if (!result.writerStopped || !result.workloadGone) {
-    // Never leave a temporary delete lease pinned on a shared server; release it cleanly so a
-    // retry can re-discover and interrupt the chat's subtree again.
-    lease.endQuietly()
-    server.router.leave(lease)
-    server.leases.delete(lease)
-    server.ended()
-    return false
-  }
-  lease.endQuietly()
-  server.keep.partEnded(input.sessionId, input.workload)
-  return true
-}
+export { stopUnopenedKeptCodexChat } from './codex-shared-server-kept-cleanup'

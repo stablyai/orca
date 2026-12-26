@@ -1,6 +1,7 @@
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import { claudePhoneEditPatch } from '../../transcript-decoding/claude-edit-patch'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import {
   boundLegacyImportBlock,
@@ -9,21 +10,6 @@ import {
 } from '../item-lifecycle/journal-payload-bounds'
 
 // Imported history as journal items: the body each decoded message becomes, outside any generation.
-
-export function replacementItems(
-  messages: readonly NativeChatMessage[],
-  identities: readonly ids.AgentJournalItemIdentity[],
-  limits: JournalPayloadLimits
-): JournalReplacementItem[] {
-  const replacement: JournalReplacementItem[] = []
-  for (const [index, message] of messages.entries()) {
-    const identity = identities[index]
-    if (identity) {
-      replacement.push(replacementItem(message, identity, limits))
-    }
-  }
-  return replacement
-}
 
 export function replacementItem(
   message: NativeChatMessage,
@@ -58,7 +44,12 @@ export function legacyItemBody(
     kind: 'message',
     role: message.role,
     blocks: limits
-      ? message.blocks.map((block) => boundLegacyImportBlock(block, limits))
+      ? message.blocks.map((block) => {
+          const bounded = boundLegacyImportBlock(block, limits, message.role)
+          return bounded.type === 'tool-result' && bounded.editPatch
+            ? { ...bounded, editPatch: claudePhoneEditPatch(bounded.editPatch) }
+            : bounded
+        })
       : message.blocks
   }
 }

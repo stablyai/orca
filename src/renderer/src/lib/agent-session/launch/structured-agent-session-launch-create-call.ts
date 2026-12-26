@@ -44,6 +44,7 @@ import type {
   AgentSessionMutationResult
 } from '../../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 import type { StructuredAgentLaunchReceipt } from './structured-agent-session-launch-recovery'
 
@@ -109,7 +110,7 @@ async function requireHostPermission(intent: StructuredAgentSessionLaunchIntent)
   if (permission.kind === 'allowed') {
     return
   }
-  if (permission.kind === 'unverified') {
+  if (permission.kind === 'unverified' || permission.kind === 'unreachable') {
     throw new StructuredAgentSessionCreateUnknownOutcomeError(
       'The host could not say what access the chat would run with.',
       'runtime_unavailable'
@@ -136,6 +137,7 @@ export async function launchStructuredAgentSession(
   if (intent.createAfter) {
     const go = await intent.createAfter
     if (go instanceof StructuredAgentSessionCreateRefusalError) {
+      abandonStructuredAgentSessionLaunchIntent(intent)
       throw go
     }
     if (!go) {
@@ -221,7 +223,7 @@ export async function launchStructuredAgentSession(
     if (code) {
       abandonStructuredAgentSessionLaunchIntent(intent)
       throw new StructuredAgentSessionCreateRefusalError(
-        error instanceof Error ? error.message : String(error),
+        errorMessage(error),
         code,
         readAgentSessionErrorRefusal(error)
       )

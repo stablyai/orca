@@ -3,12 +3,15 @@ import type { ConnectorTurnActivity } from './connector-turn-activity-contract'
 // Copies, not imports: the CLI compiles src/shared with rootDir src, so it can't reach cloud files.
 import type { ConnectorPrompt } from '../connector-prompt-contract'
 export * from '../connector-prompt-contract'
+export * from '../connector-item-ask-contract'
 export * from './connector-failure-contract'
 import type { ConnectorFailure } from './connector-failure-contract'
+import type { AgentCard } from '../bots/sharing/agent-card-contract'
 import type { ConnectorWebhookTrigger } from '../connector-webhook-contract'
 import type { ConnectorWorkLink } from '../connector-work-link-contract'
 import type { AutomationConnectorEventTrigger } from '../automation-event-triggers'
 import type { JournalConnectorReplyOutcome } from '../agent-session/journal/journal-connector-reply'
+import type { ConnectorBotShare } from '../connector-share-contract'
 import type { ConnectorActsFor, ConnectorConversation } from './connector-cloud-schemas'
 
 export {
@@ -16,6 +19,7 @@ export {
   ConnectorErrorResponse,
   ConnectorHelloResponse,
   ConnectorConversation,
+  ConnectorChoiceRef,
   ConnectorActsFor,
   cloudConversation,
   ConnectorDelivery,
@@ -32,10 +36,12 @@ export const CONNECTOR_CONTRACT_VERSION = 1
 
 export { CONNECTOR_PATHS } from './connector-cloud-paths'
 
-/** The services a person connects in one browser trip (connect-messages.ts in the cloud contract;
- *  connector-mirrored-constants.test.ts keeps them equal). */
-export const CONNECTOR_CONNECT_SOURCES = ['linear', 'github', 'slack'] as const
-export type ConnectorConnectSource = (typeof CONNECTOR_CONNECT_SOURCES)[number]
+/** The services a person connects in one browser trip (subset of connect-messages.ts in the
+ *  cloud contract; checked by connector-mirrored-constants.test.ts). */
+export { CONNECTOR_CONNECT_SOURCES, type ConnectorConnectSource } from './connector-return-link-url'
+
+/** An operation fenced to an Orca account that is no longer active. */
+export const CONNECT_ACCOUNT_CHANGED = 'account_changed'
 
 export const CONNECTOR_FEATURES = [
   'answer',
@@ -59,8 +65,13 @@ export { CONNECTOR_CLIENT_LIMITS } from './connector-client-limits'
 export {
   CONNECTOR_CLOUD_FEATURES,
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
+  CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE,
+  CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE,
+  CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
   CONNECTOR_REPLIES_OUTBOX_FEATURE,
   CONNECTOR_RESUME_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE,
   type ConnectorCloudFeature
 } from '../connector-cloud-features'
 
@@ -96,6 +107,12 @@ export type ConnectorBot = {
   handle?: string
   /** Workspaces of a shared-app source (Linear, GitHub installations) it answers in, with who may ask there. */
   sharedAppWorkspaces?: ConnectorBotWorkspace[]
+  /** The Orca accounts and invited emails it is shared with; absent, it isn't shared. */
+  sharedWith?: ConnectorBotShare[]
+  /** What it is for, shown to the people it is shared with; absent when it says nothing. */
+  botPurpose?: string
+  /** Its mascot and services, for the invite of someone it is shared with; absent when not shared. */
+  agentCard?: AgentCard
 }
 
 /** One event rule of a bot automation here; the cloud sends a match to this machine alone. */
@@ -168,6 +185,8 @@ export type ConnectorEvent =
       mirror?: true
       /** Whom the turn acts for when no delivery started it; an older cloud ignores it. */
       turnFor?: ConnectorTurnFor
+      /** The delivery a follow-up report turn finishes; an older cloud ignores it. */
+      answerDeliveryId?: string
       /** The thread's turn state only; its answer goes through the reply outbox. */
       stateOnly?: true
       /** With a usage-limit reset this machine resumes at; only to a cloud listing `replies.paused`. */
@@ -188,8 +207,14 @@ export type ConnectorEvent =
       /** A no_answer turn that ran a tool call that may have acted; an older cloud ignores it. */
       toolsRan?: true
     } & { /** How long an answered turn ran. */ tookMs?: number })
-  /** Whether workers its agent started still run; only to a cloud that lists `workers`. */
-  | (PaneEvent & { kind: 'workers'; running: boolean })
+  /** Whether workers its agent started still run; `{ open, active, tasks }` sent to a cloud listing `workers.status`. */
+  | (PaneEvent & {
+      kind: 'workers'
+      running: boolean
+      open?: number
+      active?: number
+      tasks?: number
+    })
   /** Only to a cloud that lists `turn.activity`. */
   | (PaneEvent & ConnectorTurnActivity)
   | {
@@ -202,5 +227,7 @@ export type ConnectorEvent =
         turnId?: number
         /** Absent while this Orca hasn't read them yet. */
         workersRunning?: boolean
+        /** Counts for a cloud listing `workers.status`; absent while this Orca hasn't read them yet. */
+        workers?: { open: number; active: number; tasks?: number }
       })[]
     }

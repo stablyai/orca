@@ -9,6 +9,7 @@ import type {
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { StructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 /** Absolute registration-time ceiling, independent of protocol readiness. */
 export const STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS = 10 * 60_000
@@ -36,6 +37,10 @@ export type StructuredAgentSessionStartupAttempt = {
   readonly childWork?: (evidence: AgentChildWorkEvidence[]) => void
   /** Stop/close/quit/expiry requires adapter cleanup and failed spawn. */
   readonly signal?: AbortSignal
+  /** A replayed start's: the account home its replay was allowed for. An adapter that resolves
+   *  its launch home refuses, before spawning, a launch on any other with
+   *  `launchAccountFencedError`. */
+  readonly accountFence?: AgentSessionAccountHome
 }
 
 export class StructuredAgentSessionStartupExpiredError extends Error {

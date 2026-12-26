@@ -1,33 +1,16 @@
 // The inbox toolbar, after Slack's: a select checkbox with All / None / Read / Unread, Unreads toggle,
 // status filter menu, and expandable inline search. With rows picked it becomes the bulk bar: Mark read, Mark unread, Clear.
 import React, { useEffect, useRef, useState } from 'react'
-import {
-  Check,
-  ChevronDown,
-  CircleDot,
-  ListFilter,
-  MessageSquareDot,
-  Search,
-  X
-} from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { ButtonGroup } from '@/components/ui/button-group'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Input } from '@/components/ui/input'
+import { MessageSquareDot, Search } from 'lucide-react'
 import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { ActivityInboxStatusFilter } from './activity-inbox-filters'
-
-export type ActivityInboxBulkAction = 'read' | 'unread' | 'clear'
-export type ActivityInboxPickPreset = 'all' | 'none' | 'read' | 'unread'
+import { ActivityInboxBulkActions, type ActivityInboxBulkAction } from './ActivityInboxBulkActions'
+import { ActivityInboxPickControl, type ActivityInboxPickPreset } from './ActivityInboxPickControl'
+import { ActivityInboxSearchField } from './ActivityInboxSearchField'
+import { ActivityInboxStatusFilterMenu } from './ActivityInboxStatusFilterMenu'
 
 export function ActivityInboxToolbar({
   pickedCount,
@@ -67,9 +50,6 @@ export function ActivityInboxToolbar({
   const t = useTranslate()
   const [searchOpen, setSearchOpen] = useState(false)
   const isSearchVisible = searchOpen || searchQuery.length > 0
-  const checked =
-    pickedCount === 0 ? false : pickedCount >= pickableCount ? true : ('indeterminate' as const)
-  const selectLabel = t('activityInbox.selectRows', 'Select rows')
   const selectRef = useRef<HTMLButtonElement>(null)
   const unreadsRef = useRef<HTMLButtonElement>(null)
   const searchToggleRef = useRef<HTMLButtonElement>(null)
@@ -97,6 +77,10 @@ export function ActivityInboxToolbar({
     failed: t('activityInbox.statusFailed', 'Failed')
   }
 
+  // A named status filter takes the room: Unreads goes icon-only, as in a narrow sidebar, so the status reads in full.
+  const statusLabelShown = onStatusFilterChange !== undefined && statusFilter !== 'all'
+  const unreadsLabel = t('activityInbox.unreads', 'Unreads')
+
   const handleSearchToggle = (nextOpen: boolean): void => {
     setSearchOpen(nextOpen)
     if (nextOpen) {
@@ -105,172 +89,84 @@ export function ActivityInboxToolbar({
       onSearchQueryChange?.('')
     }
   }
+  const handleSearchEscape = (): void => {
+    onSearchQueryChange?.('')
+    setSearchOpen(false)
+    searchToggleRef.current?.focus()
+  }
 
   return (
-    <div className="shrink-0 border-b border-border/60 px-2 pt-0.5 pb-2">
-      <div className="flex h-7 items-center gap-1.5">
-        <ButtonGroup className="h-7 shrink-0">
-          <span className="inline-flex h-full items-center rounded-md border border-border bg-background px-2 shadow-xs dark:border-input dark:bg-input/30">
-            <Checkbox
-              ref={selectRef}
-              checked={checked}
-              disabled={pickableCount === 0}
-              aria-label={selectLabel}
-              onClick={(event) => {
-                event.preventDefault()
-                onPickAll()
-              }}
-            />
-          </span>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-toolbar"
-                className="w-5.5"
-                aria-label={t('activityInbox.selectMenu', 'Select by')}
-              >
-                <ChevronDown className="size-3" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-40">
-              <PresetItem
-                label={t('activityInbox.pickAll', 'All')}
-                count={pickableCount}
-                onSelect={() => onPickPreset('all')}
-              />
-              <PresetItem
-                label={t('activityInbox.pickNone', 'None')}
-                disabled={pickedCount === 0}
-                onSelect={() => onPickPreset('none')}
-              />
-              <DropdownMenuSeparator />
-              <PresetItem
-                label={t('activityInbox.pickRead', 'Read')}
-                count={readCount}
-                onSelect={() => onPickPreset('read')}
-              />
-              <PresetItem
-                label={t('activityInbox.pickUnread', 'Unread')}
-                count={pickableCount - readCount}
-                onSelect={() => onPickPreset('unread')}
-              />
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </ButtonGroup>
+    <div className="@container shrink-0 px-2 pt-0.5 pb-1.5">
+      {/* A container so a narrow sidebar shortens the count and drops labels to icons instead of squeezing the row. */}
+      <div className="flex h-6 min-w-0 items-center gap-1">
+        <ActivityInboxPickControl
+          selectRef={selectRef}
+          pickedCount={pickedCount}
+          pickableCount={pickableCount}
+          readCount={readCount}
+          onPickAll={onPickAll}
+          onPickPreset={onPickPreset}
+        />
 
         {pickedCount > 0 ? (
-          <>
-            <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
-              {t('activityInbox.pickedCount', '{{count}} selected', { count: pickedCount })}
-            </span>
-            <BulkIconButton
-              label={t('activityInbox.markRead', 'Mark as read')}
-              disabled={!pickedHasUnread}
-              onClick={() => runBulk('read')}
-            >
-              <Check className="size-3.5" />
-            </BulkIconButton>
-            <BulkIconButton
-              label={t('activityInbox.markUnread', 'Mark as unread')}
-              disabled={!pickedHasRead}
-              onClick={() => runBulk('unread')}
-            >
-              <CircleDot className="size-3.5" />
-            </BulkIconButton>
-            <Button
-              type="button"
-              variant="outline"
-              size="toolbar"
-              disabled={!pickedHasClearable}
-              onClick={() => runBulk('clear')}
-            >
-              <X className="size-3.5" />
-              {t('activityInbox.clear', 'Clear')}
-            </Button>
-          </>
+          <ActivityInboxBulkActions
+            pickedCount={pickedCount}
+            pickedHasRead={pickedHasRead}
+            pickedHasUnread={pickedHasUnread}
+            pickedHasClearable={pickedHasClearable}
+            onBulk={runBulk}
+          />
         ) : (
           <>
-            <Toggle
-              ref={unreadsRef}
-              variant="chip-filter"
-              size="toolbar"
-              pressed={unreadsOnly}
-              onPressedChange={onUnreadsOnlyChange}
-            >
-              <MessageSquareDot className="size-3.5" />
-              {t('activityInbox.unreads', 'Unreads')}
-            </Toggle>
+            <Tooltip>
+              {/* Why a span: a trigger passed as the Toggle would overwrite its data-state="on" pressed styling. */}
+              <TooltipTrigger asChild>
+                <span className={cn('inline-flex', statusLabelShown ? 'shrink-0' : 'min-w-0')}>
+                  <Toggle
+                    ref={unreadsRef}
+                    variant="chip-filter"
+                    size="toolbar-compact"
+                    className="shrink"
+                    pressed={unreadsOnly}
+                    onPressedChange={onUnreadsOnlyChange}
+                  >
+                    <MessageSquareDot className="size-3" />
+                    <span
+                      className={
+                        statusLabelShown ? 'sr-only' : 'min-w-0 truncate @max-[232px]:sr-only'
+                      }
+                    >
+                      {unreadsLabel}
+                    </span>
+                  </Toggle>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {unreadsLabel}
+              </TooltipContent>
+            </Tooltip>
 
             {onStatusFilterChange ? (
-              <DropdownMenu>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant={statusFilter === 'all' ? 'outline' : 'default'}
-                        size="toolbar"
-                        aria-label={
-                          statusFilter === 'all'
-                            ? t('activityInbox.filterByStatus', 'Filter by status')
-                            : t('activityInbox.filterByStatusActive', 'Filter: {{status}}', {
-                                status: statusLabels[statusFilter]
-                              })
-                        }
-                      >
-                        <ListFilter className="size-3.5" />
-                        <ChevronDown className="size-3" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent side="top" sideOffset={4}>
-                    {statusFilter === 'all'
-                      ? t('activityInbox.filterByStatus', 'Filter by status')
-                      : t('activityInbox.filterByStatusActive', 'Filter: {{status}}', {
-                          status: statusLabels[statusFilter]
-                        })}
-                  </TooltipContent>
-                </Tooltip>
-                <DropdownMenuContent align="start" className="min-w-40">
-                  <StatusFilterItem
-                    label={t('activityInbox.statusAllFull', 'All statuses')}
-                    active={statusFilter === 'all'}
-                    onSelect={() => onStatusFilterChange('all')}
-                  />
-                  <StatusFilterItem
-                    label={statusLabels.attention}
-                    active={statusFilter === 'attention'}
-                    onSelect={() => onStatusFilterChange('attention')}
-                  />
-                  <StatusFilterItem
-                    label={statusLabels.done}
-                    active={statusFilter === 'done'}
-                    onSelect={() => onStatusFilterChange('done')}
-                  />
-                  <StatusFilterItem
-                    label={statusLabels.failed}
-                    active={statusFilter === 'failed'}
-                    onSelect={() => onStatusFilterChange('failed')}
-                  />
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <ActivityInboxStatusFilterMenu
+                statusFilter={statusFilter}
+                statusLabels={statusLabels}
+                onChange={onStatusFilterChange}
+              />
             ) : null}
 
             {onSearchQueryChange ? (
-              <div className="ml-auto">
+              <div className="ml-auto shrink-0">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Toggle
                       ref={searchToggleRef}
                       variant="chip-filter"
-                      size="icon-toolbar"
+                      size="icon-toolbar-compact"
                       pressed={isSearchVisible}
                       aria-label={t('activityInbox.search', 'Search activity')}
                       onPressedChange={handleSearchToggle}
                     >
-                      <Search className="size-3.5" />
+                      <Search className="size-3" />
                     </Toggle>
                   </TooltipTrigger>
                   <TooltipContent side="top" sideOffset={4}>
@@ -284,122 +180,27 @@ export function ActivityInboxToolbar({
       </div>
 
       {onSearchQueryChange && isSearchVisible && pickedCount === 0 ? (
-        <div className="relative mt-2">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <Input
-            ref={searchInputRef}
-            type="text"
-            density="compact"
-            surface="background"
-            inset="leadingIcon"
-            adornment={searchQuery.length > 0 ? 'trailing' : 'none'}
-            focusFeedback="border"
-            value={searchQuery}
-            placeholder={t('activityInbox.searchPlaceholder', 'Filter activity…')}
-            aria-label={t('activityInbox.search', 'Search activity')}
-            onChange={(event) => onSearchQueryChange(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault()
-                onSearchQueryChange('')
-                setSearchOpen(false)
-                searchToggleRef.current?.focus()
-              }
-            }}
-          />
-          {searchQuery.length > 0 ? (
-            <Button
-              type="button"
-              variant="ghost-muted"
-              size="icon-xs"
-              className="absolute top-1/2 right-0.5 -translate-y-1/2"
-              aria-label={t('activityInbox.clearSearch', 'Clear search')}
-              onClick={() => {
-                onSearchQueryChange('')
-                searchInputRef.current?.focus()
-              }}
-            >
-              <X className="size-3" />
-            </Button>
-          ) : null}
+        <ActivityInboxSearchField
+          inputRef={searchInputRef}
+          query={searchQuery}
+          onQueryChange={onSearchQueryChange}
+          onEscape={handleSearchEscape}
+        />
+      ) : null}
+      {/* Names the status where its button can't: in a narrow sidebar, and while the bulk bar replaces the button. */}
+      {statusLabelShown ? (
+        <div
+          aria-hidden={pickedCount === 0}
+          className={cn(
+            'text-xs text-muted-foreground @max-[232px]:mt-1.5',
+            pickedCount > 0 ? 'sr-only @max-[232px]:not-sr-only' : 'hidden @max-[232px]:block'
+          )}
+        >
+          {t('activityInbox.filterByStatusActive', 'Filter: {{status}}', {
+            status: statusLabels[statusFilter]
+          })}
         </div>
       ) : null}
     </div>
-  )
-}
-
-function PresetItem({
-  label,
-  count,
-  disabled,
-  onSelect
-}: {
-  label: string
-  count?: number
-  disabled?: boolean
-  onSelect: () => void
-}): React.JSX.Element {
-  return (
-    <DropdownMenuItem disabled={disabled ?? count === 0} onSelect={onSelect}>
-      {label}
-      {count === undefined ? null : (
-        <span className="ml-auto text-xs tabular-nums text-muted-foreground">{count}</span>
-      )}
-    </DropdownMenuItem>
-  )
-}
-
-function StatusFilterItem({
-  label,
-  active,
-  onSelect
-}: {
-  label: string
-  active: boolean
-  onSelect: () => void
-}): React.JSX.Element {
-  return (
-    <DropdownMenuItem onSelect={onSelect}>
-      <span>{label}</span>
-      {active ? <Check className="ml-auto size-3.5 text-foreground" aria-hidden /> : null}
-    </DropdownMenuItem>
-  )
-}
-
-function BulkIconButton({
-  label,
-  disabled,
-  onClick,
-  children
-}: {
-  label: string
-  disabled: boolean
-  onClick: () => void
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        {/* Why a span: a disabled button fires no pointer events, so its tooltip would never show. */}
-        <span className="inline-flex">
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-toolbar"
-            aria-label={label}
-            disabled={disabled}
-            onClick={onClick}
-          >
-            {children}
-          </Button>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
   )
 }

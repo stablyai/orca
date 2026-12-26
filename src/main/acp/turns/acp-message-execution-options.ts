@@ -7,17 +7,35 @@ import type { AgentSessionExecutionOptions } from '../../../shared/agent-session
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AcpAgentError } from '../transport/acp-errors'
 import { AcpModelCommandRefusedError } from './acp-model-command'
+import {
+  acpHasHiddenBackgroundWork,
+  ompHasUnknownBackgroundWork
+} from '../session/acp-child-relay-open-work'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
 import { acpEffortOption } from '../options/acp-select-choices'
+import {
+  assertAcpConfirmedModel,
+  modelConfirmationRejected,
+  withRequiredAcpModel
+} from './acp-model-confirmation'
+export { acpTurnModelGuard, assertAcpConfirmedModel } from './acp-model-confirmation'
 import {
   acpAuthenticationRequired,
   acpPromptErrorDetail,
   acpSignInRequiredFailure
 } from './acp-prompt-failure'
+
+export type AcpStaleModelRecycle = {
+  /** Claims the one recycle a send's message, or with `model` the chat's model, allows. */
+  claim: (model?: string) => boolean
+  /** Whether Orca's fresh catalog lists `model`; throws if a Stop withdrew the send meanwhile. */
+  freshlyListed: (model: string) => Promise<boolean>
+}
 
 /** The model command would cancel the turn mail joins; the next prompt applies that pick. */
 export function mailModelCommand(
@@ -45,11 +63,44 @@ export async function applyAcpMessageOptions(
   signal?: AbortSignal,
   /** The agent's own model command when its model option is absent or rejects the value. */
   modelCommand?: (value: string) => Promise<void>,
-  /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown. */
-  claimStaleModelRecycle?: () => boolean
+  /** Recycles the child once when a degraded process rejects a model as unknown. */
+  staleModel?: AcpStaleModelRecycle
 ): Promise<boolean> {
-  if (!requested || session.turns?.steerCancel.is('recycling')) {
-    return true
+  return (
+    await prepareAcpMessageOptions(
+      session,
+      requested,
+      setOption,
+      isCurrent,
+      signal,
+      modelCommand,
+      staleModel
+    )
+  ).applied
+}
+
+export async function prepareAcpMessageOptions(
+  session: AcpStructuredSession,
+  requested: AgentSessionExecutionOptions | undefined,
+  setOption: (
+    key: 'interactionMode' | 'model' | 'thinking' | 'effort' | 'fastMode',
+    value: string
+  ) => Promise<unknown>,
+  isCurrent: () => boolean,
+  signal?: AbortSignal,
+  /** The agent's own model command when its model option is absent or rejects the value. */
+  modelCommand?: (value: string) => Promise<void>,
+  /** Recycles the child once when a degraded process rejects a model as unknown. */
+  staleModel?: AcpStaleModelRecycle,
+  /** Nobody picked options for a chat app's message, so an effort the model lacks is left out. */
+  leavesOutRefusedEffort = false
+): Promise<{ applied: boolean; confirmedModel?: string }> {
+  if (session.turns?.steerCancel.is('recycling')) {
+    return { applied: true }
+  }
+  requested = withRequiredAcpModel(session, requested)
+  if (!requested) {
+    return { applied: true }
   }
   const options = withListedModel(session, requested)
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
@@ -61,7 +112,7 @@ export async function applyAcpMessageOptions(
       confirmsListedEffortAtSend(session.spec.agent) &&
       session.options.refusesEffort(value)
     ) {
-      if (session.options.replacedBackend) {
+      if (leavesOutRefusedEffort) {
         continue
       }
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
@@ -95,6 +146,11 @@ export async function applyAcpMessageOptions(
     try {
       if (key === 'model' && !write) {
         if (!modelCommand) {
+          if (session.spec.dialect.requiresModelWrite) {
+            throw modelConfirmationRejected(
+              'the selected model cannot be applied in this chat. Reopen the chat and try again'
+            )
+          }
           continue
         }
         await modelCommand(value)
@@ -114,12 +170,21 @@ export async function applyAcpMessageOptions(
     } catch (error) {
       signal?.throwIfAborted()
       if (!isCurrent()) {
-        return Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
+        return {
+          applied:
+            Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
+        }
       }
       if (error instanceof AgentSessionOptionRejectedError) {
         throw error
       }
       if (error instanceof AcpModelCommandRefusedError) {
+        if (
+          error.reply.unlisted &&
+          (await recyclesUnlisted(session, staleModel, value, isCurrent, signal))
+        ) {
+          throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+        }
         throw modelCommandRefusal(error, value, await acpAgentUpdate(session))
       }
       if (error instanceof AcpAgentError) {
@@ -127,7 +192,7 @@ export async function applyAcpMessageOptions(
           staleModelTarget !== undefined &&
           session.spec.dialect.staleModelOptionError?.(error, staleModelTarget) &&
           sessionIdleForModelRecycle(session) &&
-          claimStaleModelRecycle?.()
+          staleModel?.claim()
         ) {
           throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
         }
@@ -143,21 +208,42 @@ export async function applyAcpMessageOptions(
       throw new AgentSessionOptionRejectedError(error)
     }
     if (!isCurrent()) {
-      return Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
+      return {
+        applied:
+          Boolean(session.turns?.steerCancel.is('recycling')) && session.journalClosed === null
+      }
     }
   }
-  return true
+  assertAcpConfirmedModel(session, options.model)
+  return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
 }
 
-function sessionIdleForModelRecycle(session: AcpStructuredSession): boolean {
+/** Only a model Orca's fresh catalog lists may be missing from this process's own list. */
+async function recyclesUnlisted(
+  session: AcpStructuredSession,
+  staleModel: AcpStaleModelRecycle | undefined,
+  model: string,
+  isCurrent: () => boolean,
+  signal?: AbortSignal
+): Promise<boolean> {
+  if (!staleModel || !(await waitForPromiseWithSignal(staleModel.freshlyListed(model), signal))) {
+    return false
+  }
+  // The model command holds this send's own steer; any other work keeps the child.
+  return isCurrent() && sessionIdleForModelRecycle(session, 1) && staleModel.claim(model)
+}
+
+function sessionIdleForModelRecycle(session: AcpStructuredSession, ownHolds = 0): boolean {
   const translator = session.lane?.translator
   return (
     !session.closeRequested &&
     session.journalClosed === null &&
     !session.turns?.running &&
-    !session.turns?.holdsSteers &&
+    !session.turns?.holdsSteers(ownHolds) &&
     session.lane?.openTurnId === null &&
     (translator?.backgroundTasks.runningIds.length ?? 0) === 0 &&
+    !acpHasHiddenBackgroundWork(translator) &&
+    !ompHasUnknownBackgroundWork(session) &&
     (translator?.subagents.openIds.length ?? 0) === 0 &&
     !translator?.agentTurnCalls()?.running
   )
@@ -172,18 +258,15 @@ function withListedModel(
   const { model, ...rest } = options
   const { chatModelIds, unlistedChatModel } = session.spec.dialect
   // A model this session already applied is listed.
-  if (
-    (!unlistedChatModel && !session.options.replacedBackend) ||
-    !model ||
-    session.options.appliedInput.get('model') === model
-  ) {
+  if (!unlistedChatModel || !model || session.options.appliedInput.get('model') === model) {
     return options
   }
-  const listed = session.options.read().models.map((entry) => entry.id)
+  const { models } = session.options.read()
+  const listed = models.map((entry) => entry.id)
   if (listed.includes(chatModelIds?.get(model) ?? model)) {
     return options
   }
-  const named = unlistedChatModel?.(model, listed)
+  const named = unlistedChatModel?.(model, models)
   if (named) {
     return {
       ...rest,
@@ -193,7 +276,7 @@ function withListedModel(
       fastMode: rest.fastMode ?? named.fastMode
     }
   }
-  return session.options.replacedBackend && listed.length > 0 ? rest : options
+  return options
 }
 
 /** The running model's own spelling of an effort it lists under another name. */
@@ -210,13 +293,14 @@ function modelCommandRefusal(
   value: string,
   agentUpdate: string | undefined
 ): Error {
-  const { refused, detail } = error.reply
+  const { refused, detail, unlisted } = error.reply
   const fact =
     refused === 'notSignedIn'
       ? agentSessionFailureFact('notSignedIn')
       : agentSessionFailureFact('modelUnavailable', {
           detail: providerDiagnostic(value, 'log'),
-          ...(agentUpdate ? { agentUpdate } : {})
+          ...(agentUpdate ? { agentUpdate } : {}),
+          ...(unlisted ? { modelConfirmedGone: true as const } : {})
         })
   return withProviderDiagnostic(
     new AgentSessionOptionRejectedError(error, 'optionRejected', fact),

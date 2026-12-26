@@ -18,7 +18,7 @@ export type SessionSearchScanRoots = Omit<
 >
 
 export type SessionSearchDiscovery = {
-  /** Newest first with Codex hardlink aliases collapsed, matching session-list discovery. */
+  /** Newest first with Codex hardlink and Antigravity transcript aliases collapsed, matching session-list discovery. */
   candidates: SessionFileChoice[]
   discoveries: SessionFileDiscovery[]
   issues: AiVaultScanIssue[]
@@ -27,7 +27,7 @@ export type SessionSearchDiscovery = {
 function searchDiscoveryRoots(roots: SessionSearchScanRoots): AiVaultScanOptions {
   // Search already reads Orca-owned conversations from the journal.
   const { antigravityChatBrainDir: _managedBrain, ...externalRoots } = roots
-  return { ...externalRoots, includeAntigravityIdeSessions: true }
+  return { ...externalRoots, includeAntigravityIdeSessions: true, includeArchivedCodex: true }
 }
 
 /** Infinity sweeps every candidate; finite limits use the sidebar’s newest-per-root rule. */
@@ -52,7 +52,8 @@ export async function discoverSessionSearchCandidates(
 
 /** Accept either path separator and require a segment boundary to exclude sibling prefixes. */
 export function isUnderScanRoot(path: string, root: string): boolean {
-  return root.length > 0 && (path.startsWith(`${root}/`) || path.startsWith(`${root}\\`))
+  const separator = path[root.length]
+  return root.length > 0 && (separator === '/' || separator === '\\') && path.startsWith(root)
 }
 
 /** Resolve merged roots from the source table; path delimiters may occur inside directory names. */
@@ -123,7 +124,12 @@ export function sameSessionSearchRoots(
 }
 
 function comparableRootFields(roots: SessionSearchScanRoots): string[] {
-  const { wslOpenCodeReaders, folderWorkspacePathsById: _folderPaths, ...pathRoots } = roots
+  const {
+    wslOpenCodeReaders,
+    folderWorkspacePathsById: _folderPaths,
+    taskFolderRootsByWorkspaceId: _taskFolderRoots,
+    ...pathRoots
+  } = roots
   return Object.entries(pathRoots)
     .filter(([, value]) => value !== undefined)
     .map(

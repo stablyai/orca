@@ -1,8 +1,8 @@
-// Settings' View original, for an agent made from a link: who shared it and when, and the original it was
+// Settings' View original, for an agent made from a copy link: whose copy it is and when, and the original it was
 // made from, read-only while the link still serves it. The desktop's BotSharedFromLine.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { reviewFlagSpots } from '../../../../src/shared/bots/bot-share-review-files'
+import { reviewFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-review-files'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -14,8 +14,10 @@ import { SettingsNote } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import type { SettingsFeature, SettingsRootPage } from '../MobileBotSettingsRoot'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { pairedHostIdOfBotsKey } from '../core/host-bots-read'
+import { useMobileTeamSharingOffered } from '../shared-agents/use-shared-agent-views'
+import type { SettingsFeature, SettingsRootPage } from '../settings/MobileBotSettingsRoot'
 import { botShareErrorMessage } from './bot-share-copy'
 import { reviewPhoneBotShare, type PhoneShareReview } from './bot-share-receive-operations'
 import {
@@ -30,7 +32,11 @@ import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 type SharedFrom = NonNullable<PhoneBot['sharedFrom']>
 
 export function useBotSharedFromSettings(
-  settings: { client: RpcClient | null; routeBot: { bot: PhoneBot }; online: boolean },
+  settings: {
+    client: RpcClient | null
+    routeBot: { bot: PhoneBot; hostKey?: string }
+    online: boolean
+  },
   context: {
     banner: ReactNode
     page: SettingsRootPage | null
@@ -39,13 +45,17 @@ export function useBotSharedFromSettings(
 ): SettingsFeature {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const sharingOffered = useMobileTeamSharingOffered(
+    settings.routeBot.hostKey ? pairedHostIdOfBotsKey(settings.routeBot.hostKey) : undefined
+  )
   const from = settings.routeBot.bot.sharedFrom
   if (!from) {
     return { rows: [], page: null }
   }
-  const by = t('bots.share.original.sharedBy', 'Shared by {{who}}', {
-    who: from.sharedBy ?? t('bots.share.review.someone', 'Someone')
-  })
+  const who = from.sharedBy ?? t('bots.share.review.someone', 'Someone')
+  const by = sharingOffered
+    ? t('bots.share.original.copiedFrom', 'Copied from {{who}}', { who })
+    : t('bots.share.original.sharedBy', 'Shared by {{who}}', { who })
   const sharedAt = new Date(from.sharedAt)
   const date = Number.isNaN(sharedAt.getTime())
     ? null

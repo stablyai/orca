@@ -1,6 +1,7 @@
 import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import { sameBrowserClientHostLeaseAuthority } from '../commands/browser-client-host-command-authority'
+import { toError } from '#shared/errors/to-error'
 
 export type ComposedBrowserClientNetworkRoutes = {
   retain(key: string, signal: AbortSignal): Promise<BrowserClientPageNetworkRoute>
@@ -76,7 +77,7 @@ export class PairedRuntimeBrowserClientHostRouteSets<Start> {
           recovery.resolve()
         }
       })
-      .catch((error) => this.failRecovery(recovery, generation, asError(error)))
+      .catch((error) => this.failRecovery(recovery, generation, toError(error)))
   }
 
   waitForRecovery(signal: AbortSignal): Promise<void> {
@@ -94,7 +95,7 @@ export class PairedRuntimeBrowserClientHostRouteSets<Start> {
     const retiring = current.routes.retire(error)
     void retiring.then(
       () => this.retired.delete(current.routes),
-      (retirementError) => this.options.onCleanupError(asError(retirementError))
+      (retirementError) => this.options.onCleanupError(toError(retirementError))
     )
   }
 
@@ -102,7 +103,7 @@ export class PairedRuntimeBrowserClientHostRouteSets<Start> {
     try {
       this.current?.routes.suspend(error)
     } catch (routeError) {
-      this.options.onCleanupError(asError(routeError))
+      this.options.onCleanupError(toError(routeError))
     }
   }
 
@@ -185,8 +186,4 @@ function waitForRouteRecovery(recovery: Promise<void>, signal: AbortSignal): Pro
       }
     )
   })
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

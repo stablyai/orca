@@ -1,5 +1,5 @@
 /** Terminal census for lifecycle planning; null is unverifiable, never zero. Lost contact cannot prove process death
- * (docs/reference/ssh-execution-boundary.md). */
+ * (docs/agents-md-refs/ssh-execution-boundary.md). */
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -17,8 +17,13 @@ export const OrcadTerminalCensusSchema = lazyZodSchema(() =>
     daemonProtocolVersions: z.array(z.number().int().positive()).optional(),
     /** In-process fallback sessions end with orcad, unlike daemon sessions; absent on older hosts. */
     inProcessSessions: CountSchema.optional(),
-    /** Native chats with a live provider, which a stop ends; absent on older hosts, so unknown. */
+    /** Of liveSessions, kept chats with work still owned by a daemon. */
+    liveRelays: CountSchema.optional(),
+    /** All loaded or starting chats, including those kept by a daemon. */
     chatSessions: CountSchema.optional(),
+    /** Explicit update only. A failed assessment is unknown, never an idle host. */
+    updateBlockingChats: CountSchema.optional(),
+    firstBlockingChatTitle: z.string().optional(),
     /** Admission-fence expiry, epoch ms; 0 means reopened. Absence never proves older servers fenced admission. */
     admissionClosedUntil: z.number().finite().nonnegative().optional()
   })
@@ -27,8 +32,31 @@ export const OrcadTerminalCensusSchema = lazyZodSchema(() =>
 export type OrcadTerminalCensus = z.infer<typeof OrcadTerminalCensusSchema> & {
   /** Client-side stamp, never on the wire: the desktop's census client parsed a server reply. */
   answered?: true
+  /** Client-only. Legacy quit impact verified current relays, but cannot close chat admission. */
+  legacyChatHandoff?: true
   /** Client-side, never on the wire: the check that left an unanswered census uncounted. */
   unansweredBecause?: string
+  /** Client-side, never on the wire: the incumbent orcad is proven not running, so it runs no terminals itself. */
+  incumbentStopped?: true
+}
+
+export function orcadUpdateChatBlockers(census: OrcadTerminalCensus): number | null | undefined {
+  return census.updateBlockingChats === undefined ? census.chatSessions : census.updateBlockingChats
+}
+
+export function countOrcadTerminals(census: OrcadTerminalCensus): number | null {
+  return census.liveSessions === null
+    ? null
+    : Math.max(0, census.liveSessions - (census.liveRelays ?? 0))
+}
+
+export function describeOrcadLiveWork(liveSessions: number, liveRelays?: number | null): string {
+  const chats = Math.min(liveSessions, liveRelays ?? 0)
+  const terminals = liveSessions - chats
+  return [
+    ...(terminals > 0 ? [`${terminals} live terminal${terminals === 1 ? '' : 's'}`] : []),
+    ...(chats > 0 ? [`${chats} kept chat${chats === 1 ? '' : 's'}`] : [])
+  ].join(' and ')
 }
 
 /** A daemon that could not answer: unknown, never zero. */
@@ -59,8 +87,16 @@ export const OrcadTerminalCensusParamsSchema = lazyZodSchema(() =>
   z.object({
     /** The active version's activation time, epoch ms; sessions created at or after it count. */
     activatedAt: z.number().finite().nonnegative(),
+    /** Managed decommission can release only the fence its transaction acquired. */
+    admissionFenceId: z.uuid().optional(),
     /** Before restart, release unused finished automation terminals; older servers ignore this optional request. */
     releaseFinishedAutomationTerminals: z.literal(true).optional(),
+    /** Inspect chat safety without detaching providers, including during the fenced recount. */
+    assessChatRestart: z.literal(true).optional(),
+    /** A running turn blocks even if it could resume after the restart; older servers ignore this. */
+    keepRunningTurns: z.literal(true).optional(),
+    /** A stop that counts all chats instead of assessing individual turns also pauses direct sends. */
+    pauseChatSends: z.literal(true).optional(),
     /** Fence new terminals before the final census/stop; 0 reopens. Older servers ignore this optional request. */
     closeAdmissionForMs: z
       .number()

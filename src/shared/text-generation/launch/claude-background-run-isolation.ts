@@ -4,6 +4,8 @@ const ENTERPRISE_REFUSAL =
 const TOOL_POLICY_REFUSAL = "argument 'dontAsk' is invalid"
 // Commander's refusal on CLIs before 2.1.38, which have no `--effort`.
 const EFFORT_REFUSAL = "unknown option '--effort'"
+// Commander's refusal on CLIs before 2.0.63, which have no `--no-session-persistence`.
+const SESSION_PERSISTENCE_REFUSAL = "unknown option '--no-session-persistence'"
 
 /** Built-in tools text generation may call: prompts carry their context, but saved templates may name repo files to read. */
 export const CLAUDE_TEXT_GENERATION_TOOLS: readonly string[] = ['Read', 'Grep', 'Glob']
@@ -33,6 +35,14 @@ const LEGACY_CLAUDE_BUILTIN_TOOLS = [
   'LSP',
   'ListMcpResourcesTool',
   'ReadMcpResourceTool'
+]
+
+/** Claude adds the resource tools with any server that has resources, past `--tools` or an empty `tools`. */
+export const MANAGED_MCP_DISALLOWED_TOOLS: readonly string[] = [
+  'mcp__*',
+  'ListMcpResourcesTool',
+  'ReadMcpResourceTool',
+  'ReadMcpResourceDirTool'
 ]
 
 /** Background policy is generated separately from user arguments. */
@@ -75,7 +85,9 @@ export function claudeTextGenerationToolArgs(attempt: {
     // dontAsk refuses reads outside the checkout unless the tools are also granted.
     ...(tools.length > 0 ? ['--allowedTools', tools.join(',')] : []),
     // Without strict MCP, managed servers load; deny their tools so this attempt matches the strict one.
-    ...(attempt.strictMcp === false ? ['--disallowedTools', 'mcp__*'] : []),
+    ...(attempt.strictMcp === false
+      ? ['--disallowedTools', MANAGED_MCP_DISALLOWED_TOOLS.join(',')]
+      : []),
     '--permission-mode',
     'dontAsk'
   ]
@@ -117,9 +129,10 @@ export type ClaudeGenerationAttempt = {
   strictMcp: boolean
   legacyToolPolicy: boolean
   omitEffort: boolean
+  omitSessionPersistence: boolean
 }
 
-/** Text generation also steps down once each to legacy tool syntax and to no `--effort`; every step is one-way, so each survives the others. */
+/** Text generation also steps down once each to legacy tool syntax, to no `--effort` and to no `--no-session-persistence`; every step is one-way, so each survives the others. */
 export async function runClaudeGenerationAttempts<T>(input: {
   agentId: string
   /** Orca sent its own `--effort`; otherwise the retry would repeat the same argv. */
@@ -130,7 +143,8 @@ export async function runClaudeGenerationAttempts<T>(input: {
   let attempt: ClaudeGenerationAttempt = {
     strictMcp: true,
     legacyToolPolicy: false,
-    omitEffort: false
+    omitEffort: false,
+    omitSessionPersistence: false
   }
   for (;;) {
     const result = await input.run(attempt)
@@ -149,6 +163,11 @@ export async function runClaudeGenerationAttempts<T>(input: {
       isCompletedRefusal(failure, (f) => f.stderr, [EFFORT_REFUSAL])
     ) {
       attempt = { ...attempt, omitEffort: true }
+    } else if (
+      !attempt.omitSessionPersistence &&
+      isCompletedRefusal(failure, (f) => f.stderr, [SESSION_PERSISTENCE_REFUSAL])
+    ) {
+      attempt = { ...attempt, omitSessionPersistence: true }
     } else {
       return result
     }

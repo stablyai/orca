@@ -1,19 +1,19 @@
+import { mkdir, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import {
-  isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { readAgentHookConsent } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { listClaudeProfileHomesAsync } from '../../claude-accounts/profiles/claude-profile-homes'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+import { claudeProfileHomeAccountId } from '../../claude-accounts/profiles/claude-profile-paths'
+import { resolveLoginShellEnvironment } from '../../shell-environment/login-shell-environment'
 import { reconcileClaudeAgentViewConfig } from './agent-view-config'
-import { ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
+import { claudeAgentViewPluginDir, ensureClaudeAgentViewPluginAsync } from './agent-view-plugin'
 import { getManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { detectLocalManagedAgentCliPresence } from '../../agent-hooks/installation/local-agent-cli-presence'
 
@@ -22,10 +22,10 @@ type NavigationSettings = Partial<
     GlobalSettings,
     | 'claudeSubagentNavigationEnabled'
     | 'agentStatusHooksEnabled'
+    | 'agentHookAdmission'
     | 'disabledTuiAgents'
     | 'agentDefaultEnv'
     | 'agentCmdOverrides'
-    | 'agentHookConsent'
   >
 >
 
@@ -71,13 +71,21 @@ export class ClaudeAgentViewService {
   ) {}
 
   reconcile(settings: NavigationSettings): Promise<void> {
-    // Not asked yet: leave the user's keybinding as it is until startup adoption or the card answers.
-    if (isAgentStatusHooksEnabled(settings) && readAgentHookConsent(settings, 'claude') === null) {
+    const admission = settings.agentHookAdmission
+    const navigation = settings.claudeSubagentNavigationEnabled !== false
+    const enabled = navigation && isAgentStatusHooksEnabledForAgent(settings, 'claude')
+    if (
+      pendingAgentHookBirthProof() ||
+      (admission?.version === 3 &&
+        navigation &&
+        (admission.phase === 'waiting' ||
+          (!enabled &&
+            !this.enabled &&
+            !settings.disabledTuiAgents?.includes('claude') &&
+            (admission.autoOff || settings.agentStatusHooksEnabled !== false))))
+    ) {
       return this.tail
     }
-    const enabled =
-      settings.claudeSubagentNavigationEnabled !== false &&
-      isAgentStatusHooksEnabledForAgent(settings, 'claude')
     const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
     const key = JSON.stringify([enabled, customConfig])
     if (key === this.key) {
@@ -108,6 +116,13 @@ export class ClaudeAgentViewService {
         }
       }
       for (const dir of writesConfig ? this.configs : []) {
+        if (
+          claudeProfileHomeAccountId(this.userDataPath, dir) &&
+          (await stat(dir).then(() => false, isDefinitiveAbsence))
+        ) {
+          this.configs.delete(dir)
+          continue
+        }
         await this.deps.reconcileConfig(join(dir, 'settings.json'), enabled)
       }
       const root = enabled ? await this.deps.ensurePlugin(this.userDataPath) : undefined
@@ -135,11 +150,30 @@ export class ClaudeAgentViewService {
   }
 
   async readyForLaunch(args: {
+    awaitingHookDecision?: boolean
     settings?: NavigationSettings
     isWsl?: boolean
     launchAgent?: TuiAgent
     launchCommand?: string
   }): Promise<void> {
+    if (
+      args.awaitingHookDecision &&
+      args.settings?.claudeSubagentNavigationEnabled !== false &&
+      !args.settings?.disabledTuiAgents?.includes('claude')
+    ) {
+      const generation = this.generation
+      const root = claudeAgentViewPluginDir(this.userDataPath)
+      try {
+        await mkdir(root, { recursive: true })
+        const allowed = isAgentStatusHooksEnabledForAgent(args.settings, 'claude')
+        const usable = allowed || !(await readdir(root)).length
+        if (generation === this.generation) {
+          this.pluginRoot = usable ? root : undefined
+        }
+      } catch {
+        // A missing directory would show a plugin error in Claude.
+      }
+    }
     if (
       args.settings?.claudeSubagentNavigationEnabled === false ||
       !isAgentStatusHooksEnabledForAgent(args.settings, 'claude') ||
@@ -153,8 +187,11 @@ export class ClaudeAgentViewService {
     await withTimeout(this.tail, 200, undefined)
   }
 
-  read(configDir = this.defaultConfig): { pluginDir: string; configDir: string } | undefined {
-    return this.pluginRoot && this.configs.has(resolve(configDir))
+  read(
+    configDir = this.defaultConfig,
+    awaiting = false
+  ): { pluginDir: string; configDir: string } | undefined {
+    return this.pluginRoot && (awaiting || this.configs.has(resolve(configDir)))
       ? { pluginDir: this.pluginRoot, configDir }
       : undefined
   }

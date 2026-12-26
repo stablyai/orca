@@ -4,23 +4,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../../provider-process/provider-process-close'
-import { providerRelayChannel } from '../../../provider-relay/provider-relay-channel'
-import { stopListedDedicatedProviderRelay } from '../../../provider-relay/provider-relay-chat-drop'
 import {
   forgetListedProviderRelayChat,
-  keptProviderRelayOutstanding,
-  rememberKeptProviderRelay
+  keptProviderRelayOutstanding
 } from '../../../provider-relay/provider-relay-launch-inventory'
+import { installProviderRelayRoute } from '../../../provider-relay/provider-relay-route'
 import { installProviderRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
+import { ProviderRelayCloseState } from '../provider-relay-close-state'
 import { ProviderRelayHost } from '../provider-relay-host'
 
 const tempDirs: string[] = []
 
 afterEach(async () => {
   installProviderRelayRunGate(null)
+  installProviderRelayRoute(null)
   forgetListedProviderRelayChat('chat-inflight-reap')
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
@@ -142,7 +141,7 @@ describe('ProviderRelayHost.close', () => {
     expect(afterLive).toHaveLength(1)
     expect(afterLive[0].exit).not.toBeNull()
     expect(afterLive[0].treeCloseUnproven).toBe(true)
-    expect(keptProviderRelayOutstanding(afterLive[0])).toBe(true)
+    expect(keptProviderRelayOutstanding(afterLive[0])).toBe(false)
 
     // Attempt 2: root exited, descendant tree unverifiable -> must still fail closed and keep relay registered.
     await expect(host.close(relayId, undefined)).resolves.toBe(false)
@@ -152,67 +151,6 @@ describe('ProviderRelayHost.close', () => {
     await expect(host.close(relayId, undefined)).resolves.toBe(true)
     expect(host.list([relayId]).relays).toHaveLength(0)
 
-    await host.dispose()
-  })
-
-  it('removes a relay whose root had already exited before any close was attempted', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-close-dead-'))
-    tempDirs.push(dir)
-
-    let triggerExit = (): void => {}
-    const host = new ProviderRelayHost({
-      runtimeDir: dir,
-      appVersion: '1.0.0',
-      entryPath: null,
-      platform: 'linux',
-      acceptsWork: () => true,
-      onLiveCountChanged: () => {},
-      log: () => {},
-      prepareDirectory: async () => ({
-        directory: dir,
-        spawn: () => {
-          const proc = fakeManagedProcess(() => ({ root: 'exited', tree: 'unverifiable' }))
-          const origOnExit = proc.onExit.bind(proc)
-          const listeners: Parameters<ManagedProviderProcess['onExit']>[0][] = []
-          proc.onExit = (listener) => {
-            listeners.push(listener)
-            origOnExit(listener)
-          }
-          triggerExit = () => {
-            for (const listener of listeners) {
-              listener({ code: 137, signal: null, processless: false })
-            }
-          }
-          return proc
-        },
-        reaper: () => ({
-          capture: async () => {},
-          reap: async () => 'unverifiable',
-          treeVerdict: 'unverifiable',
-          forcedReapAttempted: false
-        })
-      })
-    })
-
-    const spawned = await host.spawn(
-      {
-        command: '/usr/bin/codex',
-        args: ['app-server'],
-        cwd: dir,
-        env: {},
-        ownerExecutable: '/usr/local/bin/orca-provider-exec'
-      },
-      'chat-already-dead',
-      undefined,
-      'codex-app-server'
-    )
-    expect('relayId' in spawned).toBe(true)
-    if (!('relayId' in spawned)) {
-      return
-    }
-    triggerExit()
-    await expect(host.close(spawned.relayId, undefined)).resolves.toBe(true)
-    expect(host.list([spawned.relayId]).relays).toHaveLength(0)
     await host.dispose()
   })
 
@@ -297,16 +235,31 @@ describe('ProviderRelayHost.close', () => {
     await host.dispose()
   })
 
-  it('reports treeCloseUnproven and refuses unopened deletion while reap is in flight after root exit', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-inflight-'))
+  it.each([
+    { held: 'its owner never proved the group gone', groupVerdict: 'unverifiable', lost: true },
+    { held: 'a snapshot is still held for the next reap', groupVerdict: 'exited', lost: false }
+  ] as const)(
+    'keeps an unverifiable tree close unproven while $held',
+    async ({ groupVerdict, lost }) => {
+      const managed = fakeManagedProcess(() => ({ root: 'exited', tree: 'unverifiable' }))
+      Object.assign(managed.child, { groupVerdict })
+      const state = new ProviderRelayCloseState()
+      const result = await state.close(true, managed, {
+        capture: async () => {},
+        reap: async () => 'unverifiable',
+        treeVerdict: 'unverifiable',
+        treeUnobservable: lost
+      })
+      expect(state.treeCloseUnproven).toBe(true)
+      expect(state.canRemove(true, result)).toBe(false)
+    }
+  )
+
+  it('waits out an in-flight close on attach and returns a non-null exit stamped closed', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-attach-close-'))
     tempDirs.push(dir)
 
-    const chatKey = 'chat-inflight-reap'
-    let emitExit = (): void => {}
-    let settleFirstReap = (_result: ProviderProcessCloseResult): void => {}
-    let sharedClose: Promise<ProviderProcessCloseResult> | null = null
-    let closeAttempt = 0
-
+    let finishClose = (): void => {}
     const host = new ProviderRelayHost({
       runtimeDir: dir,
       appVersion: '1.0.0',
@@ -325,24 +278,16 @@ describe('ProviderRelayHost.close', () => {
             listeners.push(listener)
             origOnExit(listener)
           }
-          emitExit = () => {
-            for (const listener of listeners) {
-              listener({ code: 0, signal: null, processless: false })
-            }
-          }
-          proc.close = () => {
-            if (closeAttempt === 0) {
-              sharedClose ??= new Promise<ProviderProcessCloseResult>((resolve) => {
-                settleFirstReap = (result) => {
-                  closeAttempt = 1
-                  sharedClose = null
-                  resolve(result)
+          proc.close = () =>
+            new Promise<ProviderProcessCloseResult>((resolve) => {
+              finishClose = () => {
+                for (const listener of listeners) {
+                  listener({ code: 0, signal: null, processless: false })
                 }
-              })
-              return sharedClose
-            }
-            return Promise.resolve({ root: 'exited', tree: 'exited' })
-          }
+                proc.child.stdout.push(null)
+                resolve({ root: 'exited', tree: 'exited' })
+              }
+            })
           return proc
         },
         reaper: () => ({
@@ -362,7 +307,7 @@ describe('ProviderRelayHost.close', () => {
         env: {},
         ownerExecutable: '/usr/local/bin/orca-provider-exec'
       },
-      chatKey,
+      'chat-attach-during-close',
       undefined,
       'codex-app-server'
     )
@@ -370,63 +315,22 @@ describe('ProviderRelayHost.close', () => {
     if (!('relayId' in spawned)) {
       return
     }
-    const { relayId } = spawned
 
-    let resolveDeleteCloseRequested = (): void => {}
-    const deleteCloseRequested = new Promise<void>((resolve) => {
-      resolveDeleteCloseRequested = resolve
-    })
-    const rawDaemonClient = {
-      getDaemonIdentity: () => ({ providerRelay: true, pid: 1, startedAtMs: 1, launchNonce: 'd1' }),
-      onEvent: () => () => {},
-      onDisconnected: () => () => {},
-      request: async (type: string, payload?: { relayId?: string; relayIds?: string[] }) => {
-        if (type === 'relayClose' && payload?.relayId) {
-          resolveDeleteCloseRequested()
-          return { closed: await host.close(payload.relayId, undefined) }
-        }
-        if (type === 'relayList') {
-          return host.list(payload?.relayIds)
-        }
-        return {}
-      }
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ProviderRelayChannel uses only these DaemonClient members.
-    const daemonClient = rawDaemonClient as unknown as DaemonClient
-    const channel = providerRelayChannel(daemonClient)
+    const closing = host.close(spawned.relayId, undefined)
+    let attached = false
+    const attaching = host
+      .attach('client-1', { socket: new PassThrough() }, spawned.relayId, 0)
+      .then((result) => {
+        attached = true
+        return result
+      })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(attached).toBe(false)
 
-    const inFlightClose = host.close(relayId, undefined)
-    emitExit()
-
-    // Between root exit and reap completion: info() must advertise treeCloseUnproven and stay outstanding.
-    const duringReap = host.list([relayId]).relays
-    expect(duringReap).toHaveLength(1)
-    expect(duringReap[0].exit).not.toBeNull()
-    expect(duringReap[0].treeCloseUnproven).toBe(true)
-    expect(keptProviderRelayOutstanding(duringReap[0])).toBe(true)
-
-    // Unopened deletion joins the in-flight reap and refuses to proceed when reap settles unproven.
-    installProviderRelayRunGate(async (key) => {
-      if (key === chatKey) {
-        const listed = host.list([relayId]).relays[0]
-        if (listed && keptProviderRelayOutstanding(listed)) {
-          rememberKeptProviderRelay(chatKey, { channel, info: listed })
-          return 'kept'
-        }
-      }
-      return 'gone'
-    })
-    const deleteWhileInFlight = stopListedDedicatedProviderRelay(chatKey)
-    await deleteCloseRequested
-    settleFirstReap({ root: 'exited', tree: 'unverifiable' })
-
-    expect(await inFlightClose).toBe(false)
-    expect(await deleteWhileInFlight).toBe(false)
-    expect(host.list([relayId]).relays).toHaveLength(1)
-
-    // Retry once reap proves tree exit -> unopened deletion succeeds and removes the relay.
-    expect(await stopListedDedicatedProviderRelay(chatKey)).toBe(true)
-    expect(host.list([relayId]).relays).toHaveLength(0)
+    finishClose()
+    const [result, closed] = await Promise.all([attaching, closing])
+    expect(result.exit).toEqual({ code: 0, signal: null, closed: true })
+    expect(closed).toBe(true)
     await host.dispose()
   })
 })

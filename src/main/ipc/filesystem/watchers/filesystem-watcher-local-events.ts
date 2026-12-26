@@ -9,21 +9,24 @@ import {
   MAX_BATCHED_WATCHER_EVENTS,
   queueWatcherEvents,
   type WatcherEventBatchState
-} from './filesystem-watcher-event-batch'
+} from '../../../filesystem/local-watchers/filesystem-watcher-event-batch'
 // Filter high-churn events at source; Explorer display filters only hide rows.
-import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
+import { buildParcelWatcherIgnoreOptions } from '../../../filesystem/watcher-process/filesystem-watcher-ignore'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
-import type { WatchedRoot } from './filesystem-watcher-wsl'
+import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
+import type { WatchedRoot } from '../../../filesystem/local-watchers/watched-root'
 import {
   setSharedWatcherDeliveryStallListener,
   subscribeViaWatcherProcess
-} from '../watcher-process/parcel-watcher-process'
-import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
-import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
+} from '../../../filesystem/watcher-process/parcel-watcher-process'
+import { normalizeWatcherEventPath } from '../../../filesystem/local-watchers/filesystem-watcher-paths'
+import { watcherLifecycleState } from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 import {
   isWatcherCrashFuseFailure,
+  isWatcherSubscribeTimeoutFailure,
+  isWatcherWatchLimitFailure,
   WATCHER_ROOT_DELETED
-} from '../watcher-process/parcel-watcher-process-failure'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import {
   noteLocalWatchErrored,
   setLocalWatcherDeliveryStalled
@@ -32,13 +35,16 @@ import {
   retainLocalWatcherPhysicalFailure,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
-import { cancelLocalBatchFlush, createDebouncedBatch } from './filesystem-watcher-batch-control'
+import {
+  cancelLocalBatchFlush,
+  createDebouncedBatch
+} from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import {
   notifyLocalWatcherEvents,
   notifyLocalWatcherInterrupted
-} from './local-watcher-event-observers'
+} from '../../../filesystem/local-watchers/local-watcher-event-observers'
 
 // Why at load: this module is the only path that subscribes local roots on the shared watcher child,
 // and the handlers import it lazily, so the stall listener is in place before any stall can occur.
@@ -48,30 +54,29 @@ setSharedWatcherDeliveryStallListener(setLocalWatcherDeliveryStalled)
 const DIRECTORY_STAT_CONCURRENCY = 8
 const directoryStatSlots = new PrioritySemaphore(DIRECTORY_STAT_CONCURRENCY)
 
-// delete→create retains both for subtree/parent refresh; create→delete cancels within the window.
+// delete→create retains both for subtree/parent refresh; create→delete cancels within the window
+// unless a delete preceded that create, so the path existed before it.
 function coalesceEvents(
   raw: WatcherEvent[]
 ): { type: 'create' | 'update' | 'delete'; path: string }[] {
-  const lastByPath = new Map<string, { type: 'create' | 'update' | 'delete'; index: number }>()
+  const lastByPath = new Map<string, WatcherEvent['type']>()
   const deleteBeforeCreate = new Set<string>()
 
-  for (let i = 0; i < raw.length; i++) {
-    const evt = raw[i]
+  for (const evt of raw) {
     const p = normalizeWatcherEventPath(evt.path)
     const prev = lastByPath.get(p)
 
     if (prev) {
-      if (prev.type === 'delete' && evt.type === 'create') {
+      if (prev === 'delete' && evt.type === 'create') {
         deleteBeforeCreate.add(p)
       }
-      if (prev.type === 'create' && evt.type === 'delete') {
+      if (prev === 'create' && evt.type === 'delete' && !deleteBeforeCreate.has(p)) {
         lastByPath.delete(p)
-        deleteBeforeCreate.delete(p)
         continue
       }
     }
 
-    lastByPath.set(p, { type: evt.type, index: i })
+    lastByPath.set(p, evt.type)
 
     // Later events can supersede delete→create; do not retain its stale delete.
     if (evt.type !== 'create' && deleteBeforeCreate.has(p)) {
@@ -85,8 +90,8 @@ function coalesceEvents(
     result.push({ type: 'delete', path: p })
   }
 
-  for (const [p, entry] of lastByPath) {
-    result.push({ type: entry.type, path: p })
+  for (const [path, type] of lastByPath) {
+    result.push({ type, path })
   }
 
   return result
@@ -122,13 +127,16 @@ function overflowPayload(root: WatchedRoot): FsChangedPayload {
   }
 }
 
-function emitOverflowPayload(root: WatchedRoot): void {
-  const payload = overflowPayload(root)
+function emitPayload(root: WatchedRoot, payload: FsChangedPayload): void {
   for (const [, wc] of root.listeners) {
     if (!wc.isDestroyed()) {
       wc.send('fs:changed', payload)
     }
   }
+}
+
+function emitOverflowPayload(root: WatchedRoot): void {
+  emitPayload(root, overflowPayload(root))
 }
 
 async function flushBatch(root: WatchedRoot): Promise<void> {
@@ -146,7 +154,8 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
     root.batch.timer = null
   }
   const overflowed = root.batch.overflowed
-  const rawEvents = root.batch.events.splice(0)
+  const rawEvents = root.batch.events
+  root.batch.events = []
   root.batch.overflowed = false
   root.batch.lastFlushAt = Date.now()
   root.batch.flushing = { events: rawEvents, overflowed }
@@ -189,16 +198,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
       return
     }
 
-    const payload: FsChangedPayload = {
-      worktreePath: root.rootPath,
-      events
-    }
-
-    for (const [, wc] of root.listeners) {
-      if (!wc.isDestroyed()) {
-        wc.send('fs:changed', payload)
-      }
-    }
+    emitPayload(root, { worktreePath: root.rootPath, events })
   } finally {
     root.batch.flushing = null
     root.batch.flushInFlight = false
@@ -338,6 +338,7 @@ export async function createLocalWatcher(
         // A child restart or bounded-queue overflow loses path precision; both need the same conservative renderer refresh.
         onInterruption: markWatcherInterrupted,
         onOverflow: markWatcherInterrupted,
+        subscribeTimeoutMs: RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS,
         signal
       }
     )
@@ -347,13 +348,18 @@ export async function createLocalWatcher(
       void trackDetachedLocalUnsubscribe(rootKey, root)
       // Retryable errors must keep their reason when they arrive before subscription setup finishes.
       throw isWatcherCrashFuseFailure(cleanedUpError) ||
+        isWatcherWatchLimitFailure(cleanedUpError) ||
+        isWatcherSubscribeTimeoutFailure(cleanedUpError) ||
         (cleanedUpError instanceof Error && cleanedUpError.message === WATCHER_ROOT_DELETED)
         ? cleanedUpError
         : new Error(`Watcher for ${rootKey} errored during subscribe`)
     }
   } catch (err) {
-    // Surface synchronous subscription failures through the caller rather than crashing main.
-    console.error(`[filesystem-watcher] failed to subscribe ${rootKey}:`, err)
+    // Surface synchronous subscription failures through the caller rather than crashing main. A
+    // subscriber that left mid-setup (its workspace removed) cancelled it: nothing failed.
+    if (!signal?.aborted) {
+      console.error(`[filesystem-watcher] failed to subscribe ${rootKey}:`, err)
+    }
     throw err
   }
 

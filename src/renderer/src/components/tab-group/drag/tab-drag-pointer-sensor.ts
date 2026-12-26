@@ -1,132 +1,43 @@
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type {
   Activators,
-  DistanceMeasurement,
+  DragEndEvent,
   PointerActivationConstraint,
   PointerSensorOptions,
   SensorInstance,
   SensorProps
 } from '@dnd-kit/core'
+import { endWindowDrag } from '@/lib/workspace/ownership/window-drag-log'
 import { recordTabDragPointer } from './tab-drag-pointer'
+import { createEmbedderWindowFocusGuard } from '../../tab-bar/strip/tab-strip-pointer-gesture'
+import {
+  DEFAULT_POINTER_COORDINATES,
+  getOwnerDocument,
+  getPointerCoordinates,
+  hasExceededDistance,
+  isDelayConstraint,
+  isDistanceConstraint,
+  PointerSensorListenerBag,
+  shouldActivateTabDragFromDistanceSample,
+  subtractCoordinates,
+  TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS,
+  type PointerCoordinates
+} from './tab-drag-pointer-constraints'
 
-type PointerCoordinates = { x: number; y: number }
-
-const DEFAULT_COORDINATES: PointerCoordinates = { x: 0, y: 0 }
-const TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS = 50
-const TAB_DRAG_CONFIRMED_DISTANCE_SAMPLE_COUNT = 2
-
-type ListenerEntry = {
-  eventName: string
-  handler: EventListener
-  options?: AddEventListenerOptions | boolean
-  target: EventTarget
-}
-
-class ListenerBag {
-  private readonly listeners: ListenerEntry[] = []
-
-  add<T extends Event>(
-    target: EventTarget | null,
-    eventName: string,
-    handler: (event: T) => void,
-    options?: AddEventListenerOptions | boolean
-  ): void {
-    if (!target) {
-      return
-    }
-    const listener = handler as EventListener
-    target.addEventListener(eventName, listener, options)
-    this.listeners.push({ eventName, handler: listener, options, target })
-  }
-
-  removeAll = (): void => {
-    for (const { eventName, handler, options, target } of this.listeners) {
-      target.removeEventListener(eventName, handler, options)
-    }
-    this.listeners.length = 0
-  }
-}
-
-function isDistanceConstraint(
-  constraint: PointerActivationConstraint
-): constraint is Extract<PointerActivationConstraint, { distance: DistanceMeasurement }> {
-  return 'distance' in constraint
-}
-
-function isDelayConstraint(
-  constraint: PointerActivationConstraint
-): constraint is Extract<PointerActivationConstraint, { delay: number }> {
-  return 'delay' in constraint
-}
-
-function getOwnerDocument(target: EventTarget | null): Document {
-  if (target instanceof Document) {
-    return target
-  }
-  if (target instanceof Node) {
-    return target.ownerDocument ?? document
-  }
-  return document
-}
-
-function getPointerCoordinates(event: Event): PointerCoordinates | null {
-  if ('clientX' in event && 'clientY' in event) {
-    const pointerEvent = event as PointerEvent
-    return { x: pointerEvent.clientX, y: pointerEvent.clientY }
-  }
-  return null
-}
-
-function subtractCoordinates(
-  start: PointerCoordinates,
-  current: PointerCoordinates
-): PointerCoordinates {
-  return {
-    x: start.x - current.x,
-    y: start.y - current.y
-  }
-}
-
-function hasExceededDistance(delta: PointerCoordinates, measurement: DistanceMeasurement): boolean {
-  const dx = Math.abs(delta.x)
-  const dy = Math.abs(delta.y)
-
-  if (typeof measurement === 'number') {
-    return Math.hypot(dx, dy) > measurement
-  }
-  if ('x' in measurement && 'y' in measurement) {
-    return dx > measurement.x && dy > measurement.y
-  }
-  if ('x' in measurement) {
-    return dx > measurement.x
-  }
-  if ('y' in measurement) {
-    return dy > measurement.y
-  }
-  return false
-}
-
-export function shouldActivateTabDragFromDistanceSample({
-  elapsedMs,
-  overThresholdSampleCount
-}: {
-  elapsedMs: number
-  overThresholdSampleCount: number
-}): boolean {
-  // Require another sample or a short grace period because the first post-focus motion can be stale/coalesced.
-  return (
-    elapsedMs >= TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS ||
-    overThresholdSampleCount >= TAB_DRAG_CONFIRMED_DISTANCE_SAMPLE_COUNT
-  )
+export type TabDragPointerSensorOptions = PointerSensorOptions & {
+  onWindowDrop?: (event: PointerEvent, data: unknown) => boolean
+  onPointerMove?: (event: PointerEvent, data: unknown, start: PointerCoordinates) => void
+  /** Return true when drag-end teardown waits for a later synchronous `completeEnd()` call. */
+  onHoldEnd?: (event: DragEndEvent, completeEnd: () => void) => boolean
 }
 
 export class TabDragPointerSensor implements SensorInstance {
-  static activators: Activators<PointerSensorOptions> = [
+  static activators: Activators<TabDragPointerSensorOptions> = [
     {
       eventName: 'onPointerDown',
       handler: (
         { nativeEvent: event }: ReactPointerEvent,
-        { onActivation }: PointerSensorOptions
+        { onActivation }: TabDragPointerSensorOptions
       ): boolean => {
         if (!event.isPrimary || event.button !== 0) {
           return false
@@ -143,25 +54,28 @@ export class TabDragPointerSensor implements SensorInstance {
   private ended = false
   private readonly document: Document
   private readonly initialCoordinates: PointerCoordinates
-  private readonly pointerDownTime = performance.now()
-  private readonly props: SensorProps<PointerSensorOptions>
-  private readonly documentListeners = new ListenerBag()
-  private readonly pointerListeners = new ListenerBag()
-  private readonly windowListeners = new ListenerBag()
+  private readonly props: SensorProps<TabDragPointerSensorOptions>
+  private readonly documentListeners = new PointerSensorListenerBag()
+  private readonly focusGuard: ReturnType<typeof createEmbedderWindowFocusGuard>
+  private readonly pointerListeners = new PointerSensorListenerBag()
+  private readonly windowListeners = new PointerSensorListenerBag()
   private overThresholdSampleCount = 0
   private timeoutId: number | null = null
 
-  constructor(props: SensorProps<PointerSensorOptions>) {
+  constructor(props: SensorProps<TabDragPointerSensorOptions>) {
     this.props = props
     this.document = getOwnerDocument(props.event.target)
+    this.focusGuard = createEmbedderWindowFocusGuard(this.document, { recoverGuestBlur: true })
     const pointerDownCoordinates = getPointerCoordinates(props.event)
-    this.initialCoordinates = pointerDownCoordinates ?? DEFAULT_COORDINATES
+    this.initialCoordinates = pointerDownCoordinates ?? DEFAULT_POINTER_COORDINATES
     // Why: replaces the previous gesture's pointer, which outlives it so onDragEnd can read it.
     recordTabDragPointer(pointerDownCoordinates)
     this.handleStart = this.handleStart.bind(this)
     this.handleMove = this.handleMove.bind(this)
     this.handleEnd = this.handleEnd.bind(this)
     this.handleCancel = this.handleCancel.bind(this)
+    this.handleWindowBlur = this.handleWindowBlur.bind(this)
+    this.handleWindowFocus = this.handleWindowFocus.bind(this)
     this.handleKeydown = this.handleKeydown.bind(this)
     this.removeTextSelection = this.removeTextSelection.bind(this)
     this.attach()
@@ -178,8 +92,8 @@ export class TabDragPointerSensor implements SensorInstance {
     this.windowListeners.add(win, 'dragstart', preventDefault)
     this.windowListeners.add(win, 'visibilitychange', this.handleCancel)
     this.windowListeners.add(win, 'contextmenu', preventDefault)
-    this.windowListeners.add(win, 'blur', this.handleCancel)
-    this.windowListeners.add(win, 'focus', this.handleCancel)
+    this.windowListeners.add(win, 'blur', this.handleWindowBlur)
+    this.windowListeners.add(win, 'focus', this.handleWindowFocus)
     this.documentListeners.add(this.document, 'keydown', this.handleKeydown)
 
     if (!activationConstraint) {
@@ -237,6 +151,13 @@ export class TabDragPointerSensor implements SensorInstance {
     if (this.ended) {
       return
     }
+    // Why: a press whose release never reached the page must not start a drag. A started drag keeps going: macOS can report no button on the last move before its release.
+    if (!this.activated && (event.buttons & 1) === 0) {
+      if (event.timeStamp - this.props.event.timeStamp >= TAB_DRAG_EARLY_MOVE_CONFIRMATION_MS) {
+        this.handleCancel()
+      }
+      return
+    }
     const coordinates = getPointerCoordinates(event)
     const { activationConstraint } = this.props.options
     if (!coordinates) {
@@ -258,7 +179,8 @@ export class TabDragPointerSensor implements SensorInstance {
           this.overThresholdSampleCount += 1
           if (
             shouldActivateTabDragFromDistanceSample({
-              elapsedMs: performance.now() - this.pointerDownTime,
+              // Input time, so a slow render after the press can't age a stray move past the grace period.
+              elapsedMs: event.timeStamp - this.props.event.timeStamp,
               overThresholdSampleCount: this.overThresholdSampleCount
             })
           ) {
@@ -283,23 +205,51 @@ export class TabDragPointerSensor implements SensorInstance {
     if (event.cancelable) {
       event.preventDefault()
     }
+    this.props.options.onPointerMove?.(
+      event,
+      this.props.context.current.active?.data.current,
+      this.initialCoordinates
+    )
     this.props.onMove(coordinates)
   }
 
-  private handleEnd(): void {
+  private handleEnd(pointer: PointerEvent): void {
     if (this.ended) {
       return
     }
     this.detach()
     if (!this.activated) {
       this.props.onAbort(this.props.active)
+      this.props.onEnd()
+      return
+    }
+    const { onHoldEnd } = this.props.options
+    const { active, collisions, over, scrollAdjustedTranslate } = this.props.context.current
+    if (this.props.options.onWindowDrop?.(pointer, active?.data.current)) {
+      this.props.onCancel()
+      return
+    }
+    if (onHoldEnd && active && scrollAdjustedTranslate) {
+      const event: DragEndEvent = {
+        activatorEvent: this.props.event,
+        active,
+        collisions,
+        delta: scrollAdjustedTranslate,
+        over
+      }
+      if (onHoldEnd(event, this.props.onEnd)) {
+        return
+      }
     }
     this.props.onEnd()
   }
 
-  private handleCancel(): void {
+  private handleCancel(event?: Event): void {
     if (this.ended) {
       return
+    }
+    if (event) {
+      endWindowDrag(event.type === 'keydown' ? 'escape' : event.type)
     }
     this.detach()
     if (!this.activated) {
@@ -308,9 +258,23 @@ export class TabDragPointerSensor implements SensorInstance {
     this.props.onCancel()
   }
 
+  private handleWindowBlur(event: FocusEvent): void {
+    if (this.focusGuard.onWindowBlur(event)) {
+      return
+    }
+    this.handleCancel(event)
+  }
+
+  private handleWindowFocus(event: FocusEvent): void {
+    if (this.focusGuard.onWindowFocus(event)) {
+      return
+    }
+    this.handleCancel(event)
+  }
+
   private handleKeydown(event: KeyboardEvent): void {
     if (event.code === 'Escape') {
-      this.handleCancel()
+      this.handleCancel(event)
     }
   }
 

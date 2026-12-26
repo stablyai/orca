@@ -62,16 +62,21 @@ export function reorderProjectedTabOrder(
   return result
 }
 
+/** `leadTabId`, when the order holds it, goes first whatever its pin (a bot's Home). */
 export function partitionPinnedTabOrder(
   tabOrder: string[],
   tabs: readonly PinnedTab[],
-  movingTabId: string
+  movingTabId: string,
+  leadTabId?: string
 ): string[] {
   const tabById = new Map(tabs.map((tab) => [tab.id, tab]))
   const withoutMoving = dedupeTabOrder(tabOrder).filter((id) => id !== movingTabId)
   const pinnedIds = withoutMoving.filter((id) => tabById.get(id)?.isPinned)
   const unpinnedIds = withoutMoving.filter((id) => !tabById.get(id)?.isPinned)
-  return [...pinnedIds, movingTabId, ...unpinnedIds]
+  const order = [...pinnedIds, movingTabId, ...unpinnedIds]
+  return leadTabId && order.includes(leadTabId)
+    ? [leadTabId, ...order.filter((id) => id !== leadTabId)]
+    : order
 }
 
 export function applyTabOrderSortValues(tabs: Tab[], tabOrder: string[]): Tab[] {
@@ -80,6 +85,15 @@ export function applyTabOrderSortValues(tabs: Tab[], tabOrder: string[]): Tab[] 
     const sortOrder = orderMap.get(tab.id)
     return sortOrder === undefined || sortOrder === tab.sortOrder ? tab : { ...tab, sortOrder }
   })
+}
+
+/** Where the pinned run of `order` ends: its first unpinned tab, or its length. */
+export function pinnedRunEnd(
+  order: readonly string[],
+  tabById: ReadonlyMap<string, PinnedTab>
+): number {
+  const firstUnpinnedIndex = order.findIndex((id) => !tabById.get(id)?.isPinned)
+  return firstUnpinnedIndex === -1 ? order.length : firstUnpinnedIndex
 }
 
 /** Insert after an anchor only within the same pin partition; otherwise append within the new tab’s partition, preserving sibling order. */
@@ -92,8 +106,7 @@ export function insertTabIdIntoOrder(
 ): string[] {
   const tabById = new Map(tabs.map((tab) => [tab.id, tab]))
   const order = dedupeTabOrder([...tabOrder]).filter((id) => id !== tabId)
-  const firstUnpinnedIndex = order.findIndex((id) => !tabById.get(id)?.isPinned)
-  const pinnedPrefixEnd = firstUnpinnedIndex === -1 ? order.length : firstUnpinnedIndex
+  const pinnedPrefixEnd = pinnedRunEnd(order, tabById)
   const anchorIndex = anchorTabId ? order.indexOf(anchorTabId) : -1
   const anchorIsPinned = anchorIndex !== -1 && tabById.get(order[anchorIndex])?.isPinned === true
   let index = isPinned ? pinnedPrefixEnd : order.length
@@ -126,7 +139,7 @@ export function canReplacePreviewContentType(
 
 export type TabOrderMove = { tabId: string; index: number }
 
-/** Anchor against the window’s drawn order (null means first), so main-only tabs cannot shift the move (L193). */
+/** Anchor against the window’s drawn order (null means first), so main-only tabs cannot shift the move. */
 export function tabOrderAnchor(order: readonly string[], index: number): string | null | undefined {
   return index <= 0 ? null : order[index - 1]
 }

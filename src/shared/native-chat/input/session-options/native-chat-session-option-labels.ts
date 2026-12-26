@@ -23,10 +23,13 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   max: 'Max',
   ultra: 'Ultra',
   ultracode: 'Ultracode',
+  persistent: 'Persistent',
   minimalShort: 'Min',
   mediumShort: 'Med',
   xhighShort: 'XHigh',
   fast: 'Fast',
+  noEffortLevels: 'No effort levels',
+  notSet: 'Not set',
   toggleOption: 'Toggle {{value0}}',
   chooseInAgentPicker: 'Choose in agent picker…',
   setWhenSessionStarts: 'Set when the session starts.',
@@ -119,6 +122,10 @@ export function nativeChatSessionChoiceLabel(
   if (optionId === 'serviceTier' && choice.value === 'default') {
     return say('standard')
   }
+  // Only an effort level is Persistent; a model may use the same value with its own name.
+  if (optionId === 'effort' && choice.value === 'persistent') {
+    return say('persistent')
+  }
   const id = levelId(LEVEL_IDS, choice.value)
   return id ? say(id) : choice.label
 }
@@ -167,7 +174,8 @@ export function nativeChatSessionOptionDisabledReason(
 
 export function nativeChatModelPillLabel(
   descriptor: SessionOptionDescriptor,
-  say: NativeChatSessionOptionSay
+  say: NativeChatSessionOptionSay,
+  unknownLabel?: string | null
 ): string {
   const fallback =
     descriptor.fallbackModel && descriptor.kind.type === 'select'
@@ -181,9 +189,8 @@ export function nativeChatModelPillLabel(
   if (choice) {
     return nativeChatSessionChoiceLabel(choice, say)
   }
-  return descriptor.kind.type === 'select'
-    ? (descriptor.kind.placeholder ?? say('model'))
-    : say('model')
+  const placeholder = descriptor.kind.type === 'select' ? descriptor.kind.placeholder : null
+  return placeholder ?? (descriptor.valueSource === 'unknown' ? unknownLabel : null) ?? say('model')
 }
 
 export function nativeChatOptionsPillTitle(
@@ -198,8 +205,7 @@ export function nativeChatOptionsPillTitle(
 /** Join displayable option values after the model, e.g. High · Fast. */
 export function nativeChatOptionValuesLabel(
   descriptors: readonly SessionOptionDescriptor[],
-  say: NativeChatSessionOptionSay,
-  separator = ' · '
+  say: NativeChatSessionOptionSay
 ): string {
   const labels: string[] = []
   for (const descriptor of descriptors) {
@@ -219,5 +225,5 @@ export function nativeChatOptionValuesLabel(
       )
     }
   }
-  return labels.join(separator)
+  return labels.join(' · ')
 }

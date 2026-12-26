@@ -78,14 +78,6 @@ export function resolveDefaultSmartMode(input: SmartModeAvailabilityInput): Smar
   return available[0] ?? 'text'
 }
 
-export function normalizeSmartMode(
-  mode: SmartNameMode,
-  input: SmartModeAvailabilityInput
-): SmartNameMode {
-  const available = resolveAvailableSmartModes(input)
-  return available.includes(mode) ? mode : resolveDefaultSmartMode(input)
-}
-
 export type MrStateFilterOption = { id: MrStateFilter; label: (t: Translate) => string }
 
 export const MR_STATE_FILTER_OPTIONS: readonly MrStateFilterOption[] = [
@@ -106,5 +98,3 @@ export const MR_STATE_FILTER_OPTIONS: readonly MrStateFilterOption[] = [
     label: (t) => t('tasks.smartSourceModes.allStates', 'All')
   }
 ]
-
-export const DEFAULT_MR_STATE_FILTER: MrStateFilter = 'opened'

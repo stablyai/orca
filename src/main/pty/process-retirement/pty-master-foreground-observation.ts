@@ -12,6 +12,7 @@ import {
 } from '../../../shared/process-observation/tables/process-table-snapshot'
 import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
 import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import { listChildProcessIds } from '../../../shared/terminal/pty/native-process/shell-process-readiness'
 import { isRetiredPtyMaster } from './node-pty-master-fd-retirement'
 import { readPtsName } from './node-pty-pts-name'
 import {
@@ -20,6 +21,9 @@ import {
   readPtyTerminalRows,
   readTerminalPs
 } from './terminal-process-rows'
+
+// Kiro's shell integration execs this pty relay over the pane's shell, titled after that shell.
+const KIRO_RELAY_TITLE = /^\S+ \(kiro-cli-term\)(?:\s|$)/
 
 /** Undefined means an older native image; null means a supported query failed. */
 export function readPtyForegroundGroup(proc: unknown): number | null | undefined {
@@ -106,6 +110,28 @@ export function resolvePtyForegroundMembers(
   }
 }
 
+export async function readPtyForegroundGroupLive(
+  proc: unknown
+): Promise<number | null | undefined> {
+  if (isRetiredPtyMaster(proc)) {
+    return null
+  }
+  if (
+    proc &&
+    typeof proc === 'object' &&
+    'getForegroundProcessGroupAsync' in proc &&
+    typeof proc.getForegroundProcessGroupAsync === 'function'
+  ) {
+    try {
+      const group: unknown = await proc.getForegroundProcessGroupAsync()
+      return typeof group === 'number' && Number.isSafeInteger(group) && group > 0 ? group : null
+    } catch {
+      return null
+    }
+  }
+  return readPtyForegroundGroup(proc)
+}
+
 /** Bound both coherence attempts to one decision deadline; never poll until a program appears. */
 export async function observePtyForeground(
   proc: { pid: number },
@@ -124,7 +150,7 @@ export async function observePtyForeground(
     if (!alive()) {
       return unknown('session_changed')
     }
-    const group = readPtyForegroundGroup(proc)
+    const group = await readPtyForegroundGroupLive(proc)
     if (group === null) {
       return unknown('master_unavailable')
     }
@@ -162,7 +188,7 @@ export async function observePtyForeground(
         ? match && normalizePtyTty(match[2]) === normalizePtyTty(tty)
           ? Number(match[1])
           : null
-        : readPtyForegroundGroup(proc)
+        : await readPtyForegroundGroupLive(proc)
     if (!alive() || Date.now() > deadlineMs) {
       return unknown('session_changed')
     }
@@ -175,6 +201,10 @@ export async function observePtyForeground(
     if (rows.some((row) => row.tpgid !== before)) {
       continue
     }
+    const front = rows.filter((row) => row.pgid === before)
+    if (front.length === 1 && KIRO_RELAY_TITLE.test(front[0].command.trim())) {
+      return observeKiroRelayedForeground(front[0].pid, tty, owns, deadlineMs)
+    }
     const sample = resolvePtyForegroundMembers(rows, before)
     return {
       ...sample,
@@ -185,4 +215,37 @@ export async function observePtyForeground(
     }
   }
   return unknown('foreground_group_changed')
+}
+
+/** The relay's own title proves nothing: read the inner terminal, and admit a program there only when it is an agent. */
+async function observeKiroRelayedForeground(
+  relayPid: number,
+  paneTty: string,
+  owns: () => boolean,
+  deadlineMs: number
+): Promise<TerminalForegroundSample> {
+  for (const pid of await listChildProcessIds(relayPid).catch(() => [])) {
+    const tty = await readTerminalTty(pid, Math.max(1, deadlineMs - Date.now()))
+    if (!tty || tty === normalizePtyTty(paneTty)) {
+      continue
+    }
+    const sample = await observePtyForeground({ pid }, owns, deadlineMs)
+    if (sample.verdict !== 'observed' || sample.foregroundKind === 'shell') {
+      return sample
+    }
+    // Command lines, not names: Kiro's startup hooks run `kiro-cli` in this terminal too.
+    // Still in front: an agent suspended since the sample left the terminal to its shell.
+    const rows = await readPtyTerminalRows(tty, pid, deadlineMs - Date.now())
+    return sample.tty === tty &&
+      rows?.some(
+        (row) =>
+          row.pgid === sample.foregroundPgid &&
+          row.tpgid === row.pgid &&
+          !/[TZ]/.test(row.stat) &&
+          recognizeAgentProcessFromCommandLine(row.command)
+      )
+      ? sample
+      : { verdict: 'unverifiable', reason: 'relayed_program_unrecognized' }
+  }
+  return { verdict: 'unverifiable', reason: 'relayed_terminal_unavailable' }
 }

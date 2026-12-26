@@ -2,12 +2,15 @@ import { defineMethod } from '../../core'
 import { isWindowsPwshInstalledAsync } from '../../../../providers/shell-launch/windows/powershell-launch-async'
 import { isWslAvailableAsync } from '../../../../wsl/discovery/wsl-availability'
 import { listWslDistrosAsync } from '../../../../wsl/discovery/distro-catalog'
-import { isGitBashAvailable } from '../../../../pty/shell-startup/git-bash'
+import { refreshGitBashAvailabilityAsync } from '../../../../pty/shell-startup/git-bash'
 
 export const HOST_CAPABILITY_METHODS = [
   defineMethod({
     name: 'host.platform',
     permission: 'workspace',
+    share: 'not-shared',
+    // Shell and agent availability are facts about the machine that spawns the process.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: async () => ({ platform: process.platform })
   }),
@@ -15,25 +18,33 @@ export const HOST_CAPABILITY_METHODS = [
   defineMethod({
     name: 'host.wsl.isAvailable',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
     handler: async () => isWslAvailableAsync()
   }),
   defineMethod({
     name: 'host.wsl.listDistros',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
     handler: async () => listWslDistrosAsync()
   }),
   defineMethod({
     name: 'host.pwsh.isAvailable',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
     handler: async () => isWindowsPwshInstalledAsync()
   }),
   defineMethod({
     name: 'host.gitBash.isAvailable',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
-    handler: async () => isGitBashAvailable()
+    handler: async () => refreshGitBashAvailabilityAsync()
   })
 ]

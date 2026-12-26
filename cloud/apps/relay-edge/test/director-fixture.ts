@@ -7,10 +7,12 @@ import { SignJWT, exportJWK, generateKeyPair, type CryptoKey } from 'jose'
 import { vi } from 'vitest'
 import { nodeObjectSql } from './object-sqlite-fake'
 
-export const EDGE_URL = 'https://edge.relay.example'
-export const FRONT_DOOR_URL = 'https://cn.relay.example'
 export const DIRECTOR_HOST = 'director-next.relay.example'
 export const DIRECTOR_URL = `https://${DIRECTOR_HOST}`
+export const EDGE_URL = 'https://edge.relay.example'
+export const FRONT_DOOR_URL = `https://cn.${DIRECTOR_HOST}`
+// A second director hostname (DIRECTOR_HOSTNAME_ALIASES), not under DIRECTOR_HOST.
+export const ALIAS_HOST = 'director-alias.relay.example'
 
 // Every variable an object-backend Worker needs, without any DIRECTOR_* (today's environments).
 export function baseEnv(jwks: string): Record<string, unknown> {
@@ -27,14 +29,23 @@ export function baseEnv(jwks: string): Record<string, unknown> {
   }
 }
 
-export const DIRECTOR_VARS = { DIRECTOR_HOSTNAME: DIRECTOR_HOST, DIRECTOR_EDGE_URL: EDGE_URL, DIRECTOR_FRONT_DOOR_URL: FRONT_DOOR_URL }
+export const DIRECTOR_VARS = {
+  DIRECTOR_HOSTNAME: DIRECTOR_HOST,
+  DIRECTOR_EDGE_URL: EDGE_URL,
+  DIRECTOR_FRONT_DOOR_URL: FRONT_DOOR_URL
+}
 
-export type RelaySigner = { jwks: string; mint(claims: { user: string; host: string }): Promise<string> }
+export type RelaySigner = {
+  jwks: string
+  mint(claims: { user: string; host: string }): Promise<string>
+}
 
 export async function relaySigner(): Promise<RelaySigner> {
   const pair = await generateKeyPair('ES256', { extractable: true })
   const key: CryptoKey = pair.privateKey
-  const jwks = JSON.stringify({ keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' }] })
+  const jwks = JSON.stringify({
+    keys: [{ ...(await exportJWK(pair.publicKey)), kid: 'k1', alg: 'ES256', use: 'sig' }]
+  })
   return {
     jwks,
     mint: ({ user, host }) =>
@@ -55,8 +66,23 @@ export function fakeObjectState() {
   let open = false
   const storage = {
     sql: nodeObjectSql(db),
+    transactionSync<T>(operation: () => T): T {
+      const savepoint = `_cf_sync_savepoint_${open ? 'nested' : 'root'}`
+      db.exec(`SAVEPOINT ${savepoint}`)
+      try {
+        const result = operation()
+        db.exec(`RELEASE ${savepoint}`)
+        return result
+      } catch (error) {
+        db.exec(`ROLLBACK TO ${savepoint}`)
+        db.exec(`RELEASE ${savepoint}`)
+        throw error
+      }
+    },
     async transaction<T>(operation: () => Promise<T>): Promise<T> {
-      if (open) { throw new Error('nested storage transaction') }
+      if (open) {
+        throw new Error('nested storage transaction')
+      }
       open = true
       db.exec('BEGIN')
       try {
@@ -78,8 +104,13 @@ export function fakeObjectState() {
     deleteAll: async () => {
       kv.clear()
       alarm = null
-      const names = db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all().map((row) => String(row.name))
-      for (const name of names) { db.exec(`DROP TABLE "${name}"`) }
+      const names = db
+        .prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`)
+        .all()
+        .map((row) => String(row.name))
+      for (const name of names) {
+        db.exec(`DROP TABLE "${name}"`)
+      }
     },
     getAlarm: async () => alarm,
     setAlarm: async (at: number) => {
@@ -95,7 +126,8 @@ export function fakeObjectState() {
     setWebSocketAutoResponse: () => {},
     getWebSocketAutoResponseTimestamp: () => null
   }
-  const tables = () => db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all().length
+  const tables = () =>
+    db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all().length
   return { ctx, db, kv, tables }
 }
 
@@ -148,17 +180,23 @@ export class FakeServerSocket {
   }
 
   dispatch(type: string, event: { data?: unknown; code?: number }): void {
-    for (const listener of this.listeners.get(type) ?? []) { listener(event) }
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(event)
+    }
   }
 
   send(data: string): void {
-    if (this.closed) { throw new Error('closed') }
+    if (this.closed) {
+      throw new Error('closed')
+    }
     this.sent.push(data)
     this.peer?.deliver(data)
   }
 
   close(code: number, reason: string): void {
-    if (this.closed) { return }
+    if (this.closed) {
+      return
+    }
     this.closed = { code, reason }
     this.peer?.closedBy(code, reason)
     this.dispatch('close', { code, reason })
@@ -212,13 +250,16 @@ type PhoneSocket = {
 
 function serverOf(response: Response): FakeServerSocket | null {
   const socket: unknown = Reflect.get(response, 'webSocket')
-  const server: unknown = typeof socket === 'object' && socket !== null ? Reflect.get(socket, 'server') : null
+  const server: unknown =
+    typeof socket === 'object' && socket !== null ? Reflect.get(socket, 'server') : null
   return server instanceof FakeServerSocket ? server : null
 }
 
 // The phone's `createSocket`: dials the Worker (wss -> an https upgrade request) and wires the
 // browser-style socket the shipped client drives to the Worker's server socket.
-export function phoneSocketFactory(fetch: (input: string, init?: RequestInit) => Promise<Response>): (url: string) => PhoneSocket {
+export function phoneSocketFactory(
+  fetch: (input: string, init?: RequestInit) => Promise<Response>
+): (url: string) => PhoneSocket {
   return (url) => {
     let server: FakeServerSocket | null = null
     const socket: PhoneSocket = {
@@ -229,15 +270,20 @@ export function phoneSocketFactory(fetch: (input: string, init?: RequestInit) =>
       send: (data) => server?.dispatch('message', { data }),
       close: () => {}
     }
-    void fetch(url.replace(/^wss:/, 'https:'), { headers: { upgrade: 'websocket' } }).then((response) => {
-      server = response.status === 101 ? serverOf(response) : null
-      if (!server) {
-        socket.onclose?.({ code: 1006 })
-        return
+    void fetch(url.replace(/^wss:/, 'https:'), { headers: { upgrade: 'websocket' } }).then(
+      (response) => {
+        server = response.status === 101 ? serverOf(response) : null
+        if (!server) {
+          socket.onclose?.({ code: 1006 })
+          return
+        }
+        server.peer = {
+          deliver: (data) => socket.onmessage?.({ data }),
+          closedBy: (code) => socket.onclose?.({ code })
+        }
+        socket.onopen?.()
       }
-      server.peer = { deliver: (data) => socket.onmessage?.({ data }), closedBy: (code) => socket.onclose?.({ code }) }
-      socket.onopen?.()
-    })
+    )
     return socket
   }
 }

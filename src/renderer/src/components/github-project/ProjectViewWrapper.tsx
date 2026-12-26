@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo } from 'react'
 import GitHubItemDialog from '@/components/github-item-dialog/open-dialog/github-item-dialog'
 import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-work-item-direct'
-import { useAppStore } from '@/store'
 import { projectViewCacheKeyTarget } from '@/store/github/cache/cache-identity'
 import { useTranslate } from '@/i18n/use-translate'
 import ProjectViewList from './table/ProjectViewList'
@@ -15,6 +14,7 @@ import {
   ProjectViewErrorState,
   ProjectViewTabStrip
 } from './view/ProjectViewStates'
+import { projectDialogRepoLabel } from './row-actions/project-dialog-state'
 import { useProjectRowActions } from './row-actions/useProjectRowActions'
 import { useProjectViewTable } from './view/useProjectViewTable'
 import type {
@@ -24,6 +24,7 @@ import type {
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { appStoreActions } from '@/store/actions'
 
 type Props = {
   selectedRepoIds: ReadonlySet<string>
@@ -45,7 +46,7 @@ export default function ProjectViewWrapper({
     currentCacheKey: tableState.currentCacheKey,
     selectedRepoIds
   })
-  const addRepo = useAppStore((state) => state.addRepo)
+  const addRepo = appStoreActions.addRepo
   const slugOrigin = rowActions.missingDialogs.slugDialog?.origin ?? null
   const slugCacheKey = slugOrigin?.cacheKey ?? null
   // Why: an open dialog keeps writing to the host its row was loaded from, even if the board's source moves.
@@ -64,7 +65,11 @@ export default function ProjectViewWrapper({
           onPick={(viewId) => void tableState.switchView(viewId)}
         />
       ) : null}
-      <ProjectViewBody tableState={tableState} rowActions={rowActions} />
+      <ProjectViewBody
+        tableState={tableState}
+        rowActions={rowActions}
+        selectedRepoIds={selectedRepoIds}
+      />
       <ProjectItemSlugDialog
         projectOrigin={slugOrigin}
         sourceTarget={slugSourceTarget ?? tableState.sourceTarget}
@@ -81,10 +86,12 @@ export default function ProjectViewWrapper({
 
 function ProjectViewBody({
   tableState,
-  rowActions
+  rowActions,
+  selectedRepoIds
 }: {
   tableState: ReturnType<typeof useProjectViewTable>
   rowActions: ReturnType<typeof useProjectRowActions>
+  selectedRepoIds: ReadonlySet<string>
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { activeProject, error, loading, table, visibleTable } = tableState
@@ -131,6 +138,8 @@ function ProjectViewBody({
         repoId={dialogItem.repoId}
         sourceContext={rowActions.dialogSourceContext}
         projectOrigin={dialogItem.origin}
+        openAct={dialogItem.openAct}
+        repoLabel={projectDialogRepoLabel(dialogItem.origin, selectedRepoIds)}
         backLabel={t(
           'auto.components.github.project.ProjectViewWrapper.1aa7c952b9',
           'Project view'

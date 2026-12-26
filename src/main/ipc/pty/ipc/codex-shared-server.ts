@@ -15,8 +15,8 @@ import {
   CODEX_NO_DAEMON_SHELL_LAUNCH_DAEMON_PROTOCOL_VERSION
 } from '../../../daemon/protocol/daemon-protocol-version'
 import type { CodexSharedServerStatus } from '../../../../shared/agent-launch/startup/codex-shared-server-command'
-import { ptyOwnership } from '../provider/ownership-state'
-import { getProviderForPty, hasPtyProviderForInspection } from '../provider/registry'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import { getProviderForPty, hasPtyProviderForInspection } from '../../../providers/pty/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
 // Wrapper availability depends on shell and daemon version; cmd.exe and unknown shells have none.

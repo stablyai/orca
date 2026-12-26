@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PACK_INDEX_MAINTENANCE_FAILURE_COOLDOWN_MS } from './repo-pack-index-maintenance-policy'
+import { PACK_REPACK_COOLDOWN_MS } from './repo-pack-index-maintenance-policy'
 import { RepoRefMaintenance } from './repo-ref-maintenance'
 
 describe('RepoRefMaintenance pack-index admission', () => {
@@ -82,15 +82,16 @@ describe('RepoRefMaintenance pack-index admission', () => {
     maintenance.dispose()
   })
 
-  it('still runs pack-refs when the pack-index probe times out, and retries MIDX after the 30m failure cooldown', async () => {
+  it('defers geometric repack while agents work, runs it before MIDX once idle, and skips duplicate MIDX write', async () => {
     tempDir = mkdtempSync(join(tmpdir(), 'orca-ref-maint-'))
     writeFileSync(join(tempDir, 'ref-a'), '0000000000000000000000000000000000000000\n')
-    let packIndexCalls = 0
-    let packRefsCalls = 0
+    let agentsWorking = true
+    const order: string[] = []
 
     const maintenance = new RepoRefMaintenance({
       now: () => Date.now(),
-      isBusy: () => false,
+      isBusy: () => agentsWorking,
+      isPackIndexBusy: () => false,
       quietPeriodMs: 1_000,
       looseRefThreshold: 1
     })
@@ -99,29 +100,37 @@ describe('RepoRefMaintenance pack-index admission', () => {
     const target = {
       key: 'local::/repo/.git',
       resolveRefsDirectory: async () => refsDir,
+      repackPacks: async () => {
+        order.push('repack')
+        return 'repacked' as const
+      },
       maintainPackIndex: async () => {
-        packIndexCalls += 1
-        return packIndexCalls === 1 ? ('probe_timed_out' as const) : ('written' as const)
+        order.push('midx')
+        return 'written' as const
       },
       packRefs: async () => {
-        packRefsCalls += 1
+        order.push('pack-refs')
       }
     }
 
+    // Busy: MIDX runs safely while repack and pack-refs stay deferred.
     maintenance.arm(target)
     await vi.advanceTimersByTimeAsync(1_000)
     await maintenance.whenAttemptSettled()
+    expect(order).toEqual(['midx'])
 
-    // Probe timeout must NOT starve pack-refs on the same attempt.
-    expect(packIndexCalls).toBe(1)
-    expect(packRefsCalls).toBe(1)
+    // Idle: repack runs and refreshes MIDX, then pack-refs runs without a duplicate MIDX write.
+    agentsWorking = false
+    await vi.advanceTimersByTimeAsync(2_000)
+    await maintenance.whenAttemptSettled()
+    expect(order).toEqual(['midx', 'repack', 'pack-refs'])
 
-    // Re-arming after the 30m failure cooldown retries MIDX (rather than waiting 6h as protected).
-    await vi.advanceTimersByTimeAsync(PACK_INDEX_MAINTENANCE_FAILURE_COOLDOWN_MS)
+    // Re-arming after repack cooldown runs repack before MIDX when idle, skipping duplicate MIDX.
+    await vi.advanceTimersByTimeAsync(PACK_REPACK_COOLDOWN_MS)
     maintenance.arm(target)
     await vi.advanceTimersByTimeAsync(1_000)
     await maintenance.whenAttemptSettled()
-    expect(packIndexCalls).toBe(2)
+    expect(order).toEqual(['midx', 'repack', 'pack-refs', 'repack'])
 
     maintenance.dispose()
   })

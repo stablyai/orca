@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { AI_VAULT_TITLE_AGENTS } from '../../ai-vault/contracts/ai-vault-session-title'
 import { isTerminalLeafId } from '../../workspace-layout/stable-pane-id'
+import { MAX_CLOSED_PAGE_URL_LENGTH } from '../../workspace-layout/workspace-layout-command-types'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
 import { NewGroupSplit } from './workspace-layout-terminal-tab-params'
 
@@ -36,6 +37,13 @@ export function buildWorkspaceLayoutPaneCommands() {
     side: z.enum(['left', 'right', 'top', 'bottom'])
   })
 
+  const MovePaneToTabCommand = MovePaneCommand.extend({
+    type: z.literal('movePaneToTab'),
+    leafId: leafId.refine(isTerminalLeafId),
+    expectedPtyId: z.string().min(1).max(512),
+    targetTabId: tabId
+  })
+
   /** The pane a tab's chat view shows; null clears it. */
   const SetChatPaneCommand = z.object({
     type: z.literal('setChatPane'),
@@ -61,6 +69,22 @@ export function buildWorkspaceLayoutPaneCommands() {
     isPinned: z.boolean().optional()
   })
 
+  /** A reorder of one group: each step is a `moveTab` into it, applied in order in one write. */
+  const MoveTabsCommand = z.object({
+    type: z.literal('moveTabs'),
+    workspace,
+    toGroupId: z.string().min(1),
+    moves: z
+      .array(
+        z.object({
+          tabId,
+          index: z.number().int().nonnegative(),
+          afterTabId: z.union([z.string().min(1), z.null()]).optional()
+        })
+      )
+      .min(1)
+  })
+
   /** Main mints the new group's id, or moves a lone tab's group whole. */
   const SplitGroupCommand = z.object({
     type: z.literal('splitGroup'),
@@ -69,12 +93,27 @@ export function buildWorkspaceLayoutPaneCommands() {
     direction: z.enum(['left', 'right', 'up', 'down'])
   })
 
+  /** An empty split group the window drew under its own id; main holds it until its first tab. */
+  const CreateEmptyGroupCommand = z.object({
+    type: z.literal('createEmptyGroup'),
+    workspace,
+    groupId: z.string().min(1),
+    split: NewGroupSplit.unwrap()
+  })
+
+  const CloseEmptyGroupCommand = z.object({
+    type: z.literal('closeEmptyGroup'),
+    workspace,
+    groupId: z.string().min(1)
+  })
+
   /** Record terminal closes with the window’s reason; editor closes leave no terminal record. */
   const CloseTabsCommand = z.object({
     type: z.literal('closeTabs'),
     workspace,
     tabIds: z.tuple([z.string().min(1)]),
-    recordClose: z.enum(['user', 'cleanup']).optional()
+    recordClose: z.enum(['user', 'cleanup']).optional(),
+    closedPageUrl: z.string().max(MAX_CLOSED_PAGE_URL_LENGTH).optional()
   })
 
   /** Use window-proposed editor IDs, rejecting collisions; placement/preview replacement follows window rules. */
@@ -82,13 +121,23 @@ export function buildWorkspaceLayoutPaneCommands() {
     type: z.literal('openEditorTab'),
     ...onTab,
     fileId: z.string().min(1),
-    contentType: z.enum(['editor', 'diff', 'conflict-review', 'check-details', 'git-graph']),
+    contentType: z.enum([
+      'editor',
+      'diff',
+      'conflict-review',
+      'check-details',
+      'git-graph',
+      'pull-request'
+    ]),
     file: EditorFileRecord.optional(),
     view: EditorViewRecord.optional(),
     groupId: z.string().min(1).optional(),
     /** Where in the group a reopened tab goes back to. */
     index: z.number().int().nonnegative().optional(),
     preview: z.literal(true).optional(),
+    /** Editor tabs holding an unsaved draft: a preview among them is not replaced. An older main
+     *  strips the unknown key and replaces as before. */
+    dirtyTabIds: z.array(z.string().min(1)).max(256).optional(),
     createdAt: z.number().int().nonnegative().optional(),
     split: NewGroupSplit
   })
@@ -148,9 +197,13 @@ export function buildWorkspaceLayoutPaneCommands() {
     RenamePaneCommand,
     EqualizePanesCommand,
     MovePaneCommand,
+    MovePaneToTabCommand,
     SetChatPaneCommand,
     MoveTabCommand,
+    MoveTabsCommand,
     SplitGroupCommand,
+    CreateEmptyGroupCommand,
+    CloseEmptyGroupCommand,
     CloseTabsCommand,
     RenameTabCommand,
     SetTabPropsCommand,

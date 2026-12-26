@@ -1,7 +1,7 @@
 import { retireRemovedWorktreeCommitDrafts } from '@/lib/source-control/drafts/source-control-commit-draft-session'
 import { forgetCombinedDiffViewsForWorktrees } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { forgetDiffCommentFailureOwners } from '../../diff-comments/diff-comment-failure-owners'
-import { forgetDisplayedPanesForWorktrees } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-pane-index'
+import { forgetDisplayedPanesForWorktrees } from '@/lib/workspace/activity/worktree-card-slot-pane-index'
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
@@ -9,6 +9,7 @@ import { collectWorktreePurgeDoomedIds } from './worktree-purge-doomed-ids'
 import { createWorktreePurgeOmitters } from './worktree-purge-omitters'
 import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
 import { removeDeleteStatesForWorktreeIds } from './worktree-delete-state'
+import { omitDirectPerWorktreeRecords } from './per-worktree-state-maps'
 import { omitRecordKeys } from './record-key-omission'
 import { removeWorktreeVisitEntriesForTargets } from '@/lib/workspace/activation/worktree-visit-recency'
 import { forgetAmbiguousOwnerWarnings } from '@/lib/workspace/ownership/ambiguous-owner-warning'
@@ -21,7 +22,10 @@ import {
 } from './purged-structured-launch-retirement'
 import { buildWorktreePurgeSurfacePatch } from './worktree-purge-surface-patch'
 import { noticeRemovedUnsavedFiles } from './removed-workspace-unsaved-files'
-import { mergeEditorBufferKeepRequests } from '../../editor/buffers/editor-buffer-kept'
+import {
+  dropKeptLateEdits,
+  mergeEditorBufferKeepRequests
+} from '../../editor/buffers/editor-buffer-kept'
 import { buildHostTwinPurgeState } from './host-twin-worktree-purge'
 import { collectHostTwinPurgeScopes } from './host-twin-purge-scopes'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
@@ -133,7 +137,6 @@ export function buildFullWorktreePurgeState(
   const editorBufferKeepRequest = noticeRemovedUnsavedFiles(s, doomed.removedFileIds)
   const omitters = createWorktreePurgeOmitters(s, worktreeIdSet, doomed)
   const {
-    omitByWorktree,
     omitWorkspaceLineageByWorktree,
     omitWorkspaceSessionKeyByWorktree,
     pruneRightSidebarTabByWorktree,
@@ -172,6 +175,9 @@ export function buildFullWorktreePurgeState(
 
   const patch: Partial<AppState> = {
     editorBufferKeepRequest,
+    editorBufferKept: dropKeptLateEdits(s.editorBufferKept, ({ worktreeId }) =>
+      worktreeIdSet.has(worktreeId)
+    ),
     ...removeWorkspaceUnreadState(
       s,
       [...worktreeIdSet].map((id) => ({ id }))
@@ -186,56 +192,23 @@ export function buildFullWorktreePurgeState(
       activeFileCleared
     }),
     ...buildWorktreePurgeSurfacePatch(s, omitters, nextSleeping, changedPaneKeys),
-    worktreeLineageById: omitByWorktree(s.worktreeLineageById),
+    ...omitDirectPerWorktreeRecords(s, worktreeIdSet),
     workspaceLineageByChildKey: omitWorkspaceLineageByWorktree(s.workspaceLineageByChildKey),
     contestedPrimaryHostBySessionKey: omitWorkspaceSessionKeyByWorktree(
       s.contestedPrimaryHostBySessionKey
+    ),
+    restoredRuntimeHostIdByWorkspaceSessionKey: omitWorkspaceSessionKeyByWorktree(
+      s.restoredRuntimeHostIdByWorkspaceSessionKey
     ),
     deleteStateByWorktreeId: removeDeleteStatesForWorktreeIds(
       s.deleteStateByWorktreeId,
       worktreeIdSet
     ),
-    baseStatusByWorktreeId: omitByWorktree(s.baseStatusByWorktreeId),
-    remoteBranchConflictByWorktreeId: omitByWorktree(s.remoteBranchConflictByWorktreeId),
-    fileSearchStateByWorktree: omitByWorktree(s.fileSearchStateByWorktree),
-    recentlyClosedBrowserTabsByWorktree: omitByWorktree(s.recentlyClosedBrowserTabsByWorktree),
-    pendingReconnectTabByWorktree: omitByWorktree(s.pendingReconnectTabByWorktree),
     rightSidebarTabByWorktree: pruneRightSidebarTabByWorktree(),
-    rightSidebarExplorerViewByWorktree: omitByWorktree(s.rightSidebarExplorerViewByWorktree ?? {}),
-    gitStatusByWorktree: omitByWorktree(s.gitStatusByWorktree),
-    remoteStatusesByWorktree: omitByWorktree(s.remoteStatusesByWorktree),
-    gitStatusHeadByWorktree: omitByWorktree(s.gitStatusHeadByWorktree),
-    gitRebaseIndexObservationByWorktree: omitByWorktree(
-      s.gitRebaseIndexObservationByWorktree ?? {}
-    ),
-    gitOperationRunIdentityByWorktree: omitByWorktree(s.gitOperationRunIdentityByWorktree ?? {}),
-    gitBranchLineTotalByWorktree: omitByWorktree(s.gitBranchLineTotalByWorktree),
-    gitIgnoredPathsByWorktree: omitByWorktree(s.gitIgnoredPathsByWorktree),
-    gitConflictOperationByWorktree: omitByWorktree(s.gitConflictOperationByWorktree),
-    trackedConflictPathsByWorktree: omitByWorktree(s.trackedConflictPathsByWorktree),
-    gitBranchChangesByWorktree: omitByWorktree(s.gitBranchChangesByWorktree),
-    gitBranchCompareSummaryByWorktree: omitByWorktree(s.gitBranchCompareSummaryByWorktree),
-    gitBranchCompareRequestKeyByWorktree: omitByWorktree(s.gitBranchCompareRequestKeyByWorktree),
-    gitBranchCompareRequestStatusHeadByWorktree: omitByWorktree(
-      s.gitBranchCompareRequestStatusHeadByWorktree
-    ),
-    gitStatusHugeByWorktree: omitByWorktree(s.gitStatusHugeByWorktree),
-    gitStatusReadErrorByWorktree: omitByWorktree(s.gitStatusReadErrorByWorktree),
-    explorerDisplayRootByWorktree: omitByWorktree(s.explorerDisplayRootByWorktree),
-    showDotfilesByWorktree: omitByWorktree(s.showDotfilesByWorktree),
-    gitGraphFiltersByWorktree: omitByWorktree(s.gitGraphFiltersByWorktree ?? {}),
-    notificationsMutedByWorktree: omitByWorktree(s.notificationsMutedByWorktree),
-    expandedDirs: omitByWorktree(s.expandedDirs),
-    recentlyClosedEditorTabsByWorktree: omitByWorktree(s.recentlyClosedEditorTabsByWorktree),
-    recentlyClosedTerminalTabsByWorktree: omitByWorktree(s.recentlyClosedTerminalTabsByWorktree),
-    recentlyClosedTabKindsByWorktree: omitByWorktree(s.recentlyClosedTabKindsByWorktree),
     everActivatedWorktreeIds: nextEverActivatedWorktreeIds,
     lastVisitedAtByWorktreeId: removeWorktreeVisitEntriesForTargets(
       s.lastVisitedAtByWorktreeId,
       normalizedTargets
-    ),
-    defaultTerminalTabsAppliedByWorktreeId: omitByWorktree(
-      s.defaultTerminalTabsAppliedByWorktreeId
     ),
     activeWorktreeId: removedActive ? null : s.activeWorktreeId,
     activeWorkspaceExecutionHostId: removedActive ? null : s.activeWorkspaceExecutionHostId,

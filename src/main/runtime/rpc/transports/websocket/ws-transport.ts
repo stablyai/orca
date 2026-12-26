@@ -15,6 +15,7 @@ import {
 import { RemoteRuntimeServerHeartbeat } from './remote-runtime-server-heartbeat'
 import { assertPortNotShadowingListener } from './shadowed-port-probe'
 import { REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   classifyNetworkSource,
   normalizeSourceAddress,
@@ -29,9 +30,10 @@ export type DirectSocketSource = {
   transport: 'direct'
   sourceClass?: NetworkSourceClass
   offComputer?: boolean
+  hasUpgradeOrigin?: boolean
 }
-// Allow many remote-desktop streams so stale ones cannot starve control RPCs.
-const WEBSOCKET_TRANSPORT_MAX_CONNECTIONS = 128
+// Each remote CLI wait holds a connection, so leave room for other clients beside a waiting fleet.
+const WEBSOCKET_TRANSPORT_MAX_CONNECTIONS = 512
 // Bound pre-upgrade descriptors independently above the WS cap.
 const WEBSOCKET_TRANSPORT_MAX_TCP_CONNECTIONS = WEBSOCKET_TRANSPORT_MAX_CONNECTIONS * 2
 
@@ -213,7 +215,7 @@ export class WebSocketTransport implements RpcTransport {
           throw error
         }
         console.warn(
-          `[ws-transport] Failed to bind port ${port} (${error instanceof Error ? error.message : String(error)}), trying next candidate`
+          `[ws-transport] Failed to bind port ${port} (${errorMessage(error)}), trying next candidate`
         )
       }
     }
@@ -255,6 +257,10 @@ export class WebSocketTransport implements RpcTransport {
       server: httpServer,
       maxPayload: WEBSOCKET_TRANSPORT_MAX_MESSAGE_BYTES
     })
+    // ws re-emits server errors here; without a listener, a failed accept (EMFILE) would crash the runtime.
+    wss.on('error', (error) => {
+      console.warn('[ws-transport] accept failed:', error)
+    })
 
     wss.on('connection', (ws, request) => {
       const { localAddress, remoteAddress } = request.socket
@@ -268,7 +274,8 @@ export class WebSocketTransport implements RpcTransport {
           offComputer:
             sourceClass !== null &&
             sourceClass !== 'loopback' &&
-            normalizeSourceAddress(remoteAddress) !== normalizeSourceAddress(localAddress)
+            normalizeSourceAddress(remoteAddress) !== normalizeSourceAddress(localAddress),
+          hasUpgradeOrigin: request.headers.origin !== undefined
         }
       })
       if (wss.clients.size > WEBSOCKET_TRANSPORT_MAX_CONNECTIONS) {

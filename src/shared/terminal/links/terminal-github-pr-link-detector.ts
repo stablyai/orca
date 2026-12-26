@@ -2,13 +2,18 @@
 /** Share chunk carry and dedupe across main’s local/SSH fact scan and renderer remote-runtime/kill-switch byte scans. */
 
 import { type RepoSlug, parseGitHubIssueOrPRLink } from '../../github/repositories/links'
+import { isProseUrlTerminator } from '../../text/prose-url-boundary'
+import { readUnderscoreEmphasisOpener } from './terminal-http-url-extraction'
 
 const GITHUB_PR_PATH_MARKER = '/pull/'
 const TERMINAL_SGR_PATTERN = /\x1b\[[0-?]*[ -/]*m/g
 const TERMINAL_CURSOR_CONTROL_PATTERN = /[\x08\x0b\x0c]/g
 const TERMINAL_CONTROL_GUARD = '\ufffd'
+const TERMINAL_WHITESPACE_PATTERN = /\s/g
 const HTTP_SCHEME_PREFIXES = ['https://', 'http://'] as const
-const TRAILING_TERMINAL_PUNCTUATION_RE = /[),.;\]}]+$/
+// Every proper prefix of an http(s) scheme ends in one of these chars.
+const HTTP_SCHEME_FRAGMENT_LAST_CHARS = 'htps:/'
+const TRAILING_TERMINAL_PUNCTUATION = new Set('),.;:!?*`]}\u060C\u061B\u061F\u06D4')
 const MAX_CARRY_LENGTH = 512
 const MAX_TERMINAL_GITHUB_PR_URL_LENGTH = 2048
 
@@ -18,15 +23,26 @@ export type TerminalGitHubPRLink = {
   number: number
 }
 
-function trimTerminalUrl(candidate: string): string {
-  return candidate.replace(TRAILING_TERMINAL_PUNCTUATION_RE, '')
+function trimTerminalPunctuationEnd(candidate: string, end: number): number {
+  // Why: a backwards scan stays linear; an unanchored `[...]+$` regex backtracks on long punctuation runs.
+  while (end > 0 && TRAILING_TERMINAL_PUNCTUATION.has(candidate.charAt(end - 1))) {
+    end -= 1
+  }
+  return end
 }
 
-function parseTerminalGitHubPRUrl(candidate: string): TerminalGitHubPRLink | null {
-  if (candidate.includes('\x1b') || candidate.includes(TERMINAL_CONTROL_GUARD)) {
+function trimTerminalUrl(candidate: string, underscoreOpener: string): string {
+  let end = trimTerminalPunctuationEnd(candidate, candidate.length)
+  if (underscoreOpener && candidate.slice(0, end).endsWith(underscoreOpener)) {
+    end = trimTerminalPunctuationEnd(candidate, end - underscoreOpener.length)
+  }
+  return candidate.slice(0, end)
+}
+
+function parseTerminalGitHubPRUrl(url: string): TerminalGitHubPRLink | null {
+  if (url.includes('\x1b') || url.includes(TERMINAL_CONTROL_GUARD)) {
     return null
   }
-  const url = trimTerminalUrl(candidate)
   const parsed = parseGitHubIssueOrPRLink(url)
   if (!parsed || parsed.type !== 'pr') {
     return null
@@ -35,6 +51,9 @@ function parseTerminalGitHubPRUrl(candidate: string): TerminalGitHubPRLink | nul
 }
 
 function endsWithHttpSchemePrefixFragment(value: string): string {
+  if (!HTTP_SCHEME_FRAGMENT_LAST_CHARS.includes(value.at(-1) ?? '')) {
+    return ''
+  }
   for (const prefix of HTTP_SCHEME_PREFIXES) {
     for (let length = Math.min(prefix.length - 1, value.length); length > 0; length--) {
       if (value.endsWith(prefix.slice(0, length))) {
@@ -57,6 +76,12 @@ function lastIndexOfHttpScheme(value: string, fromIndex?: number): number {
   return lastIndex
 }
 
+function withUnderscoreEmphasisOpener(value: string, fragment: string): string {
+  return fragment === ''
+    ? ''
+    : readUnderscoreEmphasisOpener(value, value.length - fragment.length) + fragment
+}
+
 function getPotentialGitHubPRCarry(value: string): string {
   // Only the capped suffix can survive; avoid a full-chunk scan on every PTY write.
   const windowStart = value.length > MAX_CARRY_LENGTH ? value.length - MAX_CARRY_LENGTH : 0
@@ -64,41 +89,66 @@ function getPotentialGitHubPRCarry(value: string): string {
   const schemeIndexInWindow = lastIndexOfHttpScheme(tailWindow)
   if (schemeIndexInWindow !== -1) {
     const schemeIndex = windowStart + schemeIndexInWindow
-    return hasTerminalUrlWhitespace(value, schemeIndex, value.length)
-      ? ''
-      : value.slice(schemeIndex)
+    // Whitespace after the latest scheme already ended every earlier URL, so only a trailing scheme fragment can carry.
+    return hasTerminalUrlWhitespaceFrom(value, schemeIndex)
+      ? withUnderscoreEmphasisOpener(value, endsWithHttpSchemePrefixFragment(tailWindow)) ||
+          readUnderscoreEmphasisOpener(value, value.length)
+      : readUnderscoreEmphasisOpener(value, schemeIndex) + value.slice(schemeIndex)
   }
 
   const fragment = endsWithHttpSchemePrefixFragment(tailWindow)
-  if (fragment === '' || windowStart === 0) {
-    return fragment
+  const carry = withUnderscoreEmphasisOpener(value, fragment)
+  const underscoreOpener = fragment === '' ? readUnderscoreEmphasisOpener(value, value.length) : ''
+  if (carry === '' && underscoreOpener === '') {
+    return ''
   }
-  // An earlier scheme already exceeded the cap; do not resurrect that abandoned URL from a suffix fragment.
-  return lastIndexOfHttpScheme(value, windowStart - 1) === -1 ? fragment : ''
-}
-
-function hasTerminalUrlWhitespace(value: string, start: number, end: number): boolean {
-  for (let index = start; index < end; index += 1) {
-    if (/\s/.test(value.charAt(index))) {
-      return true
+  if (windowStart > 0) {
+    // An earlier URL still unterminated past the cap owns the suffix; do not resurrect it from a fragment.
+    const earlierSchemeIndex = lastIndexOfHttpScheme(value, windowStart - 1)
+    if (earlierSchemeIndex !== -1 && !hasTerminalUrlWhitespaceFrom(value, earlierSchemeIndex)) {
+      return ''
     }
   }
-  return false
+  return carry || underscoreOpener
+}
+
+function hasTerminalUrlWhitespaceFrom(value: string, start: number): boolean {
+  // Why: one native regex scan; a per-char test cost ~0.6 ms on a 64 KB chunk with no whitespace.
+  TERMINAL_WHITESPACE_PATTERN.lastIndex = start
+  return TERMINAL_WHITESPACE_PATTERN.test(value)
 }
 
 type TerminalUrlCandidate = {
   rawUrl: string
+  startIndex: number
   endIndex: number
 }
 
 function isTerminalUrlTerminator(char: string): boolean {
-  return char === '"' || char === "'" || char === '<' || char === '>' || /\s/.test(char)
+  return (
+    char === '"' ||
+    char === "'" ||
+    char === '<' ||
+    char === '>' ||
+    /\s/.test(char) ||
+    (char.charCodeAt(0) > 0x7f && isProseUrlTerminator(char))
+  )
+}
+
+// Why: zero-width BEL, ST (ESC backslash) and OSC (ESC ]) sequences delimit OSC 8 hyperlink URIs.
+function isTerminalOscBoundary(value: string, index: number): boolean {
+  const char = value.charAt(index)
+  if (char !== '\x1b') {
+    return char === '\x07'
+  }
+  const next = value.charAt(index + 1)
+  return next === '\\' || next === ']'
 }
 
 function findTerminalUrlCandidateEnd(value: string, start: number): number {
   const scanEnd = Math.min(value.length, start + MAX_TERMINAL_GITHUB_PR_URL_LENGTH + 1)
   for (let index = start; index < scanEnd; index += 1) {
-    if (isTerminalUrlTerminator(value.charAt(index))) {
+    if (isTerminalUrlTerminator(value.charAt(index)) || isTerminalOscBoundary(value, index)) {
       return index
     }
   }
@@ -135,7 +185,7 @@ function* iterateTerminalUrlCandidates(value: string): Generator<TerminalUrlCand
       continue
     }
 
-    yield { rawUrl, endIndex: candidateEnd }
+    yield { rawUrl, startIndex: candidateStart, endIndex: candidateEnd }
   }
 }
 
@@ -159,14 +209,19 @@ export function createTerminalGitHubPRLinkDetector(): (data: string) => Terminal
 
     const links: TerminalGitHubPRLink[] = []
     // Scan candidates directly so huge pasted lines containing /pull/ do not trigger a whole-chunk global regex.
-    for (const { rawUrl, endIndex } of iterateTerminalUrlCandidates(combined)) {
+    for (const { rawUrl, startIndex, endIndex } of iterateTerminalUrlCandidates(combined)) {
       // Wait for a boundary: more PR-number digits may arrive in the next chunk.
       if (endIndex === combined.length) {
         continue
       }
 
-      const parsed = parseTerminalGitHubPRUrl(rawUrl)
-      if (!parsed || seenUrls.has(parsed.url)) {
+      // Why: OSC 8 emitters like Codex wrap every cell of one link, so skip repeats before parsing.
+      const url = trimTerminalUrl(rawUrl, readUnderscoreEmphasisOpener(combined, startIndex))
+      if (seenUrls.has(url)) {
+        continue
+      }
+      const parsed = parseTerminalGitHubPRUrl(url)
+      if (!parsed) {
         continue
       }
       seenUrls.add(parsed.url)

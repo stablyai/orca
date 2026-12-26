@@ -7,12 +7,12 @@ import {
   useState,
   type RefObject
 } from 'react'
-import { useVirtualizer } from '@tanstack/react-virtual'
+import { useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { Components } from 'react-markdown'
-import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
+import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { scrollTopCache } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { scrollTopCache } from '@/lib/editor/view-state/editor-view-state-cache'
 import { renderMarkdownPreviewTree } from '../render-tree/markdown-preview-render-tree'
 import { scrollMarkdownPreviewVirtualizer } from './markdown-preview-anchor-navigation'
 import type { MarkdownPreviewSearchInstance } from '../search/markdown-preview-search'
@@ -71,6 +71,7 @@ export function VirtualMarkdownPreviewBody({
   activeMatchIndex,
   searchInstance,
   scrollCacheKey,
+  scrollMarks,
   activeAnnotationBlockKey
 }: {
   inert: boolean
@@ -86,6 +87,7 @@ export function VirtualMarkdownPreviewBody({
   activeMatchIndex: number
   searchInstance: MarkdownPreviewSearchInstance
   scrollCacheKey: string
+  scrollMarks: ProgrammaticScrollMarks
   activeAnnotationBlockKey: string | null
 }) {
   const t = useTranslate()
@@ -94,7 +96,6 @@ export function VirtualMarkdownPreviewBody({
     blocks: MarkdownPreviewRenderedBlock[]
     indicesKey: string
   } | null>(null)
-  const [scrollMarks] = useState(createProgrammaticScrollMarks)
   const [anchor, setAnchor] = useState<PreviewReveal | null>(null)
   const virtualBodyRef = useRef<HTMLDivElement>(null)
   const activeMatch = matches[activeMatchIndex]
@@ -111,6 +112,10 @@ export function VirtualMarkdownPreviewBody({
     (index: number) => markdownPreviewScrollAnchorKey(document.blocks[index]),
     [document]
   )
+  const rangeExtractor = useCallback(
+    (range: Range) => markdownPreviewViewportIndices(range, pinnedAnnotationIndex),
+    [pinnedAnnotationIndex]
+  )
   const layout = useMarkdownPreviewBodyLayout(virtualBodyRef, rootRef)
   const minimumRowHeight = markdownPreviewMinimumRowHeight(layout.height)
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
@@ -123,7 +128,7 @@ export function VirtualMarkdownPreviewBody({
       scrollMarkdownPreviewVirtualizer(offset, options, instance, scrollMarks),
     scrollMargin: layout.margin,
     overscan: MARKDOWN_PREVIEW_OVERSCAN,
-    rangeExtractor: (range) => markdownPreviewViewportIndices(range, pinnedAnnotationIndex)
+    rangeExtractor
   })
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = shouldAdjustMarkdownPreviewRowScroll
   useLayoutEffect(() => {

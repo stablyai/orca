@@ -10,8 +10,8 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type {
   EmulatorStreamInfo,
   SimulatorDeviceRow
-} from '@/components/emulator-pane/session/emulator-pane-types'
-import { scrcpyDeviceIdFromStreamUrl } from '@/components/emulator-pane/streaming/emulator-scrcpy-stream-url'
+} from '@/lib/simulator/runtime/emulator-pane-types'
+import { scrcpyDeviceIdFromStreamUrl } from '@/lib/simulator/runtime/emulator-scrcpy-stream-url'
 import { formatSimulatorTabLabel } from '../tabs/simulator-tab-label'
 import { emulatorRuntimeTarget } from './emulator-runtime-target'
 import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../../../../shared/emulator/emulator-attach-timeouts'
@@ -42,7 +42,7 @@ async function assertServerStreamForwardable(environmentId: string): Promise<voi
     (await runtimeEnvironmentSupportsCapability(
       environmentId,
       NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY
-    ).catch(() => false))
+    ))
   if (!supported) {
     throw new Error(
       translate(

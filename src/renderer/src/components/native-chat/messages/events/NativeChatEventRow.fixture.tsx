@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import type { BotItemNoteEntry } from '../../../../../../shared/bots/bot-item-note'
+import type { BotItemNoteEntry } from '../../../../../../shared/bots/items/bot-item-note'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { projectStructuredAgentStartItem } from '../../../../../../shared/native-chat/transcript/messages/structured-agent-start-projection'
 import { buildNativeChatTranscriptSlots } from '../../conversation/slots/native-chat-transcript-slots'
@@ -146,7 +146,6 @@ const context: NativeChatTranscriptRowContext = {
   expandedTurnIds: new Set(),
   onToggleExpandedTurn: () => {},
   onScrollMessageToTop: () => {},
-  readerAtEnd: () => true,
   onRevealDiff: () => {}
 }
 

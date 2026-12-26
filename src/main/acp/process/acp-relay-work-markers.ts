@@ -14,27 +14,38 @@ import { ACP_SESSION_UPDATE_METHODS } from './acp-session-update-fields'
  * prompt steering overlaps wire prompts, which single-prompt relay floors do not adopt.
  */
 export function acpSpecRelays(
-  spec: Pick<AcpLaunchSpec, 'privateTempDirectory' | 'signIn' | 'launchAccount'> & {
+  spec: Pick<
+    AcpLaunchSpec,
+    'privateTempDirectory' | 'signIn' | 'launchAccount' | 'sharedServer'
+  > & {
     dialect?: Pick<AcpDialect, 'promptSteers'>
   }
 ): boolean {
   return (
-    !spec.privateTempDirectory && !spec.signIn && !spec.launchAccount && !spec.dialect?.promptSteers
+    !spec.privateTempDirectory &&
+    !spec.signIn &&
+    !spec.launchAccount &&
+    !spec.sharedServer &&
+    !spec.dialect?.promptSteers
   )
 }
 
 /** Recorded with each ACP relay, per agent, so a build can stop relaying one and still end its relay. */
 const acpRelayAgent = (agent: string): string => `acp:${agent}`
 
+// Distinct tag for env-granted full-access relays so older builds retire them on rollback instead of reusing under Ask.
+const acpEnvGrantRelayAgent = (agent: string): string => `acp-env-grant:${agent}`
+
 /** Each ACP agent this build relays reattaches; called as its adapter is registered. */
 export function registerAcpRelayAgent(spec: AcpLaunchSpec): void {
   if (acpSpecRelays(spec)) {
     // An agent that ended while Orca was closed opens once, to show its unread output; its chats
     // may be kept, so an open never settles their run as gone before the reattach.
-    registerReattachableProviderRelayAgent(acpRelayAgent(spec.agent), {
-      opensEnded: true,
-      provider: spec.agent
-    })
+    const options = { opensEnded: true, provider: spec.agent }
+    registerReattachableProviderRelayAgent(acpRelayAgent(spec.agent), options)
+    if (spec.fullAccessEnv !== undefined) {
+      registerReattachableProviderRelayAgent(acpEnvGrantRelayAgent(spec.agent), options)
+    }
   }
 }
 
@@ -118,10 +129,15 @@ const OPENCODE_CHILD_STATUS: [string, 'start' | 'end'][] = [
   ['running', 'start'],
   ['completed', 'end'],
   ['failed', 'end'],
-  ['interrupted', 'end']
+  ['interrupted', 'end'],
+  ['cancelled', 'end'],
+  ['aborted', 'end']
 ]
-const OPENCODE_MARKERS: ProviderRelayWorkMarker[] = both('opencode/session/child_update').flatMap(
-  (name) =>
+/** Tasks settled by reactive wake rather than an end marker; never carried past reattach. */
+export const ACP_WAKE_TASK_WORK = 'wake-task'
+
+const OPENCODE_MARKERS: ProviderRelayWorkMarker[] = [
+  ...both('opencode/session/child_update').flatMap((name) =>
     OPENCODE_CHILD_STATUS.map(([status, effect]) => ({
       group: 'subagent',
       name,
@@ -132,7 +148,20 @@ const OPENCODE_MARKERS: ProviderRelayWorkMarker[] = both('opencode/session/child
       ],
       key: [[['params', 'childSessionId']]]
     }))
-)
+  ),
+  // Keep wake-settled shells out of endable 'task' so reattach never leaks them in carried work.
+  {
+    group: ACP_WAKE_TASK_WORK,
+    name: 'session/update',
+    effect: 'start',
+    when: [
+      kind('tool_call_update'),
+      { path: [...UPDATE, 'status'], is: 'completed' },
+      { path: [...UPDATE, 'rawOutput', 'metadata', 'status'], is: 'running' }
+    ],
+    key: keyAt('rawOutput', 'metadata', 'shellID')
+  }
+]
 
 const DIALECT_MARKERS = new Map<string, ProviderRelayWorkMarker[]>([
   ['grok', GROK_MARKERS],
@@ -145,9 +174,9 @@ const DIALECT_MARKERS = new Map<string, ProviderRelayWorkMarker[]>([
  * the background tasks and subagents the agent reports: a call's final update ends a task keyed by
  * its call id, and Grok's and OpenCode's own task and subagent lines open and close the others.
  */
-export function acpRelayWorkMarkers(agent: string): ProviderRelayWorkMarkers {
+export function acpRelayWorkMarkers(agent: string, envGrant = false): ProviderRelayWorkMarkers {
   return {
-    agent: acpRelayAgent(agent),
+    agent: envGrant ? acpEnvGrantRelayAgent(agent) : acpRelayAgent(agent),
     markers: [...CALL_END_MARKERS, ...(DIALECT_MARKERS.get(agent) ?? [])],
     requests: PROMPT_REQUESTS
   }
@@ -159,10 +188,12 @@ export const ACP_UNKNOWN_WORK = 'unknown'
 /** The background tasks and subagents a chat holds open at detach, keyed as the markers key them. */
 export function acpRelayOpenWork(open: {
   tasks: readonly string[]
+  wakeTasks?: readonly string[]
   subagents: readonly string[]
 }): Record<string, string[][]> {
   return {
     task: open.tasks.map((id) => [id]),
+    ...(open.wakeTasks?.length ? { [ACP_WAKE_TASK_WORK]: open.wakeTasks.map((id) => [id]) } : {}),
     subagent: open.subagents.map((id) => [id])
   }
 }

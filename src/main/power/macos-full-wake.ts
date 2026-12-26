@@ -58,11 +58,6 @@ export async function readMacosWakeState(run: PmsetRun = runPmset): Promise<Maco
   }
 }
 
-/** True in full wake, false in a dark wake, null when the state can't be read. */
-export async function readMacosFullWake(run: PmsetRun = runPmset): Promise<boolean | null> {
-  return fullWakeOf(await readMacosWakeState(run))
-}
-
 export function fullWakeOf(reading: MacosWakeReading): boolean | null {
   return reading === 'full' ? true : reading === 'dark' ? false : null
 }

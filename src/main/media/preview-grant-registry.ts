@@ -6,7 +6,6 @@ import { MEDIA_PREVIEW_SCHEME } from '../../shared/file-preview/media-preview-sc
 import { isDocumentPreview, type FilePreview } from '../../shared/file-preview/file-preview-kind'
 import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
 import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
-import type { FanoutEventSource } from '../runtime/events/event-listener-fanout'
 import {
   RemotePreviewGrantLapsedError,
   renewRemotePreviewGrant,
@@ -29,8 +28,7 @@ export type PreviewGrant = {
   mimeType: string
   senderId: number
   key: string
-  // Why: watcher overflows and forced reloads re-mint unchanged files; keeping the revision
-  // stops PDF, image, and audio/video viewers from tearing down and restarting from scratch.
+  // Why: a reload re-mints unchanged files; a new URL would restart their viewers.
   minted?: { revision: string; version: RemotePreviewFileSnapshot }
   // Why: a seek or prefetch burst opens several ranges at once; one stat answers all of them.
   stat?: { at: number; version: Promise<RemotePreviewVersion> }
@@ -56,15 +54,14 @@ const REMOTE_STAT_REUSE_MS = 1_000
 export const grants = new Map<string, PreviewGrant>()
 const senders = new Map<number, Map<string, string>>()
 
-export type PreviewSender = Pick<WebContents, 'id'> & FanoutEventSource
+export type PreviewSender = Pick<WebContents, 'id' | 'on' | 'removeListener'>
 
 export function mintPreviewUrl(
   sender: PreviewSender,
   target: PreviewTarget,
   store: Store,
   preview: FilePreview,
-  snapshot?: RemotePreviewFileSnapshot,
-  size?: number
+  snapshot?: RemotePreviewFileSnapshot
 ): PreviewUrl {
   const { mimeType } = preview
   let owned = senders.get(sender.id)
@@ -105,14 +102,13 @@ export function mintPreviewUrl(
   if (grant) {
     grant.minted = snapshot ? { revision, version: snapshot } : undefined
   }
-  const byteSize = snapshot?.size ?? size
   return {
     content: '',
     isBinary: true,
     mimeType,
     mediaUrl: `${MEDIA_PREVIEW_SCHEME}://file/${token}?revision=${revision}`,
     ...(isDocumentPreview(preview) ? { isImage: true as const } : {}),
-    ...(byteSize !== undefined ? { size: byteSize } : {})
+    ...(snapshot ? { size: snapshot.size } : {})
   }
 }
 

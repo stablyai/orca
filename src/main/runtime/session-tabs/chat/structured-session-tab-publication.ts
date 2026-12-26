@@ -61,7 +61,7 @@ export async function admitStructuredSessionTabPublication(
     if (!host) {
       throw new Error('Chat tab inventory is unavailable')
     }
-    await host.setSessionTabVisibility(input.sessionId, true, newReopenedChatTabId(), {
+    await host.tabs.setSessionTabVisibility(input.sessionId, true, newReopenedChatTabId(), {
       writerFence: input.workspaceAuthority?.writerFence,
       check: () => input.workspaceAuthority?.check(),
       capture: (winner) => {
@@ -72,13 +72,13 @@ export async function admitStructuredSessionTabPublication(
     })
     committed = true
     input.workspaceAuthority?.committed()
-    if (!tabId || host.getSessionTabId(input.sessionId) !== tabId) {
+    if (!tabId || host.tabs.getSessionTabId(input.sessionId) !== tabId) {
       throw new Error('Chat tab publication was superseded')
     }
-  } else if (typeof host?.setSessionTabVisibility === 'function') {
+  } else if (typeof host?.tabs.setSessionTabVisibility === 'function') {
     // Restore-index failures (newer records/disk errors) are reported without preventing tab open.
     const openingHost = host
-    await openingHost
+    await openingHost.tabs
       .setSessionTabVisibility(input.sessionId, true, input.tabId, {
         check: () => input.workspaceAuthority?.check(),
         capture: (winner) => {
@@ -100,7 +100,7 @@ export async function admitStructuredSessionTabPublication(
         })
       })
   }
-  const current = host?.getSessionTabId(input.sessionId)
+  const current = host?.tabs.getSessionTabId(input.sessionId)
   if (isReopenedChatTabId(tabId) ? current !== tabId : current && isReopenedChatTabId(current)) {
     throw new Error('Chat tab publication was superseded')
   }
@@ -112,7 +112,7 @@ export async function admitStructuredSessionTabPublication(
     ) {
       return false
     }
-    const winner = authority?.getSessionTabId(input.sessionId)
+    const winner = authority?.tabs.getSessionTabId(input.sessionId)
     return committed
       ? winner === tabId
       : isReopenedChatTabId(tabId)
@@ -132,23 +132,46 @@ export type StructuredSessionRawPublicationInput = Pick<
   | 'tabId'
   | 'placement'
   | 'placedByWindow'
-> & { eligible?: () => boolean; savedOrder?: MainSessionTabRows }
+> & {
+  eligible?: () => boolean
+  savedOrder?: MainSessionTabRows
+  /** A list whose chat rows keep their own ids (a teammate's), never the host's tab table's. */
+  rowId?: string
+}
 
 export function projectStructuredSessionTab(
   runtime: Pick<
     OrcaRuntimeService,
     'mobileSessionTabsByWorktree' | 'storeMobileSessionSnapshot' | 'reopenClosedMobileSessionTab'
   > &
-    Partial<Pick<OrcaRuntimeService, 'resolveLocalStructuredSessionSnapshotWorktreeId'>>,
+    Partial<
+      Pick<
+        OrcaRuntimeService,
+        | 'resolveLocalStructuredSessionSnapshotWorktreeId'
+        | 'hydrateHeadlessMobileSessionTabsFromWorkspaceSession'
+      >
+    >,
   input: StructuredSessionRawPublicationInput,
   emit: (snapshot: RuntimeMobileSessionTabsSnapshot) => void
 ): void {
   const snapshotWorktreeId =
     runtime.resolveLocalStructuredSessionSnapshotWorktreeId?.(input.workspaceId) ??
     input.workspaceId
+  // Hydrate persisted terminals/editors before seeding a first chat snapshot on a windowless host.
+  // A teammate's own list (`rowId`) hydrates through PersonChatTabs before projecting.
+  if (
+    !input.rowId &&
+    input.eligible?.() !== false &&
+    !runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)?.tabs.length
+  ) {
+    runtime.hydrateHeadlessMobileSessionTabsFromWorkspaceSession?.(snapshotWorktreeId)
+  }
   const existing = runtime.mobileSessionTabsByWorktree.get(snapshotWorktreeId)
   const id =
-    input.tabId && isReopenedChatTabId(input.tabId) ? input.tabId : mobileChatTabId(input.sessionId)
+    input.rowId ??
+    (input.tabId && isReopenedChatTabId(input.tabId)
+      ? input.tabId
+      : mobileChatTabId(input.sessionId))
   if (existing?.tabs.some((tab) => tab.id === id)) {
     // Background republish does not write/emit; healing missing client mirrors needs activate or explicit republish.
     if (!input.activate) {
@@ -190,19 +213,6 @@ export function projectStructuredSessionTab(
     }
     return
   }
-  const tab: RuntimeMobileSessionAgentTab = {
-    type: 'agent-session',
-    id,
-    title: defaultAgentChatLabel(input.agent),
-    sessionId: input.sessionId,
-    agent: input.agent,
-    isActive: input.activate
-  }
-  const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({
-    ...candidate,
-    isActive: input.activate ? false : candidate.isActive
-  }))
-  tabs.push(tab)
   const navigation = existing ?? input.savedOrder
   const priorGroups = navigation?.tabGroups ?? [
     {
@@ -224,6 +234,22 @@ export function projectStructuredSessionTab(
         input.placement,
         existing?.tabs.flatMap((row) => (row.type === 'agent-session' ? [row] : []))
       )
+  const appendToGroup =
+    !input.savedOrder && !listingGroupId && !input.placedByWindow && !placement.afterTabId
+  const tab: RuntimeMobileSessionAgentTab = {
+    type: 'agent-session',
+    id,
+    title: defaultAgentChatLabel(input.agent),
+    sessionId: input.sessionId,
+    agent: input.agent,
+    ...(appendToGroup ? { appendToGroup: true as const } : {}),
+    isActive: input.activate
+  }
+  const tabs = [...(existing?.tabs ?? [])].map((candidate) => ({
+    ...candidate,
+    isActive: input.activate ? false : candidate.isActive
+  }))
+  tabs.push(tab)
   const groupId =
     (input.savedOrder ? placement.groupId : (listingGroupId ?? placement.groupId)) ??
     priorGroups[0]?.id ??

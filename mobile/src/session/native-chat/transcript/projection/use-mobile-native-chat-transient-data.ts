@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
+import { noteMobileNativeChatSetupRowsTail } from '../bot-cards/mobile-native-chat-setup-run'
+import { MobileNativeChatDeliveryContext } from '../notices/mobile-native-chat-delivery'
 import {
   buildMobileNativeChatTransientData,
   type MobileNativeChatPendingItem
@@ -35,10 +37,13 @@ export function projectMobileNativeChatTransientData(
   before?: MobileNativeChatTransientProjection
 ): MobileNativeChatTransientProjection {
   const previews = new Map<NativeChatMessage, Preview>()
-  const folded = input.folded.map((source) => {
-    const urls = input.imagePreviewsByMessageId?.[source.id]
-    if (source.role !== 'user' || !urls?.length) {
-      return source
+  let folded = input.folded
+  const urlsById = input.imagePreviewsByMessageId
+  for (let index = 0; urlsById && index < input.folded.length; index += 1) {
+    const source = input.folded[index]!
+    const urls = source.role === 'user' && urlsById[source.id]
+    if (!urls || !urls.length) {
+      continue
     }
     const held = before?.previews.get(source)
     const preview =
@@ -54,8 +59,11 @@ export function projectMobileNativeChatTransientData(
             }).folded[0]!
           }
     previews.set(source, preview)
-    return preview.row
-  })
+    if (folded === input.folded) {
+      folded = input.folded.slice()
+    }
+    folded[index] = preview.row
+  }
   const pending = new Map<string, Pending>()
   const transient = input.pending.map((item) => {
     const held = before?.pending.get(item.id)
@@ -85,25 +93,41 @@ export function projectMobileNativeChatTransientData(
       : buildMobileNativeChatTransientData({ folded: [], streaming: input.streaming, pending: [] })
           .data[0]
     : undefined
-  const data = [
-    ...folded,
-    ...orderNativeChatDisplayMessages([...(stream ? [stream] : []), ...transient])
-  ]
+  const data =
+    stream || transient.length
+      ? folded.concat(orderNativeChatDisplayMessages(stream ? [stream, ...transient] : transient))
+      : folded
+  const result =
+    before &&
+    data.length === before.data.length &&
+    data.every((row, index) => row === before.data[index])
+      ? before.data
+      : data
+  if (result !== before?.data && result !== input.folded) {
+    // Preview wrapping only replaces user rows, so system Google setup cards match input.folded.
+    noteMobileNativeChatSetupRowsTail(result, input.folded, input.folded.length)
+  }
   return {
     input,
     previews,
     pending,
     stream,
-    data:
-      before &&
-      data.length === before.data.length &&
-      data.every((row, index) => row === before.data[index])
-        ? before.data
-        : data
+    data: result
   }
 }
 
-export function useMobileNativeChatTransientData(input: Input, scope: string): NativeChatMessage[] {
+export function useMobileNativeChatTransientData(shown: Input, scope: string): NativeChatMessage[] {
+  // Held messages draw after the chat's own pending ones, until the host's row for each is read.
+  const delivery = useContext(MobileNativeChatDeliveryContext)?.pending
+  const pending = useMemo(() => {
+    if (!delivery?.length) {
+      return shown.pending
+    }
+    const recorded = new Set(shown.folded.map((row) => row.id))
+    const held = delivery.filter((item) => !recorded.has(item.id))
+    return held.length === 0 ? shown.pending : [...shown.pending, ...held]
+  }, [shown.pending, shown.folded, delivery])
+  const input = pending === shown.pending ? shown : { ...shown, pending }
   const [state, setState] = useState(() => ({
     scope,
     projection: projectMobileNativeChatTransientData(input)

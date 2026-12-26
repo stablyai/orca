@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import type { DiffCommentBaseMutation } from '../../../../../shared/file-review/diff-comment-mutation'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -7,7 +8,7 @@ import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-
 import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { readFolderFromHost } from '../../folder-workspaces/folder-workspace-host-read'
 
 // Why: a list sent without a base replaces the host's whole list, erasing other clients' notes.
 type HostDiffCommentWrite =
@@ -62,7 +63,7 @@ export async function writeDiffCommentsToHost(
     }
     return meta.diffComments ?? []
   }
-  const { worktree } = await callRuntimeRpc<{ worktree?: { diffComments?: DiffComment[] } }>(
+  const { worktree } = await callRuntimeRpc<RpcResultByMethod['worktree.set']>(
     { kind: 'environment', environmentId: endpoint.environmentId },
     'worktree.set',
     {
@@ -72,43 +73,6 @@ export async function writeDiffCommentsToHost(
     { timeoutMs: 15_000 }
   )
   return worktree && (worktree.diffComments ?? [])
-}
-
-// Why a read: an empty folder update would bump updatedAt and schedule a catalog save.
-async function readFolderFromHost(
-  folderWorkspaceId: string,
-  runtimeEnvironmentId: string | null
-): Promise<FolderWorkspace | null> {
-  if (!runtimeEnvironmentId) {
-    return window.api.folderWorkspaces.get({ folderWorkspaceId })
-  }
-  // Why local: the folder's catalog row lives on the server even when it names an SSH target.
-  const route = hostRouteForAuthority({
-    endpoint: { kind: 'environment', environmentId: runtimeEnvironmentId },
-    at: 'local'
-  })
-  try {
-    return (
-      await callHostRoute<{ folderWorkspace: FolderWorkspace | null }>(
-        route,
-        'folderWorkspace.show',
-        { folderWorkspaceId },
-        { timeoutMs: 15_000 }
-      )
-    ).folderWorkspace
-  } catch (error) {
-    if (!hasRuntimeRpcErrorCode(error, 'method_not_found')) {
-      throw error
-    }
-  }
-  // Older servers can only list the whole catalog.
-  const { folderWorkspaces } = await callHostRoute<{ folderWorkspaces: FolderWorkspace[] }>(
-    route,
-    'folderWorkspace.list',
-    undefined,
-    { timeoutMs: 15_000 }
-  )
-  return folderWorkspaces.find((row) => row.id === folderWorkspaceId) ?? null
 }
 
 /** The notes a copy's host holds now; this computer's worktrees are read through an update that changes nothing. */
@@ -136,7 +100,7 @@ export async function readDiffCommentsFromHost(owner: DiffCommentOwner): Promise
     }
     return meta.diffComments ?? []
   }
-  const { worktree } = await callRuntimeRpc<{ worktree?: { diffComments?: DiffComment[] } }>(
+  const { worktree } = await callRuntimeRpc(
     { kind: 'environment', environmentId: endpoint.environmentId },
     'worktree.show',
     { worktree: toRuntimeWorktreeSelector(owner.worktreeId) },

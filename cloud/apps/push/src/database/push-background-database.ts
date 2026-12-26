@@ -12,14 +12,20 @@ export function limitPushDatabaseConcurrency(
   let active = 0
   const waiting: (() => void)[] = []
   const admit = async <T>(run: () => Promise<T>): Promise<T> => {
-    if (active >= capacity) await new Promise<void>((resolve) => waiting.push(resolve))
-    else active++
+    if (active >= capacity) {
+      await new Promise<void>((resolve) => waiting.push(resolve))
+    } else {
+      active++
+    }
     try {
       return await run()
     } finally {
       const next = waiting.shift()
-      if (next) next()
-      else active--
+      if (next) {
+        next()
+      } else {
+        active--
+      }
     }
   }
   return {

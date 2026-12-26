@@ -12,8 +12,10 @@ import {
   escapeAnnotationProperty,
   logLine,
   countCaveat,
+  clipMiddle,
   incompleteHeading,
   pathNotice,
+  reportPath,
   logText,
   truncate,
   MAX_LOG_LINE_CHARS,
@@ -44,8 +46,22 @@ const MAX_ANNOTATION_PATH_CHARS = 500
 const SUMMARY_CAUSE_BUDGET = 440
 const MAX_WHY_CHARS = 90
 const MAX_PATH_CHARS = 70
-// A failing file's name is clipped on its policy line, so the counts after it always reach the log.
-const MAX_LOG_FILE_CHARS = 200
+
+// Reserve room for the heading and omitted count before adding paths to the log line.
+function logPaths(files, separator, budget = MAX_LOG_LINE_CHARS - 200) {
+  const shown = []
+  let remaining = budget
+  for (const file of files.slice(0, MAX_LOGGED_PATHS)) {
+    const path = reportPath(file)
+    remaining -= path.length + separator.length
+    if (remaining < 0) {
+      break
+    }
+    shown.push(path)
+  }
+  const more = files.length - shown.length
+  return shown.join(separator) + (more > 0 ? ` and ${more} more` : '')
+}
 
 export function createReporter(env) {
   let logBytes = 0
@@ -117,7 +133,11 @@ export function reportDiagnostics(diagnostics, errorCount, reporter) {
     // An annotation without a location names the printed path after its notice, before the message, so cutting
     // a long message keeps both.
     const notice = pathNotice(diagnostic)
-    const printed = notice ? `${notice} oxlint reported ${clip(diagnostic.file, 300)}: ` : ''
+    const printed = notice
+      ? `${notice} oxlint reported ${reportPath(diagnostic.file)}: `
+      : !location && diagnostic.file
+        ? `${reportPath(diagnostic.file)}:${diagnostic.line}:${diagnostic.col}: `
+        : ''
     reporter.error(diagnostic.rule, `${printed}${diagnostic.message}`, location)
   }
   return Math.min(diagnostics.length, MAX_LOG_DIAGNOSTICS)
@@ -132,14 +152,10 @@ export function reportIncomplete(incomplete, reporter) {
       'Main-push lint',
       `${incompleteHeading(batch)} (${batch.reason})${output ? `:\n${output}` : '.'}`
     )
-    const more =
-      batch.files.length > MAX_LOGGED_PATHS
-        ? ` and ${batch.files.length - MAX_LOGGED_PATHS} more`
-        : ''
     // A run that reported some errors before stopping linted part of its paths.
     // A run that started may have linted some of its paths before it stopped, whatever it printed.
     const label = batch.ran !== false ? 'Not fully linted' : 'Not linted'
-    if (reporter.log(`${label}: ${batch.files.slice(0, MAX_LOGGED_PATHS).join(' ')}${more}`)) {
+    if (reporter.log(`${label}: ${logPaths(batch.files, ' ')}`)) {
       logged += 1
     }
   }
@@ -184,13 +200,8 @@ export function resolveReportedPaths(diagnostics, index) {
   }
 }
 
-// At most `max` characters, exactly, with a mark where it was cut.
 export function unreadableStatus(policy) {
   return policy.unreadable?.length > 0 ? ` [${policy.unreadable.length} unreadable input(s)]` : ''
-}
-
-function clip(text, max) {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
 // Why an untouched file was linted, within `budget` characters, and which policy changes that text shows. Every
@@ -203,9 +214,9 @@ export function planExplanation(policies, compact, noun, budget = SUMMARY_CAUSE_
     const [first] = policy.paths
     const inputs = `${policy.paths.length} changed input(s)${policy.unreadable?.length > 0 ? ', some unreadable' : ''}`
     const source = first
-      ? `${clip(first, MAX_PATH_CHARS)}: ${compact(first)}`
+      ? `${reportPath(first, MAX_PATH_CHARS)}: ${compact(first)}`
       : `no changed input in ${noun} can be named: its inputs cannot be read`
-    return `${clip(policy.why, MAX_WHY_CHARS)} [${inputs}] (${source})`
+    return `${clipMiddle(policy.why, MAX_WHY_CHARS)} [${inputs}] (${source})`
   }
   const counts = (shown) =>
     `${policies.length} lint policy change(s) cover it` +
@@ -261,8 +272,7 @@ async function reportAttribution({ diagnostics, plan, env, reporter, api }) {
       .filter((file) => !touched.has(file))
       .map((file) => [file, governingPolicies(file, plan.policies)])
   )
-  const prefix = (file) =>
-    `${clip(file, MAX_LOG_FILE_CHARS)}: not changed in ${noun}; linted because `
+  const prefix = (file) => `${reportPath(file)}: not changed in ${noun}; linted because `
   const logBudget = (file) => MAX_LOG_LINE_CHARS - prefix(file).length
   // Only inputs the report can show are looked up: each explanation is planned first with the longest compact
   // attribution, so the real one shows at least those changes, and only their first inputs.
@@ -307,7 +317,7 @@ async function reportAttribution({ diagnostics, plan, env, reporter, api }) {
       file,
       notice: pathNotice({ ambiguous: candidates }),
       ...unattributed(
-        `not attributed: oxlint reported this path, which could be any of ${candidates.join(', ')}`
+        `not attributed: oxlint reported this path, which could be any of ${logPaths(candidates, ', ', 400)}`
       )
     })),
     ...unverified.map((file) => ({
@@ -321,7 +331,7 @@ async function reportAttribution({ diagnostics, plan, env, reporter, api }) {
   let logged = 0
   for (const { file, logDescription, unclear, policyRow, notice } of rows) {
     // A path notice leads; every row clips the file's name, so what follows it always reaches the log.
-    const name = `${notice ? `${notice} ` : ''}${clip(file, MAX_LOG_FILE_CHARS)}`
+    const name = `${notice ? `${notice} ` : ''}${reportPath(file)}`
     const line =
       touched.has(file) && !unclear && !policyRow
         ? `${name}: changed in ${noun} by ${logDescription}`
@@ -360,14 +370,14 @@ export async function main({
   // clips those, so cutting the line can only drop detail.
   const walked =
     plan.dirs.length > 0
-      ? `; walking ${plan.dirs.length} director(ies): ${plan.dirs.map((dir) => clip(dir, MAX_LOG_FILE_CHARS)).join(', ')}`
+      ? `; walking ${plan.dirs.length} director(ies): ${logPaths(plan.dirs, ', ')}`
       : ''
   reporter.log(
     `Linting ${range} (${plan.scope}): ${plan.touched.length} changed candidate file(s), ${plan.files.length} named explicitly${walked}.`
   )
   for (const policy of plan.policies) {
     reporter.log(
-      `Lint policy changed${unreadableStatus(policy)}: linting everything under ${clip(policy.dir, MAX_LOG_FILE_CHARS)}, because ${policy.why}`
+      `Lint policy changed${unreadableStatus(policy)}: linting everything under ${reportPath(policy.dir)}, because ${clipMiddle(policy.why, 300)}`
     )
   }
   // The tracked-path index is best effort; without it no repeat is dropped, and the count says so.

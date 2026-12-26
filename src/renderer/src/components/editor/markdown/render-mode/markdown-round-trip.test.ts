@@ -1,18 +1,33 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
 import { encodeRawMarkdownHtmlForRichEditor } from '../../rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../../rich-markdown/schema/rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich-markdown-source-transport'
 import { getMarkdownRichModeUnsupportedReason } from './markdown-rich-mode'
+import { createRichMarkdownHtmlSuperscriptLinkContext } from '../../rich-markdown/citations/rich-markdown-html-superscript-link-context'
 
-function roundTripMarkdown(content: string): string {
+function createTestEditor(markdown: string): Editor {
   const codec = createRichMarkdownEditorCodec()
-  const editor = new Editor({
+  return new Editor({
     element: null,
-    extensions: createRichMarkdownExtensions({ codec }),
-    content: encodeRawMarkdownHtmlForRichEditor(content, codec),
+    extensions: createRichMarkdownExtensions({
+      codec,
+      htmlSuperscriptLinks: true,
+      htmlSuperscriptLinkContext: createRichMarkdownHtmlSuperscriptLinkContext({
+        sourceFilePath: '',
+        worktreeId: '',
+        worktreeRoot: null,
+        sourceOwner: { kind: 'unknown' }
+      })
+    }),
+    content: encodeRawMarkdownHtmlForRichEditor(markdown, codec, { htmlSuperscriptLinks: true }),
     contentType: 'markdown'
   })
+}
+
+function roundTripMarkdown(content: string): string {
+  const editor = createTestEditor(content)
 
   try {
     // Serialization can match byte-for-byte while schema-invalid content crashes on the next edit; check the document too.
@@ -24,13 +39,7 @@ function roundTripMarkdown(content: string): string {
 }
 
 function markdownAfterTextReplace(content: string, search: string, replacement: string): string {
-  const codec = createRichMarkdownEditorCodec()
-  const editor = new Editor({
-    element: null,
-    extensions: createRichMarkdownExtensions({ codec }),
-    content: encodeRawMarkdownHtmlForRichEditor(content, codec),
-    contentType: 'markdown'
-  })
+  const editor = createTestEditor(content)
 
   try {
     let from = -1
@@ -53,33 +62,46 @@ function markdownAfterTextReplace(content: string, search: string, replacement: 
   }
 }
 
-function markdownAfterTypingBesideImage(content: string, typed: string): string {
-  const codec = createRichMarkdownEditorCodec()
-  const editor = new Editor({
-    element: null,
-    extensions: createRichMarkdownExtensions({ codec }),
-    content: encodeRawMarkdownHtmlForRichEditor(content, codec),
-    contentType: 'markdown'
+describe('rich markdown round trip', () => {
+  it('keeps a paragraph that starts with a link whose text has a bracketed label', () => {
+    const markdown = 'Before\n\n[\\[RFC\\]: Auth](https://x.dev/12)\n\nAfter'
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+    expect(
+      roundTripMarkdown('Before\n\n[\\[RFC\\] Auth [v2]: login](https://x.dev/12)\n\nAfter')
+    ).toBe('Before\n\n[\\[RFC\\] Auth \\[v2\\]: login](https://x.dev/12)\n\nAfter')
   })
 
-  try {
-    let after = -1
-    editor.state.doc.descendants((node, pos) => {
-      if (after === -1 && node.type.name === 'image') {
-        after = pos + node.nodeSize
-      }
-    })
-    if (after === -1) {
-      throw new Error('Missing image node')
-    }
-    editor.view.dispatch(editor.state.tr.insertText(typed, after, after))
-    return editor.getMarkdown().trimEnd()
-  } finally {
-    editor.destroy()
-  }
-}
+  it('keeps a checklist example inside inline code as text', () => {
+    // Why: the task-list tokenizer found `- [ ]` after the backtick and turned the code into a checkbox.
+    const markdown = '`- [ ] Run tests` means pending.\n\n- [ ] Write docs'
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
 
-describe('rich markdown round trip', () => {
+  it.each([
+    ['./Setup Guide.md', './Setup%20Guide.md'],
+    ['./Setup Guide).md', './Setup%20Guide\\).md'],
+    ['./Setup (draft).md', './Setup%20(draft).md'],
+    ['./Setup\\\\(draft).md', './Setup\\\\(draft).md'],
+    // Why: a Windows folder link's final backslash escaped the closing paren, so the saved link read back as text.
+    ['.\\docs\\\\', '.\\docs\\\\']
+  ])('saves a link to %s as a destination that reads back', (href, saved) => {
+    expect(roundTripMarkdown(`See [the guide](<${href}>).`)).toBe(`See [the guide](${saved}).`)
+    expect(roundTripMarkdown(`See [the guide](${saved}).`)).toBe(`See [the guide](${saved}).`)
+    expect(roundTripMarkdown(`[ref]: <${href}>\n\nSee [the guide][ref].`)).toBe(
+      `See [the guide](${saved}).`
+    )
+  })
+
+  it('keeps typed backticks inside code next to a linked code span', () => {
+    const saved = markdownAfterTextReplace(
+      'Use [`key`](https://example.org)`value`.',
+      'value',
+      '`value`'
+    )
+    expect(saved).toBe('Use [`key`](https://example.org)`` `value` ``.')
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
@@ -87,47 +109,385 @@ describe('rich markdown round trip', () => {
         'Toggle',
         'Switch'
       )
-    ).toBe(
-      '<details class="orca-details">\n<summary>Switch ![i](x.png)</summary>\n\nBody\n\n</details>'
+    ).toBe('<details>\n<summary>Switch ![i](x.png)</summary>\n\nBody\n\n</details>')
+  })
+
+  it('keeps inline formatting and HTML after a fenced block in a tight list', () => {
+    const source = '- Run\n  ```js\n  call()\n  ```\n  Check **bold** and List<T>.'
+    expect(roundTripMarkdown(source)).toBe(
+      '- Run\n  ```js\n  call()\n  ```\n\n  Check **bold** and List<T>.'
     )
   })
 
-  it('keeps nested toggle bodies editable rather than inert raw html', () => {
-    const markdown = markdownAfterTextReplace(
-      [
-        '<details class="orca-details" open>',
-        '<summary>Outer</summary>',
-        '',
-        '<details class="orca-details" open>',
-        '<summary>Inner</summary>',
-        '',
-        'Body',
-        '',
-        '</details>',
-        '',
-        '</details>',
-        ''
-      ].join('\n'),
-      'Body',
-      'Edited body'
-    )
-    expect(markdown).toContain('Edited body')
+  it.each([
+    ['- \n- b', '- \n- b'],
+    ['* \n* b\n', '- \n- b'],
+    ['> - \n> - b\n', '> - \n> - b'],
+    ['- \n  - nested\n- b', '- \n  - nested\n- b'],
+    ['- \n  > q', '- \n  > q'],
+    ['- \n  text', '- text']
+  ])('keeps the list whose first line is blank in %j across two saves', (source, expected) => {
+    const once = roundTripMarkdown(source)
+    expect(once).toBe(expected)
+    expect(roundTripMarkdown(once)).toBe(expected)
   })
 
-  it('preserves a standalone image as its own block', () => {
-    expect(roundTripMarkdown('Intro\n\n![shot](shot.png)\n\nOutro\n')).toBe(
-      'Intro\n\n![shot](shot.png)\n\nOutro'
-    )
-    // Standalone images must stay in paragraphs so adjacent typing joins the same block.
-    expect(markdownAfterTypingBesideImage('Intro\n\n![shot](shot.png)\n\nOutro\n', 'X')).toBe(
-      'Intro\n\n![shot](shot.png)X\n\nOutro'
+  it('keeps the parent bullet a paragraph when Enter then Tab leaves an empty nested bullet', () => {
+    const editor = createTestEditor('- one\n- two\n')
+    try {
+      editor.commands.setTextSelection('- one'.length + 1)
+      expect(editor.state.selection.$from.parentOffset).toBe('one'.length)
+      expect(editor.commands.splitListItem('listItem')).toBe(true)
+      expect(editor.commands.sinkListItem('listItem')).toBe(true)
+      const reopened = createTestEditor(editor.getMarkdown())
+      try {
+        expect(reopened.getJSON()).toEqual(editor.getJSON())
+      } finally {
+        reopened.destroy()
+      }
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it.each(['- a\n\n  ---\n- b', '- a\n\n  b\n\n  - \n- c'])(
+    'does not turn list item text above a dash line into a heading in %j',
+    (source) => {
+      const editor = createTestEditor(source)
+      const reopened = createTestEditor(editor.getMarkdown())
+      try {
+        expect(JSON.stringify(editor.getJSON())).not.toContain('heading')
+        expect(reopened.getJSON()).toEqual(editor.getJSON())
+      } finally {
+        reopened.destroy()
+        editor.destroy()
+      }
+    }
+  )
+
+  it('passes later fenced code through verbatim after a fence that directly follows a paragraph', () => {
+    const markdown = 'Intro\n```text\na\n```\n\nBetween\n\n```java\nList<T> items;\n```\n'
+    expect(encodeRawMarkdownHtmlForRichEditor(markdown, createRichMarkdownEditorCodec())).toBe(
+      markdown
     )
   })
 
-  it('keeps fences indented up to three spaces, as inside a list item', () => {
-    const listFence = '- step\n\n    ```tsx\n    <Image src="a" />\n    ```\n'
-    expect(roundTripMarkdown(listFence)).toBe('- step\n  ```tsx\n  <Image src="a" />\n  ```')
-    expect(getMarkdownRichModeUnsupportedReason(listFence)).toBeNull()
-    expect(roundTripMarkdown('  ```ts\n  const a = 1\n  ```\n')).toBe('```ts\nconst a = 1\n```')
+  it('ends inline code spans at the paragraph and keeps unmatched backticks literal', () => {
+    const listMarkdown =
+      '* item\n  ```ts\n  x\n  ```\n* stray `a\n* `List<T>`\n\n\nPress ``` then `List<T>`\n'
+    expect(encodeRawMarkdownHtmlForRichEditor(listMarkdown, createRichMarkdownEditorCodec())).toBe(
+      listMarkdown
+    )
+
+    const htmlMarkdown =
+      'Intro:\n```\ncode\n```\nPress the ` key, then run `make`.\n\n<div>x</div>\n\nSee `foo`.\n'
+    const codec = createRichMarkdownEditorCodec()
+    const encoded = encodeRawMarkdownHtmlForRichEditor(htmlMarkdown, codec)
+    expect(encoded).toContain(codec.transport.create('inline-html', '<div>'))
+    expect(encoded.endsWith('\n\nSee `foo`.\n')).toBe(true)
+    expect(getMarkdownRichModeUnsupportedReason(htmlMarkdown)).toBeNull()
+  })
+
+  it.each([
+    [
+      'a CRLF multi-line JSX fence',
+      '<div>x</div>\r\n\r\n```tsx\r\n<Button\r\n  onClick={go}\r\n/>\r\n```\r\n\r\nAfter.\r\n'
+    ],
+    ['a shell fence', '<div>x</div>\n\n```sh\npsql db <dump.sql\n```\n\n* step -> done\n']
+  ])('does not compare HTML-looking text in %s against the round trip', (_name, markdown) => {
+    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
+  })
+
+  it('opens a fence on the same line as a list marker', () => {
+    const codec = createRichMarkdownEditorCodec()
+    const encoded = encodeRawMarkdownHtmlForRichEditor(
+      '- ```ts\n  List<T> a;\n  ```\n\nText <b>x</b>\n\n```\nMap<K>\n```\n',
+      codec
+    )
+    expect(encoded).toBe(
+      `- \`\`\`ts\n  List<T> a;\n  \`\`\`\n\nText ${codec.transport.create('inline-html', '<b>')}x${codec.transport.create('inline-html', '</b>')}\n\n\`\`\`\nMap<K>\n\`\`\`\n`
+    )
+    const fencedListFence = '```\n- ```\nList<T>\n```\n'
+    expect(encodeRawMarkdownHtmlForRichEditor(fencedListFence, codec)).toBe(fencedListFence)
+  })
+})
+
+describe('rich markdown code fence length', () => {
+  function reopenedBlocks(markdown: string): { type: string; text: string }[] {
+    const editor = createTestEditor(markdown)
+    try {
+      return editor.state.doc.children.map((node) => ({
+        type: node.type.name,
+        text: node.textContent
+      }))
+    } finally {
+      editor.destroy()
+    }
+  }
+
+  it.each([
+    [
+      'a ```js sample inside a ````md block',
+      '````md\n```js\nx\n```\n````\n\nAfter\n',
+      '```js\nx\n```'
+    ],
+    ['a ``` line inside a ~~~ block', '~~~md\n```\nx\n```\n~~~\n\nAfter\n', '```\nx\n```'],
+    [
+      'a ```` line inside a ````` block',
+      '`````md\n````\nx\n````\n`````\n\nAfter\n',
+      '````\nx\n````'
+    ],
+    [
+      'a ``` line indented three spaces',
+      '````md\n   ```\nx\n   ```\n````\n\nAfter\n',
+      '   ```\nx\n   ```'
+    ],
+    ['a ~~~ line inside a ~~~~ block', '~~~~txt\n~~~\nx\n~~~\n~~~~\n\nAfter\n', '~~~\nx\n~~~'],
+    [
+      'a ```~~~ line, which marked reads as a closing fence',
+      '````md\n```~~~\nx\n````\n\nAfter\n',
+      '```~~~\nx'
+    ]
+  ])('keeps %s as one block', (_name, source, code) => {
+    const once = roundTripMarkdown(source)
+
+    expect(roundTripMarkdown(once)).toBe(once)
+    expect(reopenedBlocks(once)).toEqual([
+      { type: 'codeBlock', text: expect.stringContaining(code) },
+      { type: 'paragraph', text: 'After' }
+    ])
+  })
+
+  it('writes a longer fence than the longest fence-like line in the code', () => {
+    expect(roundTripMarkdown('````md\n```js\nx\n```\n````\n')).toBe('````md\n```js\nx\n```\n````')
+    expect(roundTripMarkdown('`````md\n````\nx\n````\n`````\n')).toBe(
+      '`````md\n````\nx\n````\n`````'
+    )
+  })
+})
+
+describe('rich markdown ordered list start numbers', () => {
+  it.each([
+    [' 9. Run tests\n10. Publish\n11. Verify', '9. Run tests\n10. Publish\n11. Verify'],
+    [
+      '1. Release\n\n    9. Run tests\n   10. Publish\n   11. Verify\n2. Done',
+      '1. Release\n   \n   9. Run tests\n   10. Publish\n   11. Verify\n2. Done'
+    ],
+    ['  1. a\n1. b\n2. c', '1. a\n2. b\n3. c'],
+    [' 1. a\n2. b\n 3. c', '1. a\n2. b\n3. c']
+  ])('keeps every ordered item in %j through a round trip', (markdown, expected) => {
+    const saved = roundTripMarkdown(markdown)
+    expect(saved).toBe(expected)
+    expect(roundTripMarkdown(saved)).toBe(expected)
+  })
+
+  it('falls back to 1 when the start is not a number', () => {
+    // An HTML paste of <ol start="x"> parses its start as NaN.
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'orderedList',
+            attrs: { start: Number.NaN },
+            content: [
+              {
+                type: 'listItem',
+                content: [{ type: 'paragraph', content: [{ type: 'text', text: 'a' }] }]
+              }
+            ]
+          }
+        ]
+      }
+    })
+    try {
+      expect(editor.getMarkdown()).toBe('1. a')
+    } finally {
+      editor.destroy()
+    }
+  })
+})
+
+describe('rich markdown heading closing sequence', () => {
+  it.each([
+    ['Issue #', '# Issue \\#'],
+    ['Issue ##', '# Issue \\##'],
+    ['#', '# \\#'],
+    ['C#', '# C#'],
+    ['Title\t#', '# Title\t#'],
+    ['Issue #1', '# Issue #1']
+  ])('saves heading text %j so it reopens unchanged', (typed, expected) => {
+    const saved = markdownAfterTextReplace('# Title', 'Title', typed)
+    expect(saved).toBe(expected)
+    expect(roundTripMarkdown(saved)).toBe(expected)
+  })
+})
+
+describe('rich markdown table cell pipes', () => {
+  const table = (cell: string): string => `| a | b |\n|---|---|\n| x | ${cell} |\n`
+
+  function cellTexts(markdown: string): string[][] {
+    const editor = createTestEditor(markdown)
+    try {
+      const rows: string[][] = []
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === 'tableRow') {
+          const cells: string[] = []
+          node.forEach((cell) => cells.push(cell.textContent))
+          rows.push(cells)
+        }
+      })
+      return rows
+    } finally {
+      editor.destroy()
+    }
+  }
+
+  it.each([
+    ['a typed pipe', table('z'), 'z', 'z | w', '| x   | z \\| w |', 'z | w'],
+    ['an escaped pipe', table('z \\| w'), 'z', 'q', '| x   | q \\| w |', 'q | w'],
+    ['a pipe in a code span', table('`a | b`'), 'a | b', 'a | c', '| x   | `a \\| c` |', 'a | c'],
+    [
+      'a pipe after an escaped backslash',
+      table('a\\\\\\|b'),
+      'a',
+      'a',
+      '| x   | a\\\\\\|b |',
+      'a\\|b'
+    ]
+  ])('keeps %s inside its cell', (_name, source, search, replacement, row, cell) => {
+    const markdown = markdownAfterTextReplace(source, search, replacement)
+    expect(markdown.split('\n').at(-1)).toBe(row)
+    expect(cellTexts(markdown).at(-1)).toEqual(['x', cell])
+  })
+
+  it.each([
+    ['a document link alias', table('[[guide|Guide]]'), '| x   | [[guide|Guide]] |'],
+    [
+      'a pipe in an html attribute',
+      table('<span title="a|b">x</span>'),
+      '| x   | <span title="a|b">x</span> |'
+    ],
+    [
+      'a pipe beside a document link',
+      table('a \\| [[guide|Guide]]'),
+      '| x   | a \\| [[guide|Guide]] |'
+    ],
+    [
+      'a pipe in a superscript link label',
+      table('<sup><a href="https://x/a|b">l|m</a></sup>'),
+      '| x   | <sup><a href="https://x/a|b">l|m</a></sup> |'
+    ],
+    [
+      'a pipe in a code span holding html',
+      table('`<b title="a|b">`'),
+      '| x   | `<b title="a\\|b">` |'
+    ],
+    [
+      'a pipe after a longer backtick run in a code span',
+      table('``a```b<span title="x\\|y">``'),
+      '| x   | `a```b<span title="x\\|y">` |'
+    ]
+  ])('does not rewrite %s', (_name, source, row) => {
+    const once = roundTripMarkdown(source)
+    expect(once.split('\n').at(-1)).toBe(row)
+    expect(roundTripMarkdown(once)).toBe(once)
+    expect(cellTexts(once).at(-1)).toHaveLength(2)
+  })
+
+  describe('after an edit to another cell in the row', () => {
+    it('preserves whitespace in inline code across cells', () => {
+      const saved = markdownAfterTextReplace(table('`a  b\tc`'), 'x', 'y')
+      expect(cellTexts(saved).at(-1)).toEqual(['y', 'a  b\tc'])
+    })
+
+    it.each([
+      ['an uppercase superscript link', '<SUP><a href="https://x/a|b">l|m</a></SUP>'],
+      ['a superscript link with a spaced closer', '<sup><a href="https://x/a|b">l|m</a></sup >'],
+      ['an escaped document link opener', '\\[[a\\|b\\]](u)']
+    ])('keeps %s byte-identical', (_name, cell) => {
+      const saved = markdownAfterTextReplace(table(cell), 'x', 'y')
+      expect(saved.split('\n').at(-1)).toBe(`| y   | ${cell} |`)
+      expect(cellTexts(saved).at(-1)).toHaveLength(2)
+    })
+  })
+})
+
+describe('rich markdown merged table cells', () => {
+  it('keeps every value under its heading', () => {
+    const editor = createTestEditor('x')
+    try {
+      editor.commands.setContent(
+        `<table>
+          <tr><th rowspan="2">Region</th><th colspan="3">Sales</th></tr>
+          <tr><th>2023</th><th colspan="2">2024</th></tr>
+          <tr><td colspan="2">Total</td><td colspan="2">32</td></tr>
+        </table>`
+      )
+      expect(editor.getMarkdown()).toBe(
+        [
+          '',
+          '| Region | Sales |      |',
+          '| ------ | ----- | ---- |',
+          '|        | 2023  | 2024 |',
+          '| Total  |       | 32   |',
+          ''
+        ].join('\n')
+      )
+    } finally {
+      editor.destroy()
+    }
+  })
+})
+
+describe('rich markdown linked images', () => {
+  it.each([
+    [
+      '[![CI](b.svg)](https://a.b/ci) [![npm](n.svg)](<https://a.b/my pkg> "Say \\"hi\\"")',
+      '[![CI](b.svg)](https://a.b/ci) [![npm](n.svg)](https://a.b/my%20pkg "Say \\"hi\\"")'
+    ],
+    [
+      '[![a](i.png)x](https://a.b "Say \\"hi\\"")',
+      '[![a](i.png)](https://a.b "Say \\"hi\\"")[x](https://a.b "Say \\"hi\\"")'
+    ],
+    [
+      '[text ![a](i.png)](https://a.b) plain',
+      '[text](https://a.b) [![a](i.png)](https://a.b) plain'
+    ]
+  ])('keeps the target of %j without linking its neighbours', (source, expected) => {
+    expect(roundTripMarkdown(source)).toBe(expected)
+    expect(roundTripMarkdown(expected)).toBe(expected)
+  })
+})
+
+describe('rich markdown links around inline HTML', () => {
+  it.each([
+    '[<img src="logo.svg" alt="Logo" />](https://a.b)',
+    '# Docs [<img width="100" src="logo.svg">](https://a.b/docs "Home")',
+    'See [<b>bold</b> text](https://a.b) and [<img src="i.png">](https://a.b/i) here.',
+    '<b>bold</b> next to [text](https://a.b)'
+  ])('keeps the link in %j', (source) => {
+    expect(roundTripMarkdown(source)).toBe(source)
+  })
+})
+
+describe('rich markdown entity references', () => {
+  it.each([
+    ['a&nbsp;b &mdash; &copy; &#123; &#x41;', 'a\u00a0b — © { A'],
+    ['&#60;b&#62; &#38;copy; &copycat; a&#10;b', '&lt;b&gt; &amp;copy; &amp;copycat; a&amp;#10;b'],
+    ['&#36;x&#36; a&#64;b.co www&#46;b.co', '&amp;#36;x&amp;#36; a&amp;#64;b.co www&amp;#46;b.co'],
+    ['C&#43;&#43; and C&#43;&#43;', 'C&amp;#43;&amp;#43; and C&amp;#43;&amp;#43;'],
+    ['&nbsp;&nbsp;', '&#160;&#160;'],
+    ['x\n\n&nbsp;&nbsp;', 'x\n\n&#160;&#160;'],
+    ['&emsp;x **a**&nbsp;b', '\u2003x **a**\u00a0b'],
+    ['# &nbsp;x&nbsp;', '# &#160;x&#160;'],
+    ['1. &nbsp;x\n2. y&nbsp;', '1. &#160;x\n2. y&#160;'],
+    ['a **&nbsp;b&nbsp;** c', 'a **&#160;b&#160;** c'],
+    ['`&copy;` [&nbsp;](https://a.b)', '`&copy;` [&#160;](https://a.b)']
+  ])('reads the references in %j as their characters', (source, expected) => {
+    expect(roundTripMarkdown(source)).toBe(expected)
+    expect(roundTripMarkdown(expected)).toBe(expected)
   })
 })

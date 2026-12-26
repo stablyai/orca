@@ -11,7 +11,7 @@ import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 
-import type { OrcaRuntimeWithSidebarTemporal } from './orca-runtime-sidebar-temporal'
+import type { SidebarFacts } from './sidebar-facts'
 import type { PairedServerRowsSnapshot } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
 import type { PairedServerRowsProducer } from './workspace-rows/paired-server-rows-producer'
 import type { WorkspaceLifecycleQueue } from '../workspaces/lifecycle/workspace-lifecycle-queue'
@@ -31,7 +31,7 @@ import { parseExecutionHostId } from '../../../shared/execution-host/execution-h
 import { keyWorkspaceActivityByRow } from '../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
 
 export type SidebarInputsFeedSources = {
-  facts: OrcaRuntimeWithSidebarTemporal
+  facts: SidebarFacts
   pairedServerRows: PairedServerRowsProducer
   workspaceLifecycle: WorkspaceLifecycleQueue
   workspaceRows: WorkspaceRowsProducer
@@ -41,6 +41,7 @@ export type SidebarInputsFeedSources = {
     listener: (event: RuntimeClientEvent) => void,
     options: { consumesTerminalSideEffects: false }
   ) => () => void
+  onInstallationIdLoaded?: (installationId: string) => void
 }
 
 /** Every merged producer's snapshot, keyed per entity: a change re-sends only what it touched. */
@@ -79,6 +80,9 @@ export function sidebarInputsFeedDomains(
   const installationLoaded = readStoreInstallationId(null, getCanonicalUserDataPath()).then(
     (id) => {
       installationId = id
+      if (id) {
+        sources.onInstallationIdLoaded?.(id)
+      }
     }
   )
   const requireStore = (): RuntimeStore => {
@@ -102,18 +106,18 @@ export function sidebarInputsFeedDomains(
           ...keyWorkspaceActivityByRow(facts.getWorkspaceActivityFacts().facts, rows),
           ...buildPairedServerActivityFacts(
             pairedSnapshot().servers,
-            (hostId) => sources.store()?.getWorkspaceSession?.(hostId) ?? null
+            (hostId) => sources.store()?.getWorkspaceSession(hostId) ?? null
           )
         }
       },
       ready: () => workspaceRows.ready(),
       watch: (changed) => {
         const detaches = [
-          facts.workspaceActivityFacts.revision.onChange(changed),
+          facts.workspaceActivity.facts.revision.onChange(changed),
           workspaceRows.revision.onChange(changed),
           pairedServerRows.revision.onChange(changed),
           // This desktop's saved session for a paired server holds its browser and chat tabs there.
-          sources.store()?.onWorkspaceSessionWritten?.((hostId) => {
+          sources.store()?.onWorkspaceSessionWritten((hostId) => {
             if (hostId === null || parseExecutionHostId(hostId)?.kind === 'runtime') {
               changed()
             }
@@ -222,7 +226,7 @@ export function sidebarInputsFeedDomains(
         const store = sources.store()
         const detaches = [
           watchCatalog(changed),
-          store?.onWorkspaceSessionWritten?.(() => changed()),
+          store?.onWorkspaceSessionWritten(() => changed()),
           // Pins, settings (saved with or without notifying), UI, and catalog saves (repos, folders, SSH).
           store?.onStateWritten?.((domains, options) => {
             if (

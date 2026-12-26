@@ -1,6 +1,6 @@
 import { DEAD_MAN_SLOT_HOLD_MS } from './cell-dead-man-trip-slot.js'
 
-// Publish raw mode so DB placement can use tripped reserve cells despite unreachable feeds. Write while switch says reserve plus one db exit write; step 5 off adds no writes.
+// Publish raw mode so DB placement can use tripped reserve cells despite unreachable feeds. Write while switch says reserve plus one db exit write; with reserve off there are no writes.
 export const CELL_ADMIT_EFFECTIVE_REFRESH_MS = 15_000
 const CELL_ADMIT_EFFECTIVE_FAILURE_LOG_MS = 60_000
 // A held dead-man asks for a trip slot this often; each ask is one short locked transaction.
@@ -37,9 +37,11 @@ export class CellAdmitEffectiveWriter {
     switchReserve: boolean,
     trip?: { slots: number; permit: () => void } | null
   ): void {
-    if (switchReserve) this.owed = true
-    else if (!this.owed) return
-    else if (this.written?.mode === 'db' && !this.inFlight) {
+    if (switchReserve) {
+      this.owed = true
+    } else if (!this.owed) {
+      return
+    } else if (this.written?.mode === 'db' && !this.inFlight) {
       this.owed = false
       return
     }
@@ -55,12 +57,17 @@ export class CellAdmitEffectiveWriter {
     const claimTrip = this.input.claimTrip
     if (switchReserve && trip && claimTrip && at - this.claimedAt >= DEAD_MAN_SLOT_CLAIM_RETRY_MS) {
       this.claimedAt = at
-      this.settle('db', at, switchReserve, claimTrip(trip.slots).then((claimed) => {
-        if (claimed) {
-          trip.permit()
-        }
-        return claimed
-      }))
+      this.settle(
+        'db',
+        at,
+        switchReserve,
+        claimTrip(trip.slots).then((claimed) => {
+          if (claimed) {
+            trip.permit()
+          }
+          return claimed
+        })
+      )
       return
     }
     const mode = switchReserve ? rawMode : 'db'
@@ -69,12 +76,22 @@ export class CellAdmitEffectiveWriter {
       this.written.mode !== mode ||
       at - this.written.at >= CELL_ADMIT_EFFECTIVE_REFRESH_MS
     if (due) {
-      this.settle(mode, at, switchReserve, this.input.write(mode).then(() => true))
+      this.settle(
+        mode,
+        at,
+        switchReserve,
+        this.input.write(mode).then(() => true)
+      )
     }
   }
 
   // `write` resolves false when it wrote nothing (a claim with every slot taken).
-  private settle(mode: 'db' | 'reserve', at: number, switchReserve: boolean, write: Promise<boolean>): void {
+  private settle(
+    mode: 'db' | 'reserve',
+    at: number,
+    switchReserve: boolean,
+    write: Promise<boolean>
+  ): void {
     this.inFlight = true
     void write
       .then((wrote) => {
@@ -87,7 +104,9 @@ export class CellAdmitEffectiveWriter {
         }
       })
       .catch((error: unknown) => {
-        if (at - this.failureLoggedAt < CELL_ADMIT_EFFECTIVE_FAILURE_LOG_MS) return
+        if (at - this.failureLoggedAt < CELL_ADMIT_EFFECTIVE_FAILURE_LOG_MS) {
+          return
+        }
         this.failureLoggedAt = at
         ;(this.input.log ?? ((line: string) => console.warn(line)))(
           JSON.stringify({

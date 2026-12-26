@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger
 } from '../../../ui/dropdown-menu'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 // Sonner hides toasts through collapsed stacking or its visible-toast limit.
 function isHiddenInToastStack(toastElement: Element): boolean {
@@ -30,8 +31,8 @@ export function WorktreeForceDeleteButton({
   size = 'sm',
   disabled = false,
   buttonRef,
-  fullWidth = false,
   menuSide,
+  menuAlign = 'end',
   moreActionsLabel,
   alwaysForceDeleteLabel,
   alwaysForceDeleteDescription,
@@ -44,8 +45,8 @@ export function WorktreeForceDeleteButton({
   size?: 'sm' | 'default'
   disabled?: boolean
   buttonRef?: Ref<HTMLButtonElement>
-  fullWidth?: boolean
   menuSide?: 'top' | 'bottom'
+  menuAlign?: 'start' | 'end'
   moreActionsLabel?: string
   alwaysForceDeleteLabel?: string
   alwaysForceDeleteDescription?: string
@@ -54,7 +55,9 @@ export function WorktreeForceDeleteButton({
   const t = useTranslate()
   const [isSaving, setIsSaving] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [menuAlignOffset, setMenuAlignOffset] = useState(0)
   const groupRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const isToastHidden = (): boolean => {
     const toastElement = groupRef.current?.closest('[data-sonner-toast]')
     return toastElement ? isHiddenInToastStack(toastElement) : false
@@ -95,7 +98,7 @@ export function WorktreeForceDeleteButton({
         } catch (error) {
           toast.error(
             t('workspaceDeletion.preferenceSaveFailed', 'Could not save deletion preference'),
-            { description: error instanceof Error ? error.message : String(error) }
+            { description: errorMessage(error) }
           )
           return false
         }
@@ -117,13 +120,21 @@ export function WorktreeForceDeleteButton({
       onOpenChange={(open) => {
         // Hidden toast chevrons can still take keys; forbid opening detached-looking menus.
         if (!open || !isToastHidden()) {
+          if (open && menuAlign === 'start' && groupRef.current && triggerRef.current) {
+            setMenuAlignOffset(
+              Math.round(
+                groupRef.current.getBoundingClientRect().left -
+                  triggerRef.current.getBoundingClientRect().left
+              )
+            )
+          }
           setMenuOpen(open)
         }
       }}
     >
       <ButtonGroup
         ref={groupRef}
-        className={fullWidth ? 'w-full' : undefined}
+        className="max-w-full"
         onBlur={(event) => {
           if (
             event.relatedTarget instanceof HTMLElement &&
@@ -139,7 +150,7 @@ export function WorktreeForceDeleteButton({
           variant="destructive"
           size={size}
           disabled={disabled || isSaving}
-          className={fullWidth ? 'min-w-0 flex-1' : undefined}
+          className="min-w-0 shrink"
           onClick={forceDelete}
         >
           {children ?? t('auto.components.sidebar.delete.worktree.flow.2b20ce87b3', 'Force Delete')}
@@ -147,6 +158,7 @@ export function WorktreeForceDeleteButton({
         {onAlwaysForceDelete ? (
           <DropdownMenuTrigger asChild>
             <Button
+              ref={triggerRef}
               type="button"
               variant="destructive"
               size={size === 'sm' ? 'icon-sm' : 'icon'}
@@ -162,7 +174,8 @@ export function WorktreeForceDeleteButton({
       </ButtonGroup>
       {onAlwaysForceDelete ? (
         <DropdownMenuContent
-          align="end"
+          align={menuAlign}
+          alignOffset={menuAlign === 'start' ? menuAlignOffset : 0}
           side={menuSide}
           // Sonner restores toast focus on blur; the portaled menu owns its focus.
           onFocus={(event) => event.stopPropagation()}

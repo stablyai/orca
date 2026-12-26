@@ -3,28 +3,27 @@ import { useMemo } from 'react'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import {
-  clearMetadataRequestStore,
-  createMetadataRequestStore
-} from '../metadata/metadata-request-cache'
+import { createMetadataRequestStore } from '../metadata/metadata-request-cache'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
+import {
+  getGitHubLabelColor,
+  normalizeGitHubLabelColor,
+  splitGitHubLabelEntries,
+  type GitHubLabelEntry
+} from '../../../../../shared/github/work-items/label-colors'
 import { useMetadataListRequest, type MetadataListState } from '../metadata/useMetadataListRequest'
+import type { RepoLabelsMetadataState } from './useGitHubRepoMetadata'
 
-const slugLabelStore = createMetadataRequestStore<string[]>()
+const slugLabelStore = createMetadataRequestStore<GitHubLabelEntry[]>()
 const slugAssigneeStore = createMetadataRequestStore<GitHubAssignableUser[]>()
-
-export function clearGitHubSlugMetadataCache(): void {
-  clearMetadataRequestStore(slugLabelStore)
-  clearMetadataRequestStore(slugAssigneeStore)
-}
 
 export function useRepoLabelsBySlug(
   owner: string | null,
   repo: string | null,
   ownerTarget?: RuntimeClientTarget | null,
   host?: string
-): MetadataListState<string> {
+): RepoLabelsMetadataState {
   const target: RuntimeClientTarget = ownerTarget ?? { kind: 'local' }
   const authority = useGitHubOperationScope(target)
   const selectedOwner = owner ?? ''
@@ -36,7 +35,7 @@ export function useRepoLabelsBySlug(
       ? `runtime:${target.environmentId}:${repositoryKey}`
       : repositoryKey
 
-  return useMetadataListRequest({
+  const result = useMetadataListRequest<GitHubLabelEntry>({
     cacheKey,
     store: slugLabelStore,
     errorFallback: 'Failed to load labels',
@@ -51,9 +50,22 @@ export function useRepoLabelsBySlug(
           if (!res.ok) {
             throw new Error(res.error.message)
           }
-          return res.labels
+          return res.labels.map((name) => {
+            const color = normalizeGitHubLabelColor(getGitHubLabelColor(res.labelColors, name))
+            return color ? { name, color } : { name }
+          })
         })
   })
+  const { labels: data, labelColors } = useMemo(
+    () => splitGitHubLabelEntries(result.data),
+    [result.data]
+  )
+  return {
+    data,
+    labelColors,
+    loading: result.loading,
+    error: result.error
+  }
 }
 
 export function useRepoAssigneesBySlug(

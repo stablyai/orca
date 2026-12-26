@@ -1,4 +1,6 @@
 import { EmulatorError } from '../emulator-errors'
+import { normalizeFrame, type NormalizedAxFrame } from '../serve-sim-ax-normalization'
+import type { DeviceScreenSize } from './android-input-mapping'
 
 export type AndroidAxBounds = { left: number; top: number; right: number; bottom: number }
 
@@ -12,6 +14,8 @@ export type AndroidAxNode = {
   enabled?: boolean
   focused?: boolean
   bounds?: AndroidAxBounds
+  /** `bounds` as 0..1 of the screen, the coordinates tap and gesture take. */
+  frame?: NormalizedAxFrame
   children: AndroidAxNode[]
 }
 
@@ -31,8 +35,11 @@ export function parseAndroidBounds(value: string): AndroidAxBounds | null {
   }
 }
 
-/** Return a synthetic root containing the top-level Android nodes. */
-export function parseUiAutomatorXml(xml: string): AndroidAxNode {
+/** Return a synthetic root containing the top-level Android nodes; `naturalSize` adds their frames. */
+export function parseUiAutomatorXml(
+  xml: string,
+  naturalSize?: DeviceScreenSize | null
+): AndroidAxNode {
   if (xml.trim() === '') {
     throw new EmulatorError('emulator_error', 'Cannot parse empty uiautomator XML')
   }
@@ -50,13 +57,27 @@ export function parseUiAutomatorXml(xml: string): AndroidAxNode {
   }
   const topLevel =
     root.tag === 'node' ? [root] : root.children.filter((child) => child.tag === 'node')
-  return { children: topLevel.map(mapNode) }
+  const screen = naturalSize ? rotatedScreen(naturalSize, root.attributes['rotation']) : null
+  return { children: topLevel.map((node) => mapNode(node, screen)) }
 }
 
-function mapNode(raw: RawElement): AndroidAxNode {
+// Bounds follow the current rotation, while `wm size` always reports the natural orientation.
+function rotatedScreen(size: DeviceScreenSize, rotation: string | undefined): NormalizedAxFrame {
+  const sideways = rotation === '1' || rotation === '3'
+  return {
+    x: 0,
+    y: 0,
+    width: sideways ? size.height : size.width,
+    height: sideways ? size.width : size.height
+  }
+}
+
+function mapNode(raw: RawElement, screen: NormalizedAxFrame | null): AndroidAxNode {
   const attrs = raw.attributes
   const node: AndroidAxNode = {
-    children: raw.children.filter((child) => child.tag === 'node').map(mapNode)
+    children: raw.children
+      .filter((child) => child.tag === 'node')
+      .map((child) => mapNode(child, screen))
   }
   setString(node, 'className', attrs['class'])
   setString(node, 'text', attrs['text'])
@@ -69,6 +90,13 @@ function mapNode(raw: RawElement): AndroidAxNode {
   const bounds = attrs['bounds'] === undefined ? null : parseAndroidBounds(attrs['bounds'])
   if (bounds) {
     node.bounds = bounds
+    if (screen) {
+      const { left, top, right, bottom } = bounds
+      node.frame = normalizeFrame(
+        { x: left, y: top, width: right - left, height: bottom - top },
+        screen
+      )
+    }
   }
   return node
 }

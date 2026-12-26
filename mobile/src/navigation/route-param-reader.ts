@@ -14,3 +14,14 @@ export function readWorkspaceRouteExecutionHost(
   // Expo can decode the host segment inside the route param before we match the desktop catalog.
   return canonicalExecutionHostId(firstParam(value)) ?? undefined
 }
+
+export function workspaceExecutionHostsMatch(
+  left: string | string[] | undefined,
+  right: string | string[] | undefined
+): boolean {
+  const a = readWorkspaceRouteExecutionHost(left)
+  const b = readWorkspaceRouteExecutionHost(right)
+  return (
+    (!firstParam(left) || a !== undefined) && (!firstParam(right) || b !== undefined) && a === b
+  )
+}

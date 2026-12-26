@@ -8,7 +8,10 @@ import {
   type CodexHistoryTranslator,
   type CodexJournalTranslatorDeps
 } from './codex-structured-journal-contracts'
-import { settleCodexJournalSession } from './codex-structured-journal-settlement'
+import {
+  settleCodexGoneCommands,
+  settleCodexJournalSession
+} from './codex-structured-journal-settlement'
 import {
   restoreCodexHistoryItem,
   restoreCodexJournalThread
@@ -29,13 +32,6 @@ export function createCodexJournalTranslator(
 ): CodexJournalTranslator {
   const { restoreThread: _history, ...live } = createCodexTranslation(deps)
   return live
-}
-
-export function createCodexHistoryTranslator(
-  deps: CodexJournalTranslatorDeps
-): CodexHistoryTranslator {
-  const { restoreThread, dispose } = createCodexTranslation(deps)
-  return { restoreThread, dispose }
 }
 
 function createCodexTranslation(
@@ -84,13 +80,16 @@ function createCodexTranslation(
   })
 
   return {
-    seedTurnOrdinals: (threadId, turnId, ids) =>
-      ids.forEach((id) => items.ordinals.ordinalFor(threadId, turnId, id)),
+    seedTurnOrdinals: (threadId, turnId, ids, restored) =>
+      items.ordinals.seed(threadId, turnId, ids, restored),
+    seedSavedRows: (rows) => rows?.forEach((identity, key) => items.identities.set(key, identity)),
     seedRunningItems: (threadId, turnId, running, identities) =>
       running.map((item, i) => items.seedRunning(threadId, turnId, item, identities?.[i])),
     seedRunningOutput: (threadId, itemId, output) =>
       items.streams.seedText(threadId, itemId, output),
     seedKeptTurns: (threadId, turns) => turnBoundaries.seedKept(threadId, turns),
+    settleGoneCommands: (owner, threadId, itemIds) =>
+      settleCodexGoneCommands({ owner, threadId, itemIds, sink: deps.sink, items, attributionFor }),
     restoreThread: (threadId, thread) => {
       resetActivityReader(threadId)
       return restoreCodexJournalThread({
@@ -169,6 +168,7 @@ function createCodexTranslation(
         contextUsage.sessionSettled(event.sessionId, settledTurnIds)
         clearActivity()
         items.activeItems.clear()
+        items.openText.clear()
         prompts.pending.clear()
         turnBoundaries.clear()
         compactions.clear()
@@ -176,13 +176,14 @@ function createCodexTranslation(
         return CODEX_JOURNAL_ADMITTED
       }
       if (event.type === 'notification') {
-        const streamResult = items.streams.handle(event.threadId, event.method, event.params)
+        const streamResult = items.openText.handleStream(event)
         if (streamResult.handled) {
           return publishActivity(event, streamResult.admission)
         }
         if (event.method === CODEX_TOKEN_USAGE_METHOD) {
           const capturedAt = event.observedAt ?? deps.now?.() ?? Date.now()
           const { threadId, params } = event
+          compactions.observeUsage(threadId, params)
           contextUsage.recordPrimary(primaryThreadId, {
             activeTurns,
             attributionFor,
@@ -191,6 +192,10 @@ function createCodexTranslation(
             capturedAt
           })
           return publishActivity(event, CODEX_JOURNAL_ADMITTED)
+        }
+        const discarded = items.openText.discardBeforeFlush(event)
+        if (!discarded.accepted) {
+          return discarded
         }
       }
       const streamAdmission = flushStreams('threadId' in event ? event.threadId : undefined)
@@ -228,6 +233,7 @@ function createCodexTranslation(
         const admission = turnBoundaries.complete(event)
         if (admission.accepted && turnId) {
           genericFrames.forgetTurnFailure(event.threadId, turnId)
+          items.openText.forgetTurn(event.threadId, turnId)
         }
         return admission
       }
@@ -247,11 +253,17 @@ function createCodexTranslation(
         }
       }
       if (isCodexProviderRetryFrame(event)) {
+        const liveRetryShown =
+          event.threadId === primaryThreadId &&
+          Boolean(readCodexTurnId(event.params) ?? activeTurns.current(event.threadId))
         // Persist each retry as evidence and publish activity for the idle sweep.
         return publishActivity(
           event,
           genericFrames.appendFrameRow(event.threadId, event.params, {
-            body: codexProviderRetryRowBody(event.params),
+            body: codexProviderRetryRowBody(
+              event.params,
+              liveRetryShown ? { liveRetryShown: true } : undefined
+            ),
             classification: 'error-surface'
           })
         )
@@ -271,6 +283,7 @@ function createCodexTranslation(
     forgetCommand: (turnId) => commands.forget(turnId),
     commandProviderTurnId: (turnId) => commands.providerTurnId(turnId),
     cancelPrompt: (journalItemId) => prompts.cancel(journalItemId),
+    tombstonePrompts: (settlementId, identities) => prompts.tombstone(settlementId, identities),
     resolvePrompt: (journalItemId) => prompts.resolve(journalItemId),
     flush: () => {
       items.streams.flush()

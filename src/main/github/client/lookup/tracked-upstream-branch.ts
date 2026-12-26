@@ -9,16 +9,16 @@ import {
   publishTrackedUpstreamSnapshot,
   deleteTrackedUpstreamSnapshot,
   parseTrackedUpstreamBranch,
-  getCacheableTrackedUpstreamSnapshot,
+  canUseCachedTrackedUpstreamBranch,
   doesTrackedUpstreamCacheConfigSignatureMatch,
   getTrackedUpstreamRoute,
   type TrackedUpstreamBranch,
+  type TrackedUpstreamSnapshot,
   type TrackedUpstreamSnapshotCacheEntry,
   type TrackedUpstreamSnapshotProbeResult
 } from './tracked-upstream-cache'
 import {
   TRACKED_UPSTREAM_ROUTE_CHANGED,
-  probeRawTrackedUpstreamBranches,
   probeTrackedUpstreamSnapshot,
   type TrackedUpstreamLocalGitOptions
 } from './tracked-upstream-probe'
@@ -60,12 +60,32 @@ export async function getReviewBranchSource(
     true,
     force
   )
-  const source =
-    snapshot.reviewSourceResolver?.(branchName) ?? snapshot.reviewSources?.get(branchName)
+  const source = snapshot.reviewSourceResolver?.resolve(branchName)
   if (snapshot.probeFailed || !source || source instanceof Error) {
     throw new Error('Cannot establish the branch review source')
   }
   return source
+}
+
+/** Remotes `git push <remote> <branch>` could have reached unrecorded; none when tracking names the branch. */
+export async function getUntrackedPushRemoteNames(
+  repoPath: string,
+  branchName: string,
+  connectionId?: string | null,
+  localGitOptions: TrackedUpstreamLocalGitOptions = {}
+): Promise<string[]> {
+  const snapshot = await getTrackedUpstreamSnapshot(
+    repoPath,
+    branchName,
+    connectionId,
+    localGitOptions,
+    true,
+    false
+  )
+  const tracked = parseTrackedUpstreamRef(snapshot.rawUpstreamsByBranchName?.get(branchName) ?? '')
+  return snapshot.probeFailed || tracked?.branchName === branchName
+    ? []
+    : (snapshot.reviewSourceResolver?.remoteNames ?? [])
 }
 
 async function getTrackedUpstreamSnapshot(
@@ -117,24 +137,12 @@ async function lookupTrackedUpstreamSnapshot(
   const { cacheKey } = route
   const routeIsCurrent = () =>
     getTrackedUpstreamRoute(repoPath, connectionId, localGitOptions).runsIn === route.runsIn
-  const serves = (
-    value: Pick<
-      TrackedUpstreamSnapshotProbeResult,
-      | 'expiresAt'
-      | 'upstreamsByBranchName'
-      | 'rawUpstreamsByBranchName'
-      | 'reviewSources'
-      | 'reviewSourceResolver'
-    >
-  ): boolean =>
+  const serves = (value: TrackedUpstreamSnapshot): boolean =>
     value.expiresAt > Date.now() &&
-    (value.rawUpstreamsByBranchName?.has(branchName) === true ||
-      value.upstreamsByBranchName.has(branchName)) &&
-    (!includeReviewSources ||
-      value.reviewSourceResolver !== undefined ||
-      value.reviewSources?.has(branchName) === true)
+    canUseCachedTrackedUpstreamBranch(value, branchName) &&
+    (!includeReviewSources || value.reviewSourceResolver !== undefined)
   const validate = async (
-    value: Pick<TrackedUpstreamSnapshotProbeResult, 'expiresAt' | 'gitConfigSignature'>,
+    value: TrackedUpstreamSnapshot,
     allowUnsignedHit = false
   ): Promise<boolean> =>
     (await doesTrackedUpstreamCacheConfigSignatureMatch(
@@ -218,11 +226,10 @@ async function lookupTrackedUpstreamSnapshot(
       }
       publishTrackedUpstreamSnapshot(cacheKey, {
         ...(result.gitConfigSignature ? { gitConfigSignature: result.gitConfigSignature } : {}),
-        upstreamsByBranchName: getCacheableTrackedUpstreamSnapshot(result.upstreamsByBranchName),
+        upstreamsByBranchName: result.upstreamsByBranchName,
         ...(result.rawUpstreamsByBranchName
           ? { rawUpstreamsByBranchName: result.rawUpstreamsByBranchName }
           : {}),
-        ...(result.reviewSources ? { reviewSources: result.reviewSources } : {}),
         ...(result.reviewSourceResolver
           ? { reviewSourceResolver: result.reviewSourceResolver }
           : {}),
@@ -251,55 +258,15 @@ async function lookupTrackedUpstreamSnapshot(
   return result
 }
 
-export async function probeTrackedUpstreamBranches(
-  repoPath: string,
-  connectionId?: string | null,
-  localGitOptions: TrackedUpstreamLocalGitOptions = {}
-): Promise<{
-  probeFailed: boolean
-  upstreamsByBranchName: Map<string, TrackedUpstreamBranch | null>
-}> {
-  const { probeFailed, rawUpstreamsByBranchName } = await probeRawTrackedUpstreamBranches(
-    repoPath,
-    connectionId,
-    localGitOptions
-  )
-  if (probeFailed) {
-    return { probeFailed: true, upstreamsByBranchName: new Map() }
-  }
-  const upstreamsByBranchName = new Map<string, TrackedUpstreamBranch | null>()
-  for (const [branch, raw] of rawUpstreamsByBranchName) {
-    upstreamsByBranchName.set(branch, parseTrackedUpstreamRef(raw))
-  }
-  return { probeFailed: false, upstreamsByBranchName }
-}
-
-export function parseTrackedUpstreamBranches(
-  stdout: string
-): Map<string, TrackedUpstreamBranch | null> {
-  const upstreamsByBranchName = new Map<string, TrackedUpstreamBranch | null>()
-  for (const line of stdout.split(/\r?\n/)) {
-    if (!line) {
-      continue
-    }
-    const [branchName, upstreamRef] = line.split('\0')
-    const localBranchName = branchName?.replace(/^refs\/heads\//, '')
-    if (!localBranchName) {
-      continue
-    }
-    upstreamsByBranchName.set(localBranchName, parseTrackedUpstreamRef(upstreamRef ?? ''))
-  }
-  return upstreamsByBranchName
-}
-
-export function parseTrackedUpstreamRef(upstreamRef: string): TrackedUpstreamBranch | null {
+export function parseTrackedUpstreamRef(raw: string): TrackedUpstreamBranch | null {
   const remoteRefPrefix = 'refs/remotes/'
+  const [upstreamRef = '', remoteName] = raw.split('\0')
   const normalizedRef = upstreamRef.trim()
   if (normalizedRef.startsWith(remoteRefPrefix)) {
-    return parseTrackedUpstreamBranch(normalizedRef.slice(remoteRefPrefix.length))
+    return parseTrackedUpstreamBranch(normalizedRef.slice(remoteRefPrefix.length), remoteName)
   }
   if (normalizedRef.startsWith('refs/heads/')) {
     return null
   }
-  return parseTrackedUpstreamBranch(normalizedRef)
+  return parseTrackedUpstreamBranch(normalizedRef, remoteName)
 }

@@ -1,3 +1,4 @@
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { AppState } from '../../../types'
 import {
   selectDetectedWorktreesByRepo,
@@ -22,18 +23,7 @@ export type AgentStatusProjectionInputs = Pick<
   | 'migrationUnsupportedByPtyId'
   | 'agentSenderPublicationsByHost'
   | 'acknowledgedAgentsByPaneKey'
-  | 'repos'
-  | 'worktreesByRepo'
-  | 'detectedWorktreesByRepo'
-  | 'folderWorkspaces'
-  | 'projectGroups'
-  | 'runtimeEnvironments'
-  | 'runtimeEnvironmentCatalogHydrated'
-  | 'settings'
-  | 'restoredRuntimeHostIdByWorkspaceSessionKey'
-  | 'removedRuntimeEnvironmentIds'
-  | 'activeWorktreeId'
-  | 'activeWorkspaceExecutionHostId'
+  | keyof WorktreeRuntimeOwnerState
 >
 
 export function captureAgentStatusProjectionInputs(state: AppState): AgentStatusProjectionInputs {
@@ -58,6 +48,7 @@ export function captureAgentStatusProjectionInputs(state: AppState): AgentStatus
     settings: state.settings,
     restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey,
     removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+    wslMovedProjects: state.wslMovedProjects,
     activeWorktreeId: state.activeWorktreeId,
     activeWorkspaceExecutionHostId: state.activeWorkspaceExecutionHostId
   }

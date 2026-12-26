@@ -1,7 +1,7 @@
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
-import { ipcMain } from 'electron'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
+import type { GitHubPRReviewChannel } from '../../../shared/github/github-ipc-channels'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import {
@@ -14,16 +14,15 @@ import {
   assertRegisteredGitHubRepo,
   getGitHubLocalGitOptionArgs,
   getGitHubRepoConnectionId
-} from './github-repo-routing'
-import { broadcastGitHubWorkItemMutation } from './github-work-item-mutation-events'
+} from '../../github/repositories/github-repo-routing'
+import { broadcastGitHubWorkItemMutation } from '../../github/work-items/github-work-item-mutation-port'
 
 export function registerGitHubPRReviewHandlers(
   store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar<GitHubPRReviewChannel>
 ): void {
-  ipc.handle(
-    'gh:setPRFileViewed',
-    async (
+  registerIpcHandlers(ipc, {
+    'gh:setPRFileViewed': async (
       event,
       args: {
         repoPath: string
@@ -65,12 +64,8 @@ export function registerGitHubPRReviewHandlers(
         )
       }
       return ok
-    }
-  )
-
-  ipc.handle(
-    'gh:addPRReviewCommentReply',
-    async (
+    },
+    'gh:addPRReviewCommentReply': async (
       event,
       args: {
         repoPath: string
@@ -122,12 +117,8 @@ export function registerGitHubPRReviewHandlers(
         )
       }
       return result
-    }
-  )
-
-  ipc.handle(
-    'gh:addPRReviewComment',
-    async (
+    },
+    'gh:addPRReviewComment': async (
       event,
       args: {
         repoPath: string
@@ -189,5 +180,5 @@ export function registerGitHubPRReviewHandlers(
       }
       return result
     }
-  )
+  })
 }

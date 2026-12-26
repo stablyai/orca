@@ -1,21 +1,6 @@
-import { readTestHostJournal } from '../../../agent-session-journal/journal-observation.test-support'
-import { codexProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { agentSessionRecordFixture } from '../../../testing/agent-session-record-test-fixture'
-import { agentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type {
-  AgentJournalSnapshot,
-  AgentJournalItemBody,
-  AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionHost } from '../structured-agent-session-host'
 import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import type {
-  AgentSessionRecord,
-  AgentSessionExecutionLocation
-} from '../../../../../shared/agent-session/lifecycle/agent-session-record'
-import { projectNativeChatTranscriptMessages } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
-import { projectStructuredAgentSessionMessages } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { structuredAgentSessionSendBody } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { structuredAgentSessionSendBody } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   attachFingerprintFields,
   type AgentSessionAttachParams
@@ -79,21 +64,6 @@ export function hostTestAttachParams(
   }
 }
 
-/** Render snapshot rows while sent composer items await journal acceptance. */
-export function hostTestDrawnRowIds(
-  snapshot: AgentJournalSnapshot,
-  sent: readonly { clientMessageId: string; text: string }[]
-): string[] {
-  const optimistic = sent.map((message) => ({
-    clientMessageId: message.clientMessageId,
-    body: structuredAgentSessionSendBody(message.text, []),
-    queuedAt: HOST_TEST_NOW
-  }))
-  return projectNativeChatTranscriptMessages(
-    projectStructuredAgentSessionMessages(snapshot.items, optimistic, snapshot.submissions)
-  ).map(({ id }) => id)
-}
-
 export function hostTestSendParams(text: string, clientOperationId = hostTestOperationId()) {
   const body = hostTestMessage(text)
   return {
@@ -108,120 +78,5 @@ export function hostTestSendParams(text: string, clientOperationId = hostTestOpe
       })
     },
     body
-  }
-}
-
-export function hostTestCancelParams() {
-  return {
-    envelope: {
-      sessionId: HOST_TEST_SESSION,
-      clientOperationId: hostTestOperationId(),
-      expectedRuntimeFence: null,
-      payloadFingerprint: computeAgentSessionPayloadFingerprint({
-        method: 'agentSession.cancel',
-        sessionId: HOST_TEST_SESSION,
-        fields: { turnId: 'turn-none' }
-      })
-    },
-    turnId: 'turn-none'
-  }
-}
-
-export async function hostTestSubmission(
-  host: StructuredAgentSessionHost,
-  id: string
-): Promise<AgentJournalSubmission | undefined> {
-  return (await readTestHostJournal(host, HOST_TEST_SESSION)).submissions.find(
-    (entry) => entry.clientMessageId === id
-  )
-}
-export const CODEX_INPUT_FINALIZATION_ADMISSION_CASES = [
-  ['queue-stop', 0],
-  ['queue-close', 0],
-  ['queue-quit', 0],
-  ['pending-stop', 0],
-  ['pending-close', 0],
-  ['pending-close-cards', 0],
-  ['pending-quit', 0],
-  ['pending-exit', 0],
-  ['queue-sleep', 0],
-  ['pending-sleep', 0],
-  ['pending-close-then-quit', 0],
-  ['pending-quit-then-close', 0],
-  ['pending-close-cards', 10],
-  ['pending-close-cards', 100]
-] as const
-
-export const CODEX_INPUT_FINALIZATION_OWNER_OUTCOMES = [
-  'null',
-  'live',
-  'admitted',
-  'terminal',
-  'normal',
-  'fallback',
-  'failed',
-  'close-normal',
-  'close-failed',
-  'safe-close',
-  'new-session',
-  'new-live-child',
-  'new-ended-child',
-  'new-send'
-] as const
-
-export function hostTestRestingOptionsJournal(
-  items: AgentJournalItemBody[] = [],
-  wroteBeforeOpen = false
-) {
-  return {
-    reads: {
-      threadGoalSource: async () => ({ goal: null, row: null }),
-      contextUsage: async () => null,
-      contextFloor: async () => null
-    },
-    inputOrder: { hasInputs: () => false },
-    visitItems: (visit: (itemId: string, sequence: number, body: AgentJournalItemBody) => void) =>
-      items.forEach((body, index) => visit(`item-${index}`, index + 1, body)),
-    wroteBeforeOpen: () => wroteBeforeOpen,
-    submissions: () => []
-  }
-}
-
-export function hostTestRestingOptionsRecord(sessionId = 'session-1'): AgentSessionRecord {
-  return agentSessionRecordFixture({
-    sessionId,
-    provider: 'codex',
-    accountHome: { variable: 'CODEX_HOME', path: '/homes/a' },
-    providerHandleChain: [],
-    location: { executionHostId: 'local', wslDistro: null },
-    options: {}
-  })
-}
-
-export function hostTestOptionsReadStore(record: () => AgentSessionRecord) {
-  return {
-    getRecord: record,
-    getConversation: () => agentSessionConversationView(record()),
-    requireWritableRecord: record
-  }
-}
-
-export const HOST_TEST_RESTING_OPTIONS_CREATED_LINKS = [
-  {
-    origin: 'created',
-    linkId: 'link-1',
-    mintedAtFence: 1,
-    observedAt: 1,
-    handle: codexProviderHandle('provider-session-1')
-  }
-] satisfies AgentSessionRecord['providerHandleChain']
-
-export function hostTestCatalogReadOperation() {
-  const controller = new AbortController()
-  return {
-    retirement: 0,
-    controller,
-    signal: controller.signal,
-    current: () => !controller.signal.aborted
   }
 }

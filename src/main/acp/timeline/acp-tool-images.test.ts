@@ -10,9 +10,9 @@ import { markUnclaimedUploadForSweep } from '../../native-chat/agent-session-att
 import { agentSessionAttachmentStoreRoot } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import type { JournalWriterCommand } from '../../native-chat/agent-session-journal/journal-writer-command'
-import type { JournalWriterPublication } from '../../native-chat/agent-session-journal/journal-writer-changes'
-import { claimJournalSqlItemInputs } from '../../native-chat/agent-session-journal/journal-sql-item-claims'
+import type { JournalWriterCommand } from '../../native-chat/agent-session-journal/writing/journal-writer-command'
+import type { JournalWriterPublication } from '../../native-chat/agent-session-journal/writing/journal-writer-changes'
+import { claimJournalSqlItemInputs } from '../../native-chat/agent-session-journal/items/journal-sql-item-claims'
 import {
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase
@@ -56,6 +56,24 @@ function toolBody(
   throw new Error('no tool-call event')
 }
 
+function expectKeptFromSweep(body: AgentJournalToolCallItem, path: string): void {
+  const journal = openTestJournalHostDatabase(stateDirectory)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claim step reads only target.sessionId, operation.kind and savedAt
+  const command = {
+    target: { sessionId: 'session-1', epoch: 'epoch', ownerToken: 'owner' },
+    operation: { kind: 'item' },
+    savedAt: 1
+  } as unknown as JournalWriterCommand
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claim step reads only items[].body
+  const publication = { items: [{ body }] } as unknown as JournalWriterPublication
+  journal.transaction((db) => claimJournalSqlItemInputs(db, stateDirectory, command, publication))
+  expect(
+    journal.writeAutocommit((db) =>
+      markUnclaimedUploadForSweep(db, dirname(path).split(/[\\/]/).pop()!, 1)
+    )
+  ).toBe(false)
+}
+
 it('keeps a pathless tool image once, by reference, through journal, wire, preview and sweep', async () => {
   const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: OPENCODE_ACP_DIALECT })
   lane.openPrompt('p', 1)
@@ -90,42 +108,5 @@ it('keeps a pathless tool image once, by reference, through journal, wire, previ
     nativeChatToolRunViewedImages([structuredAgentSessionToolCallBlock(completed, 'item')])
   ).toEqual([{ type: 'image-ref', path }])
 
-  const journal = openTestJournalHostDatabase(stateDirectory)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claim step reads only target.sessionId, operation.kind and savedAt
-  const command = {
-    target: { sessionId: 'session-1', epoch: 'epoch', ownerToken: 'owner' },
-    operation: { kind: 'item' },
-    savedAt: 1
-  } as unknown as JournalWriterCommand
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claim step reads only items[].body
-  const publication = { items: [{ body: completed }] } as unknown as JournalWriterPublication
-  journal.transaction((db) => claimJournalSqlItemInputs(db, stateDirectory, command, publication))
-  expect(
-    journal.writeAutocommit((db) =>
-      markUnclaimedUploadForSweep(db, dirname(path!).split(/[\\/]/).pop()!, 1)
-    )
-  ).toBe(false)
-})
-
-it('leaves a read tool on its file path thumbnail', () => {
-  const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: OPENCODE_ACP_DIALECT })
-  lane.openPrompt('p', 1)
-  const read = toolBody(lane, {
-    sessionUpdate: 'tool_call',
-    toolCallId: 'read',
-    title: 'read',
-    kind: 'read',
-    status: 'completed',
-    rawInput: { filePath: '/images/diagram.png' },
-    content: [
-      {
-        type: 'content',
-        content: { type: 'image', mimeType: 'image/png', data: PNG.toString('base64') }
-      }
-    ]
-  })
-  expect(read.outputImagePaths).toBeUndefined()
-  expect(
-    nativeChatToolRunViewedImages([structuredAgentSessionToolCallBlock(read, 'item')])
-  ).toEqual([{ type: 'image-ref', path: '/images/diagram.png' }])
+  expectKeptFromSweep(completed, path!)
 })

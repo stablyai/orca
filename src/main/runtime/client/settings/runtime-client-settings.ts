@@ -1,34 +1,22 @@
 import { publishedLegacyChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { isArtifactSharingEnabled } from '../../../../shared/artifacts/artifact-sharing-gate'
-import { isAgentSkillSharingEnabled } from '../../../../shared/skills/sharing/agent-skill-sharing-gate'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
+import { isTeamFeatureBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { applyPRBotAuthorOverride } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
-import { TASK_PROVIDERS } from '../../../../shared/work-items/task-providers'
 import {
   applyTerminalQuickCommandMutation,
   type TerminalQuickCommandMutation
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control/listing/source-control-group-order'
 import { applyNativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import { nativeChatShowsCiResultLines } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
+import { projectChatPreferences } from '../../agent-session/launch/runtime-native-chat-preference-events'
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
-import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
-import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-// oxfmt-ignore
-import { noteClientDeclines, removePendingClientDeclines, runtimeClientUpdateTouchesHooks, trackClientHookReconcile } from './runtime-client-hook-reconcile'
-import { agentHookConsentPatch } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import {
   agentLaunchSettingsMutationUpdates,
   projectAgentLaunchSettings,
@@ -40,31 +28,26 @@ import { agentLaunchSettingsRollbackUpdates } from '../../terminal/launch/agent-
 import {
   buildRuntimeClientSettingsPatch,
   projectHostNotificationSettings,
+  projectRuntimeClientSettingsDefaults,
   projectRuntimeClientSettingsUpdateReply,
+  runtimeClientSettingsUpdateMovesWorktreeRoots,
   type RuntimeClientSettings,
   type RuntimeClientSettingsUpdate,
-  type RuntimeHostDisplayLabelOverrides
+  type RuntimeHostDisplayLabelOverrides,
+  type RuntimeSharingServicePresence
 } from './runtime-client-settings-shape'
-import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
-import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
+import { projectClientReadableSettings } from './client-readable-settings'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
+import * as hookReconcile from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
-
-/** Which Orca cloud services this host registered; headless hosts register none. */
-export type RuntimeSharingServicePresence = {
-  artifacts(): boolean
-  skills(): boolean
-}
+import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 
 export class RuntimeClientSettingsController {
   private reconciliationGeneration = 0
   private reconciliationTail: Promise<void> = Promise.resolve()
 
   constructor(
-    private readonly store: Pick<
-      RuntimeStore,
-      'getSettings' | 'updateSettings' | 'runDurableMutation'
-    > | null,
+    private readonly store: hookReconcile.SettingsStore | null,
     private readonly notifyReposChanged: (() => void) | undefined = undefined,
     private readonly sharingServices: RuntimeSharingServicePresence | undefined = undefined,
     private readonly isHeadless: () => boolean = () => false
@@ -77,62 +60,34 @@ export class RuntimeClientSettingsController {
     const settings = this.store.getSettings()
     // Older clients read permission from composed argument text, before a stored choice existed.
     const launchProfile = composeAgentLaunchProfile(settings, process.platform)
+    // Pulled out only to keep its place later in the reply.
+    const { nativeChatLinkBareGitHubReferences, ...clientReadableSettings } =
+      projectClientReadableSettings(settings)
     return {
-      ...projectHostOwnedSettings(settings),
+      // Withheld without a service: clients treat absence as "ask the host", which names the real cause.
+      ...projectHostOwnedSettings(settings, [
+        ...(this.sharingServices?.artifacts() === false
+          ? (['artifactSharingEnabled'] as const)
+          : []),
+        ...(this.sharingServices?.skills() === false ? (['agentSkillSharingEnabled'] as const) : [])
+      ]),
       defaultTuiAgent: settings.defaultTuiAgent ?? null,
+      defaultWorktreeHostId: normalizeDefaultWorktreeHostId(settings.defaultWorktreeHostId),
       newWorkspaceSetupOnly: false,
       disabledTuiAgents: settings.disabledTuiAgents ?? [],
       agentCmdOverrides: settings.agentCmdOverrides ?? {},
       agentDefaultArgs: launchProfile.agentDefaultArgs,
       agentDefaultEnv: launchProfile.agentDefaultEnv,
-      agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
-      agentHookConsent: settings.agentHookConsent ?? {},
-      claudeSubagentNavigationEnabled: settings.claudeSubagentNavigationEnabled !== false,
-      // Mobile honors this Copy option; absence from older hosts means on (#19770).
-      terminalCopyTrimsGutter: settings.terminalCopyTrimsGutter !== false,
-      // Phones size their terminal scrollback and word selection the way this desktop's terminals do.
-      terminalScrollbackRows: normalizeDesktopTerminalScrollbackRows(
-        settings.terminalScrollbackRows
-      ),
-      terminalWordSeparator: settings.terminalWordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR,
-      defaultTaskSource: settings.defaultTaskSource ?? 'github',
-      defaultTaskViewPreset: settings.defaultTaskViewPreset ?? 'issues',
-      visibleTaskProviders: settings.visibleTaskProviders ?? [...TASK_PROVIDERS],
-      defaultRepoSelection: settings.defaultRepoSelection ?? null,
-      // Persisted settings can violate the paired client's string-array contract.
-      defaultLinearTeamSelection: Array.isArray(settings.defaultLinearTeamSelection)
-        ? settings.defaultLinearTeamSelection.filter((id): id is string => typeof id === 'string')
-        : null,
-      githubProjects: settings.githubProjects,
-      experimentalNewWorktreeCardStyle: settings.experimentalNewWorktreeCardStyle === true,
-      experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
-      worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
-      worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
-      compactWorktreeCards: settings.compactWorktreeCards === true,
-      minimaxGroupId: settings.minimaxGroupId ?? '',
-      minimaxUsageModels: settings.minimaxUsageModels ?? 'general',
-      minimaxEndpoint: settings.minimaxEndpoint ?? 'overseas',
-      zcodePlanSite: settings.zcodePlanSite ?? 'zai',
-      prBotAuthorOverrides: settings.prBotAuthorOverrides ?? [],
-      // Paired clients order their Source Control lists the way this desktop does.
-      sourceControlGroupOrder: normalizeSourceControlGroupOrder(settings.sourceControlGroupOrder),
-      sourceControlCompareAgainstUpstream: settings.sourceControlCompareAgainstUpstream === true,
-      prAutoRefresh: normalizePRAutoRefreshCadence(settings.prAutoRefresh),
-      diffShowWhitespace: settings.diffShowWhitespace === true,
-      // Paired clients render the same + menu customization they can edit.
-      newTabMenuLayout: normalizeNewTabMenuLayout(settings.newTabMenuLayout),
-      floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
-        settings.floatingTerminalNewTabMenuLayout
-      ),
-      // Omitted without a service: clients treat absence as "ask the host", which names the real cause.
+      ...clientReadableSettings,
       ...(this.sharingServices?.artifacts() === false
         ? {}
-        : { artifactSharingEnabled: isArtifactSharingEnabled(settings) }),
+        : {
+            artifactSharingBlockedByTeam: isTeamFeatureBlocked(
+              ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
+            )
+          }),
       worktreeVisibilityDefaults: settings.worktreeVisibilityDefaults ?? { external: 'hide' },
       workspaceCleanupPolicy: settings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules(),
-      ...(this.sharingServices?.skills() === false
-        ? {}
-        : { agentSkillSharingEnabled: isAgentSkillSharingEnabled(settings) }),
       machineName: settings.machineName ?? '',
       // A paired browser dictates through this host, which refuses unless these allow it.
       voice: {
@@ -140,16 +95,14 @@ export class RuntimeClientSettingsController {
         sttModel: settings.voice?.sttModel ?? ''
       },
       nativeChatPermissionMode: publishedLegacyChatPermissionMode(settings),
-      // Mirror the host preference; delivery still depends on queue capability.
-      nativeChatQueueFollowUps: nativeChatQueueFollowUps(settings),
-      // Resolved, so a phone can tell a reported value from an older host's absence.
-      nativeChatCiResultLines: nativeChatShowsCiResultLines(settings),
+      ...projectChatPreferences(settings),
+      nativeChatLinkBareGitHubReferences,
       hostNotifications: projectHostNotificationSettings(settings.notifications),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour
       // the agent saved for each one as the desktop does. Absent on older hosts.
       sourceControlAi: projectSourceControlLaunchRecipes(settings),
-      nativeChatDefaults: hostNativeChatDefaults(settings, this.isHeadless()),
+      ...projectRuntimeClientSettingsDefaults(settings, this.isHeadless()),
       hostSettingOverrides: Object.fromEntries(
         [
           ...getHostDisplayLabelOverrides({ hostSettingOverrides: settings.hostSettingOverrides })
@@ -162,24 +115,46 @@ export class RuntimeClientSettingsController {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
-    const beforeSettings = this.store.getSettings()
-    // Legacy clients can select an agent or a shell, but cannot select None.
-    this.store.updateSettings(
-      {
-        ...buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform),
-        ...agentHookConsentPatch(beforeSettings.agentHookConsent, updates.agentHookConsent)
-      },
-      { notifyListeners: true }
-    )
+    if (
+      updates.agentSkillSharingEnabled !== undefined &&
+      this.sharingServices?.skills() === false
+    ) {
+      throw new SharingUnavailableOnHostError('skills')
+    }
+    if (updates.artifactSharingEnabled !== undefined) {
+      if (this.sharingServices?.artifacts() === false) {
+        throw new SharingUnavailableOnHostError('artifacts')
+      }
+      if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
+        throw new Error('Artifact sharing is turned off by your team.')
+      }
+    }
+    const heldProof = hookReconcile.pendingBirthProof()
+    const pending = hookReconcile.loadAgentHookEdit(this.store, updates, heldProof)
+    const hooks = pending ? await pending : null
+    let beforeSettings = this.store.getSettings()
+    const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
+    if (hooks) {
+      const saved = await hooks.saveAgentHookEdit(this.store, patch)
+      hookReconcile.trackHookSetting(saved.before, saved.result, updates)
+      beforeSettings = saved.before
+      if (!hookReconcile.isModeOnlyHookEdit(updates)) {
+        await saved.hookResult
+      }
+    } else {
+      this.store.updateSettings(patch, { notifyListeners: true })
+    }
     const settings = this.store.getSettings()
-    await getClaudeAgentViewService().reconcile(settings)
-    // Nesting moves the worktree roots the base-directory watcher follows.
-    if (updates.worktreeVisibilityDefaults !== undefined || updates.nestWorkspaces !== undefined) {
+    hookReconcile.trackHookSetting(beforeSettings, settings, updates, hooks ? null : undefined)
+    trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
+    await hookReconcile.reconcileAgentView(beforeSettings, settings, updates, this.store, heldProof)
+    // Nesting or workspaceDir changes move the worktree roots the base-directory watcher follows.
+    if (runtimeClientSettingsUpdateMovesWorktreeRoots(updates)) {
       this.notifyReposChanged?.()
     }
-    if (runtimeClientUpdateTouchesHooks(updates, beforeSettings, settings)) {
-      noteClientDeclines(updates)
-      await this.reconcileManagedAgentHooks()
+    const reconcile = hookReconcile.settingsUpdateHookReconcile(beforeSettings, settings, updates)
+    if (reconcile) {
+      await this.reconcileManagedAgentHooks({ hermesOnly: reconcile === 'hermes', heldProof })
     }
     return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
   }
@@ -200,10 +175,11 @@ export class RuntimeClientSettingsController {
 
   async mutateAgentLaunch(mutation: AgentLaunchSettingsMutation): Promise<AgentLaunchSettings> {
     const store = this.store
-    if (!store?.getSettings || !store.updateSettings || !store.runDurableMutation) {
+    if (!store?.getSettings || !store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
     const applySettings = store.updateSettings.bind(store)
+    const heldProof = hookReconcile.pendingBirthProof()
     const committed = await store.runDurableMutation(() => {
       const before = store.getSettings()
       const updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
@@ -214,8 +190,10 @@ export class RuntimeClientSettingsController {
           settings: projectAgentLaunchSettings(applied, process.platform),
           reconcileHooks:
             updates.disabledTuiAgents !== undefined &&
-            !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents)
+            !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents),
+          reconcileHermesHooks: hermesLaunchNeedsPlugin(before, applied)
         },
+        writtenHostIds: [],
         rollback: () => {
           const rollback = agentLaunchSettingsRollbackUpdates(
             before,
@@ -229,8 +207,11 @@ export class RuntimeClientSettingsController {
         }
       }
     })
-    if (committed.reconcileHooks) {
-      void this.reconcileManagedAgentHooks().catch((error) => {
+    if (committed.reconcileHooks || committed.reconcileHermesHooks) {
+      void this.reconcileManagedAgentHooks({
+        hermesOnly: !committed.reconcileHooks,
+        heldProof: heldProof ?? hookReconcile.pendingBirthProof()
+      }).catch((error) => {
         console.error(
           '[agent-hooks] Failed to reconcile managed hooks after saving launch settings:',
           error
@@ -275,29 +256,24 @@ export class RuntimeClientSettingsController {
     }
   }
 
-  private reconcileManagedAgentHooks(): Promise<void> {
-    const generation = ++this.reconciliationGeneration
-    const reconciliation = this.reconciliationTail.then(async () => {
-      const settings = this.store?.getSettings()
-      if (generation !== this.reconciliationGeneration || !settings) {
-        return
-      }
-      const { applyAgentStatusHooksEnabled } =
-        await import('../../../agent-hooks/installation/managed-agent-hook-controls')
-      // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
-      const keepSharedEntries = isWslHostOrcadProcess()
-      await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
-        keepSharedEntries,
-        shouldHydrateShellPath: getAppEnvironment().isPackaged(),
-        onInstallError: recordManagedHookInstallFailure,
-        shouldContinue: (agent) => {
-          const current = this.store?.getSettings()
-          return current !== undefined && isAgentStatusHooksEnabledForAgent(current, agent)
-        }
+  /** `hermesOnly` leaves other agents alone; a full reconcile queued after it covers Hermes too. */
+  private reconcileManagedAgentHooks({
+    hermesOnly = false,
+    heldProof = hookReconcile.pendingBirthProof()
+  }: { hermesOnly?: boolean; heldProof?: Promise<void> | null } = {}): Promise<void> {
+    const generation = hermesOnly ? this.reconciliationGeneration : ++this.reconciliationGeneration
+    const run = () =>
+      hookReconcile.runManagedHookReconcile({
+        owner: this,
+        store: this.store,
+        hermesOnly,
+        heldProof,
+        isCurrent: () => generation === this.reconciliationGeneration
       })
-      await removePendingClientDeclines(this.store, keepSharedEntries)
-    })
-    this.reconciliationTail = trackClientHookReconcile(this, reconciliation)
+    const reconciliation = this.reconciliationTail.then(() =>
+      heldProof ? heldProof.then(run) : run()
+    )
+    this.reconciliationTail = reconciliation.catch(() => {})
     return reconciliation
   }
 }

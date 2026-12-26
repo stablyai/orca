@@ -4,10 +4,15 @@ import type {
   RuntimeReferenceListResult
 } from '../../../../shared/workspace-attachments/runtime-reference-contracts'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { mergeWorktree } from '../../../ipc/worktrees/metadata/worktree-metadata-merge'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { splitWorktreeIdForFilesystem, worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import {
+  isFolderWorkspaceInstanceId,
+  splitWorktreeIdForFilesystem,
+  worktreeIdsEqual
+} from '../../../../shared/worktree/id'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
@@ -87,6 +92,7 @@ export function listReferenceWorkspaces(
       result.push({
         ...worktree,
         id,
+        path: (isFolderRepo(repo) && meta.taskFolderRoot) || parsed.worktreePath,
         kind: 'worktree',
         name: worktree.displayName,
         repo: repo.displayName,
@@ -110,7 +116,7 @@ export function listReferenceWorkspaces(
       linkedItems: getWorkspaceAttachments(worktree)
     })
   }
-  const groups = new Map((store.getProjectGroups?.() ?? []).map((group) => [group.id, group]))
+  const groups = new Map(store.getProjectGroups().map((group) => [group.id, group]))
   for (const folder of store.getFolderWorkspaces?.() ?? []) {
     const worktree = folderWorkspaceToWorktree(folder)
     result.push({
@@ -136,21 +142,36 @@ export function listWorkspaceReferences(worktree: ReferenceWorkspace): RuntimeRe
   }
 }
 
-/** Selects from the cached listing, then once from a fresh scan: unsaved worktrees and cold-cache
- *  branches only resolve after one. */
+type ReferenceWorktreeListing = {
+  cached: () => readonly Worktree[] | undefined
+  scan: () => Promise<readonly Worktree[]>
+}
+
+/** Rows need the real branch and head, so a cold cache is filled by a scan first. */
+export async function listWarmedReferenceWorkspaces(
+  store: Parameters<typeof listReferenceWorkspaces>[0],
+  listing: ReferenceWorktreeListing
+): Promise<ReferenceWorkspace[]> {
+  return listReferenceWorkspaces(store, listing.cached() ?? (await listing.scan()))
+}
+
+/** Selects from the cached listing, else from one scan; a cache miss rescans once because unsaved
+ *  worktrees only resolve after one. */
 export async function selectWarmedReferenceWorkspace(
   store: Parameters<typeof listReferenceWorkspaces>[0],
-  listing: {
-    cached: () => readonly Worktree[] | undefined
-    scan: () => Promise<readonly Worktree[]>
-  },
+  listing: ReferenceWorktreeListing,
   selector: string,
   cwd?: string
 ): Promise<ReferenceWorkspace> {
+  const cached = listing.cached()
   try {
-    return selectReferenceWorkspace(listReferenceWorkspaces(store, listing.cached()), selector, cwd)
+    return selectReferenceWorkspace(
+      listReferenceWorkspaces(store, cached ?? (await listing.scan())),
+      selector,
+      cwd
+    )
   } catch (error) {
-    if (!(error instanceof Error) || error.message !== 'selector_not_found') {
+    if (!cached || !(error instanceof Error) || error.message !== 'selector_not_found') {
       throw error
     }
     return selectReferenceWorkspace(
@@ -212,10 +233,12 @@ export function selectReferenceWorkspace(
         (row.branch && branchSelectorMatches(row.branch, selector))
     )
   }
-  // Deduplicate same-host path registrations; identical paths on different hosts remain distinct.
+  // Deduplicate same-host path registrations; identical paths on different hosts, and folder
+  // workspaces sharing one path, remain distinct.
   if (
     (selector === 'current' || selector.startsWith('path:')) &&
     matches.length > 1 &&
+    !matches.some((row) => row.kind === 'folder' || isFolderWorkspaceInstanceId(row.id)) &&
     new Set(matches.map((row) => row.hostId)).size === 1
   ) {
     return matches[0]

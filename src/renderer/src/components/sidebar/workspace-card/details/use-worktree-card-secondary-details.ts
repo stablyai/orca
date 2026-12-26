@@ -1,8 +1,11 @@
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import React, { useCallback } from 'react'
+import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
+import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import { buildWorkspaceAttachmentEdits } from '../metadata/worktree-attachment-editing'
-import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
+import { buildWorkspaceAttachmentEdits } from '@/lib/workspace/references/worktree-attachment-editing'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import {
   getReadonlyWorkspaceAttachments,
   getWorkspaceAttachments,
@@ -12,16 +15,15 @@ import { toast } from 'sonner'
 
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { openLinkedUrlInWorkspaceBrowser } from './worktree-card-linked-url-open'
-import './WorktreeCardMeta'
 import { hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
-import { useWorktreeBot } from '@/components/bots/use-worktree-bot'
+import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import { useAppStore } from '@/store'
+import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
 
 export function useWorktreeCardSecondaryDetails({
   worktree,
@@ -70,10 +72,15 @@ export function useWorktreeCardSecondaryDetails({
   const metaReview = showPR ? hoverReview : null
   const metaAutomationProvenance = showAutomation ? worktree.automationProvenance : null
   const metaCliProvenance = showCli ? worktree.cliProvenance : null
-  const botsEnabled = useAppStore(selectBotsEnabled)
+  const showBotOwner = useAppStoreFields(
+    ['settings', 'orcaProfileAuthStatus', 'hideBotCreatedWorkspaces'],
+    ({ hideBotCreatedWorkspaces, ...state }) =>
+      // Bot workspaces list under Projects when the filter is off or the Bots section is hidden.
+      selectBotsEnabled(state) && (hideBotCreatedWorkspaces === false || !selectBotsListed(state))
+  )
   const metaBot = useWorktreeBot(
     worktree,
-    showBot && botsEnabled && settings?.botsEnabled !== false
+    showBot && showBotOwner && settings?.botsEnabled !== false
   )
   const metaComment = showComment ? hoverComment : null
   const showInlineAgentList = cardDetails.inlineAgents
@@ -147,12 +154,10 @@ export function useWorktreeCardSecondaryDetails({
     },
     [hoverReview, openTaskPage, repo]
   )
-  const openLinkedUrlInBrowser = useCallback(
+  const handleOpenIssueInBrowser = useCallback(
     (url: string): void => void openLinkedUrlInWorkspaceBrowser(worktree.id, url),
     [worktree.id]
   )
-  const handleOpenIssueInBrowser = openLinkedUrlInBrowser
-  const handleOpenReviewInBrowser = openLinkedUrlInBrowser
   const hoverReviewProvider = hoverReview?.provider
   const canUnlinkReview =
     hoverReviewProvider === 'github' ||
@@ -168,60 +173,50 @@ export function useWorktreeCardSecondaryDetails({
     (hoverReviewProvider === 'gitea' && linkedGiteaPR !== null)
   const handleUnlinkReview = useCallback(
     async (item?: WorkspaceAttachment) => {
-      const options = { executionHostId: worktree.hostId ?? 'local' }
+      let updates: Partial<WorktreeMeta> & WorkspaceAttachmentMutation
       if (item) {
         const initial = getWorkspaceAttachments(worktree)
         const key = getWorkspaceAttachmentKey(item)
         const draft = initial.filter((entry) => getWorkspaceAttachmentKey(entry) !== key)
-        const result = await updateWorktreeMeta(
-          worktree.id,
-          {
-            ...buildWorkspaceAttachmentEdits({ initial, draft }),
-            ...(item.provider === 'github' &&
-            hoverReview?.provider === 'github' &&
-            hoverReview.number === item.number &&
-            (!item.url || item.url === hoverReview.url)
-              ? { suppressedGitHubPR: item.number }
-              : {})
-          },
-          options
-        )
-        if (!result.ok) {
-          toast.error(result.error)
+        updates = {
+          ...buildWorkspaceAttachmentEdits({ initial, draft }),
+          ...(item.provider === 'github' &&
+          hoverReview?.provider === 'github' &&
+          hoverReview.number === item.number &&
+          (!item.url || item.url === hoverReview.url)
+            ? { suppressedGitHubPR: item.number }
+            : {})
         }
-        return
+      } else {
+        switch (hoverReview?.provider) {
+          case 'github':
+            updates = { linkedPR: null, suppressedGitHubPR: hoverReview.number }
+            break
+          case 'gitlab':
+            updates = { linkedGitLabMR: null }
+            break
+          case 'bitbucket':
+            updates = { linkedBitbucketPR: null }
+            break
+          case 'azure-devops':
+            updates = { linkedAzureDevOpsPR: null }
+            break
+          case 'gitea':
+            updates = { linkedGiteaPR: null }
+            break
+          case 'unsupported':
+          case undefined:
+            return
+        }
       }
-      switch (hoverReviewProvider) {
-        case 'github':
-          if (hoverReview) {
-            const result = await updateWorktreeMeta(
-              worktree.id,
-              { linkedPR: null, suppressedGitHubPR: hoverReview.number },
-              options
-            )
-            if (!result.ok) {
-              toast.error(result.error)
-            }
-          }
-          return
-        case 'gitlab':
-          void updateWorktreeMeta(worktree.id, { linkedGitLabMR: null }, options)
-          return
-        case 'bitbucket':
-          void updateWorktreeMeta(worktree.id, { linkedBitbucketPR: null }, options)
-          return
-        case 'azure-devops':
-          void updateWorktreeMeta(worktree.id, { linkedAzureDevOpsPR: null }, options)
-          return
-        case 'gitea':
-          void updateWorktreeMeta(worktree.id, { linkedGiteaPR: null }, options)
-          break
-        case 'unsupported':
-        case undefined:
-          break
+      const result = await updateWorktreeMeta(worktree.id, updates, {
+        executionHostId: worktree.hostId ?? 'local'
+      })
+      if (!result.ok) {
+        toast.error(result.error)
       }
     },
-    [hoverReview, hoverReviewProvider, updateWorktreeMeta, worktree]
+    [hoverReview, updateWorktreeMeta, worktree]
   )
   const handleOpenLinearIssueInOrca = useCallback(
     (e: React.MouseEvent) => {
@@ -233,7 +228,7 @@ export function useWorktreeCardSecondaryDetails({
     },
     [linearIssue, openTaskPage]
   )
-  // Experimental v1 draws the PR in its status lane; v2 draws reviews beside the title; Classic lists it with details.
+  // PR focused (v1) draws the PR in its status lane; v2 draws reviews beside the title; Classic lists it with details.
   const reviewInStatusLane = newCardStyle && !newCardStyleV2
   const hasDetailAttachments = newCardStyleV2
     ? getReadonlyWorkspaceAttachments(worktree).some((item) => item.type === 'issue')
@@ -277,7 +272,6 @@ export function useWorktreeCardSecondaryDetails({
     handleOpenIssueInBrowser,
     handleOpenReviewInOrca,
     canUnlinkReview,
-    handleOpenReviewInBrowser,
     hasExplicitLinkedReview,
     handleUnlinkReview,
     handleOpenLinearIssueInOrca,

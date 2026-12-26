@@ -17,7 +17,10 @@ import type { PRState } from '../../../../src/shared/github/pull-requests/pull-r
 import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
 import type { MobileGitBranchCompareReply as MobileGitBranchCompareResult } from '../branches/git-compare-reply-schema'
-import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
+import type {
+  MobileGitStatusHostPayload as MobileGitStatusResult,
+  MobileGitUpstreamStatus
+} from '../git/git-status-reply-schema'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 
@@ -45,6 +48,7 @@ export type MobileSourceControlPrimaryActionHandlers = {
 
 // The branch's review as the PR panel loaded it; desktop's commit area reads the same facts.
 export type MobileSourceControlReviewInputs = {
+  provider?: 'github' | 'gitlab'
   prState: PRState | null
   isPRStateLoading: boolean
   reviewNumber: number | null
@@ -63,6 +67,7 @@ export function resolveMobileSourceControlReviewInputs(
 ): MobileSourceControlReviewInputs {
   if (state.kind === 'ready') {
     return {
+      provider: state.data.provider ?? 'github',
       prState: state.data.pr.state,
       isPRStateLoading: false,
       reviewNumber: state.data.pr.number,
@@ -74,6 +79,10 @@ export function resolveMobileSourceControlReviewInputs(
 
 export type MobileSourceControlPrimaryActionArgs = {
   status: MobileGitStatusResult | null
+  /** Only the main button and the next-step bar pass this, to offer Force Push after a stopped Sync. */
+  heldUpstreamStatus?: MobileGitUpstreamStatus
+  /** The host has not yet confirmed that comparison for the status shown. */
+  heldUpstreamPending?: boolean
   hasUnresolvedConflicts: boolean
   stageablePaths: readonly string[]
   stagedCount: number
@@ -90,16 +99,20 @@ export function buildMobileSourceControlDecisionInputs(
   args: Omit<MobileSourceControlPrimaryActionArgs, 'handlers'>
 ): SourceControlPrimaryActionDecisionInputs {
   const review = args.review ?? NO_REVIEW
-  // Mobile reads upstream status untargeted, so a review with its own push target (fork checkouts) is not gated here.
+  // Reviews with an explicit pushTarget use its status directly (server-targeted on current hosts) rather than same-repo link gating.
   const hasReviewLink =
     review.pushTarget === null &&
-    hasResolvableHostedReviewPushTargetLink({ linkedGitHubPR: review.reviewNumber })
+    hasResolvableHostedReviewPushTargetLink(
+      review.provider === 'gitlab'
+        ? { linkedGitLabMR: review.reviewNumber }
+        : { linkedGitHubPR: review.reviewNumber }
+    )
   const reviewTarget = resolveHostedReviewPushTargetForActions({
     hasHostedReviewLink: hasReviewLink,
     hasResolvableHostedReviewPushTargetLink: hasReviewLink,
     hostedReviewState: review.prState,
     isHostedReviewStateLoading: review.isPRStateLoading,
-    upstreamStatus: args.status?.upstreamStatus,
+    upstreamStatus: args.heldUpstreamStatus ?? args.status?.upstreamStatus,
     branchName: args.status?.branch?.replace(/^refs\/heads\//, '')
   })
   return {
@@ -133,7 +146,10 @@ export function buildMobileSourceControlPrimaryAction(
   const forcePushBlockedReason = decision.requiresForceWithLease
     ? getMobileForcePushBlockedReason(args.review, t)
     : undefined
-  const disabled = decision.disabled || ioBusy || forcePushBlockedReason !== undefined
+  const forcePushPending =
+    decision.requiresForceWithLease === true && args.heldUpstreamPending === true
+  const disabled =
+    decision.disabled || ioBusy || forcePushPending || forcePushBlockedReason !== undefined
 
   return {
     kind: decision.kind,
@@ -141,7 +157,7 @@ export function buildMobileSourceControlPrimaryAction(
     accessibilityLabel: getMobilePrimaryActionLabel(decision, args.stagedCount, t),
     accessibilityHint: forcePushBlockedReason ?? getMobilePrimaryActionHint(decision, t),
     disabled,
-    loading: isLoadingDecision(decision, args.busyAction),
+    loading: forcePushPending || isLoadingDecision(decision, args.busyAction),
     requiresForceWithLease: decision.requiresForceWithLease,
     onPress: () => {
       if (disabled) {

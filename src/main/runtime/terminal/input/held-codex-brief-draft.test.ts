@@ -125,10 +125,59 @@ it.each([0, 5])(
   }
 )
 
-it.each(['typed', 'none'] as const)(
-  'keeps a footerless row with a %s scroll arrow out of the composer',
-  async (scrollIndicator) => {
-    const screen = projectTerminalVisibleLines(await paintScrolledComposer(0, scrollIndicator))
-    expect(screen.draft).toBeUndefined()
+// Windows Codex reads a long paste as keys and can flush it partly as text and partly as a
+// `[Pasted Content N chars]` chip, in either order (#47412, #57510).
+const PADDED_BRIEF = buildDispatchPreamble({
+  taskId: 'task_47412',
+  dispatchId: 'ctx_47412',
+  taskSpec: [
+    'Task: READ-ONLY repro. Touch no files.',
+    "Run 'git rev-parse --short HEAD', then send worker_done --outcome succeeded.",
+    ...Array.from(
+      { length: 30 },
+      (_, i) =>
+        `Padding line ${i + 1}: this line has no instructions; it only makes the brief longer.`
+    )
+  ].join('\n'),
+  coordinatorHandle: 'term_coordinator',
+  workerHandle: 'term_worker',
+  runsOnNativeWindows: true,
+  canDispatchSubWorkers: true
+})
+// Windows Codex counts 2 more per LF, and 1 for an Enter the burst absorbed.
+const chip = (text: string, windows = false): string =>
+  `[Pasted Content ${[...text].length + (windows ? 2 * (text.split('\n').length - 1) + 1 : 0)} chars]`
+const cutAt = (marker: string): number => PADDED_BRIEF.indexOf(marker) + marker.length - 2
+
+it.each([
+  ['text then chip', 'Do only this task, yourself'],
+  ['text then chip', 'Padding line 29: this'],
+  ['chip then text', 'Padding line 30: this']
+])('holds a Codex brief flushed as %s split before `%s`', (order, marker) => {
+  const at = cutAt(marker)
+  const head = PADDED_BRIEF.slice(0, at)
+  const tail = PADDED_BRIEF.slice(at)
+  for (const windows of [false, true]) {
+    const draft =
+      order === 'text then chip' ? `${head}${chip(tail, windows)}` : `${chip(head, windows)}${tail}`
+    expect(isHeldAgentPromptDraft(draft, PADDED_BRIEF, 1)).toBe(true)
   }
-)
+  // A chip short of the rest is a paste still being read; Enter could submit half the brief.
+  const short =
+    order === 'text then chip' ? `${head}${chip(tail.slice(40))}` : `${chip(head.slice(40))}${tail}`
+  expect(isHeldAgentPromptDraft(short, PADDED_BRIEF, 1)).toBe(false)
+})
+
+it('rejects a mixed draft holding text that is not the brief', () => {
+  const at = cutAt('Do only this task, yourself')
+  const head = PADDED_BRIEF.slice(0, at)
+  const tail = PADDED_BRIEF.slice(at)
+  expect(isHeldAgentPromptDraft(`${chip(PADDED_BRIEF)}\nalso push it`, PADDED_BRIEF, 1)).toBe(false)
+  expect(isHeldAgentPromptDraft(`my note ${head}${chip(tail)}`, PADDED_BRIEF, 1)).toBe(false)
+  expect(isHeldAgentPromptDraft(`${head}${chip(tail)} my note`, PADDED_BRIEF, 1)).toBe(false)
+  // The brief's own last words typed after its paste are still the user's.
+  const end = PADDED_BRIEF.trimEnd().slice(-6)
+  expect(
+    isHeldAgentPromptDraft(`${chip(PADDED_BRIEF.trimEnd().slice(0, -6))}${end}`, PADDED_BRIEF, 1)
+  ).toBe(false)
+})

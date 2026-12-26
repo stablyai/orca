@@ -1,19 +1,24 @@
 import { useContext } from 'react'
+import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
+import { NativeChatPiGoalEventRow } from './NativeChatPiGoalEventRow'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
-import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
+import { BotTidyUpLine } from '@/components/bots/soul-memory/BotTidyUpLine'
+import { BotTurnedOffLine } from '@/components/bots/home-chat/BotTurnedOffLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
-import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
-import { AlertCircle, AlertTriangle, Info, Notebook } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { NativeChatPermissionNextMessageRow } from './NativeChatPermissionNextMessageRow'
+import { AlertCircle, AlertTriangle, Globe, Info, Notebook } from 'lucide-react'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
+import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
 import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
 import { NativeChatPullRequestEventLine } from './NativeChatPullRequestEventLine'
 import { NativeChatEventRow } from '../events/NativeChatEventRow'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
+import { NativeChatChecklist } from '../../tools/tasks/NativeChatTaskList'
+import * as PlanChecklist from '../../../../../../shared/native-chat/input/task-lists/native-chat-plan-checklist'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { translate } from '@/i18n/i18n'
@@ -30,15 +35,14 @@ import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-cha
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import {
   BOT_CONTEXT_NOTE_COPY,
   type BotContextChange
-} from '../../../../../../shared/bots/bot-context-note'
+} from '../../../../../../shared/bots/turns/bot-context-note'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
-import { NativeChatCompactionRow } from './NativeChatCompactionRow'
+import { NativeChatCompactionNotice } from './NativeChatCompactionNotice'
 import { NativeChatHostStatusLine } from './NativeChatHostStatusLine'
-import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
 import * as Details from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import {
@@ -48,17 +52,13 @@ import {
 } from '../../host-access/native-chat-host-setup'
 import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureSentence } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
-import {
-  agentCliInstallationFailureWords,
-  sayAgentSessionFailureEnglish
-} from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
-import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
-import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
+import { nativeChatFailureNoticeText } from './native-chat-failure-notice-text'
+import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
 import { NativeChatNoticeAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
 import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
+import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../../../../shared/agent-session/journal/codex-browser-completion'
 
 const BOT_CONTEXT_WORDS: Record<BotContextChange, () => string> = {
   soul: () => translate('components.native-chat.botContext.soul', BOT_CONTEXT_NOTE_COPY.soul),
@@ -73,11 +73,25 @@ function toneClass(tone: NativeChatNoticeTone): string {
       : 'text-chat-foreground-faint'
 }
 
+function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
+  return (
+    <NativeChatMarkdown
+      rowKey={rowKey}
+      content={content}
+      variant="document"
+      renderCodeBlock={NativeChatCodeBlock}
+      className="text-sm text-chat-foreground"
+      linkifyFilePaths
+    />
+  )
+}
+
 export function NativeChatNoticeRow({
   block,
   messageId,
   timestamp = null,
   agentName,
+  hostAgentName,
   suppressUsageLimitRow = true
 }: {
   block: NativeChatTextBlock
@@ -85,11 +99,12 @@ export function NativeChatNoticeRow({
   messageId?: string
   timestamp?: number | null
   agentName?: string
+  /** The agent's English name as its host writes it; matches host words the shown label may not. */
+  hostAgentName?: string
   /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
   suppressUsageLimitRow?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const orcaStopView = useNativeChatOrcaStopView()
 
@@ -97,25 +112,41 @@ export function NativeChatNoticeRow({
     return <NativeChatGoalCheckNotice text={block.text} />
   }
 
+  if (block.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION) {
+    return (
+      <NativeChatEventRow icon={<Globe aria-hidden className="size-3.5" />} timestamp={timestamp}>
+        {block.text}
+      </NativeChatEventRow>
+    )
+  }
+
   if (block.presentation === PULL_REQUEST_EVENT_PRESENTATION) {
     return (
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
     )
   }
-  const look = nativeChatNoticeLook(block)
+  const look = nativeChatNoticeLook(block, messageId)
   if (look.kind === 'forked-from') {
     return <NativeChatForkedFromRow look={look} />
   }
   if (look.kind === 'harness-switched') {
     return <NativeChatHarnessSwitchedRow look={look} />
   }
+  if (look.kind === 'automatic-switch') {
+    return <NativeChatAutomaticSwitchRow look={look} />
+  }
   if (look.kind === 'divider') {
-    const label =
-      look.label === 'contextCleared'
-        ? t('components.native-chat.notices.contextCleared', NATIVE_CHAT_NOTICE_COPY.contextCleared)
-        : t('components.native-chat.notices.compaction', NATIVE_CHAT_NOTICE_COPY.compaction)
-    const Row = look.label === 'compaction' ? NativeChatCompactionRow : NativeChatDividerRow
-    return <Row label={label} />
+    return (
+      <NativeChatDividerRow
+        label={t(
+          'components.native-chat.notices.contextCleared',
+          NATIVE_CHAT_NOTICE_COPY.contextCleared
+        )}
+      />
+    )
+  }
+  if (look.kind === 'compaction') {
+    return <NativeChatCompactionNotice look={look} agentName={agentName} />
   }
   if (look.kind === 'command-output') {
     // Why: command output is laid out in columns; proportional type breaks its grid.
@@ -132,20 +163,20 @@ export function NativeChatNoticeRow({
   if (block.tidyUp) {
     return <BotTidyUpLine note={block.tidyUp} />
   }
+  if (block.lookAroundOff || block.tidyUpOff) {
+    return <BotTurnedOffLine block={block} />
+  }
   if (block.botContext) {
     const { botId, changed } = block.botContext
+    const text = changed.map((change) => BOT_CONTEXT_WORDS[change]()).join(' · ')
     return (
       <NativeChatEventRow
         icon={<Notebook aria-hidden className="size-3.5" />}
+        label={text}
         timestamp={timestamp}
+        onOpen={() => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)}
       >
-        <button
-          type="button"
-          onClick={() => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)}
-          className="truncate rounded-sm text-left hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {changed.map((change) => BOT_CONTEXT_WORDS[change]()).join(' · ')}
-        </button>
+        {text}
       </NativeChatEventRow>
     )
   }
@@ -159,7 +190,11 @@ export function NativeChatNoticeRow({
       </p>
     )
   }
+  if (look.kind === 'permission-next-message') {
+    return <NativeChatPermissionNextMessageRow look={look} />
+  }
   if (look.kind === 'plan') {
+    const checklist = PlanChecklist.planDocumentChecklist(block.text)
     return (
       <Card className="gap-3 py-3 shadow-xs">
         <CardHeader className="px-4">
@@ -168,16 +203,26 @@ export function NativeChatNoticeRow({
           </CardTitle>
         </CardHeader>
         <CardContent className="px-4 text-sm leading-relaxed text-foreground">
-          <NativeChatMarkdown
-            rowKey={messageId === undefined ? undefined : `plan:${messageId}`}
-            content={block.text}
-            variant="document"
-            renderCodeBlock={NativeChatCodeBlock}
-            className="text-sm text-chat-foreground"
-            linkifyFilePaths
-          />
+          {checklist ? (
+            <NativeChatChecklist
+              list={checklist}
+              renderLabel={(text) => planMarkdown(PlanChecklist.planStepLabelMarkdown(text))}
+            />
+          ) : (
+            planMarkdown(block.text, messageId === undefined ? undefined : `plan:${messageId}`)
+          )}
         </CardContent>
       </Card>
+    )
+  }
+  if (look.kind === 'pi-goal-event') {
+    return (
+      <NativeChatPiGoalEventRow
+        event={look.event}
+        fallbackText={block.text}
+        messageId={messageId}
+        timestamp={timestamp}
+      />
     )
   }
   if (look.kind === 'auto-review-denied') {
@@ -189,29 +234,45 @@ export function NativeChatNoticeRow({
       />
     )
   }
-  if (look.kind === 'settled-permission') {
+  if (look.kind === 'settled-permission' || look.kind === 'codex-notice') {
     const agent = agentName ?? look.agent
     const summary =
-      look.decision === 'approved'
-        ? t(
-            'components.native-chat.notices.safetyReviewApproved',
-            '{{agent}} approved this action. View details.',
-            { agent }
-          )
-        : look.decision === 'denied'
+      look.kind === 'codex-notice'
+        ? look.label === 'configuration'
           ? t(
-              'components.native-chat.notices.permissionDenied',
-              '{{agent}} denied permission. View details.',
+              'components.native-chat.notices.configurationWarning',
+              '{{agent}} configuration warning. View details.',
               { agent }
             )
           : t(
-              'components.native-chat.notices.safetyReview',
-              '{{agent}} reported a safety review warning. View details.',
+              'components.native-chat.notices.deprecationNotice',
+              '{{agent}} deprecation notice. View details.',
               { agent }
             )
+        : look.decision === 'approved'
+          ? t(
+              'components.native-chat.notices.safetyReviewApproved',
+              '{{agent}} approved this action. View details.',
+              { agent }
+            )
+          : look.decision === 'denied'
+            ? t(
+                'components.native-chat.notices.permissionDenied',
+                '{{agent}} denied permission. View details.',
+                { agent }
+              )
+            : t(
+                'components.native-chat.notices.safetyReview',
+                '{{agent}} reported a safety review warning. View details.',
+                { agent }
+              )
     const payload = block.providerFrame?.payload
     return (
-      <Details.NativeChatDetailsDisclosure summary={summary} bodyClassName={toneClass(look.tone)}>
+      <Details.NativeChatDetailsDisclosure
+        summary={summary}
+        bodyClassName={toneClass(look.tone)}
+        revealChevronOnHover
+      >
         {block.text}
         {payload ? '\n\n' : ''}
         {payload?.truncated
@@ -235,37 +296,6 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
-  // Reword only text fully described by its fact; other host text may carry command advice.
-  const factSurface =
-    failure &&
-    [
-      'notSignedIn',
-      'savedConversationMissing',
-      'pluginInputRequired',
-      'modelUnavailable',
-      'providerUnavailable',
-      'providerSafetyStopped',
-      'providerResponseFailed'
-    ].includes(failure.kind)
-      ? (['row', 'rejection'] as const).find(
-          (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
-        )
-      : undefined
-  // The host can't tell it's a WSL host; name the distro only over its plain not-installed words.
-  const wslMissingSurface =
-    failure?.kind === 'cliMissing' && wslDistro
-      ? (['row', 'rejection'] as const).find(
-          (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
-        )
-      : undefined
-  // The host calls itself this computer; a too-old CLI's words name the host as this reader does.
-  const cliTooOldSurface =
-    failure?.kind === 'startFailed' &&
-    agentCliInstallationFailureWords(failure.refusal, sayAgentSessionFailureEnglish)
-      ? (['row', 'rejection'] as const).find(
-          (surface) => block.text === agentSessionFailureSentence(failure, surface, { agentName })
-        )
-      : undefined
   const text = named
     ? nativeChatOrcaStopRowText(
         orcaStop.cause,
@@ -273,28 +303,17 @@ export function NativeChatNoticeRow({
         { continueAvailable, remoteHost },
         sayNativeChatOrcaStopTranslated
       )
-    : failure && factSurface
-      ? agentSessionFailureSentence(
-          failure,
-          factSurface,
-          { agentName },
-          sayAgentSessionFailureTranslated
-        )
-      : failure && wslMissingSurface && wslDistro
-        ? agentSessionFailureSentence(
-            failure,
-            wslMissingSurface,
-            { agentName, wslDistro },
-            sayAgentSessionFailureTranslated
-          )
-        : failure && cliTooOldSurface
-          ? agentSessionFailureSentence(
-              failure,
-              cliTooOldSurface,
-              { agentName, hostName: structuredAgentSessionHostPlace(remoteHost, hostLabel, t) },
-              sayAgentSessionFailureTranslated
-            )
-          : (agentSessionRestartNoteText(block.text, t) ?? agentSessionGoalControlWords(block.text))
+    : (hostCopyStatusRowText(block, t) ??
+      nativeChatFailureNoticeText({
+        text: block.text,
+        failure,
+        agentName,
+        hostAgentName,
+        hostLabel,
+        remoteHost,
+        wslDistro,
+        t
+      }))
   const failureDetail = agentSessionFailureDetailText(failure)
   // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
   // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
@@ -309,6 +328,7 @@ export function NativeChatNoticeRow({
     return <NativeChatNoticeAuthRecovery block={block} agentName={agentName} standalone />
   }
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
+  const shownDetail = detail && nativeChatHostDetailText(detail, t)
   const tone = named ? 'notice' : look.kind === 'line' ? look.tone : null
   const Icon =
     tone === 'warning'
@@ -322,8 +342,9 @@ export function NativeChatNoticeRow({
     block.providerFrame || detail ? (
       <Details.ProviderFrameRow
         block={block}
-        detail={detail}
+        detail={shownDetail}
         summary={t('components.native-chat.notices.details', 'Details')}
+        revealChevronOnHover
       />
     ) : null
   const row = (resolved: boolean): React.JSX.Element => (
@@ -354,10 +375,13 @@ export function NativeChatNoticeRow({
     // The fact names the failure, so an older host's longer sentence still reads as the short one;
     // words beyond the standard sentence stay under Details.
     const hostWords = nativeChatSignInHostWords(block.text, failure, agentName)
+    const rawDetail = detail?.trim()
     const signInDetail =
-      hostWords && detail && !hostWords.includes(detail.trim())
-        ? `${hostWords}\n\n${detail}`
-        : (hostWords ?? detail)
+      hostWords && rawDetail
+        ? hostWords.includes(rawDetail)
+          ? hostWords.split(rawDetail).join(nativeChatHostDetailText(rawDetail, t))
+          : `${hostWords}\n\n${shownDetail}`
+        : (hostWords ?? shownDetail)
     return (
       <NativeChatTranscriptSignInNotice
         agentName={agentName}
@@ -370,6 +394,7 @@ export function NativeChatNoticeRow({
               block={block}
               detail={signInDetail}
               summary={t('components.native-chat.notices.details', 'Details')}
+              revealChevronOnHover
             />
           ) : null
         }

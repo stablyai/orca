@@ -6,7 +6,7 @@ import type {
   AutomationUpdateInput
 } from '../../../../shared/automations/automation-definition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { botAutomationSetup } from '../../../../shared/bots/bot-agent-setup'
+import { botAutomationSetup } from '../../../../shared/bots/settings/bot-agent-setup'
 import { withPatchPlaceRefs } from '../../../automations/bot-automation-place-refs'
 import {
   assertCloudTakesTriggers,
@@ -26,6 +26,15 @@ import {
   requireAutomationBot,
   withCheckedBotChat
 } from './runtime-automation-target'
+
+/** Whose automation it is was stamped from the chat that made it; an edit never changes it. */
+function withSavedHome(
+  target: AutomationBotTarget,
+  saved: AutomationBotTarget
+): AutomationBotTarget {
+  const { home: _sent, ...rest } = target
+  return saved.home ? { ...rest, home: saved.home } : rest
+}
 
 type BotAutomationLookups = Pick<
   RuntimeAutomationController,
@@ -79,7 +88,12 @@ export async function patchBotAutomationUpdate(
       ? botAutomationAgent(patch.bot, bot)
       : botAutomationSetup(current.bot, bot).agent
   assertNoBotOwnedSettings(updates, agent)
-  patch.bot &&= await withCheckedBotChat(patch.bot, bot, lookups.botChat, current.bot)
+  patch.bot &&= await withCheckedBotChat(
+    withSavedHome(patch.bot, current.bot),
+    bot,
+    lookups.botChat,
+    current.bot
+  )
   if (bot) {
     assertBotHearsEventTriggers(lookups.webhooks.hearing(bot), updates.on)
     patch.agentId = agent

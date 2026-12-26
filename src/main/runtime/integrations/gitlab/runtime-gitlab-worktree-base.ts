@@ -1,10 +1,10 @@
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitLabMrStartPoint } from '../../../../shared/worktree/types'
+import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { requireRepoLocalGitRoute } from '../../../workspaces/execution-host/repo-execution-host'
-import { fetchCompareBaseRefWithLocalFallback } from '../../../git/remotes/compare-base-ref-fetch'
+import { fetchReviewHead } from '../../../git/remotes/compare-base-ref-fetch'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import { REVIEW_HEAD_FETCH_TIMEOUT_MS } from '../../../../shared/worktree/hosted-review/review-head-tracking-ref'
 import { getProjectRefForRemote } from '../../../gitlab/projects/gitlab-project-ref-resolution'
 import { getWorkItemByProjectRef } from '../../../gitlab/work-items/work-item-queries'
 import { getGlabKnownHosts } from '../../../gitlab/projects/gitlab-known-host-probe'
@@ -16,6 +16,7 @@ import type { ProjectRuntimeResolutionStore } from '../../../workspaces/executio
 import { resolveRuntimeGitLabForkMrBase } from './runtime-gitlab-fork-mr-base'
 import { resolveRuntimeGitLabIssueSourceRemote } from './runtime-gitlab-issue-source-remote'
 import { reviewStartPointFailure } from '../../../../shared/worktree/hosted-review/review-start-point-failure-copy'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { resolvePrStartPointUnlessWslStopped } from '../../../github/pull-requests/start-points/pr-start-point-wsl-gate'
 
 export type RuntimeGitLabWorktreeBaseArgs = {
@@ -28,9 +29,7 @@ export type RuntimeGitLabWorktreeBaseArgs = {
   wakeWslDistro?: boolean
 }
 
-type RuntimeGitLabWorktreeBaseResult =
-  | { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget }
-  | { error: string }
+type RuntimeGitLabWorktreeBaseResult = GitLabMrStartPoint | { error: string }
 
 export async function resolveRuntimeGitLabWorktreeBase(
   args: RuntimeGitLabWorktreeBaseArgs,
@@ -55,7 +54,7 @@ export async function resolveRuntimeGitLabWorktreeBase(
   requireRepoLocalGitRoute(repo)
   const localGitExecOptions = getLocalProjectGitExecOptions(deps.store, repo)
   const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(deps.store, repo)
-  // Source Control's push-target ensure asks unprompted; it must not start a stopped distro (E9).
+  // Source Control's push-target ensure asks unprompted; it must not start a stopped distro.
   return resolvePrStartPointUnlessWslStopped(
     { path: repo.path, wslDistro: localGitExecOptions.wslDistro },
     { wakeWslDistro: args.wakeWslDistro },
@@ -72,7 +71,7 @@ async function resolveGitLabMrBaseInRepo(
   const gitExec = (gitArgs: string[]) => gitExecFileAsync(gitArgs, localGitExecOptions)
   let sourceBranch = args.sourceBranch?.trim() ?? ''
   let targetBranch = args.targetBranch?.trim() ?? ''
-  let isCrossRepository = args.isCrossRepository === true
+  let isCrossRepository = args.isCrossRepository
   if (!sourceBranch) {
     let discoveryRemote: string
     try {
@@ -111,9 +110,7 @@ async function resolveGitLabMrBaseInRepo(
     if (!sourceBranch) {
       return reviewStartPointFailure('gitlab.mrSourceBranchMissing', { number: args.mrIid })
     }
-    if (item.isCrossRepository === true) {
-      isCrossRepository = true
-    }
+    isCrossRepository ||= item.isCrossRepository
   }
   let remote: string
   try {
@@ -125,36 +122,42 @@ async function resolveGitLabMrBaseInRepo(
   } catch (error) {
     return { error: error instanceof Error ? error.message : 'Could not resolve git remote.' }
   }
-  const compareBaseRef = targetBranch ? `refs/remotes/${remote}/${targetBranch}` : undefined
-  const fetchRemoteTrackingRef = async (branch: string, ref: string): Promise<void> => {
-    await gitExecFileAsync(['fetch', remote, `+refs/heads/${branch}:${ref}`], {
-      ...localGitExecOptions,
-      timeout: REVIEW_HEAD_FETCH_TIMEOUT_MS
-    })
-  }
-  const fetchCompareBaseRef = (): Promise<boolean> =>
-    fetchCompareBaseRefWithLocalFallback({
-      compareBaseRef,
-      fetchCompareBaseRef: (ref) => fetchRemoteTrackingRef(targetBranch, ref),
-      gitExec,
-      logLabel: '[runtime:resolveManagedMrBase]',
-      logContext: { remote, targetBranch, mrIid: args.mrIid }
-    })
-  if (isCrossRepository) {
-    return resolveRuntimeGitLabForkMrBase({
+  const pushTarget = { remoteName: remote, branchName: sourceBranch }
+  const resolveMrHead = async (): Promise<RuntimeGitLabWorktreeBaseResult> => {
+    const result = await resolveRuntimeGitLabForkMrBase({
       repo,
       remote,
       mrIid: args.mrIid,
       localGitExecOptions,
       gitExec,
-      fetchCompareBaseRef,
-      compareBaseRef
+      targetBranch
     })
+    if ('error' in result) {
+      return result
+    }
+    return {
+      ...result,
+      branchNameOverride: sourceBranch,
+      // Lets the create keep the name when a stale tracking ref outlives the deleted branch.
+      ...(isCrossRepository === false ? { pushTarget } : {})
+    }
   }
+  if (isCrossRepository) {
+    return resolveMrHead()
+  }
+  let compareBaseRef: string | undefined
   try {
-    await fetchRemoteTrackingRef(sourceBranch, `refs/remotes/${remote}/${sourceBranch}`)
+    compareBaseRef = await fetchReviewHead({
+      remote,
+      targetBranch,
+      headRefspec: `+refs/heads/${sourceBranch}:refs/remotes/${remote}/${sourceBranch}`,
+      gitOptions: localGitExecOptions
+    })
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    if (isMissingRemoteRefGitError(error)) {
+      return resolveMrHead()
+    }
+    const message = errorMessage(error)
     return reviewStartPointFailure('fetchFailed', {
       ref: `${remote}/${sourceBranch}`,
       detail: message.split('\n')[0]
@@ -166,10 +169,10 @@ async function resolveGitLabMrBaseInRepo(
   } catch {
     return reviewStartPointFailure('remoteRefMissing', { ref: remoteRef })
   }
-  const compareBaseFetched = await fetchCompareBaseRef()
   return {
     baseBranch: remoteRef,
-    ...(compareBaseFetched ? { compareBaseRef } : {}),
-    pushTarget: { remoteName: remote, branchName: sourceBranch }
+    ...(compareBaseRef ? { compareBaseRef } : {}),
+    branchNameOverride: sourceBranch,
+    pushTarget
   }
 }

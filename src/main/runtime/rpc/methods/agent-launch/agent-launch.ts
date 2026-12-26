@@ -1,20 +1,18 @@
 /** Capability-gated surface routing; callers must inspect outcome.kind and receipt for fallback reasons.
  * Keep worktree.create's PTY/handle contract for older clients.
  * operationId adds durable at-most-once execution and recorded replay; unknown outcomes refuse, while stranded-surface recovery remains separate. */
-
 import { agentLaunchFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
 import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
 import type { AgentLaunchResult } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { agentSessionOperationKey } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import {
-  WorktreeCreateCollisionError,
-  WORKTREE_CREATE_COLLISION_CODE
-} from '../../../../../shared/new-workspace/worktree-create-collision'
 import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-executor'
-import { trackTerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { defineMethod, type RpcContext } from '../../core'
+import {
+  trackTerminalSpawnDispatch,
+  trackWorktreeCreateRefusal
+} from '../../../../agent-launch/agent-launch-not-started'
+import type { RpcContext } from '../../core'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { pluginAgentLaunchPolicy, type HostLaunchContext } from './agent-launch-host-context'
 import {
   admitAgentLaunchOperation,
@@ -24,6 +22,7 @@ import {
 import {
   AgentLaunchExecutionError,
   agentLaunchRefusalError,
+  agentLaunchReplayAnswer,
   agentLaunchTabClosedAnswer,
   settleLaunchWhoseTabWasClosed,
   settleQuietly,
@@ -50,6 +49,7 @@ import {
   assertAgentLaunchTargetAuthorized,
   supportsAgentLaunch
 } from './agent-launch-target-authorization'
+import { admitLaunchListedEfforts } from './agent-launch-listed-efforts'
 import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
 import {
   publishEarlyTab,
@@ -57,6 +57,7 @@ import {
   type AgentLaunchView
 } from './agent-launch-tab-publication'
 import { legacyAgentLaunchCreateDedupeOptions } from '../../../workspaces/creation/worktree-create-idempotency'
+import { activeAgentLaunchesFor } from './agent-launch-active'
 
 async function runAgentLaunch(
   { intent, decidedMode }: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>,
@@ -74,12 +75,12 @@ async function runAgentLaunch(
       context,
       replaySafe?.attachOperationId,
       replaySafe?.callerKey,
-      // Worktree creation keeps host-wide chat activation, so a windowless host's other clients open the new worktree on the chat.
-      callerNavigationId !== null && intent.target.kind !== 'create-worktree',
+      // Workspace creation keeps host-wide chat activation, so the host's other clients open the new workspace on the chat.
+      callerNavigationId !== null && intent.target.kind === 'existing',
       replaySafe?.terminalSpawn,
       view
     ),
-    workspaces: agentLaunchWorkspaceFactory(context, intent.agent),
+    workspaces: agentLaunchWorkspaceFactory(context, intent.agent, replaySafe?.worktreeCreate),
     // The tab is shown as it is published, not after a prompt that can take a minute to land.
     onSurfacePublished: async (surface) => {
       try {
@@ -89,10 +90,28 @@ async function runAgentLaunch(
       }
       view.early?.surfacePublished(surface)
       replaySafe?.recordSurface(withPlacement(surface, view))
-      await selectLaunchedTab(context, surface, view.presentation, callerNavigationId)
+      await selectLaunchedTab(
+        context,
+        surface,
+        view.presentation,
+        callerNavigationId,
+        intent.target.kind !== 'existing'
+      )
     }
   })
   return withPlacement(result, view)
+}
+
+async function resolveCallerIntent(
+  params: AgentLaunchParams,
+  context: HostLaunchContext,
+  early: AgentLaunchView['early']
+): ReturnType<typeof resolveUnlaunchedIntent> {
+  const resolved = await resolveUnlaunchedIntent(params, context.runtime, early, {
+    callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
+  })
+  const listedEfforts = await admitLaunchListedEfforts(params, context.runtime)
+  return listedEfforts ? { ...resolved, intent: { ...resolved.intent, listedEfforts } } : resolved
 }
 
 /** Legacy unnamed launches retain the bounded create dedupe cache; named operations use durable admission. */
@@ -102,16 +121,10 @@ function runLegacyAgentLaunch(
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
   const execute = async () =>
-    runAgentLaunch(
-      await resolveUnlaunchedIntent(params, context.runtime, null, {
-        callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
-      }),
-      context,
-      {
-        early: null,
-        presentation: params.presentation
-      }
-    )
+    runAgentLaunch(await resolveCallerIntent(params, context, null), context, {
+      early: null,
+      presentation: params.presentation
+    })
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const createTarget = params.target
     return context.runtime.dedupeWorktreeCreate(
@@ -123,25 +136,6 @@ function runLegacyAgentLaunch(
     )
   }
   return execute()
-}
-
-type ActiveAgentLaunch = {
-  fingerprint: string
-  promise: Promise<AgentLaunchResult>
-}
-
-const activeAgentLaunchesByRuntime = new WeakMap<
-  OrcaRuntimeService,
-  Map<string, ActiveAgentLaunch>
->()
-
-function activeAgentLaunchesFor(runtime: OrcaRuntimeService): Map<string, ActiveAgentLaunch> {
-  let active = activeAgentLaunchesByRuntime.get(runtime)
-  if (!active) {
-    active = new Map()
-    activeAgentLaunchesByRuntime.set(runtime, active)
-  }
-  return active
 }
 
 async function executeReplaySafeAgentLaunch(
@@ -191,14 +185,13 @@ async function executeAdmittedAgentLaunch(
 ): Promise<AgentLaunchResult> {
   let resolved: Awaited<ReturnType<typeof resolveUnlaunchedIntent>>
   try {
-    resolved = await resolveUnlaunchedIntent(params, context.runtime, view.early, {
-      callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
-    })
+    resolved = await resolveCallerIntent(params, context, view.early)
   } catch (error) {
     await settleQuietly(admission.fail(agentLaunchFailureCode(error), error))
     throw error
   }
   const terminalSpawn = trackTerminalSpawnDispatch()
+  const worktreeCreate = trackWorktreeCreateRefusal()
   const handedOff = prepareAgentHandoffCard(params, context)
   let result: AgentLaunchResult
   try {
@@ -206,6 +199,7 @@ async function executeAdmittedAgentLaunch(
       attachOperationId: admission.attachOperationId,
       callerKey: admission.callerKey,
       terminalSpawn,
+      worktreeCreate,
       recordSurface: (provisional) => void settleQuietly(admission.record(provisional))
     })
   } catch (error) {
@@ -215,7 +209,8 @@ async function executeAdmittedAgentLaunch(
     const failedWithoutEffects = launchFailureWithoutEffectsCode(
       error,
       resolved.intent.target.kind,
-      terminalSpawn
+      terminalSpawn,
+      worktreeCreate
     )
     if (failedWithoutEffects) {
       await settleQuietly(admission.fail(failedWithoutEffects, error))
@@ -258,10 +253,15 @@ function runReplaySafeAgentLaunch(
 }
 
 export const AGENT_LAUNCH_METHODS = [
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agent.launchReplay',
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
+    share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: AgentLaunchReplay,
     handler: async (params, context): Promise<AgentLaunchResult> => {
       if (!supportsAgentLaunch(context)) {
@@ -271,29 +271,19 @@ export const AGENT_LAUNCH_METHODS = [
       try {
         return await runReplaySafeAgentLaunch(params, context)
       } catch (error) {
-        // Nested failures cannot authorize another workspace, regardless of their message or code.
-        if (error instanceof AgentLaunchExecutionError) {
-          if (error.cause instanceof WorktreeCreateCollisionError) {
-            throw Object.assign(new Error(error.cause.message, { cause: error.cause }), {
-              code: WORKTREE_CREATE_COLLISION_CODE
-            })
-          }
-          if (error.cause instanceof AgentLaunchTabClosedError) {
-            throw agentLaunchTabClosedAnswer(context)
-          }
-          if (error.failedWithoutEffects) {
-            throw error.cause
-          }
-          throw new Error('agent_session_operation_unknown', { cause: error.cause })
-        }
-        throw error
+        throw agentLaunchReplayAnswer(error, context)
       }
     }
   }),
-  defineMethod({
+  defineLayoutWriteMethod({
     name: 'agent.launch',
     requires: agentLaunchFeatureRequirement,
     permission: 'workspace',
+    share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
+    },
     params: AgentLaunch,
     handler: (params, context) =>
       launchAgentOnHost(params, context, pluginAgentLaunchPolicy(context))

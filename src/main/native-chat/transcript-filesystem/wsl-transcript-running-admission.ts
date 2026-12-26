@@ -1,4 +1,7 @@
-import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  blockedWslDistroForPath,
+  WslBridgeOfflineError
+} from '../../wsl/filesystem/wsl-unc-access-gate'
 import { wslTranscriptFsDistroNotRunningError } from './wsl-transcript-fs-error'
 
 /**
@@ -9,12 +12,17 @@ export const WSL_TRANSCRIPT_RUNNING_LEASE_MS = 5_000
 
 /**
  * Any 9P touch of `\\wsl.localhost\<distro>`, or a `wsl.exe --exec` there, boots a stopped distro.
- * Transcript reads are background work, so they refuse unless it runs (E9); a user act passes.
+ * Transcript reads are background work, so they refuse unless it runs; a user act passes.
  */
 export async function admitWslTranscriptPath(path: string): Promise<void> {
   const blocked = await blockedWslDistroForPath(path, null, {
-    leaseMs: WSL_TRANSCRIPT_RUNNING_LEASE_MS
+    leaseMs: WSL_TRANSCRIPT_RUNNING_LEASE_MS,
+    // Transcript reads use a 5 s lease to see a start promptly; a held answer would hide it.
+    fresh: true
   })
+  if (blocked?.state === 'offline') {
+    throw new WslBridgeOfflineError(blocked.distro, blocked.drive, blocked.driveProject)
+  }
   if (blocked) {
     throw wslTranscriptFsDistroNotRunningError(blocked.distro, blocked.state)
   }

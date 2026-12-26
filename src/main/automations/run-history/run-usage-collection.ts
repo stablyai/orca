@@ -1,12 +1,37 @@
 import type { AutomationUsageClient } from '../../../shared/backend/backend-service-contract'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import type {
-  AutomationRun,
-  AutomationRunUsage
+import {
+  automationRunTurnEnded,
+  type AutomationRun,
+  type AutomationRunUsage
 } from '../../../shared/automations/history/automation-run'
+import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { Store } from '../../persistence/loading-store/store'
 import { AutomationRunNotFoundError } from '../../persistence/scheduling-automations/automation-run-update-guard'
+import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { AutomationRunWriter } from './run-writer'
+
+/**
+ * A chat run's record names the agent it ran on, which its automation (or bot) may have switched
+ * since, and the provider's session id, which the usage index keys exactly (#55925).
+ */
+function resolveRunUsageSource(
+  run: AutomationRun,
+  automation: Automation
+): { agent: string; providerSessionId: string | null } {
+  const record =
+    run.sessionKind === 'chat' && run.chatSessionId
+      ? readAgentSessionRecordStore()?.getRecord(run.chatSessionId)
+      : null
+  if (!record) {
+    return { agent: automation.agentId, providerSessionId: null }
+  }
+  return {
+    agent: record.provider,
+    providerSessionId:
+      agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId ?? null
+  }
+}
 
 function createUnavailableAutomationUsage(
   collectedAt: number,
@@ -34,16 +59,8 @@ function createUnavailableAutomationUsage(
   }
 }
 
-function getAutomationUsageProvider(
-  automation: Automation | undefined
-): AutomationRunUsage['provider'] {
-  if (automation?.agentId === 'codex') {
-    return 'codex'
-  }
-  if (automation?.agentId === 'claude') {
-    return 'claude'
-  }
-  return null
+function getAutomationUsageProvider(agent: string | undefined): AutomationRunUsage['provider'] {
+  return agent === 'codex' || agent === 'claude' ? agent : null
 }
 
 export async function collectAutomationRunUsage({
@@ -65,21 +82,23 @@ export async function collectAutomationRunUsage({
   ): AutomationRunUsage =>
     createUnavailableAutomationUsage(collectedAt, provider, unavailableReason, unavailableMessage)
 
-  if (!automation || run.status !== 'completed') {
+  if (!automation || !automationRunTurnEnded(run)) {
     return unavailable(
-      getAutomationUsageProvider(automation),
+      getAutomationUsageProvider(automation?.agentId),
       'run_not_finished',
       'Usage is only collected for completed automation runs.'
     )
   }
+  const { agent, providerSessionId } = resolveRunUsageSource(run, automation)
+  const provider = getAutomationUsageProvider(agent)
   if (automation.executionTargetType === 'ssh') {
     return unavailable(
-      getAutomationUsageProvider(automation),
+      provider,
       'remote_usage_unavailable',
       'Remote automation usage is not available from local usage logs.'
     )
   }
-  if (automation.agentId === 'claude') {
+  if (provider === 'claude') {
     if (!claudeUsage) {
       return unavailable('claude', 'scan_failed', 'Claude usage store is unavailable.')
     }
@@ -87,6 +106,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
+        providerSessionId,
         startedAt: run.startedAt,
         completedAt: collectedAt
       })
@@ -94,7 +114,7 @@ export async function collectAutomationRunUsage({
         unavailable('claude', 'scan_failed', 'Claude usage was unavailable when this run finished.')
       )
   }
-  if (automation.agentId === 'codex') {
+  if (provider === 'codex') {
     if (!codexUsage) {
       return unavailable('codex', 'scan_failed', 'Codex usage store is unavailable.')
     }
@@ -102,6 +122,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
+        providerSessionId,
         startedAt: run.startedAt,
         completedAt: collectedAt
       })

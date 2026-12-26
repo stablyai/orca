@@ -1,3 +1,8 @@
+import {
+  isPluginFilterKind,
+  PLUGIN_FILTER_KINDS,
+  type PluginFilterKind
+} from '@/store/plugins/navigation/plugin-filter-kind'
 import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-types'
 import type { PluginListEntry } from './plugin-list-entries'
 
@@ -38,22 +43,6 @@ const KIND_BY_CATEGORY: Readonly<Record<string, PluginFilterKind>> = {
   machines: 'machines',
   recipes: 'machines',
   games: 'games'
-}
-
-const PLUGIN_FILTER_KINDS = [
-  'themes',
-  'languages',
-  'translations',
-  'icons',
-  'editors',
-  'commands',
-  'machines',
-  'games'
-] as const
-export type PluginFilterKind = (typeof PLUGIN_FILTER_KINDS)[number]
-
-export function isPluginFilterKind(value: string): value is PluginFilterKind {
-  return PLUGIN_FILTER_KINDS.some((kind) => kind === value)
 }
 
 const KIND_BY_TYPE: Readonly<Record<PluginCatalogType, PluginFilterKind>> = {

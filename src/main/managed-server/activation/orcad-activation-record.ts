@@ -4,6 +4,7 @@ import {
   remoteInstallVersionDirRegex,
   ORCAD_INSTALL_MODEL
 } from '../install/remote-install-model'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export const ORCAD_ACTIVATION_FILENAME = 'orcad-active.json'
 export const ORCAD_ACTIVATION_SCHEMA_VERSION = 1
@@ -64,7 +65,7 @@ export function parseOrcadActivationRecord(raw: string | null): OrcadActivationR
   } catch (error) {
     return {
       state: 'unreadable',
-      reason: `activation record is not JSON: ${error instanceof Error ? error.message : String(error)}`
+      reason: `activation record is not JSON: ${errorMessage(error)}`
     }
   }
   if (typeof parsed !== 'object' || parsed === null) {
@@ -169,9 +170,12 @@ export function withActivatedVersion(
   version: string,
   snapshot: OrcadStateSnapshot | null,
   now: Date,
-  appVersion?: string
+  appVersion?: string,
+  /** Standalone first cutover only: the base tarball this activation replaces. */
+  replacedBase?: OrcadBaseIdentity
 ): OrcadActivationRecord {
   const same = record.active === version
+  const previousBase = same ? record.previousBase : replacedBase
   // A decommissioned record can retain app provenance without naming an active predecessor.
   const previousAppVersion = same
     ? record.previousAppVersion
@@ -186,7 +190,8 @@ export function withActivatedVersion(
     activatedAt: now.toISOString(),
     snapshot: same ? record.snapshot : snapshot,
     ...(appVersion ? { activeAppVersion: appVersion } : {}),
-    ...(previousAppVersion ? { previousAppVersion } : {})
+    ...(previousAppVersion ? { previousAppVersion } : {}),
+    ...(previousBase ? { previousBase } : {})
   }
 }
 
@@ -203,6 +208,20 @@ export function withRolledBackVersion(
     // Restoring consumes the snapshot taken before the outgoing build ran.
     snapshot: null,
     ...(record.previousAppVersion ? { activeAppVersion: record.previousAppVersion } : {}),
+    ...(record.active ? { rolledBackFrom: record.active } : {})
+  }
+}
+
+/** Same Orca version and profile format, so the older rollback target and its snapshot stay valid. */
+export function withNodeFallbackVersion(
+  record: OrcadActivationRecord,
+  node: string,
+  now: Date
+): OrcadActivationRecord {
+  return {
+    ...record,
+    active: node,
+    activatedAt: now.toISOString(),
     ...(record.active ? { rolledBackFrom: record.active } : {})
   }
 }

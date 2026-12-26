@@ -32,16 +32,19 @@ const MAX_SKILL_BYTES = 64 * 1024
 const FRONTMATTER = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/u
 const FRONTMATTER_NAME = /^name:[ \t]*(.*)$/mu
 
-/** sha256 of LF-normalised text, so a pre-#8624 CRLF clone still matches its release. */
-export function bundledSkillTextDigest(bytes: Uint8Array): string {
-  let normalized: Uint8Array = bytes
+export function lfNormalizedSkillText(bytes: Uint8Array): Uint8Array {
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-    normalized = Buffer.from(text.replace(/\r\n?/gu, '\n'), 'utf8')
+    return Buffer.from(text.replace(/\r\n?/gu, '\n'), 'utf8')
   } catch {
     // Not UTF-8, so it matches no release; hash the raw bytes.
+    return bytes
   }
-  return createHash('sha256').update(normalized).digest('hex')
+}
+
+/** sha256 of LF-normalised text, so a pre-#8624 CRLF clone still matches its release. */
+export function bundledSkillTextDigest(bytes: Uint8Array): string {
+  return createHash('sha256').update(lfNormalizedSkillText(bytes)).digest('hex')
 }
 
 function frontmatterName(bytes: Buffer): string | null {
@@ -136,17 +139,35 @@ export async function classifyBundledSkillPath(
   }
 }
 
-/** Freshness judges only the SKILL.md Orca ships: this build's exact text beside an agent's files is current. */
-export function bundledSkillFreshnessClass(
-  classified: ClassifiedBundledSkillPath,
+function folderFreshnessClass(
+  { folderClass, observed }: ClassifiedBundledSkillPath,
   currentDigest: string
 ): PlannedFolderClass {
-  const { folderClass, observed } = classified
   return folderClass === 'edited' &&
     observed.kind === 'folder' &&
     observed.skillDigest === currentDigest
     ? 'current'
     : folderClass
+}
+
+/**
+ * Freshness judges only the SKILL.md Orca ships: this build's exact text beside an agent's files is current.
+ * A link, such as a skill manager's, is current when its target `linked` is; Orca never updates through one.
+ */
+export async function bundledSkillFreshnessClass(
+  filesystem: BundledSkillFilesystem,
+  classified: ClassifiedBundledSkillPath,
+  linked: string | null,
+  expected: { source: BundledSkillSource; digest: string }
+): Promise<PlannedFolderClass> {
+  if (classified.observed.kind !== 'link') {
+    return folderFreshnessClass(classified, expected.digest)
+  }
+  const target =
+    linked === null
+      ? null
+      : await classifyBundledSkillPath(filesystem, linked, expected.source, expected.digest)
+  return target && folderFreshnessClass(target, expected.digest) === 'current' ? 'current' : 'other'
 }
 
 /** Kept only because its SKILL.md is judged alone; a link takes its shared copy's answer. */

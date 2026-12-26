@@ -3,15 +3,19 @@ import antigravity from './antigravity.json'
 import claude from './claude.json'
 import cline from './cline.json'
 import codex from './codex.json'
+import copilot from './copilot.json'
 import cursor from './cursor.json'
 import dsh from './dsh.json'
+import gemini from './gemini.json'
 import hermes from './hermes.json'
+import mistralVibe from './mistral-vibe.json'
 import omp from './omp.json'
 import opencode from './opencode.json'
 import opencode2 from './opencode2.json'
 import pi from './pi.json'
 import primeAgent from './prime-agent.json'
 import unknownPane from './unknown-pane.json'
+import zcode from './zcode.json'
 
 export function parseAgentStateRuleFiles(files: readonly unknown[]): AgentStateRulesFile[] {
   const parsed = files.map((file, index) => {
@@ -37,15 +41,19 @@ export const RAW_BUNDLED_AGENT_STATE_RULE_FILES: readonly unknown[] = [
   claude,
   cline,
   codex,
+  copilot,
   cursor,
   dsh,
+  gemini,
   hermes,
+  mistralVibe,
   omp,
   opencode,
   opencode2,
   pi,
   primeAgent,
-  unknownPane
+  unknownPane,
+  zcode
 ]
 
 // Inline imports keep packaged/headless builds independent of resource paths.

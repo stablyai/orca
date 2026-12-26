@@ -1,5 +1,13 @@
 import React, { useMemo } from 'react'
-import { ArrowDownUp, ArrowUp, Check, CloudUpload, GitPullRequestArrow, Plus } from 'lucide-react'
+import {
+  ArrowDownUp,
+  ArrowUp,
+  Check,
+  CloudUpload,
+  GitPullRequestArrow,
+  Plus,
+  TriangleAlert
+} from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -17,7 +25,7 @@ import type { CommitAreaProps } from './commit-area-types'
 import { CommitMessageComposer } from './commit-message-composer'
 import { CommitNotices } from './commit-notices'
 import { getCommitMessageTextareaRows } from './commit-message-rows'
-import type { PrimaryAction } from '../review/source-control-primary-action-types'
+import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
 import { getSourceControlRecoveryFailureKindLabel } from '../sync/push-recovery'
 
 // Omit Pull's icon because a down arrow reads as download/save; hoist the map to avoid render allocations.
@@ -50,6 +58,7 @@ export function CommitArea({
   commitFailureRecoveryPrompt,
   pushRecovery,
   remoteActionError,
+  divergedTwinsNotice,
   createPrIntentNotice,
   isCommitting,
   isFixingCommitFailureWithAI,
@@ -106,8 +115,10 @@ export function CommitArea({
   )
   const commitFailureKindLabel = useMemo(
     () =>
-      commitFailureSummary ? getSourceControlRecoveryFailureKindLabel(commitFailureSummary) : null,
-    [commitFailureSummary]
+      commitFailureSummary
+        ? getSourceControlRecoveryFailureKindLabel(commitFailureSummary, t)
+        : null,
+    [commitFailureSummary, t]
   )
   const hasCommitFailureDetails = useMemo(
     () =>
@@ -131,6 +142,7 @@ export function CommitArea({
     commitError ? 'commit-area-error' : null,
     pushRecovery ? 'commit-area-push-error' : null,
     remoteActionError ? 'commit-area-remote-error' : null,
+    divergedTwinsNotice ? 'commit-area-diverged-twins' : null,
     createPrIntentNotice ? 'commit-area-create-pr-intent' : null,
     generateError ? 'commit-area-generate-error' : null
   ]
@@ -243,6 +255,16 @@ export function CommitArea({
         dropdownMenuContent={dropdownMenuContent}
         onPrimaryAction={onPrimaryAction}
       />
+      {divergedTwinsNotice ? (
+        <p
+          id="commit-area-diverged-twins"
+          role="status"
+          className="mt-1 flex items-start gap-1 text-[11px] text-status-warning-text [overflow-wrap:anywhere]"
+        >
+          <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">{divergedTwinsNotice}</span>
+        </p>
+      ) : null}
       <CommitNotices
         worktreeId={worktreeId}
         groupId={groupId}

@@ -52,17 +52,19 @@ export function WorkspaceSpaceWorktreeMenuItems({
         <div className="max-w-64 px-2 py-1.5 text-xs text-muted-foreground">
           {isDeleting
             ? t('workspaceSpace.delete.pending', 'Deletion is in progress.')
-            : worktree.isMainWorktree
-              ? t('workspaceSpace.delete.main', 'The main worktree is protected.')
-              : !canOpenWorkspace
-                ? t(
-                    'workspaceSpace.delete.unmanaged',
-                    'This workspace is no longer managed by Orca.'
-                  )
-                : t(
-                    'workspaceSpace.delete.unavailable',
-                    'This workspace is protected or unavailable.'
-                  )}
+            : worktree.isFolder
+              ? t('workspaceSpace.delete.folder', 'Folder projects are protected.')
+              : worktree.isMainWorktree
+                ? t('workspaceSpace.delete.main', 'The main worktree is protected.')
+                : !canOpenWorkspace
+                  ? t(
+                      'workspaceSpace.delete.unmanaged',
+                      'This workspace is no longer managed by Orca.'
+                    )
+                  : t(
+                      'workspaceSpace.delete.unavailable',
+                      'This workspace is protected or unavailable.'
+                    )}
         </div>
       ) : null}
     </>

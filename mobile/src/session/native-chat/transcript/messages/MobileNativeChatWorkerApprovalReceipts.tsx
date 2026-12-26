@@ -20,7 +20,11 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileAgentMessageOpenContext } from '../agent-messages/mobile-agent-message-context'
 import { workerOpener } from '../../input/prompts/MobileNativeChatWorkerApproval'
 import type { MobileWorkerApproval } from '../../input/prompts/use-mobile-worker-approvals'
-import { MobileNativeChatEventName, MobileNativeChatEventRow } from './MobileNativeChatEventRow'
+import {
+  EVENT_GLYPH_SIZE,
+  MobileNativeChatEventName,
+  MobileNativeChatEventRow
+} from './MobileNativeChatEventRow'
 import {
   MONO_SIZE,
   scaledType,
@@ -44,15 +48,24 @@ export function useMobileWorkerApprovalReceiptPlacement(
   },
   receipts: readonly MobileWorkerApproval[] | undefined
 ): Placed | null {
-  const anchors = receipts?.length
+  const { listMessages, waitingRows } = shown
+  const dated = useMemo(
+    () =>
+      receipts?.length
+        ? receipts.map((entry) => ({
+            key: entry.approval.approvalId,
+            at: Date.parse(entry.askedAt ?? entry.at)
+          }))
+        : undefined,
+    [receipts]
+  )
+  const anchors = dated
     ? anchorNativeChatTimedRows(
-        [...shown.listMessages, ...shown.waitingRows.map(({ item }) => item)].flatMap((row) =>
-          row.timestamp === null ? [] : [{ id: row.id, at: row.timestamp }]
-        ),
-        receipts.map((entry) => ({
-          key: entry.approval.approvalId,
-          at: Date.parse(entry.askedAt ?? entry.at)
-        }))
+        {
+          length: listMessages.length + waitingRows.length,
+          at: (index) => listMessages[index] ?? waitingRows[index - listMessages.length]?.item
+        },
+        dated
       )
         // A conversation with no dated message has nowhere to place one.
         .flatMap(([key, messageId]) => (messageId ? [`${key}${SEP}${messageId}`] : []))
@@ -68,7 +81,12 @@ export function useMobileWorkerApprovalReceiptPlacement(
       const [key = '', messageId = ''] = pair.split(SEP)
       const entry = byId.get(key)
       if (entry) {
-        placed.set(messageId, [...(placed.get(messageId) ?? []), entry])
+        const group = placed.get(messageId)
+        if (group) {
+          group.push(entry)
+        } else {
+          placed.set(messageId, [entry])
+        }
       }
     }
     return placed
@@ -161,7 +179,7 @@ function WorkerApprovalReceipt({
   return (
     <MobileNativeChatEventRow
       testID={`worker-approval-receipt:${approval.approvalId}`}
-      icon={<Icon size={14} color={colors.textMuted} strokeWidth={2} />}
+      icon={<Icon size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
       label={parts.map((part) => part.text).join('')}
       timestamp={Date.parse(entry.at)}
       details={details}

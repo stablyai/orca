@@ -1,7 +1,7 @@
 export { workerDockSession } from './worker-dock-source'
 import { workerDockSession } from './worker-dock-source'
 export { acknowledgeWorkerDock } from './worker-dock-acknowledgment'
-export { readWorkerDockReasons, readWorkerDockResult } from './worker-dock-result'
+export { readWorkerDockResult } from './worker-dock-result'
 import { readWorkerDockSnapshot } from './worker-dock-read-snapshot'
 import { epoch, launchOptions } from './worker-dock-row-values'
 import {
@@ -220,6 +220,8 @@ function readWorkerDockOnce(
       const launch = launchOptions(row.start_options)
       const agent = workerStartOptionsAgentValue(launch)
       const active = row.state === 'starting' || row.state === 'ready'
+      const paneKey =
+        row.state === 'ready' ? activity?.get(identity.dispatchId)?.paneKey : undefined
       return WorkerDockEntry.parse({
         ...identity,
         source,
@@ -238,7 +240,8 @@ function readWorkerDockOnce(
           : {}),
         resultId: row.report_id ?? null,
         stoppable: row.state === 'ready' || row.state === 'start_unknown',
-        ownerActionsAvailable: row.remote !== 1
+        ownerActionsAvailable: row.remote !== 1,
+        ...(paneKey ? { paneKey } : {})
       })
     })
     if (workers.length < selected.length) {

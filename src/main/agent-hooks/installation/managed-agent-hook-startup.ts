@@ -1,77 +1,57 @@
+import type { Store } from '../../persistence/loading-store/store'
+import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
-  readAgentHookConsent,
-  withUnaskedAgentsGranted,
-  type AgentHookConsent
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+  startCodexHooks,
+  reconcileCodexHooks
+} from '../../codex/hooks/reconciliation/codex-hook-reconcile'
+import {
+  ensureAgentHookBirthProof,
+  isHookStartupQuitting,
+  runAfterAgentHookBirthProof,
+  type BirthProofStore
+} from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
+import { pluginAgents } from './managed-agent-hook-status-report'
+import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
 
-type StartupHookHost = {
+export function reconcileStartupManagedAgentHooks(host: {
   getSettings: () => StartupHookSettings
-  writeConsent: (consent: AgentHookConsent) => void
   isQuitting: () => boolean
+  birthProof?: boolean
   shouldHydrateShellPath: boolean
-  /** A server (orcad) has no card to ask, so it keeps installing every agent as it did before consent. */
-  grantUnasked?: boolean
-}
-
-export function startHostManagedAgentHooks(
-  store: {
-    getSettings: () => StartupHookSettings
-    updateSettings: (
-      updates: { agentHookConsent: AgentHookConsent },
-      options: { notifyListeners: true }
-    ) => unknown
-  },
-  {
-    startAfter,
-    ...options
-  }: Omit<StartupHookHost, 'getSettings' | 'writeConsent'> & {
-    startAfter?: Promise<void>
-  }
-): (() => void) | undefined {
-  const host: StartupHookHost = {
-    ...options,
-    getSettings: () => store.getSettings(),
-    writeConsent: (agentHookConsent) =>
-      store.updateSettings({ agentHookConsent }, { notifyListeners: true })
-  }
-  const startup = startAfter
-    ? startAfter.then(() => reconcileStartupManagedAgentHooks(host))
-    : reconcileStartupManagedAgentHooks(host)
-  return host.grantUnasked ? undefined : createRemoteManagedAgentHookInstaller(host, startup)
-}
-
-export function reconcileStartupManagedAgentHooks(host: StartupHookHost): Promise<void> {
-  // Before the switch check: a server whose hooks are off today must still install once they're turned on.
-  if (host.grantUnasked) {
-    host.writeConsent(withUnaskedAgentsGranted(host.getSettings().agentHookConsent))
-  }
-  if (!isAgentStatusHooksEnabled(host.getSettings())) {
-    return Promise.resolve()
-  }
-  // Why lazy: the installers for every agent stay off the cold-boot module graph (#51052).
-  // Resolves when the pass ends (never rejects), so callers may ignore it and tests may await it.
-  return Promise.all([
-    import('./managed-agent-hook-controls'),
-    import('./agent-hook-consent-adoption'),
-    import('./managed-agent-hook-status-reads')
-  ])
-    .then(async ([controls, adoption, reads]) => {
-      const statuses = host.isQuitting() ? [] : await reads.readManagedAgentHookStatusesOffMain()
+}): Promise<void> {
+  return import('./managed-agent-hook-controls')
+    .then(async ({ installManagedAgentHooks: installHooks, refreshManagedAgentHookScripts }) => {
       if (host.isQuitting()) {
         return
       }
-      adoption.adoptPresentAgentHooks(host, statuses)
-      // Repairs only granted agents; undecided ones wait for the user's answer on the card.
-      await controls.installManagedAgentHooks(host.getSettings(), {
+      const settings = host.getSettings()
+      const phase = readAgentHookAdmissionPhase(settings)
+      if (!phase && !isAgentStatusHooksEnabled(settings)) {
+        await refreshManagedAgentHookScripts({ resolveWindowsRuntimePath: false })
+        return
+      }
+      // Desktop Codex has its own startup pass, including the selected account.
+      const agents = phase
+        ? [...AGENT_HOOK_TARGETS, ...pluginAgents].filter(
+            (agent) => agent !== 'codex' && isAgentStatusHooksEnabledForAgent(settings, agent)
+          )
+        : undefined
+      if (agents?.length === 0) {
+        return
+      }
+      await installHooks(settings, {
+        agents,
+        birthProof: host.birthProof,
+        probeHelper: true,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
@@ -83,32 +63,94 @@ export function reconcileStartupManagedAgentHooks(host: StartupHookHost): Promis
     )
 }
 
-function createRemoteManagedAgentHookInstaller(
-  host: StartupHookHost,
-  startup: Promise<void>
-): () => void {
-  let scheduled = false
-  return () => {
-    if (scheduled) {
-      return
-    }
-    scheduled = true
-    // Let the authenticated connection finish before doing any settings or agent setup work.
-    setImmediate(() => {
-      void startup
-        .then(() => {
-          if (host.isQuitting()) {
-            return undefined
-          }
-          const settings = host.getSettings()
-          if (AGENT_HOOK_TARGETS.some((agent) => readAgentHookConsent(settings, agent) === null)) {
-            return reconcileStartupManagedAgentHooks({ ...host, grantUnasked: true })
-          }
-          return undefined
-        })
-        .catch((error: unknown) => {
-          console.warn('[agent-hooks] failed to grant hooks for a remote connection:', error)
-        })
+/** Register desktop Codex and managed agent hook passes behind any pending new-profile check. */
+export function startDesktopAgentHooks(host: {
+  store: BirthProofStore & {
+    getSettings: () => StartupHookSettings
+    onSettingsChanged?: Store['onSettingsChanged']
+  }
+  providerMaintenanceReady: Promise<void>
+  isPackaged: boolean
+  installManagedHooks: boolean
+  isQuitting: () => boolean
+  resolveCodexAccountHomes: () => string[]
+  resolveCodexLaunchHome: () => string | null
+}): void {
+  const birthProof = ensureAgentHookBirthProof(host.store)
+  const pathReady = host.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve()
+  let skippedCodex = false
+  const waiting = () => readAgentHookAdmissionPhase(host.store.getSettings()) === 'waiting'
+  const startManaged = () => {
+    void reconcileStartupManagedAgentHooks({
+      getSettings: () => host.store.getSettings(),
+      birthProof: !!birthProof,
+      isQuitting: birthProof ? () => isHookStartupQuitting(host.store) : host.isQuitting,
+      shouldHydrateShellPath: host.isPackaged
     })
   }
+  const isCodexEnabled = () => {
+    const settings = host.store.getSettings()
+    return (
+      isAgentStatusHooksEnabledForAgent(settings, 'codex') &&
+      (readAgentHookAdmissionPhase(settings) === null || !host.isQuitting())
+    )
+  }
+  startCodexHooks({
+    startAfter: host.providerMaintenanceReady,
+    // pathReady is not releasable by early pane spawns, so Codex reconcile never outraces birthProof.
+    pathReady: birthProof ? Promise.all([birthProof, pathReady]) : pathReady,
+    isEnabled: birthProof
+      ? () => !isHookStartupQuitting(host.store) && isCodexEnabled()
+      : isCodexEnabled,
+    onDisabled: () => {
+      skippedCodex = waiting()
+    },
+    isAdmitted: () => readAgentHookAdmissionPhase(host.store.getSettings()) !== null,
+    resolveAccountHomes: host.resolveCodexAccountHomes,
+    prepareManagedHome: (home) => {
+      return import('../../codex/hooks/installation/hook-service').then(
+        async ({ codexHookService }) => {
+          if (!host.isQuitting() && isCodexEnabled() && host.resolveCodexLaunchHome() === home) {
+            return await codexHookService.prepareRuntimeHomeForLaunch(
+              home,
+              undefined,
+              isCodexEnabled,
+              false
+            )
+          }
+          return undefined
+        }
+      )
+    },
+    resolveLaunchHome: host.resolveCodexLaunchHome
+  })
+  runAfterAgentHookBirthProof(birthProof, () => {
+    if (!waiting()) {
+      if (host.installManagedHooks) {
+        startManaged()
+      }
+      return
+    }
+    const unsubscribe = host.store.onSettingsChanged?.((updates, settings) => {
+      if (!('agentHookAdmission' in updates) || waiting()) {
+        return
+      }
+      unsubscribe?.()
+      // Explicit commands have their own install pass.
+      const admission = settings.agentHookAdmission
+      if (
+        host.isQuitting() ||
+        admission?.version !== 3 ||
+        (admission.phase !== 'awaiting_launch' && !admission.autoOff)
+      ) {
+        return
+      }
+      if (skippedCodex && isCodexEnabled()) {
+        void reconcileCodexHooks({ convertOlderForms: true })
+      }
+      if (host.installManagedHooks) {
+        startManaged()
+      }
+    })
+  })
 }

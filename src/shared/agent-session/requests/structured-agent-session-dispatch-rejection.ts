@@ -3,6 +3,7 @@ import {
   readAgentSessionFailureFact,
   type SubmissionRejectionKind
 } from '../failures/agent-session-failure'
+import type { AgentSessionWireRefusalCode } from '../failures/agent-session-wire-refusals'
 import type { AgentJournalSubmission } from '../journal/agent-session-journal-types'
 // Rejected proves non-delivery. The host writes printable legacy reason plus typed rejection via agentSessionFailureWords;
 // classifyDispatchRejection owns interpretation. Rejected is terminal: Retry rotates message ID because the old ID never redelivers.
@@ -69,8 +70,10 @@ const KIND_CATEGORY = {
   hostStopped: 'undelivered',
   providerStartFailed: 'startFailed',
   savedConversationMissing: 'startFailed',
+  claudeBackgroundSessionOwned: 'startFailed',
   startFailed: 'startFailed',
   notSignedIn: 'startFailed',
+  antigravityAuthUnreachable: 'startFailed',
   cliMissing: 'startFailed',
   historyTooLarge: 'startFailed',
   managedAccountEnvOverride: 'startFailed',
@@ -80,6 +83,7 @@ const KIND_CATEGORY = {
   historyInOtherAccount: 'startFailed',
   claudeAccountFolderMissing: 'startFailed',
   claudeAccountSetupFailed: 'startFailed',
+  codexSystemHomeMissing: 'startFailed',
   agentCommandNotRunnable: 'startFailed',
   runtimeNotInstalled: 'startFailed',
   autoPermissionUnavailable: 'startFailed',
@@ -89,10 +93,12 @@ const KIND_CATEGORY = {
   launchPreparationFailed: 'startFailed',
   conversationOpenInTerminal: 'startFailed',
   conversationOpenElsewhere: 'startFailed',
+  conversationHeldByOrcaServer: 'startFailed',
   restartFailed: 'startFailed',
+  agentSwitchFailed: 'startFailed',
   providerRejected: 'content',
   contextFull: 'content',
-  modelUnavailable: 'content',
+  modelUnavailable: 'startFailed',
   modelNotSelected: 'content',
   claudeEffortInvalid: 'content',
   attachmentInvalid: 'content',
@@ -102,7 +108,8 @@ const KIND_CATEGORY = {
   commandRefused: 'content',
   queueFull: 'transport',
   writeFailed: 'transport',
-  hostFault: 'transport'
+  hostFault: 'transport',
+  hostDiskFull: 'transport'
 } satisfies Record<SubmissionRejectionKind, DispatchRejectionCategory>
 
 /** Exhaustive kind placement; null means no failure verdict. */
@@ -116,8 +123,10 @@ const KIND_VERDICT = {
   pluginInputRequired: 'failure',
   providerStartFailed: 'failure',
   savedConversationMissing: 'failure',
+  claudeBackgroundSessionOwned: 'failure',
   startFailed: 'failure',
   notSignedIn: 'failure',
+  antigravityAuthUnreachable: 'failure',
   cliMissing: 'failure',
   historyTooLarge: 'failure',
   managedAccountEnvOverride: 'failure',
@@ -127,6 +136,7 @@ const KIND_VERDICT = {
   historyInOtherAccount: 'failure',
   claudeAccountFolderMissing: 'failure',
   claudeAccountSetupFailed: 'failure',
+  codexSystemHomeMissing: 'failure',
   agentCommandNotRunnable: 'failure',
   runtimeNotInstalled: 'failure',
   autoPermissionUnavailable: 'failure',
@@ -136,7 +146,9 @@ const KIND_VERDICT = {
   launchPreparationFailed: 'failure',
   conversationOpenInTerminal: 'failure',
   conversationOpenElsewhere: 'failure',
+  conversationHeldByOrcaServer: 'failure',
   restartFailed: 'failure',
+  agentSwitchFailed: 'failure',
   providerRejected: 'failure',
   contextFull: 'failure',
   modelUnavailable: 'failure',
@@ -150,6 +162,7 @@ const KIND_VERDICT = {
   queueFull: 'failure',
   writeFailed: 'failure',
   hostFault: 'failure',
+  hostDiskFull: 'failure',
   // Orca stopped a start that hung: the agent failed.
   hostStopped: 'failure'
 } satisfies Record<SubmissionRejectionKind, 'failure' | null>
@@ -196,6 +209,125 @@ export function dispatchWasWithdrawn(
     submission?.dispatchState === 'rejected' &&
     classifyDispatchRejection(submission).category === 'withdrawn'
   )
+}
+
+const RETRYABLE_START_REJECTION_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set([
+  'hostRestarted',
+  'notDelivered',
+  'providerExited',
+  'hostStopped',
+  'providerStartFailed',
+  'startFailed',
+  'antigravityAuthUnreachable',
+  'accountSwitchInProgress',
+  'launchPreparationFailed',
+  'conversationOpenElsewhere',
+  'conversationHeldByOrcaServer',
+  'restartFailed',
+  'agentSwitchFailed',
+  'queueFull',
+  'writeFailed',
+  'hostFault',
+  'hostDiskFull'
+])
+
+/** Another writer holds the conversation: once handed over, not a failed start of this chat. */
+const WRITER_CONFLICT_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set([
+  'conversationOpenElsewhere',
+  'conversationHeldByOrcaServer'
+])
+
+const RETRYABLE_WIRE_REFUSAL_CODES: ReadonlySet<AgentSessionWireRefusalCode> = new Set([
+  'agent_session_ownership_unknown',
+  'agent_session_checkpoint_stale',
+  'execution_owner_reconciling',
+  'agent_session_owner_restart_failed',
+  'agent_session_operation_capacity'
+])
+
+/** Whether a structured-session wire refusal represents a transient start/ownership failure. */
+export function wireRefusalIsTransientStartFailure(refusal: {
+  code: AgentSessionWireRefusalCode
+}): boolean {
+  return RETRYABLE_WIRE_REFUSAL_CODES.has(refusal.code)
+}
+
+/** A start refusal whose typed reason names a start that cannot succeed until something changes. */
+export function startRefusalIsFinal(refusal: { code: string; details?: object }): boolean {
+  const reason = refusal.details && 'reason' in refusal.details ? refusal.details.reason : undefined
+  return (
+    refusal.code === 'agent_session_operation_invalid' &&
+    isSubmissionRejectionKind(reason) &&
+    KIND_CATEGORY[reason] === 'startFailed' &&
+    (!RETRYABLE_START_REJECTION_KINDS.has(reason) || 'wslOffline' in (refusal.details ?? {}))
+  )
+}
+
+/** Whether a typed refusal fact represents a transient start/transport failure (not withdrawn, content, or permanent config). */
+export function refusalIsTransientStartFailure(rejection: unknown): boolean {
+  const fact = readAgentSessionFailureFact(rejection)
+  return (
+    isSubmissionRejectionKind(fact?.kind) &&
+    RETRYABLE_START_REJECTION_KINDS.has(fact.kind) &&
+    !fact.wslOffline
+  )
+}
+
+/** Proven non-delivery caused by a transient start/transport failure that may succeed once the chat recovers. */
+export function dispatchRejectedByTransientStartFailure(
+  submission:
+    | Pick<AgentJournalSubmission, 'dispatchState' | 'reason' | 'rejection' | 'handedOverAt'>
+    | undefined
+): boolean {
+  if (submission?.dispatchState !== 'rejected') {
+    return false
+  }
+  const { kind } = classifyDispatchRejection(submission)
+  if (kind === undefined || !RETRYABLE_START_REJECTION_KINDS.has(kind)) {
+    return false
+  }
+  // Only a move brings an offline WSL project back, so sending again can't land.
+  if (readAgentSessionFailureFact(submission.rejection)?.wslOffline) {
+    return false
+  }
+  return !WRITER_CONFLICT_KINDS.has(kind) || submission.handedOverAt === undefined
+}
+
+/** Generic start kinds whose own retry the agent's final answer, bad arguments or install overrule. */
+const GENERIC_START_REJECTION_KINDS: ReadonlySet<SubmissionRejectionKind> = new Set([
+  'providerStartFailed',
+  'startFailed',
+  'restartFailed',
+  'agentSwitchFailed',
+  'launchPreparationFailed'
+])
+
+/** Mail's reading of a rejected send: `true` a later send may land, `false` the chat's agent cannot
+ *  start until something changes, absent for anything else (content, withdrawal). Typed facts only. */
+export function mailRejectionRetry(
+  submission: Pick<
+    AgentJournalSubmission,
+    'dispatchState' | 'reason' | 'rejection' | 'handedOverAt'
+  >
+): { retryable?: boolean } {
+  if (submission.dispatchState !== 'rejected') {
+    return {}
+  }
+  const { category, kind } = classifyDispatchRejection(submission)
+  const fact = readAgentSessionFailureFact(submission.rejection)
+  const final =
+    kind !== undefined &&
+    GENERIC_START_REJECTION_KINDS.has(kind) &&
+    (fact?.startFinal === true ||
+      fact?.argumentProblem !== undefined ||
+      'agentInstallation' in (fact?.refusal?.details ?? {}))
+  if (!final && dispatchRejectedByTransientStartFailure(submission)) {
+    return { retryable: true }
+  }
+  // A writer conflict after handover is not the chat's start failing: later mail still goes.
+  return category === 'startFailed' && !(kind && WRITER_CONFLICT_KINDS.has(kind))
+    ? { retryable: false }
+    : {}
 }
 
 /** Read write failure even on legacy journals that kept this marker under dispatchState unknown. */

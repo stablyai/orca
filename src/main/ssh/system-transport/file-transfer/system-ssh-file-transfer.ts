@@ -8,6 +8,7 @@ import { getTarProgram } from '../../../../shared/archives/zip-extractor-command
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { wrapRemoteCommandForPosixShell } from '../../remote-exec/ssh-posix-command-wrapper'
 import { findSystemSsh } from '../system-ssh-binary'
+import { createSystemSshEnv } from '../system-ssh-env'
 import {
   buildSshArgs,
   getSystemSshBuildArgsFromOperationOptions,
@@ -59,7 +60,7 @@ export async function uploadDirectoryViaSystemSsh(
     return
   }
 
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error('No system ssh binary found. Install OpenSSH to use system SSH transport.')
   }
@@ -81,7 +82,8 @@ export async function uploadDirectoryViaSystemSsh(
     [...buildSshArgs(target, options), wrapRemoteCommandForPosixShell(remoteCommand)],
     {
       stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true
+      windowsHide: true,
+      env: createSystemSshEnv(options?.env)
     }
   )
 

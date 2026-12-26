@@ -57,6 +57,17 @@ export class PushDeviceRegistryStore {
 
   // Stable host/device registration IDs preserve desktop references across phone re-registration; only tokens rotate.
   async upsert(input: PushDeviceUpsert): Promise<PushDeviceUpsertResult> {
+    // Lock-free is safe: one read of a live, identical row orders this call before any later change.
+    const current = await this.findByDevice(input.hostFingerprint, input.deviceId)
+    if (
+      current &&
+      !current.dead &&
+      current.platform === input.platform &&
+      current.token === input.token &&
+      current.apnsEnvironment === input.apnsEnvironment
+    ) {
+      return { ok: true, registrationId: current.registrationId }
+    }
     const now = this.now()
     return await this.database.transaction<PushDeviceUpsertResult>(async (transaction) => {
       // deviceId is caller-chosen, so counting and inserting must not interleave
@@ -112,13 +123,7 @@ export class PushDeviceRegistryStore {
         'DELETE FROM push_devices WHERE registration_id = ? AND host_fingerprint = ?',
         [registrationId, hostFingerprint]
       )
-      const deleted = Number(result?.changes ?? 0) > 0
-      if (deleted) {
-        await transaction.query('DELETE FROM push_badge_counts WHERE registration_id = ?', [
-          registrationId
-        ])
-      }
-      return deleted
+      return Number(result?.changes ?? 0) > 0
     })
   }
 
@@ -142,7 +147,9 @@ export class PushDeviceRegistryStore {
     hostFingerprint: string,
     registrationIds: readonly string[]
   ): Promise<Map<string, PushDeviceRegistration>> {
-    if (registrationIds.length === 0) return new Map()
+    if (registrationIds.length === 0) {
+      return new Map()
+    }
     const placeholders = registrationIds.map(() => '?').join(', ')
     const rows = await this.database.query(
       `SELECT registration_id, host_fingerprint, device_id, platform, token, apns_environment,
@@ -165,6 +172,19 @@ export class PushDeviceRegistryStore {
               dead_at
        FROM push_devices WHERE registration_id = ?`,
       [registrationId]
+    )
+    return row ? toRegistration(row) : null
+  }
+
+  private async findByDevice(
+    hostFingerprint: string,
+    deviceId: string
+  ): Promise<PushDeviceRegistration | null> {
+    const [row] = await this.database.query(
+      `SELECT registration_id, host_fingerprint, device_id, platform, token, apns_environment,
+              dead_at
+       FROM push_devices WHERE host_fingerprint = ? AND device_id = ?`,
+      [hostFingerprint, deviceId]
     )
     return row ? toRegistration(row) : null
   }

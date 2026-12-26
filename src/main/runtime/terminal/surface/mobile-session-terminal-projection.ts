@@ -1,9 +1,12 @@
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { resolveTerminalTabTitle } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import {
-  readCanonicalPtyOwners,
+  applyPlainShellDisambiguation,
+  disambiguatePlainShellTabTitles
+} from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
+import {
+  readCanonicalPtyOwnersForLegacyRows,
   resolveCanonicalPtyClaim
 } from '../../../../shared/workspace-layout/terminal-topology/legacy-terminal-row-claims'
 import {
@@ -13,13 +16,25 @@ import {
   isPersistedTerminalLeafActive
 } from './mobile-session-layout-projection'
 
+function resolveFallbackActiveTabId(
+  session: WorkspaceSessionState,
+  localSession?: WorkspaceSessionState | null
+): string | null {
+  return localSession?.activeTabId ?? session.activeTabId
+}
+
 /** Match the window Loader: remove legacy rows wholly absorbed by tab-bar tabs and move their selection. */
 function withoutAbsorbedLegacyRows(
   worktreeId: string,
   persistedTabs: readonly TerminalTab[],
-  session: WorkspaceSessionState
+  session: WorkspaceSessionState,
+  fallbackActiveTabId: string | null
 ): { rows: TerminalTab[]; selection: WorkspaceSessionState } {
-  const canonical = readCanonicalPtyOwners(session, worktreeId, persistedTabs)
+  const canonical = readCanonicalPtyOwnersForLegacyRows(session, worktreeId, persistedTabs)
+  if (!canonical) {
+    // The projection sorts its copy, never the stored rows.
+    return { rows: [...persistedTabs], selection: session }
+  }
   const canonicalTabIdByAbsorbedTabId = new Map<string, string>()
   const rows = persistedTabs.filter((row) => {
     const claim = resolveCanonicalPtyClaim(session, row, canonical)
@@ -28,7 +43,7 @@ function withoutAbsorbedLegacyRows(
     }
     return claim.kind !== 'subsumed'
   })
-  const activeTabId = session.activeTabIdByWorktree?.[worktreeId] ?? session.activeTabId
+  const activeTabId = session.activeTabIdByWorktree?.[worktreeId] ?? fallbackActiveTabId
   const followed = activeTabId ? canonicalTabIdByAbsorbedTabId.get(activeTabId) : undefined
   const selection = followed
     ? {
@@ -43,9 +58,17 @@ export function buildHeadlessMobileSessionTerminalTabs(
   worktreeId: string,
   persistedTabs: readonly TerminalTab[],
   session: WorkspaceSessionState,
-  generatedTitlesEnabled = false
+  generatedTitlesEnabled = false,
+  localSession?: WorkspaceSessionState | null
 ): RuntimeMobileSessionTerminalTab[] {
-  const { rows, selection } = withoutAbsorbedLegacyRows(worktreeId, persistedTabs, session)
+  const fallbackActiveTabId = resolveFallbackActiveTabId(session, localSession)
+  const { rows, selection } = withoutAbsorbedLegacyRows(
+    worktreeId,
+    persistedTabs,
+    session,
+    fallbackActiveTabId
+  )
+  const disambiguatedTitles = disambiguatePlainShellTabTitles(rows, generatedTitlesEnabled)
   return rows
     .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
     .flatMap((tab, index) => {
@@ -59,14 +82,16 @@ export function buildHeadlessMobileSessionTerminalTabs(
       return leafIds.flatMap((leafId) => {
         const ptyId = layout?.ptyIdsByLeafId?.[leafId] ?? (leafIds.length === 1 ? tab.ptyId : null)
         const fallbackTitle = tab.defaultTitle?.trim() || `Terminal ${index + 1}`
-        const liveTitle = layout?.titlesByLeafId?.[leafId]?.trim() || tab.title?.trim()
+        const paneTitle = layout?.titlesByLeafId?.[leafId]?.trim()
+        // A split pane's heading comes from its own rename; the tab's name would repeat on every pane.
         const title = tabWide
-          ? resolveTerminalTabTitle(
-              { ...tab, title: liveTitle },
+          ? applyPlainShellDisambiguation(
+              { ...tab, title: paneTitle || tab.title?.trim() },
               generatedTitlesEnabled,
+              disambiguatedTitles.get(tab.id),
               fallbackTitle
             )
-          : tab.customTitle?.trim() || liveTitle || fallbackTitle
+          : paneTitle || 'Terminal'
         return [
           {
             type: 'terminal' as const,
@@ -91,7 +116,14 @@ export function buildHeadlessMobileSessionTerminalTabs(
             ...(tab.color != null ? { color: tab.color } : {}),
             ...(tab.isPinned ? { isPinned: true } : {}),
             ...(tab.viewMode ? { viewMode: tab.viewMode } : {}),
-            isActive: isPersistedTerminalLeafActive(selection, worktreeId, tab.id, leafId, layout)
+            isActive: isPersistedTerminalLeafActive(
+              selection,
+              worktreeId,
+              tab.id,
+              leafId,
+              layout,
+              fallbackActiveTabId
+            )
           }
         ]
       })

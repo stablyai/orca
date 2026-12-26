@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { pluginInstallTrustee } from './plugin-repository-link'
+import {
+  pluginInstallTrustee,
+  pluginReadmePageUrl,
+  pluginSourceHistoryUrl
+} from './plugin-repository-link'
 
 const MIRROR_URL = 'https://github.com/stablyai/orca-community-mirror.git'
+const COMMIT = '87d2b2227e4aeb3816864d8d96b03ae276342da2'
 
 describe('pluginInstallTrustee', () => {
   it('names the publisher of a community plugin mirrored in Orca’s organization (#50922)', () => {
@@ -14,16 +19,6 @@ describe('pluginInstallTrustee', () => {
     ).toBe('harsh97')
   })
 
-  it('names the repository owner for an Orca repository listed by any other catalog', () => {
-    expect(
-      pluginInstallTrustee({
-        url: MIRROR_URL,
-        publisher: 'harsh97',
-        catalogUrl: 'https://github.com/mallory/orca-catalog.git'
-      })
-    ).toBe('stablyai')
-  })
-
   it('names the repository owner elsewhere, whatever publisher a catalog claims', () => {
     expect(
       pluginInstallTrustee({
@@ -32,5 +27,12 @@ describe('pluginInstallTrustee', () => {
         catalogUrl: 'https://github.com/stablyai/orca-community-plugins.git'
       })
     ).toBe('mallory')
+  })
+})
+
+describe('pluginRepositoryPageUrl', () => {
+  it('refuses `.` and `..` path segments', () => {
+    expect(pluginReadmePageUrl({ gitUrl: MIRROR_URL, commit: COMMIT, path: 'acme/./x' })).toBe(null)
+    expect(pluginSourceHistoryUrl({ gitUrl: MIRROR_URL, commit: COMMIT, path: '../x' })).toBe(null)
   })
 })

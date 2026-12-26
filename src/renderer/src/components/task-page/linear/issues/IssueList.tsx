@@ -1,68 +1,39 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { TaskPageLinearIssueToolbar } from './IssueToolbar'
 import { useTranslate } from '@/i18n/use-translate'
-import { TaskPageLinearIssueBoard } from './IssueBoard'
+import { TaskPageLinearIssueBoard, type TaskPageLinearIssueBoardGroups } from './IssueBoard'
 import { LinearCollectionNotice } from '@/components/task-page/linear/projects/linear-project-view-surfaces'
 import { PaginationBar } from '../../PaginationBar'
+export type TaskPageLinearIssueListGroups = Pick<
+  TaskPageGroups,
+  'listOptions' | 'linearProject' | 'linearCustomViews'
+> &
+  TaskPageLinearIssueBoardGroups
+
 export function TaskPageLinearIssueList({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: TaskPageLinearIssueListGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { linearIssues } = groups.linearIssueList
+  const { selectedLinearProject, linearProjectTab, linearProjectIssuesResult } =
+    groups.linearProject
+  const { selectedLinearCustomView, linearCustomViewIssuesResult } = groups.linearCustomViews
+  const { activeLinearIssueLoading, activeLinearIssueLoadingTargetPage } = groups.activeLinearList
   const {
-    linearIssues,
-    linearViewMode,
-    linearGroupBy,
-    selectedLinearProject,
-    linearProjectTab,
-    linearProjectIssuesResult,
-    selectedLinearCustomView,
-    linearCustomViewIssuesResult,
-    activeLinearIssueLoading,
-    activeLinearIssueLoadingTargetPage,
     linearIssueTotalPages,
     visibleLinearIssuePage,
     showLinearIssuePagination,
     handleLinearIssuePageChange,
     showLinearEmptyFilteredLoadMore,
-    handleLinearEmptyFilteredLoadMore,
-    effectiveLinearDisplayProperties,
-    linearIssueGridStyle
-  } = model
+    handleLinearEmptyFilteredLoadMore
+  } = groups.linearListPage
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden bg-background">
-      <TaskPageLinearIssueToolbar model={model} />
+      <TaskPageLinearIssueToolbar groups={groups} />
 
-      {linearViewMode === 'list' && linearGroupBy === 'none' ? (
-        <div
-          className="grid h-8 flex-none items-center gap-3 border-b border-border/50 bg-muted/25 px-(--rail-page-gutter) text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground max-lg:!hidden lg:grid-cols-[var(--linear-grid-template)] [&>span]:min-w-0 [&>span]:truncate"
-          style={linearIssueGridStyle}
-        >
-          <span>{t('auto.components.TaskPage.37e7ee311e', 'Key')}</span>
-          <span>{t('auto.components.TaskPage.b1eaa18ace', 'Issue')}</span>
-          {effectiveLinearDisplayProperties.has('labels') ? (
-            <span>{t('auto.components.TaskPage.d0ca4aa1d0', 'Labels')}</span>
-          ) : null}
-          {effectiveLinearDisplayProperties.has('team') ? (
-            <span>{t('auto.components.TaskPage.a98cbe7664', 'Team')}</span>
-          ) : null}
-          {effectiveLinearDisplayProperties.has('state') ? (
-            <span>{t('auto.components.TaskPage.154b0fa623', 'Status')}</span>
-          ) : null}
-          {effectiveLinearDisplayProperties.has('assignee') ? (
-            <span className="text-center">
-              {t('auto.components.TaskPage.d2a876ca53', 'Assignee')}
-            </span>
-          ) : null}
-          {effectiveLinearDisplayProperties.has('updated') ? (
-            <span>{t('auto.components.TaskPage.f362667d55', 'Updated')}</span>
-          ) : null}
-          <span>{t('auto.components.TaskPage.linearWorktreesColumn', 'Workspaces')}</span>
-        </div>
-      ) : null}
-
-      <TaskPageLinearIssueBoard model={model} />
+      <TaskPageLinearIssueBoard groups={groups} />
       {selectedLinearProject && linearProjectTab === 'issues' ? (
         <>
           <LinearCollectionNotice

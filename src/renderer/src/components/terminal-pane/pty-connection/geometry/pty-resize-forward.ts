@@ -1,19 +1,51 @@
+import { refreshPtyCellSize, trackPtyCellSize } from './pty-cell-size'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import { getAppliedSizeReadE2eDelayMs } from './pty-applied-size-read-e2e-delay'
-import { createPtySizeReassertion } from '../../viewport/pty-size-reassertion'
+import {
+  createPtySizeReassertion,
+  type PtySizeReassertion
+} from '../../viewport/pty-size-reassertion'
 import {
   PANE_PTY_RESIZE_HOLD_FLUSH_EVENT,
   queuePanePtyResizeIfHeld,
   type PanePtyResizeHoldFlushDetail
 } from '@/lib/pane-manager/pane-layout/pane-pty-resize-hold'
-import { installForegroundGridDriftProbe } from './foreground-grid-drift-probe'
+import { ForegroundGridDriftProbe } from './foreground-grid-drift-probe'
 import { initializePaneGeometry, readPaneSize } from './read-pane-size'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PtySizing, PaneSessionBase } from '../pane-session-field-groups'
 
-export function installPtyResizeForward(session: ConnectPanePtySession): void {
+export type PtyResizeForward = {
+  shouldSuppressDesktopPtyResize: () => boolean
+  isRendererPtyResizeAuthoritative: () => boolean
+  forwardPtyResize: (cols: number, rows: number, options?: { claim: boolean }) => void
+  onHeldPtyResizeFlush: (event: Event) => void
+  onResizeDisposable: { dispose(): void }
+  ptySizeReassertion: PtySizeReassertion
+  createReattachGridPush: (
+    attemptGeneration: number,
+    reattachPtyId: string,
+    options?: { paintedSnapshotDimensions?: { cols: number; rows: number } | null }
+  ) => { shouldContinue: () => boolean; continuation: () => void }
+  readPaneSize: () => { width: number; height: number } | null
+}
+
+type PtyResizeForwardSession = PaneSessionBase &
+  PtySizing &
+  Pick<
+    ConnectPanePtySession,
+    | 'predictiveEcho'
+    | 'suppressStructuralReplayPtyResize'
+    | 'runtimeEnvironmentId'
+    | 'transportOptions'
+    | 'transportStreamGeneration'
+    | 'terminalSelectionFitGuard'
+  >
+
+export function installPtyResizeForward(session: PtyResizeForwardSession): void {
   session.shouldSuppressDesktopPtyResize = (): boolean => {
     const currentPtyId = session.transport.getPtyId()
     return Boolean(
@@ -29,18 +61,18 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     return false
   }
 
-  session.forwardPtyResize = (cols: number, rows: number): void => {
+  session.forwardPtyResize = (cols: number, rows: number, { claim } = { claim: true }): void => {
     if (!session.isRendererPtyResizeAuthoritative()) {
       return
     }
-    // Suppress desktop resize under phone-fit or mobile-driver ownership, including transitions without an override (docs/mobile-presence-lock.md).
+    // Suppress desktop resize under phone-fit or mobile-driver ownership, including transitions without an override.
     if (session.shouldSuppressDesktopPtyResize()) {
       return
     }
-    if (queuePanePtyResizeIfHeld(session.pane.container, cols, rows)) {
+    if (queuePanePtyResizeIfHeld(session.pane.container, cols, rows, claim)) {
       return
     }
-    session.transport.resize(cols, rows, { claim: true })
+    session.transport.resize(cols, rows, { claim })
   }
 
   session.onHeldPtyResizeFlush = (event: Event): void => {
@@ -49,20 +81,35 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     if (!detail) {
       return
     }
-    session.forwardPtyResize(detail.cols, detail.rows)
+    session.forwardPtyResize(detail.cols, detail.rows, { claim: detail.claim })
   }
   session.pane.container.addEventListener(
     PANE_PTY_RESIZE_HOLD_FLUSH_EVENT,
     session.onHeldPtyResizeFlush
   )
 
-  session.onResizeDisposable = session.pane.terminal.onResize(({ cols, rows }) => {
-    session.foregroundGridDriftProbeSettled = false
+  session.gridDriftProbe = new ForegroundGridDriftProbe(session)
+  const gridResize = session.pane.terminal.onResize(({ cols, rows }) => {
+    session.gridDriftProbe.noteGeometryChange()
+    session.predictiveEcho?.onResize()
     if (session.suppressStructuralReplayPtyResize || session.suppressViewportClaimTerminalResize) {
       return
     }
     session.forwardPtyResize(cols, rows)
   })
+
+  const stopTracking =
+    !session.runtimeEnvironmentId &&
+    !session.transportOptions?.connectionId &&
+    !(typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows'))
+      ? trackPtyCellSize(session)
+      : undefined
+  session.onResizeDisposable = {
+    dispose() {
+      stopTracking?.()
+      gridResize.dispose()
+    }
+  }
 
   // Resize is fire-and-forget; fit, then verify applied PTY size and repair drift so Codex cannot keep composing at stale columns.
   session.ptySizeReassertion = createPtySizeReassertion({
@@ -88,8 +135,10 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
   // Capture only generation and PTY ID here; a deferred reveal closure inside reattach would retain its entire multi-MB payload while hidden.
   session.createReattachGridPush = (
     attemptGeneration: number,
-    reattachPtyId: string
+    reattachPtyId: string,
+    options?: { paintedSnapshotDimensions?: { cols: number; rows: number } | null }
   ): { shouldContinue: () => boolean; continuation: () => void } => {
+    const paintedSnapshotDimensions = options?.paintedSnapshotDimensions ?? null
     const isCurrent = (): boolean =>
       !session.disposed &&
       attemptGeneration === session.transportStreamGeneration &&
@@ -106,11 +155,20 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
         }
         const reattachCols = session.pane.terminal.cols
         const reattachRows = session.pane.terminal.rows
-        if (reattachCols > 0 && reattachRows > 0) {
-          session.transport.resize(reattachCols, reattachRows)
-        }
-        if (!isRemoteRuntimePtyId(reattachPtyId)) {
-          window.api.pty.signal(reattachPtyId, 'SIGWINCH')
+        // Skip redundant same-size resize/SIGWINCH when a full host snapshot already painted this exact grid.
+        const snapshotMatchesReattachGrid =
+          paintedSnapshotDimensions !== null &&
+          paintedSnapshotDimensions.cols === reattachCols &&
+          paintedSnapshotDimensions.rows === reattachRows
+        if (snapshotMatchesReattachGrid) {
+          refreshPtyCellSize(session.pane.terminal)
+        } else {
+          if (reattachCols > 0 && reattachRows > 0) {
+            session.transport.resize(reattachCols, reattachRows)
+          }
+          if (!isRemoteRuntimePtyId(reattachPtyId)) {
+            window.api.pty.signal(reattachPtyId, 'SIGWINCH')
+          }
         }
         if (session.deps.isVisibleRef.current) {
           session.ptySizeReassertion.request({ fit: false })
@@ -118,7 +176,6 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
       }
     }
   }
-  installForegroundGridDriftProbe(session)
   session.readPaneSize = () => readPaneSize(session)
   initializePaneGeometry(session)
 }

@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { selectActiveTabForWorktree } from '../../../store/slices/tabs/active-tab-selection'
 import TabBar from '../../tab-bar/TabBar'
 import type { TerminalController } from './use-terminal-controller'
@@ -11,7 +12,11 @@ const EMPTY_TERMINAL_TABS: TerminalTab[] = []
 function LiveTerminalTabBar(
   props: Omit<React.ComponentProps<typeof TabBar>, 'tabs'>
 ): React.JSX.Element {
-  const tabs = useAppStore((state) => state.tabsByWorktree[props.worktreeId] ?? EMPTY_TERMINAL_TABS)
+  const tabs = useAppStoreEntry(
+    'tabsByWorktree',
+    props.worktreeId,
+    (value) => value ?? EMPTY_TERMINAL_TABS
+  )
   return <TabBar {...props} tabs={tabs} />
 }
 

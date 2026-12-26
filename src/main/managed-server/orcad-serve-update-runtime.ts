@@ -4,16 +4,33 @@ export {
   resolveOrcadActivationReadinessTimeout,
   withOrcadActivationLock
 } from './activation/orcad-activation-lock'
-export { withActivatedVersion } from './activation/orcad-activation-record'
+export {
+  ORCAD_ACTIVATION_FILENAME,
+  withActivatedVersion
+} from './activation/orcad-activation-record'
+export { ORCAD_ACTIVATION_TRANSACTION_DIRNAME } from './activation/orcad-activation-transaction'
+export { captureOrcadActivationSnapshot } from './activation/orcad-activation-snapshot-capture'
+export {
+  readOrcadCandidateProcess,
+  orcadCandidateWasLastOwner,
+  stopRecordedOrcadCandidate
+} from './activation/orcad-foreground-candidate-process'
+export { putTransactionIncumbentBack } from './activation/orcad-transaction-incumbent'
 export {
   readOrcadActivationRecord,
   readOrcadActivationRecordStrict,
   writeOrcadActivationRecord
 } from './activation/orcad-activation-record-store'
+export {
+  moveOrcadRecordToNode,
+  noteOrcadBunFailure,
+  readOrcadRuntimeFallbackState
+} from './activation/orcad-runtime-fallback-store'
 export { recoverInterruptedOrcadActivation } from './activation/orcad-activation-recovery'
 export { writeOrcadActivationTransaction } from './activation/orcad-activation-transaction-store'
 export {
   createOrcadActivationTransaction,
+  withOrcadActivationCandidateProcess,
   withOrcadActivationCandidateReady,
   withOrcadActivationIncumbentStopped,
   withOrcadActivationSnapshot
@@ -23,6 +40,7 @@ export {
   ORCAD_HELD_FENCE_TOKENS_FILE_NAME
 } from './activation/orcad-held-fence-tokens'
 export { orcadSnapshotPath, recoverOrcadIncumbent } from './activation/orcad-incumbent-recovery'
+export { ORCAD_EXIT_CONFIGURATION } from '../orcad/serve-startup/orcad-configuration-exit'
 export { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 export { resolveOrcadSlotIdentity } from './activation/orcad-recovery-slot'
 export { rollBackUnchangedOrcadActivation } from './activation/orcad-unchanged-state-rollback'
@@ -38,6 +56,7 @@ export { createLocalOrcadHostTransport } from './install/orcad-local-host-transp
 export { readRemoteOrcadBuildHash } from './install/orcad-remote-build-hash'
 export { gcOldOrcadVersions } from './install/orcad-remote-gc'
 export { orcadRemoteBaseDir } from './install/orcad-remote-windows-node'
+export { acquireProfileStateMaintenance } from '../persistence/profile-state/access/profile-state-access'
 export { ORCAD_INSTALL_MODEL, remoteInstallVersionDirRegex } from './install/remote-install-model'
 export { gcRemoteNodeRuntimeStore } from './install/remote-node-runtime-store-gc'
 export {

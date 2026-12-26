@@ -8,6 +8,11 @@ import {
 } from '../../../../shared/agent-hook-listener/tool-input-preview'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from '../items/codex-thread-item-identity'
+import {
+  unwrapLoginShellCommand,
+  unwrapPowerShellCommand
+} from '../../../../shared/native-chat/tools/native-chat-tool-preview-prefix'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 /** Raw provider text kept for a record; admission folds it to its own one-line bound. */
 export const CODEX_CHILD_WORK_TEXT_MAX_CHARS = 2_048
@@ -19,7 +24,7 @@ function bounded(text: string | null | undefined): string | undefined {
     return undefined
   }
   return text.length > CODEX_CHILD_WORK_TEXT_MAX_CHARS
-    ? ownRetainedString(text.slice(0, CODEX_CHILD_WORK_TEXT_MAX_CHARS))
+    ? ownRetainedString(sliceAtCodeUnitLimit(text, CODEX_CHILD_WORK_TEXT_MAX_CHARS))
     : text
 }
 
@@ -36,7 +41,16 @@ function firstChangePath(changes: unknown): string | undefined {
 export function codexChildToolCall(item: CodexThreadItem): CodexChildToolCall | null {
   switch (item.type) {
     case 'commandExecution':
-      return withInput('Bash', deriveToolInputPreview('Bash', { command: item.command }))
+      // Codex wraps every command in the user's shell, which would hide a short one in a narrow row.
+      return withInput(
+        'Bash',
+        deriveToolInputPreview('Bash', {
+          command:
+            typeof item.command === 'string'
+              ? unwrapPowerShellCommand(unwrapLoginShellCommand(item.command))
+              : item.command
+        })
+      )
     case 'fileChange':
       return withInput('apply_patch', firstChangePath(item.changes))
     case 'mcpToolCall': {

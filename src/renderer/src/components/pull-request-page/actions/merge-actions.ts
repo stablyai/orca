@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
@@ -7,6 +8,7 @@ import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-ru
 import {
   getPullRequestMergeConfirmationTitle,
   getPullRequestMergeMethodLabel,
+  getPullRequestQueuedMessage,
   getPullRequestStateConfirmationTitle
 } from '@/components/github/pull-request-confirmation-copy'
 import type { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
@@ -38,6 +40,7 @@ export async function changePullRequestState(args: {
   }) => Promise<boolean>
   setStatePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
   if (!args.canMutateState || args.statePending) {
@@ -78,7 +81,7 @@ export async function changePullRequestState(args: {
       prRepo: args.prRepo,
       updates: { state: args.nextState }
     })
-    toast.success(
+    args.announce(
       args.nextState === 'closed'
         ? translate('auto.components.PullRequestPage.7aa3b5f706', 'Pull request closed')
         : translate('auto.components.PullRequestPage.710e47aa06', 'Pull request reopened')
@@ -87,9 +90,8 @@ export async function changePullRequestState(args: {
     args.applyStatePatch(previousState)
     // Why: full sentences per state — interpolating the localized verb into a template mangles other locales.
     toast.error(
-      err instanceof Error
-        ? err.message
-        : args.nextState === 'closed'
+      readIpcErrorDetail(err) ??
+        (args.nextState === 'closed'
           ? translate(
               'auto.components.PullRequestPage.closePullRequestFailed',
               'Failed to close pull request'
@@ -97,7 +99,7 @@ export async function changePullRequestState(args: {
           : translate(
               'auto.components.PullRequestPage.reopenPullRequestFailed',
               'Failed to reopen pull request'
-            )
+            ))
     )
   } finally {
     args.setStatePending(false)
@@ -124,6 +126,7 @@ export async function mergePullRequest(args: {
   }) => Promise<boolean>
   setMergePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
   if (args.mergeDisabled) {
@@ -145,7 +148,7 @@ export async function mergePullRequest(args: {
   try {
     const result =
       args.mergeTarget.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
+        ? await callRuntimeRpc(
             args.mergeTarget,
             'github.mergePR',
             {
@@ -170,7 +173,9 @@ export async function mergePullRequest(args: {
       toast.error(codeHostErrorText(result))
       return
     }
-    args.applyStatePatch('merged')
+    if (!result.queued) {
+      args.applyStatePatch('merged')
+    }
     if (args.mergeTarget.kind === 'environment') {
       notifyWorkItemDetailsMutation(
         {
@@ -183,12 +188,15 @@ export async function mergePullRequest(args: {
         { local: false }
       )
     }
-    toast.success(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
+    if (result.queued) {
+      toast.success(getPullRequestQueuedMessage())
+    } else {
+      args.announce(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
+    }
   } catch (err) {
     toast.error(
-      err instanceof Error
-        ? err.message
-        : translate('auto.components.PullRequestPage.aae645d36d', 'Failed to merge pull request')
+      readIpcErrorDetail(err) ??
+        translate('auto.components.PullRequestPage.aae645d36d', 'Failed to merge pull request')
     )
   } finally {
     args.setMergePending(false)
@@ -218,7 +226,7 @@ export async function setPullRequestAutoMerge(args: {
   try {
     const result =
       args.mergeTarget.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
+        ? await callRuntimeRpc(
             args.mergeTarget,
             'github.setPRAutoMerge',
             {
@@ -262,11 +270,10 @@ export async function setPullRequestAutoMerge(args: {
     )
   } catch (err) {
     toast.error(
-      err instanceof Error
-        ? err.message
-        : enabled
+      readIpcErrorDetail(err) ??
+        (enabled
           ? translate('auto.components.PullRequestPage.d31f4b508c', 'Failed to enable auto-merge')
-          : translate('auto.components.PullRequestPage.973ef2fac9', 'Failed to disable auto-merge')
+          : translate('auto.components.PullRequestPage.973ef2fac9', 'Failed to disable auto-merge'))
     )
   } finally {
     args.setMergePending(false)

@@ -1,9 +1,12 @@
-import { credentialFileExists, inCredentialFileOrder } from '../../credentials/credential-file-io'
+import {
+  credentialFileExists,
+  inCredentialFileOrder,
+  replaceCredentialMetadataFile
+} from '../../credentials/credential-file-io'
 // Keep account metadata readable without decrypting tokens or triggering keychain prompts.
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import {
   LEGACY_WORKSPACE_ID,
-  ensureOrcaDir,
   getWorkspaceFilePath,
   getWorkspaceLoginPath,
   getWorkspaceTokenPath
@@ -17,6 +20,7 @@ import {
 import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
 import { createIntegrationStateFileCache } from '../../credentials/integration-state-file-cache'
 import { createIntegrationTokenFileCache } from '../../credentials/integration-token-file-cache'
+import { ensureOrcaUserDir } from '../../credentials/orca-user-directory'
 
 export const workspaceTokenFileCache = createIntegrationTokenFileCache({
   service: 'Linear',
@@ -89,7 +93,7 @@ export async function getWorkspaceFile(): Promise<LinearWorkspaceFile> {
 
 export async function writeWorkspaceFile(file: LinearWorkspaceFile): Promise<void> {
   return inCredentialFileOrder(getWorkspaceFilePath(), async () => {
-    await ensureOrcaDir()
+    await ensureOrcaUserDir()
     const persistedWorkspaces = file.workspaces.filter(
       (workspace) => workspace.id !== LEGACY_WORKSPACE_ID
     )
@@ -115,10 +119,7 @@ export async function writeWorkspaceFile(file: LinearWorkspaceFile): Promise<voi
       selectedWorkspaceId,
       workspaces: persistedWorkspaces
     }
-    await writeFile(getWorkspaceFilePath(), JSON.stringify(next, null, 2), {
-      encoding: 'utf-8',
-      mode: 0o600
-    })
+    await replaceCredentialMetadataFile(getWorkspaceFilePath(), JSON.stringify(next, null, 2))
     workspaceFileCache.invalidate()
   })
 }

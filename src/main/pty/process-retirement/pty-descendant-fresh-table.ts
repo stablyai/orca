@@ -41,6 +41,9 @@ async function readFreshProcessTableOnce(
     timeoutMs: inProcessSliceMs(timeoutMs),
     callerRunsPs: true
   })
+  if (inProcess?.stalled) {
+    throw new Error('Process table helper stalled')
+  }
   if (inProcess && !inProcess.timedOut) {
     return { rows: parseProcessTable(inProcess.stdout, { stat: true }), capturedAtMs }
   }

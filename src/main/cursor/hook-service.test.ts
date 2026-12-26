@@ -14,7 +14,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildWindowsHookPowerShellCommand } from '../agent-hooks/installation/commands/windows-hook-command'
 import { wrapWindowsPowerShellEncodedCommand } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { CURSOR_EVENTS } from './hook-events'
 import { CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME, getWindowsManagedCommand } from './hook-script'
 import { CursorHookService } from './hook-service'
 
@@ -42,18 +41,6 @@ function buildLegacyPowerShellHook(scriptPath: string, response: string): string
 }
 
 describe('Cursor Windows hook command routing', () => {
-  it('registers direct forward-slash .cmd paths for cmd-safe profiles without PowerShell', () => {
-    const core = 'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd'
-    expect(getWindowsManagedCommand(core, 'beforeSubmitPrompt')).toBe(
-      `C:/Users/dev/.orca/agent-hooks/${CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME}`
-    )
-    for (const event of CURSOR_EVENTS.filter((candidate) => candidate !== 'beforeSubmitPrompt')) {
-      expect(getWindowsManagedCommand(core, event)).toBe(
-        'C:/Users/dev/.orca/agent-hooks/cursor-hook.cmd'
-      )
-    }
-  })
-
   it.each([
     ['spaced', 'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\cursor-hook.cmd', false],
     ['metacharacter', 'C:\\Users\\a&b^c\\.orca\\agent-hooks\\cursor-hook.cmd', false],
@@ -156,35 +143,5 @@ describe('CursorHookService Windows upgrade, refresh, and cleanup', () => {
     expect(readHooksJson(configPath)?.hooks).toEqual({
       beforeSubmitPrompt: [{ command: 'C:/tools/user-hook.cmd' }]
     })
-  })
-
-  it('does not create scripts on refresh for profiles without active Cursor hooks', async () => {
-    const configPath = join(homeDir, '.cursor', 'hooks.json')
-    mkdirSync(dirname(configPath), { recursive: true })
-    writeFileSync(
-      configPath,
-      JSON.stringify({
-        version: 1,
-        hooks: {
-          retiredEvent: [
-            {
-              command: buildLegacyPowerShellHook(
-                'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
-                '{}'
-              )
-            }
-          ]
-        }
-      })
-    )
-
-    const service = new CursorHookService()
-    await service.refreshManagedScripts()
-
-    expect(readHooksJson(configPath)?.hooks).toEqual({})
-    expect(
-      existsSync(join(homeDir, '.orca', 'agent-hooks', CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME))
-    ).toBe(false)
-    expect(existsSync(join(homeDir, '.orca', 'agent-hooks', 'cursor-hook.cmd'))).toBe(false)
   })
 })

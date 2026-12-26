@@ -1,8 +1,10 @@
+import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import {
   OFFICIAL_MARKETPLACE_OWNER,
   isOfficialMarketplaceGitSource,
   isOfficialOrganizationGitSource,
-  isReservedPluginIdentity
+  isReservedPluginIdentity,
+  type PluginMarketplace
 } from '../../../shared/plugins/catalog/plugin-marketplace'
 import type { PluginMarketplaceFetchResult } from './plugin-marketplace-fetch'
 import type {
@@ -11,6 +13,7 @@ import type {
   PluginMarketplaceStore
 } from './plugin-marketplace-store'
 import type { PluginImageCache } from '../media/plugin-image-cache'
+import { forgetRemovedCatalogs } from './plugin-catalog-read-state'
 
 export async function saveMarketplaceSnapshot(
   store: PluginMarketplaceStore,
@@ -42,6 +45,43 @@ export async function readMarketplaceSnapshots(
   )
 }
 
+function collectSnapshotImageHashes(marketplace: PluginMarketplace, target: Set<string>): void {
+  for (const plugin of marketplace.plugins) {
+    for (const release of plugin.releases ?? []) {
+      const images = release.images
+      if (!images) {
+        continue
+      }
+      if (images.icon) {
+        target.add(images.icon.sha256)
+      }
+      if (images.cover) {
+        target.add(images.cover.sha256)
+      }
+      for (const shot of images.screenshots ?? []) {
+        target.add(shot.sha256)
+      }
+    }
+  }
+}
+
+export async function allSnapshotImagesCached(
+  marketplace: PluginMarketplace,
+  cache: PluginImageCache | null
+): Promise<boolean> {
+  if (!cache) {
+    return true
+  }
+  const hashes = new Set<string>()
+  collectSnapshotImageHashes(marketplace, hashes)
+  for (const sha256 of hashes) {
+    if (!(await cache.has(sha256))) {
+      return false
+    }
+  }
+  return true
+}
+
 export async function pruneMarketplaceImageCache(
   store: PluginMarketplaceStore,
   cache: PluginImageCache | null
@@ -50,6 +90,7 @@ export async function pruneMarketplaceImageCache(
     return
   }
   const sources = await store.listSources()
+  forgetRemovedCatalogs(new Set(sources.map(({ source }) => source.url)))
   const retain = new Set<string>()
   for (const source of sources) {
     // Abort pruning if any snapshot cannot be read so live catalog images are never evicted.
@@ -57,23 +98,7 @@ export async function pruneMarketplaceImageCache(
     if (snapshot?.schemaVersion !== 2) {
       continue
     }
-    for (const plugin of snapshot.marketplace.plugins) {
-      for (const release of plugin.releases ?? []) {
-        const images = release.images
-        if (!images) {
-          continue
-        }
-        if (images.icon) {
-          retain.add(images.icon.sha256)
-        }
-        if (images.cover) {
-          retain.add(images.cover.sha256)
-        }
-        for (const shot of images.screenshots ?? []) {
-          retain.add(shot.sha256)
-        }
-      }
-    }
+    collectSnapshotImageHashes(snapshot.marketplace, retain)
   }
   await cache.prune(retain)
 }
@@ -85,16 +110,17 @@ export async function cacheValidatedMarketplace(
 ): Promise<PluginMarketplaceFetchResult> {
   validateMarketplaceProvenance(source, fetched)
   if (cache) {
-    await Promise.all(
-      (fetched.images ?? []).map((image) =>
-        cache.put(image).catch((error: unknown) => {
-          console.warn('[plugins] could not cache marketplace image:', error)
-          return null
-        })
-      )
-    )
+    // A fresh catalog can contain thousands of images, each opening several files.
+    await forEachWithConcurrency(fetched.images ?? [], 16, async (image) => {
+      try {
+        await cache.put(image)
+      } catch (error) {
+        console.warn('[plugins] could not cache marketplace image:', error)
+      }
+    })
   }
-  return fetched
+  // Only metadata is persisted. Release the Git batch buffers before snapshot validation and I/O.
+  return { marketplaceCommit: fetched.marketplaceCommit, marketplace: fetched.marketplace }
 }
 
 export function validateMarketplaceProvenance(

@@ -1,3 +1,4 @@
+import { assertWslBridgePathOnline } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { runCoalescedProbe, type CoalescedProbes } from '../../git/remotes/coalesced-probe'
@@ -88,6 +89,11 @@ export function githubRepoContext(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): GitHubRepoContext {
+  // Every repo-scoped gh call routed into a distro is built here, often with no cwd: refuse an
+  // offline bridge project by its own path, never by distro, so moved projects keep working.
+  if (localGitOptions.wslDistro) {
+    assertWslBridgePathOnline(repoPath)
+  }
   const context = {
     repoPath,
     connectionId: connectionId ?? null,
@@ -145,17 +151,6 @@ type OwnerRepoCacheEntry = {
 
 const ownerRepoCache = new Map<string, OwnerRepoCacheEntry>()
 const ownerRepoInFlight: CoalescedProbes<OwnerRepo | null> = new Map()
-
-/** @internal - exposed for tests only */
-export function _resetOwnerRepoCache(): void {
-  ownerRepoCache.clear()
-  ownerRepoInFlight.clear()
-}
-
-/** @internal - exposed for tests only */
-export function _getOwnerRepoCacheSize(): number {
-  return ownerRepoCache.size
-}
 
 function pruneOwnerRepoCache(now: number): void {
   for (const [key, entry] of ownerRepoCache) {

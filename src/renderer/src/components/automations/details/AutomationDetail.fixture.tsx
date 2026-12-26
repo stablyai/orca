@@ -1,6 +1,14 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { automationRunFailure } from '../../../../../shared/automations/history/automation-run-failure-copy'
 import { AutomationDetail } from './AutomationDetail'
-import { makeAutomation, makeRun, makeRunUsage } from '../automations-page-fixtures'
+import { stubBots } from '../../../component-fixtures/fixture-bots'
+import {
+  makeAutomation,
+  makeBot,
+  makeBotAutomation,
+  makeRun,
+  makeRunUsage
+} from '../automations-page-fixtures'
 
 const NOW = Date.UTC(2026, 10, 9, 15, 0)
 const HOUR = 60 * 60 * 1000
@@ -36,6 +44,7 @@ function renderDetail(props: Partial<React.ComponentProps<typeof AutomationDetai
         runNowAvailability={{ canRunNow: true, reason: 'available', message: null }}
         now={NOW}
         onOpenRun={noop}
+        back={{ label: 'Back', onBack: () => {} }}
         onShowAllRuns={noop}
         {...props}
       />
@@ -59,6 +68,32 @@ export const healthy = defineFixture({
           createdAt: NOW - 6 * HOUR,
           dispatchedAt: NOW - 6 * HOUR,
           usage: makeRunUsage({ totalTokens: 182_400, estimatedCostUsd: 1.42 })
+        }),
+        makeRun({
+          id: 'run-1',
+          createdAt: NOW - 30 * HOUR,
+          dispatchedAt: NOW - 30 * HOUR,
+          usage: makeRunUsage({ totalTokens: 96_100, estimatedCostUsd: 0.71 })
+        })
+      ]
+    })
+})
+
+export const partlyPriced = defineFixture({
+  width: 1000,
+  render: () =>
+    renderDetail({
+      automation: { ...automation, lastRunAt: NOW - 6 * HOUR },
+      runs: [
+        makeRun({
+          id: 'run-2',
+          createdAt: NOW - 6 * HOUR,
+          dispatchedAt: NOW - 6 * HOUR,
+          usage: makeRunUsage({
+            totalTokens: 182_400,
+            estimatedCostUsd: 1.42,
+            hasUnpricedModels: true
+          })
         }),
         makeRun({
           id: 'run-1',
@@ -109,6 +144,51 @@ export const foldedRun = defineFixture({
     })
 })
 
+function renderSkipped() {
+  const skipped = { dispatchedAt: null, startedAt: null }
+  return renderDetail({
+    automation: { ...automation, lastRunAt: NOW - 6 * HOUR },
+    runs: [
+      makeRun({
+        ...skipped,
+        id: 'run-7',
+        status: 'skipped_unavailable',
+        ...automationRunFailure('wslBridgeOffline', {
+          distro: 'Ubuntu',
+          command: 'wsl --set-version Ubuntu 2'
+        }),
+        scheduledFor: NOW - 6 * HOUR,
+        createdAt: NOW - 6 * HOUR
+      }),
+      makeRun({
+        ...skipped,
+        id: 'run-6',
+        status: 'skipped_unavailable',
+        ...automationRunFailure('wslDistroStopped', { distro: 'Ubuntu' }),
+        scheduledFor: NOW - 30 * HOUR,
+        createdAt: NOW - 30 * HOUR
+      }),
+      makeRun({
+        ...skipped,
+        id: 'run-5',
+        status: 'skipped_missed',
+        ...automationRunFailure('missedGraceWindow'),
+        scheduledFor: NOW - 54 * HOUR,
+        createdAt: NOW - 54 * HOUR
+      }),
+      makeRun({
+        id: 'run-4',
+        scheduledFor: NOW - 78 * HOUR,
+        createdAt: NOW - 78 * HOUR,
+        dispatchedAt: NOW - 78 * HOUR
+      })
+    ]
+  })
+}
+
+export const skippedWide = defineFixture({ width: 1200, render: renderSkipped })
+export const skippedNarrow = defineFixture({ width: 400, render: renderSkipped })
+
 export const paused = defineFixture({
   width: 720,
   render: () =>
@@ -148,5 +228,42 @@ export const createdByEndedPlugin = defineFixture({
           endedAt: Date.UTC(2026, 10, 9, 12, 0)
         }
       }
+    })
+})
+
+const BOT_PROMPT = 'Summarize what changed overnight and flag anything that needs a reply.'
+
+function renderBotDetail(target: Parameters<typeof makeBotAutomation>[0]): React.JSX.Element {
+  return renderDetail({
+    automation: makeBotAutomation(target, {
+      name: 'Morning digest',
+      prompt: BOT_PROMPT,
+      nextRunAt: NOW + 18 * HOUR
+    }),
+    projectName: 'Bot · Ops Helper',
+    workspaceName: 'Ops Helper',
+    botName: 'Ops Helper'
+  })
+}
+
+export const botNewConversation = defineFixture({
+  width: 1000,
+  setup: () => stubBots([makeBot()]),
+  render: () => renderBotDetail({ runsIn: 'new' })
+})
+
+export const botInBotChat = defineFixture({
+  width: 1000,
+  setup: () => stubBots([makeBot()]),
+  render: () => renderBotDetail({ runsIn: 'chat' })
+})
+
+export const botInNamedChat = defineFixture({
+  width: 1000,
+  setup: () => stubBots([makeBot()]),
+  render: () =>
+    renderBotDetail({
+      runsIn: 'chat',
+      chat: { sessionId: 'chat-fixture-release', title: 'Release triage' }
     })
 })

@@ -1,3 +1,5 @@
+import { errorMessage } from '../../../shared/errors/error-message'
+
 /** GETs a public JSON file with a byte cap and timeout; no cookies, no query, no identifiers. */
 export async function fetchBoundedJson(
   fetcher: typeof fetch,
@@ -10,10 +12,12 @@ export async function fetchBoundedJson(
     signal: AbortSignal.timeout(timeoutMs)
   })
   if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined)
     throw new Error(`${label} request failed with HTTP ${response.status}`)
   }
   const declaredBytes = Number(response.headers.get('content-length') ?? '0')
   if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
+    void response.body?.cancel().catch(() => undefined)
     throw new Error(`${label} response exceeds its size limit`)
   }
   if (!response.body) {
@@ -43,8 +47,6 @@ export async function fetchBoundedJson(
   try {
     return JSON.parse(new TextDecoder().decode(bytes))
   } catch (error) {
-    throw new Error(
-      `invalid ${label} response: ${error instanceof Error ? error.message : String(error)}`
-    )
+    throw new Error(`invalid ${label} response: ${errorMessage(error)}`)
   }
 }

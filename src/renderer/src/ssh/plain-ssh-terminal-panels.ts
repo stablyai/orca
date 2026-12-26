@@ -1,16 +1,15 @@
 // Keep one plain SSH window per host outside store/session; never persist, restore or sync it.
 import { useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 export type PlainSshPanel = { targetId: string; label: string; minimized: boolean }
 
 let panels: readonly PlainSshPanel[] = []
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function publish(next: readonly PlainSshPanel[]): void {
   panels = next
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 /** Shows the host's window, opening it if needed; only one is expanded at a time. */
@@ -32,11 +31,6 @@ export function removePlainSshPanel(targetId: string): void {
   publish(panels.filter((panel) => panel.targetId !== targetId))
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function usePlainSshPanels(): readonly PlainSshPanel[] {
-  return useSyncExternalStore(subscribe, () => panels)
+  return useSyncExternalStore(listeners.subscribe, () => panels)
 }
