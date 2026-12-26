@@ -4181,6 +4181,11 @@ svg.stale-review-shimmer {
   animation: native-chat-quiet-turn-leave 180ms ease-in-out forwards;
 }
 
+/* A row wrapped to leave mounts anew; what it holds must not fade in again. */
+.native-chat-quiet-turn-leave .animate-in {
+  animation: none;
+}
+
 /* The gap that closes with it: a row's own (gap-4), or the transcript's between rows. */
 .native-chat-quiet-turn-leave[data-gap='above'] {
   --native-chat-quiet-leave-top: -1rem;

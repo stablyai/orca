@@ -60,39 +60,36 @@ function nativeChatQuietTurns(
   return { quiet: split(false), leaving: { ...split(true), lines } }
 }
 
-/** The settled turns, less those fading out: such a turn stays as it stood, open and unfolded. */
-export function nativeChatSettledPastLeaving(
-  settledTurnKeys: ReadonlySet<string>,
+/** Keeps fading turns as they stood: unsettled, so open and unfolded. */
+export function unsettleNativeChatLeavingTurns(
+  settled: Set<string>,
   { turns }: LeavingTurns
-): ReadonlySet<string> {
-  return turns.size === 0
-    ? settledTurnKeys
-    : new Set([...settledTurnKeys].filter((key) => !turns.has(key)))
+): void {
+  for (const key of turns) {
+    settled.delete(key)
+  }
 }
 
-/** Whether a fading turn's live line still discloses this thought, whose own row then draws nothing. */
-export function nativeChatLeavingLineShows(
-  { lines }: LeavingTurns,
+/** Whether a live line, a fading turn's too, discloses this thought, whose own row then draws nothing. */
+export function nativeChatLiveLineShows(
   message: NativeChatMessage,
-  turnKey: string | undefined
+  turnKey: string | undefined,
+  liveReasoningId: string | null,
+  { lines }: LeavingTurns
 ): boolean {
-  return turnKey !== undefined && lines.get(turnKey)?.reasoning?.message.id === message.id
+  return (
+    message.id === liveReasoningId ||
+    (message.role === 'reasoning' &&
+      lines.size > 0 &&
+      lines.get(turnKey ?? '')?.reasoning?.message.id === message.id)
+  )
 }
 
-/** Keeps each fading turn's rows drawn as live, and hands its live line to its last slot, which it
- *  stood under. */
-export function keepNativeChatLeavingSlotsLive(
+/** Hands each fading turn's live line to its last slot, which it stood under. */
+export function placeNativeChatLeavingLines(
   slots: readonly NativeChatTranscriptSlot[],
   { turns, lines }: LeavingTurns
 ): void {
-  if (turns.size === 0) {
-    return
-  }
-  for (const slot of slots) {
-    if (slot.kind === 'message' && slot.leaving === 'row') {
-      slot.activeTurnIsWorking = true
-    }
-  }
   for (const key of turns) {
     const last = slots.findLast((slot) => slot.kind === 'message' && slot.turnKey === key)
     if (last?.kind === 'message') {
