@@ -1,5 +1,5 @@
 import { deliverTerminalDataWithDeferredCredit } from '@/lib/pane-manager/terminal-output/terminal-delivery-credit'
-import { waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
+import { waitForTerminalReplayWritesParsed } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { enforceTerminalCurrentScrollIntent } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 import {
@@ -7,6 +7,7 @@ import {
   DeferredReattachLiveDataQueue
 } from './deferred-reattach-live-data-queue'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 export type ReattachLiveDataDeferral = {
   deferredReattachLiveData: DeferredReattachLiveDataQueue | null
@@ -17,7 +18,11 @@ export type ReattachLiveDataDeferral = {
   finishReattachLiveDataDeferral: (deliver: boolean, acceptedGeneration?: number) => void
 }
 
-export function bindReattachLiveDataDeferral(session: ConnectPanePtySession): void {
+type ReattachLiveDataDeferralSession = PaneSessionBase &
+  ReattachLiveDataDeferral &
+  Pick<ConnectPanePtySession, 'transportStreamGeneration' | 'dataCallback'>
+
+export function bindReattachLiveDataDeferral(session: ReattachLiveDataDeferralSession): void {
   session.finishReattachLiveDataDeferral = (
     deliver: boolean,
     acceptedGeneration = session.transportStreamGeneration
@@ -84,7 +89,9 @@ export function bindReattachLiveDataDeferral(session: ConnectPanePtySession): vo
   }
 }
 
-export function bindBeginReattachLiveDataDeferral(session: ConnectPanePtySession): void {
+export function bindBeginReattachLiveDataDeferral(
+  session: ReattachLiveDataDeferral & Pick<ConnectPanePtySession, 'transportStreamGeneration'>
+): void {
   session.beginReattachLiveDataDeferral = (
     ownerGeneration = session.transportStreamGeneration
   ): void => {

@@ -2,6 +2,10 @@ import { createStore, type StoreApi } from 'zustand/vanilla'
 import { useAppStore } from '@/store'
 import { clearRememberedChangeScope } from './change-scope'
 import type { AppState } from '@/store/types'
+import type {
+  PullRequestFieldRevisions,
+  PullRequestGenerationFields
+} from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
@@ -63,10 +67,19 @@ export type RebaseStopInspectFailure = {
   message: string | null
 }
 
+/** Create PR text for one branch: only what the user or AI filled in, so defaults still apply. */
+export type CreateReviewDraft = {
+  branch: string
+  fields: Partial<PullRequestGenerationFields>
+  // Above zero only for a field the user edited.
+  revisions: Partial<PullRequestFieldRevisions>
+}
+
 /** Everything Source Control tracks for one worktree copy; lives past panel/section unmounts. */
 export type WorktreeOperationRecord = {
   readonly draftKey: string
   draft: string
+  createReviewDraft: CreateReviewDraft | null
   commitError: string | null
   // The last commit sent from here; status shows when a failed one was finished elsewhere.
   sentCommit: SentCommit | null
@@ -121,6 +134,7 @@ function createRecord(draftKey: string): WorktreeOperationRecord {
   return {
     draftKey,
     draft: loadSessionCommitDrafts()[draftKey] ?? '',
+    createReviewDraft: null,
     commitError: null,
     sentCommit: null,
     isCommitting: false,
@@ -259,6 +273,41 @@ export function writeWorktreeCommitDraft(
   store.setState({ draft: next })
   if (store !== UNOWNED_STORE && !retiredStores.has(store)) {
     saveSessionCommitDrafts({ ...loadSessionCommitDrafts(), [draftKey]: next })
+  }
+}
+
+/** The kept Create PR text, or null when it was written for another branch. */
+export function readCreateReviewDraft(
+  store: WorktreeOperationStore,
+  branch: string
+): CreateReviewDraft | null {
+  const { createReviewDraft } = store.getState()
+  return createReviewDraft?.branch === branch ? createReviewDraft : null
+}
+
+export function keepCreateReviewFields(
+  store: WorktreeOperationStore,
+  branch: string,
+  fields: CreateReviewDraft['fields'],
+  revisions: CreateReviewDraft['revisions'] = {}
+): void {
+  if (store === UNOWNED_STORE) {
+    return
+  }
+  const kept = readCreateReviewDraft(store, branch)
+  store.setState({
+    createReviewDraft: {
+      branch,
+      fields: { ...kept?.fields, ...fields },
+      revisions: { ...kept?.revisions, ...revisions }
+    }
+  })
+}
+
+/** The review exists, so its text must not come back in the branch's next one. */
+export function forgetCreateReviewDraft(store: WorktreeOperationStore, branch: string): void {
+  if (readCreateReviewDraft(store, branch)) {
+    store.setState({ createReviewDraft: null })
   }
 }
 

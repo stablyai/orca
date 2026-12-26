@@ -9,8 +9,12 @@ import { renamedFileName } from '../../../../../../shared/file-names/renamed-fil
 import { basename, dirname, joinPath } from '@/lib/path'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
-import type { TreeNode } from '../tree/file-explorer-types'
-import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
+import {
+  commitFileExplorerOp,
+  getFileExplorerHistoryMark
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   createRuntimePath,
   deleteRuntimePath
@@ -18,7 +22,7 @@ import {
 import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
-} from '../navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import { getFileExplorerDeletionEditors } from './file-explorer-deletion-editors'
 import {
   isMissingRuntimePathError,
@@ -190,6 +194,10 @@ export function useFileExplorerInlineInput({
       }
       const run = async (): Promise<void> => {
         if (inlineInput.type === 'rename' && inlineInput.existingPath) {
+          // A click elsewhere also submits, and Undo then belongs there.
+          if (scrollRef.current?.contains(document.activeElement)) {
+            awaitUndoAfterFileOperation()
+          }
           await renameFileOnDisk({
             oldPath: inlineInput.existingPath,
             newName: name,
@@ -252,7 +260,7 @@ export function useFileExplorerInlineInput({
                   language: detectLanguage(name),
                   mode: 'edit'
                 },
-                { suppressActiveRuntimeFallback: runtimeEnvironmentId === null }
+                { suppressActiveRuntimeFallback: runtimeEnvironmentId === null, newlyCreated: true }
               )
             }
           } catch (err) {
@@ -274,7 +282,15 @@ export function useFileExplorerInlineInput({
       setInlineInput(null)
       scheduleScrollFocus()
     },
-    [inlineInput, activeWorktreeId, worktreePath, refreshDir, openFile, scheduleScrollFocus]
+    [
+      inlineInput,
+      activeWorktreeId,
+      worktreePath,
+      refreshDir,
+      openFile,
+      scheduleScrollFocus,
+      scrollRef
+    ]
   )
 
   return {

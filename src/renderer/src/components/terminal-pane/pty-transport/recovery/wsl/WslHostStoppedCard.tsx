@@ -8,10 +8,12 @@ import { WslDistroStoppedCard } from './WslDistroStoppedCard'
 export function WslHostStoppedCard({
   environmentId,
   distro,
+  onStart,
   onStarted
 }: {
   environmentId: string
   distro: string
+  onStart: () => void
   onStarted: () => void
 }): React.JSX.Element {
   return (
@@ -19,6 +21,7 @@ export function WslHostStoppedCard({
       distro={distro}
       data={{ 'data-terminal-wsl-host-stopped': environmentId }}
       onStart={() => {
+        onStart()
         void startWslHostAndReloadProjects(environmentId).then((started) => {
           if (started) {
             onStarted()
