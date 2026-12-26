@@ -6,6 +6,7 @@ import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
 import { server } from './idle-host.mjs'
 import { ready } from './bridge-drop.mjs'
+import { menu } from './missing-workspace-texts.mjs'
 const { step, log, js, sleep } = q, ENV = { ORCA_WSL_MOVE_AUTO: '0', ORCA_E2E_ORCAD_IDLE_TIMEOUT_MS: '90000' }, short = (x, n = 1200) => JSON.stringify(x)?.slice(0, n), up = () => q.running().split(',').includes('qarun')
 const as = (u, s, ms = 60000) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', u, '--', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: ms, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }, wp = (p) => `/mnt/${p[0].toLowerCase()}${p.slice(2).replaceAll('\\', '/')}`
 const LOCAL = 'C:\\qawake\\other', state = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.state).join()`).catch(String), gone = (v) => /no server|distro stopped/.test(v)
@@ -35,6 +36,18 @@ const cases = {
     }
     await activate(P); await sleep(6000); await q.killApp(); let since = Date.now(); q.wsl('--terminate', 'qarun'); for (const t = Date.now(); Date.now() - t < 120000 && Date.now() - since < 20000; await sleep(500)) if (up()) { since = Date.now(); q.wsl('--terminate', 'qarun') }
     if (up()) return log('RESULT restart: SETUP, the distro does not stay stopped'); await step('start with the distro stopped', () => q.startApp(tag, ENV)); let on = null; for (const t = Date.now(); Date.now() - t < 150000 && on === null; await sleep(500)) if (up()) on = Date.now() - t; await q.shot('restart'); log(`RESULT restart with the distro stopped, the host's workspace open: the distro ${on === null ? 'stayed stopped for 150 s' : `STARTED BY ITSELF after ${on} ms`}, ${await state()}`)
+  },
+  /** the active Windows project is removed; the only other workspace is on the host, distro stopped */
+  async removal(tag, w) {
+    const P = await setup(tag, w); if (!await rest('removal', P, true)) return
+    let since = Date.now(); q.wsl('--terminate', 'qarun'); for (const t = Date.now(); Date.now() - t < 120000 && Date.now() - since < 20000; await sleep(500)) if (up()) { since = Date.now(); q.wsl('--terminate', 'qarun') }
+    if (up()) return log('RESULT removal: SETUP, the distro does not stay stopped')
+    const seen = () => js(`const id=g().activeWorktreeId,all=Object.values(g().worktreesByRepo).flat();return {active:all.find(w=>w.id===id)?.path??id,view:g().activeView,all:all.map(w=>[w.path,w.hostId]),repos:g().repos.map(r=>r.path)}`)
+    const before = await seen(); log('before ' + short(before)); await q.shot('removal-before'); if (!/qawake/.test(before.active ?? '') || before.all.length !== 2) return log('RESULT removal: SETUP, not the active Windows project plus one host workspace')
+    const id = await js(`return g().activeWorktreeId`); let on = null; log('Remove Project ' + short(await menu(id, '/^Remove Project/'), 2500))
+    for (const t = Date.now(); Date.now() - t < 150000 && on === null; await sleep(500)) if (up()) on = Date.now() - t
+    const after = await seen(); await q.shot('removal-after'); log('after ' + short(after)); if (after.repos.some((p) => /qawake/.test(p))) return log('RESULT removal: SETUP, the project was not removed')
+    log(`RESULT removal of the active Windows project: Orca then shows ${after.active ?? 'NO WORKSPACE'}; the distro ${on === null ? 'stayed stopped for 150 s' : `STARTED after ${on} ms`}, ${await state()}`)
   },
   async clicks(tag, w) {
     const P = await setup(tag, w); await openIt(P); for (let i = 0; i < 4; i++) { const r = await step('new chat', () => q.newChat('turn-1 row'), 400); if (!/NOCARD|NOCHAT/.test(JSON.stringify(r))) break; await q.esc(); await sleep(4000) } await sleep(10000); await q.shot('chat')
