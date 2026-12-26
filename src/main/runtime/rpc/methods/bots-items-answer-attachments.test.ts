@@ -7,7 +7,7 @@ import { agentSessionAttachmentUploadIdOfPath } from '../../../../shared/agent-s
 import { botItemEventId } from '../../../../shared/bots/items/bot-items'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { BotItemsStore } from '../../../bots/items/bot-items-store'
-import { runtimeBotChats } from '../../../bots/bot-chat-session'
+import { runtimeBotChats } from '../../../bots/chats/bot-chat-session'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'

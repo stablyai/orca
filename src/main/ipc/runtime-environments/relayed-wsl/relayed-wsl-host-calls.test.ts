@@ -75,6 +75,7 @@ const { callRelayedWslHost } = await import('./relayed-wsl-host-calls')
 const { listRelayedWslHosts } = await import('./relayed-wsl-host-list')
 const { relayedWslHostsFrom } =
   await import('../../../../shared/remote-runtime/relay/relayed-wsl-host-rows')
+const { forgetRelayedWslHostIdleMarksExcept } = await import('./relayed-wsl-host-idle-marks')
 const { clearRelayedWslHostRuntimeIdsForTests } = await import('./relayed-wsl-host-runtime-ids')
 
 const relaying = (capabilities: string[], verification = 'verified') => ({
@@ -87,6 +88,7 @@ beforeEach(() => {
   snapshots.clear()
   sent.length = 0
   disconnected.clear()
+  forgetRelayedWslHostIdleMarksExcept(new Set())
   clearRelayedWslHostRuntimeIdsForTests()
   replyMeta.runtimeId = 'wsl-runtime'
   refusal.next = null
@@ -102,6 +104,8 @@ describe('relayed WSL host calls', () => {
       error: { code: 'runtime_manually_disconnected' }
     })
     disconnected.clear()
+    await listRelayedWslHosts('/data')
+    sent.length = 0
     await callRelayedWslHost('/data', target, { method: 'repo.list', params: { a: 1 } })
     expect(sent).toEqual([
       [
@@ -115,6 +119,28 @@ describe('relayed WSL host calls', () => {
         // Untagged and not listed idle: the machine counts it as use of the host.
         { idlePassive: false }
       ]
+    ])
+  })
+
+  it('wakes no host for an untagged call sent before its machine listed its hosts', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    await callRelayedWslHost('/data', target, { method: 'repo.list' })
+    refusal.next = { code: 'internal_error', message: 'the list failed' }
+    await listRelayedWslHosts('/data')
+    await callRelayedWslHost('/data', target, { method: 'repo.list' })
+    const calls = sent.filter((args) => args[2] === 'repo.list')
+    expect(calls.map((args) => args.at(-1))).toEqual([{ idlePassive: true }, { idlePassive: true }])
+  })
+
+  it('wakes the host for a click made before its machine listed its hosts', async () => {
+    snapshots.set('windows', relaying([RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY]))
+    // The machine wakes a host for a status read only rarely, so another read goes first.
+    await callRelayedWslHost('/data', target, { method: 'status.get', wake: true })
+    await callRelayedWslHost('/data', target, { method: 'repo.list', wake: true })
+    expect(sent.map((args) => [args[2], args.at(-1)])).toEqual([
+      ['ui.get', { idlePassive: false }],
+      ['status.get', { idlePassive: false }],
+      ['repo.list', { idlePassive: false }]
     ])
   })
 

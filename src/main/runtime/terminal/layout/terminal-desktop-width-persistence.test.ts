@@ -14,8 +14,7 @@ function createRuntime(options?: { headless?: boolean }) {
     : undefined
   const rt = new OrcaRuntimeService(store)
   if (options?.headless) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests headless default-desktop mode directly.
-    ;(rt as unknown as { servesHeadlessGraph: boolean }).servesHeadlessGraph = true
+    rt.parts.window.graphAuthority.servesHeadless = true
   }
   rt.setPtyController({
     write: () => true,
@@ -48,7 +47,12 @@ describe('per-terminal Desktop width persistence', () => {
       expect(rt.getMobileDisplayMode('pty-1')).toBe('desktop')
       expect(sizes.get('pty-1')).toEqual(DESKTOP)
 
-      await rt.mobileTookFloor('pty-1', 'phone-1', { kind: 'desktop' }, () => true)
+      await rt.parts.views.terminalSizes.phoneFloor.takeFloor(
+        'pty-1',
+        'phone-1',
+        { kind: 'desktop' },
+        () => true
+      )
       expect(rt.getDriver('pty-1')).toEqual({ kind: 'mobile', clientId: 'phone-1' })
       expect(rt.getMobileDisplayMode('pty-1')).toBe('desktop')
       expect(sizes.get('pty-1')).toEqual(DESKTOP)
@@ -66,7 +70,12 @@ describe('per-terminal Desktop width persistence', () => {
       expect(rt.getMobileDisplayMode('pty-hold')).toBe('desktop')
       expect(sizes.get('pty-hold')).toEqual(DESKTOP)
 
-      await rt.mobileTookFloor('pty-hold', 'phone-1', { kind: 'desktop' }, () => true)
+      await rt.parts.views.terminalSizes.phoneFloor.takeFloor(
+        'pty-hold',
+        'phone-1',
+        { kind: 'desktop' },
+        () => true
+      )
       expect(rt.getMobileDisplayMode('pty-hold')).toBe('auto')
       expect(sizes.get('pty-hold')).toEqual(PHONE)
     } finally {
@@ -80,14 +89,24 @@ describe('per-terminal Desktop width persistence', () => {
     register('pty-pinned')
     try {
       await rt.handleMobileSubscribe('pty-passive', 'phone-1', PHONE)
-      await rt.mobileTookFloor('pty-passive', 'phone-1', { kind: 'idle' }, () => true)
+      await rt.parts.views.terminalSizes.phoneFloor.takeFloor(
+        'pty-passive',
+        'phone-1',
+        { kind: 'idle' },
+        () => true
+      )
       expect(rt.getMobileDisplayMode('pty-passive')).toBe('auto')
       expect(sizes.get('pty-passive')).toEqual(PHONE)
 
       await rt.handleMobileSubscribe('pty-pinned', 'phone-1', PHONE)
       rt.setMobileDisplayMode('pty-pinned', 'desktop')
       await rt.applyMobileDisplayMode('pty-pinned')
-      await rt.mobileTookFloor('pty-pinned', 'phone-1', { kind: 'idle' }, () => true)
+      await rt.parts.views.terminalSizes.phoneFloor.takeFloor(
+        'pty-pinned',
+        'phone-1',
+        { kind: 'idle' },
+        () => true
+      )
       expect(rt.getMobileDisplayMode('pty-pinned')).toBe('desktop')
       expect(sizes.get('pty-pinned')).toEqual(DESKTOP)
 
@@ -97,7 +116,12 @@ describe('per-terminal Desktop width persistence', () => {
       expect(sizes.get('pty-pinned')).toEqual(DESKTOP)
 
       expect(await rt.reclaimTerminalForDesktop('pty-pinned')).toBe(true)
-      await rt.mobileTookFloor('pty-pinned', 'phone-1', { kind: 'idle' }, () => true)
+      await rt.parts.views.terminalSizes.phoneFloor.takeFloor(
+        'pty-pinned',
+        'phone-1',
+        { kind: 'idle' },
+        () => true
+      )
       expect(rt.getMobileDisplayMode('pty-pinned')).toBe('desktop')
       expect(sizes.get('pty-pinned')).toEqual(DESKTOP)
     } finally {

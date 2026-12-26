@@ -5,11 +5,7 @@ import type { RelayConfig } from '../config.js'
 import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
 import { operationError } from './operation-error.js'
 
-export type RejectAdminOperation = (
-  context: Context,
-  error: unknown,
-  status: 404 | 409
-) => Response
+export type RejectAdminOperation = (context: Context, error: unknown, status: 404 | 409) => Response
 
 // Rollout tooling retries only 503; classify transient admin DB failures like public routes while preserving other route mappings.
 export function createAdminOperationRejector(config: RelayConfig): RejectAdminOperation {
