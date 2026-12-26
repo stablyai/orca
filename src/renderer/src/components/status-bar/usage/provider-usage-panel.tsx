@@ -34,6 +34,7 @@ import {
   ProviderIcon
 } from './provider-usage-labels'
 import { formatResetsInCaption } from './usage-reset-caption'
+import { useUsageResetDisplay } from './use-usage-reset-display'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import { STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
 import { UsageBar, UsageValue } from './usage-meter'
@@ -65,10 +66,11 @@ function ProviderRateLimitWindowSection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const resetDisplay = useUsageResetDisplay()
   if (!window) {
     return null
   }
-  const caption = formatResetsInCaption(window.resetsAt, now, intlLocale, t)
+  const caption = formatResetsInCaption(window.resetsAt, now, intlLocale, t, resetDisplay)
 
   return (
     <div

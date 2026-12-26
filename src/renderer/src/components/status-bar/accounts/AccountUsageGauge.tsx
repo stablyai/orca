@@ -16,6 +16,7 @@ import {
   usedSections
 } from '../usage/usage-headline-sections'
 import { formatResetsInCaption } from '../usage/usage-reset-caption'
+import { useUsageResetDisplay } from '../usage/use-usage-reset-display'
 import { useResetCountdownClock, useUsageAfterReset } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
 import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
@@ -102,6 +103,7 @@ export function AccountUsageGauge({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const resetDisplay = useUsageResetDisplay()
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
   const { limits } = useUsageAfterReset(reading)
@@ -147,7 +149,7 @@ export function AccountUsageGauge({
   }
   const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
   const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
-  const resetCaption = formatResetsInCaption(resetAt, now, intlLocale, t)
+  const resetCaption = formatResetsInCaption(resetAt, now, intlLocale, t, resetDisplay)
   // Show Antigravity's other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
   const secondary =
     limits.provider === 'antigravity'
