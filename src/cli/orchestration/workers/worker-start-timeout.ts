@@ -61,7 +61,7 @@ export async function reconcileWorkerStartTimeout(
   }
   const receipt = record.receipt
   // This Orca has not recorded a start only the server reports, so it cannot be kept open or listed here yet.
-  if (record.state === 'completed' && !forwardedTo && isWorkerStartReceipt(receipt)) {
+  if (record.state === 'completed' && !on && isWorkerStartReceipt(receipt)) {
     return { ...response, result: receipt }
   }
   const dispatchId = record.state === 'pending' ? acceptedDispatchId(receipt) : undefined

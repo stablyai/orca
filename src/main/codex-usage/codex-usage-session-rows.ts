@@ -24,7 +24,7 @@ export function buildRecentSessions(
       return {
         ...row,
         // One model at both speeds is not a mix of models.
-        model: models.size === 1 ? [...models][0] : row.model,
+        model: models.size === 1 ? [...models][0] : row.model && withoutFastLabel(row.model),
         // Session-wide OR already covers every location's flag.
         hasInferredPricing: session.hasInferredPricing
       }

@@ -16,6 +16,7 @@ type CodexUsageRawRecord = {
 
 export type CodexUsageParseContext = {
   sessionId: string
+  rootSessionId: string | null
   sessionCwd: string | null
   currentCwd: string | null
   currentModel: string | null
@@ -70,6 +71,14 @@ function extractServiceTier(settings: unknown): string | null {
     : null
 }
 
+function readRootSessionId(meta: Record<string, unknown>): string | null {
+  const rootSessionId = extractString(meta.session_id)
+  const { source } = meta
+  const isSubagent = typeof source === 'object' && source !== null && 'subagent' in source
+  // Legacy subagent rollouts name themselves as the root, so theirs is unknown.
+  return isSubagent && rootSessionId === extractString(meta.id) ? null : rootSessionId
+}
+
 export function parseCodexUsageRecord(
   line: string,
   context: CodexUsageParseContext
@@ -87,6 +96,7 @@ export function parseCodexUsageRecord(
 
   if (parsed.type === 'session_meta') {
     context.sessionId = extractString(parsed.payload.id) ?? context.sessionId
+    context.rootSessionId = readRootSessionId(parsed.payload)
     context.sessionCwd = extractString(parsed.payload.cwd)
     if (!context.currentCwd && context.sessionCwd) {
       context.currentCwd = context.sessionCwd
@@ -103,6 +113,7 @@ export function parseCodexUsageRecord(
   }
 
   if (parsed.type === 'event_msg' && parsed.payload.type === 'thread_settings_applied') {
+    // A fork writes its own snapshot after the copied history, so the latest one always applies.
     context.currentServiceTier = extractServiceTier(parsed.payload.thread_settings)
     return null
   }
@@ -168,6 +179,7 @@ export function parseCodexUsageRecord(
 
   return {
     sessionId: context.sessionId,
+    rootSessionId: context.rootSessionId,
     timestamp: parsed.timestamp,
     eventKey: buildCodexUsageEventKey(
       // Fork copies rewrite timestamps but keep turn ids; last-only deltas need the timestamp to stay distinct.

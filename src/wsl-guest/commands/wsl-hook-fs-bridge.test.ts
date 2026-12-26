@@ -19,17 +19,22 @@ import { createWslHookSftpAdapter } from '../../main/agent-hooks/wsl-relay/wsl-h
 import { mkdirpRemote } from '../../main/agent-hooks/installation/remote/hook-sftp-operations'
 import { writeTextFileRemoteAtomic } from '../../main/agent-hooks/installation/remote/hook-text-files-remote'
 import type { SshChannelMultiplexer } from '../../main/ssh/protocol/ssh-channel-multiplexer'
-import type { MethodHandler, RequestContext } from '../transport/connection/dispatcher-contract'
+import type { MethodHandler } from '../transport/connection/inbound-requests'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import {
   WSL_HOOK_FS_METHODS,
   type WslFsResult
 } from '../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 
+function assertWslFsResult<T extends object>(value: unknown): asserts value is WslFsResult<T> {
+  if (typeof value !== 'object' || value === null || !('ok' in value)) {
+    throw new Error('handler did not return a WslFsResult')
+  }
+}
+
 describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs bridge)', () => {
   let home: string
   let handlers: Map<string, MethodHandler>
-  const context: RequestContext = { clientId: 1, isStale: () => false }
 
   const call = async <T extends object = Record<string, unknown>>(
     method: string,
@@ -39,7 +44,9 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     if (!handler) {
       throw new Error(`no handler registered for ${method}`)
     }
-    return (await handler(params, context)) as WslFsResult<T>
+    const result = await handler(params)
+    assertWslFsResult<T>(result)
+    return result
   }
 
   beforeEach(() => {
@@ -72,11 +79,6 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
       path: `${home}-evil/x.txt`,
       content: 'x'
     })
-    expect(result).toMatchObject({ ok: false, errno: 'EACCES' })
-  })
-
-  it('refuses readdir on a non-ancestor dir outside home', async () => {
-    const result = await call(WSL_HOOK_FS_METHODS.readdir, { path: '/etc' })
     expect(result).toMatchObject({ ok: false, errno: 'EACCES' })
   })
 

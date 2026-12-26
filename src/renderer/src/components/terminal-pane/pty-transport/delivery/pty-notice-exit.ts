@@ -4,7 +4,7 @@ import { deferPtyShutdownExit } from '../shutdown/pty-shutdown-exit-deferral'
 import {
   retireTerminalNoticeLifetime,
   type TerminalNoticeLifetime
-} from '../../provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 
 let isStoreShutdownPending: (ptyId: string) => boolean = () => false
 

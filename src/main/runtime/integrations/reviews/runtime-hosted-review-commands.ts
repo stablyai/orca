@@ -50,7 +50,7 @@ import {
   readRuntimeHostedReviewForBranch,
   type RuntimeHostedReviewForBranchArgs
 } from './runtime-hosted-review-for-branch'
-import { readGitHubRepoPathUnlessWslStopped } from '../../../ipc/source-control/github-repo-routing'
+import { readGitHubRepoPathUnlessWslStopped } from '../../../github/repositories/github-repo-routing'
 
 type HostedReviewTargetArgs = { repoSelector: string; worktreeSelector?: string }
 

@@ -82,7 +82,7 @@ export function sendPointToPointMessage(args: {
     notificationId?: string
     finishPublication?: (receipt: unknown) => Promise<unknown>
   } => {
-    const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
+    const dispatch = dispatchId ? db.dispatches.getDispatchContextById(dispatchId) : undefined
     const quotedTaskId = parseMessageTaskId(params.payload)
     // A report names its Task by its Dispatch; an earlier Task of the follow-up chain is relabelled before anything reads it.
     const staleTaskId =
@@ -112,7 +112,7 @@ export function sendPointToPointMessage(args: {
     const senderDispatchId =
       dispatch && isDispatchAssignee(dispatch, from, senderPaneKey) ? dispatch.id : undefined
     const deliveryRun = messageRunId ?? legacyCoordinatorRunId
-    const msg = db.insertMessage({
+    const msg = db.messages.insertMessage({
       from,
       to,
       // Keep the chat the sender addressed before routing to the Run or Dispatch mailbox.
@@ -147,7 +147,7 @@ export function sendPointToPointMessage(args: {
       })
       if (refusal) {
         const rejection =
-          db.convertLifecycleMessageToRejection(msg.id, refusal.code, refusal.reason) ?? msg
+          db.inbox.convertLifecycleMessageToRejection(msg.id, refusal.code, refusal.reason) ?? msg
         const receipt = withReportWarnings({
           message: exposeMessage(rejection),
           lifecycle: {
@@ -159,7 +159,7 @@ export function sendPointToPointMessage(args: {
         // No Dispatch means no coordinator can act on it; mark it read and record the receipt
         // directly, since recordReceiptForPostCommitNudge would default a replay nudge.
         if (!dispatch) {
-          db.markAsRead([msg.id], { kind: 'orca' })
+          db.inbox.markAsRead([msg.id], { kind: 'orca' })
           recordMutationReceipt?.(receipt)
           return { receipt, nudge: () => undefined }
         }
@@ -180,7 +180,7 @@ export function sendPointToPointMessage(args: {
         )
       }
       if (reconciled.action === 'rejected') {
-        const rejection = db.getMessageById(msg.id) ?? msg
+        const rejection = db.inbox.getMessageById(msg.id) ?? msg
         const receipt = withReportWarnings({
           message: exposeMessage(rejection),
           lifecycle: reconciled
@@ -222,7 +222,7 @@ export function sendPointToPointMessage(args: {
   }
   const committed =
     messageType === 'worker_done'
-      ? db.commitWorkerDoneMessageMutation(commitMessage)
+      ? db.messages.commitWorkerDoneMessageMutation(commitMessage)
       : commitMessage()
   if (params.interrupt) {
     // The Stop binds to the Dispatch the sender named; routing may have moved the mail elsewhere.
@@ -250,7 +250,7 @@ type LifecycleRefusal = {
 
 function lifecycleRefusal(args: {
   db: OrchestrationDb
-  dispatch: ReturnType<OrchestrationDb['getDispatchContextById']>
+  dispatch: ReturnType<OrchestrationDb['dispatches']['getDispatchContextById']>
   from: string
   paneKey: string | undefined
   processIncarnation: string | undefined
@@ -292,10 +292,10 @@ function lifecycleRefusal(args: {
   const refusal = workerReportRefusal({
     dispatchId: dispatch.id,
     from,
-    workerState: db.getWorkerDispatch(dispatch.id)?.state,
+    workerState: db.workerDispatches.getWorkerDispatch(dispatch.id)?.state,
     processCurrent:
       !dispatch.process_incarnation ||
-      db.isDispatchProcessCurrent({
+      db.workerStops.isDispatchProcessCurrent({
         dispatchId: dispatch.id,
         paneKey: paneKey ?? null,
         processIncarnation: processIncarnation ?? null
@@ -305,7 +305,7 @@ function lifecycleRefusal(args: {
     return refusal
   }
   return !coordinatorMutation ||
-    db.isDispatchMessageSender({ dispatchId: dispatch.id, handle: from, paneKey })
+    db.dispatchLookup.isDispatchMessageSender({ dispatchId: dispatch.id, handle: from, paneKey })
     ? null
     : {
         code: 'sender_not_assignee',

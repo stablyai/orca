@@ -1,6 +1,6 @@
 import type React from 'react'
 import { Button } from '@/components/ui/button'
-import { AttentionDot } from '../AttentionDot'
+import { AttentionDot } from '../needs-you/AttentionDot'
 export function BotConnectorNotice({
   actionLabel,
   disabled,

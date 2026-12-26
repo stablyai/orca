@@ -159,14 +159,34 @@ function findShapingJoinRanges(text: string): [number, number][] {
   return indicRanges.length === 0 ? ranges : [...ranges, ...indicRanges].sort((a, b) => a[0] - b[0])
 }
 
-/** Register the shaping joiner (RTL runs and Indic clusters); returns a cleanup deregistering it — Terminal.dispose() leaks joiners (xtermjs/xterm.js#3289). */
+const EMOJI_PART = /[\p{Regional_Indicator}\p{Emoji_Modifier}]/u
+const MULTI_CELL_EMOJI =
+  /^(?:\p{Regional_Indicator}{2}|\p{Emoji_Modifier_Base}\p{Emoji_Modifier}(?:\u200D\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?)*)$/u
+let emojiSegmenter: Intl.Segmenter | undefined
+
+// Chromium draws each of these as one glyph, so xterm must measure the whole grapheme, not its cells.
+function findDomEmojiJoinRanges(text: string): [number, number][] {
+  const ranges: [number, number][] = []
+  if (!EMOJI_PART.test(text) || Intl.Segmenter === undefined) {
+    return ranges
+  }
+  emojiSegmenter ??= new Intl.Segmenter('und', { granularity: 'grapheme' })
+  for (const { segment, index } of emojiSegmenter.segment(text)) {
+    if (MULTI_CELL_EMOJI.test(segment)) {
+      ranges.push([index, index + segment.length])
+    }
+  }
+  return ranges
+}
+
+/** Deregister on cleanup — Terminal.dispose() leaks joiners (xtermjs/xterm.js#3289). */
 export function registerArabicShapingJoiner(
   terminal: ArabicShapingTerminal,
   isShapingActive: () => boolean
 ): () => void {
-  // Why: DOM renderer letter-spacing breaks grid alignment for joined runs, so join only while WebGL is the live renderer.
+  // DOM letter-spacing breaks multi-grapheme RTL/Indic runs, but needs a single advance for emoji clusters.
   const joinerId = terminal.registerCharacterJoiner((text) =>
-    isShapingActive() ? findShapingJoinRanges(text) : []
+    isShapingActive() ? findShapingJoinRanges(text) : findDomEmojiJoinRanges(text)
   )
   return () => {
     terminal.deregisterCharacterJoiner(joinerId)
@@ -227,7 +247,7 @@ function getChunkTail(text: string): string {
   return INDIC_TAIL.exec(text)?.[0] ?? ''
 }
 
-/** Register the configured joiner immediately before the first RTL write. */
+/** Register the configured joiner immediately before the first write that needs shaping. */
 export function ensureArabicShapingJoinerForText(
   terminal: ArabicShapingTerminal,
   text: string
@@ -245,7 +265,12 @@ export function ensureArabicShapingJoinerForText(
   // Why: PTY/replay chunks can split a supplementary-plane RTL code point or an Indic cluster; keep the boundary tail.
   const scanText = state.trailingChunkTail + text
   state.trailingChunkTail = getChunkTail(scanText)
-  if (!containsStrongRtlText(scanText) && findIndicClusterRanges(scanText).length === 0) {
+  // Only the DOM renderer needs joins for flags and skin tones.
+  if (
+    !containsStrongRtlText(scanText) &&
+    findIndicClusterRanges(scanText).length === 0 &&
+    (state.isShapingActive() || !EMOJI_PART.test(scanText))
+  ) {
     return
   }
 

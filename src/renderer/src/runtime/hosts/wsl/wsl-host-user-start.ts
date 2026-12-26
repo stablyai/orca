@@ -45,7 +45,7 @@ export function startWslHostAndReloadProjects(
     try {
       // Why lazy: terminal creation imports this module, and most never start a host.
       const { connectRuntimeHostAndReloadProjects } =
-        await import('@/components/status-bar/host-connections/runtime-environment-explicit-connect')
+        await import('@/runtime/hosts/connections/runtime-environment-explicit-connect')
       return await connectRuntimeHostAndReloadProjects(environmentId, quiet ? null : failure)
     } catch {
       if (!quiet) {

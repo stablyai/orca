@@ -6,11 +6,6 @@ import {
   type JsonlFileReader
 } from '../usage/source-input/jsonl/jsonl-file-checkpoint'
 
-export {
-  MIN_RESUMABLE_PREFIX_BYTES,
-  isResumablePrefixLength
-} from '../usage/source-input/jsonl/jsonl-file-checkpoint'
-
 export async function buildCodexRolloutResumeState(
   filePath: string,
   parsedBytes: number,
@@ -29,6 +24,7 @@ export async function buildCodexRolloutResumeState(
     : {
         ...checkpoint,
         sessionId: context.sessionId,
+        rootSessionId: context.rootSessionId,
         sessionCwd: context.sessionCwd,
         currentCwd: context.currentCwd,
         currentModel: context.currentModel,
