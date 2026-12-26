@@ -6,7 +6,8 @@ import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type SyncDatabase from '../../sqlite/sync-database'
 import {
   botItemQuestionPairing,
-  botItemWaitingAsk
+  botItemWaitingAsk,
+  type BotItemQuestionAnswers
 } from '../../../shared/bots/items/bot-item-question-answers'
 import { botItemQuestionLine, botItemQuestionShape } from '../../../shared/bots/items/bot-item-ask'
 import {
@@ -115,6 +116,20 @@ export function skippedQuestionsOf(
   skipped: readonly number[],
   answer: Record<string, unknown>
 ): string[] {
+  const entry = askOnceAnswered(db, uid, ask, answer)
+  return [...new Set(skipped)].flatMap((index) => {
+    const decision = entry?.shape.decisions[index]
+    return decision && entry.answers[index] === null ? [botItemQuestionLine(decision.question)] : []
+  })
+}
+
+/** The ask as clients pair it once the owner's `answer` lands. */
+export function askOnceAnswered(
+  db: SyncDatabase,
+  uid: string,
+  ask: number,
+  answer: Record<string, unknown>
+): BotItemQuestionAnswers | undefined {
   // Events before the ask pair into its entry only through the lines earlier asks asked.
   const events = db
     .prepare(
@@ -132,13 +147,7 @@ export function skippedQuestionsOf(
     data: answer,
     at: 0
   })
-  const entry = botItemQuestionPairing({ status: 'working' }, events).questions.get(
-    botItemEventId(ask)
-  )
-  return [...new Set(skipped)].flatMap((index) => {
-    const decision = entry?.shape.decisions[index]
-    return decision && entry.answers[index] === null ? [botItemQuestionLine(decision.question)] : []
-  })
+  return botItemQuestionPairing({ status: 'working' }, events).questions.get(botItemEventId(ask))
 }
 
 /** Keeps a pairing only while it read the item's newest event: one a write landed after stays unkept. */

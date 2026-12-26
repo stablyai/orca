@@ -28,7 +28,8 @@ async function stoppedTerminals(
   switchedAt: number,
   current: () => boolean
 ) {
-  const { adapters, paneMover, readCooldowns } = runtime.getAutomaticSwitchRuntime()
+  const { adapters, paneMover, readCooldowns } =
+    runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)!
   const terminal = adapter.terminal!
   const transitions = runtime.agentTransitions
@@ -57,7 +58,7 @@ async function stoppedTerminals(
     if (!limit || limit.cause === 'prediction-denied' || at > switchedAt) {
       return []
     }
-    const worker = runtime.capturePaneRestartWorker(pane)
+    const worker = runtime.parts.recovery.capturePaneRestartWorker(pane)
     if (!worker.eligible()) {
       return []
     }
@@ -183,7 +184,7 @@ export async function usageLimitedAgents(
       !blocked
     )
   }
-  const { adapters, paneMover } = runtime.getAutomaticSwitchRuntime()
+  const { adapters, paneMover } = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)
   const service = runtime.getUsageRateLimits()
   const stale = choice && (choice.switchedAt !== switchedAt || auto === !!choice.cutIds)
