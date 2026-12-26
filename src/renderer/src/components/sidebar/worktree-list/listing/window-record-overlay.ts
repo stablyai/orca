@@ -32,9 +32,14 @@ export function windowRecordOf(
 
 export function windowFolderRecordOf(
   records: ReadonlyMap<string, FolderWorkspace>,
-  folder: FolderWorkspace
+  folder: FolderWorkspace,
+  /** The window's own records may lack a host; main's rows always carry one. */
+  projectGroups?: SidebarListModelArgs['projectGroups']
 ): FolderWorkspace {
-  return records.get(folderRecordKey(folder.id, folder.executionHostId)) ?? folder
+  const hostId = projectGroups
+    ? getFolderWorkspaceHostId(folder, projectGroups)
+    : folder.executionHostId
+  return records.get(folderRecordKey(folder.id, hostId)) ?? folder
 }
 
 export function indexWorktreesByIdentity(
@@ -69,7 +74,8 @@ export function indexFoldersByKey(
 export function overlayWindowSectionRows(
   rows: HostSectionRow[],
   worktreeByIdentity: ReadonlyMap<string, Worktree>,
-  folderByKey: ReadonlyMap<string, FolderWorkspace> = EMPTY_FOLDER_BY_KEY
+  folderByKey: ReadonlyMap<string, FolderWorkspace> = EMPTY_FOLDER_BY_KEY,
+  projectGroups?: SidebarListModelArgs['projectGroups']
 ): HostSectionRow[] {
   if (rows.length === 0 || (worktreeByIdentity.size === 0 && folderByKey.size === 0)) {
     return rows
@@ -84,7 +90,7 @@ export function overlayWindowSectionRows(
         updated = { ...row, worktree }
       }
     } else if (row.type === 'folder-workspace') {
-      const folderWorkspace = windowFolderRecordOf(folderByKey, row.folderWorkspace)
+      const folderWorkspace = windowFolderRecordOf(folderByKey, row.folderWorkspace, projectGroups)
       if (folderWorkspace !== row.folderWorkspace) {
         updated = { ...row, folderWorkspace }
       }
