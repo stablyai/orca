@@ -165,7 +165,7 @@ export const REPO_METHODS = [
     handler: async (params, context) => ({
       repo: projectRepoVisibilityForClient(
         await context.runtime.updateRepo(
-          params.repo,
+          hostQualifiedRepoSelector(params.repo, params.repoHostId),
           params.updates as Parameters<typeof context.runtime.updateRepo>[1]
         ),
         context
