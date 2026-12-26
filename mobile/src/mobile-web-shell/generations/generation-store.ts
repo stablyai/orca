@@ -3,6 +3,7 @@ import type {
   MobileWebBundleFetchResult,
   MobileWebBundleReusableAssets
 } from '../../transport/web-bundle/mobile-web-bundle-fetch'
+import { createHostPartialWindows } from '../../transport/web-bundle/mobile-web-bundle-partial-windows'
 import { joinUri } from './generation-cache-uri'
 import { createGenerationHostOrder, withHostLast } from './generation-host-order'
 import { activateStagedGeneration, createDeferredCommits } from './generation-deferred-commits'
@@ -15,6 +16,7 @@ import {
 } from './generation-manifest-read'
 import { dropKeptAssets, keepingAssets } from './generation-kept-assets'
 import { reusableAssetsOf, reusableAssetsOfHosts } from './generation-reuse'
+import { lazyGenerationSeed } from './generation-seed'
 import { stagingAssetsOf } from './generation-staging-assets'
 import type { GenerationFileSystem } from './generation-store-file-system'
 import {
@@ -41,6 +43,8 @@ export function createGenerationStore(options: {
   beforeHostFilesDeleted?: (hostKey: string) => Promise<void>
   // An older root whose contents move here before any other work, so changing roots costs no download.
   legacyRootUri?: string
+  // Bundle fonts and images the app ships, copied instead of fetched when a manifest lists the same hash.
+  seedUri?: string
 }): GenerationStore {
   const fs = options.fileSystem
   const hostOrder = createGenerationHostOrder(fs)
@@ -54,6 +58,8 @@ export function createGenerationStore(options: {
   const deferred = createDeferredCommits()
   // Only this store writes the tree, but the OS may evict cache files under it, so each read re-checks the memoized manifest is still on disk.
   const activeMemo = new Map<string, ActiveGeneration>()
+  const partialWindows = createHostPartialWindows()
+  const openSeed = lazyGenerationSeed(fs, options.seedUri)
   let swept = false
 
   const hostRoot = (hostKey: string): string => joinUri(fs.rootUri, requireHostKey(hostKey))
@@ -64,6 +70,7 @@ export function createGenerationStore(options: {
 
   async function dropHostTree(hostKey: string): Promise<void> {
     activeMemo.delete(hostKey)
+    partialWindows.drop(hostKey)
     deferred.drop(hostKey, true)
     await options.beforeHostFilesDeleted?.(hostKey)
     await fs.delete(hostRoot(hostKey))
@@ -139,7 +146,7 @@ export function createGenerationStore(options: {
       const current = await readActive(hostKey, false).catch(() => null)
       // A faster same-build download may already have retired the offer's source.
       if (current?.buildId === manifest.buildId) {
-        reusable = reusableAssetsOf(fs, [current])
+        reusable = reusableAssetsOf(fs, [current], await openSeed())
       }
     }
     // Discard prior residue; fresh writes over a partial tree would not form a verified generation.
@@ -169,6 +176,7 @@ export function createGenerationStore(options: {
   async function commit(staged: StagedGeneration): Promise<ActiveGeneration> {
     requireIssuedHandle(staged)
     // The stage holds every asset; a kept copy left behind costs only space.
+    partialWindows.drop(staged.hostKey, staged.buildId)
     await dropKeptAssets(fs, hostRoot(staged.hostKey), staged.buildId).catch(() => undefined)
     // Any other stage waiting for this host is older than the build committed now.
     const waiting = deferred.drop(staged.hostKey, true)
@@ -235,9 +243,14 @@ export function createGenerationStore(options: {
 
   async function openReusable(hostKey: string, fetching?: MobileWebBundleManifestRead) {
     // Reuse discovery must not clean up another shell's active or staged files.
-    const reusable = await keepingAssets(fs, hostRoot(hostKey), fetching, serialize, (kept) =>
-      reusableAssetsOfHosts(fs, hostKey, (key) => readActive(key, false), kept)
+    const seed = await openSeed()
+    const offer = await keepingAssets(fs, hostRoot(hostKey), fetching, serialize, (kept) =>
+      reusableAssetsOfHosts(fs, hostKey, (key) => readActive(key, false), kept, seed)
     )
+    const reusable =
+      fetching === undefined
+        ? offer
+        : { ...offer, partial: partialWindows.of(hostKey, fetching.buildId) }
     reuseSources.set(reusable, reusable)
     return reusable
   }

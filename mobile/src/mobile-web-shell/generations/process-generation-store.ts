@@ -1,6 +1,7 @@
 import { Directory, Paths } from 'expo-file-system'
 import { generationStoreDirectory } from '../../../modules/orca-mobile-web-shell/src/generation-store-directory'
 import { createGenerationStore, type GenerationStore } from './generation-store'
+import { generationSeedUri } from './generation-seed-location'
 import { createExpoGenerationFileSystem } from './generation-store-file-system'
 import { dropHomeSparePage } from '../page-document/home-spare-page'
 
@@ -15,9 +16,11 @@ export function processGenerationStore(): GenerationStore {
     const cacheRoot = new Directory(Paths.cache, GENERATION_STORE_DIRECTORY_NAME).uri
     // A binary from before the durable directory keeps the cache root.
     const durableRoot = generationStoreDirectory(GENERATION_STORE_DIRECTORY_NAME)
+    const seedUri = generationSeedUri()
     processStore = createGenerationStore({
       fileSystem: createExpoGenerationFileSystem(durableRoot ?? cacheRoot),
       beforeHostFilesDeleted: dropHomeSparePage,
+      ...(seedUri === undefined ? {} : { seedUri }),
       ...(durableRoot === null ? {} : { legacyRootUri: cacheRoot })
     })
   }

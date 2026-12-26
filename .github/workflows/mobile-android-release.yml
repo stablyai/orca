@@ -178,6 +178,16 @@ jobs:
         continue-on-error: true
         with: *android-native-cache
 
+      # Expects none while GENERATION_SEED_PLATFORMS leaves Android out; the app then downloads these files.
+      - name: Check the packaged bundle seed
+        run: |
+          expected="$(node -e "import('./scripts/build-mobile-web-seed.mjs').then((seed) => seed.packagedSeedFileCount('android')).then(console.log)")"
+          # The pattern skips directory entries, which the expected count leaves out too.
+          packaged="$(unzip -Z1 android/app/build/outputs/bundle/release/app-release.aab | grep -cE '^base/assets/mobile-web-seed/[^/]+$' || true)"
+          if [ "$packaged" -ne "$expected" ]; then
+            echo "::warning title=Mobile web seed::The app carries $packaged of $expected expected seed and font licence files."
+          fi
+
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v7
         with:

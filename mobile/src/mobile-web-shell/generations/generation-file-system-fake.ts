@@ -1,3 +1,5 @@
+import { sha256 } from '@noble/hashes/sha256'
+import { bytesToHex } from '@noble/hashes/utils'
 import type { GenerationFileSystem } from './generation-store-file-system'
 
 // Share the adapter’s move/failure semantics across store suites so their in-memory disks cannot disagree.
@@ -112,6 +114,13 @@ export function createFakeGenerationFileSystem(): FakeGenerationFileSystem {
     async fileSize(target) {
       const node = nodes.get(target)
       return node?.kind === 'file' ? node.bytes.byteLength : null
+    },
+    async sha256(target) {
+      const node = nodes.get(target)
+      if (node?.kind !== 'file') {
+        throw new Error(`fake filesystem has no file at ${target}`)
+      }
+      return bytesToHex(sha256(node.bytes))
     },
     async listFiles(target) {
       if (nodes.get(target)?.kind !== 'directory') {
