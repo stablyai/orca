@@ -7,7 +7,7 @@ import {
   mergeAgentStatusOrchestration
 } from '../../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import { liveEntryWorktreeId } from '@/store/slices/agent-status/projection/worktree-agent-live-index-patch'
-import { buildExplicitWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
+import { buildExplicitWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-rows'
 import { tabFromWorktreeAttributedStatusEntry } from '@/store/slices/agent-status/projection/worktree-agent-row-fallback-tab'
 import { agentEntrySessionStartedAt } from '../../../../../../shared/agent-session/lifecycle/resume/agent-session-start-time'
 import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
@@ -156,7 +156,9 @@ export function stageProjectionRows(
       if (!accepted) {
         flags.hasPermission = true
       } else if (!entry.restoredUnconfirmed && fresh) {
-        applyAgentPaneActivityFlags(flags, entry)
+        if (!entry.paneSleep) {
+          applyAgentPaneActivityFlags(flags, entry)
+        }
         const parent =
           entry.state === 'done' ? parseAgentStatusPaneIdentity(orchestration?.parentPaneKey) : null
         if (parent && ownerOf(parent.tabId) === summaryWorktreeId) {

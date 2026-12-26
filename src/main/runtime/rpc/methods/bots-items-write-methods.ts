@@ -24,7 +24,7 @@ import {
   assertBotItemLinkRoom,
   uniqueBotItemLinks,
   type BotItemLinkInput
-} from '../../../bots/bot-items-input'
+} from '../../../bots/items/bot-items-input'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Automation } from '../../../../shared/automations/automation-definition'

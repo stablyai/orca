@@ -57,7 +57,10 @@ export class HostConnections {
   // attached one's basis is deactivated; credential cleanup on the directors covers misses.
   async release(connId: string, conn: Conn): Promise<void> {
     const { backend } = this.database
-    const release = conn.phase === 'pending' ? backend.failReservation(conn.reservation) : backend.deactivateBasis(connId)
+    const release =
+      conn.phase === 'pending'
+        ? backend.failReservation(conn.reservation)
+        : backend.deactivateBasis(connId)
     await release.catch(() => {})
   }
 
@@ -65,7 +68,9 @@ export class HostConnections {
   async ended(connId: string): Promise<void> {
     const conns = await this.read()
     const conn = conns[connId]
-    if (!conn) { return }
+    if (!conn) {
+      return
+    }
     delete conns[connId]
     await this.save(conns)
     await this.release(connId, conn)
@@ -74,13 +79,25 @@ export class HostConnections {
   async closeSplices(filter: (c: Conn) => boolean, code: number, reason: string): Promise<void> {
     const conns = await this.read()
     const ids = Object.keys(conns).filter((id) => filter(conns[id]))
-    if (ids.length === 0) { return }
-    await Promise.all(ids.map((id) => this.splice(id).closeSplice(id, code, reason).catch(() => {})))
+    if (ids.length === 0) {
+      return
+    }
+    await Promise.all(
+      ids.map((id) =>
+        this.splice(id)
+          .closeSplice(id, code, reason)
+          .catch(() => {})
+      )
+    )
     // Re-read: other phones came and went during the calls. One gone by now was released already.
     const current = await this.read()
     const closed = ids.flatMap((id) => (current[id] ? [[id, current[id]] as const] : []))
-    if (closed.length === 0) { return }
-    for (const [id] of closed) { delete current[id] }
+    if (closed.length === 0) {
+      return
+    }
+    for (const [id] of closed) {
+      delete current[id]
+    }
     await this.save(current)
     await Promise.all(closed.map(([id, conn]) => this.release(id, conn)))
   }

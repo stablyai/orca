@@ -6097,6 +6097,7 @@
     "githubProjectList": {
       "browseProjects": "瀏覽專案",
       "chooseProject": "選擇 GitHub 專案",
+      "currentIteration": "目前",
       "emptyField": "空白",
       "issueSubtitle": "議題 · {{repository}}{{number}}",
       "itemSubtitle": "專案項目 · {{repository}}{{number}}",
@@ -6105,6 +6106,7 @@
       "moreFields_other": "+{{count}} 個欄位",
       "loading": "正在載入專案…",
       "noMatches": "沒有符合的專案項目。",
+      "noField": "無 {{field}}",
       "noItems": "沒有專案項目",
       "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "另有 {{count}} 個"

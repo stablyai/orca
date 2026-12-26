@@ -13,6 +13,10 @@ import {
 import type { WindowWriteAttribution } from '../observability/window-write-attribution'
 import type { Store } from '../persistence/loading-store/store'
 import {
+  readyChangedSourceSessions,
+  withoutMovedSourceRows
+} from '../persistence/migrating-orcad-catalog/retained-source/orcad-changed-source-session'
+import {
   isHiddenRetainedSourceSessionHostId,
   visibleSessionHostIds
 } from '../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
@@ -23,8 +27,13 @@ import {
 } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { refusesWindowWrites } from '../persistence/window-session-write'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
+import {
+  applyRemoteDesktopOverlayPatch,
+  runtimeEnvIdOf
+} from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
+import { reopenedTextsSchema } from '../../shared/workspace-session/recovered-text'
+import { canForgetWaitingText } from '../persistence/restoring-sessions/missing-workspace-unsaved-texts'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 export type SessionSenderResolver = (event: IpcMainInvokeEvent) => WindowWriteAttribution | null
@@ -126,14 +135,15 @@ export function registerSessionReadAndFlushHandlers(
     ) => {
       await runtime.windowOwnership?.ready
 
-      await runtime.remoteServerLayouts?.partitions.ready()
+      await readyChangedSourceSessions(store, runtime.remoteServerLayouts?.partitions)
 
       if (refusesWindowWrites(hostId) || isHiddenRetainedSourceSessionHostId(store, hostId)) {
         return getDefaultWorkspaceSession()
       }
       const stored = store.getWorkspaceSession(hostId)
       const lastSeen = runtime.remoteServerLayouts?.partitions.readLastSeenSession(hostId, stored)
-      const session = lastSeen ?? stored
+      const session =
+        lastSeen ?? withoutMovedSourceRows(store, hostId, stored, runtime.windowOwnership)
       const senderWindowKey = resolveSender(event)?.windowKey ?? null
       const requestedWorkspaceKeys = Array.isArray(options?.workspaceKeys)
         ? options.workspaceKeys.filter(
@@ -157,6 +167,14 @@ export function registerSessionReadAndFlushHandlers(
       // Scoped move-in reads and deferred-confirm reads keep unhydrated protection armed until the
       // renderer confirms apply via `session:confirm-rehydration`.
       if (!requestedWorkspaceKeys && options?.deferHydrationConfirm !== true) {
+        const environmentId = runtimeEnvIdOf(hostId)
+        if (environmentId) {
+          runtime.remoteServerLayouts?.partitions.overlay.moved.noteWindowRead(
+            environmentId,
+            senderWindowKey,
+            stored
+          )
+        }
         runtime.windowOwnership.runtimeRehydration?.markPartitionHydrated(senderWindowKey, hostId)
       }
       return projected
@@ -165,7 +183,7 @@ export function registerSessionReadAndFlushHandlers(
 
   // Repo catalogs omit folder-only SSH hosts; enumerate session partitions directly (#12723).
   ipc.handle('session:list-host-ids', async () => {
-    await runtime.remoteServerLayouts?.partitions.ready()
+    await readyChangedSourceSessions(store, runtime.remoteServerLayouts?.partitions)
 
     const hostIds = store.getWorkspaceSessionHostIds()
     const lastSeenHostIds = runtime.remoteServerLayouts?.partitions.listLastSeenHostIds() ?? []
@@ -233,6 +251,25 @@ export function registerSessionReadAndFlushHandlers(
       }
     }
   )
+  ipc.handle('session:forget-recovered-texts', (event, args: unknown) => {
+    const texts = reopenedTextsSchema.parse(args)
+    if (!resolveSender(event)) {
+      return texts.map(() => false)
+    }
+    const partitions = store.getAllWorkspaceSessionPartitionIds().map((hostId) => ({
+      hostId,
+      session: store.getWorkspaceSession(hostId),
+      isFenced: isSessionPartitionFenced(store, runtime, hostId)
+    }))
+    const forgettable = texts.map((text) => canForgetWaitingText(partitions, text))
+    const forgotten = texts.filter((_, index) => forgettable[index])
+    for (const { hostId, isFenced } of partitions) {
+      if (!isFenced) {
+        store.parts.sessionSnapshots.retireRecoveredTexts(forgotten, hostId)
+      }
+    }
+    return forgettable
+  })
   // Lifecycle success requires durable writes; Store.flush only logs failures.
   ipc.handle('session:flush', async (_event, options?: { unsavedTexts?: boolean }) => {
     if (options?.unsavedTexts) {

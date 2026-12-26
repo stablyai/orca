@@ -74,10 +74,19 @@ export function orphaned(session: Session, orphanedAt: number, closeReason: stri
   return {
     ...session,
     orphanedAt,
-    ...(hostReason ? { closeReason: { reason: hostReason, expiresAt: Date.now() + ASSIGNMENT_LIMITS.dormantTtlMs } } : {})
+    ...(hostReason
+      ? {
+          closeReason: {
+            reason: hostReason,
+            expiresAt: Date.now() + ASSIGNMENT_LIMITS.dormantTtlMs
+          }
+        }
+      : {})
   }
 }
 
 export function rememberedCloseReason(session: Session | undefined): string | undefined {
-  return session?.closeReason && session.closeReason.expiresAt > Date.now() ? session.closeReason.reason : undefined
+  return session?.closeReason && session.closeReason.expiresAt > Date.now()
+    ? session.closeReason.reason
+    : undefined
 }
