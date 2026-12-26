@@ -235,6 +235,7 @@ describe('WindowOwnershipService project-window invariants', () => {
     windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const relay = new PairedServerRelay({
       runtime,
+      sidebar: runtime.parts.sidebar,
       userDataPath: tmpdir(),
       identity: { deviceRegistry: null },
       nativeChatDefault: () => false,
@@ -291,10 +292,12 @@ describe('WindowOwnershipService project-window invariants', () => {
       }
       await vi.waitFor(() => expect(owner(WS_1)).toBe(claim.windowKey))
       const box = () =>
-        runtime.ownershipRows.peekSnapshot().servers.find((s) => s.hostId === hostId)
+        runtime.parts.sidebar.ownershipRows.peekSnapshot().servers.find((s) => s.hostId === hostId)
       const listedId = () => box()?.host?.installationId
       expect(listedId()).toBe(parentId)
-      await runtime.noteWorkspaceCreated(row(WS_B, REPO_B, { instanceId: 'child' }))
+      await runtime.parts.workspaceCreation.noteWorkspaceCreated(
+        row(WS_B, REPO_B, { instanceId: 'child' })
+      )
       await vi.waitFor(() => expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey))
       worktrees.push({ worktreeId: WS_2, repoId: REPO_A })
       watches.get('box')?.callbacks.onChange({ catalog: false })
@@ -307,12 +310,12 @@ describe('WindowOwnershipService project-window invariants', () => {
 
       const relist = async () => {
         rowsReply = Promise.withResolvers()
-        await runtime.ownershipRows.sync()
+        await runtime.parts.sidebar.ownershipRows.sync()
         await windowOwnership.reconcileMembershipNow()
       }
       const answer = async () => {
         rowsReply.resolve()
-        await runtime.ownershipRows.refresh('box')
+        await runtime.parts.sidebar.ownershipRows.refresh('box')
         await windowOwnership.reconcileMembershipNow()
       }
       const childOwners: string[] = []
@@ -339,8 +342,10 @@ describe('WindowOwnershipService project-window invariants', () => {
 
       installationId = '00000000-0000-4000-8000-000000000002'
       const notifiedIds: (string | null | undefined)[] = []
-      const stop = runtime.ownershipRows.revision.onChange(() => notifiedIds.push(listedId()))
-      await runtime.ownershipRows.sync()
+      const stop = runtime.parts.sidebar.ownershipRows.revision.onChange(() =>
+        notifiedIds.push(listedId())
+      )
+      await runtime.parts.sidebar.ownershipRows.sync()
       stop()
       expect(notifiedIds[0]).toBe(installationId)
       expect(listedId()).toBe(installationId)
@@ -349,7 +354,7 @@ describe('WindowOwnershipService project-window invariants', () => {
       await windowOwnership.handleWindowClosing(claim.windowKey, null)
       expect(owner(WS_1)).toBe(MAIN_WINDOW_KEY)
       expect(owner(WS_2)).toBe(MAIN_WINDOW_KEY)
-      expect(runtime.ownershipRows.peekSnapshot().servers).toEqual([])
+      expect(runtime.parts.sidebar.ownershipRows.peekSnapshot().servers).toEqual([])
       expect(watches.has('other')).toBe(false)
       expect(watches.get('box')?.closed).toBe(true)
     } finally {
