@@ -30667,6 +30667,24 @@
     "surfaceTerminal": "Terminal"
   },
   "wslMove": {
+    "leftOut": {
+      "remove": "Remover deste computador",
+      "nowOnHost": "A pasta deste projeto agora é um projeto no host {{distro}}.",
+      "nowInHostProject": "No host {{distro}}, a pasta deste projeto é aberta no projeto em {{path}}.",
+      "removeFolderConfirm": "Isso só remove {{name}} do Orca neste computador. Os arquivos continuam onde estão e o script de arquivamento do grupo não é executado.",
+      "adding": "Adicionando…",
+      "openChats_one": "{{count}} chat aberto neste projeto será fechado.",
+      "openChats_many": "{{count}} chats abertos neste projeto serão fechados.",
+      "openChats_other": "{{count}} chats abertos neste projeto serão fechados.",
+      "openTerminals_one": "{{count}} terminal aberto neste projeto será fechado.",
+      "openTerminals_many": "{{count}} terminais abertos neste projeto serão fechados.",
+      "openTerminals_other": "{{count}} terminais abertos neste projeto serão fechados.",
+      "addConfirm": "Isso abre a mesma pasta como um novo projeto no host {{distro}} e inicia {{distro}} se a distro estiver parada. Os chats, o histórico e as automações ficam neste computador e não vão para o host. A cópia local fica aqui até você removê-la, mas não pode mais ser movida para o host.",
+      "addFolderConfirm": "Isso abre a mesma pasta como um novo projeto de pasta no host {{distro}}, fora do grupo local, e inicia {{distro}} se a distro estiver parada. Os chats, o histórico e as automações ficam neste computador e não vão para o host. A cópia local fica aqui até você removê-la.",
+      "removeFailed": "Não foi possível remover {{name}} do Orca",
+      "removeLeavesHistory": "Nada muda no host {{distro}}. As abas e o histórico do terminal desta cópia são removidos do Orca, e os chats dela deixam de aparecer em um projeto. As automações continuam na lista, mas deixam de ser executadas. Nada disso vai para o host.",
+      "outsideFoldersStay": "As pastas deste projeto que ficam fora de {{distro}} também não vão para o host. O Orca não as altera no disco."
+    },
     "entry": {
       "hostRow": "Mover projetos desta distro…",
       "seeWhyNot": "Ver por que não pode ser movido…",
@@ -30888,6 +30906,8 @@
       "waitingConnectFailed": "Sua movimentação para o host {{distro}} está aguardando porque o Orca não conseguiu se conectar a ele.",
       "waitingConnectOnLaunchOff": "Sua movimentação para o host {{distro}} está aguardando porque Conectar ao iniciar está desativado. Escolha Verificar novamente para continuar.",
       "waitingTryFailed": "A última tentativa de mover para o host {{distro}} não funcionou. Escolha Verificar novamente para tentar outra vez.",
+      "earlierMoveWaitsForText": "Uma movimentação anterior para o host {{distro}} aguarda alterações não salvas. Salve ou desfaça essas alterações. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações.",
+      "unsavedTextNotKept": "Nada foi movido porque não foi possível manter algumas alterações não salvas. Salve ou desfaça essas alterações. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações.",
       "stuck": "Uma movimentação anterior para o host {{distro}} ainda não terminou de se acomodar.",
       "declined": "A movimentação está pausada porque você trouxe estes projetos de volta para este computador.",
       "stateLost": "O Orca perdeu sua escolha anterior para {{distro}}, então não moverá estes projetos por conta própria.",

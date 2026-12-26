@@ -959,6 +959,7 @@
         "cookieCount_one": "{{count}} Cookie",
         "cookieCount_other": "{{count}} Cookies"
       },
+      "detectFailed": "Installierte Browser konnten nicht gesucht werden.",
       "canceled": "Import wurde abgebrochen.",
       "closeBrowserFirst": "Stelle sicher, dass {{browser}} vollständig geschlossen ist",
       "cookiesAppBound": "{{count}} Cookies verwenden App-gebundene Verschlüsselung und konnten nicht entschlüsselt werden.",
@@ -26070,6 +26071,8 @@
         "promptSuggestionsPredictorCopy": "Welcher aktivierte Agent bei Verfügbarkeit über eine zusätzliche Anfrage Vorschläge erstellt. Claude- und Codex-Chats verwenden immer ihre eigenen Vorschläge.",
         "promptSuggestionsPredictorAuto": "Automatisch (schnellster verfügbarer Agent)",
         "promptSuggestionsPredictorDisabled": "{{agent}} (deaktiviert)",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} ist deaktiviert. Vorschläge über zusätzliche Anfragen sind pausiert, bis er wieder aktiviert oder ein anderer Agent für Vorschläge ausgewählt wird.",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} ist auf {{host}} deaktiviert. Vorschläge über zusätzliche Anfragen sind pausiert, bis er wieder aktiviert oder ein anderer Agent für Vorschläge ausgewählt wird.",
         "promptSuggestionsSearchNext": "nächster Prompt",
         "promptSuggestionsSearchGhost": "Geistertext",
         "linkPreviewsToggleLabel": "Linkvorschauen ein-/ausschalten",
@@ -28195,6 +28198,10 @@
       "skippedControlPaths": "Dieses Windows-Terminal hat Pfade mit Steuerzeichen übersprungen.",
       "uploadedWithoutPaste": "Upload abgeschlossen, aber die Pfade konnten nicht in das Terminal eingefügt werden."
     },
+    "manualRecoveryBanner": {
+      "title": "Dieses Terminal reagiert nicht mehr",
+      "body": "Orca hat es in den letzten Minuten bereits mehrmals erneut verbunden."
+    },
     "newerDaemonBanner": {
       "failedTitle": "Dieses Terminal konnte nicht erneut geöffnet werden",
       "title": "Dieses Terminal wurde in einer neueren Version von Orca geöffnet",
@@ -29541,7 +29548,8 @@
       "changed": "Zuvor verschoben, dann hier durch eine ältere Version von Orca geändert. Es wird nicht erneut verschoben.",
       "chatsStay": "Bestehende Chats bleiben auf diesem Computer. Neue Chats in diesem Projekt starten auf dem WSL-Host.",
       "browserLoginsConflict": "Browser-Anmeldungen werden nicht übernommen, da das Browser-Profil des Hosts bereits verwendet wird. Nach dem Verschieben in den Browser-Tabs des Hosts erneut anmelden.",
-      "browserLoginsNotCarried": "Browser-Anmeldungen werden nicht auf diesen Host übernommen. Nach dem Verschieben in den Browser-Tabs des Hosts erneut anmelden."
+      "browserLoginsNotCarried": "Browser-Anmeldungen werden nicht auf diesen Host übernommen. Nach dem Verschieben in den Browser-Tabs des Hosts erneut anmelden.",
+      "relayedPhones": "Smartphones, die über einen anderen Computer verbunden sind, sehen diese Projekte nach dem Verschieben nicht mehr."
     },
     "cancel": "Abbrechen",
     "progress": {
@@ -32722,6 +32730,7 @@
       "group": {
         "closed": "Geschlossen",
         "new": "{{count}} neu",
+        "showFewer": "Weniger anzeigen",
         "showMore": "{{count}} weitere anzeigen",
         "stale": "Veraltet",
         "snoozed": "Zurückgestellt"

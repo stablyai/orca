@@ -1,7 +1,59 @@
 {
   "account": {
+    "title": "Konto",
+    "signIn": {
+      "title": "Bei Orca anmelden",
+      "apple": "Mit Apple fortfahren",
+      "google": "Mit Google fortfahren",
+      "github": "Mit GitHub fortfahren",
+      "email": "Mit E-Mail fortfahren",
+      "company": "Mit Firmen-SSO anmelden",
+      "companyRequired": "Deine Firma erlaubt die Anmeldung nur per SSO.",
+      "unreachable": "Orca ist nicht erreichbar. Prüfe deine Internetverbindung.",
+      "failed": "Anmeldung nicht möglich. Versuche es erneut."
+    },
     "delete": {
-      "unsureMessage": "Prüfe deine Internetverbindung und versuche es erneut oder schreibe eine E-Mail an help@stably.ai."
+      "confirmEmail": "Gib zur Bestätigung deine E-Mail-Adresse ein",
+      "title": "Dein Orca-Konto löschen?",
+      "message": "Dadurch werden {{email}} und die zugehörigen Cloud-Daten dauerhaft gelöscht. Projekte und Dateien auf deinen Computern bleiben erhalten.",
+      "action": "Konto löschen",
+      "manualTitle": "Wir können dieses Konto nicht automatisch löschen",
+      "manualMessage": "Schreibe eine E-Mail an help@stably.ai, dann löschen wir es.",
+      "unnamedTeam": "einem Team",
+      "ownerTitle": "Du bist Eigentümer von {{name}}",
+      "ownerMessage": "Mach jemand anderen zum Eigentümer und bitte diese Person, dich zu entfernen, oder lösche das Team.",
+      "memberTitle": "Du bist Mitglied von {{name}}",
+      "memberMessage": "Bitte einen Team-Admin, dich aus dem Team zu entfernen, und lösche dann dein Konto.",
+      "startedTitle": "Löschung gestartet, aber es ist ein Problem aufgetreten",
+      "startedMessage": "Schreibe eine E-Mail an help@stably.ai, falls du Hilfe brauchst.",
+      "unsureTitle": "Löschung konnte nicht bestätigt werden",
+      "unsureMessage": "Prüfe deine Internetverbindung und versuche es erneut oder schreibe eine E-Mail an help@stably.ai.",
+      "failedTitle": "Dein Konto konnte nicht gelöscht werden",
+      "failedMessage": "Es wurde nichts geändert. Versuche es erneut oder schreibe eine E-Mail an help@stably.ai.",
+      "failed": "Dein Konto konnte nicht gelöscht werden. Es wurde nichts geändert. Versuche es erneut oder schreibe eine E-Mail an help@stably.ai."
+    },
+    "noComputer": {
+      "message": "Dort als {{email}} anmelden, dann erscheint der Computer hier.",
+      "title": "Orca auf dem\nComputer öffnen",
+      "scan": "Stattdessen QR-Code scannen",
+      "waiting": "Warten auf den Computer"
+    },
+    "signOut": {
+      "title": "Von Orca abmelden?",
+      "message": "Per QR-Code gekoppelte Computer bleiben auf diesem Smartphone.",
+      "action": "Abmelden"
+    },
+    "signedInAs": "Angemeldet als",
+    "start": {
+      "scan": "QR-Code scannen",
+      "or": "oder",
+      "title": "Deine Agenten\nauf deinem Smartphone",
+      "message": "Code in Orca auf dem Computer scannen oder anmelden."
+    },
+    "workEmail": {
+      "placeholder": "E-Mail",
+      "title": "Geschäftliche E-Mail-Adresse eingeben",
+      "unknownCompany": "Diese E-Mail-Adresse ist nicht für die Firmenanmeldung eingerichtet."
     }
   },
   "accounts": {
