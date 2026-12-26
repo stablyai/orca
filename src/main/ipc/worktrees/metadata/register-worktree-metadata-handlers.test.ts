@@ -120,3 +120,19 @@ it('checks pin transitions against the target host copy for shared repo ids', ()
   expect(store.peekWorktreeMetaForHost(worktreeId, 'ssh:box')?.isPinned).toBe(true)
   expect(clientEvents).toEqual([{ type: 'worktreesChanged', repoId: 'repo-1' }])
 })
+
+it('saves only http(s) workspace links and clears with an empty string', () => {
+  const { store, updateMeta } = setup()
+  const save = (workspaceUrl: string): unknown =>
+    updateMeta({ worktreeId, executionHostId: 'local', updates: { workspaceUrl } })
+  const saved = (): string | undefined =>
+    store.peekWorktreeMetaForHost(worktreeId, 'local')?.workspaceUrl
+
+  save('https://app.test/admin')
+  expect(() => save('file:///etc/passwd')).toThrow('Invalid workspace URL.')
+  expect(() => save('javascript:alert(1)')).toThrow('Invalid workspace URL.')
+  expect(saved()).toBe('https://app.test/admin')
+
+  save('')
+  expect(saved()).toBe('')
+})

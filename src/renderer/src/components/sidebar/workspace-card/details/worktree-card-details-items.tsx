@@ -5,6 +5,7 @@ import type { WorkspaceAttachment } from '#shared/worktree/types'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { WorktreeCardMetaBadges } from '../metadata/WorktreeCardMetaBadges'
 import { WorktreeCardPortsDetails, WorktreeCardPortsTrigger } from './WorktreeCardPorts'
+import { WorkspaceUrlRow, WorkspaceUrlTrigger } from '../../../workspace-url-row'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import type { WorktreeCardLinearIssueDisplay } from '../metadata/worktree-card-meta-types'
@@ -70,6 +71,9 @@ export function renderWorktreeCardIndicators(
   }
   return (
     <div className="flex shrink-0 items-center gap-1">
+      {hasPorts && worktree.workspaceUrl ? (
+        <WorkspaceUrlTrigger worktreeId={worktree.id} url={worktree.workspaceUrl} />
+      ) : null}
       {hasPorts && <WorktreeCardPortsTrigger ports={card.workspacePorts} />}
       {hasDetails && (
         <WorktreeCardMetaBadges
@@ -287,10 +291,15 @@ export function WorktreeCardMetaDetailsHover({
       autoNameFailure={card.autoNameFailure}
       detailsAfter={
         card.hasPorts ? (
-          <WorktreeCardPortsDetails
-            ports={workspacePorts}
-            runtimeTarget={card.workspacePortTarget}
-          />
+          <>
+            {worktree.workspaceUrl ? (
+              <WorkspaceUrlRow worktreeId={worktree.id} url={worktree.workspaceUrl} />
+            ) : null}
+            <WorktreeCardPortsDetails
+              ports={workspacePorts}
+              runtimeTarget={card.workspacePortTarget}
+            />
+          </>
         ) : null
       }
       hoverControl={card.detailsHoverControl}
@@ -346,7 +355,7 @@ export function identityHoverContent(
     renameFrom: card.lineTask ? worktree.displayName : undefined,
     workspaceTitleRenameDisabled: card.isDeleting || affiliateListMode,
     detailsAfter:
-      card.compactLine || workspacePorts.length > 0 ? (
+      card.compactLine || workspacePorts.length > 0 || worktree.workspaceUrl ? (
         <>
           {card.compactLine ? (
             <WorktreeCardLineActivity
@@ -355,6 +364,9 @@ export function identityHoverContent(
               runtimeOwnerEnvironmentId={worktree.runtimeOwnerEnvironmentId}
               workspaceMenuEnabled={!affiliateListMode}
             />
+          ) : null}
+          {worktree.workspaceUrl ? (
+            <WorkspaceUrlRow worktreeId={worktree.id} url={worktree.workspaceUrl} />
           ) : null}
           {workspacePorts.length > 0 ? (
             <WorktreeCardPortsDetails
