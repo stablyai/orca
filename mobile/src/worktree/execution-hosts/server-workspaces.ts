@@ -2,6 +2,8 @@ import * as z from 'zod'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { ReadCrossedReconnectError } from '../../query/host-query-errors'
+import { hostConnectionEpoch } from '../../query/host-status-query'
 import { readViewBase } from '../../query/host-read-client'
 import { relayHostsFeed } from './relay-hosts-feed'
 import {
@@ -12,11 +14,12 @@ import {
   WorktreeCatalogSnapshotClient,
   type WorktreeCatalogRequest
 } from '../catalog/worktree-catalog-snapshot-client'
+import { withoutEmptyChats } from '../row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import { areWorktreeListsEqual } from '../catalog/worktree-list-snapshot'
 
 export type ServerWorkspaces = {
-  hosts: readonly MobileRelayHost[]
+  hosts: readonly (MobileRelayHost & { rowReturn?: number })[]
   worktrees: readonly Worktree[]
   /** Servers this phone paired with directly when this was read: a restored reply hides them until
    *  the relay list is read again, so they never flash under the desktop on launch. */
@@ -221,13 +224,23 @@ export async function fetchServerWorkspaces(
 ): Promise<FetchedServerWorkspaces | null> {
   // Every server: an open folder route resolves members on one this phone also pairs with directly.
   const feed = relayHostsFeed(client)
+  const epoch = hostConnectionEpoch(client)
   const hosts = await feed.readAll()
   if (!hosts) {
     return null
   }
   const listed = new Set<string>((feed.getSnapshot() ?? hosts).map((host) => host.hostId))
   const hiddenHostIds = hosts.filter((host) => !listed.has(host.hostId)).map((host) => host.hostId)
-  return { hosts, rows: await snapshots.read(client, hosts), hiddenHostIds }
+  // A server may reconnect while a slower peer's rows are still in flight.
+  const sent = hosts.map((host) => ({
+    ...host,
+    rowReturn: feed.getServerReturns(host.hostId)?.count
+  }))
+  const rows = await snapshots.read(client, hosts)
+  if (epoch !== hostConnectionEpoch(client)) {
+    throw new ReadCrossedReconnectError()
+  }
+  return { hosts: sent, rows, hiddenHostIds }
 }
 
 // Keep rows when their server read failed; drop them only when the desktop drops the server.
@@ -252,9 +265,12 @@ export function applyServerWorkspaces(
     }
     return previousByHost.get(hostId) ?? []
   }
-  const worktrees = fetched.hosts.flatMap(
-    (host, index) => fetched.rows[index] ?? previousRows(host.hostId)
-  )
+  const worktrees = fetched.hosts.flatMap((host, index) => {
+    const rows = fetched.rows[index]
+    return rows && host.relay === 'ready' && host.sleepAwareEmptyChats
+      ? rows
+      : (rows ?? previousRows(host.hostId)).map(withoutEmptyChats)
+  })
   // Keep hosts identity when only rows change; screens key their per-server clients on it.
   const hosts =
     JSON.stringify(fetched.hosts) === JSON.stringify(previous.hosts)

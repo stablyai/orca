@@ -122,6 +122,7 @@ export const WORKTREE_CATALOG_METHODS = [
             undefined,
             {
               viewer: callerTabPerson(context.callerScope),
+              includeEmptyChats: true,
               hostReadMarks: ownsHostReadMarks(context.callerScope)
             }
           ),

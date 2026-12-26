@@ -126,6 +126,7 @@ export function useHostScreenController({
   }
   const catalog = useHostWorktreeCatalog({
     client,
+    lastConnectedAt,
     connState,
     embedded,
     hidden,
@@ -176,7 +177,8 @@ export function useHostScreenController({
     connState,
     state,
     hostPlatform,
-    t
+    t,
+    catalog
   )
   const hostBots = useHostBots({
     client,

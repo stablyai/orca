@@ -24,7 +24,9 @@ import {
   type DescribedRelayHost
 } from './mobile-relay-host-descriptions'
 
-type CachedServerWorktrees = FetchedServerWorktreeSnapshot & { fence: string }
+const failedAt = new WeakMap<AbortSignal, number>()
+
+type CachedServerWorktrees = FetchedServerWorktreeSnapshot & { fence: string; contact: AbortSignal }
 
 // A phone's retryTooLarge reads a marked server at most once per this window, however often it is sent.
 export const TOO_LARGE_RETRY_COOLDOWN_MS = 30_000
@@ -163,6 +165,16 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     return cached && cached.fence === fence ? cached.receivedAt : null
   }
 
+  rowsInContact(id: string, rows: readonly MobileRelayServerWorktreeRow[] | null): boolean {
+    const exact = this.slots.exact.get(id)
+    const cached = exact?.rows === rows ? exact : this.slots.coarse.get(id)
+    return (
+      cached?.rows === rows &&
+      !cached.contact.aborted &&
+      cached.sentAt > (failedAt.get(cached.contact) ?? -1)
+    )
+  }
+
   private async fetchAsDesktop(
     host: DescribedRelayHost,
     mode: ServerRowsMode
@@ -175,6 +187,8 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
     const epoch = serverRowsEpoch(await this.hosts.list(), host)
     let refusal: 'size' | 'structure' | undefined
     try {
+      const contact = this.reads.contactSignal(host.environmentId)
+      let sentAt = performance.now()
       const read = this.reads.forServer(
         host.environmentId,
         (method, params, options) =>
@@ -190,7 +204,10 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
         SERVER_FETCH_TIMEOUT_MS
       )
       const call: ServerRowReader = (method, params, beforeSend) =>
-        read(method, params, beforeSend).then(
+        read(method, params, () => {
+          sentAt = performance.now()
+          beforeSend?.()
+        }).then(
           // The server built its whole list and could not send it: over its reply size, or over
           // this reader's JSON limit.
           (response) => {
@@ -213,11 +230,15 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
             )
           : await fetchServerWorktreeRows(host.environmentId, call)
       if (!fetched) {
+        const withdrawThrough = () => {
+          failedAt.set(contact, Math.max(sentAt, failedAt.get(contact) ?? -1))
+          return sentAt
+        }
         // A refusal from an epoch that has since changed says nothing about the server now.
         if (refusal && serverRowsEpoch(await this.hosts.list(), host) === epoch) {
           if (refusal === 'structure' && this.structureRefusals.get(host.environmentId) !== epoch) {
             this.structureRefusals.set(host.environmentId, epoch)
-            return undefined
+            return { published: false, withdrawThrough }
           }
           const published = this.tooLargeEpochs.get(host.environmentId) !== epoch
           this.tooLargeEpochs.set(host.environmentId, epoch)
@@ -228,7 +249,7 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
           }
           return { published }
         }
-        return undefined
+        return { published: false, withdrawThrough }
       }
       const postListing = await this.hosts.list()
       const marked = this.tooLargeEpochs.get(host.environmentId)
@@ -253,12 +274,15 @@ export class OnDemandServerWorktreeRows implements ServerWorktreeRows {
         return { published: false, listing: postListing }
       }
       // A late reply never replaces an entry it was not sent against.
+      // Only a reply becoming newest takes over the pending icon notice across slots.
+      const newest = () => newerServerRows(this, host.environmentId, fence)
+      const prior = newest()
       const published = slot.get(host.environmentId) === held
       if (published) {
         // Capture identity before dispatch; transport checks cannot see later re-pairing.
-        slot.set(host.environmentId, { fence, ...fetched })
+        slot.set(host.environmentId, { fence, contact, ...fetched })
       }
-      return { published, listing: postListing }
+      return { published, listing: postListing, snapshot: newest() === fetched.rows ? prior : null }
     } catch {
       return undefined
     }

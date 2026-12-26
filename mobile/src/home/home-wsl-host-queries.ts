@@ -37,7 +37,9 @@ export const homeWslHostsQuery = defineHostQuery<
     // Only a page's list leaves out servers this phone pairs with directly; withWslHostAgents does for Home.
     const listed = cheap ? await relayHostsFeed(client).read() : []
     if (listed === null) {
-      return previous ?? []
+      return previous?.some((host) => host.sleepAwareEmptyChats)
+        ? previous.map(({ sleepAwareEmptyChats: _icons, ...host }) => host)
+        : (previous ?? [])
     }
     // An older desktop re-reads a paired server's whole list per notice, or one too large for a reply,
     // so only its WSL hosts list.

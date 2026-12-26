@@ -1,3 +1,14 @@
+import { isRecipeVmRuntimeEnvironment } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
+import {
+  hasRelayedChatIcons,
+  hasWithdrawnChatIcons,
+  projectRelayedChatIcons,
+  withdrawRelayedChatIcons,
+  type ServerWorktreeRows
+} from './mobile-relay-host-rows-reads'
+import type { RelayHostRowsAnnouncer, RelayRowsWatch } from './mobile-relay-host-rows-announcer'
+import { newerServerRows } from './on-demand-server-worktree-rows'
+import { relayHostFence } from './mobile-relay-host-descriptions'
 import type { RecipeEnvironmentDescription } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import type {
   MobileRelayHostWorktreesResult,
@@ -108,9 +119,13 @@ export type MobileRelayRecipeEnvironmentLookup = (
   | ReadonlyMap<string, RecipeEnvironmentDescription>
   | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>>
 
+// One contact spans both activity modes and readers joining or leaving the watch.
+const failedSleepChecks = new WeakMap<RelayRowsWatch | AbortSignal, { fence: string }>()
+
 /** Resolve live or asleep phone rows and stamp desktop-only metadata onto them. */
 export async function finalizeRelayedWorktreesResult(
   deps: {
+    serverRows: ServerWorktreeRows
     getWorkspaceSession: (hostId: ExecutionHostId) => WorkspaceSessionState | null
     asleepRuntimesFor?: MobileRelayAsleepRuntimesLookup
     repoNameFor?: (repoId: string) => string | undefined
@@ -119,6 +134,7 @@ export async function finalizeRelayedWorktreesResult(
   },
   args: {
     environment: MobileDesktopRelayHostListing
+    rowsAnnouncer?: RelayHostRowsAnnouncer | null
     hostId: ExecutionHostId
     cached: readonly MobileRelayServerWorktreeRow[] | null
     tooLarge: boolean
@@ -128,11 +144,21 @@ export async function finalizeRelayedWorktreesResult(
   }
 ): Promise<MobileRelayHostWorktreesResult> {
   const { environment, hostId, cached, tooLarge, availableCheckedAt } = args
-  const asleepRuntimes =
-    (await Promise.resolve()
-      .then(() => deps.asleepRuntimesFor?.(environment))
-      .catch(() => [])) ?? []
-  const resolved = resolveRelayedWorktreesForPhone(cached, environment.id, asleepRuntimes, {
+  const recipe = isRecipeVmRuntimeEnvironment(environment)
+  const contact = cached && deps.serverRows.reads?.contactSignal(environment.id)
+  const watch = args.rowsAnnouncer?.watchFor(environment.id, 'held')
+  const fence = relayHostFence(environment)
+  const owner = recipe && cached && (contact ?? watch)
+  const pendingRecovery = watch && failedSleepChecks.get(watch)
+  const previous = owner ? failedSleepChecks.get(owner) : undefined
+  const asleepRuntimes = await Promise.resolve()
+    .then(() => deps.asleepRuntimesFor?.(environment))
+    .catch(() => undefined)
+  const rows = cached && recipe && !asleepRuntimes ? projectRelayedChatIcons(cached) : cached
+  if (owner && !asleepRuntimes && (!watch || fence === relayHostFence(watch.host.identity))) {
+    failedSleepChecks.set(owner, { fence })
+  }
+  const resolved = resolveRelayedWorktreesForPhone(rows, environment.id, asleepRuntimes ?? [], {
     tooLarge,
     availableCheckedAt,
     repoNameFor: deps.repoNameFor
@@ -154,9 +180,48 @@ export async function finalizeRelayedWorktreesResult(
         )
       )
   const pending = deps.pendingVmCheckouts?.()
-  const listed = resolved.worktrees.filter(
+  let current = resolved.worktrees
+  // A refresh can replace or evict both slots while this phone waits for VM metadata.
+  const latest = newerServerRows(deps.serverRows, environment.id, fence)
+  const failure = owner && failedSleepChecks.get(owner)
+  const stale = failure && failure.fence === fence && failure !== previous
+  const confirmed = latest && deps.serverRows.rowsInContact?.(environment.id, latest)
+  const sameWatch = watch && fence === relayHostFence(watch.host.identity)
+  if (contact?.aborted) {
+    current = confirmed
+      ? projectRelayedChatIcons(current)
+      : withdrawRelayedChatIcons(current, latest || current)
+    if (
+      confirmed &&
+      current !== resolved.worktrees &&
+      sameWatch &&
+      args.rowsAnnouncer?.watchFor(environment.id, 'held') === watch &&
+      hasRelayedChatIcons(latest)
+    ) {
+      args.rowsAnnouncer.iconNotice(watch.host)
+    }
+  } else if (!latest || confirmed === false || stale || hasWithdrawnChatIcons(cached, latest)) {
+    current = projectRelayedChatIcons(current)
+  } else if (current === cached && latest !== cached) {
+    // A later read can change icons across slots, but its activity precision can differ.
+    current = projectRelayedChatIcons(current, latest)
+  }
+  if (stale && sameWatch && (rows !== cached || current !== resolved.worktrees)) {
+    failedSleepChecks.set(watch, failure)
+  }
+  const listed = current.filter(
     (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
   )
+  if (
+    sameWatch &&
+    pendingRecovery?.fence === fence &&
+    failedSleepChecks.get(watch) === pendingRecovery &&
+    args.rowsAnnouncer?.watchFor(environment.id, 'live') === watch &&
+    hasRelayedChatIcons(listed)
+  ) {
+    failedSleepChecks.delete(watch)
+    args.rowsAnnouncer.iconNotice(watch.host)
+  }
   const deviceIds = getPairedDeviceIdsByEnvironment([environment], args.statusByEnvironmentId)
   return {
     worktrees: (args.coarseActivity ? coarsenRelayedWorktreePsRows(listed) : listed).map(

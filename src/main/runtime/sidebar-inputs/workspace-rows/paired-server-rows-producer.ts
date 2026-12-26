@@ -18,6 +18,7 @@ import {
 } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
 import type {
   RowsRefresh,
+  ServerRowsListener,
   ServerWorktreeRows
 } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
 import { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
@@ -39,6 +40,7 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   private listingDirty = false
   private displayedHosts = ''
   private lastListing: MobileDesktopRelayListing | null = null
+  private readonly rowListeners = new Set<ServerRowsListener>()
   readonly revision = new ProducerRevision()
 
   constructor(
@@ -245,11 +247,19 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
           refresh: (id) => this.refresh(id)
         })
       } else if (!inContact) {
+        this.reads.loseContact(entry.environmentId)
         entry.watchSetup = null
         entry.watch?.close()
         entry.watch = null
       }
     }
+  }
+
+  readonly rowsInContact = (id: string) => this.servers.get(id)?.confirmed === true
+
+  onRowsPublished(listener: ServerRowsListener): () => void {
+    this.rowListeners.add(listener)
+    return () => this.rowListeners.delete(listener)
   }
 
   /** Fetches now, or joins the fetch in flight; settles once a fetch stores rows or the last one ends. */
@@ -308,7 +318,17 @@ export class PairedServerRowsProducer implements ServerWorktreeRows {
   private async fetchUntilCurrent(hosts: MobileDesktopRelayHosts, entry: ServerEntry) {
     do {
       entry.refreshAgain = false
+      const previous = entry.rows
       const stored = await this.fetch(hosts, entry)
+      if (
+        previous &&
+        this.servers.get(entry.environmentId) === entry &&
+        (stored || entry.inContact)
+      ) {
+        for (const listener of this.rowListeners) {
+          listener(entry.environmentId, entry.fence, previous, stored ? entry.rows : null)
+        }
+      }
       // A failed fetch with another queued leaves its joiners waiting on that one.
       if (stored || !entry.refreshAgain) {
         publishRefresh(entry, stored)

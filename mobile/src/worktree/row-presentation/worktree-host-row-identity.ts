@@ -1,4 +1,5 @@
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import { areStructurallyEqual } from '../catalog/structural-equality'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 
 type WorktreeRowIdentitySource = Pick<Worktree, 'worktreeId' | 'hostId'>
@@ -58,6 +59,54 @@ export function retainLiveSleptWorktreeIdentities(
   return still.size === previous.size ? previous : still
 }
 
+export function emptyChatAgents(row: Worktree) {
+  const types = row.emptyChatAgentTypes
+  return Array.isArray(types) && types.every((type) => typeof type === 'string' && type.trim())
+    ? types
+    : undefined
+}
+
+// Cached rows keep the last activity, but cannot say which empty chats are still open.
+export function withoutEmptyChats(row: Worktree): Worktree {
+  return row.emptyChatAgentTypes ? { ...row, emptyChatAgentTypes: undefined } : row
+}
+
+export function withoutEmptyChatRows(rows: readonly Worktree[]) {
+  return rows.some((row) => row.emptyChatAgentTypes) ? rows.map(withoutEmptyChats) : rows
+}
+
+// A new snapshot can withdraw chats one render before the list itself is applied.
+export function confirmedChatRows(
+  shown: readonly Worktree[],
+  fresh: readonly Worktree[],
+  stale?: ReadonlySet<string>
+) {
+  let next: Worktree[] | undefined
+  let byId: Map<string, Worktree> | undefined
+  for (let i = 0; i < shown.length; i++) {
+    const row = shown[i]
+    let current: Worktree | undefined = fresh[i]
+    const held = row?.hostId && stale?.has(row.hostId)
+    if (!row?.emptyChatAgentTypes?.length || (row === current && !held)) {
+      continue
+    }
+    if (!current || !isSameWorktreeRow(row, current)) {
+      byId ??= fresh.reduce(
+        (index, item) =>
+          item.emptyChatAgentTypes?.length ? index.set(getWorktreeRowIdentity(item), item) : index,
+        new Map<string, Worktree>()
+      )
+      current = byId.get(getWorktreeRowIdentity(row))
+    }
+    const agents = !held && current ? emptyChatAgents(current) : undefined
+    if (!areStructurallyEqual(row.emptyChatAgentTypes, agents)) {
+      next ??= shown.slice()
+      next[i] = agents?.length ? { ...row, emptyChatAgentTypes: agents } : withoutEmptyChats(row)
+    }
+  }
+  return next ?? shown
+}
+
 export function applyWorktreeRowDisplayState(
   base: Worktree[],
   sleptIds: ReadonlySet<string>,
@@ -68,7 +117,12 @@ export function applyWorktreeRowDisplayState(
   }
   return base.map((w) => {
     const slept = sleptIds.has(getWorktreeRowIdentity(w))
-      ? { liveTerminalCount: 0, hasAttachedPty: false, status: 'inactive' as const }
+      ? {
+          emptyChatAgentTypes: undefined,
+          liveTerminalCount: 0,
+          hasAttachedPty: false,
+          status: 'inactive' as const
+        }
       : null
     const active =
       optimisticActiveIdentity !== null

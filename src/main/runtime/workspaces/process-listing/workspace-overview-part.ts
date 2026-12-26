@@ -31,7 +31,8 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     {
       viewer = 'owner',
       agentInventory = false,
-      hostReadMarks = false
+      hostReadMarks = false,
+      includeEmptyChats = false
     }: {
       /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
       viewer?: TabPerson
@@ -39,6 +40,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       agentInventory?: boolean
       /** Rows carry the host's own read state with no window: the owner's devices only (`ownsHostReadMarks`). */
       hostReadMarks?: boolean
+      includeEmptyChats?: boolean
     } = {}
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
@@ -74,6 +76,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
+      chatHost: includeEmptyChats && viewer === 'owner' ? getStructuredAgentSessionHost() : null,
       orchestrationByPaneKey: bots.agentOrchestrationByPaneKey(),
       getSummary: draft.getSummary,
       conversationName: mail.orchestrationSenderNames.agentRowNamer(),

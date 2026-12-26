@@ -35,8 +35,9 @@ export function useHomeAgentRefetch(
       if (entry?.client.getState() !== 'connected') {
         return
       }
+      const exact = queryKey[2] !== homeWslHostRowsQuery.family
       await queryClient
-        .refetchQueries({ queryKey, exact: true }, { cancelRefetch, throwOnError: false })
+        .refetchQueries({ queryKey, exact }, { cancelRefetch, throwOnError: false })
         .catch(() => undefined)
       // Resolves once observers hold the answer, so the write's guess isn't dropped a frame early.
       await new Promise<void>((resolve) => notifyManager.schedule(resolve))

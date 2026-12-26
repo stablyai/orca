@@ -19,7 +19,8 @@ export function worktreePsView(
   )
   const viewersOwn = (worktreeId: string): boolean =>
     viewer !== 'owner' && teammateOfPty({ worktreeId }) === viewer
-  return (id, hostId) => summaryOf(viewersOwn(id) ? physicalWorkspaceOf(id) : id, hostId)
+  return (id, hostId, match) =>
+    summaryOf(viewersOwn(id) ? physicalWorkspaceOf(id) : id, hostId, match)
 }
 
 export async function loadWorktreePsHelpers() {
