@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { ClaudeRuntimeAuthService } from './runtime-auth-service'
+import { ClaudeProfileSettingsRefresher } from './profiles/setup/claude-profile-settings-refresh'
 
 it('refreshes only host-managed profiles that exist on disk', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-runtime-auth-'))
@@ -17,44 +17,13 @@ it('refreshes only host-managed profiles that exist on disk', async () => {
     const prepareAccount = vi.fn(async (accountId: string) =>
       join(dataRoot, 'claude-profiles', accountId, 'home')
     )
-    type RuntimeAuthServiceHarness = {
-      dataRoot: string
-      router: {
-        systemDefaultHome(): string
-        prepareAccount(accountId: string, purpose?: 'launch' | 'setup' | 'refresh'): Promise<string>
-      }
-      store: {
-        getSettings(): {
-          claudeManagedAccounts: { id: string; managedAuthRuntime?: 'host' | 'wsl' }[]
-        }
-      }
-      pendingProfileSettings: Set<string>
-      pendingProfileDiscovery: boolean
-      refreshingProfileSettings: Map<string, Promise<void>>
-      removingProfileAccounts: Set<string>
-      profileDiscoveryGeneration: number
-      refreshProfileSettings(accountIds?: Iterable<string>): Promise<void>
-    }
-    const prototype: ClaudeRuntimeAuthService = Object.create(ClaudeRuntimeAuthService.prototype)
-    const service: RuntimeAuthServiceHarness = Object.assign(prototype, {
+    const ref = new ClaudeProfileSettingsRefresher(
       dataRoot,
-      router: { systemDefaultHome: () => systemHome, prepareAccount },
-      store: {
-        getSettings: () => ({
-          claudeManagedAccounts: [
-            { id: 'host-account' },
-            { id: 'wsl-account', managedAuthRuntime: 'wsl' as const }
-          ]
-        })
-      },
-      pendingProfileSettings: new Set<string>(),
-      pendingProfileDiscovery: false,
-      refreshingProfileSettings: new Map<string, Promise<void>>(),
-      removingProfileAccounts: new Set<string>(),
-      profileDiscoveryGeneration: 0
-    })
+      () => [{ id: 'host-account' }, { id: 'wsl-account', managedAuthRuntime: 'wsl' as const }],
+      { systemDefaultHome: () => systemHome, prepareAccount }
+    )
 
-    await service.refreshProfileSettings()
+    await ref.refresh()
 
     expect(prepareAccount).toHaveBeenCalledTimes(1)
     expect(prepareAccount).toHaveBeenCalledWith('host-account', 'refresh')
