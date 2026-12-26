@@ -50,6 +50,8 @@ export const SKILLS_CLI_AGENT_KEY_BY_TUI_AGENT = {
   trae: 'trae-cn',
   muse: null,
   zcode: 'zcode',
+  // The community skills CLI has no Doubao target key yet.
+  doubao: null,
   // DSH uses Cordis plugins rather than a skills --agent target.
   dsh: null,
   reasonix: null,
