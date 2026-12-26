@@ -69,6 +69,7 @@ function windowsScriptBody(script: string, failFast: boolean): string {
     blockDepth: 0,
     inForSet: false,
     forBodies: [],
+    mayHideFor: false,
     scopedExit: script.startsWith(`${WINDOWS_SETUP_CHAIN_LABEL}\r\n`),
     delayedExpansion: /enabledelayedexpansion/i.test(script)
   }
@@ -110,6 +111,8 @@ type CmdParseState = {
   inForSet: boolean
   /** Open for bodies: the block depth each starts at and its loop variable, or '' if unknown. */
   forBodies: { depth: number; variable: string }[]
+  /** Syntax this parser cannot read came earlier, so a for body may be open unseen. */
+  mayHideFor: boolean
   scopedExit: boolean
   delayedExpansion: boolean
 }
@@ -140,6 +143,10 @@ const IF_ARGUMENT_SEPARATORS = ' \t,;='
 const IF_OPERATOR_SEPARATORS = ' \t,;'
 const CMD_WORD_TERMINATORS = ' \t&|<>()"^:/'
 const COMMAND_PREFIX_CHARS = ' \t@('
+// Forms cmd reads but this parser does not: , ; or = as a blank, and a redirect before a for or an else.
+const FOR_HEADER = /%%[^ \t,;=][ \t,;=]+in[ \t,;=(]/i
+const UNREAD_COMMAND = /^(?:[,;=]|if(?:[,;=]|$))/
+const UNREAD_ELSE = /^(?:[^&|)]|>&)*else/i
 const NOT_CALLED_WORDS = new Set(['call', 'goto', 'if'])
 // CALL re-expands paths. Require a blank since even cd/d can be a batch file (cd\d.cmd).
 const PATH_AND_ENV_BUILTIN = /^(?:cd|chdir|pushd|set)[ \t]/i
@@ -155,7 +162,7 @@ function callEachCommand(
   isComment: boolean
   opensBlock: boolean
 } {
-  let { blockDepth, inForSet, forBodies } = state
+  let { blockDepth, inForSet, forBodies, mayHideFor } = state
   const escapable = isEscapableForCall(line, state.delayedExpansion)
   let text = ''
   let copied = 0
@@ -175,7 +182,8 @@ function callEachCommand(
       inForSet = false
       const doEnd = forDoEnd(line, setEnd)
       if (doEnd === -1) {
-        // cmd rejects a for it cannot parse; leave the rest as written so each line is scanned once.
+        mayHideFor = true
+        // Leave the rest as written so each line is scanned once.
         break
       }
       index = doEnd
@@ -193,6 +201,7 @@ function callEachCommand(
         forBodies = forBodies.filter(({ depth }) => depth <= blockDepth)
         const elseEnd = keywordEnd(line, skipBlanks(line, index + 1), 'else')
         atCommandStart = elseEnd !== -1
+        mayHideFor ||= !atCommandStart && UNREAD_ELSE.test(line.slice(index + 1))
         index = atCommandStart ? elseEnd : index + 1
       } else {
         const separatorEnd = commandSeparatorEnd(line, index)
@@ -234,6 +243,7 @@ function callEachCommand(
       index = conditionEnd
       continue
     }
+    mayHideFor ||= UNREAD_COMMAND.test(word)
     atCommandStart = false
     const builtin = PATH_AND_ENV_BUILTIN.test(line.slice(index))
     if (char !== ')' && !builtin && !NOT_CALLED_WORDS.has(word)) {
@@ -245,9 +255,10 @@ function callEachCommand(
         copied = wordEnd
       }
       const end = commandEnd(line, index, blockDepth)
+      mayHideFor ||= FOR_HEADER.test(line.slice(index, end))
       // cmd re-parses a piped command in a child shell, where these escapes would not survive.
       if (escapable && (line[end] !== '|' || line[end + 1] === '|')) {
-        text += escapeForCall(line.slice(copied, end), forBodies)
+        text += escapeForCall(line.slice(copied, end), forBodies, mayHideFor)
         copied = end
       }
     }
@@ -260,6 +271,7 @@ function callEachCommand(
       inForSet,
       // A body with no open block ends with its line.
       forBodies: inForSet ? forBodies : forBodies.filter(({ depth }) => depth < blockDepth),
+      mayHideFor,
       scopedExit: state.scopedExit,
       delayedExpansion: state.delayedExpansion
     },
@@ -285,8 +297,12 @@ function isEscapableForCall(line: string, delayedExpansion: boolean): boolean {
 }
 
 // Makes a command's arguments reach it through call as a batch file would pass them without call.
-function escapeForCall(command: string, forBodies: CmdParseState['forBodies']): string {
-  if (forBodies.length > 0) {
+function escapeForCall(
+  command: string,
+  forBodies: CmdParseState['forBodies'],
+  mayHideFor: boolean
+): string {
+  if (forBodies.length > 0 || mayHideFor) {
     // call would pair a literal % in a for body with the % of an escape.
     const variables = forBodies.map(({ variable }) => variable).join('')
     const loopVariables = new RegExp(`%[^%]+%|%%(?:~[a-zA-Z]*)?[${variables}]`, 'g')

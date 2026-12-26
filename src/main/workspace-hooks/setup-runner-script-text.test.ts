@@ -410,6 +410,35 @@ describe('buildWindowsRunnerScript', () => {
         CHECK
       ]
     ],
+    [
+      'if (%M%)==() for %%f in (a) do (\n  mkdir pkg-%%f\n)\ngit log "HEAD^"',
+      [
+        'if (%M%)==() for %%f in (a) do (',
+        CHECK,
+        'call mkdir pkg-%%f',
+        CHECK,
+        ')',
+        CHECK,
+        'call git log "HEAD%%,orca_caret:x=%%"',
+        CHECK
+      ]
+    ],
+    [
+      'for %%f in (a) do (\n  if %%f==b (npm ci) 2>nul else (\n    npm i\n  )\n  mkdir %%f\n)',
+      [
+        'for %%f in (a) do (',
+        'if %%f==b (call npm ci) 2>nul else (',
+        CHECK,
+        'call npm i',
+        CHECK,
+        ')',
+        CHECK,
+        'call mkdir %%f',
+        CHECK,
+        ')',
+        CHECK
+      ]
+    ],
     ['(\n) else for x ) else for y', ['(', ') else for x ) else for y', CHECK]]
   ])('calls each command in %j', (script, expected) => {
     expect(runnerBody(script)).toEqual(expected)
