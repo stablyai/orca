@@ -18,6 +18,7 @@ type NewWorkspaceComposerFooterProps = Pick<
   | 'creating'
   | 'primaryActionLabel'
 > & {
+  opensWorkspace: boolean
   submitShortcutModifierLabel: string
   createDisabledReason?: string
 }
@@ -31,11 +32,14 @@ export function NewWorkspaceComposerFooter({
   createDisabled,
   creating,
   primaryActionLabel,
+  opensWorkspace,
   submitShortcutModifierLabel,
   createDisabledReason
 }: NewWorkspaceComposerFooterProps): React.JSX.Element {
   const t = useTranslate()
   const disabledReasonId = useId()
+  const openLabel =
+    opensWorkspace && t('auto.components.GitHubItemDialog.726db41722', 'Open workspace')
   return (
     <>
       {createDisabledReason ? (
@@ -43,7 +47,7 @@ export function NewWorkspaceComposerFooter({
           {createDisabledReason}
         </p>
       ) : null}
-      {createError ? (
+      {createError && !opensWorkspace ? (
         <div
           role="alert"
           className="wrap-anywhere rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
@@ -81,16 +85,17 @@ export function NewWorkspaceComposerFooter({
           </button>
         ) : null}
         <Button
+          data-opens-workspace={opensWorkspace || undefined}
           onClick={() => void onCreate()}
           disabled={createDisabled}
           size="sm"
           className="text-xs"
           // Why: the title already says what is created; the button keeps the full name for AT.
-          aria-label={primaryActionLabel}
+          aria-label={openLabel || primaryActionLabel}
           aria-describedby={createDisabledReason ? disabledReasonId : undefined}
         >
           {creating ? <LoaderCircle className="size-4 animate-spin" /> : null}
-          {t('auto.components.NewWorkspaceComposerFooter.create', 'Create')}
+          {openLabel || t('auto.components.NewWorkspaceComposerFooter.create', 'Create')}
           <ButtonKeyHint modifierLabel={submitShortcutModifierLabel} />
         </Button>
       </div>
