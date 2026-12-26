@@ -84,6 +84,8 @@ it('finds an edited post by its new words only', () => {
   editGroupPost(groups, 'release', OWNER, 'release', 'ÉTAPE deux')
   expect(found('étape')).toEqual(['release'])
   expect(found('ÉTAPE')).toEqual(['release'])
+  editGroupPost(groups, 'release', OWNER, 'release', '\u212aelvin')
+  expect(found('KELVIN')).toEqual(['release'])
 })
 
 it('shows the sidebar line in its post’s edited words, until a newer post takes the line', () => {
@@ -247,6 +249,49 @@ it('posts a scheduled message once, though Orca stopped before removing it', asy
   expect(store.messages('release').filter((post) => post.text === 'Stand-up notes')).toHaveLength(1)
 })
 
+it('sends a correction to a member that already read the post, once', async () => {
+  const { groups, store, append } = setup()
+  const asked = append(room('release'), 'reply-1')
+  const post = { ...asked, turns: asked.turns.map((turn) => ({ ...turn, reply: 'Looks fine' })) }
+  store.update(post)
+  const read = async () => {
+    const { contexts } = await reserveGroupTurns(
+      groups,
+      store.get('release'),
+      undefined,
+      groups.runtime.bots.list(),
+      ['scout']
+    )
+    return [...contexts.values()].map((context) => JSON.parse(context))
+  }
+  expect(await read()).toEqual([[]])
+  editGroupPost(groups, 'release', OWNER, 'release', 'Check the staging build')
+  expect(await read()).toEqual([
+    [{ author: { kind: 'owner' }, text: 'Check the staging build', edited: true }]
+  ])
+  store.append({
+    ...post,
+    id: 'next',
+    text: 'And now?',
+    createdAt: Date.now() + 1,
+    turns: [{ ...post.turns[0]!, operationId: 'reply-2' }]
+  })
+  expect(await read()).toEqual([[]])
+})
+
+it('opens a thread from a reply a bot gave after its turn', () => {
+  const { groups, store, append } = setup()
+  const post = append(room('release'), 'reply-1')
+  store.append({
+    ...post,
+    id: 'woken',
+    author: { kind: 'bot', ...SCOUT },
+    text: 'Scout followed up',
+    turns: [{ ...post.turns[0]!, operationId: 'woken', reply: 'The build passed' }]
+  })
+  expect(requireGroupThreadRoot(groups, 'release', 'woken').title).toBe('The build passed')
+})
+
 it('never sends a scheduled post its owner removed while it waited its turn', async () => {
   await loadMarkdownParser()
   vi.useFakeTimers({ now: 1_000 })
@@ -257,10 +302,11 @@ it('never sends a scheduled post its owner removed while it waited its turn', as
     bots: {
       enabled: () => true,
       assertEnabled: () => {},
-      list: () => [{ ...SCOUT, hostId: 'local' }]
+      list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
     }
   })
-  append(room('release'), 'reply-1')
+  const asked = append(room('release'), 'reply-1')
+  store.update({ ...asked, turns: asked.turns.map((turn) => ({ ...turn, reply: 'Done' })) })
   vi.spyOn(groups, 'captureLiveOperation').mockResolvedValue('reply-1')
   const request = await groupPostRequest(groups, 'bot-group-member-release')
   const { marks } = db.botGroups
@@ -284,6 +330,53 @@ it('never sends a scheduled post its owner removed while it waited its turn', as
     await vi.advanceTimersByTimeAsync(200)
     expect(store.message(id)).toBeNull()
   }
+})
+
+it('sends a scheduled post though the group changed while it waited its turn', async () => {
+  await loadMarkdownParser()
+  vi.useFakeTimers({ now: 1_000 })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const { db, groups, store, append } = setup({
+    bots: {
+      enabled: () => true,
+      assertEnabled: () => {},
+      list: () => [{ ...SCOUT, hostId: 'local', agent: 'claude', avatar: null }]
+    }
+  })
+  const asked = append(room('release'), 'reply-1')
+  store.update({ ...asked, turns: asked.turns.map((turn) => ({ ...turn, reply: 'Done' })) })
+  const { marks } = db.botGroups
+  const list = vi.spyOn(marks, 'listBotGroupScheduled').mockImplementationOnce(() => {
+    throw new Error('database is locked')
+  })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  marks.addBotGroupScheduled({
+    groupId: 'release',
+    id: 'later',
+    author: OWNER,
+    text: 'Go',
+    dueAt: 2_000
+  })
+  // The first read fails, and the wait goes on without it.
+  armGroupScheduledPosts(groups)
+  expect(list).toHaveBeenCalledOnce()
+  let release = () => {}
+  const busy = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  void runKeyedSerializedOperation(groups.queues, 'release', async () => {
+    await busy
+    const group = store.get('release')
+    store.put({ ...group, revision: group.revision + 1 })
+  })
+  await vi.advanceTimersByTimeAsync(62_000)
+  expect(store.message('later')).toBeNull()
+  release()
+  await vi.advanceTimersByTimeAsync(200)
+  expect(marks.readBotGroupScheduled('later')).toBeNull()
+  expect(store.message('later')?.text).toBe('Go')
 })
 
 it('looks again for scheduled posts after it could not record why one failed', async () => {

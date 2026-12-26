@@ -306,7 +306,10 @@ export function BotGroupMessageList({
                     message={message}
                     landed={landedId === message.id}
                     hostId={hostId}
-                    runtimeContext={roomContext?.runtimeContext ?? null}
+                    files={
+                      (message.author.kind === 'bot' && fileContexts.get(message.author.id)) || null
+                    }
+                    {...{ roomLinks, tabId, isVisible }}
                     scrollMessageToTop={scrollMessageToTop}
                   />
                 ) : message.fromItems && message.turns.length === 1 ? null : (

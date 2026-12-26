@@ -43,9 +43,12 @@ function PostAction({
 export function BotGroupPostActions({
   postId,
   editText,
+  opensThread = true,
   className
 }: {
   postId: string
+  /** False on a turn that ended with no reply, which a thread can't lead with. */
+  opensThread?: boolean
   /** The owner's own post as it was sent; absent, no edit is offered. */
   editText?: string
   className?: string
@@ -94,7 +97,7 @@ export function BotGroupPostActions({
           </div>
         </PopoverContent>
       </Popover>
-      {marks.openThread ? (
+      {marks.openThread && opensThread ? (
         <PostAction
           label={t('bots.groups.post.thread', 'Reply in thread')}
           onClick={() => marks.openThread?.(postId)}

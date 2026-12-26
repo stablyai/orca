@@ -75,7 +75,10 @@ export const marked = defineFixture({
           <BotGroupPostedRow
             message={posted}
             hostId="local"
-            runtimeContext={null}
+            files={null}
+            roomLinks={{ onLinkClick: undefined, request: () => {}, rootRef: createRef() }}
+            tabId="room-tab"
+            isVisible
             scrollMessageToTop={() => {}}
           />
           <BotGroupTurn

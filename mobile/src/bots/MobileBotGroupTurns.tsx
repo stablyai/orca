@@ -336,7 +336,10 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
                   >
                     <Reply size={14} color={colors.textMuted} />
                   </Pressable>
-                  <MobileBotGroupPostMenuButton postId={turn.operationId} />
+                  <MobileBotGroupPostMenuButton
+                    postId={turn.operationId}
+                    opensThread={typeof turn.reply === 'string'}
+                  />
                 </View>
               ) : null}
             </View>

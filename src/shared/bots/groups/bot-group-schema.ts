@@ -9,6 +9,10 @@ import type { AgentJournalRenderItem } from '../../agent-session/journal/agent-s
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat/native-chat-types'
 import { isBotProseBlock, isQuietBotResult, quietBotResultText } from '../../bot-quiet-result'
 import { AutomationRunMessageSchema } from '../../automations/automation-run-message'
+import {
+  extendTaskTeardown,
+  type TaskTeardownSuffix
+} from '../../agent-session/requests/turn-reply-task-teardown'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { BotGroupRemoteMemberSchema, StoredBotFailureSchema } from './bot-group-record-schema'
 
@@ -305,7 +309,7 @@ export function withBotGroupTurnAnswer(
 
 /** An owner post's transcript blocks for desktop and mobile message rows. */
 export function botGroupOwnerMessageBlocks(
-  message: Pick<BotGroupMessage, 'text' | 'images'>
+  message: Pick<BotGroupMessage, 'text'> & { images?: readonly { path: string; name: string }[] }
 ): NativeChatBlock[] {
   return [
     ...(message.text ? [{ type: 'text' as const, text: message.text }] : []),
@@ -332,13 +336,26 @@ export function withBotGroupTurnEdit(
   )
   const closing = messages[at]
   let from = at
+  let journalAnswer = false
+  let teardown: TaskTeardownSuffix | undefined
   for (let index = at; index >= 0; index -= 1) {
-    const { role, blocks } = messages[index]!
-    if (index < at && blocks.some((block) => block.type.startsWith('tool-'))) {
+    const { id, role, blocks } = messages[index]!
+    const calls = index < at ? blocks.filter((block) => block.type === 'tool-call') : []
+    // Stopping background tasks after the answer does not make that answer commentary.
+    const transparent = calls.toReversed().every((call) => {
+      teardown = journalAnswer ? undefined : extendTaskTeardown(teardown, call)
+      return teardown !== undefined
+    })
+    if (!transparent) {
       break
     }
     if (role === 'assistant' && blocks.some(isBotProseBlock)) {
+      if (teardown?.kind === 'lookup') {
+        break
+      }
       from = index
+      // Rows `withBotGroupTurnAnswer` added stand after the journal's own answer.
+      journalAnswer ||= !id.startsWith(`${operationId}:`)
     }
   }
   const kept = messages.slice(Math.max(from, 0), at + 1).flatMap((message) => {

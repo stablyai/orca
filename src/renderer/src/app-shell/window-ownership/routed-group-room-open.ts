@@ -9,7 +9,7 @@ import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { BotGroupRoomUnavailableError, openBotGroupRoom } from '@/lib/bot-group-catalog'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
-import { useBotGroupPostTarget } from '@/lib/bot-group-post-target'
+import { openOnBotGroupPost } from '@/lib/bot-group-post-target'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { lastShownThread } from '@/lib/bot-group-room-tab'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
@@ -82,17 +82,13 @@ export async function openRoutedGroupRoom(
     ) {
       throw new Error(translate('bots.errors.generic', 'Something went wrong. Try again.'))
     }
-    const { target } = request
-    if (target.kind === 'groupRoom' && target.postId) {
-      const { postId } = target
-      useBotGroupPostTarget.setState({
-        target: { roomId: room.threadId ?? room.group.id, postId }
-      })
-    }
     const label = botGroupRoomLabel(room.group, room.threadId)
     const current = () => !intent.moved()
-    return await runFromOwnerRouting(() =>
-      openBotGroupRoom(room.group, room.threadId ?? room.group.id, label, current, signal)
+    const id = room.threadId ?? room.group.id
+    const { target } = request
+    return await openOnBotGroupPost(
+      target.kind === 'groupRoom' && target.postId ? { roomId: id, postId: target.postId } : null,
+      () => runFromOwnerRouting(() => openBotGroupRoom(room.group, id, label, current, signal))
     )
   } finally {
     intent.stop()

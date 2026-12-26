@@ -44,7 +44,8 @@ export function useBotGroupPostLanding({
   const target = useBotGroupPostTarget((state) =>
     state.target?.roomId === roomId ? state.target : null
   )
-  const [landedId, setLandedId] = useState<string | null>(null)
+  // An object per landing, so opening the same post again scrolls and marks it again.
+  const [landed, setLanded] = useState<{ postId: string } | null>(null)
   const land = useEffectEvent((wanted: NonNullable<typeof target>) => {
     const index = messages.findIndex(
       (message) =>
@@ -56,7 +57,7 @@ export function useBotGroupPostLanding({
       consumeBotGroupPostTarget(wanted)
       leaveEnd()
       scrollTo(index)
-      setLandedId(wanted.postId)
+      setLanded({ postId: wanted.postId })
     } else if (hasEarlier) {
       onLoadEarlier()
     } else {
@@ -70,7 +71,7 @@ export function useBotGroupPostLanding({
     }
   }, [ready, target, messages])
   useEffect(() => {
-    if (landedId === null) {
+    if (landed === null) {
       return
     }
     // A reply can sit below the fold of the row scrolled to, once that row has its real height.
@@ -85,11 +86,11 @@ export function useBotGroupPostLanding({
         post.scrollIntoView({ block: 'center' })
       }
     }, SETTLE_MS)
-    const timer = setTimeout(() => setLandedId(null), LANDED_MS)
+    const timer = setTimeout(() => setLanded(null), LANDED_MS)
     return () => {
       clearTimeout(reveal)
       clearTimeout(timer)
     }
-  }, [landedId, scrollRef])
-  return landedId
+  }, [landed, scrollRef])
+  return landed?.postId ?? null
 }

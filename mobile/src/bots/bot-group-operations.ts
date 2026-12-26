@@ -57,7 +57,8 @@ export const groupPostView = bindDeferredRpcOperation(
           z.object({
             postId: z.string(),
             author: z.object({ id: z.string().nullable(), name: z.string() }),
-            text: z.string()
+            text: z.string(),
+            images: z.array(z.object({ path: z.string(), name: z.string() })).optional()
           })
         )
       })

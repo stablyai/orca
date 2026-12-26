@@ -43,7 +43,13 @@ export type WindowOwnershipApi = {
   onCreatedElsewhere: (callback: (notice: OwnershipCreatedElsewhereNotice) => void) => () => void
   select: (
     workspace: WindowWorkspaceRef,
-    options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
+    options?: {
+      focus?: boolean
+      tabId?: string
+      groupPostId?: string
+      portUrl?: string
+      revealFolderPath?: string
+    }
   ) => Promise<{ ok: boolean }>
   openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
   onBotOpen?: (callback: (request: BotOpenRequest) => void) => () => void

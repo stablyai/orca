@@ -18,9 +18,9 @@ export function groupThreadRoot(
     return null
   }
   const asked = message.remoteAsks ? { remoteAsks: [] } : {}
-  if (post) {
+  if (post && (post.author.kind === 'owner' || post.posted)) {
     const { remoteAsks: _asks, command: _command, ...words } = post
-    return post.author.kind === 'owner' || post.posted ? { ...words, ...asked, turns: [] } : null
+    return { ...words, ...asked, turns: [] }
   }
   const turn = message.turns.find((candidate) => candidate.operationId === postId)
   return typeof turn?.reply === 'string'
@@ -50,7 +50,7 @@ export function requireGroupThreadRoot(
       'A thread opens from a finished message in the group’s original room.'
     )
   }
-  const text = groups.db.botGroups.marks.readBotGroupEdits([postId]).get(postId) ?? root.text
+  const text = groups.db.botGroups.marks.readBotGroupEdits([postId]).get(postId)?.text ?? root.text
   const title = cutBotGroupThreadTitle(botGroupMessageSummary({ ...root, text }))
   return {
     rootPostId: postId,

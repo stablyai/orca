@@ -339,7 +339,12 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
             }
             actions={
               <>
-                {finished ? <BotGroupPostActions postId={turn.operationId} /> : null}
+                {finished ? (
+                  <BotGroupPostActions
+                    postId={turn.operationId}
+                    opensThread={typeof turn.reply === 'string'}
+                  />
+                ) : null}
                 {!turn.revoked && !rejection && (working || waiting) ? (
                   <Button
                     variant="ghost"

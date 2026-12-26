@@ -28,15 +28,22 @@ export function BotGroupScheduledDialog({
   const intlLocale = useIntlLocale()
   const { hostId, id: groupId } = group
   const [posts, setPosts] = useState<BotGroupScheduledPost[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [readError, setReadError] = useState<string | null>(null)
+  const [removeError, setRemoveError] = useState<string | null>(null)
+  const error = removeError ?? readError
   useEffect(() => {
     let closed = false
     const read = () =>
       void callBotRpc<{ posts: BotGroupScheduledPost[] }>({ hostId }, 'bots.groups.scheduled', {
         groupId
       })
-        .then((result) => !closed && setPosts(result.posts))
-        .catch((failure: unknown) => !closed && setError(botErrorText(failure)))
+        .then((result) => {
+          if (!closed) {
+            setPosts(result.posts)
+            setReadError(null)
+          }
+        })
+        .catch((failure: unknown) => !closed && setReadError(botErrorText(failure)))
     read()
     const stop = onBotsChanged(read, hostId, { kinds: ['groups'] })
     return () => {
@@ -45,8 +52,9 @@ export function BotGroupScheduledDialog({
     }
   }, [hostId, groupId])
   const remove = (postId: string) =>
-    void callBotRpc({ hostId }, 'bots.groups.unschedule', { groupId, postId }).catch(
-      (failure: unknown) => setError(botErrorText(failure))
+    void callBotRpc({ hostId }, 'bots.groups.unschedule', { groupId, postId }).then(
+      () => setRemoveError(null),
+      (failure: unknown) => setRemoveError(botErrorText(failure))
     )
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>

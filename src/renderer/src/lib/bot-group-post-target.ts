@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 import {
   parseBotGroupPostLink,
   type BotGroupPostLink
@@ -17,9 +18,42 @@ export const useBotGroupPostTarget = create<{ target: BotGroupPostTarget | null 
   target: null
 }))
 
+export function botGroupPostTargetIn(roomId: string): BotGroupPostTarget | null {
+  const { target } = useBotGroupPostTarget.getState()
+  return target?.roomId === roomId ? target : null
+}
+
+/** Another window raised this room's tab here for one of its posts. */
+export function targetPostInRoomTab(tabId: string, postId: string): void {
+  const roomId = useAppStore.getState().getTab(tabId)?.entityId
+  if (roomId) {
+    useBotGroupPostTarget.setState({ target: { roomId, postId } })
+  }
+}
+
 export function consumeBotGroupPostTarget(target: BotGroupPostTarget): void {
   if (useBotGroupPostTarget.getState().target === target) {
     useBotGroupPostTarget.setState({ target: null })
+  }
+}
+
+/** Opens a room that then scrolls to `target`; an open that never happened leaves no post behind for a
+ *  later visit to scroll to. */
+export async function openOnBotGroupPost<T>(
+  target: BotGroupPostTarget | null,
+  open: () => Promise<T>
+): Promise<T> {
+  if (target) {
+    useBotGroupPostTarget.setState({ target })
+  }
+  let opened: T | null = null
+  try {
+    opened = await open()
+    return opened
+  } finally {
+    if (target && !opened) {
+      consumeBotGroupPostTarget(target)
+    }
   }
 }
 
@@ -43,12 +77,9 @@ export async function openBotGroupPost(link: BotGroupPostLink, host?: BotOnHost)
     return
   }
   const roomId = threadId ?? group.id
-  if (postId) {
-    useBotGroupPostTarget.setState({ target: { roomId, postId } })
-  }
   // Loaded on use: the link renderer reads this module at startup, before any room opens.
   const { openBotGroup } = await import('./bot-group-catalog')
-  await openBotGroup(group, roomId)
+  await openOnBotGroupPost(postId ? { roomId, postId } : null, () => openBotGroup(group, roomId))
 }
 
 /** Opens a room post link; false for any other address. */

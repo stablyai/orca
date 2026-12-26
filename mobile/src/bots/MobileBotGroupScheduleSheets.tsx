@@ -1,9 +1,10 @@
 // A room's scheduled messages: the waiting ones, writing one, then the day and time it sends.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react-native'
 import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import {
   BOT_GROUP_ROOM_LIMITS,
+  scheduledPostId,
   type BotGroupScheduledPost
 } from '../../../src/shared/bots/groups/bot-group-room-marks'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
@@ -54,6 +55,7 @@ export function MobileBotGroupScheduleSheets({
   const [posts, setPosts] = useState<BotGroupScheduledPost[]>([])
   const [reads, setReads] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const unconfirmed = useRef<{ key: string; postId: string } | null>(null)
   const groupId = group.id
   useEffect(() => {
     if (!visible) {
@@ -89,18 +91,25 @@ export function MobileBotGroupScheduleSheets({
   }
   const schedule = async (dueAt: number) => {
     setStep('list')
+    const attempt = scheduledPostId(
+      unconfirmed.current,
+      JSON.stringify([groupId, threadId, text.trim(), dueAt]),
+      randomV4Uuid
+    )
+    unconfirmed.current = attempt
     const sent = await run(async () =>
       groupSchedule.interpret(
         await groupSchedule.request(client, {
           groupId,
           ...(threadId ? { threadId } : {}),
-          postId: randomV4Uuid(),
+          postId: attempt.postId,
           text: text.trim(),
           dueAt
         })
       )
     )
     if (sent) {
+      unconfirmed.current = null
       draft?.clearForSend(draft.text)
       // Words written while this was on its way are the next message.
       setText((current) => (current === text ? '' : current))

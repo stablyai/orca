@@ -8,7 +8,12 @@ import { botFailureMessage } from './core/bot-failure-message'
 import { groupEditPost, groupMarks, groupNewThread, groupReact } from './bot-group-operations'
 
 /** `editText`: your own words as sent; absent, the post isn't yours to edit. */
-export type MobileBotGroupPostMenu = { postId: string; editText?: string }
+export type MobileBotGroupPostMenu = {
+  postId: string
+  editText?: string
+  /** False on a turn that ended with no reply, which a thread can't lead with. */
+  opensThread?: boolean
+}
 
 export type MobileBotGroupMarks = {
   /** Opens a post's menu; null on a computer whose Orca is older than it. */

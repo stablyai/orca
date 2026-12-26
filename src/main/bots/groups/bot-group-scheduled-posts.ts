@@ -20,7 +20,14 @@ export function armGroupScheduledPosts(groups: BotGroupRuntime): void {
   if (!groups.ownsDatabase()) {
     return
   }
-  const [next] = groups.db.botGroups.marks.listBotGroupScheduled()
+  let next: BotGroupScheduledPost | undefined
+  try {
+    ;[next] = groups.db.botGroups.marks.listBotGroupScheduled()
+  } catch (error) {
+    console.warn('[bot-groups] could not read scheduled messages', error)
+    rearmLater(groups)
+    return
+  }
   if (!next) {
     return
   }
@@ -35,17 +42,10 @@ export function armGroupScheduledPosts(groups: BotGroupRuntime): void {
   timers.set(groups, timer)
 }
 
-/** Looks again after a pause; a database still busy then keeps the wait going. */
+/** Looks again after a pause, so a busy database never leaves posts with no timer. */
 function rearmLater(groups: BotGroupRuntime): void {
   clearTimeout(timers.get(groups))
-  const timer = setTimeout(() => {
-    try {
-      armGroupScheduledPosts(groups)
-    } catch (error) {
-      console.warn('[bot-groups] could not read scheduled messages', error)
-      rearmLater(groups)
-    }
-  }, MAX_WAIT_MS)
+  const timer = setTimeout(() => armGroupScheduledPosts(groups), MAX_WAIT_MS)
   timer.unref?.()
   timers.set(groups, timer)
 }

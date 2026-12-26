@@ -133,12 +133,12 @@ export class BotGroupMarkStore {
     return [...byPost.values()]
   }
 
-  readBotGroupEdits(postIds: readonly string[]): Map<string, string> {
-    const read = this.db.prepare('SELECT text FROM bot_group_edits WHERE post_id = ?')
+  readBotGroupEdits(postIds: readonly string[]): Map<string, { text: string; at: number }> {
+    const read = this.db.prepare('SELECT text, edited_at FROM bot_group_edits WHERE post_id = ?')
     return new Map(
-      postIds.flatMap((id): [string, string][] => {
+      postIds.flatMap((id): [string, { text: string; at: number }][] => {
         const row = read.get(id)
-        return row ? [[id, String(row.text)]] : []
+        return row ? [[id, { text: String(row.text), at: Number(row.edited_at) }]] : []
       })
     )
   }
@@ -253,10 +253,12 @@ export class BotGroupMarkStore {
     words: readonly string[],
     limit: number
   ): BotGroupSearchRow[] {
-    // SQLite folds only ASCII case, so words in other letters are matched here.
+    // SQLite folds only ASCII case, so it skips no text or word that has other letters.
     const folded = words.map(foldedText)
     const ascii = folded.filter((word) => /^[\x21-\x7e]+$/.test(word))
-    const holds = ascii.map(() => ' AND instr(lower(text), ?) > 0').join('')
+    const holds = ascii
+      .map(() => ` AND (instr(lower(text), ?) > 0 OR text GLOB '*[^ -~]*')`)
+      .join('')
     const rows: BotGroupSearchRow[] = []
     const found = this.db
       .prepare(
@@ -287,6 +289,10 @@ export class BotGroupMarkStore {
       .iterate(groupId, ...ascii)
     for (const row of found) {
       const text = String(row.text)
+      // Hidden from the room, so it takes no place among the hits.
+      if (isQuietBotResult(text)) {
+        continue
+      }
       const searched = foldedText(text)
       if (!folded.every((word) => searched.includes(word))) {
         continue

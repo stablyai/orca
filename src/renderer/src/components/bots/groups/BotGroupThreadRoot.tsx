@@ -7,18 +7,21 @@ import { openBotGroupPost } from '@/lib/bot-group-post-target'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botGroupRoomConcerned } from '#shared/bots/core/bot-change-scope'
-import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupOwnerMessageBlocks, type BotGroup } from '#shared/bots/groups/bot-group'
 import type { BotGroupActor } from '#shared/bots/groups/bot-group-room-marks'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
-import { NativeChatLinkProviders } from '../../native-chat/links/actions/NativeChatLinkProviders'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
 import { botErrorText } from '../core/bot-presentation'
-import { BotGroupTranscriptOwner, type useBotGroupFileContexts } from './BotGroupTranscriptOwner'
-import { useBotGroupMemberLinks, type BotGroupRoomLinks } from './use-bot-group-room-links'
+import { BotGroupMemberProviders, type BotGroupMemberFiles } from './BotGroupMemberProviders'
+import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 
-type FileContexts = ReturnType<typeof useBotGroupFileContexts>
-
-type RootPost = { postId: string; author: BotGroupActor; text: string; at: number }
+type RootPost = {
+  postId: string
+  author: BotGroupActor
+  text: string
+  at: number
+  images?: { path: string; name: string }[]
+}
 
 /** The message a thread was opened from, as it reads now, above the thread's own posts. */
 export function BotGroupThreadRoot({
@@ -35,8 +38,8 @@ export function BotGroupThreadRoot({
   postId: string
   tabId: string
   isVisible: boolean
-  roomContext: Parameters<typeof BotGroupTranscriptOwner>[0]['context']
-  fileContexts: FileContexts
+  roomContext: BotGroupMemberFiles
+  fileContexts: ReadonlyMap<string, NonNullable<BotGroupMemberFiles>>
   roomLinks: BotGroupRoomLinks
   scrollMessageToTop: (row: HTMLElement) => void
 }): React.JSX.Element | null {
@@ -67,21 +70,22 @@ export function BotGroupThreadRoot({
   // A bot's file paths are relative to its own folder, not the room's.
   const authorId = post?.author.id
   const files = authorId ? (fileContexts.get(authorId) ?? null) : roomContext
-  const memberLinks = useBotGroupMemberLinks(files?.fileLinkContext ?? null, roomLinks)
   const id = post?.postId
   const text = post?.text
+  const images = post?.images
   const row = useMemo<NativeChatMessage | null>(
     () =>
       id === undefined || text === undefined
         ? null
         : {
             id: `thread-root:${id}`,
-            role: 'assistant',
-            blocks: [{ type: 'text', text }],
+            // Only a person's row draws photos.
+            role: images ? 'user' : 'assistant',
+            blocks: botGroupOwnerMessageBlocks({ text, images }),
             timestamp: null,
             source: 'transcript'
           },
-    [id, text]
+    [id, text, images]
   )
   if (!post || !row) {
     return null
@@ -109,16 +113,15 @@ export function BotGroupThreadRoot({
           {t('bots.groups.thread.root', 'Show in {{name}}', { name: group.name })}
         </Button>
       </div>
-      <BotGroupTranscriptOwner context={files} sessionId={null} tabId={tabId} isVisible={isVisible}>
-        <NativeChatLinkProviders links={memberLinks}>
-          <MessageRow
-            message={row}
-            expandSignal={false}
-            runtimeContext={files?.runtimeContext ?? null}
-            onScrollMessageToTop={scrollMessageToTop}
-          />
-        </NativeChatLinkProviders>
-      </BotGroupTranscriptOwner>
+      <BotGroupMemberProviders {...{ files, roomLinks, tabId, isVisible }}>
+        <MessageRow
+          message={row}
+          expandSignal={false}
+          structuredAttachments
+          runtimeContext={files?.runtimeContext ?? null}
+          onScrollMessageToTop={scrollMessageToTop}
+        />
+      </BotGroupMemberProviders>
     </section>
   )
 }

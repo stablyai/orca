@@ -4,7 +4,7 @@ import { botGroupRoomLabel } from './bot-group-room-label'
 import { bringHomeUpWithReturn } from './bot-group-home-return'
 import { homeUnavailable, roomNotOpened } from './bot-group-room-open-error'
 import { lastShownThread, roomTab } from './bot-group-room-tab'
-import { consumeBotGroupPostTarget, useBotGroupPostTarget } from './bot-group-post-target'
+import { botGroupPostTargetIn, consumeBotGroupPostTarget } from './bot-group-post-target'
 import { watchTabPicks, type TabPicks } from './bot-group-tab-picks'
 import { refreshBotHostGroups } from './bot-group-list'
 import { botTarget, callBotRpc } from './bot-hosts'
@@ -173,8 +173,7 @@ async function openRoomWhileCurrent(
 ): Promise<boolean> {
   const { fromOwnerRouting, superseded, signal, picked, picks } = open
   const handOff = async (): Promise<boolean> => {
-    const { target } = useBotGroupPostTarget.getState()
-    const post = picked && target?.roomId === roomId ? target : null
+    const post = picked ? botGroupPostTargetIn(roomId) : null
     const routed = fromOwnerRouting
       ? null
       : routeGroupRoomToOwner(group, picked ? roomId : undefined, post?.postId)
@@ -290,7 +289,11 @@ async function openRoomWhileCurrent(
     throw roomNotOpened()
   }
   const drawn = useAppStore.getState().getTab(shownId) !== null
-  const raised = drawn ? null : raiseGroupRoomTab(group, shownId)
+  const post = botGroupPostTargetIn(roomId)
+  const raised = drawn ? null : raiseGroupRoomTab(group, shownId, post?.postId)
+  if (raised && post) {
+    consumeBotGroupPostTarget(post)
+  }
   if (!raised) {
     return showHere(() => shownId)
   }

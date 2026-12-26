@@ -257,6 +257,7 @@ export type BotGroupPostView = {
   author: BotGroupActor
   text: string
   at: number
+  images?: { path: string; name: string }[]
   edited?: true
   reactions?: { emoji: string; by: string[] }[]
 }
@@ -292,14 +293,19 @@ export function viewGroupPosts(
   return messages.flatMap((message) => [
     ...(isShownPost(message)
       ? [
-          view(
-            message.id,
-            message.author.kind === 'bot'
-              ? { id: message.author.id, name: message.author.name }
-              : { id: null, name: 'Owner' },
-            message.text,
-            message.createdAt
-          )
+          {
+            ...view(
+              message.id,
+              message.author.kind === 'bot'
+                ? { id: message.author.id, name: message.author.name }
+                : { id: null, name: 'Owner' },
+              message.text,
+              message.createdAt
+            ),
+            ...(message.images?.length
+              ? { images: message.images.map(({ path, name }) => ({ path, name })) }
+              : {})
+          }
         ]
       : []),
     ...message.turns.flatMap((turn) =>

@@ -38,7 +38,8 @@ import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
   local?: boolean
-  /** The post is a scheduled one going out: false once its owner removed it. */
+  /** The post is a scheduled one going out: false once its owner removed it. It goes to whoever is in
+   *  the room by then, so no revision is checked. */
   stillScheduled?: () => boolean
 }
 
@@ -67,7 +68,7 @@ export async function sendBotGroupMessage(
       return existing
     }
     const group = groups.store.room(input.groupId, input.threadId)
-    if (group.revision !== input.revision) {
+    if (!options.stillScheduled && group.revision !== input.revision) {
       throw new BotFailureError('groupChangedBeforeSend')
     }
     if (group.members.length === 0) {
@@ -92,7 +93,7 @@ export async function sendBotGroupMessage(
       input.text,
       requestedImages
     )
-    const { turns, contexts, history, completed } = await reserveGroupTurns(
+    const { turns, contexts, history, completed, editedAt } = await reserveGroupTurns(
       groups,
       group,
       input.threadId,
@@ -105,7 +106,8 @@ export async function sendBotGroupMessage(
       history,
       completed,
       { id: input.messageId, text: input.text, images, ...(command ? { command } : {}) },
-      groups.store.get(group.id).name
+      groups.store.get(group.id).name,
+      editedAt
     )
     if (options.stillScheduled?.() === false) {
       throw new GroupPostUnscheduledError()

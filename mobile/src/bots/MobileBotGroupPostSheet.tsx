@@ -39,7 +39,7 @@ export function MobileBotGroupPostSheet({
 }
 
 function PostSheetContent({
-  post: { postId, editText },
+  post: { postId, editText, opensThread = true },
   groupId,
   threadId,
   marks,
@@ -102,7 +102,7 @@ function PostSheetContent({
         title={t('bots.groups.post.actions', 'Message')}
         centeredTitle
         actions={[
-          ...(marks.openThread
+          ...(marks.openThread && opensThread
             ? [
                 {
                   label: t('bots.groups.post.thread', 'Reply in thread'),

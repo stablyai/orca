@@ -59,6 +59,16 @@ export type BotGroupPostMark = z.infer<typeof BotGroupPostMarkSchema>
 export type BotGroupScheduledPost = z.infer<typeof BotGroupScheduledPostSchema>
 export type BotGroupSearchHit = z.infer<typeof BotGroupSearchHitSchema>
 
+/** The id a post is scheduled under. An attempt that failed may still have been stored, so the same
+ *  words for the same time go out again under the id that attempt used. */
+export function scheduledPostId(
+  last: { key: string; postId: string } | null,
+  key: string,
+  mint: () => string
+): { key: string; postId: string } {
+  return last?.key === key ? last : { key, postId: mint() }
+}
+
 export type BotGroupCanvas = { path: string; text: string; revision: string | null }
 
 // The owner names the group; a bot's calls act in the room of the chat they come from.

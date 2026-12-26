@@ -21,7 +21,11 @@ import {
 } from './use-mobile-bot-group-marks'
 
 /** The "…" on a post's time line. */
-export function MobileBotGroupPostMenuButton({ postId, editText }: MobileBotGroupPostMenu) {
+export function MobileBotGroupPostMenuButton({
+  postId,
+  editText,
+  opensThread
+}: MobileBotGroupPostMenu) {
   const styles = useThemedStyles(groupStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -31,7 +35,9 @@ export function MobileBotGroupPostMenuButton({ postId, editText }: MobileBotGrou
       accessibilityRole="button"
       accessibilityLabel={t('bots.groups.post.menu', 'Message actions')}
       hitSlop={10}
-      onPress={() => openMenu({ postId, ...(editText === undefined ? {} : { editText }) })}
+      onPress={() =>
+        openMenu({ postId, opensThread, ...(editText === undefined ? {} : { editText }) })
+      }
       style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
     >
       <Ellipsis size={14} color={colors.textMuted} />

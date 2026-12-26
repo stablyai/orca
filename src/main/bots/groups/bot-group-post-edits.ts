@@ -6,7 +6,11 @@ export function withGroupPostEdits(
   groups: BotGroupRuntime,
   history: BotGroupMessage[],
   completed: Map<string, string>
-): { history: BotGroupMessage[]; completed: Map<string, string> } {
+): {
+  history: BotGroupMessage[]
+  completed: Map<string, string>
+  editedAt?: ReadonlyMap<string, number>
+} {
   if (history.length === 0 && completed.size === 0) {
     return { history, completed }
   }
@@ -19,14 +23,15 @@ export function withGroupPostEdits(
   }
   return {
     history: history.map((message) => withGroupPostEdit(message, edits)),
-    completed: new Map([...completed].map(([id, text]) => [id, edits.get(id) ?? text]))
+    completed: new Map([...completed].map(([id, text]) => [id, edits.get(id)?.text ?? text])),
+    editedAt: new Map([...edits].map(([id, { at }]) => [id, at]))
   }
 }
 
 function withGroupPostEdit(
   message: BotGroupMessage,
-  edits: ReadonlyMap<string, string>
+  edits: ReadonlyMap<string, { text: string }>
 ): BotGroupMessage {
-  const text = edits.get(message.id)
+  const text = edits.get(message.id)?.text
   return text === undefined ? message : { ...message, text }
 }

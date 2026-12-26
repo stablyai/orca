@@ -1,5 +1,5 @@
 // The arrow beside a room's Send: send the draft later, or see what is waiting to go out.
-import { Suspense, useState } from 'react'
+import { Suspense, useRef, useState } from 'react'
 import { CalendarClock, ChevronDown, Clock } from 'lucide-react'
 import { toast } from 'sonner'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
@@ -17,6 +17,7 @@ import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { callBotRpc } from '@/lib/bot-hosts'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { scheduledPostId } from '#shared/bots/groups/bot-group-room-marks'
 import {
   botItemSnoozePresetName,
   botItemSnoozePresets,
@@ -55,19 +56,27 @@ export function BotGroupSendMenu({
   const t = useTranslate()
   const [dialog, setDialog] = useState<'time' | 'scheduled' | null>(null)
   const [pending, setPending] = useState(false)
+  const unconfirmed = useRef<{ key: string; postId: string } | null>(null)
   const label = t('bots.groups.schedule.menu', 'Send later')
   const scheduledLabel = t('bots.groups.schedule.open', 'Scheduled messages')
   const schedule = async (dueAt: number): Promise<void> => {
     const draft = readNativeChatComposerDraft(draftScope)
+    const text = draft.text.trim()
+    unconfirmed.current = scheduledPostId(
+      unconfirmed.current,
+      JSON.stringify([group.id, threadId, text, dueAt]),
+      createNonSecureContextUuid
+    )
     // Until it settles the draft is still here, so a second pick would schedule it twice.
     setPending(true)
     await callBotRpc({ hostId: group.hostId }, 'bots.groups.schedule', {
       groupId: group.id,
       threadId,
-      postId: createNonSecureContextUuid(),
-      text: draft.text.trim(),
+      postId: unconfirmed.current.postId,
+      text,
       dueAt
     }).finally(() => setPending(false))
+    unconfirmed.current = null
     clearNativeChatComposerDraftIfUnchanged(draftScope, draft)
     toast.success(
       t('bots.groups.schedule.done', 'Scheduled for {{time}}', { time: timeText(dueAt) }),

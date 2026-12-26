@@ -39,7 +39,7 @@ export function BotGroupEditPostDialog({
   }
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[520px]">
+      <DialogContent busy={saving} className="sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
           <DialogDescription>
@@ -63,7 +63,7 @@ export function BotGroupEditPostDialog({
               {error}
             </span>
           ) : null}
-          <Button type="button" variant="outline" onClick={onClose}>
+          <Button type="button" variant="outline" disabled={saving} onClick={onClose}>
             {t('bots.share.cancel', 'Cancel')}
           </Button>
           <Button

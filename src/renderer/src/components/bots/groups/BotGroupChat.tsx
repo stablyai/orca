@@ -186,9 +186,8 @@ export function BotGroupChat({
   const rootPostId = placeGroup?.threads?.find((thread) => thread.id === threadId)?.rootPostId
   const [searching, setSearching] = useState(false)
   const openSearch = useCallback(() => setSearching(true), [])
-  // An empty thread still offers its canvas and a search of the group's other rooms.
-  const headerShown =
-    messages.length > 0 || (marks !== null && Boolean(placeGroup?.threads?.length))
+  // An empty room still offers its canvas and a search of the group.
+  const headerShown = messages.length > 0 || marks !== null
   const surface = useNativeChatSurface({
     tabId,
     sessionId: roomScope,
