@@ -26,11 +26,11 @@ import { botShareAsker } from './bot-share-chats'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { createChatAs } from './teammate-chat-create.test-support'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { teammateOwnWorkspaceReads } from './teammate-own-workspace-reads.test-support'
-import { botHome } from '../../../shared/bots/bot-home-of'
+import { botHome } from '../../../shared/bots/chats/bot-home-of'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import { teammateHomeFirstSettled } from './teammate-home-first'
@@ -164,7 +164,7 @@ export async function rig(
     )
     if (!options.firstOpen) {
       const list = personWorkspaceKey({ folderWorkspaceId: homeFolder, ...TEAMMATE })
-      opened.profile.setWorkspaceSession(
+      opened.profile.parts.sessionSnapshots.setWorkspaceSession(
         {
           ...opened.profile.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION),
           unifiedTabs: { [list]: [] }

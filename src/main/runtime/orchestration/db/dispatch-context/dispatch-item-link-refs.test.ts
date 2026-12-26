@@ -11,7 +11,7 @@ it('finds the original item link from a long dispatch chain and terminates on a 
       'UPDATE dispatch_contexts SET follow_up_of_dispatch_id = ? WHERE id = ?'
     )
     for (let i = 0; i <= 100; i++) {
-      const task = db.createTask({ runId: 'run_legacy_local', spec: 'Linked worker' })
+      const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Linked worker' })
       const dispatch = createRootDispatch(db, task.id, `worker-${i}`)
       const parent = ids.at(-1)
       if (parent) {
@@ -32,7 +32,7 @@ it('matches a transferred terminal only for links whose worker moved with it', (
   const db = new OrchestrationDb(':memory:')
   try {
     const start = (name: string) => {
-      const task = db.createTask({ runId: 'run_legacy_local', spec: name })
+      const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: name })
       return createRootDispatch(db, task.id, name).id
     }
     const first = start('first')

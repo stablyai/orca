@@ -20,8 +20,8 @@ import {
   SKILL_PACKAGE_OBSERVATION_LIMITS,
   type ObservedSkillPackage
 } from '../../skills/package-archive/skill-package-identity'
-import { readBotOwnSkills } from '../bot-own-skills'
-import { admittedSkill, scanSkillProject, type ScannedSkill } from '../bot-skill-projects'
+import { readBotOwnSkills } from '../skills/bot-own-skills'
+import { admittedSkill, scanSkillProject, type ScannedSkill } from '../skills/bot-skill-projects'
 import { ownPath, validPartName, within, type Home } from './bot-share-own-path'
 
 export type BotShareSkill = {

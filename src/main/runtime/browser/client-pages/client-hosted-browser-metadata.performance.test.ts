@@ -23,16 +23,16 @@ class DashboardRuntime extends OrcaRuntimeService {
     this.writes.push(list)
   }
 
-  protected override notifyMobileSessionTabsChangedNow(list: string) {
-    this.notices.push(list)
-  }
+  protected readonly stopCollecting = this.sessionTabsPublication.onPublished((lists) =>
+    this.notices.push(...lists)
+  )
 
   rows() {
     return this.mobileSessionTabsByWorktree.get('dashboards')?.tabs
   }
 
   queueStatus() {
-    this.scheduleMobileSessionTabsChanged('dashboards')
+    this.sessionTabsPublication.schedule('dashboards')
   }
 }
 

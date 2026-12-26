@@ -24,11 +24,12 @@ import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-at
 import {
   batchDispatchReports,
   readPrints
-} from '../../../../bots/bot-items-linked-worker-print-reads'
-import { readServerOwnedWorkerRows } from '../../../../bots/bot-work-server-owned-worker-rows'
+} from '../../../../bots/items/bot-items-linked-worker-print-reads'
+import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { dispatchItemLinkRefs } from '../dispatch-context/dispatch-item-link-refs'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
+import { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -100,11 +101,7 @@ function runRead(
     case 'botOrchestrationRows':
       return queryBotOrchestrationRows(connection, request.args.worktreeIds)
     case 'dispatchesCreatedByAny':
-      return listDispatchesCreatedByAny.call(
-        connection,
-        request.args.creators,
-        request.args.recentLimit
-      )
+      return listDispatchesCreatedByAny(connection, request.args.creators, request.args.recentLimit)
     case 'dispatchWorkerListing':
       return readDispatchWorkerListing(connection, request.args)
     case 'dispatchWorkerRows':
@@ -129,6 +126,8 @@ function runRead(
       }
     case 'inboxReply':
       return readInboxReply(connection, request.args)
+    case 'mailboxesHoldingMail':
+      return readMailboxesHoldingMail(connection, request.args)
   }
 }
 

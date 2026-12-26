@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useState, type RefObject } from 'react'
 import { defaultRangeExtractor, type Range } from '@tanstack/react-virtual'
-import type { BotGroupMessage } from '../../../../../shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
 
 type SelectedRows = { first: string; last: string }
 

@@ -100,7 +100,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     setStructuredAgentSessionHost(rig.host)
     const { db, runtime, ctx } = harness.setup()
 
-    const task = db.createTask({ spec: 'long chat task' })
+    const task = db.tasks.createTask({ spec: 'long chat task' })
     const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
     const { unsub } = wireStructuredDelivery(db, runtime, rig, `dispatch:${dispatch.id}`)
     cleanups.push(unsub)
@@ -178,7 +178,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     expect(rig.closeSession).not.toHaveBeenCalled()
     expect(rig.starts.mock.calls.length).toBe(startsBefore)
 
-    expect(db.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
+    expect(db.dispatches.getDispatchContextById(dispatch.id)?.status).toBe('dispatched')
     const chatSessionId = parseOrcaSessionAddress(CHAT_ASSIGNEE)!
     await expect(
       harness.call(
@@ -215,7 +215,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     const { db, runtime, ctx } = harness.setup()
     vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
 
-    const task = db.createTask({ spec: 'burst interrupt task' })
+    const task = db.tasks.createTask({ spec: 'burst interrupt task' })
     const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
     const working = await rig.workingSend()
     await rig.settleAccepted(working, 'working')
@@ -278,7 +278,7 @@ describe('orchestration.send --interrupt (chat workers)', () => {
     const { db, runtime, ctx } = harness.setup()
     const nudges = vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
 
-    const task = db.createTask({ spec: 'unpublished turn task' })
+    const task = db.tasks.createTask({ spec: 'unpublished turn task' })
     const dispatch = createRootDispatch(db, task.id, CHAT_ASSIGNEE)
     const working = await rig.workingSend()
     await rig.settleAccepted(working, 'working')

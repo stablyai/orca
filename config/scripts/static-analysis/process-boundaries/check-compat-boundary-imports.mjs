@@ -26,7 +26,7 @@ export const COMPAT_FOLDERS = [
     importers: [
       'src/main/ipc/runtime-environments/runtime-environments.ts',
       'src/main/ipc/runtime-environments/catalog/runtime-environment-removal-cleanup.ts',
-      'src/main/persistence/loading-store/store-domain-composition.ts'
+      'src/main/persistence/loading-store/store-parts.ts'
     ]
   }
 ]
