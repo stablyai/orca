@@ -37,10 +37,6 @@ export function getKnownWorktreeIdsForPurge(
         knownIds.add(worktree.id)
       }
     }
-    if (matchOptions.unhostedWorktreesMatchHost === true) {
-      // Kept ones have no row, so only this lets a later removal drop them.
-      detected.keptWorktreeIds?.forEach((id) => knownIds.add(id))
-    }
   } else {
     for (const worktree of selectWorktreesByRepo(state)[repoId] ?? []) {
       if (worktreeMatchesHost(worktree, hostId, matchOptions)) {
@@ -48,6 +44,8 @@ export function getKnownWorktreeIdsForPurge(
       }
     }
   }
+  // Kept ones have no row, so only this lets a later removal drop them.
+  detected?.keptWorktreeIdsByHost?.[hostId]?.forEach((id) => knownIds.add(id))
   if (!state.hasHydratedWorktreePurge && matchOptions.unhostedWorktreesMatchHost === true) {
     // Why (#1158): hydration can preserve tab keys before worktree metadata exists; the first authoritative scan must still reap deleted session-only keys.
     for (const id of getHydratedSessionWorktreeIdsForRepo(state, repoId)) {

@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getKnownRepoWorktreeIds } from '../../../repos/repo-worktree-ids'
 import { TEST_REPO } from '../../../repos/repo.test-fixture'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { makeTab } from '../../../terminals/testing/terminal-tab.test-fixture'
@@ -87,32 +89,48 @@ it('drops only the texts that waited for a missing workspace once it was removed
   expect(store.getState().strandedEditorDrafts).toEqual({ [away]: [moved] })
 })
 
+const twin: ExecutionHostId = 'runtime:env1'
+
 it('keeps the tabs of a worktree that is only unreadable, and drops them once it is removed', () => {
   vi.stubGlobal('window', { api: { worktrees: {} } })
   const repoId = TEST_REPO.id
   const away = makeWorktree({ id: `${repoId}::/away`, repoId, path: '/away', hostId: 'local' })
   const store = createTestStore()
   seedStore(store, {
-    repos: [{ ...TEST_REPO, executionHostId: 'local' }],
+    repos: [
+      { ...TEST_REPO, executionHostId: 'local' },
+      { ...TEST_REPO, executionHostId: twin }
+    ],
     worktreesByRepo: { [repoId]: [away] },
     tabsByWorktree: { [away.id]: [makeTab({ id: 'tab', worktreeId: away.id })] },
     hasHydratedWorktreePurge: true
   })
-  const list = (keptWorktreeIds?: string[]) =>
+  const list = (
+    keptWorktreeIds?: string[],
+    hostId: ExecutionHostId = 'local',
+    authoritative = true
+  ) =>
     mergeFetchedWorktrees(store.setState, store.getState, {
       repoId,
-      hostId: 'local',
+      hostId,
       ownerWasMissingAtStart: false,
       requestStartedWorktrees: [],
       refresh: {
         status: 'admitted',
-        executionHostId: 'local',
-        result: { repoId, authoritative: true, source: 'git', worktrees: [], keptWorktreeIds }
+        executionHostId: hostId,
+        result: { repoId, authoritative, source: 'git', worktrees: [], keptWorktreeIds }
       }
     })
   list([away.id])
   list([away.id])
+  list(undefined, twin)
+  list(undefined, 'local', false)
+  list(undefined, twin)
   expect(store.getState().tabsByWorktree[away.id]).toHaveLength(1)
+  expect(store.getState().detectedWorktreesByRepo[repoId]?.keptWorktreeIds).toEqual([away.id])
+  // Removing the project on one host must end that host's kept worktrees and no other's.
+  expect(getKnownRepoWorktreeIds(store.getState(), repoId, 'local')).toEqual([away.id])
+  expect(getKnownRepoWorktreeIds(store.getState(), repoId, twin)).toEqual([])
   list()
   expect(store.getState().tabsByWorktree[away.id]).toBeUndefined()
 })

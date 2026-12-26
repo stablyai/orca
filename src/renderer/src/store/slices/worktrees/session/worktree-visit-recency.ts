@@ -143,7 +143,7 @@ export function createPruneLastVisitedTimestamps(
         const id = scope?.type === 'worktree' ? scope.worktreeId : key
         const repoIds =
           scope?.type === 'folder' ? undefined : validIdsByRepo.get(getRepoIdFromWorktreeId(id))
-        if (repoIds && !repoIds.has(id) && !listedIds.has(id)) {
+        if (repoIds && !repoIds.has(id) && !listedIds.has(id) && !keptIds.has(id)) {
           defaultsChanged = true
         } else {
           nextDefaults[key] = applied

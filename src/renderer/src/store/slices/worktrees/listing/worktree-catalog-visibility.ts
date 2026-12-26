@@ -51,7 +51,10 @@ export function areDetectedWorktreeResultsEqual(
     current.wslDistroStopped?.distro === next.wslDistroStopped?.distro &&
     current.wslDistroStopped?.state === next.wslDistroStopped?.state &&
     structuralValuesEqualIgnoringUndefined(current.archivedInOrca, next.archivedInOrca) &&
-    structuralValuesEqualIgnoringUndefined(current.keptWorktreeIds, next.keptWorktreeIds) &&
+    structuralValuesEqualIgnoringUndefined(
+      current.keptWorktreeIdsByHost,
+      next.keptWorktreeIdsByHost
+    ) &&
     catalogRowsEqual(current.worktrees, next.worktrees)
   )
 }
