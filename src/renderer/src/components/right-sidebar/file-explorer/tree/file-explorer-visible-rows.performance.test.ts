@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { useAppStore } from '@/store'
-import type { DirCache } from './file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import { useFileExplorerVisibleRowProjection } from './useFileExplorerVisibleRowProjection'
 
 // #79932 (STA-33868) rescanned retained collapsed listings on every cache update.

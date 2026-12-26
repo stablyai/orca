@@ -47,9 +47,8 @@ function listedChildren(children: TreeNode[], showGitIgnoredFiles: boolean): Tre
   if (cached) {
     return cached
   }
-  const visible = children.some((row) => row.name === 'node_modules')
-    ? children.filter((row) => row.name !== 'node_modules')
-    : children
+  const filtered = children.filter((row) => row.name !== 'node_modules')
+  const visible = filtered.length === children.length ? children : filtered
   childrenWithoutNodeModules.set(children, visible)
   return visible
 }
