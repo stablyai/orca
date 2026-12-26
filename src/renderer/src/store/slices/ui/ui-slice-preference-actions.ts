@@ -59,6 +59,9 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
   )
   return {
     gitGraphFiltersByWorktree: {},
+    sourceControlReviewComposerCollapsed: true,
+    setSourceControlReviewComposerCollapsed: (collapsed) =>
+      set({ sourceControlReviewComposerCollapsed: collapsed }),
     sidebarBody: 'workspaces',
     setSidebarBody: (body) => set({ sidebarBody: body }),
 

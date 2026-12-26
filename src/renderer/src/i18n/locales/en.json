@@ -28015,6 +28015,9 @@
       "failedTitle": "{{count}} required secret(s) failed to resolve",
       "attentionTitle": "{{count}} required secret(s) need attention",
       "configure": "Configure"
+    },
+    "reviewComposer": {
+      "uploading": "Uploading images…"
     }
   },
   "agentsSidebarIntro": {

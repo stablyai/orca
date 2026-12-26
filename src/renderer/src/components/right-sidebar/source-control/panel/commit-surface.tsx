@@ -1,5 +1,6 @@
 import { useStore } from 'zustand'
 import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
+import { useAppStore } from '@/store'
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
 import { localizedDivergedTwinsNextStep } from '@/lib/source-control/actions/source-control-primary-action'
@@ -15,6 +16,8 @@ export function SourceControlCommitSurface({
   showGenericEmptyState,
   worktreePath
 }: SourceControlCommitSurfaceProps) {
+  const reviewComposerCollapsed = useAppStore((s) => s.sourceControlReviewComposerCollapsed)
+  const setReviewComposerCollapsed = useAppStore((s) => s.setSourceControlReviewComposerCollapsed)
   const {
     activeConnectionId,
     activeGroupId,
@@ -108,6 +111,8 @@ export function SourceControlCommitSurface({
           model.onPrImageUploadPending
         )}
         provider={hostedReviewCreateProvider}
+        collapsed={reviewComposerCollapsed}
+        onCollapsedChange={setReviewComposerCollapsed}
         branch={branchName}
         base={prBase}
         repoDefaultBase={prRepoDefaultBaseRef}
