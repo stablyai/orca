@@ -14,7 +14,8 @@ export function useServerUnsavedTextsLabel(environmentId: string | undefined): s
     let newestRead = 0
     let known = 0
     const read = async (): Promise<void> => {
-      const thisRead = ++newestRead
+      newestRead += 1
+      const thisRead = newestRead
       const { files, isComplete } = await listServerUnsavedFiles(environmentId)
       if (thisRead === newestRead) {
         known = isComplete ? files.size : Math.max(known, files.size)
