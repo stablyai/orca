@@ -78,7 +78,7 @@ function host(role: 'source' | 'destination', filesystem = localBotHomeFilesyste
   const store = createSqliteTestStore(Store, { dataFile: join(dir, 'orca-data.json') })
   const runtime = new OrcaRuntimeService(store)
   const id = role === 'source' ? SOURCE_ID : DESTINATION_ID
-  vi.spyOn(runtime, 'readStoreInstallationId').mockResolvedValue(id)
+  vi.spyOn(runtime.parts.host, 'readStoreInstallationId').mockResolvedValue(id)
   const createFolderWorkspace = vi.fn(
     async (input: Parameters<typeof store.createFolderWorkspace>[0]) =>
       store.createFolderWorkspace(input)
@@ -94,7 +94,7 @@ function host(role: 'source' | 'destination', filesystem = localBotHomeFilesyste
     slackIconsRoot: () => join(dir, 'bot-slack-icons'),
     filesystem
   })
-  Object.assign(runtime, { bots })
+  Object.assign(runtime.parts.bots, { bots })
   const dispatcher = new RpcDispatcher({
     runtime,
     methods: [...BOT_REMOTE_OFFER_METHODS, BOT_CREATE_METHOD]

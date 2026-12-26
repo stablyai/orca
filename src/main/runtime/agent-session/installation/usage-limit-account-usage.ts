@@ -22,7 +22,10 @@ import {
 } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import {
+  CLAUDE_NON_SUBSCRIPTION_ENV,
+  isNonSubscriptionEnvInUse
+} from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -145,7 +148,9 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           ...(deps.processEnvironment ? { processEnvironment: deps.processEnvironment } : {})
         })
         const env = await environment.resolveAgentEnvironment('claude')
-        if (CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => env[name]?.trim())) {
+        if (
+          CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => isNonSubscriptionEnvInUse(name, env[name]))
+        ) {
           return { scope: JSON.stringify([home, 'non-subscription']), nonSubscription: true }
         }
       }
@@ -166,6 +171,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         scope,
         account: {
           key: JSON.stringify([home, identity]),
+          redeemedAt: reading.redeemedAt,
           // Only while the reading still comes from the source this attribution saw.
           read: () =>
             service.usageReadingAccount(provider) === reading
@@ -203,7 +209,10 @@ export function earliestOtherCoolingDownAccountResetAt(
   p: string,
   s: Partial<AccountSwitchSettings>,
   now: number,
-  rl?: Pick<SwitchRateLimits, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> | null,
+  rl?:
+    | (Pick<SwitchRateLimits, 'cachedAccountUsage' | 'cachedAntigravityAccounts'> &
+        Partial<Pick<SwitchRateLimits, 'cachedUsageRevision'>>)
+    | null,
   model?: string,
   freshness?: { staleAt: number },
   sourceId?: string | null
@@ -213,8 +222,16 @@ export function earliestOtherCoolingDownAccountResetAt(
   }
   const paused = readPausedAccountIds(s, p)
   const demand = demandEval.deriveAccountQuotaDemand({ provider: p, model })
+  const rev = rl?.cachedUsageRevision?.()
   const obs = p === 'antigravity' ? undefined : rl?.cachedAccountUsage(p, true)
-  const cd = cdCodec.indexProviderCooldowns(p, effectiveProviderCooldowns(s, p, obs, now))
+  const eff = effectiveProviderCooldowns(
+    s,
+    p,
+    rl,
+    now,
+    rl ? { service: rl, revision: rev, observations: obs } : undefined
+  )
+  const cd = cdCodec.indexProviderCooldowns(p, eff)
   type RLArg = Parameters<typeof demandEval.evaluatePayerDemand>[1]
   const check = (id: string, r: RLArg, auth?: { lastAuthenticatedAt: number }) => {
     const payers = [cdCodec.hostCooldownPayer(p, id)]

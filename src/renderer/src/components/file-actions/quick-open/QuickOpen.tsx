@@ -94,11 +94,19 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   const [selectedPath, setSelectedPath] = useState('')
   const worktreePath = workspaceFileRoot(activeWorktree)
   const history = useQuickOpenHistory(activeWorktreeId, worktreePath)
-  const { files, loading, loadError, truncated, recentError } = useRuntimeFileListForWorktree({
+  const {
+    files,
+    loading: listing,
+    loadError,
+    truncated,
+    recentError,
+    hostSearch
+  } = useRuntimeFileListForWorktree({
     enabled: visible && !absoluteQuery && !isSymbolMode && !isDeferredSymbolMode,
     worktreeId: activeWorktreeId,
     query: parsedTarget.pathQuery,
-    recentPaths: history
+    recentPaths: history,
+    whenCapped: 'search-host'
   })
   const workspaceSymbols = useQuickOpenWorkspaceSymbols({
     enabled: visible && isSymbolMode,
@@ -136,8 +144,12 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     if (absoluteQuery) {
       return [{ path: parsedTarget.pathQuery, score: 0 }]
     }
-    return rankQuickOpenFilesWithHistory(effectiveTarget.pathQuery, files, history, () =>
-      worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
+    return rankQuickOpenFilesWithHistory(
+      effectiveTarget.pathQuery,
+      files,
+      history,
+      () => worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath),
+      hostSearch?.matches
     )
   }, [
     isSymbolMode,
@@ -145,10 +157,17 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     parsedTarget.pathQuery,
     effectiveTarget.pathQuery,
     files,
+    hostSearch?.matches,
     history,
     activeWorktreeId,
     worktreePath
   ])
+  const loading = listing || (hostSearch?.pending === true && filtered.length === 0)
+
+  const closeForOpenedFile = useCallback(() => {
+    skipReturnFocus()
+    closeModal()
+  }, [closeModal, skipReturnFocus])
 
   const handleSelect = useCallback(
     async (selectedPath: string) => {
@@ -164,11 +183,9 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
           worktreePath,
           effectiveTarget,
           deferredQuery,
-          interaction.assertCurrent
+          interaction.assertCurrent,
+          closeForOpenedFile
         )
-        interaction.assertCurrent()
-        skipReturnFocus()
-        closeModal()
       } catch (error) {
         if (interaction.isCurrent()) {
           setOpenError(errorMessage(error))
@@ -184,8 +201,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       deferredQuery,
       opening,
       begin,
-      closeModal,
-      skipReturnFocus
+      closeForOpenedFile
     ]
   )
 
@@ -195,10 +211,9 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         return
       }
       openWorkspaceSymbolHit(hit, activeWorktreeId, workspaceSymbols.runtimeEnvironmentId)
-      skipReturnFocus()
-      closeModal()
+      closeForOpenedFile()
     },
-    [activeWorktreeId, closeModal, skipReturnFocus, workspaceSymbols.runtimeEnvironmentId]
+    [activeWorktreeId, closeForOpenedFile, workspaceSymbols.runtimeEnvironmentId]
   )
 
   const handleOpenChange = useCallback(

@@ -15,7 +15,7 @@ import {
   readAgentSessionErrorRefusal
 } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { agentSessionStartRefusalParts } from '../../../../../shared/agent-session/failures/agent-session-refusal-notice'
-import { agentSessionWriteNoticeText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { structuredAgentSessionTargetPlace } from '@/components/native-chat/pane/ownership/use-structured-agent-session-host-label'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'

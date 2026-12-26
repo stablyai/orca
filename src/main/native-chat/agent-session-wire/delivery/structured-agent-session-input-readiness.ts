@@ -1,3 +1,5 @@
+import { isUnsettledQueuedMessage } from '../../agent-session-journal/queued-messages/queued-message-table'
+import type { JournalWriterPublication } from '../../agent-session-journal/writing/journal-writer-changes'
 import { replayAccountIdentityCurrent } from '../startup/structured-agent-session-replay-identity'
 import { sendReplayAccount } from '../startup/structured-agent-session-send-account'
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -53,15 +55,44 @@ export function settleRestartSelection(
   }
 }
 
-/** Readiness refused this send before handover; its rejection is final. */
+export function settlePublishedRestartSelection(
+  session: StructuredAgentSessionHostSession,
+  publication: JournalWriterPublication
+): void {
+  const dispatch = publication.promptDispatches?.find(
+    (entry) => entry.clientMessageId === session.restartSelection?.messageId
+  )
+  if (!dispatch) {
+    return
+  }
+  // A refused send returned to its card keeps the account check for redelivery.
+  const cardId = dispatch.queuedMessageId ?? dispatch.clientMessageId
+  if (
+    dispatch.state === 'accepted' ||
+    (dispatch.state === 'rejected' &&
+      !publication.cards.some(
+        (card) => card.messageId === cardId && isUnsettledQueuedMessage(card)
+      ))
+  ) {
+    settleRestartSelection(session, dispatch.clientMessageId)
+  }
+}
+
+/** Readiness refused this send before handover; its rejection is final. One refused while Orca
+ *  quits stays pending instead: the next open holds it for the person. A refusal over the account
+ *  stays final even then, since a held send no longer knows which account it was for. */
 export async function rejectUnreadyInput(
   session: StructuredAgentSessionHostSession,
-  clientMessageId: string,
+  { clientMessageId }: Pick<AgentJournalSubmission, 'clientMessageId'>,
   fence: number,
-  outcome: NonNullable<StructuredAgentSessionInputNotAdmitted['outcome']>
-): Promise<void> {
-  await session.journal.resolveDispatch({ clientMessageId, fence, ...outcome })
-  settleRestartSelection(session, clientMessageId)
+  outcome: NonNullable<StructuredAgentSessionInputNotAdmitted['outcome']>,
+  quitting: boolean
+): Promise<null> {
+  if (!quitting || outcome.rejection?.kind === 'accountSwitchInProgress') {
+    await session.journal.resolveDispatch({ clientMessageId, fence, ...outcome })
+    settleRestartSelection(session, clientMessageId)
+  }
+  return null
 }
 
 /** Queue conversion and provider handoff use the same live child acceptance rule. */
@@ -173,10 +204,12 @@ export async function assertStructuredAgentSessionInputReady(input: {
   if (
     (replayAccount && !replayIdentityValid) ||
     (selection?.messageId === next.clientMessageId &&
-      !selection.current(
-        binding.accountTarget ?? binding.accountKey,
-        deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
-      ))
+      !('targetAccount' in selection
+        ? selection.verifiedSuccessor(session, deps.record(sessionId))
+        : selection.current(
+            binding.accountTarget ?? binding.accountKey,
+            deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
+          )))
   ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
