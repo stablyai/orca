@@ -35,7 +35,12 @@ import {
   BOT_OFFER_ALREADY_ANSWERED,
   BotOfferAnswerUpdateSchema
 } from '../bots/requests/bot-offer-answers'
-import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import {
+  ClientWriteId,
+  OptionalBoolean,
+  OptionalString,
+  requiredString
+} from './rpc-param-primitives'
 import { ACCESS_REQUEST_TOKEN_PATTERN } from '../connector-bot-access-contract'
 
 /** Why a bots.* call refused. */
@@ -56,6 +61,7 @@ const HandedWorkspaces = lazyZodSchema(() =>
 
 export const BotCreate = lazyZodSchema(() =>
   z.object({
+    clientWriteId: ClientWriteId.optional(),
     name: NewBotNameSchema,
     agent: z.enum(BOT_AGENTS).optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */
