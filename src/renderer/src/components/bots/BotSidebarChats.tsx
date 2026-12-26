@@ -356,6 +356,7 @@ function BotSidebarChat({
         <div
           role="button"
           data-bot-sidebar-chat={chat.chatId}
+          data-current={active || undefined}
           aria-label={label}
           // The chat whose tab is in front reads as the current row, as the open workspace's does.
           aria-current={active ? 'true' : undefined}
@@ -365,7 +366,7 @@ function BotSidebarChat({
             'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
             BOT_ROW_END_CLASS_NAME.line,
             active && BOT_CURRENT_RAIL_CLASS_NAME,
-            active && 'relative bg-sidebar-accent after:-left-0.5'
+            active && 'relative bg-sidebar-accent after:left-0'
           )}
           onClick={pressRow}
           onKeyDown={(event) => {
@@ -394,10 +395,7 @@ function BotSidebarChat({
           >
             <span
               className={cn(
-                'min-w-0 truncate',
-                active
-                  ? 'text-sidebar-accent-foreground'
-                  : 'text-worktree-sidebar-foreground group-hover/bot-chat:text-sidebar-accent-foreground',
+                'min-w-0 truncate text-foreground',
                 (chat.unread || active) && 'font-semibold'
               )}
             >

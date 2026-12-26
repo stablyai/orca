@@ -203,9 +203,7 @@ export function BotSidebarRow({
             'min-h-12',
             hasCurrentChat && BOT_CURRENT_RAIL_CLASS_NAME,
             hasCurrentChat && 'border-worktree-sidebar-foreground/50 after:left-0',
-            isWindowMarker
-              ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
-              : !isActive && 'worktree-sidebar-card-hover',
+            isWindowMarker ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME : 'bot-sidebar-card',
             isActive &&
               isMultiSelected &&
               selection?.isBatchSelection &&
@@ -286,11 +284,7 @@ export function BotSidebarRow({
                   <WorktreeTitleInlineRename
                     displayName={name}
                     showUnreadEmphasis={isUnread}
-                    dimReadTitle={!isWindowMarker}
-                    className={cn(
-                      'text-[13px] leading-5',
-                      !isWindowMarker && 'text-worktree-sidebar-foreground'
-                    )}
+                    className="text-[13px] leading-5"
                     editingClassName="flex-1"
                     editingPresentation="field"
                     inputClassName="h-5 focus-visible:ring-inset"

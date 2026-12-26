@@ -3400,6 +3400,24 @@ html.native-shell body > .status-bar-change-notice-card {
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--worktree-sidebar-ring) 30%, transparent);
 }
 
+/* A translucent wash can match the bot name and rail in custom themes. Keep the
+   selection border, but use the theme's paired surface and foreground. */
+.bot-sidebar-card,
+[data-bot-sidebar-chat] {
+  --foreground: var(--worktree-sidebar-foreground);
+}
+
+.bot-sidebar-card:not([data-worktree-card-active]):is(:hover, [data-worktree-card-selected]) {
+  background-color: var(--worktree-sidebar-accent);
+  --foreground: var(--worktree-sidebar-accent-foreground);
+  --muted-foreground: var(--worktree-sidebar-accent-foreground);
+}
+
+[data-bot-sidebar-chat]:is(:hover, [data-current='true']) {
+  --foreground: var(--sidebar-accent-foreground);
+  --muted-foreground: var(--sidebar-accent-foreground);
+}
+
 /* Why: the brighter border carries the selected state; a translucent wash keeps
    card text legible instead of lifting the surface toward the foreground color. */
 [data-worktree-family-segment='primary'],
