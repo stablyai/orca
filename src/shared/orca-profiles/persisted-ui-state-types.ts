@@ -1,5 +1,5 @@
 import type { GitHistoryRefs } from '../git/history/git-history-types'
-import type { BotChatFold } from '../bots/bot-chat-tree'
+import type { BotChatFold } from '../bots/chat-tree/bot-chat-tree'
 import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { JiraQuickFilterState } from '../jira/jira-quick-filters'
 import type { BrowserDevToolsDockLayout } from '../browser/devtools/browser-devtools-dock'
@@ -139,7 +139,7 @@ export type PersistedUIState = {
   agentsCompactMode?: boolean
   /** Agents sidebar search field visibility. Absent means on. */
   agentsShowSearch?: boolean
-  /** Agents-view unread-only thread filter. Absent means 'all'. */
+  /** Agents-view unread-only thread filter. Absent means 'unread'. */
   agentsReadFilter?: ThreadReadFilter
   /** Agents-view thread grouping. Absent means 'status'. */
   agentsGroupBy?: ActivityGroupBy
@@ -313,6 +313,8 @@ export type PersistedUIState = {
   dashboardPopoutBounds?: { x: number; y: number; width: number; height: number } | null
   /** Migrate legacy recent→smart once so later activity-based recent selections survive. */
   _sortBySmartMigrated?: boolean
+  /** One-shot rollout marker switching legacy 'all' profiles to 'unread' once; once stamped, explicit 'all' or 'unread' persists. */
+  _agentsReadFilterDefaultedToUnread?: boolean
   /** Rollback field only: every load stamps it, so it cannot gate migration; use _inlineAgentsDefaultedForAllUsers. */
   _inlineAgentsDefaultedForExperiment?: boolean
   /** One-shot flag for the inline-agents default-on rollout; distinct from _inlineAgentsDefaultedForExperiment, which was stamped every load and is permanently dirty. */

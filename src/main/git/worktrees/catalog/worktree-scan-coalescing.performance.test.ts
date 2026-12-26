@@ -166,13 +166,15 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
       invalidateWorktreeCatalogForRepo(repo.id)
       let clientRefetches = 0
       setWorktreeCatalogRemoteClientNotifier({
-        // Mirrors the runtime: a structural catalog change invalidates the shared owner.
-        notifyWorktreeCatalogChangedForRemoteClients: (repoId) =>
-          invalidateWorktreeCatalogForRepo(repoId),
-        notifyWorktreeHeadsPatchedForRemoteClients: () => {
-          clientRefetches += 1
+        workspaceChanges: {
+          // Mirrors the runtime: a structural catalog change invalidates the shared owner.
+          notifyWorktreeCatalogChangedForRemoteClients: (repoId) =>
+            invalidateWorktreeCatalogForRepo(repoId),
+          notifyWorktreeHeadsPatchedForRemoteClients: () => {
+            clientRefetches += 1
+          },
+          notifyGitStatusChangedForRemoteClients: () => {}
         },
-        notifyGitStatusChangedForRemoteClients: () => {},
         enrichMissingRepoGitRemoteIdentities: () => {}
       })
       let scans = 0

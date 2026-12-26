@@ -113,8 +113,12 @@ describe('webhookBodyFits', () => {
     expect(webhookBodyFits(nested(WEBHOOK_BODY_LIMITS.maxDepth))).toBe(true)
     expect(webhookBodyFits(nested(WEBHOOK_BODY_LIMITS.maxDepth + 1))).toBe(false)
     expect(webhookBodyFits(nested(100_000))).toBe(false)
-    expect(webhookBodyFits(new Array(WEBHOOK_BODY_LIMITS.maxNodes - 1).fill(0))).toBe(true)
-    expect(webhookBodyFits(new Array(WEBHOOK_BODY_LIMITS.maxNodes).fill(0))).toBe(false)
+    expect(webhookBodyFits(Array.from({ length: WEBHOOK_BODY_LIMITS.maxNodes - 1 }, () => 0))).toBe(
+      true
+    )
+    expect(webhookBodyFits(Array.from({ length: WEBHOOK_BODY_LIMITS.maxNodes }, () => 0))).toBe(
+      false
+    )
     expect(webhookBodyFits('text')).toBe(true)
   })
 
@@ -129,7 +133,6 @@ describe('webhookBodyFits', () => {
 })
 
 describe('webhookFiltersProblem', () => {
-
   it.each<[WebhookFilters, string]>([
     [{ where: [{ path: 'body.a.__proto__', op: '=', values: ['x'] }] }, `"body.a.__proto__"`],
     [{ where: [{ path: 'body.constructor', op: 'exists' }] }, `"body.constructor"`],

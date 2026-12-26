@@ -57,6 +57,12 @@ function sliceBeforeOuterQuote(source: string): string {
   return source
 }
 
+// Inline HTML as rich-markdown-source-transport writes it; a URI-encoded body holds no `]`.
+const INLINE_HTML_ENVELOPE = /\[(\[ORCA_RICH_MD:[a-f0-9]{32}:inline-html:[^\]]*\])\]/g
+// Marked's link label, with backticks read as text and inline HTML envelopes as single items.
+const INLINE_HTML_LINK_LABEL =
+  /^\[(?:\[\[ORCA_RICH_MD:[a-f0-9]{32}:inline-html:[^\]]*\]\]|\[(?:\\[\s\S]|[^[\]\\])*\]|\\[\s\S]|[^[\]\\])*\]/
+
 function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
 }
@@ -84,6 +90,20 @@ class RichMarkdownTokenizer extends Tokenizer {
       token.text = decodeProseEntities(token.text)
     }
     return token
+  }
+
+  // Marked nests brackets in a link label one level deep, so the [[…]] envelope of inline HTML unlinked
+  // it. Escaped outer brackets fit, and marked unescapes them before it lexes the link text.
+  link(source: string): Tokens.Link | Tokens.Image | undefined {
+    const token = super.link(source)
+    const label = token ? undefined : INLINE_HTML_LINK_LABEL.exec(source)?.[0]
+    if (!label?.includes('[[')) {
+      return token
+    }
+    const escapedLabel = label.replace(INLINE_HTML_ENVELOPE, '\\[$1\\]')
+    const escaped = super.link(escapedLabel + source.slice(label.length))
+    const added = escapedLabel.length - label.length
+    return escaped && { ...escaped, raw: source.slice(0, escaped.raw.length - added) }
   }
 
   // GFM ends a bare url only at whitespace; end it at CJK prose punctuation as chat does.
