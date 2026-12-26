@@ -5,7 +5,7 @@ import {
   type AutomationRunFailure
 } from '#shared/automations/history/automation-run-failure-copy'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
@@ -67,8 +67,7 @@ export async function describeExistingWorkspaceIndexLockRefusal(
   }
   if (
     automation.executionTargetType === 'ssh' ||
-    Boolean(target.repo.connectionId) ||
-    parseExecutionHostId(getRepoExecutionHostId(target.repo))?.kind === 'runtime' ||
+    !isRepoOnCatalogHost(target.repo) ||
     wslMoveRepoBackoff(target.repo)
   ) {
     return null
