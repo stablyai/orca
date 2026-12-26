@@ -4,7 +4,6 @@
 762 cloud/apps/relay-edge/src/splice-relay.ts
 653 cloud/apps/relay/src/assignment/assignment-store.ts
 767 cloud/apps/relay/src/assignment/reserve-placement/reserve-assignment.ts
-509 cloud/apps/relay/src/cell/admission/cell-admission-selector.ts
 747 cloud/apps/relay/src/cell/seats/shadow-seat-directory.ts
 888 cloud/apps/relay/src/credentials/credential-store.ts
 815 cloud/apps/relay/src/observability/relay-observability.ts
