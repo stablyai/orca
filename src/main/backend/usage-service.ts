@@ -1,4 +1,4 @@
-import { MistralVibeUsageStore } from '../mistral-vibe-analytics/store'
+import { MistralVibeUsageStore } from '../usage/mistral-vibe/store'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { ClaudeUsageStore } from '../claude-usage/store'

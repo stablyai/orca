@@ -3,7 +3,12 @@ import type { AcpAgentConnectionOptions } from '../acp/process/acp-agent-connect
 import type { AcpRequestContext } from '../acp/transport/acp-json-rpc-peer'
 import type { PermissionOption } from '../acp/generated/acp-protocol.generated'
 import { answerAcpPermission } from '../acp/protocol/acp-permission-requests'
-import { vibeObject, vibeObjects, vibeString, type VibeObject } from './vibe-wire-values'
+import {
+  vibeObject,
+  vibeObjects,
+  vibeString,
+  type VibeObject
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 
 export async function answerVibeCallback(
   callback: VibeObject,

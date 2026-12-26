@@ -1,4 +1,4 @@
-import { enableVibeTerminalHooks } from '../../mistral-vibe/vibe-terminal-hook-plugin'
+import { enableVibeTerminalHooks } from '../../agent-hooks/installation/vibe-terminal-hook-plugin'
 import * as claude from './claude-agent-view'
 import { resolveSetupAgentSequenceLaunchCommand } from '../../../shared/agent-launch/startup/setup-agent-sequencing'
 import * as piKind from '../../../shared/agent-launch/catalog/pi-agent-kind'

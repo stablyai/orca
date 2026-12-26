@@ -15,7 +15,7 @@ import {
   resolveVibeTerminalSession,
   resolveVibeHistoryStores,
   resolveVibeHistoryResumeEnv
-} from '../mistral-vibe/vibe-history-stores'
+} from '../native-chat/transcript-history/mistral-vibe/vibe-history-stores'
 import { isolatedScanRoots } from '../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
 import { scanAiVaultSessions } from '../ai-vault/session-scanner'
 import { applyManagedDataAccountEnvironment } from './launch-environment'

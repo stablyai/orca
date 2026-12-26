@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { pathSegments } from './session-file-discovery'
-import { VIBE_HISTORY_SOURCE } from '../../mistral-vibe/vibe-history-source'
+import { VIBE_HISTORY_SOURCE } from '../scanners/mistral-vibe/vibe-history-source'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultFileDeletableAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'

@@ -10,7 +10,7 @@ import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bo
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
-import { readVibeStoredIdentity } from '../../../mistral-vibe/vibe-stored-projection'
+import { readVibeStoredIdentity } from '../../transcript-history/mistral-vibe/vibe-stored-projection'
 
 import { extractCopilotSessionRecordIdentity } from '../../../copilot/copilot-session-identity'
 import { readKimiWireSessionWorkDir } from '../../../ai-vault/scanners/kimi/session-scanner-kimi-paths'

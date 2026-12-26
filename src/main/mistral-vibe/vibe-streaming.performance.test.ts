@@ -8,7 +8,7 @@ import { createTrackedJournalOpener } from '../native-chat/agent-session-journal
 import { providerTimelineSink } from '../native-chat/agent-session-timeline/provider-timeline-plan'
 import { testEventSinkLogging } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { createDeferredStructuredAgentSessionEventSink } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { VibeLiveUsage } from '../mistral-vibe-analytics/live-usage'
+import { VibeLiveUsage } from '../usage/mistral-vibe/live-usage'
 import { handleVibeNotification } from './vibe-app-server-events'
 import { VibeAppServerState } from './vibe-app-server-state'
 import { VIBE_DIALECT } from './vibe-dialect'

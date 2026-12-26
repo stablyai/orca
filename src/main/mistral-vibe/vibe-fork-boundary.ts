@@ -1,9 +1,18 @@
 import { isDeepStrictEqual } from 'node:util'
 import { AcpAgentError } from '../acp/transport/acp-errors'
 import { AgentConversationCopyError } from '../native-chat/conversation-adoption/agent-conversation-copy-error'
-import { vibeSessionHistory } from './vibe-history-pages'
-import { createVibeForkMapping, vibeTurnKey, vibeUserBounds } from './vibe-fork-mapping'
-import { vibeObject, vibeString, type VibeObject, type VibeRequest } from './vibe-wire-values'
+import { vibeSessionHistory } from '../native-chat/transcript-history/mistral-vibe/vibe-history-pages'
+import {
+  createVibeForkMapping,
+  vibeTurnKey,
+  vibeUserBounds
+} from '../native-chat/agent-session-journal/forks/vibe-fork-mapping'
+import {
+  vibeObject,
+  vibeString,
+  type VibeObject,
+  type VibeRequest
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 
 function forkEntryPayload(entry: VibeObject, imported: boolean) {
   const {

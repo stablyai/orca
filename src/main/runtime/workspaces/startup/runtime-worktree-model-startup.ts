@@ -19,7 +19,7 @@ import { isWslTerminalSpawn } from '../../../pty/host-env/wsl-terminal-spawn'
 import { resolveWslHostAgentLaunchInputsAsync } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 import { WorktreeModelStartupRefusal } from './worktree-model-startup-refusal'
 
-import type { PlanVibeCatalogCheck } from '../../../mistral-vibe/vibe-terminal-model'
+import type { PlanVibeCatalogCheck } from '../../terminal/launch/mistral-vibe/vibe-terminal-model'
 
 export type WorktreeModelStartupEnvironment = {
   planVibeCatalogCheck?: PlanVibeCatalogCheck

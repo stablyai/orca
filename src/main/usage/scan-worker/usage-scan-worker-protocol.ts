@@ -2,7 +2,7 @@ import type {
   MistralVibeUsageDailyAggregate,
   MistralVibeUsageSession,
   VibeLedgerBatch
-} from '../../mistral-vibe-analytics/types'
+} from '../mistral-vibe/types'
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'

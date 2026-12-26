@@ -9,12 +9,12 @@ import { buildAiVaultLocalResumeStartup } from '../../shared/ai-vault/resume/ai-
 import { aiVaultSessionLogFilePath } from '../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isolatedScanRoots } from '../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
 import { scanAiVaultSessions } from '../ai-vault/session-scanner'
-import { clearVibeLegacyImportCache } from '../mistral-vibe/vibe-legacy-duplicates'
+import { clearVibeLegacyImportCache } from '../native-chat/transcript-history/mistral-vibe/vibe-legacy-duplicates'
 import {
   resolveVibeHistoryResumeEnv,
   resolveVibeHistoryStores
-} from '../mistral-vibe/vibe-history-stores'
-import { VIBE_TRANSCRIPT_IMPORT } from '../mistral-vibe/vibe-transcript'
+} from '../native-chat/transcript-history/mistral-vibe/vibe-history-stores'
+import { VIBE_TRANSCRIPT_IMPORT } from '../native-chat/transcript-history/mistral-vibe/vibe-transcript'
 import { readNativeChatTranscript } from '../native-chat/transcript-reader'
 import { applyManagedDataAccountEnvironment } from './launch-environment'
 import * as accounts from './service'

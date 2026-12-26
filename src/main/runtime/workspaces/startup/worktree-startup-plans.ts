@@ -76,7 +76,10 @@ export class WorktreeStartupPlans {
     agent: TuiAgent,
     prompt: string | undefined,
     launchPreferences?: AgentLaunchPreferences,
-    launchInputs?: {
+    launchInputs?: Pick<
+      Parameters<typeof buildWorktreeStartupForAgent>[0],
+      'accountEnv' | 'startupCwd' | 'signal' | 'planVibeCatalogCheck'
+    > & {
       agentArgs?: string | null
       sessionOptions?: Parameters<typeof buildWorktreeStartupForAgent>[0]['sessionOptions']
       extraAgentArgs?: string

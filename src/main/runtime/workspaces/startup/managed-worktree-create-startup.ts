@@ -2,9 +2,10 @@ import { toAgentSessionOptions } from '../../session-construction/agent-session/
 import { stat } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import type { PlanVibeCatalogCheck } from '../../../mistral-vibe/vibe-terminal-model'
+import type { PlanVibeCatalogCheck } from '../../terminal/launch/mistral-vibe/vibe-terminal-model'
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
-import { vibeWorktreeStartupEnv } from '../../../mistral-vibe/vibe-worktree-startup'
+import { vibeWorktreeStartupEnv } from '../../terminal/launch/mistral-vibe/vibe-worktree-startup'
+import type { WorktreeStartupPlans } from './worktree-startup-plans'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -64,13 +65,18 @@ export async function resolveManagedWorktreeCreateStartup(
   const agentStartup = args.startupDraft
     ? null
     : await resolveWorktreeCreateAgentStartup(args, (agent, prompt, launchPreferences, inputs) =>
-        buildWorktreeStartupForAgent({
-          ...startupEnvironment,
-          ...inputs,
-          agent,
-          prompt,
-          launchPreferences
-        })
+        environment.forAgent
+          ? environment.forAgent(agent, prompt, launchPreferences, {
+              ...inputs,
+              planVibeCatalogCheck
+            })
+          : buildWorktreeStartupForAgent({
+              ...startupEnvironment,
+              ...inputs,
+              agent,
+              prompt,
+              launchPreferences
+            })
       )
   const draftAgent = args.startupDraftAgent ?? requestedAgent
   const draftStartup =
@@ -135,7 +141,13 @@ export async function resolveManagedWorktreeCreateStartup(
 type StartupEnvironment = Pick<
   Parameters<typeof buildWorktreeStartupForAgent>[0],
   'repo' | 'settings' | 'launchScope' | 'getLaunchRuntime'
->
+> & {
+  forAgent?: ReturnType<typeof bindCreateAgentPlan>
+}
+
+function bindCreateAgentPlan(plans: WorktreeStartupPlans, repo: Repo) {
+  return plans.forAgent.bind(plans, repo)
+}
 
 async function knownVibeLaunchCwd(root: string, requested?: string): Promise<string | undefined> {
   const cwd = resolveTerminalStartupCwd(root, requested) ?? root
@@ -148,12 +160,17 @@ export async function resolveCreatedWorktreeStartup(
   args: RuntimeManagedWorktreeCreateArgs,
   repo: Repo,
   store: RuntimeStore,
-  getLaunchRuntime: StartupEnvironment['getLaunchRuntime']
+  plans: WorktreeStartupPlans
 ) {
   const { startupCwd } = args
   return resolveManagedWorktreeCreateStartup(
     args,
-    { getLaunchRuntime, repo, settings: store.getSettings() },
+    {
+      repo,
+      settings: store.getSettings(),
+      getLaunchRuntime: (agent) => plans.resolveLaunchRuntime(repo, agent),
+      forAgent: bindCreateAgentPlan(plans, repo)
+    },
     undefined,
     async () => {
       const cwd = startupCwd?.trim()

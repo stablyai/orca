@@ -17,9 +17,13 @@ import {
 } from '../acp/transport/acp-errors'
 import { AcpPendingRequestCapacityError } from '../acp/transport/acp-pending-calls'
 import type { AcpRequestContext } from '../acp/transport/acp-json-rpc-peer'
-import { vibeObject, vibeString, type VibeRequest } from './vibe-wire-values'
+import {
+  vibeObject,
+  vibeString,
+  type VibeRequest
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import { answerVibeCallback } from './vibe-callbacks'
-import { VibeLiveUsage } from '../mistral-vibe-analytics/live-usage'
+import { VibeLiveUsage } from '../usage/mistral-vibe/live-usage'
 import { VibeAppServerState } from './vibe-app-server-state'
 import { VibeAppServerCalls } from './vibe-app-server-calls'
 import { VibeAppServerControls } from './vibe-app-server-controls'

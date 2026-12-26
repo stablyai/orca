@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { VibePermissionPolicy } from './vibe-permission-policy'
 import { vibeConfigOptions } from './vibe-session-options'
-import type { VibeRequest } from './vibe-wire-values'
+import type { VibeRequest } from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 
 const sessionId = 'fixture'
 const runtime = (name: string, bypass?: unknown) => ({

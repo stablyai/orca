@@ -6,7 +6,7 @@ import {
   vibeNumber,
   type VibeObject,
   type VibeRequest
-} from './vibe-wire-values'
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import type { PromptResponse } from '../acp/generated/acp-protocol.generated'
 import type { AcpAgentConnectionOptions } from '../acp/process/acp-agent-connection'
 import { AcpAgentError } from '../acp/transport/acp-errors'

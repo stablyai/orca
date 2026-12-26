@@ -1,5 +1,8 @@
 import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { findVibeTranscript, vibeHistoryHomes } from '../mistral-vibe/vibe-transcript'
+import {
+  findVibeTranscript,
+  vibeHistoryHomes
+} from './transcript-history/mistral-vibe/vibe-transcript'
 import { findReadableTranscriptCandidate } from './transcript-discovery/readable-transcript-candidate'
 import { join } from 'node:path'
 import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'

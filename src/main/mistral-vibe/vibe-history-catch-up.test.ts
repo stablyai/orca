@@ -8,10 +8,13 @@ import { readTestJournalItems } from '../native-chat/agent-session-journal/chat-
 import { createTrackedJournalOpener } from '../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { createDeferredStructuredAgentSessionEventSink } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { testEventSinkLogging } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
-import { VibeLiveUsage } from '../mistral-vibe-analytics/live-usage'
+import { VibeLiveUsage } from '../usage/mistral-vibe/live-usage'
 import { VibeAppServerState } from './vibe-app-server-state'
 import { replayVibeHistory } from './vibe-replay-history'
-import { vibeObject, type VibeObject } from './vibe-wire-values'
+import {
+  vibeObject,
+  type VibeObject
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import { VIBE_DIALECT } from './vibe-dialect'
 
 it('appends a paged external turn and a goal continuation once when reopening a Vibe journal', async () => {

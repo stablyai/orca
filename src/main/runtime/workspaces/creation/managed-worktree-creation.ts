@@ -103,9 +103,7 @@ export class ManagedWorktreeCreation {
       import('../startup/workspace-create-activation'),
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
-    const planned = resolveCreatedWorktreeStartup(args, repo, store, (agent) =>
-      this.startupPlans.resolveLaunchRuntime(repo, agent)
-    )
+    const planned = resolveCreatedWorktreeStartup(args, repo, store, this.startupPlans)
     const startup = await refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.navigation.activate.bind(this.navigation),

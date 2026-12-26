@@ -1,4 +1,4 @@
-import { mistralVibeAnalyticsHomes } from '../../mistral-vibe-analytics/account-homes'
+import { mistralVibeAnalyticsHomes } from '../../runtime/agent-session/environment/mistral-vibe-usage-homes'
 import { join } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
 import type { AutomationUsageClient } from '../../../shared/backend/backend-service-contract'

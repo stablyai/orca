@@ -4,9 +4,9 @@ import {
   vibeString,
   vibeNumber,
   type VibeObject
-} from './vibe-wire-values'
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import { applyVibePatch } from './vibe-state-patch'
-import { vibeEntryUpdates } from './vibe-history-updates'
+import { vibeEntryUpdates } from '../native-chat/transcript-history/mistral-vibe/vibe-history-updates'
 import { AcpAgentError } from '../acp/transport/acp-errors'
 import type { VibeAppServerState } from './vibe-app-server-state'
 function vibeStopReason(turn: VibeObject) {

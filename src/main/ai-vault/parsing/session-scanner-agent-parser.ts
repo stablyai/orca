@@ -12,7 +12,7 @@ import { parseClineSessionFile } from '../scanners/cline/session-scanner-cline-p
 import { parseGrokSessionFile } from '../scanners/grok/session-scanner-grok-parser'
 import { parseGrokAgentHostSessionFile } from '../scanners/grok/session-scanner-grok-agent-host-parser'
 import { grokAgentHostMetadataPath } from '../scanners/grok/session-scanner-grok-agent-host-paths'
-import { scanVibeHistory } from '../../mistral-vibe/vibe-history-scanner'
+import { scanVibeHistory } from '../scanners/mistral-vibe/vibe-history-scanner'
 import {
   parseMessageGraphSessionFile,
   parseRovoSessionFile

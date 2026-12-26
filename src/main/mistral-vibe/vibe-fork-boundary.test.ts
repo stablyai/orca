@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { AgentConversationCopyError } from '../native-chat/conversation-adoption/agent-conversation-copy-error'
 import { forkVibeConversation } from './vibe-fork-boundary'
-import { vibeObject } from './vibe-wire-values'
+import { vibeObject } from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 
 it('discards a fork that preserves the messages but changes the tool result', async () => {
   const user = {

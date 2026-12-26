@@ -3,7 +3,6 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   ProviderRateLimits,
@@ -30,7 +29,7 @@ async function refreshMistralVibeUsage(
   }
 ): Promise<void> {
   try {
-    const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
+    const snapshot = await callRuntimeRpc(
       host,
       'accounts.list',
       { refreshUsage: true, refreshProvider: 'mistral-vibe' },

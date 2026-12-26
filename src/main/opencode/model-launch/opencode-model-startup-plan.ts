@@ -37,7 +37,7 @@ import {
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../shared/agent-launch/choices/agent-launch-model-preferences'
 
-import type { PlanVibeCatalogCheck } from '../../mistral-vibe/vibe-terminal-model'
+import type { PlanVibeCatalogCheck } from '../../runtime/terminal/launch/mistral-vibe/vibe-terminal-model'
 
 type StartupScope = {
   planVibeCatalogCheck?: PlanVibeCatalogCheck
@@ -180,7 +180,8 @@ export async function prepareExecutionHostStartupInputs(
 ): Promise<{ inputs: AgentStartupPlanInputs; launchConfig?: SleepingAgentLaunchConfig }> {
   const { agent, sessionOptions } = options.inputs
   if (agent === 'mistral-vibe' && (sessionOptions?.model || sessionOptions?.effort)) {
-    const { prepareVibeTerminalModel } = await import('../../mistral-vibe/vibe-terminal-model')
+    const { prepareVibeTerminalModel } =
+      await import('../../runtime/terminal/launch/mistral-vibe/vibe-terminal-model')
     return { inputs: await prepareVibeTerminalModel(options) }
   }
   return prepareOpenCodeModelStartupInputs(options)

@@ -1,4 +1,4 @@
-import { RetryableVibeLedgerError } from '../../mistral-vibe-analytics/ledger-write-error'
+import { RetryableVibeLedgerError } from '../mistral-vibe/ledger-write-error'
 import { UsageScanRequestScheduler } from '../usage-scan-request-scheduler'
 import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
 import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude-usage/types'

@@ -5,7 +5,7 @@ import type { FetchCycles } from './fetch-cycles'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import { withFetchingStatus } from './service-result-policy'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { mistralVibeUsageUnavailable } from '../../mistral-vibe/mistral-vibe-usage-response'
+import { mistralVibeUsageUnavailable } from '../providers/mistral-vibe/mistral-vibe-usage-response'
 import type {
   ProviderRateLimits,
   RateLimitState

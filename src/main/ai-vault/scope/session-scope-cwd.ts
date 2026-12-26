@@ -204,12 +204,13 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
     kind: 'read',
     readCwd: async ({ file }, signal) => {
       const { isVibeLegacyMetaPath, readVibeLegacyMeta } =
-        await import('../../mistral-vibe/vibe-legacy-session')
+        await import('../../native-chat/transcript-history/mistral-vibe/vibe-legacy-session')
       if (isVibeLegacyMetaPath(file.path)) {
         const meta = await settledRead(() => readVibeLegacyMeta(dirname(file.path), signal), signal)
         return meta?.cwd ? { cwd: meta.cwd } : null
       }
-      const { readVibeStoredIdentity } = await import('../../mistral-vibe/vibe-stored-projection')
+      const { readVibeStoredIdentity } =
+        await import('../../native-chat/transcript-history/mistral-vibe/vibe-stored-projection')
       const identity = await settledRead(() => readVibeStoredIdentity(file.path, signal), signal)
       return identity?.cwd ? { cwd: identity.cwd } : null
     }

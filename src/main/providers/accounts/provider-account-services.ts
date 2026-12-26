@@ -1,4 +1,4 @@
-import { installMistralVibeUsageSource } from './provider-mistral-vibe-usage'
+import { installMistralVibeUsageSource } from '../../rate-limits/providers/mistral-vibe/provider-mistral-vibe-usage'
 // Keep Electron imports out: both desktop and orcad bundle these account services.
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/accounts/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'

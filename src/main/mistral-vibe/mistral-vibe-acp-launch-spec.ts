@@ -6,9 +6,9 @@ import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launc
 import { connectVibeAppServer } from './vibe-app-server-connection'
 import { VIBE_DIALECT } from './vibe-dialect'
 import { VIBE_PERMISSION_POLICIES, vibeListedModels } from './vibe-session-options'
-import { vibeObject } from './vibe-wire-values'
+import { vibeObject } from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import { VibeStructuredSessionAdapter } from './vibe-structured-session-adapter'
-import { VIBE_TRANSCRIPT_IMPORT } from './vibe-transcript'
+import { VIBE_TRANSCRIPT_IMPORT } from '../native-chat/transcript-history/mistral-vibe/vibe-transcript'
 import { resumeInvocationFromOptions } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { expandLeadingHomePath } from '../filesystem/home-path-expansion'
 

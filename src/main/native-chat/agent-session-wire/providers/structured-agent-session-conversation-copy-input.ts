@@ -1,4 +1,4 @@
-import type { VibeForkMapping } from '../../../mistral-vibe/vibe-fork-mapping'
+import type { VibeForkMapping } from '../../agent-session-journal/forks/vibe-fork-mapping'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'

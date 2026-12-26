@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { VibeAppServerCalls } from './vibe-app-server-calls'
 import { VibeAppServerState } from './vibe-app-server-state'
 import { handleVibeNotification } from './vibe-app-server-events'
-import { VibeLiveUsage } from '../mistral-vibe-analytics/live-usage'
+import { VibeLiveUsage } from '../usage/mistral-vibe/live-usage'
 
 const fail = (error: unknown) => {
   throw error

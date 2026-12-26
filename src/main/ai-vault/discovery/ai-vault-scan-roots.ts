@@ -28,7 +28,7 @@ import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-sign
 import {
   resolveVibeHistoryStores,
   vibeLegacyPrefixesByRoot
-} from '../../mistral-vibe/vibe-history-stores'
+} from '../../native-chat/transcript-history/mistral-vibe/vibe-history-stores'
 
 export {
   configureAiVaultSessionSources,

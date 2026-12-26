@@ -12,7 +12,7 @@ import {
   vibeString,
   type VibeObject,
   type VibeRequest
-} from './vibe-wire-values'
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 
 import { effectiveVibePolicy, VIBE_PERMISSION_POLICIES } from './vibe-permission-policy'

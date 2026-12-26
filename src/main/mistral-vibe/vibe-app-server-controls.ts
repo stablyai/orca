@@ -1,7 +1,11 @@
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
-import { vibeSessionHistory } from './vibe-history-pages'
+import { vibeSessionHistory } from '../native-chat/transcript-history/mistral-vibe/vibe-history-pages'
 import { forkVibeConversation } from './vibe-fork-boundary'
-import { vibeObject, vibeString, type VibeRequest } from './vibe-wire-values'
+import {
+  vibeObject,
+  vibeString,
+  type VibeRequest
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import { randomUUID } from 'node:crypto'
 import { vibePromptBlocks, vibePromptContent } from './vibe-session-options'
 import { prepareVibeRewind, compareVibeRewindHistory } from './vibe-native-checkpoints'

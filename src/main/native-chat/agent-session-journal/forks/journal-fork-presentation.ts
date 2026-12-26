@@ -1,4 +1,4 @@
-import { remapVibeTurnBody } from '../../../mistral-vibe/vibe-fork-mapping'
+import { remapVibeTurnBody } from './vibe-fork-mapping'
 import { journalForkRowBytes } from './journal-fork-workspace'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'

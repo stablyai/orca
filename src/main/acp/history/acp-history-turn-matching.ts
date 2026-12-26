@@ -1,5 +1,5 @@
 import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
-import { vibeEntryRangeKey } from '../../mistral-vibe/vibe-fork-mapping'
+import { vibeEntryRangeKey } from '../../native-chat/agent-session-journal/forks/vibe-fork-mapping'
 import { OrderedAvailability } from './acp-history-ordered-availability'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'

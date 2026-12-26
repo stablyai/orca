@@ -1,5 +1,4 @@
 import type { MistralVibeUsage } from './service-mistral-vibe-usage'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { codexUsageProvenance } from './codex-usage-account'
 import { isIdenticalClaudeObservation } from './service-claude-freshness'
@@ -11,7 +10,10 @@ import {
   hasKnownProvenanceChange,
   withFetchingStatus
 } from './service-result-policy'
-import { settleSiblingProviderResult } from './service-sibling-provider-result'
+import {
+  settleOpenCodeUsageResult,
+  settleSiblingProviderResult
+} from './service-sibling-provider-result'
 import type { FullFetchOptions, GatedUsageProvider } from './service-types'
 import { isSameZcodeAccount, zcodeAccountChangedReading } from './sibling-providers/zcode-usage'
 import { isSameUsageTarget } from './usage-reading-source'
@@ -97,9 +99,7 @@ export class FullUsageCycle {
 
     const freshClaude = settleSiblingProviderResult('claude', claudeResult)
     const freshCodex = settleSiblingProviderResult('codex', codexResult)
-    const settledGo = settleSiblingProviderResult('opencode-go', opencodeGoResult)
-    const opencodeGo: ProviderRateLimits =
-      opencodeGoResult.status === 'fulfilled' ? settledGo : { ...settledGo, monthly: null }
+    const opencodeGo = settleOpenCodeUsageResult(opencodeGoResult)
     const kimi = settleSiblingProviderResult('kimi', kimiResult)
     const miniMax = settleSiblingProviderResult('minimax', miniMaxResult)
 

@@ -213,7 +213,7 @@ export const AI_VAULT_METHODS = [
         !isWslUncPath(args.filePath)
       ) {
         const { prepareVibeCopyAccount } =
-          await import('../../../../mistral-vibe/vibe-history-stores')
+          await import('../../../../native-chat/transcript-history/mistral-vibe/vibe-history-stores')
         return prepareVibeCopyAccount(args.filePath, args.vibeCopyCwd, args.sessionId)
       }
       const copied = await copyStructuredChatConversation(args)

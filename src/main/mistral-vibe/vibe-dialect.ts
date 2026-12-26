@@ -1,7 +1,11 @@
 import type { AcpDialect } from '../acp/acp-dialects/acp-dialect'
 import type { NativeChatSubagentState } from '../../shared/native-chat/native-chat-types'
 import { readAcpSessionEvent } from '../acp/protocol/acp-session-events'
-import { vibeObject, vibeString, vibeNumber } from './vibe-wire-values'
+import {
+  vibeObject,
+  vibeString,
+  vibeNumber
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import { z } from 'zod'
 import { ACP_EXTENSION_SESSION_STEERING } from '../acp/acp-dialects/acp-steering-dialect'
 

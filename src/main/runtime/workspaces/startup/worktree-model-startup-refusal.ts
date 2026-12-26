@@ -4,7 +4,7 @@ import type {
   SetupTrustMismatch
 } from '../../../../shared/worktree/create-types'
 import { CREATED_WORKSPACE_MODEL_REFUSAL } from '../../../../shared/agent-launch/contracts/agent-launch-replay-refusal'
-import { VibeTerminalStartupRefusal } from '../../../mistral-vibe/vibe-worktree-startup'
+import { VibeTerminalStartupRefusal } from '../../../managed-data-accounts/vibe-terminal-startup-refusal'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 
 /** Only a refusal before workspace creation proves the launch had no effects. */

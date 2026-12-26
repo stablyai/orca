@@ -182,7 +182,8 @@ export function readJournalDomainAcpHistory(
   // Leaves out status rows: Orca's own notes on a turn (stopped, failed, cut off) are no answer.
   const scoped =
     db.prepare(`SELECT item_id,kind FROM journal_items INDEXED BY journal_items_stop_turn
-    WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=? AND kind IN ${KINDS}`)
+    WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=?
+    AND kind IN ('message','tool-call','diff','approval','question')`)
   for (const row of turnPage(scope, namespace, read.after, boundary)) {
     scanned++
     last = [

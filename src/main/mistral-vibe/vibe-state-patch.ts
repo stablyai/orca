@@ -1,4 +1,9 @@
-import { isVibeObject, vibeObjects, vibeString, type VibeObject } from './vibe-wire-values'
+import {
+  isVibeObject,
+  vibeObjects,
+  vibeString,
+  type VibeObject
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 
 export function applyVibePatch(value: VibeObject, patches: unknown): VibeObject {
   const result = structuredClone(value)

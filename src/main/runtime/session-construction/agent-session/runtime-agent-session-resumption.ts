@@ -155,7 +155,7 @@ export class RuntimeAgentSessionResumption {
     const providerSession =
       request.agent === 'mistral-vibe'
         ? await (
-            await import('../../../mistral-vibe/vibe-history-stores')
+            await import('../../../native-chat/transcript-history/mistral-vibe/vibe-history-stores')
           ).resolveVibeTerminalSession(request.providerSession, workspace.path)
         : request.providerSession
     const identity = canonicalizeAgentSessionIdentity(request.agent, providerSession)

@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto'
-import { vibeUserBounds } from './vibe-fork-mapping'
-import { vibeHistoryPages, vibeSessionHistory } from './vibe-history-pages'
-import { isVibeObject, vibeString, type VibeObject } from './vibe-wire-values'
+import { vibeUserBounds } from '../native-chat/agent-session-journal/forks/vibe-fork-mapping'
+import {
+  vibeHistoryPages,
+  vibeSessionHistory
+} from '../native-chat/transcript-history/mistral-vibe/vibe-history-pages'
+import {
+  isVibeObject,
+  vibeString,
+  type VibeObject
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import { canonicalAgentSessionDigest } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 
 type Request = (method: string, params: unknown) => Promise<unknown>

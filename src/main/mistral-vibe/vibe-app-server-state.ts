@@ -3,14 +3,14 @@ import type {
   SessionUpdate,
   SessionConfigOption
 } from '../acp/generated/acp-protocol.generated'
-import type { VibeLiveUsage } from '../mistral-vibe-analytics/live-usage'
+import type { VibeLiveUsage } from '../usage/mistral-vibe/live-usage'
 import {
   vibeObject,
   vibeObjects,
   vibeString,
   vibeNumber,
   type VibeObject
-} from './vibe-wire-values'
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import { vibeConfigOptions } from './vibe-session-options'
 import { VibePermissionPolicy } from './vibe-permission-policy'
 

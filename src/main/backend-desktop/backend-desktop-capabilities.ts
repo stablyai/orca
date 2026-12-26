@@ -1,4 +1,4 @@
-import { mistralVibeAnalyticsHomes } from '../mistral-vibe-analytics/account-homes'
+import { mistralVibeAnalyticsHomes } from '../runtime/agent-session/environment/mistral-vibe-usage-homes'
 import {
   BrowserWindow,
   type IpcMainInvokeEvent,

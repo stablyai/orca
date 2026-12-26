@@ -1,10 +1,10 @@
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { RetryableVibeLedgerError } from '../../mistral-vibe-analytics/ledger-write-error'
+import { RetryableVibeLedgerError } from '../mistral-vibe/ledger-write-error'
 import type {
   MistralVibeUsageDailyAggregate,
   MistralVibeUsageSession,
   VibeLedgerBatch
-} from '../../mistral-vibe-analytics/types'
+} from '../mistral-vibe/types'
 import { access } from 'node:fs/promises'
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'

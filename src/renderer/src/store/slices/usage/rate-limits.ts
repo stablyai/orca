@@ -1,5 +1,4 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import type { StateCreator } from 'zustand'
 import type {
   ClaudeRateLimitResetOutcome,
@@ -82,7 +81,7 @@ export const createRateLimitSlice: StateCreator<AppState, [], [], RateLimitSlice
         await state.fetchInactiveAntigravityAccountUsage(true)
       },
       'mistral-vibe': async () => {
-        const snapshot = await callRuntimeRpc<ProviderAccountsSnapshot>(
+        const snapshot = await callRuntimeRpc(
           { kind: 'local' },
           'accounts.list',
           { refreshUsage: true, refreshProvider: 'mistral-vibe' },

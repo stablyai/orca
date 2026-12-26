@@ -1,4 +1,7 @@
-import { vibeObject, type VibeRequest } from './vibe-wire-values'
+import {
+  vibeObject,
+  type VibeRequest
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 
 export const VIBE_PERMISSION_POLICIES = {
   ask: 'ask',

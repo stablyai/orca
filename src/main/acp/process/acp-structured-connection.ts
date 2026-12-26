@@ -1,4 +1,4 @@
-import type { VibeForkMapping } from '../../mistral-vibe/vibe-fork-mapping'
+import type { VibeForkMapping } from '../../native-chat/agent-session-journal/forks/vibe-fork-mapping'
 import type { AcpAgentConnection, AcpAgentConnectionOptions } from './acp-agent-connection'
 import type { AcpKeptSession } from './acp-kept-session'
 import type { PromptResponse } from '../generated/acp-protocol.generated'

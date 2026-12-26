@@ -1,4 +1,4 @@
-import type { VibeForkMapping } from '../../../mistral-vibe/vibe-fork-mapping'
+import type { VibeForkMapping } from './vibe-fork-mapping'
 import { JournalForkCapture } from './journal-fork-capture'
 import {
   createJournalForkWorkspace,

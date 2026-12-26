@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { compareVibeRewindHistory, prepareVibeRewind } from './vibe-native-checkpoints'
-import type { VibeObject } from './vibe-wire-values'
+import type { VibeObject } from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 
 it('resolves Orca turn identities and rewinds before the original input after steering', async () => {
   const turns = [

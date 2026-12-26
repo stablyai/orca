@@ -6,7 +6,7 @@ import { removeStaleDurableWriteTempFiles } from '../../filesystem/durable-file-
 import type { UsageScanWorkerRequest } from './usage-scan-worker-protocol'
 import { usageSourceCachePath } from '../cache/usage-source-cache-file'
 import { EventEmitter } from 'node:events'
-import { createVibeHistoryWorkerOwner } from '../../mistral-vibe/vibe-history-worker-owner'
+import { createVibeHistoryWorkerOwner } from '../../native-chat/transcript-history/mistral-vibe/vibe-history-worker-owner'
 
 export function createUsageScanWorkerTransport(
   factory: WorkerThreadFactory

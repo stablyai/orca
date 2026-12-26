@@ -1,6 +1,13 @@
-import { vibeHistoryPages } from './vibe-history-pages'
-import { replayVibeUserUpdates, vibeEntryUpdates } from './vibe-history-updates'
-import { vibeObject, vibeString, type VibeRequest } from './vibe-wire-values'
+import { vibeHistoryPages } from '../native-chat/transcript-history/mistral-vibe/vibe-history-pages'
+import {
+  replayVibeUserUpdates,
+  vibeEntryUpdates
+} from '../native-chat/transcript-history/mistral-vibe/vibe-history-updates'
+import {
+  vibeObject,
+  vibeString,
+  type VibeRequest
+} from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import type { VibeAppServerState } from './vibe-app-server-state'
 
 export async function replayVibeHistory(

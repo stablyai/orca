@@ -1,6 +1,6 @@
 import { AcpStructuredSessionAdapter } from '../acp/session/acp-structured-session-adapter'
 import type { StructuredAgentSessionAdapter } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { vibeObject } from './vibe-wire-values'
+import { vibeObject } from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import { z } from 'zod'
 import { acpControlsSettled } from '../acp/options/acp-session-option-write'
 import { applyAcpMessageOptions } from '../acp/turns/acp-message-execution-options'
