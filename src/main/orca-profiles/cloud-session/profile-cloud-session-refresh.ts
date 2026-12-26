@@ -190,14 +190,14 @@ async function refreshStoredCloudSession(
     session,
     readForRefresh(profileId, userDataPath, session)
   )
-  if (replacement) {
-    return replacement
-  }
-  // Single-flight rotating tokens: a duplicate POST can revoke the whole family.
-  const key = refreshAttemptKey(profileId, userDataPath, session)
+  // The replacement's stored access token may itself have just received a 401.
+  const key = refreshAttemptKey(profileId, userDataPath, replacement ?? session)
   const inflight = inflightCloudSessionRefreshes.get(key)
   if (inflight) {
     return inflight
+  }
+  if (replacement) {
+    return replacement
   }
   const task = (async () => {
     if (blocksAmbiguousRefreshReplay(key)) {

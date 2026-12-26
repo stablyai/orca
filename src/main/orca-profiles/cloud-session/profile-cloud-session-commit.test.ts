@@ -493,9 +493,14 @@ describe('commitExchangedCloudSession', () => {
     await previous
     expect(storedRefreshToken()).toBe('replacement')
     const joined = refresh(replacement)
+    const lateRejection = refresh(exchangeFor('user-a', 'a-token'))
     current.resolve(Response.json(exchangeFor('user-a', 'rotated')))
 
     const results = await Promise.all([first, joined])
+    await expect(lateRejection).resolves.toMatchObject({
+      status: 'found',
+      session: { accessToken: 'access-rotated' }
+    })
     expect(storedRefreshToken()).toBe('rotated')
     expect(
       ensureActiveOrcaProfile(userDataPath).profile.cloud?.unexpectedSignoutEventId
