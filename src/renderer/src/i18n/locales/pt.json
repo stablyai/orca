@@ -15711,7 +15711,10 @@
           "hostKeepsWorkspaces_many": "Remove {{host}} e suas credenciais deste computador. Seus {{count}} espaços de trabalho permanecem no Orca — os arquivos remotos não são alterados.",
           "alsoRemoveWorkspaces_one": "Também remover este espaço de trabalho do Orca",
           "alsoRemoveWorkspaces_other": "Também remover estes {{count}} espaços de trabalho do Orca",
-          "alsoRemoveWorkspaces_many": "Também remover estes {{count}} espaços de trabalho do Orca"
+          "alsoRemoveWorkspaces_many": "Também remover estes {{count}} espaços de trabalho do Orca",
+          "automationsStop_one": "{{count}} automação deixará de ser executada.",
+          "automationsStop_other": "{{count}} automações deixarão de ser executadas.",
+          "automationsStop_many": "{{count}} automações deixarão de ser executadas."
         },
         "AddRepoSteps": {
           "569326d9cc": "Escolher pasta",
