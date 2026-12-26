@@ -21017,7 +21017,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "El host de ejecución guardado ya no coincide con esta configuración del proyecto.",
-          "projectSetupNotReady": "La configuración del proyecto en el host de automatización seleccionado está {{setupState}}."
+          "projectSetupNotReady": "La configuración del proyecto en el host de automatización seleccionado está {{setupState}}.",
+          "missingProject": "El proyecto de destino ya no está disponible.",
+          "missingWorkspace": "El espacio de trabajo de destino ya no está disponible.",
+          "connectSshHost": "Conéctate a este host SSH antes de ejecutar la automatización manualmente.",
+          "sshHostConnecting": "Este host SSH todavía se está conectando.",
+          "checkingRemoteServer": "Comprobando el servidor remoto seleccionado antes de la ejecución manual.",
+          "reconnectRemoteServer": "Vuelve a conectarte a este servidor remoto antes de ejecutar la automatización manualmente.",
+          "remoteServerNotReady": "El servidor remoto seleccionado aún no está listo para ejecutar automatizaciones."
         },
         "launchSettings": {
           "needsFreshSession": "La configuración de inicio del agente requiere una sesión nueva en cada ejecución."
@@ -26600,6 +26607,8 @@
       "previewUnavailable": "No hay vista previa disponible: abre el espacio de trabajo para ver este agente."
     },
     "close": "Cerrar panel",
+    "overWorkspace": "Sobre tu espacio de trabajo",
+    "escClose": "Cerrar",
     "settingsTooltip": "Configuración del tablero",
     "filters": {
       "remove": "Eliminar filtro {{label}}",
