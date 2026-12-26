@@ -1,23 +1,39 @@
 import { useState } from 'react'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 
-export function githubAvatarUrl(login: string): string {
+const GITHUB_AVATAR_SIZE = 96
+
+function githubAvatarUrl(login: string): string {
   return `https://github.com/${encodeURIComponent(login)}.png?size=64`
 }
 
-/**
- * Build a 1-2 character initials placeholder from a display name or login,
- * used when no avatar image is available or the image fails to load.
- */
+// Clamp github.com CDN avatars to 96px (3x crisp at 24-32px) without altering GHES URLs.
+function clampGitHubAvatarUrl(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl)
+    if (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      parsed.hostname.toLowerCase() === 'avatars.githubusercontent.com'
+    ) {
+      const current = Number(parsed.searchParams.get('s') ?? parsed.searchParams.get('size'))
+      if (!Number.isFinite(current) || current <= 0 || current > GITHUB_AVATAR_SIZE) {
+        parsed.searchParams.delete('size')
+        parsed.searchParams.set('s', String(GITHUB_AVATAR_SIZE))
+        return parsed.toString()
+      }
+    }
+  } catch {
+    // Keep non-URL strings untouched so img onError handles fallback cleanly.
+  }
+  return rawUrl
+}
+
 function initialsFor(login: string, name?: string | null): string {
   const source = (name?.trim() || login).trim()
   if (!source) {
     return '?'
   }
-  // Iterate by code point (not UTF-16 unit) and keep only letters/digits, so a
-  // display name that leads with an emoji or other non-BMP char yields clean
-  // initials instead of a broken surrogate half. Words that are all symbols are
-  // skipped; an all-symbol name falls back to '?'.
+  // Iterate Unicode code points and skip symbols so emoji cannot produce broken surrogate initials.
   const alnum = (word: string): string[] => [...word].filter((ch) => /[\p{L}\p{N}]/u.test(ch))
   const parts = source.split(/\s+/).filter(Boolean)
   const letters =
@@ -31,17 +47,14 @@ function initialsFor(login: string, name?: string | null): string {
   return letters.toUpperCase() || '?'
 }
 
-/**
- * Prefer the API `avatar_url`, then the public login.png URL. Empty/whitespace
- * API values and empty logins never produce a bogus request. See #8784.
- */
+/** Prefer API avatar URLs for GHES; blank API values/logins must not create bogus requests. */
 export function resolveGitHubUserAvatarSrc(
   login: string,
   avatarUrl?: string | null
 ): string | null {
   const fromApi = avatarUrl?.trim()
   if (fromApi) {
-    return fromApi
+    return clampGitHubAvatarUrl(fromApi)
   }
   const trimmedLogin = login.trim()
   if (!trimmedLogin) {
@@ -50,13 +63,6 @@ export function resolveGitHubUserAvatarSrc(
   return githubAvatarUrl(trimmedLogin)
 }
 
-/**
- * Avatar for a GitHub user that renders correctly on github.com and GitHub
- * Enterprise. GHE logins don't exist on github.com, so the login-based
- * `github.com/{login}.png` URL 404s. We prefer the API-provided `avatarUrl`
- * and, when it (or the login fallback) fails to load, degrade to an initials
- * placeholder instead of a broken image. See #8784.
- */
 export function GitHubUserAvatar({
   login,
   name,
@@ -70,10 +76,7 @@ export function GitHubUserAvatar({
   title?: string
   className?: string
 }): React.JSX.Element {
-  // Why: track the specific src that failed rather than a boolean. Avatar data
-  // arrives after the first paint (PR detail enrichment), so a row that 404s on
-  // the early login-based URL must retry once the real avatar_url lands — a
-  // latched boolean would keep showing the placeholder forever. See #8784.
+  // Track the failed URL so late detail enrichment can retry a GHES avatar after the public-login fallback fails.
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const src = resolveGitHubUserAvatarSrc(login, avatarUrl)
   if (src && failedSrc !== src) {

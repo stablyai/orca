@@ -1,17 +1,26 @@
-import type { ClassifiedError } from '../../../../shared/classified-error'
-import type { IssueSourcePreference } from '../../../../shared/repo-types'
-import type { ParsedTaskQuery } from '../../../../shared/task-query'
-import { GITHUB_WORK_ITEMS_SSH_REMOTE_REQUIRED_MESSAGE } from '../../../../shared/work-items'
-import type { LocalGitExecOptions, OwnerRepo } from '../../gh-utils'
+import type { ClassifiedError } from '../../../../shared/errors/classified-error'
+import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
+import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import { GITHUB_WORK_ITEMS_SSH_REMOTE_REQUIRED_MESSAGE } from '../../../../shared/github/work-items/work-item-ssh-error'
+import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import {
   getGitHubApiRepositoryForRemote,
   getOriginGitHubApiRepository
-} from '../../github-api-repository'
+} from '../../repositories/github-api-repository-remote-probe'
 import { WORK_ITEM_PR_LIST_JSON_FIELDS, type MainWorkItem } from './../map/work-item-field-coercion'
-import { WORK_ITEM_NUMBER_SORT_QUALIFIER, quoteGitHubSearchValue } from './work-item-search-query'
+import {
+  WORK_ITEM_NUMBER_SORT_QUALIFIER,
+  buildWorkItemSearch,
+  quoteGitHubSearchValue,
+  wrapTopLevelOrSearchText
+} from './work-item-search-query'
+export type WorkItemRestGate = <T>(task: () => Promise<T>) => Promise<T>
+
 export type WorkItemListRequest = {
   args: string[]
   offset: number
+  search: string
 }
 
 export function normalizeWorkItemPage(page: number | undefined): number {
@@ -26,64 +35,62 @@ export function buildWorkItemListRequest(args: {
   page: number
 }): WorkItemListRequest {
   const { kind, ownerRepo, limit, query, page } = args
-  const searchParts: string[] = []
-
   if (kind === 'issue') {
-    searchParts.push(`repo:${ownerRepo.owner}/${ownerRepo.repo}`)
+    const { search, advanced } = buildWorkItemSearch(ownerRepo, { ...query, scope: 'issue' })
+    return {
+      args: [
+        'api',
+        '--cache',
+        '120s',
+        `search/issues?q=${encodeURIComponent(search)}&sort=created&order=desc&per_page=${limit}&page=${page}${advanced ? '&advanced_search=true' : ''}`,
+        '--jq',
+        '.items'
+      ],
+      offset: 0,
+      search
+    }
   }
-  searchParts.push(kind === 'issue' ? 'is:issue' : 'is:pr')
 
+  // gh pr list adds repo: and type:pr itself; an extra is:pr empties private-repo results for ghu_ tokens.
+  const searchParts: string[] = []
   if (query.state === 'open') {
     searchParts.push('is:open')
   } else if (query.state === 'closed') {
-    searchParts.push('is:closed')
-    if (kind === 'pr') {
-      searchParts.push('-is:merged')
-    }
+    searchParts.push('is:closed', '-is:merged')
   } else if (query.state === 'merged') {
     searchParts.push('is:merged')
   }
 
-  if (kind === 'pr' && query.draft) {
+  if (query.draft) {
     searchParts.push('draft:true')
   }
 
   if (query.assignee) {
     searchParts.push(`assignee:${quoteGitHubSearchValue(query.assignee)}`)
   }
-  if (query.author) {
-    searchParts.push(`author:${quoteGitHubSearchValue(query.author)}`)
+  const authorTerms = query.authors.map((author) => `author:${quoteGitHubSearchValue(author)}`)
+  // search/issues ORs repeated author:, but gh pr list's advanced search ANDs them.
+  if (authorTerms.length > 1) {
+    searchParts.push(`(${authorTerms.join(' OR ')})`)
+  } else {
+    searchParts.push(...authorTerms)
   }
-  if (query.labels.length > 0) {
-    for (const label of query.labels) {
-      searchParts.push(`label:${quoteGitHubSearchValue(label)}`)
-    }
+  for (const label of query.labels) {
+    searchParts.push(`label:${quoteGitHubSearchValue(label)}`)
   }
-  if (kind === 'pr' && query.reviewRequested) {
+  if (query.reviewRequested) {
     searchParts.push(`review-requested:${quoteGitHubSearchValue(query.reviewRequested)}`)
   }
-  if (kind === 'pr' && query.reviewedBy) {
+  if (query.reviewedBy) {
     searchParts.push(`reviewed-by:${quoteGitHubSearchValue(query.reviewedBy)}`)
   }
-  if (query.freeText) {
-    searchParts.push(query.freeText)
+  const freeText = query.freeText.trim()
+  if (freeText) {
+    // Keep a top-level OR inside preceding PR filters and before sort:created-desc.
+    searchParts.push(wrapTopLevelOrSearchText(freeText))
   }
 
-  if (kind === 'issue') {
-    return {
-      args: [
-        'api',
-        '--cache',
-        '120s',
-        `search/issues?q=${encodeURIComponent(searchParts.join(' '))}&sort=created&order=desc&per_page=${limit}&page=${page}`,
-        '--jq',
-        '.items'
-      ],
-      offset: 0
-    }
-  }
-
-  // Why: search/issues omits the PR fields the Tasks columns need; use gh's rich PR list on a stable created sort.
+  // Rich PR fields require gh pr list; align its creation sort with numbered issue searches.
   searchParts.push(WORK_ITEM_NUMBER_SORT_QUALIFIER)
   const out = [
     'pr',
@@ -97,10 +104,14 @@ export function buildWorkItemListRequest(args: {
   ]
   out.push('--repo', `${ownerRepo.owner}/${ownerRepo.repo}`)
   out.push('--search', searchParts.join(' '))
-  return { args: out, offset: (page - 1) * limit }
+  return {
+    args: out,
+    offset: (page - 1) * limit,
+    search: `( ${searchParts.join(' ')} ) repo:${ownerRepo.owner}/${ownerRepo.repo} type:pr`
+  }
 }
 
-// Why: shared shape so listWorkItems can lift per-side errors (#1076 silent wrongness) into the IPC envelope — a swallowed side reads as end-of-data to pagination (#11485).
+// Carry per-source failures through IPC so pagination cannot mistake them for end-of-data.
 export type PartialWorkItemsResult = {
   items: MainWorkItem[]
   issuesError?: ClassifiedError
@@ -115,7 +126,7 @@ export function assertSshRepoHasResolvedGitHubSource(args: {
   if (!args.connectionId || args.issueOwnerRepo || args.prOwnerRepo) {
     return
   }
-  // Why: SSH repo paths are remote-only, so without a resolved owner/repo gh would query local state.
+  // SSH-only paths cannot let gh infer a local repository.
   throw new Error(GITHUB_WORK_ITEMS_SSH_REMOTE_REQUIRED_MESSAGE)
 }
 
@@ -125,22 +136,29 @@ export type ResolvedPrWorkItemSource = {
   upstreamCandidate: OwnerRepo | null
 }
 
-// Why: only an explicit `origin` preference is origin-only; `upstream`/`auto`/
-// undefined keep the multi-candidate probe ordered upstream-first, matching
-// resolvePrWorkItemSource list semantics.
+/** Only explicit origin is origin-only; other preferences retain upstream-first candidate resolution. */
 export async function resolvePrWorkItemSource(
   repoPath: string,
   preference: IssueSourcePreference | undefined,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<ResolvedPrWorkItemSource> {
+  const originCandidatePromise = getOriginGitHubApiRepository(
+    repoPath,
+    connectionId,
+    localGitOptions
+  )
+  const upstreamCandidatePromise = getGitHubApiRepositoryForRemote(
+    repoPath,
+    'upstream',
+    connectionId,
+    localGitOptions
+  )
   const [originCandidate, upstreamCandidate] = await Promise.all([
-    getOriginGitHubApiRepository(repoPath, connectionId, localGitOptions),
-    getGitHubApiRepositoryForRemote(repoPath, 'upstream', connectionId, localGitOptions)
+    originCandidatePromise,
+    upstreamCandidatePromise
   ])
-  // Why: fork-contribution PRs live on the upstream repo (the fork's own PR
-  // list is almost always empty), so 'auto' resolves upstream-first exactly
-  // like the issue side. Only an explicit 'origin' pick pins PRs to the fork.
+  // Fork contribution PRs live upstream; explicit origin alone selects the fork namespace.
   const source = preference === 'origin' ? originCandidate : (upstreamCandidate ?? originCandidate)
   return { source, originCandidate, upstreamCandidate }
 }

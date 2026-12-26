@@ -1,13 +1,13 @@
 import { useCallback, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import {
   clearGitHubLinkCopied,
   createGitHubLinkCopyState,
   markGitHubLinkCopied,
   resolveGitHubLinkCopyState
-} from '@/components/github-link-copy-state'
+} from '@/components/github/github-link-copy-state'
 import { translate } from '@/i18n/i18n'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 
 export function useGitHubItemDialogLinkCopy(workItem: GitHubWorkItem | null): {
   linkCopied: boolean
@@ -22,7 +22,7 @@ export function useGitHubItemDialogLinkCopy(workItem: GitHubWorkItem | null): {
     setLinkCopyState(resolvedLinkCopyState)
   }
   const linkCopied = resolvedLinkCopyState.copied
-  // Why: clipboard IPC can resolve after unmount; skip copied-state feedback rather than start a reset timer on a stale surface.
+  // Ignore clipboard results after detach so they cannot start stale feedback timers.
   const linkCopyMountedRef = useRef(false)
   const linkCopiedResetTimerRef = useRef<number | null>(null)
   const clearLinkCopiedResetTimer = useCallback((): void => {
@@ -36,7 +36,7 @@ export function useGitHubItemDialogLinkCopy(workItem: GitHubWorkItem | null): {
     (node: HTMLButtonElement | null) => {
       linkCopyMountedRef.current = node !== null
       if (node === null) {
-        // Why: the copied-state timer belongs to this control; clear it on detach without a passive cleanup Effect.
+        // Own the feedback timer at the control’s lifetime; cancel on detach.
         clearLinkCopiedResetTimer()
       }
     },
@@ -47,25 +47,23 @@ export function useGitHubItemDialogLinkCopy(workItem: GitHubWorkItem | null): {
     if (!workItem) {
       return
     }
-    try {
-      // Why: Electron clipboard IPC works even when browser clipboard APIs lose focus/activation in nested overlays.
-      await window.api.ui.writeClipboardText(workItem.url)
-      if (!linkCopyMountedRef.current) {
-        return
-      }
-      clearLinkCopiedResetTimer()
-      const copiedWorkItemId = workItem.id
-      setLinkCopyState(markGitHubLinkCopied(copiedWorkItemId))
-      linkCopiedResetTimerRef.current = window.setTimeout(() => {
-        linkCopiedResetTimerRef.current = null
-        setLinkCopyState((current) => clearGitHubLinkCopied(current, copiedWorkItemId))
-      }, 1500)
-      toast.success(translate('auto.components.GitHubItemDialog.2e77dc2053', 'GitHub link copied'))
-    } catch {
-      toast.error(
-        translate('auto.components.GitHubItemDialog.5fea151559', 'Failed to copy GitHub link')
+    const copied = await copyClipboardText({
+      text: workItem.url,
+      failureMessage: translate(
+        'auto.components.GitHubItemDialog.5fea151559',
+        'Failed to copy GitHub link'
       )
+    })
+    if (!copied || !linkCopyMountedRef.current) {
+      return
     }
+    clearLinkCopiedResetTimer()
+    const copiedWorkItemId = workItem.id
+    setLinkCopyState(markGitHubLinkCopied(copiedWorkItemId))
+    linkCopiedResetTimerRef.current = window.setTimeout(() => {
+      linkCopiedResetTimerRef.current = null
+      setLinkCopyState((current) => clearGitHubLinkCopied(current, copiedWorkItemId))
+    }, 1500)
   }, [clearLinkCopiedResetTimer, workItem])
 
   return { linkCopied, setLinkCopyButtonRef, handleCopyWorkItemLink }

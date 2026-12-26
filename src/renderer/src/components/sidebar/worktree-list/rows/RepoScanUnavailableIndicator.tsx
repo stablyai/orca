@@ -1,75 +1,123 @@
 import React from 'react'
-import { TriangleAlert } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
-import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
-import type { Repo } from '../../../../../../shared/repo-types'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
-  handleRepoHeaderActionPointerDown,
-  stopRepoHeaderKeyboardToggle
-} from './header-event-guards'
+  isLocalToolchainFailure,
+  resolveRepoScanFailure
+} from '../../../repo/toolchain/repo-scan-failure'
+import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import {
+  selectRepoOnTurnedOffWslHost,
+  selectRepoStoppedWslHostDistro,
+  selectRepoWslHostEnvironmentId
+} from './repo-wsl-hosts-turned-off'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { useWslBridgeOfflineSubject } from '@/components/wsl-move/use-wsl-bridge-offline-distro'
+import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/wsl-bridge-offline'
 
-/**
- * Marks a repo whose worktree scan failed, so its rows are retained but cannot be trusted.
- * Click re-runs the scan: the failure is otherwise re-tried only by the next incidental refresh.
- */
-export function RepoScanUnavailableIndicator({ repo }: { repo: Repo }): React.JSX.Element | null {
-  const detected = useAppStore((s) => s.detectedWorktreesByRepo[repo.id])
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
-  const [pending, setPending] = React.useState(false)
-  if (!detected || detected.authoritative || !detected.unavailableReason) {
+const LazyRepoWslDistroStoppedIndicator = lazyWithRetry(
+  () =>
+    import('./RepoWslDistroStoppedIndicator').then((module) => ({
+      default: module.RepoWslDistroStoppedIndicator
+    })),
+  { reloadKey: 'repo-wsl-distro-stopped-indicator' }
+)
+
+const LazyRepoWslHostsTurnedOffIndicator = lazyWithRetry(
+  () =>
+    import('./RepoWslHostsTurnedOffIndicator').then((module) => ({
+      default: module.RepoWslHostsTurnedOffIndicator
+    })),
+  { reloadKey: 'repo-wsl-hosts-turned-off-indicator' }
+)
+
+const LazyRepoWslBridgeOfflineIndicator = lazyWithRetry(
+  () =>
+    import('./RepoWslBridgeOfflineIndicator').then((module) => ({
+      default: module.RepoWslBridgeOfflineIndicator
+    })),
+  { reloadKey: 'repo-wsl-bridge-offline-indicator' }
+)
+
+const LazyRepoScanUnavailableBadge = lazyWithRetry(
+  () =>
+    import('./RepoScanUnavailableBadge').then((module) => ({
+      default: module.RepoScanUnavailableBadge
+    })),
+  { reloadKey: 'repo-scan-unavailable-badge' }
+)
+
+/** Retain failed-scan rows with a warning and explicit retry instead of waiting for an incidental refresh. */
+export function RepoScanUnavailableIndicator({
+  repo,
+  headerHostId
+}: {
+  repo: Repo
+  /** The header's host when host sections place it; a same-id twin elsewhere never hides this one. */
+  headerHostId?: string
+}): React.JSX.Element | null {
+  const detected = useAppStore((s) => selectDetectedWorktreesByRepo(s)[repo.id])
+  const wslHostsTurnedOff = useAppStore((s) => selectRepoOnTurnedOffWslHost(s, repo))
+  const hostId = useAppStore((s) => selectRepoWslHostEnvironmentId(s, repo))
+  const stoppedHostDistro = useAppStore((s) => selectRepoStoppedWslHostDistro(s, repo))
+  const offlineRepo = useAppStoreKey('repos', (repos) =>
+    selectWslBridgeOfflineHeaderRepo(repos, repo, headerHostId)
+  )
+  const offline = useWslBridgeOfflineSubject(offlineRepo)
+  const host = parseExecutionHostId(getRepoExecutionHostId(repo))
+  // Offline outranks a stopped distro: starting it would bring nothing back.
+  if (offline) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslBridgeOfflineIndicator
+          repo={offlineRepo}
+          distro={offline.distro}
+          drive={offline.drive}
+        />
+      </React.Suspense>
+    )
+  }
+  if (detected && !detected.authoritative && detected.wslDistroStopped) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslDistroStoppedIndicator repo={repo} notRunning={detected.wslDistroStopped} />
+      </React.Suspense>
+    )
+  }
+  // Why: a WSL host project's stop comes from main's host status; the local scanner never sees it.
+  if (hostId && stoppedHostDistro) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslDistroStoppedIndicator
+          repo={repo}
+          notRunning={{ distro: stoppedHostDistro, state: 'stopped' }}
+          hostEnvironmentId={hostId}
+        />
+      </React.Suspense>
+    )
+  }
+  // Why: a stopped distro is the more specific explanation, so it wins over the turned-off hint.
+  if (wslHostsTurnedOff && host?.kind === 'runtime' && wslHostsAvailable()) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslHostsTurnedOffIndicator environmentId={host.environmentId} />
+      </React.Suspense>
+    )
+  }
+  const failure = resolveRepoScanFailure(repo, detected)
+  // Why: machine-wide failures are explained once by the sidebar banner, not on every repo.
+  if (!failure || isLocalToolchainFailure(failure)) {
     return null
   }
-  const title = translate(
-    'auto.components.sidebar.RepoScanUnavailableIndicator.title',
-    'Worktree scan failed for {{value0}}',
-    { value0: repo.displayName }
-  )
-  const retryLabel = translate(
-    'auto.components.sidebar.RepoScanUnavailableIndicator.retry',
-    'Retry scan'
-  )
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          data-repo-header-action=""
-          className={cn(
-            'inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] text-destructive',
-            pending && 'opacity-60'
-          )}
-          aria-label={`${title}. ${retryLabel}`}
-          aria-busy={pending}
-          disabled={pending}
-          onKeyDown={stopRepoHeaderKeyboardToggle}
-          onPointerDown={handleRepoHeaderActionPointerDown}
-          onClick={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            setPending(true)
-            void fetchWorktrees(repo.id, {
-              executionHostId: getRepoExecutionHostId(repo)
-            }).finally(() => setPending(false))
-          }}
-        >
-          <TriangleAlert className="size-3.5" aria-hidden="true" />
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={6} className="max-w-72">
-        <div className="space-y-1">
-          <div className="font-medium">{title}</div>
-          <div className="break-words text-muted-foreground">{detected.unavailableReason}</div>
-          <div className="text-muted-foreground">
-            {translate(
-              'auto.components.sidebar.RepoScanUnavailableIndicator.retained',
-              'Existing worktrees are kept until a scan succeeds. Click to retry.'
-            )}
-          </div>
-        </div>
-      </TooltipContent>
-    </Tooltip>
+    <React.Suspense fallback={null}>
+      <LazyRepoScanUnavailableBadge repo={repo} failure={failure} />
+    </React.Suspense>
   )
 }

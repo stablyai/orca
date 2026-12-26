@@ -1,42 +1,140 @@
-import { safeStorage } from 'electron'
-import type { SecretStore } from '../../shared/secret-store'
+import { app, safeStorage } from 'electron'
+import { guardedSafeStorage, safeStorageWithheldReason } from './safe-storage-availability'
+import type {
+  AsyncSecretProtectionAdapter,
+  SecretSealing,
+  SecretStore
+} from '../../shared/secure-storage/secret-store'
 
-/**
- * Electron-backed SecretStore for the desktop app: a pass-through to
- * `electron.safeStorage`, which seals against the OS keychain.
- */
-export class ElectronSecretStore implements SecretStore {
-  isEncryptionAvailable(): boolean {
-    return safeStorage.isEncryptionAvailable()
-  }
+const ROUND_TRIP_PROBE = 'orca-safe-storage-probe'
+let roundTripVerified = false
 
-  encryptString(plainText: string): Buffer {
-    return safeStorage.encryptString(plainText)
-  }
-
-  decryptString(cipher: Buffer): string {
-    return safeStorage.decryptString(cipher)
-  }
-
-  describeProtectionGap(): string | null {
-    if (!safeStorage.isEncryptionAvailable()) {
-      // Why platform-specific: the fix differs, and "encryption unavailable" alone
-      // sends users looking in the wrong place.
-      return process.platform === 'linux'
-        ? 'The OS keyring is unavailable, so secrets are stored unencrypted. Install and unlock gnome-keyring or kwallet to seal them.'
-        : 'The OS keychain is unavailable, so secrets are stored unencrypted.'
+const darwinAsyncProtection: AsyncSecretProtectionAdapter = {
+  async isProtectedAsync(): Promise<boolean> {
+    if (safeStorageWithheldReason() !== null) {
+      return false
     }
-    // Why this is not folded into isEncryptionAvailable(): on Linux with no keyring,
-    // Electron falls back to `basic_text`, which "encrypts" with a hardcoded password.
-    // It round-trips, so sealing and unsealing genuinely work and must keep working —
-    // reporting it unavailable would strand every credential already stored this way.
-    // But it protects nothing, and reporting it as sealed is the actual lie.
-    return describeLinuxBackendGap()
+    if (!(await guardedSafeStorage.isStrictAsyncEncryptionAvailable())) {
+      return false
+    }
+    // Electron reports async encryption available even when macOS refused the key (electron#55433).
+    if (!roundTripVerified) {
+      try {
+        const sealed = await darwinAsyncProtection.sealAsync(ROUND_TRIP_PROBE)
+        roundTripVerified = (await darwinAsyncProtection.unsealAsync(sealed)) === ROUND_TRIP_PROBE
+      } catch {
+        return false
+      }
+    }
+    return roundTripVerified
+  },
+  async sealAsync(plainText: string): Promise<Buffer> {
+    const sealed = await guardedSafeStorage.encryptStringStrictAsync(plainText)
+    if (sealed.length === 0) {
+      throw new Error('secrets_seal_failed')
+    }
+    return sealed
+  },
+  async unsealAsync(cipher: Buffer): Promise<string> {
+    if (cipher.length === 0) {
+      throw new Error('secrets_unseal_failed')
+    }
+    const opened = await guardedSafeStorage.decryptStringStrictAsync(cipher)
+    return opened.result
+  },
+  describeRefusal(): string {
+    const withheld = safeStorageWithheldReason()
+    return withheld === null
+      ? // Electron fixes the item's name before app.setName recases it, so app.getName() would be wrong.
+        'Orca could not use its "orca Safe Storage" keychain item. In Keychain Access, check that the login keychain is unlocked and that the item\'s Access Control allows Orca, then restart Orca. Do not delete the item: Orca cannot open what it already saved without it.'
+      : `The OS keychain is unavailable for this run (${withheld}).`
   }
 }
 
+export class ElectronSecretStore implements SecretStore {
+  isEncryptionAvailable(): boolean {
+    return guardedSafeStorage.isEncryptionAvailable()
+  }
+
+  encryptString(plainText: string): Buffer {
+    return guardedSafeStorage.encryptString(plainText)
+  }
+
+  decryptString(cipher: Buffer): string {
+    return guardedSafeStorage.decryptString(cipher)
+  }
+
+  describeProtectionGap(): string | null {
+    return assessSecretProtection().gap
+  }
+
+  mockKeychain(): boolean {
+    // Chromium's own switch table: every form it accepts (-, --, =value) is the one its keychain reads.
+    return app.commandLine.hasSwitch('use-mock-keychain')
+  }
+
+  describeSealing(): SecretSealing {
+    const gap = this.describeProtectionGap()
+    // Withheld, unavailable and basic_text all leave secrets readable without the OS keychain.
+    return gap === null ? { kind: 'os-keychain' } : { kind: 'none', reason: gap }
+  }
+
+  get asyncProtection(): AsyncSecretProtectionAdapter | undefined {
+    return process.platform === 'darwin' ? darwinAsyncProtection : undefined
+  }
+}
+
+/** `os`: sealed by the OS keyring; `obfuscated`: Linux basic_text built-in key; `unavailable`: no sealing. */
+export type SecretProtectionLevel = 'os' | 'obfuscated' | 'unavailable'
+
+export type SecretProtectionAssessment = {
+  level: SecretProtectionLevel
+  /** Null when protected; otherwise a user-facing remediation message. */
+  gap: string | null
+}
+
+export function assessSecretProtection(): SecretProtectionAssessment {
+  const withheld = safeStorageWithheldReason()
+  if (withheld !== null) {
+    return {
+      level: 'unavailable',
+      gap: `The OS keychain is unavailable for this run (${withheld}), so secrets are stored unencrypted. Start orca serve from a logged-in desktop session, or unlock the login keychain, to seal them.`
+    }
+  }
+  // Availability probes the keyring; backend reads below do not.
+  if (!safeStorage.isEncryptionAvailable()) {
+    // Remediation differs by platform.
+    if (process.platform !== 'linux') {
+      return {
+        level: 'unavailable',
+        gap: 'The OS keychain is unavailable, so secrets are stored unencrypted.'
+      }
+    }
+    return {
+      level: 'unavailable',
+      gap:
+        readLinuxBackend() === 'basic_text'
+          ? // Chromium may leave an installed secret service unselected on unrecognized tiling desktops.
+            `Orca could not tell which keyring service this desktop uses${describeDesktop()}, so secrets are stored unencrypted — even if a secret service is already running. Start Orca with --password-store=gnome-libsecret (or --password-store=kwallet6 on KDE) to name one.`
+          : 'The OS keyring is unavailable, so secrets are stored unencrypted. Install and unlock gnome-keyring or kwallet to seal them.'
+    }
+  }
+  // basic_text uses a built-in password: report the gap without stranding credentials by disabling sealing.
+  return readLinuxBackend() === 'basic_text'
+    ? {
+        level: 'obfuscated',
+        gap: 'Secrets are obfuscated with a built-in key, not protected by the OS keyring. Install and unlock gnome-keyring or kwallet, then restart Orca, to seal them properly.'
+      }
+    : { level: 'os', gap: null }
+}
+
+function describeDesktop(): string {
+  const desktop = process.env.XDG_CURRENT_DESKTOP?.trim()
+  return desktop ? ` (XDG_CURRENT_DESKTOP=${desktop})` : ''
+}
+
 // Electron omits getSelectedStorageBackend at runtime outside Linux despite its type declaration.
-function describeLinuxBackendGap(): string | null {
+function readLinuxBackend(): string | null {
   if (process.platform !== 'linux') {
     return null
   }
@@ -44,13 +142,9 @@ function describeLinuxBackendGap(): string | null {
   if (typeof probe !== 'function') {
     return null
   }
-  let backend: string
   try {
-    backend = probe.call(safeStorage)
+    return probe.call(safeStorage)
   } catch {
     return null
   }
-  return backend === 'basic_text'
-    ? 'Secrets are obfuscated with a built-in key, not protected by the OS keyring. Install and unlock gnome-keyring or kwallet, then restart Orca, to seal them properly.'
-    : null
 }

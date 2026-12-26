@@ -1,34 +1,24 @@
-import type { AutomationRunUsage } from '../../shared/automations-types'
+import type { AutomationRunUsage } from '../../shared/automations/history/automation-run'
+import type { AutomationUsageInput } from '../../shared/backend/backend-service-contract'
 import type { CodexUsagePersistedState } from './types'
+import { withoutFastLabel } from './codex-model-pricing'
 import { estimateCostUsd } from './codex-usage-cost-estimate'
-
-const AUTOMATION_ATTRIBUTION_WINDOW_MS = 5 * 60_000
-
-export type AutomationUsageLookupInput = {
-  worktreeId: string | null
-  terminalSessionId: string | null
-  startedAt: number | null
-  completedAt: number | null
-}
+import { shouldForceAutomationUsageScan } from '../usage/provider-lifecycle/automation-usage-scan-forcing'
+import {
+  isRunWorktreeEntry,
+  matchAutomationUsageSessions,
+  pinnedSessionPredatesRun
+} from '../usage/provider-lifecycle/automation-usage-session-match'
 
 type CodexAutomationAttributionDeps = {
-  /** Callback, not a snapshot: refresh mutates persisted state in place. */
+  /** Read state after refresh, which may replace the persisted snapshot. */
   getState: () => CodexUsagePersistedState
   refresh: (force: boolean) => Promise<{ lastScanError: string | null }>
-}
-
-function shouldForceAutomationUsageScan(
-  scanState: CodexUsagePersistedState['scanState'],
-  completedAt: number
-): boolean {
-  const { lastScanCompletedAt, lastScanError } = scanState
-  // Why: attribution needs a scan after the run finishes, but repeated
-  // lookups after that point should not rescan all Codex session history.
-  return Boolean(lastScanError) || lastScanCompletedAt === null || lastScanCompletedAt < completedAt
+  isScanning: () => boolean
 }
 
 export async function resolveCodexAutomationRunUsage(
-  input: AutomationUsageLookupInput,
+  input: AutomationUsageInput,
   deps: CodexAutomationAttributionDeps
 ): Promise<AutomationRunUsage> {
   const collectedAt = Date.now()
@@ -57,47 +47,63 @@ export async function resolveCodexAutomationRunUsage(
   if (!deps.getState().scanState.enabled) {
     return unavailable('usage_not_enabled', 'Codex usage tracking is not enabled.')
   }
-  if (!input.worktreeId || !input.startedAt || !input.completedAt) {
+  const providerSessionId = input.providerSessionId ?? null
+  if ((!input.worktreeId && !providerSessionId) || !input.startedAt || !input.completedAt) {
     return unavailable('no_matching_session', 'Run session metadata is incomplete.')
   }
 
+  // Rescans only move a session's start earlier, so this run can never match.
+  if (pinnedSessionPredatesRun(deps.getState().sessions, input)) {
+    return unavailable('no_matching_session', 'No Codex usage session matched this run.')
+  }
+
   const scanState = await deps.refresh(
-    shouldForceAutomationUsageScan(deps.getState().scanState, input.completedAt)
+    shouldForceAutomationUsageScan(deps.getState().scanState, input.completedAt, deps.isScanning())
   )
   if (scanState.lastScanError) {
     return unavailable('scan_failed', scanState.lastScanError)
   }
 
-  const windowStart = input.startedAt - AUTOMATION_ATTRIBUTION_WINDOW_MS
-  const windowEnd = input.completedAt + AUTOMATION_ATTRIBUTION_WINDOW_MS
-  const candidates = deps.getState().sessions.filter((session) => {
-    const first = new Date(session.firstTimestamp).getTime()
-    const last = new Date(session.lastTimestamp).getTime()
-    if (!Number.isFinite(first) || !Number.isFinite(last)) {
-      return false
-    }
-    if (session.sessionId === input.terminalSessionId) {
-      return true
-    }
-    if (first < windowStart || first > windowEnd || last > windowEnd) {
-      return false
-    }
-    return session.locationBreakdown.some((entry) => entry.worktreeId === input.worktreeId)
+  const startedAt = input.startedAt
+  const { candidates, windowEnd } = matchAutomationUsageSessions(deps.getState().sessions, {
+    ...input,
+    providerSessionId,
+    startedAt,
+    completedAt: input.completedAt
   })
 
   if (candidates.length === 0) {
     return unavailable('no_matching_session', 'No Codex usage session matched this run.')
   }
-  if (candidates.length > 1) {
+  const session = candidates[0]
+  // Why: Codex subagent threads log under their own session ids in the parent's location, so an
+  // exact thread-id match would silently leave their usage out of the run.
+  const sessionLocations = new Set(session.locationBreakdown.map((entry) => entry.locationKey))
+  const hasConcurrentSession =
+    providerSessionId !== null &&
+    deps.getState().sessions.some((other) => {
+      if (
+        other.sessionId === session.sessionId ||
+        // A thread rooted elsewhere is an unrelated chat; an unknown root may be this run's subagent.
+        (other.rootSessionId && other.rootSessionId !== session.sessionId) ||
+        !other.locationBreakdown.some((entry) => sessionLocations.has(entry.locationKey))
+      ) {
+        return false
+      }
+      const first = new Date(other.firstTimestamp).getTime()
+      const last = new Date(other.lastTimestamp).getTime()
+      // Why: a subagent cannot start before its run; an earlier run in the same folder can.
+      return first >= startedAt && last <= windowEnd
+    })
+  if (candidates.length > 1 || hasConcurrentSession) {
     return unavailable(
       'ambiguous_session',
       'Multiple Codex usage sessions matched this run window.'
     )
   }
 
-  const session = candidates[0]
-  const scopedLocations = session.locationBreakdown.filter(
-    (entry) => entry.worktreeId === input.worktreeId
+  const scopedLocations = session.locationBreakdown.filter((entry) =>
+    isRunWorktreeEntry(input.worktreeId, entry)
   )
   const locations = scopedLocations.length > 0 ? scopedLocations : session.locationBreakdown
   const totals = locations.reduce(
@@ -105,47 +111,50 @@ export async function resolveCodexAutomationRunUsage(
       acc.events += entry.eventCount
       acc.inputTokens += entry.inputTokens
       acc.cachedInputTokens += entry.cachedInputTokens
+      acc.cacheWriteTokens += entry.cacheWriteTokens
       acc.outputTokens += entry.outputTokens
       acc.reasoningOutputTokens += entry.reasoningOutputTokens
       acc.totalTokens += entry.totalTokens
+      acc.longContextInputTokens += entry.longContextInputTokens
+      acc.longContextCachedInputTokens += entry.longContextCachedInputTokens
+      acc.longContextCacheWriteTokens += entry.longContextCacheWriteTokens
+      acc.longContextOutputTokens += entry.longContextOutputTokens
       return acc
     },
     {
       events: 0,
       inputTokens: 0,
       cachedInputTokens: 0,
+      cacheWriteTokens: 0,
       outputTokens: 0,
       reasoningOutputTokens: 0,
-      totalTokens: 0
+      totalTokens: 0,
+      longContextInputTokens: 0,
+      longContextCachedInputTokens: 0,
+      longContextCacheWriteTokens: 0,
+      longContextOutputTokens: 0
     }
   )
-  const scopedModelRows = session.locationModelBreakdown.filter(
-    (entry) => entry.worktreeId === input.worktreeId
+  const scopedModelRows = session.locationModelBreakdown.filter((entry) =>
+    isRunWorktreeEntry(input.worktreeId, entry)
   )
-  const modelRows = scopedModelRows.length > 0 ? scopedModelRows : session.modelBreakdown
-  const modelLabels = [...new Set(modelRows.map((entry) => entry.modelLabel))]
+  const modelRows = scopedLocations.length > 0 ? scopedModelRows : session.modelBreakdown
+  const modelLabels = [...new Set(modelRows.map((entry) => withoutFastLabel(entry.modelLabel)))]
   let estimatedCostUsd = 0
   let hasKnownCost = false
-  if (scopedModelRows.length > 0) {
-    for (const modelRow of scopedModelRows) {
-      const cost = estimateCostUsd(
-        modelRow.modelKey,
-        modelRow.inputTokens,
-        modelRow.cachedInputTokens,
-        modelRow.outputTokens
-      )
+  let hasUnpricedModels = false
+  if (modelRows.length > 0) {
+    for (const modelRow of modelRows) {
+      const cost = estimateCostUsd(modelRow.modelKey, modelRow)
       if (cost !== null) {
         hasKnownCost = true
         estimatedCostUsd += cost
+      } else if (modelRow.totalTokens > 0) {
+        hasUnpricedModels = true
       }
     }
   } else if (!session.hasMixedModels) {
-    const cost = estimateCostUsd(
-      session.primaryModel,
-      totals.inputTokens,
-      totals.cachedInputTokens,
-      totals.outputTokens
-    )
+    const cost = estimateCostUsd(session.primaryModel, totals)
     if (cost !== null) {
       hasKnownCost = true
       estimatedCostUsd += cost
@@ -160,19 +169,18 @@ export async function resolveCodexAutomationRunUsage(
         ? modelLabels[0]
         : session.hasMixedModels
           ? 'Mixed models'
-          : session.primaryModel,
+          : session.primaryModel && withoutFastLabel(session.primaryModel),
     inputTokens: totals.inputTokens,
     outputTokens: totals.outputTokens,
     cacheReadTokens: totals.cachedInputTokens,
-    cacheWriteTokens: null,
+    cacheWriteTokens: totals.cacheWriteTokens,
     reasoningOutputTokens: totals.reasoningOutputTokens,
     totalTokens: totals.totalTokens,
     estimatedCostUsd: hasKnownCost ? estimatedCostUsd : null,
     estimatedCostSource: hasKnownCost ? 'api_equivalent' : null,
+    ...(hasUnpricedModels ? { hasUnpricedModels } : {}),
     providerSessionId: session.sessionId,
-    // Why: Orca terminal tab ids and Codex usage session ids are different
-    // systems today, so attribution is intentionally limited to one local
-    // provider session in the run's worktree/time window.
+    // Matched by the chat's thread id, else by a unique worktree/time-window match.
     attribution: 'provider_session_time_window',
     collectedAt,
     unavailableReason: null,

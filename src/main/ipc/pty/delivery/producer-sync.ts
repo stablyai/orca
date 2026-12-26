@@ -1,23 +1,23 @@
-import { recordDaemonStreamBacklogEvent } from '../../../daemon/daemon-stream-backlog-probe'
-import { tryGetProviderForPty } from '../provider/registry'
+import { recordDaemonStreamBacklogEvent } from '../../../daemon/transport/stream/daemon-stream-backlog-probe'
+import {
+  isRendererRetainingGraphics,
+  isRuntimeOwnedHiddenRendererPty
+} from './pty-hidden-delivery-gate'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import {
   PRODUCER_FLOW_CONTROL_ENABLED,
   rendererVisibilityKnownPtys,
   visibleRendererPtys
 } from './visibility-state'
 import type { PtyIpcSession } from '../session'
+import { pendingPtyDataLength } from './pending-pty-chunks'
 
 export function updateProducerFlowControl(session: PtyIpcSession, id: string): void {
   if (!PRODUCER_FLOW_CONTROL_ENABLED) {
     return
   }
-  if (session.sourceCreditPendingPtys.has(id)) {
-    if (session.pendingData.get(id)) {
-      return
-    }
-    session.sourceCreditPendingPtys.delete(id)
-  }
-  session.producerFlowControl.update(id, session.pendingData.get(id)?.data.length ?? 0)
+  const pending = session.pendingData.get(id)
+  session.producerFlowControl.update(id, pending ? pendingPtyDataLength(pending) : 0)
 }
 
 export function syncPtyBackgroundedDelivery(
@@ -25,8 +25,13 @@ export function syncPtyBackgroundedDelivery(
   id: string,
   caller: string
 ): void {
+  // Runtime spawns have no visibility reporter; pace them as hidden unless a renderer reports visible.
+  const knownHidden =
+    session.rendererPtyIsKnownHidden(id) ||
+    (isRuntimeOwnedHiddenRendererPty(id) && !visibleRendererPtys.has(id))
   const background =
-    session.rendererPtyIsKnownHidden(id) &&
+    knownHidden &&
+    !isRendererRetainingGraphics(id) &&
     !(session.runtime?.hasRawTerminalViewSubscriber?.(id) ?? false)
   if (session.backgroundedDeliverySyncByPty.get(id) === background) {
     return
@@ -47,7 +52,7 @@ export function syncPtyBackgroundedDelivery(
   try {
     provider.setPtyBackgrounded(id, background)
   } catch (error) {
-    // Why: a recorded state the provider never took would short-circuit every later sync for this PTY.
+    // Roll back failed provider changes so later syncs retry instead of trusting an unapplied state.
     if (previous === undefined) {
       session.backgroundedDeliverySyncByPty.delete(id)
     } else {

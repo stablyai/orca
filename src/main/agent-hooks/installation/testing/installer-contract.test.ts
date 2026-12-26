@@ -1,0 +1,159 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+  chmodSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { runProcessSync } from '@orca/process-host'
+import { wrapPosixHookCommand } from '../commands/posix-hook-command'
+import { wrapWindowsHookCommand } from '../commands/windows-hook-command'
+import { writeHooksJson } from '../configuration/hooks-json-write'
+import '../scripts/hook-post-command'
+
+// Windows file symlinks need elevation, and a junction can only link a directory.
+const itFileLinks = it.skipIf(process.platform === 'win32')
+
+let tmpDir: string
+let configPath: string
+
+beforeEach(() => {
+  tmpDir = mkdtempSync(join(tmpdir(), 'orca-installer-utils-test-'))
+  configPath = join(tmpDir, 'settings.json')
+})
+
+afterEach(() => {
+  rmSync(tmpDir, { recursive: true, force: true })
+})
+
+describe('writeHooksJson', () => {
+  itFileLinks('updates a symlink target without replacing the hook config link', () => {
+    const targetPath = join(tmpDir, 'dotfiles-hooks.json')
+    writeFileSync(targetPath, '{"hooks":{}}\n')
+    symlinkSync(targetPath, configPath)
+
+    writeHooksJson(configPath, { hooks: { Stop: [] } })
+
+    expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
+    expect(JSON.parse(readFileSync(targetPath, 'utf-8'))).toEqual({
+      hooks: { Stop: [] }
+    })
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'keeps an owner-only config owner-only when it rewrites it',
+    () => {
+      writeFileSync(configPath, '{"hooks":{}}\n')
+      chmodSync(configPath, 0o600)
+
+      writeHooksJson(configPath, { hooks: { Stop: [] } })
+
+      expect(statSync(configPath).mode & 0o777).toBe(0o600)
+      expect(JSON.parse(readFileSync(configPath, 'utf-8'))).toEqual({ hooks: { Stop: [] } })
+    }
+  )
+
+  itFileLinks('does not follow an existing .bak symlink', () => {
+    const original = '{"hooks":{}}\n'
+    const backupTarget = join(tmpDir, 'dotfiles-backup.json')
+    writeFileSync(configPath, original, 'utf-8')
+    writeFileSync(backupTarget, 'pristine backup target\n', 'utf-8')
+    symlinkSync(backupTarget, `${configPath}.bak`)
+
+    expect(() => writeHooksJson(configPath, { hooks: { Stop: [] } })).toThrow(
+      'Refusing to overwrite symlinked backup'
+    )
+
+    expect(readFileSync(configPath, 'utf-8')).toBe(original)
+    expect(lstatSync(`${configPath}.bak`).isSymbolicLink()).toBe(true)
+    expect(readFileSync(backupTarget, 'utf-8')).toBe('pristine backup target\n')
+  })
+})
+
+const paneEnv = { ...process.env, ORCA_PANE_KEY: 'tab-1:leaf-1' }
+
+describe('wrapPosixHookCommand', () => {
+  it.skipIf(process.platform === 'win32')(
+    'executes a quoted path literally and propagates the script exit code',
+    () => {
+      const scriptPath = join(tmpDir, "with'quote", 'hook.sh')
+      mkdirSync(join(tmpDir, "with'quote"))
+      writeFileSync(scriptPath, "#!/bin/sh\nprintf 'quoted-path\n'\nexit 7\n", { mode: 0o755 })
+      const result = runProcessSync({
+        program: '/bin/sh',
+        args: ['-c', wrapPosixHookCommand(scriptPath)],
+        env: paneEnv,
+        timeoutMs: 5000
+      })
+      expect(result.code).toBe(7)
+      expect(result.stdout).toBe('quoted-path\n')
+      expect(result.stderr).toBe('')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'passes a literal environment value only to the guarded script',
+    () => {
+      const scriptPath = join(tmpDir, 'env-hook.sh')
+      const event = "UserPromptSubmit ' $HOME ;"
+      writeFileSync(scriptPath, '#!/bin/sh\nprintf "%s" "$ORCA_COPILOT_HOOK_EVENT"\n', {
+        mode: 0o755
+      })
+      const command = wrapPosixHookCommand(scriptPath, { ORCA_COPILOT_HOOK_EVENT: event })
+      const result = runProcessSync({
+        program: '/bin/sh',
+        args: ['-c', `${command}; printf '\n%s' "$ORCA_COPILOT_HOOK_EVENT"`],
+        env: { ...paneEnv, ORCA_COPILOT_HOOK_EVENT: 'parent-value' },
+        timeoutMs: 5000
+      })
+      expect(result.code).toBe(0)
+      expect(result.stdout).toBe(`${event}\nparent-value`)
+      expect(result.stderr).toBe('')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'writes the fallback response and still drains a large stdin payload',
+    () => {
+      const cmd = wrapPosixHookCommand('/does/not/exist.sh', {}, { fallbackStdout: '{"a":"b"}' })
+      const result = runProcessSync({
+        program: '/bin/sh',
+        args: ['-c', cmd],
+        input: 'x'.repeat(1_000_000),
+        timeoutMs: 5000
+      })
+      expect(result.code).toBe(0)
+      expect(result.stdout).toBe('{"a":"b"}\n')
+    }
+  )
+})
+
+describe('wrapWindowsHookCommand', () => {
+  // Gate events read silence as denial, so answer before a missing-context guard can exit.
+
+  it.skipIf(process.platform !== 'win32')(
+    'executes a script path containing a cmd.exe caret literally',
+    () => {
+      const scriptDir = join(tmpDir, 'home with ^ caret', '.orca', 'agent-hooks')
+      mkdirSync(scriptDir, { recursive: true })
+      const scriptPath = join(scriptDir, 'codex-hook.cmd')
+      writeFileSync(scriptPath, '@echo off\r\nexit /b 7\r\n', 'utf-8')
+
+      const result = runProcessSync({
+        program: 'cmd.exe',
+        args: ['/d', '/c', wrapWindowsHookCommand(scriptPath)],
+        env: { ...process.env, ORCA_WRAP_TEST: 'expanded' },
+        timeoutMs: 5000
+      })
+
+      expect(result.code).toBe(7)
+    }
+  )
+})

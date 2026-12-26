@@ -9,15 +9,12 @@ applyKotlinExpoModulesCorePlugin()
 useCoreDependencies()
 useExpoPublishing()
 
-// If you want to use the managed Android SDK versions from expo-modules-core, set this to true.
-// The Android SDK versions will be bumped from time to time in SDK releases and may introduce breaking changes in your module code.
-// Most of the time, you may like to manage the Android SDK versions yourself.
+// Opt into Expo-managed SDK versions; SDK releases can introduce module-breaking changes.
 def useManagedAndroidSdkVersions = false
 if (useManagedAndroidSdkVersions) {
   useDefaultAndroidSdkVersions()
 } else {
   buildscript {
-    // Simple helper that allows the root project to override versions declared by this library.
     ext.safeExtGet = { prop, fallback ->
       rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
     }
@@ -39,5 +36,17 @@ android {
   }
   lintOptions {
     abortOnError false
+  }
+}
+
+dependencies {
+  // alpha2 is built with Kotlin 2.4 metadata, which this app's Kotlin 2.1 compiler can't read.
+  implementation 'com.google.mlkit:genai-speech-recognition:1.0.0-alpha1'
+  constraints {
+    // genai-speech-recognition:1.0.0-alpha1 pulls kotlinx-coroutines-guava:1.5.0 -> guava:28.0-jre
+    // (CVE-2026-102554, CVE-2023-2976, CVE-2020-8908; all fixed in >= 33.7.2-android).
+    implementation('com.google.guava:guava:33.8.0-android') {
+      because 'Remediate CVE-2026-102554, CVE-2023-2976, and CVE-2020-8908 in transitive guava'
+    }
   }
 }

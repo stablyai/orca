@@ -1,3 +1,4 @@
+import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
 import type {
   CodexUsageBreakdownKind,
   CodexUsageBreakdownRow,
@@ -5,14 +6,39 @@ import type {
   CodexUsageRange,
   CodexUsageScope,
   CodexUsageSummary
-} from '../../shared/codex-usage-types'
-import type { CodexUsagePersistedState } from './types'
+} from '../../shared/agent-usage/analytics/codex-usage-types'
+import type { CodexUsageDailyAggregate, CodexUsagePersistedState } from './types'
+import { withoutFastLabel } from './codex-model-pricing'
 import { estimateCostUsd } from './codex-usage-cost-estimate'
 import {
   getFilteredDaily,
   getFilteredSessions,
   getScopedSessionModels
 } from './codex-usage-scope-filters'
+
+/** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
+export function priceCodexDailyRows(
+  rows: readonly CodexUsageDailyAggregate[],
+  visit?: (row: CodexUsageDailyAggregate) => void
+): {
+  estimatedCostUsd: number | null
+  hasUnpricedModels: boolean
+} {
+  let estimatedCostUsd = 0
+  let hasAnyBillableCost = false
+  let hasUnpricedModels = false
+  for (const row of rows) {
+    visit?.(row)
+    const cost = estimateCostUsd(row.model, row)
+    if (cost !== null) {
+      hasAnyBillableCost = true
+      estimatedCostUsd += cost
+    } else if (row.model !== null) {
+      hasUnpricedModels = true
+    }
+  }
+  return { estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null, hasUnpricedModels }
+}
 
 export function buildSummary(
   state: CodexUsagePersistedState,
@@ -28,38 +54,23 @@ export function buildSummary(
   let reasoningOutputTokens = 0
   let totalTokens = 0
   let events = 0
-  let estimatedCostUsd = 0
-  let hasAnyBillableCost = false
   const byModel = new Map<string, number>()
   const byProject = new Map<string, number>()
 
-  for (const row of filteredDaily) {
+  const price = priceCodexDailyRows(filteredDaily, (row) => {
     inputTokens += row.inputTokens
     cachedInputTokens += row.cachedInputTokens
     outputTokens += row.outputTokens
     reasoningOutputTokens += row.reasoningOutputTokens
     totalTokens += row.totalTokens
     events += row.eventCount
-    byModel.set(
-      row.model ?? 'Unknown model',
-      (byModel.get(row.model ?? 'Unknown model') ?? 0) + row.totalTokens
-    )
-    byProject.set(row.projectLabel, (byProject.get(row.projectLabel) ?? 0) + row.totalTokens)
-    const cost = estimateCostUsd(
-      row.model,
-      row.inputTokens,
-      row.cachedInputTokens,
-      row.outputTokens
-    )
-    if (cost !== null) {
-      hasAnyBillableCost = true
-      estimatedCostUsd += cost
-    }
-  }
+    const modelKey = withoutFastLabel(row.model ?? 'Unknown model')
+    byModel.set(modelKey, (byModel.get(modelKey) ?? 0) + row.totalTokens)
+    byProject.set(row.projectKey, (byProject.get(row.projectKey) ?? 0) + row.totalTokens)
+  })
 
-  const topModel = [...byModel.entries()].sort((left, right) => right[1] - left[1])[0]?.[0] ?? null
-  const topProject =
-    [...byProject.entries()].sort((left, right) => right[1] - left[1])[0]?.[0] ?? null
+  const topModel = highestUsageKey(byModel)
+  const topProject = highestUsageProjectLabel(byProject, filteredDaily)
 
   return {
     scope,
@@ -71,7 +82,7 @@ export function buildSummary(
     outputTokens,
     reasoningOutputTokens,
     totalTokens,
-    estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null,
+    ...price,
     topModel,
     topProject,
     hasAnyCodexData: filteredSessions.length > 0 || filteredDaily.length > 0
@@ -111,11 +122,15 @@ export function buildBreakdown(
 ): CodexUsageBreakdownRow[] {
   const rows = new Map<string, CodexUsageBreakdownRow>()
   const filteredDaily = getFilteredDaily(state, scope, range)
+  if (filteredDaily.length === 0) {
+    return []
+  }
   const filteredSessions = getFilteredSessions(state, scope, range)
 
   for (const daily of filteredDaily) {
-    const key = kind === 'model' ? (daily.model ?? 'unknown') : daily.projectKey
-    const label = kind === 'model' ? (daily.model ?? 'Unknown model') : daily.projectLabel
+    const key = kind === 'model' ? withoutFastLabel(daily.model ?? 'unknown') : daily.projectKey
+    const label =
+      kind === 'model' ? withoutFastLabel(daily.model ?? 'Unknown model') : daily.projectLabel
     const existing = rows.get(key) ?? {
       key,
       label,
@@ -136,6 +151,11 @@ export function buildBreakdown(
     existing.reasoningOutputTokens += daily.reasoningOutputTokens
     existing.totalTokens += daily.totalTokens
     existing.hasInferredPricing ||= daily.hasInferredPricing
+    // Fast and standard turns share a row, so price them before they are summed.
+    const cost = kind === 'model' ? estimateCostUsd(daily.model, daily) : null
+    if (cost !== null) {
+      existing.estimatedCostUsd = (existing.estimatedCostUsd ?? 0) + cost
+    }
     rows.set(key, existing)
   }
 
@@ -143,11 +163,12 @@ export function buildBreakdown(
     if (kind === 'model') {
       const seen = new Set<string>()
       for (const model of getScopedSessionModels(session, scope)) {
-        if (seen.has(model.modelKey)) {
+        const key = withoutFastLabel(model.modelKey)
+        if (seen.has(key)) {
           continue
         }
-        seen.add(model.modelKey)
-        const row = rows.get(model.modelKey)
+        seen.add(key)
+        const row = rows.get(key)
         if (row) {
           row.sessions++
         }
@@ -168,15 +189,6 @@ export function buildBreakdown(
         row.sessions++
       }
     }
-  }
-
-  for (const row of rows.values()) {
-    row.estimatedCostUsd = estimateCostUsd(
-      kind === 'model' ? row.key : null,
-      row.inputTokens,
-      row.cachedInputTokens,
-      row.outputTokens
-    )
   }
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)

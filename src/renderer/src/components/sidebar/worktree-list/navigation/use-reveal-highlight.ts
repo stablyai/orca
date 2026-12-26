@@ -1,8 +1,7 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 export type SidebarRevealHighlight = ReturnType<typeof useSidebarRevealHighlight>
 
-// Owns the frames a reveal schedules and the short glow it leaves on the revealed row.
 export function useSidebarRevealHighlight() {
   const [highlightedRevealRowKey, setHighlightedRevealRowKey] = useState<string | null>(null)
   const pendingRevealFrameIdsRef = useRef<Set<number>>(new Set())
@@ -52,12 +51,18 @@ export function useSidebarRevealHighlight() {
     [clearRevealHighlightFrame, clearRevealHighlightTimeout]
   )
 
+  useLayoutEffect(() => {
+    return () => {
+      cancelPendingRevealFrames()
+      clearRevealHighlightFrame()
+      clearRevealHighlightTimeout()
+    }
+  }, [cancelPendingRevealFrames, clearRevealHighlightFrame, clearRevealHighlightTimeout])
+
   return {
     highlightedRevealRowKey,
     cancelPendingRevealFrames,
     schedulePendingRevealFrame,
-    clearRevealHighlightFrame,
-    clearRevealHighlightTimeout,
     flashRevealedRow
   }
 }

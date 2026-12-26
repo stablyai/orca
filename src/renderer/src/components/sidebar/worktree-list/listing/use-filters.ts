@@ -1,106 +1,154 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback } from 'react'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStore } from '@/store'
-import { DEFAULT_SHOW_SLEEPING_WORKSPACES } from '../../../../../../shared/constants'
-import { computeClearFilterActions, sidebarHasActiveFilters } from '../../visible-worktrees'
+import { revealHostInHostFilter } from '../controls/host-filter-reveal'
+import { revealRepoInProjectFilter } from '@/lib/workspace/sidebar-visibility/project-filter-reveal'
+import { sidebarWorkspaceRowFilters } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
+import { useSidebarListFilters } from './use-sidebar-list-filters'
+import type { AppState } from '@/store/types'
+import {
+  readRuntimeStatuses,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import {
+  activeWorkspaceRowFilterKeys,
+  type WorkspaceRowFilters
+} from '../../../../../../shared/workspace-view/workspace-row-filters'
+import type { Worktree } from '../../../../../../shared/worktree/types'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  getWorktreeExecutionHostId,
+  getSettingsFocusedExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import {
+  isAutomationGeneratedWorkspace,
+  isCliCreatedWorkspace,
+  isDefaultBranchWorkspace,
+  isDetachedHeadWorkspace
+} from '../../../../../../shared/worktree/visibility/workspace-kinds'
+import { getFolderWorkspaceExecutionHostIdForRows } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import {
+  getPairedDeviceIdsByEnvironment,
+  isWorkspaceOwnedBySomeoneElse
+} from '../../../../../../shared/workspace-view/workspace-creator-visibility'
+import { createSleepingSweepHiddenCheck } from '@/lib/workspace/sidebar-visibility/sleeping-sweep-visibility'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 
 export type SidebarWorktreeFilters = ReturnType<typeof useSidebarWorktreeFilters>
 
-// Every sidebar filter, plus the single escape hatch that resets all of them.
+type RevealContext = {
+  state: AppState
+  statuses: RuntimeStatuses
+  worktree: Worktree
+  repo: Repo | undefined
+  targetHostId: ExecutionHostId
+}
+
+/** Require every shared filter key to provide a reveal action so new filters cannot omit recovery. */
+const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContext) => void> = {
+  filterRepoIds: ({ state, worktree }) => {
+    if (!worktree.id.startsWith('folder:')) {
+      revealRepoInProjectFilter(state, worktree.repoId)
+    }
+  },
+  visibleHostIds: ({ state, targetHostId }) => revealHostInHostFilter(state, targetHostId),
+  hideDefaultBranchWorkspace: ({ state, worktree, repo }) => {
+    if (isDefaultBranchWorkspace(worktree, repo)) {
+      state.setHideDefaultBranchWorkspace(false)
+    }
+  },
+  hideAutomationGeneratedWorkspaces: ({ state, worktree }) => {
+    if (isAutomationGeneratedWorkspace(worktree)) {
+      state.setHideAutomationGeneratedWorkspaces(false)
+    }
+  },
+  hideCliCreatedWorkspaces: ({ state, worktree }) => {
+    if (isCliCreatedWorkspace(worktree)) {
+      state.setHideCliCreatedWorkspaces(false)
+    }
+  },
+  hideDetachedHeadWorkspaces: ({ state, worktree }) => {
+    if (isDetachedHeadWorkspace(worktree)) {
+      state.setHideDetachedHeadWorkspaces(false)
+    }
+  },
+  hideWorkspacesFromOtherDevices: ({ state, statuses, worktree }) => {
+    const pairedDeviceIds = getPairedDeviceIdsByEnvironment(state.runtimeEnvironments, statuses)
+    if (isWorkspaceOwnedBySomeoneElse(worktree, pairedDeviceIds)) {
+      state.setHideWorkspacesFromOtherDevices(false)
+    }
+  },
+  hideSleepingWorkspaces: ({ state, worktree }) => {
+    if (createSleepingSweepHiddenCheck(state)(worktree)) {
+      state.setShowSleepingWorkspaces(true)
+    }
+  },
+  // Turning the exemption off only narrows; "Hide sleeping" above is what reveals.
+  alwaysShowDefaultBranchWorkspace: () => {}
+}
+
+function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo | undefined) {
+  const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
+  const workspaceScope = parseWorkspaceKey(worktree.id)
+  if (workspaceScope?.type === 'folder') {
+    const folderWorkspace = selectFolderWorkspaces(state).find(
+      (candidate) => candidate.id === workspaceScope.folderWorkspaceId
+    )
+    if (folderWorkspace) {
+      return getFolderWorkspaceExecutionHostIdForRows({
+        folderWorkspace,
+        projectGroup: state.projectGroups.find(
+          (candidate) => candidate.id === folderWorkspace.projectGroupId
+        ),
+        defaultHostId
+      })
+    }
+  }
+  return getWorktreeExecutionHostId(worktree, repo, defaultHostId)
+}
+
 export function useSidebarWorktreeFilters() {
-  const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
-  const filterRepoIds = useAppStore((s) => s.filterRepoIds)
-  const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
-  const hideAutomationGeneratedWorkspaces = useAppStore((s) => s.hideAutomationGeneratedWorkspaces)
-  const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
-  const hideDetachedHeadWorkspaces = useAppStore((s) => s.hideDetachedHeadWorkspaces)
-  const hideWorkspacesFromOtherDevices = useAppStore((s) => s.hideWorkspacesFromOtherDevices)
-  const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
-  const visibleWorkspaceHostIds = useAppStore((s) => s.visibleWorkspaceHostIds)
-  const workspaceHostScope = useAppStore((s) => s.workspaceHostScope)
-
-  const setShowSleepingWorkspaces = useAppStore((s) => s.setShowSleepingWorkspaces)
-  const setHideDefaultBranchWorkspace = useAppStore((s) => s.setHideDefaultBranchWorkspace)
-  const setHideAutomationGeneratedWorkspaces = useAppStore(
-    (s) => s.setHideAutomationGeneratedWorkspaces
-  )
-  const setHideCliCreatedWorkspaces = useAppStore((s) => s.setHideCliCreatedWorkspaces)
-  const setHideDetachedHeadWorkspaces = useAppStore((s) => s.setHideDetachedHeadWorkspaces)
-  const setHideWorkspacesFromOtherDevices = useAppStore((s) => s.setHideWorkspacesFromOtherDevices)
-  const setAlwaysShowDefaultBranchWorkspace = useAppStore(
-    (s) => s.setAlwaysShowDefaultBranchWorkspace
-  )
-  const setFilterRepoIds = useAppStore((s) => s.setFilterRepoIds)
-  const setVisibleWorkspaceHostIds = useAppStore((s) => s.setVisibleWorkspaceHostIds)
-
-  // Why: count hideDefaultBranchWorkspace as a filter so the Clear Filters escape hatch stays reachable when it alone empties the list.
-  const filterState = useMemo(
-    () => ({
-      showSleepingWorkspaces,
-      filterRepoIds,
-      hideDefaultBranchWorkspace,
-      hideAutomationGeneratedWorkspaces,
-      hideCliCreatedWorkspaces,
-      hideDetachedHeadWorkspaces,
-      hideWorkspacesFromOtherDevices,
-      alwaysShowDefaultBranchWorkspace,
-      visibleWorkspaceHostIds,
-      workspaceHostScope
-    }),
-    [
-      showSleepingWorkspaces,
-      filterRepoIds,
-      hideDefaultBranchWorkspace,
-      hideAutomationGeneratedWorkspaces,
-      hideCliCreatedWorkspaces,
-      hideDetachedHeadWorkspaces,
-      hideWorkspacesFromOtherDevices,
-      alwaysShowDefaultBranchWorkspace,
-      visibleWorkspaceHostIds,
-      workspaceHostScope
-    ]
+  const { filterState, hasFilters, clearFilters, projectScoped, ignorePoppedOut } =
+    useSidebarListFilters()
+  const revealWorkspaceFilters = useCallback(
+    (worktree: Worktree) => {
+      const state = useAppStore.getState()
+      const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
+      const targetHostId = getRevealTargetHostId(state, worktree, repo)
+      const context = {
+        state,
+        statuses: readRuntimeStatuses(),
+        worktree,
+        repo,
+        targetHostId
+      }
+      for (const key of activeWorkspaceRowFilterKeys(
+        sidebarWorkspaceRowFilters(state, { ignoreProjectAndHost: projectScoped })
+      )) {
+        REVEAL_WORKSPACE[key](context)
+      }
+      if (
+        !ignorePoppedOut &&
+        state.hidePoppedOutWorkspaces &&
+        getWorkspaceMarkerWindowKey(worktree.id, targetHostId) !== null
+      ) {
+        state.setHidePoppedOutWorkspaces(false)
+      }
+      if (
+        state.hideBotCreatedWorkspaces &&
+        readBotHiddenWorktreeIdentities(state, context.statuses).has(
+          getWorktreeHostIdentity(worktree)
+        )
+      ) {
+        state.setHideBotCreatedWorkspaces(false)
+      }
+    },
+    [ignorePoppedOut, projectScoped]
   )
 
-  const clearFilters = useCallback(() => {
-    const actions = computeClearFilterActions(filterState)
-    if (actions.resetShowSleepingWorkspaces) {
-      setShowSleepingWorkspaces(DEFAULT_SHOW_SLEEPING_WORKSPACES)
-    }
-    if (actions.resetFilterRepoIds) {
-      setFilterRepoIds([])
-    }
-    if (actions.resetHideDefaultBranchWorkspace) {
-      setHideDefaultBranchWorkspace(false)
-    }
-    if (actions.resetHideAutomationGeneratedWorkspaces) {
-      setHideAutomationGeneratedWorkspaces(false)
-    }
-    if (actions.resetHideCliCreatedWorkspaces) {
-      setHideCliCreatedWorkspaces(false)
-    }
-    if (actions.resetHideDetachedHeadWorkspaces) {
-      setHideDetachedHeadWorkspaces(false)
-    }
-    if (actions.resetHideWorkspacesFromOtherDevices) {
-      setHideWorkspacesFromOtherDevices(false)
-    }
-    if (actions.resetAlwaysShowDefaultBranchWorkspace) {
-      setAlwaysShowDefaultBranchWorkspace(true)
-    }
-    if (actions.resetVisibleWorkspaceHostIds) {
-      setVisibleWorkspaceHostIds(null)
-    }
-  }, [
-    setShowSleepingWorkspaces,
-    setFilterRepoIds,
-    setHideDefaultBranchWorkspace,
-    setHideAutomationGeneratedWorkspaces,
-    setHideCliCreatedWorkspaces,
-    setHideDetachedHeadWorkspaces,
-    setHideWorkspacesFromOtherDevices,
-    setAlwaysShowDefaultBranchWorkspace,
-    setVisibleWorkspaceHostIds,
-    filterState
-  ])
-
-  return { filterState, hasFilters: sidebarHasActiveFilters(filterState), clearFilters }
+  return { filterState, hasFilters, clearFilters, revealWorkspaceFilters }
 }

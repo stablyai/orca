@@ -1,150 +1,158 @@
-import { randomUUID } from 'node:crypto'
+import { withOrcaClaudeChatEntrypoint } from '../../shared/agent-launch/startup/claude-chat-entrypoint'
+import { loadClaudeAgentSdk } from './claude-agent-sdk-loader'
+import { claudeStartupAnswerObservation } from './child-process/claude-startup-answer-observation'
+import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
 import type * as ClaudeAgentSdk from '@anthropic-ai/claude-agent-sdk'
 import type { CanUseTool, OnUserDialog, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
-import { spawnProcess } from '../../shared/child-process/run-process'
+import { spawnProcess } from '@orca/process-host'
+import { buildClaudeChildProcessEnv } from './child-process/claude-child-process-environment'
+import { withoutInheritedClaudeConfigDir } from './structured/launch/claude-config-dir-pin'
+import { withoutRejectedClaudeApiKey } from './configuration/claude-rejected-api-key'
 import {
-  markClaudeStructuredChildExited,
-  markClaudeStructuredChildSpawned
-} from '../claude-accounts/live-pty-gate'
-import { buildClaudeChildProcessEnv } from './claude-child-process-environment'
-import {
-  ClaudeControlRequestError,
   createClaudeControlSurface,
   type ClaudeControlSurface
-} from './claude-agent-sdk-control-requests'
-import { createClaudeChildTreeReaper, proveClaudeChildExit } from './claude-agent-sdk-exit-proof'
-import type { DescendantTreeVerdict } from '../pty-descendant-exit-verification'
-import { createClaudeCodeProcessSpawn } from './claude-agent-sdk-process-spawn'
-import { createClaudeUserMessageQueue } from './claude-agent-sdk-user-message-queue'
-import type { ClaudeStructuredSdkOptions } from './claude-structured-launch-resolution'
+} from './sdk-transport/claude-agent-sdk-control-requests'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
+import { claudeChildCloseProven } from './child-process/claude-child-exit-proof-ladder'
+import { createClaudeCodeProcessSpawn } from './child-process/claude-agent-sdk-process-spawn'
+import {
+  claudeUnwrittenUserMessageError,
+  createClaudeUserMessageQueue
+} from './sdk-transport/claude-agent-sdk-user-message-queue'
+import type { ClaudeStructuredSdkOptions } from './structured/launch/claude-structured-launch-resolution'
+import { withProviderSpawnAbsence } from '../provider-process/provider-executable-missing'
+import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-exit-error'
+import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
+import type { ProviderProcessCloseOptions } from '../provider-process/provider-process-close'
+import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
+import { isRecord } from '#shared/validation/record'
 
-export { ClaudeControlRequestError }
-
-/**
- * The SDK is loaded at the structured-Claude boundary rather than by this module's
- * import. The ordinary runtime's class graph statically reaches this file, and the
- * SDK sets `process.env.NoDefaultCurrentDirectoryInExePath` at import time — a
- * Windows executable-search change that a user who never leaves the terminal/TUI
- * path never opted into, and a missing SDK would fail runtime startup. Memoized,
- * so a session pays the import once per process rather than once per connection.
- */
-let claudeAgentSdk: Promise<typeof ClaudeAgentSdk> | null = null
-
-function loadClaudeAgentSdk(): Promise<typeof ClaudeAgentSdk> {
-  claudeAgentSdk ??= import('@anthropic-ai/claude-agent-sdk')
-  return claudeAgentSdk
-}
+/** Bound output draining after proven exit so inherited pipes cannot hold close open. */
+export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
 
 export type ClaudeStreamJsonLaunch = {
   /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
   pathToClaudeCodeExecutable: string
+  prefixArgs?: readonly string[]
   options: ClaudeStructuredSdkOptions
   cwd: string
   env?: Record<string, string>
+  /** Delete these keys after merging inherited and launch env. */
+  envToDelete?: readonly string[]
+  /** Runs with the child's final cwd and env just before it spawns. */
+  beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
+  /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
+  relayChatKey?: string
 }
 
 export type ClaudeStreamJsonConnectionHandlers = {
   onMessage?: (message: Record<string, unknown>) => void
-  /**
-   * The SDK owns inbound permission control: it hands `can_use_tool` to this callback with
-   * a stable requestId and an abort signal, dedups duplicate delivery, and matches the
-   * response by request_id itself. Setting it makes the SDK pass `--permission-prompt-tool
-   * stdio` automatically; it must not be paired with `permissionPromptToolName`.
-   */
+  /** Raw stdout before the SDK reads it, for state that must keep wire order with permission requests. */
+  onStdout?: (chunk: Buffer | string) => void
+  /** The connection is to an agent kept from before this app, ahead of any of its output; may
+   *  return a raw stdout observer for the kept connection. */
+  onReattach?: () => ((chunk: string) => void) | void
+  /** The SDK handles request IDs, aborts and deduplication; cannot combine with permissionPromptToolName. */
   canUseTool?: CanUseTool
   /** `request_user_dialog` control; the CLI only emits kinds declared in `supportedDialogKinds`. */
   onUserDialog?: OnUserDialog
-  /** A transport/process fault that is not itself first-hand root exit proof. */
+  /** An MCP server's request for input; without it the SDK declines every one. */
+  onElicitation?: ClaudeAgentSdk.OnElicitation
+  /** A transport/process fault; a physical root exit arrives marked observed and is followed by onExit. */
   onFault?: (error: Error) => void
-  onExit?: (error: Error) => void
+  /** Report observed root exit once; expected stays true even after an unproven close attempt. */
+  onExit?: (error: Error, exit?: { expected: boolean }) => void
 }
 
-/**
- * Two questions with their own evidence. The root's verdict is first-hand: Orca's
- * own child handle reported exit, or reported error then close before it ever had
- * a pid. The tree's comes from bounded descendant verification, and `unverifiable`
- * is never collapsed into either neighbour.
- */
+/** Root proof comes from our child handle or processless settlement; tree proof is independently verified. */
 export type ClaudeChildExitVerdict = {
-  root: 'exited' | 'live' | 'processless'
+  root: DescendantTreeVerdict
   tree: DescendantTreeVerdict
+  processless?: boolean
+  killDelivered?: true
+  outcomeLost?: true
 }
 
 export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   readonly pid: number | undefined
+  /** Settles once the CLI starts or its launch fails. */
+  readonly spawned?: Promise<void>
   readonly closed: boolean
+  /** Its transport failed while no close was asked for and its agent was not seen to exit. */
+  readonly faulted?: boolean
   /** What the ladder has observed so far; read after a `close()` that returned false. */
   readonly exitVerdict: ClaudeChildExitVerdict
-  send: (message: Record<string, unknown>) => Promise<void>
+  readonly executableMissing?: boolean
+  /** Handed to the terminal host at quit, where the agent keeps running. */
+  readonly handedOff?: boolean
+  exited?: Promise<Error>
+  startupFailure?: () => Error | undefined
+  pauseReading?: () => void
+  resumeReading?: () => void
+  send: (message: Record<string, unknown>, beforeDispatch?: () => Promise<void>) => Promise<void>
   /** Resolves true after processless settlement, or root exit plus observed tree exit. */
-  close: () => Promise<boolean>
-}
-
-type ExitStatus = { code: number | null; signal: NodeJS.Signals | null }
-
-function exitError(stderrTail: string, status: ExitStatus | null, cause?: Error): Error {
-  const detail = stderrTail.trim()
-  // The status is the diagnostic a signed-out or refused start leaves behind;
-  // it has to survive every wrapper between here and the user.
-  const how =
-    status?.signal !== null && status?.signal !== undefined
-      ? ` (signal ${status.signal})`
-      : status?.code !== null && status?.code !== undefined
-        ? ` (code ${status.code})`
-        : ''
-  const message = `claude stream-json exited${how}${detail ? `: ${detail}` : ''}`
-  return cause ? new Error(message, { cause }) : new Error(message)
+  close: (options?: ProviderProcessCloseOptions) => Promise<boolean>
 }
 
 export async function openClaudeStreamJsonConnection(
   launch: ClaudeStreamJsonLaunch,
   handlers: ClaudeStreamJsonConnectionHandlers = {},
-  spawnImpl: typeof spawnProcess = spawnProcess,
+  spawnImpl: ProviderProcessSpawner = spawnProcess,
   queryImpl?: typeof ClaudeAgentSdk.query
 ): Promise<ClaudeStreamJsonConnection> {
   const { query } = await loadClaudeAgentSdk()
-  const spawner = createClaudeCodeProcessSpawn(spawnImpl)
+  const startup = claudeStartupAnswerObservation(handlers.onStdout)
+  const spawner = createClaudeCodeProcessSpawn(spawnImpl, process.platform, launch, startup.feed)
+  // Always supply scrubbed env to prevent ambient auth leaks; only launch.env may pin CLAUDE_CONFIG_DIR.
+  const inheritedEnv = withoutInheritedClaudeConfigDir(process.env)
+  const env = await withoutRejectedClaudeApiKey(
+    buildClaudeChildProcessEnv(launch.env, { inheritedEnv, envToDelete: launch.envToDelete })
+  )
+  await launch.beforeSpawn?.(launch.cwd, env)
   const inbox = createClaudeUserMessageQueue()
   const session = (queryImpl ?? query)({
     prompt: inbox.messages,
     options: {
       ...launch.options,
       cwd: launch.cwd,
-      // Why env is never omitted: the SDK inherits process.env when it is, which is
-      // exactly the ambient ANTHROPIC_* auth leak this lane already shipped once.
-      env: buildClaudeChildProcessEnv(launch.env, { scrubConfiguredChildSessionStamps: true }),
+      env: withOrcaClaudeChatEntrypoint(env, process.platform),
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
       spawnClaudeCodeProcess: spawner.spawn,
-      ...(handlers.canUseTool ? { canUseTool: handlers.canUseTool } : {}),
+      ...spawner.agentEndedCanUseTool(handlers.canUseTool),
+      ...spawner.agentEndedOnElicitation(handlers.onElicitation),
       ...(handlers.onUserDialog ? { onUserDialog: handlers.onUserDialog } : {})
     }
   })
-  const child = spawner.child
-  if (!child) {
+  // A failed launch also fails the stand-in the SDK holds, which ends the query.
+  await spawner.bound
+  const managed = spawner.managed
+  const child = managed?.child
+  if (!child || !managed) {
     throw new Error('the claude agent SDK returned without spawning a child')
   }
-  // This child owns the account's credentials for as long as it runs, exactly as a
-  // Claude PTY does — hold the OAuth-refresh gate so a managed refresh cannot rotate
-  // the single-use token out from under it mid-turn. Entered below, once a release
-  // path exists.
-  const authGateKey = randomUUID()
-  const releaseAuthGate = (): void => markClaudeStructuredChildExited(authGateKey)
-  let exited = false
-  let exitStatus: ExitStatus | null = null
+  const exited = Promise.withResolvers<Error>()
   let closing = false
-  let processless = false
-  let prePidSpawnError = false
   let terminalError: Error | null = null
   let faultReported = false
   let exitReported = false
   let closePromise: Promise<boolean> | null = null
-  // One reaper per child: every close attempt and error-path reap shares its proof.
-  const rootSettled = (): boolean => exited || processless
-  const tree = createClaudeChildTreeReaper(child, { exited: rootSettled })
+  let readingBarrier: PromiseWithResolvers<void> | null = null
+  const pauseReading = (): void => {
+    if (closing || managed.rootVerdict === 'exited' || terminalError || readingBarrier) {
+      return
+    }
+    readingBarrier = Promise.withResolvers<void>()
+  }
+  const resumeReading = (): void => {
+    readingBarrier?.resolve()
+    readingBarrier = null
+  }
+  const waitUntilReadable = (): Promise<void> => readingBarrier?.promise ?? Promise.resolve()
+  // Share descendant evidence across close retries and fault cleanup.
+  const tree = spawner.treeReaper(() => managed.rootVerdict === 'exited')
 
-  // Arm lazily on actual child output instead of issuing a process-table scan for
-  // every session at startup. A natural SDK exit can race a later close, while
-  // output-triggered observation still catches the usual live-child window.
+  // Observe descendants on first output to avoid startup scans while still catching natural-exit races.
   let outputObservationArmed = false
   const armTreeOnOutput = (): void => {
     if (outputObservationArmed) {
@@ -154,129 +162,181 @@ export async function openClaudeStreamJsonConnection(
     void (tree.refresh?.() ?? tree.capture())
   }
   child.stderr.on('data', armTreeOnOutput)
-  // The SDK may synchronously spawn the CLI and consume an early stderr chunk
-  // before this connection can attach its listener; the bounded tail preserves
-  // that observation for the same lazy arm.
-  if (spawner.stderrTail.length > 0) {
+  // The SDK may consume early stderr synchronously; its bounded tail preserves that observation.
+  if (managed.stderrTail().length > 0) {
     armTreeOnOutput()
   }
 
-  let settleExit = (): void => {}
-  const exitPromise = new Promise<void>((resolve) => {
-    settleExit = resolve
-  })
-  const markExited = (): void => {
-    exited = true
-    releaseAuthGate()
-    settleExit()
-  }
-  child.on('exit', (code, signal) => {
-    exitStatus = { code, signal }
-    markExited()
-    handleUnexpectedEnd()
-  })
-
-  const handleUnexpectedEnd = (cause?: Error): void => {
-    terminalError ??= exitError(spawner.stderrTail, exitStatus, cause)
+  const handleUnexpectedEnd = (cause?: Error, settled = false): void => {
+    resumeReading()
+    if (!terminalError) {
+      const error = claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause)
+      terminalError = withProviderSpawnAbsence(error, managed.spawnAbsence)
+    }
+    withLostProviderOutcome(terminalError, child)
+    // Drained EOF can reach the SDK before the same child's exit/close publishes its proof.
+    if (child.outcomeLost && !managed.exitStatus && !settled) {
+      return
+    }
+    // One physical exit reaches both callbacks; mark it first so onFault cannot treat it as live-root.
+    if (managed.rootExitObserved && !closing) {
+      withObservedProviderExit(terminalError)
+    }
     inbox.fail(terminalError)
     if (!closing && !faultReported) {
       faultReported = true
       handlers.onFault?.(terminalError)
     }
-    if (!closing && exited && !exitReported) {
+    if (managed.rootVerdict === 'exited' && !managed.processless && !exitReported) {
       exitReported = true
-      handlers.onExit?.(terminalError)
+      handlers.onExit?.(terminalError, { expected: closing })
+      exited.resolve(terminalError)
     }
   }
 
-  void (async () => {
-    for await (const message of session) {
-      handlers.onMessage?.(message as unknown as Record<string, unknown>)
+  const handleTransportFailure = async (error: Error): Promise<void> => {
+    if (!closing && managed.rootVerdict !== 'exited') {
+      await tree.reap()
     }
-  })().catch((error: unknown) => {
-    // The SDK ends its generator in error when the child dies or the transport
-    // fails; a transport failure with a live child still has to reap the tree.
-    if (!closing && !exited) {
-      void tree.reap()
-    }
-    handleUnexpectedEnd(error instanceof Error ? error : new Error(String(error)))
-  })
+    // A broken pipe can precede the same child's spawn failure or drained exit diagnostic.
+    await withTimeout(managed.exitPromise, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, undefined)
+    handleUnexpectedEnd(error)
+  }
 
-  child.on('error', (error) => {
-    if (spawner.pid === undefined) {
-      prePidSpawnError = true
+  const readerDone = (async () => {
+    try {
+      const iterator = session[Symbol.asyncIterator]()
+      let completed = false
+      try {
+        for (;;) {
+          await waitUntilReadable()
+          const next = await iterator.next()
+          if (next.done) {
+            completed = true
+            break
+          }
+          await waitUntilReadable()
+          if (!isRecord(next.value)) {
+            throw new Error('claude stream-json yielded a non-object message')
+          }
+          handlers.onMessage?.(next.value)
+          spawner.handled(next.value)
+        }
+      } finally {
+        if (!completed) {
+          await iterator.return?.()
+        }
+      }
+    } catch (error: unknown) {
+      await handleTransportFailure(error instanceof Error ? error : new Error(String(error)))
     }
-    if (!closing && !exited) {
+  })()
+
+  managed.onExit(() => handleUnexpectedEnd())
+  child.on('error', (error) => {
+    if (!closing && managed.rootVerdict !== 'exited') {
       void tree.reap()
     }
     handleUnexpectedEnd(error)
   })
-  child.on('close', () => {
-    // Covers the spawn-failure path too, where no 'exit' ever arrives.
-    releaseAuthGate()
-    if (prePidSpawnError && spawner.pid === undefined) {
-      processless = true
-      settleExit()
-    }
-    handleUnexpectedEnd()
-  })
+  child.on('close', () => handleUnexpectedEnd(undefined, true))
   child.stdin.on('error', (error) => {
     if (!closing) {
-      void tree.reap()
-      handleUnexpectedEnd(error)
+      void handleTransportFailure(error)
     }
   })
-  // Why here and not at spawn: a structured gate entry is deliberately unpersisted, so
-  // confirmSeededClaudeLivePtys can never reconcile a stray one and a leak defers the
-  // managed OAuth refresh for the life of the process. Entering only after 'exit' and
-  // 'close' are attached makes that unreachable — any later throw still leaves a
-  // listener that releases. Nothing between spawn and here can yield, so the child
-  // cannot end before the gate is entered.
-  markClaudeStructuredChildSpawned(authGateKey)
 
-  const send = (message: Record<string, unknown>): Promise<void> => {
-    if (closing || exited || terminalError || child.stdin.destroyed || !child.stdin.writable) {
-      return Promise.reject(terminalError ?? new Error('claude stream-json connection is closed'))
+  const send: ClaudeStreamJsonConnection['send'] = (message, beforeDispatch) => {
+    if (
+      closing ||
+      managed.rootVerdict === 'exited' ||
+      terminalError ||
+      child.stdin.destroyed ||
+      !child.stdin.writable
+    ) {
+      return Promise.reject(
+        claudeUnwrittenUserMessageError(
+          terminalError ?? new Error('claude stream-json connection is closed')
+        )
+      )
     }
-    return inbox.push(message as unknown as SDKUserMessage)
+    startup.finish()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatch constructs the SDK user envelope after mapping every content block.
+    return inbox.push(message as unknown as SDKUserMessage, beforeDispatch)
   }
 
-  const close = (): Promise<boolean> => {
+  const isHandedOff = (): boolean => 'handedOff' in child && child.handedOff === true
+
+  const close = (options?: ProviderProcessCloseOptions): Promise<boolean> => {
     closePromise ??= (async () => {
       closing = true
-      // Arm the descendant proof before ending stdin. The SDK may exit the root
-      // immediately; a post-exit walk cannot recover descendants that reparented.
+      resumeReading()
+      const refresh = child.waitForClaudeRefresh?.()
+      if (refresh) {
+        await refresh
+      }
+      // Capture before stopping: exited roots can leave reparented descendants undiscoverable.
       await (tree.refresh?.() ?? tree.capture())
       inbox.end()
-      const proven = await proveClaudeChildExit({
-        child,
-        exitPromise,
-        exited: rootSettled,
-        tree
-      })
+      const result = await managed.closeWriter(tree, options)
       inbox.fail(new Error('claude stream-json connection closed'))
-      if (!proven) {
+      if (!claudeChildCloseProven(result) && result.killDelivered !== true) {
+        if (managed.lastCloseResult?.root === 'exited' && managed.lastCloseResult.tree === 'live') {
+          console.warn('[claude-stream-json] root exited but a descendant survived the close:', {
+            pid: spawner.pid
+          })
+        }
         closePromise = null
+        return false
       }
-      return proven
+      if (
+        !isHandedOff() &&
+        (await withTimeout<void | false>(readerDone, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, false)) ===
+          false
+      ) {
+        console.warn('[claude-stream-json] output still open after the proven exit:', {
+          pid: spawner.pid
+        })
+      }
+      startup.finish()
+      return true
     })()
     return closePromise
   }
 
   return {
     ...createClaudeControlSurface(session),
+    startupFailure: startup.failure,
+    exited: exited.promise,
+    spawned: spawner.spawned,
     get pid() {
       return spawner.pid
     },
     get closed() {
-      return closing || exited || terminalError !== null
+      return closing || managed.rootVerdict === 'exited' || terminalError !== null
+    },
+    get faulted() {
+      return terminalError !== null && !closing && managed.rootVerdict !== 'exited'
+    },
+    get executableMissing() {
+      return managed.executableMissing
+    },
+    get handedOff() {
+      return isHandedOff()
     },
     get exitVerdict() {
+      const killDelivered = Boolean(tree.killDelivered || managed.lastCloseResult?.killDelivered)
+      const outcomeLost = Boolean(managed.exitStatus?.outcomeLost || child.outcomeLost)
       return {
-        root: processless ? 'processless' : exited ? 'exited' : 'live',
-        tree: tree.treeVerdict
+        root: managed.rootVerdict,
+        tree: tree.treeVerdict,
+        ...(killDelivered ? { killDelivered: true as const } : {}),
+        ...(outcomeLost ? { outcomeLost: true as const } : {}),
+        ...(managed.processless ? { processless: true } : {})
       } as const
     },
+    pauseReading,
+    resumeReading,
     send,
     close
   }

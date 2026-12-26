@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+import { buildPaletteTabDocument } from './tab-document'
+import { matchPaletteTabDocument, preparePaletteTabQuery } from './tab-match'
+
+function match(
+  query: string,
+  paths: { secondary: string[]; container: string[] },
+  title = 'app.ts'
+) {
+  const prepared = preparePaletteTabQuery(query)
+  if (!prepared) {
+    throw new Error(`query "${query}" did not prepare`)
+  }
+  const document = buildPaletteTabDocument({
+    id: 'tab-1',
+    title,
+    secondaryTexts: paths.secondary,
+    containerSecondaryTexts: paths.container,
+    worktreeName: 'Notification revamp',
+    branch: 'demo/notification-revamp',
+    repoName: 'acme/orca'
+  })
+  return matchPaletteTabDocument(document, prepared)
+}
+
+describe('editor tab titles with a Turkish İ', () => {
+  const NO_PATHS = { secondary: [], container: [] }
+
+  it.each([
+    ['ist', 'İstanbul.md', 3],
+    ['İst', 'istanbul.md', 3],
+    ['bil', 'BİLGİ.md', 3]
+  ])('matches %s against the Turkish title %s', (query, title, end) => {
+    expect(match(query, NO_PATHS, title)?.titleRanges).toEqual([{ start: 0, end }])
+  })
+})

@@ -1,16 +1,12 @@
-import type { StateCreator } from 'zustand'
+import type { RpcResultByMethod } from '../../../../shared/rpc-contract/rpc-result-by-method'
+import { initializeNewRootProjectGroupOrder } from './project-group-update-persistence'
 import { toast } from 'sonner'
-import type { AppState } from '../types'
-import type {
-  NestedRepoScanResult,
-  ProjectGroupImportResult
-} from '../../../../shared/project-group-types'
-import {
-  callRuntimeRpc,
-  getActiveRuntimeTarget,
-  settingsForRuntimeOwner
-} from '../../runtime/runtime-rpc-client'
+import type { AppStoreGet, AppStoreSet } from '../types'
+import type { NestedRepoScanResult } from '../../../../shared/project/groups/project-group-types'
+import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
+import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { RepoSlice } from '../repos/repo-state'
 
 export function normalizeNestedRepoScanResult(scan: NestedRepoScanResult): NestedRepoScanResult {
@@ -24,18 +20,17 @@ export function normalizeNestedRepoScanResult(scan: NestedRepoScanResult): Neste
 }
 
 export function createNestedRepositoryActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'scanNestedRepos' | 'cancelNestedRepoScan' | 'importNestedRepos'> {
   return {
     scanNestedRepos: async (path, connectionId, controls) => {
       try {
-        const target = getActiveRuntimeTarget(
-          settingsForRuntimeOwner(get().settings, controls?.runtimeEnvironmentId)
-        )
+        // Why: Add Project scans on the host the user picked; there is no row yet.
+        const target = runtimeTargetForOwnerEnvironment(controls.runtimeEnvironmentId)
         if (target.kind === 'local') {
           const unsubscribe =
-            controls?.scanId && controls.onProgress
+            controls.scanId && controls.onProgress
               ? window.api.projectGroups.onNestedScanProgress(({ scanId, scan }) => {
                   if (scanId === controls.scanId) {
                     controls.onProgress?.(normalizeNestedRepoScanResult(scan))
@@ -47,7 +42,8 @@ export function createNestedRepositoryActions(
               await window.api.projectGroups.scanNested({
                 path,
                 connectionId,
-                scanId: controls?.scanId
+                scanId: controls.scanId,
+                options: { reportProgress: Boolean(unsubscribe) }
               })
             )
           } finally {
@@ -55,7 +51,7 @@ export function createNestedRepositoryActions(
           }
         }
         return normalizeNestedRepoScanResult(
-          await callRuntimeRpc<NestedRepoScanResult>(
+          await callRuntimeRpc(
             target,
             'projectGroup.scanNested',
             { path },
@@ -71,9 +67,7 @@ export function createNestedRepositoryActions(
 
     cancelNestedRepoScan: async (scanId, options) => {
       try {
-        const target = getActiveRuntimeTarget(
-          settingsForRuntimeOwner(get().settings, options?.runtimeEnvironmentId)
-        )
+        const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
         if (target.kind !== 'local') {
           return false
         }
@@ -86,13 +80,12 @@ export function createNestedRepositoryActions(
 
     importNestedRepos: async (args) => {
       try {
-        const target = getActiveRuntimeTarget(
-          settingsForRuntimeOwner(get().settings, args.runtimeEnvironmentId)
-        )
+        const target = runtimeTargetForOwnerEnvironment(args.runtimeEnvironmentId)
+        const knownGroupIds = new Set(get().projectGroups.map((group) => group.id))
         const result =
           target.kind === 'local'
             ? await window.api.projectGroups.importNested(args)
-            : await callRuntimeRpc<ProjectGroupImportResult>(
+            : await callRuntimeRpc<RpcResultByMethod['projectGroup.importNested']>(
                 target,
                 'projectGroup.importNested',
                 {
@@ -104,10 +97,10 @@ export function createNestedRepositoryActions(
                 },
                 { timeoutMs: 60_000 }
               )
-        const catalogOptions =
-          'runtimeEnvironmentId' in args
-            ? { runtimeEnvironmentId: args.runtimeEnvironmentId }
-            : undefined
+        if (result.group && !knownGroupIds.has(result.group.id)) {
+          result.group = await initializeNewRootProjectGroupOrder(target, result.group, get())
+        }
+        const catalogOptions = { runtimeEnvironmentId: args.runtimeEnvironmentId }
         await get().fetchProjectGroups(catalogOptions)
         await get().fetchFolderWorkspaces(catalogOptions)
         await (args.runtimeEnvironmentId
@@ -120,7 +113,7 @@ export function createNestedRepositoryActions(
         toast.error(
           translate('auto.store.slices.repos.6d3318e813', 'Failed to import repositories'),
           {
-            description: err instanceof Error ? err.message : String(err)
+            description: readIpcErrorDetail(err) ?? String(err)
           }
         )
         return null

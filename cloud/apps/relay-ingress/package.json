@@ -1,0 +1,27 @@
+{
+  "name": "@orca-cloud/relay-ingress",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "pnpm clean && tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
+    "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
+    "pretest": "pnpm --filter @orca-cloud/relay-contract build",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json"
+  },
+  "dependencies": {
+    "@orca-cloud/relay-contract": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.2"
+  }
+}

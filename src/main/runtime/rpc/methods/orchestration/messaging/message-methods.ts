@@ -1,169 +1,121 @@
-import { defineMethod, type RpcMethod } from '../../../core'
-import type { TaskStatus } from '../../../../orchestration/db'
+import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
+import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import { inspectedRunAccess, taskCreateAccess, taskUpdateAccess } from '../access/run-access-rules'
+import type { TaskStatus } from '../../../../orchestration/db/orchestration-records'
+import { exposeUtcTimestamp } from '../../../../orchestration/db/utc-timestamp'
+import { abbreviateOrchestrationTasks } from '../../../../../../shared/orchestration/orchestration-task-summary'
+import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../../shared/orchestration-rpc-contract'
-import { abbreviateOrchestrationTasks } from '../../../../../../shared/orchestration-task-summary'
-import { parseOrchestrationTaskDepsFlag } from '../../../../orchestration/task-deps-flag'
-import { resolveRunScope } from '../runs/run-scope'
+import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import type {
+  InboxReplyMessage,
+  InboxReplyPage
+} from '../../../../orchestration/db/messages/inbox-reply-read'
 import {
-  readMutationReplayNudge,
-  stripMutationReplayNudge
-} from '../../../orchestration-mutation-executor'
-import { exposeMessage } from './mailbox-message-receipt'
-import { recordReceiptBeforeNudge, replayMutationNudge } from './mutation-replay-nudge'
-import {
-  ReplyParams,
   InboxParams,
   TaskCreateParams,
-  TaskListParams,
-  TaskUpdateParams
-} from '../schemas'
+  TaskListParams
+} from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { roleMailboxesOf } from '../../../../orchestration/addressing/role-mailbox-reader'
+import { TaskUpdateParams } from './task-update-params'
 
-export const ORCHESTRATION_MESSAGE_METHODS: RpcMethod[] = [
-  defineMethod({
-    name: 'orchestration.reply',
-    params: ReplyParams,
-    handler: async (
-      params,
-      {
-        orchestrationCompatibilityEvidence,
-        runtime,
-        legacyCoordinatorRunId,
-        recordMutationReceipt,
-        replayedMutationReceipt
-      }
-    ) => {
-      const replayNudge = readMutationReplayNudge(replayedMutationReceipt)
-      if (replayNudge) {
-        replayMutationNudge(runtime, replayNudge)
-        return stripMutationReplayNudge(replayedMutationReceipt)
-      }
+export const ORCHESTRATION_MESSAGE_METHODS = [
+  ORCHESTRATION_REPLY_METHOD,
+  defineOrchestrationMethod({
+    name: 'orchestration.inbox',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: InboxParams,
+    access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
+    handler: async (params, { runtime, signal }) => {
       const db = runtime.getOrchestrationDb()
-      const original = db.getMessageById(params.id)
-      if (!original) {
-        throw new Error(`Message not found: ${params.id}`)
+      // Why: an empty list for a mistyped Run (or a `run:` mailbox address) reads as "no mail".
+      if (params.run && !db.runs.getRun(params.run)) {
+        const hint = params.run.startsWith('run:')
+          ? ' --run takes the bare Run id; --terminal takes the run:<id> mailbox.'
+          : ''
+        throw new OrchestrationError('run_not_found', `Run ${params.run} was not found.${hint}`)
       }
-      if (
-        legacyCoordinatorRunId &&
-        (original.run_id !== legacyCoordinatorRunId ||
-          (params.run !== undefined && params.run !== legacyCoordinatorRunId))
-      ) {
-        throw new OrchestrationError(
-          'request_mismatch',
-          `Message ${params.id} does not belong to this adopted Run.`,
-          { effectsApplied: false }
+      // Return empty for stale/unknown handles because historical mail outlives handle deletion.
+      const party = params.terminal ? resolveOrchestrationParty(params.terminal, db) : undefined
+      const mailbox = party?.address
+      const messages: InboxReplyMessage[] = []
+      let limit = params.limit ?? (mailbox === undefined && !params.pendingQuestions ? 20 : 100)
+      let page: InboxReplyPage
+      do {
+        page = await orchestrationReader().read(
+          db,
+          'inboxReply',
+          {
+            mailbox,
+            runId: params.run,
+            pendingQuestions: params.pendingQuestions,
+            limit,
+            beforeSequence: messages.at(-1)?.sequence
+          },
+          signal
         )
-      }
-      if (
-        original.run_id === ORCHESTRATION_LEGACY_RUN_ID ||
-        original.delivery_contract === 'legacy_direct' ||
-        original.delivery_contract === 'audit_only'
-      ) {
-        throw new OrchestrationError(
-          'legacy_read_only',
-          'Legacy orchestration messages are inspect-only; no reply was applied.',
-          { effectsApplied: false }
-        )
-      }
-
-      const question = db.getQuestion(params.id)
-      if (question) {
-        const run = resolveRunScope(runtime, {
-          runId: params.run ?? question.run_id,
-          callerTerminalHandle: params.from,
-          requireCurrentConsumer: true,
-          legacyCoordinatorRunId,
-          callerEvidence: orchestrationCompatibilityEvidence
-        })
-        const answered = db.answerQuestion({
-          messageId: question.message_id,
-          runId: run.id,
-          consumerGeneration: run.consumer_generation,
-          body: params.body
-        })
-        const federated = db.getFederatedDispatch(question.dispatch_id)
-        const receipt = {
-          message: exposeMessage(answered.message),
-          question: answered.question,
-          duplicate: answered.duplicate
-        }
-        if (federated) {
-          db.enqueueFederationRelay({
-            dispatchId: question.dispatch_id,
-            direction: 'to_worker',
-            kind: 'reply',
-            payload: JSON.stringify({
-              questionId: question.message_id,
-              answerMessageId: answered.message.id,
-              body: params.body
-            })
-          })
-          return recordReceiptBeforeNudge(
-            recordMutationReceipt,
-            receipt,
-            () => runtime.ensureOrchestrationFederationRelay(run.id),
-            { kind: 'federation', runId: run.id }
+        messages.push(...page.messages)
+        limit -= page.messages.length
+      } while (page.more)
+      // Why: mail to a Run or Dispatch mailbox reads as an empty personal inbox; name where it is.
+      let otherMailboxes: string[] = []
+      if (party && messages.length === 0 && !params.pendingQuestions) {
+        const paneKey =
+          (party.terminalHandle ? runtime.getTerminalPaneKey(party.terminalHandle) : null) ??
+          party.paneKey
+        const mailboxes = roleMailboxesOf(db, { ...party, paneKey })
+        if (mailboxes.length > 0) {
+          otherMailboxes = await orchestrationReader().read(
+            db,
+            'mailboxesHoldingMail',
+            { mailboxes, runId: params.run },
+            signal
           )
         }
-        return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
-          runtime.notifyMessageArrived(`dispatch:${question.dispatch_id}`, 'status')
-        )
       }
-
-      db.markAsRead([original.id])
-
-      const reply = db.insertMessage({
-        from: params.from ?? original.to_handle,
-        to: original.from_handle,
-        subject: `Re: ${original.subject}`,
-        body: params.body,
-        threadId: original.thread_id ?? original.id,
-        runId: original.run_id
-      })
-
-      const receipt = { message: exposeMessage(reply) }
-      return recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
-        runtime.notifyMessageArrived(reply.to_handle, reply.type)
-      )
+      return {
+        messages,
+        count: messages.length,
+        ...(otherMailboxes.length ? { otherMailboxes } : {})
+      }
     }
   }),
 
-  defineMethod({
-    name: 'orchestration.inbox',
-    params: InboxParams,
-    handler: (params, { runtime }) => {
-      const db = runtime.getOrchestrationDb()
-      // Why: stale/unknown handles return empty rather than error — historical rows survive handle deletion (design doc §3.3).
-      const messages = params.terminal
-        ? db.getAllMessagesForHandle(params.terminal, params.limit)
-        : db.getInbox(params.limit)
-      return { messages, count: messages.length }
-    }
-  }),
-
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.taskCreate',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TaskCreateParams,
-    handler: (params, { orchestrationCompatibilityEvidence, runtime, legacyCoordinatorRunId }) => {
+    access: {
+      kind: 'writes',
+      caller: 'callerTerminalHandle',
+      targets: { run: 'run', parent: 'task', deps: 'task' },
+      rule: taskCreateAccess
+    },
+    handler: (params, { orchestrationCaller, runtime }, { run, deps }) => {
       const db = runtime.getOrchestrationDb()
-      const deps = params.deps ? parseOrchestrationTaskDepsFlag(params.deps) : undefined
-      const run = resolveRunScope(runtime, {
-        runId: params.run,
-        callerTerminalHandle: params.callerTerminalHandle,
-        requireCurrentConsumer: true,
-        legacyCoordinatorRunId,
-        callerEvidence: orchestrationCompatibilityEvidence
-      })
-      const creatorAuthority = params.callerTerminalHandle
-        ? runtime.getOrchestrationDispatchAuthority(params.callerTerminalHandle)
+      // A handle-less session creates root Tasks: Task lineage is recorded by terminal only.
+      const creatorHandle = params.callerTerminalHandle
+        ? orchestrationCallerIdentity(runtime, {
+            handle: params.callerTerminalHandle,
+            session: orchestrationCaller,
+            paneKey: null
+          }).terminalHandle
         : null
-      const task = db.createTask({
+      const creatorAuthority = creatorHandle
+        ? runtime.getOrchestrationDispatchAuthority(creatorHandle)
+        : null
+      const task = db.tasks.createTask({
         spec: params.spec,
         taskTitle: params.taskTitle,
         displayName: params.displayName,
         deps,
         parentId: params.parent,
-        createdByTerminalHandle: params.callerTerminalHandle,
+        createdByTerminalHandle: creatorHandle ?? undefined,
         ...(creatorAuthority?.paneKey && creatorAuthority.processIncarnation
           ? {
               createdByPaneKey: creatorAuthority.paneKey,
@@ -177,24 +129,23 @@ export const ORCHESTRATION_MESSAGE_METHODS: RpcMethod[] = [
     }
   }),
 
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.taskList',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TaskListParams,
-    handler: (params, { orchestrationCompatibilityEvidence, runtime, legacyCoordinatorRunId }) => {
+    access: {
+      kind: 'reads',
+      caller: 'callerTerminalHandle',
+      targets: { run: 'run' },
+      collection: true,
+      rule: inspectedRunAccess
+    },
+    handler: (params, { runtime }, { run }) => {
       const db = runtime.getOrchestrationDb()
-      const explicitRun = params.run ? db.getRun(params.run) : undefined
-      const run =
-        explicitRun?.legacy === 1
-          ? explicitRun
-          : resolveRunScope(runtime, {
-              runId: params.run,
-              callerTerminalHandle: params.callerTerminalHandle,
-              requireCurrentConsumer: params.run === undefined,
-              legacyCoordinatorRunId,
-              callerEvidence: orchestrationCompatibilityEvidence
-            })
-      // Why: listTasksWithDispatch adds assignee_handle + dispatch_id (NULL for non-dispatched), so legacy-shape consumers are unaffected.
-      const joined = db.listTasksWithDispatch({
+      // Add nullable assignee_handle/dispatch_id without changing legacy non-dispatched rows.
+      const joined = db.tasks.listTasksWithDispatch({
         status: params.status as TaskStatus,
         ready: params.ready,
         runId: run.id
@@ -215,26 +166,43 @@ export const ORCHESTRATION_MESSAGE_METHODS: RpcMethod[] = [
     }
   }),
 
-  defineMethod({
+  defineOrchestrationMethod({
     name: 'orchestration.taskUpdate',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TaskUpdateParams,
-    handler: (params, { orchestrationCompatibilityEvidence, runtime, legacyCoordinatorRunId }) => {
+    access: {
+      kind: 'writes',
+      caller: 'callerTerminalHandle',
+      callerPane: 'senderPaneKey',
+      targets: { id: 'task', run: 'run' },
+      rule: taskUpdateAccess
+    },
+    handler: (params, { runtime, recordMutationReceipt }, grant) => {
       const db = runtime.getOrchestrationDb()
-      const run = resolveRunScope(runtime, {
-        runId: params.run,
-        callerTerminalHandle: params.callerTerminalHandle,
-        requireCurrentConsumer: true,
-        legacyCoordinatorRunId,
-        callerEvidence: orchestrationCompatibilityEvidence
-      })
-      const existing = db.getTask(params.id)
-      if (!existing || existing.run_id !== run.id) {
-        throw new OrchestrationError(
-          'task_not_found',
-          `Task ${params.id} was not found in Run ${run.id}.`
-        )
+      if (grant.kind === 'note') {
+        const updated = db.workerProgress.recordWorkerProgress({
+          dispatchId: grant.dispatch.id,
+          note: params.note!
+        })
+        const task = db.tasks.getTask(updated.task_id)
+        if (!task) {
+          throw new Error(`Task not found: ${updated.task_id}`)
+        }
+        const receipt = {
+          task,
+          dispatchId: updated.id,
+          progressNote: updated.progress_note ?? params.note!,
+          progressUpdatedAt:
+            exposeUtcTimestamp(updated.progress_updated_at) ??
+            updated.progress_updated_at ??
+            undefined
+        }
+        recordMutationReceipt?.(receipt)
+        return receipt
       }
-      const task = db.updateTaskStatus(params.id, params.status, params.result)
+      const task = db.taskStatus.updateTaskStatus(params.id!, params.status!, params.result)
       if (!task) {
         throw new Error(`Task not found: ${params.id}`)
       }

@@ -1,47 +1,46 @@
-import { isBuiltin } from 'node:module'
+import { markdownParserAliases } from './config/build-plugins/markdown-parser-exports'
+import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { defineConfig, type UserConfig } from 'electron-vite'
+import { Features } from 'lightningcss'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { createBootstrapFatalExitBanner } from './config/build-plugins/bootstrap-fatal-exit-banner'
+import { createInheritedOrcaIdentityFirstGuardPlugin } from './config/build-plugins/inherited-orca-identity-banner'
+import { createMainCjsEntryShimPlugin } from './config/build-plugins/main-cjs-entry-shim'
+import { createMainChunkBudgetGuardPlugin } from './config/build-plugins/main-chunk-budget-guard'
+import { createMainChunkGrouping } from './config/build-plugins/main-chunk-groups'
+import { createMainEntryPostBanner } from './config/build-plugins/main-entry-post-banner'
+import { createDarkBuildMarkerPlugin } from './config/build-plugins/dark-build-marker'
+import {
+  createSandboxedScriptBundlesPlugin,
+  ONE_BYTE_UNMINIFIED_OUTPUT
+} from './config/build-plugins/sandboxed-script-bundles'
+import { createMainLocaleSubsetPlugin } from './config/build-plugins/main-locale-subset'
+import { createMainEnglishSourceGuardPlugin } from './config/build-plugins/main-english-source-guard'
+import { createSucraseUnusedTransformersPlugin } from './config/build-plugins/sucrase-unused-transformers'
+import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
+import { createRendererCssSupportedFallbacksPlugin } from './config/build-plugins/renderer-css-supported-fallbacks'
+import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
+import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
+import { createInlinedWasmAssetsPlugin } from './config/build-plugins/inlined-wasm-assets'
+import { createPierreHighlightsCoreAliasPlugin } from './config/build-plugins/pierre-highlights-core-alias'
+import { createPierreDiffsShikiStubPlugin } from './config/build-plugins/pierre-diffs-shiki-stub'
+import { createProcessHostDevRebuildPlugin } from './config/build-plugins/process-host-dev-rebuild'
+import { createXtermDevRebuildPlugin } from './config/build-plugins/xterm-dev-rebuild'
+import { createViteCacheRetentionPlugin } from './config/build-plugins/vite-cache-retention'
+import { MAIN_BUILD_ENTRY_POINTS } from './config/build-plugins/main-build-entry-points'
 import { createPlainNodeEntryGuardPlugin } from './config/build-plugins/plain-node-entry-guard'
-import packageJson from './package.json' with { type: 'json' }
+import { createDevServeConfig } from './config/build-plugins/dev-serve-config'
+import {
+  ignoreIneffectiveDynamicImport,
+  RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB
+} from './config/build-plugins/rollup-warning-filter'
+import { reactPluginOptions } from './config/build-plugins/react-compiler'
+import { BUNDLED_MAIN_DEPENDENCIES } from './config/build-plugins/bundled-main-dependencies'
+import { resolveBuildSourceCommit } from './config/scripts/build-identity/build-source-commit.mjs'
 
-const BUNDLED_MAIN_DEPENDENCIES = new Set([
-  '@xterm/headless',
-  '@xterm/addon-serialize',
-  'psl',
-  // Why: Windows NSIS deploys app.asar before external resources; bootstrap must
-  // not race the later resources/node_modules copy.
-  'zod'
-])
-const EXTERNAL_MAIN_DEPENDENCIES = Object.keys(packageJson.dependencies).filter(
-  (dependency) => !BUNDLED_MAIN_DEPENDENCIES.has(dependency)
-)
-
-function isExternalMainModule(source: string): boolean {
-  if (isBuiltin(source) || source === 'electron' || source.startsWith('electron/')) {
-    return true
-  }
-  return EXTERNAL_MAIN_DEPENDENCIES.some(
-    (dependency) => source === dependency || source.startsWith(`${dependency}/`)
-  )
-}
-
-// Why: the telemetry transport is gated by two compile-time constants that
-// only the official CI release workflow sets. Contributor / `pnpm dev` /
-// third-party rebuilds must substitute literal `null` at these sites so
-// `IS_OFFICIAL_BUILD` in `src/main/telemetry/client.ts` evaluates `false`
-// at module load and the track() wrapper short-circuits to console-mirror.
-// The substitution happens at compile time — there is no runtime env-var
-// fallback — so a curious contributor cannot spoof transmission with a
-// shell export.
-//
-// CI injects real values via GitHub Actions secrets
-// (ORCA_BUILD_IDENTITY='stable' | 'rc', ORCA_POSTHOG_WRITE_KEY=phc_...);
-// every other build path resolves these env vars to undefined, which the
-// JSON.stringify below folds to the literal `null`. Ambient declarations
-// for the two constants live in `src/types/build-constants.d.ts`.
+// Official CI alone injects ORCA_BUILD_IDENTITY (stable|rc) and ORCA_POSTHOG_WRITE_KEY secrets; other builds substitute literal null.
+// Compile-time substitution gates telemetry at module load without runtime env fallback; declarations live in src/types/build-constants.d.ts.
 const orcaBuildIdentity = process.env.ORCA_BUILD_IDENTITY
 const ORCA_BUILD_IDENTITY_LITERAL =
   orcaBuildIdentity === 'stable' || orcaBuildIdentity === 'rc'
@@ -58,6 +57,14 @@ const ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL =
     ? JSON.stringify(orcaDiagnosticsTokenUrl)
     : 'null'
 
+const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } = createRequire(
+  import.meta.url
+)('./config/dark-build-switches.cjs')
+const DARK_BUILD_DEFINES = darkBuildDefines()
+
+// Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
+const ORCA_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
+
 function createStartupDiagnosticsBanner(chunkName: string): string {
   return `
 ;(() => {
@@ -73,10 +80,8 @@ function createStartupDiagnosticsBanner(chunkName: string): string {
       return '"<unserializable>"'
     }
   }
-  let closeSync
   let diagnosticFileDescriptor
-  let openSync
-  let writeSync
+  let closeSync, openSync, writeSync
   try {
     const fs = require('node:fs')
     closeSync = fs.closeSync
@@ -172,114 +177,69 @@ function createStartupDiagnosticsBanner(chunkName: string): string {
 `
 }
 
-function createMainBootstrapPlugin() {
-  return {
-    name: 'orca-main-bootstrap',
-    generateBundle(_options, bundle) {
-      const mainChunk = bundle['index.js']
-      if (!mainChunk || mainChunk.type !== 'chunk') {
-        return
-      }
-
-      // Why: source guards and diagnostics run after Rollup's generated require
-      // prelude, too late to handle a missing bootstrap dependency.
-      mainChunk.code =
-        createBootstrapFatalExitBanner() +
-        createStartupDiagnosticsBanner(mainChunk.fileName) +
-        mainChunk.code
-    }
-  }
-}
+// Dev-only unminified main bundle exposes function names in V8 profiles; releases and pnpm build never read this flag.
+const MAIN_MINIFY: 'oxc' | false = process.env.ORCA_UNMINIFIED_MAIN === '1' ? false : 'oxc'
+const mainChunkGrouping = createMainChunkGrouping()
 
 export const electronViteConfig: UserConfig = {
   main: {
+    // A Vite `pre` plugin: Rollup-level plugins only see ids Vite's resolver leaves unresolved.
+    plugins: [createSucraseUnusedTransformersPlugin()],
     build: {
-      // Why: 'esbuild' makes rolldown disable its own minifier and re-print every
-      // chunk through esbuild, which is undeclared here and only resolves via
-      // pnpm hoisting. 'oxc' is rolldown's in-process minifier.
-      minify: 'oxc',
-      // Why: 'hidden' emits .js.map with no sourceMappingURL, so the shipped
-      // bundle never references maps that packaging strips out. Release CI
-      // uploads them so minified crash traces stay decodable.
+      // Use Rolldown’s in-process oxc minifier; esbuild mode depends on an undeclared hoisted package.
+      minify: MAIN_MINIFY,
+      // Hidden maps omit sourceMappingURL because packaging strips them; release CI uploads maps for crash decoding.
       sourcemap: 'hidden',
-      // Why: daemon-entry.js is asar-unpacked so child_process.fork() can
-      // execute it from disk. Node's module resolution from the unpacked
-      // directory cannot reach into app.asar; startup-critical pure JS must
-      // also survive a partially copied Windows resources tree.
+      // Local builds and PR fixtures skip hidden maps unless opted in; official releases always retain them.
+      ...(orcaBuildIdentity !== 'stable' &&
+      orcaBuildIdentity !== 'rc' &&
+      process.env.ORCA_MAIN_SOURCEMAPS !== '1'
+        ? { sourcemap: false }
+        : {}),
+      // Forked daemon-entry.js must be unpacked; its Node resolver cannot reach app.asar, and startup-critical JS must survive partial Windows resource copies.
       externalizeDeps: {
         exclude: [...BUNDLED_MAIN_DEPENDENCIES]
       },
       rollupOptions: {
-        // Why: native dependencies must resolve from packaged node_modules,
-        // while the unpacked daemon needs its pure-JS xterm graph bundled.
-        external: isExternalMainModule,
-        input: {
-          index: resolve('src/main/index.ts'),
-          // Why: sandboxed webview preloads cannot load Rollup helper chunks.
-          'browser-window-close-preload': resolve('src/preload/browser-window-close.ts'),
-          'doc-preview-link-preload': resolve('src/preload/doc-preview-link.ts'),
-          'daemon-entry': resolve('src/main/daemon/daemon-entry.ts'),
-          'plugin-host-entry': resolve('src/main/plugins/plugin-host-entry.ts'),
-          'computer-sidecar': resolve('src/main/computer/sidecar-entry.ts'),
-          'stt-worker': resolve('src/main/speech/stt-worker.ts'),
-          'warp-theme-parser-worker': resolve('src/main/warp-themes/warp-theme-parser-worker.ts'),
-          'session-scanner-opencode-sqlite-worker-entry': resolve(
-            'src/main/ai-vault/session-scanner-opencode-sqlite-worker-entry.ts'
-          ),
-          'session-scanner-worker-entry': resolve(
-            'src/main/ai-vault/session-scanner-worker-entry.ts'
-          ),
-          'session-scanner-service-entry': resolve(
-            'src/main/ai-vault/session-scanner-service-entry.ts'
-          ),
-          'wsl-transcript-fs-process-entry': resolve(
-            'src/main/native-chat/wsl-transcript-fs-process-entry.ts'
-          ),
-          // Why: libuv spawns processes inline on the calling loop, so the port
-          // scan's probe commands run on a worker thread instead of the UI one.
-          'port-scan-command-worker-entry': resolve(
-            'src/main/ports/port-scan-command-worker-entry.ts'
-          ),
-          // Why: forked with ELECTRON_RUN_AS_NODE so @parcel/watcher faults
-          // can't take down the main process (issue #7547).
-          'parcel-watcher-process-entry': resolve('src/main/ipc/parcel-watcher-process-entry.ts'),
-          // Why: a worker thread survives the macOS 26 AppKit main-thread deadlock
-          // without paying for another Electron process.
-          'main-thread-hang-watchdog-entry': resolve(
-            'src/main/hang-watchdog/main-thread-hang-watchdog-entry.ts'
-          ),
-          // Why: electron-vite cleans out/main in dev. The dev CLI imports
-          // this path for `orca agent hooks ...`, so it must survive rebuilds.
-          'agent-hooks/managed-agent-hook-controls': resolve(
-            'src/main/agent-hooks/managed-agent-hook-controls.ts'
-          ),
-          'codex/managed-home-shell-preflight': resolve(
-            'src/main/codex/managed-home-shell-preflight.ts'
-          ),
-          // Why: account import mutates the user's macOS Keychain from the CLI.
-          'claude-accounts/keychain': resolve('src/main/claude-accounts/keychain.ts')
-        },
-        // Why: Rolldown's SSR default is ESM, but Electron and sidecar launchers
-        // consume these stable CommonJS paths.
+        input: MAIN_BUILD_ENTRY_POINTS,
+        onwarn: ignoreIneffectiveDynamicImport,
+        // CLI builds replace exported entries; keep their internals separate without moving startup paths.
+        preserveEntrySignatures: 'exports-only',
+        // Electron and sidecar launchers require stable CommonJS paths despite Rolldown’s SSR ESM default.
         output: {
+          // V8 stores a whole script as UTF-16 when any char is above U+00FF; escaping keeps sources one-byte (half the memory).
+          charset: 'ascii',
           format: 'cjs',
           entryFileNames: '[name].js',
-          chunkFileNames: 'chunks/[name]-[hash].js'
+          chunkFileNames: mainChunkGrouping.chunkFileNames,
+          codeSplitting: mainChunkGrouping.codeSplitting,
+          postBanner: (chunk) => createMainEntryPostBanner(chunk, createStartupDiagnosticsBanner)
         },
-        plugins: [createMainBootstrapPlugin(), createPlainNodeEntryGuardPlugin()]
+        plugins: [
+          mainChunkGrouping.plugin,
+          createMainChunkBudgetGuardPlugin(),
+          createPlainNodeEntryGuardPlugin(),
+          createInheritedOrcaIdentityFirstGuardPlugin(),
+          createMainCjsEntryShimPlugin(),
+          createProcessHostDevRebuildPlugin(),
+          createDarkBuildMarkerPlugin(),
+          createSandboxedScriptBundlesPlugin(),
+          createMainLocaleSubsetPlugin(),
+          createMainEnglishSourceGuardPlugin()
+        ]
       }
     },
-    // Why: compile-time substitution for the telemetry gate. See the block
-    // above for the full rationale.
     define: {
       ORCA_BUILD_IDENTITY: ORCA_BUILD_IDENTITY_LITERAL,
       ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
-      ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL
+      ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
+      ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
+      ...DARK_BUILD_DEFINES
     },
-    // Why: @xterm/headless declares "exports": null in package.json, which
-    // prevents Vite's default resolver from finding the CJS entry. Point
-    // directly at the published main file so the bundler can inline it.
     resolve: {
+      // Cloud contracts can resolve Zod from a separate install; bundle only the root copy.
+      dedupe: ['zod'],
+      // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
       alias: {
         '@xterm/headless': resolve('node_modules/@xterm/headless/lib-headless/xterm-headless.js'),
         '@xterm/addon-serialize': resolve(
@@ -289,40 +249,70 @@ export const electronViteConfig: UserConfig = {
     }
   },
   preload: {
+    define: DARK_BUILD_DEFINES,
     build: {
-      externalizeDeps: {
-        exclude: ['@electron-toolkit/preload', 'zod']
-      }
+      minify: MAIN_MINIFY,
+      externalizeDeps: false,
+      rollupOptions: { output: ONE_BYTE_UNMINIFIED_OUTPUT }
     }
   },
   renderer: {
+    // Lowering :dir() to :lang() breaks direction set by markup in Markdown previews.
+    css: { lightningcss: { exclude: Features.DirSelector } },
+    // Shared node_modules installs must not share dependency optimization state across worktrees.
+    cacheDir: resolve('.cache/vite/renderer'),
+    define: {
+      ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
+      ...DARK_BUILD_DEFINES
+    },
     resolve: {
       alias: {
+        ...markdownParserAliases,
         '@renderer': resolve('src/renderer/src'),
         '@': resolve('src/renderer/src')
       }
     },
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(reactPluginOptions()),
+      tailwindcss(),
+      createRendererCssSupportedFallbacksPlugin(),
+      createKatexWoff2OnlyPlugin(),
+      createMinifyLocaleJsonPlugin(),
+      createPdfjsViewerAssetsPlugin(),
+      // The 6.5 KB emitter stays inlined: a .wasm loader needs a top-level await, which splits every renderer chunk.
+      createInlinedWasmAssetsPlugin({ keepInlined: ['pierre-highlights-emitter'] }),
+      createPierreHighlightsCoreAliasPlugin(),
+      createPierreDiffsShikiStubPlugin(),
+      createXtermDevRebuildPlugin(),
+      createViteCacheRetentionPlugin()
+    ],
     worker: {
-      format: 'es'
+      format: 'es',
+      plugins: () => [createInlinedWasmAssetsPlugin(), createPierreDiffsShikiStubPlugin()],
+      rollupOptions: {
+        output: { charset: 'ascii' }
+      }
     },
     build: {
       manifest: true,
+      reportCompressedSize: false,
+      chunkSizeWarningLimit: RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB,
       modulePreload: { polyfill: true },
       minify: 'oxc',
-      target: 'es2020',
-      // Why: the pop-out dashboard is a second top-level window with its own
-      // React root. It gets its own HTML entry so it can boot independently of
-      // the main window while reusing the same preload/window.api. `index` must
-      // stay listed — overriding input otherwise drops electron-vite's default
-      // renderer entry.
+      target: 'es2022',
+      // Match Tailwind CSS v4's browser floor so Lightning CSS minify does not re-emit lab() fallbacks.
+      cssTarget: ['chrome111', 'safari16.4', 'firefox128'],
+      // Give pop-out dashboard its own HTML/React root with shared preload API; retain index or overriding input drops electron-vite’s default entry.
       rollupOptions: {
-        // Why: shared chunks must never import an HTML entry whose module mounts
-        // a different React root.
+        // Shared chunks must not import HTML entries that mount another React root.
         preserveEntrySignatures: 'strict',
+        onwarn: ignoreIneffectiveDynamicImport,
+        output: { charset: 'ascii' },
         input: {
           index: resolve('src/renderer/index.html'),
+          'pet-window': resolve('src/renderer/pet-window.html'),
           popout: resolve('src/renderer/popout.html'),
+          space: resolve('src/renderer/space.html'),
           web: resolve('src/renderer/web-index.html')
         }
       }
@@ -330,4 +320,6 @@ export const electronViteConfig: UserConfig = {
   }
 }
 
-export default defineConfig(electronViteConfig)
+export default defineConfig(({ command }) =>
+  command === 'serve' ? createDevServeConfig(electronViteConfig) : electronViteConfig
+)

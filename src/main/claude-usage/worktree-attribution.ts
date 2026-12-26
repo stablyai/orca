@@ -1,5 +1,10 @@
 import { realpath } from 'node:fs/promises'
+import {
+  defaultUsageProjectLabel,
+  normalizeComparablePath
+} from '../usage/worktree-attribution/usage-path-comparison'
 import type { ClaudeUsageAttributedTurn, ClaudeUsageParsedTurn } from './types'
+import { localDayFromTimestamp } from '../usage/reporting/usage-local-day'
 
 export type ClaudeUsageWorktreeRef = {
   repoId: string
@@ -15,17 +20,6 @@ const sortedWorktreeEntriesByLookup = new WeakMap<
   ClaudeUsageWorktreeEntry[]
 >()
 
-function getDefaultProjectLabel(cwd: string | null): string {
-  if (!cwd) {
-    return 'Unknown location'
-  }
-  const parts = cwd.replace(/\\/g, '/').split('/').filter(Boolean)
-  if (parts.length >= 2) {
-    return parts.slice(-2).join('/')
-  }
-  return parts.at(-1) ?? cwd
-}
-
 async function canonicalizePath(pathValue: string): Promise<string> {
   try {
     const resolved = await realpath(pathValue)
@@ -33,11 +27,6 @@ async function canonicalizePath(pathValue: string): Promise<string> {
   } catch {
     return normalizeComparablePath(pathValue)
   }
-}
-
-function normalizeComparablePath(pathValue: string): string {
-  const normalized = pathValue.replace(/\\/g, '/')
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
 }
 
 function isContainedPath(parentPath: string, childPath: string): boolean {
@@ -79,17 +68,6 @@ function getSortedWorktreeEntries(
   return sorted
 }
 
-function localDayFromTimestamp(timestamp: string): string | null {
-  const parsed = new Date(timestamp)
-  if (Number.isNaN(parsed.getTime())) {
-    return null
-  }
-  const year = parsed.getFullYear()
-  const month = String(parsed.getMonth() + 1).padStart(2, '0')
-  const day = String(parsed.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
 export async function buildWorktreeLookup(
   worktrees: ClaudeUsageWorktreeRef[]
 ): Promise<Map<string, ClaudeUsageWorktreeRef>> {
@@ -105,7 +83,7 @@ export async function attributeClaudeUsageTurns(
   worktreeLookup: Map<string, ClaudeUsageWorktreeRef>
 ): Promise<ClaudeUsageAttributedTurn[]> {
   const attributed: ClaudeUsageAttributedTurn[] = []
-  const canonicalCwdByPath = new Map<string, string>()
+  const worktreeByCwd = new Map<string, ClaudeUsageWorktreeRef | null>()
 
   for (const turn of turns) {
     const day = localDayFromTimestamp(turn.timestamp)
@@ -116,17 +94,15 @@ export async function attributeClaudeUsageTurns(
     let repoId: string | null = null
     let worktreeId: string | null = null
     let projectKey = 'unscoped'
-    let projectLabel = getDefaultProjectLabel(turn.cwd)
+    let projectLabel = defaultUsageProjectLabel(turn.cwd)
 
     if (turn.cwd) {
-      let canonicalCwd = canonicalCwdByPath.get(turn.cwd)
-      if (canonicalCwd === undefined) {
-        // Why: Claude transcripts repeat the same cwd for many consecutive
-        // turns. Cache realpath work so attribution scales with unique paths.
-        canonicalCwd = await canonicalizePath(turn.cwd)
-        canonicalCwdByPath.set(turn.cwd, canonicalCwd)
+      let worktree = worktreeByCwd.get(turn.cwd)
+      if (worktree === undefined) {
+        const canonicalCwd = await canonicalizePath(turn.cwd)
+        worktree = findContainingWorktree(canonicalCwd, worktreeLookup)
+        worktreeByCwd.set(turn.cwd, worktree)
       }
-      const worktree = findContainingWorktree(canonicalCwd, worktreeLookup)
       if (worktree) {
         repoId = worktree.repoId
         worktreeId = worktree.worktreeId

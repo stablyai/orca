@@ -1,40 +1,47 @@
 import type React from 'react'
 import type { AppState } from '@/store/types'
-import type { ProjectGroup } from '../../../../../../shared/project-group-types'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import type { RenderRow } from '../listing/render-row'
-import type { LineageToggleHandler } from '../../worktree-lineage-toggle-handler-cache'
+import type { LineageToggleHandler } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
 import type { SidebarRevealHighlight } from '../navigation/use-reveal-highlight'
 import type { WorktreeDragRuntime } from '../drag/use-runtime'
 import type { WorktreeDragSession } from '../drag/use-session'
 import type { useFolderWorkspacePathStatusRows } from '../listing/use-folder-path-statuses'
 import type { usePrimaryActiveWorktreeRow } from '../navigation/use-active-row'
 import type { useWorkspaceStatusRowDrag } from '../drag/use-status-row-drag'
-import type { useWorktreeNativeDrag } from '../drag/use-native-drag'
 import type { WorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
 import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 import type { WorktreeVirtualRowContext } from '../rows/virtual-row-dispatch'
-import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../../store/worktree-visibility-defaults-by-host'
+import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
+
+import type { ProjectHeaderHostContext } from '../rows/project-header-host-context'
 
 type BuildArgs = {
   props: VirtualizedWorktreeViewportProps
   projectGroups: readonly ProjectGroup[]
+  dragUnitsByRow: ReadonlyMap<number, { identity: string }>
+  hiddenDragRanges: readonly { start: number; end: number }[]
+  projection: LineageRowProjection
+  activeFamilyRoots: ReadonlySet<number>
   renderRows: RenderRow[]
   firstHeaderIndex: number
   virtualization: WorktreeListVirtualizer
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
   settings: AppState['settings']
-  worktreeVisibilityDefaultsByHost: AppState['worktreeVisibilityDefaultsByHost']
-  sshConnectionStates: AppState['sshConnectionStates']
+  ownershipIndex: WindowOwnershipLookup
+  projectActions: RepoHeaderProjectActions
   newCardStyle: boolean
-  folderBackedProjectGroupIds: ReadonlySet<string>
+  newCardStyleV2: boolean
   session: WorktreeDragSession
   runtime: WorktreeDragRuntime
   primaryActive: ReturnType<typeof usePrimaryActiveWorktreeRow>
   reveal: SidebarRevealHighlight
   statusDrag: ReturnType<typeof useWorkspaceStatusRowDrag>
-  nativeDrag: ReturnType<typeof useWorktreeNativeDrag>
+  projectHeaderHostContexts: ReadonlyMap<string, ProjectHeaderHostContext>
   headerDrag: WorktreeSidebarHeaderDrag
   getCachedFolderWorkspacePathStatus: ReturnType<typeof useFolderWorkspacePathStatusRows>
   getLineageToggleHandler: (groupKey: string) => LineageToggleHandler
@@ -47,15 +54,17 @@ type BuildArgs = {
   ) => void
 }
 
-// Assembles the per-render context the row dispatcher reads. Plain data — everything in it
-// is either a prop, a memoised hook result, or a stable callback.
 export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtualRowContext {
   const { props, runtime, session, statusDrag, headerDrag, primaryActive, reveal } = args
   return {
+    dragUnitsByRow: args.dragUnitsByRow,
+    hiddenDragRanges: args.hiddenDragRanges,
+    projection: args.projection,
+    newCardStyleV2: args.newCardStyleV2,
+    activeFamilyRoots: args.activeFamilyRoots,
     renderRows: args.renderRows,
     firstHeaderIndex: args.firstHeaderIndex,
-    activeStickyHeaderIndexRef: args.virtualization.activeStickyHeaderIndexRef,
-    activeStickyHostIndexRef: args.virtualization.activeStickyHostIndexRef,
+    activeStickyRef: args.virtualization.activeStickyRef,
     measureVirtualRowElement: args.measureVirtualRowElement,
     groupBy: props.groupBy,
     workspaceStatuses: props.workspaceStatuses,
@@ -78,30 +87,18 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       collapsedGroups: props.collapsedGroups,
       workspaceStatuses: props.workspaceStatuses,
       projectGroups: args.projectGroups,
-      sshConnectionStates: args.sshConnectionStates,
       highlightedRevealRowKey: reveal.highlightedRevealRowKey,
       dragOverStatus: runtime.dragOverStatus,
       pinDragOver: runtime.pinDragOver,
       headerDrag,
+      projectHeaderHostContexts: args.projectHeaderHostContexts,
       getCachedFolderWorkspacePathStatus: args.getCachedFolderWorkspacePathStatus,
       toggleGroupWithScrollAnchor: args.toggleGroupWithScrollAnchor,
-      projectActions: {
-        getWorktreeVisibilityDefaults: (repo) =>
-          getRepoOwnerWorktreeVisibilityDefaults(
-            repo,
-            args.settings,
-            args.worktreeVisibilityDefaultsByHost
-          ),
-        onOpenRepoSettings: props.handleOpenRepoSettings,
-        onOpenWorktreeVisibility: props.handleOpenWorktreeVisibility,
-        onCreateGroupFromRepo: props.handleCreateGroupFromRepo,
-        onMoveProjectToGroup: props.handleMoveProjectToGroup,
-        onRemoveProjectFromGroup: props.handleRemoveProjectFromGroup,
-        onRemoveProject: props.handleRemoveProject,
-        onCreateForRepo: props.handleCreateForRepo
-      },
+      toggleAllProjects: props.onToggleAllProjects,
+      projectActions: args.projectActions,
       onRenameProjectGroup: props.handleRenameProjectGroup,
       onDeleteProjectGroup: props.handleDeleteProjectGroup,
+      onRefreshProjectGroup: props.handleRefreshProjectGroup,
       onCreateFolderWorkspace: props.handleCreateFolderWorkspace,
       onWorkspaceStatusDragOver: statusDrag.handleWorkspaceStatusDragOver,
       onWorkspaceStatusDragLeave: statusDrag.handleWorkspaceStatusDragLeave,
@@ -111,14 +108,14 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     },
     item: {
       settings: args.settings,
+      defaultHostId: props.defaultHostId,
+      ownershipIndex: args.ownershipIndex,
       groupBy: props.groupBy,
-      folderBackedProjectGroupIds: args.folderBackedProjectGroupIds,
+      multipleProjects: props.multipleProjects,
       groupKeyByRowKey: session.groupKeyByRowKey,
-      groupIndexByRowKey: session.groupIndexByRowKey,
       agentSendTargetWorktreeId: props.agentSendTargetWorktreeId,
       worktreeDragState: runtime.worktreeDragState,
-      worktreePointerDragRef: runtime.worktreePointerDragRef,
-      nativeLineageDropTargetId: runtime.nativeLineageDropTargetId,
+      nativeLineageDropTargetIdentity: runtime.nativeLineageDropTargetIdentity,
       activeWorktreeId: props.activeWorktreeId,
       activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
       currentWorktreeId: props.currentWorktreeId,
@@ -128,24 +125,25 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       getActiveSurfaceVariant: primaryActive.getActiveSurfaceVariant,
       getLineageToggleHandler: args.getLineageToggleHandler,
       onSelectionGesture: props.onSelectionGesture,
+      onWorktreeCardClick: props.onWorktreeCardClick,
       onContextMenuSelect: props.onContextMenuSelect,
       onImmediateActivate: primaryActive.handleImmediateWorktreeRowActivate,
       onRowClickCapture: args.onRowClickCapture,
-      onRowPointerDown: args.onRowPointerDown,
-      onCardDragStart: args.nativeDrag.handleWorktreeCardDragStart,
-      onCardDragEnd: runtime.clearWorktreeDrag
+      onRowPointerDown: args.onRowPointerDown
     },
     folderWorkspace: {
+      getActiveSurfaceVariant: primaryActive.getActiveSurfaceVariant,
       groupBy: props.groupBy,
       newCardStyle: args.newCardStyle,
       settings: args.settings,
+      ownershipIndex: args.ownershipIndex,
       activeWorktreeId: props.activeWorktreeId,
+      activeWorkspaceExecutionHostId: props.activeWorkspaceExecutionHostId,
       currentWorktreeId: props.currentWorktreeId,
       selectedWorktreeIds: props.selectedWorktreeIds,
       repoMap: props.repoMap,
       worktreeMap: props.worktreeMap,
-      worktreeLineageById: props.worktreeLineageById,
-      workspaceLineageByChildKey: props.workspaceLineageByChildKey,
+      childrenByParentIdentity: props.childrenByParentIdentity,
       prCache: props.prCache,
       hostedReviewCache: props.hostedReviewCache,
       getCachedFolderWorkspacePathStatus: args.getCachedFolderWorkspacePathStatus,
@@ -153,7 +151,9 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       onContextMenuSelect: props.onContextMenuSelect,
       onImmediateActivate: primaryActive.handleImmediateWorktreeRowActivate,
       onRowClickCapture: args.onRowClickCapture,
-      onRowPointerDown: args.onRowPointerDown
+      onRowPointerDown: args.onRowPointerDown,
+      worktreeDragState: runtime.worktreeDragState,
+      nativeLineageDropTargetIdentity: runtime.nativeLineageDropTargetIdentity
     }
   }
 }

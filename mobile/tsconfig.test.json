@@ -1,0 +1,13 @@
+{
+  // The main config excludes test files so Metro never compiles them into the release bundle, and
+  // vitest transpiles without typechecking — so until this config existed nothing typechecked a
+  // mobile test, and a type-level pin written in one proved nothing.
+  "extends": "./tsconfig.json",
+  "exclude": [
+    "node_modules",
+    "android",
+    "ios",
+    "src/worktree/catalog/large-catalog-page.test.ts",
+    "src/session/native-chat/input/session-options/mobile-session-option-picks-host.test.ts"
+  ]
+}

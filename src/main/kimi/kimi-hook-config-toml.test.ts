@@ -1,109 +1,148 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyManagedKimiHooks,
-  buildManagedKimiHooksBlock,
-  KIMI_HOOK_EVENTS,
-  readManagedKimiHookEvents,
-  removeManagedKimiHooks
+  removeManagedKimiHooks,
+  type ManagedCommandMatcher
 } from './kimi-hook-config-toml'
 
 const COMMAND =
   "if [ -x '/home/u/.orca/agent-hooks/kimi-hook.sh' ]; then /bin/sh '/home/u/.orca/agent-hooks/kimi-hook.sh'; fi"
 const isManaged = (command: string | undefined): boolean =>
   typeof command === 'string' && command.includes('agent-hooks/kimi-hook.sh')
+const START_MARKER = '# >>> orca-managed-kimi-hooks (managed by Orca; do not edit) >>>'
 
-describe('kimi managed hooks TOML block', () => {
-  it('installs every managed event without a matcher', () => {
-    const block = buildManagedKimiHooksBlock(COMMAND)
-    for (const event of KIMI_HOOK_EVENTS) {
-      expect(block).toContain(`event = "${event}"`)
-    }
-    // Kimi treats matcher as a regex; omitting it matches all tools.
-    expect(block).not.toContain('matcher')
-    expect(readManagedKimiHookEvents(applyManagedKimiHooks('', COMMAND), isManaged)).toEqual(
-      new Set(KIMI_HOOK_EVENTS)
-    )
+function install(
+  configText: string,
+  command = COMMAND,
+  isManagedCommand: ManagedCommandMatcher = isManaged
+): string {
+  const next = applyManagedKimiHooks(configText, command, isManagedCommand)
+  if (!next?.installed) {
+    throw new Error('install produced TOML Kimi cannot load')
+  }
+  return next.text
+}
+
+/** Drops only the `# <<< ... <<<` line, the hand-edit that orphans the block. */
+function deleteEndMarker(text: string): string {
+  return text.replace(/\r?\n# <<< orca-managed-kimi-hooks <<<(?=\r?\n|$)/, '')
+}
+
+// #18861: an orphaned start marker used to make every following byte "managed".
+describe('orphaned managed block ownership (#18861)', () => {
+  const USER_TAIL = [
+    '[providers."mine"]',
+    'type = "openai"',
+    'api_key = "sk-secret"',
+    '',
+    '[[hooks]]',
+    'event = "Stop"',
+    'command = "node my-own-hook.mjs"'
+  ].join('\n')
+
+  function orphanedWithUserTail(): string {
+    const installed = install('default_model = "x"\n')
+    return `${deleteEndMarker(installed)}\n${USER_TAIL}\n`
+  }
+
+  it('keeps user tables appended after an orphaned block through remove', () => {
+    const { text, changed } = removeManagedKimiHooks(orphanedWithUserTail(), isManaged)
+    expect(changed).toBe(true)
+    expect(text).toContain('api_key = "sk-secret"')
+    expect(text).toContain('command = "node my-own-hook.mjs"')
+    expect(text).toContain('default_model = "x"')
+    expect(text).not.toContain(START_MARKER)
+    expect(text).not.toContain('agent-hooks/kimi-hook.sh')
   })
 
-  it('preserves existing user config above the managed block', () => {
-    const userConfig = [
-      'default_model = "kimi-k2.6"',
+  it('reclaims a genuinely managed orphan table but stops at the first user line', () => {
+    const orphan = [
+      'default_model = "x"',
       '',
-      '[providers."mine"]',
-      'type = "openai"',
-      'base_url = "https://example.com/v1"',
-      'api_key = "sk-secret"',
-      '',
+      START_MARKER,
       '[[hooks]]',
-      'event = "SessionStart"',
-      'command = "node my-own-hook.mjs"',
+      `event = "Stop"`,
+      `command = "${COMMAND.replaceAll('"', '')}"`,
+      'timeout = 10',
+      '[hand.written]',
+      'value = "keep"',
       ''
     ].join('\n')
-
-    const next = applyManagedKimiHooks(userConfig, COMMAND)
-    expect(next).toContain('default_model = "kimi-k2.6"')
-    expect(next).toContain('api_key = "sk-secret"')
-    // The user's own hook survives untouched.
-    expect(next).toContain('command = "node my-own-hook.mjs"')
-    expect(readManagedKimiHookEvents(next, isManaged)).toEqual(new Set(KIMI_HOOK_EVENTS))
-  })
-
-  it('is idempotent — reinstalling does not duplicate the block', () => {
-    const once = applyManagedKimiHooks('default_model = "x"\n', COMMAND)
-    const twice = applyManagedKimiHooks(once, COMMAND)
-    expect(twice).toBe(once)
-    const markerCount = (twice.match(/orca-managed-kimi-hooks \(/g) ?? []).length
-    expect(markerCount).toBe(1)
-  })
-
-  it('removes the managed block and restores the user config', () => {
-    const userConfig = 'default_model = "kimi-k2.6"\n'
-    const installed = applyManagedKimiHooks(userConfig, COMMAND)
-    const { text, changed } = removeManagedKimiHooks(installed)
+    const { text, changed } = removeManagedKimiHooks(orphan, isManaged)
     expect(changed).toBe(true)
-    expect(text).toBe(userConfig)
-    expect(readManagedKimiHookEvents(text, isManaged).size).toBe(0)
+    expect(text).toBe('default_model = "x"\n[hand.written]\nvalue = "keep"\n')
   })
 
-  it('reports no change when removing from a config without the managed block', () => {
-    const { text, changed } = removeManagedKimiHooks('default_model = "x"\n')
-    expect(changed).toBe(false)
-    expect(text).toBe('default_model = "x"\n')
+  // Extent safety: a multi-line value means the table's end is not knowable by
+  // line scanning, so splicing it would take the wrong bytes.
+  it('fails closed on a table whose value spans lines', () => {
+    const orphan = [
+      START_MARKER,
+      '[[hooks]]',
+      'event = "Stop"',
+      `command = "${COMMAND.replaceAll('"', '')}"`,
+      'args = [',
+      '  "a"',
+      ']',
+      ''
+    ].join('\n')
+    const { text } = removeManagedKimiHooks(orphan, isManaged)
+    expect(text).toContain('args = [')
+    expect(text).not.toContain(START_MARKER)
   })
+})
 
-  it('is stable across repeated calls (no stateful global-regex lastIndex drift)', () => {
-    const installed = applyManagedKimiHooks('default_model = "x"\n', COMMAND)
-    // Repeated detection/removal on the same and on a clean input must be
-    // consistent — a `g`-flagged .test() would drift lastIndex and flip results.
-    expect(removeManagedKimiHooks(installed).changed).toBe(true)
-    expect(removeManagedKimiHooks(installed).changed).toBe(true)
-    expect(removeManagedKimiHooks('default_model = "x"\n').changed).toBe(false)
-    expect(removeManagedKimiHooks(installed).changed).toBe(true)
-    expect(readManagedKimiHookEvents(installed, isManaged)).toEqual(new Set(KIMI_HOOK_EVENTS))
-    expect(readManagedKimiHookEvents(installed, isManaged)).toEqual(new Set(KIMI_HOOK_EVENTS))
-  })
+describe('CRLF configs', () => {
+  const userConfig = 'default_model = "kimi-k2.6"\r\n'
 
-  it('recovers when a hand-edit deletes only the trailing end marker', () => {
-    const installed = applyManagedKimiHooks('default_model = "x"\n', COMMAND)
-    // Simulate a user deleting just the `# <<< ... <<<` end-marker line.
-    const orphaned = installed.replace(/\n# <<< orca-managed-kimi-hooks <<<\n?/, '\n')
-    expect(orphaned).not.toContain('<<<')
-    // The orphaned (still-active) hook tables are still recognized...
-    expect(readManagedKimiHookEvents(orphaned, isManaged)).toEqual(new Set(KIMI_HOOK_EVENTS))
-    // ...remove strips them...
-    expect(removeManagedKimiHooks(orphaned)).toEqual({
-      text: 'default_model = "x"\n',
-      changed: true
-    })
-    // ...and reinstall converges to a single block instead of duplicating.
-    const reinstalled = applyManagedKimiHooks(orphaned, COMMAND)
-    expect((reinstalled.match(/orca-managed-kimi-hooks \(/g) ?? []).length).toBe(1)
+  it('keeps CRLF user bytes after an orphaned block', () => {
+    const installed = install(userConfig)
+    const orphaned = `${deleteEndMarker(installed)}\r\n[providers."mine"]\r\napi_key = "sk-secret"\r\n`
+    const { text, changed } = removeManagedKimiHooks(orphaned, isManaged)
+    expect(changed).toBe(true)
+    expect(text).toContain('api_key = "sk-secret"')
+    expect(text).not.toContain('agent-hooks/kimi-hook.sh')
+    expect(text).not.toMatch(/[^\r]\n/)
   })
+})
 
-  it('treats stale managed entries pointing at a moved script path as managed', () => {
-    const staleCommand =
-      "if [ -x '/old/userData/agent-hooks/kimi-hook.sh' ]; then /bin/sh '/old/userData/agent-hooks/kimi-hook.sh'; fi"
-    const stale = applyManagedKimiHooks('', staleCommand)
-    expect(readManagedKimiHookEvents(stale, isManaged)).toEqual(new Set(KIMI_HOOK_EVENTS))
+// #49505: Kimi drops its whole config when hooks is defined twice.
+describe('inline hooks array', () => {
+  const inline = [
+    'default_model = "kimi-code/k3.1-pro"',
+    `hooks = [{ event = "SessionStart", matcher = "^resume$", command = "${COMMAND}", timeout = 10 }]`,
+    ''
+  ].join('\n')
+
+  it('refuses to append [[hooks]] tables Kimi would reject', () => {
+    expect(applyManagedKimiHooks(inline, COMMAND, isManaged)).toBeNull()
+    expect(applyManagedKimiHooks('[hooks]\nx = 1\n', COMMAND, isManaged)).toBeNull()
   })
+})
+
+it('round-trips hook examples in a user template when removing the real block', () => {
+  const user = [
+    "template = '''",
+    START_MARKER,
+    '[[hooks]]',
+    'event = "Stop"',
+    'command = "/home/u/.orca/agent-hooks/kimi-hook.sh"',
+    '# <<< orca-managed-kimi-hooks <<<',
+    "'''",
+    ''
+  ].join('\r\n')
+
+  expect(removeManagedKimiHooks(install(user), isManaged).text).toBe(user)
+})
+
+it('never splices a command-owned header away from a multiline value it cannot delimit', () => {
+  const text = [
+    '[[hooks]]',
+    'command = "/home/u/.orca/agent-hooks/kimi-hook.sh"',
+    'notes = """',
+    '[[hooks]]',
+    'event = "Stop"',
+    '"""'
+  ].join('\n')
+  expect(removeManagedKimiHooks(text, isManaged)).toEqual({ text, changed: false })
 })

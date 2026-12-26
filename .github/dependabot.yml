@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # Automate bundled ripgrep (whose hash invalidates SSH cache) and Electron minor/patch updates (for Chromium/V8 security backports not listed as npm GHSAs). Other dependency updates stay manual.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    allow:
+      - dependency-name: '@vscode/ripgrep-universal'
+      - dependency-name: 'electron'
+    ignore:
+      - dependency-name: 'electron'
+        update-types: ['version-update:semver-major']
+    open-pull-requests-limit: 2

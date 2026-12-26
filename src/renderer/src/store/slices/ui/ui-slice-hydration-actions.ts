@@ -1,124 +1,102 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import type { AppState } from '../../types'
-import type { PersistedUIState } from '../../../../../shared/persisted-ui-state-types'
-import { normalizeRightSidebarRoute } from '../../right-sidebar-route'
+import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
+import type { UISlice } from './ui-slice-contract'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
+import { normalizeRightSidebarRoute } from '../right-sidebar/right-sidebar-route'
 import {
   applyManualRepoOrder,
   normalizeManualRepoOrder
-} from '../../../../../shared/manual-repo-order'
-import { normalizeWorkspaceCleanupBrowseState } from '../../../../../shared/workspace-cleanup-browse-state'
-import {
-  normalizeExecutionHostScope,
-  normalizeExecutionHostOrder,
-  normalizeVisibleExecutionHostIds
-} from '../../../../../shared/execution-host'
-import { normalizeFeatureInteractions } from '../../../../../shared/feature-interactions'
-import { normalizeContextualTourIds } from '../../../../../shared/contextual-tours'
-import { normalizeFeatureTipIds } from '../../../../../shared/feature-tips'
-import {
-  DEFAULT_HIDE_SLEEPING_WORKSPACES,
-  normalizeWorktreeCardProperties,
-  normalizeAgentActivityDisplayMode
-} from '../../../../../shared/constants'
-import {
-  normalizeActivityGroupBy,
-  normalizeThreadReadFilter
-} from '../../../../../shared/agents-view-thread-filters'
+} from '../../../../../shared/repository/manual-repo-order'
+import { hydrateFeatureInteractions } from './ui-slice-feature-interactions-hydration'
+import { normalizeContextualTourIds } from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
+import { normalizeFeatureTipIds } from '../../../../../shared/feature-education/feature-tips'
+import { normalizeAgentActivityDisplayMode } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
+import { normalizeWorktreeCardProperties } from '../../../../../shared/worktree/row-display/card-properties'
 import {
   clampWorkspaceBoardColumnWidth,
   clampWorkspaceBoardOpacity,
   normalizeWorkspaceStatuses
-} from '../../../../../shared/workspace-statuses'
-import { PET_SIZE_DEFAULT, PET_SIZE_MAX, PET_SIZE_MIN } from '../../../../../shared/pet-types'
-import { clampMarkdownTocPanelWidth } from '../../../../../shared/markdown-toc-panel-width'
-import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/combined-diff-file-tree-width'
-import { parsePersistedAutomationHostFilter } from '../../../../../shared/automation-host-filter'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/usage-percentage-display'
-import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar-usage-mode'
-import { normalizeBrowserPageZoomLevel } from '../../../../../shared/browser-page-zoom'
-import { normalizeKagiSessionLink } from '../../../../../shared/browser-url'
-import { isReleaseChannel } from '../../../../../shared/release-channel'
-import type { StatusBarItem } from '../../../../../shared/ui-chrome-types'
+} from '../../../../../shared/workspace/status/workspace-statuses'
+import { clampMarkdownTocPanelWidth } from '../../../../../shared/editor/markdown/markdown-toc-panel-width'
+import { clampNativeChatFontSize } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { clampCombinedDiffFileTreeWidth } from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
+import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
+import { normalizeBrowserPageZoomLevel } from '../../../../../shared/browser/site-settings/browser-page-zoom'
+import { normalizeKagiSessionLink } from '../../../../../shared/browser/navigation/browser-url'
+import { isReleaseChannel } from '../../../../../shared/updater/release-channel'
 import {
   filterSetupScriptPromptDismissalsToValidRepos,
   sanitizeSetupScriptPromptDismissals
-} from '../../../lib/setup-script-prompt'
-import { isBundledPetId, DEFAULT_PET_ID } from '../../../components/pet/pet-models'
-import { getRepoHostIdentity } from '../repo-host-identity'
-import type { PersistedUIWriteBaseline } from '../persisted-ui-write-baseline'
+} from '../../../runtime/repo-hooks/setup-script-prompt'
+import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
+import {
+  withWslMovedRepoIds,
+  withWslMovedSetupScriptDismissals
+} from '../../repos/wsl-moved-repo-ui-retention'
+
 import {
   capturePersistedUIWriteBaseline,
-  diffPersistedUIWriteFields
-} from '../persisted-ui-write-baseline'
+  diffPersistedUIWriteFields,
+  PERSISTED_UI_WRITE_BASELINE_FIELDS
+} from './persisted-ui-write-baseline'
 import {
   hydrateTrustedOrcaHooks,
-  normalizeHydratedVisibleWorkspaceHostIds,
-  preserveStringArrayIdentity,
+  hydrateUnexpectedSignoutDismissal,
   sanitizeHydratedActiveView,
   sanitizePersistedRepoIds,
-  sanitizeShowDotfilesByWorktree,
   sanitizeWorkspaceCleanupDismissals,
   sanitizePersistedSidebarWidth,
-  hydratedUIPartialMatchesState,
-  migrateStatusBarItems,
-  clampPetSize
+  keepUnchangedHydratedFields,
+  hydratedFieldsAreState
 } from './ui-slice-hydration-sanitizers'
-import { hydrateAgentReadState, sanitizeTaskResumeState } from './ui-slice-hydration-values'
-
-const MAX_LEFT_SIDEBAR_WIDTH = 500
-const MAX_RIGHT_SIDEBAR_WIDTH = 4000
-const DEFAULT_ON_PORTS_STATUS_BAR_ITEM: StatusBarItem = 'ports'
-const DEFAULT_ON_KIMI_STATUS_BAR_ITEM: StatusBarItem = 'kimi'
-const DEFAULT_ON_MINIMAX_STATUS_BAR_ITEM: StatusBarItem = 'minimax'
-const DEFAULT_ON_ANTIGRAVITY_STATUS_BAR_ITEM: StatusBarItem = 'antigravity'
-const DEFAULT_ON_GROK_STATUS_BAR_ITEM: StatusBarItem = 'grok'
-
-function hydrateStatusBarItems(ui: PersistedUIState): StatusBarItem[] {
-  let items = migrateStatusBarItems(ui.statusBarItems)
-  const defaults = [
-    ['_portsStatusBarDefaultAdded', DEFAULT_ON_PORTS_STATUS_BAR_ITEM],
-    ['_kimiStatusBarDefaultAdded', DEFAULT_ON_KIMI_STATUS_BAR_ITEM],
-    ['_minimaxStatusBarDefaultAdded', DEFAULT_ON_MINIMAX_STATUS_BAR_ITEM],
-    ['_antigravityStatusBarDefaultAdded', DEFAULT_ON_ANTIGRAVITY_STATUS_BAR_ITEM],
-    ['_grokStatusBarDefaultAdded', DEFAULT_ON_GROK_STATUS_BAR_ITEM]
-  ] as const
-  for (const [flag, item] of defaults) {
-    if (!ui[flag] && !items.includes(item)) {
-      items = [...items, item]
-    }
-  }
-  if (typeof window !== 'undefined' && defaults.some(([flag]) => !ui[flag])) {
-    window.api.ui
-      .set({ statusBarItems: items, ...Object.fromEntries(defaults.map(([flag]) => [flag, true])) })
-      .catch(console.error)
-  }
-  return items
-}
-
-export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
+import {
+  hydrateOneShotNoticesSeen,
+  hydrateReadAndBotState,
+  sanitizeTaskResumeState
+} from './ui-slice-bot-sidebar-hydration'
+import { hydratePet } from './pet-hydration'
+import { hydrateWslMovedSection } from './ui-slice-wsl-moved-section-actions'
+import { hydrateBrowserPaneLayout } from './browser-pane-layout-hydration'
+import { hydrateStatusBarItems } from './ui-slice-hydration-status-bar-items'
+import { sanitizeActivityBarArrangement } from './ui-slice-hydration-activity-bar'
+import { hydrateWorkspaceFilters } from './ui-slice-hydration-workspace-filters'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import { hydrateChatReadMarks } from './hydrate-chat-read-marks'
+import { rebaseWebReadMarks, rebaseWindowActivityMarks } from './activity-mark-write-rebase'
+import {
+  MAX_LEFT_SIDEBAR_WIDTH,
+  MAX_RIGHT_SIDEBAR_WIDTH
+} from '../../../../../shared/ui-chrome/window-chrome-ui-state'
+/** Builds hydration actions that reconcile authoritative UI state without discarding pending local edits. */
+export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): Partial<UISlice> {
   return {
+    /** Captures the incoming write baseline before overlaying dirty or in-flight local fields. */
     hydratePersistedUI: (ui, source = 'sync') =>
       set((s) => {
         const manualRepoOrder = normalizeManualRepoOrder(ui.manualRepoOrder)
         const orderedRepos = applyManualRepoOrder(s.repos, manualRepoOrder)
-        const validRepoIds = new Set(s.repos.map((repo) => repo.id))
+        const listedRepoIds = new Set(s.repos.map((repo) => repo.id))
+        // An empty catalog keeps everything; otherwise a moved repo whose host has not loaded stays.
+        const validRepoIds =
+          listedRepoIds.size === 0
+            ? listedRepoIds
+            : withWslMovedRepoIds(listedRepoIds, s.wslMovedProjects)
         const validRepoHostIdentities = new Set(s.repos.map(getRepoHostIdentity))
         const persistedFilterRepoIds = sanitizePersistedRepoIds(ui.filterRepoIds)
         const persistedAgentsFilterRepoIds = sanitizePersistedRepoIds(ui.agentsFilterRepoIds)
-        // Why: pre-rename builds used sidekick* keys; read as fallback only so new pet* writes win after upgrade.
-        const customPets = Array.isArray(ui.customPets)
-          ? ui.customPets
-          : Array.isArray(ui.customSidekicks)
-            ? ui.customSidekicks
-            : []
-        const petId = ui.petId ?? ui.sidekickId
         // Migration: one-shot old-'recent'→'smart' runs in main (_sortBySmartMigrated), not here, so a deliberate 'recent' choice survives restart.
         const sortBy = ui.sortBy
-        const statusBarItemsWithGrok = hydrateStatusBarItems(ui)
-        const rightSidebarRoute = normalizeRightSidebarRoute(
-          ui.rightSidebarTab,
-          ui.rightSidebarExplorerView
-        )
+        const web = isWebClientLocation()
+        const statusBarItemsWithGrok = hydrateStatusBarItems(ui, { applyDefaults: !web })
+        const preserveAgentsReadFilter =
+          source === 'startup-fallback' ||
+          (source === 'startup' && s.agentsReadFilterStartupState === 'overridden')
+        const nextAgentsReadFilterStartupState =
+          source === 'startup' || source === 'startup-fallback'
+            ? ('settled' as const)
+            : s.agentsReadFilterStartupState
         const hydrated = {
           // Why: persisted widths may be stale/corrupt/hand-edited; clamp during hydration so invalid values can't break layout.
           sidebarWidth: sanitizePersistedSidebarWidth(
@@ -141,58 +119,39 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             undefined,
             s.combinedDiffFileTreeWidth
           ),
-          rightSidebarOpen: typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : true,
-          rightSidebarTab: rightSidebarRoute.rightSidebarTab,
-          rightSidebarExplorerView: rightSidebarRoute.rightSidebarExplorerView,
+          sidebarOpen: typeof ui.sidebarOpen === 'boolean' ? ui.sidebarOpen : !isTabWindow(),
+          rightSidebarOpen:
+            typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : !isTabWindow(),
+          ...normalizeRightSidebarRoute(ui.rightSidebarTab),
+          ...sanitizeActivityBarArrangement(ui, s),
           groupBy: (ui.groupBy as UISlice['groupBy'] | 'parent') === 'parent' ? 'repo' : ui.groupBy,
           sortBy,
           // Why: main-process getUI() already normalized this (defaulting to 'manual'); read it through without migrating.
           projectOrderBy: ui.projectOrderBy,
           // Why: Active-only was retired; force the old flag off so an old profile can't invisibly narrow the workspace list.
           showActiveOnly: false,
-          // Why: ignore older positive-form keys so old profiles start from the new default (sleeping workspaces visible).
-          showSleepingWorkspaces: !(ui.hideSleepingWorkspaces ?? DEFAULT_HIDE_SLEEPING_WORKSPACES),
-          workspaceHostScope: normalizeExecutionHostScope(ui.workspaceHostScope),
-          visibleWorkspaceHostIds: normalizeHydratedVisibleWorkspaceHostIds(ui),
-          workspaceHostOrder: normalizeExecutionHostOrder(ui.workspaceHostOrder),
-          // Why: a malformed or legacy filter value must degrade to All hosts, never throw during hydration.
-          automationHostFilter: parsePersistedAutomationHostFilter(ui.automationHostFilter),
-          manualRepoOrder,
-          // Why: apply the desktop-owned overlay immediately since UI state can arrive after a catalog or from another client.
-          repos: orderedRepos,
-          hideDefaultBranchWorkspace: ui.hideDefaultBranchWorkspace ?? false,
-          hideAutomationGeneratedWorkspaces: ui.hideAutomationGeneratedWorkspaces === true,
-          hideCliCreatedWorkspaces: ui.hideCliCreatedWorkspaces === true,
-          hideDetachedHeadWorkspaces: ui.hideDetachedHeadWorkspaces === true,
-          hideWorkspacesFromOtherDevices: ui.hideWorkspacesFromOtherDevices === true,
-          // Why !== false: profiles written before #8873 have no key, and they are
-          // precisely the ones showing the bug, so absence must mean "exempt".
-          alwaysShowDefaultBranchWorkspace: ui.alwaysShowDefaultBranchWorkspace !== false,
-          showDotfilesByWorktree: sanitizeShowDotfilesByWorktree(ui.showDotfilesByWorktree),
-          // Why: startup hydrates UI before repo catalogs, so defer repo-filter validation to the all-host refresh.
-          filterRepoIds:
-            validRepoIds.size === 0
-              ? persistedFilterRepoIds
-              : persistedFilterRepoIds.filter((repoId) => validRepoIds.has(repoId)),
-          agentsVisibleHostIds: preserveStringArrayIdentity(
-            s.agentsVisibleHostIds,
-            normalizeVisibleExecutionHostIds(ui.agentsVisibleHostIds)
+          ...hydrateWorkspaceFilters(
+            ui,
+            s,
+            validRepoIds,
+            { persistedFilterRepoIds, persistedAgentsFilterRepoIds },
+            manualRepoOrder,
+            orderedRepos
           ),
-          agentsFilterRepoIds: preserveStringArrayIdentity(
-            s.agentsFilterRepoIds,
-            validRepoIds.size === 0
-              ? persistedAgentsFilterRepoIds
-              : persistedAgentsFilterRepoIds.filter((repoId) => validRepoIds.has(repoId))
-          ),
-          agentsShowChildAgents: ui.agentsShowChildAgents === true,
-          agentsCompactMode: ui.agentsCompactMode !== false,
-          agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),
-          agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
+          ...(preserveAgentsReadFilter ? { agentsReadFilter: s.agentsReadFilter } : {}),
+          agentsReadFilterStartupState: nextAgentsReadFilterStartupState,
           collapsedGroups: new Set(ui.collapsedGroups ?? []),
           uiZoomLevel: ui.uiZoomLevel ?? 0,
           editorFontZoomLevel: ui.editorFontZoomLevel ?? 0,
+          nativeChatFontSize:
+            typeof ui.nativeChatFontSize === 'number' && Number.isFinite(ui.nativeChatFontSize)
+              ? clampNativeChatFontSize(ui.nativeChatFontSize)
+              : source === 'sync'
+                ? s.nativeChatFontSize
+                : null,
           worktreeCardProperties: normalizeWorktreeCardProperties(ui.worktreeCardProperties),
           _worktreeCardModeDefaulted: ui._worktreeCardModeDefaulted === true,
+          showAgentModels: ui.showAgentModels === true,
           agentActivityDisplayMode: normalizeAgentActivityDisplayMode(ui.agentActivityDisplayMode),
           workspaceStatuses: normalizeWorkspaceStatuses(ui.workspaceStatuses),
           workspaceBoardOpacity: clampWorkspaceBoardOpacity(ui.workspaceBoardOpacity),
@@ -202,44 +161,26 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           statusBarVisible: ui.statusBarVisible ?? true,
           usagePercentageDisplay: normalizeUsagePercentageDisplay(ui.usagePercentageDisplay),
           statusBarUsageMode: normalizeStatusBarUsageMode(ui.statusBarUsageMode),
-          // Why: default true so existing users see the pet on first enabling the flag; only an explicit Hide persists false.
-          petVisible: ui.petVisible ?? ui.sidekickVisible ?? true,
-          petSize: clampPetSize(ui.petSize ?? ui.sidekickSize ?? PET_SIZE_DEFAULT, {
-            min: PET_SIZE_MIN,
-            max: PET_SIZE_MAX,
-            fallback: PET_SIZE_DEFAULT
-          }),
-          customPets,
-          // Why: fall back to default when the persisted id is unknown (e.g. custom pet removed elsewhere) so the overlay renders.
-          petId: ((): string => {
-            const id = petId
-            if (typeof id !== 'string') {
-              return DEFAULT_PET_ID
-            }
-            if (isBundledPetId(id)) {
-              return id
-            }
-            if (customPets.some((m) => m.id === id)) {
-              return id
-            }
-            return DEFAULT_PET_ID
-          })(),
+          usageMachine: normalizeUsageMachine(ui.usageMachine),
+          statusBarUsageFormat: normalizeStatusBarUsageFormat(ui.statusBarUsageFormat),
+          ...hydratePet(ui),
           dismissedUpdateVersion: ui.dismissedUpdateVersion ?? null,
-          // Why: a persisted value from a build that knew a different channel set
-          // would otherwise survive as-is; activeChannel only falls back on null,
-          // so an unknown string reaches listBuilds and the segmented control.
+          ...hydrateUnexpectedSignoutDismissal(s, ui.dismissedUnexpectedSignoutVersion),
+          // Reject channels unknown to this build; activeChannel falls back only on null, otherwise leaking invalid values to listBuilds/controls.
           releaseChannelOverride: isReleaseChannel(ui.releaseChannelOverride)
             ? ui.releaseChannelOverride
             : null,
           updateReassuranceSeen: ui.updateReassuranceSeen ?? false,
+          seenMacosUpdateRequirement: ui.seenMacosUpdateRequirement ?? null,
           osc52ClipboardDefaultOnNoticePending: ui.osc52ClipboardDefaultOnNoticePending === true,
           browserDefaultUrl: ui.browserDefaultUrl ?? null,
           browserDefaultSearchEngine: ui.browserDefaultSearchEngine ?? null,
           browserDefaultZoomLevel: normalizeBrowserPageZoomLevel(ui.browserDefaultZoomLevel),
           browserKagiSessionLink: normalizeKagiSessionLink(ui.browserKagiSessionLink ?? ''),
+          ...hydrateBrowserPaneLayout(ui),
           taskResumeState: sanitizeTaskResumeState(ui.taskResumeState),
           featureTipsSeenIds: normalizeFeatureTipIds(ui.featureTipsSeenIds),
-          featureInteractions: normalizeFeatureInteractions(ui.featureInteractions),
+          ...hydrateFeatureInteractions(s.workspaceBoardUsedBeforeLaunch, ui),
           contextualToursSeenIds: normalizeContextualTourIds(ui.contextualToursSeenIds),
           contextualToursAutoEligible:
             typeof ui.contextualToursAutoEligible === 'boolean'
@@ -249,9 +190,13 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           setupScriptPromptDismissedRepoIds:
             validRepoHostIdentities.size === 0
               ? sanitizeSetupScriptPromptDismissals(ui.setupScriptPromptDismissedRepoIds)
-              : filterSetupScriptPromptDismissalsToValidRepos(
+              : withWslMovedSetupScriptDismissals(
                   ui.setupScriptPromptDismissedRepoIds,
-                  validRepoHostIdentities
+                  filterSetupScriptPromptDismissalsToValidRepos(
+                    ui.setupScriptPromptDismissedRepoIds,
+                    validRepoHostIdentities
+                  ),
+                  s.wslMovedProjects
                 ),
           setupGuideSidebarDismissed: ui.setupGuideSidebarDismissed === true,
           setupGuideBrowserMilestoneMigrated: ui.setupGuideBrowserMilestoneMigrated === true,
@@ -265,66 +210,78 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           // Why: treat only explicit true as dismissed so a false from migration still surfaces.
           usagePercentageDisplayChangeNoticeDismissed:
             ui.usagePercentageDisplayChangeNoticeDismissed === true,
-          // Why: default false so existing users still see the CTA; only explicit dismissal persists true.
-          usageEmptyStateDismissed: ui.usageEmptyStateDismissed === true,
-          ...hydrateAgentReadState(ui),
+          statusBarCompactChangeNoticeDismissed: ui.statusBarCompactChangeNoticeDismissed !== false,
+          // Absent means a profile saved before the settle rule; only new profiles start false.
+          onboardingSettled: ui.onboardingSettled !== false,
+          localBaseRefSuggestionFirstSkipped: ui.localBaseRefSuggestionFirstSkipped !== false,
+          ...hydrateOneShotNoticesSeen(ui),
+          ...hydrateWslMovedSection(ui),
+          ...hydrateReadAndBotState(ui, s.botItemActivityMarks, s.activityMarkSeeds),
           workspaceCleanupDismissals: sanitizeWorkspaceCleanupDismissals(
             ui.workspaceCleanup?.dismissals
           ),
-          // Why the normalizer rather than a cast: this blob is hand-editable and
-          // may come from an older or newer build; it degrades field by field
-          // instead of bricking the cleanup dialog.
-          // Why: a sync broadcast can carry stale browse state while its writer is debounced.
-          workspaceCleanupBrowse:
-            source === 'startup'
-              ? normalizeWorkspaceCleanupBrowseState(ui.workspaceCleanup?.browse)
-              : s.workspaceCleanupBrowse,
           // Why: restore only on startup; on 'sync' broadcasts it would clobber the window's current per-window view.
-          activeView:
-            source === 'startup' ? sanitizeHydratedActiveView(ui.activeView) : s.activeView,
+          activeView: source === 'sync' ? s.activeView : sanitizeHydratedActiveView(ui.activeView),
           persistedUIReady: true
         }
-        // The incoming payload is authoritative for the writer-owned fields, so it becomes the
-        // writer's new diff baseline — but fields with an unflushed local edit (mirror diverged
-        // from the previous baseline) keep the local value so a broadcast arriving inside the
-        // writer's debounce window can't silently revert what the user just toggled (STA-5781).
-        // Order matters: capture the baseline BEFORE overlaying pending edits, or the baseline
-        // would equal the pending value, the diff would go empty, and the toggle would be dropped.
-        // Note the width sanitizers above fall back to the CURRENT store value only for
-        // non-numeric input (numbers are clamped in place), so a captured width can differ
-        // from what main holds only for garbage payloads; at worst main keeps an
-        // out-of-range width until the next drag re-writes it.
-        const nextWriteBaseline = capturePersistedUIWriteBaseline(hydrated)
+        keepUnchangedHydratedFields(s, hydrated as Partial<UISlice>)
+        // Capture authoritative baseline before overlaying dirty/in-flight local fields or their diff vanishes (STA-5781). Nonnumeric width fallback may differ from main until the next drag.
+        const authoritative = capturePersistedUIWriteBaseline(hydrated)
         const previousBaseline = s.persistedUIWriteBaseline
-        if (previousBaseline) {
-          const pendingLocalEdits = diffPersistedUIWriteFields(
-            capturePersistedUIWriteBaseline(s),
-            previousBaseline
-          )
-          Object.assign(hydrated, pendingLocalEdits)
-          // In-flight fields too: a flip-back to the baseline value diffs empty,
-          // yet the in-flight write's echo must not revert it (PR#17057 review).
-          for (const field of Object.keys(
-            s.persistedUIWriteInFlightCounts
-          ) as (keyof PersistedUIWriteBaseline)[]) {
-            ;(hydrated as Record<string, unknown>)[field] = s[field]
+        const local = capturePersistedUIWriteBaseline(s)
+        const pending = previousBaseline ? diffPersistedUIWriteFields(local, previousBaseline) : {}
+        const { baseline: nextWriteBaseline, localMarks } = hydrateChatReadMarks(
+          s,
+          authoritative,
+          pending,
+          web
+        )
+        hydrated.acknowledgedAgentsByPaneKey = nextWriteBaseline.acknowledgedAgentsByPaneKey
+        hydrated.activityClearedAtByPaneKey = nextWriteBaseline.activityClearedAtByPaneKey
+        hydrated.manuallyUnreadTurnsByPaneKey = nextWriteBaseline.manuallyUnreadTurnsByPaneKey
+        Object.assign(hydrated, pending, localMarks)
+        // In-flight fields too: a flip-back to the baseline value diffs empty.
+        for (const field of PERSISTED_UI_WRITE_BASELINE_FIELDS) {
+          if (s.persistedUIWriteInFlightCounts[field]) {
+            Object.assign(hydrated, { [field]: local[field] })
           }
         }
-        // Why: return the same ref on identical hydration so App's debounced writer doesn't echo it back to main.
-        // The baseline must still advance when it moved (a remote same-field write during an in-flight
-        // ack pins the only visibly differing field, and our own echo precedes every ack) — but only
-        // the two baseline keys, or every ordinary write's echo would churn the store's collection
-        // identities and re-render identity-compared selectors once per write.
-        // Why the generation bumps only on baseline movement: an unrelated-field
-        // broadcast during an in-flight write would otherwise void that write's
-        // fold and cost a redundant trailing re-send of identical values.
+        if (s.appRailPreview) {
+          // Keep the preview visible while a synced sidebar preference updates its return point.
+          if (s.appRailPreview.sidebarOpen !== hydrated.sidebarOpen) {
+            Object.assign(hydrated, {
+              appRailPreview: { ...s.appRailPreview, sidebarOpen: hydrated.sidebarOpen }
+            })
+          }
+          hydrated.sidebarOpen = s.sidebarOpen
+        }
+        if (s.rightSidebarOpenBeforeBots !== null) {
+          // A bot page keeps its own panel and tab; the workspace choices wait until bots are left.
+          Object.assign(hydrated, {
+            rightSidebarOpen: s.rightSidebarOpen,
+            rightSidebarOpenBeforeBots: hydrated.rightSidebarOpen,
+            rightSidebarTab: s.rightSidebarTab,
+            rightSidebarTabBeforeBots: hydrated.rightSidebarTab
+          })
+        }
+        if (!web && previousBaseline) {
+          // Per key, not whole: a kept local record would resend what the host evicted and drop other devices' marks.
+          Object.assign(hydrated, rebaseWindowActivityMarks(s, previousBaseline, nextWriteBaseline))
+        } else if (previousBaseline) {
+          hydrated.acknowledgedAgentsByPaneKey = rebaseWebReadMarks(
+            s.acknowledgedAgentsByPaneKey,
+            previousBaseline.acknowledgedAgentsByPaneKey,
+            nextWriteBaseline.acknowledgedAgentsByPaneKey
+          )
+        }
+        // Identical hydration preserves root identity; advance only baseline keys on baseline movement so acks cannot erase remote edits or spur redundant resends.
         const writeBaselineMoved =
           !previousBaseline ||
           Object.keys(diffPersistedUIWriteFields(nextWriteBaseline, previousBaseline)).length > 0
         const nextWriteBaselineGeneration = writeBaselineMoved
           ? s.persistedUIWriteBaselineGeneration + 1
           : s.persistedUIWriteBaselineGeneration
-        if (hydratedUIPartialMatchesState(s, hydrated as Partial<UISlice>)) {
+        if (hydratedFieldsAreState(s, hydrated as Partial<UISlice>)) {
           if (!writeBaselineMoved) {
             return s
           }

@@ -1,42 +1,72 @@
-import type { WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
 import type { CreateWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import {
   getProjectHostSetupForRepoHost,
   repoHostId,
-  withRepoHostOwnership
+  withRepoHostOwnership,
+  worktreeHostMatchOptions,
+  worktreeMatchesHost
 } from '../listing/worktree-host-ownership'
+import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
+import type { AppStoreSet } from '../../../types'
 
 /** Folds a fresh create result into the worktree, lineage and base-status maps. */
 export function applyCreatedWorktree(
-  set: WorktreeSliceSet,
+  set: AppStoreSet,
   repoId: string,
-  result: CreateWorktreeResult
-) {
+  result: CreateWorktreeResult,
+  executionHostId?: ExecutionHostId
+): CreateWorktreeResult['worktree'] {
+  let adoptedWorktree = result.worktree
   // Why: worktrees.onChanged can add this worktree before this callback runs; appending blindly would duplicate it (React key clash).
   set((s) => {
-    const hostId = repoHostId(s, repoId)
+    const hostId = executionHostId ?? repoHostId(s, repoId)
     const createdWorktree = withRepoHostOwnership(
       result.worktree,
       hostId,
       getProjectHostSetupForRepoHost(s, repoId, hostId)
     )
+    adoptedWorktree = createdWorktree
     const current = s.worktreesByRepo[repoId] ?? []
-    const alreadyPresent = current.some((w) => w.id === createdWorktree.id)
-    const nextWorktrees = alreadyPresent
-      ? current.map((worktree) =>
-          worktree.id === createdWorktree.id ? { ...worktree, ...createdWorktree } : worktree
-        )
-      : [...current, createdWorktree]
+    // Why host-scoped: a same-id twin on another host must neither absorb nor lend its stamp.
+    const matchOptions = worktreeHostMatchOptions(s, repoId, hostId)
+    const nextWorktrees: typeof current = []
+    let merged = false
+    for (const worktree of current) {
+      const sameCopy =
+        worktree.id === createdWorktree.id && worktreeMatchesHost(worktree, hostId, matchOptions)
+      nextWorktrees.push(sameCopy ? { ...worktree, ...createdWorktree } : worktree)
+      merged ||= sameCopy
+    }
+    if (!merged) {
+      nextWorktrees.push(createdWorktree)
+    }
+    const crossStoreKey = result.crossStoreLineage
+      ? lineageStoreKeyOfRow({ id: result.worktree.id, hostId })
+      : undefined
     return {
-      worktreesByRepo: {
-        ...s.worktreesByRepo,
-        [repoId]: nextWorktrees
-      },
+      // Why: a listing scanned before this create must not be applied after it.
+      ...appliedWorktreeCatalogVersionPatch(s, repoId, hostId, result.catalogVersion),
+      worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [[repoId, nextWorktrees]]),
       ...(result.workspaceLineage
         ? {
             workspaceLineageByChildKey: {
               ...s.workspaceLineageByChildKey,
               [result.workspaceLineage.childWorkspaceKey]: result.workspaceLineage
+            }
+          }
+        : {}),
+      // The child's store saved a parent on another machine; nest it before the next lineage list.
+      ...(result.crossStoreLineage && crossStoreKey !== undefined
+        ? {
+            crossStoreLineageByStoreKey: {
+              ...s.crossStoreLineageByStoreKey,
+              [crossStoreKey]: {
+                ...s.crossStoreLineageByStoreKey[crossStoreKey],
+                [result.crossStoreLineage.childWorkspaceKey]: result.crossStoreLineage
+              }
             }
           }
         : {}),
@@ -60,4 +90,5 @@ export function applyCreatedWorktree(
       sortEpoch: s.sortEpoch + 1
     }
   })
+  return adoptedWorktree
 }

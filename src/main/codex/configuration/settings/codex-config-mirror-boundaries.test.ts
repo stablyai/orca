@@ -1,0 +1,98 @@
+import { expect, it } from 'vitest'
+import { mergeSystemCodexConfigIntoRuntime } from './codex-config-mirror-merge'
+
+const block = (home: string, opening = '# example block begins\n') => `[projects."/example"]
+trust_level = "trusted"
+${opening}[[hooks.PreToolUse]]
+matcher = "Bash"
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "true"
+[hooks.state."${home}/config.toml:pre_tool_use:0:0"]
+enabled = true
+trusted_hash = "example"
+[mcp_servers.example]
+url = "https://example.invalid"
+# example block ends
+`
+const merge = (
+  runtime: string,
+  system: string,
+  realPaths = { system: '/system/.codex', runtime: '/orca/home' }
+): string =>
+  mergeSystemCodexConfigIntoRuntime(runtime, system, {
+    system: { path: '/system/.codex', realPath: realPaths.system },
+    runtime: { path: '/orca/home', realPath: realPaths.runtime }
+  }).content
+
+it('keeps runtime-owned tables, including home-keyed hook trust, inside comment-delimited blocks', () => {
+  const system = `model = "new"\n${block('/system/.codex')}`
+  const expected = `model = "new"
+
+[projects."/example"]
+trust_level = "trusted"
+# example block begins
+
+[[hooks.PreToolUse]]
+matcher = "Bash"
+
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "true"
+
+[hooks.state."/orca/home/config.toml:pre_tool_use:0:0"]
+enabled = true
+trusted_hash = "example"
+
+[mcp_servers.example]
+url = "https://example.invalid"
+# example block ends
+`
+  expect(merge(`model = "old"\n${block('/orca/home')}`, system)).toBe(expected)
+  expect(merge(expected, system)).toBe(expected)
+  // Earlier releases moved these tables, with the opening marker, past the closing marker.
+  const reordered = `model = "old"
+[[hooks.PreToolUse]]
+matcher = "Bash"
+[[hooks.PreToolUse.hooks]]
+type = "command"
+command = "true"
+[mcp_servers.example]
+url = "https://example.invalid"
+# example block ends
+[projects."/example"]
+trust_level = "trusted"
+# example block begins
+[hooks.state."/orca/home/config.toml:pre_tool_use:0:0"]
+enabled = true
+trusted_hash = "example"
+`
+  expect(merge(reordered, system)).toBe(expected)
+  // A marker removed from ~/.codex must not survive in the managed copy.
+  const withoutMarker = merge(expected, `model = "new"\n${block('/system/.codex', '')}`)
+  expect(withoutMarker).not.toContain('# example block begins')
+  expect(withoutMarker).toContain('[hooks.state."/orca/home/config.toml:pre_tool_use:0:0"]')
+})
+
+it('keeps Windows separator variants of one home-keyed hook in place across syncs', () => {
+  const variants = (
+    home: string
+  ): string => String.raw`[hooks.state.'${home}\config.toml:pre_tool_use:0:0']
+trusted_hash = "backslash"
+[hooks.state.'${home.replaceAll('\\', '/')}/config.toml:pre_tool_use:0:0']
+trusted_hash = "slash"
+`
+  const runtimeHome = String.raw`C:\Users\me\.orca\codex`
+  const systemHome = String.raw`C:\Users\me\.codex`
+  const system = `model = "new"\n${variants(systemHome)}`
+  const mergeWindows = (runtime: string): string =>
+    mergeSystemCodexConfigIntoRuntime(runtime, system, {
+      system: { path: systemHome, realPath: systemHome },
+      runtime: { path: runtimeHome, realPath: runtimeHome }
+    }).content
+  const merged = mergeWindows(`model = "old"\n${variants(runtimeHome)}`)
+  expect(merged.indexOf('"backslash"')).toBeLessThan(merged.indexOf('"slash"'))
+  expect(merged).toContain(String.raw`[hooks.state.'C:\Users\me\.orca\codex\config.toml`)
+  expect(merged).not.toContain(String.raw`.codex\config.toml`)
+  expect(mergeWindows(merged)).toBe(merged)
+})

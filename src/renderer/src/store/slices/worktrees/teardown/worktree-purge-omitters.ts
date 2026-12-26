@@ -1,154 +1,126 @@
+import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import type { AppState } from '../../../types'
 import type { WorkspaceLineage } from '../../../../../../shared/worktree/lineage-types'
-import { isWorkspaceKey, worktreeWorkspaceKey } from '../../../../../../shared/workspace-scope'
-import { normalizeRightSidebarRoute } from '../../../right-sidebar-route'
+import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { ChatReadMarkField } from '../../../../../../shared/agent-session/view/chat-read-mark-move'
+import {
+  isWorkspaceKey,
+  worktreeWorkspaceKey
+} from '../../../../../../shared/workspace/identity/workspace-scope'
+import { normalizeRightSidebarRoute } from '../../right-sidebar/right-sidebar-route'
+import {
+  deleteChatReadMark,
+  knownChatReadMarkKey
+} from '../../agent-status/structured-sessions/chat-read-mark-aliases'
+import { recordDraft } from '../../../record-transitions/keyed-record-transitions'
 import type { WorktreePurgeDoomedIds } from './worktree-purge-doomed-ids'
+import { omitRecordKeys } from './record-key-omission'
 
 export function createWorktreePurgeOmitters(
   s: AppState,
   worktreeIdSet: Set<string>,
   doomed: WorktreePurgeDoomedIds
 ) {
-  const { doomedTabIds, doomedPtyIds, doomedBrowserWorkspaceIds, doomedPageIds, removedFileIds } =
-    doomed
-  const omitByWorktree = <T>(obj: Record<string, T>): Record<string, T> => {
-    let changed = false
-    const out = { ...obj }
-    for (const id of worktreeIdSet) {
-      if (id in out) {
-        delete out[id]
-        changed = true
-      }
-    }
-    return changed ? out : obj
-  }
+  const {
+    doomedTabIds,
+    doomedChatPaneKeys,
+    doomedPtyIds,
+    doomedBrowserWorkspaceIds,
+    doomedPageIds,
+    removedFileIds
+  } = doomed
+  const omitByWorktree = <T>(obj: Record<string, T>): Record<string, T> =>
+    omitRecordKeys(obj, worktreeIdSet)
   const omitWorkspaceLineageByWorktree = (
     obj: Record<string, WorkspaceLineage>
-  ): Record<string, WorkspaceLineage> => {
-    let changed = false
-    const out = { ...obj }
-    for (const id of worktreeIdSet) {
-      const childKey = isWorkspaceKey(id) ? id : worktreeWorkspaceKey(id)
-      if (childKey in out) {
-        delete out[childKey]
-        changed = true
-      }
-    }
-    return changed ? out : obj
-  }
+  ): Record<string, WorkspaceLineage> =>
+    omitRecordKeys(
+      obj,
+      [...worktreeIdSet].map((id) => (isWorkspaceKey(id) ? id : worktreeWorkspaceKey(id)))
+    )
+  // Why both forms: session-keyed maps hold bare worktree ids and `worktree:` aliases.
+  const omitWorkspaceSessionKeyByWorktree = <T>(obj: Record<string, T>): Record<string, T> =>
+    omitRecordKeys(
+      obj,
+      [...worktreeIdSet].flatMap((id) =>
+        isWorkspaceKey(id) ? [id] : [id, worktreeWorkspaceKey(id)]
+      )
+    )
   const pruneRightSidebarTabByWorktree = (): AppState['rightSidebarTabByWorktree'] => {
-    const omitted = omitByWorktree(s.rightSidebarTabByWorktree)
-    let changed = omitted !== s.rightSidebarTabByWorktree
-    const out: AppState['rightSidebarTabByWorktree'] = {}
-    for (const [id, tab] of Object.entries(omitted)) {
+    const tabs = s.rightSidebarTabByWorktree ?? {}
+    const draft = recordDraft(tabs)
+    for (const id of Object.keys(tabs)) {
+      const tab = tabs[id]
       // Reuse the route validator so newer tabs (pr-checks, plugin panels) aren't silently dropped.
-      if (normalizeRightSidebarRoute(tab).rightSidebarTab === tab) {
-        out[id] = tab
-      } else {
-        changed = true
+      if (worktreeIdSet.has(id) || normalizeRightSidebarRoute(tab).rightSidebarTab !== tab) {
+        draft.delete(id)
       }
     }
-    return changed ? out : omitted
+    return draft.finish()
   }
-  const omitByTabId = <T>(obj: Record<string, T>): Record<string, T> => {
-    let changed = false
-    const out = { ...obj }
-    for (const tabId of doomedTabIds) {
-      if (tabId in out) {
-        delete out[tabId]
-        changed = true
-      }
+  const omitByTabId = <T>(obj: Record<string, T>): Record<string, T> =>
+    omitRecordKeys(obj, doomedTabIds)
+  const omitByPtyId = <T>(obj: Record<string, T>): Record<string, T> =>
+    omitRecordKeys(obj, doomedPtyIds)
+  const isDoomedPaneKey = (paneKey: string): boolean => {
+    if (doomedChatPaneKeys.has(paneKey)) {
+      return true
     }
-    return changed ? out : obj
+    const sep = paneKey.indexOf(':')
+    // A conversation address can coincide with the id of a tab showing a different chat.
+    return (
+      sep > 0 && doomedTabIds.has(paneKey.slice(0, sep)) && chatPaneKeySessionId(paneKey) === null
+    )
   }
-  const survivingTabIds = new Set(
-    Object.entries(s.tabsByWorktree)
-      .filter(([worktreeId]) => !worktreeIdSet.has(worktreeId))
-      .flatMap(([, tabs]) => tabs.map((tab) => tab.id))
-  )
-  const omitRetiredDirectSshLedgerByTabId = <T>(obj: Record<string, T>): Record<string, T> => {
-    let changed = false
-    const out = { ...obj }
-    for (const tabId of doomedTabIds) {
-      if (!survivingTabIds.has(tabId) && tabId in out) {
-        delete out[tabId]
-        changed = true
-      }
-    }
-    return changed ? out : obj
-  }
-  const omitByPtyId = <T>(obj: Record<string, T>): Record<string, T> => {
-    let changed = false
-    const out = { ...obj }
-    for (const ptyId of doomedPtyIds) {
-      if (ptyId in out) {
-        delete out[ptyId]
-        changed = true
-      }
-    }
-    return changed ? out : obj
-  }
-  // Pane-scoped maps are keyed `${tabId}:${leafId}`; tabId never contains ":", so the prefix before the first ":" is the owning tab.
-  const omitByPaneKeyTabPrefix = <T>(obj: Record<string, T>): Record<string, T> => {
+  const omitByPaneKey = <T>(obj: Record<string, T>): Record<string, T> => {
     // Null-tolerant like omitByTabId: some worktree-isolation callers omit these slices (production store always inits to {}).
     if (!obj) {
       return obj
     }
-    let changed = false
-    const out = { ...obj }
-    for (const paneKey of Object.keys(obj)) {
-      const sep = paneKey.indexOf(':')
-      if (sep > 0 && doomedTabIds.has(paneKey.slice(0, sep))) {
-        delete out[paneKey]
-        changed = true
+    return omitRecordKeys(obj, Object.keys(obj).filter(isDoomedPaneKey))
+  }
+  const omitReadMarksByPaneKey = (field: ChatReadMarkField): Record<string, number> => {
+    const marks = s[field]
+    if (!marks) {
+      return marks
+    }
+    const draft = recordDraft(marks)
+    for (const paneKey of doomedChatPaneKeys) {
+      deleteChatReadMark(draft, field, paneKey)
+    }
+    for (const paneKey of Object.keys(marks)) {
+      const chatKey = knownChatReadMarkKey(field, paneKey)
+      if (chatKey !== null && isDoomedPaneKey(chatKey ?? paneKey)) {
+        draft.delete(paneKey)
       }
     }
-    return changed ? out : obj
+    return draft.finish()
   }
-  const omitByBrowserWorkspaceId = <T>(obj: Record<string, T>): Record<string, T> => {
-    let changed = false
-    const out = { ...obj }
-    for (const workspaceId of doomedBrowserWorkspaceIds) {
-      if (workspaceId in out) {
-        delete out[workspaceId]
-        changed = true
-      }
-    }
-    return changed ? out : obj
-  }
-  const omitByPageId = <T>(obj: Record<string, T>): Record<string, T> => {
-    let changed = false
-    const out = { ...obj }
-    for (const pageId of doomedPageIds) {
-      if (pageId in out) {
-        delete out[pageId]
-        changed = true
-      }
-    }
-    return changed ? out : obj
-  }
-  const omitByFileId = <T>(obj: Record<string, T>): Record<string, T> => {
-    let changed = false
-    const out = { ...obj }
-    for (const fileId of removedFileIds) {
-      if (fileId in out) {
-        delete out[fileId]
-        changed = true
-      }
-    }
-    return changed ? out : obj
-  }
+  const omitByBrowserWorkspaceId = <T>(obj: Record<string, T>): Record<string, T> =>
+    omitRecordKeys(obj, doomedBrowserWorkspaceIds)
+  const omitByPageId = <T>(obj: Record<string, T>): Record<string, T> =>
+    omitRecordKeys(obj, doomedPageIds)
+  const omitByFileId = <T>(obj: Record<string, T>): Record<string, T> =>
+    omitRecordKeys(obj, removedFileIds)
 
   return {
     omitByWorktree,
     omitWorkspaceLineageByWorktree,
+    omitWorkspaceSessionKeyByWorktree,
     pruneRightSidebarTabByWorktree,
     omitByTabId,
-    omitRetiredDirectSshLedgerByTabId,
     omitByPtyId,
-    omitByPaneKeyTabPrefix,
+    isDoomedPaneKey,
+    omitByPaneKey,
+    omitReadMarksByPaneKey,
     omitByBrowserWorkspaceId,
     omitByPageId,
+    omitBrowserPageHandles: () =>
+      annotateBrowserPageHandles(
+        omitByPageId(s.remoteBrowserPageHandlesByPageId),
+        doomedPageIds,
+        s.remoteBrowserPageHandlesByPageId
+      ),
     omitByFileId
   }
 }

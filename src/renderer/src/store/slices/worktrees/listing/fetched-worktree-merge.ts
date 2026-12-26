@@ -1,204 +1,161 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../../types'
-import type { WorktreeSlice } from '../../worktree-helpers'
+import { captureWorkspaceTerminalNoticeRemoval } from '../../../terminals/retirement/terminal-notice-removal'
+import { appliedWorktreeCatalogVersionPatch } from './worktree-catalog-version-state'
+import {
+  appliedWorktreeCatalogAuthorityPatch,
+  usesCachedWorktreeIdentity
+} from './worktree-catalog-absence'
+import type { AppState, AppStoreSet } from '../../../types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { routeListingBranchSwitchesThroughGitIdentity } from '../../worktree-listing-branch-switch'
-import { areDetectedWorktreeResultsEqual, areWorktreesEqual } from './worktree-catalog-visibility'
+import { routeListingBranchSwitchesThroughGitIdentity } from './worktree-listing-branch-switch'
+import {
+  areDetectedWorktreeResultsEqual,
+  worktreesDifferOnlyInSortOrder
+} from './worktree-catalog-visibility'
+import { catalogRowsEqual } from '../../../../lib/catalog-reconciliation/catalog-row-reconciliation'
 import { mergeDetectedWorktreesForHost } from './detected-worktree-host-merge'
 import {
-  getRemovedWorktreeIdsAfterAuthoritativeScan,
   mergeWorktreesForHost,
-  repoHasExactlyOneExecutionHostOwner,
   toVisibleWorktrees,
   worktreeHostMatchOptions,
   worktreeMatchesHost
 } from './worktree-host-ownership'
+import { getRemovedWorktreeIdsAfterAuthoritativeScan } from './worktree-purge-ids'
 import {
   hasBranchScopedHostedReviewContext,
   sanitizeHostedReviewLinksForBranchClears
 } from '../metadata/hosted-review-link-mutation'
-import { isCurrentDetectedWorktreeRefresh } from './detected-worktree-refresh-admission'
+import {
+  worktreeListingRefusal,
+  type WorktreeListingMergeOutcome
+} from './detected-worktree-refresh-admission'
+import {
+  settleDroppedBeforeListing,
+  strandMissingWorkspaceTexts
+} from '../teardown/missing-workspace-unsaved-texts'
+import { withoutTextsOfRemovedWorkspaces } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { buildWorktreePurgeState } from '../teardown/worktree-purge-state'
-import { isDisplayNamePersistencePending } from '../metadata/worktree-meta-persist'
-import { branchName } from '@/lib/git-utils'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
+import { preserveLocalSharedUnread } from '../../workspace-attention/shared-workspace-unread'
+import { flushPurgedWorkspaceEdits } from '../teardown/removed-workspace-unsaved-files'
+import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   forgetAuthoritativelyRemovedWorktrees,
   forgetPersistedWorktreeMetaForRemovals,
   rememberAuthoritativelyRemovedWorktrees
 } from './authoritative-worktree-removal-memory'
 import type { FencedWorktreeMergeArgs } from './worktree-slice-types'
-
-export function preserveConcurrentManualOrder<T extends Worktree>(
-  incoming: readonly T[],
-  requestStarted: readonly Worktree[] | undefined,
-  current: readonly Worktree[] | undefined,
-  matchesRefreshHost: (worktree: Worktree) => boolean
-): T[] {
-  if (!requestStarted || !current) {
-    return [...incoming]
-  }
-  const startedById = new Map(
-    requestStarted.filter(matchesRefreshHost).map((worktree) => [worktree.id, worktree])
-  )
-  const currentById = new Map(
-    current.filter(matchesRefreshHost).map((worktree) => [worktree.id, worktree])
-  )
-  return incoming.map((worktree) => {
-    const started = startedById.get(worktree.id)
-    const latest = currentById.get(worktree.id)
-    if (!started || !latest || started.manualOrder === latest.manualOrder) {
-      return worktree
-    }
-    // Why: a refresh response may predate a completed drag; the renderer's optimistic rank is newer.
-    return { ...worktree, manualOrder: latest.manualOrder }
-  })
-}
-
-export function preserveConcurrentDisplayName<T extends Worktree>(
-  incoming: readonly T[],
-  requestStarted: readonly Worktree[] | undefined,
-  current: readonly Worktree[] | undefined,
-  matchesRefreshHost: (worktree: Worktree) => boolean
-): T[] {
-  if (!requestStarted || !current) {
-    return [...incoming]
-  }
-  const startedById = new Map(
-    requestStarted.filter(matchesRefreshHost).map((worktree) => [worktree.id, worktree])
-  )
-  const currentById = new Map(
-    current.filter(matchesRefreshHost).map((worktree) => [worktree.id, worktree])
-  )
-  return incoming.map((worktree) => {
-    const started = startedById.get(worktree.id)
-    const latest = currentById.get(worktree.id)
-    if (!started || !latest) {
-      return worktree
-    }
-    if (isDisplayNamePersistencePending(worktree.id, latest.hostId)) {
-      return {
-        ...worktree,
-        displayName: latest.displayName,
-        ...(latest.displayNameMode !== undefined
-          ? { displayNameMode: latest.displayNameMode }
-          : { displayNameMode: undefined })
-      }
-    }
-    const latestChanged =
-      latest.displayName !== started.displayName ||
-      latest.displayNameMode !== started.displayNameMode
-    // The label is the stable stale-response marker; mode may be absent on an
-    // older host or newly projected by a newer one.
-    const incomingIsStale = worktree.displayName === started.displayName
-    const latestDisplayNameIsPinned =
-      latest.displayNameMode === 'fixed' ||
-      (latest.displayNameMode === undefined && latest.cliProvenance?.kind === 'created-by-cli')
-    const incomingBranchShort = branchName(worktree.branch)
-    // Old hosts re-derive automatic labels from branch (or path basename when detached);
-    // any other label in their response is explicit meta a peer wrote there.
-    const incomingLooksAutomatic =
-      worktree.displayName === incomingBranchShort ||
-      (incomingBranchShort === '' &&
-        worktree.displayName === (worktree.path.split(/[\\/]/).pop() ?? ''))
-    if (
-      worktree.displayNameMode === undefined &&
-      latestDisplayNameIsPinned &&
-      incomingLooksAutomatic
-    ) {
-      // Older hosts omit provenance; never let their re-derived label replace a pinned one.
-      return {
-        ...worktree,
-        displayName: latest.displayName,
-        ...(latest.displayNameMode !== undefined
-          ? { displayNameMode: latest.displayNameMode }
-          : { displayNameMode: undefined })
-      }
-    }
-    if (!latestChanged || !incomingIsStale) {
-      return worktree
-    }
-    return {
-      ...worktree,
-      displayName: latest.displayName,
-      ...(latest.displayNameMode !== undefined
-        ? { displayNameMode: latest.displayNameMode }
-        : { displayNameMode: undefined })
-    }
-  })
-}
+import {
+  preserveConcurrentDisplayName,
+  preserveConcurrentManualOrder
+} from './worktree-concurrent-field-preservation'
 
 export function mergeFetchedWorktrees(
-  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  set: AppStoreSet,
+  get: () => AppState,
   args: FencedWorktreeMergeArgs
-): boolean {
-  let admitted = false
+): WorktreeListingMergeOutcome {
+  let retireNotices: ((after: AppState) => void) | undefined
+  let precomputedRemoved: { state: AppState; ids: string[] } | undefined
+  if (args.purgeRemovedWorktrees !== false) {
+    // Why before the updater: delayed views must commit text the purge may offer back.
+    const state = get()
+    const removedIds = getRemovedWorktreeIdsAfterAuthoritativeScan(
+      state,
+      args.repoId,
+      args.refresh.result,
+      args.hostId
+    )
+    precomputedRemoved = { state, ids: removedIds }
+    flushPurgedWorkspaceEdits(
+      state,
+      removedIds.map((id) => hostWorktreeTarget({ id, hostId: args.hostId }))
+    )
+    if (removedIds.length > 0) {
+      retireNotices = captureWorkspaceTerminalNoticeRemoval(state, removedIds)
+    }
+  }
+  const decision: { outcome: WorktreeListingMergeOutcome } = { outcome: 'not-current' }
   let authoritativelyRemovedIds: readonly string[] = []
   let authoritativelySeenIds: readonly string[] = []
-  set((s) => {
-    if (
-      !isCurrentDetectedWorktreeRefresh(s, args.refresh) ||
-      !repoHasExactlyOneExecutionHostOwner(
-        s,
-        args.repoId,
-        args.hostId,
-        args.ownerWasMissingAtStart &&
-          (!args.refresh.directSshAuthority || s.repos === args.missingDirectSshOwnerReposSnapshot)
-      )
-    ) {
+  get().updateAgentStatusState((s, changedPaneKeys) => {
+    const refusal = worktreeListingRefusal(
+      s,
+      args.refresh,
+      args.repoId,
+      args.hostId,
+      args.ownerWasMissingAtStart &&
+        (!args.refresh.directSshAuthority || s.repos === args.missingDirectSshOwnerReposSnapshot)
+    )
+    if (refusal) {
+      decision.outcome = refusal
       return s
     }
-    admitted = true
+    decision.outcome = 'applied'
     const matchOptions = worktreeHostMatchOptions(s, args.repoId, args.hostId)
+    const matchesRefreshHost = (worktree: Worktree): boolean =>
+      worktreeMatchesHost(worktree, args.hostId, matchOptions)
     const currentWorktrees = s.worktreesByRepo[args.repoId]
-    const refreshResult = {
-      ...args.refresh.result,
-      worktrees: preserveConcurrentDisplayName(
-        preserveConcurrentManualOrder(
-          args.refresh.result.worktrees,
-          args.requestStartedWorktrees,
-          currentWorktrees,
-          (worktree) => worktreeMatchesHost(worktree, args.hostId, matchOptions)
-        ),
+    const preservedWorktrees = preserveConcurrentDisplayName(
+      preserveConcurrentManualOrder(
+        args.refresh.result.worktrees,
         args.requestStartedWorktrees,
         currentWorktrees,
-        (worktree) => worktreeMatchesHost(worktree, args.hostId, matchOptions)
-      )
-    }
-    let incoming = toVisibleWorktrees(refreshResult, args.hostId, args.setup)
-    incoming = routeListingBranchSwitchesThroughGitIdentity({
+        matchesRefreshHost
+      ),
+      args.requestStartedWorktrees,
+      currentWorktrees,
+      matchesRefreshHost
+    )
+    const refreshResult =
+      preservedWorktrees === args.refresh.result.worktrees
+        ? args.refresh.result
+        : { ...args.refresh.result, worktrees: preservedWorktrees }
+    const useCachedIdentity = usesCachedWorktreeIdentity(refreshResult, args.hostId)
+    const incoming = routeListingBranchSwitchesThroughGitIdentity({
       requestStarted: args.requestStartedWorktrees,
-      current: s.worktreesByRepo[args.repoId],
-      incoming,
-      matchesRefreshHost: (worktree) => worktreeMatchesHost(worktree, args.hostId, matchOptions),
+      current: currentWorktrees,
+      incoming: toVisibleWorktrees(refreshResult, args.hostId, args.setup),
+      refreshHostId: args.hostId,
+      useCachedIdentity,
+      // An unverified row's branch may predate the links it was joined with, so it proves no switch.
+      matchesRefreshHost: (worktree) => !worktree.unverified && matchesRefreshHost(worktree),
       hasBranchScopedReviewContext: hasBranchScopedHostedReviewContext,
       updateWorktreeGitIdentity: s.updateWorktreeGitIdentity
     })
-    const worktrees = sanitizeHostedReviewLinksForBranchClears(
-      incoming,
-      s.worktreesByRepo[args.repoId]
+    const worktrees = preserveLocalSharedUnread(
+      args.hostId,
+      sanitizeHostedReviewLinksForBranchClears(incoming, currentWorktrees),
+      currentWorktrees,
+      matchesRefreshHost
     )
-    const currentForHost = (s.worktreesByRepo[args.repoId] ?? []).filter((worktree) =>
-      worktreeMatchesHost(worktree, args.hostId, matchOptions)
-    )
+    const currentDetected = s.detectedWorktreesByRepo[args.repoId]
     const mergedDetected = mergeDetectedWorktreesForHost(
-      s.detectedWorktreesByRepo[args.repoId],
+      currentDetected,
       refreshResult,
       args.hostId,
-      args.setup,
+      args,
       matchOptions
     )
-    if (!args.refresh.result.authoritative && worktrees.length === 0 && currentForHost.length > 0) {
-      return areDetectedWorktreeResultsEqual(s.detectedWorktreesByRepo[args.repoId], mergedDetected)
-        ? s
-        : {
-            detectedWorktreesByRepo: {
-              ...s.detectedWorktreesByRepo,
-              [args.repoId]: mergedDetected
-            }
-          }
+    const detectedChanged = !areDetectedWorktreeResultsEqual(currentDetected, mergedDetected)
+    const detectedPatch = detectedChanged
+      ? { detectedWorktreesByRepo: { ...s.detectedWorktreesByRepo, [args.repoId]: mergedDetected } }
+      : null
+    const authorityPatch = appliedWorktreeCatalogAuthorityPatch(s, args.repoId, args.refresh)
+    const versionPatch = appliedWorktreeCatalogVersionPatch(
+      s,
+      args.repoId,
+      args.hostId,
+      refreshResult.catalogVersion
+    )
+    const versionChanged = versionPatch.worktreeCatalogVersionByRepoHost !== undefined
+    const keepCurrent = worktrees.length === 0 || useCachedIdentity
+    if (!refreshResult.authoritative && keepCurrent && currentWorktrees?.some(matchesRefreshHost)) {
+      return authorityPatch || detectedPatch || versionChanged
+        ? { ...versionPatch, ...authorityPatch, ...detectedPatch }
+        : s
     }
     const mergedWorktrees = mergeWorktreesForHost(
-      s.worktreesByRepo[args.repoId],
+      currentWorktrees,
       worktrees,
       args.hostId,
       matchOptions
@@ -206,62 +163,86 @@ export function mergeFetchedWorktrees(
     const removedIds =
       args.purgeRemovedWorktrees === false
         ? []
-        : getRemovedWorktreeIdsAfterAuthoritativeScan(
-            s,
-            args.repoId,
-            args.refresh.result,
-            args.hostId
-          )
+        : precomputedRemoved?.state === s
+          ? precomputedRemoved.ids
+          : getRemovedWorktreeIdsAfterAuthoritativeScan(
+              s,
+              args.repoId,
+              args.refresh.result,
+              args.hostId
+            )
     authoritativelyRemovedIds = removedIds
     if (args.refresh.result.authoritative) {
       authoritativelySeenIds = args.refresh.result.worktrees.map((worktree) => worktree.id)
     }
-    const worktreesChanged = !areWorktreesEqual(s.worktreesByRepo[args.repoId], mergedWorktrees)
-    const detectedChanged = !areDetectedWorktreeResultsEqual(
-      s.detectedWorktreesByRepo[args.repoId],
-      mergedDetected
-    )
-    if (!worktreesChanged && !detectedChanged && removedIds.length === 0) {
+    const worktreesChanged = !catalogRowsEqual(currentWorktrees, mergedWorktrees)
+    if (
+      !worktreesChanged &&
+      !detectedChanged &&
+      removedIds.length === 0 &&
+      !versionChanged &&
+      !authorityPatch
+    ) {
       return s
     }
     return {
+      ...versionPatch,
+      ...authorityPatch,
       ...(worktreesChanged
         ? {
-            worktreesByRepo: {
-              ...s.worktreesByRepo,
-              [args.repoId]: mergedWorktrees
-            },
-            sortEpoch: s.sortEpoch + 1
+            worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [
+              [args.repoId, mergedWorktrees]
+            ]),
+            // Why: an order save re-reads as a sortOrder-only change; re-sorting on it would schedule the next save (#27268).
+            ...(worktreesDifferOnlyInSortOrder(currentWorktrees, mergedWorktrees)
+              ? { sortOrderEpoch: s.sortOrderEpoch + 1 }
+              : { sortEpoch: s.sortEpoch + 1 })
           }
         : {}),
-      ...(detectedChanged
-        ? {
-            detectedWorktreesByRepo: {
-              ...s.detectedWorktreesByRepo,
-              [args.repoId]: mergedDetected
-            }
-          }
-        : {}),
+      ...detectedPatch,
       ...(removedIds.length > 0
-        ? buildWorktreePurgeState(
-            s,
-            removedIds.map((id) => ({ id, hostId: args.hostId }))
-          )
+        ? {
+            ...buildWorktreePurgeState(
+              s,
+              removedIds.map((id) => hostWorktreeTarget({ id, hostId: args.hostId })),
+              changedPaneKeys
+            ),
+            ...strandMissingWorkspaceTexts(
+              s,
+              removedIds.filter((id) => !args.refresh.result.removedInOrca?.includes(id))
+            )
+          }
         : {})
     }
   })
-  if (admitted) {
+  if (decision.outcome === 'applied') {
+    if (!get().hasAppliedWorktreeListing) {
+      // Why: the sidebar's empty state needs a real listing, not the placeholders session hydration seeds.
+      set({ hasAppliedWorktreeListing: true })
+    }
+    retireNotices?.(get())
+    const { removedInOrca } = args.refresh.result
+    if (removedInOrca) {
+      // Another window or client may have removed a workspace that was already missing here.
+      set((s) => ({
+        strandedEditorDrafts: withoutTextsOfRemovedWorkspaces(s.strandedEditorDrafts, (key) =>
+          removedInOrca.includes(key)
+        )
+      }))
+    }
+    if (args.refresh.result.authoritative && settleDroppedBeforeListing(args.repoId)) {
+      // An unchanged list changes nothing else that would retry the texts.
+      set((s) => ({ strandedEditorDrafts: { ...s.strandedEditorDrafts } }))
+    }
     // Why: applied outside the updater so a repeated updater call cannot double-apply the removal memory.
     forgetAuthoritativelyRemovedWorktrees(args.hostId, authoritativelySeenIds)
     rememberAuthoritativelyRemovedWorktrees(args.hostId, authoritativelyRemovedIds)
-    // Only a real scan retires persisted metadata. `session-fallback` also reports authoritative,
-    // but it is the truncated, visibility-filtered `worktree.list` reply from a host too old for
-    // `worktree.detectedList` -- its omissions are not evidence a checkout is gone.
+    // Retire metadata only on real scans; legacy session-fallback claims authority but truncates/filter rows, so omissions prove no deletion.
     forgetPersistedWorktreeMetaForRemovals(
       args.repoId,
       args.hostId,
       args.refresh.result.source === 'git' ? authoritativelyRemovedIds : []
     )
   }
-  return admitted
+  return decision.outcome
 }

@@ -1,12 +1,16 @@
+import {
+  requestVirtualizedScrollAnchorRecord,
+  supersedeVirtualizedScrollAnchorRestore
+} from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { useCallback } from 'react'
 import type React from 'react'
-import { getWorktreeSidebarDragAutoscroll } from '../../worktree-sidebar-drag-autoscroll'
+import { getWorktreeSidebarDragAutoscroll } from './worktree-sidebar-drag-autoscroll'
+import { keepListRect } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import type { WorktreeDragRuntime } from './use-runtime'
 import type { WorktreeDragSession } from './use-session'
 import type { WorktreePointerDrag } from './row-state'
 
-// Scrolls the sidebar while a pointer drag hovers near its top or bottom edge, refreshing
-// the drag session on every scrolled frame so the insertion line stays on the right row.
+// Refresh drag geometry on each autoscrolled frame so the insertion line tracks the correct row.
 export function useWorktreePointerDragAutoscroll(args: {
   session: WorktreeDragSession
   runtime: WorktreeDragRuntime
@@ -19,8 +23,7 @@ export function useWorktreePointerDragAutoscroll(args: {
     worktreePointerDragRef,
     pointerAutoscrollFrameIdRef,
     pointerAutoscrollLastFrameTimeRef,
-    cancelWorktreePointerAutoscroll,
-    clearWorktreeDrag
+    cancelWorktreePointerAutoscroll
   } = runtime
 
   const runFrame = useCallback(
@@ -36,9 +39,12 @@ export function useWorktreePointerDragAutoscroll(args: {
 
       const previousFrameTime = pointerAutoscrollLastFrameTimeRef.current ?? frameTime
       pointerAutoscrollLastFrameTimeRef.current = frameTime
+      const containerRect = container.getBoundingClientRect()
+      keepListRect(drag.lifted, containerRect)
       const autoscroll = getWorktreeSidebarDragAutoscroll({
         point: { clientX: drag.currentX, clientY: drag.currentY },
-        containerRect: container.getBoundingClientRect(),
+        startY: drag.startY,
+        containerRect,
         scrollTop: container.scrollTop,
         scrollHeight: container.scrollHeight,
         clientHeight: container.clientHeight,
@@ -46,19 +52,19 @@ export function useWorktreePointerDragAutoscroll(args: {
       })
       if (autoscroll) {
         markScrollMovement()
+        supersedeVirtualizedScrollAnchorRestore(container, autoscroll.scrollTop)
         container.scrollTop = autoscroll.scrollTop
+        requestVirtualizedScrollAnchorRecord(container)
+        scheduleWorktreePointerDragFrame(drag)
         if (!session.refreshWorktreeDragSession()) {
-          clearWorktreeDrag()
           return
         }
-        scheduleWorktreePointerDragFrame(drag)
       }
 
       pointerAutoscrollFrameIdRef.current = window.requestAnimationFrame(runFrame)
     },
     [
       cancelWorktreePointerAutoscroll,
-      clearWorktreeDrag,
       markScrollMovement,
       pointerAutoscrollFrameIdRef,
       pointerAutoscrollLastFrameTimeRef,

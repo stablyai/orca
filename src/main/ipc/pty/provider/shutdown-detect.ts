@@ -1,5 +1,5 @@
-import type { IPtyProvider } from '../../../providers/types'
-import { ptyIncarnationById } from './ownership-state'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 
 export async function shutdownProviderAndDetectExit(
   provider: IPtyProvider,

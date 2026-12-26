@@ -1,14 +1,15 @@
-import type { WorktreeSlice } from '../../worktree-helpers'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { WorktreeSlice } from '../worktree-slice-contract'
 import {
   getHostedReviewPushTargetLookup,
   hostedReviewPushTargetLookupsInFlight
 } from './hosted-review-push-target'
-import { trySettingsForWorktreeOwner } from '../listing/worktree-owner-settings'
+import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { canonicalHostedReviewBranchIdentity } from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createEnsureHostedReviewPushTarget(
-  _set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['ensureHostedReviewPushTarget'] {
   return async (worktreeId) => {
     const worktree = get().getKnownWorktreeById(worktreeId)
@@ -19,14 +20,15 @@ export function createEnsureHostedReviewPushTarget(
     if (!lookup || hostedReviewPushTargetLookupsInFlight.has(lookup.key)) {
       return
     }
+    const initiatingBranch = canonicalHostedReviewBranchIdentity(worktree.branch)
     hostedReviewPushTargetLookupsInFlight.add(lookup.key)
     try {
       // Why: an ambiguous owner is a skip, not a crash — this runs as fire-and-forget background restoration.
-      const ownerSettings = trySettingsForWorktreeOwner(get(), worktreeId)
-      if (!ownerSettings) {
+      const ownerTarget = runtimeTargetForWorkspaceOwner(get(), { workspaceId: worktreeId })
+      if (!ownerTarget) {
         return
       }
-      const resolvedPushTarget = await lookup.resolve(ownerSettings)
+      const resolvedPushTarget = await lookup.resolve(ownerTarget)
       if (!resolvedPushTarget) {
         return
       }
@@ -38,8 +40,15 @@ export function createEnsureHostedReviewPushTarget(
       if (currentLookup?.key !== lookup.key) {
         return
       }
+      if (canonicalHostedReviewBranchIdentity(current.branch) !== initiatingBranch) {
+        return
+      }
       // Why: restore the review head push target so push/status stay aligned after metadata loss.
-      await get().updateWorktreeMeta(worktreeId, { pushTarget: resolvedPushTarget })
+      await get().updateWorktreeMeta(worktreeId, {
+        pushTarget: initiatingBranch
+          ? { ...resolvedPushTarget, localBranchName: initiatingBranch }
+          : resolvedPushTarget
+      })
     } finally {
       hostedReviewPushTargetLookupsInFlight.delete(lookup.key)
     }

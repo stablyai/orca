@@ -1,14 +1,24 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { getContextualTour } from '../../../../../shared/contextual-tours'
+import { isContextualTourStepDone } from '../../../../../shared/feature-education/contextual-tours/contextual-tour-action-steps'
+import {
+  getContextualTour,
+  getContextualTourStepIndex
+} from '../../../../../shared/feature-education/contextual-tours/contextual-tours'
 import {
   getContextualTourRequestDecision,
   hasContextualTourTarget,
   getNextVisibleContextualTourStepIndex,
   getPreviousVisibleContextualTourStepIndex
-} from '../../../components/contextual-tours/contextual-tour-gate'
-import { hasFeatureInteraction } from '../../../../../shared/feature-interactions'
+} from '@/lib/contextual-tours/contextual-tour-gate'
+import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
+import type { UISlice } from './ui-slice-contract'
+import {
+  isContextualTourSessionConsumed,
+  isContextualTourStartBlockedByProgress,
+  isInformationalTour
+} from './contextual-tour-start-gates'
 
-export function createUiTourActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+export function createUiTourActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     contextualToursSeenIds: [],
     contextualToursAutoEligible: null,
@@ -19,7 +29,7 @@ export function createUiTourActions(set: UISliceSet, get: UISliceGet): Partial<U
     activeContextualTourWasFeaturePreviouslyInteracted: false,
     contextualTourNavigationInteractionSnapshot: {},
     activeContextualTourSuppressed: false,
-    contextualTourShownThisSession: false,
+    contextualToursStartedThisSession: [],
     contextualToursOnboardingVisible: false,
     contextualToursBlockingSurfaceVisible: false,
     lastCompletedContextualTourId: null,
@@ -54,11 +64,13 @@ export function createUiTourActions(set: UISliceSet, get: UISliceGet): Partial<U
           autoEligible: options?.force === true || s.contextualToursAutoEligible === true,
           onboardingVisible: s.contextualToursOnboardingVisible,
           seenIds: options?.force === true ? [] : s.contextualToursSeenIds,
-          sessionConsumed: options?.force === true ? false : s.contextualTourShownThisSession,
+          progressBlocked: options?.force !== true && isContextualTourStartBlockedByProgress(s, id),
+          sessionConsumed: options?.force !== true && isContextualTourSessionConsumed(s, id),
           activeTourId: s.activeContextualTourId,
           activeModal: s.activeModal,
           blockingSurfaceVisible: s.contextualToursBlockingSurfaceVisible,
-          targetExists: hasContextualTourTarget
+          targetExists: hasContextualTourTarget,
+          isStepDone: (step) => isContextualTourStepDone(step, s.featureInteractions)
         })
         if (decision.kind !== 'start') {
           if (s.contextualTourNavigationInteractionSnapshot[id] === undefined) {
@@ -84,7 +96,9 @@ export function createUiTourActions(set: UISliceSet, get: UISliceGet): Partial<U
             hasFeatureInteraction(s.featureInteractions, id),
           contextualTourNavigationInteractionSnapshot: remainingNavigationSnapshot,
           activeContextualTourSuppressed: false,
-          contextualTourShownThisSession: true,
+          contextualToursStartedThisSession: s.contextualToursStartedThisSession.includes(id)
+            ? s.contextualToursStartedThisSession
+            : [...s.contextualToursStartedThisSession, id],
           lastCompletedContextualTourId: null
         }
       }),
@@ -114,6 +128,19 @@ export function createUiTourActions(set: UISliceSet, get: UISliceGet): Partial<U
           return s
         }
         const tour = getContextualTour(s.activeContextualTourId)
+        if (
+          tour.id === 'workspace-agent-sessions' &&
+          tour.steps[s.activeContextualTourStepIndex]?.id === 'agent-sessions-new-tab'
+        ) {
+          return {
+            activeContextualTourStepIndex: getContextualTourStepIndex(
+              tour.id,
+              s.activeTabType === 'agent-session'
+                ? 'agent-sessions-split-chat'
+                : 'agent-sessions-split'
+            )
+          }
+        }
         const nextStepIndex = getNextVisibleContextualTourStepIndex({
           tour,
           currentStepIndex: s.activeContextualTourStepIndex,
@@ -122,7 +149,7 @@ export function createUiTourActions(set: UISliceSet, get: UISliceGet): Partial<U
         if (nextStepIndex !== null) {
           return { activeContextualTourStepIndex: nextStepIndex }
         }
-        // Why: browser step 3's target lives in a closed menu until that step is active.
+        // Why: the browser tour's last target lives in a closed menu until that step is active.
         if (
           s.activeContextualTourId === 'browser' &&
           s.activeContextualTourStepIndex + 1 < tour.steps.length
@@ -201,7 +228,9 @@ export function createUiTourActions(set: UISliceSet, get: UISliceGet): Partial<U
         if (!tourId || (id && activeTourId !== id)) {
           return s
         }
-        const alreadyShown = s.contextualToursSeenIds.includes(tourId)
+        // An unshown informational attempt frees the session for a retry; an action tour stays paused.
+        const freesSession =
+          !s.contextualToursSeenIds.includes(tourId) && isInformationalTour(tourId)
         return {
           activeContextualTourId: null,
           activeContextualTourStepIndex: 0,
@@ -210,7 +239,9 @@ export function createUiTourActions(set: UISliceSet, get: UISliceGet): Partial<U
           activeContextualTourWasFeaturePreviouslyInteracted: false,
           activeContextualTourSuppressed: false,
           lastCompletedContextualTourId: null,
-          contextualTourShownThisSession: alreadyShown ? s.contextualTourShownThisSession : false
+          contextualToursStartedThisSession: freesSession
+            ? s.contextualToursStartedThisSession.filter((started) => started !== tourId)
+            : s.contextualToursStartedThisSession
         }
       }),
     markContextualToursSeen: (ids) =>

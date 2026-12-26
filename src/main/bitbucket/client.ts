@@ -1,12 +1,17 @@
-import type { CheckStatus } from '../../shared/github/pull-request-types'
+import type {
+  CheckStatus,
+  ProviderCheckSummary
+} from '../../shared/github/pull-requests/pull-request-types'
 import {
   deriveBitbucketBuildStatus,
+  summarizeBitbucketBuildStatuses,
   mapBitbucketPullRequest,
   mapBitbucketPullRequestState,
   type BitbucketPullRequestInfo,
   type RawBitbucketBuildStatus,
   type RawBitbucketPullRequest
 } from './pull-request-mappers'
+import { findOwnedBranchPullRequest } from './branch-pull-request-source'
 import { getBitbucketRepoRef, type BitbucketRepoRef } from './repository-ref'
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 import {
@@ -14,17 +19,19 @@ import {
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { mainSessionFetch } from '../network/main-session-fetch'
 import { authHeaders, getEnvAuthConfig, hasAuth } from './bitbucket-auth-config'
 import { accountNameFromUser, fetchBitbucketUserResult } from './user-request'
 import {
   getStoredBitbucketCredentialError,
-  getStoredBitbucketMetadata,
   hasStoredBitbucketCredential,
-  loadStoredBitbucketSecret
+  loadStoredBitbucketCredential
 } from './credential-store'
 import { resolveBitbucketAuthConfig, storedAuthConfig } from './resolve-auth'
 
 const REQUEST_TIMEOUT_MS = 5000
+// Bounds polling cost for commits with very many statuses.
+const MAX_BUILD_STATUS_PAGES = 5
 const ALL_PULL_REQUEST_STATES = ['OPEN', 'MERGED', 'DECLINED', 'SUPERSEDED'] as const
 
 export type BitbucketAuthStatus = {
@@ -66,19 +73,13 @@ function apiUrl(
 async function requestJson<T>(
   path: string,
   options: RequestOptions = {},
-  // Why: the existing-review lookup behind Create must distinguish a real
-  // transport/auth failure from an accepted "no PR". When true, a failed request
-  // throws instead of collapsing to null so callers never report false not_found.
+  // Creation preflight must distinguish lookup failure from an absent PR.
   throwOnFailure = false,
-  // Why: a linked PR number can be stale (deleted PR, wrong repo). A 404 there
-  // must fall through to the branch lookup rather than throw and hide the
-  // branch's real review, so only that caller opts into it.
+  // A stale linked PR may 404 while the branch still has a review.
   notFoundIsNull = false
 ): Promise<T | null> {
-  const config = resolveBitbucketAuthConfig()
-  // Why: a denied keychain prompt leaves no usable credential. Issuing the
-  // request anyway gets a 404 on private repos, which reads as "no pull
-  // request" and offers Create for a branch that already has one.
+  const config = await resolveBitbucketAuthConfig()
+  // Anonymous private-repo 404s must not be mistaken for an absent PR.
   if (!hasAuth(config)) {
     if (throwOnFailure) {
       throw new Error('Bitbucket request failed: no usable credential')
@@ -86,7 +87,7 @@ async function requestJson<T>(
     return null
   }
   try {
-    const response = await fetch(apiUrl(config.baseUrl, path, options.searchParams), {
+    const response = await mainSessionFetch(apiUrl(config.baseUrl, path, options.searchParams), {
       headers: {
         Accept: 'application/json',
         ...authHeaders(config)
@@ -116,10 +117,6 @@ function encodedRepoPath(repo: BitbucketRepoRef): string {
   return `${encodeURIComponent(repo.workspace)}/${encodeURIComponent(repo.repoSlug)}`
 }
 
-function escapeBitbucketQueryString(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
-}
-
 function allStateFilter(): string {
   return `(${ALL_PULL_REQUEST_STATES.map((state) => `state = "${state}"`).join(' OR ')})`
 }
@@ -127,15 +124,40 @@ function allStateFilter(): string {
 async function getBuildStatus(
   repo: BitbucketRepoRef,
   headSha: string | undefined
-): Promise<CheckStatus> {
+): Promise<{
+  status: CheckStatus
+  checksSummary?: ProviderCheckSummary
+}> {
   if (!headSha) {
-    return 'neutral'
+    return { status: 'neutral' }
   }
-  const data = await requestJson<{ values?: RawBitbucketBuildStatus[] }>(
-    `/repositories/${encodedRepoPath(repo)}/commit/${encodeURIComponent(headSha)}/statuses/build`,
-    { searchParams: { pagelen: '100' } }
-  )
-  return deriveBitbucketBuildStatus(data?.values ?? [])
+  const path = `/repositories/${encodedRepoPath(repo)}/commit/${encodeURIComponent(headSha)}/statuses`
+  const statuses: RawBitbucketBuildStatus[] = []
+  let searchParams: Record<string, string> = { pagelen: '100' }
+  for (let page = 0; page < MAX_BUILD_STATUS_PAGES; page++) {
+    const data = await requestJson<{ values?: RawBitbucketBuildStatus[]; next?: string }>(path, {
+      searchParams
+    })
+    if (!data || !Array.isArray(data.values)) {
+      break
+    }
+    statuses.push(...data.values)
+    if (!data.next) {
+      return {
+        status: deriveBitbucketBuildStatus(statuses),
+        checksSummary: summarizeBitbucketBuildStatuses(statuses)
+      }
+    }
+    // Reuse only the cursor query so credentials never follow a response-supplied host or path.
+    const next = URL.parse(data.next)
+    if (!next) {
+      break
+    }
+    searchParams = Object.fromEntries(next.searchParams)
+  }
+  const status = deriveBitbucketBuildStatus(statuses)
+  // Unread pages may contain failing checks, so a successful prefix is not a green build.
+  return { status: status === 'success' ? 'neutral' : status }
 }
 
 async function normalizePullRequest(
@@ -143,33 +165,27 @@ async function normalizePullRequest(
   raw: RawBitbucketPullRequest
 ): Promise<BitbucketPullRequestInfo | null> {
   const headSha = raw.source?.commit?.hash?.trim()
-  const status = await getBuildStatus(repo, headSha)
-  return mapBitbucketPullRequest(raw, status)
+  const { status, checksSummary } = await getBuildStatus(repo, headSha)
+  return mapBitbucketPullRequest(raw, status, checksSummary)
 }
 
-// Never decrypts. Env credentials are checked live; a stored credential is
-// revalidated only when its secret already sits in memory from an earlier API
-// call, and otherwise trusted from plaintext metadata — decrypting here would
-// prompt for keychain access every time Settings opens.
+// Avoid keychain prompts: validate stored credentials only when the secret is already cached.
 export async function getBitbucketAuthStatus(): Promise<BitbucketAuthStatus> {
   const env = getEnvAuthConfig()
   if (hasAuth(env)) {
     const result = await fetchBitbucketUserResult(env)
     return {
       configured: true,
-      // Why (STA-3944): only a rejection means the credential is bad. An
-      // unreachable host must not render as "Auth failed" and send the user
-      // off to regenerate a token that still works.
+      // An unreachable host does not prove the credential is invalid.
       authenticated: result.ok || result.reason === 'unreachable',
       account: result.ok ? accountNameFromUser(result.user) : null
     }
   }
-  const metadata = getStoredBitbucketMetadata()
-  if (metadata && hasStoredBitbucketCredential()) {
+  const { metadata, secret: cached } = await loadStoredBitbucketCredential()
+  if (metadata && (await hasStoredBitbucketCredential())) {
     if (getStoredBitbucketCredentialError()) {
       return { configured: true, authenticated: false, account: metadata.account }
     }
-    const cached = loadStoredBitbucketSecret()
     if (!cached) {
       return { configured: true, authenticated: true, account: metadata.account }
     }
@@ -216,11 +232,8 @@ export async function getBitbucketPullRequestForBranch(
     return null
   }
 
-  const repo = await getBitbucketRepoRef(
-    repoPath,
-    connectionId,
-    getHostedReviewLocalGitOptions(options)
-  )
+  const localGitOptions = getHostedReviewLocalGitOptions(options)
+  const repo = await getBitbucketRepoRef(repoPath, connectionId, localGitOptions)
   if (!repo) {
     return null
   }
@@ -238,31 +251,31 @@ export async function getBitbucketPullRequestForBranch(
   }
 
   if (branchName) {
-    const query = [
-      `source.branch.name = "${escapeBitbucketQueryString(branchName)}"`,
-      allStateFilter()
-    ].join(' AND ')
-    const list = await requestJson<{ values?: RawBitbucketPullRequest[] }>(
-      `/repositories/${encodedRepoPath(repo)}/pullrequests`,
-      {
-        searchParams: {
-          pagelen: '1',
-          sort: '-updated_on',
-          q: query,
-          state: ALL_PULL_REQUEST_STATES
-        }
-      },
-      throwOnFailure
-    )
-    const raw = list?.values?.[0]
+    const readNewest = async (sourceFilters: readonly string[], pageLength: number) => {
+      const query = [...sourceFilters, allStateFilter()].join(' AND ')
+      const list = await requestJson<{ values?: RawBitbucketPullRequest[] }>(
+        `/repositories/${encodedRepoPath(repo)}/pullrequests`,
+        {
+          searchParams: {
+            pagelen: String(pageLength),
+            sort: '-updated_on',
+            q: query,
+            state: ALL_PULL_REQUEST_STATES
+          }
+        },
+        throwOnFailure
+      )
+      return list?.values ?? []
+    }
+    const raw = await findOwnedBranchPullRequest(readNewest, {
+      repoPath,
+      branchName,
+      connectionId,
+      localGitOptions
+    })
     if (raw) {
       const state = mapBitbucketPullRequestState(raw.state)
-      // Why: a merged PR we only matched by branch name is history, not review
-      // context (GitHub's isMergedImplicitPR rule). Keeping it reported "a pull
-      // request already exists" and blocked the branch's next PR. Scoped to
-      // merged so a declined PR stays visible off the default branch, matching
-      // every other provider; the linked lookup above already returned early
-      // for an explicitly linked review.
+      // Exclude implicit merged matches so they cannot block a new PR on the branch.
       const isMergedImplicitMatch = state === 'merged'
       const hideOnDefaultBranch = await shouldHideNonOpenReviewOnDefaultBranch({
         state,
@@ -271,7 +284,7 @@ export async function getBitbucketPullRequestForBranch(
         branchName,
         repoPath,
         connectionId,
-        localGitOptions: getHostedReviewLocalGitOptions(options)
+        localGitOptions
       })
       if (!isMergedImplicitMatch && !hideOnDefaultBranch) {
         return normalizePullRequest(repo, raw)
@@ -282,12 +295,7 @@ export async function getBitbucketPullRequestForBranch(
   return null
 }
 
-/**
- * Existing-review lookup that surfaces transport/auth failures instead of
- * collapsing them to null. The hosted-review creation preflight uses this so a
- * failed lookup becomes `reviewLookupOutcome: 'unavailable'`, never a false
- * "No pull request found".
- */
+/** Preserve lookup failures so creation preflight can report review state as unavailable. */
 export function getBitbucketPullRequestForBranchOrThrow(
   repoPath: string,
   branch: string,

@@ -1,0 +1,49 @@
+import { useCallback, useContext, useMemo } from 'react'
+import { useNavigation, useRouter } from 'expo-router'
+
+import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
+
+export type RouteHandoff = ReturnType<typeof useRouter>
+
+// Native routes use Expo directly; the web sibling hands targets outside the page back to the shell.
+export function useRouteHandoff(): RouteHandoff {
+  const router = useRouter()
+  const peer = useContext(WorkspacePeerContext)
+  return useMemo<RouteHandoff>(
+    () =>
+      peer?.expectedPeerFingerprint
+        ? {
+            ...router,
+            push: (href, options) => router.push(workspacePeerHref(href, peer), options),
+            navigate: (href, options) => router.navigate(workspacePeerHref(href, peer), options),
+            replace: (href, options) => router.replace(workspacePeerHref(href, peer), options),
+            dismissTo: (href, options) => router.dismissTo(workspacePeerHref(href, peer), options),
+            prefetch: (href) => router.prefetch(workspacePeerHref(href, peer))
+          }
+        : router,
+    [router, peer]
+  )
+}
+
+// Null without a shell. `returns` says whether the shell goes back to a session's existing entry instead of pushing a second one.
+export type ShellSessionHandoff = Readonly<{
+  returns: () => boolean
+  open: (href: string) => void
+}> | null
+
+export function useShellSessionHandoff(): ShellSessionHandoff {
+  return null
+}
+
+/** Back past this screen and the one beneath it. */
+export function useBackPastBeneath(): () => void {
+  const router = useRouter()
+  const navigation = useNavigation()
+  return useCallback(() => {
+    if ((navigation.getState()?.index ?? 0) >= 2) {
+      router.dismiss(2)
+    } else {
+      router.back()
+    }
+  }, [navigation, router])
+}

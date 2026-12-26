@@ -1,68 +1,94 @@
-import { defineMethod, type RpcMethod } from '../../../core'
+import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { isGroupAddress } from '../../../../orchestration/groups'
-import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration-rpc-contract'
-import { SendParams, isWorkerReportOutcome, parseRemoteWorkerPayload } from '../schemas'
+import { isGroupAddress } from '../../../../orchestration/addressing/groups/group-addressing'
+import {
+  dispatchReportMailbox,
+  isDispatchReportType
+} from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import { SendParams } from './send-params'
+import { isDispatchMutationMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { assertSendParamsDeliverable, assertSendRecipient } from './send-params-checks'
 import { resolveMessageRun } from '../routing'
 import {
   assertDispatchMailboxDeliverable,
-  resolveBareOrchestrationRecipient,
-  type SendRecipientWarning
+  resolveBareOrchestrationRecipient
 } from './recipient-routing'
-import {
-  readMutationReplayNudge,
-  readWorkerDoneReplayNudge,
-  stripMutationReplayNudge
-} from '../../../orchestration-mutation-executor'
-import { replayMutationNudge } from './mutation-replay-nudge'
-import { sendRemoteMessage } from './send-remote'
+import { replayAcceptedSend } from './send-replay'
+import { sendRemoteMessage } from '../../../../orchestration/legacy-remote/send-remote'
+import { withPeerMailSend } from './peer-mail-send'
+import { routeBotMail } from './bot-chat-address'
+import { prepareSessionRecipient } from './session-recipient'
+import { sendRecipientRefusal } from './legacy-attachment-recipient-refusal'
 import { sendPointToPointMessage } from './send-point-to-point'
 import { sendGroupMessage } from './send-group'
-import { sendFederatedControlMail } from './send-control-mail'
+import { sendWorkerControlMail, withUnavailableSendInterrupt } from './worker-turn-interrupt'
+import { orchestrationCallerIdentity } from '../runs/run-scope'
+import { unlinkedOnPairedComputer, withQuestionLink } from '../worker/start/worker-question-link'
+import { withSendDispatchQuestion } from './send-question-link'
+import {
+  resolveDeliverableLocalDispatch,
+  resolveLocalDispatchSendTarget
+} from './send-dispatch-target'
+import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
+import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
+import { assertFollowUpForItem, splitForItem, workingWorkerIsOnItem } from './worker-follow-up'
+import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
+import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-delivery-admission'
+import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
+import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
+import { sentSessionRequestRouting } from './sent-session-request-journal'
+import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
+import { withRecipientWarnings, type SendRecipientWarning } from './send-recipient-warning'
 
-export const ORCHESTRATION_SEND_METHODS: RpcMethod[] = [
-  defineMethod({
+export const ORCHESTRATION_SEND_METHODS = [
+  defineOrchestrationMethod({
     name: 'orchestration.send',
+    access: {
+      kind: 'writes',
+      caller: 'from',
+      callerPane: 'senderPaneKey',
+      server: 'on',
+      targets: { to: 'party', threadId: 'message', run: 'run', payload: 'dispatch' }
+    },
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SendParams,
-    handler: async (
-      params,
-      {
+    replay: replayAcceptedSend,
+    handler: withPeerMailSend(async (params, context) => {
+      const {
         runtime,
-        orchestrationCapability,
-        legacyCoordinatorRunId,
         revalidateLegacyCoordinator,
         orchestrationCompatibilityCallerAuthority,
         recordMutationReceipt,
-        markWorkerDoneMutationEffectFree,
-        replayedMutationReceipt,
-        signal
-      }
-    ) => {
+        orchestrationCaller,
+        orchestrationCompatibilityEvidence
+      } = context
       const db = runtime.getOrchestrationDb()
-      const legacyReplayNudge = readWorkerDoneReplayNudge(
-        'orchestration.send',
-        params,
-        replayedMutationReceipt
-      )
-      const replayNudge =
-        readMutationReplayNudge(replayedMutationReceipt) ??
-        (legacyReplayNudge
-          ? { kind: 'messages' as const, targets: [legacyReplayNudge] }
-          : undefined)
-      if (replayNudge) {
-        replayMutationNudge(runtime, replayNudge)
-        return stripMutationReplayNudge(replayedMutationReceipt)
-      }
       const from = params.from ?? 'unknown'
-      const attestedCaller =
-        orchestrationCompatibilityCallerAuthority?.terminalHandle === from
-          ? orchestrationCompatibilityCallerAuthority
-          : undefined
-      // Why: attested hook identity survives graph remount; caller params never supply lifecycle authority.
-      const senderPaneKey = attestedCaller?.paneKey ?? runtime.getTerminalPaneKey(from) ?? undefined
-      const remoteAttachment = senderPaneKey
-        ? db.findActiveRemoteAttachmentForPane(senderPaneKey)
-        : undefined
+      const reporter = resolveWorkerReporterIdentity(runtime, db, {
+        from,
+        authority: orchestrationCompatibilityCallerAuthority,
+        sessionCaller: orchestrationCaller,
+        evidence: orchestrationCompatibilityEvidence
+      })
+      const sender = orchestrationCallerIdentity(runtime, {
+        handle: from,
+        session: orchestrationCaller,
+        paneKey: reporter.paneKey
+      })
+      const senderPaneKey = sender.paneKey ?? undefined
+      // Why: a session caller was already bound to its own identity at the dispatch entry.
+      if (isDispatchMutationMessageType(params.type) && !orchestrationCaller) {
+        assertLifecycleCallerIsNotAnotherParty(runtime, {
+          from,
+          fromPaneKey: senderPaneKey,
+          evidence: orchestrationCompatibilityEvidence
+        })
+      }
+      const processIncarnation = () => reporter.processIncarnation() ?? undefined
+      const remoteAttachment =
+        senderPaneKey && db.remoteStops.findActiveRemoteAttachmentForPane(senderPaneKey)
       if (remoteAttachment && senderPaneKey) {
         return sendRemoteMessage({
           params,
@@ -71,37 +97,27 @@ export const ORCHESTRATION_SEND_METHODS: RpcMethod[] = [
           from,
           senderPaneKey,
           remoteAttachment,
-          processIncarnation:
-            attestedCaller?.processIncarnation ??
-            runtime.getTerminalProcessIncarnation(from) ??
-            undefined,
-          orchestrationCapability,
-          signal
+          processIncarnation: processIncarnation(),
+          signal: context.signal
         })
       }
 
-      const routing = resolveMessageRun(runtime, {
-        from,
-        senderPaneKey,
+      refuseFinishedRemoteWorker(db, { address: from, paneKey: senderPaneKey }, params.to)
+      const runGroup =
+        params.to && isGroupAddress(params.to) && !params.to.toLowerCase().startsWith('@worktree:')
+      // Run groups validate their own audience; message scope cannot select a parent Dispatch.
+      let routing = resolveMessageRun(runtime, {
+        sender,
         to: params.to,
-        runId: params.run,
-        payload: params.payload
+        runId: runGroup ? undefined : params.run,
+        payload: runGroup ? undefined : params.payload,
+        type: params.type
       })
-      if (
-        params.type === 'worker_done' &&
-        !isWorkerReportOutcome(parseRemoteWorkerPayload(params.payload).outcome)
-      ) {
-        throw new OrchestrationError(
-          'invalid_argument',
-          'worker_done requires outcome=succeeded|failed for a current Dispatch.'
-        )
-      }
-      if (params.to?.startsWith('task:')) {
-        throw new OrchestrationError(
-          'invalid_argument',
-          'Task recipients are intentionally unsupported; use run:<id> or dispatch:<id>.'
-        )
-      }
+      const finished = runGroup
+        ? undefined
+        : finishedWorkerSend(db, { ...sender, processIncarnation }, routing, params)
+      ;({ params, routing } = finished ?? { params, routing })
+      assertSendParamsDeliverable(params)
 
       let to = params.to
       if (
@@ -109,53 +125,114 @@ export const ORCHESTRATION_SEND_METHODS: RpcMethod[] = [
         (!to ||
           ((params.type === 'worker_done' || params.type === 'heartbeat') && routing.dispatchId))
       ) {
-        to = `run:${routing.run.id}`
+        const reporting =
+          routing.dispatchId && isDispatchReportType(params.type)
+            ? db.dispatches.getDispatchContextById(routing.dispatchId)
+            : undefined
+        to = reporting ? dispatchReportMailbox(db, reporting) : `run:${routing.run.id}`
       }
-      if (!to) {
-        throw new OrchestrationError(
-          'run_required',
-          'No recipient or active Dispatch Run could be resolved. No effects were applied.',
-          orchestrationSkillRecoveryData()
-        )
+      assertSendRecipient(to, routing)
+
+      // `--to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take.
+      const { forItem, params: forParams } = splitForItem(to, params)
+      params = forParams
+      const botRoute = await routeBotMail(context, { params, from, to, sender, routing })
+      if ('receipt' in botRoute) {
+        return botRoute.receipt
       }
+      to = botRoute.to
+      params = botRoute.body === undefined ? params : { ...params, body: botRoute.body }
 
       const sendWarnings: SendRecipientWarning[] = []
+      let redirectedDispatchId: string | undefined
       let messageRunId = routing.run?.id
+      const { capture, planFollowUp } = sentSessionRequestRouting(
+        runtime,
+        to,
+        orchestrationCaller,
+        params
+      )
+      const sentSessionRequest = capture && (await capture)
       if (!isGroupAddress(to) && !to.startsWith('run:') && !to.startsWith('dispatch:')) {
         const recipient = resolveBareOrchestrationRecipient({
           runtime,
           db,
           handle: to,
           senderRunId: routing.run?.id,
-          explicitRunId: params.run
+          senderCoordinates: (runId) => db.runs.getCoordinatedRun(sender, runId) !== undefined,
+          explicitRunId: params.run,
+          terminalRecipient: await prepareSessionRecipient(runtime, to, revalidateLegacyCoordinator)
         })
         if (!recipient.ok) {
-          throw new OrchestrationError(recipient.code, recipient.message)
+          throw sendRecipientRefusal(db, to, recipient)
         }
-        to = recipient.to
-        messageRunId = recipient.runId
+        // A paired Orca's former worker may since have taken up local work; it is no longer its to reach.
+        if (
+          orchestrationCaller?.kind === 'peer' &&
+          recipient.runId !== orchestrationCaller.peerRun.run_id
+        ) {
+          throw new OrchestrationError(
+            'forbidden',
+            `${params.to} now works outside the Run ${orchestrationCaller.peerRun.home_label} coordinates here. No effects were applied.`,
+            { effectsApplied: false }
+          )
+        }
+        ;({ to, runId: messageRunId, redirectedDispatchId } = recipient)
         if (recipient.warning) {
           sendWarnings.push(recipient.warning)
         }
       }
-      const withSendWarnings = <T extends object>(
-        receipt: T
-      ): T & { warnings?: SendRecipientWarning[] } =>
-        sendWarnings.length > 0 ? { ...receipt, warnings: sendWarnings } : receipt
+      const withSendWarnings = withRecipientWarnings(sendWarnings)
 
       if (!isGroupAddress(to)) {
-        const addressedDispatchId = to.startsWith('dispatch:')
-          ? to.slice('dispatch:'.length)
-          : undefined
-        const federatedTarget =
-          addressedDispatchId && to === `dispatch:${addressedDispatchId}`
-            ? db.getFederatedDispatch(addressedDispatchId)
-            : undefined
-        // Federated targets perform their own liveness check before relaying.
-        if (addressedDispatchId && !federatedTarget) {
-          assertDispatchMailboxDeliverable(db, addressedDispatchId)
+        const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
+          { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
+          { to, params, forItem, recordMutationReceipt, withSendWarnings }
+        )
+        if (passiveNote) {
+          return passiveNote
         }
-        const federatedControl = sendFederatedControlMail({
+        let addressedDispatchId = to.startsWith('dispatch:') ? to.slice(9) : undefined
+        const federatedTarget = addressedDispatchId
+          ? db.federatedDispatches.getFederatedDispatch(addressedDispatchId)
+          : undefined
+        assertFollowUpForItem(forItem, !federatedTarget)
+        if (addressedDispatchId && !federatedTarget) {
+          // Immediate delivery is live-only: never resurrect a finished worker as a follow-up.
+          const targetArgs = {
+            ctx: context,
+            runtime,
+            db,
+            addressedDispatchId,
+            from,
+            params,
+            forItem,
+            planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp
+          }
+          const alreadyOnItem =
+            forItem !== undefined && (await workingWorkerIsOnItem({ ...targetArgs, forItem }))
+          const target = resolveLocalDispatchSendTarget({ ...targetArgs, alreadyOnItem })
+          const resolved = target instanceof Promise ? await target : target
+          if (resolved.kind === 'started') {
+            return withUnavailableSendInterrupt(resolved.receipt, params.interrupt)
+          }
+          const deliverable = resolveDeliverableLocalDispatch(
+            runtime,
+            db,
+            resolved.dispatchId,
+            sender,
+            params.run
+          )
+          addressedDispatchId = resolved.dispatchId
+          to = deliverable.to
+          redirectedDispatchId = to.startsWith('run:') ? addressedDispatchId : undefined
+          messageRunId = deliverable.runId
+          sendWarnings.push(...deliverable.warnings)
+        }
+        if (federatedTarget) {
+          sendWarnings.push(relayedDeliveryUnknownWarning(to))
+        }
+        const federatedControl = sendWorkerControlMail({
           params,
           runtime,
           db,
@@ -164,31 +241,56 @@ export const ORCHESTRATION_SEND_METHODS: RpcMethod[] = [
           messageRunId,
           revalidateLegacyCoordinator,
           recordMutationReceipt,
-          withSendWarnings
+          withSendWarnings: (sent) =>
+            withQuestionLink(
+              params.forQuestion ? unlinkedOnPairedComputer(params.forQuestion) : undefined,
+              withSendWarnings(sent)
+            )
         })
         if (federatedControl !== undefined) {
           return federatedControl
         }
-        return sendPointToPointMessage({
+        const withSendReceipt = withSendDispatchQuestion(
+          {
+            ctx: context,
+            from,
+            dispatchId: addressedDispatchId,
+            forQuestion: params.forQuestion,
+            revalidateLegacyCoordinator
+          },
+          withSendWarnings
+        )
+        const fed = Boolean(federatedTarget)
+        // A Dispatch's worker reply already roots through that Dispatch.
+        const groupMailCaller = addressedDispatchId ? undefined : orchestrationCaller
+        const bindGroupMail = await prepareGroupMailBinding(runtime, groupMailCaller)
+        const admit = admitPointToPointDelivery(context, to, params, fed, addressedDispatchId)
+        const takenByWaiter = admit instanceof Promise ? await admit : admit
+        if (admit instanceof Promise && addressedDispatchId) {
+          assertDispatchMailboxDeliverable(runtime, db, addressedDispatchId)
+        }
+        const sent = sendPointToPointMessage({
           params,
           runtime,
           db,
           from,
           to,
           dispatchId: routing.dispatchId,
+          redirectedDispatchId,
           messageRunId,
           senderPaneKey,
-          legacyCoordinatorRunId,
-          orchestrationCapability,
-          resolveProcessIncarnation: () =>
-            attestedCaller?.processIncarnation ??
-            runtime.getTerminalProcessIncarnation(from) ??
-            undefined,
+          legacyCoordinatorRunId: context.legacyCoordinatorRunId,
+          resolveProcessIncarnation: processIncarnation,
           revalidateLegacyCoordinator,
           recordMutationReceipt,
-          markWorkerDoneMutationEffectFree,
-          withSendWarnings
+          markWorkerDoneMutationEffectFree: context.markWorkerDoneMutationEffectFree,
+          takenByWaiter,
+          sentSessionRequest: federatedTarget ? null : sentSessionRequest,
+          mutationReceiptKey: context.orchestrationMutation,
+          withSendWarnings: (s) => finished?.receipt(withSendReceipt(s)) ?? withSendReceipt(s),
+          bindGroupMail
         })
+        return finishPointToPointReceipt(runtime, to, sent, takenByWaiter, fed, params.type)
       }
       return sendGroupMessage({
         params,
@@ -196,14 +298,15 @@ export const ORCHESTRATION_SEND_METHODS: RpcMethod[] = [
         db,
         from,
         groupAddress: to,
+        sender,
         senderPaneKey,
         senderRunId: routing.run?.id,
         explicitRunId: params.run,
-        legacyCoordinatorRunId,
+        legacyCoordinatorRunId: context.legacyCoordinatorRunId,
         revalidateLegacyCoordinator,
         recordMutationReceipt,
         withSendWarnings
       })
-    }
+    })
   })
 ]

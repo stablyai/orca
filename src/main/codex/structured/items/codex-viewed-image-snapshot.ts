@@ -1,0 +1,117 @@
+import { viewedImageCopyName } from './codex-viewed-image-source'
+import type { Stats } from 'node:fs'
+import { lstat, realpath } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { openAuthorizedDocPreviewTarget } from '../../../../shared/document-preview/doc-preview-file-access'
+import { detectImageFileSignature } from '../../../../shared/file-content/image-file-signature'
+import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { readNodeFileHandleWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import { assertRasterImagePreviewWithinLimits } from '../../../../shared/file-preview/raster-image-preview-limits'
+import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { nativeChatScratchFolderFor } from '../../../native-chat/conversation-files/native-chat-scratch-folder'
+import { LOCAL_PREVIEWABLE_BINARY_MAX_BYTES } from '../../../runtime/files/file-preview-budget'
+import { readRecord } from '../../app-server/codex-item-field-readers'
+import { imagePath } from './codex-image-item-translation'
+import { readCodexThreadItem } from './codex-thread-item-identity'
+
+const snapshotReads = new PrioritySemaphore(4)
+
+/** View events name mutable files. Snapshot only Orca-owned storage for the same chat. */
+export function snapshotCodexViewedImage(
+  sessionId: string,
+  method: string,
+  params: unknown,
+  receivedAt: number
+): Promise<unknown> | null {
+  if (method !== 'item/completed') {
+    return null
+  }
+  const record = readRecord(params)
+  const item = readCodexThreadItem(record.item)
+  const path = item?.type === 'imageView' ? imagePath(item, 'path') : null
+  const store = getAgentSessionAttachmentStore()
+  if (!item || !path || !isAbsolute(path) || !store) {
+    return null
+  }
+  const stateDirectory = dirname(store.rootDir)
+  const targetPath = resolve(path)
+  const scope = nativeChatScratchFolderFor(stateDirectory, sessionId)
+  if (!isDescendantOrEqualExact(targetPath, scope)) {
+    return null
+  }
+  const withPath = (snapshotPath: string | null) => ({
+    ...record,
+    item: { ...item, path: snapshotPath }
+  })
+  return snapshotReads.acquire(0).then((release) =>
+    readViewedImage(stateDirectory, scope, targetPath, receivedAt)
+      .then((image) =>
+        withPath(
+          image
+            ? store.storeContent(image.buffer, image.extension, viewedImageCopyName(targetPath))
+            : path
+        )
+      )
+      .catch(() => withPath(null))
+      .finally(release)
+  )
+}
+
+/** Null when the live file must do: it is outside the chat's folder or too large for the store. */
+async function readViewedImage(
+  stateDirectory: string,
+  scope: string,
+  targetPath: string,
+  receivedAt: number
+) {
+  const expectedRoot = join(await realpath(stateDirectory), relative(stateDirectory, scope))
+  const expectedTarget = await realpath(targetPath)
+  if (!isDescendantOrEqualExact(expectedTarget, expectedRoot)) {
+    return null
+  }
+  const { handle, canonicalTarget, stats } = await openAuthorizedDocPreviewTarget({
+    boundaryPath: stateDirectory,
+    entryPath: targetPath,
+    targetPath,
+    implicitRootPath: null,
+    authorizedRootPaths: []
+  })
+  try {
+    // Read after opening, so a link pointed at another file before the open shows its new ctime.
+    const link = await lstat(targetPath)
+    // Changes in the receipt millisecond cannot be ordered against this event.
+    if (
+      canonicalTarget !== expectedTarget ||
+      Math.max(stats.ctimeMs, stats.mtimeMs, link.ctimeMs) >= receivedAt
+    ) {
+      throw new Error('Could not identify the viewed image version at receipt')
+    }
+    if (stats.size > LOCAL_PREVIEWABLE_BINARY_MAX_BYTES) {
+      return null
+    }
+    const { buffer } = await readNodeFileHandleWithinLimit(
+      handle,
+      LOCAL_PREVIEWABLE_BINARY_MAX_BYTES
+    )
+    const current = await handle.stat()
+    const signature = detectImageFileSignature(buffer)
+    if (!signature || buffer.length !== stats.size || !sameVersion(stats, current)) {
+      throw new Error('Could not capture a stable image')
+    }
+    assertRasterImagePreviewWithinLimits(buffer, signature.mimeType)
+    return { buffer, extension: `.${signature.extension}` }
+  } finally {
+    await handle.close()
+  }
+}
+
+function sameVersion(first: Stats, second: Stats): boolean {
+  return (
+    first.dev === second.dev &&
+    first.ino === second.ino &&
+    first.size === second.size &&
+    first.mtimeMs === second.mtimeMs &&
+    first.ctimeMs === second.ctimeMs
+  )
+}

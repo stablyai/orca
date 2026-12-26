@@ -1,40 +1,51 @@
-import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
-import type { AppState } from '../types'
-import type { Repo } from '../../../../shared/repo-types'
-import { isGitRepoKind } from '../../../../shared/repo-kind'
-import { isAgentSessionHandleProvider } from '../../../../shared/agent-session-provider-handle'
-import { getRepoHostIdentity } from '../slices/repo-host-identity'
-import { callRuntimeRpc, getActiveRuntimeTarget } from '../../runtime/runtime-rpc-client'
-import { resolveDismissedOnboardingFolderAgentLaunch } from '@/lib/onboarding-folder-agent-startup'
-import { isNativeChatTranscriptLocalReadable } from '@/lib/native-chat-transcript-readability'
-import { markOnboardingProjectAdded } from '@/lib/onboarding-project-checklist'
+import type { AppStoreGet, AppStoreSet } from '../types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { getRepoKind, isGitRepoKind } from '../../../../shared/repository/repo-kind'
+import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
+import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
+import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
+import { defaultCreationHost } from '@/runtime/hosts/selection/default-creation-host'
+import { markOnboardingProjectAdded } from '@/store/onboarding/onboarding-project-checklist'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host'
+} from '../../../../shared/execution-host/execution-host'
 import type { RepoSlice } from './repo-state'
 import { ERROR_TOAST_DURATION } from './repo-state'
-import {
-  fetchRuntimeAddProjectPathStatus,
-  getAddRepoPathRouteSettings,
-  getRuntimeEnvironmentDisplayName,
-  repoWithFetchedOwner
-} from './owner-routing'
+import { fetchRuntimeAddProjectPathStatus, getRuntimeEnvironmentDisplayName } from './owner-routing'
+import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
 import { warnIfProjectKnownInAnotherProfile } from '../projects/project-profile-presence'
 import { warnIfProjectCrossesWslFilesystemBoundary } from '../projects/project-wsl-filesystem-boundary-advisory'
+import { selectWorktreesByRepo } from '../workspaces/catalog/workspace-record-fields'
+import {
+  clearPendingRuntimeRepoRemoval,
+  runExclusiveForRuntimeEnvironment
+} from './pending-runtime-repo-removals'
+import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
+import { readWslHostWindowsDriveRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { showWslHostWindowsDriveRefusal } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
+import { selectWslHostEnvironmentUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-connect-gate'
+import { oneClickAddHost, pickDefaultWslHostFolder } from './pick-default-wsl-host-folder'
+import { showAddProjectFailure } from './wsl-host-ready-for-add'
 
 export function createRepoAddActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'addRepoPath' | 'addRepo' | 'addNonGitFolder'> {
   return {
     addRepoPath: async (path, kind = 'git', options) => {
       try {
-        const target = getActiveRuntimeTarget(getAddRepoPathRouteSettings(options, get().settings))
+        // Why: a new project has no row yet; without a picked host it goes to the default host.
+        const target =
+          options && 'runtimeEnvironmentId' in options
+            ? runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId ?? null)
+            : defaultCreationHost(get().settings)
         const displayName = options?.displayName?.trim() || undefined
         let repo: Repo
         try {
@@ -49,17 +60,31 @@ export function createRepoAddActions(
             }
             repo = result.repo
           } else {
-            repo = (
-              await callRuntimeRpc<{ repo: Repo }>(
-                target,
-                'repo.add',
-                { path, kind, ...(displayName ? { displayName } : {}) },
-                { timeoutMs: 15_000 }
-              )
-            ).repo
+            const environmentId = target.environmentId
+            // Queued behind any replayed removal, so a re-add of the same project is never undone.
+            repo = await runExclusiveForRuntimeEnvironment(environmentId, async () => {
+              const added = (
+                await callRuntimeRpc(
+                  target,
+                  'repo.add',
+                  {
+                    path,
+                    kind,
+                    ...(displayName ? { displayName } : {}),
+                    ...(kind === 'folder' && options?.allowWindowsDrive
+                      ? { allowWindowsDrive: true }
+                      : {})
+                  },
+                  // Adding a repo is the user's act: it may wake an idle-stopped WSL host (#46567).
+                  { timeoutMs: 15_000, wake: true }
+                )
+              ).repo
+              clearPendingRuntimeRepoRemoval(environmentId, added.id)
+              return added
+            })
           }
         } catch (err) {
-          const message = err instanceof Error ? err.message : String(err)
+          const message = errorMessage(err)
           if (kind !== 'git' || !message.includes('Not a valid git repository')) {
             throw err
           }
@@ -85,25 +110,32 @@ export function createRepoAddActions(
             }
           }
           // Why: folder mode is a capability downgrade (no worktrees/SCM/PRs/checks), so confirm via dialog rather than silently falling back.
-          const { openModal } = get()
-          openModal('confirm-non-git-folder', {
+          const folder = {
             folderPath: path,
             ...(displayName ? { displayName } : {}),
             ...(target.kind === 'environment' ? { runtimeEnvironmentId: target.environmentId } : {})
-          })
+          }
+          if (options?.onNonGitFolder) {
+            options.onNonGitFolder(folder)
+          } else {
+            get().openModal('confirm-non-git-folder', folder)
+          }
           return null
         }
-        repo = repoWithFetchedOwner(repo, target)
+        repo = adoptFromEndpoint(target, { kind: 'repo', row: repo })
         const repoIdentity = getRepoHostIdentity(repo)
         const alreadyAdded = get().repos.some((r) => getRepoHostIdentity(r) === repoIdentity)
         if (alreadyAdded) {
-          get().clearOrcaHookTrustForRepo(repo.id)
+          get().clearOrcaHookTrustForRepo(repo.id, getRepoExecutionHostId(repo), { silent: true })
         }
         set((s) => {
-          if (s.repos.some((r) => getRepoHostIdentity(r) === repoIdentity)) {
+          const existing = s.repos.find((r) => getRepoHostIdentity(r) === repoIdentity)
+          if (existing && getRepoKind(existing) === getRepoKind(repo)) {
             return s
           }
-          const nextRepos = [...s.repos, repo]
+          const nextRepos = existing
+            ? s.repos.map((r) => (r === existing ? repo : r))
+            : [...s.repos, repo]
           const hostId = getRepoExecutionHostId(repo)
           return {
             repos: nextRepos,
@@ -131,23 +163,69 @@ export function createRepoAddActions(
           // Why: the cross-profile advisory applies to SSH-added projects too; the presence lookup already keys on connection/host.
           await warnIfProjectKnownInAnotherProfile(repo, get().activeOrcaProfileId)
           // Why after the set(): the project row carrying the runtime override only exists once the repo is in state.
-          warnIfProjectCrossesWslFilesystemBoundary(repo, get().projects, get().settings)
+          void warnIfProjectCrossesWslFilesystemBoundary(
+            repo,
+            () => window.api.projects.list(),
+            get().settings
+          )
         }
         return repo
       } catch (err) {
         console.error('Failed to add project:', err)
-        const message = err instanceof Error ? err.message : String(err)
-        const duration = ERROR_TOAST_DURATION
-        toast.error(translate('auto.store.slices.repos.c6e022ddfc', 'Failed to add project'), {
-          description: message,
-          duration
-        })
+        const driveRefusal =
+          err instanceof RuntimeRpcCallError
+            ? readWslHostWindowsDriveRefusal(err.response.error.data)
+            : null
+        if (driveRefusal) {
+          if (options?.onWindowsDriveRefusal) {
+            options.onWindowsDriveRefusal(driveRefusal)
+          } else {
+            showWslHostWindowsDriveRefusal(driveRefusal)
+          }
+          return null
+        }
+        showAddProjectFailure(readIpcErrorDetail(err) ?? String(err))
         return null
       }
     },
 
     addRepo: async () => {
-      const target = getActiveRuntimeTarget(get().settings)
+      // Why: the OS folder picker adds a new project on the default host; there is no row yet.
+      const state = get()
+      const { settings, runtimeEnvironments } = state
+      const target = defaultCreationHost(settings)
+      const unavailable = selectWslHostEnvironmentUnavailableReason(state)
+      const host = oneClickAddHost(target, settings, runtimeEnvironments, {
+        connect: unavailable === null,
+        statuses: state.wslHostStatuses
+      })
+      if (host) {
+        // Why: Windows' picker reaches a WSL host's distro; add its Linux path on that host (#63243).
+        let picked: Awaited<ReturnType<typeof pickDefaultWslHostFolder>>
+        try {
+          picked = await pickDefaultWslHostFolder(
+            host,
+            runtimeEnvironments,
+            state.wslHostStatuses[host.environmentId],
+            unavailable
+          )
+        } catch (err) {
+          console.error('Failed to add project:', err)
+          showAddProjectFailure(readIpcErrorDetail(err) ?? String(err))
+          return null
+        }
+        if (picked.kind === 'picked') {
+          return get().addRepoPath(picked.linuxPath, undefined, {
+            runtimeEnvironmentId: host.environmentId
+          })
+        }
+        if (picked.kind === 'windows-drive') {
+          return get().addRepoPath(picked.windowsPath, undefined, { runtimeEnvironmentId: null })
+        }
+        if (picked.kind === 'none') {
+          return null
+        }
+      }
       if (target.kind !== 'local') {
         // Why: OS folder pickers return client-local paths; remote environments need an explicit host path (Add Project dialog).
         toast.error(
@@ -172,7 +250,7 @@ export function createRepoAddActions(
         if (!repo) {
           return null
         }
-        await markOnboardingProjectAdded('addedFolder')
+        const onboardingBeforeAdd = await markOnboardingProjectAdded('addedFolder')
         // Why: focus the new folder so the add is visible; lazy-import worktree-activation to avoid a circular module load (it imports the store root).
         const executionHostId =
           options?.runtimeEnvironmentId === undefined
@@ -181,58 +259,36 @@ export function createRepoAddActions(
               ? toRuntimeExecutionHostId(options.runtimeEnvironmentId)
               : LOCAL_EXECUTION_HOST_ID
         await get().fetchWorktrees(repo.id, executionHostId ? { executionHostId } : undefined)
-        const folderWorktree = get().worktreesByRepo[repo.id]?.find(
+        if (options?.activateFolder === false) {
+          return repo
+        }
+        const folderWorktree = selectWorktreesByRepo(get())[repo.id]?.find(
           (worktree) => executionHostId === undefined || worktree.hostId === executionHostId
         )
         if (folderWorktree) {
-          const { activateAndRevealWorktree } = await import('../../lib/worktree-activation')
-          const onboarding = await window.api.onboarding.get().catch(() => null)
+          // Why: lazy-import to avoid a circular module load (the launch graph imports the store root).
+          const {
+            resolveDismissedOnboardingFolderAgentLaunch,
+            revealOnboardingFolderWithAgentLaunch
+          } = await import('@/store/onboarding/onboarding-folder-agent-launch')
           // Why: adding the first folder from Landing skips onboarding's completeRepo hook; carry the default agent into the first terminal here.
-          const launch = resolveDismissedOnboardingFolderAgentLaunch({
-            settings: get().settings,
-            onboarding,
+          const launch = await resolveDismissedOnboardingFolderAgentLaunch({
+            worktreeId: folderWorktree.id,
+            store: get(),
+            onboarding: onboardingBeforeAdd,
             hasExistingProject: hadProjectBeforeAdd,
-            executionHostId: executionHostId ?? LOCAL_EXECUTION_HOST_ID,
-            nativeChatTranscriptIsLocalReadable: isNativeChatTranscriptLocalReadable(
-              repo.connectionId
-            )
+            executionHostId: executionHostId ?? LOCAL_EXECUTION_HOST_ID
           })
-          activateAndRevealWorktree(folderWorktree.id, {
-            sidebarRevealBehavior: 'auto',
-            ...(executionHostId ? { executionHostId } : {}),
-            ...(launch.startup ? { startup: launch.startup } : {}),
-            ...(launch.route === 'structured-native-chat' ? { providesInitialSurface: true } : {})
+          await revealOnboardingFolderWithAgentLaunch({
+            worktreeId: folderWorktree.id,
+            executionHostId,
+            launch
           })
-          if (
-            launch.route === 'structured-native-chat' &&
-            isAgentSessionHandleProvider(launch.agent)
-          ) {
-            const [{ startStructuredAgentLaunch }, { StructuredAgentSessionCreateRefusalError }] =
-              await Promise.all([
-                import('@/lib/structured-agent-session-launch'),
-                import('@/lib/launch-structured-agent-session')
-              ])
-            const structured = startStructuredAgentLaunch(folderWorktree.id, launch.agent)
-            const fallback = structured.claimDefinitiveRefusalFallback(() => {
-              activateAndRevealWorktree(folderWorktree.id, {
-                sidebarRevealBehavior: 'auto',
-                ...(executionHostId ? { executionHostId } : {}),
-                ...(launch.fallbackStartup ? { startup: launch.fallbackStartup } : {})
-              })
-            })
-            try {
-              await structured.launchResult
-            } catch (error) {
-              if (error instanceof StructuredAgentSessionCreateRefusalError) {
-                await fallback
-              }
-            }
-          }
         }
         return repo
       } catch (err) {
         console.error('Failed to add folder:', err)
-        const message = err instanceof Error ? err.message : String(err)
+        const message = readIpcErrorDetail(err) ?? String(err)
         toast.error(translate('auto.store.slices.repos.b7e14472ae', 'Failed to add folder'), {
           description: message,
           duration: ERROR_TOAST_DURATION

@@ -1,17 +1,31 @@
 import { platform } from 'node:os'
 import { EmulatorError } from '../emulator-errors'
+import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import { runDeviceAdd } from '../emulator-dropped-file'
+import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import type { EmulatorSessionInfo } from '../emulator-types'
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
+import { addFileToSimulator } from '../simulator-file-add'
 import {
-  ensureSimulatorBooted,
   listSimulatorDevices,
   resolveSimulatorUdid,
-  shutdownSimulatorDevice,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
+import { installSimulatorApp, launchSimulatorApp } from '../simulator-app-control'
 import {
+  captureSimulatorScreenshot,
+  openSimulatorUrl,
+  shakeSimulator
+} from '../simctl-device-actions'
+import { SimulatorBootOwnership } from '../simulator-boot-ownership'
+import {
+  assertServeSimHostSupported,
   execServeSimCommand,
+  isMissingFramebufferError,
   parseServeSimCommandArgs,
+  persistentMissingFramebufferError,
   resolveServeSimExecutable,
+  serveSimKillArgs,
   stripEmulatorTargetArgs,
   type ServeSimExecutable
 } from '../serve-sim-execution'
@@ -23,40 +37,55 @@ import {
 import type { EmulatorBridgeOptions } from '../emulator-bridge-types'
 import { sendEmulatorGestureSequence, type EmulatorGesturePoint } from '../emulator-gesture-sender'
 import { parseServeSimDetachedSession } from '../serve-sim-detached-session'
+import type { AxOrientation } from '../serve-sim-ax-normalization'
+import { deviceTapPointForAxPoint } from '../serve-sim-ax-tap-point'
 import { requestServeSimAccessibilityTree } from '../serve-sim-accessibility-tree'
 import { hideNativeSimulatorApp } from '../simulator-app-visibility'
+import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
+import { syncServeSimOrientation } from '../simulator-orientation'
+import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
+import {
+  pressSimulatorKey,
+  runSimulatorPasteCommand,
+  typeSimulatorText
+} from '../simulator-text-input'
+import { checkIosToolsAvailability } from './ios-emulator-availability'
+import { toEmulatorDevice } from './ios-emulator-device'
 import type {
   BackendAvailability,
   EmulatorBackend,
   EmulatorBackendCapabilities,
-  EmulatorDevice
+  EmulatorDevice,
+  EmulatorShutdownOptions
 } from './emulator-backend'
 
-// The iOS/serve-sim backend: device/helper mechanics extracted from the former
-// monolithic EmulatorBridge. The bridge now routes to this (and, later, an
-// Android backend); per-worktree session state stays in the router.
 export class IosEmulatorBackend implements EmulatorBackend {
   readonly kind = 'ios' as const
   readonly streamCodec = 'mjpeg' as const
   readonly capabilities: EmulatorBackendCapabilities = {
-    install: false,
-    launch: false,
+    install: true,
+    launch: true,
     permissions: false,
     accessibilityTree: true,
-    logcat: false
+    logcat: false,
+    openUrl: true,
+    screenshot: true
   }
 
   private cachedServeSimExecutable: ServeSimExecutable | undefined
+  private readonly hardwareKeyboardSync = new SimulatorHardwareKeyboardSync()
+  private readonly bootOwnership = new SimulatorBootOwnership()
   private readonly waitForEndpointReady: (endpoint: string) => Promise<boolean>
 
-  constructor(options: EmulatorBridgeOptions = {}) {
+  constructor(
+    options: EmulatorBridgeOptions = {},
+    // The bridge owns sessions; the backend only needs a device's helper socket for text input.
+    private readonly helperWsUrl: (udid: string) => string | null = () => null
+  ) {
     this.waitForEndpointReady = options.waitForEndpointReady ?? waitForServeSimEndpointReady
   }
 
-  // Why: resolving the executable can materialize the serve-sim runtime (a one-time
-  // recursive copy + xattr subprocess on macOS after each version bump). Defer it
-  // off the startup path — the bridge is constructed before the main window shows —
-  // so it only runs when an emulator command is actually issued.
+  // Defer runtime materialization and its macOS copy/xattr work until the first emulator command.
   private get serveSimExecutable(): ServeSimExecutable {
     this.cachedServeSimExecutable ??= resolveServeSimExecutable()
     return this.cachedServeSimExecutable
@@ -71,7 +100,6 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async ownsDevice(id: string): Promise<boolean> {
-    // iOS only owns devices on macOS; otherwise it must not claim Android serials.
     if (!this.isSupportedOnHost()) {
       return false
     }
@@ -85,21 +113,15 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async listDevices(): Promise<EmulatorDevice[]> {
-    const devices = await listSimulatorDevices()
-    return devices.map((device) => toEmulatorDevice(device))
+    return (await listSimulatorDevices()).map(toEmulatorDevice)
   }
 
-  // iOS-specific passthroughs the router exposes for back-compat with the
-  // runtime/availability code (not part of the cross-backend interface).
   async listSimulators(): Promise<SimulatorDevice[]> {
     return listSimulatorDevices()
   }
 
-  async listRunningHelpers(): Promise<unknown> {
-    return this.execServeSim(['--list', '-q'], { json: true })
-  }
-
   async checkServeSimAvailable(): Promise<void> {
+    assertServeSimHostSupported()
     await this.execServeSim(['--help'], { timeoutMs: 10_000 })
   }
 
@@ -107,42 +129,21 @@ export class IosEmulatorBackend implements EmulatorBackend {
     if (!this.isSupportedOnHost()) {
       return { available: false, devices: [], message: 'iOS Simulator requires macOS.' }
     }
-    let devices: EmulatorDevice[] = []
-    try {
-      devices = await this.listDevices()
-    } catch (error) {
-      return {
-        available: false,
-        devices: [],
-        message: error instanceof Error ? error.message : 'xcrun simctl is unavailable.'
-      }
-    }
-    if (devices.length === 0) {
-      return {
-        available: false,
-        devices,
-        message: 'No iOS simulators found. Add one in Xcode Settings > Platforms.'
-      }
-    }
-    try {
-      await this.checkServeSimAvailable()
-    } catch (error) {
-      return {
-        available: false,
-        devices,
-        message: error instanceof Error ? error.message : 'serve-sim is unavailable.'
-      }
-    }
-    return { available: true, devices, message: 'Ready' }
+    return checkIosToolsAvailability(this)
   }
 
-  async tap(deviceId: string, x: number, y: number): Promise<void> {
+  async tap(deviceId: string, x: number, y: number, axOrientation?: AxOrientation): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
-    await this.execServeSim(['tap', x.toString(), y.toString(), '-d', udid])
+    await assertSimulatorInputNotShadowedByDeviceHub(udid)
+    // Why: like gestures, taps are in the native portrait frame; serve-sim 0.1.49+ remaps landscape without --raw.
+    const point = axOrientation
+      ? await deviceTapPointForAxPoint({ x, y }, axOrientation, udid)
+      : { x, y }
+    await this.execServeSim(['tap', `${point.x}`, `${point.y}`, '--raw', '-d', udid])
   }
 
   async gesture(
-    _deviceId: string,
+    deviceId: string,
     points: EmulatorGesturePoint[],
     wsUrl: string | null
   ): Promise<void> {
@@ -152,17 +153,43 @@ export class IosEmulatorBackend implements EmulatorBackend {
     if (!wsUrl) {
       throw new EmulatorError('emulator_no_active', 'No active emulator stream for gesture input')
     }
+    await assertSimulatorInputNotShadowedByDeviceHub(deviceId)
     await sendEmulatorGestureSequence(wsUrl, points)
   }
 
-  async type(deviceId: string, text: string): Promise<void> {
+  async type(deviceId: string, text: string, paste = false, sensitive = false): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
-    await this.execServeSim(['type', text, '-d', udid])
+    await assertSimulatorInputNotShadowedByDeviceHub(udid)
+    await typeSimulatorText({
+      udid,
+      text,
+      paste,
+      sensitive,
+      wsUrl: this.helperWsUrl(udid),
+      usHardwareKeyboard: () => this.hardwareKeyboardSync.isUSHardwareKeyboard(udid),
+      // stdin, because any process on the host can read another's arguments.
+      typeKeys: () => this.execServeSim(['type', '--stdin', '-d', udid], { input: text }),
+      pasteKeyCode: () => this.hardwareKeyboardSync.pasteKeyCode(udid)
+    })
+  }
+
+  async key(deviceId: string, key: EmulatorKeyName): Promise<void> {
+    const udid = await this.resolveDeviceId(deviceId)
+    await assertSimulatorInputNotShadowedByDeviceHub(udid)
+    await pressSimulatorKey(udid, key, this.helperWsUrl(udid))
+  }
+
+  restoreHardwareKeyboardLayout = (deviceId: string): Promise<void> =>
+    this.hardwareKeyboardSync.restore(deviceId)
+  async syncHardwareKeyboardLayout(deviceId: string): Promise<boolean> {
+    return this.hardwareKeyboardSync.sync(await this.resolveDeviceId(deviceId))
   }
 
   async button(deviceId: string, name: string): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
-    await this.execServeSim(['button', name, '-d', udid])
+    await (name === 'shake'
+      ? shakeSimulator(udid)
+      : this.execServeSim(['button', name, '-d', udid]))
   }
 
   async rotate(deviceId: string, orientation: string): Promise<void> {
@@ -173,22 +200,52 @@ export class IosEmulatorBackend implements EmulatorBackend {
   async exec(deviceId: string, command: string): Promise<unknown> {
     const udid = await this.resolveDeviceId(deviceId)
     const rawArgs = stripEmulatorTargetArgs(parseServeSimCommandArgs(command.trim()))
-    return this.execServeSim([...rawArgs, '-d', udid], { json: true })
+    const run = () => this.execServeSim([...rawArgs, '-d', udid], { json: true })
+    // serve-sim takes its own options before the subcommand, so only a leading option leaves it unknown.
+    const mayPaste =
+      rawArgs[0] === 'paste' || (rawArgs[0]?.startsWith('-') && rawArgs.includes('paste'))
+    return mayPaste ? runSimulatorPasteCommand(udid, run) : run()
   }
 
-  async accessibilityTree(_deviceId: string, axUrl?: string): Promise<unknown> {
+  async addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile> {
+    const udid = await this.resolveDeviceId(deviceId)
+    return runDeviceAdd(udid, () => addFileToSimulator(udid, filePath))
+  }
+
+  async installApp(deviceId: string, appPath: string): Promise<void> {
+    await installSimulatorApp(await this.resolveDeviceId(deviceId), appPath)
+  }
+
+  async launchApp(deviceId: string, bundleId: string, activity?: string): Promise<void> {
+    await launchSimulatorApp(await this.resolveDeviceId(deviceId), bundleId, activity)
+  }
+
+  async openUrl(deviceId: string, link: string): Promise<void> {
+    await openSimulatorUrl(await this.resolveDeviceId(deviceId), link)
+  }
+
+  async screenshot(deviceId: string): Promise<Buffer> {
+    return captureSimulatorScreenshot(await this.resolveDeviceId(deviceId))
+  }
+
+  async accessibilityTree(
+    _deviceId: string,
+    axUrl?: string,
+    readTimeoutMs?: number
+  ): Promise<unknown> {
     if (!axUrl) {
       throw new EmulatorError(
         'emulator_no_active',
         'No active iOS emulator AX endpoint — attach the simulator first.'
       )
     }
-    return requestServeSimAccessibilityTree(axUrl)
+    return requestServeSimAccessibilityTree(axUrl, readTimeoutMs)
   }
 
   async startSession(deviceId: string): Promise<EmulatorSessionInfo> {
+    assertServeSimHostSupported() // Fail before booting a simulator the helper cannot drive.
     const udid = await this.resolveDeviceId(deviceId)
-    await ensureSimulatorBooted(udid)
+    await this.bootOwnership.boot(udid)
     const startDetachedHelper = async (): Promise<EmulatorSessionInfo> => {
       const raw = await this.execServeSim(['--detach', '-q', udid], { json: true })
       return parseServeSimDetachedSession(raw, udid)
@@ -208,15 +265,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
       return false
     }
 
-    const throwPersistentMissingFramebuffer = (error: EmulatorError): never => {
-      throw new EmulatorError(
-        'emulator_helper_failed',
-        `Simulator ${udid} keeps booting without a working display (no framebuffer descriptor), even after a reboot. Erase it with \`xcrun simctl erase ${udid}\` or recreate it in Xcode > Window > Devices and Simulators.\n\n${error.message}`
-      )
-    }
-
-    // Why: CoreSimulator can report "Booted" with the display IO ports down
-    // (HID alive, no framebuffer); a shutdown/boot recycle is the only recovery.
+    // CoreSimulator can report Booted without framebuffer ports; retry once after shutdown/boot.
     let didRecycleWedgedBoot = false
     const startHelperRecyclingWedgedBoot = async (): Promise<EmulatorSessionInfo> => {
       try {
@@ -226,18 +275,17 @@ export class IosEmulatorBackend implements EmulatorBackend {
           throw error
         }
         if (didRecycleWedgedBoot) {
-          return throwPersistentMissingFramebuffer(error)
+          throw persistentMissingFramebufferError(udid, error)
         }
         didRecycleWedgedBoot = true
-        await shutdownSimulatorDevice(udid)
-        await ensureSimulatorBooted(udid)
+        await this.bootOwnership.reboot(udid)
         try {
           return await startDetachedHelper()
         } catch (retryError) {
           if (!isMissingFramebufferError(retryError)) {
             throw retryError
           }
-          return throwPersistentMissingFramebuffer(retryError)
+          throw persistentMissingFramebufferError(udid, retryError)
         }
       }
     }
@@ -248,11 +296,13 @@ export class IosEmulatorBackend implements EmulatorBackend {
       if (!(await waitForReadyOrKill(info))) {
         throw new EmulatorError(
           'emulator_helper_failed',
-          'serve-sim started but its stream endpoint is not reachable.'
+          emulatorFailureText('serveSimEndpointUnreachable')
         )
       }
     }
-    // Why: serve-sim/CoreSimulator can surface Simulator.app while Orca embeds the stream.
+    // Best effort: a failed read leaves the helper's own portrait default.
+    await syncServeSimOrientation(udid, info.wsUrl).catch(() => {})
+    // Keep the native Simulator window hidden while Orca embeds its stream.
     await hideNativeSimulatorApp().catch(() => {})
     return { ...info, streamCodec: 'mjpeg', backend: 'ios' }
   }
@@ -261,14 +311,16 @@ export class IosEmulatorBackend implements EmulatorBackend {
     deviceId: string,
     options: { helperPid?: number; includeOrphaned?: boolean } = {}
   ): Promise<void> {
-    await this.execServeSim(['--kill', '-q', deviceId]).catch(() => {})
-    // Why: serve-sim --kill depends on its state file; stale helper binaries
-    // can survive state loss and keep old streams/listeners around.
+    // The pane is detaching, so the simulator gets back the keyboard layout it had before Orca.
+    const restoreKeyboardLayout = this.hardwareKeyboardSync.restore(deviceId)
+    await this.execServeSim(serveSimKillArgs(deviceId)).catch(() => {})
+    // Stale helpers can outlive the state file that serve-sim --kill relies on.
     await killServeSimHelperProcessesForDevice(deviceId, options).catch(() => {})
+    await restoreKeyboardLayout
   }
 
-  async shutdownDevice(deviceId: string): Promise<void> {
-    await shutdownSimulatorDevice(deviceId)
+  async shutdownDevice(deviceId: string, options?: EmulatorShutdownOptions): Promise<void> {
+    await this.bootOwnership.shutdown(deviceId, options)
   }
 
   async isSessionReusable(info: EmulatorSessionInfo): Promise<boolean> {
@@ -279,40 +331,19 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   private async hasHelperForSession(info: EmulatorSessionInfo): Promise<boolean> {
-    const helpers = await listServeSimHelperProcessesForDevice(info.deviceUdid, {
-      helperPid: info.helperPid,
-      includeOrphaned: true
-    }).catch(() => [])
-    return helpers.length > 0
+    try {
+      const helpers = await listServeSimHelperProcessesForDevice(info.deviceUdid, {
+        helperPid: info.helperPid,
+        includeOrphaned: info.helperPid === undefined
+      })
+      return helpers.length > 0
+    } catch {
+      // Endpoint readiness already proves the helper is serving; never recycle it on a failed ps read.
+      return true
+    }
   }
 
-  private async execServeSim(
-    args: string[],
-    options?: { json?: boolean; timeoutMs?: number }
-  ): Promise<unknown> {
+  private execServeSim(args: string[], options?: Parameters<typeof execServeSimCommand>[2]) {
     return execServeSimCommand(this.serveSimExecutable, args, options)
-  }
-}
-
-// Why: serve-sim's capture helper prints exactly this when a booted device has
-// no com.apple.framebuffer.display IO port: the signature of a wedged boot.
-const MISSING_FRAMEBUFFER_RE = /No framebuffer display descriptor found/i
-
-function isMissingFramebufferError(error: unknown): error is EmulatorError {
-  return (
-    error instanceof EmulatorError &&
-    error.code === 'emulator_error' &&
-    MISSING_FRAMEBUFFER_RE.test(error.message)
-  )
-}
-
-function toEmulatorDevice(device: SimulatorDevice): EmulatorDevice {
-  return {
-    backend: 'ios',
-    id: device.udid,
-    name: device.name,
-    state: device.state === 'Booted' ? 'booted' : 'shutdown',
-    detail: device.runtime,
-    isAvailable: device.isAvailable !== false
   }
 }

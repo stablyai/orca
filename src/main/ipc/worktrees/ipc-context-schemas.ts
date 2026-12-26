@@ -1,40 +1,34 @@
-import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
-import type {
-  AutomationWorkspaceProvenance,
-  CliWorkspaceProvenance
-} from '../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../shared/execution-host'
-import type { ListDetectedWorktreesArgs } from '../../../shared/detected-worktree-provider-contract'
-import { WorkspaceLinkedItemSchema } from '../../../shared/workspace-linked-item-schema'
-import { TaskSourceContextSchema } from '../../../shared/task-source-context-schema'
-import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-linked-item-source-context'
-
-export type CreateWorktreeArgsWithSystemProvenance = CreateWorktreeArgs & {
-  automationProvenance?: AutomationWorkspaceProvenance
-  cliProvenance?: CliWorkspaceProvenance
-}
-
-export type RemoveWorktreeArgs = {
-  worktreeId: string
-  hostId?: ExecutionHostId
-  force?: boolean
-  /** Explicit Force Delete only — `force` alone is set by the ordinary confirmation (#11960). */
-  allowUnverifiedPtyStop?: boolean
-  skipArchive?: boolean
-  snapshotPruneBatchId?: string
-}
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import type { ListDetectedWorktreesArgs } from '../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import { WorkspaceLinkedItemSchema } from '../../../shared/workspace-attachments/workspace-linked-item-schema'
+import { WorkspaceAttachmentsSchema } from '../../../shared/workspace-attachments/workspace-attachment-schema'
+import { TaskSourceContextSchema } from '../../../shared/work-items/task-source-context-schema'
+import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-attachments/workspace-linked-item-source-context'
 
 export type DetectedWorktreeRequestArgs = { repoId: string } | ListDetectedWorktreesArgs
 
-export const NullableWorkspaceLinkedItemSchema = WorkspaceLinkedItemSchema.nullable()
-export const NullableTaskSourceContextSchema = TaskSourceContextSchema.nullable()
+export const NullableWorkspaceLinkedItemSchema = lazyZodSchema(() =>
+  WorkspaceLinkedItemSchema.nullable()
+)
+export const NullableTaskSourceContextSchema = lazyZodSchema(() =>
+  TaskSourceContextSchema.nullable()
+)
 
 export function normalizeLinkedWorkItemFields<
   T extends {
     linkedWorkItem?: unknown
+    linkedItems?: unknown
+    linkedItemsBase?: unknown
+    linkedItemsSelectionChanged?: boolean
     linkedTaskSourceContext?: unknown
   }
 >(input: T): T {
+  if (
+    input.linkedItemsSelectionChanged !== undefined &&
+    typeof input.linkedItemsSelectionChanged !== 'boolean'
+  ) {
+    throw new Error('Invalid attachment selection mutation')
+  }
   const linkedWorkItem =
     input.linkedWorkItem === undefined
       ? undefined
@@ -52,6 +46,12 @@ export function normalizeLinkedWorkItemFields<
   }
   return {
     ...input,
+    ...(input.linkedItems !== undefined
+      ? { linkedItems: WorkspaceAttachmentsSchema.parse(input.linkedItems) }
+      : {}),
+    ...(input.linkedItemsBase !== undefined
+      ? { linkedItemsBase: WorkspaceAttachmentsSchema.parse(input.linkedItemsBase) }
+      : {}),
     ...(linkedWorkItem !== undefined ? { linkedWorkItem } : {}),
     ...(linkedTaskSourceContext !== undefined ? { linkedTaskSourceContext } : {})
   }

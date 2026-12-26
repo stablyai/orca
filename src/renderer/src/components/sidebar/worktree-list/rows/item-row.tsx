@@ -1,49 +1,46 @@
 import React from 'react'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/class-names'
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import {
-  composeWorktreeHostIdentity,
-  getWorktreeHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
-import WorktreeCard, { type ActiveSurfaceVariant } from '../../WorktreeCard'
-import { PINNED_GROUP_KEY } from '../grouping/group-keys'
-import type { WorktreeGroupBy } from '../grouping/row-types'
-import {
-  getFolderBackedRepoWorktreeCardContentIndent,
-  getFolderBackedRepoWorktreeCardSurfaceInset,
-  getLineageChildrenInlineStyle,
-  getLineageNestedRowGeometry,
-  getWorktreeCardContentIndent,
-  getWorktreeCardSurfaceInset,
-  LINEAGE_CHILDREN_INLINE_OFFSET
-} from './indentation'
-import type { LineageToggleHandler } from '../../worktree-lineage-toggle-handler-cache'
-import { stopNestedWorktreeCardBubble } from './header-event-guards'
-import type { WorktreeItemRow } from '../listing/renderable-rows'
-import { getWorktreeOptionId } from './option-dom'
-import type { WorktreePointerDrag, WorktreeRowDragState } from '../drag/row-state'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
+import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
+import type { ActiveSurfaceVariant } from '../../workspace-card/controller/worktree-card-model'
+import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import type { LineageToggleHandler } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
+import type { LineageRowFrame } from '../listing/lineage-row-projection'
+import type { WorkspaceItemRow, WorktreeItemRow } from '../listing/renderable-rows'
+import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-dom'
+import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
+import type { WorktreeRowDragState } from '../drag/row-state'
 
 export type WorktreeItemRowContext = {
   settings: AppState['settings']
+  defaultHostId: ExecutionHostId
+  ownershipIndex: WindowOwnershipLookup
   groupBy: WorktreeGroupBy
-  folderBackedProjectGroupIds: ReadonlySet<string>
+  multipleProjects: boolean
   groupKeyByRowKey: ReadonlyMap<string, string>
-  groupIndexByRowKey: ReadonlyMap<string, number>
   agentSendTargetWorktreeId: string | null
   worktreeDragState: WorktreeRowDragState
-  worktreePointerDragRef: React.MutableRefObject<WorktreePointerDrag | null>
-  nativeLineageDropTargetId: string | null
+  nativeLineageDropTargetIdentity: string | null
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
   currentWorktreeId: string | null
   highlightedRevealRowKey: string | null
   selectedWorktreeIds: ReadonlySet<string>
   selectedWorktrees: readonly Worktree[]
-  getActiveSurfaceVariant: (row: WorktreeItemRow) => ActiveSurfaceVariant
+  getActiveSurfaceVariant: (row: WorkspaceItemRow) => ActiveSurfaceVariant
   getLineageToggleHandler: (groupKey: string) => LineageToggleHandler
   onSelectionGesture: (event: React.MouseEvent<HTMLElement>, worktree: Worktree) => boolean
+  onWorktreeCardClick?: () => void
   onContextMenuSelect: (
     event: React.MouseEvent<HTMLElement>,
     worktree: Worktree
@@ -55,153 +52,95 @@ export type WorktreeItemRowContext = {
     worktree: Worktree,
     rowKey: string
   ) => void
-  onCardDragStart: (
-    event: React.DragEvent<HTMLDivElement>,
-    worktreeId: string,
-    draggedIds: readonly string[]
-  ) => void
-  onCardDragEnd: () => void
-}
-
-// Geometry differs three ways: a plain grouped row, a lineage child inheriting its parent's
-// surface, and a row inside a folder-backed project group.
-function getWorktreeItemRowGeometry(
-  ctx: WorktreeItemRowContext,
-  itemRow: WorktreeItemRow,
-  nested: boolean
-): { surfaceInset: number; cardContentIndent: number; lineageChildrenInlineOffset?: number } {
-  const projectGroupId = itemRow.repo?.projectGroupId
-  const isFolderBackedRepoChild =
-    ctx.groupBy === 'repo' &&
-    Boolean(projectGroupId && ctx.folderBackedProjectGroupIds.has(projectGroupId))
-  // Why: experimental in-card lineage inherits the parent surface; legacy cards keep depth-based nested geometry.
-  const paddingDepth = nested ? Math.max(0, itemRow.depth - 1) : itemRow.depth
-  const getCardContentIndent = (lineageDepth: number): number =>
-    isFolderBackedRepoChild
-      ? getFolderBackedRepoWorktreeCardContentIndent({
-          groupDepth: itemRow.groupDepth,
-          lineageDepth
-        })
-      : getWorktreeCardContentIndent({
-          isGrouped: ctx.groupBy !== 'none',
-          groupDepth: itemRow.groupDepth,
-          lineageDepth
-        })
-  const nestedLineageGeometry = nested
-    ? getLineageNestedRowGeometry({
-        experimentalNewWorktreeCardStyle: ctx.settings?.experimentalNewWorktreeCardStyle === true,
-        inheritedCardContentIndent: getCardContentIndent(0),
-        lineageDepth: itemRow.depth
-      })
-    : null
-  // Why: grouped rows inherit their header depth, but the card surface still spans the full row.
-  const paddingLeft =
-    nested && ctx.groupBy !== 'none'
-      ? getWorktreeCardContentIndent({
-          isGrouped: false,
-          groupDepth: itemRow.groupDepth,
-          lineageDepth: paddingDepth
-        })
-      : getCardContentIndent(paddingDepth)
-  const surfaceInset = nestedLineageGeometry
-    ? nestedLineageGeometry.surfaceInset
-    : isFolderBackedRepoChild
-      ? getFolderBackedRepoWorktreeCardSurfaceInset({
-          groupDepth: itemRow.groupDepth,
-          lineageDepth: paddingDepth
-        })
-      : getWorktreeCardSurfaceInset({
-          isGrouped: ctx.groupBy !== 'none',
-          groupDepth: itemRow.groupDepth
-        })
-  return {
-    surfaceInset,
-    cardContentIndent: nestedLineageGeometry
-      ? nestedLineageGeometry.cardContentIndent
-      : Math.max(0, paddingLeft - surfaceInset),
-    lineageChildrenInlineOffset: nestedLineageGeometry?.lineageChildrenInlineOffset
-  }
 }
 
 export function renderWorktreeItemRow(
   ctx: WorktreeItemRowContext,
   itemRow: WorktreeItemRow,
-  nested: boolean,
-  lineageChildren?: React.ReactNode,
+  frame: LineageRowFrame,
   forceActiveSurface = false
 ): React.JSX.Element {
-  const { surfaceInset, cardContentIndent, lineageChildrenInlineOffset } =
-    getWorktreeItemRowGeometry(ctx, itemRow, nested)
-  const lineageChildrenStyle = lineageChildren
-    ? getLineageChildrenInlineStyle(lineageChildrenInlineOffset ?? LINEAGE_CHILDREN_INLINE_OFFSET)
-    : undefined
-  const worktreeDragGroupKey = ctx.groupKeyByRowKey.get(itemRow.rowKey)
+  const { left: surfaceInset, right, contentIndent: cardContentIndent } = frame
+  const groupedByProject = ctx.groupBy === 'repo' && itemRow.sectionKey !== PINNED_GROUP_KEY
   const worktreeIdentity = getWorktreeHostIdentity(itemRow.worktree)
+  const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
   const isLineageDropTarget =
     ctx.worktreeDragState.draggingWorktreeId &&
-    (ctx.worktreePointerDragRef.current?.latestStatusDropTarget?.target.lineageParentId ===
-      itemRow.worktree.id ||
-      ctx.nativeLineageDropTargetId === itemRow.worktree.id)
+    (ctx.worktreeDragState.lineageDropTargetIdentity === worktreeIdentity ||
+      ctx.nativeLineageDropTargetIdentity === worktreeIdentity)
+  const resolvedHostId = getWorktreeExecutionHostId(
+    itemRow.worktree,
+    itemRow.repo,
+    ctx.defaultHostId
+  )
+  const windowMarkerOwnerKey = getSidebarWorkspaceMarkerWindowKey(
+    itemRow.worktree.id,
+    resolvedHostId,
+    ctx.ownershipIndex
+  )
+  const isWindowMarker = windowMarkerOwnerKey !== null
+  const windowMarkerLabel = windowMarkerOwnerKey
+    ? formatWindowLabel(windowMarkerOwnerKey, ctx.ownershipIndex.snapshot)
+    : null
+  // A marker row is owned by another window; never highlight it as locally active (even when a nested child is active).
   const isActiveWorktree =
-    ctx.activeWorktreeId === itemRow.worktree.id &&
-    (!ctx.activeWorkspaceExecutionHostId ||
-      worktreeIdentity ===
-        composeWorktreeHostIdentity(ctx.activeWorkspaceExecutionHostId, itemRow.worktree.id))
+    !isWindowMarker &&
+    isActiveSidebarWorkspace(itemRow.worktree, {
+      worktreeId: ctx.activeWorktreeId,
+      hostId: ctx.activeWorkspaceExecutionHostId ?? null
+    })
   return (
     <div
       key={itemRow.rowKey}
       id={getWorktreeOptionId(itemRow.rowKey)}
       role="option"
-      aria-selected={ctx.selectedWorktreeIds.has(worktreeIdentity)}
+      aria-selected={isMultiSelected}
       aria-current={isActiveWorktree ? 'page' : undefined}
       data-worktree-id={itemRow.worktree.id}
       data-worktree-host-identity={worktreeIdentity}
       data-worktree-row-key={itemRow.rowKey}
       data-worktree-section-key={itemRow.sectionKey}
-      data-worktree-drag-id={worktreeDragGroupKey ? itemRow.worktree.id : undefined}
-      data-worktree-drag-group-key={worktreeDragGroupKey}
-      data-worktree-drag-group-index={ctx.groupIndexByRowKey.get(itemRow.rowKey)}
+      data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
+      data-worktree-drag-id={
+        ctx.groupKeyByRowKey.get(itemRow.rowKey) ? itemRow.worktree.id : undefined
+      }
       className={cn(
         // Why: don't transition 'transform' — it lags/flashes when TanStack Virtual repositions adjacent rows.
         'relative transition-[opacity,filter] duration-150 ease-out',
-        ctx.worktreeDragState.draggingWorktreeId === itemRow.worktree.id &&
+        ctx.worktreeDragState.draggingWorktreeId === worktreeIdentity &&
           // Why: the fixed drag preview is the affordance; a translucent source row would bleed through sticky headers/footers.
           'pointer-events-none opacity-0'
       )}
       data-scroll-reveal-highlight={
         ctx.highlightedRevealRowKey === itemRow.rowKey ? 'true' : undefined
       }
-      // Why: nested child cards live inside the parent's clickable body; bubbling would activate/edit the parent too.
-      onClick={nested ? stopNestedWorktreeCardBubble : undefined}
+      onClick={forwardOptionPressToCardSurface}
       onClickCapture={ctx.onRowClickCapture}
-      onDoubleClick={nested ? stopNestedWorktreeCardBubble : undefined}
-      onDragStart={nested ? stopNestedWorktreeCardBubble : undefined}
       onPointerDown={(event) => {
-        if (nested) {
-          event.stopPropagation()
-        }
         ctx.onRowPointerDown(event, itemRow.worktree, itemRow.rowKey)
       }}
       style={{
-        paddingLeft: surfaceInset > 0 ? `${surfaceInset}px` : undefined
+        paddingLeft: surfaceInset > 0 ? `${surfaceInset}px` : undefined,
+        paddingRight: right || undefined
       }}
     >
       <WorktreeCard
         worktree={itemRow.worktree}
         repo={itemRow.repo}
         isActive={isActiveWorktree}
-        isCurrentWorktree={ctx.currentWorktreeId === itemRow.worktree.id}
+        isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === itemRow.worktree.id}
         // Why: a child-active parent should look active without the active-card side effects (e.g. SSH reconnect UI).
-        isActiveSurface={forceActiveSurface || isActiveWorktree}
-        activeSurfaceVariant={
-          isActiveWorktree && !forceActiveSurface ? ctx.getActiveSurfaceVariant(itemRow) : 'primary'
-        }
-        isMultiSelected={ctx.selectedWorktreeIds.has(worktreeIdentity)}
+        isActiveSurface={!isWindowMarker && (forceActiveSurface || isActiveWorktree)}
+        activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(itemRow) : 'primary'}
+        windowMarkerLabel={windowMarkerLabel}
+        windowMarkerOwnerKey={windowMarkerOwnerKey}
+        isMultiSelected={isMultiSelected}
         revealHighlight={ctx.highlightedRevealRowKey === itemRow.rowKey}
         revealHighlightTone={
           ctx.agentSendTargetWorktreeId === itemRow.worktree.id ? 'ai' : 'default'
         }
-        selectedWorktrees={ctx.selectedWorktrees}
+        // Only selected rows act on the selection; passing it to the rest would re-render every card per click.
+        selectedWorktrees={isMultiSelected ? ctx.selectedWorktrees : undefined}
         nativeDragEnabled={false}
         isLineageDropTarget={Boolean(isLineageDropTarget)}
         contentIndent={cardContentIndent}
@@ -209,56 +148,24 @@ export function renderWorktreeItemRow(
         activationRowKey={itemRow.rowKey}
         onImmediateActivate={ctx.onImmediateActivate}
         onSelectionGesture={ctx.onSelectionGesture}
+        onWorktreeCardClick={ctx.onWorktreeCardClick}
         onContextMenuSelect={ctx.onContextMenuSelect}
-        onCardDragStart={ctx.onCardDragStart}
-        onCardDragEnd={ctx.onCardDragEnd}
-        hideRepoBadge={ctx.groupBy === 'repo'}
-        // Why: pinned worktrees mix repos in one section, so only it needs the leading repo identity chip.
+        hideRepoBadge={groupedByProject && !itemRow.showProjectName}
+        offlineMarkInHeader={groupedByProject && !itemRow.showProjectName}
+        // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
         hostContextLabel={itemRow.hostContextLabel}
+        showProjectName={itemRow.showProjectName}
+        showProjectNameBadge={!groupedByProject && ctx.multipleProjects}
         inPinnedSection={itemRow.sectionKey === PINNED_GROUP_KEY}
         renameRowKey={itemRow.rowKey}
         lineageChildCount={itemRow.lineageChildCount}
+        lineageChildRefs={itemRow.lineageChildRefs}
         lineageCollapsed={itemRow.lineageCollapsed}
-        lineageChildren={lineageChildren}
-        lineageChildrenStyle={lineageChildrenStyle}
+        lineageDescendantIdentities={itemRow.lineageDescendantIdentities}
         onLineageToggle={
           itemRow.lineageGroupKey ? ctx.getLineageToggleHandler(itemRow.lineageGroupKey) : undefined
         }
       />
     </div>
   )
-}
-
-// Rebuild the visible lineage subtree so each card renders its own children inline.
-export function renderWorktreeLineageDescendants(
-  ctx: WorktreeItemRowContext,
-  parent: WorktreeItemRow,
-  descendants: readonly WorktreeItemRow[]
-): React.ReactNode | undefined {
-  const childNodes: React.ReactNode[] = []
-  let cursor = 0
-  while (cursor < descendants.length) {
-    const child = descendants[cursor]
-    if (!child || child.depth !== parent.depth + 1) {
-      cursor++
-      continue
-    }
-
-    let nextSiblingIndex = cursor + 1
-    while (
-      nextSiblingIndex < descendants.length &&
-      descendants[nextSiblingIndex]!.depth > child.depth
-    ) {
-      nextSiblingIndex++
-    }
-
-    const childLineageChildren = renderWorktreeLineageDescendants(
-      ctx,
-      child,
-      descendants.slice(cursor + 1, nextSiblingIndex)
-    )
-    childNodes.push(renderWorktreeItemRow(ctx, child, true, childLineageChildren))
-    cursor = nextSiblingIndex
-  }
-  return childNodes.length > 0 ? childNodes : undefined
 }

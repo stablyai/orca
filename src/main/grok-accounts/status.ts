@@ -1,5 +1,8 @@
-import type { GrokAccountStatus } from '../../shared/rate-limit-types'
-import { isGrokAccessTokenFresh, readGrokAuthSession } from '../rate-limits/grok-auth'
+import type { GrokAccountStatus } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  isGrokAccessTokenFresh,
+  readGrokAuthSession
+} from '../rate-limits/providers/grok/grok-auth'
 
 export function getGrokAccountStatus(): GrokAccountStatus {
   const readResult = readGrokAuthSession()
@@ -27,6 +30,7 @@ export function getGrokAccountStatus(): GrokAccountStatus {
     email: session.email,
     teamId: session.teamId,
     tokenFresh: isGrokAccessTokenFresh(session),
+    usageSupported: !readResult.cursorIssued,
     error: null
   }
 }

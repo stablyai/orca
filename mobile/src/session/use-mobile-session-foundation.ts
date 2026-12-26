@@ -1,19 +1,34 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
+import { useRouteHandoff } from '../navigation/route-handoff'
+import { ITEM_ONLY_PARAM, STANDALONE_SESSION_PARAM } from '../navigation/host-stack-navigation'
 import { HOST_DOCK_MIN_WIDTH } from '../storage/preferences'
-import { useHostClient, useForceReconnect } from '../transport/client-context'
+import { useForceReconnect } from '../transport/connection/host-client-hooks'
+import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
 import {
   useLastConnectedAt,
   useReconnectAttempt
-} from '../transport/client-context-connection-metrics'
+} from '../transport/connection/client-context-connection-metrics'
 import { useResponsiveLayout } from '../layout/responsive-layout'
-import { type ActivePanel, canDockSessionPanel } from './session-panel-host'
-import { useMobilePrBranchContext } from './use-mobile-pr-branch-context'
+import {
+  type ActivePanel,
+  ITEMS_DOCK_MIN_MAIN_WIDTH,
+  ITEMS_DOCK_MIN_WIDTH,
+  canDockSessionPanel
+} from './session-panel-host'
+import { useMobilePrBranchContext } from '../source-control/review/pull-request/use-mobile-pr-branch-context'
 import { isFloatingWorkspaceWorktreeId } from './floating-workspace'
-import { useLiveWorktreeName } from './use-live-worktree-name'
+import { useLiveWorktreeName } from '../worktree/row-presentation/use-live-worktree-name'
+import { useMobileSessionProjectName } from './use-mobile-session-project-name'
 import { useMissingWorktreeBounce } from './use-missing-worktree-bounce'
 import { hostRouteWithNotice } from '../host-route-notice'
+import {
+  CREATED_HOST_WARNING_PARAM,
+  CREATED_SETUP_UPDATE_PARAM,
+  readCreatedWorkspaceWarning
+} from '../host-new-worktree-session-route'
+import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 
 export function useMobileSessionFoundation() {
   const {
@@ -21,38 +36,63 @@ export function useMobileSessionFoundation() {
     worktreeId,
     name: routeWorktreeName,
     created,
-    warning: createdWarning
+    warning: createdWarning,
+    [CREATED_SETUP_UPDATE_PARAM]: setupParam,
+    [CREATED_HOST_WARNING_PARAM]: hostWarningParam,
+    [STANDALONE_SESSION_PARAM]: standaloneParam,
+    [ITEM_ONLY_PARAM]: itemOnlyParam
   } = useLocalSearchParams<{
     hostId: string
     worktreeId: string
     name?: string
     created?: string
     warning?: string
+    [CREATED_SETUP_UPDATE_PARAM]?: string
+    [CREATED_HOST_WARNING_PARAM]?: string
+    [STANDALONE_SESSION_PARAM]?: string
+    [ITEM_ONLY_PARAM]?: string
   }>()
-  const isFolderWorkspaceRoute = worktreeId.startsWith('folder:') // Synthetic ids have no repo scope.
-  // Why: the floating sentinel has no repo/worktree, so repo-backed surfaces hide.
+  const isFolderWorkspaceRoute = worktreeId.startsWith('folder:')
   const isFloatingWorkspaceRoute = isFloatingWorkspaceWorktreeId(worktreeId)
-  const router = useRouter()
+  const router = useRouteHandoff()
   const insets = useSafeAreaInsets()
-  // Why: shared client per host owned by RpcClientProvider (docs/mobile-shared-client-per-host.md).
-  const { client, clientId, state: connState } = useHostClient(hostId)
+  const {
+    client,
+    clientId,
+    state: connState,
+    pairedHostClient,
+    pairedHostState,
+    workspaceServer
+  } = useWorkspaceClient(hostId)
+  const { hostCapabilities } = useHostProtocolGates()
   const reconnectAttempts = useReconnectAttempt(hostId)
   const lastConnectedAt = useLastConnectedAt(hostId)
   const forceReconnectHost = useForceReconnect()
-  const { name: worktreeName, resolution: worktreeResolution } = useLiveWorktreeName({
+  const {
+    name: worktreeName,
+    path: worktreePath,
+    hostId: worktreeHostId,
+    branch: worktreeBranch,
+    resolution: worktreeResolution
+  } = useLiveWorktreeName({
     client,
     connState,
     routeName: routeWorktreeName,
     worktreeId
   })
-  // Why: a workspace deleted on the desktop leaves every RPC on this route failing forever.
+  const worktreeRepo = useMobileSessionProjectName({
+    hostId,
+    client,
+    connState,
+    worktreeId,
+    executionHost: worktreeHostId
+  })
   useMissingWorktreeBounce({
     hostId,
     worktreeId,
     resolution: worktreeResolution,
     bounce: (id) => router.replace(hostRouteWithNotice(id, 'worktree-missing'))
   })
-  // Master-detail state: wide layouts dock a tapped panel beside the session; narrow keeps it null and pushes full-screen routes.
   const { isWideLayout } = useResponsiveLayout()
   const [activePanel, setActivePanel] = useState<ActivePanel>(null)
   const [sessionContentRowWidth, setSessionContentRowWidth] = useState(0)
@@ -63,56 +103,82 @@ export function useMobileSessionFoundation() {
       availableWidth: sessionContentRowWidth,
       dockWidth: HOST_DOCK_MIN_WIDTH
     })
-  // Why: if rotation/split-screen makes the docked row too narrow, clear activePanel so it doesn't survive into overlay/push mode.
-  useEffect(() => {
-    if (!canDockPanel && activePanel !== null) {
-      setActivePanel(null)
-    }
-  }, [canDockPanel, activePanel])
-  // GitHub remote probe gates the PR dock icon so non-GitHub providers can't open the hosted-review surface; skip the unused identity RPCs.
-  const { isGithubRepo: prIsGithubRepo, repoLoaded: prRepoContextLoaded } =
+  // Items needs the wider row only to open: closing an open dock would drop its unsaved edits.
+  const canDockItems =
+    canDockPanel &&
+    (activePanel === 'items' ||
+      canDockSessionPanel({
+        isWideLayout,
+        availableWidth: sessionContentRowWidth,
+        dockWidth: ITEMS_DOCK_MIN_WIDTH,
+        minMainWidth: ITEMS_DOCK_MIN_MAIN_WIDTH
+      }))
+  // Clear dock selection when rotation makes it too narrow so it cannot survive into push/overlay layout.
+  if (!canDockPanel && activePanel !== null) {
+    setActivePanel(null)
+  }
+  // Gate hosted reviews on repo provider without paying for unused branch identity reads.
+  const { isSupportedRepo: prIsGithubRepo, repoLoaded: prRepoContextLoaded } =
     useMobilePrBranchContext({
-      // Why: a null client parks the hook in its not-ready state — the floating
-      // sentinel has no repo to probe.
+      // Synthetic floating workspaces have no repo; a null client prevents the probe.
       client: isFloatingWorkspaceRoute ? null : client,
       connState,
       worktreeId,
       includeBranchIdentity: false
     })
-  useEffect(() => {
-    if (prRepoContextLoaded && !prIsGithubRepo && activePanel === 'pr') {
-      setActivePanel(null)
-    }
-  }, [activePanel, prRepoContextLoaded, prIsGithubRepo])
-  const initialCreateWarning = typeof createdWarning === 'string' ? createdWarning.trim() : ''
+  if (prRepoContextLoaded && !prIsGithubRepo && activePanel === 'pr') {
+    setActivePanel(null)
+  }
+  const initialCreateWarning = readCreatedWorkspaceWarning({
+    warning: typeof createdWarning === 'string' ? createdWarning : undefined,
+    setup: typeof setupParam === 'string' ? setupParam : undefined,
+    hostWarning: typeof hostWarningParam === 'string' ? hostWarningParam : undefined
+  })
   return {
-    hostId,
-    worktreeId,
-    routeWorktreeName,
-    created,
-    createdWarning,
-    isFolderWorkspaceRoute,
-    isFloatingWorkspaceRoute,
-    router,
-    insets,
-    client,
-    clientId,
-    connState,
-    reconnectAttempts,
-    lastConnectedAt,
-    forceReconnectHost,
-    worktreeName,
-    worktreeResolution,
-    isWideLayout,
-    activePanel,
-    setActivePanel,
-    sessionContentRowWidth,
-    setSessionContentRowWidth,
-    canDockPanel,
-    prIsGithubRepo,
-    prRepoContextLoaded,
-    initialCreateWarning
+    route: {
+      hostId,
+      worktreeId,
+      routeWorktreeName,
+      created,
+      createdWarning,
+      isFolderWorkspaceRoute,
+      isFloatingWorkspaceRoute,
+      router,
+      standalone: standaloneParam === '1',
+      itemOnly: itemOnlyParam === '1',
+      initialCreateWarning
+    },
+    connection: {
+      client,
+      clientId,
+      connState,
+      pairedHostClient,
+      pairedHostState,
+      workspaceServer,
+      hostCapabilities,
+      reconnectAttempts,
+      lastConnectedAt,
+      forceReconnectHost
+    },
+    workspace: {
+      worktreeName,
+      worktreePath,
+      worktreeHostId,
+      worktreeBranch,
+      worktreeRepo,
+      worktreeResolution,
+      prIsGithubRepo,
+      prRepoContextLoaded
+    },
+    screenLayout: {
+      insets,
+      isWideLayout,
+      activePanel,
+      setActivePanel,
+      sessionContentRowWidth,
+      setSessionContentRowWidth,
+      canDockPanel,
+      canDockItems
+    }
   }
 }
-
-export type MobileSessionFoundationModel = ReturnType<typeof useMobileSessionFoundation>

@@ -1,7 +1,11 @@
 import { vi } from 'vitest'
-import { ORCHESTRATION_METHODS } from '../orchestration'
-import type { RpcContext } from '../../core'
-import { OrchestrationDb } from '../../../orchestration/db'
+import { ORCHESTRATION_METHODS } from './orchestration'
+import { isStreamingMethod, eraseRpcMethods, type RpcContext, type RpcMethod } from '../../core'
+import { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import '../../../orchestration/db/contract-constants'
+import '../../../orchestration/db/messages/mailbox-routing-page'
+import '../../../orchestration/db/dispatch-row-writer'
+import '../../../orchestration/db/attempt-outcome-projection'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 
 export const COORDINATOR_PANE_KEY = 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -19,34 +23,40 @@ export function createOrchestrationRpcHarness() {
   let dbOpen = false
   let runtime: OrcaRuntimeService
   let activeRunId: string | undefined
+  let databasePath = ':memory:'
 
   const coordinatorPaneKey = COORDINATOR_PANE_KEY
 
-  function setup(withBoundRun = true): OrchestrationRpcState {
-    db = new OrchestrationDb(':memory:')
+  function setup(
+    withBoundRun = true,
+    store: ConstructorParameters<typeof OrcaRuntimeService>[0] = null,
+    path = ':memory:'
+  ): OrchestrationRpcState {
+    databasePath = path
+    db = new OrchestrationDb(path)
     dbOpen = true
-    runtime = new OrcaRuntimeService()
+    runtime = new OrcaRuntimeService(store)
     runtime.setOrchestrationDb(db)
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
       handle === 'term_coord' ? coordinatorPaneKey : null
     )
-    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
       runtime.getTerminalPaneKey(handle)
     )
-    vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.records, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
       handle.startsWith('term_') ? `runtime_test:${handle}:1` : null
     )
     if (withBoundRun) {
-      activeRunId = db.createRun({
+      activeRunId = db.runs.createRun({
         objective: 'Test Run',
         coordinatorHandle: 'term_coord',
         coordinatorPaneKey
       }).id
-      // Why: default direct fixtures to current-contract state; legacy behavior has dedicated tests.
-      const createTask = db.createTask.bind(db)
-      db.createTask = (task) => createTask({ ...task, runId: task.runId ?? activeRunId })
-      const insertMessage = db.insertMessage.bind(db)
-      db.insertMessage = (message) =>
+      // Default fixtures to the current contract; test legacy behavior explicitly.
+      const createTask = db.tasks.createTask.bind(db.tasks)
+      db.tasks.createTask = (task) => createTask({ ...task, runId: task.runId ?? activeRunId })
+      const insertMessage = db.messages.insertMessage.bind(db.messages)
+      db.messages.insertMessage = (message) =>
         insertMessage({ ...message, runId: message.runId ?? activeRunId })
     } else {
       activeRunId = undefined
@@ -59,21 +69,20 @@ export function createOrchestrationRpcHarness() {
       return
     }
     const currentDb = db
-    // Why: parser-only tests do not call setup(), so cleanup must not reuse
-    // the previous test's already-closed in-memory DB.
+    // Parser-only tests skip setup; cleanup must not reuse the previous test's closed DB.
     dbOpen = false
     currentDb.close()
   }
 
-  function findMethod(name: string) {
-    const method = ORCHESTRATION_METHODS.find((m) => m.name === name)
-    if (!method) {
+  function findMethod(name: string): RpcMethod {
+    const method = eraseRpcMethods(ORCHESTRATION_METHODS).find((m) => m.name === name)
+    if (!method || isStreamingMethod(method)) {
       throw new Error(`Method not found: ${name}`)
     }
     return method
   }
 
-  // Why: ctx is passed per call because individual tests rebind their own ctx before calling.
+  // Read ctx per call because tests rebind it.
   async function call(name: string, params: Record<string, unknown>, ctx: RpcContext) {
     const method = findMethod(name)
     const scopedParams = { ...params }
@@ -91,7 +100,7 @@ export function createOrchestrationRpcHarness() {
         name === 'orchestration.gateResolve' ||
         name === 'orchestration.gateList'
       ) {
-        // Why: gates resolve their Run from the sender's pane binding, so naming the run would skip that check.
+        // Omit explicit run to exercise gate lookup from the sender's binding.
         scopedParams.from ??= 'term_coord'
       }
     }
@@ -99,5 +108,12 @@ export function createOrchestrationRpcHarness() {
     return method.handler(parsed, ctx)
   }
 
-  return { coordinatorPaneKey, setup, cleanup, findMethod, call }
+  function reopenDatabase(): OrchestrationDb {
+    db.close()
+    db = new OrchestrationDb(databasePath)
+    runtime.setOrchestrationDb(db)
+    return db
+  }
+
+  return { coordinatorPaneKey, setup, cleanup, findMethod, call, reopenDatabase }
 }

@@ -1,12 +1,13 @@
-import type { TerminalOscLinkRange } from '../../../../../shared/terminal-osc-link-ranges'
-import type { TerminalSnapshotUnavailableReason } from '../../../../../shared/terminal-snapshot-unavailability'
-import type { TerminalSourceRangeLedger } from '../../terminal-source-range-ledger'
-import type { RemoteTerminalSourceRangeReplacementReservation } from '../../../remote-terminal-source-range-consumer'
+import type { TerminalOscLinkRange } from '../../../../../shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalSnapshotUnavailableReason } from '../../../../../shared/terminal/replay/terminal-snapshot-unavailability'
 import type {
   TerminalOutputFrameChunk,
   TerminalOutputMeta
-} from '../../terminal-output-frame-chunks'
+} from '../../terminal/terminal-output-frame-chunks'
 import type { TerminalOutputBatcher } from './terminal-output-batcher'
+import type { TerminalReplyQueryScanState } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
+import type { SnapshotLead } from './terminal-multiplex-snapshot-lead'
+import type { YieldedTerminalQuery } from './terminal-multiplex-yielded-queries'
 
 export type SnapshotFrameOptions = {
   kind: 'scrollback' | 'resized'
@@ -20,7 +21,9 @@ export type SnapshotFrameOptions = {
   cwd?: string | null
   truncated?: boolean
   truncatedByByteBudget?: boolean
-  // Why: distinguishes "I could not answer right now" from a genuinely empty buffer; omitted on success.
+  /** History rows this image carries above its screen; 0 tells the client to keep its own. */
+  scrollbackRows?: number
+  // Distinguish temporary unavailability from an empty buffer; omit on success.
   unavailable?: TerminalSnapshotUnavailableReason
   source?: 'headless' | 'renderer'
   oscLinks?: TerminalOscLinkRange[]
@@ -29,6 +32,10 @@ export type SnapshotFrameOptions = {
   kittyKeyboardFlags?: number
   alternateScreen?: boolean
   terminalOwner?: 'shell'
+  /** The host's tracked title when this image was taken. */
+  lastTitle?: string
+  /** The program follows light/dark switches (mode 2031); desktop viewers only. */
+  mode2031Subscribed?: boolean
 }
 
 export type SerializedSnapshot = {
@@ -46,6 +53,7 @@ export type SerializedSnapshot = {
   kittyKeyboardFlags?: number
   alternateScreen?: boolean
   terminalOwner?: 'shell'
+  lastTitle?: string
 } | null
 
 export type TerminalViewportClient = {
@@ -60,27 +68,51 @@ export type TerminalMultiplexStream = {
   client: TerminalViewportClient | undefined
   isMobile: boolean
   ackOutput: boolean
-  ackOutputSourceRanges: boolean
-  streamGeneration: string
-  sourceRangeLedger: TerminalSourceRangeLedger | null
-  sourceRangeConsumerAttached: boolean
-  sourceRangeReplacement: RemoteTerminalSourceRangeReplacementReservation | null
   ackInFlightBytes: number
   ackWindowBytes: number
+  exitDrainTimer?: ReturnType<typeof setTimeout>
   supportsOutputPause: boolean
+  // Why: lets the client skip the reveal snapshot when a pause discarded nothing.
+  supportsOutputPauseDropNotice: boolean
+  pausedOutputDropNoticeSent: boolean
   supportsWriteUnavailable: boolean
+  // Also sends WriteUnavailable unprompted when the PTY's daemon endpoint drops.
+  supportsEndpointLossNotice: boolean
+  // Set only when the client negotiated `inputAck`; sequenced Input frames are then deduped and acked.
+  inputSessionId: string | null
+  // Client tags synthetic query replies with TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY so user-typed modified F3 stays driving input.
+  supportsQueryReplyInputFlag: boolean
+  // Unsequenced input runs one frame at a time so a chunked paste cannot interleave with later frames.
+  unsequencedInputTail: Promise<unknown>
   outputPaused: boolean
+  supportsOutputCadence: boolean
   supportsDesktopViewportClaims: boolean
   desktopClaimTail: Promise<boolean>
-  // Whether THIS stream registered the width driver, so detach won't release a peer stream's floor.
+  // Only this stream's floor may be released on detach.
   registeredRemoteDesktopDriver: boolean
   remoteDesktopSubscriptionKey: string
   pendingRemoteDesktopViewport: { cols: number; rows: number } | null
   buffering: boolean
+  /** Set while output the initial snapshot already covers is still on its way. */
+  snapshotLead?: SnapshotLead
+  /** Exit can replay only a continuous run of output since the snapshot request. */
+  canDrainSnapshotOutput?: boolean
   ackPendingOutput: TerminalOutputFrameChunk[]
   ackPendingOutputBytes: number
   ackPendingOutputOverflowed: boolean
   ackRecoverySnapshotInFlight: boolean
+  // Output sent before the last recovery image and not yet acknowledged; the next image waits for it so images cannot stack up on a slow link.
+  ackRecoveryAwaitedBytes: number
+  // Pending headroom granted while paced; kept until the queue drains so leaving alt cannot force an overflow.
+  ackPendingHoldbackBytes: number
+  // Paced window the last admission used (null when unpaced), so its send records the same decision.
+  ackAdmittedPacedWindowBytes: number | null
+  // Output outran the window since an ACK last found the queue empty; a recovery clears the queue, not the backlog.
+  ackOutputWaited: boolean
+  yieldedQueries: YieldedTerminalQuery[]
+  yieldedQueryScan: TerminalReplyQueryScanState
+  /** A recovery went out screen-only while the link was saturated; history follows once it drains. */
+  ackRecoveryHistoryOwed: boolean
   pendingOutput: TerminalOutputChunk[]
   pendingOutputBytes: number
   pendingOutputOverflowed: boolean
@@ -93,7 +125,9 @@ export type TerminalMultiplexStream = {
   unsubscribeFit: () => void
   unsubscribeDriver: () => void
   unregisterBinaryHandler: () => void
-  // Why: the runtime drops the exit-waiter only on real PTY exit; abort on detach so a never-exiting agent terminal doesn't leak the waiter.
+  // Lets the exit drain read the host's screen after the PTY's exit would have disposed it.
+  releaseHeldScreen: () => void
+  // Abort on detach: runtime releases exit-waiters only on real PTY exit, so long-lived agents would leak them.
   exitWaiterAbort: AbortController
 }
 

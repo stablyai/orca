@@ -1,23 +1,22 @@
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
-import { TaskPageGitHubFilters } from './github/Filters'
+import type { TaskPageGroups } from './task-page-groups'
 import { TaskPageLinearFilters } from './linear/Filters'
 import { TaskPageJiraFilters } from './jira/Filters'
 import { TaskPageGitLabFilters } from './gitlab/Filters'
+import { TaskPageListBands } from './ListBands'
 export function TaskPageProviderFilters({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: TaskPageGroups
 }): React.JSX.Element | null {
-  const { linearConnected, jiraConnected, taskSource, githubMode } = model
-  return taskSource === 'github' && githubMode === 'items' ? (
-    // Why: top of the joined GitHub list card — pairs with the
-    // table shell below (rounded-t-none border-t-0) as one surface.
-    <TaskPageGitHubFilters model={model} />
-  ) : taskSource === 'linear' && linearConnected ? (
-    <TaskPageLinearFilters model={model} />
+  const { linearConnected, jiraConnected } = groups.providerStatus
+  const { taskSource } = groups.sourceState
+  return taskSource === 'linear' && linearConnected ? (
+    <TaskPageLinearFilters groups={groups} />
   ) : taskSource === 'jira' && jiraConnected ? (
-    <TaskPageJiraFilters model={model} />
+    <TaskPageJiraFilters groups={groups} />
   ) : taskSource === 'gitlab' ? (
-    <TaskPageGitLabFilters model={model} />
-  ) : null
+    <TaskPageGitLabFilters groups={groups} />
+  ) : (
+    <TaskPageListBands groups={groups} />
+  )
 }

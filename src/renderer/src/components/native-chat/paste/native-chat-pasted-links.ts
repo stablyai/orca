@@ -1,0 +1,211 @@
+import { clipboardHtmlMayHaveLinks } from '../../../../../shared/clipboard/clipboard-link-html'
+
+const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
+// A page dump with more links than this pastes as plain text rather than paying a long scan.
+const MAX_PASTED_LINKS = 256
+
+function linkUrl(href: string): URL | null {
+  try {
+    const url = new URL(href)
+    return LINK_PROTOCOLS.has(url.protocol) ? url : null
+  } catch {
+    return null
+  }
+}
+
+// URL parsing trims only leading and trailing C0 controls and ASCII space. A leading Unicode space
+// or control would make the URL fail to parse, so it is padding; a trailing one is encoded into the link.
+const LEADING_URL_PADDING = /^[\s\p{Cc}]+/u
+
+function trimUrlPadding(href: string): string {
+  let end = href.length
+  while (end > 0 && href.charCodeAt(end - 1) <= 0x20) {
+    end--
+  }
+  return href.slice(0, end).replace(LEADING_URL_PADDING, '')
+}
+
+function markdownLink(label: string, href: string): string {
+  const escapedLabel = label.replace(/[\\[\]]/g, '\\$&')
+  const destination = href
+    .replace(/\s/g, encodeURIComponent)
+    .replaceAll('(', '%28')
+    .replaceAll(')', '%29')
+  return `[${escapedLabel}](${destination})`
+}
+
+const WORD_CHAR = /[\p{L}\p{N}_]/u
+// Total characters label searches may pass over in one paste; short labels that only occur inside words would otherwise rescan the text per anchor.
+const MAX_SEARCHED_CHARS = 2 * 1024 * 1024
+
+/** The label's next whole-word occurrence, so a short label cannot land inside a longer word. */
+function findLabel(text: string, label: string, from: number, budget: { left: number }): number {
+  const startsWord = WORD_CHAR.test(label[0])
+  const endsWord = WORD_CHAR.test(label.at(-1) ?? '')
+  for (let start = from; budget.left > 0;) {
+    const at = text.indexOf(label, start)
+    budget.left -= (at === -1 ? text.length : at + 1) - start
+    if (at === -1) {
+      return -1
+    }
+    const end = at + label.length
+    if (
+      !(startsWord && at > 0 && WORD_CHAR.test(text[at - 1])) &&
+      !(endsWord && end < text.length && WORD_CHAR.test(text[end]))
+    ) {
+      return at
+    }
+    start = at + 1
+  }
+  return -1
+}
+
+// Hidden nodes never reach the plain text, so the alignment skips them.
+function isHiddenNode(node: Node): boolean {
+  if (node instanceof Element && node.matches('[hidden], script, style, template')) {
+    return true
+  }
+  return (
+    (node instanceof HTMLElement || node instanceof SVGElement) && node.style.display === 'none'
+  )
+}
+
+// Nodes and characters the alignment may read before it falls back to findLabel.
+const MAX_ALIGNED_WALK_NODES = 10_000
+const MAX_ALIGNED_WALK_CHARS = 64 * 1024
+
+function anchorLabel(anchor: Node): string {
+  return (anchor.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
+// Match the intervening prose too: an earlier copy of the label may be plain text.
+function alignedAnchorOffsets(
+  doc: Document,
+  anchors: NodeListOf<Element>,
+  text: string
+): Map<Node, number> | null {
+  const anchorSet = new Set<Node>(anchors)
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+  const offsets = new Map<Node, number>()
+  const listMarker = /(?:\d{1,10}[.)]|[-•*])[ \t\u00a0]+/y
+  const whitespace = /\s*/y
+  const nonWhitespace = /\S*/y
+  function skipWhitespace(value: string, from: number): number {
+    whitespace.lastIndex = from
+    whitespace.test(value)
+    return whitespace.lastIndex
+  }
+  let at = 0
+  let nodesLeft = MAX_ALIGNED_WALK_NODES
+  let charsLeft = MAX_ALIGNED_WALK_CHARS
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (--nodesLeft < 0) {
+      return null
+    }
+    if (isHiddenNode(node)) {
+      // Park on the subtree's last node so nextNode() continues after it.
+      let child = walker.lastChild()
+      while (child) {
+        child = walker.lastChild()
+      }
+      continue
+    }
+    if (node.nodeName === 'LI') {
+      at = skipWhitespace(text, at)
+      listMarker.lastIndex = at
+      if (listMarker.test(text)) {
+        at = listMarker.lastIndex
+      }
+    }
+    if (anchorSet.has(node)) {
+      at = skipWhitespace(text, at)
+      // Markers the plain text adds (roman numerals, image alt text, checkboxes) shift the label.
+      if (!text.startsWith(anchorLabel(node), at)) {
+        return null
+      }
+      offsets.set(node, at)
+      if (offsets.size === anchorSet.size) {
+        return offsets
+      }
+    }
+    if (node.nodeType !== node.TEXT_NODE) {
+      continue
+    }
+    const value = node.nodeValue ?? ''
+    charsLeft -= value.length
+    if (charsLeft < 0) {
+      return null
+    }
+    for (let i = skipWhitespace(value, 0); i < value.length; i = skipWhitespace(value, i)) {
+      at = skipWhitespace(text, at)
+      nonWhitespace.lastIndex = i
+      nonWhitespace.test(value)
+      const wordEnd = nonWhitespace.lastIndex
+      for (; i < wordEnd; i++, at++) {
+        if (value.charCodeAt(i) !== text.charCodeAt(at)) {
+          return null
+        }
+      }
+    }
+  }
+  at = skipWhitespace(text, at)
+  return at === text.length ? offsets : null
+}
+
+/** Rich-text copies keep their links as Markdown; the plain text otherwise stays as the source wrote it. */
+export function withPastedLinks(text: string, html: string | null | undefined): string {
+  if (!text || !html || !clipboardHtmlMayHaveLinks(html)) {
+    return text
+  }
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const anchors = doc.querySelectorAll('a[href]')
+  if (anchors.length === 0 || anchors.length > MAX_PASTED_LINKS) {
+    return text
+  }
+  const offsets = alignedAnchorOffsets(doc, anchors, text)
+  let result = ''
+  let cursor = 0
+  const budget = { left: MAX_SEARCHED_CHARS }
+  for (const anchor of anchors) {
+    if (budget.left <= 0) {
+      break
+    }
+    const label = anchorLabel(anchor)
+    let at = -1
+    if (label) {
+      at = offsets ? (offsets.get(anchor) ?? -1) : findLabel(text, label, cursor, budget)
+    }
+    if (at < cursor) {
+      continue
+    }
+    const end = at + label.length
+    const href = trimUrlPadding(anchor.getAttribute('href') ?? '')
+    const url = linkUrl(href)
+    // Unlinked anchors still advance the cursor, so a later label cannot match inside them.
+    const linked =
+      url &&
+      label !== href &&
+      label !== url.href &&
+      `mailto:${label}` !== href &&
+      // The plain flavor may already carry Markdown links.
+      !(text[at - 1] === '[' && text.startsWith('](', end))
+    result += text.slice(cursor, at) + (linked ? markdownLink(label, href) : label)
+    cursor = end
+  }
+  return result + text.slice(cursor)
+}
+
+/** Pasting one URL over selected words links them, as most message editors do. */
+export function linkedSelectionText(selected: string, pasted: string): string | null {
+  const href = pasted.trim()
+  if (
+    !selected.trim() ||
+    /[\r\n]/.test(selected) ||
+    /\s/.test(href) ||
+    !linkUrl(href) ||
+    linkUrl(selected.trim())
+  ) {
+    return null
+  }
+  return markdownLink(selected, href)
+}

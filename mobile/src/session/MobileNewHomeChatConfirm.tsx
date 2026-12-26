@@ -1,0 +1,32 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
+import { ConfirmModal } from '../components/sheets/ConfirmModal'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+
+export type MobileNewHomeChatConfirmController = Pick<MobileSessionGroups, 'bot'>
+
+/** The desktop's confirm before New Home Chat replaces the conversation the bot carries. */
+export function MobileNewHomeChatConfirm({
+  controller
+}: {
+  controller: MobileNewHomeChatConfirmController
+}): React.JSX.Element | null {
+  const t = useMobileTranslation()
+  const bot = controller.bot.routeBot?.bot
+  if (!bot) {
+    return null
+  }
+  return (
+    <ConfirmModal
+      visible={controller.bot.confirmingHomeChat}
+      title={t('bots.newHomeChat.title', 'Start a new Home Chat?')}
+      message={t(
+        'bots.newHomeChat.description',
+        '{{name}} keeps its soul and memory, but not this conversation.',
+        { name: bot.name }
+      )}
+      confirmLabel={t('bots.newHomeChat.action', 'New Home Chat')}
+      onConfirm={() => controller.bot.startNewHomeChat(bot.id)}
+      onCancel={() => controller.bot.setConfirmingHomeChat(false)}
+    />
+  )
+}

@@ -1,58 +1,47 @@
-import { installRuntimeLinearCommandSurface } from './runtime-linear-command-surface'
-import { OrcaRuntimeWithResolveWaiter } from './orca-runtime-resolve-waiter'
-import type { RuntimeCommandSurfaceHost } from './orca-runtime-core'
+import type { StatsCollector } from '../stats/collector'
+import { attachAgentStatusStore } from './agent-session/status/attach-agent-status-store'
+import { installCommandSurfaces } from './construction/install-command-surfaces'
+import type { RuntimeConstructionDependencies } from './construction/runtime-construction-dependencies'
+import type { RuntimeInstalledCommandSurfaces } from './construction/runtime-installed-command-surfaces'
+import type { RuntimeKey } from './construction/runtime-key'
+import type { RuntimeStore } from './construction/runtime-store-contract'
+import { installRuntimeLinearCommandSurface } from './integrations/linear/runtime-linear-command-surface'
+import { forwardParts } from './parts/forward'
+import type { AgentStatusStoreView } from './sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
+import type { RuntimeApi } from './parts/runtime-api'
+import { runtimeInputs } from './parts/runtime-inputs'
+import type { RuntimeParts } from './parts/runtime-part-list'
+import { createRuntimeParts } from './parts/runtime-parts'
+import { startRuntimeSubscriptions } from './parts/runtime-subscriptions'
 
-class OrcaRuntimeService extends OrcaRuntimeWithResolveWaiter {}
-type OrcaRuntimeServiceExport = RuntimeCommandSurfaceHost<OrcaRuntimeService>
-const OrcaRuntimeServiceExport = OrcaRuntimeService as unknown as {
-  new (...args: ConstructorParameters<typeof OrcaRuntimeService>): OrcaRuntimeServiceExport
-  readonly prototype: OrcaRuntimeServiceExport
+/**
+ * The front door of the runtime: RPC handlers, IPC and the CLI call it. Each of its `parts` owns one job
+ * and its state, and `RUNTIME_API` lists which of their members are offered here. The file, git, review,
+ * skill, repository, browser and automation commands come from `installCommandSurfaces` instead, and the
+ * Linear ones from `installRuntimeLinearCommandSurface`.
+ */
+// oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: the constructor installs every name of the merged interface.
+export class OrcaRuntimeService {
+  readonly parts: RuntimeParts
+
+  constructor(
+    store?: RuntimeStore | null,
+    stats?: StatsCollector,
+    dependencies?: RuntimeConstructionDependencies
+  ) {
+    this.parts = createRuntimeParts(this, runtimeInputs(store, stats, dependencies))
+    forwardParts(this, this.parts)
+    installCommandSurfaces(this, this.parts)
+    startRuntimeSubscriptions(this.parts)
+  }
+
+  attachAgentStatusStore(store: AgentStatusStoreView): () => void {
+    return attachAgentStatusStore(this.parts, store)
+  }
 }
-export { OrcaRuntimeServiceExport as OrcaRuntimeService }
-installRuntimeLinearCommandSurface(OrcaRuntimeServiceExport.prototype)
 
-export type { LegacyWorkerTerminalRecoveryResult } from './runtime-legacy-worker-terminal-recovery-types'
-export type {
-  RuntimeAutomationCreateInput,
-  RuntimeAutomationUpdateInput
-} from './runtime-automation-controller'
-export type { SubscriptionRegistration } from './runtime-subscription-registry'
-export type {
-  OrchestrationCompatibilityCallerAuthority,
-  OrchestrationCompatibilityTerminalAuthority,
-  RuntimePtyDataAdmission,
-  RuntimeTerminalAgentStatusEvent
-} from './runtime-terminal-contracts'
-export type { MessageWaitResult } from './runtime-message-waiters'
-export type { AccountsSnapshot, CodexRateLimitResetRpcResult } from './runtime-account-controller'
-export type {
-  MobileNotificationDispatchEvent,
-  MobileNotificationDismissEvent,
-  MobileNotificationEvent
-} from './runtime-mobile-notification-controller'
-export type { RuntimeTerminalDataMeta } from './runtime-terminal-stream-consumers'
-export type { RemoteFetchResult, RemoteTrackingBase } from './runtime-remote-fetch-controller'
-export {
-  computeTerminalTailWaitState,
-  tailGainedNewerBlockedReason,
-  type TerminalTailWaitState
-} from './terminal-wait-tail-state'
-export { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
-export { appendNormalizedToMultilineTailBufferUnwindowed } from './terminal-tail-redraw-buffer'
-export { buildPreview } from './terminal-tail-state'
-export { buildRestoredTerminalTailSeed } from './terminal-tail-restore-seed'
-export { projectTerminalTailLines } from './orca-runtime-terminal-projection'
-export { resolveWorktreeScanCacheTtlMs } from './runtime-worktree-scan-cache'
-export type {
-  RuntimeWorktreeLifecycleEvent,
-  DriverState,
-  PtyLayoutTarget,
-  PtyLayoutState,
-  ApplyLayoutResult,
-  RuntimeRendererReloadFence
-} from './orca-runtime-core'
-export {
-  AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
-  WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS,
-  WORKTREE_SCAN_ADMIN_FINGERPRINT_TIMEOUT_MS
-} from './orca-runtime-postlude'
+// oxlint-disable-next-line typescript/consistent-type-definitions, typescript/no-unsafe-declaration-merging -- SAFETY: see the class.
+export interface OrcaRuntimeService
+  extends RuntimeApi, RuntimeInstalledCommandSurfaces, RuntimeKey {}
+
+installRuntimeLinearCommandSurface(OrcaRuntimeService.prototype)

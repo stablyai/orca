@@ -1,22 +1,21 @@
 import type { WebContents } from 'electron'
-import { RendererTerminalSerializerReadiness } from '../../renderer-terminal-serializer-readiness'
-import { isValidPaneKey, paneKeyPtyId } from './key-state'
+import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
+import { RendererTerminalSerializerReadiness } from './renderer-terminal-serializer-readiness'
+import { paneKeyPtyId } from '../../../pty/pane/key-state'
 
-// Why: renderer pre-declares serializer ownership before pty:spawn to suppress the daemon-snapshot seed; gen tokens prevent paneKey-reuse races on teardown. See docs/mobile-prefer-renderer-scrollback.md.
-export let pendingSerializerGenSeq = 0
+// Predeclare renderer serialization before spawn to suppress daemon seeding; generations fence pane-key reuse.
+let pendingSerializerGenSeq = 0
 export const pendingByPaneKey = new Map<
   string,
   { gen: number; ownerWebContentsId: number | null }
 >()
-export const pendingPaneSerializerCleanupRegistered = new Set<number>()
-// Why: bind the declaration generation directly to its spawn result. PTY ids
-// are reusable and teardown callbacks carry no incarnation token, so teardown
-// must never guess which pending renderer generation it owns.
+const pendingPaneSerializerCleanupRegistered = new Set<number>()
+// Bind declaration generation to its spawn result; reusable PTY IDs cannot identify teardown ownership.
 export const pendingPtyIdBySerializerGeneration = new Map<number, string>()
-// Why: hasRendererSerializer probe needs a ptyId-keyed signal; a later spawn starts a fresh incarnation, subscription abort owns waiter cleanup.
+// Readiness probes use exact PTY IDs; new spawns reset readiness and subscription abort cleans waiters.
 export const rendererSerializerReadiness = new RendererTerminalSerializerReadiness()
 
-export function cleanupPendingPaneSerializersForSender(ownerWebContentsId: number): void {
+function cleanupPendingPaneSerializersForSender(ownerWebContentsId: number): void {
   pendingPaneSerializerCleanupRegistered.delete(ownerWebContentsId)
   for (const [paneKey, pending] of pendingByPaneKey) {
     if (pending.ownerWebContentsId === ownerWebContentsId) {
@@ -26,12 +25,19 @@ export function cleanupPendingPaneSerializersForSender(ownerWebContentsId: numbe
   }
 }
 
-export function registerPendingPaneSerializerCleanup(sender: WebContents | undefined): void {
+function registerPendingPaneSerializerCleanup(sender: WebContents | undefined): void {
   if (!sender || pendingPaneSerializerCleanupRegistered.has(sender.id)) {
     return
   }
   pendingPaneSerializerCleanupRegistered.add(sender.id)
-  sender.once('destroyed', () => cleanupPendingPaneSerializersForSender(sender.id))
+  const lifetime = abortWhenRendererGone(sender)
+  lifetime.signal.addEventListener(
+    'abort',
+    () => cleanupPendingPaneSerializersForSender(sender.id),
+    {
+      once: true
+    }
+  )
 }
 
 export function declarePendingPaneSerializer(
@@ -39,8 +45,7 @@ export function declarePendingPaneSerializer(
   sender: WebContents | undefined
 ): number {
   const gen = ++pendingSerializerGenSeq
-  // Why: a sender destroyed before the declaration never fires 'destroyed' again,
-  // so its entry would strand in pendingByPaneKey and suppress the daemon seed forever.
+  // Already-destroyed senders will never fire destroyed again; remove their declarations immediately.
   if (sender?.isDestroyed()) {
     cleanupPendingPaneSerializersForSender(sender.id)
     return gen
@@ -66,6 +71,12 @@ export function settlePendingPaneSerializer(paneKey: string, gen: number): boole
   return true
 }
 
-export function hasPendingRendererSerializerForPaneKey(paneKey: string): boolean {
-  return isValidPaneKey(paneKey) && pendingByPaneKey.has(paneKey)
+/** Delete a generation-to-PTY binding unless a different live pane declaration currently owns that generation. */
+export function deletePendingPtyIdIfUnowned(gen: number): void {
+  for (const pending of pendingByPaneKey.values()) {
+    if (pending.gen === gen) {
+      return
+    }
+  }
+  pendingPtyIdBySerializerGeneration.delete(gen)
 }
