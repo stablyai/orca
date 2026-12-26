@@ -1,15 +1,13 @@
 import React from 'react'
-import { Globe, Loader2, LogIn, LogOut, MessageSquareText, Settings } from 'lucide-react'
+import { Globe, Loader2, LogIn, LogOut, MessageSquareText } from 'lucide-react'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
-import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
@@ -32,9 +30,6 @@ export type AppRailAccountMenuContentProps = {
   account: AppRailAccount | null
   help: HelpMenuController
   milestones: SetupMilestones | null
-  settingsActive: boolean
-  settingsLabel: string
-  onOpenSettings: () => void
   onRequestSignOut: () => void
   triggerRef: React.RefObject<HTMLButtonElement | null>
   viewAtOpenRef: React.RefObject<string | null>
@@ -44,9 +39,6 @@ export function AppRailAccountMenuContent({
   account,
   help,
   milestones,
-  settingsActive,
-  settingsLabel,
-  onOpenSettings,
   onRequestSignOut,
   triggerRef,
   viewAtOpenRef
@@ -66,13 +58,12 @@ export function AppRailAccountMenuContent({
   const canCancelSignIn = useAppStoreKey('orcaProfileSignInProgress', (orcaProfileSignInProgress) =>
     Boolean(orcaProfileSignInProgress?.link)
   )
-  const settingsShortcut = useOptionalShortcutLabel('app.settings')
   // Orca Account is a desktop-only Settings section; keep the identity row static on paired Web.
   const canOpenOrcaAccount = !isWebClientLocation()
 
   const openOrcaAccount = (): void => {
     appStoreActions.openSettingsTarget({ pane: 'orca-account', repoId: null })
-    onOpenSettings()
+    appStoreActions.openSettingsPage()
   }
 
   const identityContent = account ? (
@@ -102,9 +93,8 @@ export function AppRailAccountMenuContent({
       sideOffset={8}
       className={canCancelSignIn ? 'w-max min-w-52' : 'w-52'}
       onCloseAutoFocus={(event) => {
-        // Why: Settings and Orca Account open the settings page, which focuses its search (or the deep-linked
-        // pane). Radix refocuses the trigger in a timeout after closing, which could land after the page's own
-        // focus; yielding lets the page keep it.
+        // Why: Orca Account opens the settings page, which focuses its deep-linked pane. Radix refocuses the trigger
+        // in a timeout after closing, which could land after the page's own focus; yielding lets the page keep it.
         if (
           useAppStore.getState().activeView === 'settings' &&
           viewAtOpenRef.current !== 'settings'
@@ -151,15 +141,6 @@ export function AppRailAccountMenuContent({
         </DropdownMenuItem>
       ) : null}
       {milestones ? <MilestonesMenuItemContent milestones={milestones} progress="badge" /> : null}
-      <DropdownMenuItem
-        className={ACCOUNT_ACTION_ROW_CLASS}
-        onSelect={onOpenSettings}
-        aria-current={settingsActive ? 'page' : undefined}
-      >
-        <Settings className="size-3.5" />
-        {settingsLabel}
-        {settingsShortcut ? <DropdownMenuShortcut>{settingsShortcut}</DropdownMenuShortcut> : null}
-      </DropdownMenuItem>
       <DropdownMenuItem
         className={ACCOUNT_ACTION_ROW_CLASS}
         onSelect={help.itemProps.onOpenFeedback}

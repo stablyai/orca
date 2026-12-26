@@ -1,5 +1,5 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
-import { Settings } from 'lucide-react'
+import { CircleUserRound } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -7,7 +7,6 @@ import type { OrcaProfileCloudSummary } from '../../../../shared/orca-profiles/o
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { SettingsTooltipLabel } from '@/components/sidebar/chrome/SidebarSettingsHelpMenu'
 import type {
   HelpMenuController,
   SetupMilestones
@@ -48,23 +47,18 @@ export function appRailAccount(
 }
 
 /**
- * The rail's one bottom button: the account avatar (signed in) or the Settings gear (signed out), opening one flat
- * menu with the account, Milestones, Settings, every Help row and Sign in/out. It never folds into More. The signed-out
- * gear is the same icon the rail's Settings button used.
+ * The rail's bottom account button: the account avatar (signed in) or an account icon (signed out), opening one flat
+ * menu with the account, Milestones, every Help row and Sign in/out. It never folds into More.
  */
 export function AppRailAccountMenu({
   help,
   milestones,
-  settingsActive,
-  onOpenSettings,
   tabStop
 }: {
   /** The rail's one Help owner; its dialog is rendered by the rail, not here. */
   help: HelpMenuController
   /** Unfinished core setup (done/total), or null once it's done or unknown. */
   milestones: SetupMilestones | null
-  settingsActive: boolean
-  onOpenSettings: () => void
   tabStop: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -96,8 +90,7 @@ export function AppRailAccountMenu({
   const hasOpenedSignOut = useLatchedOpen(signOutOpen)
   const [signingOut, setSigningOut] = useState(false)
 
-  const settingsLabel = t('auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998', 'Settings')
-  const label = account ? t('appRail.account', 'Account') : settingsLabel
+  const label = t('appRail.account', 'Account')
 
   const confirmSignOut = async (): Promise<void> => {
     if (signingOut) {
@@ -111,21 +104,25 @@ export function AppRailAccountMenu({
     }
   }
 
-  // The avatar has no tile or ring: its fill strengthens on hover, open and active.
+  // The avatar has no tile or ring: its fill strengthens on hover and open.
   const face = account ? (
     <span
       aria-hidden
       className={cn(
         'flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground/15 text-[10px] font-semibold text-foreground transition-colors',
-        'group-hover:bg-foreground/25 group-aria-expanded:bg-foreground/25 group-aria-[current=page]:bg-foreground/25',
-        // Forced colors drop the fill, so outline the circle and mark open/active with the system highlight.
-        'forced-colors:border forced-colors:border-[CanvasText] forced-colors:group-aria-expanded:border-2 forced-colors:group-aria-expanded:border-[Highlight] forced-colors:group-aria-[current=page]:border-2 forced-colors:group-aria-[current=page]:border-[Highlight]'
+        'group-hover:bg-foreground/25 group-aria-expanded:bg-foreground/25',
+        // Forced colors drop the fill, so outline the circle and mark open with the system highlight.
+        'forced-colors:border forced-colors:border-[CanvasText] forced-colors:group-aria-expanded:border-2 forced-colors:group-aria-expanded:border-[Highlight]'
       )}
     >
       {account.initial}
     </span>
   ) : (
-    <Settings size={APP_RAIL_ICON_SIZE} strokeWidth={APP_RAIL_ICON_STROKE_WIDTH} aria-hidden />
+    <CircleUserRound
+      size={APP_RAIL_ICON_SIZE}
+      strokeWidth={APP_RAIL_ICON_STROKE_WIDTH}
+      aria-hidden
+    />
   )
 
   return (
@@ -150,7 +147,6 @@ export function AppRailAccountMenu({
                 label={label}
                 // Setup progress shows as the menu's Milestones row; screen readers also hear it on the button.
                 aria-describedby={milestones ? setupDescriptionId : undefined}
-                active={settingsActive}
                 tile={!account}
                 className={account ? 'group' : undefined}
                 tabStop={tabStop}
@@ -160,11 +156,7 @@ export function AppRailAccountMenu({
           </TooltipTrigger>
           <TooltipContent side="right" sideOffset={6}>
             <span className="flex max-w-60 items-center gap-1.5">
-              {account ? (
-                <span className="truncate">{account.name}</span>
-              ) : (
-                <SettingsTooltipLabel />
-              )}
+              <span className="truncate">{account ? account.name : label}</span>
             </span>
           </TooltipContent>
         </Tooltip>
@@ -174,9 +166,6 @@ export function AppRailAccountMenu({
               account={account}
               help={help}
               milestones={milestones}
-              settingsActive={settingsActive}
-              settingsLabel={settingsLabel}
-              onOpenSettings={onOpenSettings}
               onRequestSignOut={() => setSignOutOpen(true)}
               triggerRef={triggerRef}
               viewAtOpenRef={viewAtOpenRef}

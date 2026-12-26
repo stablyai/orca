@@ -16,7 +16,7 @@ export function WorkspaceBoardRailButton({ tabStop }: { tabStop: boolean }): Rea
   const t = useTranslate()
   const open = useWorkspaceBoardOpenState()
   const buttonRef = React.useRef<HTMLButtonElement | null>(null)
-  // Same hand-off as Reveal current: if this leaves the rail while focused, focus the account button.
+  // Same hand-off as Reveal current: if this leaves the rail while focused, focus the Settings button below it.
   React.useLayoutEffect(() => {
     const button = buttonRef.current
     return () => {
@@ -25,7 +25,7 @@ export function WorkspaceBoardRailButton({ tabStop }: { tabStop: boolean }): Rea
       }
       button
         .closest('[role="toolbar"]')
-        ?.querySelector<HTMLElement>(`[${APP_RAIL_ITEM_ATTRIBUTE}="account"]`)
+        ?.querySelector<HTMLElement>(`[${APP_RAIL_ITEM_ATTRIBUTE}="settings"]`)
         ?.focus({ preventScroll: true })
     }
   }, [])
