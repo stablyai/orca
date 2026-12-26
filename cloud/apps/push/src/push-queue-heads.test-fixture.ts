@@ -33,6 +33,55 @@ export async function misplacedHeads(db: PushDatabase, now: number): Promise<unk
   )
 }
 
+// The claim statements of the release that keeps the marks but still picks work by due time, with a
+// hook between its candidate row lock and its registration lock.
+export async function claimByDueTime(
+  db: PushDatabase,
+  now: number,
+  afterCandidate: () => Promise<void> = async () => {}
+): Promise<string | null> {
+  return await db.transaction(async (tx) => {
+    await tx.tryLockSharedScope('push-worker-claim')
+    const [row] = await tx.query(
+      `SELECT * FROM push_delivery_batches WHERE state = 'pending' AND lease_until <= ? AND expires_at > ? AND due_at <= ?
+      AND NOT EXISTS (SELECT 1 FROM push_delivery_batches busy WHERE busy.registration_id = push_delivery_batches.registration_id AND busy.lease_until > ?)
+      ORDER BY due_at, created_at, batch_id LIMIT 1 FOR UPDATE SKIP LOCKED`,
+      [now, now, now, now]
+    )
+    await afterCandidate()
+    if (!row || !(await tx.tryLockScope(`push-device:${String(row.registration_id)}`))) return null
+    const [device] = await tx.query(
+      'SELECT EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND lease_until > ?) AS busy',
+      [row.registration_id, now]
+    )
+    if (Number(device?.busy)) return null
+    await tx.query(
+      "UPDATE push_delivery_batches SET lease_token = 'due-time', lease_until = ?, attempts = attempts + 1 WHERE batch_id = ?",
+      [now + 30_000, row.batch_id]
+    )
+    return String(row.batch_id)
+  })
+}
+
+// Passes every transaction's statements to `seen` before running them.
+export function watchQueries(
+  database: PushDatabase,
+  seen: (sql: string, params: unknown[]) => void
+): PushDatabase {
+  return {
+    dialect: database.dialect,
+    query: (sql, params = []) => {
+      seen(sql, params)
+      return database.query(sql, params)
+    },
+    transaction: (run) => database.transaction((tx) => run(watchQueries(tx, seen))),
+    lockQuotaScope: (key) => database.lockQuotaScope(key),
+    tryLockScope: (key) => database.tryLockScope(key),
+    tryLockSharedScope: (key) => database.tryLockSharedScope(key),
+    close: () => database.close()
+  }
+}
+
 // The previous revision's writes: same rows, no mark, and no registration lock around finish.
 export function previousRevision(db: PushDatabase, clock: () => number) {
   return {

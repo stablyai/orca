@@ -5,6 +5,7 @@ import type { createPushServer } from './push-server.js'
 const CHALLENGE_PRUNE_INTERVAL_MS = 60_000
 const SESSION_PRUNE_INTERVAL_MS = 10 * 60_000
 const DELIVERY_PRUNE_INTERVAL_MS = 60_000
+const HEAD_REPAIR_INTERVAL_MS = 1000
 
 // Chain sweeps to prevent overlap; budget exhaustion resumes immediately instead of waiting another interval.
 function prune(label: string, run: () => Promise<PushPruneSweep>, intervalMs: number): () => void {
@@ -69,7 +70,8 @@ export function startPushBackground(
       unbatchedSweep(() => sessions.pruneExpired()),
       SESSION_PRUNE_INTERVAL_MS
     ),
-    prune('deliveries', () => deliveryStore.prune(), DELIVERY_PRUNE_INTERVAL_MS)
+    prune('deliveries', () => deliveryStore.prune(), DELIVERY_PRUNE_INTERVAL_MS),
+    prune('delivery_heads', () => deliveryStore.repairHeads(), HEAD_REPAIR_INTERVAL_MS)
   ]
   worker.start()
   return async () => {

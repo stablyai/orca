@@ -1,41 +1,26 @@
-import { isDismissedAlert, reconcileQueuedDismissal } from './push-queued-dismissal.js'
-import { parsePushDeliveryPayload } from './push-delivery-payload.js'
-import {
-  DELIVERY_TTL_MS,
-  lockRegistration,
-  placeForNewRow,
-  reapExpiredHeads,
-  registrationLockKey,
-  seatHead
-} from './push-queue-heads.js'
+import { reconcileQueuedDismissal } from './push-queued-dismissal.js'
+import { lockRegistration, placeForNewRow, reapExpiredHeads, seatHead } from './push-queue-heads.js'
+import { DELIVERY_LEASE_MS, PushQueueClaims, type QueuedPushDelivery } from './push-queue-claim.js'
+import { PushQueueRepair } from './push-queue-repair.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { PUSH_LIMITS, type PushNotification } from '@orca-cloud/push-contract'
-import { WORKER_DRAINS } from './push-worker-concurrency.js'
-import type { PushDatabase, SqlRow } from './push-database.js'
+import type { PushDatabase } from './push-database.js'
 import { limitPushDatabaseConcurrency } from './push-background-database.js'
 import { HostTurns } from './host-turns.js'
 
+export { DELIVERY_LEASE_MS, type QueuedPushDelivery }
+
 const RETENTION_MS = 24 * 60 * 60_000
-// One winner plus every other drain holding a device head, so a full set of peers cannot exhaust it.
-const CLAIM_CANDIDATE_ATTEMPTS = WORKER_DRAINS
 export const PRUNE_BATCH_ROWS = 2_000
 export const PRUNE_MAX_BATCHES = 50
-export const DELIVERY_LEASE_MS = 30_000
 // `saturated` means the batch budget ran out with rows still matching, so a backlog remains.
 export type PushPruneSweep = { deleted: number; saturated: boolean }
-export type QueuedPushDelivery = {
-  id: string
-  registrationId: string
-  hostFingerprint: string
-  notification: PushNotification
-  expiresAt: number
-  lease: string
-  attempts: number
-}
 
 export class DurablePushStore {
   private readonly claims: PushDatabase
   private readonly hostTurns = new HostTurns()
+  private readonly queue = new PushQueueClaims()
+  private readonly repair: PushQueueRepair
 
   constructor(
     private readonly database: PushDatabase,
@@ -43,6 +28,7 @@ export class DurablePushStore {
     // Claim, finish and prune traffic; accept() and renew() stay on the request-path database.
     private readonly background = database
   ) {
+    this.repair = new PushQueueRepair(background)
     // Wait outside the background pool so competing claims leave room for lease completion.
     this.claims = limitPushDatabaseConcurrency(background, 3)
   }
@@ -131,73 +117,8 @@ export class DurablePushStore {
       if (canClaim && !canClaim()) return null
       // Share the previous revision’s exclusive claim key so it snapshots after our leases commit; drop one release after all workers upgrade.
       if (!(await tx.tryLockSharedScope('push-worker-claim'))) return null
-      const now = this.now()
-      // SQLite already serializes the whole transaction.
-      const lockRow = tx.dialect === 'postgres' ? ' FOR UPDATE SKIP LOCKED' : ''
-      // Keep the busy-device check correlated so PostgreSQL uses the existing device index.
-      const busyOffset = tx.dialect === 'postgres' ? ' OFFSET 0' : ''
-      const skipped: string[] = []
-      for (let attempt = 0; attempt < CLAIM_CANDIDATE_ATTEMPTS; attempt++) {
-        const excluded = skipped.map(() => ' AND registration_id <> ?').join('')
-        const [row] = await tx.query(
-          `SELECT * FROM push_delivery_batches WHERE state = 'pending' AND lease_until <= ? AND expires_at > ? AND due_at <= ? AND due_at > ?${excluded}
-          AND NOT EXISTS (SELECT 1 FROM push_delivery_batches busy WHERE busy.registration_id = push_delivery_batches.registration_id AND busy.state = 'pending' AND busy.lease_until > 0 AND busy.lease_until > ?${busyOffset})
-          ORDER BY due_at, created_at, batch_id LIMIT 1${lockRow}`,
-          [now, now, now, now - DELIVERY_TTL_MS, ...skipped, now]
-        )
-        if (!row) return null
-        if (await this.ownsDeviceHead(tx, row, now)) {
-          // Rows the previous revision queued carry no mark until they are claimed.
-          if (row.runnable_at === null) await seatHead(tx, String(row.registration_id), now)
-          return await this.lease(tx, row, now)
-        }
-        skipped.push(String(row.registration_id))
-      }
-      return null
+      return await this.queue.claim(tx, this.now())
     })
-  }
-
-  // Row locks alone allow leasing behind a skipped device head; device locking plus reread sees committed leases and uncommitted heads.
-  private async ownsDeviceHead(tx: PushDatabase, row: SqlRow, now: number): Promise<boolean> {
-    const registrationId = String(row.registration_id)
-    if (!(await tx.tryLockScope(registrationLockKey(registrationId)))) return false
-    const [device] = await tx.query(
-      `SELECT (SELECT batch_id FROM push_delivery_batches WHERE registration_id = ? AND state = 'pending' AND expires_at > ? AND due_at > ? ORDER BY due_at, created_at, batch_id LIMIT 1) AS head,
-      EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND state = 'pending' AND lease_until > 0 AND lease_until > ?) AS busy`,
-      [registrationId, now, now - DELIVERY_TTL_MS, registrationId, now]
-    )
-    return device?.head === row.batch_id && !Number(device?.busy)
-  }
-
-  private async lease(
-    tx: PushDatabase,
-    row: SqlRow,
-    now: number
-  ): Promise<QueuedPushDelivery | null> {
-    const notification = parsePushDeliveryPayload(String(row.payload_json))
-    if (await isDismissedAlert(tx, String(row.host_fingerprint), notification)) {
-      await tx.query('DELETE FROM push_delivery_batches WHERE batch_id = ?', [row.batch_id])
-      await seatHead(tx, String(row.registration_id), now)
-      return null
-    }
-    const lease = randomUUID()
-    await tx.query(
-      'UPDATE push_delivery_batches SET lease_token = ?, lease_until = ?, attempts = attempts + 1 WHERE batch_id = ?',
-      [lease, now + DELIVERY_LEASE_MS, row.batch_id]
-    )
-    return this.delivery(row, lease, notification)
-  }
-
-  private delivery(row: SqlRow, lease: string, notification: PushNotification): QueuedPushDelivery {
-    return {
-      id: String(row.batch_id),
-      registrationId: String(row.registration_id),
-      hostFingerprint: String(row.host_fingerprint),
-      notification,
-      expiresAt: Number(row.expires_at),
-      lease,
-      attempts: Number(row.attempts) + 1
-    }
   }
 
   // Ungated: a keyed one-row write must not queue behind claims, or a lease can lapse mid-send.
@@ -236,6 +157,10 @@ export class DurablePushStore {
       [registrationId]
     )
     return Number(row?.total ?? 0)
+  }
+
+  async repairHeads(): Promise<PushPruneSweep> {
+    return await this.repair.run(this.now())
   }
 
   // Bounded per call and per statement, so it drains any backlog on its own without holding locks.
