@@ -28,6 +28,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     if (
       !isMultiplexStreamAttached(state, stream) ||
       stream.outputPaused ||
+      stream.exitDrainTimer ||
       stream.ackRecoverySnapshotInFlight ||
       // Images bypass ACK windows, so one per drained window keeps a slow link from queueing them without bound.
       stream.ackRecoveryAwaitedBytes > 0
@@ -43,7 +44,11 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         stream.ptyId,
         carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
       )
-      if (!isMultiplexStreamAttached(state, stream) || stream.outputPaused) {
+      if (
+        !isMultiplexStreamAttached(state, stream) ||
+        stream.outputPaused ||
+        stream.exitDrainTimer
+      ) {
         return
       }
       if (!serialized) {
@@ -68,6 +73,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           alternateScreen: serialized.alternateScreen,
           terminalOwner: serialized.terminalOwner,
           lastTitle: serialized.lastTitle,
+          mode2031Subscribed: !stream.isMobile && runtime.isMode2031Subscribed(stream.ptyId),
           truncatedByByteBudget: serialized.truncatedByByteBudget,
           scrollbackRows: serialized.scrollbackRows,
           data: serialized.data
@@ -100,7 +106,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       stream.ackRecoveryHistoryOwed = !carriesHistory
       replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
     } catch (error) {
-      if (!isMultiplexStreamAttached(state, stream)) {
+      if (!isMultiplexStreamAttached(state, stream) || stream.exitDrainTimer) {
         return
       }
       state.sendStreamError(

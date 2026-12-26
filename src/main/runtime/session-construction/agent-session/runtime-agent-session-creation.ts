@@ -209,6 +209,7 @@ export class RuntimeAgentSessionCreation {
           terminalKittyKeyboardProtocol: request.terminalKittyKeyboardProtocol,
           terminalColorQueryReplies: request.terminalColorQueryReplies,
           terminalViewAttributes: request.terminalViewAttributes,
+          colorDevice: caller.colorDevice,
           cwd: startupCwd,
           ...(request.trustWorktreeId ? { trustWorktreeId: request.trustWorktreeId } : {}),
           presentation: request.presentation ?? 'background',

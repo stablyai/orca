@@ -32,7 +32,6 @@ import type { TerminalRecords } from '../terminal/records/terminal-records-contr
 import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
 import type { WorkspaceLookups } from '../workspaces/catalog/workspace-lookups-contract'
 import type { WorkspaceRemoval } from '../workspaces/removal/workspace-removal-contract'
-import type { RuntimeWorkspaces } from '../workspaces/runtime-workspaces-contract'
 import type { BotGroupRoomOfSession } from './lifecycle/structured-agent-session-mobile-attention'
 import type { PaneAgents } from './status/pane-agents-contract'
 
@@ -120,7 +119,6 @@ export type RuntimeBotsDeps = {
   commands: Late<RuntimeCommands, 'automation' | 'automations'>
   workspaceRemoval: Late<WorkspaceRemoval, 'teammateWorkspaceEnding'>
   projects: Late<RuntimeProjects, 'projectGroups' | 'worktreeLineage'>
-  workspaces: Late<RuntimeWorkspaces, 'metadataUpdates'>
 }
 
 /** What the runtime service offers its callers from here. */
@@ -132,7 +130,6 @@ export const RUNTIME_BOTS_API = [
   'botCloudAuth',
   'botItems',
   'botLinkedSkillsFolderOfHome',
-  'botSessions',
   'botShares',
   'botWork',
   'bots',
@@ -140,6 +137,7 @@ export const RUNTIME_BOTS_API = [
   'getConnectorCloud',
   'getExternalConversationSeam',
   'getSlackMirror',
+  'holdQuestionSession',
   'imessageHost',
   'inAutomationLane',
   'larkHost',
@@ -162,7 +160,6 @@ export const RUNTIME_BOTS_API = [
   'questionReconciler',
   'readBotWorkspacePlace',
   'redriveVerifiedGroupMail',
-  'releaseBotHome',
   'resolveActorBotOwner',
   'serveOrcaProfile',
   'setBotShareClient',

@@ -1,5 +1,6 @@
 // A read-only Claude session (a bot's look-around or tidy-up): every tool call is decided by Orca.
 import type { HookCallback, Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
+import { MANAGED_MCP_DISALLOWED_TOOLS } from '#shared/text-generation/launch/claude-background-run-isolation'
 import {
   LOOK_AROUND_DISALLOWED_TOOLS,
   lookAroundToolDecision,
@@ -36,14 +37,6 @@ function preToolUse(mode: ReadOnlySessionMode): HookCallback {
     }
   }
 }
-
-/** Claude adds the resource tools with any server that has resources, past an empty `tools`. */
-const MANAGED_MCP_DISALLOWED_TOOLS = [
-  'mcp__*',
-  'ListMcpResourcesTool',
-  'ReadMcpResourceTool',
-  'ReadMcpResourceDirTool'
-]
 
 export type ClaudeReadOnlyOptions = Pick<
   ClaudeAgentSdkOptions,
