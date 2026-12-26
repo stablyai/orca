@@ -1,5 +1,9 @@
 import { app } from 'electron'
 import { prestageBunAotRuntimeForUpdate } from '../../runtime/bun-aot-runtime-lifecycle'
+import {
+  classifyUpdaterDownloadFailure,
+  trackUpdaterOutcome
+} from '../../telemetry/updater-telemetry'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
@@ -172,6 +176,11 @@ export class UpdateDownloads {
     }
     // Enforce host installability in main for older renderers and direct IPC callers.
     if (isExternallyManagedLinuxInstall()) {
+      trackUpdaterOutcome({
+        outcome: 'download_failed',
+        reason: 'externally_managed',
+        userInitiated: !automatic
+      })
       recordUpdaterLifecycle('linux_package_externally_managed_download_blocked', {
         version
       })
@@ -187,6 +196,11 @@ export class UpdateDownloads {
       return
     }
     if (preparation.deferUnsupervisedServe('download', version)) {
+      trackUpdaterOutcome({
+        outcome: 'download_failed',
+        reason: 'serve_not_supervised',
+        userInitiated: !automatic
+      })
       return
     }
     macStaging.finish()
@@ -216,6 +230,11 @@ export class UpdateDownloads {
         if (localBuildDownload) {
           status.sendLocalBuildError(message)
         } else {
+          trackUpdaterOutcome({
+            outcome: 'download_failed',
+            reason: classifyUpdaterDownloadFailure({ message, error: err }),
+            userInitiated: !automatic
+          })
           status.sendError(message)
           if (teamRules.requires(version)) {
             schedule.scheduleIn(AUTO_UPDATE_RETRY_INTERVAL_MS)

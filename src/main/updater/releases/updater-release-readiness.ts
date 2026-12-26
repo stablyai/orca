@@ -10,6 +10,10 @@ import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemo
 import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
 import { getMainHttpClient } from '../../network/http-client'
 import { isWindowsArm64 } from '../../windows-arm64'
+import {
+  readLinuxPackageType,
+  type LinuxPackageType
+} from '../linux-package/linux-update-package-type'
 import { raceWithAbort } from './updater-release-delay'
 
 const inFlightAssetHeads = new Map<string, Promise<ReleaseReadiness>>()
@@ -131,6 +135,48 @@ export function requestReleaseHead(
   })
 }
 
+const LINUX_PACKAGE_ASSET_EXTENSION: Partial<Record<LinuxPackageType, string>> = {
+  deb: '.deb',
+  rpm: '.rpm',
+  'non-root': '.appimage'
+}
+
+function filterLinuxManifestAssets(assetNames: string[], packageType: LinuxPackageType): string[] {
+  const extension = LINUX_PACKAGE_ASSET_EXTENSION[packageType]
+  if (!extension) {
+    return assetNames
+  }
+  const matching = assetNames.filter((name) => {
+    let pathname = name.split(/[?#]/, 1)[0]
+    if (/^https?:\/\//i.test(name)) {
+      try {
+        pathname = new URL(name).pathname
+      } catch {
+        // Keep query-stripped name if URL parsing fails.
+      }
+    }
+    return pathname.toLowerCase().endsWith(extension)
+  })
+  return matching.length > 0 ? matching : assetNames
+}
+
+function isExpectedGitHubAssetRedirect(redirectUrl: string, assetUrl: string): boolean {
+  try {
+    const target = new URL(redirectUrl, assetUrl)
+    if (target.protocol !== 'https:') {
+      return false
+    }
+    const host = target.hostname.toLowerCase()
+    return (
+      host.endsWith('.githubusercontent.com') ||
+      (host === 'github.com' &&
+        target.pathname.toLowerCase().startsWith('/stablyai/orca/releases/download/'))
+    )
+  } catch {
+    return false
+  }
+}
+
 async function getReleaseAssetReadiness(
   tag: string,
   assetName: string,
@@ -148,9 +194,8 @@ async function getReleaseAssetReadiness(
   const isRelativeAsset = !/^https?:\/\//i.test(assetName)
   const isGitHubReleaseAsset =
     forceManualRedirect ||
-    (process.platform === 'win32' &&
-      (isRelativeAsset ||
-        /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName)))
+    isRelativeAsset ||
+    /^https:\/\/github\.com\/stablyai\/orca\/releases\/download\//i.test(assetName)
   const assetUrl = isRelativeAsset
     ? getReleaseAssetUrl(tag, assetName.split('/').findLast(Boolean) ?? assetName)
     : assetName
@@ -162,7 +207,9 @@ async function getReleaseAssetReadiness(
     }
     const ready =
       response.redirectUrl !== undefined
-        ? response.statusCode >= 300 && response.statusCode < 400
+        ? response.statusCode >= 300 &&
+          response.statusCode < 400 &&
+          isExpectedGitHubAssetRedirect(response.redirectUrl, assetUrl)
         : response.statusCode >= 200 && response.statusCode < 300
     return response.statusCode === 404 ? 'not-ready' : ready ? 'ready' : 'unavailable'
   })()
@@ -244,8 +291,12 @@ export async function getPlatformManifestStatus(
     if (assetNames.length === 0) {
       return status('not-ready')
     }
+    const targetAssetNames =
+      process.platform === 'linux'
+        ? filterLinuxManifestAssets(assetNames, await readLinuxPackageType())
+        : assetNames
     const assetResults = await Promise.all(
-      assetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, false, signal))
+      targetAssetNames.map((assetName) => getReleaseAssetReadiness(tag, assetName, false, signal))
     )
     const daemonProtocolVersion = readManifestDaemonProtocolVersion(manifest)
     return assetResults.includes('not-ready')

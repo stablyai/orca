@@ -1,4 +1,8 @@
 import { shell } from 'electron'
+import {
+  mapLinuxPackageRecoveryUnavailableReason,
+  trackUpdaterOutcome
+} from '../../telemetry/updater-telemetry'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import {
   getTrackedLinuxPackageArtifact,
@@ -61,6 +65,12 @@ export class LinuxPackageRecoveryActions {
     recovery: LinuxPackageInstallRecovery,
     reason: LinuxPackageRecoveryUnavailableReason
   ): void {
+    trackUpdaterOutcome({
+      outcome: 'recovery_unavailable',
+      reason: mapLinuxPackageRecoveryUnavailableReason(reason),
+      packageType: recovery.packageType,
+      userInitiated: true
+    })
     recordUpdaterLifecycle(
       'linux_package_recovery_unavailable',
       { reason, packageType: recovery.packageType, version: recovery.version },
@@ -129,6 +139,12 @@ export class LinuxPackageRecoveryActions {
       this.failLinuxPackageRecovery(recovery, artifact, result.reason)
     }
     this.assertCurrentLinuxPackageRecovery(recovery, artifact)
+    trackUpdaterOutcome({
+      outcome: 'manual_handoff',
+      reason: 'copy_command',
+      packageType: recovery.packageType,
+      userInitiated: true
+    })
     return { ok: true, command: result.command, packageFileName: result.packageFileName }
   }
 
@@ -151,6 +167,12 @@ export class LinuxPackageRecoveryActions {
     // The installed app host owns this path, independent of workspace SSH/WSL hosts.
     try {
       shell.showItemInFolder(result.path)
+      trackUpdaterOutcome({
+        outcome: 'manual_handoff',
+        reason: 'show_package',
+        packageType: recovery.packageType,
+        userInitiated: true
+      })
     } catch {
       this.failLinuxPackageRecovery(recovery, artifact, 'read-failed')
     }

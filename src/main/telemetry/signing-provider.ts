@@ -2,6 +2,11 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { appOpenedSettingProps } from './app-opened-setting-props'
+import {
+  readLinuxAppOpenedProps,
+  stripNonLinuxAppOpenedProps,
+  type LinuxAppOpenedProps
+} from './linux-platform-props'
 import type { ActivityBarPosition } from '../../shared/ui-chrome/ui-chrome-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 
@@ -66,20 +71,27 @@ export function mergeAppOpenedProps(
   activityBarPosition: ActivityBarPosition | undefined
 ): Record<string, unknown> {
   return {
-    ...stripNonWindowsSigningProvider(callerProps),
+    ...stripNonLinuxAppOpenedProps(stripNonWindowsSigningProvider(callerProps)),
     ...appOpenedSettingProps(settings),
     activity_bar_position: activityBarPosition === 'side' ? 'side' : 'top'
   }
 }
 
-export function withAppOpenedSigningProvider(
-  emit: (extra: { signing_provider?: WindowsSigningProvider }) => void
-): void {
+export type AppOpenedPlatformProps = Partial<LinuxAppOpenedProps> & {
+  signing_provider?: WindowsSigningProvider
+}
+
+export function withAppOpenedPlatformProps(
+  emit: (extra: AppOpenedPlatformProps) => void
+): Promise<void> {
   if (process.platform === 'win32') {
-    void readWindowsSigningProvider().then((provider) =>
+    return readWindowsSigningProvider().then((provider) =>
       emit(provider ? { signing_provider: provider } : {})
     )
-    return
+  }
+  if (process.platform === 'linux') {
+    return readLinuxAppOpenedProps().then((linuxProps) => emit(linuxProps ?? {}))
   }
   emit({})
+  return Promise.resolve()
 }

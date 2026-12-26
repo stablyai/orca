@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { app } from 'electron'
 import { hasTrustedPackageManagerFor } from './linux-package-install-command'
@@ -7,6 +8,7 @@ import type { LinuxRootPackageType } from '../../../shared/updater/update-status
 export type LinuxPackageType = LinuxRootPackageType | 'non-root' | 'unusable'
 
 let cachedPackageType: LinuxPackageType | undefined
+let pendingPackageTypeRead: Promise<LinuxPackageType> | undefined
 let cachedExternallyManaged: boolean | undefined
 
 function warnMarkerUnusable(detail: string): void {
@@ -58,30 +60,15 @@ function hasLegacyAppImageRuntimeIdentity(resourcesPath: unknown): boolean {
   })
 }
 
-function readPackageTypeMarker(): LinuxPackageType {
-  if (process.platform !== 'linux' || !app.isPackaged) {
-    return 'non-root'
-  }
-  const resourcesPath = process.resourcesPath
-  if (typeof resourcesPath !== 'string' || resourcesPath.length === 0) {
-    warnMarkerUnusable('resourcesPath unavailable')
-    return 'unusable'
-  }
-  let raw: string
+function isAppPackaged(): boolean {
   try {
-    raw = readFileSync(path.join(resourcesPath, 'package-type'), 'utf8')
-  } catch (error) {
-    if (
-      (error as NodeJS.ErrnoException)?.code === 'ENOENT' &&
-      hasLegacyAppImageRuntimeIdentity(resourcesPath)
-    ) {
-      return 'non-root'
-    }
-    warnMarkerUnusable(
-      (error as NodeJS.ErrnoException)?.code === 'ENOENT' ? 'marker missing' : 'marker unreadable'
-    )
-    return 'unusable'
+    return Boolean(app?.isPackaged)
+  } catch {
+    return false
   }
+}
+
+function parsePackageTypeMarker(raw: string): LinuxPackageType {
   const value = raw.trim()
   if (value === 'deb' || value === 'rpm') {
     return value
@@ -91,6 +78,63 @@ function readPackageTypeMarker(): LinuxPackageType {
   }
   warnMarkerUnusable('marker is not AppImage, deb, or rpm')
   return 'unusable'
+}
+
+function resolvePackageTypeReadError(error: unknown, resourcesPath: string): LinuxPackageType {
+  const isMissing = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+  if (isMissing && hasLegacyAppImageRuntimeIdentity(resourcesPath)) {
+    return 'non-root'
+  }
+  warnMarkerUnusable(isMissing ? 'marker missing' : 'marker unreadable')
+  return 'unusable'
+}
+
+function readPackageTypeMarker(): LinuxPackageType {
+  if (process.platform !== 'linux' || !isAppPackaged()) {
+    return 'non-root'
+  }
+  const resourcesPath = process.resourcesPath
+  if (typeof resourcesPath !== 'string' || resourcesPath.length === 0) {
+    warnMarkerUnusable('resourcesPath unavailable')
+    return 'unusable'
+  }
+  try {
+    return parsePackageTypeMarker(readFileSync(path.join(resourcesPath, 'package-type'), 'utf8'))
+  } catch (error) {
+    return resolvePackageTypeReadError(error, resourcesPath)
+  }
+}
+
+/** Async, memoised marker read for callers on hot or startup paths. */
+export function readLinuxPackageType(): Promise<LinuxPackageType> {
+  if (process.platform !== 'linux' || !isAppPackaged()) {
+    return Promise.resolve('non-root')
+  }
+  if (cachedPackageType !== undefined) {
+    return Promise.resolve(cachedPackageType)
+  }
+  if (!pendingPackageTypeRead) {
+    const resourcesPath = process.resourcesPath
+    if (typeof resourcesPath !== 'string' || resourcesPath.length === 0) {
+      warnMarkerUnusable('resourcesPath unavailable')
+      cachedPackageType = 'unusable'
+      return Promise.resolve('unusable')
+    }
+    pendingPackageTypeRead = readFile(path.join(resourcesPath, 'package-type'), 'utf8')
+      .then(parsePackageTypeMarker, (err: unknown) =>
+        resolvePackageTypeReadError(err, resourcesPath)
+      )
+      .then((resolved) => (cachedPackageType = resolved))
+  }
+  return pendingPackageTypeRead
+}
+
+export function getCachedLinuxPackageType(): LinuxPackageType | undefined {
+  return process.platform === 'linux'
+    ? isAppPackaged()
+      ? cachedPackageType
+      : 'non-root'
+    : undefined
 }
 
 /** Packaged Linux builds require a valid marker, except legacy AppImages with a missing marker. */
