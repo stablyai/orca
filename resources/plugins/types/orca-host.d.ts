@@ -202,7 +202,7 @@ declare module 'orca/host' {
       result: { terminalId: string }
       surfaces: "worker"
     }
-    /** Opens a workspace file in a desktop editor tab. On host API 1.11 or later, pass `editor` to select one of the calling plugin's custom editors by id. If it does not match the file, Orca opens the file as usual. `workspace.open` shows the workspace. Since host API 1.3; `editor` since 1.11. */
+    /** Opens a workspace file in a desktop editor tab. On host API 1.11 or later, `editor` requests one of the calling plugin's custom editors by id. Orca opens the file as usual if the editor does not match its name or desktop policy disallows it. For an approved match, the call fails if the window lacks the editor or cannot safely switch views. `opened` confirms the tab opened. The displayed view also depends on the file contents. `workspace.open` shows the workspace. Since host API 1.3; `editor` since 1.11. */
     "editor.open": {
       params: { workspaceId: string; path: string; editor?: string }
       result: { opened: true }

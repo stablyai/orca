@@ -237,7 +237,7 @@ export default function PluginCustomEditorFrame({
     host.syncDocument()
   }, [content, readOnly, binaryDocument, host])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (fileId === undefined) {
       return
     }
@@ -246,7 +246,7 @@ export default function PluginCustomEditorFrame({
       setSaveBlocked(!flushed)
       return flushed
     })
-  }, [fileId, host])
+  }, [fileId, host, frameKey])
 
   if (entry.status === 'loading') {
     return (

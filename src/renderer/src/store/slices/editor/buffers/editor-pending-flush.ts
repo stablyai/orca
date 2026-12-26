@@ -126,6 +126,15 @@ export async function flushEditorViewsForSave(
   return framesFlushed
 }
 
+/** Flush the shared buffer, but only the frames of the view being replaced must stay mounted. */
+export function captureEditorViewFrames(fileId: string): () => boolean {
+  const frames = [...(frameFlushes.get(fileId) ?? [])]
+  return () => {
+    const current = frameFlushes.get(fileId)
+    return frames.length === (current?.size ?? 0) && frames.every((frame) => current?.has(frame))
+  }
+}
+
 function frameFlushesOf(state: EditorBufferViewIndex, fileId: string): FrameFlush[] {
   return editorBufferSiblingViewIds(state, fileId).flatMap((viewId) => [
     ...(frameFlushes.get(viewId) ?? [])
