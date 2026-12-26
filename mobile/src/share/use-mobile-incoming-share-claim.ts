@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import { UploadUnconfirmedError } from '../files/explorer/mobile-file-explorer-upload'
 import { translate } from '../i18n/mobile-i18n'
 import { useMediaPicker } from '../platform/media-picking/media-picker'
@@ -59,7 +60,7 @@ async function saveSharedDocuments(
       }
     }
   } catch (error) {
-    target.showToast(error instanceof Error ? error.message : String(error))
+    target.showToast(errorMessage(error))
   }
 }
 
