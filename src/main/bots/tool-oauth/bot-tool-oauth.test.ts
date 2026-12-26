@@ -431,6 +431,27 @@ describe('the session an address check opens', () => {
     }
     await vi.waitFor(() => expect([...open]).toEqual([]))
   })
+
+  it('does not change the answer when ending it fails at once', async () => {
+    const result = {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      serverInfo: { name: 'a', version: '1' }
+    }
+    const fetch = (url: string | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        throw new Error('offline')
+      }
+      const found = new URL(url).pathname === '/mcp'
+      return Promise.resolve(
+        Response.json(found ? { jsonrpc: '2.0', id: 1, result } : {}, {
+          status: found ? 200 : 404,
+          headers: { 'mcp-session-id': 'session-1' }
+        })
+      )
+    }
+    expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind: 'none' })
+  })
 })
 
 describe('the fetch every sign-in request goes through', () => {
