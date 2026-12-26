@@ -138,12 +138,18 @@ describe('JournalSqlReaderLine', () => {
     workers[1]!.reply(metadataReply(workers[1]!.posted[1]!.id, 50))
     expect(await r5).toMatchObject({ kind: 'metadata', cursor: { sequence: 50 } })
 
-    // Closing the pool fails remaining waiting reads with code `journal_closed`.
+    // r7 now runs on reader 1 while readers 2 and 3 stay busy and reader 4 is still opening.
+    await vi.waitFor(() => expect(workers[1]!.posted).toHaveLength(3))
+    const r8 = pool.point(metadataRead('c8'))
+    expect(pool.retention().waiting).toBe(1)
+
+    // Closing the pool fails waiting reads in the line with code `journal_closed`.
     const closed = pool.close()
-    await expect(r7).rejects.toSatisfy(
+    await expect(r8).rejects.toSatisfy(
       (error: unknown) =>
         error instanceof AgentSessionJournalError && error.code === 'journal_closed'
     )
+    await expect(r7).rejects.toThrow()
     await expect(active[2]).rejects.toThrow()
     await expect(active[3]).rejects.toThrow()
     await closed
