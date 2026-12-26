@@ -4068,7 +4068,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Mobil Emülatör"
+            "372d21d428": "Mobil Emülatör",
+            "shuttingDown": "Kapatılıyor…"
           }
         }
       },
