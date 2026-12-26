@@ -59,7 +59,8 @@ export type StructuredMailboxPointerHost = {
   idle?: (sessionId: string) => Promise<boolean>
   /** Codex is writing its answer, so only urgent mail goes in now. */
   writingAnswer?: (sessionId: string) => boolean
-  /** An Antigravity room seat at work: mail would end its turn, so it stays unsent until then. */
+  /** An Antigravity room seat answers a person's post: mail would end that turn, so only escalations
+   *  and mail sent as urgent go in now. */
   turnKeepsMailOut?: (sessionId: string) => Promise<boolean>
   /** Current lease fence; `null` when no record backs the session any more. */
   currentFence: (sessionId: string) => number | null

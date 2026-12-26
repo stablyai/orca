@@ -1,6 +1,8 @@
 /** In a working chat, a mailbox's later mail waits behind its one waiting card and then goes folded,
  *  once the chat takes that card in. An escalation goes past the wait at once, as its own card; so
- *  does all urgent mail while Codex writes its answer, which can keep that card waiting for long. */
+ *  does all urgent mail while Codex writes its answer, which can keep that card waiting for long.
+ *  While an Antigravity room seat answers a person's post, only escalations and mail sent as urgent
+ *  go in: any mail ends that turn. */
 
 import type { MessageRow } from '../../db/orchestration-records'
 import { selectOwnedMail } from '../../structured-mail-owner-narrowing'
@@ -16,6 +18,12 @@ import {
 import type { StructuredPointerTarget } from './structured-mailbox-pointer-delivery'
 
 type Selection = Parameters<typeof selectOwnedMail>[1]
+
+/** `urgentOnly` counts every question as urgent; here a plain one waits for the person's answer. */
+function sentUrgent(db: Selection['db'], { id }: Pick<MessageRow, 'id'>): boolean {
+  const mail = db.inbox.getMessageById(id)
+  return mail?.type === 'escalation' || mail?.priority === 'urgent'
+}
 
 export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaiter> {
   /** Per mailbox: the card with mail other than escalations that the chat's queue last took. */
@@ -68,23 +76,32 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
   ): Promise<{ held: boolean; idle?: boolean }> {
     const { mailboxHandle, sessionId, db } = selection
     const { host } = this.admission().deps
-    if (await host.turnKeepsMailOut?.(sessionId)) {
+    let keptOut = await host.turnKeepsMailOut?.(sessionId)
+    if (keptOut) {
       this.parking.park(mailboxHandle, sessionId, selection.reservedTypes)
       // Read again once parked: a turn that ended before the watch began gave it no edge.
-      if (await host.turnKeepsMailOut?.(sessionId)) {
-        return { held: true }
-      }
+      keptOut = await host.turnKeepsMailOut?.(sessionId)
     }
     await this.seed(selection, outstanding)
     const card = this.ordinaryCard.get(mailboxHandle)
-    if (!card) {
+    if (!card && !keptOut) {
       return { held: false }
     }
-    const idle = card.sessionId === sessionId ? await this.idle(sessionId) : undefined
-    if (idle === false && (await host.waitingCard?.(sessionId, card.operationId))) {
+    const idle = card?.sessionId === sessionId ? await this.idle(sessionId) : undefined
+    if (
+      keptOut ||
+      (card && idle === false && (await host.waitingCard?.(sessionId, card.operationId)))
+    ) {
       const passing = await selectOwnedMail(this.admission().deps, {
         ...selection,
-        ...(host.writingAnswer?.(sessionId) ? { urgentOnly: true } : { types: ['escalation'] })
+        ...(keptOut
+          ? {
+              urgentOnly: true,
+              offerable: (mail) => selection.offerable(mail) && sentUrgent(db, mail)
+            }
+          : host.writingAnswer?.(sessionId)
+            ? { urgentOnly: true }
+            : { types: ['escalation'] })
       })
       for (const message of passing ?? []) {
         offered.add(`${message.id}:${sessionId}`)
@@ -101,7 +118,7 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
         }
       }
       // A question's card went in at once: the earlier card is still the one that waits.
-      if (passing) {
+      if (passing && card) {
         this.ordinaryCard.set(mailboxHandle, card)
       }
       return { held: true }

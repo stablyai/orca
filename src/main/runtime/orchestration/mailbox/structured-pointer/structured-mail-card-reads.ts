@@ -33,7 +33,8 @@ export async function waitingMailCard(sessionId: string, operationId: string): P
   }
 }
 
-/** An Antigravity room seat at work. Work that can't be read holds nothing: the send answers for it. */
+/** An Antigravity room seat at work on a person's post. Work that can't be read holds nothing: the
+ *  send answers for it. */
 export async function turnKeepsMailOut(sessionId: string): Promise<boolean> {
   const host = getStructuredAgentSessionHost()
   if (
@@ -42,5 +43,17 @@ export async function turnKeepsMailOut(sessionId: string): Promise<boolean> {
   ) {
     return false
   }
-  return (await host.currentWorkAtRest(sessionId).catch(() => null))?.working() === true
+  try {
+    // The newest message it was sent, since a sent message has no turn until the agent starts on it.
+    const [work, newest] = await Promise.all([
+      host.currentWorkAtRest(sessionId),
+      host.journalReads(sessionId).then((reads) => reads.promptItem('last'))
+    ])
+    const body = newest?.body
+    // Orca marks what it sends for another agent, a run, an item or a report.
+    const personsPost = body?.kind === 'message' && !body.from && !body.memorySource && !body.origin
+    return work?.working() === true && personsPost
+  } catch {
+    return false
+  }
 }
