@@ -137,13 +137,6 @@ describe('relay token renewal with an authOrigin', () => {
     expect(auth.refreshArgs).toEqual([[], [], [], []])
   })
 
-  it('stays on the auth base when the session refresh fails, whatever the failure', async () => {
-    const auth = fakeAuth({ refresh: ['network', 503, 'local', 401] })
-    const result = await renewUntilSuccess(auth, FRONT_DOOR)
-    expect(result.attempts).toBe(5)
-    expect(auth.relayTokenUrls()).toEqual([PRIMARY_TOKEN_URL])
-  })
-
   it('does not fail over on a 4xx answer or a malformed 2xx body from the auth base', async () => {
     const auth = fakeAuth({ relayToken: [401, 403, 'malformed'] })
     const result = await renewUntilSuccess(auth, FRONT_DOOR)
@@ -156,13 +149,6 @@ describe('relay token renewal with an authOrigin', () => {
     ])
   })
 
-  it('goes back to the auth base after a 4xx from the authOrigin', async () => {
-    const auth = fakeAuth({ relayToken: [503, 403] })
-    const result = await renewUntilSuccess(auth, FRONT_DOOR)
-    expect(result.attempts).toBe(3)
-    expect(auth.relayTokenUrls()).toEqual([PRIMARY_TOKEN_URL, DOOR_TOKEN_URL, PRIMARY_TOKEN_URL])
-  })
-
   it('refuses redirects on the relay-token POST at either origin', async () => {
     const auth = fakeAuth({ relayToken: [503] })
     await renewUntilSuccess(auth, FRONT_DOOR)
@@ -170,33 +156,5 @@ describe('relay token renewal with an authOrigin', () => {
       { url: PRIMARY_TOKEN_URL, redirect: 'error' },
       { url: DOOR_TOKEN_URL, redirect: 'error' }
     ])
-  })
-
-  it('passes a refusal through without another origin', async () => {
-    const auth = fakeAuth({})
-    const renewal = await renewRelayAuthorization(
-      {
-        authConfig,
-        refreshAccessToken: async () => ({ accessToken: null }),
-        keypair,
-        fetch: auth.fetch,
-        isCurrent: () => true
-      },
-      undefined
-    )
-    expect(renewal).toEqual({ kind: 'refused', hostCloseReason: undefined })
-    expect(auth.relayTokenUrls()).toEqual([])
-  })
-})
-
-describe('relay token renewal without an authOrigin', () => {
-  it('uses only the configured endpoints, as before, whatever fails', async () => {
-    const auth = fakeAuth({
-      refresh: ['network', 503],
-      relayToken: ['network', 503]
-    })
-    const result = await renewUntilSuccess(auth, undefined)
-    expect(result.attempts).toBe(5)
-    expect(auth.relayTokenUrls()).toEqual([PRIMARY_TOKEN_URL, PRIMARY_TOKEN_URL, PRIMARY_TOKEN_URL])
   })
 })

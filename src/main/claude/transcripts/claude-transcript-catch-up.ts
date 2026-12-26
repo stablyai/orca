@@ -168,6 +168,7 @@ export async function catchUpClaudeTranscript(input: {
     context: Parameters<Parameters<typeof runHistoryCatchUp<ClaudeHistoryView>>[0]['prepare']>[0]
   ) {
     const { view, history, signal, check, yieldTurn, warn } = context
+    blockedByRunningTurn = false
     complete = false
     runningTurnEnd = null
     settle = undefined

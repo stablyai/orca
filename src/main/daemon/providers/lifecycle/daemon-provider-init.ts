@@ -1,4 +1,4 @@
-import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { rebindLocalProviderListeners } from '../../../ipc/pty/provider/listener-lifecycle'
 import {
   isStartupDiagnosticsEnabled,
@@ -29,10 +29,8 @@ import {
   getDaemonRuntimeDir as getRuntimeDir,
   resolveStaleDaemonRecycleVersion
 } from '../../launch/daemon-launch-paths'
-import {
-  createOutOfProcessLauncher,
-  type DaemonLaunchPolicy
-} from '../../launch/daemon-out-of-process-launcher'
+import { createOutOfProcessLauncher } from '../../launch/daemon-out-of-process-launcher'
+import type { DaemonLaunchPolicy } from '../../launch/daemon-spawner-types'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import { disposeProviderSubscriptionsOnly, type DaemonProvider } from './daemon-provider-routing'
 import { installDaemonProvider } from './daemon-provider-state'
@@ -177,10 +175,17 @@ export async function initDaemonPtyProvider(
             onLegacyRetainedForChats,
             fallback: getLocalPtyProvider(),
             // A severed daemon can pass health checks; require a new incarnation before routing fresh terminals.
-            probeCurrentDaemonSpawn: async () =>
-              (quarantine !== 'host-image-severed' ||
-                hasSeveredDaemonBeenReplaced(getDaemonPidPath(runtimeDir))) &&
-              (await checkDaemonHealth(info.socketPath, info.tokenPath)) === 'healthy'
+            probeCurrentDaemonSpawn: async () => {
+              const health = await checkDaemonHealth(info.socketPath, info.tokenPath)
+              if (health === 'unreachable') {
+                return health
+              }
+              return health === 'healthy' &&
+                (quarantine !== 'host-image-severed' ||
+                  hasSeveredDaemonBeenReplaced(getDaemonPidPath(runtimeDir)))
+                ? 'healthy'
+                : 'cannot-spawn'
+            }
           })
         : legacyAdapters.length > 0 || isHoldingForNewerProtocolDaemon()
           ? new DaemonPtyRouter({

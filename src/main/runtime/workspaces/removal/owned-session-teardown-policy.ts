@@ -1,5 +1,11 @@
 /** Everything a workspace owns on its execution host that outlives a client. */
-export const OWNED_SESSION_KINDS = ['pty', 'structured-chat', 'host-browser', 'launch'] as const
+export const OWNED_SESSION_KINDS = [
+  'pty',
+  'structured-chat',
+  'host-browser',
+  'launch',
+  'emulator'
+] as const
 export type OwnedSessionKind = (typeof OWNED_SESSION_KINDS)[number]
 
 export type OwnedSessionTeardownEntryPoint =
@@ -15,7 +21,8 @@ const REMOVAL = {
   pty: 'stop',
   'structured-chat': 'stop',
   'host-browser': 'stop',
-  launch: 'stop'
+  launch: 'stop',
+  emulator: 'stop'
 } as const
 
 /** Require an explicit policy for every entry point and session kind; disconnect stops nothing because lost contact proves no exit. */
@@ -23,18 +30,20 @@ export const OWNED_SESSION_TEARDOWN = {
   'worktree-removal': REMOVAL,
   'folder-removal': REMOVAL,
   'project-removal': REMOVAL,
-  // Sleep keeps tabs, so pages and launch records survive to wake. Main stops the chats.
+  // Sleep keeps tabs, so pages, emulators and launch records survive to wake. Main stops the chats.
   sleep: {
     pty: 'stop',
     'structured-chat': 'stop',
     'host-browser': 'retain',
-    launch: 'retain'
+    launch: 'retain',
+    emulator: 'retain'
   },
   disconnect: {
     pty: 'retain',
     'structured-chat': 'retain',
     'host-browser': 'retain',
-    launch: 'retain'
+    launch: 'retain',
+    emulator: 'retain'
   }
 } as const satisfies Record<
   OwnedSessionTeardownEntryPoint,

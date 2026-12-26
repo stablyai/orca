@@ -222,7 +222,7 @@ export function NativeChatToolRun({
                 commandWords && found === null ? 'truncate' : 'whitespace-normal break-words',
                 !commandWords && 'line-clamp-2',
                 live
-                  ? 'max-w-[72%] shrink-0 agent-working-pulse text-chat-foreground'
+                  ? 'max-w-[72%] shrink-0 agent-working-pulse agent-working-pulse-label text-chat-foreground'
                   : 'min-w-0 text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
               )}
             >

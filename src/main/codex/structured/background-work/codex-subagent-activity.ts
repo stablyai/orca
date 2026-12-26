@@ -91,17 +91,11 @@ export function announceCodexSpawns(
   threadId: string,
   onSpawn?: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
 ): void {
-  if (!onSpawn || !Array.isArray(turn.items)) {
-    return
-  }
-  for (const raw of turn.items) {
+  for (const raw of onSpawn && Array.isArray(turn.items) ? turn.items : []) {
     const item = readCodexThreadItem(raw)
-    if (!item) {
-      continue
-    }
-    for (const announcement of readCodexSubagentAnnouncements(item, threadId)) {
+    for (const announcement of item ? readCodexSubagentAnnouncements(item, threadId) : []) {
       if (announcement.spawned) {
-        onSpawn(announcement.agentThreadId, String(turn.id), item)
+        onSpawn!(announcement.agentThreadId, String(turn.id), item!)
       }
     }
   }

@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { codexHelperSettlement } from '../../../codex/history/journal-views/codex-history-helper-view'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { journalLifecycleItemMutation } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
-import { readTestJournalItems } from '../../agent-session-journal/journal-observation.test-support'
+import { readTestJournalItems } from '../../agent-session-journal/chat-reads/journal-observation.test-support'
 import { createTrackedJournalOpener } from '../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { testEventSinkLogging } from '../host/testing/structured-agent-session-logger.test-fixture'
 import { createDeferredStructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
@@ -81,7 +82,19 @@ async function chat() {
 
 const run = { agentName: 'Claude', scope: 'catch-up-retry', sessionId: SESSION }
 
-it('does not retry a plan that goes stale after an earlier commit landed', async () => {
+// A helper queue saves no chat row, yet reading again would plan over it.
+const queue = { lineage: ['helper'], children: ['child'] }
+const queuePlan = createHistoryCatchUpBatch().finish(
+  codexHelperSettlement('helper', 'queue'),
+  [queue],
+  undefined,
+  queue
+)
+
+it.each([
+  ['a row', importedPlan('first'), ['first', 'outside']],
+  ['a helper queue', queuePlan, ['outside']]
+])('does not retry a plan that goes stale after %s landed', async (_name, first, texts) => {
   const c = await chat()
   let prepared = 0
   let commits = 0
@@ -101,13 +114,13 @@ it('does not retry a plan that goes stale after an earlier commit landed', async
     readView: async (history) => ({ physicalCursor: await history.reads.physicalCursor() }),
     prepare: async () => {
       prepared++
-      return [importedPlan('first'), importedPlan('second')]
+      return [first, importedPlan('second')]
     }
   })
 
   expect(outcome).toBe('skipped')
   expect(prepared).toBe(1)
-  expect(await c.texts()).toEqual(['first', 'outside'])
+  expect(await c.texts()).toEqual(texts)
 })
 
 it('gives a retry only the time left from the first attempt', async () => {
