@@ -12,6 +12,7 @@ import {
   usePruneClosedEditorContent
 } from '../external-changes/useEditorPanelExternalContentEvents'
 import { useEditorPanelFileLoadRetry } from './useEditorPanelFileLoadRetry'
+import { useReadOfChosenFile } from './useReadOfChosenFile'
 import { useLocalLogTail } from './log-tail/useLocalLogTail'
 import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
 import { useEditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
@@ -215,6 +216,16 @@ export function useEditorPanelContentState({
     loadFileContent,
     openFilesRef,
     setFileContents
+  })
+
+  useReadOfChosenFile({
+    activeContentFileIdRef,
+    fileContentsRef,
+    fileReadGenerationRef,
+    isVisibleRef,
+    openFilesRef,
+    outstandingFileReadsRef,
+    reloadContent
   })
 
   useEditorPanelContentReloadTriggers({

@@ -40,7 +40,11 @@ import {
   getEditorFileLoadFailureContent
 } from '../external-changes/editor-deleted-file-reload'
 import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
-import { editorFileReadState } from './editor-file-read-state'
+import {
+  editorFileReadState,
+  optionsAfterChangedConnection,
+  UNREACHABLE_HOST
+} from './editor-file-read-state'
 import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-path-resolved'
 
 export function useEditorPanelFileContentLoader({
@@ -74,6 +78,10 @@ export function useEditorPanelFileContentLoader({
           acquisition
         })
       const requestCurrent = (): boolean => readState() === 'current'
+      const setUnlessSuperseded: typeof setFileContents = (update) =>
+        setFileContents((prev) =>
+          readState() === 'superseded' ? prev : typeof update === 'function' ? update(prev) : update
+        )
       try {
         await whenFloatingWorkspacePathResolved(worktreeId)
         const resolvedConnectionId = getConnectionIdForFile(worktreeId ?? null, filePath)
@@ -258,9 +266,7 @@ export function useEditorPanelFileContentLoader({
             : readArgs
           : null
         const loaded = byteSource ? { ...result, byteSource } : result
-        setFileContents((prev) =>
-          requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
-        )
+        setUnlessSuperseded((prev) => ({ ...prev, [id]: keepShownCsvPreview(prev[id], loaded) }))
         stampCleanTabDiskBaseline(id, result)
         noteExtOk('content', options, useAppStore.getState(), id, result, filePath)
       } catch (err) {
@@ -276,18 +282,19 @@ export function useEditorPanelFileContentLoader({
           filePath,
           tabs: openFilesRef.current,
           failure,
-          setFileContents: (update) =>
-            setFileContents((prev) =>
-              requestCurrent() ? (typeof update === 'function' ? update(prev) : update) : prev
-            )
+          setFileContents: setUnlessSuperseded
         })
       } finally {
         if (outstandingFileReadsRef.current[id] === generation) {
           delete outstandingFileReadsRef.current[id]
         }
         if (readState() === 'owner-changed') {
-          // Not a user act any more, so it may not start a stopped distro.
-          void load(filePath, id, worktreeId, relativePath, { ...options, wakeWslDistro: false })
+          const again = optionsAfterChangedConnection(options)
+          if (again) {
+            void load(filePath, id, worktreeId, relativePath, again)
+          } else {
+            setFileContents((prev) => (prev[id] ? prev : { ...prev, [id]: UNREACHABLE_HOST }))
+          }
         }
       }
     },
