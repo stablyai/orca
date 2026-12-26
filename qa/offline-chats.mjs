@@ -21,7 +21,7 @@ function install() {
 }
 // what each stand-in was really asked, and which agent processes live in the distro
 const linux = () => root('cat /opt/qa-agent/claude-stand-in.jsonl.turns.log 2>/dev/null').trim().split('\n').filter(Boolean)
-const windows = () => { try { return q.agentLogAll().filter(Boolean) } catch { return [] } }
+const windows = () => { try { return q.agentLogAll().filter((x) => x && !/rate-limit-pty-cwd/.test(x)) } catch { return [] } }
 const procs = () => root('pgrep -af "[q]a-agent/claude|[l]ocal/bin/claude" | cut -c1-120').trim()
 // parents tell a chat that Windows started (wsl's init) from one that the server on the host started
 const tree = () => root('for p in $(pgrep -f "[q]a-agent/claude|[l]ocal/bin/claude"); do o=""; while [ "$p" -gt 1 ]; do o="$o <- $p $(cut -c1-60 /proc/$p/comm)"; p=$(cut -d" " -f4 /proc/$p/stat 2>/dev/null || echo 1); done; echo "$o"; done')
