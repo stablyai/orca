@@ -1,6 +1,7 @@
 import { Suspense, useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PtyTransport } from '../../pty-transport-types'
 import { useWslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
 import { usePairingRefusal } from './use-pairing-refusal'
@@ -95,7 +96,7 @@ export function TerminalPaneRecoveryPortals({
   const wslHostUnavailable = useWslHostUnavailableReason(controller.worktreeId)
   const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
   const refusal = usePairingRefusal(ownerEnvironmentId)
-  const [repairOpen, setRepairOpen] = useState(false)
+  const [repairPane, setRepairPane] = useState<ManagedPane | null>(null)
   const pairingRefusedEnvironmentId = refusal ? ownerEnvironmentId : null
   const serverReplaced = refusal === 'server-replaced'
   // Why Settings, not Connect: SSH access alone can't pair with the host's new server key.
@@ -195,11 +196,12 @@ export function TerminalPaneRecoveryPortals({
           />
         </Suspense>
       ) : null}
-      {repairOpen && ownerEnvironmentId ? (
+      {repairPane && ownerEnvironmentId ? (
         <Suspense fallback={null}>
           <PaneServerRepairDialog
             environmentId={ownerEnvironmentId}
-            onClose={() => setRepairOpen(false)}
+            onClose={() => setRepairPane(null)}
+            onRestoreTerminalFocus={() => repairPane.terminal.focus()}
           />
         </Suspense>
       ) : null}
@@ -277,7 +279,7 @@ export function TerminalPaneRecoveryPortals({
             wslHostUnavailable={wslHostUnavailable}
             pairingRefused={pairingRefusedEnvironmentId !== null}
             onOpenReplacedServerSettings={serverReplaced ? openReplacedServerSettings : null}
-            onRepair={refusal === 'needs-link' ? () => setRepairOpen(true) : null}
+            onRepair={refusal === 'needs-link' ? () => setRepairPane(pane) : null}
             awaitingSignIn={awaitingSignIn}
           />,
           pane.container,
