@@ -88,6 +88,7 @@
 4 src/main/runtime/orchestration/db/bot-requests/bot-request-pending-notices.ts
 18 src/main/runtime/orchestration/db/bot-requests/bot-request-store.ts
 2 src/main/runtime/orchestration/db/bot-requests/bot-run-resend-store.ts
+4 src/main/runtime/orchestration/db/bot-turn-usage/bot-turn-usage-store.ts # one INSERT OR IGNORE and one window prune per ended bot chat turn on main's write connection; the reader thread is read-only
 18 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-time install and scoped cache reads, with the moved TEMP debt query needed separately only on fallback
 2 src/main/runtime/orchestration/db/connector-workers/connector-worker-candidates.ts
 14 src/main/runtime/orchestration/db/coordinator-runs/coordinator-run-store.ts

@@ -129,6 +129,7 @@
 1 src/main/bots/tools/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
 1 src/main/bots/turns/bot-turn-ended.ts
 1 src/main/bots/turns/bot-turn-for.ts
+4 src/main/bots/turns/bot-turn-usage-recorder.ts # writeBotTurnUsage once per ended bot chat turn, after its async usage read, with one retry on failure; the turn reads run on the reader thread
 1 src/main/bots/work/bot-work-runtime.ts
 4 src/main/browser-passwords/browser-password-chromium-import.ts
 3 src/main/browser-passwords/browser-password-store.ts

@@ -1,8 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { readBotTurnPromptCache } from '../../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-store'
+import { readBotTurnPromptCache } from '../../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-reads'
+import { readThroughReaderEntry } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-test-fixture'
 import { recordChatResponseUsage } from '../../usage/agent-window/chat-response-usage-ledger'
 import { recordBotTurnUsage } from './bot-turn-usage-recorder'
 
@@ -14,12 +18,25 @@ vi.mock(
 )
 vi.mock('../chats/bot-session-tabs', () => ({ botOfSession: () => ({ id: 'bot-1' }) }))
 
+let dir: string
+let stopReading: () => void
 const dbs: OrchestrationDb[] = []
+function openDb(): OrchestrationDb {
+  const db = new OrchestrationDb(path.join(dir, `orchestration-${dbs.length}.db`))
+  dbs.push(db)
+  return db
+}
+beforeEach(() => {
+  dir = mkdtempSync(path.join(tmpdir(), 'orca-bot-turn-usage-'))
+  stopReading = readThroughReaderEntry()
+})
 afterEach(() => {
   vi.useRealTimers()
+  stopReading()
   for (const db of dbs.splice(0)) {
     db.close()
   }
+  rmSync(dir, { recursive: true, force: true })
 })
 
 describe('bot chat turn usage', () => {
@@ -27,8 +44,7 @@ describe('bot chat turn usage', () => {
     // After the ledger's start, whenever the suite runs.
     const start = Date.parse('2099-01-01T00:00:00Z')
     vi.useFakeTimers({ now: start, toFake: ['Date'] })
-    const db = new OrchestrationDb(':memory:')
-    dbs.push(db)
+    const db = openDb()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only these.
     const runtime = {
       bots: { list: () => [] },
@@ -74,8 +90,7 @@ describe('bot chat turn usage', () => {
   it('records turns that end back to back in their ending order', async () => {
     const start = Date.parse('2099-01-01T00:00:00Z')
     vi.useFakeTimers({ now: start, toFake: ['Date'] })
-    const db = new OrchestrationDb(':memory:')
-    dbs.push(db)
+    const db = openDb()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only these.
     const runtime = {
       bots: { list: () => [] },
@@ -116,8 +131,7 @@ describe('bot chat turn usage', () => {
   it('keeps the provider a queued turn ran on after the chat switches', async () => {
     const start = Date.parse('2099-01-01T00:00:00Z')
     vi.useFakeTimers({ now: start, toFake: ['Date'] })
-    const db = new OrchestrationDb(':memory:')
-    dbs.push(db)
+    const db = openDb()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only these.
     const runtime = {
       bots: { list: () => [] },
