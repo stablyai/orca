@@ -9,15 +9,8 @@ import {
 
 const tokenizer = Table.config.markdownTokenizer
 
-const TABLE_SEPARATOR = /^[ \t|:]*-[ \t|:-]*$/
-
-// Upstream splits the whole paragraph before testing this line, for every line of a list item.
-function hasTableSeparator(source: string): boolean {
-  const start = source.indexOf('\n') + 1
-  const end = source.indexOf('\n', start)
-  const line = source.slice(start, end === -1 ? undefined : end)
-  return start > 0 && line.includes('|') && TABLE_SEPARATOR.test(line)
-}
+// Tiptap's own check of the delimiter row.
+const TABLE_START = /^[^\n]*\n(?=[^\n]*\|)[ \t|:]*-[ \t|:-]*(?:\n|$)/
 
 // NUL is the placeholder itself; Tiptap would collapse the non-ASCII spaces.
 const SAVED_IN_CELL = /\0|[^\S\t\n\v\f\r ]/g
@@ -135,6 +128,10 @@ const RichMarkdownTable = Table.extend({
     tokenizer && typeof tokenizer !== 'function'
       ? {
           ...tokenizer,
+          // Tiptap splits the rest of the document into lines here, so rule out a table first.
+          tokenize(source, tokens, lexer) {
+            return TABLE_START.test(source) ? tokenizer.tokenize(source, tokens, lexer) : undefined
+          },
           start(source) {
             const firstEnd = source.indexOf('\n')
             if (firstEnd === -1) {
@@ -144,9 +141,7 @@ const RichMarkdownTable = Table.extend({
             // Upstream tests only two lines, but splits the entire remaining document.
             const prefix = secondEnd === -1 ? source : source.slice(0, secondEnd)
             return typeof tokenizer.start === 'function' ? tokenizer.start(prefix) : -1
-          },
-          tokenize: (source, tokens, lexer) =>
-            hasTableSeparator(source) ? tokenizer.tokenize(source, tokens, lexer) : undefined
+          }
         }
       : tokenizer
 })
