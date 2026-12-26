@@ -1,7 +1,8 @@
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { ManualOrderRankUpdate } from '../../../../../shared/worktree/metadata/created-worktree-manual-order'
 import type { GitPushTarget, GitWorktreeInfo, Worktree } from '../../../../../shared/worktree/types'
-import { hostWorktreeTargetForRepo } from '../../../../persistence/host-qualified-worktree-meta'
 import { mergeWorktree } from '../../../../workspaces/catalog/worktree-metadata-merge'
+import { persistRuntimeCreatedWorktreeMeta } from '../../../../runtime/workspaces/creation/runtime-created-worktree-manual-order'
 import { buildCreatedWorktreeMeta } from '../../../../workspaces/creation/worktree-create-meta'
 import type { LocalWorktreeCheckout } from '../../../../workspaces/creation/worktree-create-checkout'
 import {
@@ -55,8 +56,10 @@ export async function persistLocalCreate(
     sparse: LocalCreateSparseCheckout
     taskFolder: MaterializedTaskFolder | null
     anchorCheckout: Parameters<typeof rollBackMaterializedTaskFolder>[0]
+    isNested: boolean
+    gitWorktrees?: readonly GitWorktreeInfo[]
   }
-): Promise<Worktree> {
+): Promise<{ worktree: Worktree; companionManualOrderUpdates: readonly ManualOrderRankUpdate[] }> {
   const { args, repo, store, settings } = create
   const { checkout, name, base, taskFolder } = created
   const displayNameRequest = resolveWorktreeCreateDisplayNameRequest(
@@ -95,12 +98,21 @@ export async function persistLocalCreate(
   }
   try {
     return create.timing.timeSync('persist_metadata', () => {
-      const meta = store.setWorktreeMeta(
-        hostWorktreeTargetForRepo(created.worktreeId, repo),
-        metaUpdates
+      const { meta, companionManualOrderUpdates } = persistRuntimeCreatedWorktreeMeta(
+        store,
+        repo,
+        created.worktreeId,
+        {
+          manualOrder: args.manualOrder,
+          manualOrderPlacement: args.manualOrderPlacement
+        },
+        created.createdAt,
+        metaUpdates,
+        created.isNested,
+        created.gitWorktrees
       )
       releaseForgottenWorktreePaths(store, repo, checkout.path, taskFolder?.members)
-      return mergeWorktree(repo.id, checkout, meta)
+      return { worktree: mergeWorktree(repo.id, checkout, meta), companionManualOrderUpdates }
     })
   } catch (error) {
     if (taskFolder) {

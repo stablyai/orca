@@ -9,6 +9,7 @@ import {
   worktreeMatchesHost
 } from '../listing/worktree-host-ownership'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { worktreeIdentityKey } from '../../../../../../shared/worktree/id'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import type { AppStoreSet } from '../../../types'
 
@@ -17,9 +18,11 @@ export function applyCreatedWorktree(
   set: AppStoreSet,
   repoId: string,
   result: CreateWorktreeResult,
-  executionHostId?: ExecutionHostId
+  executionHostId?: ExecutionHostId,
+  onCompanionOrderDrift?: () => void
 ): CreateWorktreeResult['worktree'] {
   let adoptedWorktree = result.worktree
+  let companionOrderDrifted = false
   // Why: worktrees.onChanged can add this worktree before this callback runs; appending blindly would duplicate it (React key clash).
   set((s) => {
     const hostId = executionHostId ?? repoHostId(s, repoId)
@@ -32,13 +35,55 @@ export function applyCreatedWorktree(
     const current = s.worktreesByRepo[repoId] ?? []
     // Why host-scoped: a same-id twin on another host must neither absorb nor lend its stamp.
     const matchOptions = worktreeHostMatchOptions(s, repoId, hostId)
+    const companionUpdates =
+      result.companionManualOrderUpdates && result.companionManualOrderUpdates.length > 0
+        ? new Map(
+            result.companionManualOrderUpdates.map((update) => [
+              worktreeIdentityKey(update.worktreeId),
+              update
+            ])
+          )
+        : undefined
+    // If the user reordered any affected row while creation waited on setup/startup, keep the
+    // newer renderer order and reconcile from the host instead of overwriting with stale ranks.
+    let shouldApplyCompanions = Boolean(companionUpdates)
+    if (companionUpdates) {
+      for (const worktree of current) {
+        if (!worktreeMatchesHost(worktree, hostId, matchOptions)) {
+          continue
+        }
+        const update = companionUpdates.get(worktreeIdentityKey(worktree.id))
+        if (!update) {
+          continue
+        }
+        if (
+          update.previousManualOrder !== undefined &&
+          (worktree.manualOrder ?? null) !== update.previousManualOrder &&
+          worktree.manualOrder !== update.manualOrder
+        ) {
+          shouldApplyCompanions = false
+          companionOrderDrifted = true
+          break
+        }
+      }
+    }
     const nextWorktrees: typeof current = []
     let merged = false
     for (const worktree of current) {
-      const sameCopy =
-        worktree.id === createdWorktree.id && worktreeMatchesHost(worktree, hostId, matchOptions)
-      nextWorktrees.push(sameCopy ? { ...worktree, ...createdWorktree } : worktree)
-      merged ||= sameCopy
+      const matchesHost = worktreeMatchesHost(worktree, hostId, matchOptions)
+      const sameCopy = worktree.id === createdWorktree.id && matchesHost
+      if (sameCopy) {
+        nextWorktrees.push({ ...worktree, ...createdWorktree })
+        merged = true
+        continue
+      }
+      const companionRank =
+        shouldApplyCompanions && matchesHost && companionUpdates
+          ? companionUpdates.get(worktreeIdentityKey(worktree.id))?.manualOrder
+          : undefined
+      nextWorktrees.push(
+        companionRank !== undefined ? { ...worktree, manualOrder: companionRank } : worktree
+      )
     }
     if (!merged) {
       nextWorktrees.push(createdWorktree)
@@ -90,5 +135,8 @@ export function applyCreatedWorktree(
       sortEpoch: s.sortEpoch + 1
     }
   })
+  if (companionOrderDrifted) {
+    onCompanionOrderDrift?.()
+  }
   return adoptedWorktree
 }

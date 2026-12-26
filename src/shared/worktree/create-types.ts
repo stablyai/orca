@@ -32,6 +32,10 @@ import type {
   WorktreeCreateExecutionHost
 } from './creation/create-timing-vocabulary'
 import type {
+  CreatedWorktreeManualOrderPlacement,
+  ManualOrderRankUpdate
+} from './metadata/created-worktree-manual-order'
+import type {
   LocalBaseRefRefreshResult,
   LocalBaseRefUpdateSuggestion,
   WorktreeBaseStatusEvent
@@ -139,6 +143,8 @@ export type CreateWorktreeArgs = {
   pushTarget?: GitPushTarget
   workspaceStatus?: WorkspaceStatus
   manualOrder?: number
+  /** Host-planned Manual-sort below-anchor placement; preferred over pre-computed `manualOrder` so companion updates commit atomically on the host against live order. */
+  manualOrderPlacement?: CreatedWorktreeManualOrderPlacement
   /** Parent workspace for in-app creates launched from a folder workspace. */
   parentWorkspace?: WorkspaceKey
   /** The workspace note; a task id in it names the parent the same way it does for a CLI create. */
@@ -222,6 +228,8 @@ export type CreateWorktreeResult = {
     ptyId?: string | null
     surface?: 'visible' | 'background'
   }
+  /** Host-committed companion manualOrder updates applied atomically with this create (when a collapsed rank gap expanded). */
+  companionManualOrderUpdates?: readonly ManualOrderRankUpdate[]
   timing?: WorktreeCreateTiming
 }
 

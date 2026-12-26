@@ -720,7 +720,10 @@ async function performLocalWorktreeCreate(
     : null
 
   const createdAt = Date.now()
-  const worktree = await persistLocalCreate(create, {
+  const isNested = Boolean(
+    args.parentWorkspace || args.crossStoreParent || (noteLineage && noteLineage.kind !== 'none')
+  )
+  const { worktree, companionManualOrderUpdates } = await persistLocalCreate(create, {
     worktreeId,
     createdAt,
     checkout: created,
@@ -729,7 +732,9 @@ async function performLocalWorktreeCreate(
     pushTarget: checkout.configuredPushTarget,
     sparse,
     taskFolder,
-    anchorCheckout
+    anchorCheckout,
+    isNested,
+    gitWorktrees: checkout.listingComplete ? checkout.worktrees : undefined
   })
   onWorkspaceCreated?.(worktreeId)
   const lineage = recordWorkspaceLineageForCreatedWorktree(
@@ -777,6 +782,7 @@ async function performLocalWorktreeCreate(
     taskFolder,
     includeCopyWarning,
     preparedSetup,
-    stagedStartup
+    stagedStartup,
+    companionManualOrderUpdates
   })
 }

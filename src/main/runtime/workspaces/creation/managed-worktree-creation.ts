@@ -189,6 +189,7 @@ export class ManagedWorktreeCreation {
       request: stampedArgs,
       repo,
       store: this.host.requireStore(),
+      isNested: lineageResolution.kind !== 'none',
       createdWithAgent: startup.effectiveCreatedWithAgent,
       hostedReviewExecutionContext: this.host.gitOptions.hostedReview(repo),
       resolveRemoteTrackingBase: (path, base, ...options) =>
@@ -273,6 +274,9 @@ export class ManagedWorktreeCreation {
         git: created
       },
       ...(lineageInput ? metadataResult : {}),
+      ...(localCreate.companionManualOrderUpdates.length > 0
+        ? { companionManualOrderUpdates: localCreate.companionManualOrderUpdates }
+        : {}),
       ...(terminalResult.returnedSetup ? { setup: terminalResult.returnedSetup } : {}),
       ...(args.awaitTerminalProvisioning
         ? {
