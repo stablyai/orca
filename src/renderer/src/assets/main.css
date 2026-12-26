@@ -4172,7 +4172,7 @@ svg.stale-review-shimmer {
     opacity: 0;
     grid-template-rows: 0fr;
     margin-top: var(--native-chat-quiet-leave-top, 0);
-    margin-bottom: var(--native-chat-quiet-leave-bottom, 0);
+    margin-bottom: var(--native-chat-quiet-leave-bottom, var(--native-chat-quiet-leave-after, 0));
   }
 }
 
@@ -4199,13 +4199,32 @@ svg.stale-review-shimmer {
   --native-chat-quiet-leave-gap: 1rem;
 }
 
+/* How the gap to the row below ends up, once two one-line rows meet or part. */
+.native-chat-quiet-turn-leave[data-after='joins'] {
+  --native-chat-quiet-leave-after: -0.625rem;
+}
+
+.native-chat-quiet-turn-leave[data-after='parts'] {
+  --native-chat-quiet-leave-after: 0.625rem;
+}
+
+/* The room an open fold makes for rows that fade out around it, in the same step. */
+.native-chat-bot-fold-room {
+  display: grid;
+  animation: native-chat-quiet-turn-leave 180ms ease-in-out reverse both;
+}
+
 .native-chat-quiet-turn-leave[data-gap='over'] {
   position: absolute;
   width: 100%;
 }
 
 .native-chat-quiet-turn-leave[data-gap='row'] {
-  --native-chat-quiet-leave-top: calc(-16px * var(--chat-estimated-spacing-scale, 1));
+  /* A row closed to nothing would merge a margin below with this one, so both go here. */
+  --native-chat-quiet-leave-top: calc(
+    -16px * var(--chat-estimated-spacing-scale, 1) + var(--native-chat-quiet-leave-after, 0px)
+  );
+  --native-chat-quiet-leave-bottom: 0;
 }
 
 /* Why CanvasText: plugin path icons opt out of forced-color adjustment, so name the system text color. */

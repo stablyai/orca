@@ -35,6 +35,8 @@ export type BotChatSlotFields = {
   botUpdateKey?: string
   /** A fold taking the place of its lone first row, which fades out over it. */
   replacesRow?: boolean
+  /** How many rows will join this fold above and below its own once what fades is gone. */
+  makesRoom?: { above: number; below: number }
 }
 
 function failedWorker(
@@ -175,13 +177,18 @@ export function isHiddenBotRequestMail(
 function fadesToUpdate(
   slot: NativeChatTranscriptSlot,
   workers: readonly OrchestrationSessionWorker[],
-  timedAnchors: ReadonlySet<string | null>
-): boolean {
+  timedAnchors: ReadonlySet<string | null>,
+  resolvedAskMessageIds?: ReadonlySet<string>
+): slot is NativeChatMessageSlot {
   return (
     slot.kind === 'message' &&
     slot.leaving === 'bar' &&
     !timedAnchors.has(slot.message.id) &&
-    nativeChatSlotIsBotUpdate({ ...slot, leaving: undefined, status: undefined }, workers)
+    nativeChatSlotIsBotUpdate(
+      { ...slot, leaving: undefined, status: undefined },
+      workers,
+      resolvedAskMessageIds
+    )
   )
 }
 
@@ -215,11 +222,20 @@ export function nativeChatBotChatFolds(
     if (!run) {
       return
     }
-    const kept = run.findIndex(({ slot }) => slot.updates !== undefined)
-    for (const [index, { at, slot }] of run.entries()) {
-      if (index !== Math.max(kept, 0)) {
-        result[at] = { ...slot, leaving: 'row' }
-      } else if (kept === -1) {
+    const kept = run.find(({ slot }) => slot.updates) ?? run[0]
+    for (const { at, slot } of run) {
+      if (at !== kept?.at) {
+        // Without a fold's key, so the fold that takes it in keeps its own.
+        result[at] = { ...slot, botUpdateKey: undefined, leaving: 'row' }
+      } else if (slot.updates) {
+        const room = { above: 0, below: 0 }
+        for (const other of run) {
+          if (other.at !== at) {
+            room[other.at < at ? 'above' : 'below'] += other.slot.updates?.length ?? 1
+          }
+        }
+        result[at] = { ...slot, makesRoom: room }
+      } else {
         const rows = run.map((member) => member.slot)
         result[at] = { ...foldSlot(rows, typography), replacesRow: true }
       }
@@ -229,11 +245,11 @@ export function nativeChatBotChatFolds(
   const draw = (slot: NativeChatTranscriptSlot, update: boolean): void => {
     const at = result.push(slot) - 1
     const message = slot.kind === 'message' ? slot : undefined
-    if (message?.leaving === 'row') {
+    const bar = message?.leaving === 'bar'
+    if (message?.leaving === 'row' || (bar && !message?.drawsMessage)) {
       crossed = true
       return
     }
-    const bar = message?.leaving === 'bar'
     if (update && message && last && (crossed || bar)) {
       run ??= [{ at: lastAt, slot: last }]
       run.push({ at, slot: message })
@@ -249,7 +265,12 @@ export function nativeChatBotChatFolds(
       draw(foldSlot(members, typography), true)
     } else if (members.length === 1) {
       const sole = members[0]!
-      draw({ ...sole, botUpdateKey: oldestId(sole.message) }, true)
+      draw(
+        sole.message.mergesAway
+          ? { ...sole, leaving: 'row' }
+          : { ...sole, botUpdateKey: oldestId(sole.message) },
+        true
+      )
     }
     members = []
   }
@@ -270,7 +291,14 @@ export function nativeChatBotChatFolds(
       continue
     }
     flush()
-    draw(slot, !unfoldBotUpdates && fadesToUpdate(slot, workers, timedAnchors))
+    if (!unfoldBotUpdates && fadesToUpdate(slot, workers, timedAnchors, resolvedAskMessageIds)) {
+      // Mail a request card shows, or a newer row takes in, only stood here for its bar.
+      const goes =
+        slot.message.mergesAway || isHiddenBotRequestMail(slot.message, foldedRequestMail)
+      draw(goes ? { ...slot, leaving: 'row' } : { ...slot, botUpdateKey: slot.message.id }, true)
+    } else {
+      draw(slot, false)
+    }
   }
   flush()
   settleRun()

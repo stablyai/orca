@@ -3,6 +3,7 @@ import {
   drawsOnlyQuietMarker,
   nativeChatUndrawnQuietAnswers
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import type { NativeChatLeavingTurns } from '../turns/use-native-chat-quiet-turn-leave'
 import {
   nativeChatSideChatForkPoint,
   nativeChatSlotOffersFork,
@@ -47,8 +48,8 @@ export function nativeChatUndrawnAnswerSlots(
     workingRows: readonly boolean[]
     /** The rows quiet turns hide. */
     hidden: ReadonlySet<number>
-    /** The rows of quiet turns that still fade out. */
-    leaving: ReadonlySet<number>
+    /** The rows of quiet turns that still fade out, and the live line each ended under. */
+    leaving: { rows: ReadonlySet<number>; lines: NativeChatLeavingTurns }
   }
 ): UndrawnAnswerSlots {
   const { turnKeys } = input
@@ -59,13 +60,19 @@ export function nativeChatUndrawnAnswerSlots(
     working: (index) => turns.workingRows[index]!,
     botAnswers: input.botAnswers === true && !unfolded
   })
+  const leavingRows = turns.leaving.rows
+  // The line still discloses its thought, whose own row then draws nothing.
+  const shownByLine = (index: number): boolean =>
+    turns.leaving.lines.get(turnKeys[index]!)?.reasoning?.message.id === messages[index]!.id
   const rows =
-    unfolded || turns.leaving.size === 0
+    leavingRows.size === 0
       ? answers
       : new Set(
           [
             ...answers,
-            ...[...turns.leaving].filter((index) => drawsOnlyQuietMarker(messages[index]!))
+            ...[...leavingRows].filter(
+              (index) => shownByLine(index) || (!unfolded && drawsOnlyQuietMarker(messages[index]!))
+            )
           ].sort((a, b) => a - b)
         )
   if (rows.size === 0) {
@@ -92,7 +99,7 @@ export function nativeChatUndrawnAnswerSlots(
       // A turn that is still silent, or fading out, changes nothing on an earlier response.
       const newest = newestAfter(
         slot,
-        (index) => !turns.workingRows[index] && !turns.leaving.has(index)
+        (index) => !turns.workingRows[index] && !leavingRows.has(index)
       )
       return newest !== undefined && turnKeys[newest] !== slot.turnKey
     },

@@ -14,6 +14,7 @@ import {
   nativeChatRowContentMetrics,
   type NativeChatRowTypography
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
+import { nativeChatSlotLeavesWhole } from './native-chat-quiet-turn-rows'
 import type { NativeChatTimedRow } from './native-chat-timed-rows'
 import type {
   NativeChatMessageSlot,
@@ -125,6 +126,9 @@ export function markNativeChatActivityJoins(
   const pulledUp =
     (NATIVE_CHAT_ROW_GAP_PX - NATIVE_CHAT_ACTIVITY_ROW_GAP_PX) * (typography?.spacingScale ?? 1)
   let previousBottom = false
+  // The same edge once what fades is gone, and the last thing fading since.
+  let stayingBottom = false
+  let fading: NativeChatMessageSlot | undefined
   for (const slot of slots) {
     const edges = activityEdges(slot)
     if (slot.kind === 'message' && previousBottom && edges.top) {
@@ -132,6 +136,20 @@ export function markNativeChatActivityJoins(
       slot.estimatedHeight -= pulledUp
     }
     previousBottom = edges.bottom
+    if (slot.kind === 'message' && nativeChatSlotLeavesWhole(slot)) {
+      fading = slot
+      continue
+    }
+    const bar = slot.kind === 'message' && slot.leaving === 'bar'
+    const staying = bar ? activityEdges({ ...slot, status: undefined }) : edges
+    if (fading) {
+      const joins = stayingBottom && staying.top
+      if (joins !== (slot.kind === 'message' && slot.followsActivity === true)) {
+        fading.gapAfter = joins ? 'joins' : 'parts'
+      }
+    }
+    fading = bar ? slot : undefined
+    stayingBottom = staying.bottom
   }
 }
 

@@ -1,5 +1,6 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatQuietTurns as quietTurns } from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { foldBotItemNotes } from '../../../../../../shared/bots/items/bot-item-note-runs'
 import {
   nativeChatGeneratedImageAnswers,
@@ -35,7 +36,7 @@ function nativeChatQuietTurns(
     | 'botChat'
   >,
   rows: readonly NativeChatMessage[]
-): { quiet: QuietTurns; leaving: LeavingTurns } {
+): { all: QuietTurns; quiet: QuietTurns; leaving: LeavingTurns } {
   const { turnKeys, turnDiffs, openedPullRequests, turnStatuses, botChat } = input
   const all = quietTurns(
     rows,
@@ -51,13 +52,13 @@ function nativeChatQuietTurns(
       ? new Map(leavingTurns).set(watched.key, watched.line)
       : leavingTurns
   if (lines.size === 0) {
-    return { quiet: all, leaving: NONE_LEAVING }
+    return { all, quiet: all, leaving: NONE_LEAVING }
   }
   const split = (leaving: boolean): QuietTurns => ({
     rows: new Set([...all.rows].filter((index) => lines.has(turnKeys[index]!) === leaving)),
     turns: new Set([...all.turns].filter((key) => lines.has(key) === leaving))
   })
-  return { quiet: split(false), leaving: { ...split(true), lines } }
+  return { all, quiet: split(false), leaving: { ...split(true), lines } }
 }
 
 /** Keeps fading turns as they stood: unsettled, so open and unfolded. */
@@ -70,19 +71,25 @@ export function unsettleNativeChatLeavingTurns(
   }
 }
 
-/** Whether a live line, a fading turn's too, discloses this thought, whose own row then draws nothing. */
-export function nativeChatLiveLineShows(
-  message: NativeChatMessage,
-  turnKey: string | undefined,
-  liveReasoningId: string | null,
-  { lines }: LeavingTurns
-): boolean {
-  return (
-    message.id === liveReasoningId ||
-    (message.role === 'reasoning' &&
-      lines.size > 0 &&
-      lines.get(turnKey ?? '')?.reasoning?.message.id === message.id)
-  )
+/** What of a row fades out: all of it, or only its turn's bar. A row that merges into a newer one
+ *  goes too; a bot's chat first groups it as it stood (`nativeChatBotChatFolds`). */
+export function nativeChatLeavingPart(
+  input: Pick<NativeChatTranscriptSlotsInput, 'unfoldBotUpdates' | 'botChat'>,
+  { rows, turns }: LeavingTurns,
+  row: {
+    message: NativeChatMessage
+    index: number
+    turnKey: string | undefined
+    status: NativeChatTurnStatus | undefined
+  }
+): 'row' | 'bar' | undefined {
+  if (row.message.mergesAway && !input.botChat) {
+    return 'row'
+  }
+  if (rows.size > 0 && !input.unfoldBotUpdates && rows.has(row.index)) {
+    return 'row'
+  }
+  return row.status && turns.has(row.turnKey!) ? 'bar' : undefined
 }
 
 /** Hands each fading turn's live line to its last slot, which it stood under. */
@@ -109,12 +116,13 @@ export function nativeChatShownRows(
   const { turnKeys, turnDiffs, openedPullRequests, workers = [] } = input
   const notes = foldBotItemNotes(input.messages, turnKeys)
   const rows = nativeChatGeneratedImageAnswers(notes, turnKeys, settledTurnKeys, imageSources)
-  const { quiet, leaving } = nativeChatQuietTurns(input, rows)
+  const { all, quiet, leaving } = nativeChatQuietTurns(input, rows)
   const timedAnchors = input.botChat ? nativeChatBotTimedAnchors(rows, input.timedRows) : undefined
   const messages = nativeChatEventPlan(rows, {
     turnKeys,
     workers,
-    quiet,
+    quiet: all,
+    fading: leaving,
     separatesEvents: timedAnchors
       ? (message) =>
           input.unfoldBotUpdates === true ||

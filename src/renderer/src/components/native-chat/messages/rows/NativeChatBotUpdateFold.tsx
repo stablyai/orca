@@ -91,11 +91,23 @@ function UpdateMark({
   }
 }
 
+function FoldRoom({ rows }: { rows: number | undefined }): React.JSX.Element | null {
+  return rows ? (
+    <div aria-hidden className="native-chat-bot-fold-room">
+      <div className="min-h-0 overflow-hidden">
+        {/* One line's height each, as a member draws. */}
+        <div style={{ height: `calc(${rows} * var(--spacing) * 7)` }} />
+      </div>
+    </div>
+  ) : null
+}
+
 export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   updates,
   renderUpdate,
   foldKey,
   arriving = false,
+  makesRoom,
   revealedMember
 }: {
   /** Oldest first; two or more. */
@@ -105,6 +117,8 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   foldKey?: string
   /** Fading in over the row it replaces; its line waits, as that update still shows below. */
   arriving?: boolean
+  /** Open, it makes room for the rows that join it once they have faded out around it. */
+  makesRoom?: { above: number; below: number }
   revealedMember?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -218,6 +232,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
       </div>
       {open ? (
         <div id={detailsId}>
+          <FoldRoom rows={makesRoom?.above} />
           <NativeChatToolRunMembers
             rows={members}
             renderRow={renderMember}
@@ -225,6 +240,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
             revealRowKey={revealKey}
             botUpdates
           />
+          <FoldRoom rows={makesRoom?.below} />
         </div>
       ) : null}
     </div>

@@ -50,7 +50,7 @@ import { chargeNativeChatResponseControls } from './native-chat-response-control
 import { markNativeChatTurnBarJoins } from './native-chat-turn-bar-joins'
 import {
   nativeChatBotIntroTurn,
-  nativeChatLiveLineShows,
+  nativeChatLeavingPart,
   nativeChatShownRows,
   placeNativeChatLeavingLines,
   unsettleNativeChatLeavingTurns
@@ -92,6 +92,9 @@ export type NativeChatMessageSlot = {
   leaving?: 'row' | 'bar'
   /** On such a turn's last slot: the live line it ended under, which goes with it. */
   leavingLine?: NativeChatLiveLine
+  /** On what fades last above a row that stays: how that row's gap changes once it is gone, in the
+   *  closing's own step. */
+  gapAfter?: 'joins' | 'parts'
   /** A fading row right under one of its turn that stays: it holds the small gap between them. */
   joinsStaying?: boolean
   /** Fold prose/tools behind turn status while retaining work that outlives the turn. */
@@ -187,7 +190,7 @@ export function buildNativeChatTranscript(
     actingTurns,
     workingRows,
     hidden: quiet.rows,
-    leaving: leaving.rows
+    leaving
   })
   // Liveness follows the turn frontier, not a call’s stale running flag; undrawn answers are no frontier.
   const speaksOrActs = (row: NativeChatMessage) =>
@@ -259,7 +262,7 @@ export function buildNativeChatTranscript(
         message.mergedInto === undefined &&
         (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
-        !nativeChatLiveLineShows(message, turnKey, liveReasoningId, leaving))
+        message.id !== liveReasoningId)
     if (drawsRow || status || turnDiff || openedPullRequests) {
       slots.push({
         kind: 'message',
@@ -274,12 +277,7 @@ export function buildNativeChatTranscript(
         status: status ?? undefined,
         statusAbove: bar?.above === true && status !== undefined,
         // Always written: a field some rows lack slows building every row.
-        leaving:
-          !input.unfoldBotUpdates && leaving.rows.has(index)
-            ? 'row'
-            : status !== undefined && leaving.turns.has(turnKey!)
-              ? 'bar'
-              : undefined,
+        leaving: nativeChatLeavingPart(input, leaving, { message, index, turnKey, status }),
         folded,
         drawsMessage: drawsRow,
         turnFolds: turnKey !== undefined && foldableTurnKeys.has(turnKey),

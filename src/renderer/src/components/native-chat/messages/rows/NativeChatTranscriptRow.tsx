@@ -159,9 +159,16 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       }
     />
   ) : null
+  const timedRows = members.flatMap(
+    (member) =>
+      context.timedRows?.get(member.id)?.map(({ key, node }) => <div key={key}>{node}</div>) ?? []
+  )
+  // Under a timed row the gap keeps, whatever fades above it.
+  const gapAfter = timedRows.length > 0 ? undefined : slot.gapAfter
+  const afterRow = slot.leavingLine ? undefined : gapAfter
   const statusRow =
     bar && slot.leaving === 'bar' && !leavesWhole ? (
-      <NativeChatQuietTurnLeave gap={slot.statusAbove ? 'below' : 'above'}>
+      <NativeChatQuietTurnLeave gap={slot.statusAbove ? 'below' : 'above'} after={afterRow}>
         {bar}
       </NativeChatQuietTurnLeave>
     ) : (
@@ -193,6 +200,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           updates={updates}
           foldKey={slot.botUpdateKey}
           arriving={slot.replacesRow}
+          makesRoom={slot.makesRoom}
           revealedMember={revealedMember}
           renderUpdate={renderUpdate}
         />
@@ -279,19 +287,25 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           timestamp={message.timestamp}
         />
       ) : null}
-      {members.flatMap(
-        (member) =>
-          context.timedRows?.get(member.id)?.map(({ key, node }) => <div key={key}>{node}</div>) ??
-          []
-      )}
+      {leavesWhole ? null : timedRows}
     </div>
   )
   return (
     <>
-      {leavesWhole ? <NativeChatQuietTurnLeave gap="row">{row}</NativeChatQuietTurnLeave> : row}
+      {leavesWhole ? (
+        <NativeChatQuietTurnLeave gap="row" after={afterRow}>
+          {row}
+        </NativeChatQuietTurnLeave>
+      ) : (
+        row
+      )}
+      {/* These stay when their row goes, so they stand outside what fades. */}
+      {leavesWhole && timedRows.length > 0 ? (
+        <div className="mt-4 flex flex-col gap-4">{timedRows}</div>
+      ) : null}
       {/* Beside the row, not in it: a closing row would cut its last line off first. */}
       {slot.leavingLine ? (
-        <NativeChatQuietTurnLeave gap="line">
+        <NativeChatQuietTurnLeave gap="line" after={gapAfter}>
           <NativeChatTurnActivityLine line={slot.leavingLine} context={context} />
         </NativeChatQuietTurnLeave>
       ) : null}
