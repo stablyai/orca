@@ -85,7 +85,7 @@ function outsideWorkspaceTabsReason(workspaces: readonly string[], t: Translate)
       )
     : t(
         'wslMove.scopeRefused.outsideWorkspaceTabs',
-        'It has open tabs in a folder this distro can’t reach ({{paths}}). Mount its drive in WSL, or close the terminals, files and browser tabs there, then Check again. Chats can stay open.',
+        'This distro can’t reach one or more folders with open tabs ({{paths}}). For each folder, mount its drive in WSL or close the terminals, files and browser tabs there. Then choose Check again. Chats can stay open.',
         { paths }
       )
 }
