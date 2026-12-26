@@ -1,4 +1,4 @@
-import { awaitWithinDeadline } from '../../../shared/concurrency/promise-timeout-fallback'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
