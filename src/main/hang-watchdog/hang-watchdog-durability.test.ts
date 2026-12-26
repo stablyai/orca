@@ -449,6 +449,8 @@ describe('hang watchdog marker-before-spawn ordering, retry, and duration', () =
         tier: 'hang',
         selfRecovered: true
       })
+      // 18 s blocked inside the direct save must not lengthen the recovered freeze's end time.
+      expect(stored?.observations[0]?.resolution?.wallMs).toBe(3_050_250)
       expect(stored?.observations[0]?.watchdogGap).toBeUndefined()
       expect(findUnrecoveredStall(stored?.observations ?? [])).toBeNull()
     } finally {

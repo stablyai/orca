@@ -192,7 +192,11 @@ export function runWatchdog(
       }
       const id = activeStallId
       clearActive()
+      const stall = store.find(id)
       const resolution = captureHangSnapshot()
+      if (syncFallback && stall) {
+        resolution.wallMs = stall.detectedAt + Math.max(0, unresponsiveMs - stall.durationMs)
+      }
       const tier = recoveredTier(store.find(id), resolution, unresponsiveMs, config.timeoutMs)
       update(id, { selfRecovered: true, resolution, tier })
       if (syncFallback) {
