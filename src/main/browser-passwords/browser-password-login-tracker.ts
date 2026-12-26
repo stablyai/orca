@@ -1,6 +1,7 @@
 import type {
   BrowserPasswordFormSummary,
-  BrowserPasswordGuestCapture
+  BrowserPasswordGuestCapture,
+  BrowserPasswordGuestSubmitted
 } from '../../shared/browser/passwords/browser-passwords-types'
 import {
   BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS,
@@ -24,12 +25,14 @@ type Attempt = {
   startedAt: number
   // submitted: still on the same document, and only the form going away counts as success (an
   // in-page route change alone doesn't, as in Chromium); navigating: a cross-document load
-  // started; loaded: the next document is ready and we wait to see if the form comes back.
-  stage: 'submitted' | 'navigating' | 'loaded'
+  // started. After commit, wait for the next document to load and check for a returning form.
+  stage: 'submitted' | 'navigating' | 'committed' | 'loaded'
+  navigationUrl?: string
+  retry?: BrowserPasswordGuestCapture
   cancelTimer: (() => void) | null
 }
 
-type UsernameCandidate = { site: string; username: string; at: number }
+type UsernameCandidate = { site: string; username: string | null; at: number }
 
 type SameDocSuccess = { origin: string; formSignature: string; username: string | null }
 
@@ -47,6 +50,20 @@ const NEXT_DOCUMENT_SETTLE_MS = 2500
 const USERNAME_CANDIDATE_TTL_MS = 5 * 60 * 1000
 const MAX_USERNAME_CANDIDATES = 10
 
+function actionEndpointOf(action: string): string {
+  const url = URL.parse(action)
+  return url ? `${url.origin}${url.pathname}` : action
+}
+
+function sameLogin(a: BrowserPasswordGuestCapture, b: BrowserPasswordGuestCapture): boolean {
+  return (
+    a.formSignature === b.formSignature &&
+    a.username === b.username &&
+    a.password === b.password &&
+    a.newPassword === b.newPassword
+  )
+}
+
 function hasSecret(capture: BrowserPasswordGuestCapture): boolean {
   return Boolean(capture.password || capture.newPassword)
 }
@@ -59,13 +76,15 @@ function hasSecret(capture: BrowserPasswordGuestCapture): boolean {
 export class BrowserPasswordLoginTracker {
   private pendingCapture: { origin: string; capture: BrowserPasswordGuestCapture } | null = null
   private attempt: Attempt | null = null
+  private submittedInDocument = false
   private lastSameDocSuccess: SameDocSuccess | null = null
   private usernameCandidates: UsernameCandidate[] = []
 
   constructor(private readonly options: BrowserPasswordLoginTrackerOptions) {}
 
   typed(origin: string, capture: BrowserPasswordGuestCapture): void {
-    if (hasSecret(capture)) {
+    // After a submission, edits can disambiguate that attempt but cannot start a new one.
+    if (hasSecret(capture) && (!this.submittedInDocument || this.attempt?.stage === 'submitted')) {
       this.pendingCapture = { origin, capture }
     } else if (
       this.pendingCapture?.origin === origin &&
@@ -75,11 +94,24 @@ export class BrowserPasswordLoginTracker {
     }
   }
 
-  submitted(origin: string, capture: BrowserPasswordGuestCapture): void {
+  submitted(origin: string, capture: BrowserPasswordGuestSubmitted, loading = true): void {
     if (!hasSecret(capture)) {
-      if (capture.username) {
+      // A native-only step has no submit gesture. Keep the previous account until it commits.
+      if (capture.source === 'navigate') {
+        this.pendingCapture = { origin, capture }
+      } else if (capture.username) {
         this.rememberUsername(origin, capture.username)
       }
+      return
+    }
+    this.submittedInDocument = true
+    this.lastSameDocSuccess = null
+    // The first request can still commit if the page ignores or cancels the second submission.
+    // A 204 starts navigation but never commits or emits did-fail-load.
+    if (loading && this.attempt?.stage === 'navigating' && this.attempt.origin === origin) {
+      // An ignored Enter followed by a link to the same endpoint cannot confirm a new account.
+      const retry = capture.source === 'navigate' || sameLogin(this.attempt.capture, capture)
+      this.attempt.retry = retry ? capture : undefined
       return
     }
     this.startAttempt(origin, capture, 'submitted')
@@ -90,10 +122,41 @@ export class BrowserPasswordLoginTracker {
     })
   }
 
-  navigationStarted(rendererInitiated: boolean): void {
-    this.lastSameDocSuccess = null
+  navigationStarted(rendererInitiated: boolean, url?: string): void {
+    // A fresh native username step can supersede an unfinished POST or a 204.
+    if (rendererInitiated && this.pendingCapture && !hasSecret(this.pendingCapture.capture)) {
+      const { origin, capture } = this.pendingCapture
+      return this.startAttempt(origin, capture, 'navigating')
+    }
+    // Electron can start an unrelated load without emitting did-fail-load for a superseded POST.
+    const retry = this.attempt?.retry
+    if (this.attempt?.stage === 'navigating' && !retry) {
+      return this.dropAttempt()
+    }
+    const submitted = this.attempt?.stage === 'submitted' ? this.attempt.capture : retry
+    const typed = this.pendingCapture?.capture
+    if (submitted && (retry || (typed && !sameLogin(submitted, typed)))) {
+      // A redirect alone cannot confirm an ignored Enter or a competing login.
+      const endpoint = rendererInitiated && url ? actionEndpointOf(url) : null
+      const submittedAction = submitted.action ?? submitted.documentAction
+      const typedAction = typed?.action ?? typed?.documentAction
+      if (
+        !endpoint ||
+        // A submitter or page handler can override the form action on both requests.
+        (url !== this.attempt?.navigationUrl &&
+          (!submittedAction || actionEndpointOf(submittedAction) !== endpoint)) ||
+        (typed && (!typedAction || actionEndpointOf(typedAction) === endpoint))
+      ) {
+        return this.dropAttempt()
+      }
+    }
+    if (retry && this.attempt) {
+      this.startAttempt(this.attempt.origin, retry, 'navigating')
+    }
     if (this.attempt && (this.attempt.stage === 'submitted' || rendererInitiated)) {
+      this.pendingCapture = null
       this.attempt.stage = 'navigating'
+      this.attempt.navigationUrl = rendererInitiated ? url : undefined
       this.cancelTimer()
       return
     }
@@ -102,22 +165,27 @@ export class BrowserPasswordLoginTracker {
       this.startAttempt(this.pendingCapture.origin, this.pendingCapture.capture, 'navigating')
       return
     }
-    this.pendingCapture = null
     this.dropAttempt()
   }
 
   navigated(httpStatus: number): void {
-    if (this.attempt?.stage !== 'navigating') {
-      return
+    this.submittedInDocument = false
+    this.lastSameDocSuccess = null
+    // A committed request cannot confirm a different submission that never started navigating.
+    if (this.attempt?.stage !== 'navigating' || httpStatus >= 400) {
+      return this.dropAttempt()
     }
-    if (httpStatus >= 400) {
-      this.dropAttempt()
+    if (!hasSecret(this.attempt.capture)) {
+      this.rememberUsername(this.attempt.origin, this.attempt.capture.username)
+      return this.dropAttempt()
     }
+    this.attempt.retry = undefined
+    this.attempt.stage = 'committed'
   }
 
   /** The next document is parsed; from here it has a moment to show the same form again. */
   documentReady(): void {
-    if (this.attempt?.stage === 'navigating') {
+    if (this.attempt?.stage === 'committed') {
       this.awaitSettle()
     }
   }
@@ -139,22 +207,22 @@ export class BrowserPasswordLoginTracker {
 
   formGone(formSignature: string): void {
     const attempt = this.attempt
-    if (
-      attempt &&
-      attempt.stage !== 'navigating' &&
-      attempt.capture.formSignature === formSignature
-    ) {
+    if (attempt?.stage === 'submitted' && attempt.capture.formSignature === formSignature) {
       this.succeed()
     }
   }
 
-  formReturned(formSignature: string): void {
+  formReturned(formSignature: string, reason: 'return' | 'edit' = 'return'): void {
+    if (this.attempt?.retry?.formSignature === formSignature) {
+      this.attempt.retry = undefined
+    }
     if (
       this.attempt?.stage === 'submitted' &&
       this.attempt.capture.formSignature === formSignature
     ) {
-      if (this.attempt.capture.username && !this.peekUsername(this.attempt.origin)) {
-        this.rememberUsername(this.attempt.origin, this.attempt.capture.username)
+      const { origin, capture } = this.attempt
+      if (capture.username && this.peekUsername(origin) === undefined) {
+        this.rememberUsername(origin, reason === 'return' ? capture.username : null)
       }
       this.dropAttempt()
       return
@@ -162,8 +230,8 @@ export class BrowserPasswordLoginTracker {
     if (this.lastSameDocSuccess?.formSignature === formSignature) {
       const retracted = this.lastSameDocSuccess
       this.lastSameDocSuccess = null
-      if (retracted.username && !this.peekUsername(retracted.origin)) {
-        this.rememberUsername(retracted.origin, retracted.username)
+      if (retracted.username && this.peekUsername(retracted.origin) === undefined) {
+        this.rememberUsername(retracted.origin, reason === 'return' ? retracted.username : null)
       }
       this.options.onLoginRetracted?.()
     }
@@ -171,8 +239,8 @@ export class BrowserPasswordLoginTracker {
 
   dispose(): void {
     this.dropAttempt()
+    this.submittedInDocument = false
     this.lastSameDocSuccess = null
-    this.pendingCapture = null
     this.usernameCandidates = []
   }
 
@@ -183,15 +251,19 @@ export class BrowserPasswordLoginTracker {
   ): void {
     this.cancelTimer()
     this.pendingCapture = null
-    this.lastSameDocSuccess = null
-    if (capture.username) {
+    const previous = this.peekUsername(origin)
+    // An edit invalidates the account. Even an unnamed save could replace another credential.
+    if (!capture.username && previous === null) {
+      return this.dropAttempt()
+    }
+    if (capture.username && hasSecret(capture)) {
       // Clear any earlier site candidate so a later formReturned remembers this attempt's username.
       this.clearUsername(origin)
     }
     this.attempt = {
       origin,
       capture,
-      fallbackUsername: capture.username ? null : this.peekUsername(origin),
+      fallbackUsername: capture.username ? null : (previous ?? null),
       startedAt: this.options.now(),
       stage,
       cancelTimer: null
@@ -253,7 +325,7 @@ export class BrowserPasswordLoginTracker {
     }
   }
 
-  private rememberUsername(origin: string, username: string): void {
+  private rememberUsername(origin: string, username: string | null): void {
     const site = registrableDomainOf(origin)
     if (!site) {
       return
@@ -264,13 +336,13 @@ export class BrowserPasswordLoginTracker {
     ].slice(0, MAX_USERNAME_CANDIDATES)
   }
 
-  private peekUsername(origin: string): string | null {
+  private peekUsername(origin: string): string | null | undefined {
     const site = registrableDomainOf(origin)
     const cutoff = this.options.now() - USERNAME_CANDIDATE_TTL_MS
     const candidate = this.usernameCandidates.find(
       (entry) => entry.site === site && entry.at >= cutoff
     )
-    return candidate?.username ?? null
+    return candidate?.username
   }
 
   private clearUsername(origin: string, maxAt = Number.POSITIVE_INFINITY): void {

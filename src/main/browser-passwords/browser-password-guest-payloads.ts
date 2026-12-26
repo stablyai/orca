@@ -93,6 +93,7 @@ export function readBrowserPasswordCapture(value: unknown): BrowserPasswordGuest
   }
   return {
     ...summary,
+    documentAction: isText(value.documentAction, MAX_SHORT_TEXT) ? value.documentAction : undefined,
     username: username || null,
     password: password || null,
     newPassword: newPassword || null
@@ -105,7 +106,7 @@ export function readBrowserPasswordSubmitted(value: unknown): BrowserPasswordGue
     return null
   }
   const { source } = value
-  return source === 'submit' || source === 'enter' || source === 'button'
+  return source === 'submit' || source === 'enter' || source === 'button' || source === 'navigate'
     ? { ...capture, source }
     : null
 }

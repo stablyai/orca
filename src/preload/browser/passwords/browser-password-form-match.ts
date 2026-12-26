@@ -5,6 +5,8 @@ import {
 } from '../../../shared/browser/passwords/browser-password-same-form'
 import {
   actionOf,
+  fieldRoleOf,
+  formRootOf,
   isRenderedElement,
   type BrowserPasswordFormRoot,
   type BrowserPasswordFormScanner,
@@ -69,6 +71,47 @@ export function snapshotWatchedForm(
       .filter((field) => field !== null)
       .map((field) => new WeakRef(field.element))
   }
+}
+
+export function isWatchedFieldEdit(
+  scanner: BrowserPasswordFormScanner,
+  input: HTMLInputElement,
+  snapshot: WatchedFormSnapshot
+): boolean {
+  if (snapshot.fields.some((field) => field.deref() === input)) {
+    return true
+  }
+  const original = snapshot.root.deref()
+  const root = formRootOf(input)
+  const active = (ref: WeakRef<HTMLInputElement>): boolean => {
+    const field = ref.deref()
+    return Boolean(field?.isConnected && !field.disabled && isRenderedElement(field))
+  }
+  if (root === original ? snapshot.fields.every(active) : snapshot.fields.some(active)) {
+    return false
+  }
+  // Confirm the field belongs to a credential form before retracting a login on a remount.
+  if (root !== original || !snapshot.isFormRoot) {
+    const name = input.name || input.id
+    const { usernameFieldName, passwordFieldName } = snapshot.summary
+    if (
+      root instanceof HTMLFormElement !== snapshot.isFormRoot ||
+      !name ||
+      (name !== passwordFieldName && name !== usernameFieldName)
+    ) {
+      return false
+    }
+  }
+  const form = scanner.scanFormOf(input, {
+    replacementUsername: snapshot.hasUsernameField ? snapshot.usernameAttrName : null
+  })
+  return (
+    form !== null &&
+    hasVisibleCredentialField(form) &&
+    fieldRoleOf(form, input) !== null &&
+    isSamePasswordFormKind(form.parsed.kind, snapshot.summary.kind) &&
+    matchesWatchedForm(scanner, form, snapshot)
+  )
 }
 
 export function isWatchedFormOffScreen(snapshot: WatchedFormSnapshot): boolean {

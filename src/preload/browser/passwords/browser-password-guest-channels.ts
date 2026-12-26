@@ -10,6 +10,7 @@ export const PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS = {
   submitted: 'browserPasswords:guest:submitted',
   formGone: 'browserPasswords:guest:formGone',
   formReturned: 'browserPasswords:guest:formReturned',
+  formEdited: 'browserPasswords:guest:formEdited',
   fieldFocused: 'browserPasswords:guest:fieldFocused',
   fieldBlurred: 'browserPasswords:guest:fieldBlurred',
   fillResult: 'browserPasswords:guest:fillResult'
