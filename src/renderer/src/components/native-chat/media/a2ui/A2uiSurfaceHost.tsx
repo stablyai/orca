@@ -1,0 +1,108 @@
+import { A2uiSurface } from '@a2ui/react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { parseA2uiFenceSource } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-fence'
+import type {
+  A2uiCreateSurface,
+  A2uiWireMessage
+} from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { sendStructuredAgentSessionMessage } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
+import { useNativeChatVisualTheme } from '../visuals/use-native-chat-visual-theme'
+import { createA2uiActionSender } from './native-chat-a2ui-action'
+import { getA2uiProcessor } from './native-chat-a2ui-processor-registry'
+
+// A re-fed createSurface for a live surfaceId fails as one error envelope, so remounts and replays feed once.
+const fedSources = new Set<string>()
+
+// The wire envelopes' index signatures keep a bare property access at unknown; the guard re-types it.
+function namesCreateSurface(
+  message: A2uiWireMessage
+): message is A2uiWireMessage & { createSurface: A2uiCreateSurface } {
+  return 'createSurface' in message
+}
+
+/** The fence body's surfaces: one per surfaceId its createSurface messages name, off the session's live processor. */
+export function A2uiSurfaceHost({
+  messageId,
+  source,
+  fallback
+}: {
+  messageId: string
+  source: string
+  /** What the base document renderers draw when no surface can come of the fence. */
+  fallback: ReactNode
+}): React.JSX.Element | null {
+  // The render reads the processor's mutable surfaces map; the compiler can't see inside
+  // getSurfaces(), so it would cache the element on keys the map's mutations never change.
+  'use no memo'
+  const owner = useNativeChatVisualOwner()
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const theme = useNativeChatVisualTheme(containerRef)
+  const [, setSurfaceCount] = useState(0)
+
+  const parsed = useMemo(
+    () => (owner === null ? undefined : parseA2uiFenceSource(source)),
+    [owner, source]
+  )
+  const sendAction =
+    owner === null
+      ? undefined
+      : createA2uiActionSender({
+          sessionId: owner.sessionId,
+          target: owner.target,
+          sender: sendStructuredAgentSessionMessage
+        })
+  const processor =
+    owner !== null && parsed?.status === 'parsed'
+      ? getA2uiProcessor(owner.sessionId, (payload) => sendAction?.(payload))
+      : undefined
+
+  const createdIds = useMemo(
+    () =>
+      parsed?.status === 'parsed'
+        ? parsed.messages.flatMap((message) =>
+            namesCreateSurface(message) ? [message.createSurface.surfaceId] : []
+          )
+        : [],
+    [parsed]
+  )
+
+  useEffect(() => {
+    if (owner === null || processor === undefined || parsed?.status !== 'parsed') {
+      return
+    }
+    const bump = (): void => setSurfaceCount((count) => count + 1)
+    const created = processor.onSurfaceCreated(bump)
+    const deleted = processor.onSurfaceDeleted(bump)
+    const key = `${owner.sessionId}|${messageId}|${source}`
+    if (!fedSources.has(key)) {
+      fedSources.add(key)
+      // Synchronous on purpose: basic-catalog messages need no RPC, and an async feed yields
+      // between the bump that schedules the render and the surface landing in it. A createSurface
+      // re-emitted by another message comes back as one error envelope; its live surface renders.
+      processor.processMessagesWithErrors(parsed.messages)
+    }
+    // The surface may predate this host — a later turn's update fence — so read the processor again.
+    bump()
+    return () => {
+      created.unsubscribe()
+      deleted.unsubscribe()
+    }
+  }, [messageId, owner, parsed, processor, source])
+
+  if (owner === null || parsed === undefined || parsed.status === 'malformed') {
+    return <>{fallback}</>
+  }
+  if (createdIds.length === 0) {
+    return null
+  }
+  const surfaces = processor?.getSurfaces()
+  return (
+    <div ref={containerRef} className={theme.colorScheme === 'dark' ? 'a2ui-dark' : 'a2ui-light'}>
+      {createdIds.map((id) => {
+        const surface = surfaces?.get(id)
+        return surface === undefined ? null : <A2uiSurface key={id} surface={surface} />
+      })}
+    </div>
+  )
+}

@@ -31,9 +31,6 @@ export const A2uiUpdateDataModelSchema = z.looseObject({
 export const A2uiDeleteSurfaceSchema = z.looseObject({ surfaceId: z.string() })
 
 export type A2uiCreateSurface = z.infer<typeof A2uiCreateSurfaceSchema>
-export type A2uiUpdateComponents = z.infer<typeof A2uiUpdateComponentsSchema>
-export type A2uiUpdateDataModel = z.infer<typeof A2uiUpdateDataModelSchema>
-export type A2uiDeleteSurface = z.infer<typeof A2uiDeleteSurfaceSchema>
 
 // Version is required on every envelope — web_core's VersionAdapterFactory resolves it per payload.
 // The union is on which envelope key is present; an object carrying no known key routes nowhere.

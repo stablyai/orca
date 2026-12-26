@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { ActionPayload } from '@a2ui/web_core/v1_0'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createA2uiActionSender, serializeA2uiActionPayload } from './native-chat-a2ui-action'
 
 const TARGET: RuntimeClientTarget = { kind: 'local' }

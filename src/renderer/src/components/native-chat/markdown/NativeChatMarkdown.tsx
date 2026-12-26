@@ -23,7 +23,7 @@ import { cn } from '@/lib/class-names'
 import { withoutPendingCodexAutomationCard } from '../../../../../shared/agent-session/view/messages/codex-automation-cards'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
-import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
+import { useExtensions } from './use-native-chat-extensions'
 import {
   useNativeChatFileLinkExists,
   useNativeChatFileLinkWindowsHost,
@@ -98,8 +98,6 @@ type NativeChatMarkdownProps = Omit<
   renderImages?: boolean
 }
 
-const NO_NAMES: readonly string[] = []
-
 const renderNativeChatCarouselImage: CommentMarkdownCarouselImageRenderer = (image) => (
   <NativeChatMarkdownImage src={image.src} alt={image.alt} />
 )
@@ -112,7 +110,7 @@ function withFileDestinations(
   slackMentions = false,
   slackPeople: SlackPeople | null = null
 ): CommentMarkdownExtension {
-  const names = mentionNames ?? (slackMentions || slackPeople ? NO_NAMES : null)
+  const names = mentionNames ?? (slackMentions || slackPeople ? [] : null)
   const mentions = names
     ? createNativeChatMentionExtension(
         names,
@@ -351,35 +349,36 @@ export function NativeChatMarkdown({
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
   const wordFadeArmed = useWordFadeArmed(fadeFrom !== undefined && fadeAnimates)
-  const visualExtension = useNativeChatVisualMarkdownExtension(visualMessageId)
+  const { visualExtension, a2uiExtension } = useExtensions(visualMessageId, props.renderCodeBlock)
   const mentionNames = withBoundBotMentions(useContext(NativeChatMentionNamesContext), content)
   const everyone = useContext(NativeChatMentionEveryoneContext)
   // A Slack message's drawn form has its tokens drawn already.
   const chatSlackPeople = useContext(NativeChatSlackPeopleContext)
   const slackPeople = slackMentions ? null : chatSlackPeople
-  const extension = useMemo(
-    () =>
-      createNativeChatImageExtension(
-        visualExtension,
-        onLinkClick,
-        mentionNames,
-        everyone,
-        slackMentions,
-        slackPeople,
-        renderImages,
-        variant === 'document'
-      ),
-    [
-      everyone,
-      mentionNames,
+  const extension = useMemo(() => {
+    const base = createNativeChatImageExtension(
+      visualExtension,
       onLinkClick,
-      renderImages,
+      mentionNames,
+      everyone,
       slackMentions,
       slackPeople,
-      variant,
-      visualExtension
-    ]
-  )
+      renderImages,
+      variant === 'document'
+    )
+    // a2ui spreads last so its pre/code win; nothing else in the chain defines them.
+    return { ...base, components: { ...base.components, ...a2uiExtension?.components } }
+  }, [
+    a2uiExtension,
+    everyone,
+    mentionNames,
+    onLinkClick,
+    renderImages,
+    slackMentions,
+    slackPeople,
+    variant,
+    visualExtension
+  ])
   const fileLinkExists = useNativeChatFileLinkExists(
     linkifyFilePaths && onLinkClick !== undefined,
     streaming

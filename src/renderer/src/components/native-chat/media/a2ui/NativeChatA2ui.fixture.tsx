@@ -1,0 +1,141 @@
+import type { ReactNode } from 'react'
+import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
+import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
+import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+
+const OWNER = {
+  target: { kind: 'local' as const },
+  sessionId: 'fixture-a2ui',
+  worktreeId: 'wt-1'
+}
+
+const BASIC_CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
+
+// The basic-catalog surface criterion 1 names: a Card with a Column, a bound Text and a Button.
+const ORDER_SURFACE = {
+  version: '1.0',
+  createSurface: {
+    surfaceId: 'order_summary',
+    catalogId: BASIC_CATALOG,
+    components: [
+      { id: 'root', component: 'Card', child: 'col' },
+      { id: 'col', component: 'Column', children: ['headline', 'confirm_btn'] },
+      { id: 'headline', component: 'Text', text: { '@path': '/summaryText' } },
+      {
+        id: 'confirm_btn',
+        component: 'Button',
+        child: 'confirm_label',
+        variant: 'primary',
+        action: {
+          event: { name: 'confirm_order', context: { orderId: { '@path': '/orderId' } } }
+        }
+      },
+      { id: 'confirm_label', component: 'Text', text: 'Confirm order' }
+    ],
+    dataModel: { orderId: 'ORD-4821', summaryText: '2 items ready' }
+  }
+}
+
+// Neighbors a2ui must not disturb: a json fence and inline code beside the surface.
+const BASIC_SOURCE = [
+  'Your order is ready. The `json` fence and the `inline code` beside the surface stay code:',
+  '',
+  '```json',
+  '{"theme": "dark"}',
+  '```',
+  '',
+  '```a2ui',
+  JSON.stringify(ORDER_SURFACE),
+  '```'
+].join('\n')
+
+// An open fence mid-stream: the body so far is truncated JSON, so the fence renders as code.
+const STREAMING_SOURCE = [
+  'Streaming in — the fence is still open:',
+  '',
+  '```a2ui',
+  `{"version":"1.0","createSurface":{"surfaceId":"live","catalogId":"${BASIC_CATALOG}",`,
+  '"components":[{"id":"root","component":"Text","text":"still arr'
+].join('\n')
+
+// The later turn's update has no createSurface of its own; it lands on the first message's live surface.
+const CREATE_SOURCE = [
+  'First turn creates the surface:',
+  '',
+  '```a2ui',
+  JSON.stringify(ORDER_SURFACE),
+  '```'
+].join('\n')
+
+const UPDATE_SOURCE = [
+  'A later turn updates the same surface:',
+  '',
+  '```a2ui',
+  JSON.stringify({
+    version: '1.0',
+    updateComponents: {
+      surfaceId: 'order_summary',
+      components: [{ id: 'headline', component: 'Text', text: 'Order shipped — on its way' }]
+    }
+  }),
+  '```'
+].join('\n')
+
+const MALFORMED_SOURCE = [
+  'The agent emitted broken JSON:',
+  '',
+  '```a2ui',
+  '{"version":"1.0","createSurface":{"surfaceId":"broken",',
+  '```'
+].join('\n')
+
+function FixtureRow({ children }: { children: ReactNode }): React.JSX.Element {
+  return (
+    <NativeChatVisualOwnerContext.Provider value={OWNER}>
+      <div
+        className="native-chat-appearance bg-chat-canvas p-4"
+        style={nativeChatAppearanceStyle({})}
+      >
+        {children}
+      </div>
+    </NativeChatVisualOwnerContext.Provider>
+  )
+}
+
+function message(content: string, messageId: string): React.JSX.Element {
+  return (
+    <NativeChatMarkdown
+      content={content}
+      variant="document"
+      visualMessageId={messageId}
+      renderCodeBlock={NativeChatCodeBlock}
+    />
+  )
+}
+
+export const basic = defineFixture({
+  width: 640,
+  render: () => <FixtureRow>{message(BASIC_SOURCE, 'msg-basic')}</FixtureRow>
+})
+
+export const streaming = defineFixture({
+  width: 640,
+  render: () => <FixtureRow>{message(STREAMING_SOURCE, 'msg-streaming')}</FixtureRow>
+})
+
+export const laterTurn = defineFixture({
+  width: 640,
+  render: () => (
+    <FixtureRow>
+      {message(CREATE_SOURCE, 'msg-later-create')}
+      {message(UPDATE_SOURCE, 'msg-later-update')}
+    </FixtureRow>
+  )
+})
+
+export const malformed = defineFixture({
+  width: 640,
+  render: () => <FixtureRow>{message(MALFORMED_SOURCE, 'msg-malformed')}</FixtureRow>
+})

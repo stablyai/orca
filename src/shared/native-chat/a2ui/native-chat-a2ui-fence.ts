@@ -6,6 +6,7 @@
 
 import * as z from 'zod'
 
+import { errorMessage } from '../../errors/error-message'
 import { A2uiMessageSchema, type A2uiWireMessage } from './native-chat-a2ui-schemas'
 
 // CommonMark fences: a backtick opener's info string has no backtick; a closer has no info string.
@@ -119,5 +120,5 @@ function failureReason(error: unknown): string {
     const path = detail.path.join('.')
     return path.length > 0 ? `${path}: ${detail.message}` : detail.message
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
