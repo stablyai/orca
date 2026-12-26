@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { resolveGitUpstreamStatus } from '../../../../src/shared/git/remotes/git-effective-upstream'
+import { getEffectiveGitUpstreamStatus } from '../../../../src/shared/git/remotes/git-effective-upstream'
 import { runMobileGitSyncSteps } from './use-mobile-git-requests'
 
 const roots: string[] = []
@@ -53,15 +53,13 @@ function hostFor(repo: string) {
       case 'git.push':
         return git(repo, 'push', '-q')
       case 'git.upstreamStatus':
-        return (
-          await resolveGitUpstreamStatus(
-            async (args) => ({ stdout: git(repo, ...args) }),
-            // `git cherry` marks a commit with `-` when HEAD has the same change.
-            async (upstream) => ({
-              behindCommitsArePatchEquivalent: !git(repo, 'cherry', 'HEAD', upstream).includes('+')
-            })
-          )
-        ).status
+        return await getEffectiveGitUpstreamStatus(
+          async (args) => ({ stdout: git(repo, ...args) }),
+          // `git cherry` marks a commit with `-` when HEAD has the same change.
+          async (upstream) => ({
+            behindCommitsArePatchEquivalent: !git(repo, 'cherry', 'HEAD', upstream).includes('+')
+          })
+        )
       default:
         throw new Error(method)
     }

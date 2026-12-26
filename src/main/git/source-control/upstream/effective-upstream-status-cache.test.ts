@@ -297,7 +297,8 @@ it('pushes to a former name only where git would, and over the remote tip that w
   for (const [key, value] of [
     ['branch.renamed.pushRemote', 'fork'],
     ['remote.pushDefault', 'fork'],
-    ['remote.origin.push', 'refs/heads/renamed:refs/heads/other']
+    ['remote.origin.push', 'refs/heads/renamed:refs/heads/other'],
+    ['remote.origin.push', 'HEAD:refs/heads/other']
   ]) {
     expect(await poll(sibling), key).toMatchObject({ formerBranchTip })
     git(work, ['config', key, value])
@@ -315,7 +316,19 @@ it('pushes to a former name only where git would, and over the remote tip that w
   git(pusher, ['switch', '-q', 'feat'])
   await commitFile(pusher, 'theirs.txt')
   git(pusher, ['push', '-q', 'origin', 'feat'])
-  git(sibling, ['fetch', '-q'])
+  const runGit = gitRunner.gitExecFileAsync
+  vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation(async (args, options) => {
+    const result = await runGit(args, options)
+    if (args[0] === 'rev-list') {
+      git(sibling, ['fetch', '-q'])
+    }
+    return result
+  })
+  expect(await poll(sibling), 'fetch lands during the comparison').toMatchObject({
+    behind: 1,
+    formerBranchTip
+  })
+  expect(git(sibling, ['rev-parse', 'origin/feat'])).not.toBe(formerBranchTip)
   await expect(gitPush(sibling, false, formerName, { forceWithLease: true })).rejects.toThrow()
   const theirs = git(pusher, ['rev-parse', 'HEAD'])
   expect(git(pusher, ['ls-remote', 'origin', 'feat'])).toContain(theirs)

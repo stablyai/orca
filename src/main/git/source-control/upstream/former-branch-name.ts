@@ -29,11 +29,14 @@ export async function readSoleFormerBranchTip(
 ): Promise<string | null> {
   const formerRef = `refs/heads/${formerName}`
   const upstreamRef = `refs/remotes/origin/${formerName}`
-  const { stdout } = await runGit([
-    'for-each-ref',
-    '--format=%(refname) %(upstream) %(push:remotename) %(push:remoteref) %(objectname)',
-    'refs/heads/',
-    upstreamRef
+  const [{ stdout }, pushRefspec] = await Promise.all([
+    runGit([
+      'for-each-ref',
+      '--format=%(refname) %(upstream) %(push:remotename) %(push:remoteref) %(objectname)',
+      'refs/heads/',
+      upstreamRef
+    ]),
+    getGitConfigValue(runGit, 'remote.origin.push')
   ])
   const rows = stdout.split(/\r?\n/).map((line) => line.split(' '))
   const claims = rows.filter(([ref, upstream]) => ref === formerRef || upstream === upstreamRef)
@@ -42,7 +45,8 @@ export async function readSoleFormerBranchTip(
     claims.length !== 1 ||
     ref !== `refs/heads/${branchName}` ||
     pushRemote !== 'origin' ||
-    (pushRef && pushRef !== formerRef)
+    // Git names no destination for a refspec that starts at HEAD or at a short branch name.
+    ((pushRef || pushRefspec) && pushRef !== formerRef)
   ) {
     return null
   }

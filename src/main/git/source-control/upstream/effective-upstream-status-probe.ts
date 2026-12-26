@@ -123,17 +123,18 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
     try {
       const runGit = (args: string[]): Promise<{ stdout: string }> =>
         gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
-      const [status, formerBranchTip] = await Promise.all([
-        getGitUpstreamStatusForUpstreamName(runGit, cached.upstream),
-        // Another branch can take the old name or its upstream while this entry is cached.
-        cached.upstreamIsFormerBranchName
-          ? readSoleFormerBranchTip(runGit, branchName, cached.upstream.branchName)
-          : null
-      ])
-      return {
-        status: formerBranchTip ? { ...status, formerBranchTip } : status,
-        probedSameNameOriginRef: false
-      }
+      // Another branch can take the old name or its upstream while this entry is cached.
+      const formerBranchTip = cached.upstreamIsFormerBranchName
+        ? await readSoleFormerBranchTip(runGit, branchName, cached.upstream.branchName)
+        : null
+      const status = await getGitUpstreamStatusForUpstreamName(
+        runGit,
+        cached.upstream,
+        undefined,
+        branchName,
+        formerBranchTip
+      )
+      return { status, probedSameNameOriginRef: false }
     } catch (error) {
       // Aborts prove nothing about ref state; retain the warm name cache.
       if (options.signal?.aborted) {
@@ -204,20 +205,17 @@ async function probeEffectiveUpstreamStatus(
   probedSameNameOriginRef: boolean
 }> {
   let probedSameNameOriginRef = false
-  const runGit = (args: string[]): Promise<{ stdout: string }> =>
-    gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
-  const { status, upstream } = await resolveGitUpstreamStatus((args) => {
-    if (args[0] === 'rev-parse' && args.includes(`refs/remotes/origin/${branchName}`)) {
-      probedSameNameOriginRef = true
-    }
-    return runGit(args)
-  })
-  const formerBranchTip = upstream && (await readOwnedFormerBranchTip(runGit, branchName, upstream))
-  return {
-    status: formerBranchTip ? { ...status, formerBranchTip } : status,
-    upstream,
-    probedSameNameOriginRef
-  }
+  const { status, upstream } = await resolveGitUpstreamStatus(
+    (args) => {
+      if (args[0] === 'rev-parse' && args.includes(`refs/remotes/origin/${branchName}`)) {
+        probedSameNameOriginRef = true
+      }
+      return gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
+    },
+    undefined,
+    readOwnedFormerBranchTip
+  )
+  return { status, upstream, probedSameNameOriginRef }
 }
 
 export function shouldProbeEffectiveUpstreamStatus(

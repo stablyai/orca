@@ -211,14 +211,26 @@ export async function resolveEffectiveGitUpstream(
   return resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
 }
 
+type FormerBranchTipReader = (
+  runGit: GitCommandRunner,
+  branchName: string,
+  upstream: EffectiveGitUpstream
+) => Promise<string | null>
+
+export async function getEffectiveGitUpstreamStatus(
+  execGit: GitCommandRunner,
+  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
+  readFormerBranchTip?: FormerBranchTipReader
+): Promise<GitUpstreamStatus> {
+  return (await resolveGitUpstreamStatus(execGit, probeDivergedUpstream, readFormerBranchTip))
+    .status
+}
+
 export async function resolveGitUpstreamStatus(
   execGit: GitCommandRunner,
-  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
-): Promise<{
-  upstream: EffectiveGitUpstream | null
-  status: GitUpstreamStatus
-  currentBranchName: string | null
-}> {
+  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
+  readFormerBranchTip?: FormerBranchTipReader
+): Promise<{ upstream: EffectiveGitUpstream | null; status: GitUpstreamStatus }> {
   const runGit = createGitConfigSnapshotRunner(execGit)
   const [currentBranchName, configured] = await Promise.all([
     getGitCurrentBranchName(runGit),
@@ -226,20 +238,17 @@ export async function resolveGitUpstreamStatus(
   ])
   const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
   if (!upstream) {
-    return {
-      upstream,
-      status: await getNoGitUpstreamStatus(runGit, currentBranchName),
-      currentBranchName
-    }
+    return { upstream, status: await getNoGitUpstreamStatus(runGit, currentBranchName) }
   }
 
   const status = await getGitUpstreamStatusForUpstreamName(
     runGit,
     upstream,
     probeDivergedUpstream,
-    currentBranchName ?? undefined
+    currentBranchName ?? undefined,
+    currentBranchName && (await readFormerBranchTip?.(runGit, currentBranchName, upstream))
   )
-  return { upstream, status, currentBranchName }
+  return { upstream, status }
 }
 
 /** Uses the resolver plain Push uses; first-publish, refusals and read errors count as elsewhere. */
@@ -296,10 +305,12 @@ export async function getGitUpstreamStatusForUpstreamName(
   runGit: GitCommandRunner,
   upstream: EffectiveGitUpstream,
   probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>,
-  currentBranchName?: string
+  currentBranchName?: string,
+  formerBranchTip?: string | null
 ): Promise<GitUpstreamStatus> {
   const { upstreamName } = upstream
-  const ref = effectiveGitUpstreamRef(upstream)
+  // Force Push leases on this commit, so compare with it and not with a ref that a fetch can move.
+  const ref = formerBranchTip || effectiveGitUpstreamRef(upstream)
   const { stdout } = await runGit(['rev-list', '--left-right', '--count', `HEAD...${ref}`])
   const counts = parseGitRevListAheadBehindCounts(stdout)
   if (counts.status === 'unexpected-field-count') {
@@ -328,6 +339,7 @@ export async function getGitUpstreamStatusForUpstreamName(
     upstreamName,
     ahead: counts.ahead,
     behind: counts.behind,
+    ...(formerBranchTip ? { formerBranchTip } : {}),
     ...(diverged
       ? {
           ...(diverged.behindCommitsArePatchEquivalent !== undefined

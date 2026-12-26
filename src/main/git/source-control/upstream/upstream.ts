@@ -17,7 +17,7 @@ import {
   isNoUpstreamError,
   normalizeGitErrorMessage
 } from '../../../../shared/git/remotes/git-remote-error'
-import { resolveGitUpstreamStatus } from '../../../../shared/git/remotes/git-effective-upstream'
+import { getEffectiveGitUpstreamStatus } from '../../../../shared/git/remotes/git-effective-upstream'
 import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publish-target-status'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
@@ -177,18 +177,12 @@ async function readUpstreamStatus(
         probeDivergedUpstream(worktreePath, upstreamName, options)
       )
     }
-    const { status, upstream, currentBranchName } = await resolveGitUpstreamStatus(
+    return await getEffectiveGitUpstreamStatus(
       runGit,
-      (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
+      (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options),
+      (git, branchName, upstream) =>
+        readFormerBranchTip(git, worktreePath, branchName, upstream, options)
     )
-    const formerBranchTip =
-      upstream &&
-      currentBranchName &&
-      (await readFormerBranchTip(runGit, worktreePath, currentBranchName, upstream, options))
-    // Force Push leases on this tip, so it must be the one that was compared, not one fetched since.
-    return formerBranchTip
-      ? { ...status, formerBranchTip: status.upstreamOid ?? formerBranchTip }
-      : status
   } catch (error) {
     // Suppress only proven no-upstream errors; auth, corruption and unavailable repos must surface.
     if (isNoUpstreamError(error)) {
