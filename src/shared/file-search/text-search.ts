@@ -17,6 +17,7 @@ import {
 } from './text-search-paths'
 import { ripgrepMatchRanges } from '../ripgrep/ripgrep-match-offsets'
 import { decodeRipgrepLine } from '../ripgrep/ripgrep-line-decoding'
+import { escapeGlobPath } from '../quick-open/quick-open-filter'
 import { ripgrepPatternModeArgs } from '../ripgrep/ripgrep-pattern-mode-args'
 
 export type SearchAccumulator = {
@@ -45,6 +46,18 @@ export type SearchOptionsLike = Pick<
 > & {
   /** Replaces the include globs with an ignore file, plus the include's own negated globs. */
   includeRules?: { ignoreFilePath: string; excludeGlobs: readonly string[] }
+  /** Root-relative, `/`-separated folders to skip. */
+  excludePathPrefixes?: readonly string[]
+}
+
+// Windows fails to start a process whose command line exceeds 32,767 characters.
+const MAX_EXCLUDE_FOLDER_GLOB_CHARS = 16_000
+
+function excludeFolderGlobs(prefixes: readonly string[]): string[] {
+  let chars = 0
+  return prefixes
+    .map((prefix) => `!/${escapeGlobPath(prefix)}`)
+    .filter((glob) => (chars += glob.length + '--glob "" '.length) <= MAX_EXCLUDE_FOLDER_GLOB_CHARS)
 }
 
 /** Use target . or one root-relative folder, with cwd at the search root so anchored globs match root-relative paths. */
@@ -67,6 +80,7 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
       '--glob',
       glob
     ]),
+    ...excludeFolderGlobs(opts.excludePathPrefixes ?? []).flatMap((glob) => ['--glob', glob]),
     // Last so a broad include like `*` cannot re-include VCS metadata; later rg globs win.
     '--glob',
     '!{.git,.jj}',

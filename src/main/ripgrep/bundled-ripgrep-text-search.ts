@@ -42,6 +42,7 @@ import {
 import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { bundledRipgrepUnavailableError } from './bundled-ripgrep-path'
 import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
+import { nestedWorktreesToSkip } from './nested-worktree-prefixes'
 import { stopBundledRipgrep } from './bundled-ripgrep-stop'
 
 // NTFS permits POSIX-created names/types Windows rg cannot open (1/2/1920); skip them without truncating the search.
@@ -60,7 +61,7 @@ async function isRealFolderInRoot(rootPath: string, segments: string[]): Promise
 }
 
 type BundledTextSearch = {
-  options: SearchOptions
+  options: SearchOptions & SearchOptionsLike
   rootPath: string
   resultRootPath: string
   wslDistro?: string
@@ -70,9 +71,15 @@ type BundledTextSearch = {
 }
 
 export async function runBundledRipgrepTextSearch(
-  search: BundledTextSearch
+  request: BundledTextSearch
 ): Promise<SearchResult> {
-  const { options, rootPath, signal } = search
+  const excludePathPrefixes = await waitForPromiseWithSignal(
+    nestedWorktreesToSkip(request),
+    request.signal
+  )
+  const { rootPath, signal } = request
+  const options = { ...request.options, excludePathPrefixes }
+  const search = { ...request, options }
   throwIfSignalAborted(signal)
   const isRealFolder = async (segments: string[]): Promise<boolean> => {
     const isReal = await waitForPromiseWithSignal(
