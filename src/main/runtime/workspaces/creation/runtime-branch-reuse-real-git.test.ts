@@ -11,6 +11,7 @@ import { resolveConfiguredGitPushTarget } from '../../../../shared/git/remotes/g
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
+import { resolveLocalWorktreeCreateBase } from '../../../workspaces/creation/local-worktree-create-base'
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
 import { openWorktreeCreatePathClaim } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
@@ -279,6 +280,42 @@ describe('missing base with real Git', () => {
       expect(await git(clone, 'tag', '--list')).toBe('only-tag')
     }
   )
+})
+
+describe('saved base with real Git', () => {
+  async function cloneWithReleaseBranch() {
+    const { root, repoPath } = await fixture()
+    await git(repoPath, 'checkout', '--quiet', '-b', 'release/1.0')
+    await git(repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'release')
+    const releaseTip = await git(repoPath, 'rev-parse', 'HEAD')
+    await git(repoPath, 'checkout', '--quiet', 'main')
+    const clone = join(root, 'clone')
+    await git(root, 'clone', '--quiet', repoPath, clone)
+    return { repoPath, clone, releaseTip }
+  }
+
+  const chooseReleaseBase = (clone: string) =>
+    resolveLocalWorktreeCreateBase({
+      repoPath: clone,
+      repoWorktreeBaseRef: 'release/1.0',
+      resolveDefaultBaseRef: async () => 'origin/main',
+      gitOptions: {},
+      probes: new RuntimeRemoteFetchController()
+    })
+
+  it('starts from the remote branch of a saved name that has no local branch', async () => {
+    const { clone, releaseTip } = await cloneWithReleaseBranch()
+    const chosen = await chooseReleaseBase(clone)
+    expect(await git(clone, 'rev-parse', `${chosen?.baseBranch}`)).toBe(releaseTip)
+  })
+
+  it('starts from the default when the saved branch was deleted on the remote', async () => {
+    const { repoPath, clone, releaseTip } = await cloneWithReleaseBranch()
+    await git(repoPath, 'branch', '--quiet', '-D', 'release/1.0')
+    const chosen = await chooseReleaseBase(clone)
+    expect(await git(clone, 'rev-parse', 'refs/remotes/origin/release/1.0')).toBe(releaseTip)
+    expect(chosen?.baseBranch).toBe('origin/main')
+  })
 })
 
 describe('exact-name create with real Git', () => {

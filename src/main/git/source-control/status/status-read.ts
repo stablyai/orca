@@ -190,11 +190,11 @@ async function runGetStatus(
     entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
 
+  const probesUpstream = options.includeUpstreamStatus !== false
   let isOwnedPushTarget = false
   let isTargetedPushTarget = false
   if (
     statusSucceeded &&
-    options.includeUpstreamStatus !== false &&
     options.pushTarget &&
     doesBranchOwnPushTargetSync({
       currentBranch: branch,
@@ -206,17 +206,19 @@ async function runGetStatus(
     const expectedUpstreamName = getPublishTargetDisplayName(options.pushTarget)
     if (upstreamName !== expectedUpstreamName || upstreamAheadBehind === undefined) {
       isTargetedPushTarget = true
-      upstreamProbe = readPushTargetStatusForGitStatus(worktreePath, head, options.pushTarget, {
-        wslDistro: options.wslDistro,
-        admissionTier: options.admissionTier,
-        divergedProbeMode: 'fast',
-        bypassCache: options.bypassEffectiveUpstreamNegativeCache === true
-      }).catch(() => undefined)
+      if (probesUpstream) {
+        upstreamProbe = readPushTargetStatusForGitStatus(worktreePath, head, options.pushTarget, {
+          wslDistro: options.wslDistro,
+          admissionTier: options.admissionTier,
+          divergedProbeMode: 'fast',
+          bypassCache: options.bypassEffectiveUpstreamNegativeCache === true
+        }).catch(() => undefined)
+      }
     }
   } else if (
     statusSucceeded &&
     (!didHitLimit || goneUpstreamName !== undefined) &&
-    options.includeUpstreamStatus !== false &&
+    probesUpstream &&
     (upstreamAheadBehind === undefined || shouldProbeEffectiveUpstreamStatus(branch, upstreamName))
   ) {
     const branchName = getShortBranchName(branch)
@@ -316,6 +318,11 @@ async function runGetStatus(
     : isOwnedPushTarget
       ? { ...fallbackUpstreamStatus, hasConfiguredPushTarget: true }
       : fallbackUpstreamStatus
+  // Without probes, report only what porcelain alone settles.
+  const isUpstreamStatusSettled =
+    probesUpstream ||
+    (upstreamAheadBehind !== undefined &&
+      (isOwnedPushTarget || !shouldProbeEffectiveUpstreamStatus(branch, upstreamName)))
   return {
     entries,
     conflictOperation,
@@ -330,7 +337,7 @@ async function runGetStatus(
     ...(branchLineTotal ? { branchLineTotal } : {}),
     ...(branchLineTotalUnavailable ? { branchLineTotalUnavailable } : {}),
     ...(didHitLimit ? { didHitLimit: true, statusLength: parser.statusLength } : {}),
-    ...(statusSucceeded && options.includeUpstreamStatus !== false && resolvedUpstreamStatus
+    ...(statusSucceeded && isUpstreamStatusSettled && resolvedUpstreamStatus
       ? { upstreamStatus: resolvedUpstreamStatus }
       : {})
   }
