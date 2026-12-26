@@ -42,6 +42,7 @@ import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sect
 import { sidebarSectionVisibility } from './sidebar-section-visibility'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
+import { SidebarHostSwitch } from './worktree-list/controls/SidebarHostSwitch'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
 import {
   selectRailPageHidesWorkspaceList,
@@ -229,6 +230,7 @@ function Sidebar({
         <>
           {projectsCollapsed ? null : (
             <>
+              {projectScoped ? null : <SidebarHostSwitch />}
               <LocalGitToolchainScanBanner />
               <WslSidebarAskSlot />
               <WorktreeCardsIntroNotice />
