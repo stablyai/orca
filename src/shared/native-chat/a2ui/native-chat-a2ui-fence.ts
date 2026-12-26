@@ -114,7 +114,8 @@ export function parseA2uiFenceSource(source: string): A2uiFenceParse {
 function failureReason(error: unknown): string {
   if (error instanceof z.ZodError) {
     const issue = error.issues[0]
-    const detail = issue.code === 'invalid_union' ? issue.errors[0]?.[0] : issue
+    // An empty union member list falls back to the issue itself rather than crashing the reason.
+    const detail = issue.code === 'invalid_union' ? (issue.errors[0]?.[0] ?? issue) : issue
     const path = detail.path.join('.')
     return path.length > 0 ? `${path}: ${detail.message}` : detail.message
   }

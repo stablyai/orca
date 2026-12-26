@@ -150,6 +150,19 @@ describe('a2ui fence extraction', () => {
     expect(extractA2uiFences(['```json', '{"a":1}', '```'].join('\n'))).toEqual([])
     expect(extractA2uiFences(['```', 'no language', '```'].join('\n'))).toEqual([])
   })
+
+  it('emits an unterminated fence at EOF with slice-exact offsets', () => {
+    const complete = JSON.stringify({ version: '1.0', deleteSurface: { surfaceId: 'eof' } })
+    const truncated = complete.slice(0, -8)
+    const source = ['The stream breaks mid-fence:', '', '```a2ui', truncated].join('\n')
+
+    const blocks = extractA2uiFences(source)
+    expect(blocks).toHaveLength(1)
+    const [block] = blocks
+    expect(block.text).toBe(truncated)
+    expect(source.slice(block.start, block.end)).toBe(block.text)
+    expect(parseA2uiFenceSource(block.text).status).toBe('malformed')
+  })
 })
 
 describe('a2ui fence parsing', () => {
@@ -217,6 +230,14 @@ describe('a2ui fence parsing', () => {
         updateComponents: {
           surfaceId: 'legacy',
           components: [{ id: 'root', component: 'Text', text: 'ok' }]
+        }
+      },
+      // The official v0.9 wire writes the v prefix; it rides through unchanged.
+      {
+        version: 'v0.9',
+        updateComponents: {
+          surfaceId: 'legacy',
+          components: [{ id: 'root', component: 'Text', text: 'v-prefixed' }]
         }
       },
       { version: '0.9', deleteSurface: { surfaceId: 'legacy' } }
