@@ -285,7 +285,3 @@ export function aiReviewNoteForFilter(
   const rest = [primary, ...also.filter((_, i) => i !== index)]
   return promote(note, also[index], rest)
 }
-
-export function aiReviewSeverityRank(severity: AiReviewSeverity): number {
-  return SEVERITY_RANK[severity]
-}
