@@ -249,6 +249,19 @@ it.each<[string, string, (editor: Editor) => void, string]>([
     '- [ ] a\n- [x] b\n## Notes\nabc\n',
     (editor) => editor.chain().setTextSelection(endOfText(editor, 'Notes')).setParagraph().run(),
     '- [ ] a\n- [x] b\n\nNotes\n\nabc\n'
+  ],
+  [
+    'text of the bullet around a nested task, where GitHub would join it to the task,',
+    '* S\n  - [ ] b\n  ## gone\n  note\n',
+    (editor) => deleteLine(editor, 'gone'),
+    '- S\n  - [ ] b\n\n  note\n'
+  ],
+  [
+    'the formatting of a line below an image tag, where GitHub would show its marks,',
+    '<img width="8" src="https://e.com/a.png">\nIt fails\n\n__b__\n',
+    (editor) =>
+      editor.chain().setTextSelection(endOfText(editor, 'It fails')).toggleBulletList().run(),
+    '<img width="8" src="https://e.com/a.png">\n\n- It fails\n\n__b__\n'
   ]
 ])('keeps %s when an editor that splits lines saves', (_, source, edit, saved) => {
   const editor = createEditor(source.replaceAll('\r\n', '\n'))

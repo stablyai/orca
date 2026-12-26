@@ -1,5 +1,9 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays } from 'diff'
+import {
+  HEADING_OR_BREAK_LINE,
+  HTML_BLOCK_TAG
+} from '../../../../../../shared/markdown/markdown-code-span-scanner'
 import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
 
 type ParagraphLine = { text: string; startsParagraph: boolean }
@@ -65,39 +69,54 @@ function dropsParagraphStart(before: boolean[], now: boolean[]): boolean {
 const QUOTE_PREFIX = /^(?:[ \t]*> ?)*/
 const TASK = /^\s*[-+*] +\[[ xX]\] /
 const LIST_ITEM = /^\s*(?:[-+*]|\d{1,9}[.)])(?:\s|$)/
-const HEADING = /^ {0,3}#{1,6}(?:\s|$)/
+const AUTOLINK = /^\s*<[a-z][a-z\d+.-]*:/i
+const HTML_BLOCK = new RegExp(`^\\s*</?(?:${HTML_BLOCK_TAG})(?:[\\s/>]|$)`, 'i')
+// Opens raw HTML only where no paragraph is open.
+const LONE_TAG = /^\s*<\/?[a-z][a-z\d-]*(?:\s[^<>]*)?>\s*$/i
 
-/** Lines GitHub reads as more text of the task above; the editor's reader ends the list before them. */
-function readTextJoinedToTasks(source: string): Set<string> {
+/** Lines GitHub reads as more of the list item or raw HTML above; the editor's reader starts a new block there. */
+function readJoinedText(source: string): Set<string> {
   const joined = new Set<string>()
   const fences = createMarkdownFenceTracker()
   let quoteDepth = 0
+  // Text left of this column belongs to the item above only while its paragraph is open.
+  let itemIndent = 0
   let inTask = false
+  let inHtml = false
   let hasOpenText = false
   for (const line of source.split(/\r?\n/)) {
     const quotePrefix = QUOTE_PREFIX.exec(line)?.[0] ?? ''
     const text = line.slice(quotePrefix.length)
     const depth = quotePrefix.split('>').length
-    const isIndented = /^\s/.test(text)
+    const indent = text.length - text.trimStart().length
     if (depth > quoteDepth) {
-      inTask = false
+      itemIndent = 0
     }
+    inHtml &&= depth === quoteDepth && indent >= itemIndent && text.trim() !== ''
     quoteDepth = depth
-    if (fences.consume(text) || fences.insideFence || HEADING.test(text)) {
-      inTask &&= isIndented
+    const item = LIST_ITEM.exec(text)
+    if (inHtml) {
+      if (!text.trimStart().startsWith('<')) {
+        joined.add(text)
+      }
+    } else if (fences.consume(text) || fences.insideFence || HEADING_OR_BREAK_LINE.test(text)) {
+      itemIndent = Math.min(itemIndent, indent)
       hasOpenText = false
     } else if (!text.trim()) {
       hasOpenText = false
-    } else if (LIST_ITEM.test(text)) {
-      inTask = TASK.test(text) || (inTask && isIndented)
+    } else if (HTML_BLOCK.test(text) || (!hasOpenText && LONE_TAG.test(text))) {
+      itemIndent = Math.min(itemIndent, indent)
+      inHtml = true
+      hasOpenText = false
+    } else if (item) {
+      inTask = TASK.test(text) || (inTask && indent > 0)
+      itemIndent = item[0].length
       hasOpenText = true
     } else {
-      if (inTask && !isIndented) {
-        if (hasOpenText) {
-          joined.add(text)
-        } else {
-          inTask = false
-        }
+      if (!hasOpenText) {
+        itemIndent = Math.min(itemIndent, indent)
+      } else if (indent < itemIndent && (inTask || AUTOLINK.test(text))) {
+        joined.add(text)
       }
       hasOpenText = true
     }
@@ -105,8 +124,8 @@ function readTextJoinedToTasks(source: string): Set<string> {
   return joined
 }
 
-/** Whether `candidate` puts text right below a task where `original` had none; no parse here shows that. */
-export function joinsTextToTask(original: string, candidate: string): boolean {
-  const before = readTextJoinedToTasks(original)
-  return [...readTextJoinedToTasks(candidate)].some((text) => !before.has(text))
+/** Whether `candidate` joins text to the block above it where `original` did not; no parse here shows that. */
+export function joinsTextToBlock(original: string, candidate: string): boolean {
+  const before = readJoinedText(original)
+  return [...readJoinedText(candidate)].some((text) => !before.has(text))
 }
