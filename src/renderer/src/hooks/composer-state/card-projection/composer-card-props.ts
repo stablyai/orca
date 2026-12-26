@@ -90,6 +90,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
   const { handleReuseSelectedBranchChange, handleSmartBranchSelect } = groups.workItemSourceActions
   const {
     handleClearSmartNameSelection,
+    handleSmartGiteaItemSelect,
     handleSmartJiraIssueSelect,
     handleSmartLinearIssueSelect,
     smartNameSelection
@@ -157,6 +158,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     onSmartNameModeChange: setSmartNameMode,
     onSmartLinearIssueSelect: handleSmartLinearIssueSelect,
     onSmartJiraIssueSelect: handleSmartJiraIssueSelect,
+    onSmartGiteaItemSelect: handleSmartGiteaItemSelect,
     onOpenJiraSettings: handleOpenJiraSettings,
     smartNameGitHubSourceContext: selectedRepoGitHubSourceContext,
     smartNameJiraSourceContext,

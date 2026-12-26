@@ -14,6 +14,7 @@ import { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 import { useSmartWorkspaceGithubSearch } from './use-smart-workspace-github-search'
 import { useSmartWorkspaceJiraSearch } from './use-smart-workspace-jira-search'
 import { useSmartWorkspaceGitlabSearch } from './use-smart-workspace-gitlab-search'
+import { useSmartWorkspaceGiteaSearch } from './use-smart-workspace-gitea-search'
 import { useWorkItemSourcePresentation } from './use-work-item-source-presentation'
 import { useSmartWorkspaceSecondarySearches } from './use-smart-workspace-secondary-searches'
 
@@ -142,11 +143,23 @@ export function useWorkItemSourceSearch({
     sourceQueryWithinLimit,
     shouldQueryGitlab
   })
+  const gitea = useSmartWorkspaceGiteaSearch({
+    foundation,
+    shouldQueryGitea:
+      sourceQueryWithinLimit &&
+      !foundation.jiraSource.intent &&
+      !linearUrlIntentOwnsInput &&
+      !textOnly &&
+      !disabled &&
+      foundation.giteaSourceAvailable &&
+      (foundation.mode === 'smart' || foundation.mode === 'gitea')
+  })
   const presentation = useWorkItemSourcePresentation(foundation, {
     excludedBranchNames,
     linearUrlIntent,
     linearUrlIntentOwnsInput,
-    linearQuery
+    linearQuery,
+    gitea: { items: gitea.giteaItems, loading: gitea.giteaLoading }
   })
   const jiraConnectionFailed = foundation.mode === 'jira' && foundation.jiraConnection.failed
   const queryChanged = foundation.value.trim() !== foundation.debouncedQuery.trim()

@@ -6097,6 +6097,7 @@
       "gitlabTodoKind": "{{target}}-Aufgabe",
       "linearTicket": "Linear-Ticket",
       "openInGitLab": "In GitLab öffnen",
+      "openInGitea": "In Gitea öffnen",
       "openInJira": "In Jira öffnen",
       "openInLinear": "In Linear öffnen",
       "reopenIssue": "Issue wieder öffnen",
@@ -6262,7 +6263,8 @@
       "updateLinearIssueFailed": "Linear-Issue konnte nicht aktualisiert werden",
       "updateReviewThreadFailed": "Review-Thread konnte nicht aktualisiert werden",
       "updateViewedStateFailed": "Gelesen-Status konnte nicht aktualisiert werden",
-      "openWorkspace": "Workspace öffnen"
+      "openWorkspace": "Workspace öffnen",
+      "updateGiteaItemFailed": "Gitea-Eintrag konnte nicht aktualisiert werden"
     },
     "itemDetailContent": {
       "checks": "Checks",
@@ -6736,6 +6738,9 @@
     },
     "tabs": {
       "forYou": "Für dich"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Gitea-Aufgaben konnten nicht geladen werden"
     }
   },
   "terminal": {

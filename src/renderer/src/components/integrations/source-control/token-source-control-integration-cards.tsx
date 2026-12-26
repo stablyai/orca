@@ -1,7 +1,8 @@
+import { useEffect, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
+import { Trans } from 'react-i18next'
 import { AzureDevOpsIcon } from '../../icons/AzureDevOpsIcon'
 import { GiteaIcon } from '../../icons/GiteaIcon'
-import { Trans } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import {
   IntegrationCardDetails,
@@ -11,12 +12,16 @@ import {
   usePreflightCardStatuses,
   type ReviewProviderCardProps
 } from './source-control-preflight-card-status'
+import { RecheckButton } from './cli-source-control-integration-cards'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { tokenProviderStatusLabel } from './token-source-control-status'
-import { GiteaServerUrlForm } from './GiteaServerUrlForm'
-import { RecheckButton } from './cli-source-control-integration-cards'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { GiteaConnectDialog } from './gitea-connect-dialog'
+import { GiteaConnectedServers } from './gitea-connected-servers'
+import { GiteaServerUrlForm } from './GiteaServerUrlForm'
 
 // Why: placeholders keep env var names verbatim in every language; tags let translators move them.
 const GITEA_ENV_NAMES = { tokenEnv: 'ORCA_GITEA_TOKEN', baseUrlEnv: 'ORCA_GITEA_API_BASE_URL' }
@@ -177,6 +182,12 @@ export function GiteaIntegrationCard({
   const t = useTranslate()
   const { statuses, unavailable, unreachableNote, canRecheck, host, refresh } =
     usePreflightCardStatuses('gitea', pickedPreflight)
+  const refreshGiteaStatus = appStoreActions.refreshGiteaStatus
+  const hasSavedServers = useAppStoreKey(
+    'giteaStatus',
+    (giteaStatus) => (giteaStatus?.servers?.length ?? 0) > 0
+  )
+  const [connectOpen, setConnectOpen] = useState(false)
   const status = unavailable ? 'unavailable' : statuses.giteaStatus
   const configured = status === 'configured'
   const target = host?.target ?? null
@@ -185,14 +196,18 @@ export function GiteaIntegrationCard({
     : target.kind === 'environment'
       ? `environment:${target.environmentId}`
       : 'local'
+  useEffect(() => {
+    void refreshGiteaStatus()
+  }, [refreshGiteaStatus])
+  const refreshAll = (): void => {
+    void refreshGiteaStatus()
+    refresh()
+  }
 
   return (
     <IntegrationCardShell
       icon={<GiteaIcon className="size-5" />}
       name="Gitea"
-      actions={
-        unreachableNote ? <RecheckButton onClick={canRecheck === false ? null : refresh} /> : null
-      }
       description={
         unreachableNote ??
         (configured
@@ -218,6 +233,21 @@ export function GiteaIntegrationCard({
             ))
       }
       checking={status === 'checking'}
+      actions={
+        unreachableNote ? (
+          <RecheckButton onClick={canRecheck === false ? null : refresh} />
+        ) : status === 'checking' || status === 'unavailable' ? null : (
+          <Button
+            variant={configured ? 'outline' : 'default'}
+            size="sm"
+            onClick={() => setConnectOpen(true)}
+          >
+            {hasSavedServers
+              ? t('auto.components.settings.gitea.integration.card.bdcb1e773f', 'Add server')
+              : t('auto.components.settings.gitea.integration.card.9ce5f12a0d', 'Connect Gitea')}
+          </Button>
+        )
+      }
       statusTone={configured ? 'connected' : 'attention'}
       statusLabel={tokenProviderStatusLabel(
         {
@@ -235,7 +265,7 @@ export function GiteaIntegrationCard({
             key={hostKey}
             target={target}
             envOverrideActive={statuses.giteaBaseUrlFromEnv}
-            onSaved={refresh}
+            onSaved={refreshAll}
           />
         </IntegrationCardDetails>
       ) : null}
@@ -278,7 +308,7 @@ export function GiteaIntegrationCard({
               key={hostKey}
               target={target}
               envOverrideActive={statuses.giteaBaseUrlFromEnv}
-              onSaved={refresh}
+              onSaved={refreshAll}
             />
           ) : null}
           <div className="flex items-center gap-2">
@@ -304,6 +334,12 @@ export function GiteaIntegrationCard({
           </div>
         </IntegrationCardDetails>
       ) : null}
+      <GiteaConnectedServers onChanged={refreshAll} />
+      <GiteaConnectDialog
+        open={connectOpen}
+        onOpenChange={setConnectOpen}
+        onConnected={refreshAll}
+      />
     </IntegrationCardShell>
   )
 }

@@ -133,6 +133,46 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
+  'gitea.actionJobLog': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.actionRerun': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.actionRuns': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.addIssueComment': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'gitea.assignees': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.connect': { phone: 'refused', teammate: 'refused' },
+  'gitea.createIssue': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.disconnect': { phone: 'refused', teammate: 'refused' },
+  'gitea.issue': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.issueComments': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'gitea.labels': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.listWorkItems': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'gitea.matchReferenceUrl': { phone: 'refused', teammate: 'refused' },
+  'gitea.prAddReviewComment': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
+  'gitea.prChecks': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.prDetail': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.prFileContents': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.prFiles': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.prMerge': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.prReviewComments': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.prSubmitReview': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.prUpdate': { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'gitea.status': { phone: 'refused', teammate: 'refused' },
+  'gitea.testConnection': { phone: 'refused', teammate: 'refused' },
+  'gitea.updateIssue': {
+    phone: 'execution-host',
+    teammate: { class: 'scoped', hostWindow: 'none' }
+  },
   'github.addIssueComment': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }

@@ -22,12 +22,13 @@ export type PullRequestLinkedIssueMeta = {
 }
 
 type LocalGitOptions = Pick<GitRuntimeOptions, 'wslDistro' | 'admissionTier'>
+type LinkedIssueProvider = 'github' | 'gitlab' | 'gitea'
 
 function inferIssueProvider(
   meta: PullRequestLinkedIssueMeta,
   provider?: HostedReviewProvider | null
-): 'github' | 'gitlab' | null {
-  if (provider === 'github' || provider === 'gitlab') {
+): LinkedIssueProvider | null {
+  if (provider === 'github' || provider === 'gitlab' || provider === 'gitea') {
     return provider
   }
   if (provider) {
@@ -35,7 +36,9 @@ function inferIssueProvider(
   }
   if (
     meta.linkedWorkItem?.type === 'issue' &&
-    (meta.linkedWorkItem.provider === 'github' || meta.linkedWorkItem.provider === 'gitlab')
+    (meta.linkedWorkItem.provider === 'github' ||
+      meta.linkedWorkItem.provider === 'gitlab' ||
+      meta.linkedWorkItem.provider === 'gitea')
   ) {
     return meta.linkedWorkItem.provider
   }
@@ -46,7 +49,7 @@ function inferIssueProvider(
 
 function fallbackTitle(
   meta: PullRequestLinkedIssueMeta,
-  provider: 'github' | 'gitlab',
+  provider: LinkedIssueProvider,
   number: number
 ): string {
   const item = meta.linkedWorkItem
@@ -64,7 +67,7 @@ type LinkedIssueRequest = {
 }
 
 type LinkedIssueRead = {
-  issue: IssueInfo | GitLabIssueInfo | null | undefined
+  issue: Pick<IssueInfo | GitLabIssueInfo, 'title' | 'description'> | null | undefined
   project?: string
 }
 
@@ -101,6 +104,19 @@ async function readGitHubIssue(
   return undefined
 }
 
+async function readGiteaIssue(
+  { repoPath, connectionId, localGitOptions }: LinkedIssueRequest,
+  linked: WorkspaceLinkedItem
+): Promise<LinkedIssueRead['issue']> {
+  const { getLinkedGiteaIssue } = await import('../gitea/issues/linked-gitea-issue')
+  const wslDistro = localGitOptions?.wslDistro
+  const issue = await getLinkedGiteaIssue(
+    { repoPath, connectionId, localGitOptions: wslDistro ? { wslDistro } : undefined },
+    linked
+  )
+  return issue && { title: issue.title, description: issue.body ?? '' }
+}
+
 export async function loadPullRequestLinkedIssue(
   args: LinkedIssueRequest
 ): Promise<PullRequestLinkedIssue | null> {
@@ -108,12 +124,16 @@ export async function loadPullRequestLinkedIssue(
     return null
   }
   const provider = inferIssueProvider(args.meta, args.provider)
+  // Gitea issues are linked only through the workspace's linked work item.
+  const linkedItem = provider === 'gitea' ? args.meta.linkedWorkItem : null
+  const giteaIssue =
+    linkedItem?.provider === 'gitea' && linkedItem.type === 'issue' ? linkedItem : null
   const number =
     provider === 'github'
       ? args.meta.linkedIssue
       : provider === 'gitlab'
         ? args.meta.linkedGitLabIssue
-        : null
+        : giteaIssue?.number
   if (!provider || !isLinkedIssueNumber(number)) {
     return null
   }
@@ -121,15 +141,17 @@ export async function loadPullRequestLinkedIssue(
   const read: LinkedIssueRead | undefined =
     provider === 'github'
       ? { issue: await readGitHubIssue(args, number) }
-      : await (
-          await import('../gitlab/issues/linked-gitlab-issue')
-        ).getLinkedGitLabIssue(
-          args.repoPath,
-          number,
-          [args.meta.linkedWorkItem, ...(args.meta.linkedItems ?? [])],
-          args.connectionId,
-          args.localGitOptions
-        )
+      : giteaIssue
+        ? { issue: await readGiteaIssue(args, giteaIssue) }
+        : await (
+            await import('../gitlab/issues/linked-gitlab-issue')
+          ).getLinkedGitLabIssue(
+            args.repoPath,
+            number,
+            [args.meta.linkedWorkItem, ...(args.meta.linkedItems ?? [])],
+            args.connectionId,
+            args.localGitOptions
+          )
 
   // Others can read the PR, so text of an outside issue, which may be private, stays out of the prompt.
   if (read?.issue === undefined) {

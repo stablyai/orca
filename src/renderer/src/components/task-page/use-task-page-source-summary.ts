@@ -101,6 +101,21 @@ export function useTaskPageSourceSummary(
             .filter((context): context is TaskSourceContext => context !== null)
         )
       }),
+      gitea: noticeFor({
+        providerLabel: labelFor('gitea'),
+        sourceCount: selectedRepos.length,
+        hostLabelById,
+        hostAvailability: selectedRepos.flatMap((repo) => {
+          const context = getTaskPageRepoSourceContext(repo, 'gitea')
+          const availability = context
+            ? getTaskSourceHostAvailabilityForHost(
+                hostRegistryById.get(context.hostId),
+                context.hostId
+              )
+            : null
+          return availability ? [availability] : []
+        })
+      }),
       linear: noticeFor({
         providerLabel: labelFor('linear'),
         sourceCount: 1,

@@ -6096,6 +6096,7 @@
       "gitlabTodoKind": "{{target}} 할 일",
       "linearTicket": "Linear 티켓",
       "openInGitLab": "GitLab에서 열기",
+      "openInGitea": "Gitea에서 열기",
       "openInJira": "Jira에서 열기",
       "openInLinear": "Linear에서 열기",
       "reopenIssue": "이슈 다시 열기",
@@ -6261,7 +6262,8 @@
       "updateLinearIssueFailed": "Linear 이슈를 업데이트하지 못했습니다",
       "updateReviewThreadFailed": "리뷰 스레드를 업데이트하지 못했습니다",
       "updateViewedStateFailed": "읽음 상태를 업데이트하지 못했습니다",
-      "openWorkspace": "워크스페이스 열기"
+      "openWorkspace": "워크스페이스 열기",
+      "updateGiteaItemFailed": "Gitea 항목을 업데이트하지 못했습니다"
     },
     "itemDetailContent": {
       "checks": "체크",
@@ -6735,6 +6737,9 @@
     },
     "tabs": {
       "forYou": "나에게"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Gitea 작업을 불러오지 못했습니다."
     }
   },
   "terminal": {

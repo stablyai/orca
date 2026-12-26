@@ -6,7 +6,12 @@ import {
   SEARCH_DEBOUNCE_MS,
   type NormalizedWorkItemSourceSearchProps
 } from '@/lib/workspace/creation/smart-workspace-name-field-model'
-import { canUseGitLabSmartSource } from './smart-workspace-provider-availability'
+import {
+  canUseGitLabSmartSource,
+  canUseGiteaSmartSource
+} from './smart-workspace-provider-availability'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { useJiraSourceConnection } from './use-jira-source-connection'
 import type { useWorkItemSourceState } from './use-work-item-source-state'
 import { useTranslate } from '../../../i18n/use-translate'
@@ -52,6 +57,7 @@ export function useSmartWorkspaceFieldAvailability({
   state: FieldState
   repoBackedSearchTargets: {
     gitlabSourceContext: { hostId?: ExecutionHostId | null } | null
+    repo: { id: string; gitRemoteIdentity?: { remoteUrl: string } | null }
   }[]
   preflightStatus: { glab?: { installed?: boolean } } | null
   preflightStatusChecked: boolean
@@ -88,6 +94,36 @@ export function useSmartWorkspaceFieldAvailability({
       sourceHostId: target.gitlabSourceContext?.hostId
     })
   )
+  const giteaServers = useAppStoreKey('giteaStatus', (status) =>
+    status?.connected ? status.servers : undefined
+  )
+  const giteaStatusLoaded = useAppStoreKey('giteaStatusLoaded')
+  const refreshGiteaStatus = appStoreActions.refreshGiteaStatus
+  useEffect(() => {
+    if (props.giteaEnabled && !giteaStatusLoaded && !disabled && !textOnly) {
+      void refreshGiteaStatus()
+    }
+  }, [disabled, giteaStatusLoaded, props.giteaEnabled, refreshGiteaStatus, textOnly])
+  const giteaSearchRepoIdsKey = JSON.stringify(
+    props.giteaEnabled === true
+      ? repoBackedSearchTargets
+          .filter((target) =>
+            canUseGiteaSmartSource({
+              remoteUrl: target.repo.gitRemoteIdentity?.remoteUrl,
+              giteaServerBaseUrls: giteaServers?.map((server) => server.baseUrl) ?? [],
+              repoBackedSourcesDisabled,
+              sourceHostId: target.gitlabSourceContext?.hostId
+            })
+          )
+          .map((target) => target.repo.id)
+      : []
+  )
+  // Keyed by content so the Gitea search effect only re-runs when the searched repos change.
+  const giteaSearchRepoIds = useMemo<string[]>(
+    () => JSON.parse(giteaSearchRepoIdsKey),
+    [giteaSearchRepoIdsKey]
+  )
+  const giteaSourceAvailable = giteaSearchRepoIds.length > 0
   const availableTaskProviders = useMemo(
     () =>
       filterAvailableTaskProviders(['github', 'gitlab', 'linear'], {
@@ -106,6 +142,9 @@ export function useSmartWorkspaceFieldAvailability({
     }
     if (item.id === 'gitlab') {
       return gitlabSourceAvailable
+    }
+    if (item.id === 'gitea') {
+      return giteaSourceAvailable
     }
     if (item.id === 'linear') {
       return linearAvailable
@@ -164,6 +203,8 @@ export function useSmartWorkspaceFieldAvailability({
   return {
     mode,
     gitlabSourceAvailable,
+    giteaSourceAvailable,
+    giteaSearchRepoIds,
     linearAvailable,
     availableModes,
     mrStateFilters

@@ -15,6 +15,7 @@ import type { useTaskPageLinearContextActions } from './linear/use-task-page-lin
 import type { useTaskPageJiraListState } from './jira/use-task-page-jira-list-state'
 import type { useTaskPageProviderMetadata } from './use-task-page-provider-metadata'
 import type { useTaskPageGitLabLoading } from './gitlab/use-task-page-gitlab-loading'
+import type { useTaskPageGiteaList } from './gitea/use-task-page-gitea-list'
 import type { useTaskPageLinearListSelection } from './linear/issues/use-task-page-linear-list-selection'
 import type { useTaskPageLinearFilterSelection } from './linear/issues/use-task-page-linear-filter-selection'
 import type { useTaskPageLinearListProjection } from './linear/issues/use-task-page-linear-list-projection'
@@ -84,6 +85,7 @@ export type TaskPageGroups = {
   linearTeams: ReturnType<typeof useTaskPageProviderMetadata>['linearTeams']
   jiraProjectList: ReturnType<typeof useTaskPageProviderMetadata>['jiraProjectList']
   gitlabList: ReturnType<typeof useTaskPageGitLabLoading>
+  giteaList: ReturnType<typeof useTaskPageGiteaList>
   linearTeamPicker: ReturnType<typeof useTaskPageLinearListSelection>['linearTeamPicker']
   activeLinearList: ReturnType<typeof useTaskPageLinearListSelection>['activeLinearList']
   linearFilters: ReturnType<typeof useTaskPageLinearFilterSelection>

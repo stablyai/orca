@@ -78,6 +78,7 @@ export type ComposerCardActionProps = {
   onSmartNameModeChange?: ComposerGroups['workspaceIdentityState']['setSmartNameMode']
   onSmartLinearIssueSelect: ComposerGroups['issueSourceActions']['handleSmartLinearIssueSelect']
   onSmartJiraIssueSelect: ComposerGroups['issueSourceActions']['handleSmartJiraIssueSelect']
+  onSmartGiteaItemSelect: ComposerGroups['issueSourceActions']['handleSmartGiteaItemSelect']
   onOpenJiraSettings: ComposerGroups['composerNavigationActions']['handleOpenJiraSettings']
   smartNameGitHubSourceContext?: ComposerGroups['sourceContextState']['selectedRepoGitHubSourceContext']
   smartNameJiraSourceContext?: ComposerGroups['sourceContextState']['smartNameJiraSourceContext']

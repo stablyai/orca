@@ -115,7 +115,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
     t('tasks.pickerProjection.selectTarget', 'Select target')
   const providerLabel = PROVIDER_LABELS[provider]
   // Jira issues are filed on its site.
-  const createSources = shownSources.filter((source) => source !== 'jira')
+  const createSources = shownSources.filter((source) => source !== 'jira' && source !== 'gitea')
   const jiraSiteOptions = useMemo<PickerOption<string>[]>(
     () => [
       { value: 'all', label: t('tasks.pickerProjection.allSites', 'All sites') },

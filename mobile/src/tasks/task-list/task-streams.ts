@@ -7,7 +7,9 @@ import {
 import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import type { JiraIssueFilter } from '../../../../src/shared/jira/jira-types'
-import type { GitLabFilter, GitLabView } from '../mobile-tasks-view-state-types'
+import type { GiteaWorkItemFilter } from '../../../../src/shared/gitea/gitea-types'
+import type { GiteaView, GitLabFilter, GitLabView } from '../mobile-tasks-view-state-types'
+import { giteaForYouStreams, giteaTabStream } from '../providers/gitea/mobile-gitea-task-streams'
 import type { TaskListReadInput } from './task-list-read'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
@@ -29,6 +31,8 @@ export type TaskStream = {
   gitlabView?: GitLabView
   gitlabFilter?: GitLabFilter
   gitlabInbox?: string | null
+  giteaView?: GiteaView
+  giteaFilter?: GiteaWorkItemFilter
   linearFilter?: TaskListReadInput['linearFilter']
   jiraFilter?: JiraIssueFilter
 }
@@ -98,7 +102,8 @@ function forYouStreams(input: StreamInput): TaskStream[] {
             params: { provider: 'gitlab', view: 'todos', inboxSource: input.gitlabInbox ?? '' }
           }
         ]
-      : [])
+      : []),
+    ...(sources.includes('gitea') ? giteaForYouStreams(input.repoKey) : [])
   ]
 }
 
@@ -159,7 +164,8 @@ export function taskStreams(input: StreamInput): TaskStream[] {
             }
           } satisfies TaskStream
         ]
-      : [])
+      : []),
+    ...(sources.includes('gitea') ? [giteaTabStream(tab, input.state, query, input.repoKey)] : [])
   ]
 }
 

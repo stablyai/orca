@@ -5976,7 +5976,8 @@
       "updateLinearIssueFailed": "Linear sorunu güncellenemedi",
       "updateReviewThreadFailed": "İnceleme konuşma dizisi güncellenemedi",
       "updateViewedStateFailed": "Görüntülenme durumu güncellenemedi",
-      "openWorkspace": "Çalışma alanını aç"
+      "openWorkspace": "Çalışma alanını aç",
+      "updateGiteaItemFailed": "Gitea öğesi güncellenemedi"
     },
     "itemDetailContent": {
       "checks": "Kontroller",
@@ -6358,6 +6359,7 @@
       "gitlabTodoKind": "{{target}} yapılacak",
       "linearTicket": "Linear bileti",
       "openInGitLab": "GitLab'de aç",
+      "openInGitea": "Gitea'da aç",
       "openInJira": "Jira'da aç",
       "openInLinear": "Linear'da aç",
       "reopenIssue": "Sorunu yeniden aç",
@@ -6545,6 +6547,9 @@
     },
     "tabs": {
       "forYou": "Sizin için"
+    },
+    "taskListRead": {
+      "giteaLoadFailed": "Gitea görevleri yüklenemedi"
     }
   },
   "terminal": {

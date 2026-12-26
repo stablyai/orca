@@ -21,10 +21,8 @@ vi.mock('../source-control/merged-review-head-equivalence', () => ({
   mergedReviewHeadIsEquivalent: headIsEquivalent
 }))
 
-import {
-  getGiteaPullRequestForBranchOrThrow,
-  invalidateGiteaPullRequestScanForRepo
-} from './client'
+import { getGiteaPullRequestForBranchOrThrow } from './client'
+import { invalidateGiteaPullRequestScans } from './pull-request-scan-cache'
 
 const OLD_HEAD = 'a'.repeat(40)
 const OLD_EARLIER_COMMIT = 'b'.repeat(40)
@@ -47,14 +45,7 @@ function serve(
   commits: (string | { sha: string; parents: { sha: string }[] })[],
   pageCap = 50
 ): string[] {
-  invalidateGiteaPullRequestScanForRepo({
-    host: 'gitea.example',
-    owner: 'team',
-    repo: 'repo',
-    apiBaseUrl: 'https://gitea.example/api/v1',
-    webBaseUrl: 'https://gitea.example/team/repo',
-    explicitHttpRemote: true
-  })
+  invalidateGiteaPullRequestScans()
   const commitsRequests: string[] = []
   setMainHttpClient({
     proxySession: () => null,
