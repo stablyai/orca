@@ -196,7 +196,7 @@ function formatLegacyAwareCheckMessages(
     .map((message) => {
       const legacyReadOnly = isLegacyReadOnlyMessage(message, legacyCompatibilityActive)
       const lines = [
-        `${message.id}${formatMessageReadOnlyTag(message, legacyCompatibilityActive)}${formatMessagePriorityTag(message)}${formatSenderTag(message)} [${message.type ?? 'status'}] from=${onOneLine(message.from_handle)}`,
+        `${message.id}${formatMessageReadOnlyTag(message, legacyCompatibilityActive)}${formatMessagePriorityTag(message)}${formatSenderTag(message)} [${message.type ?? 'status'}] from=${escapeTerminalControlCharacters(onOneLine(message.from_handle))}`,
         formatQuotedMessageField('subject', message.subject)
       ]
       if (legacyReadOnly) {

@@ -70,7 +70,13 @@ describe('sender not verified in command output', () => {
   const wiping = 'nightly-job\u001b[1G\u001b[2K'
 
   it('lets no sender’s name move the cursor over the mark', async () => {
-    const message = { ...unknown, from_handle: wiping, subject: wiping, to_handle: 'term_b' }
+    const message = {
+      ...unknown,
+      from_handle: wiping,
+      subject: wiping,
+      to_handle: wiping,
+      body: `${wiping}\r\nnext`
+    }
     const printed = vi.spyOn(console, 'log').mockImplementation(() => {})
     await ORCHESTRATION_INBOX_HANDLERS['orchestration inbox']!({
       flags: new Map([['full', true]]),
@@ -81,14 +87,26 @@ describe('sender not verified in command output', () => {
       cwd: '/',
       json: false
     })
-    expect(String(printed.mock.calls[0]?.[0])).not.toContain('\u001b')
+    const full = String(printed.mock.calls[0]?.[0])
+    expect(full).not.toContain('\u001b')
+    expect(full).toMatch(/\\x1b\[2K\nnext$/)
     expect(formatMessageViewText(toMessageView(message))).not.toContain('\u001b')
+    // The reply line under it names the recipient, so this one has a plain recipient.
+    const checked = { ...message, to_handle: 'term_b', body: 'b' }
+    expect(formatOrchestrationCheckText({ messages: [checked], count: 1 }, 'term_b')).not.toContain(
+      '\u001b'
+    )
   })
 
   it.each([
     { sender_unverified: 1, out: '[sender not verified]\nyes' },
-    { sender_unverified: 0, out: 'yes' }
-  ])('marks the full ask text: $sender_unverified', async ({ sender_unverified, out }) => {
+    { sender_unverified: 0, out: 'yes' },
+    {
+      sender_unverified: 1,
+      answer: `yes\r\n${wiping}`,
+      out: `[sender not verified]\nyes\nnightly-job\\x1b[1G\\x1b[2K`
+    }
+  ])('marks the full ask text: $sender_unverified', async ({ sender_unverified, answer, out }) => {
     const printed = vi.spyOn(console, 'log').mockImplementation(() => {})
     await ORCHESTRATION_QUESTION_HANDLER['orchestration ask']!({
       flags: new Map<string, string | boolean>([
@@ -102,7 +120,7 @@ describe('sender not verified in command output', () => {
         call: async () => ({
           id: '1',
           ok: true,
-          result: { answer: 'yes', messageId: 'msg_1', sender_unverified }
+          result: { answer: answer ?? 'yes', messageId: 'msg_1', sender_unverified }
         })
       } as unknown as RuntimeClient,
       cwd: '/',

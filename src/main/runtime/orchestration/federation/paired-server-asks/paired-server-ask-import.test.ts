@@ -169,9 +169,10 @@ describe('importPairedServerItem', () => {
   })
 
   it.each([
-    { asker: 'an unknown sender', senderKnown: undefined },
-    { asker: 'a known sender', senderKnown: true }
-  ])('declines an ask from $asker no more sure of it than the ask was', async ({ senderKnown }) => {
+    { asker: 'an unknown sender', to: 'bot:docs', senderKnown: undefined, known: undefined },
+    { asker: 'a known sender', to: 'bot:docs', senderKnown: true, known: true },
+    { asker: 'a known sender of orca:fake', to: 'orca:fake', senderKnown: true, known: undefined }
+  ])('declines an ask from $asker no more sure of it than the ask was', async (row) => {
     dir = mkdtempSync(join(tmpdir(), 'orca-paired-server-ask-import-'))
     db = new OrchestrationDb(join(dir, 'computer.db'))
     const runtime = new OrcaRuntimeService(null)
@@ -195,9 +196,9 @@ describe('importPairedServerItem', () => {
         messageId: 'msg_ask',
         kind: 'client_ask',
         payload: JSON.stringify({
-          to: 'orca:fake',
+          to: row.to,
           senderLabel: 'Ranger',
-          ...(senderKnown ? { senderKnown } : {}),
+          ...(row.senderKnown ? { senderKnown: true } : {}),
           subject: 'Probe',
           type: 'question',
           rootSession: 'orca_session_id:ranger'
@@ -206,6 +207,6 @@ describe('importPairedServerItem', () => {
     )
 
     const [notice] = db.relayAcks.listPendingFederationRelay(conversationId, 'to_home', 10)
-    expect(JSON.parse(notice!.payload).senderKnown).toBe(senderKnown)
+    expect(JSON.parse(notice!.payload).senderKnown).toBe(row.known)
   })
 })

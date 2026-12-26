@@ -123,13 +123,14 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       return value.messages
         .map((message) => {
           const status = message.question_status ? ` [${message.question_status}]` : ''
-          const head = `${message.id}${formatMessageReadOnlyTag(message)}${formatSenderTag(message)}${status} ${escapeTerminalControlCharacters(onOneLine(message.from_handle))} -> ${message.to_handle ?? '?'}: "${escapeTerminalControlCharacters(onOneLine(message.subject ?? ''))}"`
+          const head = `${message.id}${formatMessageReadOnlyTag(message)}${formatSenderTag(message)}${status} ${escapeTerminalControlCharacters(onOneLine(message.from_handle))} -> ${escapeTerminalControlCharacters(message.to_handle ?? '?')}: "${escapeTerminalControlCharacters(onOneLine(message.subject ?? ''))}"`
           if (!full) {
             return head
           }
           const parts = [head]
           if (message.body && message.body.length > 0) {
-            parts.push(message.body)
+            // A CRLF stays a line break; a lone carriage return would write over the line.
+            parts.push(escapeTerminalControlCharacters(message.body.replaceAll('\r\n', '\n')))
           }
           if (message.payload) {
             parts.push(`[payload] ${message.payload}`)

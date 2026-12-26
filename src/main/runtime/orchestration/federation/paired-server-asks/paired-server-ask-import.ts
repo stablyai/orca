@@ -3,6 +3,7 @@
 // admitted after the acknowledgment; one from any other server (unset or switch off) waits behind
 // that server's prompt; one for no active agent is declined.
 import { z } from 'zod'
+import { isReservedSenderName } from '#shared/orchestration/mailbox/sender-verification'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { isGeneratedId } from '../../db/generated-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -97,7 +98,8 @@ export function declinePairedServerAsk(
   const machine = runtime.readMachineName()
   queuePeerMailReply(db, ask.conversationId, noticeId, {
     senderLabel: `${ask.to} on ${machine}`,
-    ...(ask.senderKnown ? { senderKnown: true } : {}),
+    // Nor when that address is a name Orca keeps for itself.
+    ...(ask.senderKnown && !isReservedSenderName(ask.to) ? { senderKnown: true } : {}),
     fromAddress: ask.to,
     subject: replySubject(ask.subject),
     body: declineBody(machine, ask.to, reason),
