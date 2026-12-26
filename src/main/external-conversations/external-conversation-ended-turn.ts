@@ -18,14 +18,16 @@ import {
 } from '../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
+import type { AgentJournalTurnOpenerRows } from '../../shared/agent-session/journal/agent-session-journal-turn-opener'
 import type { ConversationChat } from './external-conversation-chat'
 import {
+  endedChatTurnOpener,
   endedChatTurnRow,
   latestTurnOpener,
-  readEndedChatTurnOpener
+  readEndedChatOpenerRows
 } from './external-conversation-turn-opener'
 import { journalTurnAnsweredMessages } from '../../shared/agent-session/journal/journal-turn-answered-messages'
-import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
+import { typedOnAnotherDevice } from '../bots/turns/bot-typed-in-orca'
 
 // A chat's ended turn, read from its journal as of the turn's end.
 
@@ -115,7 +117,8 @@ export async function endedTurn(
     return {}
   }
   const items = journal.items.filter((item) => item.sequence <= cursor.sequence)
-  const opener = await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, turnId)
+  const openerRows = await readEndedChatOpenerRows(() => chat.journalReads(sessionId), items)
+  const opener = openerRows ? endedChatTurnOpener(openerRows, turnId) : undefined
   const row = endedChatTurnRow(items, turnId)
   const turn = readAgentJournalTurn(row?.body)
   const answered = turn?.answeredTurnItemIds ?? []
@@ -125,9 +128,7 @@ export async function endedTurn(
     : row && !answered.includes(row.itemId)
       ? answered
       : []
-  const origins = await Promise.all(
-    originIds.map((id) => readOriginTurn(chat, sessionId, journal, items, id))
-  )
+  const origins = await readOriginTurns(chat, sessionId, journal, openerRows, originIds)
   const [originOpener, ...otherOriginOpeners] = origins.map((origin) => origin.opener)
   const originAttributionSuppressed = origins.some(
     ({ opener: asked, messages }) =>
@@ -147,30 +148,41 @@ export async function endedTurn(
   }
 }
 
-/** The request that launched background work a follow-up turn answers, and all its messages. */
-async function readOriginTurn(
+type OriginTurn = {
+  opener?: AgentJournalRenderItem | null
+  messages?: readonly AgentJournalRenderItem[] | null
+}
+
+/** The requests that launched the background work a follow-up turn answers, and all their messages. */
+async function readOriginTurns(
   chat: ConversationChat,
   sessionId: string,
   { submissions }: Pick<AgentJournalSnapshot, 'submissions'>,
-  items: AgentJournalRenderItem[],
-  originId: string
-): Promise<{
-  opener?: AgentJournalRenderItem | null
-  messages?: readonly AgentJournalRenderItem[] | null
-}> {
-  const opener = await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, originId)
-  if (!opener) {
+  rows: AgentJournalTurnOpenerRows | null,
+  originIds: readonly string[]
+): Promise<OriginTurn[]> {
+  const origins = new Map<string, OriginTurn>()
+  for (const id of originIds) {
+    const opener = rows && endedChatTurnOpener(rows, id)
+    const row = opener && endedChatTurnRow(rows.items, id)
+    if (row) {
+      const messages = journalTurnAnsweredMessages(
+        { items: rows.items, submissions },
+        opener,
+        row.itemId
+      )
+      origins.set(id, { opener, messages })
+    }
+  }
+  const distant = originIds.filter((id) => !origins.has(id))
+  if (distant.length > 0) {
     const read = await chat
       .journalReads(sessionId)
-      .then((reads) => reads.turnAttribution(originId, Number.MAX_SAFE_INTEGER))
-      .catch(() => null)
-    return { opener: read?.opener, messages: read?.messages }
+      .then((reads) => reads.turnAttributions(distant, Number.MAX_SAFE_INTEGER))
+      .catch(() => [])
+    distant.forEach((id, index) => origins.set(id, read[index] ?? {}))
   }
-  const row = endedChatTurnRow(items, originId)
-  return {
-    opener,
-    messages: row && journalTurnAnsweredMessages({ items, submissions }, opener, row.itemId)
-  }
+  return originIds.map((id) => origins.get(id) ?? {})
 }
 
 /** Whom an ended turn acts for, from its own rows by index (STA-16396 moves the other ends here).
@@ -238,14 +250,14 @@ function outboxTurn(
     opener,
     turnItemId
   )
-  const emptyCandidate = !prose.trim() || !botProse.trim()
-  const supersededEmpty = emptyCandidate
+  const mayYield = lifecycle?.steered === true || !prose.trim() || !botProse.trim()
+  const supersededEmpty = mayYield
     ? supersededEmptyConversations(fullJournal, turnItemId, opener?.itemId)
     : undefined
-  const nonLiveMessageIds = emptyCandidate
+  const nonLiveMessageIds = mayYield
     ? nonLiveSubmissionMessageIds(fullJournal.submissions)
     : undefined
-  const startedMessageIds = emptyCandidate ? startedSubmissionMessageIds(fullJournal) : undefined
+  const startedMessageIds = mayYield ? startedSubmissionMessageIds(fullJournal) : undefined
   const hasLocalSteer = answered.some(
     ({ itemId, body }) =>
       itemId !== opener?.itemId &&

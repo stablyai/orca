@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
-import { isWatcherProcessFailure } from '../../filesystem/watcher-process/parcel-watcher-process-failure'
+import { isWatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type { WorktreeBaseWatchTarget } from '../creation/worktree-base-directory-event-filter'
 import type {
   WorktreeBasePollEvent,
@@ -10,7 +10,7 @@ import type {
 import { readWorktreeStats } from '../stat-worker/worktree-stat-client'
 import { createSingleFlight } from './single-flight-promise'
 import { createGitCommonWatchReconciliation } from './worktree-git-common-watch-reconciliation'
-import { onRepoActivity } from './worktree-activity-signal'
+import { onRepoActivity } from '../../../workspaces/catalog/worktree-activity-signal'
 import { startGitCommonPolling } from './worktree-git-common-polling'
 import { createNativeUpgradePoll } from './worktree-git-common-native-upgrade-poll'
 

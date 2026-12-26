@@ -1,6 +1,6 @@
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type {
   StructuredAgentSessionHostSession,

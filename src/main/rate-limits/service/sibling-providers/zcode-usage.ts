@@ -1,12 +1,12 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveZcodePlanCredential } from '../full-cycle-start-state'
-import type { ZcodePlanRateLimitConfig, ZcodePlanResolvedConfig } from '../service-types'
+import type { ZcodePlanConfigResolver, ZcodePlanResolvedConfig } from '../service-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { pendingOrDisabledSnapshot, type SiblingProviderHost } from './sibling-provider-host'
 import { UsageConfigGeneration } from './usage-config-generation'
 
 export class ZcodeUsage {
-  configResolver: (() => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>) | null = null
+  configResolver: ZcodePlanConfigResolver | null = null
   readonly generation = new UsageConfigGeneration()
 
   constructor(
@@ -105,18 +105,32 @@ export class ZcodeUsage {
     }
     const zcode = rawZcode
     this.host.trackActiveFailureStreak('zcode', zcode)
-    const previousAccount = previousState.zcode?.usageMetadata?.authProvenance
-    const currentAccount = zcode.usageMetadata?.authProvenance
-    const sameAccount =
-      previousAccount !== undefined &&
-      currentAccount !== undefined &&
-      previousAccount === currentAccount
     this.host.updateState({
       ...this.host.currentState(),
       zcode:
-        zcode.status === 'error' && !sameAccount
+        zcode.status === 'error' && !isSameZcodeAccount(previousState.zcode, zcode)
           ? zcode
           : this.host.applyStalePolicy(zcode, previousState.zcode)
     })
+  }
+}
+
+export function isSameZcodeAccount(
+  previous: ProviderRateLimits | null,
+  reading: ProviderRateLimits
+): boolean {
+  const account = previous?.usageMetadata?.authProvenance
+  return account !== undefined && account === reading.usageMetadata?.authProvenance
+}
+
+/** The account was replaced while it was read, so its figures must not show. */
+export function zcodeAccountChangedReading(reading: ProviderRateLimits): ProviderRateLimits {
+  return {
+    ...reading,
+    status: 'unavailable',
+    session: null,
+    weekly: null,
+    monthly: null,
+    error: 'ZCode Coding Plan account changed during refresh'
   }
 }

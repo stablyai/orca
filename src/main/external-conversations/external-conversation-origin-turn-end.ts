@@ -18,22 +18,33 @@ import {
 } from './external-conversation-turn-ends'
 import {
   openerAnswerDeliveryId,
+  opensRequest,
   opensConversationReport,
   reportClaimMatches,
   stampedRequests
 } from './external-conversation-turn-opener'
 
-function askedBy(opener: AgentJournalRenderItem | null | undefined): string {
-  const { asker, carriedAskers = [] } = opener?.body.kind === 'message' ? opener.body : {}
-  return JSON.stringify([asker, ...carriedAskers].map((by) => by && [by.source, by.userId]))
+/** Whether one person Orca can name asked everything these messages ask, carried ones included. */
+function askedByOnePerson(openers: readonly (AgentJournalRenderItem | null | undefined)[]) {
+  const people = openers.flatMap((opener) => {
+    const { asker, carriedAskers = [] } = opener?.body.kind === 'message' ? opener.body : {}
+    return [asker, ...carriedAskers]
+  })
+  const [first] = people
+  return people.every(
+    (by) => first && by && !by.app && by.source === first.source && by.userId === first.userId
+  )
 }
 
 /** One reply can answer several requests: the conversation must have heard each, from one person. */
 function heardOrigins(linked: LinkedConversation, turn: EndedChatTurn): boolean {
-  return [turn.originOpener, ...(turn.otherOriginOpeners ?? [])].every(
-    (opener) =>
-      conversationHeardTurn(linked, opener, { requireActiveMirror: true }) &&
-      askedBy(opener) === askedBy(turn.originOpener)
+  const { originOpener, otherOriginOpeners = [] } = turn
+  const openers = [originOpener, ...otherOriginOpeners]
+  return (
+    openers.every((opener) =>
+      conversationHeardTurn(linked, opener, { requireActiveMirror: true })
+    ) &&
+    (otherOriginOpeners.length === 0 || askedByOnePerson(openers))
   )
 }
 
@@ -63,7 +74,9 @@ export function resolveOriginTurnEnd(input: {
     !(originReported && turn.originAttributionSuppressed)
       ? openerAnswerDeliveryId((originReported ? turn.originOpener : opener)?.body, link)
       : undefined
-  const endOrigin: 'delivery' | 'local' = reported ? 'delivery' : origin
+  // By the journal: a delivery's mark is gone after a restart.
+  const own = reported || opensRequest(link, turn.opener ?? null)
+  const endOrigin: 'delivery' | 'local' = own ? 'delivery' : origin
   return {
     reported,
     endFields: {
@@ -152,7 +165,7 @@ export async function settleReadTurnEnd(input: {
     return
   }
   const words = originEnd.words(replied)
-  if (!heard && !originEnd.reported) {
+  if (!heard && originEnd.endFields.origin === 'local') {
     if (persistedAdopted && turn.opener?.itemId === persistedAdopted.itemId) {
       end.ended.turnId = persistedAdopted.at
       const adopted = endAdoptedTurn(end, deps.promptsAudience, turn)

@@ -1,15 +1,13 @@
-import type { OrcaRuntimeWithGetPtyRecordForPaneKey } from '../../mailbox/routing/terminal-pane-mail-routing'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
 import type {
   StructuredAgentSessionIdleDeath,
   StructuredAgentSessionRequestFailure
 } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
-import type { AdmittedMessage } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import {
   reportChatWorkerClosedByUser,
   reportChatWorkerProviderDeath
 } from './chat-worker-provider-death'
-import { RuntimeStructuredAgentHost } from '../../../agent-session/installation/runtime-structured-agent-host'
+import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentSessionRunPlacement } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
@@ -65,42 +63,40 @@ async function chatWorkerRunLiveness(sessionId: string): Promise<RunVerdict> {
   )
 }
 
-export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost {
-  abstract onStructuredSessionStatusForMail(
-    ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionStatusForMail']>
-  ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionStatusForMail']>
+export type ChatWorkerRuntimeEventsHost = {
+  getTurnStopReportDeps(): WorkerTurnStopReportDeps
+  getRuntimeId(): string
+  botRequestFailed(failure: StructuredAgentSessionRequestFailure): void
+}
 
-  abstract onStructuredSessionTabHidden(
-    ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionTabHidden']>
-  ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionTabHidden']>
-
-  abstract structuredChatMailOwed(
-    ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['structuredChatMailOwed']>
-  ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['structuredChatMailOwed']>
-
-  /** A message a chat took; the connector seam keeps its turn's source for the chat's thread. */
-  abstract onChatMessageAdmitted(message: AdmittedMessage): void
+/** Tells a chat worker's Run what became of its provider; the chat host raises each event. */
+export class ChatWorkerRuntimeEvents {
+  constructor(private readonly host: ChatWorkerRuntimeEventsHost) {}
 
   /** A chat worker whose request settled failed tells the Run that dispatched it; a bot, its senders. */
-  onStructuredRequestFailureForErrorMail(failure: StructuredAgentSessionRequestFailure): void {
-    void escalateChatWorkerError(failure, this.workerTurnStopReportDeps, {
-      runtimeId: this.getRuntimeId(),
+  requestFailed(failure: StructuredAgentSessionRequestFailure): void {
+    void escalateChatWorkerError(failure, this.host.getTurnStopReportDeps(), {
+      runtimeId: this.host.getRuntimeId(),
       settledRun: chatWorkerSettledRun,
       runLiveness: chatWorkerRunLiveness,
       idleNow: (sessionId) =>
         chatWorkerSettledRun(sessionId) !== null &&
         getStructuredAgentSessionHost()?.agentRunning(sessionId) === false
     })
-    this.botSessions.requestFailed(failure)
+    this.host.botRequestFailed(failure)
   }
 
   /** A chat worker whose provider died between turns tells the Run that dispatched it. */
-  onStructuredIdleProviderDeathForMail(death: StructuredAgentSessionIdleDeath): void {
-    reportChatWorkerProviderDeath(death, this.workerTurnStopReportDeps)
+  providerDiedIdle(death: StructuredAgentSessionIdleDeath): void {
+    reportChatWorkerProviderDeath(death, this.host.getTurnStopReportDeps())
   }
 
   /** A chat worker a person closed mid-work fails its Dispatch and tells the Run, as a closed terminal does. */
-  onStructuredUserClosedProviderForMail(closed: { sessionId: string; fence: number }): void {
-    reportChatWorkerClosedByUser(closed, this.getRuntimeId(), this.workerTurnStopReportDeps)
+  closedByUser(closed: { sessionId: string; fence: number }): void {
+    reportChatWorkerClosedByUser(
+      closed,
+      this.host.getRuntimeId(),
+      this.host.getTurnStopReportDeps()
+    )
   }
 }

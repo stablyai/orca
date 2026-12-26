@@ -21,9 +21,9 @@ function jiraKey(item: WorkspaceAttachment): string | null {
     : (parseJiraIssueUrl(value)?.issueKey ?? null)
 }
 
-// Why host only: the login is matched by siteId below and the label is display-only; legacy links are local.
+// Why host only: the login is matched by siteId below and the label is display-only; a link without a source is matched by its site URL.
 function sameSource(item: WorkspaceAttachment, source?: TaskSourceContext | null): boolean {
-  return !source || (item.taskSourceContext?.hostId ?? 'local') === source.hostId
+  return !source || !item.taskSourceContext || item.taskSourceContext.hostId === source.hostId
 }
 
 function itemSite(item: WorkspaceAttachment) {

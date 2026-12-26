@@ -5,7 +5,7 @@ import { installTerminalImeCompositionRoute } from '../../input/ime/terminal-ime
 import { useAppStore } from '@/store/index'
 import { isTerminalQueryReply } from '../../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
-import { isPaneReplaying } from '../../snapshots/replay-guard'
+import { isPaneReplaying } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import {
   isXtermMouseReport,
   isXtermWheelCursorKey
@@ -24,6 +24,8 @@ import {
   type TerminalSelectionFitGuard
 } from '../../viewport/terminal-selection-fit-guard'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { InterruptInputIntent } from '../agent-identity/interrupt-input-intent'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import { recordAdmittedTerminalUserInput } from '@/diagnostics/telemetry/telemetry'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -38,7 +40,28 @@ export type PtyInputForward = {
   imeCompositionRouteDisposable: IDisposable
 }
 
-export function installPtyInputForward(session: ConnectPanePtySession): void {
+type PtyInputForwardSession = PaneSessionBase &
+  PtyInputForward &
+  InterruptInputIntent &
+  Pick<
+    ConnectPanePtySession,
+    | 'interruptedLine'
+    | 'sendDesktopQueryReplyImmediate'
+    | 'isNativeWindowsConpty'
+    | 'suppressNativeWindowsIdleCodexFocusReports'
+    | 'captureAgentPreReadyInput'
+    | 'noteTerminalInputForPty'
+    | 'predictiveEcho'
+    | 'claimViewportForUserActivity'
+    | 'cancelSuspendedShellCommandInference'
+    | 'markAcceptedTerminalInputSent'
+    | 'observeAcceptedShellCommandInput'
+    | 'observeTitleOnlyInterrupt'
+    | 'requestRecoveryForUndeliverableInput'
+    | 'scheduleForegroundGridDriftCheck'
+  >
+
+export function installPtyInputForward(session: PtyInputForwardSession): void {
   session.interruptedLine = createInterruptedLineGuard()
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
     if (wasUserInput) {

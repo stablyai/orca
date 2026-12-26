@@ -3,18 +3,20 @@ import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { PtyTransport } from '../../pty-transport-types'
 import { useWslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
-import {
-  useManagedPairingRefusedEnvironmentId,
-  useManagedServerReplaced
-} from './use-managed-pairing-refused'
+import { useManagedPairingRefusal } from './use-managed-pairing-refused'
 import { CalmRemoteRuntimeReconnectBanner } from './TerminalRemoteRuntimeReconnectBanner'
-import { useRetryingOutageEnvironmentId } from '../../recovery/server-outage/remote-server-outage'
+// Not lazy: Orca Web would load it from the server that just went down.
+import { RemoteServerOutageNotice } from '../../recovery/server-outage/RemoteServerOutageNotice'
+import { useRetryingServerOutage } from '../../recovery/server-outage/remote-server-outage'
 import { useWorkspaceRuntimeEnvironmentId } from '../../../../../lib/workspace/ownership/workspace-runtime-environment'
 import {
   usePublishRemoteServerNoticeShowing,
   useRemoteServerNoticeClaim
 } from '../../recovery/server-outage/remote-server-notice-claims'
+import { useRelayedHostPairing } from '../../recovery/wsl/use-relayed-host-pairing'
 import { useRetryPanesWhenWslHostReturns } from '../../recovery/wsl/use-wsl-host-return-retry'
+import { WslHostStartingCard } from '../../recovery/wsl/WslHostStartingCard'
+import { useWslHostStartingPanes } from '../../recovery/wsl/use-wsl-host-starting-panes'
 import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
 import {
   selectWslHostWait,
@@ -28,11 +30,6 @@ import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-r
 import { mapPaneTerminalErrors } from '../../../errors/terminal-error-accumulation'
 import type { TerminalPaneController } from '../../../controller/use-terminal-pane-controller'
 
-const RemoteServerOutageNotice = lazy(() =>
-  import('../../recovery/server-outage/RemoteServerOutageNotice').then((module) => ({
-    default: module.RemoteServerOutageNotice
-  }))
-)
 const WslHostStoppedCard = lazy(() =>
   import('../../recovery/wsl/WslHostStoppedCard').then((module) => ({
     default: module.WslHostStoppedCard
@@ -56,8 +53,8 @@ export function createPaneRecoveryReconnect(
     const retry = (): void => {
       const transport = getTransport()
       // Why the wake first: Reconnect is the user's gesture, and only a wake fires a retry parked inside the automatic window.
-      transport?.wakeForUse?.()
-      transport?.retryRecovery?.()
+      transport?.wakeForUse?.(true)
+      transport?.retryRecovery?.(true)
     }
     // Why connect first: it pairs again, or makes the user's connect, which a pane retry alone does not.
     if (connectFirstEnvironmentId) {
@@ -92,8 +89,10 @@ export function TerminalPaneRecoveryPortals({
   const { managedPanes, paneTransportsRef, ptyRecoveryStatesByPaneId, showSshReconnectOverlay } =
     controller
   const wslHostUnavailable = useWslHostUnavailableReason(controller.worktreeId)
-  const pairingRefusedEnvironmentId = useManagedPairingRefusedEnvironmentId(controller.worktreeId)
-  const serverReplaced = useManagedServerReplaced(pairingRefusedEnvironmentId)
+  const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
+  const refusal = useManagedPairingRefusal(ownerEnvironmentId)
+  const pairingRefusedEnvironmentId = refusal ? ownerEnvironmentId : null
+  const serverReplaced = refusal === 'server-replaced'
   // Why Settings, not Connect: SSH access alone can't pair with the host's new server key.
   const openReplacedServerSettings = useCallback(() => {
     if (!pairingRefusedEnvironmentId) {
@@ -106,7 +105,6 @@ export function TerminalPaneRecoveryPortals({
     })
     appStoreActions.openSettingsPage()
   }, [pairingRefusedEnvironmentId])
-  const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
   // One subscription for both the card and the retry: one listener per mounted surface.
   const ownerWslHost = useAppStoreKey('wslHostStatuses', (wslHostStatuses) =>
     ownerEnvironmentId ? wslHostStatuses[ownerEnvironmentId] : undefined
@@ -134,15 +132,17 @@ export function TerminalPaneRecoveryPortals({
     setTerminalError((current) => (current === null ? null : strip(current)))
     setTerminalErrorsByPaneId((current) => mapPaneTerminalErrors(current, strip))
   }, [ownerWslDistro, setTerminalError, setTerminalErrorsByPaneId])
+  const relayedPairing = useRelayedHostPairing(ownerEnvironmentId)
   useRetryPanesWhenWslHostReturns(
     ownerEnvironmentId,
-    ownerWslHost?.state,
+    ownerWslHost?.state ?? relayedPairing.state,
     // A host held back by leftover files dead-ends its panes until it is ready too.
-    refusingUntilReady || distroToSetAside !== undefined,
+    refusingUntilReady || distroToSetAside !== undefined || relayedPairing.refused,
     paneTransportsRef,
     clearHostRefusalErrors
   )
-  const retryingOutageEnvironmentId = useRetryingOutageEnvironmentId(controller.worktreeId)
+  // After the retry above: it reopens the panes this then waits for.
+  const isStartingPane = useWslHostStartingPanes(ownerWslHost, controller)
   const isolated = controller.isolatedPaneKey !== null
   // Why: a pane waiting for SSH sign-in says so itself; "reconnecting" over it would be false.
   const awaitingSignInHere = managedPanes.some(
@@ -157,9 +157,10 @@ export function TerminalPaneRecoveryPortals({
     !wslHostUnavailable &&
     // Why: "retrying automatically" would be false; each pane offers Start instead.
     stoppedWslDistro === null &&
+    !managedPanes.some((pane) => isStartingPane(pane.id)) &&
     distroToSetAside === undefined &&
     pairingRefusedEnvironmentId === null
-  const serverDown = retryingOutageEnvironmentId !== null
+  const serverDown = useRetryingServerOutage(ownerEnvironmentId)
   const notice = useRemoteServerNoticeClaim(ownerEnvironmentId, serverDown, canSpeak)
   const [noticeEnvironmentId, setNoticeEnvironmentId] = useState<string | null>(null)
   if (notice.speaks && ownerEnvironmentId !== noticeEnvironmentId) {
@@ -184,13 +185,11 @@ export function TerminalPaneRecoveryPortals({
   return (
     <>
       {noticeEnvironmentId ? (
-        <Suspense fallback={null}>
-          <RemoteServerOutageNotice
-            key={noticeEnvironmentId}
-            environmentId={noticeEnvironmentId}
-            reveal={noticeReveal}
-          />
-        </Suspense>
+        <RemoteServerOutageNotice
+          key={noticeEnvironmentId}
+          environmentId={noticeEnvironmentId}
+          reveal={noticeReveal}
+        />
       ) : null}
       {managedPanes.map((pane) => {
         const recoveryState = ptyRecoveryStatesByPaneId[pane.id]
@@ -221,11 +220,30 @@ export function TerminalPaneRecoveryPortals({
               <WslHostStoppedCard
                 environmentId={ownerEnvironmentId}
                 distro={stoppedWslDistro}
+                // The button goes at once, so the terminal takes the focus now, never later from elsewhere.
+                onStart={() => pane.terminal.focus()}
                 onStarted={onReconnect}
               />
             </Suspense>,
             pane.container,
             `wsl-host-stopped-${pane.id}`
+          )
+        }
+        if (
+          ownerWslHost &&
+          isStartingPane(pane.id) &&
+          paneShowsWslHostStoppedCard({
+            wslHostUnavailable: wslHostUnavailable !== null,
+            stoppedWslDistro: ownerWslHost.distro,
+            ownerEnvironmentId,
+            paneEnvironmentId
+          })
+        ) {
+          return createPortal(
+            // Why not lazy: while its chunk loads, the pane would look ready.
+            <WslHostStartingCard distro={ownerWslHost.distro} />,
+            pane.container,
+            `wsl-host-starting-${pane.id}`
           )
         }
         if (

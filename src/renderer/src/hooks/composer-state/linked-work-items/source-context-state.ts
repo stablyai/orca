@@ -1,29 +1,4 @@
-import type { ComposerModel } from '../composer-model'
-
-type ComposerSourceContextStateInput = Pick<
-  ComposerModel,
-  | 'folderSourceRepos'
-  | 'initialLinkedWorkItem'
-  | 'initialName'
-  | 'initialPrompt'
-  | 'initialNote'
-  | 'initialTaskSourceContext'
-  | 'isProjectGroupTarget'
-  | 'newWorkspaceDraft'
-  | 'persistDraft'
-  | 'onRepoIdOverrideChange'
-  | 'projects'
-  | 'repoId'
-  | 'selectedProjectGroup'
-  | 'selectedProjectHostSetupId'
-  | 'selectedProjectId'
-  | 'selectedRepo'
-  | 'selectedRepoIsGit'
-  | 'setInternalRepoId'
-  | 'setPendingInitialWorkspaceTarget'
-  | 'selectedWorkspaceTarget'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback, useMemo, useState } from 'react'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
@@ -40,29 +15,35 @@ import {
 } from './source-selection-decisions'
 import { getMatchingLinkedTaskSourceContext } from '../composer-decisions'
 
-export function useComposerSourceContextState(input: ComposerSourceContextStateInput) {
+export function useComposerSourceContextState(
+  groups: Pick<
+    ComposerGroups,
+    'composerTargetStore' | 'initialTargetState' | 'runtimeTargetSelection'
+  >
+) {
   const {
-    folderSourceRepos,
     initialLinkedWorkItem,
     initialName,
     initialPrompt,
     initialNote,
     initialTaskSourceContext,
-    isProjectGroupTarget,
     newWorkspaceDraft,
     persistDraft,
     onRepoIdOverrideChange,
-    projects,
+    projects
+  } = groups.composerTargetStore
+  const { selectedProjectGroup, setInternalRepoId, setPendingInitialWorkspaceTarget } =
+    groups.initialTargetState
+  const {
+    folderSourceRepos,
+    isProjectGroupTarget,
     repoId,
-    selectedProjectGroup,
     selectedProjectHostSetupId,
     selectedProjectId,
     selectedRepo,
     selectedRepoIsGit,
-    setInternalRepoId,
-    setPendingInitialWorkspaceTarget,
     selectedWorkspaceTarget
-  } = input
+  } = groups.runtimeTargetSelection
   const setRepoId = useCallback(
     (value: string) => {
       setPendingInitialWorkspaceTarget(null)
@@ -235,20 +216,13 @@ export function useComposerSourceContextState(input: ComposerSourceContextStateI
     setNote,
     attachmentPaths,
     setAttachmentPaths,
-    normalizedInitialLinkedWorkItem,
-    normalizedDraftLinkedWorkItem,
-    draftLinkedTaskSourceContext,
-    initialLinkedTaskSourceContext,
     initialLinkedWorkItemSeed,
     draftLinkedWorkItemSeed,
-    linkedWorkItemSeed,
     linkedWorkItemSeedIdentity,
     linkedWorkItem,
     setLinkedWorkItem,
     initialLinearBranchName,
-    linkedTaskSourceContext,
     setLinkedTaskSourceContext,
-    derivedGitHubTaskSourceContext,
     taskSourceContext,
     selectedRepoGitHubSourceContext,
     smartNameJiraSourceContext

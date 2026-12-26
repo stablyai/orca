@@ -195,7 +195,8 @@ export function wslBridgeOfflineFolderGroupRows(
  * `convert`: WSL 1 can't run a host, so the conversion command comes first, then Move.
  * `restart`: the WSL hosts switch went off mid-run; offline lasts until relaunch, which lifts it
  * (even on WSL 1, so it comes first).
- * `move`: the existing move to the distro's host. `drivePath`: a Windows drive seen through WSL
+ * `move`: the existing move to the distro's host; `cannotMove`: it would refuse this project, so
+ * its dialog is opened for the reason. `drivePath`: a Windows drive seen through WSL
  * reopens at its drive path, on WSL 1 too; `noDrivePath` when it has none Orca can open.
  * `none`: moves are paused (serve-only or a block), so only Remove is offered.
  */
@@ -203,6 +204,7 @@ export type WslBridgeOfflineNextStep =
   | 'convert'
   | 'restart'
   | 'move'
+  | 'cannotMove'
   | 'drivePath'
   | 'noDrivePath'
   | 'none'
@@ -213,6 +215,7 @@ export function wslBridgeOfflineNextStep(args: {
   registry: WslBridgeDistroRegistry
   settingOn: boolean
   acceptsNewWork: boolean
+  cannotMove?: boolean
 }): WslBridgeOfflineNextStep {
   if (!args.settingOn) {
     return 'restart'
@@ -224,5 +227,8 @@ export function wslBridgeOfflineNextStep(args: {
   if (args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro))) {
     return 'convert'
   }
-  return args.acceptsNewWork ? 'move' : 'none'
+  if (!args.acceptsNewWork) {
+    return 'none'
+  }
+  return args.cannotMove ? 'cannotMove' : 'move'
 }

@@ -45,6 +45,8 @@ type RemoteOperatingSystem = 'linux' | 'darwin' | 'win32'
 
 type RemoteArchitecture = 'x64' | 'arm64'
 
+export type WindowsShellEvidence = 'mingw_msys' | 'powershell_fallback' | 'unknown'
+
 export type RemoteHostPlatform = {
   relayPlatform: RelayPlatform
   os: RemoteOperatingSystem
@@ -53,6 +55,7 @@ export type RemoteHostPlatform = {
   commandDialect: RemoteCommandDialect
   pathSeparator: '/' | '\\'
   pathDelimiter: ':' | ';'
+  windowsShellEvidence?: WindowsShellEvidence
 }
 
 const PLATFORM_INFO: Record<RelayPlatform, RemoteHostPlatform> = {
