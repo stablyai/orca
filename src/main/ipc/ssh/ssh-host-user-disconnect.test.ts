@@ -68,7 +68,10 @@ describe('holdLaunchReconnectOptOuts', () => {
 
       expect(getRuntimeEnvironmentStatusOwner).toHaveBeenCalledWith(userDataPath, 'managed-host')
       const owner = await getRuntimeEnvironmentStatusOwner.mock.results[0].value
-      expect(runtimeHostConnectionStateForEntry(owner.read())).toBe('disconnected')
+      const snapshot = owner.read()
+      expect(runtimeHostConnectionStateForEntry({ status: snapshot.status, snapshot })).toBe(
+        'disconnected'
+      )
     } finally {
       await removeTempDirs([userDataPath])
     }
