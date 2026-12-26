@@ -82,3 +82,25 @@ export function clientTargetFields(
       isDefaultClientTarget({ origin: 'client', targetSelection: picked }, provider))
   return { targetSelection, ...(pins ? { defaultTarget: true } : {}) }
 }
+
+/** A bare target naming the agent the chat runs only pins it, as on an immediate send; but a
+ *  batch counts as picked when any of its cards picked, as that card's own send would. */
+export function batchTargetFields(
+  run: {
+    cards: readonly Parameters<typeof queuedCardPickedByPerson>[0][]
+    targetSelection?: JournalSubmissionInput['targetSelection']
+  },
+  picksApply: boolean,
+  provider: string | undefined
+): Pick<JournalSubmissionInput, 'targetSelection' | 'defaultTarget'> {
+  const pinned = run.cards.length > 0 && run.cards.every((card) => card.defaultTarget === true)
+  const fields = clientTargetFields(run.targetSelection, provider, run.targetSelection, pinned)
+  const picked = picksApply
+    ? run.cards.find((card) => queuedCardPickedByPerson(card, provider))
+    : undefined
+  if (!picked || (fields.targetSelection && !fields.defaultTarget)) {
+    return fields
+  }
+  // The picked card joined the run on the same agent and options, so its target changes no send.
+  return { targetSelection: fields.targetSelection ?? picked.targetSelection }
+}
