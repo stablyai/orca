@@ -30,7 +30,7 @@ function hungChat(stopCaller: string) {
   const moveUnresponsive = vi.fn(async () => 'sent' as const)
   const cancel = vi.fn(async () => ({ ok: true }))
   const host = {
-    cancel,
+    mutations: { cancel },
     deps: { store: { requireWritableRecord: () => ({ lease: { runtimeFence: 1 } }) } },
     usageLimitContinue: {
       fallback: { hasNextAgent: () => true, mayStopHungTurn: async () => true, moveUnresponsive }
