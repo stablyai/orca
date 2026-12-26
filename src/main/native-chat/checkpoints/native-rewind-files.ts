@@ -1,9 +1,7 @@
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type {
-  RewindCheckpointService,
-  RewindCheckpointWorkspaceBusyCheck
-} from './rewind-checkpoint-service'
+import type { RewindCheckpointService } from './rewind-checkpoint-service'
+import type { RewindCheckpointWorkspaceBusyCheck } from './rewind-checkpoint-budget'
 import type {
   createStructuredAgentSessionRewindCheckpoints,
   StructuredAgentSessionRewindCheckpoints

@@ -41,7 +41,7 @@ export type AcpHistoryCatchUpInput = AcpHistoryScope & {
 
 /** Optional history work owns no sends; one checked runner settlement lands all changed bodies. */
 export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<void> {
-  let candidates: AcpHistoryCandidate[] = []
+  let candidates: AcpHistoryCandidate[] | undefined
   await runHistoryCatchUp({
     agentName: acpAgentName(input.agent),
     scope: 'acp-history-catch-up',
@@ -51,12 +51,12 @@ export async function catchUpAcpHistory(input: AcpHistoryCatchUpInput): Promise<
     signal: input.signal,
     timeoutMs: input.timeoutMs ?? 30_000,
     ...(input.logger ? { logger: input.logger } : {}),
-    readView: (history) => readAcpHistoryJournal(input, history, candidates),
+    readView: (history) => readAcpHistoryJournal(input, history, candidates ?? []),
     prepare: async ({ view, history, check, yieldTurn }) => {
       // Derive source keys once without saved facts, then capture before any saved read or yield.
       const frames =
         input.agent === 'mistral-vibe' ? input.frames.filter(isMarkedAcpReplayFrame) : input.frames
-      candidates = acpHistoryTurns(frames, input.identity, check, input.agent === 'mistral-vibe')
+      candidates ??= acpHistoryTurns(frames, input.identity, check, input.agent === 'mistral-vibe')
         .filter((turn): turn is AcpIdentifiedHistoryTurn => turn.turn !== null)
         .map((source) => ({
           source,

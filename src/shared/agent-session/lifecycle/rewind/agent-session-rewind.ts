@@ -61,6 +61,8 @@ export type AgentSessionRewindCheckpointUnavailableReason =
   | 'no-checkpoint'
   | 'non-git'
   | 'checkpoint-unavailable'
+  | 'folder-changed'
+  | 'folder-unverified'
   | 'workspace-busy'
   | 'capture-failed'
   | 'unsupported'
@@ -76,12 +78,15 @@ export type AgentSessionRewindParams = {
   /** Only sent to hosts advertising agent-session.rewind-files.v1. */
   restoreFiles?: boolean
 }
+/** A restore that stopped midway and couldn't be put back; the backup is the only copy of what it replaced. */
+export type AgentSessionRewindPartlyRestored = { folder: string; backupDir: string }
 export type AgentSessionRewindResult = {
   itemId: string
   epoch: string
   sequence?: number
   filesRestored?: boolean
   filesRollbackIncomplete?: boolean
+  filesPartlyRestored?: AgentSessionRewindPartlyRestored
 }
 
 const Key = lazyZodSchema(() => z.string().min(1).max(4096))
@@ -95,6 +100,7 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
     restoreFiles: z.boolean().optional(),
     filesRestored: z.boolean().optional(),
     filesRollbackIncomplete: z.boolean().optional(),
+    filesPartlyRestored: z.object({ folder: z.string(), backupDir: z.string() }).optional(),
     contextClearOperationId: Key.optional(),
     contextClearSequence: z.number().int().positive().optional(),
     phase: z.enum(['prepared', 'provider-succeeded', 'completed', 'refused']),

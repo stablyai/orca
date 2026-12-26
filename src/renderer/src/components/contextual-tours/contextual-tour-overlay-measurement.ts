@@ -13,7 +13,7 @@ import {
   getContextualTourStepProgress,
   getMeasurableContextualTourTarget,
   getVisibleContextualTourStepIndexes
-} from './contextual-tour-gate'
+} from '@/lib/contextual-tours/contextual-tour-gate'
 import type { ActiveTourRenderState } from './ContextualTourOverlaySurface'
 import { getLocalizedContextualTourStepCopy } from './contextual-tour-step-copy'
 import { isTourWorkspaceFolder } from './contextual-tour-active-workspace'

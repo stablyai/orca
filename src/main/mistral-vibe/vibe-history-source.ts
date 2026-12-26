@@ -35,7 +35,7 @@ export const VIBE_HISTORY_SOURCE: AiVaultAgentSource = {
     ]
   },
   extensions: ['', '.json'],
-  filePredicate: (path, options) => {
+  filePredicate: (path, _rootDir, options) => {
     if (basename(path) !== 'meta.json') {
       return basename(path) === 'CURRENT'
     }

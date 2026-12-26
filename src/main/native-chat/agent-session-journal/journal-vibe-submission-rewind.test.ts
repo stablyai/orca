@@ -3,11 +3,11 @@ import { expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionRewindTargetIds } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-targets'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
-import { applyJournalDomainDispatch } from './journal-domain-dispatch'
-import { journalDomainSubmission } from './journal-domain-status-inputs'
-import { planJournalDomainRewindCut } from './journal-domain-rewind-cut'
-import { JournalSqlScope } from './journal-sql-scope'
-import { openStopJournal, target } from './journal-stop-writer.test-fixture'
+import { applyJournalDomainDispatch } from './dispatch/journal-domain-dispatch'
+import { journalDomainSubmission } from './status/journal-domain-status-inputs'
+import { planJournalDomainRewindCut } from './rewind/journal-domain-rewind-cut'
+import { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { openStopJournal, target } from './stops/journal-stop-writer.test-fixture'
 
 it('cuts a thread-scoped send at its stable row when the lifecycle names the accepted echo', () => {
   const { db, sink, items, close } = openStopJournal()

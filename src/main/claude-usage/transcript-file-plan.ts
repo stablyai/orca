@@ -17,7 +17,7 @@ import { buildClaudeUsageProjectionIntegrity } from './transcript-projection-int
 import { restoreEncounterOrder } from './transcript-token-checkpoint'
 
 /** V3 retained the literal cwd of unowned groups. Owned groups may have stronger evidence than an offline alias supplies today. */
-async function migrateClaudeUsageV3Attribution(
+async function migrateClaudeUsageAttribution(
   file: ClaudeUsagePersistedFile,
   lookup: ClaudeUsageWorktreeLookup
 ): Promise<ClaudeUsagePersistedFile> {
@@ -35,7 +35,7 @@ async function migrateClaudeUsageV3Attribution(
       }
     }
   }
-  const migrated = { ...file, projectionVersion: 4 }
+  const migrated = { ...file, projectionVersion: CLAUDE_USAGE_PROJECTION_VERSION }
   if (!recovered.size) {
     return migrated
   }
@@ -101,7 +101,8 @@ export async function planClaudeUsageFile(
   previous: ClaudeUsagePersistedFile | undefined,
   resumable: ReadonlySet<ClaudeUsagePersistedFile>,
   lookup: ClaudeUsageWorktreeLookup,
-  verified: ClaudeUsageVerifiedSources | undefined
+  verified: ClaudeUsageVerifiedSources | undefined,
+  timeZone: string
 ): Promise<ClaudeUsageFilePlan> {
   const fileInfo = await getClaudeUsageProcessedFileStat(filePath)
   const previousId = previous?.physicalFileId ?? previous?.parseResumeState?.physicalFileId
@@ -115,19 +116,18 @@ export async function planClaudeUsageFile(
     (!previousId || !fileInfo.physicalFileId || previousId === fileInfo.physicalFileId)
   const canResume = previous && fileInfo.size > previous.size && resumable.has(previous)
   const projection =
-    previous?.projectionVersion === 3 &&
+    (previous?.projectionVersion === 3 || previous?.projectionVersion === 4) &&
+    previous.projectionTimeZone === timeZone &&
     (unchanged || canResume) &&
     verified?.preserveV3Ownership &&
     verified.has(previous)
-      ? await migrateClaudeUsageV3Attribution(previous, lookup)
+      ? await migrateClaudeUsageAttribution(previous, lookup)
       : previous
-  const reusable = Boolean(
-    unchanged && projection?.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION
-  )
-  const resume =
-    canResume && projection?.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION
-      ? (projection.parseResumeState ?? null)
-      : null
+  const current =
+    projection?.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION &&
+    projection.projectionTimeZone === timeZone
+  const reusable = Boolean(unchanged && current)
+  const resume = canResume && current ? (projection.parseResumeState ?? null) : null
   return {
     previous: projection,
     reusable,

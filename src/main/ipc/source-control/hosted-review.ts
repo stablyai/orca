@@ -13,7 +13,7 @@ import type {
   CreateStackedHostedReviewArgs,
   HostedReviewCreationEligibilityArgs
 } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { resolveRegisteredWorktreePath } from '../worktrees/removal/registered-worktree-roots-cache'
+import { resolveRegisteredWorktreePath } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   isLocalPathInCurrentWorktreeCatalog,
   listRepoWorktreeGraph
@@ -37,7 +37,8 @@ async function resolveHostedReviewWorktreePath(
   store: Store,
   worktreePath: string | undefined,
   /** Read-only checks may trust a fresh catalog; creating a review re-lists Git first. */
-  membership: 'cached-ok' | 'live'
+  membership: 'cached-ok' | 'live',
+  keepDistrosStopped = false
 ): Promise<string> {
   if (!worktreePath) {
     return repo.path
@@ -65,7 +66,10 @@ async function resolveHostedReviewWorktreePath(
   ) {
     return resolvedWorktreePath
   }
-  const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const localGitOptions = {
+    ...getLocalProjectWorktreeGitOptions(store, repo),
+    ...(keepDistrosStopped ? { keepDistrosStopped } : {})
+  }
   // Why: a write refuses on a failed listing with Git's own error, not a false "does not belong".
   const listing = { strict: membership === 'live' }
   const repoWorktrees = await listRepoWorktreeGraph(
@@ -89,24 +93,32 @@ export function registerHostedReviewHandlers(
     async (_event, args: HostedReviewCreationEligibilityArgs) => {
       const repo = assertRegisteredRepoForBranch(args, store)
       const localGitOptions = getLocalProjectGhExecOptions(store, repo)
-      // Source Control asks on mount; only the user's Create PR may start a stopped distro (E9).
+      const wake = args.wakeWslDistro === true
+      // Source Control asks on mount; only the user's Create PR may start a stopped distro.
       return guardWslUncPathAccess(
         repo.path,
-        async () => {
-          const worktreePath = await resolveHostedReviewWorktreePath(
-            repo,
-            store,
-            args.worktreePath,
-            'cached-ok'
-          )
-          return getHostedReviewCreationEligibility({
-            ...args,
-            repoPath: worktreePath,
-            executionHostId: getStoredRepoExecutionHostId(repo),
-            localGitExecOptions: { ...localGitOptions, admissionTier: 'interactive' as const }
-          })
-        },
-        { wake: args.wakeWslDistro === true, wslDistro: localGitOptions.wslDistro }
+        () =>
+          // The worktree may be in a distro its project isn't in.
+          guardWslUncPathAccess(
+            args.worktreePath ?? repo.path,
+            async () => {
+              const worktreePath = await resolveHostedReviewWorktreePath(
+                repo,
+                store,
+                args.worktreePath,
+                'cached-ok',
+                !wake
+              )
+              return getHostedReviewCreationEligibility({
+                ...args,
+                repoPath: worktreePath,
+                executionHostId: getStoredRepoExecutionHostId(repo),
+                localGitExecOptions: { ...localGitOptions, admissionTier: 'interactive' as const }
+              })
+            },
+            { wake }
+          ),
+        { wake, wslDistro: localGitOptions.wslDistro }
       )
     }
   )

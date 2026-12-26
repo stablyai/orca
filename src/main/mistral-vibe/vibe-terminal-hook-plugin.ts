@@ -1,4 +1,4 @@
-import type { BuildPtyHostEnvOptions } from '../ipc/pty/host-env/types'
+import type { BuildPtyHostEnvOptions } from '../pty/host-env/types'
 import { isTuiAgentEnabled } from '../../shared/agent-launch/catalog/tui-agent-selection'
 import { mkdir, readFile, readlink, symlink } from 'node:fs/promises'
 import { homedir } from 'node:os'

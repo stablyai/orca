@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { makeTestBot } from '../../shared/bots/bot.test-fixture'
-import { botStartingPermission } from '../../shared/bots/bot-access-reach'
+import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
+import { botStartingPermission } from '../../shared/bots/access/bot-access-reach'
 import { BotSchema } from '../../shared/bot-types'
 import {
   closeTestStores,

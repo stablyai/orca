@@ -201,6 +201,7 @@ export class RuntimeAgentSessionResumption {
           agentEnv: resolveTuiAgentLaunchEnv(request.agent, settings)
         }),
         ompResumeFilePath: restored?.ompResumeFilePath ?? request.ompResumeFilePath,
+        keepForkArg: !restored,
         sessionOptions: toAgentSessionOptions(request.launchPreferences),
         sessionOptionsOverrideAgentArgs: Boolean(request.launchPreferences),
         platform,

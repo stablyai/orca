@@ -3,14 +3,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { WebSocketServer, type WebSocket } from 'ws'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { E2EEChannel } from './e2ee-channel'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { readRuntimeRpcStagedReply } from '../../../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
-import {
-  RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
-  type RuntimeRpcStagedReplyPart
-} from '../../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import type { RuntimeRequestSelection } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { configureRemoteRuntimeE2EEV2HostLatch } from '../../../../../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -18,9 +13,12 @@ import type { PairedRuntimeConnection } from '../../../../../shared/remote-runti
 type Host = {
   connection: PairedRuntimeConnection
   frames: Record<string, unknown>[]
+  /** Stops answering pings; resolves once the client's hello or request has arrived. */
+  goSilentAt: (stage: SilentStage) => Promise<void>
   close: () => Promise<void>
 }
 type HostMode = 'stall' | 'lose-reply' | 'respond' | 'stage-reply' | 'old-runtime'
+type SilentStage = 'handshake' | 'reply'
 
 const params = { type: 'worker_done', from: 'term_worker', subject: 'Done' }
 const envelope = { orchestrationRequestId: 'mutation_1', orchestrationCapability: 'test-proof' }
@@ -88,6 +86,18 @@ async function startHost(...modes: HostMode[]): Promise<Host> {
       credential: { kind: 'token', deviceToken: 'device-token' }
     },
     frames,
+    goSilentAt: (stage) => {
+      server.options.autoPong = false
+      return new Promise((resolve) => {
+        server.on('connection', (ws) =>
+          ws.on('message', () => {
+            if (stage === 'handshake' || frames.length > 0) {
+              resolve()
+            }
+          })
+        )
+      })
+    },
     close: () =>
       new Promise((resolve) => {
         for (const client of server.clients) {
@@ -164,40 +174,42 @@ describe('a paired request that times out', () => {
     ])
     expect(new Set(host.frames.map(({ id }) => id)).size).toBe(3)
   })
+})
 
-  it('sends only a clean status preflight to a runtime without replay support', async () => {
-    const host = await startHost('old-runtime')
+describe('a paired request whose path dies silently', () => {
+  // Only pings can tell this host from one that is still working: it never closes the socket.
+  async function sendToSilentHost(stage: SilentStage): Promise<unknown> {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+    })
+    try {
+      const host = await startHost(stage === 'handshake' ? 'stall' : 'lose-reply')
+      const reached = host.goSilentAt(stage)
+      const failure = sendRemoteRuntimeRequestOnSocket(
+        host.connection,
+        'orchestration.send',
+        params,
+        120_000,
+        { ...envelope, orchestrationContractVersion: 1 }
+      ).catch((error: unknown) => error)
+      await reached
+      await vi.advanceTimersByTimeAsync(120_000)
+      return await failure
+    } finally {
+      vi.useRealTimers()
+    }
+  }
 
-    await expect(
-      replay(host, {
-        paramsForStatus: (status) => {
-          expect(status).toMatchObject({ capabilities: [] })
-          throw new Error('Replay requires a capable runtime')
-        }
-      })
-    ).rejects.toThrow('Replay requires a capable runtime')
-
-    expect(host.frames.map((frame) => frame.method)).toEqual(['status.get'])
-    expect(host.frames[0]).not.toHaveProperty('orchestrationContractVersion')
-    expect(host.frames[0]).not.toHaveProperty('orchestrationRequestId')
-    expect(host.frames[0]).not.toHaveProperty('orchestrationCapability')
+  it('reports a lost connection instead of waiting out the timeout', async () => {
+    const error = await sendToSilentHost('reply')
+    expect(error).toMatchObject({ code: 'remote_runtime_unavailable', pairingStage: 'runtime' })
+    expect(error).not.toHaveProperty('data.requestSent')
   })
 
-  it('keeps the parent possibly delivered when the staged reply read never sends', async () => {
-    const host = await startHost('stage-reply', 'stall')
-
-    const response = await send(host)
-    const error = await readRuntimeRpcStagedReply(response, (part) =>
-      sendRemoteRuntimeRequestOnSocket<RuntimeRpcStagedReplyPart>(
-        host.connection,
-        RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
-        part,
-        2_000
-      )
-    ).catch((failure: unknown) => failure)
-
-    expect(error).toMatchObject({ code: 'runtime_timeout' })
-    expect(error).not.toHaveProperty('data.requestSent')
-    expect(host.frames.map((frame) => frame.method)).toEqual(['orchestration.send'])
+  it('marks a request lost during the handshake unsent', async () => {
+    expect(await sendToSilentHost('handshake')).toMatchObject({
+      code: 'remote_runtime_unavailable',
+      data: { requestSent: false }
+    })
   })
 })

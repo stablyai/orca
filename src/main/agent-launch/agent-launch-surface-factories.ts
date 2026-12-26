@@ -187,7 +187,7 @@ export function terminalLaunchInputs(
     ? { ...intent.accountEnv, ...startupModelEnv }
     : intent.accountEnv
   return {
-    // Projected for this agent by each terminal builder, which keeps only what has a flag.
+    // Projected for this agent by each terminal builder, which keeps only what its terminal supports.
     options: terminalLaunchOptions(intent),
     // `null` is a value the caller meant, so this tests for absence rather than falsiness.
     ...(intent.agentArgs !== undefined ? { agentArgs: intent.agentArgs } : {}),

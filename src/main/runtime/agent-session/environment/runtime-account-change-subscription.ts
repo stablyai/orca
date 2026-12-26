@@ -5,7 +5,7 @@ import type {
   readStreamDataAccountsSnapshot,
   RuntimeAccountsStreamSnapshot
 } from './runtime-account-snapshot'
-import type { AccountStreamUsage } from '../../../rate-limits/service/service-publication'
+import type { AccountStreamUsage } from '../../../rate-limits/service/usage-state-publisher'
 import {
   applyAccountUsageUpdates,
   setAccountUsageUpdate,

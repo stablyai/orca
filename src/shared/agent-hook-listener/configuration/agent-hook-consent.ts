@@ -11,7 +11,8 @@ export const PLUGIN_AGENT_HOOK_TARGETS = [
   'pi',
   'omp',
   'prime-agent',
-  'mimo-code'
+  'mimo-code',
+  'mistral-vibe'
 ] as const
 export const AGENT_HOOK_WRITE_TARGETS = [
   ...AGENT_HOOK_TARGETS,

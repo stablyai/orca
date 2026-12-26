@@ -14,12 +14,13 @@ import type {
   JournalAcpHistory,
   JournalAcpHistoryRow,
   JournalAcpTurnCursor
-} from '../../native-chat/agent-session-journal/journal-domain-acp-history'
+} from '../../native-chat/agent-session-journal/provider-history/journal-domain-acp-history'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
   continuedOutsideRecordId,
-  captureHistoryCatchUpView
+  captureHistoryCatchUpView,
+  StaleHistoryError
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AcpHistoryScope } from './acp-history-translation'
@@ -129,6 +130,7 @@ async function turnFacts(history: StructuredAgentSessionHistoryJournal, scope: A
   const turns: JournalAcpHistory['turns'] = []
   const natives: JournalAcpHistory['natives'] = []
   const copiedVibeTurns = new Set<string>()
+  let followups: JournalAcpHistory['followups'] = []
   let latestTurnItemId: string | null = null
   let adopted = false
   let after: JournalAcpTurnCursor | null = null
@@ -141,6 +143,7 @@ async function turnFacts(history: StructuredAgentSessionHistoryJournal, scope: A
     })
     if (after === null) {
       latestTurnItemId = page.latestTurnItemId
+      followups = page.followups
     }
     turns.push(...page.turns)
     natives.push(...page.natives)
@@ -153,6 +156,7 @@ async function turnFacts(history: StructuredAgentSessionHistoryJournal, scope: A
   return {
     turns,
     natives: natives.toSorted((a, b) => a.sequence - b.sequence || a.ordinal - b.ordinal),
+    followups: Map.groupBy(followups, ({ turnItemId }) => turnItemId),
     latestTurnItemId,
     adopted,
     copiedVibeTurns
@@ -221,6 +225,7 @@ export async function readAcpHistoryJournal(
     )
     const saved: AcpHistoryReadJournal = {
       natives: facts.natives,
+      followups: facts.followups,
       selfOpenedTurns: new Set(
         facts.turns.flatMap((turn) => (turn.userItemId === turn.itemId ? [turn.itemId] : []))
       ),
@@ -268,7 +273,7 @@ export async function readAcpHistoryBodies(
     physicalCursor.epoch !== baseline.physicalCursor.epoch ||
     physicalCursor.sequence !== baseline.physicalCursor.sequence
   ) {
-    throw new Error('stale-history')
+    throw new StaleHistoryError()
   }
   return {
     read: itemReader(saved, baseline.admits),

@@ -6,26 +6,22 @@ import {
 import { rowsBesideStreamedText } from '../../view/structured-agent-session-streamed-text-rows'
 import { nativeChatRewindOffered } from '../../../native-chat/transcript/turns/native-chat-rewind-eligibility'
 import { withinAgentSessionRewindReplyDeadline } from './agent-session-rewind-reply-deadline'
-import { perChatAgentSessionRewindGuards } from './agent-session-rewind-guards'
-import type { AgentSessionRewindGuards } from './agent-session-rewind-guards'
+import {
+  perChatAgentSessionRewindGuards,
+  type AgentSessionRewindGuards
+} from './agent-session-rewind-guards'
+import type { AgentSessionRewindPartlyRestored } from './agent-session-rewind'
 import {
   agentSessionRewindFailureReason,
   agentSessionRewindReasonNotice,
   type AgentSessionRewindConfirmAnswer,
   type AgentSessionRewindInput,
   type AgentSessionRewindNotice,
-  type AgentSessionRewindSendOutcome,
   type AgentSessionRewindSurface
 } from './agent-session-rewind-request-types'
 
-export {
-  agentSessionRewindReasonNotice,
-  type AgentSessionRewindConfirmAnswer,
-  type AgentSessionRewindInput,
-  type AgentSessionRewindNotice,
-  type AgentSessionRewindSendOutcome,
-  type AgentSessionRewindSurface
-}
+export { agentSessionRewindReasonNotice } from './agent-session-rewind-request-types'
+export type * from './agent-session-rewind-request-types'
 
 /** How long a confirmed rewind waits for its new conversation before letting go. */
 export const AGENT_SESSION_REWIND_RESET_TIMEOUT_MS = 120_000
@@ -72,7 +68,7 @@ export function createAgentSessionRewindHook(
     typeof React,
     'useCallback' | 'useEffect' | 'useLayoutEffect' | 'useMemo' | 'useRef' | 'useState'
   >,
-  say: (notice: AgentSessionRewindNotice) => string,
+  say: (notice: AgentSessionRewindNotice, left?: AgentSessionRewindPartlyRestored) => string,
   guards?: AgentSessionRewindGuards
 ) {
   // A client that releases hidden views keeps guards outside the view; one view moving between chats keeps one per chat.
@@ -237,6 +233,13 @@ export function createAgentSessionRewindHook(
                   }
             )
           }
+          const left = outcome.kind === 'done' ? outcome.value.filesPartlyRestored : undefined
+          if (left) {
+            // The only word of where the replaced files are, so said even if this view moved on, and kept up.
+            captured.notify.error(say('files-restore-partial-after-rewind', left), {
+              duration: Infinity
+            })
+          }
           if (!active.current || !isCurrent() || conversationOf(latest.current) !== issuing) {
             return
           }
@@ -244,7 +247,7 @@ export function createAgentSessionRewindHook(
             latest.current.onMessageReturned?.()
           }
           if (outcome.kind === 'done') {
-            if (restoreFiles === true && outcome.value.filesRestored === false) {
+            if (restoreFiles === true && outcome.value.filesRestored === false && !left) {
               latest.current.notify.error(
                 say(
                   outcome.value.filesRollbackIncomplete

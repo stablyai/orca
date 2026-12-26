@@ -3,9 +3,9 @@ import {
   isVibeRewindTurn
 } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
-import type { JournalRewindCut, JournalRewindSelection } from './journal-domain-rewind-cut'
-import { rewindPosition } from './journal-domain-rewind-membership'
-import type { JournalSqlScope } from './journal-sql-scope'
+import type { JournalRewindCut, JournalRewindSelection } from './rewind/journal-domain-rewind-cut'
+import { rewindPosition } from './rewind/journal-domain-rewind-membership'
+import type { JournalSqlScope } from './chat-reads/journal-sql-scope'
 
 export function planVibeRewindCut(
   scope: JournalSqlScope,

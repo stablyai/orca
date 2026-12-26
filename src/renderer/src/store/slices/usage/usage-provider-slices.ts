@@ -10,14 +10,6 @@ import type {
   MuseUsageTypes
 } from './usage-provider-slice-contract'
 
-export type {
-  ClaudeUsageSlice,
-  CodexUsageSlice,
-  OpenCodeUsageSlice,
-  MistralVibeUsageSlice,
-  MuseUsageSlice
-} from './usage-provider-slice-contract'
-
 export const createClaudeUsageSlice = createUsageProviderSlice<
   'claude',
   'Claude',

@@ -1,7 +1,4 @@
-import type {
-  FolderWorkspaceCreateInput,
-  FolderWorkspaceCreateResult
-} from '../../../../shared/folder-workspaces/folder-workspace-create'
+import type * as folderCreate from '../../../../shared/folder-workspaces/folder-workspace-create'
 import type { AddRepoPathOptions } from './add-repo-path-options'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
@@ -50,13 +47,13 @@ export const ERROR_TOAST_DURATION = 60_000
 
 export type FolderWorkspaceStartupRefusal = {
   createdFolderWorkspaceId: string
-  setupTrustMismatch?: FolderWorkspaceCreateResult['setupTrustMismatch']
+  setupTrustMismatch?: folderCreate.FolderWorkspaceCreateResult['setupTrustMismatch']
   executionHostId: ExecutionHostId
   warning: string
 }
 
 export type FolderWorkspaceCreationOutcome =
-  | FolderWorkspaceCreateResult
+  | folderCreate.FolderWorkspaceCreateResult
   | FolderWorkspaceStartupRefusal
 
 export type RepoUpdate = Partial<
@@ -223,8 +220,12 @@ export type RepoSlice = {
   ) => Promise<Repo[]>
   fetchProjectGroups: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchProjectGroupsForAllHosts: (options?: AllHostCatalogFetchOptions) => Promise<void>
-  fetchFolderWorkspaces: (options: RuntimeCatalogFetchOptions) => Promise<void>
-  fetchFolderWorkspacesForAllHosts: (options?: AllHostCatalogFetchOptions) => Promise<void>
+  fetchFolderWorkspaces: (
+    options: RuntimeCatalogFetchOptions & { withGroups?: boolean }
+  ) => Promise<void>
+  fetchFolderWorkspacesForAllHosts: (
+    options?: AllHostCatalogFetchOptions & { withGroups?: boolean }
+  ) => Promise<void>
   addRepo: () => Promise<Repo | null>
   addRepoPath: (
     path: string,
@@ -263,7 +264,7 @@ export type RepoSlice = {
   /** `hostId` is the host of the project that seeds the group. */
   createProjectGroup: (name: string, hostId: ExecutionHostId) => Promise<ProjectGroup | null>
   createFolderWorkspace: (
-    args: FolderWorkspaceCreateInput,
+    args: folderCreate.FolderWorkspaceCreateInput,
     options: FolderWorkspacePathStatusRouteOptions & { signal?: AbortSignal }
   ) => Promise<FolderWorkspaceCreationOutcome | null>
   getFolderWorkspacePathStatusCacheKey: (

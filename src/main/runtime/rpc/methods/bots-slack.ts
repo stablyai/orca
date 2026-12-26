@@ -1,7 +1,7 @@
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { viewedAnswer } from '../../../bots/team-share/bot-share-connector-views'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `bots.slack.*`: a bot's Slack app and the account's Slack config grants, as this host's own Orca
 // account, for whichever of its clients asks (its own window, a paired desktop or the web client).
 import {

@@ -11,7 +11,7 @@ import {
   resolveModelDiscoveryLocalPath,
   getLocalAgentRuntimeTarget
 } from './filesystem-source-control-ai-targets'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
 export function registerFilesystemGitModelDiscoveryHandlers(
@@ -39,7 +39,7 @@ export function registerFilesystemGitModelDiscoveryHandlers(
       let localRuntimeTarget: CommitMessageAgentRuntimeTarget = { runtime: 'host' }
       let localDiscoveryOptions: Parameters<typeof discoverCommitMessageModelsLocal>[3]
       if (args.worktreePath) {
-        // Resolving realpaths a UNC root, which boots a stopped distro on its own (E9).
+        // Resolving realpaths a UNC root, which boots a stopped distro on its own.
         const refused = await wslStoppedModelDiscovery(store, args.worktreePath)
         if (refused) {
           return refused

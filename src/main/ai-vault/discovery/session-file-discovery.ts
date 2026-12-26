@@ -11,7 +11,7 @@ export function isDiscoverableSessionFile(
   if (!source.extensions.includes(extname(filePath).toLowerCase())) {
     return false
   }
-  if (source.filePredicate && !source.filePredicate(filePath, options)) {
+  if (source.filePredicate && !source.filePredicate(filePath, rootDir, options)) {
     return false
   }
   const { directoryPredicate } = source

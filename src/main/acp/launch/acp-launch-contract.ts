@@ -182,7 +182,8 @@ export type AcpLaunchSpec = AcpNativeProtocolOptions &
     scrubEnvironment?(
       env: Record<string, string>,
       inherited: NodeJS.ProcessEnv,
-      antigravityChatAuth?: AntigravityChatAuthConfig
+      antigravityChatAuth?: AntigravityChatAuthConfig,
+      launchEnv?: Readonly<Record<string, string>>
     ): string[]
     dialect: AcpDialect
     /** Dialect override when a host-home launch runs under a saved auth method. */
@@ -219,6 +220,7 @@ export type AcpLaunchSpec = AcpNativeProtocolOptions &
     minimumVersions?: AgentCliMinimumVersionPolicy
     /** Arguments before `--version` when the bare flag is slow or not the chat server's version. */
     versionArgs?: readonly string[]
+    refusedVersionIsAnotherProgram?: true
     /** Searched after PATH. */
     installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
     /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over

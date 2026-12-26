@@ -12,7 +12,10 @@ import {
   mergeClaudeDailyAggregates,
   mergeClaudeSessions
 } from './usage-aggregation'
-import { projectClaudeUsageScanFile } from './transcript-usage-projection'
+import {
+  getClaudeUsageProjectionTimeZoneKey,
+  projectClaudeUsageScanFile
+} from './transcript-usage-projection'
 import { reconcileDeferredClaudeTokenMaxima } from './deferred-token-maxima'
 import {
   normalizeClaudeUsageSourceFiles,
@@ -44,6 +47,7 @@ export async function scanClaudeUsageFiles(
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
   const files = await listClaudeTranscriptFiles(profileDirs)
+  const timeZone = getClaudeUsageProjectionTimeZoneKey()
   const normalized = normalizeClaudeUsageSourceFiles(previousProcessedFiles, verifiedSources)
   previousProcessedFiles = normalized.processedFiles
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))
@@ -58,7 +62,8 @@ export async function scanClaudeUsageFiles(
           previousByPath.get(path),
           normalized.resumable,
           worktreeLookup,
-          verifiedSources
+          verifiedSources,
+          timeZone
         )
       )
     )
@@ -120,6 +125,7 @@ export async function scanClaudeUsageFiles(
     const projected = await projectClaudeUsageScanFile(
       read,
       worktreeLookup,
+      timeZone,
       (key) => {
         const owner = ownerByKey.get(key)
         if (owner !== undefined && owner !== path) {
@@ -214,6 +220,7 @@ export async function scanClaudeUsageFiles(
       const reprojected = await projectClaudeUsageScanFile(
         ownerRead,
         worktreeLookup,
+        timeZone,
         (key) => {
           const owner = ownerByKey.get(key)
           if (owner !== undefined && owner !== ownerPath) {

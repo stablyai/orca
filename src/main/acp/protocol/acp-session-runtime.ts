@@ -2,9 +2,10 @@ import { acpInitializeRequest, type AcpSessionRuntimeOptions } from './acp-sessi
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
 import { AcpAgentError, AcpRpcError } from '../transport/acp-errors'
-import { AcpPromptRequest } from './acp-prompt-request'
+import { AcpPromptRequest, type AcpPromptRequestObserver } from './acp-prompt-request'
 import {
   callAcpSession,
+  ForkSessionResponseSchema,
   dispatchAcpSessionNotification,
   handleAcpSessionRequest,
   type AcpSessionCallOptions
@@ -15,11 +16,6 @@ import type { AcpSessionEvent } from './acp-session-events'
 import * as setup from './acp-session-setup'
 
 import * as Acp from '../generated/acp-protocol.generated'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-
-const ForkSessionResponseSchema = lazyZodSchema(() =>
-  z.looseObject({ sessionId: Acp.SessionIdSchema })
-)
 
 type Meta = Acp.PromptRequest['_meta']
 const withMeta = (meta: Meta): { _meta?: Meta } => (meta ? { _meta: meta } : {})
@@ -40,6 +36,7 @@ export class AcpSessionRuntime {
     protected readonly options: AcpSessionRuntimeOptions = {}
   ) {
     this.prompts = new AcpPromptRequest(options.promptBusy, options.concurrentPrompts === true)
+    this.subscribe((event) => this.prompts.observe(event, this.started?.sessionId))
     this.peer = new AcpJsonRpcPeer(
       input,
       output,
@@ -64,9 +61,7 @@ export class AcpSessionRuntime {
 
   subscribe(listener: (event: AcpSessionEvent) => void): () => void {
     this.listeners.add(listener)
-    return () => {
-      this.listeners.delete(listener)
-    }
+    return () => this.listeners.delete(listener)
   }
 
   initialize(): Promise<Acp.InitializeResponse> {
@@ -162,28 +157,31 @@ export class AcpSessionRuntime {
     prompt: Acp.PromptRequest['prompt'],
     meta?: Meta,
     received?: (response: Acp.PromptResponse) => void,
-    rejected?: (error: unknown) => void
+    rejected?: (error: unknown) => void,
+    busyObserver?: AcpPromptRequestObserver
   ): Promise<Acp.PromptResponse> {
     const params: Acp.PromptRequest = { sessionId: this.sessionId(), prompt, ...withMeta(meta) }
-    return this.prompts.run((release) =>
-      this.call(
-        'session/prompt',
-        params,
-        Acp.PromptResponseSchema,
-        (response) => {
-          release()
-          received?.(response)
-        },
-        null,
-        {
-          rejected: (error) => {
-            if (!this.prompts.willRetry(error)) {
-              release()
-              rejected?.(error)
+    return this.prompts.run(
+      (release) =>
+        this.call(
+          'session/prompt',
+          params,
+          Acp.PromptResponseSchema,
+          (response) => {
+            release()
+            received?.(response)
+          },
+          null,
+          {
+            rejected: (error) => {
+              if (!this.prompts.willRetry(error)) {
+                release()
+                rejected?.(error)
+              }
             }
           }
-        }
-      )
+        ),
+      busyObserver
     )
   }
 

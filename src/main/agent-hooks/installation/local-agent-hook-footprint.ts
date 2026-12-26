@@ -25,6 +25,7 @@ export type LocalAgentHookFootprintOptions = {
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
   timeoutMs?: number
+  onTimeout?: () => void
 }
 type TextScanner = (text: string) => LocalAgentHookFootprint
 
@@ -225,12 +226,14 @@ export async function readLocalAgentHookFootprint(
 ): Promise<LocalAgentHookFootprint> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_DEADLINE_MS
   if (timeoutMs <= 0) {
+    options.onTimeout?.()
     return 'unknown'
   }
   const controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<'unknown'>((resolve) => {
     timer = setTimeout(() => {
+      options.onTimeout?.()
       controller.abort()
       resolve('unknown')
     }, timeoutMs)

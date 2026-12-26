@@ -15,7 +15,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
-import { isWslTerminalSpawn } from '../../../ipc/pty/host-env/wsl-terminal-spawn'
+import { isWslTerminalSpawn } from '../../../pty/host-env/wsl-terminal-spawn'
 import { WorktreeModelStartupRefusal } from './worktree-model-startup-refusal'
 
 import type { PlanVibeCatalogCheck } from '../../../mistral-vibe/vibe-terminal-model'

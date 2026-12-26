@@ -9,17 +9,14 @@ import {
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type {
-  AgentModelCatalogProgress,
-  AgentModelCatalogProbe,
-  AgentModelCatalogLookup
-} from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
+import type * as catalogTypes from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import { acpModelCatalogStampWithConfig } from './acp-model-catalog-input-stamp'
 import { withoutLeadingTerminalEscapes } from '../../../shared/json-stream/terminal-escape-prefix'
 import {
   runAgentModelCatalogListing,
   runAgentModelCatalogSession
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
+import { modelCatalogWorkerSpawner } from '../../native-chat/agent-model-catalog/agent-model-catalog-worker-spawn'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { ProviderAcquisitionConnection } from '../../provider-process/provider-acquisition-starts'
 import { enterAcpListingGate } from './acp-listing-launch-gate'
@@ -47,7 +44,7 @@ import {
   type AcpReadSessionModelsResult
 } from './acp-listing-session-models'
 import { AcpAgentExitedError } from '../transport/acp-errors'
-import { signedOutAsUnavailable } from './acp-listing-signed-out'
+import { acpListingFailure, signedOutAsUnavailable } from './acp-listing-signed-out'
 import { cleanupAcpListingSession } from './acp-listing-session-discard'
 import { sealSharedToolProcessChild } from '../../runtime/agent-session/environment/structured-session-child-env'
 import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -70,11 +67,11 @@ export type AcpModelCatalogProbeDeps = AcpLaunchInvocationDeps & {
 export function createAcpModelCatalogProbe(
   agentSpec: AcpLaunchSpec,
   deps: AcpModelCatalogProbeDeps
-): AgentModelCatalogProbe {
+): catalogTypes.AgentModelCatalogProbe {
   const resolve = async (
-    accountHome: Parameters<AgentModelCatalogProbe>[0],
+    accountHome: Parameters<catalogTypes.AgentModelCatalogProbe>[0],
     workspace: string,
-    lookup: AgentModelCatalogLookup = 'recover',
+    lookup: catalogTypes.AgentModelCatalogLookup = 'recover',
     operation?: StructuredAgentResolutionOperation
   ) => {
     assertStructuredAgentResolutionCurrent(operation)
@@ -108,7 +105,7 @@ export function createAcpModelCatalogProbe(
         signal?: AbortSignal,
         runOperation = operation,
         selectedModels?: readonly string[],
-        publish?: AgentModelCatalogProgress
+        publish?: catalogTypes.AgentModelCatalogProgress
       ) => {
         const operation = runOperation
         assertStructuredAgentResolutionCurrent(operation)
@@ -150,6 +147,8 @@ export function createAcpModelCatalogProbe(
             spec.launchesWithModel && usesModelSpecificAcpEfforts(spec.agent)
               ? selectedModels?.[0]
               : undefined
+          const connectAcp = (target: ProviderProcessLaunch, opts: AcpAgentConnectionOptions) =>
+            createAcpAgentConnection(target, opts, modelCatalogWorkerSpawner())
           if (listing.kind === 'command') {
             const stdout = await (deps.runListing ?? runAgentModelCatalogListing)(
               {
@@ -194,13 +193,14 @@ export function createAcpModelCatalogProbe(
                 const listed =
                   folderArgs && folder ? await folderArgs(folder.path, base, env, resolved) : base
                 const args = [...prefixArgs, ...listed]
+                const folderEnv = folder ? listing.envInSessionFolder?.(folder.path) : undefined
                 assertStructuredAgentResolutionCurrent(operation)
                 const launchedAtMs = Date.now()
                 return await runAgentModelCatalogSession(
                   () =>
                     (listingProcess = gate.retain(
-                      (deps.connectSession ?? spec.connect ?? createAcpAgentConnection)(
-                        { ...launch, args },
+                      (deps.connectSession ?? spec.connect ?? connectAcp)(
+                        { ...launch, args, env: { ...launch.env, ...folderEnv } },
                         connectionOptions
                       )
                     )),
@@ -260,7 +260,7 @@ export function createAcpModelCatalogProbe(
             attemptedModels = result.attemptedModels
             configured = result.configured
           } else {
-            const connect = deps.connect ?? spec.connect ?? createAcpAgentConnection
+            const connect = deps.connect ?? spec.connect ?? connectAcp
             models = await runAgentModelCatalogSession(
               () => gate.retain(connect(launch, connectionOptions)),
               async (connection) => {
@@ -279,7 +279,7 @@ export function createAcpModelCatalogProbe(
             }
           }
         } catch (error) {
-          throw gate.stopped(error)
+          throw gate.stopped(acpListingFailure(spec, listing, error))
         } finally {
           gate.leave()
         }
@@ -291,7 +291,7 @@ export function createAcpModelCatalogProbe(
       }
     }
   }
-  const probe: AgentModelCatalogProbe = (home, options) =>
+  const probe: catalogTypes.AgentModelCatalogProbe = (home, options) =>
     resolve(home, options?.workspacePath ?? '', 'recover', options?.operation).then((resolved) =>
       resolved
         .run(options?.signal, options?.operation, options?.selectedModels, options?.publish)

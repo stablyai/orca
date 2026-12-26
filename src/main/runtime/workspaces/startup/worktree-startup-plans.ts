@@ -24,6 +24,10 @@ export type WorktreeStartupPlansHost = {
 export class WorktreeStartupPlans {
   constructor(private readonly host: WorktreeStartupPlansHost) {}
 
+  resolveLaunchRuntime(repo: Repo, agent: TuiAgent) {
+    return this.host.resolveLaunchRuntime(repo, agent)
+  }
+
   /** Use forDraft's selection so launches can name the agent before creation. */
   async resolveDraftAgent(repo: Repo, requestedAgent?: TuiAgent): Promise<TuiAgent | null> {
     const store = this.host.getStore()

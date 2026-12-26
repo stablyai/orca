@@ -5,6 +5,20 @@ import type { KnownWorkspaceStore } from './known-workspace-paths'
 export type AiVaultSessionSources = {
   getAdditionalCodexHomePaths?: () => readonly string[]
   getFolderWorkspacePathsById?: () => Readonly<Record<string, string>>
+  getTaskFolderRootsByWorkspaceId?: () => Readonly<Record<string, string>>
+}
+
+type TaskFolderWorktreeMetaEntry = {
+  hostId?: string | null
+  taskFolderRoot?: string | null
+}
+
+type RuntimeAiVaultSessionSourceStore = {
+  getFolderWorkspaces?: () => readonly { id: string; folderPath: string }[]
+  getAllWorktreeMeta?: () => Readonly<Record<string, TaskFolderWorktreeMetaEntry | undefined>>
+  getAllWorktreeMetaForHost?: (
+    executionHostId: 'local'
+  ) => Readonly<Record<string, TaskFolderWorktreeMetaEntry | undefined>>
 }
 
 let sources: AiVaultSessionSources = {}
@@ -47,12 +61,32 @@ export function folderWorkspacePathsFromList(
   return paths
 }
 
+export function taskFolderRootsFromWorktreeMeta(
+  worktreeMeta: Readonly<Record<string, TaskFolderWorktreeMetaEntry | undefined>>
+): Record<string, string> {
+  const roots: Record<string, string> = {}
+  for (const [workspaceId, meta] of Object.entries(worktreeMeta)) {
+    if (!workspaceId || (meta?.hostId && meta.hostId !== 'local') || !meta?.taskFolderRoot) {
+      continue
+    }
+    const root = meta.taskFolderRoot.trim()
+    if (root) {
+      roots[workspaceId] = root
+    }
+  }
+  return roots
+}
+
+export function taskFolderRootsFromStore(
+  store: Pick<RuntimeAiVaultSessionSourceStore, 'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost'>
+): Record<string, string> {
+  const meta = store.getAllWorktreeMetaForHost?.('local') ?? store.getAllWorktreeMeta?.() ?? {}
+  return taskFolderRootsFromWorktreeMeta(meta)
+}
+
 export function configureRuntimeAiVaultSessionSources(
   store:
-    | ({ getFolderWorkspaces?: () => readonly { id: string; folderPath: string }[] } & Partial<
-        Pick<KnownWorkspaceStore, 'getRepos' | 'getAllWorktreeMeta'>
-      > &
-        Pick<KnownWorkspaceStore, 'getProjectHostSetups' | 'getAllWorktreeMetaForHost'>)
+    | (Pick<RuntimeAiVaultSessionSourceStore, 'getFolderWorkspaces'> & Partial<KnownWorkspaceStore>)
     | null,
   getAdditionalCodexHomePaths?: () => readonly string[]
 ): void {
@@ -70,7 +104,19 @@ export function configureRuntimeAiVaultSessionSources(
   const getFolderWorkspacePathsById = store?.getFolderWorkspaces
     ? () => folderWorkspacePathsFromList(store.getFolderWorkspaces?.() ?? [])
     : undefined
-  if (getAdditionalCodexHomePaths || getFolderWorkspacePathsById) {
-    configureAiVaultSessionSources({ getAdditionalCodexHomePaths, getFolderWorkspacePathsById })
+  const getTaskFolderRootsByWorkspaceId =
+    store?.getAllWorktreeMetaForHost || store?.getAllWorktreeMeta
+      ? () => taskFolderRootsFromStore(store)
+      : undefined
+  if (
+    getAdditionalCodexHomePaths ||
+    getFolderWorkspacePathsById ||
+    getTaskFolderRootsByWorkspaceId
+  ) {
+    configureAiVaultSessionSources({
+      getAdditionalCodexHomePaths,
+      getFolderWorkspacePathsById,
+      getTaskFolderRootsByWorkspaceId
+    })
   }
 }

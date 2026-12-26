@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { basename } from 'node:path'
-import { startRustSidecarProbe } from '../../ipc/filesystem/watcher-process/child-lifecycle/rust-sidecar-discovery'
+import { startRustSidecarProbe } from '../../filesystem/watcher-process/child-lifecycle/rust-sidecar-discovery'
 
 /** Bun 1.4 materializes the entire directory on the first Dir.read(). */
 export async function boundedBunDirectoryTree(

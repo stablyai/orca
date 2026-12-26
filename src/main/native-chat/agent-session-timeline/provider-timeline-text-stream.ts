@@ -16,7 +16,7 @@ import {
   type ProviderTimelineContext
 } from './provider-timeline-context'
 import { providerKey, type ProviderTimelineRowId } from './provider-timeline-rows'
-import { JOURNAL_TEXT_TAIL_WRITES } from '../agent-session-journal/journal-text-tail-writes'
+import { JOURNAL_TEXT_TAIL_WRITES } from '../agent-session-journal/text-tail/journal-text-tail-writes'
 import { noteReplyTextGrowth } from '../../../shared/agent-session/view/live-read/agent-session-text-append'
 
 export type ProviderTimelineStream = {

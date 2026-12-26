@@ -52,11 +52,12 @@ export async function discoverFiles(args: {
   agent: AiVaultAgent
   issues: AiVaultScanIssue[]
   extensions: string[]
-  filePredicate?: (path: string) => boolean
+  filePredicate?: (path: string, rootDir: string) => boolean
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
   contentRevision?: SessionContentRevision
   directoryPredicate?: (name: string, depth: number, parent: string) => boolean
+  excludeFile?: (file: Omit<FileWithMtime, 'modifiedAt'>, signal?: AbortSignal) => Promise<boolean>
   // Sees each listing the walk already made, so callers can read layout without another readdir.
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
   // A scoped scan walks every file this agent has, not only the newest `limit`.
@@ -66,7 +67,7 @@ export async function discoverFiles(args: {
   statCache?: SessionDiscoveryStatCache
   signal?: AbortSignal
 }): Promise<SessionFileDiscovery> {
-  const selectFiles = args.selectFiles
+  const { filePredicate, selectFiles } = args
   const files = new SessionNewestFiles(args.limit)
   const collectedForSelect: FileWithMtime[] | null = selectFiles ? [] : null
   const scopeFiles: FileWithMtime[] | undefined = args.keepScopeFiles ? [] : undefined
@@ -168,7 +169,7 @@ export async function discoverFiles(args: {
           if (args.signal?.aborted) {
             break
           }
-          files.push(await observe(path))
+          files.push(...(await observe(path)))
         }
         return files
       })
@@ -179,19 +180,21 @@ export async function discoverFiles(args: {
   // Sidecars can change without their transcript, so agents with one always restat.
   const statCache = args.contentDependencyPath || args.contentRevision ? undefined : args.statCache
 
-  async function observe(path: string): Promise<SessionFileObservation> {
+  async function observe(path: string): Promise<SessionFileObservation[]> {
     const reused = statCache?.reusable(path)
-    if (reused) {
-      return reused
+    const seen =
+      reused ??
+      (await observeSessionFile(
+        path,
+        args.contentDependencyPath,
+        args.signal,
+        args.contentRevision
+      ))
+    if (!reused) {
+      statCache?.observed(path, 'file' in seen ? seen : null)
     }
-    const observation = await observeSessionFile(
-      path,
-      args.contentDependencyPath,
-      args.signal,
-      args.contentRevision
-    )
-    statCache?.observed(path, 'file' in observation ? observation : null)
-    return observation
+    const excluded = 'file' in seen && (await args.excludeFile?.(seen.file, args.signal))
+    return excluded ? [] : [seen]
   }
 
   async function readDirectory(path: string): Promise<Dirent[]> {
@@ -222,7 +225,7 @@ export async function discoverFiles(args: {
         args.issues,
         {
           extensions: new Set(args.extensions),
-          filePredicate: args.filePredicate,
+          filePredicate: filePredicate && ((path) => filePredicate(path, args.rootDir)),
           directoryPredicate: args.directoryPredicate,
           signal: args.signal,
           readDirectory
@@ -230,7 +233,7 @@ export async function discoverFiles(args: {
         native
           ? queueNativeFile
           : async (path) => {
-              consume([await observe(path)])
+              consume(await observe(path))
               await args.overflow?.settle()
             }
       )

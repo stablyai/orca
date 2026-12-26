@@ -1,5 +1,10 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { antigravityComposerHoldsDraft } from '../../../../shared/terminal/input/antigravity-composer'
+import { readKimiComposerDraft } from '../../../../shared/terminal/input/kimi-composer'
+import {
+  miniMaxCodeProjectedDraftHolds,
+  readMiniMaxCodeComposerDraft
+} from '../../../../shared/terminal/input/minimax-code-composer'
 import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { openCodeComposerHoldsDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { piComposerHoldsDraft } from '../../../../shared/terminal/input/pi-composer'
@@ -17,7 +22,7 @@ export function agentComposerHoldsUnsentText(
   context: TerminalCursorContext | null,
   agent: TerminalAgent | null
 ): boolean {
-  // Why: OpenCode, Pi, OMP, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
+  // Why: OpenCode, Pi, OMP, Kimi, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
   if (context && (agent === 'opencode' || agent === 'opencode2')) {
     return openCodeComposerHoldsDraft(context)
   }
@@ -34,45 +39,50 @@ export function agentComposerHoldsUnsentText(
   ) {
     return true
   }
-  const ompDraft = agent === 'omp' ? readOmpComposerDraft(context) : null
-  const typed = ompDraft ?? readTerminalComposerTypedText(context)
+  const agentDraft =
+    agent === 'omp'
+      ? readOmpComposerDraft(context)
+      : agent === 'kimi'
+        ? readKimiComposerDraft(context)
+        : agent === 'minimax-code'
+          ? readMiniMaxCodeComposerDraft(context)
+          : null
+  const typed = agentDraft ?? readTerminalComposerTypedText(context)
   // Why the fallback: a Codex draft taller than its composer reads as null typed text (#51750).
   return Boolean(
     typed ?? (agent === 'codex' ? detectTerminalComposerDraft(context)?.text : undefined)
   )
 }
 
-export function providerDraftBlocksDelivery(
-  screen: Parameters<typeof providerScreenHoldsUnsentText>[0],
-  agent: TerminalAgent | null,
-  isAntigravity: boolean,
-  hasDrivingInput: boolean
+/** `agentComposerHoldsUnsentText` for a refusal with no time limit: text right of the cursor may be
+ *  a suggestion, which NO_COLOR paints without its dim. */
+export function agentComposerHoldsTextAtCursor(
+  context: TerminalCursorContext | null,
+  agent: TerminalAgent | null
 ): boolean {
-  if (agent === 'mistral-vibe' && providerScreenHoldsUnsentText(screen, false, agent)) {
-    return true
-  }
-  return providerVisibleScreenHasComposerDraft(
-    screen,
-    isAntigravity,
-    isAntigravity || hasDrivingInput
+  return agentComposerHoldsUnsentText(
+    context && { ...context, afterCursor: '', rawAfterCursor: '' },
+    agent
   )
 }
 
 /** `agentComposerHoldsUnsentText` for a provider snapshot, which has no live cursor context; null when it can't tell. */
 export function providerScreenHoldsUnsentText(
   screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'> | null,
-  isAntigravity: boolean,
-  agent: TerminalAgent | null = null
+  agent: TerminalAgent | null,
+  isAntigravity: boolean
 ): boolean | null {
   if (!screen) {
     return null
   }
   if (isAntigravity) {
-    return providerVisibleScreenHasComposerDraft(screen, true, false)
+    return providerVisibleScreenHasComposerDraft(screen, agent, true, false)
   }
   if (agent === 'mistral-vibe' && vibeComposerHasDraft(screen.lines)) {
     return true
   }
-  // Why null: a daemon too old to send `composerDraft` reports dim suggestions as `draft` too.
-  return screen.draft && screen.composerDraft === undefined ? null : Boolean(screen.draft)
+  const holds =
+    agent === 'minimax-code' ? miniMaxCodeProjectedDraftHolds(screen.draft) : Boolean(screen.draft)
+  // Why null: a daemon too old to send `composerDraft` reports suggestions as `draft` too.
+  return holds && screen.composerDraft === undefined ? null : holds
 }

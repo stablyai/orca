@@ -4,15 +4,15 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session/journ
 import {
   JOURNAL_DOMAIN_ITEM_COLUMNS,
   journalDomainItemColumns
-} from './journal-domain-item-read-columns'
-import { previewJournalDatabase, insertPreviewRow } from './journal-preview-rows.test-support'
-import { JournalSqlScope } from './journal-sql-scope'
-import { planJournalDomainRewindCut } from './journal-domain-rewind-cut'
-import { removeJournalDomainRewindSuffix } from './journal-domain-rewind-removal'
+} from './items/journal-domain-item-read-columns'
+import { previewJournalDatabase, insertPreviewRow } from './items/journal-preview-rows.test-support'
+import { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { planJournalDomainRewindCut } from './rewind/journal-domain-rewind-cut'
+import { removeJournalDomainRewindSuffix } from './rewind/journal-domain-rewind-removal'
 
-import { readJournalDomainAcpHistory } from './journal-domain-acp-history'
-import { JournalForkPreparation } from './journal-fork-preparation'
-import { readJournalDomainForkBoundary } from './journal-domain-fork-reads'
+import { readJournalDomainAcpHistory } from './provider-history/journal-domain-acp-history'
+import { JournalForkPreparation } from './forks/journal-fork-preparation'
+import { readJournalDomainForkBoundary } from './forks/journal-domain-fork-reads'
 import { structuredAgentSessionForkBoundary } from '../agent-session-wire/acquisition/structured-agent-session-fork-boundary'
 import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
 import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'

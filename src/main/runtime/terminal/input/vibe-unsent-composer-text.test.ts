@@ -23,12 +23,12 @@ function frame(rows: string[]): string {
 class VibeComposerRuntime extends OrcaRuntimeService {
   async show(ptyId: string, screen?: string): Promise<void> {
     this.registerPty(ptyId, 'synthetic-folder')
-    this.ptysById.get(ptyId)!.launchAgent = 'mistral-vibe'
+    this.parts.records.ptysById.get(ptyId)!.launchAgent = 'mistral-vibe'
     if (screen !== undefined) {
       this.onPtyData(ptyId, screen, 1)
-      await this.headlessTerminals.get(ptyId)!.writeChain
+      await this.parts.screens.headlessTerminals.get(ptyId)!.writeChain
     } else {
-      this.providerSnapshotPreferredPtys.add(ptyId)
+      this.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 1, generation: 'continued' })
     }
   }
 
@@ -36,10 +36,13 @@ class VibeComposerRuntime extends OrcaRuntimeService {
     return evaluatePtyDeliveryHold({
       ptyId,
       facts: this.terminalRunFacts,
-      state: this.terminalScreens.wholeModel(ptyId),
+      state: this.parts.screens.terminalScreens.wholeModel(ptyId),
       hydrationPending: false,
       agent: 'mistral-vibe',
-      providerHasDraft: this.providerScreenHasComposerDraft(ptyId, 'mistral-vibe')
+      providerHasDraft: this.parts.input.unsentComposerText.providerScreenHasDraft(
+        ptyId,
+        'mistral-vibe'
+      )
     })
   }
 }
@@ -102,6 +105,6 @@ it('preserves Vibe unsent text across live and restored screens without treating
   expect(await runtime.readUnsentText('mid-frame')).toBeNull()
   expect(await runtime.readUnsentText('unreadable')).toBeNull()
   expect(
-    providerScreenHoldsUnsentText({ lines: [], draft: 'dim suggestion' }, false, 'mistral-vibe')
+    providerScreenHoldsUnsentText({ lines: [], draft: 'dim suggestion' }, 'mistral-vibe', false)
   ).toBeNull()
 })

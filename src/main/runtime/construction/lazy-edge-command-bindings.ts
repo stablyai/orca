@@ -39,6 +39,7 @@ export const EMULATOR_COMMAND_NAMES = [
   'emulatorRotate',
   'emulatorSyncKeyboardLayout',
   'emulatorCheckInput',
+  'emulatorRepairInput',
   'emulatorKeyboard',
   'emulatorExec',
   'emulatorAttach',

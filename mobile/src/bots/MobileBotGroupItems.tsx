@@ -5,8 +5,8 @@ import { itemChatTarget } from './items/item-chat-target'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
-import type { BotItem } from '../../../src/shared/bots/bot-items'
-import { botItemWalkOf } from '../../../src/shared/bots/bot-item-walk'
+import type { BotItem } from '../../../src/shared/bots/items/bot-items'
+import { botItemWalkOf } from '../../../src/shared/bots/items/bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { GroupItemsDictationHost, type GroupItemsDictation } from './bot-group-items-dictation-host'
@@ -40,7 +40,7 @@ import { useNeedsYouAnswersOwner, useNeedsYouUnanswered } from './items/needs-yo
 import { needsYouItemKey, openPhoneAsk, type PhoneAsk } from './items/phone-needs-you-asks'
 import { useBotItemMoves } from './items/use-bot-item-moves'
 import { usePhoneBotItemWalk } from './items/use-phone-bot-item-walk'
-import { MobileBotGroupItemsFilter } from './MobileBotGroupItemsFilter'
+import { MobileBotGroupItemsFilter, MobileBotGroupScopeChip } from './MobileBotGroupItemsFilter'
 import { useMobileBotGroupItemOpeners } from './use-mobile-bot-group-item-openers'
 import { memberItemReads, useMobileBotGroupItems } from './use-mobile-bot-group-items'
 import { mobileGroupOwnerBadge, useMobileGroupSources } from './phone-group-item-source'
@@ -322,6 +322,7 @@ export function MobileBotGroupItems({
           />
         }
       />
+      {scope === 'all' ? <MobileBotGroupScopeChip onRemove={() => read.setScope('group')} /> : null}
       <ScrollView
         style={styles.root}
         contentContainerStyle={styles.scrollContent}

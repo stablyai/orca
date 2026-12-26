@@ -55,6 +55,7 @@ export async function launchCreatedWorktreeInWindow(args: {
 
   let activation: ActivateAndRevealResult | false = false
   let primaryTabId: string | null = null
+  let setupTabId: string | undefined
   if (shouldActivateOnCompletion && !structuredLaunch) {
     try {
       const prepared = prepareCreatedWorktreeActivation({
@@ -116,7 +117,10 @@ export async function launchCreatedWorktreeInWindow(args: {
       structuredLaunch,
       backendSpawned,
       onCreationHost,
-      activateCreatedTabs: Boolean(crossWindowHandoff)
+      activateCreatedTabs: Boolean(crossWindowHandoff),
+      onSetupTabCreated: (tabId) => {
+        setupTabId = tabId
+      }
     })
   }
 
@@ -132,6 +136,7 @@ export async function launchCreatedWorktreeInWindow(args: {
         shouldActivateOnCompletion,
         activation,
         primaryTabId,
+        ...(setupTabId ? { setupTabId } : {}),
         ...(crossWindowHandoff ? { crossWindowHandoff } : {})
       })
     } catch (error) {

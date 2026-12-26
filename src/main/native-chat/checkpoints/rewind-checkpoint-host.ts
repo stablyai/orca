@@ -4,10 +4,7 @@ import type { StructuredAgentSessionAdapter } from '../agent-session-wire/provid
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
-import type {
-  StructuredAgentSessionHostDeps,
-  StructuredAgentSessionHostSession
-} from '../agent-session-wire/host/structured-agent-session-host-types'
+import type * as hostTypes from '../agent-session-wire/host/structured-agent-session-host-types'
 import { hostStructuredAgentSessionCurrentWork } from '../agent-session-wire/observations/structured-agent-session-host-current-work'
 import { rewindCheckpointStorage } from './rewind-checkpoint-storage'
 import { RewindCheckpointService, type RewindFileRestoreOutcome } from './rewind-checkpoint-service'
@@ -48,15 +45,19 @@ export type StructuredAgentSessionRewindCheckpoints = {
   ) => Promise<RewindFileRestoreOutcome>
   pruneAfterRewind: (sessionId: string, removedItemIds: readonly string[]) => Promise<void>
   wrapObserveCommittedRows: (
-    upstream?: StructuredAgentSessionHostDeps['observeCommittedRows']
-  ) => NonNullable<StructuredAgentSessionHostDeps['observeCommittedRows']>
+    upstream?: hostTypes.StructuredAgentSessionHostDeps['observeCommittedRows']
+  ) => NonNullable<hostTypes.StructuredAgentSessionHostDeps['observeCommittedRows']>
   deleteSessionCheckpoints: (sessionId: string) => Promise<void>
+  /** Resolves once no background Git of these chats is left in their folder. */
+  stopIndexPasses: (sessionIds: readonly string[]) => Promise<void>
+  /** A background pass outlives the app unless it is stopped on quit. */
+  dispose: () => void
 }
 
 export function createStructuredAgentSessionRewindCheckpoints(
   readHost: () => {
-    deps: StructuredAgentSessionHostDeps
-    sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
+    deps: hostTypes.StructuredAgentSessionHostDeps
+    sessions: ReadonlyMap<string, hostTypes.StructuredAgentSessionHostSession>
     conversationDelivery?: { loop: { isRunning: (id: string) => boolean } }
     runtimeState: {
       hasDeliveryWork: (id: string) => boolean
@@ -302,6 +303,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
         }
       }
     },
-    deleteSessionCheckpoints: (sessionId) => getService().deleteSessionCheckpoints(sessionId)
+    deleteSessionCheckpoints: (sessionId) => getService().deleteSessionCheckpoints(sessionId),
+    stopIndexPasses: async (sessionIds) => service?.stopIndexPasses(sessionIds),
+    dispose: () => service?.dispose()
   }
 }
