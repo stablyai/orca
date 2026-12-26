@@ -5888,7 +5888,7 @@
       "commentPlaceholder": "コメントを追加",
       "comments_one": "{{count}} 件のコメント",
       "comments_other": "{{count}} 件のコメント",
-      "reopenThread": "スレッドを再開",
+      "reopenThread": "スレッドを再オープン",
       "reply": "返信",
       "resolveThread": "スレッドを解決",
       "resolvedCommentBy": "{{author}} の解決済みコメント",
@@ -5952,10 +5952,10 @@
     },
     "hostedMerge": {
       "confirmGitHubMerge": "PR #{{number}} をマージしますか？",
-      "confirmGitHubSquash": "PR #{{number}} のコミットをまとめてマージしますか？",
+      "confirmGitHubSquash": "PR #{{number}} をスカッシュしてマージしますか？",
       "confirmGitHubRebase": "PR #{{number}} をリベースしてマージしますか？",
       "confirmGitLabMerge": "マージリクエスト #{{number}} をマージしますか？",
-      "confirmGitLabSquash": "マージリクエスト #{{number}} のコミットをまとめてマージしますか？",
+      "confirmGitLabSquash": "マージリクエスト #{{number}} をスカッシュしてマージしますか？",
       "confirmGitLabRebase": "マージリクエスト #{{number}} をリベースしてマージしますか？"
     },
     "itemActions": {
@@ -6093,7 +6093,7 @@
       "team": "チーム",
       "updated": "更新日時",
       "newest": "新しい順",
-      "pullRequests": "プルリクエスト"
+      "pullRequests": "PR"
     },
     "pagination": {
       "pageUnreachable": "ページ {{page}} は GitHub 検索で取得できる範囲を超えています。",
@@ -6101,7 +6101,7 @@
     },
     "filterSheet": {
       "issueSource": "Issue ソース",
-      "view": "表示",
+      "view": "ビュー",
       "showOnRows": "行に表示",
       "workspace": "ワークスペース",
       "groupBy": "グループ化",
@@ -6123,7 +6123,7 @@
       "gitlabInboxUnavailable": "利用不可",
       "boards": "ボード",
       "connect": "ソースを接続",
-      "connectSources": "{{sources}}を接続",
+      "connectSources": "{{sources}} に接続",
       "jiraSite": "Jira サイト",
       "linearTeams": "Linear チーム",
       "linearWorkspace": "Linear ワークスペース",
@@ -6141,9 +6141,9 @@
       "openInGitLab": "GitLab で開く",
       "openInJira": "Jira で開く",
       "openInLinear": "Linear で開く",
-      "reopenIssue": "Issue を再開する",
-      "reopenMergeRequest": "MR を再開する",
-      "reopenPullRequest": "PR を再開する",
+      "reopenIssue": "Issue を再オープン",
+      "reopenMergeRequest": "MR を再オープン",
+      "reopenPullRequest": "PR を再オープン",
       "resolvedReview": "解決済みのレビュー",
       "resolvedReviewThread": "解決済みのレビュースレッド",
       "review": "レビュー",
@@ -6183,8 +6183,8 @@
       "needsYourReview": "自分のレビュー待ち",
       "openIssues": "オープンな Issue",
       "closedIssues": "クローズ済みの Issue",
-      "closedPullRequests": "クローズ済みのプルリクエスト",
-      "mergedPullRequests": "マージ済みのプルリクエスト",
+      "closedPullRequests": "クローズ済みの PR",
+      "mergedPullRequests": "マージ済みの PR",
       "showMore": "さらに表示"
     },
     "itemDetailPage": {
@@ -6226,7 +6226,7 @@
       "discussion": "ディスカッション",
       "editComment": "コメントを編集",
       "noComments": "コメントはありません。",
-      "reopenThread": "スレッドを再開",
+      "reopenThread": "スレッドを再オープン",
       "reply": "返信",
       "resolveThread": "スレッドを解決",
       "resolvedCommentBy": "{{author}} のコメント（解決済み）",
@@ -6344,10 +6344,10 @@
     "taskViewOptions": {
       "noLinearTasks": "Linear のタスクはありません。",
       "noClosedIssues": "クローズ済みの Issue はありません",
-      "noClosedPullRequests": "クローズ済みのプルリクエストはありません",
-      "noMergedPullRequests": "マージ済みのプルリクエストはありません",
+      "noClosedPullRequests": "クローズ済みの PR はありません",
+      "noMergedPullRequests": "マージ済みの PR はありません",
       "noOpenIssues": "オープンな Issue はありません",
-      "noOpenPullRequests": "オープンなプルリクエストはありません",
+      "noOpenPullRequests": "オープンな PR はありません",
       "nothingForYou": "あなたに割り当てられたものはありません"
     },
     "tasksCreateDrawers": {
@@ -6443,13 +6443,13 @@
       "refreshStillFailed": "再試行しても Jira を更新できませんでした。",
       "savedTargetMoved": "Jira は保存されていますが、タスクは現在別のコンピューターを使用しています。",
       "tasksComputerStorageHint": "トークンは、Orca がタスクに使用するコンピューターに保存されます。",
-      "title": "Jira を接続",
+      "title": "Jira に接続",
       "siteUrl": "your-team.atlassian.net",
       "email": "Atlassian のメールアドレス",
       "apiToken": "API トークン",
       "createToken": "API トークンを作成",
       "failed": "接続に失敗しました",
-      "serverNeedsUpdate": "このサーバーは先に Orca の更新が必要です。代わりに Orca デスクトップで Jira を接続してください。",
+      "serverNeedsUpdate": "このサーバーは先に Orca の更新が必要です。代わりに Orca デスクトップで Jira に接続してください。",
       "updateHost": "モバイルで Jira を閲覧するには、このホストの Orca を更新してください。"
     },
     "github": {
@@ -6457,7 +6457,7 @@
       "repositoryServer": "このリポジトリを実行しているサーバー"
     },
     "trackerAccount": {
-      "destinationChanged": "このアカウントを保存するコンピュータが変更されました。新しい保存先を確認するには設定をもう一度開いてください。",
+      "destinationChanged": "このアカウントを保存するコンピュータが変更されました。新しい保存先を確認するにはセットアップをもう一度開いてください。",
       "destinationUnconfirmed": "このアカウントを保存するコンピュータを確認できませんでした。再接続してからもう一度お試しください。"
     },
     "commentSend": {
