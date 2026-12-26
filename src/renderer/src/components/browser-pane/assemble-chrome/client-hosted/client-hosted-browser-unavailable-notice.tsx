@@ -11,6 +11,7 @@ import {
   reopenOnServerCaveat
 } from '../../navigate/reopen-on-server/ReopenBrowserPageOnServerButton'
 import { BROWSER_SCREENCAST_RUNTIME_CAPABILITY } from '../../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { useAnswersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { useViewedTeammateName } from '@/components/bots/people/use-viewed-teammate-name'
 import { ClientHostedBrowserHostRowPane } from './client-hosted-browser-host-row-pane'
 
@@ -31,11 +32,14 @@ export function ClientHostedBrowserUnavailableNotice({
   const t = useTranslate()
   const [detailsOpen, setDetailsOpen] = useState(false)
   const detailsId = useId()
+  // A teammate's pages stay on their own computer: the host refuses to open one on itself.
+  const teammateDevice = useAnswersAsTeammateDevice(runtimeEnvironmentId)
   // Why: a runtime known to have no browser of its own (orcad) cannot take the page back.
-  const runtimeCanHostPage = useRuntimeHostStatusSelector(runtimeEnvironmentId, (entry) => {
+  const runtimeHasBrowser = useRuntimeHostStatusSelector(runtimeEnvironmentId, (entry) => {
     const capabilities = entry?.status?.capabilities
     return !capabilities || capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
   })
+  const runtimeCanHostPage = runtimeHasBrowser && !teammateDevice
   const ownHostClientId = readBrowserClientHostId()
   const onOtherDesktop = Boolean(
     placementHostClientId && ownHostClientId && placementHostClientId !== ownHostClientId
@@ -48,7 +52,7 @@ export function ClientHostedBrowserUnavailableNotice({
     }
   }, [onOtherDesktop, runtimeEnvironmentId])
   const teammateName = useViewedTeammateName(worktreeId)
-  // The page lives on another computer (a viewed teammate's, or ours behind a browserless server); say so.
+  // The page lives on another computer (a viewed teammate's, or ours behind a server that can't take it); say so.
   if (onOtherDesktop && (teammateName !== null || !runtimeCanHostPage)) {
     return (
       <ClientHostedBrowserHostRowPane
@@ -68,12 +72,12 @@ export function ClientHostedBrowserUnavailableNotice({
             ? t('browser.clientHosted.runsOnServerTitle', 'This tab runs on your server')
             : t('browser.clientHosted.noBrowserTitle', 'Can’t open this tab here')}
         </div>
-        {!runtimeCanHostPage ? (
+        {!runtimeHasBrowser ? (
           <div className="mt-1 text-[13px] leading-5 text-muted-foreground">
             {t('browser.clientHosted.noBrowserBody', 'This server has no browser.')}
           </div>
         ) : null}
-        {runtimeCanHostPage && teammateName === null ? (
+        {runtimeCanHostPage ? (
           <>
             <div className="mt-1 text-[13px] leading-5 text-muted-foreground">
               {t('browser.clientHosted.runsOnServerBody', 'Open it there to keep going.')}

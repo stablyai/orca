@@ -24,6 +24,7 @@ import {
   getRemoteBrowserFrameCursor,
   getRemoteBrowserFrameStyle
 } from './remote-browser-frame-style'
+import { useAnswersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { RemoteBrowserLinkStatusBubble } from './remote-browser-link-status-bubble'
 import BrowserFind from '../assemble-chrome/find/BrowserFind'
 import type { RemoteBrowserPageFind } from './use-remote-browser-page-find'
@@ -132,6 +133,7 @@ export function RemoteBrowserPageViewport({
   annotateOverlays: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const teammateDevice = useAnswersAsTeammateDevice(activeRuntimeEnvironmentId)
   // Why: runtimes predating browser.certificate-trust.v1 can't honor a proceed request, so hide "Proceed Anyway" until support is advertised.
   const remoteCertificateTrustSupported = useRuntimeEnvironmentCapability(
     certificateFailure?.challengeId ? remotePageHandle?.environmentId : null,
@@ -341,8 +343,10 @@ export function RemoteBrowserPageViewport({
         >
           <span>{remoteError}</span>
           {/* Client-placed pages refuse server screencasts; only a new server-placed page can render here.
-              A relayed WSL host's page streams from its paired machine, and the host can't place one itself. */}
+              A relayed WSL host's page streams from its paired machine, and the host can't place one itself.
+              A teammate's page never opens on the host. */}
           {remotePageHandle?.placement?.kind === 'client' &&
+          !teammateDevice &&
           !parseRelayedWslHostEnvironmentId(remotePageHandle.environmentId) ? (
             <ReopenBrowserPageOnServerButton
               browserPageId={browserTab.id}
