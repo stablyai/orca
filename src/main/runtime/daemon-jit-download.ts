@@ -214,6 +214,12 @@ export async function withDownloadedDaemonJit(
     if (volume.bavail * volume.bsize < MIN_FREE_BYTES) {
       throw new BunAotDownloadError('no_space', 'Not enough free disk space for the runtime.')
     }
+    // First, so a release missing its checksum never costs the large download.
+    const [packedLine = '', unpackedLine = ''] = (
+      await fetchChecksumText(`${url}.sha256`, signal, retryDelayMs)
+    ).split('\n')
+    const packedSha = parseSha256Line(packedLine)
+    const unpackedSha = parseSha256Line(unpackedLine)
     const { downloadedBytes, actualSha } = await streamBinaryWithRetries({
       url,
       tmpPath: packedPath,
@@ -227,16 +233,13 @@ export async function withDownloadedDaemonJit(
         }
       }
     })
-    const [packedLine = '', unpackedLine = ''] = (
-      await fetchChecksumText(`${url}.sha256`, signal, retryDelayMs)
-    ).split('\n')
-    if (parseSha256Line(packedLine) !== actualSha) {
+    if (packedSha !== actualSha) {
       throw new BunAotDownloadError(
         'checksum_mismatch',
         'The download does not match its checksum.'
       )
     }
-    if (parseSha256Line(unpackedLine) !== (await unpack(packedPath, unpackedPath, signal))) {
+    if (unpackedSha !== (await unpack(packedPath, unpackedPath, signal))) {
       throw new BunAotDownloadError('checksum_mismatch', 'The unpacked file does not match.')
     }
     await rm(packedPath, { force: true })

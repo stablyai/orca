@@ -6175,6 +6175,7 @@
       "browseProjects": "Browse projects",
       "noItems": "No project items",
       "items": "Items",
+      "noField": "No {{field}}",
       "currentIteration": "Current",
       "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "issueSubtitle": "Issue · {{repository}}{{number}}",
