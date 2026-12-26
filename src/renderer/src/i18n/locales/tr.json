@@ -1771,6 +1771,9 @@
       "permissionOverrideMore_other": "ve {{count}} ajan daha",
       "permissionOverridesUse": "{{mode}} ayarını kullan",
       "approveForMe": "benim için onayla",
+      "agentStatusHooks": {
+        "wslDescription": "Ajanların çalıştığını, beklediğini veya tamamladığını gösterin. Kapatmak bu WSL ana bilgisayarındaki Orca durum kancalarını durdurur; Windows köprüsüyle paylaşılan kanca girdileri yerinde kalır."
+      },
       "codexHistorySharing": {
         "title": "Codex geçmişini hesaplar arasında paylaş",
         "description": "~/.codex dahil, Codex hesapları arasında sohbetleri sürdürün. Kapatmak, paylaşılan geçmişi silmez.",

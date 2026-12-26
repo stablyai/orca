@@ -2798,6 +2798,9 @@
       "permissionOverrideMore_many": "e mais {{count}}",
       "permissionOverridesUse": "Usar {{mode}}",
       "approveForMe": "aprovar por mim",
+      "agentStatusHooks": {
+        "wslDescription": "Mostre quando os agentes estão trabalhando, aguardando ou concluídos. Desativar interrompe os hooks de status do Orca neste host WSL; as entradas de hooks compartilhadas com a ponte do Windows permanecem."
+      },
       "codexHistorySharing": {
         "title": "Compartilhar o histórico do Codex entre contas",
         "description": "Retome chats entre contas do Codex, incluindo ~/.codex. Desativar mantém o histórico compartilhado intacto.",

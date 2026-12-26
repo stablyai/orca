@@ -1908,6 +1908,9 @@
       "permissionOverrideMore_many": "и ещё {{count}}",
       "permissionOverridesUse": "Использовать настройки «{{mode}}»",
       "approveForMe": "одобрять за меня",
+      "agentStatusHooks": {
+        "wslDescription": "Показывать, когда агенты работают, ждут или завершили работу. Выключение останавливает хуки статуса Orca на этом WSL-хосте; записи хуков, общие с мостом Windows, остаются на месте."
+      },
       "codexHistorySharing": {
         "title": "Общая история Codex для всех аккаунтов",
         "description": "Продолжать чаты между учётными записями Codex, включая ~/.codex. При выключении общая история сохраняется.",

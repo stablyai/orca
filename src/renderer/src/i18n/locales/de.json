@@ -1809,6 +1809,9 @@
       "permissionOverrideMore_other": "und {{count}} weitere",
       "permissionOverridesUse": "{{mode}} verwenden",
       "approveForMe": "für mich genehmigen",
+      "agentStatusHooks": {
+        "wslDescription": "Anzeigen, wenn Agenten arbeiten, warten oder fertig sind. Deaktivieren stoppt Orcas Status-Hooks auf diesem WSL-Host; Hook-Einträge, die mit der Windows-Bridge geteilt werden, bleiben bestehen."
+      },
       "codexHistorySharing": {
         "title": "Codex-Verlauf zwischen Konten teilen",
         "description": "Chats über Codex-Konten hinweg fortsetzen, einschließlich ~/.codex. Beim Deaktivieren bleibt der geteilte Verlauf erhalten.",

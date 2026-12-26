@@ -1809,6 +1809,9 @@
       "permissionOverrideMore_other": "and {{count}} more",
       "permissionOverridesUse": "Use {{mode}}",
       "approveForMe": "approve for me",
+      "agentStatusHooks": {
+        "wslDescription": "Show when agents are working, waiting or done. Turning this off stops Orca’s status hooks on this WSL host; hook entries shared with the Windows bridge stay in place."
+      },
       "codexHistorySharing": {
         "title": "Share Codex history across accounts",
         "description": "Resume chats across Codex accounts, including ~/.codex. Turning this off leaves shared history intact.",

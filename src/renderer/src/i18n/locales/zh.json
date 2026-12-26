@@ -680,6 +680,9 @@
       "rowPermissionsLabel": "{{agent}} 权限",
       "replaceWithPermissionMode": "替换为{{mode}}",
       "approveForMe": "代我批准",
+      "agentStatusHooks": {
+        "wslDescription": "显示智能体正在工作、等待或已完成的状态。关闭后会停止此 WSL 主机上的 Orca 状态钩子；与 Windows 桥接共享的钩子条目仍会保留。"
+      },
       "codexHistorySharing": {
         "title": "在账户之间共享 Codex 历史记录",
         "description": "跨 Codex 账户继续聊天，包括 ~/.codex。关闭后，已共享的历史记录仍会保留。",

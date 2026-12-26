@@ -6,7 +6,8 @@ import { Switch } from '@/components/ui/switch'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
@@ -17,17 +18,75 @@ import {
 import { isAgentStatusHooksEnabledForAgent } from '../../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import * as hostSetting from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
-import { getAgentStatusHooksDescription, getAgentStatusHooksTitle } from './agent-status-hooks-copy'
+import {
+  getAgentStatusHooksDescription,
+  getAgentStatusHooksTitle,
+  getAgentStatusHooksWslDescription
+} from './agent-status-hooks-copy'
+
+type LocalProps = {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+}
 
 export function AgentStatusHooksSetting({
   settings,
-  updateSettings
+  updateSettings,
+  hostScope
+}: LocalProps & { hostScope: SettingsHostScope }): React.JSX.Element {
+  return hostScope.target.kind === 'environment' ? (
+    <RemoteAgentStatusHooksSetting
+      hostScope={hostScope}
+      environmentId={hostScope.target.environmentId}
+    />
+  ) : (
+    <LocalAgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
+  )
+}
+
+const read = (reply: hostSetting.HostSettingsReply): boolean | undefined =>
+  typeof reply.agentStatusHooksEnabled === 'boolean' ? reply.agentStatusHooksEnabled : undefined
+
+function RemoteAgentStatusHooksSetting({
+  hostScope,
+  environmentId
 }: {
-  settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  hostScope: SettingsHostScope
+  environmentId: string
 }): React.JSX.Element {
+  const t = useTranslate()
+  const hostLabel = hostSetting.useSettingsHostLabel(hostScope.target)
+  const remote = hostSetting.useServerSettingValue({
+    environmentId: hostScope.available ? environmentId : null,
+    read,
+    updateFailedMessage: hostSetting.getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const isWslHost = useAppStoreKey('runtimeEnvironments', (environments) => {
+    const environment = runtimeEnvironmentById(environments, environmentId)
+    return environment !== undefined && isWslHostRuntimeEnvironment(environment)
+  })
+  const enabled = remote.setting.state === 'ready' && remote.setting.value
+  const title = getAgentStatusHooksTitle(t)
+  return (
+    <SettingsSwitchRow
+      label={title}
+      description={
+        isWslHost ? getAgentStatusHooksWslDescription(t) : getAgentStatusHooksDescription(t)
+      }
+      checked={enabled}
+      disabled={!hostScope.available || remote.setting.state !== 'ready'}
+      onChange={() => void remote.update({ agentStatusHooksEnabled: !enabled }, !enabled)}
+      ariaLabel={title}
+    />
+  )
+}
+
+function LocalAgentStatusHooksSetting({ settings, updateSettings }: LocalProps): React.JSX.Element {
   const t = useTranslate()
   const enabled = settings.agentStatusHooksEnabled !== false
   // Only a profile born on this desktop edits hooks per agent; every other profile keeps main's one switch.

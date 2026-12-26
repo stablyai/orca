@@ -661,6 +661,9 @@
       "permissionOverrideMore_other": "외 {{count}}개",
       "permissionOverridesUse": "{{mode}} 사용",
       "approveForMe": "대신 승인",
+      "agentStatusHooks": {
+        "wslDescription": "에이전트의 작업 중, 대기 중, 완료 상태를 표시합니다. 끄면 이 WSL 호스트에서 Orca의 상태 훅이 중지되며, Windows 브리지와 공유된 훅 항목은 그대로 유지됩니다."
+      },
       "codexHistorySharing": {
         "title": "계정 간 Codex 기록 공유",
         "description": "~/.codex를 포함한 여러 Codex 계정에서 채팅을 이어갑니다. 꺼도 공유된 기록은 유지됩니다.",
