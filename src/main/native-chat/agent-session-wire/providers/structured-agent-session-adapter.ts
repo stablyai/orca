@@ -180,6 +180,13 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   ): Promise<McpOpt.AgentSessionMcpResult>
   /** An MCP App's requests, answered by the running agent that ran its tool; never starts one. */
   mcpApps?: StructuredAgentSessionMcpApps
+  /** WebRTC signaling only. A null answer ends the stream. */
+  openVoice?(
+    sessionId: string,
+    fence: number,
+    sdp: string,
+    emit: (answer: string | null) => void
+  ): () => void
   /** Records the person's approval of one action the agent's automatic review denied; the retry is
    *  still reviewed. False: no running agent to record it. */
   approveAutoReviewDenial?(input: {
@@ -244,6 +251,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   holdsDispatch?(sessionId: string): boolean
   /** Fresh answer before an idle stop: provider-declared work keeps the child; undefined has none to ask. */
   confirmIdle?(sessionId: string): Promise<AgentSessionIdleConfirmation> | undefined
+  hasActiveVoice?(sessionId: string): boolean
   /** Settle provider child work whose process exited or idle hold elapsed; true when new evidence was queued. */
   reconcileStaleChildWork?(sessionId: string): boolean
   /** The root turn the live child is running, null when idle; absent when the agent cannot say. */

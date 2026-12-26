@@ -91,6 +91,7 @@ export function useNativeChatStructuredComposerTransport(args: {
   controller: ReturnType<typeof useStructuredAgentSession>
   /** The session's fork, run by `/fork` and `/btw`. */
   forks: NativeChatPaneForks
+  voice?: NativeChatStructuredComposerTransport['voice']
   /** Sends now, restarts a failed start with the message, or refuses while the chat starts. */
   sendThroughLaunch: (
     text: string,
@@ -112,7 +113,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     args
   const { setOptionPickerRequest, onError, harnessSwitch } = args
   const { revealLatest: onSubmitted, captureRevealLatest: captureAdmittedReveal } = args.reveal
-  const { transportEnabled } = args
+  const { transportEnabled, voice } = args
   const t = useTranslate()
   const sendBlockedReason =
     args.sendBlockedReason ??
@@ -167,6 +168,7 @@ export function useNativeChatStructuredComposerTransport(args: {
             }
           : undefined,
       mcpPanel,
+      voice,
       fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
       capturePresentation: controller.capturePresentation,
       ...(sideChat ? { sideChat } : {}),
@@ -270,6 +272,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     acceptsImages,
     controller,
     managesMcp,
+    voice,
     mcpTray,
     fork,
     sideChat,

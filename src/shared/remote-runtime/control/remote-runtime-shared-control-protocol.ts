@@ -1,5 +1,6 @@
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { serializeRemoteRuntimePayload } from '../remote-runtime-memory-limits'
+import { buildStreamUnsubscribe } from '../relay/client/relay-stream-unsubscribe'
 import type { AuthenticatedRuntimeChannel } from './remote-runtime-authenticated-channel'
 import type {
   SharedControlConnectionState,
@@ -47,6 +48,9 @@ export function getCleanupRequest(
         ? { ...subscription.params, subscriptionId: subscription.requestId }
         : subscription.params
     return { method: 'session.tabs.unsubscribe', params }
+  }
+  if (subscription.method === 'agentSession.codexVoice') {
+    return buildStreamUnsubscribe(subscription.method, subscription.params, subscription.requestId)
   }
   if (subscription.method === 'accounts.antigravityLoginSubscribe') {
     return cleanupBySubscriptionId('accounts.antigravityLoginUnsubscribe', subscription.requestId)

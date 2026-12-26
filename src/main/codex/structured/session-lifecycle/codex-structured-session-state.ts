@@ -171,6 +171,13 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   backgroundCompactionApplied?: boolean
   connection: CodexAppServerConnection
   ended: boolean
+  voice?: {
+    readonly active: boolean
+    answer: (sdp: string) => void
+    close: (confirmed?: boolean) => void
+    stop: () => void
+    retryStop: () => void
+  }
   /** First observed child exit survives rejected settlement admission. */
   exitObservedAt?: number
   /** Preserve the initiating close's cause and reason through later exit reports. */

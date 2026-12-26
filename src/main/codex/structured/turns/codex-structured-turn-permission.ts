@@ -158,10 +158,11 @@ export function createCodexPermissionTransition(
     if (!session || session.ended || session.fence !== input.fence) {
       return false
     }
-    if (
-      (session.permissions?.appliedMode ?? session.permissions?.acquiredMode) === input.mode ||
-      codexStopTarget(session) === null
-    ) {
+    if ((session.permissions?.appliedMode ?? session.permissions?.acquiredMode) === input.mode) {
+      return true
+    }
+    session.voice?.stop()
+    if (codexStopTarget(session) === null) {
       return true
     }
     const stoppedAt = Date.now()

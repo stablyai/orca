@@ -5,6 +5,7 @@ import {
   type OrcaCloudSignInProgress
 } from '../../../shared/orca-profiles/orca-profiles'
 import {
+  checkTeamPolicyExpiry,
   getActiveAgentCliPolicy,
   getActiveManagedAuthGate,
   getActiveManagedOfflineGraceExpiryAt,
@@ -58,6 +59,7 @@ export function broadcastTeamPolicyChanges(): void {
     const delayMs = Math.min(Math.max(expiryAt - Date.now() + 1_000, 1_000), MAX_TIMEOUT_MS)
     graceTimer = setTimeout(() => {
       graceTimer = undefined
+      checkTeamPolicyExpiry()
       const next = snapshot()
       if (next !== previous) {
         previous = next

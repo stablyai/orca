@@ -135,6 +135,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
+  'agentSession.codexVoice': { phone: 'refused', teammate: 'refused' },
   'agentSession.commands': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }

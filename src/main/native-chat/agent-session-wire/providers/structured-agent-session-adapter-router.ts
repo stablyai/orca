@@ -156,6 +156,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   private live = (id: string) => this.liveOwnerOrNull(id)
   holdsDispatch = (id: string) => this.live(id)?.holdsDispatch?.(id) ?? false
   confirmIdle = (id: string) => this.live(id)?.confirmIdle?.(id)
+  hasActiveVoice = (id: string) => this.live(id)?.hasActiveVoice?.(id) === true
   awaitsSchedule = (id: string, now: number, anyTime?: boolean) =>
     !!this.live(id)?.awaitsSchedule?.(id, now, anyTime)
   reconcileStaleChildWork = (id: string) => !!this.live(id)?.reconcileStaleChildWork?.(id)

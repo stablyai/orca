@@ -395,6 +395,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             terminalHost={structuredTransport ? undefined : imageOwner?.runtimeContext}
             {...sendButton}
             {...{ isWorking, isStopping, afterStop, attachDisabled, imeEnterGesture }}
+            voice={editSession ? undefined : structuredTransport?.voice}
             {...Dictation.nativeChatDictationFieldProps(dict)}
             {...draftEvents}
             onKeyDown={handleKeyDown}

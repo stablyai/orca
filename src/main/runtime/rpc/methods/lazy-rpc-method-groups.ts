@@ -224,6 +224,7 @@ const SESSION_GROUPS = [
         .STRUCTURED_AGENT_SESSION_METHODS,
     {
       streamingNames: [
+        'agentSession.codexVoice',
         'agentSession.subscribe',
         'agentSession.subscribeStatus',
         'agentSession.subscribeTurnCompletions'

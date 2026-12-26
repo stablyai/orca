@@ -12,6 +12,7 @@ import { STRUCTURED_AGENT_SESSION_USAGE_LIMIT_CONTINUE_METHODS } from './catalog
 import { STRUCTURED_AGENT_SESSION_SKIP_ASYNC_QUESTIONS_METHODS } from './conversation/structured-agent-session-skip-async-questions'
 import { STRUCTURED_AGENT_SESSION_CLOSE_METHOD } from './conversation/structured-agent-session-close-method'
 import { STRUCTURED_AGENT_SESSION_DELETE_METHOD } from './conversation/structured-agent-session-delete-method'
+import { CODEX_VOICE_METHOD } from './subscriptions/structured-agent-session-codex-voice'
 import { STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD } from './subscriptions/structured-agent-session-subscribe-method'
 import { STRUCTURED_AGENT_SESSION_LIVE_TEXT_SHOWN_METHOD } from './subscriptions/structured-agent-session-live-text-shown-method'
 import {
@@ -268,6 +269,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       )
     }
   }),
+  CODEX_VOICE_METHOD,
   STRUCTURED_AGENT_SESSION_SUBSCRIBE_METHOD,
   STRUCTURED_AGENT_SESSION_LIVE_TEXT_SHOWN_METHOD,
   defineMethod({
@@ -281,10 +283,13 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       const base = subscriptionBaseFor(ctx, params.sessionId)
       if (params.subscriptionId) {
         ctx.runtime.cleanupSubscription(`${base}:${params.subscriptionId}`)
+        ctx.runtime.cleanupSubscription(`voice:${base}:${params.subscriptionId}`)
         return { unsubscribed: true }
       }
       ctx.runtime.cleanupSubscription(base)
       ctx.runtime.cleanupSubscriptionsByPrefix(`${base}:`)
+      ctx.runtime.cleanupSubscription(`voice:${base}`)
+      ctx.runtime.cleanupSubscriptionsByPrefix(`voice:${base}:`)
       return { unsubscribed: true }
     }
   }),

@@ -1,3 +1,4 @@
+import { routeCodexVoice } from '../threads/codex-voice'
 import type { CodexAppServerServerRequest } from '../../app-server/codex-app-server-connection-types'
 import { disposeCodexServerRequest } from '../prompts/codex-server-request-disposition'
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
@@ -22,6 +23,14 @@ export function translateCodexNotification(input: {
   emit: EmitCodexEvent
 }): CodexJournalTranslationAdmission {
   const { sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt } = input
+  if (
+    method === 'thread/realtime/sdp' ||
+    method === 'thread/realtime/closed' ||
+    method === 'thread/realtime/error'
+  ) {
+    routeCodexVoice(session, method, params)
+    return { accepted: true }
+  }
   codexRewind.observeCodexRewindActivity(session, method, params)
   noteCodexGoalTurn(session, method, params)
   session.turnOpenWaits.observe(session.threadId, method, params)

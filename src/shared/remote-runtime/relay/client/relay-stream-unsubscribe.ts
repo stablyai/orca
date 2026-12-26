@@ -44,7 +44,7 @@ export function buildStreamUnsubscribe(
         }
       : null
   }
-  if (method === 'agentSession.subscribe') {
+  if (method === 'agentSession.subscribe' || method === 'agentSession.codexVoice') {
     const sessionId = (params as { sessionId?: unknown }).sessionId
     // The host keys each transcript stream by its frame id; without it every stream of the
     // session on this socket would end.
