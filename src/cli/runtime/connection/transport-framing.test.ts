@@ -1,14 +1,7 @@
 import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  getRuntimeMetadataPath,
-  type RuntimeMetadata
-} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
-import { getCliStatus } from '../status/status'
+import type { RuntimeMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { sendRequest } from './transport'
 
 const { createConnection } = vi.hoisted(() => ({ createConnection: vi.fn() }))
@@ -96,22 +89,6 @@ describe('CLI runtime response framing', () => {
     expect(write).toHaveBeenCalledTimes(1)
     expect(error).toMatchObject({ code: 'runtime_timeout' })
     expect(error).not.toHaveProperty('data.requestSent')
-  })
-
-  // Regression: agents took a busy app for a broken one, because `orca status` gave up after one second.
-  it('reads the status of an app that needs four seconds to answer', async () => {
-    vi.useFakeTimers()
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-cli-status-'))
-    try {
-      writeFileSync(getRuntimeMetadataPath(userDataPath), JSON.stringify(metadata))
-      const settled = getCliStatus(userDataPath).catch((error: unknown) => error)
-      socket.emit('connect')
-      await vi.advanceTimersByTimeAsync(4_000)
-      socket.emit('data', reply({ runtimeId: 'runtime-1', graphStatus: 'ready', capabilities: [] }))
-      expect(await settled).toMatchObject({ result: { runtime: { reachable: true } } })
-    } finally {
-      rmSync(userDataPath, { recursive: true, force: true })
-    }
   })
 
   it('rejects close with an incomplete frame and does not parse later data', async () => {

@@ -24,7 +24,8 @@ import { runtimeAccessDeniedError } from '../connection/runtime-access-denied'
 const STATUS_TIMEOUT_MS = 10_000
 
 export async function getCliStatus(
-  userDataPath: string
+  userDataPath: string,
+  timeoutMs = STATUS_TIMEOUT_MS
 ): Promise<RuntimeRpcSuccess<CliStatusResult>> {
   const metadata = tryReadMetadata(userDataPath, { throwOnAccessDenied: true })
   const transport = metadata ? findTransport(metadata, 'unix', 'named-pipe') : null
@@ -33,12 +34,7 @@ export async function getCliStatus(
   }
   let response: RuntimeRpcResponse<RuntimeStatus>
   try {
-    response = await sendRequest<RuntimeStatus>(
-      metadata,
-      'status.get',
-      undefined,
-      STATUS_TIMEOUT_MS
-    )
+    response = await sendRequest<RuntimeStatus>(metadata, 'status.get', undefined, timeoutMs)
   } catch (error) {
     // A relaunch can leave its metadata behind, as can an app that exited and never came back.
     if (
