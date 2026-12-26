@@ -38,3 +38,24 @@ export async function assertLocalWorktree(
     )
   }
 }
+
+// Why: the start would otherwise fail on an `--account` the sender never passed.
+export function assertWorkerAccountRemains(
+  runtime: Partial<Pick<OrcaRuntimeService, 'getClaudeAccountsSnapshot'>>,
+  dispatchId: string,
+  options: { account?: string; accountEmail?: string }
+): void {
+  const accountId = options.account
+  if (!accountId) {
+    return
+  }
+  const accounts = runtime.getClaudeAccountsSnapshot?.().accounts
+  if (!accounts || accounts.some((a) => a.id === accountId)) {
+    return
+  }
+  throw new OrchestrationError(
+    'worker_account_gone',
+    `Dispatch ${dispatchId}'s worker ran on Claude account ${options.accountEmail ?? accountId}, which was removed from Orca. Start a new worker with worker-start and choose an account with --account.`,
+    { effectsApplied: false }
+  )
+}

@@ -2,6 +2,7 @@
  *  conversation once closed, or a fresh agent of the same kind. Effect-free except closing a pane Orca owns
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
+import { assertWorkerAccountRemains } from '../start/launch/worker-claude-account'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
@@ -185,23 +186,6 @@ function inheritedLaunchPreferencesFor(
     ...(options.effort ? { effort: options.effort } : {}),
     inheritedLaunchPreferences: true
   }
-}
-
-// Why: the start would otherwise fail on an `--account` the sender never passed.
-function assertWorkerAccountRemains(
-  runtime: OrcaRuntimeService,
-  dispatchId: string,
-  options: { account?: string; accountEmail?: string }
-): void {
-  const accountId = options.account
-  if (!accountId || runtime.getClaudeAccountsSnapshot().accounts.some((a) => a.id === accountId)) {
-    return
-  }
-  throw new OrchestrationError(
-    'worker_account_gone',
-    `Dispatch ${dispatchId}'s worker ran on Claude account ${options.accountEmail ?? accountId}, which was removed from Orca. Start a new worker with worker-start and choose an account with --account.`,
-    { effectsApplied: false }
-  )
 }
 
 /** The handle a follow-up takes in place, or null once its agent is proven gone; never a guess. */

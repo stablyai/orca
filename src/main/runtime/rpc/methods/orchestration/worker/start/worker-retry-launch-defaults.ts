@@ -22,13 +22,19 @@ import {
   retryWorkspaceGoneError,
   translateRemoteRetryWorkspaceError
 } from './worker-start-selector-refusal'
+import { assertWorkerAccountRemains } from './launch/worker-claude-account'
 import { isRemoteLaunchRefusal } from './worker-remote-launch-refusal'
 
 type RetryLaunchRuntime = Partial<
-  Pick<OrcaRuntimeService, 'resolveOrchestrationAgentLauncher' | 'resolveOrchestrationWorkerServer'>
+  Pick<
+    OrcaRuntimeService,
+    | 'resolveOrchestrationAgentLauncher'
+    | 'resolveOrchestrationWorkerServer'
+    | 'getClaudeAccountsSnapshot'
+  >
 >
 
-/** Rehydrates `--worktree`, `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
+/** Rehydrates `--worktree`, `--agent`, `--model`, `--effort`, and `--account` from a retried Dispatch when `--terminal` is absent. */
 export async function withRetryWorkerLaunchDefaults<
   T extends {
     on?: string
@@ -38,6 +44,7 @@ export async function withRetryWorkerLaunchDefaults<
     agent?: string
     model?: string
     effort?: string
+    account?: string
     inheritedLaunchPreferences?: boolean
     inheritedWorktree?: boolean
   }
@@ -104,13 +111,25 @@ export async function withRetryWorkerLaunchDefaults<
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const { model, effort } = prior
   const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
-  if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
+  // `--on` runs on another host's accounts, and only Claude takes one.
+  const account =
+    !params.account && !params.on && sameAgent && agent === 'claude' ? prior.account : undefined
+  if (account) {
+    assertWorkerAccountRemains(runtime, params.retryOf, prior)
+  }
+  if (
+    agent === params.agent &&
+    !inheritPreferences &&
+    !account &&
+    inherited.worktree === undefined
+  ) {
     return params
   }
   return {
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
+    ...(account ? { account } : {}),
     ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
   }
 }
