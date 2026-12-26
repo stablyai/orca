@@ -21,7 +21,7 @@ export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
-  /** The start of the turn a fresh status belongs to, in every state: phones date all rows by it. */
+  /** A fresh status's turn start, or its state's start when the agent reports no turn. */
   startedAt?: number
   /** The pane a fresh status was read from. */
   paneKey?: string
@@ -88,13 +88,20 @@ export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatu
   return runtime.readAgentStatusOfPanes([pane]).filter((row) => row.paneKey === pane)
 }
 
+/** Antigravity restamps its turn at every model call, so its row keeps the dispatch's start. */
+function statusStartedAt(status: AgentStatusIpcPayload): number | undefined {
+  return status.agentType === 'antigravity'
+    ? undefined
+    : (status.turnStartedAt ?? status.stateStartedAt)
+}
+
 /** What one pane's status adds to the dock's look; a heartbeat leaves it the same. */
 export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: number): string {
   return JSON.stringify(
     rows.map((row) => [
       row.state,
       row.stateStartedAt,
-      row.turnStartedAt,
+      statusStartedAt(row),
       row.structuredHost,
       statusFresh(row, now),
       Boolean(agentBackgroundWait(row))
@@ -155,12 +162,13 @@ function statusEpisode(
   const episode = JSON.stringify([incarnation, since, state])
   // A relayed agent dates its wait on its own computer's clock.
   const datedHere = !wait || status.connectionId === null
+  const startedAt = statusStartedAt(status)
   // One dated no later than the look it replaces began when it was seen.
   const usable = datedHere && since <= now && (!kept || since > kept.changedAt)
   return {
     episode,
     changedAt: kept?.episode === episode ? kept.changedAt : usable ? since : now,
-    startedAt: Math.min(status.turnStartedAt ?? status.stateStartedAt, now)
+    ...(startedAt === undefined ? {} : { startedAt: Math.min(startedAt, now) })
   }
 }
 

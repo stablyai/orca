@@ -24,17 +24,6 @@ function resolveTurnStartedAt(
   payload: AgentHookEventPayload,
   at: number
 ): number | undefined {
-  // Antigravity announces every model call; only the first opens the turn.
-  if (
-    payload.source === 'antigravity' &&
-    payload.hookEventName === 'PreInvocation' &&
-    previous?.turnStartedAt !== undefined &&
-    mainAgentState(previous.payload) !== 'done' &&
-    // An OSC 7501 report leaves the row without its prompt.
-    (previous.payload.prompt === '' || previous.payload.prompt === payload.payload.prompt)
-  ) {
-    return previous.turnStartedAt
-  }
   if (
     payload.source !== undefined &&
     payload.toolAgentId === undefined &&
