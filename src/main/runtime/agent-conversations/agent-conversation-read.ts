@@ -84,14 +84,19 @@ async function readChat(
   }
 }
 
-async function readTerminalTranscript(
+type LocateTerminalAgentTranscript = (
+  known?: TerminalAgentTranscriptSource
+) => Promise<TerminalAgentTranscriptSource | ReverseLookupUnavailable | null | undefined>
+
+/** Where terminal agent `orcaSessionId`'s transcript is, as its own hooks reported it, with the
+ *  locator that found it so a caller can confirm nothing moved meanwhile. Refuses when the host
+ *  cannot answer now or nothing names a file it can open; a reader also needs the agent's decoder. */
+export async function locateTerminalAgentTranscript(
   ctx: RpcContext,
   orcaSessionId: string,
-  limit: number
-): Promise<AgentReadResult> {
-  const locate = (
-    known?: TerminalAgentTranscriptSource
-  ): Promise<TerminalAgentTranscriptSource | ReverseLookupUnavailable | null | undefined> =>
+  { readable = false }: { readable?: boolean } = {}
+): Promise<{ source: TerminalAgentTranscriptSource; locate: LocateTerminalAgentTranscript }> {
+  const locate: LocateTerminalAgentTranscript = (known) =>
     agentHookServer.terminalAgentTranscriptSource(
       orcaSessionId,
       () => ctx.runtime.parts.sessions.readLocalSleepingAgentSessions(),
@@ -110,7 +115,7 @@ async function readTerminalTranscript(
       `Orca can't look up agent ${orcaSessionId}'s saved transcript with this identity file in the current version. Open it with the newer Orca version that wrote the file, or read an agent that's open now from \`orca agent list\`.`
     )
   }
-  if (source === null || !canReadWorkerTranscript(source.key.agent)) {
+  if (source === null || (readable && !canReadWorkerTranscript(source.key.agent))) {
     throw new AgentConversationRefusal(
       CODES.noTranscript,
       source === null
@@ -130,6 +135,18 @@ async function readTerminalTranscript(
       `Orca can't read ${tuiAgentDisplayName(key.agent) ?? key.agent} agent ${orcaSessionId}'s transcript because its saved location doesn't identify which WSL distro holds it. Run \`orca agent show ${orcaSessionId}\` to find any open terminal for this agent and view it there.`
     )
   }
+  return { source, locate }
+}
+
+async function readTerminalTranscript(
+  ctx: RpcContext,
+  orcaSessionId: string,
+  limit: number
+): Promise<AgentReadResult> {
+  const { source, locate } = await locateTerminalAgentTranscript(ctx, orcaSessionId, {
+    readable: true
+  })
+  const { key, providerSession } = source
   const transcript = await readWorkerTranscript({
     agent: key.agent,
     sessionId: providerSession.id,

@@ -1,12 +1,14 @@
 import { defineMethod } from '../../core'
 import {
   AgentListParams,
+  AgentPrepareContinuationParams,
   AgentReadParams,
   AgentSendParams,
   AgentShowParams,
   AgentWaitParams
 } from '../../../../../shared/rpc-contract/agent-conversation-params'
 import type {
+  AgentContinuationResult,
   AgentListResult,
   AgentReadResult,
   AgentSendResult,
@@ -18,6 +20,7 @@ import {
   projectAgentConversationList
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
+import { prepareAgentContinuation } from '../../../agent-conversations/agent-conversation-continuation'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
@@ -72,6 +75,16 @@ export const AGENT_CONVERSATION_METHODS = [
     params: AgentReadParams,
     handler: async (params, ctx): Promise<AgentReadResult> =>
       readAgentConversation(ctx, await resolveAgentConversation(ctx.runtime, params.id), params)
+  }),
+  defineMethod({
+    // Starts and wakes nothing: the caller launches with the prompt through agent.launch.
+    name: 'agent.prepareContinuation',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: AgentPrepareContinuationParams,
+    handler: async (params, ctx): Promise<AgentContinuationResult> =>
+      prepareAgentContinuation(ctx, params.source)
   }),
   defineMethod({
     name: 'agent.send',

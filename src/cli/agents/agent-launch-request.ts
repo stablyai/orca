@@ -53,7 +53,7 @@ export type CliAgentLaunch = {
   surface?: AgentLaunchSurface
 }
 
-function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
+export function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
   if (!flags.has('surface')) {
     return undefined
   }
@@ -98,12 +98,7 @@ export function readCliAgentLaunch(
     listedEfforts: agent === 'antigravity' ? ANTIGRAVITY_EFFORT_LEVELS : undefined
   })
   const prompt = getOptionalPromptFlag(flags)
-  const operationId = flags.has('retry-launch')
-    ? getRequiredStringFlagAllowingEmpty(flags, 'retry-launch')
-    : undefined
-  if (operationId !== undefined && parseAgentSessionOperationTimestamp(operationId) === null) {
-    throw new RuntimeClientError('invalid_argument', 'Malformed --retry-launch operation ID')
-  }
+  const operationId = readRetryLaunchFlag(flags)
   return {
     agent,
     ...(surface ? { surface } : {}),
@@ -111,6 +106,16 @@ export function readCliAgentLaunch(
     ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
     ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
   }
+}
+
+export function readRetryLaunchFlag(flags: Flags): string | undefined {
+  const operationId = flags.has('retry-launch')
+    ? getRequiredStringFlagAllowingEmpty(flags, 'retry-launch')
+    : undefined
+  if (operationId !== undefined && parseAgentSessionOperationTimestamp(operationId) === null) {
+    throw new RuntimeClientError('invalid_argument', 'Malformed --retry-launch operation ID')
+  }
+  return operationId
 }
 
 export function hasLaunchModelFlags(flags: Flags): boolean {

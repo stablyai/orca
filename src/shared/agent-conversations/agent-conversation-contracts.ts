@@ -85,8 +85,21 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   unavailable: 'agent_unavailable',
   noTranscript: 'agent_no_transcript',
   terminalUnsupported: 'agent_terminal_unsupported',
-  sendUnkeyed: 'agent_send_unkeyed'
+  sendUnkeyed: 'agent_send_unkeyed',
+  continuationNoWorkspace: 'agent_continuation_no_workspace',
+  continuationChat: 'agent_continuation_chat_unsupported'
 } as const
+
+/** Desktop's Hand Off to Agent prompt for one terminal agent conversation, built by its host. */
+export type AgentContinuationResult = {
+  orcaSessionId: string
+  agent: string
+  transcriptPath: string
+  /** The workspace of the terminal a handle source names; else of the status row showing the
+   *  conversation, else of the record that named the transcript; absent when none says. */
+  worktreeId?: string
+  prompt: string
+}
 
 export const AGENT_WAIT_DEFAULT_MS = 60_000
 export const AGENT_WAIT_MAX_MS = 600_000

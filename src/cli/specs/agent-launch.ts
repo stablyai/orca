@@ -10,12 +10,13 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Start an agent in a worktree, as a chat or terminal per your settings'
     },
     usage:
-      'orca agent launch --agent <id> [--worktree <selector>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--focus] [--retry-launch <operationId>] [--json]',
+      'orca agent launch (--agent <id> [--prompt <text>] | --context-from <id|handle> [--agent <id>]) [--worktree <selector>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--focus] [--retry-launch <operationId>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'agent',
       'worktree',
       'prompt',
+      'context-from',
       'model',
       'effort',
       'surface',
@@ -24,6 +25,7 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
     ],
     notes: [
       'Starts the agent the way a new agent tab does: as a chat when your Chat | CLI choice for the agent is Chat and the agent and host support it, otherwise as a terminal. The result says which (`outcome.kind`) and why (`receipt.detail`).',
+      "--context-from <orca_session_id:… | terminal handle> is the desktop's Hand Off to Agent: the host writes the prompt from the transcript file that terminal agent's hooks reported, the new agent starts in the source's workspace (a handle's own terminal, else the status row, else that record) unless --worktree names another, and the result adds `continuedFrom`. Without --agent it continues with the source's agent; pass --agent to switch. It replaces --prompt and is delivered exactly as --prompt is. On a host whose Chat | CLI choice is Chat the new session opens as a chat, which the CLI cannot hand off again; a script passes --surface terminal. Refused as `orca agent read` refuses, with agent_no_transcript or agent_unavailable, when no transcript names the conversation (a terminal running no agent, or a database-backed agent); with agent_continuation_no_workspace when no record names its workspace (pass --worktree); with agent_continuation_chat_unsupported for a chat; with incompatible_runtime on an older host. Nothing starts on a refusal. A --retry-launch replays the first attempt while the hand-off prompt and the target are unchanged; a change to either is refused, and the host keeps the first attempt on record, so do not start another: look for it in `orca agent list`.",
       '--surface chat|terminal picks for this launch instead of your setting. --surface terminal always runs the agent CLI; --surface chat is refused when Orca can establish before starting anything that this agent cannot open as a chat there. If support cannot be checked, the launch can fall back to a terminal. If chat becomes unavailable after creating a workspace, Orca keeps the workspace, setup and default tabs, then opens a terminal; the receipt explains the fallback.',
       '--worktree defaults to the native folder workspace or worktree containing the current directory. For a new checkout with its agent, use `orca worktree create --agent`.',
       '--model takes a provider model id (OMP also takes its model roles and selectors) and --effort a reasoning effort for that model; --effort requires --model. Pi takes a `provider/id` model and maps --effort to `--thinking` (off, minimal, low, medium, high, xhigh, max). DeepSeek Harness (dsh) takes a listed model id, `provider/model`, or bare model id and optional --effort in Chat mode only (switch dsh to Chat mode or pass --surface chat); other supported agents apply them to either surface.',
@@ -33,7 +35,9 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
     examples: [
       'orca agent launch --agent codex --json',
       'orca agent launch --agent codex --model gpt-6-astra --effort high --prompt "Write the design doc" --json',
-      'orca agent launch --agent claude --worktree path:/projects/myapp --focus'
+      'orca agent launch --agent claude --worktree path:/projects/myapp --focus',
+      'orca agent launch --context-from orca_session_id:<id> --json',
+      'orca agent launch --context-from term_abc123 --agent codex --json'
     ]
   },
   {

@@ -148,6 +148,7 @@ import {
 } from './agent-activity/agent-activity-params'
 import {
   AgentListParams,
+  AgentPrepareContinuationParams,
   AgentReadParams,
   AgentSendParams,
   AgentShowParams,
@@ -1390,6 +1391,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.launch': AgentLaunch,
   'agent.launchReplay': AgentLaunchReplay,
   'agent.list': AgentListParams,
+  'agent.prepareContinuation': AgentPrepareContinuationParams,
   'agent.read': AgentReadParams,
   'agent.send': AgentSendParams,
   'agent.show': AgentShowParams,
