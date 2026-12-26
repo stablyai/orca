@@ -35,12 +35,14 @@ import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-a
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
+import type { AcpCaptureCliFreshness } from '../launch/acp-launched-cli-freshness'
 
 export async function acquireAcpStructuredSession(input: {
   acquire: StructuredAgentSessionAcquireInput
   deps: AcpStructuredSessionAdapterDeps
   generation: string
   sharedServers?: AcpSharedServerPool
+  captureCliFreshness?: AcpCaptureCliFreshness
   /** Checked until spawn; afterward `track` gives cancellation the connection. */
   abandoned: () => boolean
   track: Parameters<typeof spawnAcpStructuredConnection>[0]['track']
@@ -87,32 +89,21 @@ export async function acquireAcpStructuredSession(input: {
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
   const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
-  const {
-    connection,
-    launch: spawnedLaunch,
-    relayed,
-    sharedTools,
-    launchPermission,
-    releaseSpawnWindow
-  } = await spawnAcpStructuredConnection({
-    deps,
-    acquire,
+  const spawned = await spawnAcpStructuredConnection({
+    ...input,
     run,
     launch,
     sessionId,
     now,
-    abandoned: input.abandoned,
     closedBeforeSpawn,
     slot,
     whenLane,
     options,
     prompts,
-    getSession: () => session,
-    onConnectionLost: input.onConnectionLost,
-    onExit: input.onExit,
-    track: input.track,
-    ...(input.sharedServers ? { sharedServers: input.sharedServers } : {})
+    getSession: () => session
   })
+  const { connection, launch: spawnedLaunch, relayed, sharedTools, launchPermission } = spawned
+  const { releaseSpawnWindow, launchedCli } = spawned
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
     whenLane(() => {
@@ -252,6 +243,7 @@ export async function acquireAcpStructuredSession(input: {
     journalClosed: null,
     ended: false,
     exitObservedAt: null,
+    ...(launchedCli ? { launchedCli } : {}),
     releaseSpawnWindow,
     open: (signal, openOptions) => {
       const authSnapshot = spawnedLaunch.authSnapshot ?? spec.captureAuthSnapshot?.(spawnedLaunch)

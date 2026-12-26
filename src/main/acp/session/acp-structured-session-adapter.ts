@@ -44,6 +44,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: adapterDeps.AcpStructuredSessionAdapterDeps['atRestCommands']
   readonly reconcileAtRestHistory?: SessionAdapter['reconcileAtRestHistory']
   readonly forgetAtRestHistory?: SessionAdapter['forgetAtRestHistory']
+  readonly requiresCliUpgradeRestart?: SessionAdapter['requiresCliUpgradeRestart']
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
@@ -52,11 +53,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
     const { reconcileAtRestHistory, forgetAtRestHistory } = deps.spec
-    Object.assign(this, reconcileAtRestHistory && { reconcileAtRestHistory, forgetAtRestHistory })
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
     this.sharedServers = sharedPool.resolveAcpSharedServerPool(deps)
+    this.requiresCliUpgradeRestart = this.children.cliFreshness?.requiresCliUpgradeRestart
+    Object.assign(this, reconcileAtRestHistory && { reconcileAtRestHistory, forgetAtRestHistory })
   }
 
   generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
@@ -294,8 +296,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
 
   takesSendNow = (id: string) => childState.takesSteer(this.children.sessions.get(id))
 
-  queueBoundaryState = (id: string) =>
-    this.dispatchGates.queueBoundaryState(this.children.sessions.get(id))
+  queueBoundaryState = (id: string) => this.dispatchGates.queueBoundaryState(this.session(id))
 
   private session = (id: string) => this.children.sessions.get(id)
   confirmIdle = (id: string) => relayWork.acpChildConfirmIdle(this.session(id), this.now())
@@ -328,8 +329,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   stopBackgroundTasks: NonNullable<SessionAdapter['stopBackgroundTasks']> = (i) =>
     childStop.stopAcpChildren(this.live(i.sessionId), i.fence, i.taskIds, i.acknowledge)
 
-  backgroundTaskStops = (sessionId: string) =>
-    childStop.acpChildStopCapabilities(this.children.sessions.get(sessionId))
+  backgroundTaskStops = (id: string) => childStop.acpChildStopCapabilities(this.session(id))
 
   // A released or closed session's start has no reader left for its ending.
   closeSession = (sessionId: string): Promise<boolean> => {

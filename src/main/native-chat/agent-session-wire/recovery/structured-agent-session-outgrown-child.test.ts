@@ -3,6 +3,10 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  acquireInputContinuationClaim,
+  stopInputContinuationChild
+} from '../delivery/structured-agent-session-fresh-input-admission'
 import { retireOutgrownStructuredAgentSessionChild } from './structured-agent-session-outgrown-child'
 
 type Session = NonNullable<Parameters<typeof retireOutgrownStructuredAgentSessionChild>[1]>
@@ -200,5 +204,95 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
         nonAgentChildWorkOpensBeforeStop: true
       })
     ).toBe(false)
+  })
+
+  it('stands down a tools/cli-upgrade handover stop when work opens before the stop decides', async () => {
+    const healthy = usageLimitedSession({ usageLimited: false })
+    const binding = healthy.session.child!
+    let childWorkOpen = false
+    let stopped = false
+    const sessions = new Map([['s1', { ...healthy.session, lastEndedChild: undefined }]])
+    const session = sessions.get('s1')!
+    const result = await stopInputContinuationChild(
+      {
+        sessions,
+        adapter: { holdsDispatch: () => false },
+        readWork: () => async () => ({
+          kind: 'child-work' as const,
+          working: false,
+          activeTurn: false,
+          actionablePrompt: false,
+          newestTurnCompletedAt: undefined
+        }),
+        childWorkOpen: () => childWorkOpen,
+        readChildWork: () => undefined,
+        stopPermissionTransitionChild: async (_id, _evictedBy, onlyIf) => {
+          childWorkOpen = true
+          stopped = !onlyIf || onlyIf()
+        },
+        retireOutgrownChild: vi.fn()
+      },
+      's1',
+      session,
+      binding,
+      'msg-1',
+      'tools'
+    )
+    expect(result).toBe('vetoed')
+    expect(stopped).toBe(false)
+    expect(session.child).toBe(binding)
+  })
+
+  it('bounds repeated tools-refresh stop vetoes instead of looping or admitting to an outdated child', async () => {
+    let attempts = 0
+    const vetoes = { count: 0 }
+    const failed = await acquireInputContinuationClaim({
+      reason: 'tools',
+      toolsRefresh: async () => 'due',
+      vetoes,
+      signal: undefined,
+      retryDelayMs: 1,
+      attempt: async () => {
+        attempts += 1
+        return { kind: 'vetoed' }
+      }
+    })
+    expect(failed).toEqual({ kind: 'failed' })
+    expect(attempts).toBe(3)
+    expect(vetoes.count).toBe(3)
+
+    // A veto caused by newly opened work returns ready immediately so the running child takes the send.
+    let refreshState: 'due' | 'not-due' = 'due'
+    const openWorkVetoes = { count: 0 }
+    const admittedToRunning = await acquireInputContinuationClaim({
+      reason: 'tools',
+      toolsRefresh: async () => refreshState,
+      vetoes: openWorkVetoes,
+      signal: undefined,
+      retryDelayMs: 500,
+      attempt: async () => {
+        refreshState = 'not-due'
+        return { kind: 'vetoed' }
+      }
+    })
+    expect(admittedToRunning).toEqual({ kind: 'ready' })
+    expect(openWorkVetoes.count).toBe(1)
+
+    // A transient veto that clears on retry proceeds to start the replacement child.
+    let transientCalls = 0
+    const claim = { outcome: Promise.resolve({ ok: true as const }) }
+    const recovered = await acquireInputContinuationClaim({
+      reason: 'tools',
+      toolsRefresh: async () => 'due',
+      vetoes: { count: 0 },
+      signal: undefined,
+      retryDelayMs: 1,
+      attempt: async () => {
+        transientCalls += 1
+        return transientCalls === 1 ? { kind: 'vetoed' } : { kind: 'claim', claim }
+      }
+    })
+    expect(recovered).toEqual({ kind: 'claim', claim })
+    expect(transientCalls).toBe(2)
   })
 })

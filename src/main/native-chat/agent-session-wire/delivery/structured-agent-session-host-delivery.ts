@@ -137,8 +137,8 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     serialize: input.serialize,
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,
-    stopPermissionTransitionChild: (id, evictedBy) =>
-      input.stopAgent(id, { cause: 'evict', evictedBy }),
+    stopPermissionTransitionChild: (id, evictedBy, onlyIf) =>
+      input.stopAgent(id, { cause: 'evict', evictedBy, ...(onlyIf && { resting: true, onlyIf }) }),
     retireOutgrownChild,
     childOnOtherAccount: (id) => structuredAgentSessionChildOnOtherAccount(deps, sessions, id),
     switchForSubmission: switchHooks.switchForSubmission,

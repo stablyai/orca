@@ -1,3 +1,4 @@
+import { onAgentCliUpdateFinished } from '../../../agent-cli-update/agent-cli-update-events'
 import { registerAcpRelayAgent } from '../../../acp/process/acp-relay-work-markers'
 import { freshCatalogListsModel } from '../model-catalog/fresh-model-listing'
 import { withSupportedCodexCli } from '../../../codex/structured/launch/codex-cli-installation-error'
@@ -268,6 +269,7 @@ function createAcpAdapter(
         })
       },
       logger: deps.logger,
+      subscribeCliUpdates: onAgentCliUpdateFinished,
       ...acpConversationTitleSyncDeps({
         source: spec.agent,
         store: context.store,

@@ -1,4 +1,12 @@
-import type { AgentSessionIdleConfirmation } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type {
+  AgentSessionIdleConfirmation,
+  StructuredAgentSessionAdapter
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import {
+  AcpCliFreshnessTracker,
+  type AcpCliUpdateSubscription
+} from '../launch/acp-launched-cli-freshness'
 import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-markers'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
@@ -193,4 +201,76 @@ export function acpChildAuthRetired(session: AcpStructuredChild | undefined): bo
     isAcpReadySession(session) &&
     (session.connection.sharedServerAuthRetired === true || session.authRetired === true)
   )
+}
+
+export function acpCliUpgradeRestart(
+  sessions: ReadonlyMap<string, AcpStructuredChild>,
+  tracker: AcpCliFreshnessTracker,
+  now: () => number
+): NonNullable<StructuredAgentSessionAdapter['requiresCliUpgradeRestart']> {
+  return async (sessionId, fence, owesWork) => {
+    const current = (): AcpStructuredChild | undefined => {
+      const session = sessions.get(sessionId)
+      return session && !session.ended && session.journalClosed === null && session.fence === fence
+        ? session
+        : undefined
+    }
+    const session = current()
+    if (!session?.launchedCli || !(await tracker.isOutdated(session.launchedCli))) {
+      return false
+    }
+    const idleNow = (): boolean | Promise<boolean> => {
+      const confirmation = acpChildConfirmIdle(session, now())
+      return confirmation === undefined ? true : confirmation.then((verdict) => verdict === 'idle')
+    }
+    const initialIdle = idleNow()
+    if (
+      current() !== session ||
+      !(initialIdle === true ? true : await initialIdle) ||
+      (await owesWork())
+    ) {
+      return false
+    }
+    if (current() !== session) {
+      return false
+    }
+    const finalIdle = idleNow()
+    if (finalIdle === true) {
+      return true
+    }
+    return (
+      (await finalIdle) &&
+      current() === session &&
+      !(await owesWork()) &&
+      current() === session &&
+      idleNow() === true
+    )
+  }
+}
+
+export function createAcpCliFreshnessHooks(
+  deps: {
+    spec: Pick<AcpStructuredChild['spec'], 'agent' | 'restartOnCliUpgrade'>
+    logger?: StructuredAgentSessionLogger
+    cliFreshnessTracker?: AcpCliFreshnessTracker
+    subscribeCliUpdates?: AcpCliUpdateSubscription
+  },
+  sessions: ReadonlyMap<string, AcpStructuredChild>,
+  now: () => number
+) {
+  if (!deps.spec.restartOnCliUpgrade) {
+    return undefined
+  }
+  const tracker =
+    deps.cliFreshnessTracker ??
+    new AcpCliFreshnessTracker(deps.spec.agent, {
+      now,
+      logger: deps.logger,
+      subscribeUpdates: deps.subscribeCliUpdates
+    })
+  return {
+    tracker,
+    requiresCliUpgradeRestart: acpCliUpgradeRestart(sessions, tracker, now),
+    dispose: () => tracker.dispose()
+  }
 }

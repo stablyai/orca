@@ -294,6 +294,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   sharedToolProcess?: SharedToolProcessConfig
   /** Isolate processes whose agent temp files collide. */
   privateTempDirectory?: true
+  /** Restart idle chats on send when the launched CLI binary changes on disk (only when chats are not kept across restarts). */
+  restartOnCliUpgrade?: true
   /** Prefer session/resume even when loading is supported. */
   resumePreference?: 'resume'
   conversationBackend?: AcpConversationBackend

@@ -39,7 +39,7 @@ const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCo
     ? { ...resolved, prefixArgs: spec.commandSettingArgs(resolved.prefixArgs) }
     : resolved
 
-const acpSearchPath = (
+export const acpSearchPath = (
   spec: AcpLaunchSpec,
   env: Readonly<Record<string, string>>,
   homePath: string

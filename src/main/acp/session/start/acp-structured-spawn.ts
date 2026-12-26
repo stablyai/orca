@@ -17,7 +17,7 @@ import {
   type AcpStructuredLaunch
 } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
-import { launchRelayedAcpAgent, type AcpRelayedProcess } from '../../process/acp-kept-agent'
+import { launchRelayedAcpAgent } from '../../process/acp-kept-agent'
 import { keptAcpLaunchPermission } from '../../process/acp-kept-launch-permission'
 import { acpSpecRelays } from '../../process/acp-relay-work-markers'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
@@ -28,6 +28,7 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import { acpRunRequests } from '../acp-tool-free-run'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
+import * as cli from '../../launch/acp-launched-cli-freshness'
 
 type SpawnSlot = Pick<AcpSessionLaneSlot, 'lane' | 'reattaching' | 'history'> &
   Partial<Pick<AcpSessionLaneSlot, 'disposeChildObserver'>>
@@ -57,14 +58,8 @@ export async function spawnAcpStructuredConnection(input: {
     keptAccountKey?: string
   ) => void
   sharedServers?: AcpSharedServerPool
-}): Promise<{
-  connection: AcpStructuredConnection
-  launch: AcpStructuredLaunch
-  relayed: AcpRelayedProcess | null
-  sharedTools: ReturnType<ReturnType<typeof acpSharedToolLaunch>['take']>
-  launchPermission: Awaited<ReturnType<typeof keptAcpLaunchPermission>>
-  releaseSpawnWindow: () => void
-}> {
+  captureCliFreshness?: cli.AcpCaptureCliFreshness
+}) {
   const { deps, acquire, run, launch, sessionId, now, slot, whenLane } = input
   const assertRestart = restartSpawnGuard(acquire, launch)
   const closedBeforeSpawn = () => {
@@ -173,6 +168,7 @@ export async function spawnAcpStructuredConnection(input: {
           }
         }
         let spawnedLaunch = launch
+        let launchedCli: cli.AcpLaunchedCli | undefined
         const connection = await shared.beforeSpawn(
           connectAcpWithSpawnAdmission(relayed ? undefined : admit, launch.release, async () => {
             const cwd = processCwd ?? (await resolveProcessCwd())
@@ -265,6 +261,9 @@ export async function spawnAcpStructuredConnection(input: {
                 opened.onExit(() => void releaseFiles().catch(() => undefined))
               }
             } else {
+              if (!relayed) {
+                launchedCli = await cli.capturePreSpawn(input, spawning, cwd, closedBeforeSpawn)
+              }
               const connect =
                 preflighted ?? (await acpLaunchConnect(deps, spawning, closedBeforeSpawn))
               opened = shared.connecting(connect)(
@@ -296,7 +295,8 @@ export async function spawnAcpStructuredConnection(input: {
           relayed,
           sharedTools,
           launchPermission,
-          releaseSpawnWindow: releaseWindow
+          releaseSpawnWindow: releaseWindow,
+          ...(launchedCli ? { launchedCli } : {})
         }
       } catch (error) {
         if (relayed && !relayed.reattached) {
