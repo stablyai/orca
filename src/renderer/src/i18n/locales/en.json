@@ -24528,6 +24528,7 @@
         "startFailedNext": "Check it in Settings → Remote Orca Servers.",
         "unverifiable": "Orca couldn't check whether {{distro}} is running",
         "startToSend": "Start {{distro}} to send.",
+        "startToLoad": "Start {{distro}} to load",
         "startDistro": "Start {{distro}}"
       },
       "interruptedContinue": {

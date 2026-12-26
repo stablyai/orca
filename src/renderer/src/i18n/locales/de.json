@@ -24470,6 +24470,7 @@
         "startFailed": "{{distro}} konnte nicht gestartet werden. In den Einstellungen unter Entfernte Orca-Server prüfen.",
         "unverifiable": "Orca konnte nicht prüfen, ob {{distro}} läuft",
         "startToSend": "Starte {{distro}}, um zu senden.",
+        "startToLoad": "{{distro}} starten, um zu laden",
         "startDistro": "{{distro}} starten"
       },
       "interruptedContinue": {

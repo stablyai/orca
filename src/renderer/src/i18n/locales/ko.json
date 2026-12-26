@@ -23259,6 +23259,7 @@
         "startFailed": "{{distro}}을(를) 시작할 수 없습니다. 설정 → 원격 Orca 서버에서 확인하세요.",
         "unverifiable": "Orca가 {{distro}}이(가) 실행 중인지 확인하지 못했습니다",
         "startToSend": "보내려면 {{distro}}을(를) 시작하세요.",
+        "startToLoad": "{{distro}} 시작하여 불러오기",
         "startDistro": "{{distro}} 시작"
       },
       "interruptedContinue": {
