@@ -158,6 +158,18 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     force:
       '--force                Remove the setup even if the project has open terminals or saved workspace details'
   },
+  'mcp add': {
+    source: '--source <text>        The URL or start command; also accepted positionally',
+    file: '--file <path|->        Read an mcpServers block, URL or command from a file, or stdin with -',
+    name: "--name <name>          The server's name; default is taken from the URL, command or file",
+    projects: '--projects <a,b>       Only these projects, by name or id; default is all',
+    'agents-off': '--agents-off <a,b>     Agents that don’t get it; default is none',
+    approve: '--approve <code>       The code the first call printed'
+  },
+  'mcp remove': {
+    name: "--name <name|id>       The server's name or id; also accepted positionally",
+    approve: '--approve <code>       The code the first call printed'
+  },
   'emulator attach': {
     split: '--split                Open the emulator tab in its own split'
   },

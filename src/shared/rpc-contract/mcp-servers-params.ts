@@ -20,19 +20,35 @@ const ServerName = lazyZodSchema(() =>
 export const McpServersList = lazyZodSchema(() => z.object({}))
 
 // A server's URL or start command, an mcpServers block, or `claude/codex mcp add` lines.
+export const MCP_SERVER_SOURCE_MAX_LENGTH = 65_536
 const PasteSource = lazyZodSchema(() =>
-  z.string().trim().min(1, 'Paste a URL or the command that starts the server').max(65_536)
+  z
+    .string()
+    .trim()
+    .min(1, 'Paste a URL or the command that starts the server')
+    .max(MCP_SERVER_SOURCE_MAX_LENGTH)
 )
 
+// A command line caller's: the fingerprint its refused first call gave, and the chat it ran in, so a
+// bot's read-only run is refused. People's windows and phones send neither.
+const commandLine = () => ({
+  approve: z.string().max(64).optional(),
+  callerSessionId: z.string().min(1).max(512).optional()
+})
+
 // `workspaces`: where it's on from the start, in the same write (a repo's "Add a server for this
-// repo"); all workspaces without it.
-const addedWorkspaces = () => ({ workspaces: McpServerWorkspacesSchema.optional() })
+// repo"); all workspaces without it. `agentsOff`: the agents it's off for; on for all without it.
+const addedWith = () => ({
+  workspaces: McpServerWorkspacesSchema.optional(),
+  agentsOff: z.array(Agent).max(64).optional(),
+  ...commandLine()
+})
 
 export const McpServerAdd = lazyZodSchema(() =>
   z.union([
     // `name` renames a paste that names one server; a paste naming several adds each.
-    z.strictObject({ source: PasteSource, name: ServerName.optional(), ...addedWorkspaces() }),
-    z.strictObject({ config: BotToolInputSchema, ...addedWorkspaces() })
+    z.strictObject({ source: PasteSource, name: ServerName.optional(), ...addedWith() }),
+    z.strictObject({ config: BotToolInputSchema, ...addedWith() })
   ])
 )
 
@@ -45,6 +61,8 @@ export const McpServerUpdate = lazyZodSchema(() =>
 )
 
 export const McpServerTarget = lazyZodSchema(() => z.object({ id: ServerId }))
+
+export const McpServerRemove = lazyZodSchema(() => z.object({ id: ServerId, ...commandLine() }))
 
 // `agent`: which agent's CLI checks them (default Claude Code); `remote`: only URL servers, so no command starts.
 // One request id per asker, so a window's trays and Settings each cancel only their own check.
@@ -153,3 +171,4 @@ export const McpServerSetSharedProcess = lazyZodSchema(() =>
 export const McpServerSessions = lazyZodSchema(() => z.object({}))
 
 export type McpServerAddParams = z.infer<typeof McpServerAdd>
+export type McpServerRemoveParams = z.infer<typeof McpServerRemove>

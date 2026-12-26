@@ -74,7 +74,8 @@ export async function readTextOrFileFlag(
   return text
 }
 
-async function readBodyFile(path: string, cwd: string): Promise<string> {
+/** The text of a file the caller named, or of stdin for `-`. */
+export async function readBodyFile(path: string, cwd: string): Promise<string> {
   if (path !== '-') {
     const isWslLinuxPath = Boolean(
       getWslCallerDistro(cwd) && path.startsWith('/') && !path.startsWith('//')
