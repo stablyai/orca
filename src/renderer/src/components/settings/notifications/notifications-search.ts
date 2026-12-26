@@ -4,6 +4,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getLocalNotificationsPaneSearchEntries } from './local-notifications-search'
+import { getTabAllDoneSearchCatalog } from './notifications-search-tab-all-done'
 
 /** NotificationsPane only renders on desktop scoped to this computer; remote hosts use ServerNotificationsPane. */
 export function isLocalNotificationsPaneVisible(args: {
@@ -91,6 +92,10 @@ export function getNotificationsPaneSearchEntries({
   includeLocalNotifications
 }: NotificationsPaneSearchOptions): SettingsSearchEntry[] {
   return includeLocalNotifications
-    ? [...getHostNotificationsCatalog(), ...getLocalNotificationsPaneSearchEntries()]
+    ? [
+        ...getHostNotificationsCatalog(),
+        ...getTabAllDoneSearchCatalog(),
+        ...getLocalNotificationsPaneSearchEntries()
+      ]
     : getHostNotificationsCatalog()
 }

@@ -4,6 +4,7 @@ export function getDefaultNotificationSettings(): NotificationSettings {
   return {
     enabled: true,
     agentTaskComplete: true,
+    notifyOnlyWhenTabAgentsDone: false,
     agentNeedsInput: true,
     terminalBell: false,
     suppressWhenFocused: true,

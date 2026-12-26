@@ -2740,6 +2740,15 @@
       "planChanged": "The uninstall plan changed. Review it and confirm again."
     },
     "notifications": {
+      "notifyOnlyWhenTabAgentsDone": {
+        "label": "Wait until all agents in a tab finish",
+        "description": "Only notify when every agent and child task in the tab finishes. Permission and input prompts still notify right away.",
+        "search": {
+          "tab": "tab",
+          "all": "all",
+          "batch": "batch"
+        }
+      },
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
         "taskbarLabel": "Unread count on taskbar icon",
