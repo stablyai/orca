@@ -20118,7 +20118,8 @@
           "ownerUnresolved": "Orca can't tell which computer this notebook is on yet, so its cells can't run.",
           "invalidNotebook": "Invalid notebook",
           "cellCount_one": "{{count}} cell",
-          "cellCount_other": "{{count}} cells"
+          "cellCount_other": "{{count}} cells",
+          "cellDeleted": "Cell deleted"
         },
         "MarkdownPreview": {
           "e4683f70c4": "Cancel",

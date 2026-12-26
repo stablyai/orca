@@ -17,10 +17,12 @@ import {
   deleteIpynbCell,
   insertIpynbCell,
   moveIpynbCell,
+  restoreIpynbCell,
   updateIpynbCellKind,
   updateIpynbCellSources,
   type NotebookSource
 } from './ipynb-cell-mutations'
+import { useIpynbDeletedCellUndo } from './useIpynbDeletedCellUndo'
 import { parseIpynb, type IpynbCellKind, type ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import {
   getIpynbCellKey,
@@ -270,8 +272,13 @@ export function useIpynbDocumentEditing({
   const moveCell = (index: number, direction: -1 | 1): void => {
     applyStructuralChange((latestContent) => moveIpynbCell(latestContent, index, direction))
   }
+  const offerDeletedCellUndo = useIpynbDeletedCellUndo(rootRef, (cell) =>
+    applyStructuralChange((latestContent) => restoreIpynbCell(latestContent, cell))
+  )
   const deleteCell = (index: number): void => {
-    applyStructuralChange((latestContent) => deleteIpynbCell(latestContent, index))
+    applyStructuralChange((latestContent) =>
+      deleteIpynbCell(latestContent, index, offerDeletedCellUndo)
+    )
   }
 
   return {
