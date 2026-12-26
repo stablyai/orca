@@ -8574,6 +8574,15 @@
             "localActive": "Локальный · Активный",
             "localBadge": "Локальный",
             "noMachines": "Нет подходящих компьютеров"
+          },
+          "DefaultAgentStatusSegment": {
+            "auto": "Авто",
+            "blank": "Пустой",
+            "ariaLabel": "Агент по умолчанию: {{value0}}",
+            "tooltip": "Агент по умолчанию — {{value0}}",
+            "title": "Агент по умолчанию",
+            "blankTerminal": "Без агента (пустой терминал)",
+            "settings": "Настройки агентов…"
           }
         }
       },

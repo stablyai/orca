@@ -7850,6 +7850,15 @@
             "localActive": "Locale · Active",
             "localBadge": "Locale",
             "noMachines": "Aucune machine correspondante"
+          },
+          "DefaultAgentStatusSegment": {
+            "auto": "Auto",
+            "blank": "Vide",
+            "ariaLabel": "Agent par défaut : {{value0}}",
+            "tooltip": "Agent par défaut — {{value0}}",
+            "title": "Agent par défaut",
+            "blankTerminal": "Aucun agent (terminal vide)",
+            "settings": "Paramètres des agents…"
           }
         }
       },

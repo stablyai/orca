@@ -7014,6 +7014,15 @@
             "runningSkills_other": "Actualizando {{count}} skills…",
             "runningSkills_many": "Actualizando {{count}} skills…"
           },
+          "DefaultAgentStatusSegment": {
+            "auto": "Automático",
+            "blank": "Sin agente",
+            "ariaLabel": "Agente predeterminado: {{value0}}",
+            "tooltip": "Agente predeterminado — {{value0}}",
+            "title": "Agente predeterminado",
+            "blankTerminal": "Sin agente (terminal vacío)",
+            "settings": "Configuración de agentes…"
+          },
           "NativeChatResumeStatusSegment": {
             "resumingProgressLabel": "Reanudando agentes {{value0}}/{{value1}}",
             "chatsFailedLabel_one": "No se pudo reanudar {{count}} agente",

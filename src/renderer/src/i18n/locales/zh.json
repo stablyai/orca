@@ -6897,6 +6897,15 @@
             "runningSkills_other": "正在更新 {{count}} 个技能…",
             "runningSkills_one": "正在更新 {{count}} 个技能…"
           },
+          "DefaultAgentStatusSegment": {
+            "auto": "自动",
+            "blank": "无智能体",
+            "ariaLabel": "默认智能体：{{value0}}",
+            "tooltip": "默认智能体 — {{value0}}",
+            "title": "默认智能体",
+            "blankTerminal": "无智能体（空白终端）",
+            "settings": "智能体设置…"
+          },
           "RuntimeHostStatusRow": {
             "previous_connection_closed": "先前的连接已关闭",
             "workspace_window_closed": "工作区窗口已关闭",

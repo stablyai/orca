@@ -8112,6 +8112,15 @@
             "localActive": "Yerel · Etkin",
             "localBadge": "Yerel",
             "noMachines": "Eşleşen makine yok"
+          },
+          "DefaultAgentStatusSegment": {
+            "auto": "Otomatik",
+            "blank": "Boş",
+            "ariaLabel": "Varsayılan ajan: {{value0}}",
+            "tooltip": "Varsayılan ajan — {{value0}}",
+            "title": "Varsayılan ajan",
+            "blankTerminal": "Ajan yok (boş terminal)",
+            "settings": "Ajan ayarları…"
           }
         }
       },

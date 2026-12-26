@@ -8208,6 +8208,15 @@
             "localActive": "本機 · 目前",
             "localBadge": "本機",
             "noMachines": "無符合的電腦"
+          },
+          "DefaultAgentStatusSegment": {
+            "auto": "自動",
+            "blank": "空白",
+            "ariaLabel": "預設代理程式：{{value0}}",
+            "tooltip": "預設代理程式 — {{value0}}",
+            "title": "預設代理程式",
+            "blankTerminal": "無代理程式（空白終端機）",
+            "settings": "代理程式設定…"
           }
         }
       },

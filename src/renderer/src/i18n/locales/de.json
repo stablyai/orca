@@ -8190,6 +8190,15 @@
             "localActive": "Lokal · Aktiv",
             "localBadge": "Lokal",
             "noMachines": "Keine passenden Rechner"
+          },
+          "DefaultAgentStatusSegment": {
+            "auto": "Automatisch",
+            "blank": "Leer",
+            "ariaLabel": "Standard-Agent: {{value0}}",
+            "tooltip": "Standard-Agent – {{value0}}",
+            "title": "Standard-Agent",
+            "blankTerminal": "Kein Agent (leeres Terminal)",
+            "settings": "Agent-Einstellungen…"
           }
         }
       },
