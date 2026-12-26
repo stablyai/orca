@@ -65,7 +65,9 @@ export function managedWorktreeDirectories(
   )
   const repoName = getRuntimePathBasename(repo.path).replace(/\.git$/, '')
   const directories: string[] = []
-  for (const layout of buildKnownOrcaWorkspaceLayouts(settings, repo)) {
+  // On a flat host another project's worktree can have this repo's name; registered worktrees are added by id.
+  const hostPlaced = { ...repo, nestWorkspaces: undefined }
+  for (const layout of buildKnownOrcaWorkspaceLayouts(settings, hostPlaced)) {
     if (configured.has(normalizeRuntimePathForComparison(layout.path))) {
       directories.push(layout.path)
     } else if (layout.nestWorkspaces && repoName) {

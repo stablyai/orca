@@ -62,7 +62,7 @@ export function listedCatalogFingerprint(store: RuntimeStore, botsRoot?: string 
   const { workspaceDir, nestWorkspaces, workspaceDirHistory } = store.getSettings()
   return JSON.stringify([
     listedPaths(store, botsRoot),
-    store.getRepos().map((repo) => [repo.path, repo.worktreeBasePath, repo.nestWorkspaces]),
+    store.getRepos().map((repo) => [repo.path, repo.worktreeBasePath]),
     workspaceDir,
     nestWorkspaces,
     workspaceDirHistory
@@ -257,7 +257,9 @@ export async function readWorkspaceParents(
     if (!repoName || isWslBackedPath(repo.path)) {
       continue
     }
-    for (const layout of buildKnownOrcaWorkspaceLayouts(settings, repo)) {
+    // A project's own "Folder per project" is a preference, not proof that Orca made what is in that folder.
+    const hostPlaced = { ...repo, nestWorkspaces: undefined }
+    for (const layout of buildKnownOrcaWorkspaceLayouts(settings, hostPlaced)) {
       // A layout in WSL nests a WSL parent, which addParent never reads.
       if (layout.nestWorkspaces) {
         await addParent(join(layout.path, repoName))
