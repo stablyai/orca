@@ -6,7 +6,7 @@ import {
   resolveGrokSessionsDir
 } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { isGrokLegacySummaryPath } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
-import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
+import type { AiVaultAgentSource } from '../../discovery/ai-vault-agent-source'
 import {
   AGENT_SESSION_HOME_SEGMENTS,
   uniqueDirs,

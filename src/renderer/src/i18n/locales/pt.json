@@ -5106,21 +5106,15 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "Falha ao resolver a base do PR.",
-        "3db83fc58a": "Nenhum caminho de projeto está disponível neste host para anexos.",
         "ba6cb77082": "Falha ao conectar ao projeto.",
         "chooseOrAddProjectBeforeWorkspace": "Escolha ou adicione um projeto antes de criar um espaço de trabalho.",
         "folderWorkspaceCreateFailedTitle": "Falha ao criar o espaço de trabalho de pasta",
         "folderWorkspaceCreateFailedMessage": "Não foi possível criar o espaço de trabalho de pasta. Verifique os detalhes do erro acima e tente novamente.",
         "setupAgentStartupPolicySaveFailed": "Falha ao salvar o comportamento de inicialização da configuração.",
         "5f3d2c8a1b": "Falha ao resolver a base do MR.",
-        "dropPartiallyAttached_one": "{{failureCount}} de {{count}} item não pôde ser anexado.",
-        "dropPartiallyAttached_other": "{{failureCount}} de {{count}} itens não puderam ser anexados.",
-        "dropPartiallyAttached_many": "{{failureCount}} de {{count}} itens não puderam ser anexados.",
         "githubLinkUnresolvedForProject": "Não foi possível carregar {{repository}}#{{number}}. Verifique se ele existe, se você tem acesso e se pertence ao repositório origin ou upstream do projeto selecionado.",
         "githubItemUnresolved": "Não foi possível resolver o item do GitHub antes de criar o espaço de trabalho.",
-        "dropPartiallyAttached": "Não foi possível anexar {{failureCount}} de {{count}} itens.",
         "folderSetupSupportCheckFailed": "Não foi possível confirmar se este host executa scripts de configuração de pasta. Tente novamente.",
-        "addAttachmentFailed": "Falha ao adicionar anexo.",
         "sparseError": {
           "emptyDirectories": "Insira pelo menos um diretório relativo ao repositório.",
           "invalidDirectories": "Use diretórios relativos ao repositório, não caminhos raiz ou superiores.",
@@ -16557,6 +16551,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Essa pasta está em {{value0}}, não em {{value1}}.",
           "outsideDistro": "Escolha uma pasta dentro de {{value0}}.",
+          "typedPath": "Insira um caminho do Linux ou um caminho em \\\\wsl.localhost\\{{value0}}.",
           "underDistro": "Este host só pode adicionar pastas em \\\\wsl.localhost\\{{value0}}."
         },
         "RemoteFileBrowserEntryList": {
@@ -33026,6 +33021,9 @@
         "showLess": "Mostrar menos",
         "showMore": "Mostrar mais",
         "showEarlier": "Mostrar anteriores",
+        "earlierFailed": "Não foi possível mostrar os anteriores.",
+        "readFailed": "Não foi possível ler este item.",
+        "activityFailed": "Não foi possível ler.",
         "place": "{{index}} / {{total}}",
         "deleted": "Este item foi excluído.",
         "moreLinks": "Mais {{count}} links"
