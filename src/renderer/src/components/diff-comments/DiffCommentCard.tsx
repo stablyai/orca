@@ -75,7 +75,6 @@ export function DiffCommentCard({
   useActiveEditorTransientDraft(editing, cardRef)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const startedEditRef = useRef(startedEdit)
-  startedEditRef.current = startedEdit
   const wasEditingRef = useRef(false)
   const restoringEditRef = useRef(edited)
   const observesRenderedSize = observeRenderedSize === true && onContentResize !== undefined
@@ -135,6 +134,10 @@ export function DiffCommentCard({
       }
     }
   }, [observesRenderedSize, settleRestoredEdit])
+
+  useLayoutEffect(() => {
+    startedEditRef.current = startedEdit
+  }, [startedEdit])
 
   // Measure the newly edited textarea before paint so its view zone cannot jump on the next frame.
   useLayoutEffect(() => {
