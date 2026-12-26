@@ -1,6 +1,6 @@
 /** How to answer agent mail: only what it asks, repeatable for later results, with no acknowledgements. */
 export const AGENT_MAIL_ANSWER_RULE =
-  'When you answer agent mail, answer only what it asks (you can reply to the same message id again with a later result); never send acknowledgements or thanks; write plain sentences with spaces between words, numbers and labels, as in “All 12 CLI checks passed.”'
+  'When you answer agent mail, answer only what it asks (you can reply to the same message id again with a later result); never send acknowledgements or thanks; write plain sentences with normal spacing.'
 
 export const MAIL_EXAMPLE_NOTE =
   '(in cmd.exe use --subject "Update" --body "Ready to review" for plain words. For bodies with apostrophes, quotes, trailing backslashes or shell syntax, use --body-file <path>)'

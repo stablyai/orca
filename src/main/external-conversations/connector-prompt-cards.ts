@@ -107,6 +107,7 @@ export class ConnectorPromptCards<C> {
       throw error
     }
     if (card && slot.retired) {
+      this.markSettled(this.cardKey(card))
       await ops.retire([card], slot.retired)
     } else {
       slot.card = card

@@ -2,7 +2,6 @@ import type { AgentSessionFailureFact } from '../../../../shared/agent-session/f
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
 import { piStoredCredentialProviders } from '../../pi-stored-credential-providers'
 import type { PiRpcMessage } from '../rpc-protocol'
-import { piRpcRetryFailure } from '../rpc-retry-activity'
 import { isPiProviderUnauthorized, piRpcFailureFact } from './rpc-provider-failure'
 
 function validTimestamp(value: unknown): number | undefined {
@@ -28,26 +27,40 @@ export function piAssistantFailure(
   return { failure, checked }
 }
 
-/** Active turn failure state, pairing replayed retry endings with the failing assistant timestamp. */
+/** Active turn failure state, pairing retry endings with the failing assistant's timestamp and credential source. */
 export class PiRpcTurnFailure {
   current?: AgentSessionFailureFact
   pending?: Promise<void>
   private occurredAt?: number
+  private errorMessage?: string
+  private provider?: string
+  private accountDir?: string
+
+  private assign(failed: ReturnType<typeof piAssistantFailure> | undefined): void {
+    this.current = failed?.failure
+    this.pending = failed?.checked?.then((fact) => {
+      if (this.current === failed.failure) {
+        this.current = fact
+      }
+    })
+  }
 
   set(failure: AgentSessionFailureFact | undefined): void {
+    this.clear()
     this.current = failure
-    this.occurredAt = undefined
-    this.pending = undefined
   }
 
   clear(): void {
     this.current = undefined
-    this.occurredAt = undefined
     this.pending = undefined
+    this.clearTimestamp()
   }
 
   clearTimestamp(): void {
     this.occurredAt = undefined
+    this.errorMessage = undefined
+    this.provider = undefined
+    this.accountDir = undefined
   }
 
   fromAssistant(
@@ -57,32 +70,34 @@ export class PiRpcTurnFailure {
   ): void {
     const occurredAt = validTimestamp(timestamp)
     const relativeFrom = replaying ? (occurredAt ?? null) : undefined
-    const failed =
-      stopReason === 'error'
-        ? piAssistantFailure(
-            errorMessage || 'Pi request failed',
-            provider,
-            accountDir,
-            relativeFrom
-          )
-        : undefined
-    this.current = failed?.failure
-    this.occurredAt = stopReason === 'error' ? occurredAt : undefined
-    this.pending = failed?.checked?.then((fact) => {
-      if (this.current === failed.failure) {
-        this.current = fact
-      }
-    })
+    const message = stopReason === 'error' ? errorMessage || 'Pi request failed' : undefined
+    const failed = message
+      ? piAssistantFailure(message, provider, accountDir, relativeFrom)
+      : undefined
+    this.occurredAt = message ? occurredAt : undefined
+    this.errorMessage = message
+    this.provider = message ? provider : undefined
+    this.accountDir = message ? accountDir : undefined
+    this.assign(failed)
   }
 
   fromRetryEnd(frame: JsonlRpcRecord, replaying: boolean): void {
+    if (frame.success === true) {
+      this.clear()
+      return
+    }
     const relativeFrom = replaying
       ? (validTimestamp(frame.timestamp) ?? this.occurredAt ?? null)
       : undefined
-    this.occurredAt = undefined
-    if (frame.success === true || (typeof frame.finalError === 'string' && frame.finalError)) {
-      this.pending = undefined
+    const { errorMessage, provider, accountDir } = this
+    this.clearTimestamp()
+    if (typeof frame.finalError === 'string' && frame.finalError) {
+      if (this.pending && frame.finalError === errorMessage) {
+        return
+      }
+      this.assign(piAssistantFailure(frame.finalError, provider, accountDir, relativeFrom))
+      return
     }
-    this.current = piRpcRetryFailure(frame, this.current, relativeFrom)
+    this.current ??= piRpcFailureFact('Pi auto-retry failed', 'providerResponseFailed')
   }
 }

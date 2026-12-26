@@ -14,18 +14,18 @@ export function applyEscalationToDispatch(
     return null
   }
 
-  const task = db.getTask(taskId)
+  const task = db.tasks.getTask(taskId)
   if (!task || task.status === 'completed' || task.status === 'failed') {
     return null
   }
 
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || dispatch.task_id !== taskId) {
     onLog(`Rejected escalation from ${msg.from_handle}: Dispatch does not own Task ${taskId}`)
     return null
   }
   if (
-    !db.isDispatchMessageSender({
+    !db.dispatchLookup.isDispatchMessageSender({
       dispatchId: dispatch.id,
       handle: msg.from_handle,
       paneKey: msg.sender_pane_key,
@@ -36,7 +36,7 @@ export function applyEscalationToDispatch(
     return null
   }
 
-  const worker = db.getWorkerDispatch(dispatch.id)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatch.id)
   if (worker && !['failed', 'succeeded', 'stopped', 'abandoned'].includes(worker.state)) {
     onLog(
       `Task ${taskId} remains dispatched until supervised worker ${dispatch.id} stops or reports.`
@@ -45,10 +45,10 @@ export function applyEscalationToDispatch(
   }
 
   // failDispatch advances the circuit breaker and requeues below-threshold tasks.
-  const updated = db.failDispatch(dispatch.id, msg.subject)
+  const updated = db.dispatchCompletion.failDispatch(dispatch.id, msg.subject)
   if (updated?.status === 'circuit_broken') {
     onLog(`Task ${taskId} circuit broken after repeated failures`)
-    db.updateTaskStatus(taskId, 'failed', `Circuit broken: ${msg.subject}`)
+    db.taskStatus.updateTaskStatus(taskId, 'failed', `Circuit broken: ${msg.subject}`)
     return taskId
   }
   onLog(`Task ${taskId} will be retried (failure ${updated?.failure_count ?? 0}/3)`)

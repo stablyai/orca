@@ -40,11 +40,13 @@ export function sessionStartupMountAdapters(
       let sessionTabs: MobileSessionTab[] = []
       let lastTabs: ReturnType<typeof useLastTabs> | undefined
       // Stable like the screen's own callbacks, so an update reruns the route reset only when the route changes.
-      const routeResetDeps = {
+      const routeResetPanes = {
         setSplitTerminalHandles: () => {},
-        terminalPaneViewportsRef: { current: new Map() },
-        clearPendingLiveInputCommit: () => effect('clear-pending-live-input-commit', {}),
-        clearDelayedActionTimers: () => effect('clear-delayed-action-timers', {}),
+        terminalPaneViewportsRef: { current: new Map() }
+      }
+      const clearPendingLiveInputCommit = () => effect('clear-pending-live-input-commit', {})
+      const clearDelayedActionTimers = () => effect('clear-delayed-action-timers', {})
+      const routeResetSubscriptions = {
         clearTerminalCache: () => effect('clear-terminal-cache', {}),
         terminalResume: { holdsAny: () => false, anyCatchingUp: () => false }
       }
@@ -53,60 +55,87 @@ export function sessionStartupMountAdapters(
         lastTabs = useLastTabs(HOST_ID, worktreeId)
         useStartup(
           mountFixture<Parameters<typeof useStartup>[0]>({
-            ...routeResetDeps,
-            worktreeId,
-            created,
-            isFloatingWorkspaceRoute,
-            connState: 'connected',
-            client,
-            setTerminals: () => {},
-            terminalsRef: { current: [] },
-            setSessionTabs: (update) => {
-              sessionTabs = typeof update === 'function' ? update(sessionTabs) : update
+            route: {
+              worktreeId,
+              created,
+              isFloatingWorkspaceRoute
             },
-            readLastSessionTabs: lastTabs.readLastSessionTabs,
-            watchLastSessionTabs: lastTabs.watchLastSessionTabs,
-            sessionTabsRef: { current: sessionTabs },
-            appliedSnapshotMarkerRef,
-            closedTabTombstonesRef,
-            setTerminalsLoaded: (value: boolean) => {
-              terminalsLoaded = value
+            connection: {
+              connState: 'connected',
+              client
             },
-            setActiveHandle: (update) => {
-              activeHandle = typeof update === 'function' ? update(activeHandle) : update
+            tabState: {
+              setSessionTabs: (update) => {
+                sessionTabs = typeof update === 'function' ? update(sessionTabs) : update
+              },
+              sessionTabsRef: { current: sessionTabs },
+              appliedSnapshotMarkerRef,
+              closedTabTombstonesRef,
+              setActiveHandle: (update) => {
+                activeHandle = typeof update === 'function' ? update(activeHandle) : update
+              },
+              setActiveSessionTabId: () => {},
+              tabSwitchSeqRef: { current: 0 },
+              selectedSessionTabIdRef: { current: null }
             },
-            setActiveSessionTabId: () => {},
-            setMarkdownDocs: () => {},
-            setFileDocs: () => {},
-            terminalGestureInputQueuesRef,
-            terminalGestureInputInFlightRef,
-            sessionTabActionSheetKeyboardHideSubRef: { current: null },
-            sessionTabActionSheetRequestSeqRef,
-            initializedHandlesRef,
-            terminalDiagnosticsRef: {
-              current: { resetRoute: () => effect('diagnostics-reset-route', {}) }
+            terminalState: {
+              setTerminals: () => {},
+              terminalsRef: { current: [] },
+              setTerminalsLoaded: (value: boolean) => {
+                terminalsLoaded = value
+              }
             },
-            activeHandleRef,
-            activeSessionTabTypeRef: { current: 'terminal' },
-            pendingSelectionRef: { current: null },
-            tabSwitchSeqRef: { current: 0 },
-            selectedSessionTabIdRef: { current: null },
-            pendingBrowserFocusPageIdRef: { current: null },
-            pendingTerminalActivationAttemptRef: { current: null },
-            initialSessionAutoCreateRef: { current: null },
-            showToast: (toast: string | ToastContent, durationMs?: number) =>
-              effect('toast', {
-                message: toastContent(toast).message,
-                durationMs: durationMs ?? null
-              }),
-            fetchTerminals: async (options) => {
-              effect('fetch-terminals', { allowEmptyLoaded: options?.allowEmptyLoaded ?? null })
-              return true
+            documents: {
+              setMarkdownDocs: () => {},
+              setFileDocs: () => {}
             },
-            ensureSessionTabs: async () => {
-              effect('ensure-session-tabs', {})
-              if (tabLoadRejects) {
-                throw new Error('Could not load session tabs')
+            panes: routeResetPanes,
+            streams: {
+              initializedHandlesRef,
+              terminalDiagnosticsRef: {
+                current: { resetRoute: () => effect('diagnostics-reset-route', {}) }
+              }
+            },
+            gestureQueues: {
+              terminalGestureInputQueuesRef,
+              terminalGestureInputInFlightRef
+            },
+            selection: {
+              activeHandleRef,
+              activeSessionTabTypeRef: { current: 'terminal' },
+              pendingSelectionRef: { current: null },
+              pendingBrowserFocusPageIdRef: { current: null },
+              pendingTerminalActivationAttemptRef: { current: null },
+              initialSessionAutoCreateRef: { current: null }
+            },
+            liveInput: { clearPendingLiveInputCommit },
+            deferredActions: {
+              sessionTabActionSheetKeyboardHideSubRef: { current: null },
+              sessionTabActionSheetRequestSeqRef
+            },
+            feedback: {
+              clearDelayedActionTimers,
+              showToast: (toast: string | ToastContent, durationMs?: number) =>
+                effect('toast', {
+                  message: toastContent(toast).message,
+                  durationMs: durationMs ?? null
+                })
+            },
+            subscriptions: routeResetSubscriptions,
+            terminalList: {
+              fetchTerminals: async (options) => {
+                effect('fetch-terminals', { allowEmptyLoaded: options?.allowEmptyLoaded ?? null })
+                return true
+              }
+            },
+            tabReconciliation: {
+              readLastSessionTabs: lastTabs.readLastSessionTabs,
+              watchLastSessionTabs: lastTabs.watchLastSessionTabs,
+              ensureSessionTabs: async () => {
+                effect('ensure-session-tabs', {})
+                if (tabLoadRejects) {
+                  throw new Error('Could not load session tabs')
+                }
               }
             }
           })

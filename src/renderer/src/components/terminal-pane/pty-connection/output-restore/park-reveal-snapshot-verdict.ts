@@ -2,7 +2,7 @@ import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/re
 import { RESET_GRAPHIC_RENDITION } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
-import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 import type { PtyBufferSnapshot } from '../../pty-transport/pty-transport-types'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -61,8 +61,7 @@ type ParkRevealSnapshotVerdictSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'canUseHiddenOutputSnapshot'
-    | 'hiddenOutputRestoreRemoteOutcomeAttempts'
-    | 'hiddenOutputRestoreLocalGateAttempts'
+    | 'hiddenRestoreBudget'
     | 'markHiddenOutputRestoreNeeded'
     | 'beforeTerminalOutputWrite'
     | 'requestRemoteProgramRedraw'
@@ -84,10 +83,8 @@ export function bindParkRevealSnapshotVerdictActions(
       return false
     }
     // Charge the reveal's own probe so the shared budget counts it: 1 + 6 = 7 host requests.
-    if (ledger === 'host') {
-      session.hiddenOutputRestoreRemoteOutcomeAttempts += 1
-    } else if (ledger === 'local') {
-      session.hiddenOutputRestoreLocalGateAttempts += 1
+    if (ledger !== null) {
+      session.hiddenRestoreBudget.chargeRefusal(ledger)
     }
     recordTerminalFreezeBreadcrumb('park-reveal-unverifiable', {
       id: redactPtyIdForDiagnostics(ptyId),

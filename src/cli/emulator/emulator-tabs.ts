@@ -76,7 +76,9 @@ export const EMULATOR_TAB_HANDLERS: Record<string, CommandHandler> = {
   },
   'emulator close-tab': async ({ flags, client, cwd, json }) => {
     const tab = getPresentStringFlag(flags, 'tab')
-    const worktree = await getEmulatorWorktreeSelector(flags, cwd, client)
+    // A tab id names one tab anywhere; only an explicit --worktree narrows it.
+    const scoped = !tab || flags.has('worktree')
+    const worktree = scoped ? await getEmulatorWorktreeSelector(flags, cwd, client) : undefined
     if (!tab && !worktree) {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -84,8 +86,6 @@ export const EMULATOR_TAB_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     await requireTabsSupport(client, 'emulator close-tab')
-    // A tab id names one tab anywhere; only an explicit --worktree narrows it.
-    const scoped = !tab || flags.has('worktree')
     const res = await client.call<{ closedTabs: string[] }>('emulator.closeTab', {
       ...(tab ? { tab } : {}),
       ...(scoped ? { worktree } : {})

@@ -3,12 +3,15 @@ import type { IssueSourcePreference } from '../../../shared/repository/repo-type
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
+import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import {
   glabHostEnvOptions,
   glabHostnameArgs,
+  glabProjectExecOptions,
   glabRepoExecOptions
 } from '../projects/gitlab-project-ref-resolution'
+import { glabRepoFlag } from '../projects/ssh-aliased-glab-hosts'
 import { resolveIssueSource } from './gitlab-issue-source-resolution'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
@@ -29,22 +32,22 @@ export async function updateIssue(
   projectRefOverride?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const projectRef =
-    projectRefOverride ??
-    (
-      await resolveIssueSource(
-        repoPath,
-        preference,
-        await getGlabKnownHosts(connectionId, localGitOptions),
-        connectionId,
-        localGitOptions
-      )
-    ).source
+  const projectRef = projectRefOverride
+    ? await resolveAuthorizedGlabProjectRef(projectRefOverride, connectionId, localGitOptions)
+    : (
+        await resolveIssueSource(
+          repoPath,
+          preference,
+          await getGlabKnownHosts(connectionId, localGitOptions),
+          connectionId,
+          localGitOptions
+        )
+      ).source
   if (!projectRef) {
     return codeHostFailure('gitlab.projectUnresolved')
   }
 
-  const repoFlag = projectRef.path
+  const repoFlag = glabRepoFlag(projectRef)
   const errors: ClassifiedError[] = []
 
   if (updates.state) {
@@ -73,11 +76,11 @@ export async function updateIssue(
           ...glabHostnameArgs(projectRef, connectionId),
           '-X',
           'PUT',
-          `projects/${encodedProject(repoFlag)}/issues/${issueNumber}`,
+          `projects/${encodedProject(projectRef.path)}/issues/${issueNumber}`,
           '-f',
           `description=${updates.body}`
         ],
-        glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+        glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
       )
     } catch (err) {
       const stderr = errorMessage(err)

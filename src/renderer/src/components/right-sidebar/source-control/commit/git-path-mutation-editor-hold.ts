@@ -1,7 +1,7 @@
 import {
   notifyEditorExternalFileChange,
   requestEditorSaveQuiesce
-} from '@/components/editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type GitPathMutationEditorScope = {

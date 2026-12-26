@@ -90,6 +90,7 @@ export const boardMoveDialog = defineFixture({
       }}
       pending={false}
       onClose={() => {}}
+      onBack={() => {}}
       onChoose={() => {}}
       onSubmit={async () => {}}
       onRetry={() => {}}

@@ -5,6 +5,7 @@ import {
   fileUriToFilesystemPath
 } from '../../../../../shared/file-links/file-uri-path'
 import {
+  encodeLocalPathHashes,
   parseLineColumn,
   parseLineHashFragment,
   toSameFolderFileLinkHref
@@ -77,7 +78,10 @@ function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL |
       // Convert Windows drive paths to file URLs before URL mistakes the drive letter for a scheme.
       return new URL(filesystemPathHrefToFileUri(rawHref))
     }
-    return new URL(toSameFolderFileLinkHref(rawHref), toFileUrl(sourceFilePath))
+    return new URL(
+      encodeLocalPathHashes(toSameFolderFileLinkHref(rawHref)),
+      toFileUrl(sourceFilePath)
+    )
   } catch {
     return null
   }
@@ -85,6 +89,32 @@ function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL |
 
 function computeRelativePath(absolutePath: string, worktreeRoot: string): string {
   return relativePathInsideRoot(worktreeRoot, absolutePath) ?? normalizePathForCompare(absolutePath)
+}
+
+/**
+ * GitHub reads `/docs/a.md` from the repository root, while a file URL reads it from the disk root.
+ * Returns the href from the workspace root, or null for any other href.
+ */
+export function repositoryRootHref(
+  rawHref: string,
+  sourceFilePath: string,
+  worktreeRoot: string | null | undefined
+): string | null {
+  if (!worktreeRoot || !/^\/(?![\\/])/.test(rawHref)) {
+    return null
+  }
+  // `new URL` keeps an encoded slash, so `/docs%2F..%2F..` still holds `..` once decoded.
+  const isInWorktree = (path: string | null): boolean =>
+    path !== null &&
+    !path.split(/[\\/]/).includes('..') &&
+    relativePathInsideRoot(worktreeRoot, path) !== null
+  const rootHref = `${toFileUrl(worktreeRoot).replace(/\/+$/, '')}${rawHref}`
+  // An absolute path into the workspace is already right, and `/../` leaves the repository.
+  return isInWorktree(sourceFilePath) &&
+    !isInWorktree(fileUrlToAbsolutePath(new URL(rawHref, 'file:///'))) &&
+    isInWorktree(fileUrlToAbsolutePath(new URL(rootHref)))
+    ? rootHref
+    : null
 }
 
 export function resolveMarkdownLinkTarget(

@@ -27,6 +27,8 @@ import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attac
 import { createAttachmentTextPreviewHook } from '../../../../src/shared/attachment-text/use-attachment-text-preview'
 import type { AttachmentTextRead } from '../../../../src/shared/attachment-text/attachment-text-source'
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
+import { useMobileMarkdownPreviewLinks } from '../markdown/mobile-markdown-preview-file-links'
+import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
 import { formatPreviewByteLength } from '../preview/mobile-file-preview-response'
 import { MobileFilePreviewSourceText } from '../preview/MobileFilePreviewSourceText'
 import { MobileHtmlPreview } from '../preview/documents/MobileHtmlPreview'
@@ -166,6 +168,12 @@ export function MobileChatAttachmentDocumentPreview({
     pushPreviewRoute: router.push,
     onOpenFailed: showToast
   })
+  const markdownLinks = useMobileMarkdownPreviewLinks(
+    client,
+    linkParams,
+    clientState === 'connected',
+    state.status === 'ready' ? state.content : ''
+  )
   const retry = useCallback(() => setAttempt((count) => count + 1), [])
   const forceReconnect = useForceReconnect()
   const reconnect = useMemo(
@@ -278,12 +286,14 @@ export function MobileChatAttachmentDocumentPreview({
             )}
           </Text>
         ) : null}
-        <MobileMarkdown
-          content={withFrontMatterAsCode(state.content)}
-          textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
-          onOpenFile={openFile}
-          authoredFileLinksOnly={params.confined === '1'}
-        />
+        <MobileMarkdownLinksContext value={markdownLinks}>
+          <MobileMarkdown
+            content={withFrontMatterAsCode(state.content)}
+            textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
+            onOpenFile={openFile}
+            authoredFileLinksOnly={params.confined === '1'}
+          />
+        </MobileMarkdownLinksContext>
       </ScrollView>
     )
   }

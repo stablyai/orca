@@ -30,7 +30,7 @@ import {
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel,
   nativeChatPermissionPickerTitle
-} from './native-chat-permission-mode-labels'
+} from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
 import { PermissionChoiceRadioItem } from './PermissionChoiceRadioItem'
 

@@ -6,7 +6,7 @@ import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pa
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'
-import { botItemUidOfPaneKey } from '../../../shared/bots/bot-notification-pane-keys'
+import { botItemUidOfPaneKey } from '../../../shared/bots/chats/bot-notification-pane-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
 

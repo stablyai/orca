@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
-import { registerPendingEditorFlush } from '@/components/editor/save/flush/editor-pending-flush'
+import {
+  claimCombinedDiffView,
+  clearCombinedDiffViewMemory,
+  releaseCombinedDiffView,
+  rememberCombinedDiffView
+} from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useAppStore } from '@/store'
 import { followWslMoveTypingLock } from './wsl-move-typing-lock'
 
@@ -8,6 +14,7 @@ const initial = useAppStore.getState()
 afterEach(async () => {
   await followWslMoveTypingLock({ phase: 'unlock' }, () => {})
   useAppStore.setState(initial, true)
+  clearCombinedDiffViewMemory()
   vi.unstubAllGlobals()
 })
 
@@ -81,3 +88,57 @@ it.each(['lock', 'check'] as const)(
     )
   }
 )
+
+it.each(['give-back', 'late-rewrite'] as const)(
+  'does not call text saved for %s when the window saves nothing',
+  async (reason) => {
+    useAppStore.setState({ workspaceSessionReady: true, hydrationSucceeded: false })
+    const respond = vi.fn()
+    await followWslMoveTypingLock({ phase: 'lock', requestId: 'r1', reason }, respond)
+    expect(respond).toHaveBeenCalledWith({ requestId: 'r1', saved: false, unsavedFiles: [] })
+  }
+)
+
+it.each([
+  { phase: 'check', reason: 'move' },
+  { phase: 'lock', reason: 'move' },
+  { phase: 'lock', reason: 'give-back' },
+  { phase: 'lock', reason: 'late-rewrite' },
+  { phase: 'check', reason: 'late-rewrite' }
+] as const)('names an edit only an unmounted combined diff holds: %o', async (request) => {
+  const set = async () => ({ status: 'applied' })
+  vi.stubGlobal('api', { session: { set, flush: async () => {} } })
+  useAppStore.setState({ workspaceSessionReady: true, hydrationSucceeded: true })
+  const lease = claimCombinedDiffView('changes', openFile.worktreeId)
+  rememberCombinedDiffView(lease, {
+    view: {
+      entrySignature: '',
+      gitStatusSignature: '',
+      sectionHeights: {},
+      loadedIndices: [0],
+      sections: [
+        {
+          key: 'unstaged:a.md',
+          area: 'unstaged',
+          path: 'a.md',
+          status: 'modified',
+          originalContent: 'disk',
+          modifiedContent: 'unsaved',
+          dirty: true,
+          collapsed: false,
+          loading: false,
+          diffResult: null,
+          largeDiffRenderLimit: null
+        }
+      ]
+    }
+  })
+  releaseCombinedDiffView(lease)
+  const respond = vi.fn()
+  await followWslMoveTypingLock({ ...request, requestId: 'r1' }, respond)
+  expect(respond).toHaveBeenCalledWith({
+    requestId: 'r1',
+    saved: true,
+    unsavedFiles: [expect.objectContaining({ path: 'a.md', inSession: false })]
+  })
+})

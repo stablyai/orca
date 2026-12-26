@@ -9,7 +9,7 @@ import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { nameBotOwners } from '../../shared/bots/bot-workspace-owner'
+import { nameBotOwners } from '../../shared/bots/workspaces/bot-workspace-owner'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { RuntimeClient } from '../runtime/client'

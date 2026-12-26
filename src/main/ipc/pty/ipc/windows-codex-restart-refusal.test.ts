@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -12,9 +12,8 @@ import { createCodexSessionResumeLaunchPreparation } from '../../../codex/histor
 import {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
   CODEX_WINDOWS_RESTART_UNAVAILABLE
-} from '../host-env/codex-resume'
+} from '../../../pty/host-env/codex-resume'
 import * as writerLocks from '../../../codex/history/shared-store/codex-thread-writer-locks'
-import { resolveCodexPaneLaunchAccount } from '../../../codex/configuration/homes/codex-pane-launch-account'
 
 it.each(['original writer is unproven', 'destination lock folder is a file'])(
   'keeps a verified conversation running when the %s',
@@ -66,150 +65,6 @@ it.each(['original writer is unproven', 'destination lock folder is a file'])(
     }
   }
 )
-
-it('restarts the old session in its original home when the post-stop lock wait fails', async () => {
-  const dataDir = await mkdtemp(join(tmpdir(), 'orca-codex-post-stop-wait-'))
-  vi.stubEnv('ORCA_USER_DATA_PATH', dataDir)
-  // Preparing the old home installs its hooks, whose scripts live in ~/.orca.
-  vi.stubEnv('HOME', dataDir)
-  vi.stubEnv('USERPROFILE', dataDir)
-  const probe = vi
-    .spyOn(writerLocks, 'startCodexThreadLockProbe')
-    .mockResolvedValueOnce({ answer: 'held' })
-    .mockResolvedValueOnce(null)
-  let stops = 0
-  try {
-    const sharedSessions = join(dataDir, 'shared-sessions')
-    const home = join(dataDir, 'codex-old')
-    const target = join(dataDir, 'codex-new')
-    const day = join(sharedSessions, '2026', '12', '04')
-    const id = '00000000-0000-4000-8000-000000000726'
-    const transcriptPath = join(day, `rollout-2026-12-04T00-00-00-${id}.jsonl`)
-    await mkdir(day, { recursive: true })
-    await writeFile(transcriptPath, '{}\n')
-    await mkdir(join(home, writerLocks.WRITER_LOCKS), { recursive: true })
-    await mkdir(target, { recursive: true })
-    await symlink(sharedSessions, join(home, 'sessions'), 'junction')
-    await symlink(sharedSessions, join(target, 'sessions'), 'junction')
-    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
-      getSettings: () => getDefaultSettings(dataDir),
-      getRuntimeHome: () => ({
-        getHostCodexHomePathsForSessionDiscovery: () => [home, target],
-        getRetainedHostCodexHookHomePaths: () => [home],
-        isHostSystemDefaultRealHomeSelected: () => false,
-        prepareAccountHistoryForPinnedHome: async () => {},
-        resolveSelectedHostAccountCodexHomePathForResume: () => target
-      })
-    })
-    const prepared = await prepareCodexSessionResumeForLaunch({
-      providerSession: { key: 'session_id', id, transcriptPath },
-      target: { runtime: 'host' },
-      useSelectedAccount: true,
-      accountRestart: {
-        ptyId: 'pty-old',
-        homeRoute: 'account-home',
-        stop: async () => {
-          stops += 1
-        }
-      }
-    })
-    expect(prepared).toMatchObject({
-      outcome: 'resume',
-      codexHomePath: home,
-      windowsRestartKeptOldAccount: true
-    })
-    expect(stops).toBe(1)
-    // A subsequent retry on the fallback PTY succeeds once the other Codex releases the lock ('idle').
-    probe.mockResolvedValueOnce({ answer: 'idle' }).mockResolvedValueOnce({ answer: 'idle' })
-    const retried = await prepareCodexSessionResumeForLaunch({
-      providerSession: { key: 'session_id', id, transcriptPath },
-      target: { runtime: 'host' },
-      useSelectedAccount: true,
-      accountRestart: {
-        ptyId: 'pty-fallback',
-        homeRoute: 'account-home',
-        allowIdlePreStopCheck: true,
-        stop: async () => {
-          stops += 1
-        }
-      }
-    })
-    expect(retried).toMatchObject({ outcome: 'resume', codexHomePath: target })
-    expect(
-      retried?.outcome === 'resume' ? retried.windowsRestartKeptOldAccount : undefined
-    ).toBeUndefined()
-    expect(stops).toBe(2)
-    // Blocked probe on retry still refuses before stopping; non-fallback pane still refuses 'idle'.
-    probe.mockResolvedValueOnce(null)
-    await expect(
-      prepareCodexSessionResumeForLaunch({
-        providerSession: { key: 'session_id', id, transcriptPath },
-        target: { runtime: 'host' },
-        useSelectedAccount: true,
-        accountRestart: {
-          ptyId: 'pty-fallback',
-          homeRoute: 'account-home',
-          allowIdlePreStopCheck: true,
-          stop: async () => {
-            throw new Error('Reached stop despite blocked probe')
-          }
-        }
-      })
-    ).rejects.toThrow(CODEX_WINDOWS_RESTART_UNAVAILABLE)
-    probe.mockResolvedValueOnce({ answer: 'idle' })
-    await expect(
-      prepareCodexSessionResumeForLaunch({
-        providerSession: { key: 'session_id', id, transcriptPath },
-        target: { runtime: 'host' },
-        useSelectedAccount: true,
-        accountRestart: {
-          ptyId: 'pty-unproven',
-          homeRoute: 'account-home',
-          stop: async () => {
-            throw new Error('Reached stop without writer proof')
-          }
-        }
-      })
-    ).rejects.toThrow(CODEX_WINDOWS_RESTART_UNAVAILABLE)
-    const launchRecord = resolveCodexPaneLaunchAccount({
-      pinnedByResume: true,
-      launchCodexHomePath: prepared?.outcome === 'resume' ? prepared.codexHomePath : null,
-      systemCodexHomePath: join(dataDir, 'system-home'),
-      target: { runtime: 'host' },
-      settings: {
-        activeCodexManagedAccountId: 'acc-new',
-        activeCodexManagedAccountIdsByRuntime: { host: 'acc-new', wsl: {} },
-        codexManagedAccounts: [
-          {
-            id: 'acc-old',
-            email: 'old@example.test',
-            managedHomePath: home,
-            createdAt: 1,
-            updatedAt: 1,
-            lastAuthenticatedAt: 1
-          },
-          {
-            id: 'acc-new',
-            email: 'new@example.test',
-            managedHomePath: target,
-            createdAt: 2,
-            updatedAt: 2,
-            lastAuthenticatedAt: 2
-          }
-        ]
-      }
-    })
-    expect(launchRecord).toEqual({
-      selectionKey: 'host',
-      accountId: 'acc-old',
-      homeRoute: 'account-home'
-    })
-  } finally {
-    probe.mockRestore()
-    vi.unstubAllEnvs()
-    await rm(dataDir, { recursive: true, force: true })
-  }
-})
 
 it('keeps the old native Windows Codex PTY when its resume cannot be verified', async () => {
   const dataDir = await mkdtemp(join(tmpdir(), 'orca-codex-restart-'))

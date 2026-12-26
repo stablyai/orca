@@ -18,13 +18,13 @@ import {
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { isSkillFolderOwnerOthersRead } from '../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import { stablePathId } from './skill-discovery-classification'
-import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { resolveXdgAppConfigDirectory } from '../../../shared/agent-launch/environment/xdg-app-config-directory'
 import {
   resolveDefaultHermesSkillsRoot,
   resolveEnvironmentHomeSkillsRoot,
   resolveEnvironmentSkillProviderRoots,
   resolveHomeSkillFolderRoot,
+  resolveOpenCodeSkillsRoots,
   resolveQwenCodeSkillsRoot
 } from '../providers/skill-provider-runtime-roots'
 
@@ -160,12 +160,9 @@ export function buildSkillDiscoverySources(
   const qwenCodeSkillsRoot = args.pathApi
     ? pathApi.join(home, '.qwen', 'skills')
     : resolveQwenCodeSkillsRoot(home)
-  const openCodeSkillsRoot = args.pathApi
-    ? pathApi.join(home, '.config', 'opencode', 'skills')
-    : join(
-        resolveOpenCodeConfigDirectory({ XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }, home),
-        'skills'
-      )
+  const openCodeSkillsRoots = args.pathApi
+    ? [pathApi.join(home, '.config', 'opencode', 'skills')]
+    : resolveOpenCodeSkillsRoots(home)
   const museSkillsRoot = args.pathApi
     ? pathApi.join(home, '.config', 'muse', 'skills')
     : join(
@@ -227,13 +224,15 @@ export function buildSkillDiscoverySources(
       'qwen-code'
     ),
     source('home-muse', 'Muse home', museSkillsRoot, 'home', ['agent-skills'], 'muse'),
-    source(
-      'home-opencode',
-      'OpenCode home',
-      openCodeSkillsRoot,
-      'home',
-      ['agent-skills'],
-      'opencode'
+    ...openCodeSkillsRoots.map((path, index) =>
+      source(
+        index === 0 ? 'home-opencode' : 'home-opencode-config-dir',
+        'OpenCode home',
+        path,
+        'home',
+        ['agent-skills'],
+        'opencode'
+      )
     ),
     source('home-hermes', 'Hermes home', hermesSkillsRoot, 'home', ['agent-skills'], 'hermes'),
     // Cursor writes its own built-in skills here; they cannot be deleted like a user's.

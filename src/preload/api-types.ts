@@ -137,6 +137,7 @@ export type PreloadApi = {
   telemetryGetConsentState: TelemetryApi['telemetryGetConsentState']
   telemetryAssignBrowserExtensionsBanner: TelemetryApi['telemetryAssignBrowserExtensionsBanner']
   telemetryAcknowledgeBanner: TelemetryApi['telemetryAcknowledgeBanner']
+  telemetryCountOpen?: TelemetryApi['telemetryCountOpen']
   agentCliAutoUpdate: typeof agentCliAutoUpdateApi
   settings: SettingsApi
   agentAwake: AgentAwakeApi
@@ -220,8 +221,6 @@ export type PreloadApi = {
   wslMove: WslMoveApi
   wslDriveProject: WslDriveProjectApi
   wslDriveUnc: WslDriveUncConversionApi
-  pwsh: RuntimeApi['pwsh']
-  gitBash: RuntimeApi['gitBash']
   plugins: PluginsApi
   agentStatus: AgentStatusApi
   mobile: MobileApi

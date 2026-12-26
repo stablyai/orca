@@ -13,14 +13,40 @@ export type BranchRef = {
   searchName: string
 }
 
-export const BRANCH_REF_SNAPSHOT_ARGS = [
+const BRANCH_REF_LISTING_ARGS = [
   'for-each-ref',
   '--sort=refname',
   '--sort=-committerdate',
-  '--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(symref)',
-  'refs/heads',
-  'refs/remotes'
+  '--format=%(refname)%00%(objectname)%00%(committerdate:unix)%00%(symref)'
 ]
+
+export const BRANCH_REF_SNAPSHOT_ARGS = [...BRANCH_REF_LISTING_ARGS, 'refs/heads', 'refs/remotes']
+
+/** Lists only the refs named exactly `name`, locally and per remote; null when none could exist. */
+export function exactBranchRefArgs(
+  name: string,
+  remotes: readonly string[],
+  remoteOnly: boolean
+): string[] | null {
+  if (!isSafeGitRefName(`refs/heads/${name}`)) {
+    return null
+  }
+  const refs = new Set([
+    ...(remoteOnly ? [] : [`refs/heads/${name}`]),
+    ...(name.includes('/') ? [`refs/remotes/${name}`] : []),
+    ...remotes.map((remote) => `refs/remotes/${remote}/${name}`)
+  ])
+  if (refs.size === 0) {
+    return null
+  }
+  // A plain `refs/heads/feature` also lists every feature/* branch; a glob must match the whole name.
+  const patterns = [...refs].map((ref) => ref.replace(/[A-Za-z0-9](?=[^A-Za-z0-9]*$)/, '[$&]'))
+  return [...BRANCH_REF_LISTING_ARGS, '--', ...patterns]
+}
+
+export function isExactBranchRow(row: BaseRefSearchResult, name: string): boolean {
+  return row.localBranchName === name || branchRefLabel(row.refName) === name
+}
 
 export function parseBranchRef(line: string): BranchRef | null {
   const [refName, oid, timestamp, symref = ''] = line.replace(/\r$/, '').split('\0')
@@ -118,44 +144,21 @@ export function projectBranchRefs(
   limit: number,
   remoteOnly = false
 ): BaseRefSearchResult[] {
-  const page: BaseRefSearchResult[] = []
-  const collect = createBranchRefPageCollector(page, remotes, query, limit, remoteOnly)
+  const results: BaseRefSearchResult[] = []
+  const project = createBranchRefProjection(remotes, query, remoteOnly)
   for (const ref of refs) {
-    if (collect(ref)) {
+    const result = project(ref)
+    if (result) {
+      results.push(result)
+    }
+    if (results.length >= limit) {
       break
     }
   }
-  return page
+  return results
 }
 
-/** Branches named exactly `query` lead the page: an old one must not fall past the limit. */
-export function createBranchRefPageCollector(
-  page: BaseRefSearchResult[],
-  remotes: string[],
-  query: string,
-  limit: number,
-  remoteOnly = false
-): (ref: BranchRef) => boolean {
-  const project = createBranchRefProjection(remotes, query, remoteOnly)
-  const name = query.trim().toLowerCase()
-  const nameSuffix = `/${name}`
-  let exactCount = 0
-  return (ref) => {
-    const mayFit =
-      page.length < limit || ref.searchName === name || ref.searchName.endsWith(nameSuffix)
-    const row = mayFit ? project(ref) : null
-    if (row && [ref.searchName, row.localBranchName.toLowerCase()].includes(name)) {
-      page.splice(exactCount, 0, row)
-      page.splice(limit)
-      exactCount += 1
-    } else if (row && page.length < limit) {
-      page.push(row)
-    }
-    return name === '' && page.length >= limit
-  }
-}
-
-function createBranchRefProjection(
+export function createBranchRefProjection(
   remotes: string[],
   query: string,
   remoteOnly = false

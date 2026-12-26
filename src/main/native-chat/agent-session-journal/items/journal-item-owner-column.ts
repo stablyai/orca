@@ -10,7 +10,7 @@ import {
   isBotItemMailSource,
   readBotItemOwner,
   type BotItemOwner
-} from '../../../../shared/bots/bot-item-owner'
+} from '../../../../shared/bots/items/bot-item-owner'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 
 function parseStoredOwnerJson(ownerJson: unknown): BotItemOwner | null {

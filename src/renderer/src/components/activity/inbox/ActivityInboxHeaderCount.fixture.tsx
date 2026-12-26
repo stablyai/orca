@@ -11,7 +11,7 @@ import { INBOX_ENTRIES, THREADS } from '../sidebar/activity-inbox-v1-data-fixtur
 import { botRefKey } from '@/lib/bot-hosts'
 import { buildBotItemEntries, itemEntryKey } from './activity-inbox-bot-item-reads'
 import { botItemMarkKey } from './activity-inbox-bot-item-marks'
-import { botItemEventId } from '../../../../../shared/bots/bot-items'
+import { botItemEventId } from '../../../../../shared/bots/items/bot-items'
 
 type BotItemState = 'cleared' | 'newer' | 'oldHost'
 

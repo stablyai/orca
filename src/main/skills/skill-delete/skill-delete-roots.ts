@@ -7,6 +7,7 @@ import {
   type SkillPathSemantics
 } from '../../../shared/skills/paths/skill-path-containment'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { discoverAntigravityPluginSkillSources } from '../discovery/antigravity-plugin-skill-sources'
 import {
   discoverClaudePluginSkillSources,
   resolveClaudeConfigDir
@@ -65,6 +66,17 @@ export async function buildSkillDeleteRootSet(input: {
   const cwd = input.target.cwd
   const providerRootOverrides =
     input.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots()
+  const [claudePluginRoots, antigravityPluginRoots] = await Promise.all([
+    discoverClaudePluginSkillSources({
+      claudeConfigDir: resolveClaudeConfigDir(home, providerRootOverrides.claude),
+      cwd
+    }).catch(() => []),
+    discoverAntigravityPluginSkillSources({
+      homeDir: home,
+      ignoreChatRoute: true,
+      maxPlugins: null
+    }).catch(() => [])
+  ])
   // Match discovery's cwd exclusivity and process.cwd fallback; clearing repos alone does not exclude other workspace roots.
   const sources = buildSkillDiscoverySources({
     homeDir: home,
@@ -78,10 +90,8 @@ export async function buildSkillDeleteRootSet(input: {
       ...discovered,
       // The root Hermes home can still hold the skill or links to it while a profile is active.
       ...sources.filter((source, index) => source.path !== discovered[index].path),
-      ...(await discoverClaudePluginSkillSources({
-        claudeConfigDir: resolveClaudeConfigDir(home, providerRootOverrides.claude),
-        cwd
-      }).catch(() => []))
+      ...claudePluginRoots,
+      ...antigravityPluginRoots
     ],
     semantics: nativeSkillPathSemantics(),
     toFilesystemPath: (path) => path

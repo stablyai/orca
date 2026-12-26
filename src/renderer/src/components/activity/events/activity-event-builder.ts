@@ -3,7 +3,7 @@ import {
   getStructuredAgentSessionTabsByPaneKey,
   structuredTabsByPaneKey,
   type StructuredTab
-} from '@/components/native-chat/session/status/structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext

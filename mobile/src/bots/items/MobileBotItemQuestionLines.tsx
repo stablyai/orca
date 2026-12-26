@@ -5,14 +5,14 @@ import { Pressable, Text, View } from 'react-native'
 import {
   botItemQuestionLine,
   type BotItemQuestionShape
-} from '../../../../src/shared/bots/bot-item-ask'
-import { botItemAnswerWords } from '../../../../src/shared/bots/bot-item-answer-lines'
+} from '../../../../src/shared/bots/items/bot-item-ask'
+import { botItemAnswerWords } from '../../../../src/shared/bots/items/bot-item-answer-lines'
 import {
   botItemShownAskEnd,
   type BotItemAskEnd
-} from '../../../../src/shared/bots/bot-item-question-answers'
-import type { BotItemEvent } from '../../../../src/shared/bots/bot-items'
-import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
+} from '../../../../src/shared/bots/items/bot-item-question-answers'
+import type { BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
+import type { BotItemSentAnswers } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 import { MobileNativeChatMarkdown } from '../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
