@@ -219,14 +219,22 @@ export async function syncClaudeProfileSettings(
   if (input.kind === 'absent' && basename(source) === 'settings.local.json') {
     return 'absent'
   }
-  const personal = input.kind === 'present' ? input.value : {}
+  const lastSync = readClaudeProfileObject(record)
+  // Atomic save editors briefly remove the source. Treat that as a pause, not
+  // as an empty settings file that should erase the profile's synced keys.
+  if (input.kind === 'absent') {
+    if (lastSync.kind === 'absent') {
+      writeFileAtomically(record, '{}\n', { mode: 0o600 })
+    }
+    return 'unchanged'
+  }
+  const personal = input.value
   const skipManagedHooks = mode === 'defer'
   const defaults = mode === 'resume' ? {} : selectSharedSettings(personal)
   const legacy = {
     env: legacyEnvDigests(personal.env),
     mcpServers: isPlainRecord(personal.mcpServers) ? digestValue(personal.mcpServers) : undefined
   }
-  const lastSync = readClaudeProfileObject(record)
   const previous = lastSync.kind === 'present' ? lastSync.value : null
   const last = previous?.statusLine
   const tracked = isPlainRecord(last)
@@ -278,10 +286,7 @@ export async function syncClaudeProfileSettings(
         skipManagedHooks
       )
     }
-    const unchanged =
-      current.kind === 'present'
-        ? JSON.stringify(settings) === read
-        : current.kind === 'absent' && input.kind === 'absent'
+    const unchanged = current.kind === 'present' && JSON.stringify(settings) === read
     if (unchanged) {
       outcome = 'unchanged'
     }

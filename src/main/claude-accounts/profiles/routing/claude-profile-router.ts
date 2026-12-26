@@ -60,6 +60,8 @@ export type ClaudeProfileRouterSettings = Pick<
   | 'disabledTuiAgents'
 >
 
+type ProfilePurpose = 'launch' | 'setup' | 'refresh'
+
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
 export class ClaudeProfileRouter {
   readonly pointerPath: string
@@ -67,7 +69,7 @@ export class ClaudeProfileRouter {
   private readonly setup: profileLifecycle.ClaudeProfileSetup
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
-  private readonly envReady: Promise<unknown>
+  readonly envReady: Promise<unknown>
   private readonly checks = new Map<string, Promise<string>>()
   private envResolved: boolean
   constructor(
@@ -245,14 +247,15 @@ export class ClaudeProfileRouter {
     return this.describe(accountId).home
   }
 
-  async prepareAccount(accountId: string, purpose: 'launch' | 'setup' = 'setup'): Promise<string> {
+  async prepareAccount(accountId: string, purpose: ProfilePurpose = 'setup'): Promise<string> {
     const profile = this.describe(accountId)
     if (purpose === 'launch') {
       await this.prepareManagedLaunch(profile, true)
       return profile.home
     }
-    const report = await this.setup.setUp(profile).catch(() => null)
-    if (report?.outcome !== 'prepared') {
+    const sync = purpose === 'refresh'
+    const report = await this.setup.setUp(profile, false, sync).catch(() => null)
+    if (report?.outcome !== 'prepared' || (sync && report.surfaces['settings.json'] === 'failed')) {
       throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
     }
     return profile.home

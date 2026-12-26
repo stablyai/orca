@@ -74,6 +74,7 @@ export function createOrcadAccountServices(args: {
     setClaudeStatusLineListener: args.setClaudeStatusLineListener
   })
   args.registerCleanup(() => {
+    services.claudeRuntimeAuth.dispose()
     services.rateLimits.stop()
     args.setClaudeStatusLineListener(null)
   })

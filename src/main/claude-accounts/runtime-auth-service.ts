@@ -20,6 +20,8 @@ import {
   installClaudeWslProfileRouter
 } from './profiles/routing/claude-profile-installed-router'
 import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
+import { ClaudeProfileSettingsRefresher } from './profiles/setup/claude-profile-settings-refresh'
+import { watchClaudeProfileSettings } from './profiles/setup/claude-profile-settings-watch'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
@@ -32,7 +34,9 @@ const CLAUDE_ACCOUNT_WRITE = 'claude-account'
 export class ClaudeRuntimeAuthService {
   readonly router: ClaudeProfileRouter
   private readonly wslRouter?: ClaudeWslProfileRouter
+  private readonly stopSettingsWatch: () => void
   private readonly dataRoot = getAppEnvironment().getPath('userData')
+  private readonly profileSettings: ClaudeProfileSettingsRefresher
   private mutationQueue: Promise<unknown> = Promise.resolve()
 
   constructor(
@@ -43,6 +47,17 @@ export class ClaudeRuntimeAuthService {
     this.router = new ClaudeProfileRouter({
       ...args,
       saveAccounts: (accounts) => store.updateSettings({ claudeManagedAccounts: accounts })
+    })
+    this.profileSettings = new ClaudeProfileSettingsRefresher(
+      this.dataRoot,
+      () => store.getSettings().claudeManagedAccounts,
+      this.router
+    )
+    this.stopSettingsWatch = watchClaudeProfileSettings({
+      ready: this.router.envReady,
+      source: () => join(this.router.systemDefaultHome(), 'settings.json'),
+      refresh: () => this.profileSettings.refresh(),
+      retry: () => this.profileSettings.retry()
     })
     installClaudeProfileRouter(this.router)
     installClaudeObservedConfigDirs(
@@ -55,6 +70,10 @@ export class ClaudeRuntimeAuthService {
     void this.publishAll().catch((error: unknown) => {
       console.warn('[claude-runtime-auth] Failed to publish the Claude account selection:', error)
     })
+  }
+
+  dispose(): void {
+    this.stopSettingsWatch()
   }
 
   prepareForClaudeLaunch(
@@ -178,7 +197,9 @@ export class ClaudeRuntimeAuthService {
   ): Promise<void> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
-      await this.router.removeAccount(accountId)
+      await this.profileSettings.removeAccount(accountId, () =>
+        this.router.removeAccount(accountId)
+      )
       return
     }
     // The delete below starts the distro anyway, so a selection still waiting goes first: a terminal
