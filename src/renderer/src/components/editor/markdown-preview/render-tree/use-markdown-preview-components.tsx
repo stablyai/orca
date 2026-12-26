@@ -47,7 +47,10 @@ import { useTranslate } from '@/i18n/use-translate'
 export const MarkdownPreviewDocIndexContext = React.createContext(getMarkdownDocumentIndex([]))
 
 function hasMermaidCodeClass(value: unknown): boolean {
-  return typeof value === 'string' && /language-mermaid/.test(value)
+  return (
+    typeof value === 'string' &&
+    (/language-mermaid/.test(value) || /^language-mermaid(?:\s|$)/i.test(value))
+  )
 }
 
 function mermaidLinkHref(event: React.MouseEvent): string | undefined {
@@ -88,6 +91,9 @@ const annotatedBlockComponents = {
       code && classes.some(hasMarkdownCarouselCodeClass)
         ? parseMarkdownImageCarousel(getMarkdownPreviewTreeText(code))
         : null
+    // Markdown code blocks give pre and code one source start; raw HTML tags keep their own.
+    const codeStart = code?.position?.start.offset
+    const hasRenderedNewline = codeStart !== undefined && codeStart === node?.position?.start.offset
     return wrapAnnotatedBlock(
       'pre',
       node,
@@ -98,7 +104,11 @@ const annotatedBlockComponents = {
           onModifierClick={onModifierClick}
         />
       ) : (
-        <CodeBlockCopyButton {...props} wrapInPre={!classes.some(hasMermaidCodeClass)}>
+        <CodeBlockCopyButton
+          {...props}
+          wrapInPre={!hasMermaidCodeClass(classes.join(' '))}
+          hasRenderedNewline={hasRenderedNewline}
+        >
           {children}
         </CodeBlockCopyButton>
       )

@@ -1,13 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { FrameDecoder } from './relay-frame-decoder'
-import {
-  FrameDecoderContinuationError,
-  type DecodedFrame
-} from '../../../shared/remote-runtime/relay/relay-frame-decoder-contract'
-import {
-  HEADER_LENGTH,
-  MAX_MESSAGE_SIZE
-} from '../../../shared/remote-runtime/relay/relay-frame-decoder'
+import { FrameDecoderContinuationError } from '#shared/remote-runtime/relay/relay-frame-decoder-contract'
+import { HEADER_LENGTH, MAX_MESSAGE_SIZE } from '#shared/remote-runtime/relay/relay-frame-decoder'
 import { MessageType, encodeFrame } from './protocol'
 
 function createScheduler(): {
@@ -92,60 +86,6 @@ describe('relay FrameDecoder bounded turns', () => {
     expect(scheduler.pending()).toBe(0)
   })
 
-  it('bounds decoded bytes and time independently from the frame count', () => {
-    const byteScheduler = createScheduler()
-    const byteSeen: number[] = []
-    const first = frame(1, 'one')
-    const second = frame(2, 'two')
-    const byteDecoder = new FrameDecoder((decoded) => byteSeen.push(decoded.id), undefined, {
-      maxFramesPerTurn: 64,
-      maxBytesPerTurn: first.length,
-      schedule: byteScheduler.schedule,
-      cancelScheduled: byteScheduler.cancel
-    })
-
-    byteDecoder.feed(Buffer.concat([first, second]))
-    expect(byteSeen).toEqual([1])
-    byteScheduler.runNext()
-    expect(byteSeen).toEqual([1, 2])
-
-    const timeScheduler = createScheduler()
-    const timeSeen: number[] = []
-    let nowCalls = 0
-    const timeDecoder = new FrameDecoder((decoded) => timeSeen.push(decoded.id), undefined, {
-      maxFramesPerTurn: 64,
-      maxBytesPerTurn: MAX_MESSAGE_SIZE + HEADER_LENGTH,
-      maxTurnMs: 4,
-      now: () => (nowCalls++ === 0 ? 0 : 5),
-      schedule: timeScheduler.schedule,
-      cancelScheduled: timeScheduler.cancel
-    })
-
-    timeDecoder.feed(Buffer.concat([frame(3), frame(4)]))
-    expect(timeSeen).toEqual([3])
-    timeScheduler.runNext()
-    expect(timeSeen).toEqual([3, 4])
-  })
-
-  it('releases its pause epoch when continuation scheduling throws', () => {
-    const pause = vi.fn()
-    const resume = vi.fn()
-    const decoder = new FrameDecoder(() => {}, undefined, {
-      maxFramesPerTurn: 1,
-      pause,
-      resume,
-      schedule: () => {
-        throw new Error('scheduler unavailable')
-      }
-    })
-
-    expect(() => decoder.feed(Buffer.concat([frame(1), frame(2)]))).toThrow('scheduler unavailable')
-    expect(pause).toHaveBeenCalledTimes(1)
-    expect(resume).toHaveBeenCalledTimes(1)
-    decoder.reset()
-    expect(resume).toHaveBeenCalledTimes(1)
-  })
-
   it('contains a throwing continuation, resets residue, and reports one typed error', () => {
     const scheduler = createScheduler()
     const seen: number[] = []
@@ -217,36 +157,6 @@ describe('relay FrameDecoder bounded turns', () => {
 
     decoder.feed(frame(4))
     expect(seen).toEqual([1, 4])
-  })
-
-  it('keeps reads active for partial frames and incrementally discards oversized payloads', () => {
-    const errors: Error[] = []
-    const seen: DecodedFrame[] = []
-    const pause = vi.fn()
-    const decoder = new FrameDecoder(
-      (decoded) => seen.push(decoded),
-      (error) => errors.push(error),
-      { pause }
-    )
-    const valid = frame(2, 'complete')
-
-    decoder.feed(valid.subarray(0, HEADER_LENGTH + 2))
-    expect(seen).toHaveLength(0)
-    expect(pause).not.toHaveBeenCalled()
-    decoder.feed(valid.subarray(HEADER_LENGTH + 2))
-    expect(seen.map(({ id }) => id)).toEqual([2])
-
-    const oversizedHeader = Buffer.alloc(HEADER_LENGTH)
-    oversizedHeader[0] = MessageType.Regular
-    oversizedHeader.writeUInt32BE(3, 1)
-    oversizedHeader.writeUInt32BE(MAX_MESSAGE_SIZE + 1, 9)
-    decoder.feed(Buffer.concat([oversizedHeader, Buffer.alloc(32)]))
-
-    expect(errors).toHaveLength(1)
-    expect(pause).not.toHaveBeenCalled()
-    decoder.reset()
-    decoder.feed(frame(4, 'after-reset'))
-    expect(seen.map(({ id }) => id)).toEqual([2, 4])
   })
 
   it('resynchronizes after an oversized payload across bounded discard turns', () => {

@@ -7,7 +7,7 @@ import {
   isRemoteBrowserInitialOpenUrl,
   markRemoteBrowserPendingInitialOpen,
   transferRemoteBrowserPendingInitialOpen
-} from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
+} from '@/lib/browser/navigation/remote-browser-initial-open'
 
 /** Local rows minted for a browser tab whose host create RPC has not answered yet. */
 export type StagedWebRuntimeBrowserTab = {

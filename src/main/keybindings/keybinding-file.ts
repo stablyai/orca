@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { writeCanonicalOpenCodePluginAtomically } from '../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {
   findKeybindingConflicts,
   formatKeybindingWriteConflict
@@ -7,6 +8,8 @@ import {
 import { getKeybindingPlatform, isKeybindingActionId } from '../../shared/keybindings/definitions'
 import {
   getKeybindingResetBindings,
+  keybindingConflictBlocksSave,
+  omitRivalKeybindingOverrides,
   resolveKeybindingOverrides
 } from '../../shared/keybindings/profile-defaults'
 import { keybindingFileDiagnostic } from '../../shared/keybindings/keybinding-diagnostic-copy'
@@ -26,7 +29,7 @@ import {
   parsePlatformOverrides,
   readJsonDocument,
   removeConflictingOverrides,
-  writeJsonDocument,
+  serializeJsonDocument,
   type JsonObject
 } from './keybinding-file-parser'
 
@@ -39,6 +42,8 @@ export type KeybindingReadOptions = {
   floatingWorkspaceShortcutsActive?: boolean
   /** Actions Settings hides: their stored chords stay in the map but never count as conflicts. */
   hiddenActionIds?: readonly KeybindingActionId[]
+  /** Switched-off actions: on read their chords take no key; on write they still reserve it, as their row can clear it. */
+  unavailableActionIds?: readonly KeybindingActionId[]
 }
 
 function conflictIgnoredActionIds(options: KeybindingReadOptions): readonly KeybindingActionId[] {
@@ -97,11 +102,20 @@ export function readKeybindingFile(
     ...commonOverrides,
     ...platformOverrides[keybindingPlatform]
   }
+  const readIgnoredActionIds = [
+    ...conflictIgnoredActionIds(options),
+    ...(options.unavailableActionIds ?? [])
+  ]
   const overrides = removeConflictingOverrides(
     keybindingPlatform,
-    resolveKeybindingOverrides(platform, mergedOverrides, defaultOverrides, ignoredActionIds),
+    resolveKeybindingOverrides(
+      platform,
+      omitRivalKeybindingOverrides(platform, mergedOverrides, diagnostics, readIgnoredActionIds),
+      defaultOverrides,
+      ignoredActionIds
+    ),
     diagnostics,
-    conflictIgnoredActionIds(options)
+    readIgnoredActionIds
   )
 
   return {
@@ -121,7 +135,7 @@ export function ensureKeybindingFile(path: string): void {
   if (existsSync(path)) {
     return
   }
-  writeJsonDocument(path, createEmptyDocument())
+  writeCanonicalOpenCodePluginAtomically(path, serializeJsonDocument(createEmptyDocument()), 1)
 }
 
 export function migrateLegacyKeybindings(
@@ -205,7 +219,7 @@ function writeActivePlatformSection(
     win32: isJsonObject(platforms.win32) ? platforms.win32 : {},
     [keybindingPlatform]: activePlatform
   }
-  writeJsonDocument(path, document)
+  writeCanonicalOpenCodePluginAtomically(path, serializeJsonDocument(document), 1)
   return readKeybindingFile(path, platform, defaultOverrides, fallbackOverrides, options)
 }
 
@@ -247,7 +261,9 @@ export function writeKeybindingOverride(
     keybindingPlatform,
     resolveKeybindingOverrides(platform, candidateOverrides, defaultOverrides, ignoredActionIds),
     { includeMainProcessInterception: true, ignoredActionIds }
-  ).find((conflict) => conflict.actionIds.includes(actionId))
+  ).find((conflict) =>
+    keybindingConflictBlocksSave(conflict, actionId, platform, currentSnapshot.overrides)
+  )
   if (blockingConflict) {
     throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, keybindingPlatform))
   }

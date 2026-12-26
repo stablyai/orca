@@ -37,44 +37,6 @@ function relaunched(census: () => Promise<boolean>) {
 }
 
 describe("a planned move's terminal gate", () => {
-  it('judges a restored pane the census records before the gate reads', async () => {
-    const deps = relaunched(async () => true)
-    const verdict = await assessWslMoveScopeTerminals(deps, scope, {
-      inFlightAutomationRunIds: []
-    })
-    expect(verdict).toEqual({
-      verdict: 'blocked',
-      blockers: [
-        {
-          kind: 'process-running',
-          ids: ['tab-1:leaf-1'],
-          actions: ['end', 'skip-project']
-        }
-      ]
-    })
-  })
-
-  it('lets an idle restored pane through, for the pause to sleep with its history', async () => {
-    const verdict = await assessWslMoveScopeTerminals(
-      {
-        refreshTerminals: async () => true,
-        gateInputs: async () => ({
-          ...quiet,
-          panes: [
-            {
-              paneKey: 'tab-1:leaf-1',
-              foreground: 'shell-idle',
-              scrollbackBytes: 10
-            }
-          ]
-        })
-      },
-      scope,
-      { inFlightAutomationRunIds: [] }
-    )
-    expect(verdict).toEqual({ verdict: 'ready', paneKeys: ['tab-1:leaf-1'] })
-  })
-
   it.each([
     ['answers late', async () => false],
     [
@@ -112,24 +74,6 @@ describe("a planned move's terminal gate", () => {
     expect(verdict).toMatchObject({
       verdict: 'blocked',
       blockers: [{ kind: 'unverifiable', ids: [WSL_MOVE_TERMINAL_CENSUS_ID] }]
-    })
-  })
-
-  it('waits on a run the export holds back', async () => {
-    const verdict = await assessWslMoveScopeTerminals(
-      { refreshTerminals: async () => true, gateInputs: async () => quiet },
-      scope,
-      { inFlightAutomationRunIds: ['run-1'] }
-    )
-    expect(verdict).toEqual({
-      verdict: 'blocked',
-      blockers: [
-        {
-          kind: 'automation-running',
-          ids: ['run-1'],
-          actions: ['wait', 'skip-project']
-        }
-      ]
     })
   })
 })

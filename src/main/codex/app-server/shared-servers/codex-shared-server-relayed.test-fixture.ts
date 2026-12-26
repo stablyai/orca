@@ -65,16 +65,8 @@ const scripted: { relays: ScriptedRelay[]; failOpen: Error | null; recordPlaceme
   recordPlacement: false
 }
 
-export function recordScriptedRelayPlacements(): void {
-  scripted.recordPlacement = true
-}
-
-export function scriptedRelays(): ScriptedRelay[] {
+function scriptedRelays(): ScriptedRelay[] {
   return scripted.relays
-}
-
-export function failNextScriptedOpen(error: Error): void {
-  scripted.failOpen = error
 }
 
 async function openScripted(

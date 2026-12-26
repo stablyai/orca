@@ -50,8 +50,14 @@ export function clearClaudeTranscriptCursor(cursor: ClaudeTranscriptCursor): voi
   cursor.utf8 = new StringDecoder('utf8')
 }
 
-/** Jump an unread cursor to the newest chunk; the partial first line is discarded as malformed. */
-export async function skipClaudeTranscriptHistory(cursor: ClaudeTranscriptCursor): Promise<void> {
+/** Jump to the newest chunk; the partial first line is discarded as malformed. `onlyUnread` keeps a started cursor's place. */
+export async function skipClaudeTranscriptHistory(
+  cursor: ClaudeTranscriptCursor,
+  onlyUnread: boolean
+): Promise<void> {
+  if (onlyUnread && cursor.identity !== undefined) {
+    return
+  }
   const size = await stat(cursor.path).then(
     (stats) => stats.size,
     () => 0

@@ -2,7 +2,7 @@
 // Native screens read the phone's owner directly; a computer's pages ask their shell
 // (use-shared-agent-views.web.ts).
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import type { SharedBotHostView } from '../../../../src/shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import { phoneSharedAgents } from './phone-shared-agents'
 
 /** Null until the phone's shared agents are read, or where nothing serves them. */

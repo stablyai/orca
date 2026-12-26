@@ -11,17 +11,17 @@ import { normalizeWorkspaceLineageByChildKey } from '../../applying-settings/ui-
 import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folder-parent-lineage-persistence'
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
 import { partitionPersistedBots } from '../../../../shared/bot-types'
-import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
+import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/sharing/bot-older-build-support'
 import {
   moveRecordSharesToStore,
   sharesLiveInStore,
   withoutRecordShareFields
-} from '../../../../shared/bots/bot-share-store'
+} from '../../../../shared/bots/sharing/bot-share-store'
 import {
   markImmutableBotSnapshot,
   orderBotsBySavedOrder
-} from '../../../../shared/bots/bot-lookup-index'
-import { withBotAutomationAgents } from '../../../bots/bot-automation-agent-sync'
+} from '../../../../shared/bots/core/bot-lookup-index'
+import { withBotAutomationAgents } from '../../../bots/automations/bot-automation-agent-sync'
 import {
   normalizeSshRemotePtyLease,
   normalizeSshTarget
