@@ -20334,7 +20334,6 @@
           "2faecab10b": "지금 실행",
           "13118faadf": "알 수 없는 프로젝트",
           "73f630b49d": "취소",
-          "1e2e41392f": "다시 묻지 마세요",
           "19a6e30eae": "자동화 새로고침",
           "77c2778945": "자동화",
           "e1bf9b1512": "워크스페이스를 사용할 수 없습니다.",
@@ -20357,8 +20356,6 @@
           "2430fecf53": "실행 위치를 선택하고 저장하기 전에 프롬프트를 입력하세요.",
           "376631ef2b": "재개",
           "b457436d6a": "일시 중지",
-          "8500baacb4": "외부 소스",
-          "36f71740a7": "선택된 워크스페이스",
           "cd8397cc32": "실행될 때마다 새 워크스페이스",
           "paused": "일시 중지됨",
           "missingWorkspace": "워크스페이스 없음",
@@ -20377,8 +20374,8 @@
           "tableLastRun": "마지막 실행",
           "ownerChanged": "이 자동화의 호스트가 변경되었습니다. 새로고침하고 다시 시도하세요.",
           "setupSkippedChanged": "설정이 실행되지 않았습니다. 이번 실행 브랜치의 orca.yaml 설정 명령이 자동화를 저장할 때 승인된 명령과 다릅니다. 현재 명령을 검토하려면 자동화를 다시 저장하세요.",
-          "deleteAutomationDescription": "<name/> 및 실행 기록을 삭제합니다. 이전 실행에서 생성된 워크스페이스는 삭제되지 않습니다.",
-          "deleteExternalAutomationDescription": "<host/>의 <provider/>에서 <name/>을(를) 삭제합니다.",
+          "deleteAutomationDescription": "실행 기록도 삭제됩니다. 워크스페이스는 유지됩니다.",
+          "deleteExternalAutomationDescription": "{{host}}의 {{provider}} · {{schedule}}",
           "runUsageSummaryTokens_one": "예상 {{cost}} · 토큰 {{tokens}}개",
           "runUsageSummaryTokens_other": "예상 {{cost}} · {{tokens}} 토큰"
         },
@@ -24757,6 +24754,7 @@
         "unsavedEdits": {
           "discarded_one": "파일 {{count}}개의 저장되지 않은 편집 내용이 버려집니다:",
           "discarded_other": "파일 {{count}}개의 저장되지 않은 편집 내용이 버려집니다:",
+          "discardedWithServer_other": "이 호스트에 있는 파일 {{count}}개의 저장되지 않은 편집 내용이 버려집니다.",
           "moreFiles": "외 {{value}}개",
           "blocked_one": "먼저 {{name}}에서 저장되지 않은 파일 {{count}}개를 저장하거나 닫으세요",
           "blocked_other": "먼저 {{name}}에서 저장되지 않은 파일 {{count}}개를 저장하거나 닫으세요",
@@ -28069,7 +28067,8 @@
     "delete": "삭제",
     "close": "닫기",
     "save": "저장",
-    "undo": "실행 취소"
+    "undo": "실행 취소",
+    "deleteNamed": "“{{name}}”을(를) 삭제할까요?"
   },
   "fileExplorer": {
     "root": {
@@ -33663,7 +33662,7 @@
       "nextAt": "다음 실행 {{time}}",
       "deleting": "삭제 중…",
       "deleteFailed": "{{name}}을(를) 삭제하지 못했습니다",
-      "deleteDescription": "<name/> 및 실행 기록을 삭제합니다."
+      "deleteDescription": "실행 기록도 삭제됩니다."
     },
     "access": {
       "thisComputer": "이 컴퓨터",
