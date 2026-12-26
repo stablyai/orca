@@ -13,7 +13,7 @@ import {
   writeAiVaultViewOptions,
   type AiVaultViewOptions
 } from './ai-vault-view-options-persistence'
-import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
+import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 
 type AiVaultViewOptionsUpdate = (current: AiVaultViewOptions) => AiVaultViewOptions
 
