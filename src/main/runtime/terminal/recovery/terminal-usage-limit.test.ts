@@ -622,7 +622,7 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
       const g = await createClaudeHookGate([PANE], {
         processless: true,
         tokenless: variant === 'no tokens',
-        differentSession: variant === 'other session'
+        otherFailureSession: variant === 'other session'
       })
       try {
         await g.triggerQuotaOnA(PANE)

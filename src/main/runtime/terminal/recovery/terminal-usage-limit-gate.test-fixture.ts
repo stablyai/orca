@@ -81,7 +81,7 @@ export function makeOnwardTestAdapter(args: {
 
 export async function createClaudeHookGate(
   paneKeys: readonly string[] = [PANE],
-  options: { processless?: boolean; tokenless?: boolean; differentSession?: boolean } = {}
+  options: { processless?: boolean; tokenless?: boolean; otherFailureSession?: boolean } = {}
 ) {
   let clock = NOW
   const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => clock)
@@ -118,7 +118,7 @@ export async function createClaudeHookGate(
     paneKey: k,
     session: {
       key: 'session_id',
-      id: options.differentSession && account !== 'acc-a' ? sidOf('other') : sidOf(k)
+      id: sidOf(k)
     },
     pty: {
       ...makePty(`${k}:${account}`),
@@ -166,7 +166,14 @@ export async function createClaudeHookGate(
     adapters: () => new Map([['claude', adapter]]),
     paneMover: () => mover,
     hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
-    readHookRow: (k) => detector.latestRow(k),
+    readHookRow: (k) => {
+      const row = detector.latestRow(k)
+      // Changing the incoming hook's session also resets the turn before recovery sees it.
+      return options.otherFailureSession &&
+        row?.mainAgent?.failure?.error === 'authentication_failed'
+        ? { ...row, providerSession: { key: 'session_id', id: sidOf('other') } }
+        : row
+    },
     phaseOf: (k) => detector.phaseOf(k),
     readCooldowns: () => undefined,
     now: () => clock

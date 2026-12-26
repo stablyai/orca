@@ -174,7 +174,7 @@ const CLAUDE_TERMINAL_SIGN_OUT_API = new Set([
 ])
 
 const CLAUDE_TERMINAL_POLICY_DENIAL =
-  /^your organization has disabled api key authentication(?:\s·\s|$)/
+  /^your organization has disabled api key authentication(?:\s\u00b7\s|$)/
 
 export function classifyClaudeTerminalAuthFailure(failure: AgentTurnFailure | undefined) {
   if (failure?.error !== 'authentication_failed') {
@@ -184,7 +184,7 @@ export function classifyClaudeTerminalAuthFailure(failure: AgentTurnFailure | un
   const norm = raw.trim().replace(/\s+/g, ' ').replace(/\.$/, '').toLowerCase()
   if (
     CLAUDE_TERMINAL_SIGN_OUT_LOCAL.has(norm) ||
-    CLAUDE_TERMINAL_SIGN_OUT_API.has(norm.replace(/^please run \/login · /, ''))
+    CLAUDE_TERMINAL_SIGN_OUT_API.has(norm.replace(/^please run \/login \u00b7 /, ''))
   ) {
     return 'signedOut'
   }
