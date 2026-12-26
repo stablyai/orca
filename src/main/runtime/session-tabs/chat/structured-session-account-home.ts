@@ -15,6 +15,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import type { StructuredAgentLaunchEnvSettings } from '../../agent-session/environment/structured-agent-launch-env'
+import type { StructuredAgentAccountHomeRequest } from '../../agent-session/installation/structured-agent-runtime-registration-types'
 
 type AgentSessionAccountHome = accountHome.AgentSessionAccountHome
 
@@ -54,7 +55,14 @@ export class StructuredAgentAccountHomes {
     if (!registration) {
       return null
     }
-    return async ({ launchEnv, location }, permissionMode?: string) =>
+    return async (
+      {
+        launchEnv,
+        location
+      }: Pick<StructuredAgentAccountHomeRequest, 'launchEnv'> &
+        Partial<Pick<StructuredAgentAccountHomeRequest, 'location'>>,
+      permissionMode?: string
+    ) =>
       registration.resolveAccountHome(
         {
           launchEnv,
@@ -105,11 +113,14 @@ export class StructuredAgentAccountHomes {
     // A chat with no conversation yet starts wherever the selection now points (its catalog read).
     const beforeFirstTurn =
       metadata?.followsSelectionBeforeFirstTurn === true && record.providerHandleChain.length === 0
-    if (!metadata?.launchFollowsSelection?.() && !beforeFirstTurn) {
+    if (!metadata) {
+      return null
+    }
+    const launchEnv = this.host.launchEnv(provider, this.host.requireStore().getSettings())
+    if (!beforeFirstTurn && !(await metadata.launchFollowsSelection?.(launchEnv))) {
       return null
     }
     const read = this.resolverFor(provider, '', beforeFirstTurn ? 'catalog' : purpose)
-    const launchEnv = this.host.launchEnv(provider, this.host.requireStore().getSettings())
     return (await read?.({ launchEnv, location })) ?? null
   }
 
@@ -145,7 +156,9 @@ export class StructuredAgentAccountHomes {
     targetAccount?: TargetAccount
   ): Promise<AgentSessionAccountHome | codexAccount.CodexPreparedLaunchAccount | null> {
     const { provider, location } = record
-    if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
+    const metadata = structuredAgentRuntimeMetadata(provider)
+    const overlay = this.host.launchEnv(provider, this.host.requireStore().getSettings())
+    if (!(await metadata?.launchFollowsSelection?.(overlay))) {
       return null
     }
     const named = codexLaunch.namedPreparation(record, targetAccount)

@@ -182,13 +182,8 @@ export async function setupMainOwnedWorkspace(
     const leafId = index === 0 ? LEAF_A : LEAF_B
     runtime.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB_ID, leafId })
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both members are declared on OrcaRuntimeService's inheritance chain.
-  const internals = runtime as unknown as {
-    issuePtyHandle: (pty: unknown) => string
-    ptysById: Map<string, { title?: string | null; titleUpdatedAt?: number }>
-  }
-  const handleOf = (ptyId: string): string =>
-    internals.issuePtyHandle(internals.ptysById.get(ptyId))
+  const { records } = runtime.parts
+  const handleOf = (ptyId: string): string => records.issuePtyHandle(records.ptysById.get(ptyId)!)
   let frames = 0
   runtime.subscribeWorkspaceLayouts(() => {
     frames += 1
@@ -198,7 +193,7 @@ export async function setupMainOwnedWorkspace(
     stopped,
     frames: () => frames,
     handleOf,
-    ptyRecord: (ptyId: string) => internals.ptysById.get(ptyId),
+    ptyRecord: (ptyId: string) => records.ptysById.get(ptyId),
     session: () => current,
     setSession: write,
     /** Binds a pane in the layout as the real spawn does, before its terminal registers. */
