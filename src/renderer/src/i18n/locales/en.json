@@ -23562,9 +23562,14 @@
         "changedFiles_one": "{{count}} changed file",
         "changedFiles_other": "{{count}} changed files",
         "showMoreFiles": "Show {{count}} more",
+        "showFewer": "Show fewer",
+        "expandAll": "Expand all",
+        "collapseAll": "Collapse all",
         "hide": "Hide",
         "hidden": "Orca won't show turn diffs anymore",
         "showDiff": "Show diff: {{path}}",
+        "hideDiff": "Hide diff: {{path}}",
+        "fileList": "Changed files",
         "deleted": "Deleted"
       },
       "receipt": {
