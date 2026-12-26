@@ -54,10 +54,23 @@ function parentSegments(pattern: string): string[] {
 
 /** Literal text around any wildcards in a segment. */
 function literalEnds(segment: string): { prefix: string; suffix: string } {
-  return {
-    prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
-    suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase()
+  const name = segment.toLowerCase()
+  let prefix: string | undefined
+  let suffix = ''
+  // Git accepts both \[ and [[] for a literal opening bracket.
+  for (const [token, escaped, single] of name.matchAll(/\\(.?)|\[([*?[\]])\]|./gsu)) {
+    if (token === '[') {
+      // Leave character classes to Git. Only trust literal text after the last possible delimiter.
+      return { prefix: prefix ?? suffix, suffix: name.slice(name.search(/[^*?\]\\]*$/)) }
+    }
+    if (token === '*' || token === '?') {
+      prefix ??= suffix
+      suffix = ''
+    } else {
+      suffix += escaped ?? single ?? token
+    }
   }
+  return { prefix: prefix ?? suffix, suffix }
 }
 
 /** Folder names a pattern spells out before its last segment, as literal text around any wildcards. */
