@@ -18,10 +18,10 @@ const LEGACY_PREFIXES = ['ORCA_RAW_HTML_INLINE:', 'ORCA_RAW_HTML_BLOCK:', 'ORCA_
 // encodeURIComponent keeps `_`, `*` and `~`, so emphasis opened before an envelope could close
 // inside it. decodeURIComponent reads both spellings.
 function encodeEnvelopeBody(value: string): string {
-  return encodeURIComponent(value).replace(
-    /[_*~]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
-  )
+  return encodeURIComponent(value)
+    .replaceAll('_', '%5F')
+    .replaceAll('*', '%2A')
+    .replaceAll('~', '%7E')
 }
 
 export function skipInlineTransportStartScan(): number {
