@@ -5,7 +5,7 @@ import {
 import { providerTimelineKeyPart } from '../../agent-session-timeline/provider-timeline-identity'
 import {
   acpHistoryHasOutput,
-  acpPromptDigest,
+  acpPromptWords,
   type AcpNativeTurn
 } from '../../../acp/history/acp-history-turn-content'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -103,9 +103,11 @@ export function readJournalDomainAcpHistory(
   const natives: JournalAcpHistory['natives'] = []
   let scanned = 0
   let last: JournalAcpTurnCursor | null = null
+  // Leaves out status rows: Orca's own notes on a turn (stopped, failed, cut off) are no answer.
   const scoped =
     db.prepare(`SELECT item_id,kind FROM journal_items INDEXED BY journal_items_stop_turn
-    WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=? AND kind IN ${KINDS}`)
+    WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=?
+    AND kind IN ('message','tool-call','diff','approval','question')`)
   for (const row of turnPage(scope, namespace, read.after)) {
     scanned++
     last = [
@@ -136,9 +138,8 @@ export function readJournalDomainAcpHistory(
     let output = false
     for (const item of scoped.iterate(...prefix, itemId)) {
       output =
-        item.kind === 'message'
-          ? acpHistoryHasOutput(journalVisibleItem(db, prefix, String(item.item_id))!.body)
-          : item.kind !== 'turn'
+        item.kind !== 'message' ||
+        acpHistoryHasOutput(journalVisibleItem(db, prefix, String(item.item_id))!.body)
       if (output) {
         break
       }
@@ -148,7 +149,7 @@ export function readJournalDomainAcpHistory(
       sequence: Number(row.sequence),
       ordinal: Number(row.ordinal),
       output,
-      text: user?.kind === 'message' && !user.command ? acpPromptDigest(user.blocks) : null
+      words: user?.kind === 'message' && !user.command ? acpPromptWords(user.blocks) : null
     })
   }
   const adoptedPrefix = agentJournalItemKey({

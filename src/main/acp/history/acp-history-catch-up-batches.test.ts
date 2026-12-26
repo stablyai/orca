@@ -147,6 +147,39 @@ async function openHarness(options?: { withDividerForTurn?: string }) {
   return { journal, sink: deferred.sink, warnings, logger }
 }
 
+/** A chat-sent turn that ended on Orca's own note, before the agent answered. */
+function unansweredTurn(id: string, words: string, note: string) {
+  const scheme = createLegacyProviderTimelineIdentityScheme({
+    agent: 'opencode',
+    sessionId: SESSION
+  })
+  const address = { namespace: PROVIDER_SESSION, key: providerKey(id) }
+  const turn = scheme.turn(address)
+  const turnScope = { kind: 'turn' as const, turnItemId: agentJournalItemKey(turn) }
+  const user = { provider: 'orca' as const, clientMessageId: id }
+  return [
+    journalLifecycleItemMutation(
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE },
+      turn,
+      agentJournalTurnBody({
+        turnId: scheme.turnId(address),
+        state: 'completed',
+        userItemId: agentJournalItemKey(user)
+      })
+    ),
+    journalLifecycleItemMutation({ turnScope }, user, {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: words }]
+    }),
+    journalLifecycleItemMutation(
+      { turnScope },
+      { provider: 'orca', clientMessageId: `note:${id}` },
+      { kind: 'status', text: note, tone: 'error' }
+    )
+  ]
+}
+
 function messageTexts(items: readonly AgentJournalRenderItem[]): string[] {
   return items.flatMap((item) =>
     item.body.kind === 'message'
@@ -156,6 +189,57 @@ function messageTexts(items: readonly AgentJournalRenderItem[]): string[] {
 }
 
 describe('ACP history catch-up batch splitting', () => {
+  it('adds only the outside message when a replay returns prompts the agent never answered', async () => {
+    const { journal, sink, warnings, logger } = await openHarness()
+    sink.appendLifecycleBatch?.('seed-unanswered-turns', [
+      ...unansweredTurn('failed', 'Fix @README.md', 'Insufficient credits.'),
+      ...unansweredTurn('stopped', 'List the open TODOs', 'Cancellation requested.')
+    ])
+    expect(await sink.written?.()).toEqual({ ok: true })
+
+    await catchUpAcpHistory({
+      sessionId: SESSION,
+      agent: 'opencode',
+      providerSessionId: PROVIDER_SESSION,
+      dialect: OPENCODE_DIALECT,
+      identity: 'user-message-id',
+      frames: [
+        chunkFrame('user', 'msg_u1', 'Initial prompt'),
+        chunkFrame('agent', 'msg_initial', 'Initial reply'),
+        chunkFrame('user', 'msg_failed', 'Fix @README.md'),
+        {
+          method: 'session/update',
+          params: {
+            sessionId: PROVIDER_SESSION,
+            update: {
+              sessionUpdate: 'user_message_chunk',
+              messageId: 'msg_failed',
+              content: { type: 'resource_link', uri: 'file:///repo/README.md', name: 'README.md' }
+            }
+          }
+        },
+        chunkFrame(
+          'user',
+          'msg_stopped',
+          '<orca_context>\nYour other chats: none.\n</orca_context>\nList the open TODOs'
+        ),
+        chunkFrame('user', 'msg_outside', 'Asked outside Orca:\nList the open TODOs')
+      ],
+      sink,
+      assertCurrent: () => {},
+      logger
+    })
+
+    expect(warnings).toEqual([])
+    expect(messageTexts(await readTestJournalItems(journal))).toEqual([
+      'Initial prompt',
+      'Initial reply',
+      'Fix @README.md',
+      'List the open TODOs',
+      'Asked outside Orca:\nList the open TODOs'
+    ])
+  })
+
   it('splits >1,024 mixed native follow-ups, tombstones, and outside turns in order and stays idempotent', async () => {
     const { journal, sink, warnings, logger } = await openHarness({ withDividerForTurn: 'msg_u1' })
     const followupCount = 1_021
