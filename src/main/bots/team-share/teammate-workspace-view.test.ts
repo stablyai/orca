@@ -87,6 +87,7 @@ beforeEach(() => {
     getRepos: () => [repo('repo-agent', 'group-agent'), repo('repo-owner', 'group-owner')],
     getBots: () => [SHARED],
     getFolderWorkspaces: () => [folder('home-shared'), folder('owner-folder')],
+    getProjectGroups: () => [],
     // The worker was started from the bot's home: its record parents it there.
     getAllWorkspaceLineage: () => lineage,
     getSettings: () => ({})

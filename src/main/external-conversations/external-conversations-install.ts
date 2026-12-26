@@ -58,7 +58,7 @@ export function installExternalConversations(
   store:
     | (ExternalConversationLinkStore & {
         getBots?: () => readonly Bot[]
-        flushPendingOrThrowAsync?: RuntimeStore['flushPendingOrThrowAsync']
+        flushPendingOrThrowAsync: RuntimeStore['flushPendingOrThrowAsync']
       })
     | null,
   runtime: {
@@ -129,15 +129,8 @@ export function installExternalConversations(
         () => wakeReplyDrainers(runtime),
         leaveLineReplyId
       ),
-      ...(store.flushPendingOrThrowAsync
-        ? {
-            flush: () =>
-              store.flushPendingOrThrowAsync!({
-                drainToStableGeneration: false,
-                trackedOnly: true
-              })
-          }
-        : {})
+      flush: () =>
+        store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     })
     installLeaveLines(lines)
     const restartCuts = heldTurnEnds(() => seam)

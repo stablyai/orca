@@ -228,9 +228,15 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       // A vertical tab is Docs' line break inside the same paragraph.
       const above = hardBreak === 'backslash' ? pending.line.slice(0, -1) : pending.line
       pending.line = `${above}${hardBreak ? '\v' : ' '}${trimmed.replace(/^>\s?/, '')}`
+      hardBreak = hardBreaks.get(index)
+      continue
     } else {
       push(trimmed.replace(/^>\s?/, ''))
       open = trimmed.startsWith('|') ? false : 'paragraph'
+    }
+    // An unindented block that is no list item ends the list.
+    if (!item && /^\S/.test(line)) {
+      listColumns.length = 0
     }
     hardBreak = hardBreaks.get(index)
   }

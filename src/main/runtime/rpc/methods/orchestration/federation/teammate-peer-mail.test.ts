@@ -16,7 +16,7 @@ import {
 } from '../../../../../../shared/remote-runtime/pairing/shared-host-keys'
 import type { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { createOrchestrationEnvironmentTransport } from '../../../../../ipc/runtime-environments/requests/orchestration-environment-transport'
+import { createOrchestrationEnvironmentTransport } from '../../../../environments/requests/orchestration-environment-transport'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'

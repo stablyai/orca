@@ -144,11 +144,16 @@ function promptAdmission({
   identity: Parameters<typeof applyJournalDomainSubmission>[4]['identity']
   tick: () => number
 }) {
-  return (
+  const dispatch = (
+    input: Extract<Parameters<typeof applyJournalDomainDispatch>[2], { kind: 'dispatch' }>['input']
+  ) =>
+    inJournalTransaction(db, () =>
+      applyJournalDomainDispatch(db, target, { kind: 'dispatch', input }, tick())
+    )
+  /** Handed to the provider, which hasn't said yet where it went. */
+  const submitPrompt = (
     clientMessageId: string,
     text: string,
-    providerUuid: string,
-    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' },
     plannedScope: AgentJournalTurnScope = AGENT_JOURNAL_THREAD_SCOPE
   ) => {
     const body: AgentJournalMessageItem = {
@@ -178,16 +183,14 @@ function promptAdmission({
         tick()
       )
     )
-    const dispatch = (
-      input: Extract<
-        Parameters<typeof applyJournalDomainDispatch>[2],
-        { kind: 'dispatch' }
-      >['input']
-    ) =>
-      inJournalTransaction(db, () =>
-        applyJournalDomainDispatch(db, target, { kind: 'dispatch', input }, tick())
-      )
     dispatch({ clientMessageId, state: 'pending', turnScope: plannedScope, fence: 1 })
+    return { sessionId: target.sessionId, clientMessageId, fingerprint }
+  }
+  const acceptPrompt = (
+    clientMessageId: string,
+    providerUuid: string,
+    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' }
+  ) =>
     dispatch({
       clientMessageId,
       state: 'accepted',
@@ -195,8 +198,18 @@ function promptAdmission({
       ...(answeredInTurn ? { answeredInTurn } : {}),
       fence: 1
     })
-    return { sessionId: target.sessionId, clientMessageId, fingerprint }
+  const admitPrompt = (
+    clientMessageId: string,
+    text: string,
+    providerUuid: string,
+    answeredInTurn?: { turn: AgentJournalItemIdentity; via: 'steer' },
+    plannedScope?: AgentJournalTurnScope
+  ) => {
+    const send = submitPrompt(clientMessageId, text, plannedScope)
+    acceptPrompt(clientMessageId, providerUuid, answeredInTurn)
+    return send
   }
+  return { submitPrompt, acceptPrompt, admitPrompt }
 }
 
 export function runStatusFeed({
@@ -286,7 +299,7 @@ export function openRunJournal(
   ).run('ws-example-1', sessionId, epoch)
 
   const reads = journalSqlReads({ point: async (req) => readJournalSqlPoint(db, req) }, sessionId)
-  const admitPrompt = promptAdmission({ db, dir, target, identity, tick })
+  const prompts = promptAdmission({ db, dir, target, identity, tick })
   const writeItem = (
     itemIdentity: AgentJournalItemIdentity,
     body: AgentJournalItemBody,
@@ -312,5 +325,5 @@ export function openRunJournal(
     )
   }
   const cursor = () => journalHead(db, sessionId)
-  return { dir, db, epoch, reads, cursor, admitPrompt, writeItem }
+  return { dir, db, epoch, reads, cursor, ...prompts, writeItem }
 }

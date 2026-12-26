@@ -161,7 +161,7 @@ export function describeWindowClaimTitles(params: {
       if (!botName) {
         const parsedScope = parseWorkspaceKey(claim.homeWorkspaceKey)
         if (claim.hostId === LOCAL_EXECUTION_HOST_ID && parsedScope?.type === 'folder') {
-          const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
+          const folder = store?.getFolderWorkspace(parsedScope.folderWorkspaceId)
           botName = folder?.name?.trim() || null
         }
       }
@@ -179,7 +179,7 @@ export function describeWindowClaimTitles(params: {
       }
       const parsedScope = parseWorkspaceKey(claim.workspaceKey)
       if (parsedScope?.type === 'folder') {
-        const folder = store?.getFolderWorkspace?.(parsedScope.folderWorkspaceId)
+        const folder = store?.getFolderWorkspace(parsedScope.folderWorkspaceId)
         if (folder) {
           return withHostLabel(
             folder.name?.trim() || path.basename(folder.folderPath) || claim.workspaceKey,
@@ -196,7 +196,7 @@ export function describeWindowClaimTitles(params: {
           row.displayName?.trim() || branchLabel || path.basename(row.path) || claim.workspaceKey
         repoId = row.repoId
       } else {
-        const meta = store?.getWorktreeMetaForHost?.(claim.workspaceKey, claim.hostId)
+        const meta = store?.getWorktreeMetaForHost(claim.workspaceKey, claim.hostId)
         workspaceLabel =
           meta?.displayName?.trim() ||
           getWorktreePathBasenameFromId(claim.workspaceKey) ||

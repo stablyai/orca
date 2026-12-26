@@ -85,6 +85,7 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 | A runtime call from the UI                                       | [`callRuntimeRpc`](../src/renderer/src/runtime/rpc/calls/runtime-rpc-call.ts), with the local or a remote runtime as its target.                                                                                                                                                                                                                                                                                                                                                         |
 | Types and pure logic used by more than one process               | [`src/shared/`](../src/shared). Import it as `#shared/<path>`, not `../../../shared/<path>`, from the rest of `src/` except `src/packages/`. JSON and images stay relative.                                                                                                                                                                                                                                                                                                              |
 | Installing, updating or connecting to a remote server            | [`src/main/managed-server/`](../src/main/managed-server) for `orcad` itself, [`src/main/ssh/`](../src/main/ssh) for SSH, [`src/main/wsl/`](../src/main/wsl) for WSL                                                                                                                                                                                                                                                                                                                      |
+| Calls, streams and status with other Orca servers                | [`src/main/runtime/environments/`](../src/main/runtime/environments)                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | CPU-heavy or blocking work in the desktop app                    | A worker, with an entry in [`main-build-entry-points.ts`](../config/build-plugins/main-build-entry-points.ts)                                                                                                                                                                                                                                                                                                                                                                            |
 
 ### Inside the runtime
@@ -140,6 +141,15 @@ defineMethod({
 - A `bots`, `google` or `webhooks` method a teammate can reach is held to the shared agent. One that would change the owner's other agents takes `teammate: 'accountWide'`, which refuses it.
 
 To check a change to who may call what, compare the output of `node config/scripts/plugin-authoring/rpc-catalog/print-rpc-caller-access.mjs` before and after. It prints what every kind of caller may do with every method.
+
+#### Moving an IPC copy onto its RPC method
+
+Some features exist twice: as an RPC method for phones, the CLI and paired clients, and as an IPC channel plus a web client copy for the desktop window. To keep only the method (example: the shell checks in [`host-capabilities.ts`](../src/main/runtime/rpc/methods/host-management/host-capabilities.ts), read by [`windows-terminal-capability-read.ts`](../src/renderer/src/runtime/hosts/capabilities/windows-terminal-capability-read.ts)):
+
+1. Compare both paths: who may call, how input is checked, which host or repo is picked, when the call returns, which events follow, and what the UI shows when the call fails. The web copy often turns a failure into an empty answer. If they differ, change the method first or keep both.
+2. Call the method with `callRuntimeRpc` for every target, and give the caller the failure answer the old copy gave.
+3. Time the first call in a built app. A method the window never called before can pull in every lazily loaded feature; if so, add its file to [`main-chunk-classification-rules.ts`](../config/build-plugins/main-chunk-classification-rules.ts).
+4. Delete the handler and its entry in any channel list, the bridge and its type, and the web copy. The type checker then finds the callers left.
 
 ### Adding an IPC channel
 
