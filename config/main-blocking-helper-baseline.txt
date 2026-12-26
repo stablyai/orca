@@ -728,7 +728,7 @@
 1 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-adopted-import.ts
 2 src/main/native-chat/agent-session-wire/operations/structured-agent-session-command-receipt.ts
 3 src/main/native-chat/chat-deletion/orca-chat-delete.ts
-2 src/main/native-chat/conversation-adoption/codex-adoption-preparation.ts
+1 src/main/native-chat/conversation-adoption/codex-adoption-preparation.ts
 1 src/main/native-chat/conversation-adoption/structured-agent-cli-conversations.ts
 3 src/main/native-chat/conversation-files/native-chat-media-path.ts
 2 src/main/native-chat/session-file-resolver.ts
@@ -1456,9 +1456,8 @@
 10 src/main/runtime/rpc/methods/orchestration/worker/start/worker-question-link.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-retry-launch-defaults.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/worker-start-receipt.ts
-1 src/main/runtime/rpc/methods/orchestration/worker/stop/awaiting-worker-stop.ts
-5 src/main/runtime/rpc/methods/orchestration/worker/stop/single-worker-stop.ts
-3 src/main/runtime/rpc/methods/orchestration/worker/stop/structured-worker-dispatch-stop.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/stop/single-worker-stop.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/stop/structured-worker-dispatch-stop.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/stop/worker-stop-archive.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/worker-approval-answer.ts
 4 src/main/runtime/rpc/methods/orchestration/worker/worker-control.ts
