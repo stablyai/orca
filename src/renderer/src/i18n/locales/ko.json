@@ -2994,7 +2994,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "모바일 에뮬레이터"
+            "372d21d428": "모바일 에뮬레이터",
+            "shuttingDown": "종료 중…"
           }
         }
       },
@@ -17820,6 +17821,7 @@
             "listLabel": "프로젝트",
             "noProjects": "아직 프로젝트가 없습니다.",
             "projectDetail": "프로젝트",
+            "hostsConfigured": "호스트 {{count}}개 구성됨",
             "manageProjects": "프로젝트 관리"
           },
           "RunTargetCombobox": {
@@ -20715,7 +20717,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "저장된 실행 호스트가 더 이상 이 프로젝트 설정과 일치하지 않습니다.",
-          "projectSetupNotReady": "선택한 자동화 호스트의 프로젝트 설정 상태가 {{setupState}}입니다."
+          "projectSetupNotReady": "선택한 자동화 호스트의 프로젝트 설정 상태가 {{setupState}}입니다.",
+          "missingProject": "대상 프로젝트를 더 이상 사용할 수 없습니다.",
+          "missingWorkspace": "대상 워크스페이스를 더 이상 사용할 수 없습니다.",
+          "connectSshHost": "수동으로 실행하려면 먼저 이 SSH 호스트에 연결하세요.",
+          "sshHostConnecting": "이 SSH 호스트에 아직 연결하는 중입니다.",
+          "checkingRemoteServer": "수동으로 실행하기 전에 선택한 원격 서버를 확인하는 중입니다.",
+          "reconnectRemoteServer": "수동으로 실행하려면 먼저 이 원격 서버에 다시 연결하세요.",
+          "remoteServerNotReady": "선택한 원격 서버가 아직 자동화를 실행할 준비가 되지 않았습니다."
         },
         "launchSettings": {
           "needsFreshSession": "에이전트 시작 설정을 사용하려면 실행할 때마다 새 세션이 필요합니다."
@@ -23049,7 +23058,6 @@
         "prompt": "프롬프트",
         "result": "결과",
         "close": "닫기",
-        "needsYou": "확인 필요",
         "agentNeedsYou": "{{name}}에서 확인이 필요합니다",
         "mainNeedsYou": "메인 에이전트에서 확인이 필요합니다",
         "show": "보기",
@@ -23058,7 +23066,9 @@
         },
         "loadingSteps": "단계 로드 중…",
         "earlierSteps": "이전 단계는 표시되지 않습니다",
-        "stepsUnread": "단계를 읽지 못했습니다"
+        "stepsUnread": "단계를 읽지 못했습니다",
+        "readOnly": "읽기 전용",
+        "readOnlyReason": "하위 에이전트에는 메시지를 보낼 수 없습니다"
       },
       "drop": {
         "messageTitle": "놓아서 이 메시지에 첨부",
@@ -30616,7 +30626,6 @@
       "moveToHost": "호스트로 이동",
       "removeHost": "호스트 제거…",
       "distroGone": "{{distro}}이(가) 더 이상 설치되어 있지 않아 해당 호스트로 이동한 프로젝트를 열 수 없습니다. 호스트를 제거해 Orca에서 없애거나, {{distro}}을(를) 다시 설치해 새 호스트로 이동하세요.",
-      "distroReplaced": "프로젝트를 이동한 후 {{distro}}이(가) 교체되었거나 복원되었습니다. 프로젝트를 해당 호스트로 이동하거나 Orca에서 호스트를 제거하세요. 배포판 안의 내용은 삭제되지 않습니다.",
       "distroReplacedConnectFailed": "{{distro}} 호스트에 연결할 수 없습니다: {{error}}",
       "distroReplacedUnreachable": "{{distro}}에 연결할 수 없습니다. 배포판을 시작한 다음 '호스트로 이동'을 다시 선택하세요.",
       "notFoundOne": "새 {{distro}}에서 프로젝트 1개를 찾을 수 없습니다: {{names}}",

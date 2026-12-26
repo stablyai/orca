@@ -5,11 +5,11 @@ import { findExtraFolderWorkspaceIds } from '../../../workspaces/catalog/folder-
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { inspectFolderToGitConversion } from '../../../workspaces/catalog/folder-repo-git-conversion'
 import { prepareLocalWorktreeRootForRepo } from '../../../workspaces/creation/worktree-root-preparation'
-import { invalidateAuthorizedRootsCache } from '../removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { pollMissingRemoteConfigs } from '../../../workspaces/catalog/missing-remote-config'
 import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
 import { notifyReposChanged } from '../../repos/repos-changed-notification'
-import { notifyWorktreesChanged } from '../worktree-change-notifications'
+import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
 import { setFolderRepoGitUpgradeWakeListener } from '../../../workspaces/catalog/folder-repo-git-upgrade-wake'
 import {
   isFolderRepoGitUpgradeCandidate,
