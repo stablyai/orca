@@ -24,7 +24,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { HostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
-import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
+import { beginPdfFileLinkTurn } from '@/lib/editor/pdf/pdf-reader-intent'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
 import { refuseOpenInGroupRequest } from '@/lib/files/open/terminal-file-open-in-group-toast'
 import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
@@ -57,7 +57,8 @@ export function openDetectedFilePath(
     worktreePath,
     terminalLinkWslDistro(deps.wslDistro, runtimeEnvironmentId)
   )
-  const isCurrentRequest = reserveDetectedFilePathOpenTurn()
+  const { isCurrentRequest, pdfReaderIntent } = beginPdfFileLinkTurn(deps)
+  let editorOwnsIntent = false
   const explicitGroupRequest =
     deps.openInSourceGroup === true || deps.openInSourceGroupSurface !== undefined
   // Why: capture at activation; focus may move while the host resolves the path.
@@ -78,6 +79,7 @@ export function openDetectedFilePath(
     }
   }
   if (explicitGroupRequest && !linkIntent) {
+    pdfReaderIntent?.dispose()
     refuseExplicitNonEditorRoute()
     return
   }
@@ -320,11 +322,13 @@ export function openDetectedFilePath(
           : {})
       },
       linkIntent,
-      { line, column },
-      isCurrentRequest
+      { line, column, pdfPage: deps.pdfPage, pdfPageClaim: deps.pdfPageClaim },
+      isCurrentRequest,
+      pdfReaderIntent
     )
+    editorOwnsIntent = opened !== null
     if (opened === null) {
       refuseExplicitNonEditorRoute()
     }
-  })()
+  })().finally(() => !editorOwnsIntent && pdfReaderIntent?.dispose())
 }

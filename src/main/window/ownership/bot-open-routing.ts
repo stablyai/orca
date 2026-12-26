@@ -14,54 +14,19 @@ import type { AppWindowEntry } from '../app-window-registry'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../app-window-registry'
 import { ownerOf, ownerOfTab } from '../app-window-routing'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
+import {
+  pdfAuthority,
+  setPendingBotOpen,
+  bindPdfPageHandle,
+  stampSourceTurn,
+  isReadyWebContents,
+  clearPendingForDelivery,
+  consumePendingBotOpen
+} from './bot-open-pending'
+export { consumePendingBotOpen, resetBotOpenRoutingState } from './bot-open-pending'
 
 export const OWNERSHIP_BOT_OPEN_CHANNEL = 'ownership:botOpen'
 export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
-
-const PENDING_BOT_OPEN_TTL_MS = 30_000
-
-const readyWebContentsIds = new Set<number>()
-const pendingByWebContentsId = new Map<
-  number,
-  { readonly request: BotOpenRequest; readonly until: number }
->()
-
-function trackWebContentsDisposal(contents: WebContents): void {
-  const id = contents.id
-  if (readyWebContentsIds.has(id) || pendingByWebContentsId.has(id)) {
-    return
-  }
-  contents.once('destroyed', () => {
-    readyWebContentsIds.delete(id)
-    pendingByWebContentsId.delete(id)
-  })
-}
-
-function setPendingBotOpen(contents: WebContents, request: BotOpenRequest): void {
-  trackWebContentsDisposal(contents)
-  pendingByWebContentsId.set(contents.id, {
-    request,
-    until: Date.now() + PENDING_BOT_OPEN_TTL_MS
-  })
-}
-
-/** Consume any buffered bot-open request for this window and mark it ready for live pushes. */
-export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | null {
-  trackWebContentsDisposal(sender)
-  readyWebContentsIds.add(sender.id)
-  const entry = pendingByWebContentsId.get(sender.id)
-  pendingByWebContentsId.delete(sender.id)
-  if (!entry || Date.now() > entry.until) {
-    return null
-  }
-  return entry.request
-}
-
-/** Reset pending/ready tracking when the IPC handler is disposed (tests/shutdown). */
-export function resetBotOpenRoutingState(): void {
-  readyWebContentsIds.clear()
-  pendingByWebContentsId.clear()
-}
 
 function isCrashedWithoutReload(entry: AppWindowEntry): boolean {
   return isAppWindowRendererCrashed(entry) && !entry.window.webContents.isLoadingMainFrame()
@@ -100,6 +65,9 @@ async function deliverBotOpenToOwner(
     return false
   }
   const { window, created } = resolved
+  if (request.pdfPageHandle && !pdfAuthority.active(request.pdfPageHandle)) {
+    return false
+  }
   if (options.focus) {
     if (process.platform === 'darwin' && !isBackgroundLaunch()) {
       try {
@@ -115,17 +83,20 @@ async function deliverBotOpenToOwner(
   }
 
   const webContentsId = window.webContents.id
-  if (
-    created ||
-    window.webContents.isLoadingMainFrame() ||
-    !readyWebContentsIds.has(webContentsId)
-  ) {
-    setPendingBotOpen(window.webContents, request)
+  if (created || window.webContents.isLoadingMainFrame() || !isReadyWebContents(webContentsId)) {
+    setPendingBotOpen(
+      window.webContents,
+      request,
+      created && !window.webContents.isLoadingMainFrame() && !window.webContents.getURL()
+    )
     return true
   }
-  pendingByWebContentsId.delete(webContentsId)
+  clearPendingForDelivery(webContentsId, request.pdfPageHandle)
+  if (request.pdfPageHandle && !bindPdfPageHandle(request.pdfPageHandle, window.webContents)) {
+    return false
+  }
   options.beforeOpen?.(window)
-  window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
+  window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, stampSourceTurn(request, window.webContents))
   return true
 }
 
@@ -185,10 +156,49 @@ export function registerBotOpenRoutingIpc(
   ) => void,
   assertFullTrust: (channel: string, sender: WebContents) => void
 ): void {
-  bindHandler(OWNERSHIP_BOT_OPEN_CHANNEL, async (event, rawRequest: unknown) => {
+  bindHandler(OWNERSHIP_BOT_OPEN_CHANNEL, async (event, rawRequest: unknown, rawTurn: unknown) => {
     assertFullTrust(OWNERSHIP_BOT_OPEN_CHANNEL, event.sender)
     const parsed = parseBotOpenRequest(rawRequest)
-    return { ok: parsed ? await routeBotOpenInMain(parsed) : false }
+    if (!parsed) {
+      return { ok: false }
+    }
+    if (parsed.target.kind !== 'file' || !parsed.target.pdfPage) {
+      return { ok: await routeBotOpenInMain(parsed) }
+    }
+    if (typeof rawTurn !== 'number') {
+      return { ok: false }
+    }
+    const handle = pdfAuthority.begin(event.sender, rawTurn)
+    if (!handle) {
+      return { ok: false }
+    }
+    const ok = await routeBotOpenInMain({ ...parsed, pdfPageHandle: handle })
+    if (!ok) {
+      pdfAuthority.retire(handle)
+    }
+    return { ok }
+  })
+  bindHandler('ownership:cancelPdfPageOpen', (event, turn: unknown) => {
+    assertFullTrust('ownership:cancelPdfPageOpen', event.sender)
+    if (typeof turn === 'number') {
+      pdfAuthority.cancel(event.sender, turn)
+    }
+  })
+  bindHandler('ownership:claimPdfPageOpen', (event, handle: unknown) => {
+    assertFullTrust('ownership:claimPdfPageOpen', event.sender)
+    return typeof handle === 'string' && pdfAuthority.claim(event.sender, handle)
+  })
+  bindHandler('ownership:releasePdfPageClaim', (event, handle: unknown) => {
+    assertFullTrust('ownership:releasePdfPageClaim', event.sender)
+    if (typeof handle === 'string') {
+      pdfAuthority.unclaim(event.sender, handle)
+    }
+  })
+  bindHandler('ownership:finishPdfPageClaim', (event, handle: unknown) => {
+    assertFullTrust('ownership:finishPdfPageClaim', event.sender)
+    if (typeof handle === 'string') {
+      pdfAuthority.finish(event.sender, handle)
+    }
   })
   bindHandler(OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL, (event) => {
     assertFullTrust(OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL, event.sender)

@@ -9,6 +9,7 @@ import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-fa
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { botTarget } from '@/lib/bot-hosts'
 import { routeBotOpen, type RoutableBotHome } from '@/lib/workspace/ownership/route-bot-open'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { isCurrentTabWindowWorkspace } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
@@ -24,6 +25,8 @@ import {
   type TerminalFileLinkActionDeps
 } from '@/components/terminal-pane/links/files/terminal-file-link-actions'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
+import type { PdfReaderIntent } from '@/lib/editor/pdf/pdf-reader-intent'
+import type { createOwnedPdfPageClaim } from '@/lib/editor/pdf/pdf-owner-page-claim'
 import type {
   ConfinedFolder,
   TerminalFileOpenDeps
@@ -110,7 +113,7 @@ export function createBotItemOwnerRoute(
   bot: RoutableBotHome,
   confined: boolean
 ): NonNullable<TerminalFileOpenDeps['openInOwnerWindow']> {
-  return ({ filePath, line, column, destination }) => {
+  return ({ filePath, line, column, pdfPage, destination }) => {
     // A tab window can share a workspace owned by another window.
     if (isCurrentTabWindowWorkspace(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
       return false
@@ -123,6 +126,7 @@ export function createBotItemOwnerRoute(
       kind: 'file',
       path: filePath,
       ...position,
+      ...(pdfPage ? { pdfPage } : {}),
       confined,
       ...(destination ? { destination } : {})
     }
@@ -172,6 +176,7 @@ export function handleBotItemFileLinkClick(
   event: BotItemFileLinkClickEvent,
   linkActionHost: NativeChatLinkActionRequestHost | null
 ): boolean {
+  beginLinkOpenRequest()
   const resolved = resolveBotItemFileTarget(path, context)
   if (!resolved) {
     event.preventDefault()
@@ -237,7 +242,9 @@ export function handleBotItemFileLinkClick(
 export function openRoutedBotItemFile(
   bot: Bot,
   target: BotOpenFileTarget,
-  worktreePath: string
+  worktreePath: string,
+  pdfReaderIntent?: PdfReaderIntent,
+  pdfPageClaim?: ReturnType<typeof createOwnedPdfPageClaim>
 ): void {
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const runtimeTarget = botTarget(bot)
@@ -262,11 +269,15 @@ export function openRoutedBotItemFile(
       fileLinkContext
     )
     if (!link) {
+      pdfReaderIntent?.dispose()
       showFileLinkUnresolvedToast(target.path)
       return
     }
     openDetectedFilePath(link.absolutePath, line, column, {
       ...nativeChatFileOpenDeps(link, fileLinkContext),
+      ...(target.pdfPage ? { pdfPage: target.pdfPage } : {}),
+      pdfReaderIntent,
+      pdfPageClaim,
       ...destination
     })
     return
@@ -277,11 +288,15 @@ export function openRoutedBotItemFile(
   }
   const resolved = resolveBotItemFileTarget(target.path, context)
   if (!resolved) {
+    pdfReaderIntent?.dispose()
     refuse(target.path)
     return
   }
   openDetectedFilePath(resolved.filePath, line, column, {
     ...botItemFileDeps(target.path, resolved, context),
+    ...(target.pdfPage ? { pdfPage: target.pdfPage } : {}),
+    pdfReaderIntent,
+    pdfPageClaim,
     ...destination
   })
 }

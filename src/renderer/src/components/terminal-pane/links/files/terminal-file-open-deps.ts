@@ -21,6 +21,8 @@ import type {
   ExplicitFileOpenDestination,
   FileOpenFailure
 } from '@/lib/files/open/terminal-file-open-failure'
+import type { PdfReaderIntent } from '@/lib/editor/pdf/pdf-reader-intent'
+import type { createOwnedPdfPageClaim } from '@/lib/editor/pdf/pdf-owner-page-claim'
 
 /** How openDetectedFilePath opens one detected path: its owner, gesture and destination. */
 export type TerminalFileOpenDeps = {
@@ -41,6 +43,9 @@ export type TerminalFileOpenDeps = {
   /** Pane cwd fallback sent to the host when live terminal cwd is unavailable. */
   relativeLinkCwd?: string | null
   hostFileOnly?: boolean
+  pdfPage?: number
+  pdfReaderIntent?: PdfReaderIntent
+  pdfPageClaim?: ReturnType<typeof createOwnedPdfPageClaim>
   /** Reports a path that could not be verified before opening; skipped once a later open supersedes it. */
   onOpenFailure?: (failure: FileOpenFailure) => void
   /** The tab that owns the link; editor opens place themselves relative to its group. */
@@ -68,6 +73,7 @@ type OwnerWindowFileOpen = {
   filePath: string
   line: number | null
   column: number | null
+  pdfPage?: number
   destination?: ExplicitFileOpenDestination
 }
 
@@ -90,6 +96,7 @@ export function routeFileOpenToOwnerWindow(
     filePath: open.filePath,
     line: open.line,
     column: open.column,
+    ...(deps.pdfPage ? { pdfPage: deps.pdfPage } : {}),
     ...(destination ? { destination } : {})
   })
 }

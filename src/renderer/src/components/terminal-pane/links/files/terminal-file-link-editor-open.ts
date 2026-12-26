@@ -10,6 +10,9 @@ import type {
   EditorOpenResult
 } from '@/store/slices/editor/types/editor-open-link-intent'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { requestPdfPage } from '@/lib/editor/pdf/pdf-page-request'
+import type { PdfReaderIntent } from '@/lib/editor/pdf/pdf-reader-intent'
+import type { createOwnedPdfPageClaim } from '@/lib/editor/pdf/pdf-owner-page-claim'
 
 /** An explicit group request may only end in an editor in the scope it was captured from. */
 export function isExplicitEditorScopeKept(
@@ -41,14 +44,21 @@ function isOpenedEditorViewCurrent(worktreeId: string, opened: EditorOpenResult)
 export function openLinkedFileInEditor(
   file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
   intent: EditorOpenLinkIntent | null,
-  position: { line: number | null; column: number | null },
-  isCurrentRequest: () => boolean
+  position: {
+    line: number | null
+    column: number | null
+    pdfPage?: number
+    pdfPageClaim?: ReturnType<typeof createOwnedPdfPageClaim>
+  },
+  isCurrentRequest: () => boolean,
+  pdfReaderIntent?: PdfReaderIntent
 ) {
   const language = detectLanguage(file.filePath)
   const existingViews = useAppStore.getState().unifiedTabsByWorktree?.[file.worktreeId] ?? []
   // Why on shown: a new view is drawn only with main's frame.
   const reveal = (shown: EditorOpenResult | null): void => {
     if (!shown) {
+      pdfReaderIntent?.dispose()
       return
     }
     // Why: a link to an already-active tab otherwise changes nothing on screen.
@@ -57,6 +67,27 @@ export function openLinkedFileInEditor(
       existingViews.some((tab) => tab.id === shown.viewStateId && tab.entityId === shown.fileId)
     ) {
       flashRevealedEditorView(shown.viewStateId)
+    }
+    const readerMoved = pdfReaderIntent?.hasMoved(shown.fileId, shown.viewStateId) ?? false
+    const willRequestPage =
+      position.pdfPage &&
+      isCurrentRequest() &&
+      !readerMoved &&
+      position.pdfPageClaim?.isClaimValid() !== false
+    if (willRequestPage) {
+      pdfReaderIntent?.transferCleanup()
+    }
+    pdfReaderIntent?.dispose()
+    if (willRequestPage && position.pdfPage) {
+      const openedFile = useAppStore.getState().openFiles.find((entry) => entry.id === shown.fileId)
+      requestPdfPage({
+        fileId: shown.fileId,
+        viewStateId: shown.viewStateId,
+        page: position.pdfPage,
+        ...position.pdfPageClaim,
+        reloadNonce: openedFile?.isDirty ? undefined : openedFile?.fileContentReloadNonce,
+        canApply: () => isCurrentRequest() && isOpenedEditorViewCurrent(file.worktreeId, shown)
+      })
     }
     if (position.line === null || !isCurrentRequest()) {
       return

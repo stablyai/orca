@@ -25,7 +25,6 @@ import {
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { fetchBotHomeFolders } from '@/app-shell/ipc-events/bot-link-open'
 import { sayBotItemNotOpened } from '@/lib/bot-link-open-feedback'
@@ -48,10 +47,18 @@ import {
 } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
 import { openRequestedBotTarget, resolveTargetBot } from './open-requested-bot-target'
+import {
+  findBotHomeWorkspace,
+  isStaleSelfDelivery,
+  prepareRoutedPdfRequest
+} from './bot-open-target'
 import { showRoutedGroupRoom } from './routed-group-room-open'
 
 /** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
 export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
+  if (isStaleSelfDelivery(request)) {
+    return
+  }
   const { target } = request
   if (request.reviewId) {
     return receiveReviewOpen(request.reviewId, (signal) => openRequestedBotTarget(request, signal))
@@ -68,14 +75,13 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
       target.kind === 'file'
         ? showBotItemFileOpenFailedToast(target.path)
         : showBrowserOpenFailure(null)
-    const isCurrent = beginLinkOpenRequest(order)
+    const isCurrent = beginLinkOpenRequest(order, request.pdfPageSourceTurn)
+    const { pageClaim, pdfReaderIntent } = prepareRoutedPdfRequest(request, isCurrent)
     const ready = await waitForWorkspaceSessionReady()
     const bot = ready && isCurrent() ? await resolveTargetBot(request) : null
-    if (!isCurrent()) {
-      return
-    }
-    if (!bot) {
-      return failed()
+    if (!isCurrent() || !bot) {
+      pdfReaderIntent?.dispose()
+      return isCurrent() ? failed() : undefined
     }
     if (target.kind === 'web' && !hasWindowOwnershipSnapshotHydrated()) {
       await waitForInitialOwnershipSync()
@@ -83,20 +89,18 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
         return
       }
     }
-    const findHome = () =>
-      selectFolderWorkspaces(useAppStore.getState()).find(
-        (folder) => !folder.connectionId && isBotHome(folder, bot)
-      )
-    let home = findHome()
+    let home = findBotHomeWorkspace(bot)
     // Startup skips paired host catalogs. Only fetch the host that owns this link.
     if (!home && request.hostId !== LOCAL_EXECUTION_HOST_ID) {
       await fetchBotHomeFolders(bot).catch(() => {})
       if (!isCurrent()) {
+        pdfReaderIntent?.dispose()
         return
       }
-      home = findHome()
+      home = findBotHomeWorkspace(bot)
     }
     if (!home) {
+      pdfReaderIntent?.dispose()
       return failed()
     }
     if (target.kind === 'web') {
@@ -131,7 +135,9 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
       }
       return
     }
-    runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath))
+    runFromOwnerRouting(() =>
+      openRoutedBotItemFile(bot, target, home.folderPath, pdfReaderIntent, pageClaim)
+    )
     return
   }
   if (target.kind === 'home' || target.kind === 'item') {

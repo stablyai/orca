@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
-import { readEditorPanelFileContent } from './editor-panel-file-reads'
+import { completeEditorPanelFileRead, readEditorPanelFileContent } from './editor-panel-file-reads'
 import {
   observeExternalReadError as noteExtErr,
   observeExternalReadSuccess as noteExtOk
@@ -260,13 +260,11 @@ export function useEditorPanelFileContentLoader({
         if (renew && servedGrantId !== tabGrantId) {
           state.setTerminalArtifactGrant(id, servedGrantId)
         }
-        // Why: a bytes custom editor pages a binary file on the same route, a granted one through the grant that served it.
-        const byteSource = result.isBinary
-          ? servedGrantId
-            ? { ...readArgs, terminalArtifactGrantId: servedGrantId }
-            : readArgs
-          : null
-        const loaded = byteSource ? { ...result, byteSource } : result
+        const loaded = completeEditorPanelFileRead(
+          result,
+          readArgs,
+          requestedFile?.fileContentReloadNonce
+        )
         setUnlessSuperseded((prev) => ({ ...prev, [id]: keepShownCsvPreview(prev[id], loaded) }))
         stampCleanTabDiskBaseline(id, result, result.diskSignature)
         noteExtOk('content', options, useAppStore.getState(), id, result, filePath)

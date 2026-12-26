@@ -12,6 +12,7 @@ import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-
 import type { AppState } from '@/store/types'
 import { isTerminalLinkActionActivation } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
 import { useAppStore } from '../../../../store/index'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { resolveNativeChatFileLink } from './native-chat-file-link'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
@@ -94,6 +95,7 @@ function openNativeChatFileHref(
   context: NativeChatFileLinkContext,
   options: { openWithSystemDefault?: boolean; explicitDestination?: ExplicitFileOpenDestination }
 ): void {
+  beginLinkOpenRequest()
   const route = routeNativeChatHref(href)
   if (route.kind !== 'file') {
     return
@@ -139,6 +141,7 @@ export function useNativeChatFileLinkClick(
       if (behavior === 'none') {
         return
       }
+      beginLinkOpenRequest()
       const anchor = event.currentTarget
       const chatRoot = nativeChatLinkRoot(anchor)
       const openInEditor = (): void =>

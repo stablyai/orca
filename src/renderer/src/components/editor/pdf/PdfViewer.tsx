@@ -17,6 +17,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { createPdfDocumentLoader, type PdfDocumentLoader } from './pdf-document-loader'
 import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import { createPdfViewerSession } from './pdf-viewer-session'
+import {
+  isPdfPageRequestReady,
+  isPdfPageRequestReadyForLiveSession,
+  pdfPageSessionNonceAfterLoad,
+  subscribePdfPageRequests
+} from '@/lib/editor/pdf/pdf-page-request'
 import { useViewerPendingFocus, type ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { usePdfFormEditing } from './use-pdf-form-editing'
 import {
@@ -31,6 +37,9 @@ import {
 import { EditorCommandOwnerContext } from '../commands/editor-command-owner-context'
 import { listenForViewerZoomRequests } from '../viewer-viewport/viewer-zoom-request'
 import { runSyncWithFinally } from '@/lib/run-with-finally'
+import { createPendingPdfPageRequest } from './pdf-pending-page-request'
+import { usePdfReaderMovement } from './use-pdf-reader-movement'
+import { canReusePdfDocument, type PdfViewerSource } from './pdf-document-source-identity'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -46,6 +55,7 @@ type PdfViewerProps = {
   src?: string
   /** The file's size, which pdf.js needs to read `src` by range. */
   byteSize?: number
+  fileContentReloadNonce?: number
   filePath: string
   // Persist zoom only with owner-qualified identity; diff/conflict callers must not use a path-only key.
   preferenceKey?: string | null
@@ -72,6 +82,7 @@ function PdfDocumentViewer({
   content,
   src,
   byteSize,
+  fileContentReloadNonce = 0,
   filePath,
   preferenceKey = null,
   scrollCacheKey = null,
@@ -85,11 +96,15 @@ function PdfDocumentViewer({
   const viewerDivRef = useRef<HTMLDivElement>(null)
   useViewerPendingFocus(focusPane, containerRef)
   const loaderRef = useRef<PdfDocumentLoader | null>(null)
+  const loadedSourceRef = useRef<PdfViewerSource | null>(null)
+  const invalidateSource = useCallback(() => {
+    loadedSourceRef.current = null
+  }, [])
   const {
     attach: attachFormEditing,
     load: loadFormDocument,
     reset: resetFormEditing
-  } = usePdfFormEditing(editFileId, rootRef, loaderRef)
+  } = usePdfFormEditing(editFileId, rootRef, loaderRef, invalidateSource)
   const [pdfError, setPdfError] = useState<string | null>(null)
   const [findOpen, setFindOpen] = useState(false)
   const [scale, setScale] = useState(1)
@@ -99,11 +114,65 @@ function PdfDocumentViewer({
   const [eventBus, setEventBus] = useState<InstanceType<typeof EventBus> | null>(null)
   const findControllerRef = useRef<InstanceType<typeof PDFFindController> | null>(null)
   const pdfViewerRef = useRef<InstanceType<typeof PdfJsViewer> | null>(null)
+  const sessionRef = useRef<ReturnType<typeof createPdfViewerSession> | null>(null)
+  const sessionReloadNonceRef = useRef<number | null>(null)
+  const loadingReloadNonceRef = useRef(fileContentReloadNonce)
+  const pageRequestRef = useRef<ReturnType<typeof createPendingPdfPageRequest> | null>(null)
   // Retain zoom through viewer rebuilds; durable preferences restore it after remount or restart.
   const scalePreferenceRef = useRef<PdfScalePreference>('page-width')
 
   const filename = useMemo(() => filePath.split(/[/\\]/).pop() || filePath, [filePath])
   const cleanedContent = useMemo(() => content.replace(/\s/g, ''), [content])
+  const requestFileId = focusPane?.file.id
+  const requestViewStateId = focusPane?.viewStateId
+  const isDirty = useAppStoreKey('openFiles', (files) =>
+    files.some((file) => file.id === requestFileId && file.isDirty)
+  )
+  const isDirtyRef = useRef(isDirty)
+
+  useEffect(() => {
+    isDirtyRef.current = isDirty
+  }, [isDirty])
+
+  const onReaderNavigation = usePdfReaderMovement(
+    containerRef,
+    requestFileId,
+    requestViewStateId,
+    pageRequestRef
+  )
+
+  useEffect(() => {
+    if (!requestFileId || !requestViewStateId) {
+      return
+    }
+    const unsubscribe = subscribePdfPageRequests(requestFileId, requestViewStateId, (original) => {
+      pageRequestRef.current?.detach()
+      const container = containerRef.current
+      if (!container) {
+        return
+      }
+      const pending = createPendingPdfPageRequest(original, container, (request) => {
+        if (pageRequestRef.current?.request === request) {
+          pageRequestRef.current = null
+        }
+      })
+      pageRequestRef.current = pending
+      const { request, complete } = pending
+      const session = sessionRef.current
+      if (!session) {
+        setFindOpen(false)
+        return
+      }
+      if (isPdfPageRequestReadyForLiveSession(request, sessionReloadNonceRef.current, isDirty)) {
+        session.requestPage(request, complete)
+      }
+    })
+    return () => {
+      unsubscribe()
+      pageRequestRef.current?.detach()
+      pageRequestRef.current = null
+    }
+  }, [requestFileId, requestViewStateId, isDirty])
 
   // All zoom entry points must record preferences so content reloads restore the chosen scale.
   const recordScalePreference = useCallback(
@@ -141,11 +210,25 @@ function PdfDocumentViewer({
           getScalePreference: () => scalePreferenceRef.current,
           scaleBounds: SCALE_BOUNDS,
           onScaleChanging: setScale,
-          onWheelZoom: recordScalePreference
+          onWheelZoom: recordScalePreference,
+          onUserNavigation: onReaderNavigation
         })
         setEventBus(session.eventBus)
         findControllerRef.current = session.findController
         pdfViewerRef.current = session.viewer
+        sessionRef.current = session
+        sessionReloadNonceRef.current = loadingReloadNonceRef.current
+        const pending = pageRequestRef.current
+        if (
+          pending &&
+          isPdfPageRequestReadyForLiveSession(
+            pending.request,
+            sessionReloadNonceRef.current,
+            isDirtyRef.current
+          )
+        ) {
+          session.requestPage(pending.request, pending.complete)
+        }
         return () => {
           runSyncWithFinally(
             () => session.dispose(),
@@ -153,6 +236,8 @@ function PdfDocumentViewer({
               setEventBus(null)
               findControllerRef.current = null
               pdfViewerRef.current = null
+              sessionRef.current = null
+              sessionReloadNonceRef.current = null
               setFindOpen(false)
             }
           )
@@ -163,6 +248,7 @@ function PdfDocumentViewer({
     loaderRef.current = loader
     return () => {
       loaderRef.current = null
+      loadedSourceRef.current = null
       resetFormEditing()
       loader.dispose()
     }
@@ -171,15 +257,53 @@ function PdfDocumentViewer({
     filePath,
     preferenceKey,
     recordScalePreference,
+    onReaderNavigation,
     resetFormEditing,
     scrollCacheKey,
     viewStateOwner
   ])
 
   useEffect(() => {
-    loadFormDocument(src ? { url: src, length: byteSize } : { base64: cleanedContent })
+    loadingReloadNonceRef.current = fileContentReloadNonce
+    const session = sessionRef.current
+    const previous = loadedSourceRef.current
+    const unchanged = canReusePdfDocument(
+      previous,
+      { content: cleanedContent, src, byteSize },
+      Boolean(session)
+    )
+    const result = unchanged
+      ? 'skipped'
+      : loadFormDocument(src ? { url: src, length: byteSize } : { base64: cleanedContent })
+    const skipped = result === 'skipped'
+    if (result === 'disk') {
+      loadedSourceRef.current = { content: cleanedContent, src, byteSize }
+    }
+    const pending = pageRequestRef.current
+    sessionReloadNonceRef.current = pdfPageSessionNonceAfterLoad(
+      sessionReloadNonceRef.current,
+      fileContentReloadNonce,
+      skipped
+    )
+    if (
+      skipped &&
+      session &&
+      pending &&
+      isPdfPageRequestReady(pending.request, sessionReloadNonceRef.current)
+    ) {
+      session.requestPage(pending.request, pending.complete)
+    }
     // Identical bytes still require reload when ownership changes.
-  }, [byteSize, cleanedContent, filePath, loadFormDocument, preferenceKey, scrollCacheKey, src])
+  }, [
+    byteSize,
+    cleanedContent,
+    filePath,
+    fileContentReloadNonce,
+    loadFormDocument,
+    preferenceKey,
+    scrollCacheKey,
+    src
+  ])
 
   const closeFindBar = useCallback(() => {
     eventBus?.dispatch('findbarclose', { source: null })
