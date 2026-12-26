@@ -13,7 +13,11 @@ it("awaits a server's layout before its stream is open, and until the workspace 
     awaitsServerFrames({ ...state, runtimeStatusByEnvironmentId: new Map() }, 'server', 'repo::/a')
   ).toBe(false)
 
-  const frames = trackAwaitedServerFrames('server', () => true)
+  const frames = trackAwaitedServerFrames(
+    'server',
+    () => true,
+    () => true
+  )
   onTestFinished(frames.close)
   frames.noteDrawn(['repo::/a'])
   expect(awaitsServerFrames(state, 'server', 'repo::/a')).toBe(false)

@@ -1,10 +1,11 @@
 import { toast } from 'sonner'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
   runtimeEnvironment,
   runtimeStatusEntry,
   settle
 } from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
+import { trackAwaitedServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { registerSessionWriteFlush } from '@/lib/workspace/persistence/open-draft-save'
@@ -583,4 +584,35 @@ it('opens a text once when its list is read again while it opens', async () => {
   await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
   await vi.dynamicImportSettled()
   expect(created).toEqual(['/other'])
+})
+
+it('recovers a moved text whose workspace has no tabs on its server, once the server showed its layouts', async () => {
+  const hasTabs = (key: string): boolean => key === 'there::/listed'
+  const frames = trackAwaitedServerFrames('server', hasTabs, hasTabs)
+  onTestFinished(frames.close)
+  const hidden = (id: string, worktreeId: string) => ({
+    ...draft(id, 'server'),
+    id,
+    worktreeId,
+    mode: 'edit' as const,
+    isDirty: true,
+    fromProjectMove: true as const
+  })
+  connect()
+  useAppStore.setState({
+    openFiles: [hidden('unlisted', 'there::/srv'), hidden('listed', 'there::/listed')],
+    editorDrafts: { unlisted: 'typed in unlisted', listed: 'typed in listed' }
+  })
+  recoverStrandedEditorDrafts()
+  await vi.dynamicImportSettled()
+  expect(created).toEqual([])
+
+  frames.noteDrawn([])
+  await vi.waitFor(() => expect(created).toEqual(['/srv']))
+  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+  expect(recovered()).toEqual({
+    'typed in unlisted': 'there::/srv',
+    'typed in listed': 'there::/listed'
+  })
+  expect(useAppStore.getState().openFiles.map(({ id }) => id)).not.toContain('unlisted')
 })
