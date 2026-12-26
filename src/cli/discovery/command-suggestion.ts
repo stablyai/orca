@@ -14,8 +14,36 @@ const COMMAND_ALTERNATIVES = new Map([
   [
     'orchestration task-show',
     ['orchestration dispatch-show --task <task_id>', 'orchestration task-list --run <run_id>']
-  ]
+  ],
+  [
+    'orchestration status',
+    ['orchestration run-show --id <run_id>', 'orchestration worker-list --run <run_id>']
+  ],
+  [
+    'orchestration run-status',
+    ['orchestration run-show --id <run_id>', 'orchestration worker-list --run <run_id>']
+  ],
+  [
+    'orchestration start',
+    ['orchestration worker-start --spec <text> --worktree current --agent <agent>']
+  ],
+  ['terminal kill', ['terminal close --terminal <handle>']]
 ])
+
+// Valid leaf commands receive an extra positional when the user meant the flag form.
+const EXTRA_POSITIONAL_ALTERNATIVES = new Map([
+  ['worktree rm', ['worktree rm --worktree <selector>']],
+  ['worktree remove', ['worktree rm --worktree <selector>']],
+  ['worktree delete', ['worktree rm --worktree <selector>']],
+  ['repo show', ['repo show --repo <selector>']]
+])
+
+function extraPositionalAlternatives(commandPath: string[]): string[] {
+  if (commandPath.length <= 2) {
+    return []
+  }
+  return EXTRA_POSITIONAL_ALTERNATIVES.get(commandPath.slice(0, 2).join(' ')) ?? []
+}
 
 function finalToken(path: string[]): string {
   return path.at(-1) ?? ''
@@ -120,6 +148,7 @@ function terminalFlagSuggestion(specs: CommandSpec[], commandPath: string[]): st
 export function unknownCommandData(specs: CommandSpec[], commandPath: string[]): CommandErrorData {
   const suggestions = [
     ...(COMMAND_ALTERNATIVES.get(commandPath.slice(0, 2).join(' ')) ?? []),
+    ...extraPositionalAlternatives(commandPath),
     ...terminalFlagSuggestion(specs, commandPath),
     ...suggestCommands(specs, commandPath)
   ].slice(0, MAX_SUGGESTIONS)
@@ -137,7 +166,11 @@ export type FlagErrorData = {
 }
 
 // Recover renamed flags only when the typed flag is rejected and its synonym is accepted.
-const FLAG_SYNONYMS: Readonly<Record<string, string>> = { from: 'terminal' }
+const FLAG_SYNONYMS: Readonly<Record<string, string>> = {
+  from: 'terminal',
+  lines: 'limit',
+  title: 'task-title'
+}
 
 function suggestFlags(flag: string, validFlags: string[]): string[] {
   const synonym = FLAG_SYNONYMS[flag]
@@ -157,7 +190,16 @@ function suggestFlags(flag: string, validFlags: string[]): string[] {
 const FLAG_ALTERNATIVES = new Map([
   ['repo list --on', 'environment'],
   ['worktree ps --on', 'environment'],
-  ['bot item done --comment', 'note']
+  ['bot item done --comment', 'note'],
+  ['orchestration run-show --run', 'id'],
+  ['orchestration run-use --run', 'id'],
+  ['orchestration worker-show --task', 'dispatch'],
+  ['orchestration worker-show --run', 'dispatch'],
+  ['orchestration worker-read --task', 'dispatch'],
+  ['orchestration worker-read --run', 'dispatch'],
+  ['automations runs --automation', 'id'],
+  ['automations show --automation', 'id'],
+  ['automations run --automation', 'id']
 ])
 
 export function unknownFlagData(

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { COMMAND_SPECS } from '../specs'
 import { normalizeCommandPositionals, parseArgs, validateCommandAndFlags } from './args'
 import { getRepeatedStringFlag } from './flags'
+import { unknownCommandData } from '../discovery/command-suggestion'
+import { RuntimeClientError } from '../runtime/connection/types'
 
 describe('parseArgs', () => {
   it.each([
@@ -100,5 +102,113 @@ describe('parseArgs', () => {
     expect(parsed.flags.get('package')).toBe('com.example.app')
     expect(parsed.flags.get('permission')).toBe('android.permission.CAMERA')
     expect(parsed.positionalFlagConflicts).toEqual([])
+  })
+})
+
+type SuggestionData = { suggestions: string[] }
+
+function isSuggestionData(data: unknown): data is SuggestionData {
+  if (typeof data !== 'object' || data === null || !('suggestions' in data)) {
+    return false
+  }
+  const suggestions = data.suggestions
+  return (
+    Array.isArray(suggestions) && suggestions.every((suggestion) => typeof suggestion === 'string')
+  )
+}
+
+function rejectionSuggestions(argv: string[]): string[] {
+  const parsed = normalizeCommandPositionals(
+    COMMAND_SPECS,
+    parseArgs(
+      argv,
+      COMMAND_SPECS.map((spec) => spec.path),
+      COMMAND_SPECS
+    )
+  )
+  try {
+    validateCommandAndFlags(COMMAND_SPECS, parsed)
+  } catch (error) {
+    if (error instanceof RuntimeClientError && isSuggestionData(error.data)) {
+      return error.data.suggestions
+    }
+    throw error
+  }
+  throw new Error(`Expected validation to reject: ${argv.join(' ')}`)
+}
+
+describe('command and flag suggestions', () => {
+  it.each([
+    [['orchestration', 'status'], 'orchestration run-show --id <run_id>'],
+    [['orchestration', 'status'], 'orchestration worker-list --run <run_id>'],
+    [['orchestration', 'run-status'], 'orchestration run-show --id <run_id>'],
+    [['orchestration', 'run-status'], 'orchestration worker-list --run <run_id>'],
+    [
+      ['orchestration', 'start'],
+      'orchestration worker-start --spec <text> --worktree current --agent <agent>'
+    ],
+    [['terminal', 'kill'], 'terminal close --terminal <handle>'],
+    [['worktree', 'rm', '/tmp/old'], 'worktree rm --worktree <selector>'],
+    [['worktree', 'remove', '/tmp/old'], 'worktree rm --worktree <selector>'],
+    [['worktree', 'delete', '/tmp/old'], 'worktree rm --worktree <selector>'],
+    [['repo', 'show', 'acme'], 'repo show --repo <selector>']
+  ])('suggests %s -> %s', (argv, expected) => {
+    expect(rejectionSuggestions(argv)).toContain(expected)
+  })
+
+  it('does not trigger extra-positional suggestions for valid commands', () => {
+    expect(unknownCommandData(COMMAND_SPECS, ['worktree', 'rm']).suggestions).not.toContain(
+      'worktree rm --worktree <selector>'
+    )
+    expect(unknownCommandData(COMMAND_SPECS, ['worktree', 'remove']).suggestions).not.toContain(
+      'worktree rm --worktree <selector>'
+    )
+    expect(unknownCommandData(COMMAND_SPECS, ['repo', 'show']).suggestions).not.toContain(
+      'repo show --repo <selector>'
+    )
+    for (const argv of [
+      ['worktree', 'rm', '--worktree', 'active'],
+      ['worktree', 'remove', '--worktree', 'active'],
+      ['repo', 'show', '--repo', 'acme']
+    ]) {
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(
+          argv,
+          COMMAND_SPECS.map((spec) => spec.path),
+          COMMAND_SPECS
+        )
+      )
+      expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
+    }
+  })
+
+  it.each([
+    [['terminal', 'read', '--lines', '50'], 'limit'],
+    [['orchestration', 'inbox', '--lines', '10'], 'limit'],
+    [['agent', 'read', '--lines', '5'], 'limit'],
+    [['automations', 'runs', '--lines', '5'], 'limit'],
+    [['orchestration', 'worker-start', '--spec', 'x', '--title', 'T'], 'task-title'],
+    [['orchestration', 'task-create', '--spec', 'x', '--title', 'T'], 'task-title']
+  ])('ranks the accepted flag synonym first in %j', (argv, expected) => {
+    expect(rejectionSuggestions(argv)[0]).toBe(expected)
+  })
+
+  it('ignores a flag synonym the command does not accept', () => {
+    expect(rejectionSuggestions(['terminal', 'read', '--title', 'T'])).not.toContain('task-title')
+  })
+
+  it.each([
+    [['orchestration', 'run-show', '--run', 'run_1'], ['id']],
+    [['orchestration', 'run-use', '--run', 'run_1'], ['id']],
+    [['orchestration', 'worker-show', '--task', 'task_1'], ['dispatch']],
+    [['orchestration', 'worker-show', '--run', 'run_1'], ['dispatch']],
+    [['orchestration', 'worker-read', '--task', 'task_1'], ['dispatch']],
+    [['orchestration', 'worker-read', '--run', 'run_1'], ['dispatch']],
+    [['automations', 'runs', '--automation', 'auto_1'], ['id']],
+    [['automations', 'show', '--automation', 'auto_1'], ['id']],
+    [['automations', 'run', '--automation', 'auto_1'], ['id']]
+  ])('suggests the command flag alternative in %j', (argv, expected) => {
+    expect(rejectionSuggestions(argv)).toEqual(expected)
   })
 })
