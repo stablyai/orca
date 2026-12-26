@@ -2,66 +2,34 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { PluginHostResult } from '../../../../shared/plugins/workers/plugin-host-api'
 import {
-  PLUGIN_HOST_ID_MAX_LENGTH,
   PLUGIN_PROJECT_LIST_LIMIT,
   PLUGIN_WORKSPACE_LIST_LIMIT,
   pluginWorkspaceId
 } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../shared/project/catalog/hidden-projects'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
 import type { PluginHostServices } from './plugin-host-method-bindings'
+import type { PluginPairedRuntimeHosts } from './plugin-paired-runtime-hosts'
+import { listPluginRuntimeWorkspaces } from './plugin-host-runtime-workspace-list'
+import {
+  fitsPluginBounds,
+  LOCAL_PLUGIN_WORKSPACE_NAMING,
+  PLUGIN_WORKSPACE_LABEL_MAX,
+  pluginRepoRow,
+  projectPluginWorkspaceListing,
+  type PluginWorkspaceRow
+} from './plugin-workspace-listing-rows'
 
 type WorkspaceList = PluginHostResult<'workspace.list'>
 type WorkspaceStatus = NonNullable<WorkspaceList['workspaces'][number]['status']>
 
-// The parts of each runtime answer `workspace.list` and `project.list` read; the rest is dropped.
-const worktreeListAnswer = lazyZodSchema(() =>
-  z.object({
-    worktrees: z.array(
-      z.object({
-        id: z.string(),
-        repoId: z.string(),
-        displayName: z.string(),
-        path: z.string(),
-        branch: z.string().optional(),
-        hostId: z.string().optional(),
-        identity: z.object({ key: z.string() }).optional()
-      })
-    ),
-    totalCount: z.number().optional(),
-    truncated: z.boolean().optional()
-  })
-)
-const repoRow = lazyZodSchema(() =>
-  z.object({
-    id: z.string(),
-    kind: z.string().optional(),
-    displayName: z.string().optional(),
-    executionHostId: z.string().nullable().optional(),
-    connectionId: z.string().nullable().optional()
-  })
-)
-const repoListAnswer = lazyZodSchema(() => z.object({ repos: z.array(repoRow) }))
+// The parts of each runtime answer `project.list` and the status listing read; the rest is dropped.
 const projectListAnswer = lazyZodSchema(() =>
   z.object({
     repos: z.array(
       // A malformed `hiddenAt` reads as shown, as Orca's sidebar reads it, not as a failed list.
-      repoRow.extend({ path: z.string(), hiddenAt: z.number().optional().catch(undefined) })
-    )
-  })
-)
-const folderListAnswer = lazyZodSchema(() =>
-  z.object({
-    folderWorkspaces: z.array(
-      z.object({
-        id: z.string(),
-        name: z.string(),
-        folderPath: z.string(),
-        executionHostId: z.string().nullable().optional(),
-        connectionId: z.string().nullable().optional()
-      })
+      pluginRepoRow.extend({ path: z.string(), hiddenAt: z.number().optional().catch(undefined) })
     )
   })
 )
@@ -82,12 +50,6 @@ const worktreePsAnswer = lazyZodSchema(() =>
     truncated: z.boolean().optional()
   })
 )
-
-/** `refs/heads/main` reads as `main`; a detached or folder workspace has none. */
-function branchName(branch: string | undefined): string | null {
-  const name = branch?.replace(/^refs\/heads\//, '') ?? ''
-  return name || null
-}
 
 type WorkspaceStatuses = { byId: Map<string, WorkspaceStatus>; truncated: boolean }
 
@@ -160,84 +122,78 @@ function projectHostId(repo: {
   return getRepoExecutionHostId(repo)
 }
 
-const LABEL_MAX = 512
-
-/** Whether a row's ids and path fit the public bounds; one that does not is left out. */
-function fitsBounds(row: {
-  id: string
-  path: string
-  hostId: string | null
-  projectId?: string | null
-}): boolean {
-  return [row.id, row.path, row.hostId ?? '', row.projectId ?? ''].every(
-    (value) => value.length <= PLUGIN_HOST_ID_MAX_LENGTH
-  )
-}
-
 /**
- * `workspace.list`: Git worktrees (and folder projects), then project-group folders. With
- * `includeStatus`, each row Orca has a status for carries it. `statusSource` keys the shared
- * status listing (the runtime RPC the call came through).
+ * `workspace.list`: Git worktrees (and folder projects), then project-group folders, then with
+ * `pairedRuntimes` each paired Orca server's workspaces. With `includeStatus`, each of this Orca's
+ * rows it has a status for carries it. `statusSource` keys the shared status listing (the runtime
+ * RPC the call came through).
  */
 export async function listPluginWorkspaces(
   call: PluginRuntimeRpc,
   includeStatus: boolean,
-  statusSource: PluginStatusListingOwner = call
+  statusSource: PluginStatusListingOwner = call,
+  remote: { pairedRuntimes?: PluginPairedRuntimeHosts | null; signal?: AbortSignal } = {}
 ): Promise<WorkspaceList> {
-  const [listed, repos, folderList, statuses] = await Promise.all([
+  const [listed, repos, folders, statuses, runtime] = await Promise.all([
     call('worktree.list', { limit: PLUGIN_WORKSPACE_LIST_LIMIT }),
     call('repo.list', {}),
     call('folderWorkspace.list', undefined),
-    includeStatus ? workspaceStatuses(call, statusSource) : null
+    includeStatus ? workspaceStatuses(call, statusSource) : null,
+    listPluginRuntimeWorkspaces(remote.pairedRuntimes, remote.signal)
   ])
-  const { worktrees, totalCount, truncated } = worktreeListAnswer.parse(listed)
-  const repoRows = repoListAnswer.parse(repos).repos
-  const reposById = new Map(repoRows.map((repo) => [repo.id, repo]))
-  // Host ids keep the values host API 1.3 shipped: the row's recorded host, else null.
-  const withStatus = <Row extends { id: string }>(row: Row) => {
+  const local = projectPluginWorkspaceListing(
+    { listed, repos, folders },
+    LOCAL_PLUGIN_WORKSPACE_NAMING
+  )
+  const withStatus = (row: PluginWorkspaceRow): PluginWorkspaceRow => {
     const status = statuses?.byId.get(row.id)
     return status ? { ...row, status } : row
   }
-  const worktreeRows = worktrees.slice(0, PLUGIN_WORKSPACE_LIST_LIMIT).map((worktree) => {
-    const repo = reposById.get(worktree.repoId)
-    const folder = repo?.kind === 'folder'
-    return withStatus({
-      id: pluginWorkspaceId({ id: worktree.id, identityKey: worktree.identity?.key }),
-      kind: folder ? ('folder' as const) : ('worktree' as const),
-      name: worktree.displayName.slice(0, LABEL_MAX),
-      project: repo?.displayName?.slice(0, LABEL_MAX) || null,
-      projectId: worktree.repoId,
-      path: worktree.path,
-      branch: folder ? null : (branchName(worktree.branch)?.slice(0, LABEL_MAX) ?? null),
-      hostId: worktree.hostId ?? null
-    })
-  })
-  // Project-group folders have no repo row; their key is what selectors take.
-  const projectFolders = folderListAnswer.parse(folderList).folderWorkspaces.map((folder) =>
-    withStatus({
-      id: folderWorkspaceKey(folder.id),
-      kind: 'folder' as const,
-      name: folder.name.slice(0, LABEL_MAX),
-      project: null,
-      projectId: null,
-      path: folder.folderPath,
-      branch: null,
-      hostId: folder.executionHostId ?? null
-    })
+  // A server that answered is the authority on its own workspaces: its row takes the slot of a
+  // local twin, so the workspace stays listed even when the local rows fill the limit.
+  const answeredWorktrees = new Map(
+    runtime.hosts.flatMap(({ hostId, listing }) =>
+      listing.worktreeRows.map(({ rawId, row }) => [`${hostId}\n${rawId}`, row] as const)
+    )
   )
+  const placedRuntimeRows = new Set<PluginWorkspaceRow>()
+  const worktreeRows = local.worktreeRows.map(({ rawId, rawHostId, row }) => {
+    const runtimeRow = answeredWorktrees.get(`${rawHostId}\n${rawId}`)
+    if (!runtimeRow) {
+      return withStatus(row)
+    }
+    placedRuntimeRows.add(runtimeRow)
+    return runtimeRow
+  })
+  const projectFolders = local.projectFolders.map(withStatus)
   const room = PLUGIN_WORKSPACE_LIST_LIMIT - worktreeRows.length
-  const candidates = [...worktreeRows, ...projectFolders.slice(0, room)]
-  const workspaces = candidates.filter(fitsBounds)
+  const localCandidates = [...worktreeRows, ...projectFolders.slice(0, room)]
+  const runtimeCandidates = runtime.hosts.flatMap(({ listing }) => [
+    ...listing.worktreeRows.map(({ row }) => row).filter((row) => !placedRuntimeRows.has(row)),
+    ...listing.projectFolders
+  ])
+  const runtimeRoom = PLUGIN_WORKSPACE_LIST_LIMIT - localCandidates.length
+  const candidates = [...localCandidates, ...runtimeCandidates.slice(0, runtimeRoom)]
+  const workspaces = candidates.filter(fitsPluginBounds)
   return {
     workspaces,
     truncated:
-      truncated === true ||
-      (totalCount ?? worktrees.length) > worktreeRows.length ||
+      local.worktreesTruncated ||
       projectFolders.length > room ||
+      runtimeCandidates.length > runtimeRoom ||
+      runtime.hosts.some(({ listing }) => listing.worktreesTruncated) ||
       workspaces.length < candidates.length,
+    // Paired servers' rows never carry a status, so only this Orca's rows count.
     ...(statuses
-      ? { statusTruncated: statuses.truncated && workspaces.some((row) => !('status' in row)) }
-      : {})
+      ? {
+          statusTruncated:
+            statuses.truncated &&
+            localCandidates.some(
+              (row) => fitsPluginBounds(row) && !placedRuntimeRows.has(row) && !('status' in row)
+            )
+        }
+      : {}),
+    ...(runtime.skipped.length > 0 ? { skippedHosts: runtime.skipped } : {})
   }
 }
 
@@ -248,13 +204,15 @@ export async function listPluginProjects(
   const { repos } = projectListAnswer.parse(await call('repo.list', {}))
   const candidates = repos.slice(0, PLUGIN_PROJECT_LIST_LIMIT).map((repo) => ({
     id: repo.id,
-    name: (repo.displayName ?? '').slice(0, LABEL_MAX),
+    name: (repo.displayName ?? '').slice(0, PLUGIN_WORKSPACE_LABEL_MAX),
     kind: repo.kind === 'folder' ? ('folder' as const) : ('git' as const),
     hostId: projectHostId(repo),
     path: repo.path,
     hidden: isRepoHidden(repo)
   }))
-  const projects = candidates.filter((project) => project.id.length > 0 && fitsBounds(project))
+  const projects = candidates.filter(
+    (project) => project.id.length > 0 && fitsPluginBounds(project)
+  )
   return {
     projects,
     truncated: repos.length > PLUGIN_PROJECT_LIST_LIMIT || projects.length < candidates.length
