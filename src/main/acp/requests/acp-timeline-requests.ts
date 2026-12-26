@@ -6,6 +6,8 @@ import {
 } from '../../../shared/native-chat/tools/native-chat-tool-summary'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { fileChangeApprovalDetail } from '../../native-chat/agent-session-journal/item-lifecycle/journal-file-change-approval-detail'
+import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-timeline-bounded-patch'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   pendingAcpResolution,
@@ -55,7 +57,7 @@ export function acpPermissionPresentation(
       ...(toolName ? { toolName } : {}),
       ...(about ? { description: about } : {}),
       ...(plan ? { subject: plan } : {}),
-      detail: toolInputDetail(input),
+      detail: toolInputDetail(input) ?? proposedEdits(toolCall),
       options: options.map((option) => ({
         id: option.optionId,
         label: dialect?.permissionOptionLabel?.(option) ?? option.name,
@@ -145,6 +147,27 @@ function permissionReason({ title, rawInput, content }: ToolCallUpdate): string 
 function toolInputDetail(input: unknown): string | null {
   const detail = truncateToolDetail(formatToolInput(input))
   return detail === '' || detail === '{}' || detail === '[]' ? null : detail
+}
+
+const EDIT_DETAIL_LIMITS = { inlineHeadBytes: 64 * 1024 }
+
+/** The request's diffs, which its title leaves out. OpenCode's title is the file's path. */
+function proposedEdits({ title, content }: ToolCallUpdate): string | null {
+  const edits = (content ?? []).flatMap((block) => {
+    if (block.type !== 'diff') {
+      return []
+    }
+    const patch = boundedPatch(block.path, block.oldText ?? null, block.newText)
+    const hunks = patch.search(/^@@ /m)
+    return [
+      {
+        path: block.path,
+        label: block.path === title ? '' : `edit ${block.path}`,
+        diff: hunks === -1 ? '' : patch.slice(hunks).trimEnd()
+      }
+    ]
+  })
+  return fileChangeApprovalDetail(edits, EDIT_DETAIL_LIMITS)
 }
 
 /** The running call a request names, with its whole input; undefined once it settled or its turn ended. */
