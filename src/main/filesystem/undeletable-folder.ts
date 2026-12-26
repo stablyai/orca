@@ -84,9 +84,7 @@ export async function assertCheckoutDeletable(root: string): Promise<void> {
   if (process.platform === 'win32') {
     return
   }
-  try {
-    await lstat(root)
-  } catch {
+  if (!(await lstatIfPresent(root))) {
     return
   }
   if (!(await canDeleteEntries(dirname(root), [basename(root)]))) {

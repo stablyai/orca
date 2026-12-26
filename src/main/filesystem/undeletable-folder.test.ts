@@ -27,8 +27,15 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       const [folder] = await transparentFs.readdirWithFileTypes(checkout)
       vi.mocked(transparentFs.readdirWithFileTypes)
         .mockResolvedValueOnce(Array.from({ length: 200_000 }, () => folder))
-        .mockResolvedValue([])
-      await expect(assertCheckoutDeletable(checkout)).resolves.toBeUndefined()
+        // The first unreadable subfolder ends the check, so the test does not walk all of them.
+        .mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }))
+      await expect(assertCheckoutDeletable(checkout)).rejects.toThrow(/permission|denied|delete/i)
+    })
+
+    it('refuses the delete when the checkout itself cannot be read', async () => {
+      const failure = Object.assign(new Error('EIO: i/o error, lstat'), { code: 'EIO' })
+      vi.mocked(transparentFs.lstat).mockRejectedValue(failure)
+      await expect(assertCheckoutDeletable(checkout)).rejects.toBe(failure)
     })
 
     it('refuses the delete when an entry of a sticky folder cannot be read', async () => {
