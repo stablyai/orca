@@ -105,10 +105,11 @@ export function telemetryEventSampleRate(
   name: EventName,
   props: Readonly<Record<string, unknown>>,
   now: number,
-  savedTelemetry: () => TelemetrySettings | undefined
+  savedTelemetry: () => TelemetrySettings | undefined,
+  priority?: 'kept-mismatch'
 ): 0.05 | 0.1 | 0.01 | 0.001 | 0 | 1 {
   if (name === 'existing_session_started') {
-    return measuredKeepMismatch(props.wanted, props.ran_on) ? 1 : 0.05
+    return priority === 'kept-mismatch' ? 1 : 0.05
   }
   if (name === 'native_chat_message_sent') {
     const client = chatClient(props)
