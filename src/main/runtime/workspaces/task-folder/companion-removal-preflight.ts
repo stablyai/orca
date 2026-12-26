@@ -6,6 +6,7 @@ import {
   CheckoutIdentityRefusal,
   SUBMODULE_REMOVAL_REFUSAL
 } from '../../../../shared/worktree/removal/removal'
+import { assertCheckoutDeletable } from '../../../filesystem/undeletable-folder'
 import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
@@ -92,6 +93,7 @@ export async function assertCompanionMembersCleanForRemoval(args: {
       }
       throw error
     }
+    await assertCheckoutDeletable(member.checkoutPath)
     if (args.force) {
       continue
     }
