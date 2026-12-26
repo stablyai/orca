@@ -59,6 +59,8 @@ export type GitWorktreeInfo = {
   /** Git 2.36+ reports prunable registration; older Git needs a directory-existence probe. */
   prunable?: boolean
   prunableReason?: string
+  /** Read from Git's records without touching its folder: this WSL distro (true: one Orca can't name) is not known to run. */
+  uncheckedInWslDistro?: string | true
   /** Git lists the main checkout first; linked worktrees set false. */
   isMainWorktree: boolean
   /** Local delete failed after Git deregistration; list the leftover so Delete can retry. */
