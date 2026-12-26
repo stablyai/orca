@@ -36881,6 +36881,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Reinicie o Orca para abrir uma janela. Se você escolher “Depois”, o Orca continuará em execução sem abrir uma janela.",
     "title": "O Orca foi atualizado no disco",
     "message": "O Orca foi atualizado neste computador enquanto estava em execução.",
     "detailWithVersions": "A versão {{installedVersion}} está instalada agora, mas esta janela ainda executa {{runningVersion}}. Até que o Orca reinicie, alguns painéis e arquivos podem falhar ao abrir.",
