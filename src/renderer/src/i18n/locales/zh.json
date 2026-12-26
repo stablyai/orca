@@ -3771,20 +3771,15 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "无法解析 PR 基础引用",
-        "3db83fc58a": "没有可用于附件的远程项目路径",
         "ba6cb77082": "无法连接到项目",
         "chooseOrAddProjectBeforeWorkspace": "创建工作区前，请选择或添加项目",
         "folderWorkspaceCreateFailedTitle": "文件夹工作区创建失败",
         "folderWorkspaceCreateFailedMessage": "无法创建文件夹工作区，请查看上方错误详情，然后重试",
         "setupAgentStartupPolicySaveFailed": "保存设置启动行为失败",
         "5f3d2c8a1b": "解析 MR 基础分支失败",
-        "dropPartiallyAttached_one": "{{count}} 项中有 {{failureCount}} 项无法附加",
-        "dropPartiallyAttached_other": "{{count}} 项中有 {{failureCount}} 项无法附加",
-        "dropPartiallyAttached": "{{count}} 项中有 {{failureCount}} 项无法附加",
         "githubLinkUnresolvedForProject": "无法加载 {{repository}}#{{number}}，请确认它存在、你有权访问，并且它属于所选项目的 origin 或 upstream 仓库",
         "githubItemUnresolved": "创建工作区前无法解析该 GitHub 事项",
         "folderSetupSupportCheckFailed": "无法确认此主机是否运行文件夹设置脚本，请重试",
-        "addAttachmentFailed": "添加附件失败。",
         "sparseError": {
           "emptyDirectories": "请至少输入一个相对于仓库的目录。",
           "invalidDirectories": "请使用相对于仓库的目录，不要使用根目录或上级路径。",
@@ -9347,6 +9342,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "该文件夹位于 {{value0}} 中，而不是 {{value1}}",
           "outsideDistro": "请选择 {{value0}} 内的文件夹",
+          "typedPath": "请输入 Linux 路径，或 \\\\wsl.localhost\\{{value0}} 下的路径",
           "underDistro": "此主机只能添加 \\\\wsl.localhost\\{{value0}} 下的文件夹"
         },
         "RemoteFileBrowserEntryList": {
@@ -32644,6 +32640,9 @@
         "showLess": "收起",
         "showMore": "展开",
         "showEarlier": "显示更早的",
+        "earlierFailed": "无法显示更早的",
+        "readFailed": "无法读取此事项",
+        "activityFailed": "无法读取",
         "place": "{{index}} / {{total}}",
         "deleted": "此事项已被删除",
         "moreLinks": "还有 {{count}} 个链接",

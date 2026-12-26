@@ -472,7 +472,7 @@
 3 src/renderer/src/app-shell/ipc-events/app-lifetime-ipc-bridge.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/bot-deep-link-ipc-bridge.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/browser/browser-request-ipc-bridge.ts:wildcard
-1 src/renderer/src/app-shell/ipc-events/direct-ssh/ssh-managed-server-state-effects.ts:wildcard
+1 src/renderer/src/app-shell/ipc-events/direct-ssh/converted-ssh-active-workspace.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/mobile-driver/mobile-terminal-close-ipc-bridge.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/mobile-driver/runtime-file-position.ts:wildcard
 1 src/renderer/src/app-shell/ipc-events/native-app/os-markdown-file-open-bridge.ts:wildcard

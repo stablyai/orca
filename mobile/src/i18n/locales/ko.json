@@ -8980,6 +8980,7 @@
         "links": "링크",
         "activity": "활동",
         "showEarlier": "이전 활동 보기",
+        "earlierFailed": "이전 활동을 표시하지 못했습니다.",
         "showLess": "접기",
         "showMore": "더 보기",
         "placeOf": "{{total}}개 중 {{index}}번째",

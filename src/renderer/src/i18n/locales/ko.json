@@ -3758,7 +3758,6 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "PR의 기준 브랜치를 확인하지 못했습니다.",
-        "3db83fc58a": "이 호스트에 첨부 파일에 사용할 수 있는 프로젝트 경로가 없습니다.",
         "ba6cb77082": "프로젝트에 연결하지 못했습니다.",
         "chooseOrAddProjectBeforeWorkspace": "워크스페이스를 만들기 전에 프로젝트를 선택하거나 추가하세요.",
         "folderWorkspaceCreateFailedTitle": "폴더 워크스페이스를 만들지 못했습니다",
@@ -3767,11 +3766,7 @@
         "githubLinkUnresolvedForProject": "{{repository}}#{{number}}을(를) 불러올 수 없습니다. 항목이 존재하는지, 접근 권한이 있는지, 선택한 프로젝트의 origin 또는 upstream 저장소에 속하는지 확인하세요.",
         "githubItemUnresolved": "워크스페이스를 만들기 전에 GitHub 항목을 확인하지 못했습니다.",
         "5f3d2c8a1b": "MR의 기준 브랜치를 확인하지 못했습니다.",
-        "dropPartiallyAttached_one": "{{count}} 항목 중 {{failureCount}}을(를) 첨부할 수 없습니다.",
-        "dropPartiallyAttached_other": "항목 {{count}}개 중 {{failureCount}}개를 첨부하지 못했습니다.",
-        "dropPartiallyAttached": "항목 {{count}}개 중 {{failureCount}}개를 첨부하지 못했습니다.",
         "folderSetupSupportCheckFailed": "이 호스트가 폴더 설정 스크립트를 실행하는지 확인하지 못했습니다. 다시 시도하세요.",
-        "addAttachmentFailed": "첨부 파일을 추가하지 못했습니다.",
         "sparseError": {
           "emptyDirectories": "저장소 기준 상대 디렉터리를 하나 이상 입력하세요.",
           "invalidDirectories": "루트 경로나 상위 경로가 아닌 저장소 기준 상대 디렉터리를 사용하세요.",
@@ -9336,6 +9331,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "해당 폴더는 {{value1}}이(가) 아니라 {{value0}}에 있습니다.",
           "outsideDistro": "{{value0}} 안의 폴더를 선택하세요.",
+          "typedPath": "Linux 경로나 \\\\wsl.localhost\\{{value0}} 아래의 경로를 입력하세요.",
           "underDistro": "이 호스트는 \\\\wsl.localhost\\{{value0}} 아래의 폴더만 추가할 수 있습니다."
         },
         "RemoteFileBrowserEntryList": {
@@ -32942,7 +32938,10 @@
         "place": "{{index}} / {{total}}",
         "next": "다음 항목",
         "loading": "항목 로드 중…",
-        "showEarlier": "이전 활동 보기"
+        "showEarlier": "이전 활동 보기",
+        "earlierFailed": "이전 활동을 표시하지 못했습니다.",
+        "readFailed": "이 항목을 읽지 못했습니다.",
+        "activityFailed": "읽지 못했습니다."
       },
       "activity": {
         "canceled": "· 이 항목을 취소함",

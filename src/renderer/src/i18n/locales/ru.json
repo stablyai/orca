@@ -5135,7 +5135,6 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "Не удалось определить базовую ветку PR.",
-        "3db83fc58a": "На этом компьютере нет доступного пути проекта для вложений.",
         "ba6cb77082": "Не удалось подключиться к проекту.",
         "chooseOrAddProjectBeforeWorkspace": "Выберите или добавьте проект перед созданием рабочего пространства.",
         "folderWorkspaceCreateFailedTitle": "Не удалось создать рабочее пространство папки",
@@ -5144,13 +5143,7 @@
         "githubLinkUnresolvedForProject": "Не удалось загрузить {{repository}}#{{number}}. Убедитесь, что он существует, у вас есть к нему доступ и он относится к репозиторию origin или upstream выбранного проекта.",
         "githubItemUnresolved": "Не удалось найти элемент GitHub перед созданием рабочего пространства.",
         "5f3d2c8a1b": "Не удалось определить базовую ветку MR.",
-        "dropPartiallyAttached_one": "Не удалось прикрепить {{failureCount}} из {{count}} элемента.",
-        "dropPartiallyAttached_other": "Не удалось прикрепить {{failureCount}} из {{count}} элемента.",
-        "dropPartiallyAttached_few": "Не удалось прикрепить {{failureCount}} из {{count}} элементов.",
-        "dropPartiallyAttached_many": "Не удалось прикрепить {{failureCount}} из {{count}} элементов.",
-        "dropPartiallyAttached": "Не удалось прикрепить {{failureCount}} из {{count}} элементов.",
         "folderSetupSupportCheckFailed": "Не удалось проверить, выполняет ли этот сервер скрипты настройки папок. Повторите попытку.",
-        "addAttachmentFailed": "Не удалось добавить вложение.",
         "sparseError": {
           "emptyDirectories": "Укажите хотя бы один каталог относительно репозитория.",
           "invalidDirectories": "Используйте каталоги относительно репозитория, а не корневые или родительские пути.",
@@ -11002,6 +10995,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Эта папка находится в {{value0}}, а не в {{value1}}.",
           "outsideDistro": "Выберите папку внутри {{value0}}.",
+          "typedPath": "Введите путь Linux или путь внутри \\\\wsl.localhost\\{{value0}}.",
           "underDistro": "Этот компьютер может добавлять папки только из \\\\wsl.localhost\\{{value0}}."
         },
         "CacheTimer": {
@@ -33538,6 +33532,9 @@
         "previous": "Предыдущий элемент",
         "next": "Следующий элемент",
         "showEarlier": "Показать более ранние",
+        "earlierFailed": "Не удалось показать более ранние.",
+        "readFailed": "Не удалось прочитать этот элемент.",
+        "activityFailed": "Не удалось прочитать.",
         "place": "{{index}} / {{total}}",
         "deleted": "Этот элемент был удалён.",
         "moreLinks": "Ещё ссылок: {{count}}",

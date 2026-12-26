@@ -192,7 +192,7 @@
 20 src/main/runtime/orchestration/db/peer-runs/peer-run-store.ts
 6 src/main/runtime/orchestration/db/peer-runs/peer-worker-report-queries.ts
 2 src/main/runtime/orchestration/db/questions/question-states-read.ts
-19 src/main/runtime/orchestration/db/questions/question-threads.ts
+17 src/main/runtime/orchestration/db/questions/question-threads.ts
 2 src/main/runtime/orchestration/db/questions/readerless-run-questions.ts
 2 src/main/runtime/orchestration/db/questions/run-question-takers.ts
 2 src/main/runtime/orchestration/db/reader-worker/orchestration-reader-client.ts

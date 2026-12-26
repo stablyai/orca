@@ -8415,6 +8415,7 @@
         "links": "链接",
         "activity": "活动",
         "showEarlier": "显示更早的",
+        "earlierFailed": "无法显示更早的",
         "showLess": "收起",
         "showMore": "展开",
         "placeOf": "第 {{index}} 项，共 {{total}} 项",

@@ -17,7 +17,7 @@ export function createCrewOrchestrationChanges(
     workerStatusChanged: (dispatchId, change, workerSessionId) => {
       getWorkerTerminalAutoReleaseScheduler(host.service).dispatchChanged(dispatchId)
       workers.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
-      retireStrandedWorkerMailMonitor(host.service, () => orchestration.openedDb, dispatchId)
+      retireStrandedWorkerMailMonitor(host.key, () => orchestration.openedDb, dispatchId)
       tellBotsOfDispatch(deps, dispatchId, change, workerSessionId)
     },
     federatedWorkersChanged: (dispatchIds) => tellBotsOfPairedWorkers(deps, dispatchIds),
