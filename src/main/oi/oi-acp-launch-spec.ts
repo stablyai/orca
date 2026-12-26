@@ -11,6 +11,7 @@ import {
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 // Chats and terminals share oi's event store; `-s <id>` reopens one and `-c` the latest in the folder.
+// oi reads `--` as an ordinary argument, so a resume flag after it still opens that session.
 const OI_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: [],
   resumeAgents: ['oi'],
@@ -19,7 +20,8 @@ const OI_SESSION_HISTORY: StructuredAgentSessionHistory = {
     resumeInvocationFromOptions(args, {
       targetless: ['-c', '--continue'],
       markers: ['-s', '--session']
-    })
+    }),
+  parseResumeAfterTerminator: true
 }
 
 // oi adds the folder's AGENTS.md to its system prompt when the session starts.
