@@ -94,7 +94,10 @@ function unwrapCli429LimitLine(trimmed: string): string | null {
 
 /** The meter a "You've hit your … limit" line names; null when the text is no such line. */
 function hitLimitMeter(trimmed: string): string | undefined | null {
-  const hit = (HIT_LIMIT.exec(trimmed) ?? WRAPPED_HIT_LINE.exec(trimmed))?.[1]
+  const hit = (
+    HIT_LIMIT.exec(trimmed) ??
+    (NON_429_HTTP_STATUS.test(trimmed) ? null : WRAPPED_HIT_LINE.exec(trimmed))
+  )?.[1]
   return hit === undefined ? null : LIMIT_METERS.get(hit.toLowerCase().trim())
 }
 

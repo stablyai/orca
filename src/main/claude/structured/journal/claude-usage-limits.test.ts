@@ -78,6 +78,7 @@ it.each([
   "API Error: Request rejected (429) · A: B: C: You've hit your gateway: Claude AI usage limit reached|1768483800 (HTTP 429, rate_limit_error)",
   "You've reached your rate limit.",
   "You've reached your limit of 60 requests per minute.",
+  "You've reached your session limit · resets 1:30pm (HTTP 503)",
   "API Error: Request rejected (429) · You've reached your rate limit. (HTTP 429)"
 ])(
   'rejects throttles, bad labels, unknown hints, gateway-only text, non-429 trailers, prose, and >3 labels (%s)',
