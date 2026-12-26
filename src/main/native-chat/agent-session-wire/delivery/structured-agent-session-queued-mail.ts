@@ -1,5 +1,5 @@
-import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
+import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { SqlJournalQueuedMessages } from '../../agent-session-journal/store/journal-sql-queued-messages'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isOrchestrationMessage } from '../../../../shared/agent-session/journal/agent-session-message-source'

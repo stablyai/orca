@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
-import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { bindOrcadStopTerminalAdmission } from '../../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { TerminalUpdateAdmission } from '../../../../runtime/terminal/stop/terminal-update-admission'
 import {
