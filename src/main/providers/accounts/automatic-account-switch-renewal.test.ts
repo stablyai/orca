@@ -1,4 +1,14 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
+import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
+import { makeCodexAccounts, makeReading } from './automatic-switch.test-fixture'
+import { resolveNextHostAccount } from './next-account-resolution'
+import * as fbCd from '../../../shared/settings/account-fallback-cooldowns'
+import { afterEach, describe, onTestFinished, expect, it, vi } from 'vitest'
 import type * as telemetryClient from '../../telemetry/client'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import * as resume from '../../codex/history/resume/codex-resume-account-eligibility'
@@ -264,3 +274,161 @@ it.each(['v1:m:b:x.w.10080', 'v1:m:b:all', 'b'])(
     expect(t.marks()).toEqual({ 'v1:m:a:all': UNTIL })
   }
 )
+
+const DAY = 24 * HOUR
+
+type ResolveInput = Parameters<typeof resolveNextHostAccount>[0]
+type PickInput = Pick<ResolveInput, 'observations' | 'cooldowns'> & {
+  active: string
+  order?: string[]
+  at?: number
+}
+
+function codexPicker(ids: string[]) {
+  const root = mkdtempSync(join(tmpdir(), 'orca-resolver-early-reset-'))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  const accounts = makeCodexAccounts(root, ids)
+  const pick = ({ active, order = ids, at = NOW, ...input }: PickInput) =>
+    resolveNextHostAccount({
+      ...input,
+      provider: 'codex',
+      settings: { codexManagedAccounts: accounts, providerAccountOrder: { codex: order } },
+      launchEnv: {},
+      activeAccount: { id: active, home: accounts.find((a) => a.id === active)!.managedHomePath },
+      affectedChats: [],
+      skipHistoryCheck: true,
+      recordsRenewed: true,
+      now: at
+    })
+  return { accounts, pick }
+}
+
+it('picks the first account in saved order that an early reset freed', async () => {
+  const { pick } = codexPicker(['a', 'b', 'c', 'd'])
+  const week = (id: string) => `v1:m:${id}:x.w.10080`
+  const [aEnds, bEnds, cEnds, dEnds] = [5.2, 3.7, 2.1, 5.3].map((days) => NOW + days * DAY)
+  const cooldowns = {
+    [week('a')]: aEnds,
+    'v1:m:a:all': aEnds + 17_000,
+    [week('b')]: bEnds,
+    [week('c')]: cEnds,
+    [week('d')]: dEnds
+  }
+  const saved = { ...cooldowns }
+  const usage = (readings: Record<string, readonly [number, number]>) => ({
+    cooldowns,
+    observations: indexAccountUsageObservations(
+      null,
+      Object.entries(readings).map(([accountId, weekly]) => {
+        const at = { session: [0, NOW + 4 * HOUR] as const, weekly, updatedAt: NOW - HOUR }
+        return { accountId, rateLimits: makeReading('codex', accountId, at) }
+      })
+    )
+  })
+  const freed = usage({
+    a: [100, aEnds],
+    b: [100, bEnds],
+    c: [8, NOW + 6.5 * DAY],
+    d: [35, NOW + 6.7 * DAY]
+  })
+  expect(await pick({ ...freed, active: 'a' })).toEqual({
+    renewed: [week('c')],
+    candidate: { id: 'c', label: 'c@example.test' }
+  })
+  expect(await pick({ ...freed, active: 'a', order: ['a', 'b', 'd', 'c'] })).toMatchObject({
+    renewed: [week('d')],
+    candidate: { id: 'd' }
+  })
+  const firstFreed = usage({ a: [0, NOW + 7 * DAY], b: [100, bEnds], d: [100, dEnds] })
+  expect(await pick({ ...firstFreed, active: 'c' })).toMatchObject({
+    renewed: [week('a'), 'v1:m:a:all'],
+    candidate: { id: 'a' }
+  })
+  expect(cooldowns).toEqual(saved)
+})
+
+it('blocks an unnamed mark everywhere from the moment its 5h window could explain it', async () => {
+  const { accounts, pick } = codexPicker(['b', 'a'])
+  const until = NOW + 6 * HOUR
+  const at = NOW + 50 * 60_000
+  const reading = makeReading('codex', 'a', {
+    session: [0, NOW + 4 * HOUR],
+    weekly: [8, NOW + 6 * DAY],
+    updatedAt: NOW
+  })
+  const observations = indexAccountUsageObservations(reading, [])
+  const cooldowns = { 'v1:m:a:all': until }
+  const settings = {
+    automaticAccountSwitching: true,
+    activeCodexManagedAccountId: 'b',
+    codexManagedAccounts: accounts,
+    accountCooldowns: { codex: cooldowns }
+  }
+  const service = {
+    cachedAccountUsage: () => observations,
+    cachedAntigravityAccounts: () => [],
+    cachedUsageRevision: () => 1
+  }
+  const [getSettings, getService] = [() => settings, () => service]
+  const hold = switchTargetHold('codex', getSettings, getService)
+  const nextReset = (t: number) =>
+    earliestOtherCoolingDownAccountResetAt('codex', settings, t, service)
+  const pickAt = (t: number) => pick({ observations, cooldowns, active: 'b', at: t })
+  expect([hold('a', undefined, at - 1), nextReset(at - 1)]).toEqual([undefined, undefined])
+  expect(await pickAt(at - 1)).toMatchObject({ candidate: { id: 'a' }, renewed: ['v1:m:a:all'] })
+  expect([hold('a', undefined, at), nextReset(at)]).toEqual([until, until])
+  expect(await pickAt(at)).toMatchObject({ reason: 'all-cooling-down' })
+})
+
+describe('provider-dated marks after an early reset', () => {
+  const MIN = 60_000
+  const [t3, t4] = [NOW + 3 * HOUR, NOW + 4 * HOUR]
+  const [d2, d5, d7] = [NOW + 2 * DAY, NOW + 5 * DAY, NOW + 7 * DAY]
+  const [week, all] = ['v1:m:a:x.w.10080', 'v1:m:a:all']
+  const reading = (used = 0, end = d7, session = 0) =>
+    makeReading('codex', 'a', { session: [session, t4], weekly: [used, end], updatedAt: NOW })
+  const fresh = reading()
+  const claude = { ...fresh, provider: 'claude' as const }
+  const live = { ...fresh.usageMetadata, source: 'live-session' as const }
+  const full = reading(100, d5)
+  const old = { ...fresh, updatedAt: NOW - 25 * MIN }
+  type Case = [string, string, number, ProviderRateLimits, boolean?]
+  const kept: Case[] = [
+    ['a session read before the limit', all, NOW + 290 * MIN, old],
+    ['an unnamed Claude mark', all, d5, claude],
+    ['a reset only 10 minutes later', week, d2, reading(98, d2 + 10 * MIN)],
+    ['a full session beside a healthy week', all, t3, reading(10, d5, 100)],
+    ['a full week beside a healthy session', all, t3, full],
+    ['a Claude model without a meter', 'v1:m:a:c.ordinaryWeekly', d2, claude],
+    ['a full Fable week', 'v1:m:a:c.fableWeekly', d2, { ...claude, fableWeekly: full.weekly }],
+    ['a credit limit', 'v1:m:a:x.credits', d2, fresh],
+    ['a failed reading', week, d2, { ...fresh, status: 'error', error: 'network' }],
+    ['a live-session reading', week, d2, { ...fresh, usageMetadata: live }],
+    ['a guess newer than the reading', week, t4, { ...fresh, updatedAt: NOW - 2 * HOUR }, true]
+  ]
+  it.each(kept)('keeps blocking for %s', (_, key, until, limits, guess) => {
+    const provider = limits.provider === 'claude' ? 'claude' : 'codex'
+    const obs = indexAccountUsageObservations(limits, [])
+    const accountCooldowns = { [provider]: { [key]: until } }
+    const fallback = guess && { accountFallbackCooldowns: accountCooldowns }
+    const settings = { accountCooldowns, ...fallback }
+    expect(fbCd.activeCooldownKeys(settings, provider, obs, NOW)).toEqual([key])
+  })
+
+  it('ignores a prebuilt usage index from another service or revision', () => {
+    const settings = { accountCooldowns: { codex: { [week]: d2 } } }
+    const service = (weekEnds: number) => {
+      const obs = indexAccountUsageObservations(reading(8, weekEnds), [])
+      return { cachedAccountUsage: () => obs, cachedUsageRevision: () => 2 }
+    }
+    const observations = service(d2).cachedAccountUsage()
+    for (const [other, revision] of [
+      [true, 2],
+      [false, 1]
+    ] as const) {
+      const svc = service(d7)
+      const indexed = { service: other ? service(d2) : svc, revision, observations }
+      expect(fbCd.effectiveProviderCooldowns(settings, 'codex', svc, NOW, indexed)).toEqual({})
+    }
+  })
+})

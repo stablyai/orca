@@ -12,7 +12,6 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import {
@@ -100,7 +99,7 @@ export async function switchAccountAfterLimit(
   if (
     after >= now ||
     !deps.canPrepare() ||
-    (provider === 'claude' && CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => launchEnv[name]?.trim()))
+    initialSwitchStop(provider, launchEnv, false) === 'external_login'
   ) {
     return stop?.(initialSwitchStop(provider, launchEnv, after >= now))
   }

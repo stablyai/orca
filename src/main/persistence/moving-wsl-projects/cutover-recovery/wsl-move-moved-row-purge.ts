@@ -12,7 +12,10 @@ import type {
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import {
+  wslMoveJournalKey,
+  wslMoveRewriteDrives
+} from '../../../../shared/wsl-move/wsl-move-cutover'
 import { isLocalWslMoveRow, wslMoveHostDistro } from '../quiescence/wsl-move-scope-guard'
 import {
   canProveRepoIdsNotWslMoved,
@@ -61,6 +64,7 @@ export type WslMovedRowPurgeVerdict =
   | 'unsettled'
   | 'mapped_drive'
   | 'folder'
+  | 'stayed_workspace'
   | 'unrecorded'
   | 'no_guid'
   | 'no_fresh_answer'
@@ -153,11 +157,15 @@ export function wslMovedRowPurgeVerdicts(
       return 'unsettled'
     }
     // Until downgrade targets pass the floor (#74345), which keeps a mapped-drive or folder move's chats; remove then.
-    if ((owner.mappedDrives?.length ?? 0) > 0) {
+    if (wslMoveRewriteDrives(owner).length > 0) {
       return 'mapped_drive'
     }
     if (ref.kind === 'folder') {
       return 'folder'
+    }
+    // Tabs, texts and chats of a workspace the move left here are kept under this row.
+    if (owner.unmovedWorktreePaths?.length) {
+      return 'stayed_workspace'
     }
     const projectRef = ref.kind === 'repo' ? { repoId: ref.id } : { folderWorkspaceId: ref.id }
     const recorded =

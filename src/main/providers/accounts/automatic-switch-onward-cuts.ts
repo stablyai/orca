@@ -266,9 +266,7 @@ export function createManagedRollbackRecorder(
   current: () => boolean,
   superseded: Error,
   renewed: readonly string[] | undefined,
-  resolveCooldown: () => {
-    explicit: Record<string, number>
-    guessed: Record<string, number>
+  resolveCooldown: () => Record<'explicit' | 'guessed', Record<string, number>> & {
     resetAt: number
   } = () => ({ explicit: {}, guessed: {}, resetAt: Infinity }),
   handledIds: readonly string[] = [],
@@ -276,7 +274,7 @@ export function createManagedRollbackRecorder(
 ) {
   let undo: (() => void) | undefined
   return {
-    beforeCommit: (stillIdle) => {
+    beforeCommit: (stillIdle: () => boolean) => {
       const at = deps.now()
       const cd = resolveCooldown()
       if (!stillIdle() || !current() || (!onward && cd.resetAt <= at)) {
@@ -296,7 +294,11 @@ export function createManagedRollbackRecorder(
       }
     },
     rollback: () => undo?.(),
-    watchTimeout: (selectP, expectedId, sameHost) =>
+    watchTimeout: (
+      selectP: Parameters<typeof onTimedOutSelect>[0],
+      expectedId: string,
+      sameHost: () => boolean
+    ) =>
       onTimedOutSelect(selectP, expectedId, (ok) => {
         if (!ok && sameHost()) {
           undo?.()

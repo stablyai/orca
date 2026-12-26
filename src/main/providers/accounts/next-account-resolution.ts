@@ -168,7 +168,8 @@ export async function resolveNextHostAccount(input: {
   const cooldownIndex = codec.indexProviderCooldowns(provider, effCd)
   const coolingDown: CoolingDownCandidate[] = []
   const names = settings.managedAccountDisplayNames
-  const flags = {
+  const flags: Record<Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck'>, boolean> &
+    Partial<Record<SkippedAccountCandidate['reason'], boolean>> = {
     historyBlocked: false,
     coolingDown: false,
     notSignedIn: false,
@@ -308,11 +309,8 @@ export async function resolveNextHostAccount(input: {
           now
         )
       : undefined
-  return {
-    reason,
-    ...(skipped.length ? { skipped } : {}),
-    ...(cooldownRoom ? { cooldownRoom } : {})
-  }
+  const details = skipped.length ? { skipped } : {}
+  return { reason, ...details, ...(cooldownRoom ? { cooldownRoom } : {}) }
 }
 
 /** `resolveNextHostAccount`, logging why no account could take over. */

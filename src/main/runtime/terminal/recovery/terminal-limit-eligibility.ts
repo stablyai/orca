@@ -20,10 +20,10 @@ import { effectiveProviderCooldowns } from '../../../../shared/settings/account-
 import { STALE_THRESHOLD_MS as STALE } from '../../../rate-limits/service/service-types'
 import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
-import type { AgyQuotaGroup } from '../../../antigravity/agy-quota-group'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-route'
-import { antigravitySignInHoldsNativeLogin } from '../../../antigravity/antigravity-chat-sign-in'
+import type { AgyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { savedChatAuthIsPersonal } from '../../../antigravity/chat/antigravity-chat-route'
+import { antigravitySignInHoldsNativeLogin } from '../../../antigravity/chat/antigravity-chat-sign-in'
 
 export type LimitScope = 'claude' | 'fable' | 'codex' | AgyQuotaGroup
 export type LimitUsage = Pick<

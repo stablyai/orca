@@ -2,7 +2,7 @@ import {
   claimHostMallocTunables,
   dropInheritedOrcaIdentityEnv,
   withHostProcessBootstrap
-} from '../ipc/pty/host-env/host-process-bootstrap'
+} from '../pty/host-env/host-process-bootstrap'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
 import { probeMacosLoginSessionAlive } from '../providers/shell-launch/macos/tcc-login-shell'
@@ -110,8 +110,7 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
         message: errorMessage(error)
       })
     } finally {
-      shutdownDeadline.cancel()
-      process.exit(0)
+      shutdownDeadline.finish()
     }
   }
 
@@ -159,20 +158,19 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
     log: daemonLog,
     ...(deathWatch ? { onAuthenticatedClientPair: () => deathWatch.notifyClientActivity() } : {}),
     onIdleShutdown: () => {
-      shutdownDeadline.cancel()
       deathWatch?.stop()
       shuttingDown = true
       daemonLog.log('shutdown', { reason: 'idle' })
-      process.exit(0)
+      shutdownDeadline.finish()
     },
     onRpcShutdown: () => {
-      shutdownDeadline.cancel()
-      process.exit(0)
+      shutdownDeadline.finish()
     },
     onShutdownRequested: beginShutdown
   })
 
   await server.start()
+  shutdownDeadline.exitIfStarted()
   deathWatch?.start()
 
   reportDaemonReady(readyIdentity, daemonLog)

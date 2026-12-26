@@ -1,36 +1,52 @@
 import { randomUUID } from 'node:crypto'
-import { ipcMain, type BrowserWindow, type IpcMainEvent } from 'electron'
-import {
-  PROJECT_MOVE_PAUSE_PROTOCOL,
-  projectMovePauseResponseSchema,
-  type ProjectMovePauseRequest,
-  type ProjectMovePauseResponse
-} from '../../../shared/project/move/project-move-pause'
 import type {
   WorkspaceSleepOutcome,
   WorkspaceSleepRequest
 } from '../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { addFanoutListener, addFanoutListeners } from '../../runtime/events/event-listener-fanout'
+import {
+  openProjectMovePauseChannel,
+  type ProjectMovePauseChannel,
+  type ProjectMovePauseWindow
+} from './project-move-pause-window'
 
 type SleepRuntime = {
   sleepWorkspaces: (request: WorkspaceSleepRequest) => Promise<WorkspaceSleepOutcome[]>
 }
 
+type WindowPause = ProjectMovePauseWindow & {
+  ids: string[]
+  /** Of `ids`, the ones this window owns: it resolves where they sleep; a tab window only follows. */
+  ownedIds: Set<string>
+  channel: ProjectMovePauseChannel
+}
+
+/** The windows drawing a workspace, its owner first; none when its owner is not open. */
+export type ProjectMovePauseWindowsOf = (worktreeId: string) => readonly ProjectMovePauseWindow[]
+
+// Every window is asked at once, so each is the limit for all of them together.
+const PREPARE_TIMEOUT_MS = 20_000
+const PERSIST_TIMEOUT_MS = 120_000
+
 /** Known stop receipts survive a renderer failure so the mover can journal partial progress. */
 export class ProjectMovePauseError extends Error {
   constructor(
     cause: unknown,
-    readonly outcomes: readonly WorkspaceSleepOutcome[]
+    readonly outcomes: readonly WorkspaceSleepOutcome[],
+    /** The window that could not pause its part, unless it is the main one or gone. */
+    readonly windowTitle?: string
   ) {
     super(errorMessage(cause), { cause })
     this.name = 'ProjectMovePauseError'
   }
 }
 
-/** Caller holds the move fence; verify every stop outcome before export and journal partial outcomes on rejection. Main stops; renderer confirms persistence. */
+/**
+ * Caller holds the move fence; verify every stop outcome before export and journal partial outcomes on rejection.
+ * Main stops; each window drawing a workspace gets its sleep notices, and confirms their persistence.
+ */
 export async function pauseWorkspacesForProjectMove(
-  mainWindow: BrowserWindow,
+  windowsOf: ProjectMovePauseWindowsOf,
   runtime: SleepRuntime,
   worktreeIds: readonly string[]
 ): Promise<WorkspaceSleepOutcome[]> {
@@ -38,130 +54,116 @@ export async function pauseWorkspacesForProjectMove(
   if (ids.length === 0) {
     return []
   }
-  const webContents = mainWindow.webContents
-  if (mainWindow.isDestroyed() || webContents.isDestroyed()) {
-    throw new Error('project_move_pause_renderer_unavailable')
-  }
   const requestId = randomUUID()
-  let unavailable = false
-  let waiting:
-    | {
-        finish: (response?: ProjectMovePauseResponse, error?: Error) => void
-      }
-    | undefined
-  const onUnavailable = (): void => {
-    unavailable = true
-    waiting?.finish(undefined, new Error('project_move_pause_renderer_unavailable'))
-  }
-  const onNavigation = (
-    _event: Electron.Event,
-    _url: string,
-    inPlace: boolean,
-    mainFrame: boolean
-  ): void => {
-    if (mainFrame && !inPlace) {
-      onUnavailable()
-    }
-  }
-  const onResponse = (event: IpcMainEvent, value: unknown): void => {
-    if (event.sender !== webContents) {
-      return
-    }
-    const response = projectMovePauseResponseSchema.safeParse(value)
-    if (!response.success || response.data.requestId !== requestId) {
-      return
-    }
-    waiting?.finish(response.data)
-  }
-  const ask = (
-    request: ProjectMovePauseRequest,
-    timeoutMs: number
-  ): Promise<ProjectMovePauseResponse> => {
-    if (unavailable) {
-      return Promise.reject(new Error('project_move_pause_renderer_unavailable'))
-    }
-    return new Promise((resolve, reject) => {
-      const finish = (response?: ProjectMovePauseResponse, error?: Error): void => {
-        clearTimeout(timer)
-        waiting = undefined
-        if (error) {
-          reject(error)
-        } else if (response?.phase === 'error') {
-          reject(new Error(response.error))
-        } else if (response?.phase !== request.phase) {
-          reject(new Error('project_move_pause_invalid_phase'))
-        } else {
-          resolve(response)
-        }
-      }
-      const timer = setTimeout(
-        () => finish(undefined, new Error('project_move_pause_renderer_timeout')),
-        timeoutMs
-      )
-      waiting = { finish }
-      try {
-        webContents.send('ui:projectMovePause', request)
-      } catch {
-        onUnavailable()
-      }
-    })
-  }
-  const releaseListeners = [
-    addFanoutListener(ipcMain, 'ui:projectMovePauseResponse', onResponse),
-    addFanoutListener(mainWindow, 'closed', onUnavailable),
-    addFanoutListeners(webContents, ['destroyed', 'render-process-gone'], onUnavailable),
-    addFanoutListener(webContents, 'did-start-navigation', onNavigation)
-  ]
-  const envelope = { requestId, protocol: PROJECT_MOVE_PAUSE_PROTOCOL } as const
+  const drawnBy = new Map(ids.map((id) => [id, windowsOf(id)]))
+  const pauses = pausesByWindow(drawnBy, requestId)
   let outcomes: WorkspaceSleepOutcome[] = []
-  try {
-    const prepared = await ask({ ...envelope, phase: 'prepare', worktreeIds: ids }, 20_000)
-    if (
-      prepared.phase !== 'prepare' ||
-      prepared.targets.length !== ids.length ||
-      new Set(prepared.targets.map((target) => target.worktreeId)).size !== ids.length ||
-      prepared.targets.some((target) => !ids.includes(target.worktreeId))
-    ) {
-      throw new Error('project_move_pause_invalid_scope')
-    }
-    if (unavailable) {
+  // A window that reloaded, or got a workspace or tab since, never paused or saved it.
+  const assertSameWindows = (): void => {
+    if (pauses.some(({ channel }) => channel.isGone())) {
       throw new Error('project_move_pause_renderer_unavailable')
     }
+    for (const [id, windows] of drawnBy) {
+      const now = windowsOf(id)
+      if (
+        now.length !== windows.length ||
+        now.some(({ window }, index) => window !== windows[index].window)
+      ) {
+        throw new Error('project_move_pause_windows_changed')
+      }
+    }
+  }
+  try {
+    const targets = await inEachWindow(pauses, async ({ ids: drawn, ownedIds, channel }) => {
+      const prepared = await channel.ask('prepare', { worktreeIds: drawn }, PREPARE_TIMEOUT_MS)
+      if (!namesExactly(prepared.targets, drawn)) {
+        throw new Error('project_move_pause_invalid_scope')
+      }
+      return prepared.targets.filter((target) => ownedIds.has(target.worktreeId))
+    })
+    assertSameWindows()
     outcomes = await runtime.sleepWorkspaces({
-      targets: prepared.targets,
+      targets: targets.flat(),
       markChatsAsleep: false,
       projectMovePauseId: requestId
     })
-    if (
-      outcomes.length !== ids.length ||
-      new Set(outcomes.map((outcome) => outcome.worktreeId)).size !== ids.length ||
-      outcomes.some((outcome) => !ids.includes(outcome.worktreeId))
-    ) {
+    if (!namesExactly(outcomes, ids)) {
       throw new Error('project_move_pause_invalid_outcomes')
     }
-    await ask(
-      {
-        ...envelope,
-        phase: 'persist',
-        successfulWorktreeIds: outcomes
-          .filter((outcome) => !outcome.failure)
-          .map((outcome) => outcome.worktreeId)
-      },
-      120_000
+    const slept = new Set(
+      outcomes.filter((outcome) => !outcome.failure).map((outcome) => outcome.worktreeId)
     )
+    assertSameWindows()
+    await inEachWindow(pauses, ({ ids: drawn, channel }) =>
+      channel.ask(
+        'persist',
+        { successfulWorktreeIds: drawn.filter((id) => slept.has(id)) },
+        PERSIST_TIMEOUT_MS
+      )
+    )
+    assertSameWindows()
     return outcomes
   } catch (error) {
-    throw new ProjectMovePauseError(error, outcomes)
+    throw error instanceof WindowPauseFailure
+      ? new ProjectMovePauseError(error.cause, outcomes, error.windowTitle)
+      : new ProjectMovePauseError(error, outcomes)
   } finally {
-    if (!unavailable) {
-      try {
-        webContents.send('ui:projectMovePause', { ...envelope, phase: 'release' })
-      } catch {
-        /* The renderer no longer holds a live reservation. */
-      }
-    }
-    for (const release of releaseListeners) {
-      release()
+    for (const { channel } of pauses) {
+      channel.release()
     }
   }
+}
+
+class WindowPauseFailure extends Error {
+  constructor(
+    cause: unknown,
+    readonly windowTitle?: string
+  ) {
+    super(errorMessage(cause), { cause })
+  }
+}
+
+function inEachWindow<T>(
+  pauses: readonly WindowPause[],
+  step: (pause: WindowPause) => Promise<T>
+): Promise<T[]> {
+  return Promise.all(
+    pauses.map((pause) =>
+      step(pause).catch((error: unknown) => {
+        // A window that closed or reloaded is not there to be closed; trying again is enough.
+        throw new WindowPauseFailure(error, pause.channel.isGone() ? undefined : pause.title)
+      })
+    )
+  )
+}
+
+function pausesByWindow(
+  drawnBy: ReadonlyMap<string, readonly ProjectMovePauseWindow[]>,
+  requestId: string
+): WindowPause[] {
+  const pauses = new Map<ProjectMovePauseWindow['window'], WindowPause>()
+  if ([...drawnBy.values()].some((windows) => windows.length === 0)) {
+    throw new Error('renderer_unavailable')
+  }
+  for (const [id, windows] of drawnBy) {
+    for (const [index, drawing] of windows.entries()) {
+      const pause = pauses.get(drawing.window) ?? {
+        ...drawing,
+        ids: [],
+        ownedIds: new Set<string>(),
+        channel: openProjectMovePauseChannel(drawing, requestId)
+      }
+      pauses.set(drawing.window, pause)
+      pause.ids.push(id)
+      if (index === 0) {
+        pause.ownedIds.add(id)
+      }
+    }
+  }
+  return [...pauses.values()]
+}
+
+function namesExactly(rows: readonly { worktreeId: string }[], ids: readonly string[]): boolean {
+  const named = new Set(rows.map((row) => row.worktreeId))
+  return rows.length === ids.length && named.size === ids.length && ids.every((id) => named.has(id))
 }

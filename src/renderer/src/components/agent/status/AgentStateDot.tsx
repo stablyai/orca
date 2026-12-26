@@ -1,8 +1,8 @@
 import React from 'react'
 import { Activity, Check, CircleCheck, CircleDashed, CircleStop } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
+import { useTranslate } from '@/i18n/use-translate'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import {
@@ -19,35 +19,6 @@ import type { AgentListStatus } from '../../../../../shared/agent-status/present
 // Share state glyphs across agent surfaces. Keep the agent identity icon separate; completion uses a check while sidebar StatusIndicator uses an emerald dot/tooltip.
 
 export type AgentDotState = AgentListStatus
-
-/** Return the accessible label shared by every visual agent-state marker. Pass the render's t
- *  where a memoized caller must follow a language switch. */
-export function agentStateLabel(state: AgentDotState, t: Translate = translate): string {
-  switch (state) {
-    case 'working':
-      return t('auto.components.AgentStateDot.working', 'Working')
-    case 'monitoring':
-      return t('auto.components.AgentStateDot.monitoring', 'Monitoring background tasks')
-    case 'blocked':
-      return t('auto.components.AgentStateDot.blocked', 'Blocked')
-    case 'waiting':
-      return t('auto.components.AgentStateDot.waiting', 'Waiting for input')
-    case 'interrupted':
-      return t('auto.components.AgentStateDot.interrupted', 'Interrupted')
-    case 'failed':
-      return t('auto.components.AgentStateDot.failed', 'Failed')
-    case 'done':
-      return t('auto.components.AgentStateDot.done', 'Done')
-    case 'idle':
-      return t('auto.components.AgentStateDot.idle', 'Idle')
-    case 'unverifiable':
-      return t('auto.components.AgentStateDot.unverifiable', 'No recent update')
-    case 'unconfirmed':
-      return t('auto.components.AgentStateDot.unconfirmed', 'Couldn’t confirm')
-    case 'permission':
-      return t('auto.components.AgentStateDot.permission', 'Needs attention')
-  }
-}
 
 type Props = {
   state: AgentDotState

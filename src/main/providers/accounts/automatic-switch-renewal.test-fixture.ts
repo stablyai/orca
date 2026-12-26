@@ -119,7 +119,8 @@ export async function createRenewalRig(
       resolveHome: () => ({ kind: 'ready', managedHomePath })
     }))
   )
-  const cache = rateLimits[provider === 'claude' ? 'inactiveClaudeCache' : 'inactiveCodexCache']
+  const { readings, inactiveClaude, inactiveCodex } = rateLimits['parts']
+  const cache = provider === 'claude' ? inactiveClaude.cache : inactiveCodex.cache
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host selection path runs with isolated fixture homes.
   const codexDeps = {
@@ -196,7 +197,7 @@ export async function createRenewalRig(
       accountUsage: async () => {
         const id = active()
         const read = () => {
-          const live = rateLimits['state'][provider]
+          const live = readings.current[provider]
           return live?.usageMetadata?.readingAccount?.accountId === id ? live : null
         }
         return { scope: id, account: { key: id, read, refresh: () => false } }
@@ -248,13 +249,10 @@ export async function createRenewalRig(
       ),
     /** A usage reading of the selected account. */
     readLive: (usedPercent: number, resetsAt: number) =>
-      rateLimits['updateState']({
-        ...rateLimits['state'],
-        [provider]: makeReading(provider, active(), {
-          weekly: [usedPercent, resetsAt],
-          updatedAt: clock
-        })
-      }),
+      readings.set(
+        provider,
+        makeReading(provider, active(), { weekly: [usedPercent, resetsAt], updatedAt: clock })
+      ),
     attachOn: async (sessionId: string, account: string) => {
       attachingOn = account
       const params = hostTestAttachParams(null, {
