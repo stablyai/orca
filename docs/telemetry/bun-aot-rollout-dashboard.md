@@ -42,7 +42,7 @@ Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row
 
 | `phase`   | Sent                                                                      | Fields                                                             |
 | --------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| absent    | A start or a failed start, as before                                      | `daemon_kind`, `helper_switch` (daemon and sidecar)                |
+| absent    | A start or a failed start, as before                                      | `daemon_kind`, `helper_switch` (daemon and sidecar, good starts)   |
 | `adopted` | Once per terminal daemon the app found already running                    | `uptime_bucket`, `daemon_app_version_match`                        |
 | `exited`  | A helper ended after a good start, up to 3 per helper and session         | `uptime_bucket`, `exit_code` or `exit_signal`                      |
 | `busy`    | Once per terminal daemon runtime and session, after five bursts of output | `busy_reply_ms`, `busy_reply_max_ms`                               |
@@ -50,10 +50,10 @@ Apps after 1.4.321 add rows to `bun_aot_runtime_health`. `phase` says what a row
 
 - `busy` is sent once per daemon runtime and session, after five bursts of heavy output (256 KB within 250 ms, at least 10 s apart). `busy_reply_ms` is the median and `busy_reply_max_ms` the slowest time the daemon took to answer an empty request then. Ctrl+C and typing wait about as long.
 - `adopted`, `memory` and `busy` rows for Node are a 10% sample and carry `sample_rate`. Bun rows are never sampled.
-- Quitting, idle stops and planned restarts are not `exited`. `SIGTERM` usually means Orca stopped a helper that no longer answered. The Electron backend reports a signal as `exit_code` 128 + n. A daemon this app did not start has neither field.
+- Quitting, idle stops and planned restarts are not `exited`. A scanner stopped for missing a request deadline is not either, even if it had to be killed, so the scanner's `exit_free_pct` below misses those. `SIGTERM` usually means Orca stopped a helper that no longer answered. The Electron backend reports a signal as `exit_code` 128 + n. A daemon this app did not start has neither field.
 - `daemon_kind = 'provider_relay'` still runs on Bun on Linux and Windows. Filter on `terminal` for the slow-output daemon.
 - `daemon_build` says which Bun build a daemon row is about: `jit` is the one Macs download, `aot` is `orca-runtime`, which is fast only in builds that read the `*-daemon-v3` switches. Bun rows without it come from older, slow builds. A Node row carries it only when Node took over from that build.
-- `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is missing, such as not downloaded yet). In builds with a `*-daemon-v3` switch, a terminal daemon row reports that switch. It is absent when the launch never asked it, such as for people outside the Bun rollout.
+- `helper_switch` is what the helper's own switch said: `on`, `killed`, `all_killed`, `breaker`, `opted_out`, `not_in_rollout` or `no_binary` (selected, but the file is missing, such as not downloaded yet). In builds with a `*-daemon-v3` switch, a terminal daemon row reports that switch if it was asked in this app session, and otherwise the older daemon switch, such as `macos-daemon` on macOS below 13.5. A good start reports the last answer that helper's switch gave in this app session, even if this launch did not ask it, such as a sidecar restarted on Node after Bun failed. It is absent when the switch was never asked, such as for people outside the Bun rollout, and on provider relay rows on Linux and Windows. Failed-start and fallback rows never carry it, whatever the switch said.
 - `xterm_fast_path` is on Node terminal daemon rows only: whether xterm's fast path was on when the app started or found that daemon. An `adopted` daemon from another version may be too old to have it. Compare `true` with `false` within one version. A rollout percentage picks the same installs each time, so also compare them with their own earlier rows.
 
 **Response during heavy output**
@@ -243,6 +243,8 @@ The `*-daemon-v2` names are retired: 1.4.323 reads them but has an older, slower
 - **AppImages run it from their extracted copy.** Until that copy exists they use Node.
 - **One failed start turns it off** for that app version on that install. `auto_disabled` then has an `error_code` that starts with `jit_daemon_`, the role's older name. The other helpers are not affected, and their failures do not affect it. A start that hangs delays the first terminal by about 4 s, once per version.
 - **Killing it or opting out** leaves a running daemon alone. The next one is Node.
+
+`selected` counts only installs where a daemon then started, on Bun or Node, because failed starts and fallbacks do not carry `helper_switch`.
 
 ```sql
 SELECT properties.app_version AS version,
