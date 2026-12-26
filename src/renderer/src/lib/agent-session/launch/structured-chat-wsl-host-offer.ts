@@ -7,13 +7,13 @@ import type { Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { readWslHostOfferGate } from '@/components/sidebar/project-admission/host-selection/wsl-host-offer'
+import { readWslHostOfferGate } from '@/runtime/hosts/wsl/wsl-host-offer'
 import {
   runningWslDistroAsHost,
   runWslDistroAsHost,
   subscribeWslDistroHostRuns
-} from '@/components/sidebar/project-admission/host-selection/wsl-host-offer-actions'
-import { addWslHostDistro } from '@/components/sidebar/host-admission/wsl/add-wsl-host-distro'
+} from '@/runtime/hosts/wsl/wsl-host-offer-actions'
+import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { openWslMoveDialogFor } from '@/components/wsl-move/wsl-move-entry'
 import {
@@ -21,6 +21,7 @@ import {
   wslMoveProjectOfWorkspace
 } from '@/components/wsl-move/wsl-move-scope-rows'
 import type { WslMoveRowRef } from '../../../../../shared/wsl-move/wsl-move-driver-types'
+import { wslSetVersion2Command } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 /** Flat so a shallow-compared selector can return it. */
@@ -30,6 +31,8 @@ export type WslHostChatOffer = {
   projectId: string
   /** The distro is already a host and the setting is on, so only the move remains. */
   hostReady: boolean
+  /** The project is offline here altogether, not just for chats. */
+  bridgeOffline?: true
 }
 
 export type WslHostChatAction = {
@@ -44,6 +47,7 @@ export type WslHostChatOfferState = Parameters<typeof readWslHostOfferGate>[0] &
   repos: Parameters<typeof wslMoveProjectOfWorkspace>[0]['repos']
   folderWorkspaces?: Parameters<typeof wslMoveProjectOfWorkspace>[0]['folders']
   runtimeEnvironments: Parameters<typeof findWslHostForDistro>[0]
+  wslBridgeOffline?: boolean
 }
 
 export function readWslHostChatOffer(
@@ -64,6 +68,7 @@ export function readWslHostChatOffer(
     distro: project.distro,
     projectKind: project.ref.kind,
     projectId: project.ref.id,
+    ...(state.wslBridgeOffline ? { bridgeOffline: true as const } : {}),
     hostReady:
       isWslHostsSettingOn(state.settings) &&
       findWslHostForDistro(state.runtimeEnvironments, project.distro) !== null
@@ -81,7 +86,17 @@ export function readWslHostChatOfferForLaunch(
     : null
 }
 
-export function wslHostChatOfferText(t: Translate = translate): string {
+export function wslHostChatOfferText(
+  { bridgeOffline, distro }: WslHostChatOffer,
+  t: Translate = translate
+): string {
+  if (bridgeOffline) {
+    return t(
+      'wslMove.offline.refusal',
+      'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}',
+      { distro, command: wslSetVersion2Command(distro) }
+    )
+  }
   return t(
     'components.native-chat.explicitChatWslMoveToHost',
     'Chat is not available in a WSL folder opened from Windows. Run the project on a WSL host to chat there, or open the agent in a terminal.'

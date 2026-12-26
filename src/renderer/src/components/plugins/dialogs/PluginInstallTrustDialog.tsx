@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../ui/dialog'
-import type { PluginInstallTrustPrompt } from '../presentation/plugin-install-trust'
+import type { PluginInstallTrustPrompt } from '@/store/plugins/installation/plugin-install-trust'
 
 function trustTitle(prompt: PluginInstallTrustPrompt, t: Translate = translate): string {
   if (prompt.kind === 'local-folder' || prompt.kind === 'dev-folder') {
