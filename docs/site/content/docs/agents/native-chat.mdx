@@ -7,7 +7,7 @@ import { Callout } from '@/components/docs/prose'
 
 Chat UI is a conversation view with a transcript, composer, and agent controls. Choosing Chat for a supported agent starts eligible new sessions in Orca's **structured chat**, which communicates directly with the agent and keeps session state in Orca so the tab and its conversation can be restored after an app restart.
 
-Structured chat covers **Claude**, **Codex**, **Grok**, **OpenCode** (including 2.x), **Pi**, **OMP**, **Antigravity**, **GitHub Copilot**, **Kimi Code**, **Cursor**, **Hermes**, **Kiro**, **Goose**, **Auggie**, **Gemini CLI**, **Factory Droid**, **Kilo Code**, **MiMo Code**, **Qwen Code**, **Muse Code**, and **DeepSeek Harness**. Agents without a structured implementation, SSH sessions, and sessions in a WSL folder opened from Windows use terminal-backed Chat UI or the terminal instead.
+Structured chat covers **Claude**, **Codex**, **Grok**, **OpenCode** (including 2.x), **Pi**, **OMP**, **Antigravity**, **GitHub Copilot**, **Kimi Code**, **Cursor**, **Hermes**, **Kiro**, **Goose**, **Auggie**, **Gemini CLI**, **Factory Droid**, **Kilo Code**, **MiMo Code**, **Qwen Code**, **Muse Code**, and **DeepSeek Harness**. Agents without a structured implementation, SSH sessions, and sessions in a WSL folder opened from Windows or in a Windows project that runs in WSL use terminal-backed Chat UI or the terminal instead.
 
 Existing terminal-backed chats use a transcript view over an agent running in a terminal. These keep their original form; changing an agent's Chat or CLI choice does not convert existing sessions.
 
@@ -19,7 +19,7 @@ During first-run onboarding you can choose Chat UI or Terminal, select an agent,
 
 ## Structured chat
 
-Structured chat is available for eligible sessions on local macOS, Linux, and native Windows, and for workspaces on a paired [Remote Orca Server](/docs/remote-servers) that owns them. SSH sessions and sessions in a WSL folder opened from Windows continue to use terminal-backed Chat UI, and agents without a structured implementation stay on the terminal. Existing terminal sessions remain terminal sessions.
+Structured chat is available for eligible sessions on local macOS, Linux, and native Windows, and for workspaces on a paired [Remote Orca Server](/docs/remote-servers) that owns them. SSH sessions, and sessions in a WSL folder opened from Windows or in a Windows project that runs in WSL, continue to use terminal-backed Chat UI, and agents without a structured implementation stay on the terminal. Existing terminal sessions remain terminal sessions.
 
 ### Agent-specific requirements & behavior
 
