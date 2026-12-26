@@ -1,5 +1,6 @@
 import {
   AGENT_SESSION_AVAILABILITY_METHOD,
+  agentSessionAvailabilityVersionsPending,
   decodeAgentSessionAvailabilityFrame,
   type AgentSessionAgentAvailability
 } from '../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
@@ -23,7 +24,10 @@ export type HostStructuredAgentAvailabilityOwner = {
 type Resource = {
   executionHostId: string
   holders: number
+  /** Latest display snapshot (may be provisional while version checks are still pending). */
   model: HostStructuredAgentAvailability
+  /** Latest settled snapshot for launch acquisition; never holds provisional data. */
+  settledModel: HostStructuredAgentAvailability
   first?: Promise<void>
   /** Set while a stream is open; a lost one reopens on the next acquire, keeping the model. */
   close: (() => void) | null
@@ -42,26 +46,52 @@ function availabilityKey(
 }
 
 function open(key: string, resource: Resource, target: RuntimeClientTarget): void {
-  const { promise, resolve: settled } = Promise.withResolvers<void>()
-  resource.first = promise
+  let barrier: PromiseWithResolvers<void> | null = Promise.withResolvers<void>()
+  resource.first = barrier.promise
   let unsubscribe: (() => void) | null = null
+  const resolveBarrier = (): void => {
+    const pending = barrier
+    barrier = null
+    pending?.resolve()
+  }
   const close = (): void => {
     resource.close = null
-    settled()
+    resolveBarrier()
     unsubscribe?.()
   }
   // Only this open's stream, while its entry is current, may publish or be lost.
   const live = (): boolean => resources.get(key) === resource && resource.close === close
-  const settle = (byAgent: ReadonlyMap<string, AgentSessionAgentAvailability>): void => {
-    settled()
+  const settle = (
+    byAgent: ReadonlyMap<string, AgentSessionAgentAvailability>,
+    versionsPending: boolean
+  ): void => {
+    // An early snapshot shows the installed agents, but callers waiting for the version-checked
+    // answer keep waiting for the settled one. A subsequent pending recheck renews the barrier.
+    if (versionsPending) {
+      if (!barrier) {
+        barrier = Promise.withResolvers<void>()
+        resource.first = barrier.promise
+      }
+    } else {
+      resource.settledModel = { state: 'received', byAgent }
+      resolveBarrier()
+    }
     resource.model = { state: 'received', byAgent }
     listeners.notify()
   }
   const lose = (): void => {
     if (live()) {
-      close()
+      let changed = false
+      if (resource.settledModel.state === 'pending') {
+        resource.settledModel = { state: 'unavailable' }
+        changed = true
+      }
       if (resource.model.state === 'pending') {
         resource.model = { state: 'unavailable' }
+        changed = true
+      }
+      close()
+      if (changed) {
         listeners.notify()
       }
     }
@@ -75,7 +105,7 @@ function open(key: string, resource: Resource, target: RuntimeClientTarget): voi
       onEvent: (frame) => {
         const byAgent = live() ? decodeAgentSessionAvailabilityFrame(frame) : null
         if (byAgent) {
-          settle(byAgent)
+          settle(byAgent, agentSessionAvailabilityVersionsPending(frame))
         }
       },
       onError: lose,
@@ -104,7 +134,13 @@ export function acquireHostStructuredAgentAvailability(
         resources.delete(staleKey)
       }
     }
-    resource = { executionHostId: owner.executionHostId, holders: 0, model: NOT_READY, close: null }
+    resource = {
+      executionHostId: owner.executionHostId,
+      holders: 0,
+      model: NOT_READY,
+      settledModel: NOT_READY,
+      close: null
+    }
     resources.set(key, resource)
   }
   if (!resource.close) {
@@ -137,6 +173,18 @@ export function readHostStructuredAgentAvailability(
   return runtimeId === undefined
     ? NOT_READY
     : (resources.get(availabilityKey(executionHostId, runtimeId, pairingRevision))?.model ??
+        NOT_READY)
+}
+
+/** The host's last settled snapshot (never provisional) for launch acquisition. */
+export function readSettledHostStructuredAgentAvailability(
+  executionHostId: string,
+  runtimeId: string | null | undefined,
+  pairingRevision: number | undefined
+): HostStructuredAgentAvailability {
+  return runtimeId === undefined
+    ? NOT_READY
+    : (resources.get(availabilityKey(executionHostId, runtimeId, pairingRevision))?.settledModel ??
         NOT_READY)
 }
 

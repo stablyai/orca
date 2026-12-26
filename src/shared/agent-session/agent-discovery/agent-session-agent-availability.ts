@@ -29,6 +29,9 @@ export type AgentSessionAgentAvailability = (
 export type AgentSessionAvailabilityFrame = {
   type: 'availability'
   agents: AgentSessionAgentAvailability[]
+  /** Set on an early snapshot whose installed agents are known but whose `--version` checks are
+   *  still running; a later snapshot replaces it. Older hosts omit it. */
+  versionsPending?: true
 }
 
 const MAX_AGENTS = 128
@@ -76,4 +79,14 @@ export function decodeAgentSessionAvailabilityFrame(
     )
   }
   return byAgent
+}
+
+/** Whether an availability frame is an early snapshot still waiting for `--version` checks. */
+export function agentSessionAvailabilityVersionsPending(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'versionsPending' in value &&
+    value.versionsPending === true
+  )
 }

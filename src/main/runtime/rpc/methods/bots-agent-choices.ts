@@ -50,9 +50,13 @@ function availabilitySnapshot(
       resolve(agents)
     }
     const timer = setTimeout(() => settle(null), AVAILABILITY_WAIT_MS)
-    release = runtime.subscribeStructuredAgentAvailability((agents) =>
-      settle(new Map(agents.map((entry) => [entry.agent, entry])))
-    )
+    // An early snapshot lists the installed agents before their `--version` checks finish, so a
+    // too-old CLI still reads as usable there; only a snapshot with every check settled answers.
+    release = runtime.subscribeStructuredAgentAvailability((agents, publication) => {
+      if (!publication?.versionsPending) {
+        settle(new Map(agents.map((entry) => [entry.agent, entry])))
+      }
+    })
     // A snapshot already taken answers inside subscribe, before `release` was assigned.
     if (done) {
       release()

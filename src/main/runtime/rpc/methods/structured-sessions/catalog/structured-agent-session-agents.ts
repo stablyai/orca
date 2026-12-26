@@ -57,11 +57,13 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
       if (stream.isClosed()) {
         return
       }
-      release = ctx.runtime.subscribeStructuredAgentAvailability((agents) => {
+      release = ctx.runtime.subscribeStructuredAgentAvailability((agents, publication) => {
         const frame: AgentSessionAvailabilityFrame = {
           type: 'availability',
           // Expose only agents the client can open.
-          agents: agents.filter(({ agent }) => clientReadsStructuredSessionAgent(ctx, agent))
+          agents: agents.filter(({ agent }) => clientReadsStructuredSessionAgent(ctx, agent)),
+          // An early snapshot, sent before every `--version` check finished.
+          ...(publication?.versionsPending ? { versionsPending: true as const } : {})
         }
         emit(frame)
       })

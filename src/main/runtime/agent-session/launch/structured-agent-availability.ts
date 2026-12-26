@@ -29,8 +29,12 @@ import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-
 import { normalizePathEntry } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { withCliCommandLookupPass } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
 
+/** `versionsPending`: some agents' installed-release checks of this snapshot are still running. */
+export type StructuredAgentAvailabilityPublication = { versionsPending: boolean }
+
 export type StructuredAgentAvailabilityReader = (
-  agents: readonly AgentSessionAgentAvailability[]
+  agents: readonly AgentSessionAgentAvailability[],
+  publication?: StructuredAgentAvailabilityPublication
 ) => void
 
 // Why: these pick the profile-loading shell the check's environment is captured from.
@@ -241,6 +245,8 @@ export function installStructuredAgentAvailability(
 ) {
   const readers = new Set<StructuredAgentAvailabilityReader>()
   let latest: readonly AgentSessionAgentAvailability[] | undefined
+  let latestSettled: readonly AgentSessionAgentAvailability[] | undefined
+  let latestVersionsPending = false
   let pass = 0
   const derive = (capture = true): void => {
     const mine = ++pass
@@ -248,27 +254,57 @@ export function installStructuredAgentAvailability(
     void (capture ? recaptureHostShellEnvironment() : Promise.resolve())
       .catch(() => undefined)
       .then(() =>
-        withCliCommandLookupPass(() =>
-          Promise.all(
-            STRUCTURED_AGENT_RUNTIME_METADATA.map(
-              async (agent): Promise<AgentSessionAgentAvailability> => {
-                const [host, chatProgram] = await Promise.all([
-                  observeHostAgent(agent, runtime),
-                  observeChatProgram(agent, runtime)
-                ])
-                return { ...host, chatProgram }
-              }
+        withCliCommandLookupPass(() => {
+          // Why: each `--version` check can take up to 5 s, and the + menu shows loading rows until
+          // a snapshot arrives. Publish once every chat program is known, with an agent's earlier
+          // answer (or `unknown`) until its check finishes, then update as checks settle.
+          const earlier = new Map((latestSettled ?? latest)?.map((entry) => [entry.agent, entry]))
+          const rows: {
+            agent: string
+            host: AgentSessionAgentAvailability | undefined
+            chatProgram: AgentSessionAgentAvailability['chatProgram']
+          }[] = STRUCTURED_AGENT_RUNTIME_METADATA.map((metadata) => ({
+            agent: metadata.definition.agent,
+            host: undefined,
+            chatProgram: undefined
+          }))
+          const publish = (): void => {
+            // A newer pass supersedes this one, so nothing is owed after it.
+            if (mine !== pass || rows.some((row) => row.chatProgram === undefined)) {
+              return
+            }
+            const versionsPending = rows.some((row) => row.host === undefined)
+            const agents = rows.map(
+              ({ agent, host, chatProgram }): AgentSessionAgentAvailability => ({
+                ...(host ?? earlier.get(agent) ?? { agent, state: 'unknown' }),
+                agent,
+                chatProgram
+              })
             )
+            latest = agents
+            latestVersionsPending = versionsPending
+            if (!versionsPending) {
+              latestSettled = agents
+            }
+            readers.forEach((read) => read(agents, { versionsPending }))
+          }
+          return Promise.all(
+            rows.map(async (row, index) => {
+              const metadata = STRUCTURED_AGENT_RUNTIME_METADATA[index]
+              await Promise.all([
+                observeHostAgent(metadata, runtime).then((host) => {
+                  row.host = host
+                  publish()
+                }),
+                observeChatProgram(metadata, runtime).then((chatProgram) => {
+                  row.chatProgram = chatProgram
+                  publish()
+                })
+              ])
+            })
           )
-        )
+        })
       )
-      .then((agents) => {
-        // A newer pass supersedes this one, so nothing is owed after it.
-        if (mine === pass) {
-          latest = agents
-          readers.forEach((read) => read(agents))
-        }
-      })
   }
   store?.onSettingsChanged?.((updates) => {
     if (HEALTH_SETTINGS.some((key) => key in updates)) {
@@ -284,8 +320,15 @@ export function installStructuredAgentAvailability(
     /** Reads the latest snapshot and every later one; returns the release. */
     subscribe(read: StructuredAgentAvailabilityReader): () => void {
       readers.add(read)
-      if (latest) {
-        read(latest)
+      // Preserve replay of the last settled roster during an in-flight provisional refresh so
+      // settled-only callers (e.g. bots.agentChoices) do not block on superseding refreshes.
+      if (latestSettled && latestVersionsPending) {
+        read(latestSettled, { versionsPending: false })
+        if (readers.has(read) && latest) {
+          read(latest, { versionsPending: true })
+        }
+      } else if (latest) {
+        read(latest, { versionsPending: latestVersionsPending })
       }
       return () => readers.delete(read)
     }
