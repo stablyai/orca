@@ -83,7 +83,8 @@ export class LocalHookAdmission {
   }
 
   notifyFirst(source: AgentHookSource, body: unknown, paneKey: string): void {
-    if (!this.firstLocalHook) {
+    // Why: Orca installs no hooks for a custom agent, so its report must not settle the hook decision.
+    if (!this.firstLocalHook || source === 'custom') {
       return
     }
     const agent = source === 'claude' ? (this.claudeHookAgent(body, paneKey) ?? 'claude') : source
