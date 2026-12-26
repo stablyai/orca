@@ -245,6 +245,23 @@ export async function readAdoptedRootAgentForeground(
   }
 }
 
+/** What a fresh process-table name at a local owner says is in front. Unlike the launched-agent
+ *  read, it names `agent` on Windows and takes no other program for it. */
+export async function readNamedAgentForeground(
+  controller: Pick<RuntimePtyController, 'confirmForegroundProcess'> | null | undefined,
+  ptyId: string,
+  agent: TuiAgent
+): Promise<LaunchedAgentForeground> {
+  try {
+    return judgeFreshForeground(
+      (await controller?.confirmForegroundProcess?.(ptyId)) ?? null,
+      agent
+    )
+  } catch {
+    return 'unknown'
+  }
+}
+
 async function confirmAgentNameAtOwner(
   controller: Pick<RuntimePtyController, 'confirmForegroundProcess'> | null | undefined,
   ptyId: string,

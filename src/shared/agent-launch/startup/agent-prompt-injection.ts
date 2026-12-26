@@ -6,10 +6,6 @@ import {
 } from './claude-pasted-text-chip'
 import { terminalDisplayWidth } from '../../terminal/display-width/terminal-display-width'
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../orchestration/orchestration-timing-budgets'
-import {
-  iterateTerminalInputChunks,
-  TERMINAL_INPUT_CHUNK_MAX_BYTES
-} from '../../terminal/input/terminal-input'
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 
@@ -111,7 +107,8 @@ const HELD_PROMPT_TEXT_MIN_CHARS = 32
 const OPENCODE_PASTED_LINES_PLACEHOLDER = /^\[Pasted ~(\d+) lines\]$/
 // Copilot collapses multi-line pastes into `[Paste #1 - N lines]` (#44248); require #1 so an earlier user paste is never submitted.
 const COPILOT_PASTED_LINES_PLACEHOLDER = /^\[Paste #1 - (\d+) lines?\]$/
-const ANTIGRAVITY_PASTED_CHARS_PLACEHOLDER = /^\[Pasted text #\d+ (\d+) chars?\]$/
+// Antigravity's chip, and Kimi's and Pi's `[paste #1 1234 chars]` for a paste over 1,000 chars.
+const PASTED_CHARS_PLACEHOLDER = /^\[(?:Pasted text|paste) #\d+ (\d+) chars?\]$/
 const OPENCODE_PASTE_COLLAPSE_MIN_LINES = 3
 const OPENCODE_PASTE_COLLAPSE_OVER_CHARS = 150
 const CURSOR_PASTE_COLLAPSE_OVER_CHARS = 800
@@ -290,9 +287,9 @@ export function isHeldAgentPromptDraft(
     const trimmedLines = countAgentTuiInputLines(expected.replace(/\n+$/, ''))
     return shownLines >= trimmedLines && shownLines <= rawLines
   }
-  const antigravityChars = ANTIGRAVITY_PASTED_CHARS_PLACEHOLDER.exec(trimmedDraft)?.[1]
-  if (antigravityChars !== undefined) {
-    const shownChars = Number(antigravityChars)
+  const pastedChars = PASTED_CHARS_PLACEHOLDER.exec(trimmedDraft)?.[1]
+  if (pastedChars !== undefined) {
+    const shownChars = Number(pastedChars)
     return (
       shownChars >= [...expected.trim()].length &&
       shownChars <= [...expected].length + HELD_PROMPT_COUNT_SLACK_CHARS
@@ -358,11 +355,4 @@ export function buildAgentPromptPasteBytes(prompt: string, leadLine?: string): s
   // oxlint-disable-next-line no-control-regex -- the lead must type no C0 control or DEL.
   const lead = leadLine ? `${leadLine.replace(/[\x00-\x1f\x7f]+/g, ' ')} ` : ''
   return `${lead}${AGENT_PROMPT_BRACKETED_PASTE_START}${sanitizeAgentPromptText(prompt)}${AGENT_PROMPT_BRACKETED_PASTE_END}`
-}
-
-export function* iterateAgentPromptPasteChunks(
-  prompt: string,
-  maxChunkBytes = TERMINAL_INPUT_CHUNK_MAX_BYTES
-): Generator<string> {
-  yield* iterateTerminalInputChunks(buildAgentPromptPasteBytes(prompt), maxChunkBytes)
 }

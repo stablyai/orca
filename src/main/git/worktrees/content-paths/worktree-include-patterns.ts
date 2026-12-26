@@ -43,15 +43,25 @@ async function listUntracked(
     .filter(({ path }) => !parents.has(path))
 }
 
+type NamedFolder = { prefix: string; suffix: string; maxDepth: number }
+
 /** Folder names a pattern spells out before its last segment, as literal text around any wildcards. */
-function namedFolders(patterns: readonly string[]): { prefix: string; suffix: string }[] {
+function namedFolders(patterns: readonly string[]): NamedFolder[] {
   return patterns
     .filter((pattern) => !pattern.startsWith('!'))
-    .flatMap((pattern) => pattern.replace(/\/+$/, '').split('/').slice(0, -1))
-    .map((segment) => ({
-      prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
-      suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase()
-    }))
+    .flatMap((pattern) => {
+      const folders = pattern
+        .replace(/^\/|\/+$/g, '')
+        .split('/')
+        .slice(0, -1)
+      // Below a named parent, a pattern without `**` matches nothing in folders deeper than the ones it lists.
+      const maxDepth = pattern.includes('**') ? Infinity : folders.length
+      return folders.map((segment) => ({
+        prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
+        suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase(),
+        maxDepth
+      }))
+    })
     .filter(({ prefix, suffix }) => prefix || suffix)
 }
 
@@ -68,8 +78,15 @@ function searchScope(
 ): string[] {
   const named = namedFolders(patterns)
   const isNamed = (path: string): boolean => {
-    const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
-    return named.some(({ prefix, suffix }) => name.startsWith(prefix) && name.endsWith(suffix))
+    const names = path.toLowerCase().split('/')
+    return named.some(({ prefix, suffix, maxDepth }) =>
+      names.some(
+        (name, index) =>
+          (index === names.length - 1 || names.length <= maxDepth) &&
+          name.startsWith(prefix) &&
+          name.endsWith(suffix)
+      )
+    )
   }
   const isNodeModules = (path: string): boolean => `/${path}`.endsWith(`/${NODE_MODULES}`)
   // One rule covers every node_modules, since a monorepo can hold more than a command line can list.

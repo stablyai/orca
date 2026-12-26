@@ -173,18 +173,19 @@ export async function createWorkerWorktree(args: {
     params.setup,
     readUnattendedSetupTrustContext(runtime)
   )
+  const action = requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level'
+  const creating = { dispatchId, stage: 'worktree_creating' }
+  const recordWorktreeLeft = (id: string): void => {
+    const residualResources = [{ kind: 'worktree', action, id }]
+    db.workerStages.recordWorkerStage({ ...creating, residualResources })
+  }
   let terminalCreation: RuntimeTerminalCreate | undefined
-  db.recordWorkerStage({ dispatchId, stage: 'worktree_creating', effects })
+  db.workerStages.recordWorkerStage({ ...creating, effects })
   const created = await runtime.createManagedWorktree({
     onStartupTerminalCreated: (terminal) => {
       terminalCreation = terminal
       // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
-      db.recordWorkerStage({
-        dispatchId,
-        stage: 'worktree_creating',
-        terminalHandle: terminal.handle,
-        effects
-      })
+      db.workerStages.recordWorkerStage({ ...creating, terminalHandle: terminal.handle, effects })
     },
     repoSelector: target.repoSelector,
     ...(await resolveWorkerWorktreeName(runtime, target.repoSelector, params.name)),
@@ -202,7 +203,12 @@ export async function createWorkerWorktree(args: {
     observeSetupCompletion: true,
     createdWithAgent: args.agent,
     ...(args.promisedAgentChat ? { promisedAgentChat: true } : {}),
-    ...(args.onWorkspaceCreated ? { onWorkspaceCreated: args.onWorkspaceCreated } : {}),
+    onUnregisteredCheckoutLeft: recordWorktreeLeft,
+    onWorkspaceCreated: (id) => {
+      // Setup or a terminal can still fail after this, and the workspace stays.
+      recordWorktreeLeft(id)
+      args.onWorkspaceCreated?.(id)
+    },
     ...(args.withAgentTerminal
       ? {
           startupAgent: args.agent,
@@ -238,13 +244,14 @@ export async function createWorkerWorktree(args: {
   const terminalHandle = created.startupTerminal?.handle
   effects.push({
     kind: 'worktree',
-    action: requestedWorktree === 'new-child' ? 'created_child' : 'created_top_level',
+    action,
     id: created.worktree.id,
     name: created.worktree.displayName,
     createdAt: created.worktree.createdAt ?? Date.now(),
-    hostScope: repoWorktreeHostScope(repo)
+    hostScope: repoWorktreeHostScope(repo),
+    baseRef: created.worktree.baseRef
   })
-  db.recordWorkerStage({
+  db.workerStages.recordWorkerStage({
     dispatchId,
     stage: 'worktree_created',
     worktreeId: created.worktree.id,
@@ -299,18 +306,11 @@ export async function createWorkerWorktree(args: {
       leafId: terminal.leafId
     })
   }
-  const setupTerminal = effects.find(
-    (effect) => effect.kind === 'terminal' && effect.role === 'setup'
-  )
+  const setupTerminal = effects.find(({ kind, role }) => kind === 'terminal' && role === 'setup')
   effects.push({
     kind: 'setup',
     action: effectiveDecision,
-    requested: setupReceipt.requested,
-    effective: setupReceipt.effective,
-    source: setupReceipt.source,
-    hookFound: setupReceipt.hookFound,
-    startupPolicy: setupReceipt.startupPolicy,
-    state: setupReceipt.state,
+    ...setupReceipt,
     terminalId: setupTerminalHandle ?? setupTerminal?.id
   })
   return {

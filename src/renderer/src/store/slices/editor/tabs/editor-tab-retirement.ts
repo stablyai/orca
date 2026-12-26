@@ -1,7 +1,8 @@
 import { closedEditorTabOrder } from '../closing/recently-closed-editor-tabs'
+import { keepEditsTypedWhileClosing } from '../closing/keep-edits-typed-while-closing'
+import type { EditorBufferKeepRequest } from '../buffers/editor-buffer-kept'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { AppState } from '../../../types'
-import type { EditorSet, EditorGet } from '../types/editor-set-get'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import {
   createRecentlyClosedTabPositionIndex,
   type RecentlyClosedTabPosition
@@ -25,8 +26,8 @@ export function shouldRememberEditorTab(file: OpenFile, drafts: AppState['editor
 
 /** Capture placements before their groups disappear; a bulk close publishes history once. */
 export function editorTabsRetirement(
-  set: EditorSet,
-  get: EditorGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   before: AppState,
   tabs: readonly Tab[],
   options?: { readonly discardUnsavedDraft?: boolean }
@@ -52,6 +53,13 @@ export function editorTabsRetirement(
     if (closed.length === 0) {
       return
     }
+    const keepEditorBuffer = options?.discardUnsavedDraft
+      ? undefined
+      : keepEditsTypedWhileClosing(
+          get,
+          before,
+          closed.map(({ file }) => file.id)
+        )
     set((state) => {
       let history = state.recentlyClosedEditorTabsByWorktree
       let kinds = state.recentlyClosedTabKindsByWorktree
@@ -62,7 +70,10 @@ export function editorTabsRetirement(
         (a, b) => positionKey(b.position) - positionKey(a.position)
       )
       for (const { tab, file, position } of rightToLeft) {
-        if (!shouldRememberEditorTab(file, before.editorDrafts)) {
+        if (
+          !keepEditorBuffer?.viewIds.has(file.id) &&
+          !shouldRememberEditorTab(file, before.editorDrafts)
+        ) {
           continue
         }
         const { id, isDirty: _dirty, mirroredFromRuntimeSession: _mirrored, ...snapshot } = file
@@ -109,7 +120,7 @@ export function editorTabsRetirement(
     }
     const released = new Map(closed.map(({ file, tab }) => [file.id, tab.worktreeId]))
     for (const [id, workspaceId] of released) {
-      releaseUnreferencedEditorContent(get, id, workspaceId)
+      releaseUnreferencedEditorContent(get, id, workspaceId, keepEditorBuffer)
     }
   }
 }
@@ -119,8 +130,8 @@ function positionKey(position: RecentlyClosedTabPosition | undefined): number {
 }
 
 export function editorTabRetirement(
-  set: EditorSet,
-  get: EditorGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   before: AppState,
   tab: Tab,
   options?: { readonly discardUnsavedDraft?: boolean }
@@ -129,12 +140,17 @@ export function editorTabRetirement(
 }
 
 export function releaseUnreferencedEditorContent(
-  get: EditorGet,
+  get: AppStoreGet,
   entityId: string,
-  placementWorkspaceId?: string
+  placementWorkspaceId?: string,
+  keepEditorBuffer?: EditorBufferKeepRequest
 ): void {
   const state = get()
   if (openFileIndex(state.openFiles).has(entityId) && !editorContentIsReferenced(state, entityId)) {
-    state.closeFile(entityId, { captureRecentlyClosed: false, placementWorkspaceId })
+    state.closeFile(entityId, {
+      captureRecentlyClosed: false,
+      placementWorkspaceId,
+      keepEditorBuffer
+    })
   }
 }

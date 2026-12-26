@@ -9,7 +9,7 @@ import type { RuntimeWorktreeRemovalTarget } from './runtime-worktree-selection'
 import {
   assertPreflightUnlocked,
   verifyStaleRemoval
-} from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
+} from '../../../workspaces/removal/registered-local-worktree-preflight'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import {
   isMissingPrunableWorktreeRegistration,
@@ -17,7 +17,7 @@ import {
 } from '../../../workspaces/removal/worktree-prunable-git-file'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
-import { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
+import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type { CallerStopAccepted } from '../removal/reply-before-caller-stop'

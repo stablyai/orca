@@ -1,12 +1,11 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { build } from 'esbuild'
 import { afterEach, expect, it } from 'vitest'
 import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
-import { missingOrIdenticalPrecondition } from '../../../shared/file-write/file-write-disk-precondition'
 import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
 
 const directories: string[] = []
@@ -16,27 +15,10 @@ afterEach(async () => {
 })
 
 async function scratchFile(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-guarded-create-'))
+  const dir = await mkdtemp(join(tmpdir(), 'orca-failed-save-'))
   directories.push(dir)
-  return join(dir, 'run.sh')
+  return join(dir, 'notes.md')
 }
-
-it.skipIf(process.platform === 'win32')(
-  'recreates a missing file with its mode, including bits the umask trims',
-  async () => {
-    const path = await scratchFile()
-
-    const result = await writeLocalTextFileWithDiskPrecondition(
-      path,
-      'echo hi\n',
-      missingOrIdenticalPrecondition('echo hi\n', 0o777)
-    )
-
-    expect(result).toEqual({ ok: true })
-    expect(await readFile(path, 'utf8')).toBe('echo hi\n')
-    expect((await stat(path)).mode & 0o777).toBe(0o777)
-  }
-)
 
 const SAVE_IN_CHILD = `
   import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
@@ -51,13 +33,16 @@ const SAVE_IN_CHILD = `
 `
 
 // A file size limit makes the real write fail part way, like a full disk; Windows has none.
-it.skipIf(process.platform === 'win32')(
-  'keeps the old text when the new text does not fit, so the same save works once it does',
-  async () => {
+it.skipIf(process.platform === 'win32').each([
+  { change: 'grows', oldLines: 100, newLines: 2000 },
+  { change: 'keeps its length', oldLines: 2000, newLines: 2000 }
+])(
+  'keeps the old text when a write fails part way and the file $change, so the same save works later',
+  async ({ oldLines, newLines }) => {
     const path = await scratchFile()
     const script = `${path}.cjs`
-    const oldText = 'old line\n'.repeat(100)
-    const newText = 'new line\n'.repeat(2000)
+    const oldText = 'old line\n'.repeat(oldLines)
+    const newText = 'new line\n'.repeat(newLines)
     await writeFile(path, oldText)
     await build({
       stdin: { contents: SAVE_IN_CHILD, resolveDir: __dirname, loader: 'ts' },

@@ -30,8 +30,12 @@ export function registerCellReserveRoutes<E extends Env>(
   }
 ): void {
   const authorize = async (header: string | undefined): Promise<'ok' | 404 | 401> => {
-    if (config.role !== 'cell' || !input.reserve || !input.demote) return 404
-    if (!config.rehomeAudience || !config.rehomeDirectorServiceAccount) return 404
+    if (config.role !== 'cell' || !input.reserve || !input.demote) {
+      return 404
+    }
+    if (!config.rehomeAudience || !config.rehomeDirectorServiceAccount) {
+      return 404
+    }
     const bearer = readBearer(header)
     return bearer && (await input.verifyRegionalRehomeToken(bearer)) ? 'ok' : 401
   }
@@ -44,19 +48,25 @@ export function registerCellReserveRoutes<E extends Env>(
   // Hono reads a chunked body inside bodyLimit before next(). Check the caller first.
   const requireDirector: MiddlewareHandler = async (context, next) => {
     const auth = await authorize(context.req.header('authorization'))
-    if (auth !== 'ok') return context.json(unauthorized(auth), auth)
+    if (auth !== 'ok') {
+      return context.json(unauthorized(auth), auth)
+    }
     await next()
   }
 
   app.post(CELL_RESERVE_PATH, requireDirector, limitBody, async (context) => {
     const body = ReserveRequestSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     return context.json({ v: 1, results: input.reserve!(body.data) })
   })
 
   app.post(CELL_DEMOTE_PATH, requireDirector, limitBody, async (context) => {
     const body = DemoteRequestSchema.safeParse(await context.req.json().catch(() => null))
-    if (!body.success) return context.json({ error: 'invalid_request' }, 400)
+    if (!body.success) {
+      return context.json({ error: 'invalid_request' }, 400)
+    }
     return context.json({ v: 1, outcome: input.demote!(body.data) })
   })
 }

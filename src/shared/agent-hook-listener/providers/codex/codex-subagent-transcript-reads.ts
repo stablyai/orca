@@ -14,6 +14,7 @@ import {
   isCodexParentStatusTranscriptLine,
   isCodexStatusTranscriptLine
 } from './codex-status-transcript-line'
+import { withCodexQuestionLines } from './codex-open-question'
 import type { CodexSubagentRoster } from './codex-subagent-roster'
 import { SKIPPED_REVIEWER_RECOVERY } from './codex-subagent-reviewer'
 import {
@@ -132,21 +133,21 @@ export function applyCodexSubagentTranscriptReads(
   const parentRecords = applyJsonlCursorBytes(
     reads.parent,
     reads.parentBytes,
-    isCodexParentStatusTranscriptLine
+    withCodexQuestionLines(isCodexParentStatusTranscriptLine, state.openQuestion)
   )
   if (parentRecords === 'stale') {
     return false
   }
   const changed = applyCodexParentTranscript(state, roster, parentRecords)
   return (
-    applyCodexChildTranscripts(state, roster, (_id, tracked) => {
+    applyCodexChildTranscripts(state, roster, (id, tracked) => {
       if (!reads.childBytes.has(tracked)) {
         return 'deferred'
       }
       const records = applyJsonlCursorBytes(
         tracked,
         reads.childBytes.get(tracked),
-        isCodexStatusTranscriptLine
+        withCodexQuestionLines(isCodexStatusTranscriptLine, roster.get(id)?.openQuestion)
       )
       return records === 'stale' ? 'deferred' : records
     }) || changed

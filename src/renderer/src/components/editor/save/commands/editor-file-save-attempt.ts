@@ -1,10 +1,11 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { basename } from '@/lib/path'
-import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { requestEditorFileSave, type EditorSaveFileTarget } from '../../autosave/editor-autosave'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
+import {
+  requestEditorFileSave,
+  type EditorSaveFileTarget
+} from '@/lib/editor/autosave/editor-autosave'
 import {
   EDITOR_NOT_UTF8_SAVE_MESSAGE,
   EDITOR_STALE_SAVE_MESSAGE
@@ -33,16 +34,6 @@ export function confirmEditorUtf8Conversion(
     ),
     confirmVariant: 'destructive'
   })
-}
-
-/** Trying again can't work on a full disk until there is room, so the failure toast names it. */
-export function editorSaveFailureDescription(error: unknown): string | undefined {
-  if (!readIpcErrorMessage(error)?.startsWith('ENOSPC:')) {
-    return undefined
-  }
-  return error instanceof RuntimeRpcCallError
-    ? translate('auto.lib.dropFailureReason.noSpace', 'The host is out of disk space.')
-    : translate('agentHooks.failedDiskFull', 'Your disk is full.')
 }
 
 export async function attemptEditorFileSave(
@@ -83,8 +74,7 @@ export async function attemptEditorFileSave(
               : translate(
                   'auto.components.editor.editor.save.failure.notice.8c59ce5075',
                   'Failed to save the file. Please try again.'
-                ),
-      { description: editorSaveFailureDescription(error) }
+                )
     )
     return false
   }

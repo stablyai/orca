@@ -1,9 +1,3 @@
-export function isMissingError(error: unknown): boolean {
-  return (
-    error instanceof Error && 'code' in error && (error as NodeJS.ErrnoException).code === 'ENOENT'
-  )
-}
-
 // Why: localized permission errors keep these .NET/ACL markers even when the PowerShell text is mojibake.
 export function isWindowsUserPathPermissionError(error: unknown): boolean {
   if (!(error instanceof Error)) {

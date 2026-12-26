@@ -1,4 +1,4 @@
-import type { JournalInputEvidenceFacts } from '../journal-input-facts-storage'
+import type { JournalInputEvidenceFacts } from './journal-input-facts-storage'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   refusedBeforeWrite,
@@ -10,11 +10,11 @@ import type {
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalReducerState } from '../projection/journal-reducer'
-import type { JournalInputPlaceStorage, JournalInputIndexStorage } from '../journal-index-storage'
+import type { JournalInputPlaceStorage, JournalInputIndexStorage } from './journal-index-storage'
 import { JournalInputObservations } from './journal-input-observations'
 import { journalSubmissionIsPersonal } from '../submissions/journal-submission-fold'
 import { JournalSubmissionLinks } from './journal-submission-links'
-import { memoryJournalInputIndexStorage } from '../journal-memory-input-index-storage'
+import { memoryJournalInputIndexStorage } from '../in-memory/journal-memory-input-index-storage'
 
 /** Reconstructible query evidence on the input owner; canonical records remain authoritative. */
 export class JournalInputEvidence extends JournalInputObservations {

@@ -2,7 +2,7 @@
 // New bot's footer: Template, share-back and Create.
 import React from 'react'
 import { LayoutTemplate } from 'lucide-react'
-import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../../shared/bots/bot-avatar-color'
+import { DEFAULT_BOT_AVATAR_COLOR } from '../../../../../shared/bots/avatars/bot-avatar-color'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
