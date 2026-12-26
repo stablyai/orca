@@ -10,6 +10,7 @@ import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/laun
 import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
 import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/chats/bot-chat-row'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -129,7 +130,11 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     }
     // The window follows a listed chat only when asked (#5435); a paired device's own view isn't moved.
     const focus = params.focus === true && agentLaunchMovesHostWindow(context)
-    await showBotSessionTab(runtime, bot, chat.sessionId, { activate: focus })
+    // A group member's chat is read in its room, which the focused window opens: a tab here would
+    // take that focus instead.
+    if (!(focus && isBotGroupMemberSession(chat.sessionId))) {
+      await showBotSessionTab(runtime, bot, chat.sessionId, { activate: focus })
+    }
     if (focus) {
       runtime.focusLaunchedChatInHostWindow(
         folderWorkspaceKey(bot.folderWorkspaceId),

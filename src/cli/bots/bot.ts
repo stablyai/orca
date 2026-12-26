@@ -7,6 +7,7 @@ import {
   formatPairedClient,
   formatUnreachableBotServer
 } from '../../shared/bot-roster'
+import { isBotGroupMemberSession } from '../../shared/bots/groups/bot-group'
 import type { BotConnectors } from '../../shared/bot-event-sources'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -170,6 +171,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const result = await callBots<{
       bot: string
       chatId: string
+      sessionId?: string
       title: string | null
       focused: boolean
     }>(client, 'bots.chats.open', {
@@ -178,12 +180,13 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       chatId,
       ...(flags.has('focus') ? { focus: true } : {})
     })
-    printResult(
-      result,
-      json,
-      (value) =>
-        `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId} in ${value.bot}'s tabs.`
-    )
+    printResult(result, json, (value) => {
+      const name = value.title ? JSON.stringify(value.title) : value.chatId
+      // A focused group member's chat gets no tab: the window opens its room.
+      return value.focused && isBotGroupMemberSession(value.sessionId)
+        ? `Asked Orca to open the group room where ${name} is read.`
+        : `${value.focused ? 'Opened and focused' : 'Opened'} ${name} in ${value.bot}'s tabs.`
+    })
   },
   'bot list': async ({ client, json }) => {
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
