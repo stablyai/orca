@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { sealUsageCacheJson, verifyUsageCacheJson } from '../usage/cache/usage-cache-json-integrity'
-import { readProtectedUsageCacheJson } from '../usage/cache/usage-cache-protected-json'
 import { MAX_GZIP_PLAIN_BYTES, MIN_GZIP_PLAIN_BYTES } from '../usage/cache/usage-cache-gzip'
 import {
   isClaudeUsageCacheCompressible,
