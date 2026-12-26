@@ -12,9 +12,9 @@ import {
 import { dirname, join, resolve } from 'node:path'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { runProcess } from '@orca/process-host'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { editJsoncPath } from '../../shared/json/jsonc-edit'
-import { splitByteOrderMark } from '../../shared/text/byte-order-mark'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { editJsoncPath } from '#shared/json/jsonc-edit'
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 
 /** freehand's trust key for a folder: its `git rev-parse --show-toplevel`, else the folder itself. */
 export async function resolveFreehandTrustRoot(workspacePath: string): Promise<string> {

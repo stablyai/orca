@@ -8,7 +8,7 @@ import {
   writeFolderContextFile
 } from '../acp/launch/acp-folder-context-file'
 import type { AcpInstructionsDelivery } from '../acp/launch/acp-instructions'
-import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
