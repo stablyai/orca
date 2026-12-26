@@ -33,6 +33,7 @@ import type {
 } from './native-chat-composer-input'
 import { NativeChatImageRowProvider } from './NativeChatImageReferencePill'
 import { syncSideChatPill, withSideChatPillsAsText } from './native-chat-side-chat-node'
+import { restrictSkillPillsToStart } from './native-chat-leading-skill'
 import { nativeChatPromptExtensions } from './native-chat-prompt-extensions'
 import { createNativeChatPromptInput } from './native-chat-prompt-input-adapter'
 
@@ -64,6 +65,8 @@ function NativePromptEditor({
   initialValue,
   disabled,
   placeholder,
+  skillsOnlyAtStart = false,
+  interactionModeAgent,
   sideChat = false,
   onChange,
   onSelect,
@@ -246,6 +249,13 @@ function NativePromptEditor({
   }, [editor, scopeKey, historyPaths])
 
   useLayoutEffect(() => syncEditorEditable(editor, !disabled), [disabled, editor])
+  useLayoutEffect(
+    () =>
+      skillsOnlyAtStart && !isNativeChatComposerEditorDisposed(editor)
+        ? restrictSkillPillsToStart(editor, interactionModeAgent)
+        : undefined,
+    [editor, scopeKey, skillsOnlyAtStart, interactionModeAgent]
+  )
   useLayoutEffect(
     () =>
       !isNativeChatComposerEditorDisposed(editor) ? syncSideChatPill(editor, sideChat) : undefined,

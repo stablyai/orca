@@ -129,7 +129,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         editor: { textareaRef, setDraft, setCaret, setActiveSuggestion },
         setNotice
       })
-    const { completeItem } = picker
+    const { completeItem, skillsOnlyAtStart, interactionModeAgent } = picker
     const mentions = useNativeChatComposerMentions(room, draft, picker, {
       terminalTabId,
       structuredWorktreeId: structuredTransport?.worktreeId,
@@ -399,7 +399,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             {...draftEvents}
             onKeyDown={handleKeyDown}
             onPaste={handlePasteEvent}
-            pickerListboxId={picker.listboxId}
+            {...{ skillsOnlyAtStart, interactionModeAgent, pickerListboxId: picker.listboxId }}
             onChoosePickerItem={goalMode.interceptPick(orcaCommands.interceptPick(completeItem))}
             goalMode={goalMode}
             onRetrySkills={picker.retrySkills}

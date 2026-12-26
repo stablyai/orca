@@ -24,6 +24,8 @@ export function useNativeChatComposerCommandPicker(
   args: Omit<
     PickerArgs,
     | 'agentCommands'
+    | 'chatPrompt'
+    | 'interactionModeAgent'
     | 'sessionSkills'
     | 'onPickerOpened'
     | 'onPickerDemand'
@@ -95,6 +97,8 @@ export function useNativeChatComposerCommandPicker(
     ...(mode === 'launch' ? { launchWorktreeId: structuredTransport?.worktreeId } : {}),
     ...editor,
     agentCommands,
+    chatPrompt: room === undefined,
+    interactionModeAgent: hostSetsInteractionMode ? agent : undefined,
     commandAvailable,
     sessionSkills,
     mentionNameMatches: useNativeChatMentionNameMatches(room),
