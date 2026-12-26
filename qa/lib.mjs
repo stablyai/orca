@@ -80,7 +80,7 @@ async function session(port, pick) {
   return { send: (method, params = {}) => new Promise((r, j) => { if (ws.readyState > 1) return j(new Error('the window closed')); lost.add(j); const i = ++id; w.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); setTimeout(() => j(new Error(`${method} timed out`)), 300000).unref() }), close: () => ws.close() }
 }
 // the main window, also when a second one is open
-async function page() {
+export async function page() {
   const l = (await (await fetch(`http://127.0.0.1:${CDP}/json/list`, { signal: AbortSignal.timeout(8000) })).json()).filter((x) => x.type === 'page' && /index\.html/.test(x.url))
   if (l.length < 2) return session(CDP, (a) => a.find((x) => x.type === 'page' && /index\.html/.test(x.url)))
   for (const t of l) { const s = await session(CDP, (a) => a.find((x) => x.id === t.id)); const r = await s.send('Runtime.evaluate', { expression: 'window.api?.ownership?.windowKey', returnByValue: true }); if (r.result?.result?.value === 'main') return s; s.close() }
