@@ -31,6 +31,7 @@ import {
   type AccountPane
 } from './terminal-usage-limit-gate.test-fixture'
 import {
+  makeCompletedTurn,
   makeEarlyLimit,
   makeMockRuntime,
   makePty,
@@ -222,23 +223,25 @@ function makeClaudeHarness(options?: {
 }
 
 describe('TerminalUsageLimit', () => {
-  it('continues a saved early limit once on reattach and leaves the completed replacement alone', async () => {
+  it.each(['restore', 'drag'])('continues once on reattach after %s', async (scenario) => {
     const row = makeEarlyLimit()
     const fresh = makeClaudeHarness({ row })
-    fresh.trigger.reconcileHydratedPane(PANE_KEY)
-    fresh.trigger.reconcileHydratedPane(PANE_KEY)
-    expect(await fresh.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)).toEqual({
+    if (scenario === 'drag') {
+      fresh.switchSpy.mockImplementationOnce(async () => {
+        row.paneKey = PANE_KEY.replace('tab-1:', 'tab-2:')
+        return undefined
+      })
+      fresh.trigger.observe(movedToDone())
+      await fresh.trigger.awaitLimitSwitch(PANE_KEY, row.stateStartedAt)
+    }
+    fresh.trigger.reconcileHydratedPane(row.paneKey)
+    fresh.trigger.reconcileHydratedPane(row.paneKey)
+    expect(await fresh.trigger.awaitLimitSwitch(row.paneKey, row.stateStartedAt)).toEqual({
       outcome: 'moved',
       continued: true
     })
     expect(fresh.restarted).toHaveLength(1)
-    const completed = makeRow({
-      prompt: CONTINUE_PROMPT,
-      mainAgent: { state: 'done', stateStartedAt: NOW },
-      stateStartedAt: NOW,
-      turnStartedAt: NOW - 10,
-      turnEndedAt: NOW
-    })
+    const completed = makeCompletedTurn(CONTINUE_PROMPT)
     const again = makeClaudeHarness({ row: completed })
     again.trigger.reconcileHydratedPane(PANE_KEY)
     expect(again.trigger.awaitLimitSwitch(PANE_KEY, completed.stateStartedAt)).toBeNull()
@@ -319,10 +322,10 @@ describe('TerminalUsageLimit', () => {
         if (early) {
           await withTelemetryCapture(true, async () => {
             await observeLimitThenMove(row, h.trigger, (change) => stops.observe(change))
-            expect(
-              capturedTelemetry.filter((e) => e.event === 'automatic_account_switch_limit_reached')
-            ).toHaveLength(1)
-            expect(h.switchSpy).toHaveBeenCalledTimes(1)
+            expect(capturedTelemetry.map((e) => e.event)).toEqual([
+              'automatic_account_switch_limit_reached',
+              'automatic_account_switch_attempt'
+            ])
             expect(reports().map(({ payload }) => JSON.parse(payload ?? '{}').failureKind)).toEqual(
               ['usageLimitReached']
             )
