@@ -1,4 +1,5 @@
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '../../../../../shared/editor/notebooks/notebook-size-limits'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { useAppStore } from '../../../store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -21,11 +22,13 @@ type EditorShortcutContext = {
 }
 
 function showsNotebookCells(state: AppState, file: OpenFile): boolean {
+  // Editing past the raw-text limit shows cells again while the stored mode still says source.
+  const overTextLimit = (state.editorDrafts[file.id]?.length ?? 0) > NOTEBOOK_RAW_TEXT_MAX_CHARS
   return (
     file.mode === 'edit' &&
     file.readOnly !== true &&
     detectLanguage(file.filePath) === 'notebook' &&
-    (state.markdownViewMode[file.id] ?? 'rich') === 'rich' &&
+    (overTextLimit || (state.markdownViewMode[file.id] ?? 'rich') === 'rich') &&
     state.editorViewMode[file.id] !== 'changes'
   )
 }
