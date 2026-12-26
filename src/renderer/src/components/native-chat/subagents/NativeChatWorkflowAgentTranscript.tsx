@@ -58,6 +58,11 @@ export function NativeChatWorkflowAgentTranscript({
     isVisible
   })
   const slow = useSlowRead(read.status === 'loading')
+  // A working agent is re-read every poll, so only a finished one offers it.
+  const retryRead =
+    !working && (read.stale || read.status === 'error' || read.status === 'missing')
+      ? read.retry
+      : undefined
   const note =
     read.status === 'loading'
       ? !slow
@@ -69,7 +74,9 @@ export function NativeChatWorkflowAgentTranscript({
           : null
         : working && read.status === 'missing'
           ? t('components.native-chat.subagents.noSteps', 'No steps yet')
-          : t('components.native-chat.subagents.stepsUnread', 'Its steps couldn’t be read')
+          : retryRead
+            ? null
+            : t('components.native-chat.subagents.stepsUnread', 'Its steps couldn’t be read')
   const said = useMemo(
     () => workflowAgentTask(read.messages, read.hasMore),
     [read.hasMore, read.messages]
@@ -100,10 +107,11 @@ export function NativeChatWorkflowAgentTranscript({
     () => ({
       ...view,
       ...(unread ? { unread: true as const } : {}),
+      ...(retryRead ? { retryRead } : {}),
       ...(prompt ? { prompt } : {}),
       ...(view.sheet && run ? { sheet: { ...view.sheet, run } } : {})
     }),
-    [prompt, run, unread, view]
+    [prompt, retryRead, run, unread, view]
   )
   return (
     <NativeChatMessageList

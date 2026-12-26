@@ -110,6 +110,15 @@ export async function writeSkillDeleteJournal(
   stateDirectory: string,
   journal: SkillDeleteJournalV1
 ): Promise<void> {
+  // Size the longest form of this journal, so one recovery could not read back fails before any rename.
+  const longest: SkillDeleteJournalV1 = {
+    ...journal,
+    phase: 'prepared',
+    movedCount: journal.moves.length
+  }
+  if (Buffer.byteLength(`${JSON.stringify(longest)}\n`) > JOURNAL_MAX_BYTES) {
+    throw new Error('skill-delete-journal-too-large')
+  }
   await writeSkillStateFile(skillDeleteJournalPath(stateDirectory, journal.canonicalPath), journal)
 }
 
@@ -237,10 +246,9 @@ export async function recoverSkillDeleteTransaction(
     // Keep journal on receipt-cleanup failure so startup retries after idempotent staged removals.
     await removeDeletedSkillState(stateDirectory, journal, filesystem)
   } else {
-    // Restore canonical before aliases by reversing staging; indexed iteration supports the Node 18 relay.
+    // Restore canonical before aliases by reversing staging.
     let restoredEvery = true
-    for (let index = staged.length - 1; index >= 0; index -= 1) {
-      const move = staged[index]
+    for (const move of staged.toReversed()) {
       try {
         await filesystem.rename(move.stagedPath, move.sourcePath)
       } catch {

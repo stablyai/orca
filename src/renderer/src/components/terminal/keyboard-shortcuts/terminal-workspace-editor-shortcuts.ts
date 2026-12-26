@@ -1,6 +1,6 @@
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
-import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '../../../../../shared/editor/notebooks/notebook-size-limits'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '#shared/editor/notebooks/notebook-size-limits'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { useAppStore } from '../../../store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
