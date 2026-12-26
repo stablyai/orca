@@ -7,6 +7,7 @@ import {
   type ClaudeOAuthCredentialReadResult,
   resolveClaudeOAuthCredentialReadOptions
 } from './claude-oauth-credentials'
+import { readClaudeProfilePlanType } from './claude-oauth-profile-plan'
 import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
 import { fetchClaudeResetGrants, isClaudeResetGrantEligible } from './claude-reset-grants'
 import { summarizeClaudeResetCredits } from '../../../../shared/agent-usage/rate-limits/claude-reset-grants'
@@ -205,9 +206,23 @@ async function readActiveClaudeRateLimits(
   }
   const [grants, retryAtMs] = [g?.kind === 'ok' ? g.value : null, g?.retryAtMs]
   emitOutcome(gDeny ? 'fresh-http-denial' : bRes.outcome, g?.retryAtMs)
+  // Optional profile request: same proxy settings, and never sent once cancelled, while rate
+  // limited, or once a 401 or 403 holds this token.
+  // It runs after this read settles, so it only asks whether to stop and never marks the caller stopped.
+  const skipProfile = options?.shouldSkipBackgroundSend
+  // The refresh token names the login, so an access token refresh keeps the plan already confirmed.
+  const planType =
+    readClaudeProfilePlanType(
+      tok,
+      proxy,
+      credentials.planType,
+      sig,
+      () => Boolean(skipProfile?.() || H.checkClaudeEndpointHold(home, dig, 'base', true)),
+      credentials.refreshTokenHash
+    ) ?? credentials.planType
   return {
     ...usage,
-    ...(credentials.planType ? { planType: credentials.planType } : {}),
+    ...(planType ? { planType } : {}),
     ...(grants && {
       claudeResetGrants: grants,
       rateLimitResetCredits: summarizeClaudeResetCredits(grants)

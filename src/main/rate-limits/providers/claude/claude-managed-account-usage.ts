@@ -130,6 +130,7 @@ function readLogin(
     requestedAt: options.requestedAt,
     paceBeforeDispatch: options.paceBeforeDispatch,
     shouldCancelBeforeSend: options.shouldCancelBeforeSend,
+    shouldSkipBackgroundSend: options.shouldSkipBackgroundSend,
     onFreshDenial: options.onFreshDenial,
     onAdmissionOutcome: (outcome, retryAtMs) => {
       meta.outcome = outcome

@@ -3,7 +3,10 @@ import type {
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
+import {
+  ensureElectronProxyFromEnvironment,
+  isProxySessionApplicationReady
+} from '../../../network/proxy-settings'
 import { getMainHttpClient, type MainHttpFetchInit } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
@@ -22,6 +25,7 @@ import {
   type ClaudeOAuthSpend
 } from './claude-usage-credits'
 
+export const PROXY_NOT_SETTLED = 'ProxyNotSettledError'
 const OAUTH_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
 const API_TIMEOUT_MS = 10_000
 
@@ -75,6 +79,10 @@ type ClaudeOAuthRequestOptions = {
   body?: string
   timeoutMs?: number
   userAgent?: string
+  /** Keeps an optional side lookup's failure from blocking the account's usage requests. */
+  skipProxyBackoff?: boolean
+  /** Optional lookups never start proxy preparation: they throw PROXY_NOT_SETTLED unless the app-wide policy is already settled. */
+  requireSettledProxy?: boolean
   shouldAbortBeforeSend?: () => boolean
   checkBeforeSend?: () => void
   onBeforeDispatch?: () => void
@@ -163,7 +171,8 @@ export async function requestClaudeOAuthEndpoint(
     }
     const isPost = options.method === 'POST'
     const proxyKey = `${accountProxy.httpProxyUrl}\0${accountProxy.httpProxyBypassRules}`
-    const failed = !isPost ? failedAccountProxyBackoff.get(proxyKey) : undefined
+    const useBackoff = !isPost && !options.skipProxyBackoff
+    const failed = useBackoff ? failedAccountProxyBackoff.get(proxyKey) : undefined
     if (failed && failed.until > Date.now()) {
       throw new Error(failed.message)
     }
@@ -174,18 +183,27 @@ export async function requestClaudeOAuthEndpoint(
         url,
         oauthRequestInit(token, options, signal, beforeSend)
       )
-      failedAccountProxyBackoff.delete(proxyKey)
+      if (!options.skipProxyBackoff) {
+        failedAccountProxyBackoff.delete(proxyKey)
+      }
       return response
     } catch (error) {
       const skip =
         error instanceof ClaudeAdmissionHeldError || error instanceof ClaudeDispatchCancelledError
-      if (!skip && !signal?.aborted && !isPost && !options.shouldAbortBeforeSend?.()) {
+      if (!skip && !signal?.aborted && useBackoff && !options.shouldAbortBeforeSend?.()) {
         recordFailedAccountProxy(proxyKey, error, Date.now())
       }
       throw error
     }
   }
-  await ensureProxyFromEnvironment(url)
+  if (options.requireSettledProxy) {
+    const session = client.proxySession()
+    if (session && !isProxySessionApplicationReady(session)) {
+      throw Object.assign(new Error('Proxy policy is not settled'), { name: PROXY_NOT_SETTLED })
+    }
+  } else {
+    await ensureProxyFromEnvironment(url)
+  }
   guard()
   return client.fetch(url, oauthRequestInit(token, options, signal, beforeSend))
 }

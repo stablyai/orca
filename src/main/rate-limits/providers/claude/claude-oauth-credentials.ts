@@ -133,7 +133,7 @@ export function parseClaudeOAuthCredentialsJson(
   }
 }
 // The tier only refines Max ("default_claude_max_20x" → "max_20x"); it never names a plan alone.
-function readClaudePlanType(subscription: unknown, tier: unknown): string | undefined {
+export function readClaudePlanType(subscription: unknown, tier: unknown): string | undefined {
   const plan = typeof subscription === 'string' ? subscription.trim() : ''
   if (!plan) {
     return undefined

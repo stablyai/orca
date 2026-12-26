@@ -64,6 +64,8 @@ export class UsageLifecycle {
     this.deps.cursorSignIn.forget()
     publisher.deltas.clear()
     cycles.abortAll()
+    // A plan lookup outlives its fetch cycle, so quitting stops it here.
+    this.deps.claude.abortReads()
     antigravity.stop()
     queue.clear()
     inactiveClaude.dropQueued()
