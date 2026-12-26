@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import { teammateViewOwner } from '../../../../../../shared/workspace/identity/teammate-view-owner-name'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { teammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
 import { ClientHostedBrowserUnavailableNotice } from './client-hosted-browser-unavailable-notice'
 
 // A server status without the screencast capability: it has no browser to take the page.
