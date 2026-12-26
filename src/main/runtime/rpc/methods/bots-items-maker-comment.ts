@@ -3,7 +3,7 @@
 // with it. Written once the request is stored and before that chat is woken.
 import { randomUUID } from 'node:crypto'
 import { BotItemError } from '../../../bots/items/bot-item-error'
-import { assertBotItemText, type BotItemWriteOutcome } from '../../../bots/bot-items-input'
+import { assertBotItemText, type BotItemWriteOutcome } from '../../../bots/items/bot-items-input'
 import { botItemMakerCommentMail } from '../../../bots/items/bot-items-mail-text'
 import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
 import type { BotItemCommentImage } from '../../../../shared/bots/items/bot-items'

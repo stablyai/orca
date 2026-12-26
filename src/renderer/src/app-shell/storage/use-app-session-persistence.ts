@@ -10,8 +10,8 @@ import {
   wslMovedFoldersUnsavedOnHost
 } from '../../store/repos/wsl-moved-local-session-rows'
 import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
-import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
-import { installWindowOwnershipReleaseListener } from '../../runtime/window-ownership/window-ownership-release-listener'
+import { createWindowOwnershipMoveInRehydrator } from '@/app-shell/window-ownership/window-ownership-move-in-rehydrator'
+import { installWindowOwnershipReleaseListener } from '@/app-shell/window-ownership/window-ownership-release-listener'
 import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
 import {
   isIntentionalAppRestartInProgress,

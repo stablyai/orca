@@ -2,7 +2,7 @@ import {
   currentDraftScope,
   captureLaunchDraftDestination,
   nativeChatLaunchPromptDraftOwner
-} from '../../drafts/native-chat-launch-draft-source'
+} from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import type { NativeChatComposerHandle } from '../native-chat-composer-types'
 
 type Destination = {

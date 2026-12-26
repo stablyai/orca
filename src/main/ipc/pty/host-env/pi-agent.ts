@@ -154,8 +154,10 @@ export function getInheritedAgentSessionStampEnvKeysToDelete(
     ...PARENT_AGENT_SESSION_STAMP_ENV_KEYS.filter((key) => env[key] === undefined),
     ...ORCA_HOST_CREDENTIAL_ENV_KEYS.filter((key) => env[key] === undefined),
     ...ORCA_AGENT_SESSION_CALLER_ENV_KEYS,
-    // A pane is never a Claude background job; an inherited job dir would silence its agent hooks.
-    'CLAUDE_JOB_DIR'
+    // A pane is never a background job; inherited job markers would silence its agent hooks.
+    'CLAUDE_JOB_DIR',
+    'CODEBUDDY_JOB_DIR',
+    'CODEBUDDY_SESSION_KIND'
   ]
 }
 

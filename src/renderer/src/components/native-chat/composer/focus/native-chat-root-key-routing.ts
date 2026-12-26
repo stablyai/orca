@@ -6,7 +6,7 @@ import {
   shouldFocusNativeChatInputForPaste,
   shouldRedirectNativeChatTyping,
   type KeyboardRedirectEvent
-} from './native-chat-typing-redirect'
+} from '@/lib/text-input/focus/native-chat-typing-redirect'
 
 type NativeChatRootKeyEvent = KeyboardRedirectEvent & {
   preventDefault: () => void

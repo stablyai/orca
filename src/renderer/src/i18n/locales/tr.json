@@ -7030,12 +7030,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Sabitlenmiş sekme kapatılsın mı?",
-            "0d1963f4a6": "Bu sekme sabitlenmiş. Kapatmak istediğinizden emin misiniz?",
-            "dont_ask_again": "Sabitlenmiş sekmeler için tekrar sorma",
             "0b38ee2f86": "İptal",
             "c337c9d75c": "Kapat",
             "unsent_notes_title": "Gönderilmemiş notlar silinsin mi?",
-            "unsent_notes_description": "Bu sekmede göndermediğiniz notlar var. Sekmeyi kapatırsanız notlar silinir."
+            "unsent_notes_discard": "Sil"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} için kimlik doğrulama başarısız oldu. Bu terminal oturumuna devam etmek için tekrar bağlanın.",
@@ -21340,7 +21338,6 @@
           "2faecab10b": "Şimdi Çalıştır",
           "13118faadf": "Bilinmeyen proje",
           "73f630b49d": "İptal",
-          "1e2e41392f": "Bir daha sorma",
           "19a6e30eae": "Otomasyonları yenile",
           "77c2778945": "Otomasyonlar",
           "e1bf9b1512": "Çalışma alanı kullanılamıyor.",
@@ -21363,8 +21360,6 @@
           "2430fecf53": "Kaydetmeden önce bir çalıştırma konumu seçin ve bir istem girin.",
           "376631ef2b": "Sürdür",
           "b457436d6a": "Duraklat",
-          "8500baacb4": "harici kaynak",
-          "36f71740a7": "Seçilen çalışma alanı",
           "cd8397cc32": "Her çalıştırmada yeni çalışma alanı",
           "paused": "Duraklatıldı",
           "missingWorkspace": "Eksik çalışma alanı",
@@ -21382,8 +21377,8 @@
           "rowActions": "Otomasyon işlemleri",
           "tableLastRun": "Son çalıştırma",
           "ownerChanged": "Bu otomasyonun sunucusu değişti. Yenileyin ve tekrar deneyin.",
-          "deleteAutomationDescription": "<name/> ve çalıştırma geçmişini sil. Önceki çalıştırmaların oluşturduğu çalışma alanları silinmez.",
-          "deleteExternalAutomationDescription": "<host/> üzerindeki <provider/> içinden <name/> otomasyonunu sil.",
+          "deleteAutomationDescription": "Çalıştırma geçmişi de silinir. Çalışma alanları kalır.",
+          "deleteExternalAutomationDescription": "{{host}} üzerindeki {{provider}} · {{schedule}}",
           "runUsageSummaryTokens_other": "Tahmini {{cost}} · {{tokens}} token",
           "runUsageSummaryTokens_one": "Tahmini {{cost}} · {{tokens}} token",
           "setupSkippedChanged": "Kurulum çalıştırılmadı: Bu çalıştırmanın branch'indeki orca.yaml kurulum komutları, otomasyon kaydedilirken onaylanan komutlardan farklı. Güncel komutları incelemek için otomasyonu yeniden kaydedin."
@@ -25789,6 +25784,8 @@
           "closedToast_other": "{{workspace}} çalışma alanında kaydedilmemiş değişiklikler içeren {{count}} dosya kapatıldı",
           "reopen": "Yeniden aç",
           "reopenFailed": "Bazı dosyalar yeniden açılamadı. Bir çalışma alanı açıp Yeniden aç seçeneğini tekrar deneyin.",
+          "tooLargeToKeep_one": "{{count}} dosya, bu mesaj kapandıktan sonra saklanamayacak kadar büyük. Şimdi yeniden açın.",
+          "tooLargeToKeep_other": "{{count}} dosya, bu mesaj kapandıktan sonra saklanamayacak kadar büyük. Şimdi yeniden açın.",
           "line_one": "{{count}} dosyadaki kaydedilmemiş düzenlemeler silinecek: {{files}}",
           "line_other": "{{count}} dosyadaki kaydedilmemiş düzenlemeler silinecek: {{files}}"
         },
@@ -28016,7 +28013,8 @@
     "copy": "Kopyala",
     "close": "Kapat",
     "save": "Kaydet",
-    "undo": "Geri al"
+    "undo": "Geri al",
+    "deleteNamed": "“{{name}}” silinsin mi?"
   },
   "terminal": {
     "codexRestart": {
@@ -32538,7 +32536,7 @@
       "pausedCount": "{{count}} tanesi duraklatıldı",
       "deleting": "Siliniyor…",
       "deleteFailed": "{{name}} silinemedi",
-      "deleteDescription": "<name/> ve çalıştırma geçmişini sil."
+      "deleteDescription": "Çalıştırma geçmişi de silinir."
     },
     "cloudSignIn": {
       "eventsHostChat": "{{source}} olayları için {{host}} üzerinde Orca Cloud oturumu açılması gerekiyor. Oturum açıldığında bu kuralı kaydedeceğim.",
