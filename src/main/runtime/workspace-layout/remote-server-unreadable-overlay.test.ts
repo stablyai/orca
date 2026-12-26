@@ -20,7 +20,11 @@ import {
   RemoteServerDesktopOverlayStore
 } from './remote-server-desktop-overlay-store'
 
-const locked = vi.hoisted(() => ({ byAnotherProgram: false, lastRead: Promise.resolve('') }))
+const locked = vi.hoisted(() => ({
+  byAnotherProgram: false,
+  lastRead: Promise.resolve(''),
+  onSetAside: (_aside: string): void => {}
+}))
 vi.mock('../../../shared/file-write/windows-retry-file-operations', async (original) => {
   const actual = await original<typeof FileOperations>()
   return {
@@ -31,7 +35,11 @@ vi.mock('../../../shared/file-write/windows-retry-file-operations', async (origi
       if (locked.byAnotherProgram && args[1].endsWith('.unreadable')) {
         throw Object.assign(new Error('locked'), { code: 'EBUSY' })
       }
-      return actual.renameFileWithWindowsRetry(...args)
+      const renamed = actual.renameFileWithWindowsRetry(...args)
+      if (args[1].endsWith('.unreadable')) {
+        locked.onSetAside(args[1])
+      }
+      return renamed
     }
   }
 })
@@ -54,7 +62,7 @@ let overlay: RemoteServerDesktopOverlayStore
 
 async function launch(): Promise<void> {
   overlay = new RemoteServerDesktopOverlayStore()
-  overlay.initialize(directory)
+  overlay.initialize(directory, { getLiveWindowKeys: () => ['main', 'second'] })
   await overlay.ready()
 }
 const texts = (environmentId: string): (string | undefined)[] =>
@@ -77,9 +85,9 @@ function makeUnreadable(): void {
   mkdirSync(path)
 }
 
-function makeReadable(): void {
-  rmdirSync(path)
-  renameSync(`${path}.held`, path)
+function makeReadable(at = path): void {
+  rmdirSync(at)
+  renameSync(`${path}.held`, at)
 }
 
 beforeEach(async () => {
@@ -97,6 +105,7 @@ beforeEach(async () => {
 afterEach(() => {
   overlay.dispose()
   locked.byAnotherProgram = false
+  locked.onSetAside = () => {}
   vi.restoreAllMocks()
   rmSync(directory, { recursive: true, force: true })
 })
@@ -136,6 +145,49 @@ it('saves what was typed when Orca quits before the file could be read, and keep
   expect(texts('paired')).toEqual(['typed since'])
 })
 
+it.each([
+  ['typed in before', 'main', ['typed since']],
+  ['typed in before by another window', 'second', ['typed since']],
+  ['not typed in before', 'main', []],
+  ['not typed in before, by another window', 'second', []]
+])('keeps the late text of a file %s when typing goes on', async (_name, windowKey, before) => {
+  before.forEach((text) => overlay.applyPatch('paired', 'main', draftsSet(text)))
+  makeReadable()
+  await vi.waitFor(move)
+  overlay.applyPatch('paired', windowKey, draftsSet('typed on'), () => true)
+  overlay.dispose()
+
+  await launch()
+  expect(texts('paired')).toEqual(expect.arrayContaining(['typed on', 'typed offline']))
+})
+
+it('offers the texts of a file set aside at quit once it can be read, and then lets go of it', async () => {
+  overlay.applyPatch('paired', 'main', draftsSet('typed since'))
+  overlay.dispose()
+  makeReadable(join(directory, filesEndingWith('.unreadable')[0]!))
+
+  await launch()
+  expect(texts('paired')).toEqual(['typed since', 'typed offline'])
+  expect(texts('other')).toEqual(['typed in another'])
+  expect(filesEndingWith('.unreadable')).toHaveLength(1)
+  overlay.dispose()
+  expect(filesEndingWith('.unreadable')).toEqual([])
+
+  await launch()
+  expect(texts('paired')).toEqual(['typed since', 'typed offline'])
+})
+
+it('keeps every text when the file becomes readable while it is set aside', async () => {
+  overlay.applyPatch('paired', 'main', draftsSet('typed since'))
+  locked.onSetAside = makeReadable
+  overlay.dispose()
+  expect(filesEndingWith('.unreadable')).toEqual([])
+
+  await launch()
+  expect(texts('paired')).toEqual(['typed since', 'typed offline'])
+  expect(texts('other')).toEqual(['typed in another'])
+})
+
 it('sets the file of a second such run beside that of the first', async () => {
   overlay.applyPatch('paired', 'main', draftsSet('typed first'))
   overlay.dispose()
@@ -156,7 +208,7 @@ it('saves what was typed when the unreadable file is gone at quit', async () => 
   expect(texts('paired')).toEqual(['typed since'])
 })
 
-it('writes what was typed beside a file that can be neither read nor renamed at quit', () => {
+it('writes what was typed beside a file that can be neither read nor renamed at quit', async () => {
   overlay.applyPatch('paired', 'main', draftsSet('typed since'))
   locked.byAnotherProgram = true
   overlay.dispose()
@@ -165,7 +217,11 @@ it('writes what was typed beside a file that can be neither read nor renamed at 
   expect(others).toEqual([])
   expect(readFileSync(join(directory, name!), 'utf8')).toContain('typed since')
   makeReadable()
+  overlay.dispose()
   expect(readFileSync(path, 'utf8')).toContain('typed offline')
+
+  await launch()
+  expect(texts('paired')).toEqual(['typed offline', 'typed since'])
 })
 
 it('keeps every server when Orca quits before the first read ends', async () => {

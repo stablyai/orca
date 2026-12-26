@@ -17,6 +17,7 @@ import {
   isStagedDraftsKey,
   MIGRATED_WINDOW_KEY,
   MOVED_KEY_PREFIX,
+  newOverlayEntry,
   orderedWindowKeys,
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
@@ -29,6 +30,9 @@ type Drafts = NonNullable<PureClientDesktopOverlay['openFilesWithDrafts']>
 
 /** Read like a moved text: beside what the saved session holds, and recovered when no tab takes it. */
 const RETIRED_KEY = `${MOVED_KEY_PREFIX}retired`
+
+export const holdsRetiredTexts = (entry: PersistedServerOverlay): boolean =>
+  RETIRED_KEY in entry.byWindow
 
 const addDraft = (
   drafts: Record<string, PersistedOpenFile>,
@@ -78,34 +82,40 @@ export function splitRetiredTexts(
   return byWorkspace
 }
 
-/** `stored` was read only after windows changed `entry` without having its texts, so those are kept beside theirs. */
+/** `late` was read after windows could have edited `entry` without its texts, so those wait beside theirs. */
 export function addUnreadEntry(
-  entry: PersistedServerOverlay,
-  stored: PersistedServerOverlay
-): void {
+  entry: PersistedServerOverlay | undefined,
+  late: PersistedServerOverlay
+): PersistedServerOverlay {
+  const { byWindow, movesWithEditsHandled = [], draftsInitialized } = entry ?? newOverlayEntry()
+  const merged = { ...byWindow }
   for (const [windowKey, { browserPages, browserTabMeta, drafts }] of Object.entries(
-    stored.byWindow
+    late.byWindow
   )) {
     const isShared = windowKey === MIGRATED_WINDOW_KEY
     if (isShared) {
-      const shared = (entry.byWindow[windowKey] ??= emptyOverlayBucket())
-      shared.browserPages = { ...browserPages, ...shared.browserPages }
-      shared.browserTabMeta = { ...browserTabMeta, ...shared.browserTabMeta }
+      const shared = merged[windowKey] ?? emptyOverlayBucket()
+      merged[windowKey] = {
+        ...shared,
+        browserPages: { ...browserPages, ...shared.browserPages },
+        browserTabMeta: { ...browserTabMeta, ...shared.browserTabMeta }
+      }
     }
-    const kept = (entry.byWindow[isShared ? RETIRED_KEY : windowKey] ??= emptyOverlayBucket())
+    const kept = (merged[isShared ? RETIRED_KEY : windowKey] ??= emptyOverlayBucket())
     for (const [tabKey, draft] of Object.entries(drafts)) {
       addDraft(kept.drafts, tabKey, readableDraft(draft, undefined))
     }
   }
-  for (const [windowKey, bucket] of Object.entries(entry.byWindow)) {
+  for (const [windowKey, bucket] of Object.entries(merged)) {
     if (isOverlayBucketEmpty(bucket) && !isStagedDraftsKey(windowKey)) {
-      delete entry.byWindow[windowKey]
+      delete merged[windowKey]
     }
   }
-  entry.draftsInitialized ||= stored.draftsInitialized
-  const handled = [...(stored.movesWithEditsHandled ?? []), ...(entry.movesWithEditsHandled ?? [])]
-  if (handled.length > 0) {
-    entry.movesWithEditsHandled = [...new Set(handled)]
+  const handled = [...new Set([...(late.movesWithEditsHandled ?? []), ...movesWithEditsHandled])]
+  return {
+    draftsInitialized: draftsInitialized || late.draftsInitialized,
+    byWindow: merged,
+    ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {})
   }
 }
 

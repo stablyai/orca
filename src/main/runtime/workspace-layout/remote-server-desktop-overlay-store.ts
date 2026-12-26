@@ -32,7 +32,7 @@ import type { OverlayHeldOutsideWindow } from './remote-server-draft-hand-over'
 import { applyContentPatchToEntry } from './remote-server-overlay-content-patch'
 import { MovedDraftHandOver } from './remote-server-moved-draft-hand-over'
 import { RecoveredTexts } from './remote-server-recovered-texts'
-import { addUnreadEntry, retireTexts } from './remote-server-retired-texts'
+import { addUnreadEntry, holdsRetiredTexts, retireTexts } from './remote-server-retired-texts'
 import { unsavedServerFileKeys } from './remote-server-unsaved-files'
 import {
   draftWorkspaceKeys,
@@ -85,7 +85,12 @@ export class RemoteServerDesktopOverlayStore {
     this.hooks = hooks
     this.mergedCache.clear()
     this.moved.clear()
-    this.file.initialize(profileDirectory, () => this.mergedCache.clear())
+    this.file.initialize(profileDirectory, (environmentIds) => {
+      this.mergedCache.clear()
+      for (const id of environmentIds) {
+        this.noteRetiredTexts(id)
+      }
+    })
     this.tabSelection.initialize(profileDirectory)
   }
 
@@ -236,7 +241,10 @@ export class RemoteServerDesktopOverlayStore {
     if (entry) {
       this.moved.releaseStaged(environmentId, entry)
     }
-    return this.mergedCache.read(environmentId, entry, selection)
+    // Until the first settle the saved session has the window's own text of a file, which keeps its tab.
+    return entry && !entry.draftsInitialized
+      ? mergeOverlayEntry(entry, selection, this.readSaved(environmentId) ?? undefined)
+      : this.mergedCache.read(environmentId, entry, selection)
   }
 
   /** Before a window settled on the server: windows still save their edits to its `saved` session. */
@@ -297,7 +305,21 @@ export class RemoteServerDesktopOverlayStore {
       return null
     }
     this.saveChanged(environmentId)
-    return retireTexts(entry, this.liveWindowKeys(), this.hooks.savesToSession?.(environmentId))
+    const texts = retireTexts(
+      entry,
+      this.liveWindowKeys(),
+      this.hooks.savesToSession?.(environmentId)
+    )
+    this.noteRetiredTexts(environmentId)
+    return texts
+  }
+
+  /** Until an open window reads them, nothing it types, saves or discards says anything about them. */
+  private noteRetiredTexts(environmentId: string): void {
+    const entry = this.entries.get(environmentId)
+    if (entry && holdsRetiredTexts(entry)) {
+      this.moved.noteSetAside(environmentId)
+    }
   }
 
   /** Unsaved texts are on disk when this returns; throws when that failed. */

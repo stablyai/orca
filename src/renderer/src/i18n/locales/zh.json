@@ -2994,7 +2994,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "手机模拟器"
+            "372d21d428": "手机模拟器",
+            "shuttingDown": "正在关闭…"
           }
         }
       },
@@ -17820,6 +17821,7 @@
             "listLabel": "项目",
             "noProjects": "尚无项目",
             "projectDetail": "项目",
+            "hostsConfigured": "已配置 {{count}} 台主机",
             "manageProjects": "管理项目"
           },
           "RunTargetCombobox": {
@@ -20715,7 +20717,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "保存的运行主机与此项目配置不再匹配",
-          "projectSetupNotReady": "所选自动化主机上的项目配置状态为 {{setupState}}。"
+          "projectSetupNotReady": "所选自动化主机上的项目配置状态为 {{setupState}}。",
+          "missingProject": "目标项目已不可用",
+          "missingWorkspace": "目标工作区已不可用",
+          "connectSshHost": "请先连接此 SSH 主机，再手动运行",
+          "sshHostConnecting": "此 SSH 主机仍在连接中",
+          "checkingRemoteServer": "手动运行前，正在检查所选远程服务器",
+          "reconnectRemoteServer": "请先重新连接此远程服务器，再手动运行",
+          "remoteServerNotReady": "所选远程服务器尚未准备好运行自动化"
         },
         "launchSettings": {
           "needsFreshSession": "智能体启动设置要求每次运行都使用新会话"
@@ -22945,7 +22954,6 @@
         "prompt": "提示词",
         "result": "结果",
         "close": "关闭",
-        "needsYou": "需要你",
         "agentNeedsYou": "{{name}} 需要你",
         "mainNeedsYou": "主智能体需要你",
         "show": "查看",
@@ -22956,7 +22964,9 @@
         },
         "loadingSteps": "正在加载步骤…",
         "earlierSteps": "未显示更早的步骤",
-        "stepsUnread": "无法读取其步骤"
+        "stepsUnread": "无法读取其步骤",
+        "readOnly": "只读",
+        "readOnlyReason": "无法向子智能体发送消息"
       },
       "drop": {
         "messageTitle": "拖放以附加到此消息",
