@@ -4100,7 +4100,8 @@ html.native-shell body > .status-bar-change-notice-card {
 
 /* Offscreen subtrees pause their loops; spinners drop their animation instead so reveal re-anchors phase. */
 [data-animation-offscreen],
-[data-animation-offscreen] * {
+[data-animation-offscreen] *,
+[data-animation-offscreen] .palette-skeleton-bar::after {
   animation-play-state: paused;
 }
 

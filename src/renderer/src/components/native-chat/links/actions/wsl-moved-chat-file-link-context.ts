@@ -14,7 +14,7 @@ import {
 import { firstRegisteredStructuredChatTab } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
 import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
-import { createNativeChatTabOwnerSelector } from '../../pane/ownership/native-chat-tab-owner'
+import { createNativeChatTabOwnerSelector } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 import { resolveNativeChatSessionFolder } from '../../pane/routing/native-chat-tab-directory'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import { wslMovedChatPathText, type WslMovedChatFolder } from './wsl-moved-chat-folder'
