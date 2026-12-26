@@ -20454,7 +20454,9 @@
           "historyUnavailable_one": "El historial de ejecuciones no está disponible para {{count}} automatización. Los recuentos solo incluyen el historial disponible.",
           "historyUnavailable_other": "El historial de ejecuciones no está disponible para {{count}} automatizaciones. Los recuentos solo incluyen el historial disponible.",
           "historyUnavailable_many": "El historial de ejecuciones no está disponible para {{count}} automatizaciones. Los recuentos solo incluyen el historial disponible.",
-          "searchLabel": "Buscar ejecuciones"
+          "searchLabel": "Buscar ejecuciones",
+          "noLoadedMatches": "No hay coincidencias en las ejecuciones cargadas",
+          "loadMore": "Cargar más ejecuciones"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "Ruta de navegación de automatizaciones"
