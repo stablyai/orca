@@ -2521,6 +2521,10 @@
       "soulDoubleClickHint": "Double-click to edit",
       "soulEmpty": "No instructions yet. Double-click or select Edit to write.",
       "teamDisabled": "Bots are turned off by your team.",
+      "showNewHomeChatEntry": "Show a \"New Home Chat\" entry in the bot menu",
+      "showNewHomeChatEntryDescription": "Adds New Home Chat to a bot’s + menu; picking it replaces the bot’s conversation with a fresh Home chat.",
+      "askNewHomeChat": "Ask before a new Home Chat",
+      "askNewHomeChatDescription": "Confirm before New Home Chat replaces the conversation a bot carries.",
       "askRemoveAccess": "Ask before removing access",
       "askRemoveAccessDescription": "Confirm before someone you shared a bot with loses access.",
       "discordStatus": {
@@ -32079,6 +32083,12 @@
       "mentionLabelChat": "Mentioned bot: {{name}}, chat"
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
+    "newHomeChat": {
+      "action": "New Home Chat",
+      "hint": "starts fresh",
+      "title": "Start a new Home Chat?",
+      "description": "{{name}} keeps its soul and memory, but not this conversation."
+    },
     "avatar": {
       "intake": {
         "tooBig": "That image is over 10 MB.",

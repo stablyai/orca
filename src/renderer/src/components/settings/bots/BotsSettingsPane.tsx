@@ -62,6 +62,35 @@ export function BotsSettingsPane({
         {enableRow}
         {enabled ? (
           <SettingsSwitchRow
+            label={t(
+              'settings.bots.showNewHomeChatEntry',
+              'Show a "New Home Chat" entry in the bot menu'
+            )}
+            description={t(
+              'settings.bots.showNewHomeChatEntryDescription',
+              'Adds New Home Chat to a bot’s + menu; picking it replaces the bot’s conversation with a fresh Home chat.'
+            )}
+            checked={settings.showNewHomeChatEntry === true}
+            onChange={() =>
+              updateSettings({ showNewHomeChatEntry: settings.showNewHomeChatEntry !== true })
+            }
+          />
+        ) : null}
+        {enabled && settings.showNewHomeChatEntry === true ? (
+          <SettingsSwitchRow
+            label={t('settings.bots.askNewHomeChat', 'Ask before a new Home Chat')}
+            description={t(
+              'settings.bots.askNewHomeChatDescription',
+              'Confirm before New Home Chat replaces the conversation a bot carries.'
+            )}
+            checked={!settings.skipNewHomeChatConfirm}
+            onChange={() =>
+              updateSettings({ skipNewHomeChatConfirm: !settings.skipNewHomeChatConfirm })
+            }
+          />
+        ) : null}
+        {enabled ? (
+          <SettingsSwitchRow
             label={t('settings.bots.askAgentSwitch', 'Ask before switching a bot’s agent')}
             description={t(
               'settings.bots.askAgentSwitchDescription',

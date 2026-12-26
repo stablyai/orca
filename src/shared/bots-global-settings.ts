@@ -7,7 +7,9 @@ export type BotsGlobalSettings = {
    * The first-bot card's Skip turns this off too, so Enable bots is the one switch that brings them back.
    */
   botsEnabled?: boolean
-  /** Legacy preference kept optional for backwards compatibility with existing settings files. */
+  /** The bot menu's New Home Chat entry shows only once this is on; off leaves the menu side-chats only. */
+  showNewHomeChatEntry?: boolean
+  /** New Home Chat starts without asking, once the owner ticked Don't ask again. */
   skipNewHomeChatConfirm?: boolean
   /** Switching the agent in a bot's own Home Chat switches without asking, once Don't ask again was ticked. */
   skipBotAgentSwitchConfirm?: boolean

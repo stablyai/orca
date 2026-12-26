@@ -11,6 +11,7 @@ const SWITCHES = {
     sectionId: 'general-skip-delete-automation-confirm'
   },
   skipRemovePhoneConfirm: { pane: 'general', sectionId: 'general-skip-remove-phone-confirm' },
+  skipNewHomeChatConfirm: { pane: 'bots' },
   skipBotAgentSwitchConfirm: { pane: 'bots' },
   skipRemoveAccessConfirm: { pane: 'bots' }
 } as const

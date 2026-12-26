@@ -5,7 +5,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
+import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
@@ -77,26 +79,41 @@ const model: NewTabAgentMenuModel = {
 
 function menuCase(
   width: number,
-  options: { bot?: Bot; offers?: ReturnType<typeof botHomeOffers> } = {}
+  options: {
+    bot?: Bot
+    offers?: ReturnType<typeof botHomeOffers>
+    showNewHomeChat?: boolean
+  } = {}
 ) {
   const targetBot = options.bot ?? bot
   const targetOffers = options.offers ?? botHomeOffers(targetBot, model, null)
   return defineFixture({
     width: width + 40,
-    render: () => (
-      <ConfirmationDialogProvider>
-        <div className="h-[460px] bg-background p-3">
-          <DropdownMenu defaultOpen modal={false}>
-            <DropdownMenuTrigger>New</DropdownMenuTrigger>
-            <DropdownMenuContent align="start" style={{ width }}>
-              <BotNewChatMenuItems bot={targetBot} offers={targetOffers} />
-              <DropdownMenuSeparator />
-              <OpenAgentSettingsMenuItem variant="create" />
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </ConfirmationDialogProvider>
-    )
+    render: () => {
+      if (options.showNewHomeChat) {
+        useAppStore.setState((state) => ({
+          settings: {
+            ...createGlobalSettingsFixture(),
+            ...state.settings,
+            showNewHomeChatEntry: true
+          }
+        }))
+      }
+      return (
+        <ConfirmationDialogProvider>
+          <div className="h-[460px] bg-background p-3">
+            <DropdownMenu defaultOpen modal={false}>
+              <DropdownMenuTrigger>New</DropdownMenuTrigger>
+              <DropdownMenuContent align="start" style={{ width }}>
+                <BotNewChatMenuItems bot={targetBot} offers={targetOffers} />
+                <DropdownMenuSeparator />
+                <OpenAgentSettingsMenuItem variant="create" />
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </ConfirmationDialogProvider>
+      )
+    }
   })
 }
 
@@ -108,3 +125,4 @@ const longNameBot: Bot = {
 export const narrow = menuCase(260)
 export const wide = menuCase(420)
 export const longNameNarrow = menuCase(236, { bot: longNameBot })
+export const withNewHomeChat = menuCase(300, { showNewHomeChat: true })
