@@ -41,7 +41,7 @@ import { ConnectorDeliveryAcks } from './connector-delivery-acks'
 import { fakeMachine } from './fake-connector-seam.test-fixture'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
-import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connector-leave-thread'
+import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connectors/connector-leave-thread'
 import { leaveLines } from '../external-conversations/external-conversation-leave-lines'
 
 const THREAD = 'T1:C1:1800000000.000100'
