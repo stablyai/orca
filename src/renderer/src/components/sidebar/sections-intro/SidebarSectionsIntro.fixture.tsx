@@ -5,25 +5,37 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { SidebarSectionsIntroHost } from './SidebarSectionsIntroHost'
 import { SidebarSectionsIntroCard } from './SidebarSectionsIntroCard'
 
 const noop = (): void => {}
 const row = { checked: true, disabled: false, onChange: noop }
-const rows = [
-  { ...row, id: 'projects', icon: FolderClosed, label: 'Projects' },
-  { ...row, id: 'bots', icon: BotFaceIcon, label: 'Bots' },
-  {
-    ...row,
-    id: 'threads',
-    icon: MessagesSquare,
-    label: 'Threads',
-    badge: 'Experimental',
-    checked: false
-  }
-]
+// Same keys as useSidebarSectionControls, so shots show the labels users see in their language.
+function useRows() {
+  const t = useTranslate()
+  return [
+    {
+      ...row,
+      id: 'projects',
+      icon: FolderClosed,
+      label: t('dashboard.sidebar.projects', 'Projects')
+    },
+    { ...row, id: 'bots', icon: BotFaceIcon, label: t('bots.section.title', 'Bots') },
+    {
+      ...row,
+      id: 'threads',
+      icon: MessagesSquare,
+      label: t('threads.title', 'Threads'),
+      badge: t('terminal.attentionDeprecated.badge', 'Experimental'),
+      checked: false
+    }
+  ]
+}
 
 function Shot({ stage }: { stage: 'intro' | 'preview' }): React.JSX.Element {
+  const rows = useRows()
   // A transform makes the frame the containing block, so the fixed card lands inside the shot.
   return (
     <div className="relative h-[430px] bg-background [transform:translateZ(0)]">
@@ -84,8 +96,12 @@ function saveSettingsInMemory(): void {
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 350))
 
-/** Presses a button by its text, or a section switch by its position. */
-const hostAfter = (...presses: (string | number)[]) =>
+const tryIt = () => translate('settings.sidebarSections.intro.preview', 'Try it')
+const goBack = () => translate('appRail.intro.goBack', 'Go back')
+const keepIt = () => translate('appRail.intro.keep', 'Keep it')
+
+/** Presses a button by its translated text, or a section switch by its position. */
+const hostAfter = (...presses: ((() => string) | number)[]) =>
   defineFixture({
     width: 420,
     store: hostStore,
@@ -98,7 +114,7 @@ const hostAfter = (...presses: (string | number)[]) =>
           typeof press === 'number'
             ? frame.querySelectorAll<HTMLElement>('[role=switch]')[press]
             : Array.from(frame.querySelectorAll('button')).find((button) =>
-                button.textContent?.includes(press)
+                button.textContent?.includes(press())
               )
         target?.click()
         await settle()
@@ -106,6 +122,6 @@ const hostAfter = (...presses: (string | number)[]) =>
     }
   })
 
-export const hostPreviewThreadsOn = hostAfter('Try it', 2, 1)
-export const hostWentBack = hostAfter('Try it', 2, 'Go back')
-export const hostKept = hostAfter('Try it', 2, 'Keep it')
+export const hostPreviewThreadsOn = hostAfter(tryIt, 2, 1)
+export const hostWentBack = hostAfter(tryIt, 2, goBack)
+export const hostKept = hostAfter(tryIt, 2, keepIt)
