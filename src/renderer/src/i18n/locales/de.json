@@ -24184,7 +24184,6 @@
         "prompt": "Prompt",
         "result": "Ergebnis",
         "close": "Schließen",
-        "needsYou": "Braucht dich",
         "agentNeedsYou": "{{name}} braucht dich",
         "mainNeedsYou": "Haupt-Agent braucht dich",
         "show": "Anzeigen",
@@ -24193,7 +24192,9 @@
         },
         "loadingSteps": "Schritte werden geladen…",
         "earlierSteps": "Frühere Schritte werden nicht angezeigt",
-        "stepsUnread": "Die Schritte konnten nicht gelesen werden"
+        "stepsUnread": "Die Schritte konnten nicht gelesen werden",
+        "readOnly": "Schreibgeschützt",
+        "readOnlyReason": "Subagenten können keine Nachrichten empfangen"
       },
       "rewind": {
         "unsupported": "Dieser Chat kann nicht zu einer früheren Nachricht zurückgesetzt werden.",

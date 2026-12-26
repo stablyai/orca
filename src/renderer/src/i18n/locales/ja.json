@@ -23048,7 +23048,6 @@
         "prompt": "プロンプト",
         "result": "結果",
         "close": "閉じる",
-        "needsYou": "対応が必要",
         "agentNeedsYou": "{{name}} が対応を待っています",
         "mainNeedsYou": "メイン Agent が対応を待っています",
         "show": "表示",
@@ -23059,7 +23058,9 @@
         },
         "loadingSteps": "ステップを読み込み中…",
         "earlierSteps": "以前のステップは表示されません",
-        "stepsUnread": "ステップを読み取れませんでした"
+        "stepsUnread": "ステップを読み取れませんでした",
+        "readOnly": "読み取り専用",
+        "readOnlyReason": "サブ Agent にはメッセージを送れません"
       },
       "drop": {
         "messageTitle": "ドロップしてこのメッセージに添付",

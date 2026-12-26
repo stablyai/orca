@@ -25081,7 +25081,6 @@
         "prompt": "Prompt",
         "result": "Resultado",
         "close": "Fechar",
-        "needsYou": "Precisa de você",
         "agentNeedsYou": "{{name}} precisa de você",
         "mainNeedsYou": "O agente principal precisa de você",
         "show": "Mostrar",
@@ -25090,7 +25089,9 @@
         },
         "loadingSteps": "Carregando as etapas…",
         "earlierSteps": "As etapas anteriores não são exibidas",
-        "stepsUnread": "Não foi possível ler as etapas"
+        "stepsUnread": "Não foi possível ler as etapas",
+        "readOnly": "Somente leitura",
+        "readOnlyReason": "Não é possível enviar mensagens a um subagente"
       },
       "drop": {
         "title": "Solte para anexar a este chat",
