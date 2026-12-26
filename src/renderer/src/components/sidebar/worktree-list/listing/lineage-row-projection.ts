@@ -9,9 +9,7 @@ import {
 import { isPinnedWorktreeRow, workspaceRowIdentity } from './renderable-rows'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import {
-  getFolderWorkspaceRowGeometry,
-  getWorktreeCardContentIndentDirect,
-  getWorktreeCardSurfaceInsetDirect,
+  getRootWorkspaceRowGeometry,
   FLUSH_CARD_CONTENT_PULLBACK,
   NEW_CARD_STYLE_STATUS_LANE_EXTRA_PULLBACK,
   FLUSH_CARD_MIN_CONTENT_INSET,
@@ -114,26 +112,21 @@ export function buildLineageRowProjection(
         // Why: v1 already carries pb-1.5 + border below its toggle; v2 starts the tree line below the card.
         const firstChildGap = !newCardStyle ? 6 : v2 ? 4 : 0
         before = parent === index - 1 ? firstChildGap : 4
-      } else if (row.type === 'folder-workspace') {
-        const geometry = getFolderWorkspaceRowGeometry({
-          experimentalNewWorktreeCardStyle: newCardStyle,
+      } else {
+        const projectGrouped = groupBy === 'repo' && !isPinnedWorktreeRow(row)
+        const isFolderWorkspace = row.type === 'folder-workspace'
+        const geometry = getRootWorkspaceRowGeometry({
+          isFolderWorkspace,
           isFolderBackedWorkspaceChild:
-            !isPinnedWorktreeRow(row) &&
-            groupBy === 'repo' &&
-            row.projectGroup.createdFrom === 'folder-scan',
+            isFolderWorkspace && projectGrouped && row.projectGroup.createdFrom === 'folder-scan',
+          experimentalNewWorktreeCardStyle: newCardStyle,
           isGrouped,
+          projectGrouped,
           groupDepth: row.groupDepth,
           lineageDepth: row.depth
         })
-        left = geometry.surfaceInset
-        contentIndent = Math.max(0, geometry.cardContentIndent)
-      } else {
-        const surfaceInset = getWorktreeCardSurfaceInsetDirect(isGrouped, row.groupDepth)
-        left = surfaceInset
-        contentIndent = Math.max(
-          0,
-          getWorktreeCardContentIndentDirect(isGrouped, row.groupDepth, row.depth) - surfaceInset
-        )
+        left = geometry.left
+        contentIndent = geometry.contentIndent
       }
     }
     frames.push({

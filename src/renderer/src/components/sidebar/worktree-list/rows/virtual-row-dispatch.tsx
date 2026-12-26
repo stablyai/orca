@@ -19,6 +19,7 @@ import {
   type ActiveStickyIndexes
 } from '../viewport/virtual-rows'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
+import type { ProjectHostGroupMeta } from '../listing/project-host-groups'
 import { getRenderRowKey, type RenderRow } from '../listing/render-row'
 import type { ImportedWorktreeCardActionState } from '../listing/imported-worktrees-card-actions'
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
@@ -33,6 +34,11 @@ import {
 } from './notice-rows'
 import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
 import { LineageGuides } from './lineage-guides'
+import { getProjectGroupHeaderPaddingLeft } from './indentation'
+import {
+  getActiveFamilyBackdropVerticalBounds,
+  ProjectHostGroupRowFrame
+} from './ProjectHostGroupRowFrame'
 import { renderProjectWindowMarkerVirtualRow } from './ProjectWindowMarkerRow'
 import { renderWorktreeSectionHeaderRow } from './SectionHeader'
 import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
@@ -44,6 +50,7 @@ export type WorktreeVirtualRowContext = {
   dragUnitsByRow: ReadonlyMap<number, { identity: string }>
   hiddenDragRanges: readonly { start: number; end: number }[]
   projection: LineageRowProjection
+  projectHostGroupMeta: readonly (ProjectHostGroupMeta | null)[]
   newCardStyleV2: boolean
   activeFamilyRoots: ReadonlySet<number>
   renderRows: RenderRow[]
@@ -213,6 +220,39 @@ export function renderWorktreeVirtualRow(
   const familyHidden = ctx.hiddenDragRanges.some(
     ({ start, end }) => frame.root >= start && frame.root <= end
   )
+  const hostGroup = ctx.projectHostGroupMeta[vItem.index] ?? null
+  const boxLeft = hostGroup ? getProjectGroupHeaderPaddingLeft(row.groupDepth) + 6 : 0
+  const rowFrame = hostGroup
+    ? { ...frame, left: Math.max(0, frame.left - boxLeft), right: 0 }
+    : frame
+  const rowContent = (
+    <>
+      {frame.guides && (
+        <LineageGuides
+          guides={frame.guides}
+          before={hostGroup?.isFirst ? 0 : frame.before}
+          height={hostGroup ? undefined : vItem.size}
+          rowLeft={boxLeft}
+          hidden={sourceHidden || familyHidden}
+        />
+      )}
+      <div className={cn('relative', sourceHidden && 'pointer-events-none opacity-0')}>
+        {folder
+          ? renderFolderWorkspaceOption({
+              ctx: ctx.folderWorkspace,
+              row,
+              frame: rowFrame,
+              lineage: { onToggle: folderLineageToggle(ctx, row), childIsActive: activeFamily }
+            })
+          : renderWorktreeItemRow(
+              ctx.item,
+              row,
+              rowFrame,
+              activeFamily && frame.root === vItem.index
+            )}
+      </div>
+    </>
+  )
 
   return (
     <div
@@ -246,35 +286,19 @@ export function renderWorktreeVirtualRow(
           : undefined
       }
     >
-      <div
-        className="relative"
-        data-worktree-lineage-row={frame.guides ? '' : undefined}
-        style={{ paddingTop: frame.before, paddingBottom: frame.closing + frame.after }}
-      >
-        {frame.guides && (
-          <LineageGuides
-            guides={frame.guides}
-            before={frame.before}
-            height={vItem.size}
-            hidden={sourceHidden || familyHidden}
-          />
-        )}
-        <div className={cn('relative', sourceHidden && 'pointer-events-none opacity-0')}>
-          {folder
-            ? renderFolderWorkspaceOption({
-                ctx: ctx.folderWorkspace,
-                row,
-                frame,
-                lineage: { onToggle: folderLineageToggle(ctx, row), childIsActive: activeFamily }
-              })
-            : renderWorktreeItemRow(
-                ctx.item,
-                row,
-                frame,
-                activeFamily && frame.root === vItem.index
-              )}
+      {hostGroup ? (
+        <ProjectHostGroupRowFrame meta={hostGroup} boxLeft={boxLeft} frame={frame}>
+          {rowContent}
+        </ProjectHostGroupRowFrame>
+      ) : (
+        <div
+          className="relative"
+          data-worktree-lineage-row={frame.guides ? '' : undefined}
+          style={{ paddingTop: frame.before, paddingBottom: frame.closing + frame.after }}
+        >
+          {rowContent}
         </div>
-      </div>
+      )}
     </div>
   )
 }
@@ -315,8 +339,14 @@ export function renderActiveFamilyBackdrops(
     const includesTop = first.index === root
     const includesBottom = last.index === rootFrame.end
     const lastFrame = ctx.projection.frames[last.index]
-    const top = first.start
-    const height = Math.max(0, last.end - top - (includesBottom ? lastFrame.after : 0))
+    const { top, height } = getActiveFamilyBackdropVerticalBounds(
+      ctx.projectHostGroupMeta,
+      root,
+      first,
+      last,
+      rootFrame,
+      lastFrame
+    )
     const familyHidden = ctx.hiddenDragRanges.some(({ start, end }) => root >= start && root <= end)
     const rootKey = rootRow.type === 'item' ? getWorktreeHostIdentity(rootRow.worktree) : null
     const rootPreviewOffset =
@@ -354,8 +384,8 @@ export function renderActiveFamilyBackdrops(
             'transition-transform duration-150 ease-out will-change-transform'
         )}
         style={{
-          left: rootFrame.left + 4,
-          right: rootFrame.right,
+          left: rootFrame.left + (ctx.projectHostGroupMeta[root] ? 5 : 4),
+          right: ctx.projectHostGroupMeta[root] ? rootFrame.right + 11 : rootFrame.right,
           height,
           transform: getWorktreeVirtualRowTransform(top, rootPreviewOffset)
         }}
