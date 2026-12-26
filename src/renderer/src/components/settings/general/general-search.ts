@@ -10,6 +10,7 @@ import { searchKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getGeneralProjectRuntimeSearchEntries } from './project-runtime/general-project-runtime-search'
 import { getGeneralSupportSearchEntries } from './general-support-search'
+import { getGeneralTabsAcrossSplitsSearchEntry } from './general-tabs-across-splits-search'
 import {
   getAutomaticUpdatesSearchEntry,
   getCheckForUpdatesSearchEntry,
@@ -139,7 +140,8 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.fb84767421', 'switch']
     ])
   },
-  getGeneralPreviewTabsSearchEntry()
+  getGeneralPreviewTabsSearchEntry(),
+  getGeneralTabsAcrossSplitsSearchEntry()
 ])
 
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
