@@ -26257,6 +26257,8 @@
           "short": "Drops “um” and “uh”."
         },
         "openAiCompatible": {
+          "streamLocalSegments": "Transcribe while recording",
+          "streamLocalSegmentsDescription": "Send speech in segments to this local server as you record. Words can appear before you stop.",
           "updateFailed": "Could not update the provider",
           "title": "OpenAI-compatible provider",
           "description": "Audio goes here only when you select the OpenAI-compatible model. Supports Groq, Mistral, OpenAI and local servers.",

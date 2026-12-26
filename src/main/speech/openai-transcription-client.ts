@@ -114,7 +114,8 @@ export class OpenAiTranscriptionSession {
   constructor(
     private readonly readTarget: () => CloudTranscriptionTarget | Promise<CloudTranscriptionTarget>,
     private readonly language?: string,
-    private readonly vocabulary: readonly string[] = []
+    private readonly vocabulary: readonly string[] = [],
+    private readonly post = postOpenAiTranscription
   ) {}
 
   cancel(): void {
@@ -136,12 +137,13 @@ export class OpenAiTranscriptionSession {
     return this.audioSamples === MAX_CLOUD_AUDIO_SAMPLES
   }
 
-  async finish(): Promise<string> {
+  async finish(finishSignal?: AbortSignal): Promise<string> {
     if (this.chunks.length === 0) {
       return ''
     }
 
     const target = await this.readTarget()
+    finishSignal?.throwIfAborted()
     const chunks = this.chunks
     this.chunks = []
     const wav = encodePcm16Wav(chunks, CLOUD_TRANSCRIPTION_SAMPLE_RATE)
@@ -172,12 +174,14 @@ export class OpenAiTranscriptionSession {
     }
 
     const initial = buildForm(true)
-    const timeout = AbortSignal.timeout(cloudTranscriptionTimeoutMs(this.audioSamples))
+    const timeout =
+      finishSignal ?? AbortSignal.timeout(cloudTranscriptionTimeoutMs(this.audioSamples))
     try {
       return await upload(
         target,
         initial.form,
         AbortSignal.any([this.abortController.signal, timeout]),
+        this.post,
         initial.hasKeywords ? () => buildForm(false).form : undefined
       )
     } catch (error) {
@@ -195,9 +199,10 @@ async function upload(
   target: CloudTranscriptionTarget,
   form: FormData,
   signal: AbortSignal,
+  post: typeof postOpenAiTranscription,
   retryWithoutKeywords?: () => FormData
 ): Promise<string> {
-  let response = await postOpenAiTranscription(target.url, target.apiKey, form, signal)
+  let response = await post(target.url, target.apiKey, form, signal)
   // Retry once without keywords if OpenAI rejects the form on an undocumented keyword limit or character.
   if (response.status === 400 && retryWithoutKeywords && !signal.aborted) {
     void response.body?.cancel().catch(() => undefined)

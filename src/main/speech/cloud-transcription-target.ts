@@ -28,6 +28,7 @@ export type CloudTranscriptionTarget = {
   label: string
   /** Only built-in OpenAI gpt-transcribe targets accept `keywords[]`; compatible servers keep their existing form. */
   supportsKeywords?: boolean
+  streamLocalSegments?: boolean
 }
 
 export async function hasCloudSpeechCredentials(provider: SpeechModelProvider): Promise<boolean> {
@@ -57,7 +58,13 @@ export async function resolveCloudTranscriptionTarget(
       throw new Error('The OpenAI-compatible speech provider is not set up')
     }
     const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
-    return { url, model: provider.model, apiKey: provider.apiKey, label: new URL(url).host }
+    return {
+      url,
+      model: provider.model,
+      apiKey: provider.apiKey,
+      label: new URL(url).host,
+      streamLocalSegments: provider.streamLocalSegments
+    }
   }
   // Settings load already moves retired ids; this catches a caller still holding one.
   const model = OPENAI_TRANSCRIPTION_MODEL_BY_ID[replaceRetiredSpeechModelId(modelId)]
