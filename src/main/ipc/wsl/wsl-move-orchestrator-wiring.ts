@@ -55,6 +55,7 @@ import {
   requestSleptPanes
 } from './wsl-move-orchestrator-slept-panes'
 import { checkUnopenedWslProjects } from './wsl-move-unopened-projects'
+import { withScheduledChatContinues } from './wsl-move-blocking-chats'
 import { wslHostRemovalPending, type WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { isWslMoveHostReady, prepareWslMoveOrchestratorHost } from './wsl-move-orchestrator-host'
 import type { relayedPhoneHold } from './wsl-move-relayed-phones'
@@ -127,6 +128,9 @@ function createOrchestrator(
         return previewWslMove(
           {
             ...deps,
+            ...(initiator === 'auto'
+              ? { gateInputs: withScheduledChatContinues(deps.gateInputs) }
+              : {}),
             connectHost: async (target) => {
               // Not now since that click: connecting would still start the distro.
               if (!stillWanted()) {

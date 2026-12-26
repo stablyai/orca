@@ -179,6 +179,8 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   account: directoryAccountBinding('DSH_HOME', (homePath) => join(homePath, '.dsh')),
   installDirectories: dshInstallDirectories,
   minimumVersions: ['0.2.0'],
+  // Other tools install a `dsh` too (FreeSurfer's exits 1 on any flag); by name alone it would be DSH.
+  refusedVersionIsAnotherProgram: true,
   configuredModel: (env) => readDshConfiguredModel(env),
   modelDiscovery: {
     kind: 'session',

@@ -12,6 +12,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { subscribeSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { strandTextsOfWorkspacesWithoutTabs } from '@/runtime/workspace-layout/server/workspace-without-tabs-texts'
 import { subscribeAwaitedServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import {
   reopenClosedUnsavedFiles,
@@ -47,6 +48,8 @@ export function recoverStrandedEditorDrafts(): void {
       getWindowOwnershipSnapshot()
     )
   }
+  // A server's first frame can come before the saved texts are read.
+  strandTextsOfWorkspacesWithoutTabs()
   void moveStrandedDrafts()
   if (!subscribed) {
     subscribed = true
@@ -67,7 +70,10 @@ export function recoverStrandedEditorDrafts(): void {
       }
     }
     subscribeSharedBotHosts(moveIfPlacesChanged)
-    subscribeAwaitedServerFrames(moveIfPlacesChanged)
+    subscribeAwaitedServerFrames(() => {
+      strandTextsOfWorkspacesWithoutTabs()
+      moveIfPlacesChanged()
+    })
     useAppStore.subscribe((state, prev) => {
       if (Object.keys(state.strandedEditorDrafts).length === 0) {
         return

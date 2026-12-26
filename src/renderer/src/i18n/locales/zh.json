@@ -3801,6 +3801,7 @@
         "ownerChanged": "无法确认哪个主机拥有此工作区，请在它重新连接后重试，",
         "hostMismatch": "此编辑器位于另一台主机上。请从文件的源工作区打开它",
         "workspaceOpenFailed": "无法打开 {{fileName}}。请从其源工作区打开后重试",
+        "osDropOpenFailed": "无法打开 {{fileName}}。请确认文件仍然存在且其所在主机已连接，然后重新拖放",
         "nativeDropUnresolvedPathsDescription": "请先将文件保存到磁盘，再拖放已保存的文件",
         "nativeDropUnresolvedPaths": "Orca 无法读取所拖放文件的路径",
         "nativeDropTempCopyFailed_one": "Orca 无法复制 {{count}} 个拖放的文件",
@@ -9017,7 +9018,9 @@
           "hostKeepsWorkspaces_other": "从此电脑移除 {{host}} 及其凭据。其 {{count}} 个工作区会保留在 Orca 中，远程文件不会受到影响",
           "alsoRemoveWorkspaces_other": "同时从 Orca 移除这 {{count}} 个工作区",
           "hostKeepsWorkspaces_one": "将从此电脑中移除 {{host}} 及其凭据。其 {{count}} 个工作区仍保留在 Orca 中，不会触碰远程文件。",
-          "alsoRemoveWorkspaces_one": "同时从 Orca 中移除此工作区"
+          "alsoRemoveWorkspaces_one": "同时从 Orca 中移除此工作区",
+          "automationsStop_one": "{{count}} 个自动化将停止运行。",
+          "automationsStop_other": "{{count}} 个自动化将停止运行。"
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "重命名主机",
@@ -16361,7 +16364,9 @@
               "03d238218c": "详情",
               "a9bf7c171a": "推送失败",
               "834cb3f23d": "使用 AI 修复",
-              "783a808870": "关闭"
+              "783a808870": "关闭",
+              "kindLint": "Lint",
+              "kindHook": "钩子"
             },
             "97e7124eac": "无法刷新源代码管理，请重试！",
             "b8c2e1a904": "{{value0}} → {{value1}}",
@@ -19481,7 +19486,11 @@
           "directoryAccessRequestOverflow": "{{folders}}，以及另外 {{count}} 个",
           "directoryAccessRequestMultiple": "此预览想要读取 {{folders}} 中的文件",
           "allowDirectories": "允许访问 {{count}} 个文件夹",
-          "editAddressControl": "编辑地址"
+          "editAddressControl": "编辑地址",
+          "networkBlockedHostsOverflow": "{{hosts}}，以及另外 {{count}} 个",
+          "networkBlockedNotice_one": "已阻止 {{count}} 个发往 {{hosts}} 的请求。预览只加载工作区文件，因此此页面的部分内容可能无法正常工作",
+          "networkBlockedNotice_other": "已阻止 {{count}} 个发往 {{hosts}} 的请求。预览只加载工作区文件，因此此页面的部分内容可能无法正常工作",
+          "openInSystemBrowser": "在系统浏览器中打开"
         },
         "LargeDiffLoadPrompt": {
           "a0af0198aa": "默认不渲染大型差异",
@@ -30675,7 +30684,9 @@
       "move": "移到 {{distro}} 主机…",
       "openOnDrive": "在 {{drivePath}} 打开…",
       "remove": "从 Orca 中移除…",
-      "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
+      "noLongerOpens": "Orca 不再从 Windows 打开 WSL 项目。你的文件会保留在原处。",
+      "finishRemoval": "Orca 未能完成移除 {{distro}} 主机。请在 WSL 主机设置中再次移除，然后移动此项目。",
+      "refusal": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。如果 {{distro}} 使用 WSL 1，请先转换：{{command}}",
       "driveRefusal": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
       "driveProjectRefusal": "此工作区位于 {{distro}} 内，Orca 不再从 Windows 打开它。请将其从 Orca 中移除（文件保留在 {{distro}} 中），或从 WSL 终端打开。",
       "hostRefusal": "{{distro}} 在主机电脑上离线时，那里的 Orca 无法打开此工作区。请在那台电脑上将其从 Orca 中移除。",
@@ -30783,7 +30794,7 @@
       "agentInterrupted": "智能体在完成此次运行前被中断",
       "watchTimedOut": "6 小时内未收到完成信号，Orca 已停止监视此次运行",
       "wslDistroStopped": "WSL 发行版 {{distro}} 已停止，因此本次计划运行没有启动它。请启动该发行版或使用“立即运行”；它运行期间，后续运行会照常进行",
-      "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。",
+      "wslBridgeOffline": "从 Windows 打开的 {{distro}} 项目已离线。请将它们移到 {{distro}} 主机，或从 Orca 中移除。如果 {{distro}} 使用 WSL 1，请先转换：{{command}}",
       "wslBridgeOfflineDrive": "通过 {{distro}} 打开的 Windows 驱动器项目已离线。请在其 Windows 驱动器路径打开，或从 Orca 中移除。",
       "projectSetupState": {
         "notSetUp": "项目尚未在所选自动化主机上完成设置",
