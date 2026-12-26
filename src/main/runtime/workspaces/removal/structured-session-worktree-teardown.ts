@@ -25,7 +25,7 @@ import {
   type StructuredSessionSurfaceRuntime
 } from '../../agent-session/lifecycle/structured-agent-session-close'
 import type { WorktreePtyHostFence } from './worktree-pty-host-fence'
-import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 export type StructuredSessionInWorkspace = {
@@ -68,10 +68,7 @@ export function listStructuredSessionsForWorktree(
   worktreeId: string,
   fence: StructuredSessionHostFence
 ): StructuredSessionsForWorktree {
-  return listFencedStructuredSessions(
-    (workspaceId) => worktreeIdsEqual(workspaceId, worktreeId),
-    fence
-  )
+  return listFencedStructuredSessions((workspaceId) => workspaceId === worktreeId, fence)
 }
 
 export function listStructuredSessionsForProject(

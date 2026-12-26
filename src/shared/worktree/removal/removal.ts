@@ -125,10 +125,6 @@ export const DIRTY_WORKTREE_REMOVAL_DETAIL = 'Worktree has uncommitted or untrac
 export const SUBMODULE_DIRTY_REMOVAL_DETAIL =
   'Worktree has uncommitted or untracked changes, and it contains submodules.'
 
-// Follows a worker's title, which is free text and may quote any other refusal.
-export const UNFINISHED_WORKER_REMOVAL_REFUSAL =
-  "has not finished. Close that worker's tab to stop it, or wait for it to finish."
-
 // Hook output, status lines and paths can quote other refusals. Only the leading verdict selects recovery.
 export function worktreeRemovalDiagnostic(message: string): string {
   if (message.startsWith(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)) {
@@ -142,9 +138,6 @@ export function worktreeRemovalDiagnostic(message: string): string {
   }
   if (message.startsWith(DIRTY_WORKTREE_REMOVAL_DETAIL)) {
     return DIRTY_WORKTREE_REMOVAL_DETAIL
-  }
-  if (message.includes(UNFINISHED_WORKER_REMOVAL_REFUSAL)) {
-    return UNFINISHED_WORKER_REMOVAL_REFUSAL
   }
   return message.startsWith(SUBMODULE_DIRTY_REMOVAL_DETAIL)
     ? SUBMODULE_DIRTY_REMOVAL_DETAIL

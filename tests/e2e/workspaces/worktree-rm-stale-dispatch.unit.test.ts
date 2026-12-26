@@ -11,11 +11,7 @@ import { RuntimeClientError } from '../../../src/cli/runtime/connection/types'
 import { removeTree } from '../../../src/shared/file-write/windows-transient-lock-removal'
 import { hostWorktreeTarget } from '../../../src/shared/worktree/host-qualified-identity'
 import { composeWorktreeId } from '../../../src/shared/worktree/id'
-import {
-  classifyWorktreeRemovalFailure,
-  LOCKED_WORKTREE_REMOVAL_PREFIX,
-  UNSTOPPED_PTY_REMOVAL_PREFIX
-} from '../../../src/shared/worktree/removal/removal'
+import { UNSTOPPED_PTY_REMOVAL_PREFIX } from '../../../src/shared/worktree/removal/removal'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
@@ -32,9 +28,6 @@ import {
   makeRepo,
   testState
 } from '../../../src/main/persistence/persistence-test-harness'
-import type { StructuredAgentSessionHost } from '../../../src/main/native-chat/agent-session-wire/host/structured-agent-session-host'
-import { setStructuredAgentSessionHost } from '../../../src/main/native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { structuredWorkerIdentities } from '../../../src/main/runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { LocalPtyProvider } from '../../../src/main/providers/local-pty/local-pty-provider'
 import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
 import { registerBoundPty } from '../../../src/main/runtime/terminal/layout/bind-first-pane.test-fixture'
@@ -160,37 +153,6 @@ function insertWorker(
        VALUES (?, ?, ?, ?)`
     )
     .run(args.dispatchId, args.state, args.worktreeId, args.handle)
-}
-
-async function removeOverDesktopIpc(
-  store: ReturnType<typeof createStore>,
-  runtime: OrcaRuntimeService,
-  worktreeId: string,
-  approvedNestedWorktrees?: { path: string; head: string; branch: string }[]
-): Promise<unknown> {
-  const handlers = new Map<string, Parameters<IpcHandleRegistrar['handle']>[1]>()
-  registerWorktreeRemovalHandlers(
-    {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test stub only registers IPC handler; BrowserWindow methods are unused when the guard refuses.
-      mainWindow: {} as BrowserWindow,
-      store,
-      runtime,
-      detectedWorktreeCancellations: createSenderScopedRequestCancellations(),
-      worktreeRemovalsInFlight: createWorktreeRemovalRegistry()
-    },
-    {
-      handle: (channel, listener) => {
-        handlers.set(channel, listener)
-      }
-    }
-  )
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Empty invoke event is unused by worktrees:remove handler.
-  const fakeEvent = {} as IpcMainInvokeEvent
-  return handlers.get('worktrees:remove')!(fakeEvent, {
-    worktreeId,
-    force: true,
-    approvedNestedWorktrees
-  })
 }
 
 it('removes a worktree without --force when a stale context-only dispatch record exists', async () => {
@@ -336,122 +298,6 @@ it('refuses parent removal across id/path/branch/name selectors and --force whil
   }
 })
 
-it('refuses removing the workspace an unfinished worker runs in, then allows it once the worker reported', async () => {
-  const { store, db, runtime, addWorktree, runRm } = await setupFixture()
-  try {
-    const target = addWorktree('maple-harbor')
-    runtime.registerPty('pty-own', target.id)
-    const handle = (await runtime.listTerminals(`id:${target.id}`, 10)).terminals[0]!.handle
-    insertWorker(db, {
-      dispatchId: 'ctx_own',
-      taskId: 'task-own',
-      state: 'ready',
-      worktreeId: target.id,
-      handle
-    })
-    db.db
-      .prepare(
-        `INSERT INTO tasks (id, spec, task_title, status) VALUES ('task-own', 'spec', 'Check the login page', 'dispatched')`
-      )
-      .run()
-    const expected = `Cannot remove maple-harbor: its worker "Check the login page" has not finished. Close that worker's tab to stop it, or wait for it to finish. Then remove the workspace again. If it cannot be stopped, run \`orca orchestration worker-abandon --dispatch ctx_own\` first.`
-    for (const force of [false, true]) {
-      await expect(runRm(`id:${target.id}`, force)).rejects.toMatchObject({
-        message: expected,
-        data: { nextSteps: ['orca orchestration worker-stop --dispatch ctx_own'] }
-      })
-    }
-    await expect(removeOverDesktopIpc(store, runtime, target.id)).rejects.toThrow(expected)
-    expect(existsSync(target.path)).toBe(true)
-
-    // A title is free text: it must not read as another refusal, which would offer Force Delete.
-    db.db.prepare(`UPDATE tasks SET task_title = ?`).run(`${LOCKED_WORKTREE_REMOVAL_PREFIX}\rNow`)
-    const quoted = await removeOverDesktopIpc(store, runtime, target.id).catch(String)
-    expect(quoted).toContain('its worker "Worktree is locked by Git." has not finished.')
-    const attempt = { force: false, allowUnverifiedPtyStop: false }
-    expect(classifyWorktreeRemovalFailure(String(quoted), attempt, null)).toMatchObject({
-      forceDeleteReason: null,
-      locked: false
-    })
-    db.db.prepare(`UPDATE tasks SET task_title = 'Check the login page'`).run()
-
-    // Told to stop, but its terminal stayed open: a second worker-stop would only fail.
-    db.db.prepare(`UPDATE worker_dispatches SET state = 'stop_unknown'`).run()
-    expect(() => runtime.assertNoLiveChildWorker(target.id, 'local')).not.toThrow()
-
-    // The worker reported and sits idle at its prompt: its terminal is still connected.
-    db.db.prepare(`UPDATE worker_dispatches SET state = 'succeeded'`).run()
-    expect((await runRm(`id:${target.id}`)).result.removed).toBe(true)
-    expect(existsSync(target.path)).toBe(false)
-  } finally {
-    db.close()
-  }
-})
-
-it('refuses for an unfinished chat worker only, running or resting in an open tab, never for an ordinary chat', async () => {
-  const { db, runtime, addWorktree } = await setupFixture()
-  let tabOpen = true
-  const sessionId = '33333333-3333-4333-8333-333333333333'
-  const session = {
-    sessionId,
-    provider: 'claude',
-    location: { workspaceId: '', executionHostId: 'local' },
-    ownerObservation: { claimStatus: 'live' }
-  }
-  try {
-    const target = addWorktree('chat-harbor')
-    session.location.workspaceId = target.id
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only these conversation and attachment lookups.
-    setStructuredAgentSessionHost({
-      deps: { store: { listConversations: () => [session], getConversation: () => session } },
-      reads: { agentStarting: () => false },
-      tabs: { isSessionTabVisible: () => tabOpen },
-      hasSession: () => true
-    } as unknown as StructuredAgentSessionHost)
-    const check = () => runtime.assertNoLiveChildWorker(target.id, 'local')
-    expect(check).not.toThrow()
-
-    const handle = 'structworker_44444444-4444-4444-8444-444444444444'
-    structuredWorkerIdentities.register({
-      handle,
-      sessionId,
-      agent: 'claude',
-      paneKey: 'tab_w:leaf_w',
-      processIncarnation: `structured:${sessionId}`,
-      worktreeId: target.id,
-      hostScope: { kind: 'local', hostId: 'local' }
-    })
-    insertWorker(db, {
-      dispatchId: 'ctx_chat',
-      taskId: 'task-chat',
-      state: 'ready',
-      worktreeId: target.id,
-      handle
-    })
-    expect(check).toThrow('Cannot remove chat-harbor: its worker "task-chat" has not finished.')
-
-    // Windows spells one folder several ways.
-    session.location.workspaceId = 'repo-1::C:/Work/Chat-Harbor'
-    expect(() => runtime.assertNoLiveChildWorker('repo-1::c:\\work\\chat-harbor', 'local')).toThrow(
-      'has not finished'
-    )
-    session.location.workspaceId = target.id
-
-    // Resting until its question is answered: it blocks while its tab is open, and closing it unblocks.
-    session.ownerObservation.claimStatus = 'released'
-    expect(check).toThrow('has not finished')
-    tabOpen = false
-    expect(check).not.toThrow()
-    session.ownerObservation.claimStatus = 'live'
-    db.db.prepare(`UPDATE worker_dispatches SET state = 'succeeded'`).run()
-    expect(check).not.toThrow()
-  } finally {
-    structuredWorkerIdentities.clear()
-    setStructuredAgentSessionHost(null)
-    db.close()
-  }
-})
-
 it('refuses removing a parent while a child worker runs in a renderer-adopted visible tab', async () => {
   const { store, db, runtime, addWorktree, runRm } = await setupFixture()
   try {
@@ -528,7 +374,31 @@ it('guards nested A -> B -> C before deleting any child (CLI and desktop IPC), w
     expect(existsSync(outer.path)).toBe(true)
 
     // Desktop IPC inner remove() refuses the same nested A -> B -> C plan before touching disk.
-    await expect(removeOverDesktopIpc(store, runtime, outer.id, approved)).rejects.toThrow(
+    const handlers = new Map<string, Parameters<IpcHandleRegistrar['handle']>[1]>()
+    registerWorktreeRemovalHandlers(
+      {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test stub only registers IPC handler; BrowserWindow methods are unused when the guard refuses.
+        mainWindow: {} as BrowserWindow,
+        store,
+        runtime,
+        detectedWorktreeCancellations: createSenderScopedRequestCancellations(),
+        worktreeRemovalsInFlight: createWorktreeRemovalRegistry()
+      },
+      {
+        handle: (channel, listener) => {
+          handlers.set(channel, listener)
+        }
+      }
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Empty invoke event is unused by worktrees:remove handler.
+    const fakeEvent = {} as IpcMainInvokeEvent
+    await expect(
+      handlers.get('worktrees:remove')!(fakeEvent, {
+        worktreeId: outer.id,
+        force: true,
+        approvedNestedWorktrees: approved
+      })
+    ).rejects.toThrow(
       'Cannot remove nested-b: child workspace nested-c has a running worker (task task-nested).'
     )
     expect(existsSync(middle.path)).toBe(true)
