@@ -124,6 +124,7 @@ export async function registerCoreHandlers(
     registerLazyCodexAccountHandlers(codexAccounts, () => store.getSettings())
     registerAgentHookHandlers(ipcMain, runtime, {
       getPtyIdForPaneKey,
+      restartOffers: runtime.parts.recovery.terminalWorkerRestartOffers,
       tagSnapshot: (entries, event) => tagAgentStatusSnapshotForSender(entries, event?.sender)
     })
     registerLazyClaudeAccountHandlers(claudeAccounts, (change, held) =>
@@ -274,7 +275,7 @@ export async function registerCoreHandlers(
       getTaskFolderRootsByWorkspaceId: () => taskFolderRootsFromStore(store),
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
-    registerLazyNativeChatHandlers()
+    registerLazyNativeChatHandlers(ipcMain)
     registerLazyNativeChatFrameCaptureHandler()
     registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
       localChatAttachmentStore: async () => {

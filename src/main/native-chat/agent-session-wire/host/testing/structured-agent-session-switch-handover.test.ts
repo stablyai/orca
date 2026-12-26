@@ -158,7 +158,7 @@ describe('send-bound in-chat switching at handover', () => {
       messageIds: page.page.queuedMessages.map((entry) => entry.messageId)
     }
     const clientMessageId = hostTestOperationId()
-    const sentAll = await current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+    const sentAll = await current.host.queued.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
       envelope: {
         ...current.envelope({ batch }, 'agentSession.queuedMessagesSendAll', clientMessageId),
         expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
@@ -330,7 +330,7 @@ async function sendAllWithRun0Failing(current: QueuedMessageTestRig): Promise<vo
   }
   current.failNextStart(new AgentSessionAcquisitionRefusal('Claude offline', 'notSignedIn'))
   const clientMessageId = hostTestOperationId()
-  const sentAll = await current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+  const sentAll = await current.host.queued.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
     envelope: {
       ...current.envelope({ batch }, 'agentSession.queuedMessagesSendAll', clientMessageId),
       expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence

@@ -123,7 +123,10 @@ function removeManagedHomeTreeSync(targetPath: string): void {
 export type ManagedHomeRemoval = 'removed' | 'left' | 'refused'
 
 export class CodexManagedHomeLifecycle {
-  constructor(private readonly paths: CodexManagedHomePath) {}
+  constructor(
+    private readonly paths: CodexManagedHomePath,
+    private readonly whenHistoryPassEnds: (hostHome: string) => Promise<void> = async () => {}
+  ) {}
 
   async create(
     accountId: string,
@@ -216,6 +219,8 @@ export class CodexManagedHomeLifecycle {
       return 'removed'
     }
 
+    // A pass still linking folders here would put back what this deletes.
+    await this.whenHistoryPassEnds(managedHomePath)
     try {
       if (await removeManagedHomeKeepingSharedHistory(managedHomePath)) {
         return 'removed'
