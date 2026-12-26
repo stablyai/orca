@@ -446,7 +446,7 @@
       }
     },
     {
-      "files": ["src/main/runtime/**/*.ts"],
+      "files": ["src/main/{runtime,bun-runtime}/**/*.ts"],
       "excludeFiles": ["**/*.{test,spec}.{js,cjs,mjs,jsx,ts,tsx,mts,cts}", "**/__tests__/**"],
       "rules": {
         "no-restricted-imports": [

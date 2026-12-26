@@ -9,7 +9,7 @@ import {
   setLocalDataUnsub,
   setLocalExitUnsub,
   setLocalWriteUnavailableUnsub
-} from './listener-lifecycle'
+} from '../../../providers/pty/local-provider-listeners'
 import { localProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from './state-cleanup'
 import { providerSnapshotRequiredPtys, visibleRendererPtys } from '../delivery/visibility-state'
