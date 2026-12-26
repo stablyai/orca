@@ -1,4 +1,5 @@
 import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import { updateAddresses, withAddressEdits, type HostEdits } from './host-addresses'
 import { HostProfileSchema } from './host-profile'
 import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-profile'
 
@@ -168,6 +169,14 @@ export async function savePairedHost(
       if (isPairedByCode) {
         return hosts
       }
+      const prior = hosts.find((candidate) => candidate.publicKeyB64 === stored.publicKeyB64)
+      const addresses = updateAddresses(
+        prior?.addresses,
+        validated.relay ? undefined : { endpoint: stored.endpoint, at: stored.lastConnected }
+      )
+      if (addresses.length) {
+        stored.addresses = addresses
+      }
       for (const candidate of hosts) {
         if (candidate.id !== stored.id && candidate.publicKeyB64 === stored.publicKeyB64) {
           duplicateHostIds.add(candidate.id)
@@ -292,10 +301,7 @@ export async function retryPendingHostCredentialCleanup(): Promise<{
 }
 
 // Commit name/endpoint atomically; personalName:null clears the phone override in favor of the reported name.
-export async function updateHostNameAndEndpoint(
-  hostId: string,
-  updates: { personalName?: string | null; endpoint?: string }
-): Promise<void> {
+export async function updateHostNameAndEndpoint(hostId: string, updates: HostEdits): Promise<void> {
   let endpointChanged = false
   await mutateStoredHosts((hosts) => {
     const index = hosts.findIndex((host) => host.id === hostId)
@@ -303,18 +309,8 @@ export async function updateHostNameAndEndpoint(
       throw new Error('Host not found')
     }
     const current = hosts[index]!
-    let updated: StoredHostProfile
-    if (updates.endpoint === undefined) {
-      updated = current
-    } else if (updates.endpoint !== current.endpoint) {
-      endpointChanged = true
-      // Pointing this host at a new address may reach another clone; wait for its own status.get.
-      const { lastKnownInstallationId: _staleInstallationId, ...rest } = current
-      updated = { ...rest, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
-    } else {
-      // A typed endpoint is the user's, even if it matches the saved one; the desktop never rewrites it.
-      updated = { ...current, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
-    }
+    let updated = withAddressEdits(current, updates)
+    endpointChanged = updated.endpoint !== current.endpoint
     if (updates.personalName !== undefined) {
       updated = withPersonalName(updated, updates.personalName, hosts)
     }

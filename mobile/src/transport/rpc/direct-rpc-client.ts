@@ -153,6 +153,8 @@ export class DirectRpcClient implements RpcClient {
 
   getReconnectAttempt = (): number => this.reconnect.getAttempt()
 
+  getDirectEndpoint = (): string => this.endpoint
+
   getLastConnectedAt = (): number | null => this.connectionState.getLastConnectedAt()
 
   getLastInboundAt = (): number | null => this.liveness.getLastInboundAt() || null
