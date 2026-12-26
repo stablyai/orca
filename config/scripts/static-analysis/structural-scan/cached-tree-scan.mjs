@@ -56,12 +56,24 @@ function scanSignature(root) {
   )
 }
 
+function lstatIfPresent(file) {
+  try {
+    return lstatSync(file, { throwIfNoEntry: false })
+  } catch (error) {
+    // A parent directory was replaced by a file.
+    if (error.code === 'ENOTDIR') {
+      return undefined
+    }
+    throw error
+  }
+}
+
 function isRegularFile(file) {
-  return lstatSync(file, { throwIfNoEntry: false })?.isFile() ?? false
+  return lstatIfPresent(file)?.isFile() ?? false
 }
 
 function fileStamp(file) {
-  const info = lstatSync(file, { throwIfNoEntry: false })
+  const info = lstatIfPresent(file)
   return info ? `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}` : null
 }
 
@@ -80,8 +92,6 @@ function listUnindexedFiles(root) {
 
 /** The files ast-grep's own walk reaches, each with a content key, or null where only a scan can tell. */
 function listScannedFiles(root) {
-  // Before the index is read: a checkout finishing in between must not pair the old blob with a clean status.
-  const unindexed = listUnindexedFiles(root)
   const isWalked = (file) => PARSED_FILE.test(file) && !HIDDEN_PATH.test(file)
   const ignored = new Set(
     gitFields(root, [
@@ -110,7 +120,7 @@ function listScannedFiles(root) {
       files.set(file, key)
     }
   }
-  for (const file of unindexed) {
+  for (const file of listUnindexedFiles(root)) {
     if (isWalked(file) && !ignored.has(file)) {
       files.set(file, null)
     }
@@ -169,9 +179,12 @@ export function scanTreeCached(root) {
   }
   if (cacheable.length > 0) {
     // An edit or checkout during the scan means a file was not read at the content its key names.
+    // Status on both sides of the index read, so an index-only reset cannot slip between them.
+    const unindexed = new Set(listUnindexedFiles(root))
     const scanned = listScannedFiles(root)
     for (const file of cacheable) {
       if (
+        !unindexed.has(file) &&
         scanned.get(file) === files.get(file) &&
         fileStamp(path.join(root, file)) === stamps.get(file)
       ) {
