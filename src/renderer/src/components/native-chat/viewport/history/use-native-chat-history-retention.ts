@@ -41,6 +41,7 @@ export function useNativeChatHistoryRetention({
     [sourceKey]
   )
   const release = useRef<((keepLoaded?: boolean) => void) | null>(null)
+  const question = useRef<{ release: ((keepLoaded?: boolean) => void) | null } | null>(null)
   useNativeChatPaneLifetimeEffect(
     useMemo(
       () =>
@@ -50,17 +51,41 @@ export function useNativeChatHistoryRetention({
           if (held) {
             held(true)
           }
+          question.current?.release?.(true)
+          question.current = null
         }),
       [retainHistory, sourceKey]
     )
   )
   const leaveEnd = useCallback(() => {
+    if (question.current) {
+      return
+    }
     cancelTrim()
     transition('browsing')
     if (release.current == null) {
       release.current = retainHistory?.() ?? null
     }
   }, [retainHistory, cancelTrim, transition])
+  const beginQuestion = useCallback(() => {
+    question.current?.release?.(true)
+    const lease = { release: retainHistory?.() ?? null }
+    question.current = lease
+    return (landed: boolean): void => {
+      if (question.current !== lease) {
+        return
+      }
+      question.current = null
+      if (landed && release.current === null) {
+        release.current = lease.release
+      } else {
+        lease.release?.(true)
+      }
+      if (landed) {
+        transition('browsing')
+      }
+    }
+  }, [retainHistory, transition])
   /** A turn toggle brought back the end: stop auto-loading, but hold loaded rows until the reader's own return or send. */
   const resumeLive = useCallback(() => transition('resumed'), [transition])
   const returnToEnd = useCallback(
@@ -88,6 +113,7 @@ export function useNativeChatHistoryRetention({
   )
   return {
     leaveEnd,
+    beginQuestion,
     resumeLive,
     returnToEnd,
     autoLoadHistory:

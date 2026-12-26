@@ -54,7 +54,11 @@ export function useStructuredAgentSessionTranscript({
   )
   const window = useStructuredAgentSessionHistoryWindow(target, sessionId, epoch)
   const shown = window.state
-  const contextClear = useNativeChatContextClearFloor(epoch, shown?.items ?? chat.journalItems)
+  const contextClear = useNativeChatContextClearFloor(
+    epoch,
+    shown?.items ?? chat.journalItems,
+    shown ? chat.journalItems : undefined
+  )
   // Project since the latest /clear and add a notice only for cut turns without an explaining row.
   const transcriptItems = useMemo(
     () => withNativeChatCutTurnNotices(contextClear.rows, { agentName }),
@@ -86,6 +90,11 @@ export function useStructuredAgentSessionTranscript({
       olderHistoryGeneration: paging.olderHistoryGeneration,
       loadOlder: paging.loadOlder
     },
-    historyWindow: { open: window.open, returnToLive: window.returnToLive, shown: shown !== null }
+    historyWindow: {
+      open: window.open,
+      returnToLive: window.returnToLive,
+      beginQuestionLive: window.beginQuestionLive,
+      shown: shown !== null
+    }
   }
 }

@@ -50,6 +50,26 @@ it('rejects invalid file paths and options', () => {
     expect(parseBotOpenTarget({ ...file, ...invalid })).toBeNull()
   }
 })
+
+it('rebuilds a chat question from its two bounded ids and refuses the whole open otherwise', () => {
+  const question = { itemUid: 'item', questionId: 'question' }
+  const chat = { kind: 'chat', sessionId: 'chat' }
+  expect(
+    parseBotOpenTarget({ ...chat, question: { ...question, expired: true, extra: 1 } })
+  ).toEqual({ ...chat, question })
+  for (const invalid of [
+    null,
+    'item',
+    {},
+    { itemUid: 'item' },
+    { ...question, itemUid: '' },
+    { ...question, questionId: 7 },
+    { ...question, questionId: 'x'.repeat(257) }
+  ]) {
+    expect(parseBotOpenTarget({ ...chat, question: invalid })).toBeNull()
+  }
+})
+
 it('takes a group with no room named, but no malformed room', () => {
   const named = { kind: 'groupRoom', roomId: 'thread-1' }
   expect(parseBotOpenTarget(named)).toEqual(named)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
   type AgentSessionHistoryResult
@@ -24,17 +24,54 @@ export function useStructuredAgentSessionHistoryWindow(
 ) {
   const [shown, setShown] = useState<HistoryWindow | null>(null)
   const [pending, setPending] = useState<number | null>(null)
-  // Only a jump that lands replaces the window: a failed or aborted one leaves it paging.
   const latestJump = useRef(0)
   const shownGeneration = useRef(0)
+  const host = target.kind === 'local' ? 'local' : target.environmentId
+  useLayoutEffect(
+    () => () => {
+      shownGeneration.current = ++latestJump.current
+    },
+    [host, sessionId, epoch]
+  )
 
   const returnToLive = useCallback(() => {
     shownGeneration.current = ++latestJump.current
     setShown(null)
     setPending(null)
   }, [])
+  const beginQuestionLive = useCallback(() => {
+    if (!shown || shown.generation !== shownGeneration.current) {
+      return null
+    }
+    const saved = shown.state
+    const at = ++latestJump.current
+    shownGeneration.current = at
+    setShown(null)
+    setPending(null)
+    let active = true
+    return {
+      restore: (isCurrent: () => boolean = () => true): number | null => {
+        if (!active || latestJump.current !== at || shownGeneration.current !== at) {
+          return null
+        }
+        active = false
+        const next = ++latestJump.current
+        shownGeneration.current = next
+        setShown((current) =>
+          latestJump.current === next && shownGeneration.current === next && isCurrent()
+            ? { generation: next, state: saved }
+            : current
+        )
+        setPending(null)
+        return next
+      },
+      discard: (): void => {
+        active = false
+      }
+    }
+  }, [shown])
   // A new chat or a /clear's new epoch leaves the window's rows behind.
-  useEffect(() => returnToLive, [returnToLive, sessionId, epoch])
+  useEffect(() => returnToLive, [returnToLive, host, sessionId, epoch])
 
   const read = useCallback(
     (cursor: { epoch: string; sequence: number }, signal?: AbortSignal) =>
@@ -114,6 +151,7 @@ export function useStructuredAgentSessionHistoryWindow(
     generation: shown?.generation ?? 0,
     loadOlder,
     open,
-    returnToLive
+    returnToLive,
+    beginQuestionLive
   }
 }

@@ -38,6 +38,7 @@ import { openingPairedHostId, selectsOtherHost } from './structured-session-open
 import { focusOpenSessionInTwinRow } from './twin-row-session-focus'
 import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { reportStructuredOpen } from './structured-open-outcome'
 
 type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps &
   StructuredSessionOpenFeedback
@@ -74,6 +75,8 @@ export async function activateAiVaultStructuredSession(
     retry: () => Promise<unknown>
     current?: () => boolean
     onSuperseded?: () => void
+    skipTwin?: boolean
+    onOpened?: (result: Extract<StructuredSessionOpenResult, { kind: 'opened' }>) => void
   },
   target?: RuntimeClientTarget
 ): Promise<boolean> {
@@ -86,11 +89,8 @@ export async function activateAiVaultStructuredSession(
   const owner = target ?? ipcOrRuntimeTargetForHostId(session.executionHostId) ?? undefined
   const retry =
     options?.retry ?? (() => activateAiVaultStructuredSession(session, undefined, owner))
-  const source = {
-    kind: 'history',
-    structuredSession: session.structuredSession,
-    agent: session.agent
-  } as const
+  const { structuredSession, agent } = session
+  const source = { kind: 'history', structuredSession, agent } as const
   const host = openingPairedHostId(source, owner) ?? LOCAL_EXECUTION_HOST_ID
   const intent = watchChatOpenIntent(
     options?.deps?.signal ? undefined : historyChatOpenKey(source, host)
@@ -99,6 +99,7 @@ export async function activateAiVaultStructuredSession(
   try {
     if (
       !isBotGroupMemberSession(session.structuredSession.sessionId) &&
+      !options?.skipTwin &&
       current() &&
       options?.deps?.current?.() !== false &&
       focusOpenSessionInTwinRow(
@@ -129,7 +130,7 @@ export async function activateAiVaultStructuredSession(
       options?.onSuperseded?.()
     }
     // A failed or superseded open placed nothing, so its chat is not opened.
-    return result.kind === 'opened'
+    return reportStructuredOpen(result, options?.onOpened)
   } finally {
     intent.stop()
   }

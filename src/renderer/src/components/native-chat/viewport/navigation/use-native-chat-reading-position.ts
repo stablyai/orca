@@ -29,7 +29,7 @@ export function hasNativeChatReadingPosition(tab: NativeChatViewTab, key: string
  * The first row reaching below the viewport's top, by its message, and how far the reader is into it: a transcript
  * row, or a waiting message drawn after them. A reader past every row is held by the last one, further in.
  */
-function readingPositionOf(
+export function readingPositionOf(
   container: HTMLElement,
   messageIdAt: (index: number) => string | null,
   waitingMessageIdAt: (index: number) => string | null,

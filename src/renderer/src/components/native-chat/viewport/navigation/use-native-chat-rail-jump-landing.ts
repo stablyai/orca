@@ -10,6 +10,9 @@ export type NativeChatRailJump = {
   requestId: number
   offset?: number
   highlight?: true
+  botQuestion?: { itemUid: string; questionId: string }
+  onLanded?: () => void
+  onFailed?: () => void
   signal: AbortSignal
 }
 
@@ -48,10 +51,11 @@ function highlightRailMessage(root: HTMLElement, selector: string): () => void {
   }
 }
 
-/** Keep the target pinned through both the transcript and the expanded fold's measurements. */
-function settleFoldLanding(
+/** Keep the target pinned while the transcript, just shown again or unfolding, measures its rows. */
+function settleLanding(
   root: HTMLDivElement,
-  member: () => HTMLElement | null,
+  find: () => HTMLElement | null,
+  clearance: number,
   align: (target: HTMLElement) => void,
   finish: (target: HTMLElement | null) => void
 ): () => void {
@@ -59,11 +63,11 @@ function settleFoldLanding(
   let alignedFrames = -1
   let frame = requestAnimationFrame(check)
   function check(): void {
-    const target = member()
+    const target = find()
     if (target) {
       const top = target.getBoundingClientRect().top - root.getBoundingClientRect().top
       const end = Math.max(0, root.scrollHeight - root.clientHeight)
-      const goal = Math.min(Math.max(0, root.scrollTop + top - FOLDED_RAIL_TOP_CLEARANCE_PX), end)
+      const goal = Math.min(Math.max(0, root.scrollTop + top - clearance), end)
       if (alignedFrames >= 0 && Math.abs(root.scrollTop - goal) <= 1) {
         alignedFrames += 1
       } else {
@@ -80,6 +84,46 @@ function settleFoldLanding(
     frame = requestAnimationFrame(check)
   }
   return () => cancelAnimationFrame(frame)
+}
+
+function waitForLanding(
+  root: HTMLElement,
+  signal: AbortSignal,
+  land: () => boolean,
+  fail: () => void,
+  hasDeadline: boolean
+): () => void {
+  let active = true
+  let cancelDeadline = (): void => {}
+  const observer = new MutationObserver(() => {
+    if (active && !signal.aborted && land()) {
+      stop()
+    }
+  })
+  function stop(): void {
+    if (!active) {
+      return
+    }
+    active = false
+    observer.disconnect()
+    cancelDeadline()
+  }
+  observer.observe(root, { childList: true, subtree: true })
+  if (!hasDeadline) {
+    return stop
+  }
+  const timer = setTimeout(() => {
+    if (!active || signal.aborted) {
+      return
+    }
+    stop()
+    fail()
+  }, 5000)
+  cancelDeadline = () => clearTimeout(timer)
+  return () => {
+    clearTimeout(timer)
+    stop()
+  }
 }
 
 /** The transcript window's own slot row; an expanded tool run nests rows with the same `data-index`. */
@@ -120,6 +164,15 @@ export function useNativeChatRailJumpLanding({
   useLayoutEffect(() => () => cancelHighlight.current?.(), [isVisible, scrollRef])
   const index = nativeChatSlotIndexOf(slots, railJump?.messageId)
   const slot = slots[index]
+  const missingQuestion =
+    !!railJump?.botQuestion &&
+    (slot?.kind !== 'message' ||
+      !slot.drawsMessage ||
+      !slot.needsYou?.some(
+        (ask) =>
+          ask.uid === railJump.botQuestion?.itemUid &&
+          ask.questionId === railJump.botQuestion?.questionId
+      ))
   const updates =
     railJump?.offset === undefined && slot?.kind === 'message' ? slot.updates : undefined
   const messageId = railJump?.messageId
@@ -134,8 +187,11 @@ export function useNativeChatRailJumpLanding({
   const notifyScroll = useEffectEvent(() => onScroll?.())
   const complete = useEffectEvent((jump: NativeChatRailJump, landed: boolean) => {
     servicedRef.current = jump.requestId
-    if (landed) {
+    if (landed && !jump.signal.aborted) {
       onActivate(jump.messageId)
+      jump.onLanded?.()
+    } else if (!landed && !jump.signal.aborted) {
+      jump.onFailed?.()
     }
     if (!jump.signal.aborted) {
       release(null)
@@ -153,16 +209,20 @@ export function useNativeChatRailJumpLanding({
       return
     }
     // The message left the transcript: nothing to scroll to or light.
-    if (index < 0) {
+    if (index < 0 || missingQuestion) {
       complete(railJump, false)
       return
     }
     const memberSelector = memberId
       ? `[data-native-chat-bot-fold-member="${CSS.escape(memberId)}"]`
       : null
+    const questionSelector = railJump.botQuestion
+      ? `[data-bot-needs-you-item="${CSS.escape(railJump.botQuestion.itemUid)}"][data-bot-needs-you-question="${CSS.escape(railJump.botQuestion.questionId)}"]`
+      : null
     const targetOf = (): HTMLElement | null => {
       const row = nativeChatTranscriptSlotRow(root, index)
-      return memberSelector ? (row?.querySelector<HTMLElement>(memberSelector) ?? null) : row
+      const selector = questionSelector ?? memberSelector
+      return selector ? (row?.querySelector<HTMLElement>(selector) ?? null) : row
     }
     const finish = (target: HTMLElement | null): void => {
       if (target && memberId) {
@@ -172,12 +232,16 @@ export function useNativeChatRailJumpLanding({
         cancelHighlight.current?.()
         cancelHighlight.current = highlightRailMessage(
           root,
-          memberSelector ?? `[data-native-chat-message-id="${CSS.escape(railJump.messageId)}"]`
+          (questionSelector
+            ? `[data-native-chat-message-id="${CSS.escape(railJump.messageId)}"] ${questionSelector}`
+            : null) ??
+            memberSelector ??
+            `[data-native-chat-message-id="${CSS.escape(railJump.messageId)}"]`
         )
       }
       complete(railJump, target !== null)
     }
-    let cancelFoldLanding: (() => void) | undefined
+    let cancelSettling: (() => void) | undefined
     const align = (target: HTMLElement): void =>
       alignRow(target, memberId ? -FOLDED_RAIL_TOP_CLEARANCE_PX : railJump.offset)
     const land = (): boolean => {
@@ -186,8 +250,9 @@ export function useNativeChatRailJumpLanding({
         return false
       }
       notifyScroll()
-      if (memberId) {
-        cancelFoldLanding = settleFoldLanding(root, targetOf, align, finish)
+      if (memberId || questionSelector) {
+        const clearance = memberId ? FOLDED_RAIL_TOP_CLEARANCE_PX : 0
+        cancelSettling = settleLanding(root, targetOf, clearance, align, finish)
       } else {
         align(target)
         finish(target)
@@ -195,22 +260,23 @@ export function useNativeChatRailJumpLanding({
       return true
     }
     // Keep the virtualizer pin while the fold mounts its requested member.
-    const observer = land()
-      ? null
-      : new MutationObserver(() => {
-          if (!railJump.signal.aborted && land()) {
-            observer?.disconnect()
-          }
-        })
-    observer?.observe(root, { childList: true, subtree: true })
+    const stopWait = land()
+      ? undefined
+      : waitForLanding(
+          root,
+          railJump.signal,
+          land,
+          () => complete(railJump, false),
+          !!railJump.botQuestion
+        )
     const cancel = (): void => {
-      observer?.disconnect()
-      cancelFoldLanding?.()
+      stopWait?.()
+      cancelSettling?.()
     }
     railJump.signal.addEventListener('abort', cancel, { once: true })
     return () => {
       railJump.signal.removeEventListener('abort', cancel)
       cancel()
     }
-  }, [index, isVisible, memberId, railJump, scrollRef])
+  }, [index, isVisible, memberId, missingQuestion, railJump, scrollRef])
 }

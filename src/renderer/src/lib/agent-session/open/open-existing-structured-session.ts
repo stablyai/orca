@@ -56,6 +56,7 @@ export type StructuredSessionOpenAdapterDeps = {
   }) => Promise<StructuredSessionRevealOutcome | StructuredSessionOpenInventoryRecheck>
   current?: () => boolean
   signal?: AbortSignal
+  respectTabId?: boolean
 }
 
 export const defaultDeps: StructuredSessionOpenAdapterDeps = {
@@ -280,7 +281,7 @@ async function executeDesktopStructuredSession(
       deps
         .tabs(target, owner)
         .some((row) => row.id === tab.id && row.sessionId === target.sessionId) &&
-      deps.activate({ ...target, target: owner }),
+      deps.activate({ ...target, target: owner, ...(deps.respectTabId ? { tabId: tab.id } : {}) }),
     refresh: async (target) => {
       if (captureBotGroupMemberTarget(target, owner, onGroupMember)) {
         return

@@ -38,6 +38,7 @@ import {
 } from '../../../../../../shared/bots/items/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../../shared/bots/items/bot-item-answer-lines'
 import { BotItemQuestionLines } from '../questions/BotItemQuestionLines'
+import { BotItemQuestionChatAction } from '../questions/BotItemQuestionChatAction'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from '../questions/bot-item-held-answers'
@@ -138,6 +139,15 @@ export function BotItemCommentCard({
     wasFolded.current = folded
   }, [folded])
   // The open ask with reply rows: its context reads muted over them.
+  const canShowInChat =
+    waiting &&
+    item.question?.eventId === event.id &&
+    event.actor.kind === 'bot' &&
+    event.actor.botId === bot.id &&
+    item.owner.botId === bot.id &&
+    event.actor.chatId === item.chat.id &&
+    item.chat.gone !== true &&
+    total > 0
   const rows = waiting && quickReplies !== undefined && !done && (total === 1 || steps !== null)
   // Its images show after the words, so the [Image #N] its send wrote go, as in chat's sent messages.
   // Its files show as links after them, so their `@path`s go from the words.
@@ -287,6 +297,15 @@ export function BotItemCommentCard({
               onJump && liveAskId && liveAskId !== event.id ? () => onJump(liveAskId) : undefined
             }
             actions={quickReplies}
+          />
+        ) : null}
+        {canShowInChat ? (
+          <BotItemQuestionChatAction
+            bot={bot}
+            sessionId={item.chat.id}
+            itemUid={item.uid}
+            questionId={event.id}
+            className={jump}
           />
         ) : null}
         {notice?.kind === 'uploading' ? (
