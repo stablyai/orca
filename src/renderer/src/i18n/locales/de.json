@@ -5576,6 +5576,7 @@
         "createWorkspace": "Arbeitsbereich erstellen"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull Request zur Merge-Warteschlange hinzugefügt",
         "closeTitle": "PR #{{number}} schließen?",
         "mergeLabel": "Merge-Commit erstellen",
         "mergeTitle": "PR #{{number}} mit einem Merge-Commit mergen?",
