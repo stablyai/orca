@@ -9,6 +9,7 @@ import {
   IDLE_BROWSER_DRIVER,
   subscribeBrowserDriverSnapshot
 } from './browser-mobile-driver-store'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 function getServerSnapshot(): number {
   return 0
@@ -17,8 +18,6 @@ function getServerSnapshot(): number {
 function getBooleanServerSnapshot(): boolean {
   return false
 }
-
-const noopSubscribe = (): (() => void) => () => {}
 
 export function useBrowserDriverForPage(
   browserPageId: string | null | undefined
@@ -42,7 +41,7 @@ export function useBrowserMobileDriverForAny(
     value: boolean
   } | null>(null)
   return useSyncExternalStore(
-    browserPageIds.length > 0 ? subscribeBrowserDriverSnapshot : noopSubscribe,
+    browserPageIds.length > 0 ? subscribeBrowserDriverSnapshot : subscribeToNothing,
     () => {
       if (browserPageIds.length === 0) {
         return false

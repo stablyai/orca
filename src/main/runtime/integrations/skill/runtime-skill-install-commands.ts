@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { detectInstalledAgentsWithShellPathHydration } from '../../../preflight/installed-agent-detection'
 import { executeSkillInstallRequest } from '../../../skills/install/skill-install-request'
 import { executeSkillBundleInstallRequest } from '../../../skills/install/skill-bundle-install-request'
+import { skillPackageDownloadOrigins } from '../../../skills/runtime-transfer/skill-package-download-origins'
 import { SkillUploadSessionService } from '../../../skills/runtime-upload/skill-upload-session-service'
 import { SKILL_UPLOAD_STAGING_ROOT_NAME } from '../../../skills/runtime-upload/skill-upload-staging-ownership'
 import type {
@@ -78,36 +79,30 @@ export class RuntimeSkillInstallCommands {
   protected folderExecutionHostId(folder: Parameters<typeof folderExecutionHostId>[0]) {
     return folderExecutionHostId(folder)
   }
-  private async executeInstall(
-    request: SkillInstallRequest,
-    signal: AbortSignal
-  ): Promise<SkillInstallResult> {
-    await this.refuseSshDestination(request.destination)
+  /** Waits until an install to `destination` may start, then gathers what it needs from the host. */
+  private async prepareInstall(destination: SkillInstallRequest['destination']) {
+    await this.refuseSshDestination(destination)
     await this.host.skillTransactionRecovery
-    const origins = ['https://storage.googleapis.com']
-    if (!this.host.isPackaged() && process.env.ORCA_SKILL_PACKAGE_DOWNLOAD_ORIGINS) {
-      origins.push(
-        ...process.env.ORCA_SKILL_PACKAGE_DOWNLOAD_ORIGINS.split(',')
-          .map((value) => value.trim())
-          .filter(Boolean)
-      )
-    }
-    return executeSkillInstallRequest(request, {
+    return {
+      allowedDownloadOrigins: skillPackageDownloadOrigins(!this.host.isPackaged()),
       authority: this.authority(),
       stateDirectory: this.userDataPath(),
-      allowedDownloadOrigins: [...new Set(origins)],
       requireHttps: this.host.isPackaged(),
-      resolveStagedUpload: (uploadId, identity) => this.requireUploads().take(uploadId, identity),
+      resolveStagedUpload: (...upload: Parameters<SkillUploadSessionService['take']>) =>
+        this.requireUploads().take(...upload),
       detectProviders: detectInstalledAgentsWithShellPathHydration,
-      resolveProviderRootOverrides: (destination) => this.roots(destination),
-      signal
-    })
+      resolveProviderRootOverrides: (
+        destination: Parameters<typeof resolveSkillProviderRoots>[1]
+      ) => this.roots(destination)
+    }
   }
-  async installSharedSkillRequest(
-    request: SkillInstallRequest,
-    signal?: AbortSignal
-  ): Promise<SkillInstallResult> {
-    if (this.operations.has(request.operationId)) {
+  /** Runs one install per operation id; `signal` or `cancelSharedSkillInstall` stops it. */
+  private async runCancellableInstall<Result>(
+    operationId: string,
+    signal: AbortSignal | undefined,
+    install: (installSignal: AbortSignal) => Promise<Result>
+  ): Promise<Result> {
+    if (this.operations.has(operationId)) {
       throw new Error('skill-install-operation-in-progress')
     }
     const controller = new AbortController()
@@ -117,67 +112,46 @@ export class RuntimeSkillInstallCommands {
     } else {
       signal?.addEventListener('abort', abort, { once: true })
     }
-    this.operations.set(request.operationId, controller)
+    this.operations.set(operationId, controller)
     try {
-      return await this.executeInstall(request, controller.signal)
+      return await install(controller.signal)
     } finally {
       signal?.removeEventListener('abort', abort)
-      if (this.operations.get(request.operationId) === controller) {
-        this.operations.delete(request.operationId)
+      if (this.operations.get(operationId) === controller) {
+        this.operations.delete(operationId)
       }
+      this.progress.delete(operationId)
     }
   }
-  async installSharedSkillBundleRequest(
+  installSharedSkillRequest(
+    request: SkillInstallRequest,
+    signal?: AbortSignal
+  ): Promise<SkillInstallResult> {
+    return this.runCancellableInstall(request.operationId, signal, async (installSignal) =>
+      executeSkillInstallRequest(request, {
+        ...(await this.prepareInstall(request.destination)),
+        signal: installSignal
+      })
+    )
+  }
+  installSharedSkillBundleRequest(
     request: SkillBundleInstallRequest,
     signal?: AbortSignal,
     onProgress?: (progress: SkillBundleInstallProgress) => void
   ): Promise<SkillBundleInstallResult> {
-    if (this.operations.has(request.operationId)) {
-      throw new Error('skill-install-operation-in-progress')
-    }
-    const controller = new AbortController()
-    const abort = () => controller.abort()
-    if (signal?.aborted) {
-      abort()
-    } else {
-      signal?.addEventListener('abort', abort, { once: true })
-    }
-    this.operations.set(request.operationId, controller)
     const report = (value: SkillBundleInstallProgress) => {
       this.progress.set(request.operationId, value)
       try {
         onProgress?.(value)
       } catch {}
     }
-    try {
-      await this.refuseSshDestination(request.destination)
-      await this.host.skillTransactionRecovery
-      const origins = ['https://storage.googleapis.com']
-      if (!this.host.isPackaged() && process.env.ORCA_SKILL_PACKAGE_DOWNLOAD_ORIGINS) {
-        origins.push(
-          ...process.env.ORCA_SKILL_PACKAGE_DOWNLOAD_ORIGINS.split(',')
-            .map((value) => value.trim())
-            .filter(Boolean)
-        )
-      }
-      return await executeSkillBundleInstallRequest(request, {
-        authority: this.authority(),
-        stateDirectory: this.userDataPath(),
-        allowedDownloadOrigins: [...new Set(origins)],
-        requireHttps: this.host.isPackaged(),
-        resolveStagedUpload: (uploadId, identity) => this.requireUploads().take(uploadId, identity),
-        detectProviders: detectInstalledAgentsWithShellPathHydration,
-        resolveProviderRootOverrides: (destination) => this.roots(destination),
-        signal: controller.signal,
+    return this.runCancellableInstall(request.operationId, signal, async (installSignal) =>
+      executeSkillBundleInstallRequest(request, {
+        ...(await this.prepareInstall(request.destination)),
+        signal: installSignal,
         onProgress: report
       })
-    } finally {
-      signal?.removeEventListener('abort', abort)
-      if (this.operations.get(request.operationId) === controller) {
-        this.operations.delete(request.operationId)
-      }
-      this.progress.delete(request.operationId)
-    }
+    )
   }
   planLocalBundledSkills(request: LocalBundledSkillPlanRequest): Promise<BundledSkillPlan> {
     return planLocalBundledSkills(this.host, request)

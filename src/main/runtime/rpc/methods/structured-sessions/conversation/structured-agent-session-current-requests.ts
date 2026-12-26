@@ -19,6 +19,7 @@ export const STRUCTURED_AGENT_SESSION_CURRENT_REQUESTS_METHODS = [
     name: 'agentSession.currentRequests',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CurrentRequestsParams,
     handler: async (params, ctx) => {
       if (!clientReadsCurrentRequests(ctx)) {
