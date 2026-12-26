@@ -56,7 +56,11 @@ export function useAgentCliUpdateGroups(): AgentCliUpdateGroup[] {
   const names = useAppStore(hasRemote ? hostNames : noHostNames)
   const hasOtherHosts = useAppStoreKey(
     'runtimeEnvironments',
-    (runtimeEnvironments) => !isPairedWebClientWindow() && runtimeEnvironments.length > 0
+    (runtimeEnvironments) => runtimeEnvironments.length > 0
+  )
+  // A browser has no CLIs of its own; its server's are the only ones it lists.
+  const webServerName = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    isPairedWebClientWindow() ? runtimeEnvironments[0]?.name : undefined
   )
   return useMemo((): AgentCliUpdateGroup[] => {
     // With any other host added (server, WSL host or VM), a local-only list still names this computer.
@@ -66,10 +70,10 @@ export function useAgentCliUpdateGroups(): AgentCliUpdateGroup[] {
       label: !showHostHeadings
         ? null
         : group.hostKey === ''
-          ? t('agentCliUpdate.thisComputer', 'This computer')
+          ? (webServerName ?? t('agentCliUpdate.thisComputer', 'This computer'))
           : Object.hasOwn(names, group.hostKey)
             ? names[group.hostKey]
             : group.hostKey
     }))
-  }, [listed, hasRemote, names, hasOtherHosts, t])
+  }, [listed, hasRemote, names, hasOtherHosts, webServerName, t])
 }

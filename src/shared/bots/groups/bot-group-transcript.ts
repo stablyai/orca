@@ -1,5 +1,5 @@
-import type { BotGroup, BotGroupMessage } from '../bot-group'
-import type { BotGroupPostedReply } from '../bot-group-schema'
+import type { BotGroup, BotGroupMessage } from './bot-group'
+import type { BotGroupPostedReply } from './bot-group-schema'
 import type { BotGroupReplyRange } from './bot-group-command-schemas'
 
 export type BotGroupTranscript = {

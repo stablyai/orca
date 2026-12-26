@@ -44,9 +44,9 @@ export function triggerTerminalSpawnPushTargetMaterialization(
       if (blocked) {
         return
       }
-      // Lazy: only deferred fork remotes reach the worktree-remote stack.
+      // Lazy: only deferred fork remotes need this.
       const { materializeWorktreePushTargetRemote } =
-        await import('../../../ipc/worktrees/worktree-remote')
+        await import('../../../git/remotes/worktree-push-target-materialization')
       await materializeWorktreePushTargetRemote(
         worktreePath,
         pushTarget,

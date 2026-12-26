@@ -1,3 +1,4 @@
+import { isSameClaudeLogin } from '../../claude-accounts/sign-in/claude-state-login'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type {
@@ -22,7 +23,7 @@ import {
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-group'
+import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/accounts/agy-quota-group'
 import {
   applyManagedCooldownUpdates,
   createProviderRecoveryCheck,
@@ -41,13 +42,15 @@ type RecS = AutomaticAccountSwitchSettings &
 type MA = ClaudeManagedAccount | CodexManagedAccount
 const cxKey = (a: CodexManagedAccount) =>
   `${a.providerAccountId ?? ''}\0${a.workspaceAccountId ?? ''}\0${a.managedHomePath}`
-const sameId = (a: MA, b: MA) =>
-  'managedHomePath' in a && 'managedHomePath' in b
-    ? cxKey(a) === cxKey(b)
-    : !('managedHomePath' in a || 'managedHomePath' in b) &&
-      (!a.organizationUuid || !b.organizationUuid || a.organizationUuid === b.organizationUuid)
-export const sameAccountLogin = (a?: MA, b?: MA) =>
-  Boolean(a && b && a.email.trim().toLowerCase() === b.email.trim().toLowerCase() && sameId(a, b))
+export function sameAccountLogin(a?: MA, b?: MA): boolean {
+  if (!a || !b) {
+    return false
+  }
+  if ('managedHomePath' in a && 'managedHomePath' in b) {
+    return cxKey(a) === cxKey(b) && a.email.trim().toLowerCase() === b.email.trim().toLowerCase()
+  }
+  return !('managedHomePath' in a || 'managedHomePath' in b) && isSameClaudeLogin(a, b)
+}
 
 /** Resolves a verified cooldown key for a Claude/Codex cut independently of current selection. */
 export function resolveManagedCutSourceKey(

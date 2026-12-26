@@ -6,6 +6,10 @@ import { defineMethod, notShared } from '../../core'
 export const WORKTREE_START_TERMINALS_METHOD = defineMethod({
   name: 'worktree.startTerminals',
   ...notShared('workspace'),
+  callers: {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'hostList' }
+  },
   params: WorktreeStartTerminals,
   handler: async (params, context) => {
     const { setup, defaultTabs, agentFollows } = params
