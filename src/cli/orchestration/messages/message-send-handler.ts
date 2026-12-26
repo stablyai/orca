@@ -101,7 +101,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     if (
       (type === 'worker_done' || type === 'heartbeat') &&
       !getOptionalStringFlag(flags, 'from') &&
-      !process.env.ORCA_TERMINAL_HANDLE &&
+      !process.env.ORCA_TERMINAL_HANDLE?.trim() &&
       !readInjectedAgentSessionId()
     ) {
       // Focus cannot establish lifecycle ownership; never guess a worker for an identity-less subprocess.
@@ -119,7 +119,7 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const declared = getOptionalStringFlag(flags, 'from')
     const from = isBackgroundWakeSender(declared)
       ? declared
-      : await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from')
+      : await resolveOrchestrationTerminalHandle(flags, client, 'from')
     const sendParams = {
       from,
       to,

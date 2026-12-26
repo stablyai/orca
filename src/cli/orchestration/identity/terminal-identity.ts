@@ -1,12 +1,8 @@
 import { getOptionalStringFlag, getPresentNonBlankStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import { getTerminalHandle } from '../../terminals/terminal-selector'
 import { wasForeignTerminalHandleDropped } from '../../runtime/connection/runtime-source-fence'
-import {
-  throwUnansweredPaneCheck,
-  wasBorrowedPaneIdentityDropped
-} from '../../runtime/claude-background-caller'
+import { throwUnansweredPaneCheck } from '../../runtime/claude-background-caller'
 import {
   getClientErrorCode,
   isPaneRemintUnavailableError
@@ -19,13 +15,9 @@ import {
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { sessionAddressForHost } from './session-caller-flags'
 
-// --worktree/--terminal name the command's target, possibly on another host; only the caller's cwd scopes inference.
-const callerScopeFlags = (): Map<string, string | boolean> => new Map()
-
 /** undefined delegates caller identity to the injected session; the host resolves /clear addresses. */
 export async function resolveOrchestrationTerminalHandle(
   flags: Map<string, string | boolean>,
-  cwd: string,
   client: RuntimeClient,
   flagName: 'from' | 'terminal',
   options: { validateEnvHandle?: boolean } = {}
@@ -39,8 +31,8 @@ export async function resolveOrchestrationTerminalHandle(
   if (explicit) {
     return explicit
   }
-  const envHandle = process.env.ORCA_TERMINAL_HANDLE
-  if (envHandle && envHandle.length > 0) {
+  const envHandle = process.env.ORCA_TERMINAL_HANDLE?.trim()
+  if (envHandle) {
     if (flagName === 'from' && options.validateEnvHandle) {
       // Shells can retain stale handles after remint; validate before embedding them in coordinator preambles.
       const live = await isLiveTerminalHandle(envHandle, client)
@@ -54,14 +46,8 @@ export async function resolveOrchestrationTerminalHandle(
     }
     return envHandle
   }
-  // Implicit guesses can select a sibling pane and consume its mail; identity-less sessions must refuse.
-  if (hasStructuredSessionMarker()) {
-    throw structuredSessionRefusal(flagName)
-  }
-  if (wasBorrowedPaneIdentityDropped()) {
-    throwNoActiveSenderTerminal(flagName)
-  }
-  return await resolveImplicitOrchestrationCaller(cwd, client, flagName)
+  // Never guess a caller from cwd/workspace tabs: another agent in the same folder would be impersonated or have its mailbox consumed.
+  throwNoActiveSenderTerminal(flagName)
 }
 
 // terminal.show requires a PTY; resolveIdentity also recognizes structured workers without panes.
@@ -101,10 +87,6 @@ async function showResolvesTerminalHandle(handle: string, client: RuntimeClient)
 function isStaleTerminalIdentityError(err: unknown): boolean {
   const code = getClientErrorCode(err)
   return code === 'terminal_handle_stale' || code === 'terminal_gone'
-}
-
-function isNoActiveTerminalError(err: unknown): boolean {
-  return getClientErrorCode(err) === 'no_active_terminal'
 }
 
 async function resolveOrchestrationPaneTerminalHandle(
@@ -149,31 +131,11 @@ export function runScopedSessionCaller(flags: Map<string, string | boolean>): st
 
 export async function resolveCoordinatorTerminalHandle(
   flags: Map<string, string | boolean>,
-  cwd: string,
   client: RuntimeClient
 ): Promise<string | undefined> {
-  return await resolveOrchestrationTerminalHandle(flags, cwd, client, 'from', {
+  return await resolveOrchestrationTerminalHandle(flags, client, 'from', {
     validateEnvHandle: true
   })
-}
-
-async function resolveImplicitOrchestrationCaller(
-  cwd: string,
-  client: RuntimeClient,
-  flagName: 'from' | 'terminal'
-): Promise<string> {
-  try {
-    // An arbitrary active-terminal choice would let this command speak as a sibling worker.
-    return await getTerminalHandle(callerScopeFlags(), cwd, client, {
-      requireUnambiguous: true,
-      purpose: 'orchestration-caller'
-    })
-  } catch (err) {
-    if (!isNoActiveTerminalError(err)) {
-      throw err
-    }
-    throwNoActiveSenderTerminal(flagName)
-  }
 }
 
 // --from bypasses implicit resolution and could consume another pane's mailbox; never suggest it here.
@@ -201,11 +163,11 @@ export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'fro
     )
   }
   // Lifecycle sends can refuse before the structured guard; distinguish missing identity from stale handles.
-  if (hasStructuredSessionMarker() && !process.env.ORCA_TERMINAL_HANDLE) {
+  if (hasStructuredSessionMarker() && !process.env.ORCA_TERMINAL_HANDLE?.trim()) {
     throw structuredSessionRefusal(flagName)
   }
   // Codex sets CODEX_THREAD_ID after the env filter that can drop Orca identity (#25775).
-  if (process.env.CODEX_THREAD_ID && !process.env.ORCA_TERMINAL_HANDLE) {
+  if (process.env.CODEX_THREAD_ID && !process.env.ORCA_TERMINAL_HANDLE?.trim()) {
     throw new RuntimeClientError(
       'no_active_sender_terminal',
       'Codex ran this orchestration command without ORCA_TERMINAL_HANDLE. If Codex was started in ' +
@@ -218,8 +180,8 @@ export function throwNoActiveSenderTerminal(flagName: 'from' | 'terminal' = 'fro
   }
   throw new RuntimeClientError(
     'no_active_sender_terminal',
-    'Could not determine the calling terminal for this orchestration command. ' +
+    'Could not determine the calling terminal or chat for this orchestration command. ' +
       `Pass --${flagName} with your own terminal's handle — another pane's handle would act on its mailbox — ` +
-      'or run the command inside a live Orca terminal with ORCA_TERMINAL_HANDLE set.'
+      'or run the command inside a live Orca terminal (ORCA_TERMINAL_HANDLE) or chat.'
   )
 }
