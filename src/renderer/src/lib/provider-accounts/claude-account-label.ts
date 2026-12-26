@@ -46,11 +46,15 @@ export function getClaudeStatusSignInCopy(
 
 /** Display label for a selected Claude account row; null is System default. */
 export function getClaudeAccountLabel(
-  state: Pick<ClaudeRateLimitAccountsState, 'accounts'>,
-  accountId: string | null | undefined
+  state: Pick<ClaudeRateLimitAccountsState, 'accounts' | 'systemDefaultDisplayName'>,
+  accountId: string | null | undefined,
+  runtime: 'host' | 'wsl' = 'host'
 ): string {
   if (accountId == null) {
-    return translate('accounts.claude.systemDefault', 'System default')
+    return (
+      (runtime === 'host' && state.systemDefaultDisplayName) ||
+      translate('accounts.claude.systemDefault', 'System default')
+    )
   }
   const account = state.accounts.find((entry) => entry.id === accountId)
   return account

@@ -47,7 +47,12 @@ import {
   formatDataAccounts
 } from './account-list-format'
 import { resolveOpenCodeLoginCommand } from './opencode-account-login-command'
-import { listAgentAccounts, removeAgentAccount, selectAgentAccount } from './account-selection'
+import {
+  listAgentAccounts,
+  removeAgentAccount,
+  renameAgentAccount,
+  selectAgentAccount
+} from './account-selection'
 import { readAntigravityAccountsForList } from './antigravity-account-commands'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { errorMessage } from '../../shared/errors/error-message'
@@ -297,6 +302,10 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
   'account select': async (ctx) => {
     rejectAccountRemoteSelectionFlags(ctx, 'orca account select')
     await selectAgentAccount(ctx)
+  },
+  'account rename': async (ctx) => {
+    rejectAccountRemoteSelectionFlags(ctx, 'orca account rename')
+    await renameAgentAccount(ctx)
   },
   'account rm': async (ctx) => {
     rejectAccountRemoteSelectionFlags(ctx, 'orca account rm')

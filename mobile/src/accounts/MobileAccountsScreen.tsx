@@ -22,6 +22,7 @@ import { ClaudeIcon, OpenAIIcon } from '../components/icons/AgentIcons'
 import {
   type ProviderKey,
   getAccountUsageReadings,
+  systemDefaultAccountLabel,
   getActiveProviderRateLimits,
   getInactiveProviderUsage,
   getSystemDefaultProviderUsage,
@@ -204,6 +205,7 @@ export function MobileAccountsScreen() {
         : state.activeAccountId
     const activeUsage = getActiveProviderRateLimits(snapshot, provider)
     const readingFor = getAccountUsageReadings(snapshot, provider)
+    const system = systemDefaultAccountLabel(snapshot, provider)
     const sysUsage = getSystemDefaultProviderUsage(snapshot, provider, activeAccountId, readingFor)
     const activeAcct = state.accounts.find((a) => a.id === activeAccountId) ?? null
     const sel = activeAcct ? readingFor(activeAcct) : sysUsage.limits
@@ -223,8 +225,8 @@ export function MobileAccountsScreen() {
           {/* A blocked row drops its press instead of dimming, so the picked one keeps full contrast. */}
           <ListRow
             key="default"
-            title={t('accounts.screen.default', 'System default')}
-            subtitle={t('accounts.screen.agentLogin', "Use the agent's own login")}
+            title={system?.name ?? t('accounts.screen.default', 'System default')}
+            subtitle={system?.email ?? t('accounts.screen.agentLogin', "Use the agent's own login")}
             detail={
               hasActiveProviderUsage(sysUsage.limits) ? (
                 <ProviderUsageWindows

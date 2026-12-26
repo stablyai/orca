@@ -21,6 +21,7 @@ import { useMobileAccountsSnapshot } from '../../../../accounts/use-mobile-accou
 import { requestProviderAccountSelect } from '../../../../accounts/provider-account-select'
 import {
   getAccountUsageReadings,
+  systemDefaultAccountLabel,
   type ProviderKey
 } from '../../../../accounts/usage/usage-selectors'
 import { usageAfterReset } from '../../../../../../src/shared/agent-usage/display/usage-after-reset'
@@ -162,12 +163,13 @@ function MobileChatProviderAccountSheet({
         ? getActiveCodexAccountIdForRateLimitTarget(snapshot)
         : snapshot[provider].activeAccountId) ?? SYSTEM_DEFAULT_ID)
     : null
+  const system = snapshot ? systemDefaultAccountLabel(snapshot, provider) : undefined
   const readingFor = snapshot ? getAccountUsageReadings(snapshot, provider) : null
   const items = [
     {
       id: SYSTEM_DEFAULT_ID,
-      label: t('accounts.screen.default', 'System default'),
-      detail: undefined,
+      label: system?.name ?? t('accounts.screen.default', 'System default'),
+      detail: system?.email,
       usage: readingFor?.(null) ?? null
     },
     ...saved.map((account) => {

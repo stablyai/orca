@@ -1,3 +1,4 @@
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type {
   ClaudeMismatchedFolderLogin,
@@ -7,9 +8,12 @@ import {
   getClaudeOrganizationLabel,
   getManagedAccountInlineLabel,
   getOptionalEmailAccountInlineLabel
-} from '../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 
 type AccountsBlock = {
+  systemDefaultDisplayName?: string
+  systemDefaultEmail?: string
+  systemDefault?: { email: string | null }
   accounts: readonly {
     id: string
     email: string
@@ -41,7 +45,12 @@ export function formatDataAccounts(label: string, state: ManagedDataAccountsStat
 
 export function formatAccountsBlock(label: string, block: AccountsBlock): string {
   const hostAccountId = block.activeAccountIdsByRuntime?.host ?? block.activeAccountId
-  const system = `  system  System default${hostAccountId === null ? ' (active)' : ''}`
+  const name = block.systemDefaultDisplayName
+  const email = block.systemDefaultEmail ?? block.systemDefault?.email ?? null
+  const labelText = name
+    ? getOptionalEmailAccountInlineLabel({ displayName: name, email }, 'System default')
+    : 'System default'
+  const system = `  system  ${escapeTerminalControlCharacters(labelText, true)}${hostAccountId === null ? ' (active)' : ''}`
   if (block.accounts.length === 0) {
     return `No managed ${label} accounts.\n${system}`
   }
@@ -66,7 +75,7 @@ export function formatAccountsBlock(label: string, block: AccountsBlock): string
       : account.needsSignIn
         ? ' (sign in again in Orca Settings > AI Provider Accounts)'
         : ''
-    return `  ${account.id}  ${getManagedAccountInlineLabel(account)}${
+    return `  ${account.id}  ${escapeTerminalControlCharacters(getManagedAccountInlineLabel(account), true)}${
       organization ? `  ${organization}` : ''
     }${activeAccountIds.has(account.id) ? ' (active)' : ''}${signInHint}`
   })

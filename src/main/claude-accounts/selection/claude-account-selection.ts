@@ -5,9 +5,11 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
+  getSystemDefaultDisplayName,
+  SYSTEM_DEFAULT_NAME_ID,
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
-} from '../../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { clearUnsharedClaudeHomeHolds } from '../../rate-limits/providers/claude/claude-usage-holds'
 import type { DefaultLogin, SelectionRouter } from './claude-listing-logins'
@@ -40,6 +42,8 @@ import {
 
 export const CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE =
   "Orca couldn't delete this Claude account's folder. Quit any Claude running in this account, then remove it again."
+
+type ClaudeAccountListMode = 'folders' | 'rename'
 
 export type ClaudeAccountSettings = Pick<
   GlobalSettings,
@@ -87,7 +91,7 @@ export class ClaudeAccountSelection {
     (outcome) => this.selectionApplied(outcome)
   )
 
-  list(mode?: 'folders', prefetched?: DefaultLogin): ClaudeRateLimitAccountsState {
+  list(mode?: ClaudeAccountListMode, prefetched?: DefaultLogin): ClaudeRateLimitAccountsState {
     if (!mode) {
       this.pruneSelection()
     }
@@ -107,14 +111,19 @@ export class ClaudeAccountSelection {
     const userConfigDir = router.userConfigDir()
     const observed =
       !accounts.length && prefetched?.configDir === userConfigDir ? prefetched : undefined
-    const login = mode
-      ? null
-      : observed
-        ? observed.login
-        : readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000)
+    const login =
+      mode === 'folders'
+        ? null
+        : observed
+          ? observed.login
+          : readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000)
     const copied = login && (observed?.copied ?? router.copiedLoginIntoSystemDefault())
     return {
       accounts,
+      systemDefaultDisplayName: getSystemDefaultDisplayName(
+        settings.managedAccountDisplayNames,
+        'claude'
+      ),
       activeAccountId: selection.host,
       activeAccountIdsByRuntime: { host: selection.host, wsl: selection.wsl },
       ...(accounts.length && { systemDefaultHome: router.systemDefaultHome() }),
@@ -124,7 +133,10 @@ export class ClaudeAccountSelection {
     }
   }
 
-  private summarize(account: ClaudeManagedAccount, mode?: 'folders'): ClaudeManagedAccountSummary {
+  private summarize(
+    account: ClaudeManagedAccount,
+    mode?: ClaudeAccountListMode
+  ): ClaudeManagedAccountSummary {
     if (account.managedAuthRuntime === 'wsl') {
       const summary = this.savedSummary(account)
       return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
@@ -137,6 +149,7 @@ export class ClaudeAccountSelection {
     if (login) {
       const settings = this.store.getSettings()
       return resolveObservedClaudeFolderSummary(account, home, login, {
+        readOnly: mode === 'rename',
         accounts: settings.claudeManagedAccounts,
         names: settings.managedAccountDisplayNames,
         saveSettings: (patch) => this.saveSettings(patch),
@@ -204,7 +217,9 @@ export class ClaudeAccountSelection {
 
   /** Names only; the account's record, sign-in and selection stay untouched. */
   rename(accountId: string, displayName: string | null): ClaudeRateLimitAccountsState {
-    this.requireAccount(accountId)
+    if (accountId !== SYSTEM_DEFAULT_NAME_ID) {
+      this.requireAccount(accountId)
+    }
     const names = withManagedAccountDisplayName(
       this.store.getSettings().managedAccountDisplayNames,
       'claude',
@@ -214,7 +229,8 @@ export class ClaudeAccountSelection {
     if (names) {
       this.saveSettings({ managedAccountDisplayNames: names })
     }
-    return this.list()
+    // A name change must not prune a selection or reconcile a saved folder during sign-in.
+    return this.list('rename')
   }
 
   async select(

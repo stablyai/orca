@@ -8,7 +8,10 @@ import { requireLegacyAgentSessionAccountHome } from '../../../../../../shared/a
 import type { RateLimitState } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { buildCodexResetCreditExpectedScope } from '../../../../../../shared/agent-accounts/codex/codex-reset-credit-scope'
-import { getManagedAccountDisplayName } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import {
+  getManagedAccountDisplayName,
+  getSystemDefaultDisplayName
+} from '#shared/agent-accounts/managed-account-display-names'
 import { getSystemCodexHomePath } from '../../../../../codex/configuration/homes/codex-home-paths'
 import { getSelectedCodexAccountIdForTarget } from '../../../../../codex-accounts/account-management/runtime-selection'
 import {
@@ -65,7 +68,10 @@ export function sessionAccountUsageOffer(
     account: account
       ? { kind: 'managed' as const, email: account.email, ...(displayName ? { displayName } : {}) }
       : home === normalizeRuntimePathForComparison(getSystemCodexHomePath())
-        ? { kind: 'system' as const }
+        ? {
+            kind: 'system' as const,
+            displayName: getSystemDefaultDisplayName(settings.managedAccountDisplayNames, 'codex')
+          }
         : null,
     ...(scope && credits
       ? {
@@ -111,13 +117,14 @@ const readCodexAccountUsage: SessionAccountUsageReader = async ({
       runtime.requireStore().getSettings(),
       await runtime.getUsageRateLimits()?.getState()
     )
+    const email = result.live ? result.account?.email : undefined
     return {
       status: 'ok',
       ...offer,
-      account: offer.account ?? {
-        kind: 'shared',
-        ...(result.live && result.account?.email ? { email: result.account.email } : {})
-      },
+      account:
+        offer.account?.kind === 'system' && offer.account.displayName && email
+          ? { ...offer.account, email }
+          : (offer.account ?? { kind: 'shared', ...(email ? { email } : {}) }),
       rateLimits: result.rateLimits
     }
   } catch (error) {

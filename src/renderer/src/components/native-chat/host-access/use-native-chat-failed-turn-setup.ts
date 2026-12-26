@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { getSystemDefaultDisplayName } from '#shared/agent-accounts/managed-account-display-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readLocalFailureLaunchedAccountId } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
@@ -95,7 +96,11 @@ export function useNativeChatFailedTurnSetup(
     activeSignInAccountLabel({ settings, rateLimits: {} }, { agent, target: LOCAL }, selectedId)
   )
   const signIn = useManagedAccountSignIn(agent, accountId, chat?.failure, chat?.failureRows ?? 0)
-  const systemLabel = t('accounts.claude.systemDefault', 'System default')
+  const systemName = useAppStoreKey(
+    'settings',
+    (settings) => saved && getSystemDefaultDisplayName(settings?.managedAccountDisplayNames, agent)
+  )
+  const systemLabel = systemName ?? t('accounts.claude.systemDefault', 'System default')
   // Claude only: a Codex terminal keeps the selected account's home, so its login can't be the system one.
   if (setup && saved?.agent === 'claude' && row.account === 'system' && selectedId) {
     return {

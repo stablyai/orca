@@ -16,6 +16,24 @@ import {
 
 export type ProviderKey = 'claude' | 'codex'
 
+function providerUsageTarget(snapshot: AccountsSnapshot, provider: ProviderKey) {
+  return provider === 'claude' ? snapshot.rateLimits.claudeTarget : snapshot.rateLimits.codexTarget
+}
+
+export function systemDefaultAccountLabel(snapshot: AccountsSnapshot, provider: ProviderKey) {
+  // The host's name and email never describe a WSL login.
+  if (providerUsageTarget(snapshot, provider).runtime === 'wsl') {
+    return undefined
+  }
+  const name = snapshot[provider].systemDefaultDisplayName
+  if (!name) {
+    return undefined
+  }
+  const email =
+    provider === 'claude' ? snapshot.claude.systemDefaultEmail : snapshot.codex.systemDefault?.email
+  return { name, email: email && email !== name ? email : undefined }
+}
+
 export type UsageBarState = {
   usedPercent: number | null
   unavailable: boolean
@@ -76,8 +94,7 @@ export function getAccountUsageReadings(
       ? snapshot.rateLimits.inactiveClaudeAccounts
       : snapshot.rateLimits.inactiveCodexAccounts
   )
-  const target =
-    provider === 'claude' ? snapshot.rateLimits.claudeTarget : snapshot.rateLimits.codexTarget
+  const target = providerUsageTarget(snapshot, provider)
   const activeSlot =
     active?.usageMetadata?.readingAccount ?? active?.usageMetadata?.attemptedAccount
   // An unnamed WSL target reads the default distro, which its own reading names.
@@ -110,8 +127,7 @@ export function getSystemDefaultProviderUsage(
   readingFor: AccountUsageReadings = getAccountUsageReadings(snapshot, provider)
 ): { limits: ProviderRateLimits | null; isFetching: boolean } {
   const limits = readingFor(null)
-  const target =
-    provider === 'claude' ? snapshot.rateLimits.claudeTarget : snapshot.rateLimits.codexTarget
+  const target = providerUsageTarget(snapshot, provider)
   const active = getActiveProviderRateLimits(snapshot, provider)
   // Older Claude hosts name the native login even when a saved account shares it.
   const legacyActive =

@@ -10,7 +10,8 @@ import type { AccountsPaneSectionModel } from './accounts-pane-types'
 export function managedProviderSummary(
   model: AccountsPaneSectionModel,
   provider: 'codex' | 'claude',
-  t: Translate
+  t: Translate,
+  query: string
 ) {
   const codex = provider === 'codex'
   const rows = codex ? model.visibleCodexAccounts : model.visibleClaudeAccounts
@@ -27,6 +28,10 @@ export function managedProviderSummary(
   const systemActive = loaded && (codex ? model.systemCodexActive : model.systemClaudeActive)
   const usage = codex ? model.codexAccountUsage : model.claudeAccountUsage
   const runtime = model.accountRuntime
+  const systemName =
+    runtime.runtime === 'host'
+      ? (codex ? model.codexAccounts : model.claudeAccounts).systemDefaultDisplayName
+      : undefined
   const systemUsage = getObservedAccountUsage(usage, {
     accountId: null,
     runtime: runtime.runtime,
@@ -37,14 +42,16 @@ export function managedProviderSummary(
     : current && 'needsSignIn' in current && current.needsSignIn
   return {
     loaded,
-    count: loaded ? rows.length : undefined,
+    // The directory counts saved accounts. Search covers the system row too.
+    count: loaded ? rows.length + (query ? 1 : 0) : undefined,
     current:
       selected.length > 1
         ? t('accounts.directory.multiple', '{{value0}} active', { value0: selected.length })
         : current
           ? getManagedAccountPrimaryLabel(current)
           : systemActive
-            ? t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+            ? (systemName ??
+              t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default'))
             : undefined,
     limits:
       selected.length > 1 || warning
@@ -57,6 +64,7 @@ export function managedProviderSummary(
           : systemActive
             ? systemUsage
             : null,
+    systemName,
     systemUsage,
     systemActive
   }

@@ -35,6 +35,7 @@ export function resolveObservedClaudeFolderSummary(
   home: string,
   login: ClaudeFolderLogin,
   deps: {
+    readOnly: boolean
     accounts: ClaudeManagedAccount[]
     names: ManagedAccountDisplayNames | undefined
     saveSettings: (patch: { claudeManagedAccounts: ClaudeManagedAccount[] }) => void
@@ -57,7 +58,7 @@ export function resolveObservedClaudeFolderSummary(
     account.email !== login.email ||
     account.organizationUuid !== login.organizationUuid ||
     account.organizationName !== login.organizationName
-  if (!metadataChanged) {
+  if (deps.readOnly || !metadataChanged) {
     return { ...base, ...shown, home }
   }
   const observed = deps.accounts.map((entry) =>

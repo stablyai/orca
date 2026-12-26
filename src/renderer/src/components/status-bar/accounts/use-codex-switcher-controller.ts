@@ -142,12 +142,14 @@ export function useCodexSwitcherController(
       if (previousActiveAccountId !== nextActiveAccountId) {
         await markLiveCodexSessionsForRestart({
           previousAccountLabel: resolveCodexRestartPromptAccountLabel(
-            accountState.accounts,
-            previousActiveAccountId
+            accountState,
+            previousActiveAccountId,
+            target.runtime
           ),
           nextAccountLabel: resolveCodexRestartPromptAccountLabel(
-            next.accounts,
-            nextActiveAccountId
+            next,
+            nextActiveAccountId,
+            target.runtime
           ),
           // Emails can coincide; IDs determine whether switching returns to the launch account.
           previousAccountId: previousActiveAccountId ?? null,

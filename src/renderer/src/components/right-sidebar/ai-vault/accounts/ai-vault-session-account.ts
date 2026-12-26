@@ -1,3 +1,5 @@
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { getSystemDefaultDisplayName } from '#shared/agent-accounts/managed-account-display-names'
 import { useMemo, useSyncExternalStore } from 'react'
 import {
   sessionAccountBinding,
@@ -7,7 +9,16 @@ import {
 import { readSessionAccount, subscribeSessionAccount } from './ai-vault-account-directory'
 
 export function useAiVaultSessionAccount(session: SessionAccountSource): string | null {
-  const selected = sessionAccountBinding(session)
+  const systemName = useAppStoreKeyWhen(
+    session.accountHome === null && !session.accountWslDistro,
+    'settings',
+    (settings) =>
+      session.agent === 'claude' || session.agent === 'codex'
+        ? getSystemDefaultDisplayName(settings?.managedAccountDisplayNames, session.agent)
+        : undefined,
+    undefined
+  )
+  const selected = sessionAccountBinding(session, systemName)
   const key = 'key' in selected ? selected.key : null
   const staticValue = 'value' in selected ? selected.value : null
   const kind = 'binding' in selected ? selected.binding.kind : null

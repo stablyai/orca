@@ -1,5 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { toast } from 'sonner'
+import { SYSTEM_DEFAULT_NAME_ID } from '#shared/agent-accounts/managed-account-display-names'
 import { translate } from '@/i18n/i18n'
 import type {
   ClaudeRateLimitAccountsState,
@@ -20,13 +21,19 @@ export function renamingAccountKey(target: Pick<RenameAccountTarget, 'provider' 
   return `${target.provider}:${target.id}`
 }
 
-export function withRenamedAccount<
-  State extends { accounts: readonly { id: string; displayName?: string }[] }
->(
+type NamedRoster = {
+  accounts: readonly { id: string; displayName?: string }[]
+  systemDefaultDisplayName?: string
+}
+
+export function withRenamedAccount<State extends NamedRoster>(
   current: State,
-  reply: { accounts: readonly { id: string; displayName?: string }[] },
+  reply: NamedRoster,
   accountId: string
 ): State {
+  if (accountId === SYSTEM_DEFAULT_NAME_ID) {
+    return { ...current, systemDefaultDisplayName: reply.systemDefaultDisplayName }
+  }
   const displayName = reply.accounts.find((account) => account.id === accountId)?.displayName
   if (!current.accounts.some((account) => account.id === accountId)) {
     return current

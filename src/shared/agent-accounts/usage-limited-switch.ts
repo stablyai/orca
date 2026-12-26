@@ -1,6 +1,9 @@
 import type { GlobalSettings } from '../settings/global-settings-types'
 import { folderWorkspaceKey, parseWorkspaceKey } from '../workspace/identity/workspace-scope'
-import { getManagedAccountDisplayName } from './managed-account-display-names'
+import {
+  getManagedAccountDisplayName,
+  getSystemDefaultDisplayName
+} from './managed-account-display-names'
 
 export type SwitchProvider = 'claude' | 'codex' | 'antigravity'
 export type LimitedAgent = {
@@ -48,7 +51,10 @@ export function limitedAgentLabels(
   const names = new Map<string, string>()
   function account(id: string | null) {
     if (!id) {
-      return 'System default'
+      return provider === 'antigravity'
+        ? 'System default'
+        : (getSystemDefaultDisplayName(settings.managedAccountDisplayNames, provider) ??
+            'System default')
     }
     if (provider === 'antigravity') {
       return agyLabel(id) ?? 'Antigravity'

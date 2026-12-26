@@ -22,22 +22,25 @@ export function hasFeatureWallProviderUsageTracking(provider: ProviderRateLimits
 export function getFeatureWallUsageProviderConnection(
   args: {
     managedAccountCount: number | undefined
+    systemDefaultDisplayName?: string
     provider: ProviderRateLimits | null
   },
   t: Translate = translate
 ): FeatureWallUsageProviderConnection {
   const { managedAccountCount } = args
-  if (managedAccountCount !== undefined && managedAccountCount > 0) {
+  const tracked = hasFeatureWallProviderUsageTracking(args.provider)
+  const connectedLabel = managedAccountCount || (tracked && args.systemDefaultDisplayName)
+  if (connectedLabel) {
     return {
       connected: true,
       label: t(
         'auto.components.feature.wall.feature.wall.usage.tracking.00087eecb2',
         'Connected · {{value0}}',
-        { value0: managedAccountCount }
+        { value0: connectedLabel }
       )
     }
   }
-  if (hasFeatureWallProviderUsageTracking(args.provider)) {
+  if (tracked) {
     return {
       connected: true,
       label: t(

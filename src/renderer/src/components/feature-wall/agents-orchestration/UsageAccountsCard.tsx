@@ -34,7 +34,7 @@ function ConnectionPill(props: { connected: boolean; label: string }): JSX.Eleme
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium',
+        'inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium',
         connected
           ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300'
           : 'border-border bg-background text-muted-foreground'
@@ -46,7 +46,7 @@ function ConnectionPill(props: { connected: boolean; label: string }): JSX.Eleme
           connected ? 'bg-emerald-500' : 'bg-muted-foreground'
         )}
       />
-      {label}
+      <span className="truncate">{label}</span>
     </span>
   )
 }
@@ -155,6 +155,10 @@ export function UsageAccountsCard(props: {
   const claudeConnection = getFeatureWallUsageProviderConnection(
     {
       managedAccountCount: claudeAccounts?.accounts.length,
+      systemDefaultDisplayName:
+        rateLimits.claudeTarget.runtime === 'host'
+          ? claudeAccounts?.systemDefaultDisplayName
+          : undefined,
       provider: rateLimits.claude
     },
     t
@@ -162,6 +166,10 @@ export function UsageAccountsCard(props: {
   const codexConnection = getFeatureWallUsageProviderConnection(
     {
       managedAccountCount: codexAccounts?.accounts.length,
+      systemDefaultDisplayName:
+        rateLimits.codexTarget.runtime === 'host'
+          ? codexAccounts?.systemDefaultDisplayName
+          : undefined,
       provider: rateLimits.codex
     },
     t

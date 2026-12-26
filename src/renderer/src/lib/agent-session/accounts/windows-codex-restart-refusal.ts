@@ -65,12 +65,12 @@ async function restoreStaleCodexRestartNotice(ptyId: string): Promise<boolean> {
       ? api.listRecordedPaneLanes({ ptyIds: [ptyId] }).catch(() => emptyLanes)
       : Promise.resolve(emptyLanes)
   ])
-  const accounts = accountRoster?.accounts ?? []
   if (!isPtyOpenInStore(ptyId)) {
     return false
   }
-  const label = (id: string | null) => resolveCodexRestartPromptAccountLabel(accounts, id)
   const laneKey = recordedLanes?.[ptyId]
+  const label = (id: string | null) =>
+    resolveCodexRestartPromptAccountLabel(accountRoster, id, laneKey)
   useAppStore.getState().markCodexRestartNotices([
     {
       ptyId: pane.ptyId,

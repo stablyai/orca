@@ -34,7 +34,11 @@ export function claudeLaunchAccountId(
 /** The host's Claude folders and logins as main read them at the switch; WSL guests' are never read. */
 export type ClaudeHostFolders = Pick<
   ClaudeRateLimitAccountsState,
-  'accounts' | 'systemDefaultHome' | 'systemDefaultEmail' | 'systemDefaultOrganizationUuid'
+  | 'accounts'
+  | 'systemDefaultDisplayName'
+  | 'systemDefaultHome'
+  | 'systemDefaultEmail'
+  | 'systemDefaultOrganizationUuid'
 >
 
 /** A Claude selection as a host's mover reads it: only the host's folders and logins on each side. */

@@ -1,7 +1,9 @@
 import {
   getManagedAccountDisplayName,
+  getSystemDefaultDisplayName,
+  getOptionalEmailAccountInlineLabel,
   getManagedAccountPrimaryLabel
-} from '../../../../../shared/agent-accounts/managed-account-display-names'
+} from '#shared/agent-accounts/managed-account-display-names'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -113,6 +115,8 @@ export function buildCodexStatusSwitchGroups(
   const makeGroup = (target: CodexStatusRuntimeTarget): CodexStatusSwitchGroup => {
     const activeId = getCodexStatusActiveId(state, target)
     const accountsForTarget = getCodexStatusAccountsForTarget(state, target)
+    const displayName = target.runtime === 'host' ? state.systemDefaultDisplayName : undefined
+    const email = displayName ? (state.systemDefault?.email ?? null) : null
     const systemDefaultLabel = translate(
       'auto.components.status.bar.StatusBar.c676918adc',
       'System default'
@@ -124,9 +128,9 @@ export function buildCodexStatusSwitchGroups(
       targets: [
         {
           id: null,
-          label: systemDefaultLabel,
-          name: systemDefaultLabel,
-          detail: null,
+          label: getOptionalEmailAccountInlineLabel({ displayName, email }, systemDefaultLabel),
+          name: displayName ?? systemDefaultLabel,
+          detail: email,
           active: activeId === null,
           runtimeTarget: target
         },
@@ -205,12 +209,18 @@ function withCodexDisplayName(
 }
 
 function getCodexStatusAccountsFromSettings(
-  settings: CodexStatusAccountSettings | null | undefined
+  settings: CodexStatusAccountSettings | null | undefined,
+  runtimeState: CodexRateLimitAccountsState
 ): CodexRateLimitAccountsState | null {
   if (!settings) {
     return null
   }
   return {
+    systemDefault: runtimeState.systemDefault,
+    systemDefaultDisplayName: getSystemDefaultDisplayName(
+      settings.managedAccountDisplayNames,
+      'codex'
+    ),
     accounts: settings.codexManagedAccounts
       .map((account) => ({
         id: account.id,
@@ -249,5 +259,5 @@ export function resolveCodexStatusAccountState(
   if (ownerEnvironmentId) {
     return runtimeState
   }
-  return getCodexStatusAccountsFromSettings(settings) ?? runtimeState
+  return getCodexStatusAccountsFromSettings(settings, runtimeState) ?? runtimeState
 }

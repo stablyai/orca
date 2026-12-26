@@ -153,6 +153,8 @@ export const AccountsSnapshotSchema = z
     claude: z
       .object({
         accounts: z.array(ClaudeAccountSummarySchema),
+        systemDefaultDisplayName: z.string().optional(),
+        systemDefaultEmail: z.string().optional(),
         activeAccountId: AccountIdSchema.nullable(),
         activeAccountIdsByRuntime: RuntimeSelectionSchema.optional()
       })
@@ -160,6 +162,11 @@ export const AccountsSnapshotSchema = z
     codex: z
       .object({
         accounts: z.array(CodexAccountSummarySchema),
+        systemDefaultDisplayName: z.string().optional(),
+        systemDefault: z
+          .object({ email: z.string().nullable().optional() })
+          .passthrough()
+          .optional(),
         activeAccountId: AccountIdSchema.nullable(),
         activeAccountIdsByRuntime: RuntimeSelectionSchema.optional()
       })
