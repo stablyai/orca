@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => {
   const state: Record<string, unknown> = {}
   const opened: string[] = []
   const openedIn: (object | undefined)[] = []
+  const recoveredFrom: (string | undefined)[] = []
   const disk = { isFull: false, drafts: 0 }
   return {
     /** Ids no longer kept here: handed over since the card was drawn. */
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => {
     refused: new Set<string>(),
     opened,
     openedIn,
+    recoveredFrom,
     connected: true,
     disk
   }
@@ -48,9 +50,12 @@ vi.mock('@/components/editor/model-lifetime/retention/stranded-draft-workspace',
   }
 }))
 vi.mock('@/lib/editor/unsaved-files/closed-unsaved-files-toast', () => ({
-  reopenClosedUnsavedFiles: async (files: { content: string; workspace?: object }[]) => {
+  reopenClosedUnsavedFiles: async (
+    files: { content: string; workspace?: object; recoveredFrom?: string }[]
+  ) => {
     mocks.opened.push(...files.map(({ content }) => content))
     mocks.openedIn.push(...files.map(({ workspace }) => workspace))
+    mocks.recoveredFrom.push(...files.map((file) => file.recoveredFrom))
     return files.filter(({ content }) => mocks.refused.has(content))
   }
 }))
@@ -88,6 +93,7 @@ beforeEach(() => {
   mocks.refused.clear()
   mocks.opened = []
   mocks.openedIn = []
+  mocks.recoveredFrom = []
   mocks.disk = { isFull: false, drafts: 0 }
   mocks.read.mockReset().mockResolvedValue({ content: 'on disk', truncated: false })
   mocks.state = {
@@ -200,12 +206,14 @@ it('still offers a text when the tab holding it is the same path on another host
 })
 
 it('opens a text in its moved workspace, also another host’s file, and in the current one when that is gone', async () => {
+  mocks.state.repos = [{ id: 'app', displayName: 'Shop' }]
   await open([
     edit('own'),
     edit('ssh', { runtimeEnvironmentId: undefined, externalSshTargetId: 'box' }),
     edit('stayed', { worktreeId: 'app::\\\\nas\\app' })
   ])
   expect(mocks.openedIn).toEqual([hostRow, hostRow, undefined])
+  expect(mocks.recoveredFrom).toEqual([undefined, undefined, 'Shop'])
 })
 
 it('opens nothing that was handed over since it was offered, and nothing at all when it cannot tell', async () => {
