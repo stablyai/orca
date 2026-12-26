@@ -8,8 +8,7 @@ import {
 import { worktreeRetentionIdComparisonKey } from '../../workspaces/catalog/worktree-retention-path-comparison'
 import {
   getOrBuildSessionWorktreeOwnersCache,
-  matchPersistedSessionWorktreeOwners,
-  matchSessionWorktreeOwners
+  matchPersistedSessionWorktreeOwners
 } from './session-worktree-ownership-index'
 
 type WorkspaceSessionWorktreeReferenceKind =
@@ -53,8 +52,6 @@ export const WORKSPACE_SESSION_WORKTREE_REFERENCE_KIND = {
   activeGroupIdByWorktree: 'owner-keyed',
   activeConnectionIdsAtShutdown: 'none',
   remoteSessionIdsByTabId: 'none',
-  desktopRelayOwnerByTabId: 'none',
-  desktopRelayAdoptionVersion: 'none',
   lastVisitedAtByWorktreeId: 'owner-keyed',
   tabListChangedAtByWorktree: 'owner-keyed',
   defaultTerminalTabsAppliedByWorktreeId: 'owner-keyed',
@@ -182,7 +179,7 @@ function collectBrowserRows(
   }
 }
 
-function collectSessionFieldOwners(
+export function collectSessionFieldOwners(
   value: unknown,
   kind: WorkspaceSessionWorktreeReferenceKind,
   add: (ownerKey: string | null | undefined) => void
@@ -256,22 +253,6 @@ export function addMatchingPersistedSessionWorktreeOwners(
   )
 }
 
-export function collectWorkspaceSessionWorktreeOwners(
-  session: WorkspaceSessionState,
-  candidateIds: ReadonlySet<string>,
-  platform: NodeJS.Platform = process.platform,
-  owners: Set<string> = new Set<string>()
-): Set<string> {
-  return matchSessionWorktreeOwners(
-    session,
-    candidateIds,
-    platform,
-    owners,
-    collectAllSessionOwnerKeys,
-    getPersistedWorktreeOwnerId
-  )
-}
-
 export function addWorkspaceSessionWorktreeOwners(
   session: WorkspaceSessionState,
   collector: WorktreeOwnerCandidateCollector
@@ -280,24 +261,4 @@ export function addWorkspaceSessionWorktreeOwners(
   for (const ownerKey of allOwnerKeys) {
     collector.addOwner(ownerKey)
   }
-}
-
-export function addPersistedSessionWorktreeOwners(
-  state: Pick<PersistedState, 'workspaceSession' | 'workspaceSessionsByHostId'>,
-  collector: WorktreeOwnerCandidateCollector
-): void {
-  addWorkspaceSessionWorktreeOwners(state.workspaceSession, collector)
-  for (const session of Object.values(state.workspaceSessionsByHostId ?? {})) {
-    if (session) {
-      addWorkspaceSessionWorktreeOwners(session, collector)
-    }
-  }
-}
-
-export function collectPersistedSessionWorktreeOwners(
-  state: Pick<PersistedState, 'workspaceSession' | 'workspaceSessionsByHostId'>,
-  candidateIds: ReadonlySet<string>,
-  platform: NodeJS.Platform = process.platform
-): Set<string> {
-  return addMatchingPersistedSessionWorktreeOwners(state, candidateIds, platform)
 }

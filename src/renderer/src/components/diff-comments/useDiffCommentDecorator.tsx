@@ -5,12 +5,12 @@ import {
   diffCommentOwnerKey,
   type DiffCommentOwner
 } from '@/store/slices/diff-comments/diff-comment-owner'
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
 import { getCommentBodyLayoutLineCount } from '@/lib/source-control/review/comments/comment-body-line-count'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   installDiffCommentAddButtonOverlay,
   type DiffCommentAddButtonOverlayHandle
@@ -19,6 +19,7 @@ import { installDiffCommentAddNoteShortcut } from './diff-comment-add-note-short
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 import { getRenderSignature, renderDiffCommentZoneCard } from './diff-comment-zone-card'
 import type { DecoratedDiffComment } from './decorated-diff-comment'
+import { NotesViewTabContext } from '../editor/review-note-delivery/notes-placement-workspace'
 import {
   resizeDiffCommentZone,
   ZONE_CHROME_PX,
@@ -27,10 +28,7 @@ import {
   type ZoneEntry
 } from './diff-comment-view-zone-entry'
 import type { DiffCommentLineRange, DiffCommentLineTarget } from './diff-comment-line-range'
-import { useDiffCommentDraftZone, type DiffCommentDraft } from './diff-comment-draft-zone'
-import { appStoreActions } from '@/store/actions'
-
-export type { DiffCommentDraft }
+import { useDiffCommentDraftZone } from './diff-comment-draft-zone'
 
 type DecoratorArgs = {
   captureCreateComment?: boolean
@@ -94,9 +92,9 @@ export function useDiffCommentDecorator({
     addButtonLabel ??
     t('auto.components.diff.comments.DiffCommentPopover.f6c449191e', 'Add note for the AI')
   const ownerKey = commentOwner ? diffCommentOwnerKey(commentOwner) : null
-  const clearDeliveredDiffComments = appStoreActions.clearDeliveredDiffComments
-  const activeGroupId = useAppStore((s) =>
-    worktreeId ? (s.activeGroupIdByWorktree[worktreeId] ?? worktreeId) : worktreeId
+  const viewTabId = useContext(NotesViewTabContext)
+  const activeGroupId = useAppStoreKey('activeGroupIdByWorktree', (activeGroupIdByWorktree) =>
+    worktreeId ? (activeGroupIdByWorktree[worktreeId] ?? worktreeId) : worktreeId
   )
   const hoverLineRef = useRef<number | null>(null)
   const overlayRef = useRef<DiffCommentAddButtonOverlayHandle | null>(null)
@@ -321,11 +319,11 @@ export function useDiffCommentDecorator({
         worktreeId,
         filePath,
         activeGroupId,
+        viewTabId,
         formatCommentPrompt,
         resizeZone,
         onDeleteCommentRef,
-        onUpdateCommentRef,
-        clearDeliveredDiffComments
+        onUpdateCommentRef
       })
     }
 
@@ -417,7 +415,6 @@ export function useDiffCommentDecorator({
   }, [
     activeGroupId,
     cancelScrollToZoneFrame,
-    clearDeliveredDiffComments,
     commentOwner,
     ownerKey,
     relevantComments,
@@ -425,6 +422,7 @@ export function useDiffCommentDecorator({
     filePath,
     formatCommentPrompt,
     monacoModelIdentity,
+    viewTabId,
     worktreeId
   ])
 

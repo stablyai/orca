@@ -8,17 +8,19 @@ import { cva } from 'class-variance-authority'
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
+import { ignoreAgentInputFocusOutside } from './agent-input-overlay-dismissal'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 import { MENU_SURFACE_CLASS } from './menu-surface'
+import { SECURITY_SURFACE_CLASS } from './security-surface'
 import { PopoverLayerContext } from './popover-layer-context'
 
 // React delegates wheel passively, so native defaultPrevented may not reflect synthetic cancellation.
 const consumerPreventedWheelEvents = new WeakSet<WheelEvent>()
 
-type PopoverTone = 'default' | 'inverted' | 'menu' | 'panel'
+type PopoverTone = 'default' | 'inverted' | 'menu' | 'security' | 'panel'
 
 const FLOATING_SHADOW =
   'shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]'
@@ -33,7 +35,13 @@ const popoverToneVariants = cva('', {
       // The callout arrow sits outside the box.
       inverted:
         'overflow-visible rounded-lg bg-foreground p-2.5 text-xs text-background shadow-floating',
-      menu: cn('overflow-hidden backdrop-blur-2xl', MENU_SURFACE_CLASS),
+      menu: cn('overflow-hidden', MENU_SURFACE_CLASS),
+      // Host-owned `menu` for a trust prompt; dark mixes the notice lift here, as themes replace --notice-surface.
+      security: cn(
+        `overflow-hidden ${SECURITY_SURFACE_CLASS} ${MENU_SURFACE_CLASS}`,
+        FLOATING_SHADOW,
+        'dark:border-popover-foreground/20 dark:bg-[color-mix(in_srgb,var(--foreground)_15%,var(--popover))]'
+      ),
       // Opaque floating panel with solid lift and no inner padding, for rich content with sticky headers and scroll fades.
       // Why --foreground: the fill follows a theme's --popover, so text-foreground labels inside must follow its pair.
       panel:
@@ -139,6 +147,7 @@ function PopoverContent({
   className,
   align = 'center',
   sideOffset = 4,
+  scrollable = false,
   wheelScroll = false,
   portalContainer,
   style,
@@ -149,6 +158,8 @@ function PopoverContent({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
   portalContainer?: HTMLElement | null
+  /** Scroll the popover surface itself. Use wheelScroll for a nested scroller. */
+  scrollable?: boolean
   wheelScroll?: boolean
   /** `inverted` styles callouts. `menu` matches dropdown menus for search pickers. */
   tone?: PopoverTone
@@ -208,6 +219,7 @@ function PopoverContent({
               className={cn(
                 'z-[60] outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
                 popoverToneVariants({ tone }),
+                scrollable && 'popover-scroll-content',
                 wheelScroll && 'popover-wheel-scroll',
                 className
               )}
@@ -226,6 +238,8 @@ function PopoverContent({
               onCloseAutoFocus={(event) =>
                 handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
               }
+              onFocusOutside={ignoreAgentInputFocusOutside(props.onFocusOutside)}
+              onInteractOutside={ignoreAgentInputFocusOutside(props.onInteractOutside)}
               onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
             />
           </PopoverLayerContext>

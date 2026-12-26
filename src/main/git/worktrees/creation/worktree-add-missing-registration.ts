@@ -5,6 +5,7 @@ import {
   isLockedWorktreeRemovalError,
   isSubmoduleWorktreeRemovalRefusal
 } from '../../../../shared/worktree/removal/removal'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -292,7 +293,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
       if (cleanupError === firstError) {
         throw firstError
       }
-      const message = cleanupError instanceof Error ? cleanupError.message : String(cleanupError)
+      const message = errorMessage(cleanupError)
       if (
         options.signal?.aborted ||
         isLockedWorktreeRemovalError(message) ||

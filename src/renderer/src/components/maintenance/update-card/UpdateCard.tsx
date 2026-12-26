@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import type { RetainedUpdateTarget } from '../../../store/slices/ui/retained-update-target'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Card } from '../../ui/card'
 import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,21 +16,21 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function UpdateCard(): React.JSX.Element | null {
   const t = useTranslate()
-  const status = useAppStore((state) => state.updateStatus)
-  const changelog: ChangelogData | null = useAppStore((state) => state.updateChangelog)
-  const updateUserInitiatedCycle = useAppStore((state) => state.updateUserInitiatedCycle)
-  const dismissedVersion = useAppStore((state) => state.dismissedUpdateVersion)
+  const status = useAppStoreKey('updateStatus')
+  const changelog: ChangelogData | null = useAppStoreKey('updateChangelog')
+  const updateUserInitiatedCycle = useAppStoreKey('updateUserInitiatedCycle')
+  const dismissedVersion = useAppStoreKey('dismissedUpdateVersion')
   const dismissUpdate = appStoreActions.dismissUpdate
-  const collapsed = useAppStore((state) => state.updateCardCollapsed)
+  const collapsed = useAppStoreKey('updateCardCollapsed')
   const setCollapsed = appStoreActions.setUpdateCardCollapsed
-  const reassuranceSeen = useAppStore((state) => state.updateReassuranceSeen)
+  const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
   const markReassuranceSeen = appStoreActions.markUpdateReassuranceSeen
   const hasStartedDownload = useRef(false)
   const dismissAnimationTimerRef = useRef<number | null>(null)
   const collapseAnimationTimerRef = useRef<number | null>(null)
   const [mediaFailed, setMediaFailed] = useState(false)
   const [mediaLoaded, setMediaLoaded] = useState(false)
-  const installTarget = useAppStore((state) => state.retainedUpdateTarget)
+  const installTarget = useAppStoreKey('retainedUpdateTarget')
   const [installFailure, setInstallFailure] = useState<{
     target: RetainedUpdateTarget
     message: string

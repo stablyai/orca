@@ -12,6 +12,7 @@ import {
   resolveGrokSessionsDir
 } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
+import { CODEX_DISABLE_PLUGINS_ARGS } from '../codex-cli/codex-read-only-app-server-args'
 import {
   findSourceControlAgentBinary,
   spawnSourceControlAgent
@@ -32,9 +33,8 @@ import {
   readContainedAvatarImage
 } from './avatar-image-file-read'
 import {
-  agentErrorText,
   agentReplyText,
-  classifyAvatarAgentFailure,
+  avatarRunFailure,
   codexThreadId,
   grokImagePaths
 } from './avatar-image-agent-output'
@@ -75,6 +75,7 @@ function agentArgs(agent: AvatarImageAgent, cwd: string, prompt: string): string
       '--ephemeral',
       '-s',
       'read-only',
+      ...CODEX_DISABLE_PLUGINS_ARGS,
       '-c',
       'model_reasoning_effort="low"',
       '-C',
@@ -309,14 +310,13 @@ export async function runAvatarImageAgent(input: {
     if (image) {
       return { ok: true, image }
     }
-    const errorText = `${agentErrorText(exit.stdout)}\n${exit.stderr}`
+    const failure = avatarRunFailure(agent, exit)
     if (exit.code !== 0) {
-      return { ok: false, error: classifyAvatarAgentFailure(errorText) }
+      return { ok: false, error: failure }
     }
     if (/\bREFUSED\b/.test(agentReplyText(exit.stdout))) {
       return { ok: false, error: 'no-image' }
     }
-    const failure = classifyAvatarAgentFailure(errorText)
     return { ok: false, error: failure === 'failed' ? 'no-image' : failure }
   } finally {
     if (agent === 'antigravity' && antigravitySnapshot && antigravityOwnedIds.length > 0) {

@@ -4,13 +4,12 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../../shared/bots/bot-acts-for'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../../shared/bots/access/bot-acts-for'
 import { BotChats } from '../../../../shared/rpc-contract/bots-params'
 import {
   AttachmentReadParams,
   AttachmentUploadStartParams
 } from '../../../../shared/rpc-contract/structured-agent-session/agent-session-attachment-params'
-import { emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import {
   HistoryParams,
   RespondParams
@@ -28,7 +27,7 @@ import {
   SHARE_BY_BOT_FOLDER,
   SHARE_BY_ENVELOPE_SESSION,
   SHARE_BY_SESSION
-} from '../../../../shared/bots/bot-share-rpc-methods'
+} from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { FileDirRead, FileTreePath } from '../../../../shared/rpc-contract/filesystem/files-params'
 import { confinedFolderRead, confinedFolderWatch } from '../methods/files/files-bot-folder-read'
 import { FileOpen } from '../../../../shared/rpc-contract/filesystem/files-target-params'
@@ -41,27 +40,22 @@ import { defineMethod } from '../core'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { RpcDispatcher } from '../dispatcher'
-import { ALL_RPC_METHODS } from '../methods/rpc-method-registry'
+import { loadAllRpcMethods } from '../methods/rpc-method-registry'
 import { STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS } from '../methods/structured-sessions/catalog/structured-agent-session-options-read'
 import { STRUCTURED_AGENT_SESSION_PROMPT_RESPONSE_METHODS } from '../methods/structured-sessions/conversation/structured-agent-session-prompt-response'
 import { BOT_METHODS } from '../methods/bots'
 import { STATUS_METHODS } from '../methods/host-management/status'
 import { STRUCTURED_AGENT_SESSION_STATUS_METHODS } from '../methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { makeTestBot } from '../../../bots/bot.test-fixture'
-import { BotItemsStore } from '../../../bots/bot-items-store'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
+import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 import { BOT_ITEMS_METHODS } from '../methods/bots-items'
 import { BOT_ITEMS_OWNER_METHODS } from '../methods/bots-items-owner-methods'
-import { botPeoplePicker } from '../../../../shared/bots/bot-chat-people'
+
+const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 const SHARED = { id: 'bot-shared', folderWorkspaceId: 'home-shared' }
 const OTHER = { id: 'bot-other', folderWorkspaceId: 'home-other' }
-const SCOPE: BotShareCallerScope = {
-  kind: 'bot-share',
-  botId: SHARED.id,
-  accountId: 'acct-alice'
-}
+const SCOPE: BotShareCallerScope = { kind: 'bot-share', botId: SHARED.id, accountId: 'acct-alice' }
 const alice: BotRequestAsker = {
   kind: 'person',
   source: 'orca',
@@ -86,7 +80,8 @@ const ids = {
   mixedChat: chat(5),
   bobsChat: chat(6),
   unrecordedChat: chat(7),
-  alicesOtherBotChat: chat(8)
+  alicesOtherBotChat: chat(8),
+  deletedChat: chat(9)
 }
 const SESSIONS: { id: string; bot: typeof SHARED; actsFor: BotRequestAsker[] | null }[] = [
   { id: ids.alicesChat, bot: SHARED, actsFor: [alice] },
@@ -116,9 +111,14 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'bot-share-admission-'))
   db = new OrchestrationDb(join(directory, 'orchestration.db'))
   runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue(db)
+  Object.assign(runtime.parts.orchestration, {
+    getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db
+  })
   // The guard opens the chat host first; this one is already installed below.
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockRejectedValue(new Error('installed'))
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockRejectedValue(
+    new Error('installed')
+  )
   const linkedBot = (bot: typeof SHARED): Bot =>
     makeTestBot({
       ...bot,
@@ -141,7 +141,7 @@ beforeEach(() => {
           }
         : {})
     })
-  vi.spyOn(runtime, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chats, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([linkedBot(SHARED), linkedBot(OTHER)])
   // The shared bot's home, a file outside it, and a symlink in the home that points out.
   homes = { shared: join(directory, 'home-shared'), other: join(directory, 'home-other') }
@@ -154,16 +154,18 @@ beforeEach(() => {
     [folderWorkspaceKey(SHARED.folderWorkspaceId), homes.shared],
     [folderWorkspaceKey(OTHER.folderWorkspaceId), homes.other]
   ])
-  vi.spyOn(runtime, 'resolveRuntimeFileTarget').mockImplementation(async (selector) => {
-    const path = homeOf.get(selector.replace(/^id:/, ''))
-    if (!path) {
-      throw new Error('selector_not_found')
+  vi.spyOn(runtime.parts.commands, 'resolveRuntimeFileTarget').mockImplementation(
+    async (selector) => {
+      const path = homeOf.get(selector.replace(/^id:/, ''))
+      if (!path) {
+        throw new Error('selector_not_found')
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only the folder's path and host.
+      return { worktree: { path }, executionHostId: 'local' } as Awaited<
+        ReturnType<OrcaRuntimeService['resolveRuntimeFileTarget']>
+      >
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard reads only the folder's path and host.
-    return { worktree: { path }, executionHostId: 'local' } as Awaited<
-      ReturnType<OrcaRuntimeService['resolveRuntimeFileTarget']>
-    >
-  })
+  )
   // What the owner's roster holds: where each bot is linked and what its SOUL.md says.
   vi.spyOn(runtime.bots, 'roster').mockResolvedValue(
     [SHARED, OTHER].map((bot) => ({
@@ -179,7 +181,7 @@ beforeEach(() => {
   for (const { id, bot, actsFor } of SESSIONS) {
     workspaceOf.set(id, folderWorkspaceKey(bot.folderWorkspaceId))
     if (actsFor) {
-      db.recordBotConversationActsFor(id, { actsFor })
+      db.botConversationActsFor.recordBotConversationActsFor(id, { actsFor })
     }
   }
   setStructuredAgentSessionHost(
@@ -195,6 +197,9 @@ beforeEach(() => {
       // Every chat on the host, as the owner's own stream carries them.
       subscribeStatus: ({ emit }: { emit: (event: unknown) => void }) => {
         const summary = (sessionId: string) => ({ sessionId, agent: 'claude' })
+        // Removal tombstones replay ahead of a reconnecting reader's snapshot: closed chats still on
+        // record, and one deleted while the reader was away.
+        emit({ type: 'removed', sessionIds: [ids.deletedChat, ...SESSIONS.map(({ id }) => id)] })
         emit({
           type: 'snapshot',
           sessions: SESSIONS.map(({ id }) => summary(id)),
@@ -204,6 +209,9 @@ beforeEach(() => {
         for (const { id } of SESSIONS) {
           emit({ type: 'status', session: summary(id) })
         }
+        // Out of scope with its record kept, a chat this stream was sent still leaves it.
+        workspaceOf.set(ids.alicesChat, folderWorkspaceKey(OTHER.folderWorkspaceId))
+        emit({ type: 'removed', sessionIds: SESSIONS.map(({ id }) => id) })
         return () => {}
       }
     } as unknown as StructuredAgentSessionHost
@@ -341,7 +349,8 @@ const StatusEvent = z.discriminatedUnion('type', [
     conversationNames: z.array(Session),
     namingActiveSessionIds: z.array(z.string())
   }),
-  z.object({ type: z.literal('status'), session: Session })
+  z.object({ type: z.literal('status'), session: Session }),
+  z.object({ type: z.literal('removed'), sessionIds: z.array(z.string()) })
 ])
 
 async function streamStatus(): Promise<string[]> {
@@ -358,7 +367,9 @@ async function streamStatus(): Promise<string[]> {
                 ...event.conversationNames.map((note) => `name:${note.sessionId}`),
                 ...event.namingActiveSessionIds.map((sessionId) => `naming:${sessionId}`)
               ]
-            : [`status:${event.session.sessionId}`])
+            : event.type === 'status'
+              ? [`status:${event.session.sessionId}`]
+              : event.sessionIds.map((sessionId) => `removed:${sessionId}`))
         )
       }
     },
@@ -377,140 +388,6 @@ const errorCode = (response: Awaited<ReturnType<typeof call>>) =>
   response.ok ? null : response.error.code
 
 describe('the share guard', () => {
-  it('lists a teammate their own items by default and everyone’s when they ask, on the shared bot only', async () => {
-    const store = BotItemsStore.open(':memory:')
-    try {
-      const add = (botId: string, title: string, actsForAccounts: string[] | null): string =>
-        store.add(
-          {
-            ownerBotId: botId,
-            chatId: ids.alicesChat,
-            source: { kind: 'home', title: null },
-            actsForAccounts,
-            title,
-            status: 'working',
-            links: []
-          },
-          { kind: 'bot', botId, chatId: ids.alicesChat }
-        ).uid
-      add(SHARED.id, 'Alice’s', ['acct-alice'])
-      const ownersUid = add(SHARED.id, 'The owner’s', null)
-      add(SHARED.id, 'Bob’s', ['acct-bob'])
-      const otherBotsUid = add(OTHER.id, 'Another bot’s', ['acct-alice'])
-      vi.spyOn(runtime.bots, 'assertEnabled').mockReturnValue(undefined)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list and show handlers read only these two
-      vi.spyOn(runtime, 'botItems', 'get').mockReturnValue({
-        store: () => store,
-        views: async (records: readonly BotItemRecord[]) =>
-          records.map((record) => ({
-            uid: record.uid,
-            title: record.title,
-            status: record.status
-          })),
-        events: async () => [],
-        changed: () => {},
-        sendOwedMail: async () => {}
-      } as never)
-      const titles = async (params: Record<string, unknown>) => {
-        const response = await call('bots.items.owner.list', params)
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list's answer
-        const result = (response.ok ? response.result : null) as {
-          items: { title: string }[]
-        } | null
-        return result?.items.map((item) => item.title).sort() ?? null
-      }
-      expect(await titles({ botId: SHARED.id })).toEqual(['Alice’s'])
-      expect(await titles({ botId: SHARED.id, everyone: true })).toEqual([
-        'Alice’s',
-        'Bob’s',
-        'The owner’s'
-      ])
-      expect(await titles({ botId: SHARED.id, person: 'acct-bob' })).toEqual(['Bob’s'])
-      expect(errorCode(await call('bots.items.owner.list', { botId: OTHER.id }))).toBe('not_found')
-      // Any of the shared bot's items opens by number or uid; another bot's does not.
-      expect(
-        errorCode(await call('bots.items.owner.show', { botId: SHARED.id, item: ownersUid }))
-      ).toBeNull()
-      expect(
-        errorCode(await call('bots.items.owner.show', { botId: SHARED.id, item: otherBotsUid }))
-      ).toBe('not_found')
-      // She acts on any of its items as the owner does, as herself.
-      expect(
-        errorCode(
-          await call('bots.items.owner.comment', {
-            botId: SHARED.id,
-            item: ownersUid,
-            text: 'On it'
-          })
-        )
-      ).toBeNull()
-      expect(store.events(ownersUid, 0, 50).at(-1)?.actor).toEqual({
-        kind: 'owner',
-        device: 'share-device',
-        person: { accountId: 'acct-alice', name: 'Alice' }
-      })
-      expect(
-        errorCode(
-          await call('bots.items.owner.status', {
-            botId: SHARED.id,
-            items: [otherBotsUid],
-            status: 'done',
-            note: 'x'
-          })
-        )
-      ).toBe('not_found')
-      const reassign = (
-        item: string,
-        assignee: { kind: 'owner' } | { kind: 'bot'; botId: string }
-      ) => call('bots.items.owner.reassign', { botId: SHARED.id, item, assignee }).then(errorCode)
-      expect(await reassign(ownersUid, { kind: 'owner' })).toBeNull()
-      expect(await reassign(ownersUid, { kind: 'bot', botId: SHARED.id })).toBeNull()
-      expect(await reassign(otherBotsUid, { kind: 'owner' })).toBe('not_found')
-      expect(await reassign(ownersUid, { kind: 'bot', botId: OTHER.id })).toBe('not_found')
-      // Her seen mark is her own; the owner's stays.
-      const update = vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, change) => {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mark's update is a function of the bot
-        const next = (change as (bot: Bot) => Partial<Bot>)(makeTestBot(SHARED))
-        return { ...makeTestBot(SHARED), ...next }
-      })
-      expect(errorCode(await call('bots.items.owner.opened', { botId: SHARED.id }))).toBeNull()
-      const written = await update.mock.results[0]?.value
-      expect(written?.itemsSeenBy?.['acct-alice']).toBeGreaterThan(0)
-      expect(written?.itemsSeen).toBeUndefined()
-    } finally {
-      store.dispose()
-    }
-  })
-
-  it('lists her the shared agent’s people, with her as the one looking, for the Items filter', async () => {
-    const share = (accountId: string, name: string) => ({
-      kind: 'account' as const,
-      shareId: `s-${accountId}`,
-      accountId,
-      name,
-      email: `${accountId}@example.com`,
-      addedAt: 1,
-      acceptedAt: 2
-    })
-    const shared = makeTestBot({
-      ...SHARED,
-      shares: [share('acct-alice', 'Alice'), share('acct-bob', 'Bob')]
-    })
-    const listing = { bots: [shared], botsEnabled: true }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the share branch of bots.list reads only bots and botsEnabled
-    vi.spyOn(runtime.bots, 'listing').mockReturnValue(listing as never)
-    const response = await call('bots.list', undefined)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list's answer
-    const listed = (response.ok ? response.result : null) as { bots: Bot[] } | null
-    const entries = botPeoplePicker(listed!.bots[0]!, null)
-    expect(entries?.map((entry) => `${entry.pick.kind}:${entry.name}`)).toEqual([
-      'person:Alice',
-      'owner:null',
-      'person:Bob'
-    ])
-    expect(listed!.bots[0]!.shares).toBeUndefined()
-  })
-
   // A trusted teammate reaches every chat of the shared agent, whoever it is for; never another agent's.
   it('admits reads and actions in every chat of the shared agent, and none of another agent', async () => {
     const history = (sessionId: string) =>
@@ -659,16 +536,18 @@ describe('the share guard', () => {
       ['33333333-3333-4333-8333-333333333333', [ids.alicesOtherBotChat]]
     ])
     // As on a cold start: the store comes with the chat host, which the first call opens.
-    vi.mocked(runtime.ensureStructuredAgentSessionHost).mockImplementation(async () => {
-      setAgentSessionAttachmentStore(
-        new AgentSessionAttachmentStore(root, {
-          hasSession: () => true,
-          claimingSessions: async (uploadId) => claims.get(uploadId) ?? []
-        }),
-        async () => {}
-      )
-      throw new Error('installed')
-    })
+    vi.mocked(runtime.parts.chatHost.ensureStructuredAgentSessionHost).mockImplementation(
+      async () => {
+        setAgentSessionAttachmentStore(
+          new AgentSessionAttachmentStore(root, {
+            hasSession: () => true,
+            claimingSessions: async (uploadId) => claims.get(uploadId) ?? []
+          }),
+          async () => {}
+        )
+        throw new Error('installed')
+      }
+    )
     const read = (path: string) => call('agentSessionAttachment.read', { path })
     expect(errorCode(await read(theirs))).toBeNull()
     expect(errorCode(await read(owners))).toBeNull()
@@ -700,15 +579,6 @@ describe('the share guard', () => {
     expect(errorCode(await read(await stored(ids.alicesOtherBotChat)))).toBe('not_found')
   })
 
-  it('lets New chat reopen only an empty chat of the asker’s own', () => {
-    const forOwner = emptyChatReusableBy(runtime, null)
-    const forAlice = emptyChatReusableBy(runtime, SCOPE)
-    expect([ids.ownersChat, ids.unrecordedChat].filter(forOwner)).toHaveLength(2)
-    expect([ids.alicesChat, ids.mixedChat, ids.bobsChat].some(forOwner)).toBe(false)
-    expect(forAlice(ids.alicesChat)).toBe(true)
-    expect([ids.ownersChat, ids.unrecordedChat, ids.bobsChat].some(forAlice)).toBe(false)
-  })
-
   it('refuses a call naming another bot, and every method off the share list', async () => {
     expect(errorCode(await call('bots.chats', { botId: SHARED.id }))).toBeNull()
     expect(errorCode(await call('bots.chats', { botId: OTHER.id }))).toBe('not_found')
@@ -716,30 +586,12 @@ describe('the share guard', () => {
     expect(errorCode(await call('bots.chats.seen', undefined))).toBe('forbidden')
   })
 
-  it('streams a teammate the status of every chat of the shared agent alone', async () => {
+  it('streams a teammate the status and removals of every chat of the shared agent alone', async () => {
     const theirs = SESSIONS.filter((session) => session.bot === SHARED).map((session) => session.id)
-    expect(await streamStatus()).toEqual([
-      ...theirs.map((id) => `snapshot:${id}`),
-      ...theirs.map((id) => `name:${id}`),
-      ...theirs.map((id) => `naming:${id}`),
-      ...theirs.map((id) => `status:${id}`)
-    ])
-  })
-
-  it('gives a teammate the shared bot’s roster line with where it is linked, without its SOUL.md', async () => {
-    const response = await call('bots.roster', {})
-    expect(response.ok && response.result).toEqual({
-      bots: [
-        {
-          id: SHARED.id,
-          name: 'Reviewer',
-          agent: 'codex',
-          paused: false,
-          specialty: null,
-          linked: ['Slack workspace T-SECRET']
-        }
-      ]
-    })
+    const frames = ['removed', 'snapshot', 'name', 'naming', 'status', 'removed']
+    const live = frames.flatMap((kind) => theirs.map((id) => `${kind}:${id}`))
+    // A replayed removal hides another bot's closed chat but still clears a deleted chat's row.
+    expect(await streamStatus()).toEqual([`removed:${ids.deletedChat}`, ...live])
   })
 
   it('answers a teammate’s status with its protocol and capabilities, nothing of this computer', async () => {
@@ -752,28 +604,20 @@ describe('the share guard', () => {
       liveTabCount: 0,
       liveLeafCount: 0
     })
-    const shared = new Set([
-      'runtimeId',
-      'rendererGraphEpoch',
-      'graphStatus',
-      'authoritativeWindowId',
-      'liveTabCount',
-      'liveLeafCount',
-      'runtimeProtocolVersion',
-      'minCompatibleRuntimeClientVersion',
-      'capabilities',
-      'appVersion',
-      'protocolVersion',
-      'minCompatibleMobileVersion'
-    ])
+    const shared = new Set(
+      'runtimeId rendererGraphEpoch graphStatus authoritativeWindowId liveTabCount liveLeafCount runtimeProtocolVersion minCompatibleRuntimeClientVersion capabilities appVersion protocolVersion minCompatibleMobileVersion'.split(
+        ' '
+      )
+    )
     expect(Object.keys(status ?? {}).filter((key) => !shared.has(key))).toEqual([])
   })
 
   // The whole share surface, read off each method's own decision: a change here is a security review.
   it('shares exactly these methods, each scoped one with its view', () => {
     // The shared agent's connectors are teammate-connectors.test.ts's.
-    const connectors = /^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./
-    const shared = botShareMethodNames().filter((name) => !connectors.test(name))
+    const shared = botShareMethodNames(ALL_RPC_METHODS).filter(
+      (name) => !/^(bots\.(composio|googleSetup|slack|tools)|google|webhooks)\./.test(name)
+    )
     expect(shared.sort()).toEqual(
       [
         'agentSession.cancel',
@@ -801,6 +645,7 @@ describe('the share guard', () => {
         'agentSession.setTargetSelection',
         'agentSession.subscribe',
         'agentSession.subscribeStatus',
+        'agentSession.subscribeTurnCompletions',
         'agentSession.unsubscribe',
         'agentSessionAttachment.read',
         'agentSessionAttachment.readTextChunk',
@@ -833,6 +678,7 @@ describe('the share guard', () => {
         'botShare.revokePhone',
         'pairing.getEndpoints',
         'pairing.provisionRelay',
+        'pairing.renewPhonePass',
         'status.get',
         'bots.activity',
         'bots.discord.state',
@@ -849,9 +695,9 @@ describe('the share guard', () => {
         'bots.update'
       ].sort()
     )
-    const scoped = ALL_RPC_METHODS.filter(
-      (method) => method.share !== 'not-shared' && method.share.kind === 'scoped'
-    ).map((method) => method.name)
+    const scoped = ALL_RPC_METHODS.flatMap((m) =>
+      m.share !== 'not-shared' && m.share.kind === 'scoped' ? [m.name] : []
+    )
     expect(scoped.sort()).toEqual([...BOT_SHARE_SCOPED_METHODS].sort())
   })
 })

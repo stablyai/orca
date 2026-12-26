@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
   WSL_MOVE_PROGRESS_CHANNEL,
   type WslMovePreview,
@@ -12,6 +13,11 @@ import type {
   WslMoveRecordStoreRewrittenRequest,
   WslMoveRecordStoreRewrittenResult
 } from '../../../shared/wsl-move/wsl-move-renderer-rewrite-types'
+import {
+  WSL_MOVE_STAYED_WORKSPACES_CHANNEL,
+  type WslMoveStayedWorkspace
+} from '../../../shared/wsl-move/wsl-move-stayed-workspace'
+import type { WslMoveKeptEdit } from '../../../shared/wsl-move/wsl-move-kept-edit'
 import type { WslBridgeDistroRegistration } from '../../../shared/wsl-move/wsl-bridge-distro-registration'
 import type {
   WslMoveWorktreeRepairRequest,
@@ -31,6 +37,12 @@ export type WslMoveApi = {
   start: (request: WslMoveRequest) => Promise<WslMoveResult>
   /** Committed moves with host steps still pending (automations not back on yet). */
   listUnfinished: () => Promise<WslMoveUnfinished[]>
+  /** Unsaved texts older moves left only in this computer's saved session. */
+  listKeptEdits: () => Promise<WslMoveKeptEdit[]>
+  /** What of workspaces that stayed at a move their hosts don't show yet. */
+  listStayedWorkspaces: () => Promise<WslMoveStayedWorkspace[]>
+  /** Returns the unsubscribe. */
+  onStayedWorkspaces: (listener: (workspaces: WslMoveStayedWorkspace[]) => void) => () => void
   /** A move of any distro is running now; false while the gate is closed. */
   isRunning: () => Promise<boolean>
   /** True when a move of the distro was running and had not asked the host to commit yet. */
@@ -49,7 +61,7 @@ export type WslMoveApi = {
   distroRegistrations: (request?: {
     fresh?: boolean
   }) => Promise<WslBridgeDistroRegistration[] | null>
-  /** Per-distro state (D3a); empty while the gate is closed, null until the orchestrator exists. */
+  /** Per-distro state; empty while the gate is closed, null until the orchestrator exists. */
   listOrchestrator: () => Promise<WslMoveOrchestratorRecord[] | null>
   /** Null when refused (gate closed, not the main window, unknown action). */
   orchestratorUserAction: (request: {
@@ -58,8 +70,11 @@ export type WslMoveApi = {
     /** For `added-on-host`: the projects' kind:id keys. */
     projects?: string[]
   }) => Promise<{ record: WslMoveOrchestratorRecord } | null>
-  /** T2: the window opened a bridge project of this distro; main never boots it. */
-  orchestratorProjectOpened: (distro: string) => Promise<void>
+  /**
+   * The window opened a bridge project of this distro; main never boots it. `byUser` is false for
+   * one the window restored itself, which leaves a host set not to connect at launch alone.
+   */
+  orchestratorProjectOpened: (distro: string, byUser: boolean) => Promise<void>
   /** Returns the unsubscribe. `choicesLoaded` is false while main has not read the saved choices. */
   onOrchestratorStatus: (
     listener: (records: WslMoveOrchestratorRecord[], choicesLoaded: boolean) => void
@@ -78,12 +93,20 @@ export const wslMoveApi: WslMoveApi = {
   cancel: (distro) => ipcRenderer.invoke('wslMove:cancel', distro),
   listUnfinished: () => ipcRenderer.invoke('wslMove:listUnfinished'),
   distroRegistrations: (request) => ipcRenderer.invoke('wslMove:distroRegistrations', request),
+  listKeptEdits: () => ipcRenderer.invoke('wslMove:listKeptEdits'),
+  listStayedWorkspaces: () => ipcRenderer.invoke('wslMove:listStayedWorkspaces'),
+  onStayedWorkspaces: (listener) => {
+    const handler = (
+      _event: Electron.IpcRendererEvent,
+      workspaces: WslMoveStayedWorkspace[]
+    ): void => listener(workspaces)
+    return subscribeToIpc(WSL_MOVE_STAYED_WORKSPACES_CHANNEL, handler)
+  },
   isRunning: () => ipcRenderer.invoke('wslMove:isRunning'),
   onProgress: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, progress: WslMoveProgressEvent): void =>
       listener(progress)
-    ipcRenderer.on(WSL_MOVE_PROGRESS_CHANNEL, handler)
-    return () => ipcRenderer.removeListener(WSL_MOVE_PROGRESS_CHANNEL, handler)
+    return subscribeToIpc(WSL_MOVE_PROGRESS_CHANNEL, handler)
   },
   listPendingRendererRewrites: () => ipcRenderer.invoke('wslMove:listPendingRendererRewrites'),
   recordStoreRewritten: (request) => ipcRenderer.invoke('wslMove:recordStoreRewritten', request),
@@ -92,25 +115,23 @@ export const wslMoveApi: WslMoveApi = {
   listOrchestrator: () => ipcRenderer.invoke('wslMoveOrchestrator:list'),
   orchestratorUserAction: (request) =>
     ipcRenderer.invoke('wslMoveOrchestrator:userAction', request),
-  orchestratorProjectOpened: (distro) =>
-    ipcRenderer.invoke('wslMoveOrchestrator:projectOpened', distro),
+  orchestratorProjectOpened: (distro, byUser) =>
+    ipcRenderer.invoke('wslMoveOrchestrator:projectOpened', distro, byUser),
   onOrchestratorStatus: (listener) => {
     const handler = (
       _event: Electron.IpcRendererEvent,
       records: WslMoveOrchestratorRecord[],
       choicesLoaded?: boolean
     ) => listener(records, choicesLoaded !== false)
-    ipcRenderer.on(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, handler)
-    return () => ipcRenderer.removeListener(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, handler)
+    return subscribeToIpc(WSL_MOVE_ORCHESTRATOR_STATUS_CHANNEL, handler)
   },
   onOrchestratorSleptPanesRequest: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, request: { requestId: string }) =>
       listener(request.requestId)
-    ipcRenderer.on(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
+    const unsubscribe = subscribeToIpc(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
     // Main waits for this before asking, so a page still loading is never asked and timed out.
     void ipcRenderer.invoke('wslMoveOrchestrator:sleptPanesReady').catch(() => {})
-    return () =>
-      ipcRenderer.removeListener(WSL_MOVE_ORCHESTRATOR_SLEPT_PANES_REQUEST_CHANNEL, handler)
+    return unsubscribe
   },
   answerOrchestratorSleptPanes: (requestId, sleptPanes) =>
     ipcRenderer.invoke('wslMoveOrchestrator:answerSleptPanes', { requestId, sleptPanes })

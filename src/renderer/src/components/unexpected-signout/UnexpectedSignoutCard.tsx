@@ -5,7 +5,11 @@ import {
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
 import { useAppStore } from '../../store/index'
-import { shouldShowUnexpectedSignoutCard } from './unexpected-signout-visibility'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  shouldShowUnexpectedSignoutCard,
+  unexpectedSignoutEventIdOf
+} from './unexpected-signout-visibility'
 import { appStoreActions } from '@/store/actions'
 
 const LazyUnexpectedSignoutCardBody = lazyWithRetry(
@@ -31,16 +35,18 @@ function readPreviewFlag(): boolean {
 }
 
 export function UnexpectedSignoutCard(): React.JSX.Element | null {
-  const authStatus = useAppStore((s) => s.orcaProfileAuthStatus)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const persistedDismissedVersion = useAppStore((s) => s.dismissedUnexpectedSignoutVersion)
-  const dismissedVersions = useAppStore((s) => s.unexpectedSignoutDismissedVersions)
-  const dismissForVersion = appStoreActions.dismissUnexpectedSignoutCard
-  const [appVersion, setAppVersion] = useState<string | null>(null)
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const persistedDismissedEventId = useAppStoreKey('dismissedUnexpectedSignoutVersion')
+  const dismissedEventIds = useAppStoreKey('unexpectedSignoutDismissedVersions')
+  const dismissForEvent = appStoreActions.dismissUnexpectedSignoutCard
   const [authRefreshReady, setAuthRefreshReady] = useState(false)
   const [preview] = useState(readPreviewFlag)
   const [previewDismissed, setPreviewDismissed] = useState(false)
-  const [appearance, setAppearance] = useState<'unseen' | 'visible' | 'closed'>('unseen')
+  const [shownEvent, setShownEvent] = useState<{
+    eventId: string
+    phase: 'visible' | 'closed'
+  } | null>(null)
   const windowVisible = useSyncExternalStore(
     subscribeWindowParkVisibility,
     getWindowParkVisible,
@@ -79,31 +85,17 @@ export function UnexpectedSignoutCard(): React.JSX.Element | null {
     }
   }, [])
 
-  useEffect(() => {
-    let cancelled = false
-    void window.api.updater
-      .getVersion()
-      .then((version) => {
-        if (!cancelled) {
-          setAppVersion(version)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAppVersion(null)
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const dismissedVersion = dismissedVersions[0] ?? persistedDismissedVersion
+  const signoutEventId = unexpectedSignoutEventIdOf(authStatus)
+  const appearance =
+    signoutEventId !== null && shownEvent?.eventId === signoutEventId ? shownEvent.phase : 'unseen'
+  const allDismissedEventIds =
+    persistedDismissedEventId !== null && !dismissedEventIds.includes(persistedDismissedEventId)
+      ? [...dismissedEventIds, persistedDismissedEventId]
+      : dismissedEventIds
   const eligible = shouldShowUnexpectedSignoutCard({
     authStatus,
     persistedUIReady,
-    appVersion,
-    dismissedVersion: appearance === 'visible' ? null : dismissedVersion
+    dismissedEventIds: appearance === 'visible' ? [] : allDismissedEventIds
   })
   const visible = preview
     ? persistedUIReady && !previewDismissed
@@ -114,13 +106,13 @@ export function UnexpectedSignoutCard(): React.JSX.Element | null {
     if (preview) {
       return
     }
-    if (visible && windowVisible && appearance === 'unseen' && appVersion) {
-      setAppearance('visible')
-      dismissForVersion(appVersion)
-    } else if (!visible && appearance === 'visible') {
-      setAppearance('closed')
+    if (visible && windowVisible && appearance === 'unseen' && signoutEventId !== null) {
+      setShownEvent({ eventId: signoutEventId, phase: 'visible' })
+      dismissForEvent(signoutEventId)
+    } else if (!visible && shownEvent?.phase === 'visible') {
+      setShownEvent({ eventId: shownEvent.eventId, phase: 'closed' })
     }
-  }, [preview, visible, windowVisible, appearance, appVersion, dismissForVersion])
+  }, [preview, visible, windowVisible, appearance, signoutEventId, shownEvent, dismissForEvent])
 
   if (!visible || (!preview && !windowVisible && appearance === 'unseen')) {
     return null
@@ -132,8 +124,8 @@ export function UnexpectedSignoutCard(): React.JSX.Element | null {
   const handleDismiss = (): void => {
     if (preview) {
       setPreviewDismissed(true)
-    } else {
-      setAppearance('closed')
+    } else if (signoutEventId !== null) {
+      setShownEvent({ eventId: signoutEventId, phase: 'closed' })
     }
   }
 

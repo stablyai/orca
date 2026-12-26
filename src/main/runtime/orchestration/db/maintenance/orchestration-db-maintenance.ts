@@ -242,9 +242,11 @@ export class OrchestrationDbMaintenance {
     if (Date.now() - this.prunedAt < PRUNE_INTERVAL_MS) {
       return false
     }
-    const row = this.orchestrationDb.db
-      .prepare('SELECT pruned_at FROM orchestration_maintenance WHERE id = 1')
-      .get()
+    const row = this.orchestrationDb.db.withoutActivityTracking(() =>
+      this.orchestrationDb.db
+        .prepare('SELECT pruned_at FROM orchestration_maintenance WHERE id = 1')
+        .get()
+    )
     return !row || Date.now() - Number(row.pruned_at) >= PRUNE_INTERVAL_MS
   }
 

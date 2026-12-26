@@ -1,6 +1,5 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
-import type { GitHubPrStartPoint, GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitHubPrStartPoint, GitLabMrStartPoint } from '../../../../shared/worktree/types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
@@ -25,7 +24,7 @@ import { reviewStartPointFailure } from '../../../../shared/worktree/hosted-revi
 
 export function registerReviewBaseHandlers(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, runtime } = context
 
@@ -63,16 +62,16 @@ export function registerReviewBaseHandlers(
           ? { ghAccount: repo.ghAccount }
           : undefined
         : getLocalProjectGhExecOptions(store, repo)
-      const fetchRemoteTrackingRef = (remote: string, branch: string): Promise<void> =>
-        fetchPrHeadTrackingRef(repo, remote, branch, {
+      const fetchRemoteTrackingRef = (remote: string, branch: string, targetBranch: string) =>
+        fetchPrHeadTrackingRef(repo, remote, branch, targetBranch, {
           localGitExecOptions: getLocalProjectGitExecOptions(store, repo)
         })
-      const fetchPullRequestHeadRef = (remote: string, prNumber: number): Promise<string> =>
-        fetchGitHubPullRequestHeadRef(repo, remote, prNumber, {
+      const fetchPullRequestHeadRef = (remote: string, prNumber: number, targetBranch: string) =>
+        fetchGitHubPullRequestHeadRef(repo, remote, prNumber, targetBranch, {
           localGitExecOptions: getLocalProjectGitExecOptions(store, repo)
         })
 
-      // Source Control's push-target ensure asks unprompted; it must not start a stopped distro (E9).
+      // Source Control's push-target ensure asks unprompted; it must not start a stopped distro.
       const { wslDistro } = connectionId ? {} : getWorktreeCreatePrefetchGitOptions(store, repo)
       return resolvePrStartPointUnlessWslStopped(
         { path: repo.path, wslDistro },
@@ -117,10 +116,7 @@ export function registerReviewBaseHandlers(
         /** The user creating from the MR: it may start a stopped WSL distro. */
         wakeWslDistro?: boolean
       }
-    ): Promise<
-      | { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget }
-      | { error: string }
-    > => {
+    ): Promise<GitLabMrStartPoint | { error: string }> => {
       return runtime.resolveManagedMrBase({
         repoSelector: `id:${args.repoId}`,
         mrIid: args.mrIid,

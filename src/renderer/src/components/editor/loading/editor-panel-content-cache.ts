@@ -1,6 +1,6 @@
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { setWithLRU } from '../model-lifetime/retention/editor-view-state-cache'
+import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import type { DiffContent, FileContent } from './editor-panel-content-types'
 
 const MAX_CACHED_FILES = 48

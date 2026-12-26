@@ -10,7 +10,7 @@ import {
   isBotItemStale,
   parseBotItemEventId,
   type BotItem
-} from './bot-items'
+} from './items/bot-items'
 
 /** Rows a group shows before "Show N more". */
 export const BOT_ITEM_GROUP_ROWS = 5
@@ -160,16 +160,16 @@ export function groupBotsItems(
     stale: [],
     closed: []
   }
-  const unseenUids = new Set<string>()
+  const unseenItems = new Set<BotItem>()
   for (const { items, staleDays, seenEventId } of bots) {
     for (const item of items) {
       groups[botItemGroupOf(item, staleDays, now)].push(item)
       if (isBotItemUnseen(item, seenEventId)) {
-        unseenUids.add(item.uid)
+        unseenItems.add(item)
       }
     }
   }
-  const unseen = (item: BotItem) => Number(unseenUids.has(item.uid))
+  const unseen = (item: BotItem) => Number(unseenItems.has(item))
   const activity = (item: BotItem) => botItemActivityAt(item, now)
   for (const [id, rows] of Object.entries(groups)) {
     rows.sort(

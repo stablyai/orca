@@ -35,7 +35,7 @@ export async function deliverToChat(
     admitted?: () => (() => void) | void
     deliveryId?: string
     images?: readonly string[]
-    botSwitch?: BotThreadSwitch
+    resolveSwitch?: BotThreadSwitch['resolve']
   }
 ): Promise<Delivery> {
   if (!chat) {
@@ -66,13 +66,13 @@ export async function deliverToChat(
               delivery.images?.length ?? 0
             )
           : NOTHING_CARRIED
-      const { outcome, switchedAgent } = await sendConnectorTurn(
-        chat,
-        link,
-        delivery,
-        carried,
-        admit
-      )
+      if (
+        delivery.answerAsyncQuestionId &&
+        isAsyncQuestionStale(chat, link.sessionId, delivery.answerAsyncQuestionId)
+      ) {
+        return refused('prompt_not_pending')
+      }
+      const outcome = await sendConnectorTurn(chat, link, delivery, carried, admit)
       if (
         outcome.kind === 'refused' &&
         carried.cards.length > 0 &&
@@ -100,16 +100,16 @@ export async function deliverToChat(
           outcome.kind === 'sent' ? outcome.submission : null
         )
       }
-      if (dispatched !== 'unknown' && switchedAgent) {
-        delivery.botSwitch?.mark(switchedAgent)
-      }
       return dispatched === 'unknown'
         ? { outcome: 'unknown', reason: 'writer_failed' }
         : { outcome: 'accepted' }
     }
-  } catch {
+  } catch (error) {
     if (admitted) {
       return { outcome: 'unknown', reason: 'writer_failed' }
+    }
+    if (error instanceof Error && error.message === 'prompt_not_pending') {
+      return refused('prompt_not_pending')
     }
     return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'agent_not_reachable')
   }
@@ -117,6 +117,16 @@ export async function deliverToChat(
 
 // Reads of the carried cards before the message goes alone: each retry follows a person's change.
 const CARRY_READS = 3
+
+/** Rejects when in-memory status shows the question already closed; at-rest reads were checked upfront. */
+function isAsyncQuestionStale(
+  chat: ConversationChat,
+  sessionId: string,
+  questionId: string
+): boolean {
+  const summary = chat.readStatusSummary?.(sessionId)
+  return summary !== undefined && summary?.awaitsQuestion?.itemId !== questionId
+}
 
 async function sendConnectorTurn(
   chat: ConversationChat,
@@ -137,9 +147,9 @@ async function sendConnectorTurn(
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const directedSlack = [...(carried.directedSlack ?? []), ...(delivery.reply?.directedSlack ?? [])]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
-  const record = delivery.botSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
-  const targetSelection = record ? (delivery.botSwitch?.resolve(record) ?? undefined) : undefined
-  const outcome = await sendAgentTurn({
+  const record = delivery.resolveSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
+  const targetSelection = record ? (delivery.resolveSwitch?.(record) ?? undefined) : undefined
+  return sendAgentTurn({
     kind: 'structured-session',
     host: chat,
     sessionId: link.sessionId,
@@ -172,13 +182,14 @@ async function sendConnectorTurn(
           ...(delivery.later ?? [])
         ]),
         ...carriedFields(carried),
-        // Its reply outbox rows commit with this admission (design item 125).
+        // Its reply outbox rows commit with this admission.
         ...(delivery.reply && delivery.deliveryId
           ? {
               connectorDelivery: {
                 account: delivery.reply.account,
                 conversation: { source: link.source, externalId: link.externalId },
                 deliveryId: delivery.deliveryId,
+                ...(delivery.reply.bindingId ? { bindingId: delivery.reply.bindingId } : {}),
                 ...(carriedIds.length ? { carried: carriedIds } : {}),
                 ...(link.bot && directedSlack.length ? { directedSlack } : {})
               }
@@ -196,9 +207,14 @@ async function sendConnectorTurn(
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
         }
+        if (
+          delivery.answerAsyncQuestionId &&
+          isAsyncQuestionStale(chat, link.sessionId, delivery.answerAsyncQuestionId)
+        ) {
+          throw new Error('prompt_not_pending')
+        }
         admit()
       }
     }
   })
-  return { outcome, switchedAgent: targetSelection?.agent }
 }

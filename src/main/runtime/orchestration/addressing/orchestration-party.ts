@@ -24,20 +24,6 @@ export type OrchestrationSessionParty = OrchestrationParty &
 
 const NO_EFFECTS = { effectsApplied: false } as const
 
-/** Every param naming a party other than the caller; a new one is added here with its own test. */
-export const ORCHESTRATION_TARGET_PARAM: Readonly<
-  Record<string, 'to' | 'terminal' | 'sessionId' | 'address'>
-> = {
-  'orchestration.send': 'to',
-  'orchestration.ask': 'to',
-  'orchestration.dispatch': 'to',
-  'orchestration.inbox': 'terminal',
-  'orchestration.sessionAddress': 'sessionId',
-  'orchestration.partyLocation': 'address',
-  'orchestration.partyOpen': 'address',
-  'orchestration.workerStart': 'terminal'
-}
-
 /** The party an Orca session id names. Throws when it is a worker this host lost the identity of. */
 export function resolveOrcaSessionParty(
   orcaSessionId: OrcaSessionId,
@@ -60,6 +46,22 @@ export function resolveOrcaSessionParty(
     )
   }
   return party
+}
+
+/** Whether a session is a structured worker, even one that lost its identity; throws when that can't be read. */
+export function isStructuredWorkerSession(
+  orcaSessionId: OrcaSessionId,
+  db: SessionPartyReader | null | undefined,
+  store?: Parameters<typeof canonicalOrcaSessionId>[1]
+): boolean {
+  try {
+    return resolveOrcaSessionParty(orcaSessionId, db, store).terminalHandle !== null
+  } catch (error) {
+    if (error instanceof OrchestrationError && error.code === CODES.notLive) {
+      return true
+    }
+    throw error
+  }
 }
 
 export function sessionPartyFromWorkerIdentity(

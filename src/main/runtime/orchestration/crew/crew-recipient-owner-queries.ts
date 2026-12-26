@@ -10,6 +10,7 @@ import {
   DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL
 } from '../db/pane-key-match'
 import { workerSeatGrabSql } from '../db/runs/run-coordinator-mail-routing'
+import { CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL } from '../db/worker-terminal/worker-terminal-resource-selection'
 import { formerlyOwnedResourceIdSql } from '../db/worker-terminal/worker-terminal-prior-owner-index'
 
 const nullable = lazyZodSchema(() => z.string().nullable())
@@ -27,6 +28,15 @@ const Run = lazyZodSchema(() =>
     consumer_generation: z.number()
   })
 )
+const HistoryRun = lazyZodSchema(() =>
+  Run.pick({
+    coordinator_pane_key: true,
+    coordinator_orca_session_id: true,
+    coordinator_orca_session_id_generation: true,
+    consumer_generation: true
+  }).extend({ key: z.string(), run_id: z.string() })
+)
+export type CrewHistoryRun = z.infer<typeof HistoryRun>
 const Resource = lazyZodSchema(() =>
   z.object({
     terminal_handle: z.string(),
@@ -126,9 +136,9 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
       COALESCE(w.state, a.state, 'unsupervised') AS owner_state
     FROM requested
     LEFT JOIN worker_terminal_resources p ON p.id = (
-      SELECT id FROM worker_terminal_resources WHERE process_incarnation = requested.incarnation ORDER BY updated_at DESC LIMIT 1)
+      SELECT id FROM worker_terminal_resources WHERE process_incarnation = requested.incarnation ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL})
     LEFT JOIN worker_terminal_resources h ON h.id = (
-      SELECT id FROM worker_terminal_resources WHERE terminal_handle = COALESCE(requested.handle, p.terminal_handle) ORDER BY updated_at DESC LIMIT 1)
+      SELECT id FROM worker_terminal_resources WHERE terminal_handle = COALESCE(requested.handle, p.terminal_handle) ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL})
     LEFT JOIN worker_dispatches w ON w.dispatch_id = h.owner_dispatch_id
     LEFT JOIN remote_dispatch_attachments a ON a.dispatch_id = h.owner_dispatch_id`)
         .all(JSON.stringify(request))
@@ -188,24 +198,24 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
       LEFT JOIN federated_dispatches f ON f.dispatch_id = d.id
       LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
       LEFT JOIN worker_terminal_resources h ON h.id = (
-        SELECT id FROM worker_terminal_resources WHERE terminal_handle = d.assignee_handle ORDER BY updated_at DESC LIMIT 1)
+        SELECT id FROM worker_terminal_resources WHERE terminal_handle = d.assignee_handle ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL})
       ORDER BY d.ordinal DESC`)
         .all(JSON.stringify(request))
     )
   }
   const history = (request: { key: string; handle: string }[]) => {
-    return z
-      .object({ key: z.string(), run_id: z.string() })
-      .array()
-      .parse(
-        db.db
-          .prepare(`
-      SELECT json_extract(requested.value, '$.key') AS key, coordinator.run_id FROM json_each(?) requested
+    return HistoryRun.array().parse(
+      db.db
+        .prepare(`
+      SELECT json_extract(requested.value, '$.key') AS key, coordinator.run_id,
+        runs.coordinator_pane_key, runs.coordinator_orca_session_id,
+        runs.coordinator_orca_session_id_generation, runs.consumer_generation
+      FROM json_each(?) requested
       CROSS JOIN run_coordinator_handles coordinator JOIN runs ON runs.id = coordinator.run_id AND runs.legacy = 0
       WHERE coordinator.terminal_handle = json_extract(requested.value, '$.handle') AND NOT ${workerSeatGrabSql('coordinator')}
       ORDER BY coordinator.run_id`)
-          .all(JSON.stringify(request))
-      )
+        .all(JSON.stringify(request))
+    )
   }
   const resourceFor = (id: string) => `COALESCE(
     (SELECT id FROM worker_terminal_resources WHERE owner_dispatch_id = ${id}),
@@ -244,7 +254,7 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
     LEFT JOIN federated_dispatches f ON f.dispatch_id = d.id
     LEFT JOIN worker_dispatches w ON w.dispatch_id = d.id
     LEFT JOIN worker_terminal_resources h ON h.id = (
-      SELECT id FROM worker_terminal_resources WHERE terminal_handle = d.assignee_handle ORDER BY updated_at DESC LIMIT 1)
+      SELECT id FROM worker_terminal_resources WHERE terminal_handle = d.assignee_handle ${CURRENT_WORKER_TERMINAL_RESOURCE_ORDER_SQL})
     LEFT JOIN worker_terminal_resources lineage ON lineage.id = ${resourceFor('d.id')}`)
           .all(JSON.stringify(ids))
       )

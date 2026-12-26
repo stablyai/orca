@@ -1,7 +1,8 @@
-import { parse as parseJsonc } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { createTimedLruCache } from './definition-candidate-ranking'
 import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
 import type { LanguageImportMatch } from './language-import-resolvers'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export type ComposerPsr4Rule = {
   namespacePrefix: string
@@ -23,8 +24,9 @@ export function clearComposerPsr4Cache(): void {
 
 /** Parses `autoload["psr-4"]` and `autoload-dev["psr-4"]` rules from `composer.json`. */
 export function parseComposerPsr4Json(jsonText: string): readonly ComposerPsr4Rule[] {
-  const raw: unknown = parseJsonc(jsonText)
-  if (typeof raw !== 'object' || raw === null) {
+  const errors: ParseError[] = []
+  const raw: unknown = parseJsonc(jsonText, errors, { allowTrailingComma: true })
+  if (errors.length > 0 || typeof raw !== 'object' || raw === null) {
     return []
   }
   const rules: ComposerPsr4Rule[] = []
@@ -86,7 +88,7 @@ export async function loadWorktreeComposerPsr4(
       return rules
     } catch (error) {
       // Negative-cache ENOENT so repos without composer.json do not hit disk/RPC on every hover.
-      const msg = error instanceof Error ? error.message : String(error)
+      const msg = errorMessage(error)
       if (/ENOENT|no such file|not found/i.test(msg)) {
         composerCache.set(key, [])
       }

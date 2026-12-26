@@ -1,5 +1,7 @@
 // The writer decides request incarnations, turn eligibility and settlement at its own write position.
 
+import { isDeepStrictEqual } from 'node:util'
+import type { AgentJournalMcpApp } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -32,6 +34,23 @@ import {
   type ProviderTimelineSettlementScope,
   type ProviderTimelineTurnEnd
 } from './provider-timeline-settlement'
+
+export type MissingMcpAppResolution = {
+  kind: 'missing-mcp-app'
+  identity: AgentJournalItemIdentity
+  app: AgentJournalMcpApp
+}
+
+/** A missing-file check may finish after the call has already acquired a replacement. */
+export function resolveMissingMcpApp(
+  view: JournalTimelineView,
+  { identity, app }: MissingMcpAppResolution
+) {
+  const body = view.item(agentJournalItemKey(identity))?.body
+  return body?.kind === 'tool-call' && isDeepStrictEqual(body.mcpApp, app)
+    ? { identity, body: { ...body, mcpApp: undefined } }
+    : null
+}
 
 export type UrlApprovalSubjectResolution = {
   kind: 'approval-subject'
@@ -68,6 +87,7 @@ export type ProviderTimelineWrittenItem = {
 export type ProviderTimelineTurnVerdict =
   | { kind: 'resolved'; item: ProviderTimelineWrittenItem }
   | { kind: 'dropped'; reason: 'turn-settled'; turnItemId: string }
+  | { kind: 'dropped'; reason: 'request-pending' }
   | { kind: 'dropped' }
 
 export type ProviderTimelineSettlementResolution =
@@ -147,7 +167,7 @@ export function resolveProviderTimelineRequestOpen(
   }
   const { held, next } = providerTimelineRequestRows(resolution.request, view.itemBody)
   if (held && pendingPrompt(view.itemBody(held.itemId))) {
-    return { kind: 'dropped' }
+    return { kind: 'dropped', reason: 'request-pending' }
   }
   return { kind: 'resolved', item: { identity: next.identity, body: resolution.body } }
 }

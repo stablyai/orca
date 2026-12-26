@@ -19,6 +19,9 @@ import {
   mobileTerminalTabPaneKey
 } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
+import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
@@ -77,6 +80,59 @@ export type SessionTabsFrameFreshnessDeps = {
   readonly hasLiveBrowserTabs: (worktreeId: string) => boolean
   readonly getSavedWorkspaceTabs: (worktreeId: string) => unknown
   readonly getAcceptedRendererSnapshot: (worktreeId: string) => unknown
+}
+
+export type SessionTabsFreshnessHost = {
+  readonly runtime: OrcaRuntimeService
+  readonly tabs: ReadonlyMap<string, RuntimeSyncedTab>
+  readonly leaves: ReadonlyMap<string, RuntimeLeafRecord>
+  readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
+  readonly readPtyAvailability: (ptyId: string) => boolean | null
+  readonly mobileSessionTabsByWorktree: {
+    hasOwedVersion: (worktreeId: string) => boolean
+    deliverySource: (worktreeId: string) => unknown
+  }
+  readonly acceptedRendererMobileSnapshotByWorktree: ReadonlyMap<string, unknown>
+  readonly getAgentProviderSessionRowsForPaneFn?:
+    | ((paneKey: string) => AgentStatusIpcPayload[] | undefined)
+    | null
+  readonly publicPaneStatusFn?:
+    | ((paneKey: string, terminalHandle: string | null) => AgentStatusIpcPayload[])
+    | null
+  readonly frameCacheInputs: {
+    readonly savedWorkspaceTabsForWorktree: (worktreeId: string) => unknown
+  }
+  readonly getLeafKey: (tabId: string, leafId: string) => string
+  readonly getUnpersistedTrackedTitleForPty: (ptyId: string | null) => string | null
+  readonly getPtyTitleDisplayClear: (ptyId: string | null) => unknown
+  readonly readPaneAgentIdentity: (paneKey: string) => Parameters<typeof endedByUser>[0]
+}
+
+export function createSessionTabsFreshnessDeps(
+  host: SessionTabsFreshnessHost,
+  hasLiveBrowserTabs: (worktreeId: string) => boolean
+): SessionTabsFrameFreshnessDeps {
+  return {
+    hasOwedVersion: (worktreeId) => host.mobileSessionTabsByWorktree.hasOwedVersion(worktreeId),
+    deliverySource: (worktreeId) => host.mobileSessionTabsByWorktree.deliverySource(worktreeId),
+    tabs: host.tabs,
+    leaves: host.leaves,
+    ptysById: host.ptysById,
+    getLeafKey: (tabId, leafId) => host.getLeafKey(tabId, leafId),
+    getPtyAvailability: (ptyId) => host.readPtyAvailability(ptyId),
+    getRendererStatusState: (paneKey) => windowStatusReplicaPool(host.runtime).paneState(paneKey),
+    getProviderSessionRows: (paneKey) => host.getAgentProviderSessionRowsForPaneFn?.(paneKey),
+    getStatusRows: (paneKey, terminalHandle) =>
+      host.publicPaneStatusFn?.(paneKey, terminalHandle) ?? [],
+    getTrackedTitle: (ptyId) => host.getUnpersistedTrackedTitleForPty(ptyId),
+    getTitleDisplayClear: (ptyId) => host.getPtyTitleDisplayClear(ptyId),
+    isPaneResumeRetired: (paneKey) => endedByUser(host.readPaneAgentIdentity(paneKey)),
+    hasLiveBrowserTabs,
+    getSavedWorkspaceTabs: (worktreeId) =>
+      host.frameCacheInputs.savedWorkspaceTabsForWorktree(worktreeId),
+    getAcceptedRendererSnapshot: (worktreeId) =>
+      host.acceptedRendererMobileSnapshotByWorktree.get(worktreeId)
+  }
 }
 
 /** Compare two freshness tokens produced by `computeSessionTabsFreshnessToken` (or opaque scalars). */

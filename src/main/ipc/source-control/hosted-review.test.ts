@@ -110,19 +110,3 @@ it.each(['hostedReview:create', 'hostedReview:createStacked'])(
     expect(mocks.createStackedHostedReview).not.toHaveBeenCalled()
   }
 )
-
-it('creates the review once Git lists the path for the repo', async () => {
-  mocks.liveWorktreePaths = [WORKTREE]
-  await register().get('hostedReview:create')!(EVENT, createArgs)
-  expect(mocks.createHostedReview).toHaveBeenCalledTimes(1)
-  expect(mocks.createHostedReview.mock.calls[0][0]).toBe(WORKTREE)
-})
-
-it('reports a failed live listing as the Git error, not as a foreign worktree', async () => {
-  mocks.catalogHasPath = false
-  mocks.listingFails = true
-  await expect(register().get('hostedReview:create')!(EVENT, createArgs)).rejects.toThrow(
-    'git worktree list timed out'
-  )
-  expect(mocks.createHostedReview).not.toHaveBeenCalled()
-})

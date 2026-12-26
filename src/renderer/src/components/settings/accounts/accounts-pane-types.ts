@@ -1,5 +1,5 @@
 import type { ObservedAccountUsage } from '@/lib/provider-accounts/observed-account-plans'
-import type { Dispatch, ReactNode, SetStateAction } from 'react'
+import type { Dispatch, SetStateAction } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type {
   ClaudeAccountSelectResult,
@@ -14,7 +14,7 @@ import type { CodexConfigSyncStatus } from '../../../../../shared/agent-accounts
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { ProviderAccountRuntimeView } from '../../provider-accounts/provider-account-visibility'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { LocalAccountRuntime } from '../../../lib/provider-accounts/account-runtime-label'
 import type { AutomaticAccountSwitchProvider } from '../../../../../shared/settings/host-owned-settings'
 import type { AccountsPaneOrder } from './accounts-pane-order'
@@ -132,7 +132,6 @@ export type AccountsPaneSectionModel = {
   localAccountRuntimeSentenceLabel: string
   isRemoteAccountScope: boolean
   remoteServerName: string | null
-  remoteAccountScopeNotice: ReactNode
   accountRuntime: LocalAccountRuntime
   accountRuntimeSentenceLabel: string
   accountRuntimeUnavailable: boolean
