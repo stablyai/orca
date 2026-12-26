@@ -42,7 +42,8 @@ function wslHostChatFactsReader(
 /** Null for a Windows drive reached through the distro, or while WSL hosts can't be added. */
 export async function wslHostChatRecovery(
   workspacePath: string | undefined,
-  readFacts: (distro: string) => Promise<WslHostChatFacts | null>
+  readFacts: (distro: string) => Promise<WslHostChatFacts | null>,
+  noFallback = false
 ): Promise<WslHostChatRecovery | null> {
   const distro = workspacePath ? wslHostMovableDistroOfPath(workspacePath) : null
   const facts = distro ? await readFacts(distro) : null
@@ -60,7 +61,9 @@ export async function wslHostChatRecovery(
     wslDistro: distro,
     nextSteps: [
       `Chat works when the project runs on the ${distro} WSL host. In Orca, ${[...setup, move].join(', then ')}`,
-      'Or run the same command with --surface terminal to start the agent in a terminal.'
+      ...(noFallback
+        ? []
+        : ['Or run the same command with --surface terminal to start the agent in a terminal.'])
     ]
   }
 }
@@ -79,7 +82,8 @@ export async function withWslHostChatRecovery(
   }
   const recovery = await wslHostChatRecovery(
     workspacePath,
-    wslHostChatFactsReader(() => readWslHostsSettingOn(settings))
+    wslHostChatFactsReader(() => readWslHostsSettingOn(settings)),
+    error.data?.noFallback
   ).catch(() => null)
   return recovery
     ? new AgentLaunchSurfaceUnavailableError(error.message, error.reason, {

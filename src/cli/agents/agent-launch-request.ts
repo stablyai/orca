@@ -127,7 +127,6 @@ export function hasLaunchModelFlags(flags: Flags): boolean {
 export const SURFACE_UNSUPPORTED_MESSAGE =
   'This Orca host cannot start an agent as a chat or a terminal on request. Update Orca on the execution host, or omit --surface.'
 
-// An older host strips `noFallback` and may still fall back to a terminal.
 export const NO_FALLBACK_UNSUPPORTED_MESSAGE =
   'This Orca host cannot enforce strict chat-only launches without terminal fallback. Update Orca on the execution host, or omit --no-fallback.'
 
@@ -163,7 +162,6 @@ function assertNoFallbackSupported(
   })
 }
 
-// Check the same connection that will dispatch so a downgraded replacement host cannot strip noFallback.
 function withNoFallbackCheck(
   launch: Pick<CliAgentLaunch, 'noFallback' | 'operationId'>,
   params: unknown,
@@ -177,6 +175,8 @@ function withNoFallbackCheck(
     ...options,
     requestSelection: {
       ...selection,
+      separateSocketRefusal:
+        'A relayed WSL host cannot guarantee --no-fallback. Run this command directly on the WSL host.',
       paramsForStatus(raw) {
         assertNoFallbackSupported(readStatusCapabilities(raw), launch.operationId)
         return selection ? selection.paramsForStatus(raw) : params

@@ -25,9 +25,9 @@ export async function withCliAgentLaunchRecovery<T>(
       !recovery.replayed &&
       error instanceof RuntimeClientError &&
       !(error instanceof RuntimeRpcFailureError) &&
-      error.code === 'incompatible_runtime' &&
       isRequestUnsent(error) &&
-      hasNoEffects(error.data)
+      (error.code === 'invalid_argument' ||
+        (error.code === 'incompatible_runtime' && hasNoEffects(error.data)))
     ) {
       throw error
     }
@@ -95,6 +95,8 @@ export async function withCliAgentLaunchRecovery<T>(
       refusal ? `${message} ${refusal}` : message,
       {
         launchOutcome: 'unknown',
+        // The retry may be unsent while the original launch still has an unknown outcome.
+        ...(recovery.replayed && isRequestUnsent(error) ? { requestSent: false } : {}),
         retrySafe: Boolean(recovery.operationId),
         ...(recovery.operationId ? { operationId: recovery.operationId } : {}),
         launchRequest: recovery.params,

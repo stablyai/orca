@@ -55,7 +55,7 @@ export function computeAgentLaunchFingerprint(input: AgentLaunchFingerprintInput
     paneKey: input.paneKey,
     sessionId: input.sessionId,
     surface: input.surface,
-    noFallback: input.noFallback
+    noFallback: input.noFallback || undefined
   })
 }
 
