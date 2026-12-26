@@ -317,6 +317,7 @@ Bot commands run against the host selected by the current runtime. See [Bots qui
 
 ```bash
 orca bot list --json
+orca bot avatar --bot <name-or-id> --environment <server> --json
 orca bot set --bot <name> --model <provider/model-id> --effort high --json
 orca bot chats --bot <name> --json
 orca bot chats close <chat-id>... --bot <name> --json # history stays
@@ -338,6 +339,8 @@ Check `result.bot` for the selected bot's name. In `result.chats`, look for the 
 Use this for routing only. A child process can inherit the same session context. Neither the selected bot nor a matching row proves who invoked the CLI. If the lookup fails, the match is missing or ambiguous, or an older host omits `homeOf`, treat the caller's role as unknown. For an owner-only action, require independent authorization or decline the action.
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
+
+`orca bot avatar` reads a bot's avatar without changing it, also from a paired server. The result has `kind` (`upload`, `mascot`, `emoji` or `none`), `avatar` (the stored reference, such as `mascot:D1`), `avatarColor`, `avatarOutfit`, `revision` and `image`. `image` is `{ mimeType, base64 }` for an uploaded picture and `null` otherwise, because Orca draws mascots, emoji and initials itself. `revision` changes when the picture, color or outfit does, so it can key a cache. If the host cannot read the file of an uploaded picture, the command fails with `bot_avatar_unavailable`. If the picture changed during the read, it fails with `bot_avatar_changed`. Do not cache either. A picture that an older Orca stored under a reference that is not a content hash cannot be checked this way.
 
 ## Chats
 
