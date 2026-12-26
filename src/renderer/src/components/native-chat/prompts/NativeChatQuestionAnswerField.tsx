@@ -3,6 +3,11 @@ import { useId, type RefObject } from 'react'
 import { Pencil } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  nativeChatEnterAction,
+  nativeChatSendShortcut
+} from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { NativeChatQuestionAttachButton } from './NativeChatQuestionAttachments'
 import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 import { stripHiddenCharactersFromEdit } from '../../../../../shared/text/prompt-hidden-characters'
@@ -56,6 +61,7 @@ export function NativeChatQuestionAnswerField({
   onAttachStart?: () => void
 }): React.JSX.Element {
   const scopeKey = `${useId()}:${step}`
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const notice = useNativeChatHiddenCharactersNotice(scopeKey, value)
   // Pasted or dropped text loses hidden characters as the composer's does; a declared
   // one-line field turns line breaks into spaces. Edits in place so a mid-draft paste keeps the caret.
@@ -157,12 +163,26 @@ export function NativeChatQuestionAnswerField({
             onClick={onPointerChoose}
             onPaste={attach?.paste}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && (singleLine || !(e.shiftKey || e.altKey))) {
-                e.preventDefault()
-                // A held Enter would answer each following no-option step in turn.
-                if (!e.repeat) {
-                  onEnter()
-                }
+              if (e.key !== 'Enter') {
+                return
+              }
+              // Plain Enter submits here whatever the send shortcut is.
+              const addsLine =
+                !singleLine &&
+                (e.shiftKey || e.altKey) &&
+                nativeChatEnterAction(e, sendShortcut, isMacPlatform()) === 'newline'
+              if (addsLine && !e.altKey) {
+                return
+              }
+              e.preventDefault()
+              if (addsLine) {
+                // A text area does not break the line on Alt+Enter on every platform.
+                e.currentTarget.ownerDocument.execCommand('insertText', false, '\n')
+                return
+              }
+              // A held Enter would answer each following no-option step in turn.
+              if (!e.repeat) {
+                onEnter()
               }
             }}
             placeholder={placeholder}
