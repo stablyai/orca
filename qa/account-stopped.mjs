@@ -129,10 +129,12 @@ async function limited(name) {
 }
 const seen = (c) => ({ requests: requests().slice(c.r0).map((r) => [Math.round((r.at - c.reset) / 1000), r.url, r.agent, r.weekly, r.madeUpToken]), continues: lines().slice(c.n).filter((l) => / PROMPT /.test(l) && !/PROMPT limit-/.test(l)).map((l) => [Math.round((Date.parse(l.slice(0, 24)) - c.reset) / 1000), l.split(' PROMPT ')[1].slice(0, 90)]) })
 const waitTo = async (t) => { while (Date.now() < t) await sleep(Math.min(5000, Math.max(200, t - Date.now()))) }
+/** the limit bar's wording from now until time t; only changes, in seconds after the first reset */
+async function barTo(c, t, seenBars) { while (Date.now() < t) { const x = await js(`return [...new Set(document.body.innerText.split('\\n').map(s=>s.trim()).filter(s=>s.length<300&&/limit|is back|resets?\\b|continu/i.test(s)))].join(' | ')`).catch(() => null); if (x !== null && x !== seenBars.at(-1)?.[1]) seenBars.push([Math.round((Date.now() - c.reset) / 1000), x]); await sleep(Math.min(1500, Math.max(100, t - Date.now()))) } return seenBars }
 const usage = {
   async weekly() {
     log('switch on ' + JSON.stringify(await js(`await g().updateSettings({claudeOAuthUsageEnabled:true,nativeChatAutoContinueAfterUsageLimit:true,automaticAccountSwitching:false});await zz(6000);return [g().settings.claudeOAuthUsageEnabled,g().settings.nativeChatAutoContinueAfterUsageLimit,g().settings.automaticAccountSwitching]`)))
-    const W = Date.now() + 15 * 60000; weekly(100, 15); const c = await limited('weekly'); await waitTo(c.reset + 6 * 60000); const a = seen(c); log(`RESULT case 1, weekly still full, 6 min after the reset [seconds after the 3-minute reset, ...]: ${JSON.stringify(a)}`); await q.shot('case1-held')
+    const W = Date.now() + 15 * 60000; weekly(100, 15); const c = await limited('weekly'), bars = []; await barTo(c, c.reset + 45000, bars); await q.shot('case1-45s-after-reset'); await barTo(c, c.reset + 6 * 60000, bars); log(`RESULT case 1, bar text while the weekly limit is full (weekly reset at ${new Date(W).toString()}): ${JSON.stringify(bars)}`); const a = seen(c); log(`RESULT case 1, weekly still full, 6 min after the reset [seconds after the 3-minute reset, ...]: ${JSON.stringify(a)}`); await q.shot('case1-held')
     await waitTo(W + 2000); weekly(0, 7 * 24 * 60); await waitTo(W + 6 * 60000); log(`RESULT case 1, weekly reset came ${Math.round((W - c.reset) / 1000)} s after the first one, 6 min later: ${JSON.stringify(seen(c))}`); await q.shot('case1-after-weekly')
   },
   async off() {
