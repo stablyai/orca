@@ -184,7 +184,7 @@ describe('a sleep that is no longer wanted', () => {
   it('stops nothing when it turns unwanted during the resume capture', async () => {
     const server = await headlessServerWithOnePane()
     let asks = 0
-    const result = await server.runtime.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`, {
+    const result = await server.runtime.parts.stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`, {
       soleLivePtyId: 'pty-1',
       stillWanted: () => ++asks === 1
     })
