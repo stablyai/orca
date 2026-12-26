@@ -54,11 +54,14 @@ let activeMailboxes: string[] = []
 
 class MailRuntime extends OrcaRuntimeService {
   passSettled(mailbox: string): Promise<void> {
-    return this.orchestrationStructuredMailboxPointerDelivery.afterPass(mailbox, async () => {})
+    return this.parts.mail.orchestrationStructuredMailboxPointerDelivery.afterPass(
+      mailbox,
+      async () => {}
+    )
   }
 
   stopMail(): void {
-    this.mailPointerRepointScheduler.clear()
+    this.parts.mail.mailPointerRepointScheduler.clear()
     this.stopRestoredMailRedrive()
   }
 }
