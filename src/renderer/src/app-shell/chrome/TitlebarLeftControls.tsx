@@ -33,6 +33,8 @@ import {
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useMoveBackAction, useMoveBackDestinationLabel } from './window-move-back-action'
+import { canDeselectWorkspace, deselectWorkspace } from '../app-commands/deselect-workspace'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 
 type TitlebarControlRole = 'menu' | 'toggle' | 'back' | 'forward'
@@ -90,6 +92,37 @@ function useTitlebarControlFocusHandoff(controlsRef: React.RefObject<TitlebarCon
       }
     }
   }, [controlsRef])
+}
+
+function WorkspaceLogo(): React.JSX.Element {
+  const t = useTranslate()
+  const enabled = useAppStoreFields(
+    ['activeWorktreeId', 'activePendingCreationId', 'startupSessionHydrated'],
+    canDeselectWorkspace
+  )
+  const image = <img src={logo} alt="" aria-hidden className="titlebar-logo" />
+  if (!enabled) {
+    return image
+  }
+  const label = t('keybindings.title.workspaceDeselect', 'Deselect workspace')
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          className="titlebar-icon-button titlebar-deselect"
+          aria-label={label}
+          onClick={deselectWorkspace}
+          {...keepPaneFocusPressProps}
+        >
+          {image}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  )
 }
 
 /** Reuse left chrome across full-width and sidebar-width headers so controls/popovers stay consistent. */
@@ -233,9 +266,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             </TooltipContent>
           </Tooltip>
         )}
-        {hasCustomTitleBar && showLogo && (
-          <img src={logo} alt="" aria-hidden className="titlebar-logo" />
-        )}
+        {hasCustomTitleBar && showLogo && <WorkspaceLogo />}
         {showSidebar && !hasCustomTitleBar && showAppName && !isSecondaryWindow && (
           <ContextMenu onOpenChange={setAppNameMenuOpen}>
             <ContextMenuTrigger asChild>

@@ -38,6 +38,7 @@ export type KeybindingActionId =
   | 'workspace.rename'
   | 'workspace.delete'
   | 'workspace.openBoard'
+  | 'workspace.deselect'
   | 'workspace.selectByIndex'
   | 'voice.dictation'
   | 'view.tasks'

@@ -2849,6 +2849,15 @@ html.native-shell body > .status-bar-change-notice-card {
   opacity: 0.75;
 }
 
+/* Keep the logo and adjacent controls in place when the button adds its 4px padding. */
+.titlebar-icon-button.titlebar-deselect {
+  margin: 0 0 0 6px;
+}
+
+.titlebar-deselect .titlebar-logo {
+  margin: 0;
+}
+
 /* .dark lives on the root; descendant :not(.dark) would also match dark mode. */
 :root:not(.dark) .titlebar-logo {
   filter: invert(1);

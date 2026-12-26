@@ -29,6 +29,7 @@ import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shor
 import { resolveActiveTabRenameTarget } from '@/lib/app-commands/active-tab-rename-target'
 import { createPluginsSettingsShortcutHandler } from '@/lib/app-commands/plugin-settings-shortcut-handler'
 import type { KeybindingActionId, KeybindingContext } from '../../../../shared/keybindings/types'
+import { canDeselectWorkspace, deselectWorkspace } from './deselect-workspace'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
 import type { ShortcutDispatchInput } from '@/lib/app-commands/app-command-input'
 import type { useAppShortcutActions } from '@/hooks/app-commands/use-app-shortcut-actions'
@@ -235,6 +236,19 @@ export function createAppCommandHandlers(
           leaveRailPageForWorkspaces(useAppStore)
           window.dispatchEvent(new CustomEvent(TOGGLE_WORKSPACE_BOARD_EVENT))
         })
+      }
+    ],
+    [
+      'workspace.deselect',
+      () => {
+        if (
+          floatingWorkspaceFocused ||
+          !canDeselectWorkspace(useAppStore.getState()) ||
+          hasVisibleOverlay({ ignoreDismissed: true })
+        ) {
+          return false
+        }
+        return claim('workspace.deselect', deselectWorkspace)
       }
     ],
     [
