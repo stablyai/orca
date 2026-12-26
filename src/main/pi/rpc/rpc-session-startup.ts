@@ -14,9 +14,14 @@ import {
   unpickedSessionConfiguredChoice,
   withLiveCatalogListing
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
-import { piRpcProviderLink, type PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
+import { piRpcProviderLink } from './launch/rpc-provider-link'
+import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import { piModelOptionId } from './options/rpc-model-options'
-import { readPiRpcCommands, readPiRpcSessionOptions } from './options/rpc-options'
+import {
+  readPiRpcCommands,
+  readPiRpcCommandsUpdate,
+  readPiRpcSessionOptions
+} from './options/rpc-options'
 import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'
 import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
 import { catchUpPiSession } from './history/rpc-history-catch-up'
@@ -25,10 +30,33 @@ import { decodePiHistoryClaim, encodePiHistoryClaim } from './history/rpc-histor
 import { reattachKeptPiSession } from './relay/pi-relay-reattach'
 import type { PiRpcSession } from './rpc-session'
 
+/** The pushed list repeats until command metadata changes; an equal list needs no republish. */
+function sameCommands(
+  before: readonly AgentSessionSlashCommand[] | undefined,
+  after: readonly AgentSessionSlashCommand[]
+): boolean {
+  if (!before || before.length !== after.length) {
+    return false
+  }
+  return before.every((command, index) => {
+    const next = after[index]
+    return (
+      next !== undefined &&
+      command.name === next.name &&
+      command.kind === next.kind &&
+      command.kindUnspecified === next.kindUnspecified &&
+      command.description === next.description
+    )
+  })
+}
+
 export class PiRpcSessionStartup {
   commands?: AgentSessionSlashCommand[]
   /** Continue capture only from a claim reconciled to Pi's current leaf. */
   historyAnchor?: PiHistoryAnchor
+  /** Bumped by every pushed list, so a reply to a read begun before it is discarded. */
+  private commandsRevision = 0
+  private commandsReported = false
 
   constructor(
     private readonly input: StructuredAgentSessionAcquireInput,
@@ -89,7 +117,8 @@ export class PiRpcSessionStartup {
         sink: this.input.events,
         signal,
         assertCurrent: () => this.assertLive(signal),
-        logger: this.deps.logger
+        logger: this.deps.logger,
+        agent: this.deps.family?.agent
       }),
       signal
     )
@@ -113,6 +142,7 @@ export class PiRpcSessionStartup {
     if (this.reattachSession?.endedBeforeAcquire) {
       return
     }
+    this.commandsReported = true
     void this.readAfterOpen(generation, opening).catch((error: unknown) =>
       this.warn('Pi startup reports failed', 'pi-startup-reports', error)
     )
@@ -167,17 +197,49 @@ export class PiRpcSessionStartup {
     beforeStateRead: () => void
   ): Promise<AgentSessionOptionsResult | undefined> {
     try {
-      return await readPiRpcSessionOptions(this.connection, beforeStateRead)
+      return await readPiRpcSessionOptions(
+        this.connection,
+        beforeStateRead,
+        this.deps.family?.agent
+      )
     } catch (error) {
       this.warn('Pi options could not be read', 'pi-options', error)
       return undefined
     }
   }
 
+  applyCommandsUpdate(frame: unknown): void {
+    const commands = readPiRpcCommandsUpdate(frame)
+    if (commands) {
+      this.acceptCommandsUpdate(commands)
+    }
+  }
+
+  /** OMP pushes a newer list, possibly while the initial read is in flight (or before it runs). */
+  acceptCommandsUpdate(commands: AgentSessionSlashCommand[]): void {
+    if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
+      return
+    }
+    const changed = !sameCommands(this.commands, commands)
+    this.commands = commands
+    this.commandsRevision += 1
+    if (changed && this.commandsReported) {
+      this.input.events?.publish()
+    }
+  }
+
   async readCommands(): Promise<void> {
+    const revision = this.commandsRevision
     try {
-      const result = await readPiRpcCommands(this.connection)
+      const result = await readPiRpcCommands(
+        this.connection,
+        this.deps.family?.commandsRequest ?? 'get_commands'
+      )
       if (this.failedCause() || this.connection.closed || !this.isCurrent()) {
+        return
+      }
+      // A list pushed after this read began is newer than its reply.
+      if (this.commandsRevision !== revision) {
         return
       }
       this.commands = result.commands

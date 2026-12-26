@@ -22,6 +22,8 @@ function sessionsRoot(accountHomePath: string, launchEnv: NodeJS.ProcessEnv) {
 export const OMP_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath, launchEnv }) => sessionsRoot(accountHomePath, launchEnv),
   accountHomeCandidates: ({ selectedAccountHomePath }) => [selectedAccountHomePath],
+  // OMP's RPC resume takes `--session <file>`, so the handle must name the transcript, not an ID.
+  handleNamesTranscript: true,
   // OMP sessions may live outside the account home through XDG_DATA_HOME.
   findTranscript: async ({ providerSessionId, store, launchEnv, workspaceCwd, strictErrors }) =>
     (await findOmpSessionByCwd({

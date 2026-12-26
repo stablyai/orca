@@ -71,7 +71,8 @@ const LIFECYCLE_ONLY_EVENTS: ReadonlySet<string> = new Set([
   'turn_end',
   'agent_end',
   'compaction_end',
-  'auto_compaction_end'
+  'auto_compaction_end',
+  'manual_compaction_end'
 ])
 
 // Pi writes these fields before the payload, so they survive in an oversized record's prefix.

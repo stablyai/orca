@@ -99,7 +99,7 @@ export type JournalSqlPointRead = {
       }
     | { kind: 'codex-replies'; input: CodexRepliesRead }
     | ({ kind: 'codex-history' } & CodexHistoryRead)
-    | { kind: 'pi-history'; lineage: readonly string[] }
+    | { kind: 'pi-history'; lineage: readonly string[]; agent?: string }
     | { kind: 'claude-history-head'; sessionId: string }
     | JournalAcpHistoryRead
     | JournalAcpHistoryItemsRead

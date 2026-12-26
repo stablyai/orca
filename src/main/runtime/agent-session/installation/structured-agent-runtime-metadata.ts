@@ -25,6 +25,7 @@ import { followsDesktopClaudeSelection } from '../../../claude/structured/launch
 import { supportsClaudeStructuredLocation } from '../../../claude/structured/launch/claude-structured-location-support'
 import { supportsAcpStructuredLocation } from '../../../acp/session/acp-structured-location-support'
 import { PI_RPC_RUNTIME_METADATA } from '../../../pi/rpc-runtime-metadata'
+import { OMP_RPC_RUNTIME_METADATA } from '../../../omp/rpc-runtime-metadata'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   resolveStructuredClaudeAccountHomePath,
@@ -53,7 +54,7 @@ import type {
 } from './structured-agent-runtime-registration-types'
 
 export type StructuredAgentRuntimeCatalogEntry =
-  | { kind: 'pi' | 'codex' | 'claude'; metadata: StructuredAgentRuntimeMetadata }
+  | { kind: 'pi' | 'omp' | 'codex' | 'claude'; metadata: StructuredAgentRuntimeMetadata }
   | { kind: 'acp'; metadata: StructuredAgentRuntimeMetadata; spec: AcpLaunchSpec }
 
 // Why the host's data folder: a start runs Orca's installed release before PATH.
@@ -198,6 +199,7 @@ async function resolveCodexAccountHomePath(
 // One roster supplies both metadata readers and the host's synchronous adapter factories.
 export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCatalogEntry[] = [
   { kind: 'pi', metadata: PI_RPC_RUNTIME_METADATA },
+  { kind: 'omp', metadata: OMP_RPC_RUNTIME_METADATA },
   {
     kind: 'codex',
     metadata: {
@@ -237,11 +239,14 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
         )
     }
   },
-  ...ACP_LAUNCH_SPECS.map((spec): StructuredAgentRuntimeCatalogEntry => ({
-    kind: 'acp',
-    metadata: acpMetadata(spec),
-    spec
-  }))
+  // OMP keeps its ACP spec for install and bot tooling flows but its chats run on the richer RPC adapter.
+  ...ACP_LAUNCH_SPECS.filter((spec) => spec.agent !== 'omp').map(
+    (spec): StructuredAgentRuntimeCatalogEntry => ({
+      kind: 'acp',
+      metadata: acpMetadata(spec),
+      spec
+    })
+  )
 ]
 
 export const STRUCTURED_AGENT_RUNTIME_METADATA: readonly StructuredAgentRuntimeMetadata[] =

@@ -15,7 +15,8 @@ import { piRpcRetryActivity } from './rpc-retry-activity'
 import { piRpcSkippedEvent, type PiRpcMessage } from './rpc-protocol'
 import { placePiRpcIdleRows, showPiRpcIdleRows } from './rpc-idle-rows'
 import type { PiRpcTurnDeps } from './rpc-session-contracts'
-import { interpretReplayedPiPromptReply, piTurnEndEvents } from './relay/pi-relay-reattach'
+import { routePiTurnPromptFrame } from './prompts/rpc-prompt'
+import { piTurnEndEvents } from './relay/pi-relay-reattach'
 
 /** Prompt replies can be idless and arrive after dialogs; they have no elapsed-time deadline. */
 export class PiRpcTurns {
@@ -54,6 +55,7 @@ export class PiRpcTurns {
       failed: deps.failed
     })
     this.delivery = new PiRpcPromptDelivery({
+      correlated: deps.agent === 'omp',
       send: (frame) =>
         deps.send({ ...frame, streamingBehavior: this.working ? 'steer' : 'followUp' }),
       settled: deps.settled,
@@ -84,7 +86,6 @@ export class PiRpcTurns {
   get settlingTurn(): boolean {
     return this.settling && this.turnSettling
   }
-
   get holdsDispatch(): boolean {
     return this.delivery.holdsDispatch
   }
@@ -94,7 +95,6 @@ export class PiRpcTurns {
   get activity(): number {
     return this.revision
   }
-
   async submit(
     id: string,
     at: number,
@@ -112,22 +112,20 @@ export class PiRpcTurns {
       return
     }
     const at = Date.now()
+    if (
+      routePiTurnPromptFrame(frame, at, {
+        ...this.deps,
+        active: this.active,
+        delivery: this.delivery,
+        setFailure: (fact) => this.failure.set(fact),
+        commandCompleted: () => this.commandCompleted(),
+        open: (when) => this.open(when),
+        commandOutput: (text) => this.deps.lane.apply(this.messages.commandOutput(text))
+      })
+    ) {
+      return
+    }
     switch (frame.type) {
-      case 'response':
-        if (frame.command === 'prompt') {
-          if (this.delivery.hasPendingAcknowledgement || !this.deps.reattached) {
-            this.delivery.reply(frame)
-          } else {
-            const replayed = this.active ? interpretReplayedPiPromptReply(frame) : null
-            if (replayed) {
-              if (replayed.failure) {
-                this.failure.set(replayed.failure)
-              }
-              this.commandCompleted()
-            }
-          }
-        }
-        return
       case 'agent_start': {
         // A run Pi starts while idle (an extension wake) opens with its own prompt.
         const idle = !this.active
@@ -173,16 +171,19 @@ export class PiRpcTurns {
           this.commandCompleted()
         }
         break
-      case 'agent_settled':
+      case 'agent_settled': // OMP renamed it to session_settled; payload identical.
+      case 'session_settled':
         this.commandCompleted()
         return
       case 'compaction_start':
       case 'auto_compaction_start':
+      case 'manual_compaction_start':
         this.revision++
         this.deps.lane.apply(this.compaction.start())
         return
       case 'compaction_end':
       case 'auto_compaction_end':
+      case 'manual_compaction_end':
         this.deps.lane.apply(this.compaction.end(frame))
         if (frame.willRetry === true) {
           this.failure.clear()
@@ -207,9 +208,7 @@ export class PiRpcTurns {
   /** Settlement rides on the small agent_settled; a skipped event still applies its head. */
   skipped(type: string, prefix: string): void {
     const { head, contentLost } = piRpcSkippedEvent(type, prefix)
-    if (head) {
-      this.receive(head)
-    }
+    void (head && this.receive(head))
     if (contentLost && this.active && !this.ended) {
       this.deps.lane.apply([piRpcSkippedEventNotice(this.active)])
     }
@@ -261,9 +260,7 @@ export class PiRpcTurns {
   }
 
   commandRejected(): void {
-    if (this.active) {
-      this.deps.lane.forgetCommand(this.active)
-    }
+    void (this.active && this.deps.lane.forgetCommand(this.active))
     this.active = undefined
     this.settling = false
     this.revision++
@@ -309,9 +306,7 @@ export class PiRpcTurns {
   private messageEnded(message: PiRpcMessage): void {
     if (message.role !== 'system') {
       // A run's first message is the prompt that started it; later user echoes consume queued inputs.
-      if (message.role === 'user' && !this.awaitingRunTrigger) {
-        this.delivery.consumeNext()
-      }
+      void (message.role === 'user' && !this.awaitingRunTrigger && this.delivery.consumeNext())
       this.awaitingRunTrigger = false
     }
     if (message.role === 'assistant') {

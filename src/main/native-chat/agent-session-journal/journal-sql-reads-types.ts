@@ -120,7 +120,8 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   codexHistory(read: CodexHistoryRead, signal: AbortSignal): Promise<CodexHistoryJournalView>
   piHistory(
     lineage: ReadonlySet<string>,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    agent?: string
   ): Promise<ReturnType<typeof readJournalDomainPiHistory>>
   claudeHistoryHead(sessionId: string, signal: AbortSignal): Promise<ClaudeHistoryHead>
   /** One page of ACP catch-up's turn facts, never saved bodies. */

@@ -123,8 +123,13 @@ export function journalSqlReads(
     },
     codexHistory: async (input, signal) =>
       (await read({ kind: 'codex-history', ...input }, { signal })).history,
-    piHistory: async (lineage, signal) =>
-      (await read({ kind: 'pi-history', lineage: [...lineage] }, { signal })).history,
+    piHistory: async (lineage, signal, agent) =>
+      (
+        await read(
+          { kind: 'pi-history', lineage: [...lineage], ...(agent ? { agent } : {}) },
+          { signal }
+        )
+      ).history,
     claudeHistoryHead: async (sessionId, signal) =>
       (await read({ kind: 'claude-history-head', sessionId }, { signal })).head,
     acpHistory: async (input) => (await read({ kind: 'acp-history', ...input })).history,

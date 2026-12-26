@@ -155,7 +155,7 @@ function read(
     case 'pi-history':
       return {
         kind: operation.kind,
-        history: readJournalDomainPiHistory(scope, new Set(operation.lineage))
+        history: readJournalDomainPiHistory(scope, new Set(operation.lineage), operation.agent)
       }
     case 'claude-history-head':
       return { kind: operation.kind, head: readClaudeHistoryHead(scope, operation.sessionId) }

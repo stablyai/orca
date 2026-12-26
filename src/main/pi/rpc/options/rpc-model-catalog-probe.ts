@@ -31,6 +31,7 @@ import {
   piRpcSessionlessEnvironment,
   piSessionlessToolLimit
 } from '../launch/rpc-launch'
+import type { PiRpcFamily } from '../pi-rpc-family'
 import { checkPiRpcVersion, resolvePiRpcInvocation } from '../launch/rpc-launch-resolution'
 import { piModelOptionId, readPiRpcModelOptions, type PiRpcRequester } from './rpc-model-options'
 import { piRpcModelSchema } from './rpc-model-schema'
@@ -46,6 +47,7 @@ const discoveryStateSchema = lazyZodSchema(() =>
 )
 
 export type PiModelCatalogProbeDeps = {
+  family?: PiRpcFamily
   resolveSavedEnvironment?: () => Promise<NodeJS.ProcessEnv>
   resolveEnvironment: () => Promise<NodeJS.ProcessEnv>
   /** Refresh once on a missing Pi binary; absent disables retry. */
@@ -99,7 +101,8 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
       resolveCommand: deps.resolveCommand,
       refreshEnvironmentAfterMiss:
         lookup === 'recover' ? deps.refreshEnvironmentAfterMiss : undefined,
-      resolveWorkingDirectory: () => cwd
+      resolveWorkingDirectory: () => cwd,
+      family: deps.family
     })
     assertStructuredAgentResolutionCurrent(operation)
     return {
@@ -130,7 +133,8 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
         assertStructuredAgentResolutionCurrent(operation)
         const release = await checkPiRpcVersion(
           { command, prefixArgs, cwd, env, operation },
-          deps.probeVersion ?? ((input) => readAgentCliVersion({ ...input, timeoutMs: null }))
+          deps.probeVersion ?? ((input) => readAgentCliVersion({ ...input, timeoutMs: null })),
+          deps.family?.minimumVersions
         )
         assertStructuredAgentResolutionCurrent(operation)
         if (release.status === 'tooOld') {
@@ -142,7 +146,8 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
           cwd,
           ...piRpcSessionlessEnvironment(env),
           fullAccess: true,
-          tools: piSessionlessToolLimit(release, prefixArgs)
+          ...(deps.family ? { family: deps.family } : {}),
+          tools: piSessionlessToolLimit(release, prefixArgs, deps.family)
         })
         const success = await runAgentModelCatalogSession(
           () =>
@@ -184,7 +189,11 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
               })
             void state.catch(() => {})
             try {
-              models = await readPiRpcModelOptions(connection, { timeoutMs: null })
+              models = await readPiRpcModelOptions(
+                connection,
+                { timeoutMs: null },
+                deps.family?.agent
+              )
             } catch (error) {
               await state
               if (unknownProvider) {

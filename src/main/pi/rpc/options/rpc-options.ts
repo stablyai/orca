@@ -1,6 +1,7 @@
 import {
   modelSchema,
   piModelOptionId,
+  piRpcThinkingLevels,
   parsePiModelOptionId,
   readPiRpcModelOptions,
   type PiRpcRequester
@@ -9,33 +10,50 @@ import {
 import { withLiveCatalogListing } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { PI_THINKING_LEVELS } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import type { AgentSessionCommandsResult } from '../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionCommandsResult,
+  AgentSessionSlashCommand
+} from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { PiRpcFamilyAgent } from '../pi-rpc-family'
 import { piRpcStateSchema } from '../rpc-protocol'
 import type { PiRpcModel } from './rpc-model-schema'
 
 const stateSchema = piRpcStateSchema.safeExtend({
   model: modelSchema.nullish()
 })
-const commandsSchema = lazyZodSchema(() =>
+const commandSchema = lazyZodSchema(() =>
   z.object({
-    commands: z.array(
-      z.object({
-        name: z.string().min(1),
-        description: z.string().optional(),
-        source: z.string().optional()
-      })
-    )
+    name: z.string().min(1),
+    description: z.string().optional(),
+    source: z.string().optional()
   })
 )
+type PiRpcCommandRow = z.infer<typeof commandSchema>
+const commandsSchema = lazyZodSchema(() => z.object({ commands: z.array(commandSchema) }))
+
+function piRpcCommands(commands: readonly PiRpcCommandRow[]): AgentSessionSlashCommand[] {
+  return commands.map((command) => ({
+    name: command.name,
+    kind: command.source === 'skill' ? 'skill' : 'command',
+    ...(command.source === undefined ? { kindUnspecified: true as const } : {}),
+    ...(command.description ? { description: command.description } : {})
+  }))
+}
+
+/** OMP pushes the full list as `available_commands_update`; the same shape its request reply carries. */
+export function readPiRpcCommandsUpdate(frame: unknown): AgentSessionSlashCommand[] | undefined {
+  const parsed = commandsSchema.safeParse(frame)
+  return parsed.success ? piRpcCommands(parsed.data.commands) : undefined
+}
 
 export async function readPiRpcSessionOptions(
   rpc: PiRpcRequester,
-  beforeStateRead?: () => void
+  beforeStateRead?: () => void,
+  agent?: PiRpcFamilyAgent
 ): Promise<AgentSessionOptionsResult> {
-  const listed = await readPiRpcModelOptions(rpc)
+  const listed = await readPiRpcModelOptions(rpc, undefined, agent)
   beforeStateRead?.()
   const state = stateSchema.parse(await rpc.request('get_state'))
   return {
@@ -167,6 +185,7 @@ export async function applyPiRpcSessionOption(
   options: {
     timeoutMs?: number | null
     signal?: AbortSignal
+    agent?: PiRpcFamilyAgent
     /** Pi announces no model switch; its set_model reply is the model now in force. */
     modelApplied?: (model: PiRpcModel) => void
   } = {},
@@ -180,7 +199,7 @@ export async function applyPiRpcSessionOption(
     command = 'set_model'
     params = model
   } else if (key === 'effort') {
-    if (!PI_THINKING_LEVELS.some((level) => level === value)) {
+    if (!piRpcThinkingLevels(options.agent).some((level) => level === value)) {
       throw new Error(`Unsupported Pi thinking level: ${value}`)
     }
     command = 'set_thinking_level'
@@ -222,14 +241,10 @@ export async function applyPiRpcSessionOption(
   }
 }
 
-export async function readPiRpcCommands(rpc: PiRpcRequester): Promise<AgentSessionCommandsResult> {
-  const { commands } = commandsSchema.parse(await rpc.request('get_commands'))
-  return {
-    commands: commands.map((command) => ({
-      name: command.name,
-      kind: command.source === 'skill' ? 'skill' : 'command',
-      ...(command.source === undefined ? { kindUnspecified: true as const } : {}),
-      ...(command.description ? { description: command.description } : {})
-    }))
-  }
+export async function readPiRpcCommands(
+  rpc: PiRpcRequester,
+  command: 'get_commands' | 'get_available_commands' = 'get_commands'
+): Promise<AgentSessionCommandsResult> {
+  const { commands } = commandsSchema.parse(await rpc.request(command))
+  return { commands: piRpcCommands(commands) }
 }

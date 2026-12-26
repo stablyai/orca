@@ -1,3 +1,5 @@
+import { isAbsolute } from 'node:path'
+import { sessionIdFromFileName } from '../ai-vault/parsing/session-scanner-accumulator'
 import {
   resumeInvocationFromOptions,
   sessionFileResumeTargetMatches,
@@ -6,7 +8,11 @@ import {
 
 export const OMP_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: ['omp'],
-  rowSessionId: (link) => link.handle.nativeId,
+  // RPC handles name the transcript file; History rows key on the conversation ID its name ends with.
+  rowSessionId: (link) =>
+    isAbsolute(link.handle.nativeId)
+      ? sessionIdFromFileName(link.handle.nativeId)
+      : link.handle.nativeId,
   // A bare `--resume` opens the picker; `--fork <session>` writes a new session and resumes none.
   parseResumeArgs: (args) =>
     resumeInvocationFromOptions(args, {

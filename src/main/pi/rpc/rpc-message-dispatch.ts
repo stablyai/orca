@@ -75,6 +75,7 @@ export async function dispatchPiRpcMessage(
           value,
           {
             signal: input.signal,
+            agent: session.agent,
             modelApplied: (model) => session.turns.usage.modelInForce(model)
           },
           session.optionProof

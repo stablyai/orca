@@ -22,8 +22,9 @@ import {
   readPiHistoryJournalView
 } from './rpc-history-journal-view'
 import { readPiSessionBranch } from './rpc-session-file-tail'
+import type { PiRpcFamilyAgent } from '../pi-rpc-family'
 
-export function createPiAtRestHistory() {
+export function createPiAtRestHistory(agent: PiRpcFamilyAgent = 'pi') {
   const cache = createAtRestHistorySourceCache()
   return {
     clear: cache.clear,
@@ -35,8 +36,8 @@ export function createPiAtRestHistory() {
         ? record.launchDirectory
         : splitWorktreeIdForFilesystem(record.location.workspaceId)?.worktreePath
       if (
-        record.provider !== 'pi' ||
-        head?.agent !== 'pi' ||
+        record.provider !== agent ||
+        head?.agent !== agent ||
         head.transport !== 'jsonl-rpc' ||
         record.providerHandleChain.findLast((link) => link.origin !== 'resumed')?.origin !==
           'adopted' ||
@@ -53,7 +54,7 @@ export function createPiAtRestHistory() {
       const identityKey = buildAtRestHistoryIdentityKey({
         sessionId,
         runtime: record.location.executionHostId,
-        provider: 'pi',
+        provider: agent,
         home: record.accountHome.path,
         head: JSON.stringify([sessionFile, cwd, head.resumeCursor]),
         incarnation: currentFence,
@@ -109,7 +110,7 @@ export function createPiAtRestHistory() {
           timeoutMs: 10_000,
           canContinue: canContinuePiImport,
           readView: (history, signal) =>
-            readPiHistoryJournalView(history, new Set([sessionFile]), signal),
+            readPiHistoryJournalView(history, new Set([sessionFile]), signal, agent),
           prepare: async ({ view, history, check, yieldTurn, signal }) => {
             complete = false
             const header = await readPiSessionHeader(sessionFile).catch(() => null)
@@ -140,6 +141,7 @@ export function createPiAtRestHistory() {
             complete = path.length === branch.path.length
             return createPiHistoryImportPlan({
               sessionFile,
+              agent,
               epoch: history.cursor().epoch,
               reads: history.reads,
               path: path.filter((entry) => !start.accounted.has(entry.id)),

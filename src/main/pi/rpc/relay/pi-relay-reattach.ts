@@ -11,7 +11,8 @@ import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-t
 import { providerRelayRunOutlivesQuit } from '../../../provider-relay/app-provider-relays'
 import { settleRelayedReplay } from '../../../provider-relay/relayed-provider-replay-settle'
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
-import { piRpcProviderLink, type PiRpcResolvedLaunch } from '../launch/rpc-launch-resolution'
+import { piRpcProviderLink } from '../launch/rpc-provider-link'
+import type { PiRpcResolvedLaunch } from '../launch/rpc-launch-resolution'
 import { piModelOptionId } from '../options/rpc-model-options'
 import {
   piRpcIdle,
@@ -147,7 +148,8 @@ export async function reattachKeptPiSession(
   }
   if (relayed.agentExited || relayed.child.exited !== null) {
     const prev = launch.previous
-    if (!prev || prev.handle.transport !== 'jsonl-rpc' || prev.handle.agent !== 'pi') {
+    const agent = deps.family?.agent ?? 'pi'
+    if (!prev || prev.handle.transport !== 'jsonl-rpc' || prev.handle.agent !== agent) {
       throw new Error('agent_kept_running_unrestorable')
     }
     await adoptKeptTurn(session, work, signal, hooks, 'ended')

@@ -13,8 +13,14 @@ import { agentInlineImageMimeType } from '../../../../shared/native-chat/input/c
 import { detectImageFileSignature } from '../../../../shared/file-content/image-file-signature'
 import {
   agentSessionFailureFact,
+  type AgentSessionFailureFact,
   type SubmissionRejectionFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AgentSessionDispatchOutcome } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
+import { interpretReplayedPiPromptReply } from '../relay/pi-relay-reattach'
+import type { PiRpcFamilyAgent } from '../pi-rpc-family'
 import type { AgentSessionAttachmentProblem } from '../../../../shared/agent-session/failures/agent-session-failure-details'
 import {
   ClaudeDispatchContentError,
@@ -154,4 +160,96 @@ export async function preparePiRpcPrompt(
     )
   }
   return prompt
+}
+
+export function piPromptRejection(fact: SubmissionRejectionFact): AgentSessionDispatchOutcome {
+  return {
+    state: 'rejected',
+    ...agentSessionFailureWords(fact, { agentName: 'Pi', surface: 'rejection' })
+  }
+}
+
+export type OmpPromptResultOutcome =
+  | { kind: 'error'; message: string }
+  | { kind: 'aborted' }
+  | { kind: 'completed' }
+
+export function parseOmpPromptResult(
+  frame: JsonlRpcRecord
+): { id: string; outcome: OmpPromptResultOutcome } | null {
+  if (typeof frame.id !== 'string' || typeof frame.agentInvoked !== 'boolean') {
+    return null
+  }
+  if (frame.status === 'error') {
+    const error = frame.error
+    const message =
+      typeof error === 'string'
+        ? error
+        : typeof error === 'object' &&
+            error !== null &&
+            'message' in error &&
+            typeof error.message === 'string'
+          ? error.message
+          : 'OMP prompt failed'
+    return { id: frame.id, outcome: { kind: 'error', message } }
+  }
+  if (frame.status === 'aborted' || frame.status === 'completed') {
+    return { id: frame.id, outcome: { kind: frame.status } }
+  }
+  return null
+}
+
+/** Route prompt responses and OMP-specific `prompt_result` / `command_output` frames for a turn. */
+export function routePiTurnPromptFrame(
+  frame: JsonlRpcRecord,
+  at: number,
+  target: {
+    agent?: PiRpcFamilyAgent
+    reattached?: boolean
+    active?: string
+    delivery: {
+      hasPendingAcknowledgement: boolean
+      reply: (frame: JsonlRpcRecord) => void
+      result: (frame: JsonlRpcRecord) => void
+    }
+    setFailure: (fact: AgentSessionFailureFact) => void
+    commandCompleted: () => void
+    open: (at: number) => void
+    commandOutput: (text: string) => void
+  }
+): boolean {
+  if (frame.type === 'response') {
+    if (frame.command === 'prompt') {
+      if (
+        target.agent === 'omp' ||
+        target.delivery.hasPendingAcknowledgement ||
+        !target.reattached
+      ) {
+        target.delivery.reply(frame)
+      } else {
+        const replayed = target.active ? interpretReplayedPiPromptReply(frame) : null
+        if (replayed) {
+          if (replayed.failure) {
+            target.setFailure(replayed.failure)
+          }
+          target.commandCompleted()
+        }
+      }
+    }
+    return true
+  }
+  if (frame.type === 'prompt_result') {
+    if (target.agent === 'omp') {
+      target.delivery.result(frame)
+    }
+    return true
+  }
+  if (frame.type === 'command_output') {
+    if (target.agent === 'omp' && typeof frame.text === 'string' && frame.text.trim()) {
+      target.open(at)
+      target.commandOutput(frame.text)
+    }
+    return true
+  }
+  return false
 }

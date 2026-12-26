@@ -3,7 +3,15 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { PI_THINKING_LEVELS } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { isPiModelOptionId } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import type { PiRpcFamilyAgent } from '../pi-rpc-family'
 import { piRpcModelSchema } from './rpc-model-schema'
+
+/** OMP's `--thinking` also accepts Auto; Pi has no such level. */
+const OMP_THINKING_LEVELS: readonly string[] = [...PI_THINKING_LEVELS, 'auto']
+
+export function piRpcThinkingLevels(agent: PiRpcFamilyAgent | undefined): readonly string[] {
+  return agent === 'omp' ? OMP_THINKING_LEVELS : PI_THINKING_LEVELS
+}
 
 export type PiRpcRequester = {
   request(
@@ -40,7 +48,8 @@ export function parsePiModelOptionId(value: string): { provider: string; modelId
 /** Native inventory projection shared by running chats and the pre-session catalog. */
 export async function readPiRpcModelOptions(
   rpc: PiRpcRequester,
-  options?: { timeoutMs?: number | null }
+  options?: { timeoutMs?: number | null },
+  agent?: PiRpcFamilyAgent
 ): Promise<AgentSessionOptionsResult['models']> {
   const models = modelsSchema.parse(
     await rpc.request('get_available_models', undefined, options)
@@ -50,12 +59,14 @@ export async function readPiRpcModelOptions(
     const efforts =
       model.reasoning !== true
         ? []
-        : PI_THINKING_LEVELS.filter((level) => {
-            const mapped = model.thinkingLevelMap?.[level]
-            return (
-              mapped !== null && ((level !== 'xhigh' && level !== 'max') || mapped !== undefined)
-            )
-          }).map((level) => ({ value: level, label: level }))
+        : piRpcThinkingLevels(agent)
+            .filter((level) => {
+              const mapped = model.thinkingLevelMap?.[level]
+              return (
+                mapped !== null && ((level !== 'xhigh' && level !== 'max') || mapped !== undefined)
+              )
+            })
+            .map((level) => ({ value: level, label: level }))
     return {
       id,
       label: model.name || id,

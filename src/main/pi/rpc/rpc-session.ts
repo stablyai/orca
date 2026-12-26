@@ -1,4 +1,5 @@
 import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
+import type { PiRpcFamilyAgent } from './pi-rpc-family'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { withStructuredHistoryInvocation } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import type {
@@ -38,6 +39,8 @@ export class PiRpcSession {
   readonly connection: PiRpcConnection
   readonly lane: JsonlRpcTimelineLane
   readonly turns: PiRpcTurns
+  readonly agent: PiRpcFamilyAgent
+  readonly shrinksImages: boolean
   readonly backgroundCompaction: PiBackgroundCompactionController
   private readonly joinedTurns: PiRpcJoinedTurns
   readonly dialogs: PiRpcDialogCallbacks
@@ -52,6 +55,7 @@ export class PiRpcSession {
     this.optionProof,
     () => !this.requestedClose && !this.failure && !this.connection.closed
   )
+  readOptions = () => this.optionObservations.read()
   readonly startup: PiRpcSessionStartup
   readonly history = PiHistoryCapture.forSession(this, () => this.deps)
   openedLink: AgentSessionProviderHandleLink | null = null
@@ -62,15 +66,12 @@ export class PiRpcSession {
   historyCatchUp?: AbortController
   private readonly startupFailure = Promise.withResolvers<never>()
   private exitDelivery: Promise<void> = Promise.resolve()
+  drainObservedExit = (): Promise<void> => this.exitDelivery
   private releaseAfterExit?: () => void
   private readonly reading = new ReaderPauseHolds<'lane' | 'journal'>(() => this.connection)
   private unbindReadingControl?: () => void
   private readonly probeDirectory: string | null
   readonly endedBeforeAcquire: boolean
-
-  get shrinksImages(): boolean {
-    return this.resolvedLaunch.shrinksImages === true
-  }
 
   constructor(
     readonly input: StructuredAgentSessionAcquireInput,
@@ -83,6 +84,8 @@ export class PiRpcSession {
     private readonly isCurrentSession: () => boolean = () => true
   ) {
     void this.startupFailure.promise.catch(() => {})
+    this.agent = deps.family?.agent ?? 'pi'
+    this.shrinksImages = resolvedLaunch.shrinksImages === true
     const sink = input.events && providerTimelineSink(input.events)
     if (!sink) {
       throw new Error('Pi structured chat requires the shared timeline sink')
@@ -101,7 +104,7 @@ export class PiRpcSession {
     this.lane = new JsonlRpcTimelineLane({
       sink,
       sessionId: input.identity.sessionId,
-      agent: 'pi',
+      agent: this.agent,
       generation,
       ...(relayed ? { requestGeneration: `relay:${relayed.child.relayId}` } : {}),
       namespace: input.identity.sessionId,
@@ -113,6 +116,7 @@ export class PiRpcSession {
     this.turns = new PiRpcTurns({
       lane: this.lane,
       generation,
+      agent: this.agent,
       reattached: relayed?.reattached === true,
       endedReplay: relayed?.agentExited === true,
       replaying: relayed?.reattached ? () => isPiRelayReplay(relayed) : undefined,
@@ -151,7 +155,9 @@ export class PiRpcSession {
     )(launch, {
       peer: PI_RPC_PEER_OPTIONS,
       onRecord: (frame) => {
-        if (frame.type !== 'extension_ui_request') {
+        if (frame.type === 'available_commands_update') {
+          this.startup.applyCommandsUpdate(frame)
+        } else if (frame.type !== 'extension_ui_request') {
           this.turns.receive(frame)
         } else if (!receivePiReloadOutcome(frame, this)) {
           this.dialogs.receive(frame)
@@ -225,11 +231,6 @@ export class PiRpcSession {
     return result
   }
 
-  /** A read projects this child's held observations and successful controls. */
-  async readOptions() {
-    return this.optionObservations.read()
-  }
-
   async close(requested = true): ReturnType<PiRpcConnection['close']> {
     this.historyCatchUp?.abort()
     this.requestedClose ||= requested
@@ -257,10 +258,6 @@ export class PiRpcSession {
     if (this.openedLink) {
       closeFailedPiSession(this, this.deps.logger)
     }
-  }
-
-  drainObservedExit(): Promise<void> {
-    return this.exitDelivery
   }
 
   retire(): Promise<void> {

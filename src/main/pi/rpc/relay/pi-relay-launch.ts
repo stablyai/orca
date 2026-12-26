@@ -150,6 +150,9 @@ export async function launchRelayedPiAgent(
   launch: PiRpcResolvedLaunch & { release?: () => Promise<void> },
   processLaunch: ProviderProcessLaunch
 ): Promise<PiRelayedProcess | null> {
+  if ((launch.family?.agent ?? 'pi') !== 'pi') {
+    return null
+  }
   const refuse = async (error: unknown): Promise<never> => {
     await launch.release?.().catch(() => undefined)
     throw new AgentSessionPreSpawnError(error)

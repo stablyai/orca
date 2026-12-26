@@ -35,9 +35,7 @@ export type PiRpcSessionAdapterDeps = PiRpcSessionDeps & {
 }
 
 export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
-  private readonly atRestHistory = createPiAtRestHistory()
-  reconcileAtRestHistory = this.atRestHistory.reconcile
-  forgetAtRestHistory = this.atRestHistory.forget
+  private readonly atRestHistory: ReturnType<typeof createPiAtRestHistory>
   private readonly sessions = new Map<string, PiRpcSession>()
   private readonly acquiring = new Set<string>()
   private readonly starts = new ProviderAcquisitionStarts<PiRpcConnection>()
@@ -47,14 +45,22 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly ended = new BoundedMap<string, string>({ maxEntries: 512 })
   readonly atRestCommands: PiRpcSessionAdapterDeps['atRestCommands']
   constructor(private readonly deps: PiRpcSessionAdapterDeps) {
+    this.atRestHistory = createPiAtRestHistory(deps.family?.agent)
     this.atRestCommands = deps.atRestCommands
+  }
+
+  get reconcileAtRestHistory() {
+    return this.atRestHistory.reconcile
+  }
+  get forgetAtRestHistory() {
+    return this.atRestHistory.forget
   }
 
   supportsLocation = supportsSupervisedProviderChildLocation
   supportsCreate: NonNullable<StructuredAgentSessionAdapter['supportsCreate']> = (
     location,
     agent
-  ) => agent === 'pi' && this.supportsLocation(location)
+  ) => agent === (this.deps.family?.agent ?? 'pi') && this.supportsLocation(location)
 
   async acquire(input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> {
     const id = input.identity.sessionId
@@ -210,6 +216,7 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       input.value,
       {
         signal: input.signal,
+        agent: session.agent,
         modelApplied: (model) => session.turns.usage.modelInForce(model)
       },
       session.optionProof
@@ -263,19 +270,18 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   }
   disposeSession: NonNullable<StructuredAgentSessionAdapter['disposeSession']> = this.closeSession
   acknowledgeSessionRelease(id: string): void {
-    const session = this.sessions.get(id)
-    if (
-      !session?.connection.closed ||
-      (session.connection.rootVerdict !== 'exited' &&
-        !session.connection.lastCloseResult?.killDelivered)
-    ) {
+    const s = this.sessions.get(id)
+    const closed = s?.connection.closed
+    const gone =
+      s?.connection.rootVerdict === 'exited' || s?.connection.lastCloseResult?.killDelivered
+    if (!s || !closed || !gone) {
       return
     }
     this.sessions.delete(id)
-    const retirement = session.retire()
+    const retirement = s.retire()
     this.retiring.add(retirement)
     void retirement.then(() => this.retiring.delete(retirement))
-    piHistory.trackPiRetiredHistoryDrain(this.retiringHistory, retirement, session.history)
+    piHistory.trackPiRetiredHistoryDrain(this.retiringHistory, retirement, s.history)
   }
   async closeAll(): Promise<void> {
     this.atRestHistory.clear()
@@ -293,15 +299,10 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   drainPendingWrites = (): Promise<void> =>
     piHistory.drainPiPendingWrites(this.retiringHistory, this.sessions)
   private session(id: string, fence: number): PiRpcSession {
-    const session = this.sessions.get(id)
-    if (
-      !session ||
-      session.input.fence !== fence ||
-      session.connection.closed ||
-      !session.openedLink
-    ) {
+    const s = this.sessions.get(id)
+    if (!s || s.input.fence !== fence || s.connection.closed || !s.openedLink) {
       throw new Error('Pi session is not live under this fence')
     }
-    return session
+    return s
   }
 }

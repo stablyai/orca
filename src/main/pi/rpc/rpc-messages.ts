@@ -91,6 +91,7 @@ const PI_TEXT_CHANNELS: Partial<Record<string, 'assistant' | 'reasoning'>> = {
 /** Pi stamps assistant messages with `timestamp`; generation:ordinal is the fallback when absent. */
 export class PiRpcMessages {
   private ordinal = 0
+  private output = 0
   private active?: number
   private activeStamp?: string
   private readonly seenTimestamps = new Map<number, number>()
@@ -108,6 +109,18 @@ export class PiRpcMessages {
     private readonly generation: string,
     private readonly context: PiRpcContextUsage
   ) {}
+
+  /** OMP answers a builtin command with text instead of an assistant message. */
+  commandOutput(text: string): ProviderTimelineEvent[] {
+    return [
+      {
+        type: 'text.delta',
+        item: { id: `command-output:${this.generation}:${++this.output}` },
+        channel: 'assistant',
+        text
+      }
+    ]
+  }
 
   reset(): void {
     this.active = undefined

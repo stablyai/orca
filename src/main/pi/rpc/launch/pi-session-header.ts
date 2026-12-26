@@ -28,11 +28,25 @@ export async function readPiSessionHeader(
     const buffer = Buffer.alloc(64 * 1024)
     const { bytesRead } = await descriptor.read(buffer, 0, buffer.length, 0)
     const data = buffer.subarray(0, bytesRead).toString('utf8')
-    const lf = data.indexOf('\n')
-    if (lf === -1) {
-      throw new Error('Pi session header is incomplete or oversized')
+    const lines = data.split('\n')
+    // OMP writes a `title` line ahead of the header; Pi starts with the header itself.
+    for (let index = 0; index < lines.length - 1; index++) {
+      const line = lines[index]
+      if (!line.trim()) {
+        throw new Error('Pi session header is incomplete or oversized')
+      }
+      const frame: unknown = JSON.parse(line)
+      if (
+        typeof frame === 'object' &&
+        frame !== null &&
+        'type' in frame &&
+        frame.type === 'title'
+      ) {
+        continue
+      }
+      return headerSchema.parse(frame)
     }
-    return headerSchema.parse(JSON.parse(data.slice(0, lf)))
+    throw new Error('Pi session header is incomplete or oversized')
   } finally {
     await descriptor.close()
   }
@@ -46,10 +60,13 @@ export async function samePiDirectory(left: string, right: string): Promise<bool
 }
 
 /** Follow resumes and directory forks to the original session; forks preserve entry IDs. */
-export function piConversationFiles(chain: AgentSessionProviderHandleChain): string[] {
+export function piConversationFiles(
+  chain: AgentSessionProviderHandleChain,
+  agent: string = 'pi'
+): string[] {
   const files: string[] = []
   for (const link of chain.toReversed()) {
-    if (link.handle.transport !== 'jsonl-rpc' || link.handle.agent !== 'pi') {
+    if (link.handle.transport !== 'jsonl-rpc' || link.handle.agent !== agent) {
       break
     }
     files.push(link.handle.nativeId)

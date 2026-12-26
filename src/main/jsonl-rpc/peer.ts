@@ -289,6 +289,17 @@ export class JsonlRpcPeer {
       return
     }
     const record = parsed.data
+    if (
+      record.type === 'response' &&
+      record.command === 'prompt' &&
+      typeof record.id === 'string' &&
+      !this.pending.has(record.id) &&
+      !/^orca-(?:optional-)?[0-9a-f]{12}-/.test(record.id)
+    ) {
+      // Pi answers prompts idless, while OMP correlates prompt responses by caller-chosen id.
+      this.handlers.onRecord?.(record)
+      return
+    }
     if (settleJsonlRpcReply(record, this.pending, (id, error) => this.rejectPending(id, error))) {
       if (this.outputEnd.error && this.pending.size === 0) {
         this.close(this.inputEndError ?? this.outputEnd.error)

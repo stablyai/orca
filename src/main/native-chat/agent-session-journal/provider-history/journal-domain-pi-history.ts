@@ -8,7 +8,8 @@ import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 
 export function readJournalDomainPiHistory(
   scope: JournalSqlScope,
-  lineage: ReadonlySet<string>
+  lineage: ReadonlySet<string>,
+  agent: string = 'pi'
 ): Pick<PiHistoryJournalView, 'ownWorkSequence' | 'accounted' | 'lastImported'> {
   const { db, prefix } = scope
   const entries = db.prepare(`SELECT item_id,ordinal,sequence FROM journal_items
@@ -18,7 +19,7 @@ export function readJournalDomainPiHistory(
   let lastOrdinal = -1
   const records = new Map<string, number>()
   for (const sessionId of lineage) {
-    const start = agentJournalItemKey({ provider: 'legacy', agent: 'pi', sessionId, recordId: '' })
+    const start = agentJournalItemKey({ provider: 'legacy', agent, sessionId, recordId: '' })
     for (const row of entries.iterate(...prefix, start, `${start.slice(0, -1)};`)) {
       const identity = parseAgentJournalItemKey(String(row.item_id))
       if (identity?.provider === 'legacy' && identity.sessionId === sessionId) {
@@ -46,7 +47,7 @@ export function readJournalDomainPiHistory(
     const identity = parseAgentJournalItemKey(String(row.item_id))
     if (
       identity?.provider === 'legacy' &&
-      identity.agent === 'pi' &&
+      identity.agent === agent &&
       lineage.has(identity.sessionId)
     ) {
       continue

@@ -88,18 +88,21 @@ export async function modelCatalogHostDeps(input: {
   if (!deps.resolveAgentAccountHome) {
     return {}
   }
-  const [{ createAgentModelCatalogService }, { agentDrivesSession }, { chatPassiveReadFolder }] =
-    await Promise.all([
-      import('../../../native-chat/agent-model-catalog/agent-model-catalog-service'),
-      import('../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'),
-      import('../records/agent-session-passive-read-folder')
-    ])
+  const [
+    { createAgentModelCatalogService },
+    { agentDrivesSessionMigrating },
+    { chatPassiveReadFolder }
+  ] = await Promise.all([
+    import('../../../native-chat/agent-model-catalog/agent-model-catalog-service'),
+    import('../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'),
+    import('../records/agent-session-passive-read-folder')
+  ])
   return {
     modelCatalog: createAgentModelCatalogService({
       store: agentModelCatalogStore,
       getConversation: (id) => input.store.getConversation(id) ?? undefined,
       getRecord: (id) => input.store.getRecord(id) ?? undefined,
-      drivesRecord: (record) => agentDrivesSession(input.agents, record),
+      drivesRecord: (record) => agentDrivesSessionMigrating(input.agents, record),
       resolveAccountHome: deps.resolveAgentAccountHome,
       ...structuredAgentModelCatalogAccountReads(input.host),
       recordWorkspacePath: (record) =>

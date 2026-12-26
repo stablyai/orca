@@ -15,11 +15,13 @@ import type { PiHistoryCaptureDeps } from './history/rpc-history-capture'
 import type { PiRpcModel } from './options/rpc-model-schema'
 import type { PiRpcState } from './rpc-protocol'
 import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { PiRpcFamily, PiRpcFamilyAgent } from './pi-rpc-family'
 import type { StructuredAgentSessionChildWorkProducer } from '../../native-chat/agent-session-wire/observations/structured-agent-session-subagent-rows'
 
 export type PiRpcTurnDeps = {
   lane: JsonlRpcTimelineLane
   generation: string
+  agent?: PiRpcFamilyAgent
   send: (frame: JsonlRpcRecord) => Promise<void>
   request: (
     cmd: string,
@@ -71,6 +73,8 @@ export type PiRpcConnection = Pick<
 > &
   Partial<Pick<JsonlRpcAgentConnection, 'spawned' | 'outcomeLost' | 'requestIdPrefix'>>
 export type PiRpcSessionDeps = PiHistoryCaptureDeps & {
+  /** Protocol and flag differences between Pi-family agents; defaults to Pi. */
+  family?: PiRpcFamily
   openConnection?: (
     launch: ProviderProcessLaunch,
     handlers: JsonlRpcAgentConnectionOptions
