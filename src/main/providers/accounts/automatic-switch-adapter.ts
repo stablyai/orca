@@ -253,7 +253,10 @@ export type AutomaticSwitchTerminalAdapter = {
     pane: AutomaticSwitchTerminalPane,
     ptyId: string
   ): Promise<string | undefined>
-  paneStillMoves?(pane: AutomaticSwitchTerminalPane): boolean | Promise<boolean>
+  paneStillMoves?(
+    pane: AutomaticSwitchTerminalPane,
+    move?: 'initial' | 'retry'
+  ): boolean | Promise<boolean | 'foreground_unknown' | 'foreground_other'>
   noteRestarted?(
     ptyId: string,
     accountId: string | null | undefined,

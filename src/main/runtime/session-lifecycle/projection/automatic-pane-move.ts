@@ -13,6 +13,7 @@ import { AutomaticPaneHolderStore } from './automatic-pane-holders'
 import { startSpan } from '../../../observability/tracer'
 
 export type AutomaticPaneMoveDeps = {
+  readTypedInputRevision?: (ptyId: string) => number
   paneRestartDispatchId?: (paneKey: string) => string | null | undefined
   capturePaneRestartWorker?: (pane: AutomaticSwitchTerminalPane) => PaneRestartWorker
   isSwitchingEnabled: () => boolean
@@ -107,6 +108,7 @@ export class AutomaticPaneMover {
     options?: MoveOptions
   ): Promise<AutomaticPaneMoveResult> {
     const deadline = options?.deadline
+    const inputRevision = this.deps.readTypedInputRevision?.(pane.pty.ptyId)
     try {
       const target = options?.target !== undefined ? options.target : terminal.hostAccount()
       if (options?.isCurrent && !options.isCurrent()) {
@@ -155,6 +157,9 @@ export class AutomaticPaneMover {
       const revision = terminal.accountRevision?.()
       const sameAccount = () =>
         terminal.accountRevision?.() === revision && terminal.hostAccount() === target
+      const { incarnationId, launchToken } = pane.pty
+      const sameLaunch = (current: RuntimePtyWorktreeRecord) =>
+        current.incarnationId === incarnationId && current.launchToken === launchToken
       const canMoveNow = () =>
         enabled() &&
         terminal.resumes &&
@@ -199,13 +204,32 @@ export class AutomaticPaneMover {
           if (!canMoveNow()) {
             return false
           }
-          const check = Promise.resolve(terminal.paneStillMoves?.(pane) ?? true)
-          const result =
-            deadline === undefined
-              ? { ok: true, value: await check }
-              : await awaitWithinDeadline(check, deadline, now)
-          if (!result.ok || !result.value) {
-            return false
+          for (const mode of ['initial', 'retry'] as const) {
+            const check = Promise.resolve(terminal.paneStillMoves?.(pane, mode) ?? true)
+            const result =
+              deadline === undefined
+                ? { ok: true, value: await check }
+                : await awaitWithinDeadline(check, deadline, now)
+            if (!result.ok || result.value === false) {
+              return false
+            }
+            if (result.value === true) {
+              break
+            }
+            // A short-lived member can exit while the process group is being read.
+            if (
+              result.value !== 'foreground_unknown' ||
+              mode === 'retry' ||
+              deadline === undefined ||
+              now() + 100 >= deadline
+            ) {
+              refusal = result.value
+              return false
+            }
+            await new Promise((resolve) => setTimeout(resolve, 100))
+            if (!canMoveNow()) {
+              return false
+            }
           }
           if (await this.deps.readUnsentText?.(pane.pty.ptyId)) {
             refusal = UNSENT_INPUT
@@ -215,7 +239,12 @@ export class AutomaticPaneMover {
         },
         (current) => {
           refusal = this.deps.restartRefusalBeforeStop(current)
-          return refusal === null && canMoveNow()
+          return (
+            refusal === null &&
+            sameLaunch(current) &&
+            this.deps.readTypedInputRevision?.(current.ptyId) === inputRevision &&
+            canMoveNow()
+          )
         }
       )
       if (!result.ok) {

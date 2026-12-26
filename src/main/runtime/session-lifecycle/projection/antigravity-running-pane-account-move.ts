@@ -301,11 +301,14 @@ export class AntigravityRunningPaneMoves {
     return listed
   }
 
-  async isInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'> {
+  async isInFront(
+    ptyId: string,
+    move?: 'initial' | 'retry'
+  ): Promise<boolean | 'unchecked' | 'team'> {
     const name = await this.panes.foregroundName(ptyId)
     return name && isShellProcess(name.replace(/^-/, ''))
       ? false
-      : this.panes.readForeground(ptyId, 'antigravity')
+      : this.panes.readForeground(ptyId, 'antigravity', move)
   }
 
   snapshotHostPtys = () => Array.from(this.panes.ptys.values())

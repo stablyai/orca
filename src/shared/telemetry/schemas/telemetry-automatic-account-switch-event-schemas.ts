@@ -99,7 +99,9 @@ export const AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_REASONS = [
   'continue_failed',
   'upstream_error',
   'request_refused',
-  'auth_unconfirmed'
+  'auth_unconfirmed',
+  'foreground_unknown',
+  'foreground_other'
 ] as const
 export type AutomaticAccountSwitchContinuedReason =
   (typeof AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_REASONS)[number]
@@ -173,6 +175,11 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
     .strict()
+    .refine(
+      (payload) =>
+        (payload.reason !== 'foreground_unknown' && payload.reason !== 'foreground_other') ||
+        (payload.result === 'not_continued' && payload.surface === 'terminal')
+    )
     .refine(
       (payload) =>
         payload.result === 'turn_started' || payload.result === 'turn_completed'

@@ -195,6 +195,7 @@ export function trackTerminalSwitchContinued(
   provider: string,
   hop: number,
   continued: boolean,
+  reason: 'foreground_unknown' | 'foreground_other' | undefined,
   recoverMs: number
 ): void {
   trackAutomaticAccountSwitchContinued({
@@ -202,6 +203,7 @@ export function trackTerminalSwitchContinued(
     surface: 'terminal',
     hop,
     result: continued ? 'turn_started' : 'not_continued',
+    ...(reason && { reason }),
     ...(continued ? { recoverMs } : {})
   })
 }

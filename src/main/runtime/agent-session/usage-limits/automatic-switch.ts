@@ -90,10 +90,11 @@ export function createAutomaticSwitch(
 }
 
 function createPaneMover(
-  { window, agents, input, recovery, restarts }: AgentUsageLimitsDeps,
+  { window, agents, input, recovery, restarts, records }: AgentUsageLimitsDeps,
   settings: () => AccountSwitchSettings
 ) {
   return createUnsentTextPaneMover(input, () => window.notifier, {
+    readTypedInputRevision: (ptyId) => records.terminalRunFacts.readTypedInputRevision(ptyId),
     paneRestartDispatchId: (paneKey) => recovery.paneRestartDispatchId(paneKey),
     capturePaneRestartWorker: (pane) => recovery.capturePaneRestartWorker(pane),
     isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
