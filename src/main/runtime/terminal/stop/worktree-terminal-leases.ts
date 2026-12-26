@@ -94,6 +94,10 @@ export class WorktreeTerminalLeases {
     return !!state && !(state.workerRelease?.stopped && awake)
   }
 
+  localSleepGeneration(worktreeId: string): number | undefined {
+    return this.sleepStates.get(hostSleepKey(LOCAL_EXECUTION_HOST_ID, worktreeId))?.generation
+  }
+
   /** Forgets this computer's sleep of a workspace whose terminals now open on another host. */
   forgetLocalSleep(worktreeId: string): void {
     this.sleepStates.delete(hostSleepKey(LOCAL_EXECUTION_HOST_ID, worktreeId))

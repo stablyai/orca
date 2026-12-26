@@ -132,8 +132,8 @@ export function registerWslMoveWiring(
   registerWslMoveOrchestrator(store, moveDeps, phoneHold)
 }
 
-/** Not those the user put to sleep; kept across runs, since a refused move leaves workspaces asleep. */
-const sleptByMoves = new Set<string>()
+/** The sleeps moves made, by workspace, never one the user made; kept across runs, since a refused move leaves workspaces asleep. */
+const sleepsByMoves = new Map<string, number>()
 
 export function createWslMoveDriverDeps(
   store: Store,
@@ -226,18 +226,26 @@ export function createWslMoveDriverDeps(
       holdsUnsavedText(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), file),
     quiesce: {
       sleepWorkspaces: async (workspaceIds, pausedIds) => {
+        const sleepOf = (id: string) => runtime.wslMoveTerminals.sleepGeneration(id)
+        const notByUser = workspaceIds.filter((id) =>
+          [undefined, sleepsByMoves.get(id)].includes(sleepOf(id))
+        )
         for (const id of workspaceIds) {
           pausedByThisRun.add(id)
-          if (!runtime.wslMoveTerminals.isAsleep(id)) {
-            sleptByMoves.add(id)
-          }
         }
         // Main's pause barrier: keeps browser tabs and waits for each window's session to persist.
         const outcomes = await pauseWorkspacesForProjectMove(
           (worktreeId) => windowsDrawingWorkspace(runtime, worktreeId),
           runtime,
           workspaceIds
-        )
+        ).finally(() => {
+          for (const id of notByUser) {
+            const generation = sleepOf(id)
+            if (generation !== undefined) {
+              sleepsByMoves.set(id, generation)
+            }
+          }
+        })
         const slept = await wslMoveSleepFailures(outcomes, {
           store,
           pausedIds,
@@ -292,9 +300,10 @@ export function createWslMoveDriverDeps(
     // The pass reloads the window it held at commit (wsl-move-window-write-hold.ts).
     finishOnDesktop: async () => {
       await runGatedWslMoveDesktopRewritePass({ userDataPath })
-      runtime.wslMoveTerminals.forgetSleep(
-        [...pausedByThisRun].filter((id) => sleptByMoves.delete(id))
-      )
+      for (const id of pausedByThisRun) {
+        runtime.wslMoveTerminals.forgetSleep(id, sleepsByMoves.get(id))
+        sleepsByMoves.delete(id)
+      }
       // A step the host could not take yet (automations back on) retries in this run too.
       scheduleWslMoveRewriteRetry(userDataPath)
     },

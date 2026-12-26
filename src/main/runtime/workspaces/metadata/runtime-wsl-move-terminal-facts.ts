@@ -1,7 +1,6 @@
 import type { WslMoveLiveTerminal } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-gate-facts'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { WorktreeTerminalLeases } from '../../terminal/stop/worktree-terminal-leases'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../../terminal/lifecycle/pty-controller-inventory-budget'
 
@@ -16,7 +15,7 @@ export type RuntimeWslMoveTerminalHost = {
   /** Null when the daemon's listing failed. */
   refreshPtyRecords(worktrees: ResolvedWorktree[], deadline: number): Promise<Set<string> | null>
   getLiveLocalPtyIds(workspaceId: string): Set<string>
-  localSleep: () => Pick<WorktreeTerminalLeases, 'isSleepHeld' | 'forgetLocalSleep'>
+  localSleep: () => Pick<WorktreeTerminalLeases, 'localSleepGeneration' | 'forgetLocalSleep'>
 }
 
 export class RuntimeWslMoveTerminalFacts {
@@ -66,13 +65,14 @@ export class RuntimeWslMoveTerminalFacts {
     return true
   }
 
-  isAsleep(workspaceId: string): boolean {
-    return this.host.localSleep().isSleepHeld(workspaceId, LOCAL_EXECUTION_HOST_ID)
+  /** Names the workspace's current sleep on this computer; undefined while it is awake. */
+  sleepGeneration(workspaceId: string): number | undefined {
+    return this.host.localSleep().localSleepGeneration(workspaceId)
   }
 
   /** Chats stay on this computer after a move: the pause's sleep would keep their continue off. */
-  forgetSleep(workspaceIds: Iterable<string>): void {
-    for (const workspaceId of workspaceIds) {
+  forgetSleep(workspaceId: string, generation: number | undefined): void {
+    if (generation !== undefined && this.sleepGeneration(workspaceId) === generation) {
       this.host.localSleep().forgetLocalSleep(workspaceId)
     }
   }
