@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SheetPrimaryButton: textPrimary fill, radii.control -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="@color/orca_usage_widget_text_muted">
+  <item>
+    <shape android:shape="rectangle">
+      <solid android:color="@color/orca_usage_widget_text_primary" />
+      <corners android:radius="12dp" />
+    </shape>
+  </item>
+</ripple>

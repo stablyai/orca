@@ -50,6 +50,7 @@ import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
 import { HomeTabBarUnderKeyboard, HomeTabPane } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
+import { UsageWidgetSync } from './usage-widget/UsageWidgetSync'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
 const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
@@ -57,7 +58,7 @@ const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { tab, visitedTabs, selectTab } = useHomeTabs()
+  const { tab, visitedTabs, selectTab, usageRefresh } = useHomeTabs()
   const data = useMobileHomeData({ readAllBotAsks: tab === 'bots' })
   const signInFirst = startsWithSignIn(usePhoneAccountState())
   // A list that could not be read is empty too, but not proof that nothing is paired.
@@ -226,6 +227,7 @@ export function MobileHomeScreen() {
   return (
     // Agent rows swipe; no gesture root sits above Home.
     <GestureHandlerRootView style={styles.fill}>
+      <UsageWidgetSync data={data} />
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.fill}>
           {HOME_TABS.map((id) =>
@@ -286,6 +288,7 @@ export function MobileHomeScreen() {
                     accountsByHost={data.accountsByHost}
                     stats={data.stats}
                     bottomInset={spacing.xl}
+                    refreshRequest={usageRefresh}
                     onOpenAccounts={openMobileAccounts}
                   />
                 ) : id === 'activity' ? (

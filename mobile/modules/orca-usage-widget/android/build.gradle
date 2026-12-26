@@ -1,0 +1,22 @@
+apply plugin: 'com.android.library'
+
+group = 'expo.modules.orcausagewidget'
+version = '0.0.1'
+
+def expoModulesCorePlugin = new File(project(':expo-modules-core').projectDir.absolutePath, 'ExpoModulesCorePlugin.gradle')
+apply from: expoModulesCorePlugin
+applyKotlinExpoModulesCorePlugin()
+useCoreDependencies()
+useExpoPublishing()
+useDefaultAndroidSdkVersions()
+
+android {
+  namespace 'expo.modules.orcausagewidget'
+}
+
+dependencies {
+  // RemoteViews and framework APIs only: no runtime dependency ships in the APK.
+  testImplementation 'junit:junit:4.13.2'
+  // The android.jar used by JVM unit tests stubs org.json, which the payload parser uses.
+  testImplementation 'org.json:json:20240303'
+}

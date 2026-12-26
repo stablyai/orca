@@ -113,8 +113,9 @@ export function settleLaunchPlace(): void {
   saveLaunchPlace()
 }
 
+// A ?tab= link picks its tab before the decision; saveLaunchPlace itself waits for that.
 export function recordHomeTab(next: string): void {
-  if (decided && next !== tab) {
+  if (next !== tab) {
     tab = next
     saveLaunchPlace()
   }

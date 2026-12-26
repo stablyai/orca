@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Standard, two limits, wide: the agent in a name column, then 5h and 7d side by side, as the iOS large widget draws them. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/orca_usage_widget_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:gravity="center_vertical"
+    android:orientation="vertical">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:baselineAligned="false"
+      android:orientation="horizontal">
+
+    <!-- Level with a limit's name and bar; the renderer sets the name's width, the same for every row. -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="2dp"
+        android:orientation="horizontal">
+
+      <FrameLayout
+          android:layout_width="16dp"
+          android:layout_height="16dp"
+          android:layout_gravity="center_vertical">
+
+        <ImageView
+            android:id="@+id/orca_usage_widget_icon"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter" />
+
+        <TextView
+            android:id="@+id/orca_usage_widget_letter"
+            style="@style/OrcaUsageWidgetCaption"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/orca_usage_widget_letter_tile"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:textColor="@color/orca_usage_widget_text_secondary"
+            android:textSize="10sp" />
+      </FrameLayout>
+
+      <TextView
+          android:id="@+id/orca_usage_widget_title"
+          style="@style/OrcaUsageWidgetTitle"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:layout_marginStart="7dp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/orca_usage_widget_meters"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_weight="1"
+        android:baselineAligned="false"
+        android:divider="@drawable/orca_usage_widget_gap"
+        android:orientation="horizontal"
+        android:showDividers="middle" />
+  </LinearLayout>
+</LinearLayout>

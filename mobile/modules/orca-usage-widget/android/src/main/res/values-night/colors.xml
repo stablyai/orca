@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- mobile-theme.ts dark palette: the card is bgPanel. -->
+  <color name="orca_usage_widget_background">#171717</color>
+  <color name="orca_usage_widget_border">#12FFFFFF</color>
+  <color name="orca_usage_widget_tile">#262626</color>
+  <color name="orca_usage_widget_text_primary">#FAFAFA</color>
+  <color name="orca_usage_widget_text_secondary">#ACACAC</color>
+  <color name="orca_usage_widget_text_muted">#8F8F8F</color>
+  <color name="orca_usage_widget_track">#5C787880</color>
+  <color name="orca_usage_widget_green">#86EFAC</color>
+  <color name="orca_usage_widget_amber">#EAB308</color>
+  <color name="orca_usage_widget_red">#FF6568</color>
+  <color name="orca_usage_widget_opencode_frame">#F1ECEC</color>
+  <color name="orca_usage_widget_opencode_core">#4B4646</color>
+  <color name="orca_usage_widget_sheet">#171717</color>
+  <color name="orca_usage_widget_sheet_group">#262626</color>
+  <color name="orca_usage_widget_sheet_border">#29FAFAFA</color>
+  <color name="orca_usage_widget_separator">#12FFFFFF</color>
+  <color name="orca_usage_widget_on_primary">#0A0A0A</color>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- The widget picker and the widget before the app first syncs; the app's own wording comes from mobile/src/i18n. -->
+  <string name="orca_usage_widget_label">Agent usage</string>
+  <string name="orca_usage_widget_label_small">Agent usage (compact)</string>
+  <string name="orca_usage_widget_description">Agent account limits from your paired computers.</string>
+  <string name="orca_usage_widget_description_small">Account limits for your most used agents.</string>
+  <string name="orca_usage_widget_open_app">Open Orca to load usage.</string>
+</resources>

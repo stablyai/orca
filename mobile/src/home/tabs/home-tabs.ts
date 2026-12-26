@@ -6,6 +6,10 @@ import type { HomeDestinationId } from './home-tab-order'
 export const HOME_TABS = ['feed', 'bots', 'agents', 'usage', 'automations', 'activity'] as const
 export type HomeTabId = (typeof HOME_TABS)[number]
 
+export function isHomeTabId(value: unknown): value is HomeTabId {
+  return HOME_TABS.some((tab) => tab === value)
+}
+
 /** Feed always leads the bar; the rest take the order the owner picked. */
 export type HomeBarItemId = 'feed' | HomeDestinationId
 
