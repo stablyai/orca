@@ -59,7 +59,13 @@ it('bounds wildcard-only directory scope to the pattern depth', () => {
       ['*/keep.txt'],
       24_000
     )
-  ).toEqual(['--', '.', ':(exclude,glob)**/node_modules/**', ':(exclude,glob)cache/nested/**'])
+  ).toEqual([
+    '--',
+    '.',
+    ':(exclude,glob)**/node_modules/**',
+    ':(exclude,glob)generated-a/*/**',
+    ':(exclude,glob)cache/nested/**'
+  ])
 
   expect(
     searchScope(
@@ -90,14 +96,23 @@ it('bounds wildcard-only directory scope to the pattern depth', () => {
       ['*/*.txt'],
       24_000
     )
-  ).toEqual(['--', '.', ':(exclude,glob)**/node_modules/**', ':(exclude,glob)root-dir/nested/**'])
+  ).toEqual([
+    '--',
+    '.',
+    ':(exclude,glob)**/node_modules/**',
+    ':(exclude,glob)root-dir/*/**',
+    ':(exclude,glob)root-dir/nested/**'
+  ])
 })
 
 it('includes ignored files matched by a wildcard-only parent directory', async () => {
   write('.gitignore', '.envrc\n*.log\ngenerated-src/\nnode_modules/\n.agent/\ngenerated-*/\n')
   write('generated-a/keep.txt')
+  write('generated-a/vendored/deep/keep.txt')
 
   expect(await resolveLines('*/keep.txt')).toEqual(['generated-a/keep.txt'])
+  // Another pattern must not copy files from deeper than the wildcard parent reaches.
+  expect(await resolveLines('keep*.txt', '*/keep.txt')).toEqual(['generated-a/keep.txt'])
 })
 
 it('copies exactly the ignored paths the patterns name', async () => {

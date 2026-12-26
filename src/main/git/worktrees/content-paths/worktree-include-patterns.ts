@@ -95,7 +95,10 @@ export function searchScope(
 ): string[] {
   const included = patterns.filter((pattern) => !pattern.startsWith('!'))
   const named = namedFolders(included)
-  const wildcardDepth = Math.max(0, ...included.map(leadingWildcardDepth))
+  const wildcardReaches = included.map((pattern) => ({
+    parentDepth: leadingWildcardDepth(pattern),
+    matchDepth: pattern.includes('**') ? Infinity : parentSegments(pattern).length + 1
+  }))
   const isNamed = (path: string): boolean => {
     const names = path.toLowerCase().split('/')
     return named.some(({ prefix, suffix, maxDepth }) =>
@@ -111,9 +114,17 @@ export function searchScope(
   // One rule covers every node_modules, since a monorepo can hold more than a command line can list.
   const excludes = isNamed(NODE_MODULES) ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
   for (const { path, isDirectory } of ignored) {
-    const isReached = path.split('/').length <= wildcardDepth || isNamed(path)
-    if (isDirectory && !isNodeModules(path) && !isReached) {
-      excludes.push(`:(exclude,glob)${escapeGlobPath(path)}/**`)
+    if (!isDirectory || isNodeModules(path) || isNamed(path)) {
+      continue
+    }
+    const depth = path.split('/').length
+    const matchDepth = Math.max(
+      depth,
+      ...wildcardReaches.flatMap((reach) => (depth <= reach.parentDepth ? [reach.matchDepth] : []))
+    )
+    if (matchDepth !== Infinity) {
+      // Git still searches the levels a wildcard parent can match, but nothing below them.
+      excludes.push(`:(exclude,glob)${escapeGlobPath(path)}/${'*/'.repeat(matchDepth - depth)}**`)
     }
   }
   const scope = ['--', '.']
