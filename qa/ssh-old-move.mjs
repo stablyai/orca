@@ -1,6 +1,7 @@
 // #82436: a host already on an Orca server gets a project from an older Orca (v1.4.223), then "Move the new projects". The SSH host is an sshd in the test distro, a stand-in for another computer; the older Orca is built from its release commit
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
+import { look, until, tab, drafts, appLog } from './restored-files.mjs'
 import { spawnSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import { copyFileSync, cpSync, existsSync, readFileSync, readdirSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs'
@@ -164,6 +165,18 @@ async function renewCase(tag) {
   log('confirmed ' + await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>!b.disabled&&/^Restart$/.test(b.innerText.trim()))`))); await sleep(45000); log('host row ' + short(await settingsLine())); await q.leaveSettings(); await connect(); await sleep(10000); log('server after ' + pid()); log('open ' + short(await open('first', false)))
   const n = async (t) => { await shown(t); log(`RESULT ${t}: text in ${short((await texts()).filter(([, v]) => /RENEW-TEXT/.test(v)))}, on disk ${short(disk('first'))}`) }; await n('renew, server restarted'); await end(); await start(tag, 'new'); await connect(); await sleep(15000); await open('first', false); await n('renew, after an Orca restart'); await end()
 }
+// #83368: files of a project on an SSH host whose Orca server is managed by Orca, one with unsaved text; Orca ended and started again. This is where files stayed on "Loading..." before
+async function loading(tag, n) {
+  const p = '/home/u/ssh/first', all = [], put = (f) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.p);g().setActiveWorktree(w.id);await zz(1500);await g().openFile({filePath:A.p+'/'+A.f,relativePath:A.f,worktreeId:w.id,language:'plaintext',mode:'edit'});await zz(5000);return (g().openFiles||[]).map(f=>[f.relativePath,f.isDirty])`, { p, f })
+  root(`su - u -c 'cd ${p} && echo content of clean > clean.txt && echo content of dirty > dirty.txt'`); await start(tag, 'new'); await connect(); log('open ' + short(await open('first', false))); log('clean ' + short(await put('clean.txt'))); log('dirty ' + short(await put('dirty.txt'))); log('typed ' + short(await typeIn('UNSAVED-TEXT '))); await sleep(9000); await q.shot('loading-before'); if (!JSON.stringify(await drafts()).includes('UNSAVED-TEXT')) throw new Error('SETUP: the text is not kept as unsaved')
+  for (let i = 1; i <= n; i++) {
+    const first = i % 2 ? 'dirty.txt' : 'clean.txt', second = i % 2 ? 'clean.txt' : 'dirty.txt'; log(`${first} on screen before the end: ` + short([await tab(first), await sleep(4000), await look()])); await sleep(5000); log('ended by force, the text is saved ' + String(await q.killApp()).slice(0, 60)); await sleep(3000)
+    await start(tag, 'new'); const t0 = Date.now(), c = connect().then((s) => { log(`connected ${Date.now() - t0} ms after the start step`); return s?.status }), l = await look(), on = l.tab ?? first, a = await until(tag, on, 60000), st = await c; if (a.ms !== null) { await sleep(10000); const l2 = await look(); if (!l2.text) a.goneLater = l2 } await q.shot(`loading-${i}-first`); const kept = (await drafts()).some(([k, v]) => k === 'dirty.txt' && v.includes('UNSAVED-TEXT'))
+    const clicked = await tab(second), b = await until(tag, second, 30000); await q.shot(`loading-${i}-second`); let again = null; if (a.ms === null) { await tab(on); again = await until(tag, on, 15000); await q.shot(`loading-${i}-first-again`) }
+    const lines = appLog(tag).split('\n').filter((l) => /pairing changed/.test(l)).length, r = { start: i, connected: st, onScreen: on, first: a, second: [second, clicked, b], firstClickedAgain: again, unsavedKept: kept, pairingLines: lines }; all.push(r); log(`RESULT start ${i}: ${short(r, 1800)}`)
+  }
+  log(`RESULT loading, all [file on screen, ms or null, other file, ms or null, unsaved text kept, pairing lines]: ${short(all.map((r) => [r.onScreen, r.first.ms, r.second[0], r.second[2].ms, r.unsavedKept, r.pairingLines]), 3000)}`)
+}
 export async function run(...hows) {
   app(); const tag = 'sm' + Date.now().toString(36).slice(-4); try {
     q.hold('qarun'); log('fresh box ' + root(`pkill -u u -f 'orca|sshd: u@' ; sleep 2; pkill -9 -u u -f orca; find /home/u -mindepth 1 -maxdepth 1 ! -name .ssh -exec rm -rf {} +; cp -rT /etc/skel /home/u; chown -R u:u /home/u; ls -A /home/u; ps -u u -o pid=,args= | cut -c1-120`)); buildOld(); const key = sshd(tag)
@@ -172,6 +185,6 @@ export async function run(...hows) {
     await project('first'); log('open ' + short(await open('first', false))); log('older Orca lists ' + short(await rows())); await quiet(); await end()
     await start(tag, 'new'); let s = await connect(); for (let i = 0; i < 40 && s?.managedServer?.kind !== 'managed'; i++) { await sleep(5000); s = await js(`return await window.api.ssh.getState({targetId:A.id})`, { id: (await target())[0].id }) } log(`served by ${short(s, 900)}`); log('hosts ' + short(await target())); log('listed ' + short(await rows())); await q.shot('first-move'); if (s?.managedServer?.kind !== 'managed') throw new Error('SETUP: the host is not served by an Orca server'); log('RESULT the SSH stand-in is served by an Orca server after the first move'); await quiet(); await end()
     for (const d of ['ud', 'home']) cpSync(join(q.tmp, `${d}-${tag}`), join(q.tmp, `${d}-${tag}-copy`), { recursive: true, force: true, errorOnExist: false, filter: (p) => !/Singleton|lockfile$/i.test(p) }); log('profile copied')
-    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else if (h === 'renew') await renewCase(tag); else if (h === 'twice') await twice(tag); else if (h === 'probe') await twice(tag, 2); else if (h === 'newer') await newer(tag, 3); else if (h === 'calm') await calm(tag); else await round(tag, `new${++i}${h === 'conflict' ? 'none' : h}`, h)
+    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else if (h === 'renew') await renewCase(tag); else if (h === 'twice') await twice(tag); else if (h === 'probe') await twice(tag, 2); else if (h === 'newer') await newer(tag, 3); else if (h === 'calm') await calm(tag); else if (h === 'loading') await loading(tag, 6); else await round(tag, `new${++i}${h === 'conflict' ? 'none' : h}`, h)
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { try { await q.killApp() } catch {} process.exit(0) }
 }

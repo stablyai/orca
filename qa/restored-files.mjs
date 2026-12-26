@@ -7,14 +7,14 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 900) => JSON.stringify(x)?.slice(0, n), WORD = 'UNSAVED-TEXT '
 const V = `[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`
-const look = () => js(`return {tab:g().activeFileId?decodeURIComponent(g().activeFileId).split('/').pop():null,text:${V}?.innerText?.replace(/\\u00a0/g,' ')??null,loading:[...document.querySelectorAll('div,span')].filter(e=>e.offsetParent&&!e.children.length&&/^Loading/.test(e.innerText)).map(e=>e.innerText)}`).catch((e) => ({ error: String(e) }))
-const appLog = (tag) => { const f = readdirSync(q.out).filter((f) => f.startsWith(`app-${tag}-`)).sort().at(-1); return readFileSync(join(q.out, f), 'utf8') }, pairing = (tag) => (appLog(tag).match(/Runtime environment pairing changed/g) ?? []).length
-const drafts = () => js(`return Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).split('/').pop(),v])`)
+export const look = () => js(`return {tab:g().activeFileId?decodeURIComponent(g().activeFileId).split('/').pop():null,text:${V}?.innerText?.replace(/\\u00a0/g,' ')??null,loading:[...document.querySelectorAll('div,span')].filter(e=>e.offsetParent&&!e.children.length&&/^Loading/.test(e.innerText)).map(e=>e.innerText)}`).catch((e) => ({ error: String(e) }))
+export const appLog = (tag) => { const f = readdirSync(q.out).filter((f) => f.startsWith(`app-${tag}-`)).sort().at(-1); return readFileSync(join(q.out, f), 'utf8') }, pairing = (tag) => (appLog(tag).match(/Runtime environment pairing changed/g) ?? []).length
+export const drafts = () => js(`return Object.entries(g().editorDrafts||{}).map(([k,v])=>[decodeURIComponent(k).split('/').pop(),v])`)
 const openFile = (p, n) => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.p);await g().openFile({filePath:A.p+'/'+A.n,relativePath:A.n,worktreeId:w.id,language:'plaintext',mode:'edit'});await zz(5000);return (g().openFiles||[]).map(f=>[f.filePath.split('/').pop(),f.isDirty])`, { p, n })
-const tab = (n) => q.click(q.rect(`[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&e.innerText.trim().split('\\n')[0].startsWith(${JSON.stringify(n)}))`))
+export const tab = (n) => q.click(q.rect(`[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&e.innerText.trim().split('\\n')[0].startsWith(${JSON.stringify(n)}))`))
 const WANT = { 'dirty.txt': WORD.trim(), 'clean.txt': 'content of clean' }
 /** ms until the file on screen shows its text, or null */
-async function until(tag, n, ms) { const t = Date.now(), p0 = pairing(tag); let last = null; while (Date.now() - t < ms) { last = await look(); if (last.text?.includes(WANT[n])) return { ms: Date.now() - t, pairingLines: pairing(tag) - p0 }; await sleep(250) } return { ms: null, last, pairingLines: pairing(tag) - p0 } }
+export async function until(tag, n, ms) { const t = Date.now(), p0 = pairing(tag); let last = null; while (Date.now() - t < ms) { last = await look(); if (last.text?.includes(WANT[n])) return { ms: Date.now() - t, pairingLines: pairing(tag) - p0 }; await sleep(250) } return { ms: null, last, pairingLines: pairing(tag) - p0 } }
 export async function run(starts) {
   app(); const id = Date.now().toString(36).slice(-4), tag = 'rf' + id, w = 'rf' + id, p = `/home/u/${w}/cw`, all = []
   try {
