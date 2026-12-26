@@ -3,6 +3,7 @@
 
 import { isQuietBotResult, stripQuietBotMarker } from '../../../bot-quiet-result'
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
+import { SENDER_NOT_VERIFIED } from '../../../orchestration/mailbox/sender-verification'
 import { stripAntigravityOrcaContextPrefix } from './antigravity-orca-context-prefix'
 import {
   METADATA_CLOSE,
@@ -11,7 +12,7 @@ import {
   REQUEST_OPEN
 } from './antigravity-task-notice-parser'
 const BANNER_HEADER =
-  /^\u2500{4} From: .+ \((?:status|dispatch|worker_done|merge_ready|escalation|handoff|decision_gate|question|heartbeat)\) \u2500{4}$/
+  /^\u2500{4} (?:\[sender not verified\] )?From: .+ \((?:status|dispatch|worker_done|merge_ready|escalation|handoff|decision_gate|question|heartbeat)\) \u2500{4}$/
 const SUBJECT_PREFIX = 'Subject: '
 const BANNER_SEPARATOR = '\u2500'.repeat(60)
 const FENCE_MARKER = /^ {0,3}(`{3,}|~{3,}|<{3,}|>{3,})/
@@ -241,7 +242,10 @@ export function antigravityMailEchoDisplayText(
   if (
     !text.includes(REQUEST_OPEN) ||
     !text.includes('Subject:') ||
-    !text.includes('\u2500\u2500\u2500\u2500 From:')
+    !(
+      text.includes('\u2500\u2500\u2500\u2500 From:') ||
+      text.includes(`\u2500\u2500\u2500\u2500 [${SENDER_NOT_VERIFIED}] From:`)
+    )
   ) {
     return undefined
   }

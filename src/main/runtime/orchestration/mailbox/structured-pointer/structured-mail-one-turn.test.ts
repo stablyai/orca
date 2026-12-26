@@ -214,6 +214,22 @@ describe('structured mail: one turn per wake', () => {
     })
   })
 
+  it('marks coloured mail read once the chat has it', async () => {
+    const id = send('tests', 'question', '\u001b[32mpassed\u001b[0m')
+    lane(db, chat).deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([[id]])
+    expect(db.inbox.getMessageById(id)?.read).toBe(1)
+  })
+
+  it('marks all three read when the middle one on a card is coloured', async () => {
+    const ids = [send('a'), send('b', 'question', '\u001b[31mfailed\u001b[0m'), send('c')]
+    lane(db, chat).deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([ids])
+    expect(ids.map((id) => db.inbox.getMessageById(id)?.read)).toEqual([1, 1, 1])
+  })
+
   it('lists an urgent message after the older mail it supersedes in one card', async () => {
     const older = send('Deploy build 42 now')
     const urgent = db.messages.insertMessage({

@@ -6,6 +6,10 @@ import {
   readAgentMessageSource
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
+import {
+  payloadWithoutControlCharacters,
+  withoutControlCharacters
+} from '../formatting/message-formatting'
 
 type Notice = NonNullable<ReturnType<typeof orchestrationMailNotice>>
 type Member = Notice['messages'][number]
@@ -76,6 +80,7 @@ export function structuredMailWasDeliveredWhole(
   const equal = (
     range: readonly [number, number] | undefined,
     value: string | null,
+    pushedForm: (value: string) => string,
     required = false
   ) => {
     if (!required && !value) {
@@ -95,11 +100,13 @@ export function structuredMailWasDeliveredWhole(
       return false
     }
     end = stop
-    return block.text.slice(start, stop) === value
+    const sent = block.text.slice(start, stop)
+    // A card admitted before control characters were written out holds the value as stored.
+    return sent === value || (value !== null && sent === pushedForm(value))
   }
   return (
-    equal(content.subject, message.subject, true) &&
-    equal(content.body, message.body) &&
-    equal(content.payload, message.payload)
+    equal(content.subject, message.subject, withoutControlCharacters, true) &&
+    equal(content.body, message.body, withoutControlCharacters) &&
+    equal(content.payload, message.payload, payloadWithoutControlCharacters)
   )
 }

@@ -141,11 +141,27 @@ function appendLegacyGuidance(
 
 // An agent reads this in its terminal. Line breaks and tabs stay, and a CRLF keeps both
 // characters, so ordinary mail arrives as it was written.
-function withoutControlCharacters(value: string): string {
+export function withoutControlCharacters(value: string): string {
   return value
     .split('\r\n')
     .map((line) => escapeTerminalControlCharacters(line))
     .join('\r\n')
+}
+
+/** A JSON payload must still parse, so DEL and the codes after it, which JSON leaves as they are,
+ *  are written the way JSON writes a character. */
+export function payloadWithoutControlCharacters(payload: string): string {
+  try {
+    JSON.parse(payload)
+  } catch {
+    return withoutControlCharacters(payload)
+  }
+  return withoutControlCharacters(
+    payload.replace(/\p{Cc}/gu, (character) => {
+      const code = character.charCodeAt(0)
+      return code < 0x7f ? character : `\\u${code.toString(16).padStart(4, '0')}`
+    })
+  )
 }
 
 export function formatMessageBanner(msg: MessageRow, options: MessageFormattingOptions): string
@@ -198,7 +214,7 @@ export function formatMessageBannerWithContent(
 
   const body = msg.body ? appendField(withoutControlCharacters(msg.body)) : undefined
   const payload = msg.payload
-    ? appendField(withoutControlCharacters(msg.payload), '[Payload: ', ']')
+    ? appendField(payloadWithoutControlCharacters(msg.payload), '[Payload: ', ']')
     : undefined
 
   if (authority === 'current' && options.followUp) {

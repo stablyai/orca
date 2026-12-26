@@ -282,3 +282,17 @@ it('unwraps echoed Antigravity background-task notices across surfaces while pre
     expect(projectStructuredItemsToNativeChat([keep])[0]?.blocks).toEqual(keep.body.blocks)
   }
 })
+
+it('shortens echoed mail whose heading says the sender is not verified', () => {
+  const echo = (mark: string) =>
+    assistantMsg(
+      `<USER_REQUEST>\n──── ${mark}From: W (w) (worker_done) ────\nSubject: Done\n\nPassed.\n${SEP}\n</USER_REQUEST>`
+    )
+  expect(projectStructuredItemsToNativeChat([echo('[sender not verified] ')])[0]?.blocks).toEqual([
+    { type: 'text', text: 'Done\n\nPassed.' }
+  ])
+  // Only Orca's own words stand ahead of the name.
+  expect(projectStructuredItemsToNativeChat([echo('[trust me] ')])[0]?.blocks).toEqual(
+    echo('[trust me] ').body.kind === 'message' ? echo('[trust me] ').body.blocks : []
+  )
+})
