@@ -95,3 +95,14 @@ it('still lets a silent foreground turn fall back to the title', () => {
   const { live } = selectRuntimeHookAgentRowForPane([hookRow({})])
   expect(resolveRuntimeHookLiveAgentRow(live, restingClaudeTitle, false)).toBeNull()
 })
+
+it('does not count a restored monitoring row as a live agent before a hook confirms it', () => {
+  const restored = hookRow({
+    workingMode: 'monitoring',
+    mainAgent: { state: 'done', stateStartedAt: now - 3 * hour },
+    restoredUnconfirmed: true
+  })
+  const lookup = selectRuntimeHookAgentRowForPane([restored])
+  expect(lookup.agentIsLive).toBe(false)
+  expect(lookup.live).toBeNull()
+})

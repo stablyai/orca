@@ -200,7 +200,7 @@ export function selectRuntimeHookAgentRowForPane(
       (entry.providerSessionOnly !== true ||
         (entry.agentType === 'pi' && entry.providerSession != null)) &&
       (entry.paneSleep ||
-        isLeadDoneUnderMonitoring(entry) ||
+        (entry.restoredUnconfirmed !== true && isLeadDoneUnderMonitoring(entry)) ||
         (entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter) &&
       (!agent || entry.receivedAt > agent.receivedAt)
     ) {

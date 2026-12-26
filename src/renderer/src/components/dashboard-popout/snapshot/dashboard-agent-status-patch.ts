@@ -83,6 +83,8 @@ export function patchDashboardSnapshotFromAgentStatus(
     statusUpdatedAt: event.receivedAt,
     statusDecaysAt: agentRowStateDecaysAfter({
       state: event.state,
+      workingMode: event.workingMode,
+      mainAgent: event.mainAgent,
       restoredUnconfirmed: event.restoredUnconfirmed,
       updatedAt: event.receivedAt,
       evidenceObservedAt: event.evidenceObservedAt
