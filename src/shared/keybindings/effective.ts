@@ -295,3 +295,20 @@ export function keybindingIsActiveInContext(
   }
   return isKeybindingAllowedInTerminal(definition)
 }
+
+export function getActiveKeybindingsInContext(
+  definition: KeybindingDefinition,
+  platform: NodeJS.Platform,
+  overrides?: KeybindingOverrides,
+  options?: KeybindingMatchOptions
+): string[] {
+  if (keybindingIsActiveInContext(definition, options)) {
+    return getEffectiveKeybindingsForDefinition(definition, platform, overrides)
+  }
+  if (definition.allowInTerminal !== 'non-default-chords' || !overrides?.[definition.id]) {
+    return []
+  }
+  return getEffectiveKeybindingsForDefinition(definition, platform, overrides).filter(
+    (binding) => !isDefaultKeybinding(definition, binding, platform)
+  )
+}

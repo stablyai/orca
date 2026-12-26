@@ -9,6 +9,7 @@ import { useAppStore } from '@/store'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
 import { onWorkspaceActivation } from './workspace/activation/workspace-activation-signal'
+import { isBotHostAway } from './bot-host-views'
 import {
   readBotHostListed,
   readBotHostListFailed,
@@ -16,6 +17,7 @@ import {
   readHostBots,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 /** How an agent's Home opens: `draft` for its composer; `current` false once the open is no longer
  *  wanted, as when the user went elsewhere while a remembered click was handing off. */
@@ -23,6 +25,8 @@ export type BotHomeOpenOptions = {
   draft?: string
   requireHome?: boolean
   current?: () => boolean
+  /** Runs before a false result that needs no message: one was shown, or the user has moved on. */
+  onQuietStop?: () => void
   rpc?: Parameters<typeof callRuntimeRpc>[3]
 }
 
@@ -31,14 +35,14 @@ export type SharedBotPendingOpen = { hostId: ExecutionHostId; botId: string }
 let pending: SharedBotPendingOpen | null = null
 let pendingRevision = 0
 let stop: (() => void) | null = null
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function set(next: SharedBotPendingOpen | null): void {
   pending = next
   if (next) {
     pendingRevision += 1
   }
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 /** Forgets the click: another page was chosen, or the agent opened. */
@@ -63,7 +67,7 @@ function settledUnlisted(open: SharedBotPendingOpen): boolean {
   const state = readBotHostState(open.hostId)
   return (
     state === null ||
-    state === 'offline' ||
+    isBotHostAway(open.hostId) ||
     (state === 'live' && readBotHostListFailed(open.hostId))
   )
 }
@@ -148,13 +152,12 @@ export function readSharedBotPendingOpenRevision(): number {
   return pendingRevision
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function useSharedBotPendingOpen(): SharedBotPendingOpen | null {
-  return useSyncExternalStore(subscribe, readSharedBotPendingOpen, readSharedBotPendingOpen)
+  return useSyncExternalStore(
+    listeners.subscribe,
+    readSharedBotPendingOpen,
+    readSharedBotPendingOpen
+  )
 }
 
 /** The bot a remembered click waits on, as its row shows it. */

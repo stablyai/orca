@@ -15,6 +15,8 @@ import type { NativeChatMessage } from '../../../../../shared/native-chat/native
 import { deriveNativeChatRowContent } from '../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { commentMarkdownRemarkPlugins } from '../../../../../shared/markdown/comment-markdown-remark-plugins'
 import { remarkChatMath } from '../../../../../shared/markdown/chat-markdown-math'
+import { remarkSpacedFileDestinations } from '../../../../../shared/markdown/remark-spaced-file-destinations'
+import { remarkWindowsPaths } from '../../../../../shared/markdown/remark-windows-paths'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 
 const EMPTY_SOURCES: readonly string[] = Object.freeze([])
@@ -24,6 +26,8 @@ function sourceReader(visuals: boolean) {
     .use(remarkParse)
     .use(remarkUnknownHtmlAsText(commentMarkdownAllowedTagNames))
     .use(commentMarkdownRemarkPlugins)
+    .use(remarkSpacedFileDestinations)
+    .use(remarkWindowsPaths)
     .use(remarkChatMath)
     .use(visuals ? nativeChatVisualRemarkPlugins('image-source-discovery') : [])
     .use(remarkNativeChatFileDestinations)

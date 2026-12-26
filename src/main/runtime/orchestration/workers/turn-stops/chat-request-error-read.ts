@@ -1,7 +1,7 @@
 // Why a chat's request failed, read once from its saved journal rows: worker escalations and bot senders say the same.
 
 import { performance } from 'node:perf_hooks'
-import type { JournalRequestFailureSnapshot } from '../../../../native-chat/agent-session-journal/journal-sql-request-failure-read'
+import type { JournalRequestFailureSnapshot } from '../../../../native-chat/agent-session-journal/request-failures/journal-sql-request-failure-read'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import {
@@ -115,7 +115,7 @@ export function lastReportWasSameFailure(
     ) {
       return false
     }
-    const report = db.getMessageById(presenceReportId(dispatch.id, generation))
+    const report = db.inbox.getMessageById(presenceReportId(dispatch.id, generation))
     const payload = parsePayload(report?.payload ?? null)
     // The working edge replaces the rest fence. The journal proves the predecessor chain and
     // reportedGeneration still names the actual receipt, including through quiet retries.

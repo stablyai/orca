@@ -1,13 +1,10 @@
-import { useMemo } from 'react'
-import { useBotHomeWorkspaces } from '@/lib/bot-catalog'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import { getHostKeyedBotSidebarEntries } from './bot-sidebar-entry-keys'
-import { useBotWindowScopedLists } from './bot-window-scope'
-import { useBotSidebarList } from './use-bot-sidebar-list'
+import { useBotWindowScopedLists } from './hosts/bot-window-scope'
+import { useBotSidebarList } from './sidebar/use-bot-sidebar-list'
 
 export function useBotSidebarModel(
   windowScoped: boolean,
@@ -36,24 +33,18 @@ export function useBotSidebarModel(
   const botWorkspaceId =
     tabScoped && activeWorkspaceId ? physicalWorkspaceOf(activeWorkspaceId) : activeWorkspaceId
   const scoped = useBotWindowScopedLists(windowScoped, scopedClaims)
-  const { bots, groups } = scoped
-  const folderWorkspaces = useBotHomeWorkspaces(bots, groups)
-  const savedEntries = useMemo(
-    () => getHostKeyedBotSidebarEntries(bots, groups, folderWorkspaces),
-    [bots, groups, folderWorkspaces]
-  )
+  const { savedEntries } = scoped
   const list = useBotSidebarList(
     savedEntries,
     botWorkspaceId,
     activeWorkspaceId,
     tabScoped,
-    !windowScoped && !tabScoped
+    !tabScoped
   )
   return {
     ...scoped,
     activeRoomId,
     botWorkspaceId,
-    savedEntries,
     list
   }
 }

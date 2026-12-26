@@ -1,5 +1,5 @@
 import type { BrowserAgentCursorEvent } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
-import { PENDING_CURSOR_MAX_AGE_MS } from './browser-agent-cursor-staging'
+import { PENDING_CURSOR_MAX_AGE_MS } from '@/lib/browser/agent-activity/browser-agent-cursor-staging'
 
 type DeferredPoint = {
   event: BrowserAgentCursorEvent

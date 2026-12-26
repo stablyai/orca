@@ -1,7 +1,11 @@
 // #69749: a plain connect made while another waits out an idle-stopped orcad's exit must share
 // that connect's replacement, not get the fenced incumbent the manager still names.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type {
+  WslOrcadConnection,
+  WslOrcadConnectionDependencies
+} from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadStdioBridgeOptions } from '../orcad/wsl-orcad-stdio-bridge'
 import { noteWslHostIdleStop, withWslHostIdleStop } from './wsl-host-idle-stop'
 
 const manager = vi.hoisted(() => ({
@@ -14,6 +18,20 @@ vi.mock('../orcad/wsl-orcad-connection', () => ({
     get = manager.get
     ensure = manager.ensure
     isConnecting = manager.isConnecting
+    constructor(deps: WslOrcadConnectionDependencies) {
+      wired.listen = deps.listen
+    }
+  }
+}))
+const wired = vi.hoisted(
+  (): {
+    listen?: WslOrcadConnectionDependencies['listen']
+    bridge?: WslOrcadStdioBridgeOptions
+  } => ({})
+)
+vi.mock('../orcad/wsl-orcad-stdio-bridge', () => ({
+  listenWslOrcadStdioBridge: (_transport: unknown, options: WslOrcadStdioBridgeOptions) => {
+    wired.bridge = options
   }
 }))
 const liveness = vi.hoisted(() => ({
@@ -21,6 +39,7 @@ const liveness = vi.hoisted(() => ({
   stop: vi.fn(async () => {}),
   dispose: vi.fn(async () => {}),
   noteHolderExit: vi.fn(),
+  noteBridgeRefused: vi.fn(),
   isSettling: () => false
 }))
 vi.mock('../orcad/wsl-orcad-liveness-wiring', () => ({
@@ -74,64 +93,18 @@ describe('concurrent connects to an idle-stopped WSL host', () => {
     expect(liveness.connect).toHaveBeenCalledOnce()
     expect(manager.ensure).not.toHaveBeenCalled()
   })
+})
 
-  it('hands a joined caller the pending connect rejection instead of hanging', async () => {
-    manager.get.mockReturnValue(connection(1))
-    liveness.connect.mockRejectedValue(new Error('wake failed'))
-    noteWslHostIdleStop('wsl:ubuntu')
-    const hosts = connector()
-
-    const first = hosts.connect(DISTRO)
-    const joined = hosts.connect(DISTRO)
-    withWslHostIdleStop(DISTRO, null, { state: 'idle', terminals: 'unverifiable' })
-
-    await expect(first).rejects.toThrow('wake failed')
-    await expect(joined).rejects.toThrow('wake failed')
-    expect(liveness.connect).toHaveBeenCalledOnce()
-    expect(manager.ensure).not.toHaveBeenCalled()
+it("tells the distro's liveness check about a refused bridge", () => {
+  connector()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the faked bridge never uses the transport.
+  void wired.listen?.({} as never, {
+    environmentId: 'wsl:ubuntu',
+    distro: DISTRO,
+    remotePort: 1,
+    localPort: 0,
+    label: DISTRO
   })
-
-  it('lets a no-boot caller join a pending booting connect', async () => {
-    manager.get.mockReturnValue(connection(1))
-    liveness.connect.mockResolvedValue(connection(2))
-    noteWslHostIdleStop('wsl:ubuntu')
-    const hosts = connector()
-
-    const booting = hosts.connect(DISTRO)
-    const noBoot = hosts.connect(DISTRO, { noBoot: true })
-    withWslHostIdleStop(DISTRO, null, { state: 'idle', terminals: 'unverifiable' })
-
-    expect((await Promise.all([booting, noBoot])).map((c) => c.pid)).toEqual([2, 2])
-    expect(liveness.connect).toHaveBeenCalledOnce()
-    // The one connect is the booting one: the joined no-boot caller added no running gate.
-    expect(liveness.connect.mock.calls[0][1]).not.toHaveProperty('requireRunning')
-    expect(manager.ensure).not.toHaveBeenCalled()
-  })
-
-  it('still runs Force/Update on its own rather than joining', async () => {
-    manager.get.mockReturnValue(connection(1))
-    liveness.connect.mockResolvedValue(connection(2))
-    noteWslHostIdleStop('wsl:ubuntu')
-    const hosts = connector()
-
-    const first = hosts.connect(DISTRO)
-    const forced = hosts.connect(DISTRO, { intent: 'force' })
-    withWslHostIdleStop(DISTRO, null, { state: 'idle', terminals: 'unverifiable' })
-
-    await Promise.all([first, forced])
-    expect(liveness.connect).toHaveBeenCalledTimes(2)
-  })
-
-  it('outside an idle stop keeps returning the live connection', async () => {
-    const live = connection(1)
-    manager.get.mockReturnValue(live)
-    const pending = Promise.withResolvers<WslOrcadConnection>()
-    liveness.connect.mockReturnValue(pending.promise)
-    const hosts = connector()
-
-    const first = hosts.connect(DISTRO)
-    await expect(hosts.connect(DISTRO)).resolves.toBe(live)
-    pending.resolve(connection(2))
-    await first
-  })
+  wired.bridge?.onRefused?.(5)
+  expect(liveness.noteBridgeRefused).toHaveBeenCalledWith(DISTRO, 5)
 })

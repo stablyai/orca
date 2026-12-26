@@ -36,7 +36,7 @@ import type { OrcadPeerDesktopsResult } from '../../../shared/remote-runtime/orc
 import type { RpcBinarySender } from './transports/rpc-binary-sender'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import type { RpcMethodPermission } from './callers/rpc-method-permission'
-import type { RpcMethodShare } from '../../../shared/bots/bot-share-rpc-methods'
+import type { RpcMethodShare } from '../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { OrcadFeatureRequirement } from './startup/orcad-readiness'
 import {
   runsOrchestrationAccessCheck,
@@ -54,6 +54,7 @@ import type {
   PairingListDevicesResult,
   PairingRevokeDeviceResult
 } from '../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+import type { RenewPhonePassResult } from '../../../shared/phone-pass-contract'
 import type {
   ExchangePairingTicketParams,
   ExchangePairingTicketResult
@@ -217,6 +218,8 @@ export type RpcContext = {
   pairingDirectEndpoints?: () => Promise<string[]>
   pairingAdmin?: PairingAdminRpcContext
   deviceSelf?: DeviceSelfRpcContext
+  /** Only for a phone opened by sign-in, or paired to this computer. */
+  renewPhonePass?: (phonePass: string) => Promise<RenewPhonePassResult>
   // Available only on a desktop relay for its configured servers.
   mobileRelayHosts?: {
     list(

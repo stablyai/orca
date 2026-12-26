@@ -4,6 +4,7 @@ import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-t
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
+  getWorkspaceCleanupMergeReasons,
   isWorkspaceCleanupHeadLanded,
   type WorkspaceCleanupBlocker,
   type WorkspaceCleanupMergeEvidence
@@ -30,22 +31,21 @@ import {
   hasOpenOrUnverifiedReviewHold,
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
+import { hasOpenAgent } from './workspace-cleanup-bot-open-agents'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
 
 export {
   buildBotAutomationIndex,
   createPassBotAutomationIndex,
-  type BotAutomationIndex,
-  type PassBotAutomationIndex
+  type BotAutomationIndex
 } from './workspace-cleanup-bot-automation-index'
 export {
   buildHeldFileWorktreeIds,
   collectWorktreePrItemRefs,
   hasOpenOrUnverifiedReviewHold,
-  normalizePathForContainment,
-  parseGitHubPrUrl
+  normalizePathForContainment
 } from './workspace-cleanup-bot-review-holds'
-export { isHandedOverWorkspace, isWorktreeUnderBotHome } from './workspace-cleanup-bot-ownership'
+export { isWorktreeUnderBotHome } from './workspace-cleanup-bot-ownership'
 
 export type BotItemsCleanupHolds =
   | { status: 'absent' }
@@ -112,6 +112,7 @@ function isLosslessBotGitState(
   input: WorkspaceCleanupEvaluationInput,
   merge: WorkspaceCleanupMergeEvidence | undefined,
   onNamedBranch: boolean,
+  agentOpen: boolean,
   now: number | undefined
 ): boolean {
   if (
@@ -125,8 +126,16 @@ function isLosslessBotGitState(
   if (!onNamedBranch && input.blockers.includes('unpushed-commits')) {
     return false
   }
+  // No commits yet and an agent still open: it may be waiting for its user, so only idle days finish it.
+  const mayAwaitUser =
+    agentOpen &&
+    merge?.closedReview === undefined &&
+    // A companion's landing outranks this repo's own "unchanged", but the agent may still be waiting.
+    (merge?.anchorUnchanged === true ||
+      getWorkspaceCleanupMergeReasons(merge).includes('unchanged'))
   if (
     merge &&
+    !mayAwaitUser &&
     (merge.aheadOfDefault === 0 ||
       isWorkspaceCleanupHeadLanded(merge) ||
       merge.closedReview !== undefined)
@@ -158,6 +167,8 @@ export function evaluateBotWorkspaceEvidence(args: {
   botItemsHolds: BotItemsCleanupHolds
   heldFileWorktreeIds: ReadonlySet<string>
   isSharedFolderMember: boolean
+  /** An agent here has a saved resume; a reboot can leave it with no row. */
+  hasSavedAgent?: boolean
   ownInstallationId?: string
   now?: number
   readPrVerifiedAt?: (
@@ -286,6 +297,12 @@ export function evaluateBotWorkspaceEvidence(args: {
     blockers: [...new Set(blockers)],
     qualifiesForBotWorkspace:
       hasDedicatedBotProvenance &&
-      isLosslessBotGitState(input, input.git.merge, summary.branch !== '', args.now)
+      isLosslessBotGitState(
+        input,
+        input.git.merge,
+        summary.branch !== '',
+        hasOpenAgent(summary.agents, args.hasSavedAgent === true, args.orchestrationSnapshot),
+        args.now
+      )
   }
 }

@@ -4,8 +4,8 @@ import type { BotWindowClaim } from '../../../../shared/window-ownership/window-
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { useBotSidebarModel } from './use-bot-sidebar-model'
 import { setBotNumberShortcutTarget } from './bot-number-shortcuts'
-import { openBotFromNumberShortcut } from './BotRow'
-import type { BotSearchEntry } from './BotSearchResultRow'
+import { openBotFromNumberShortcut } from './sidebar/rows/BotRow'
+import type { BotSearchEntry } from './sidebar/rows/BotSearchResultRow'
 
 export function useBotSearchShortcutTargets(
   hasQuery: boolean,
@@ -48,16 +48,21 @@ export function useBotShortcutTargets(
 export function BotShortcutModel({
   onOpenBot,
   windowScoped = false,
+  standalone = false,
   tabScoped = false,
   scopedClaims
 }: {
   onOpenBot: () => void
   windowScoped?: boolean
+  standalone?: boolean
   tabScoped?: boolean
   scopedClaims?: readonly BotWindowClaim[]
 }): null {
   const { list } = useBotSidebarModel(windowScoped, tabScoped, scopedClaims)
-  const collapsed = useAppStoreKey('collapsedGroups', (s) => !tabScoped && s.has(BOTS_GROUP_KEY))
+  const collapsed = useAppStoreKey(
+    'collapsedGroups',
+    (s) => !(standalone && !windowScoped) && !tabScoped && s.has(BOTS_GROUP_KEY)
+  )
   useBotShortcutTargets(list.entries, collapsed, onOpenBot)
   return null
 }

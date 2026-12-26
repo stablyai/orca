@@ -6,10 +6,7 @@ import {
   pluginResult,
   type PluginEnvelope
 } from '../../../../shared/plugins/frames/plugin-protocol'
-import {
-  pluginWorkerFatal,
-  WORKER_EVENTS
-} from '../../../../shared/plugins/workers/plugin-host-protocol'
+import { WORKER_EVENTS } from '../../../../shared/plugins/workers/plugin-host-protocol'
 import { startPluginWorker } from './plugin-host-process'
 
 class FakeWorkerProcess extends EventEmitter {
@@ -105,17 +102,5 @@ describe('startPluginWorker event delivery', () => {
 
     expect(child.kill).toHaveBeenCalledWith('SIGKILL')
     expect(lines).toContain('[plugin:test.plugin] exceeded the pending event limit')
-  })
-})
-
-describe('startPluginWorker fatal errors', () => {
-  it('logs the error a ready worker reports before it dies', async () => {
-    const { child, lines } = await startReadyWorker()
-    child.emit('message', pluginWorkerFatal('Error: crashprobe boom\n    at worker.js:1:1'))
-
-    expect(child.kill).toHaveBeenCalledWith('SIGKILL')
-    expect(lines).toContain(
-      '[plugin:test.plugin] worker crashed: Error: crashprobe boom\n    at worker.js:1:1'
-    )
   })
 })

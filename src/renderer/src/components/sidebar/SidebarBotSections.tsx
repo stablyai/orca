@@ -11,12 +11,14 @@ const BotShortcutModel = lazyWithRetry(() =>
 export function SidebarBotShortcuts({
   botsShown,
   botScoped,
+  standalone = false,
   tabScoped,
   scopedClaims,
   onOpenBot
 }: {
   botsShown: boolean
   botScoped: boolean
+  standalone?: boolean
   tabScoped?: boolean
   scopedClaims?: readonly BotWindowClaim[]
   onOpenBot: () => void
@@ -25,6 +27,7 @@ export function SidebarBotShortcuts({
     <React.Suspense fallback={null}>
       <BotShortcutModel
         windowScoped={botScoped}
+        standalone={standalone}
         tabScoped={tabScoped}
         scopedClaims={scopedClaims}
         onOpenBot={onOpenBot}
