@@ -228,7 +228,10 @@ export class DaemonHandoverController {
         this.armExportLease(2_000)
         return { ok: true }
       }
+      // A claimant that died before deleting the bundle would leave launch environments on disk.
+      const cleanup = lease.bundlePath && removeExportedBundle(lease.bundlePath)
       await this.retirement.commit(this.takeSource(), ctx)
+      await cleanup
       ctx.log().log('handover-retired-after-commit', { abandonedReason, claimed })
       return { ok: true }
     }
