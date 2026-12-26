@@ -1,5 +1,6 @@
 import React from 'react'
 import {
+  Cloud,
   FilePlus,
   FileText,
   Globe,
@@ -25,6 +26,7 @@ import {
 } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import {
   CREATE_ROW_CHOOSE_EMULATOR_ID,
+  CREATE_ROW_CLAUDE_CLOUD_ID,
   CREATE_ROW_MOBILE_EMULATOR_ID,
   CREATE_ROW_TERMINAL_ID,
   type TabBarCreateRowItem
@@ -43,6 +45,7 @@ export type TabBarStaticCreateMenuActions = Pick<
 > & {
   /** Which + menu this is; the floating panel leads with Markdown and keeps its own layout. */
   newTabMenuSurface?: NewTabMenuSurface
+  onNewClaudeCloudSession?: () => void
 }
 
 export function TabBarStaticCreateMenu({
@@ -78,7 +81,8 @@ export function TabBarStaticCreateMenu({
     onNewBrowserTab,
     onNewSimulatorTab,
     onNewFileTab,
-    onOpenFileTab
+    onOpenFileTab,
+    onNewClaudeCloudSession
   } = props
   const pluginNewFiles = usePluginNewFiles()
   // A teammate's emulator streams the host's simulator to their own tab, as a paired desktop's does.
@@ -201,6 +205,16 @@ export function TabBarStaticCreateMenu({
             }
           ]
         : []
+  const claudeCloudItems: TabBarCreateRowItem[] = onNewClaudeCloudSession
+    ? [
+        {
+          id: CREATE_ROW_CLAUDE_CLOUD_ID,
+          label: t('claudeCloud.menu.newSession', 'New Claude Cloud Session…'),
+          icon: <Cloud className={ICON_CLASS} />,
+          run: onNewClaudeCloudSession
+        }
+      ]
+    : []
   const items =
     newTabMenuSurface === 'floating-panel'
       ? [
@@ -215,7 +229,8 @@ export function TabBarStaticCreateMenu({
           ...browserItems,
           ...markdownItems,
           ...openMarkdownItems,
-          ...simulatorItems
+          ...simulatorItems,
+          ...claudeCloudItems
         ]
 
   return (

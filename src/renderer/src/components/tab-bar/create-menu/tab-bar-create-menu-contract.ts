@@ -21,4 +21,6 @@ export type TabBarCreateMenuController = {
   handleSelectCreateMenuOption: (option: TabCreateMenuOption) => void
   launchAgentFromNewTabEntry: (option: TabAgentLaunchOption) => boolean | Promise<boolean>
   showStaticCreateMenuItems: boolean
+  /** Absent where Claude can't start a cloud session: no Claude on the host, or no Git repository. */
+  onNewClaudeCloudSession: (() => void) | undefined
 }

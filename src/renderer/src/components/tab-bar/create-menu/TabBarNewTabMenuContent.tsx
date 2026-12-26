@@ -118,6 +118,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     terminalOnly,
     showAgentLaunchItems,
     includeChatOnlyInstalled: Boolean(bot && !sharedBot),
+    offerClaudeCloud: newTabMenuSurface === 'tab-bar' && !bot && !sharedBot && !botGroup,
     mobileEmulatorEnabled,
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
@@ -150,7 +151,8 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     shellLaunchTarget,
     handleSelectCreateMenuOption,
     launchAgentFromNewTabEntry,
-    showStaticCreateMenuItems
+    showStaticCreateMenuItems,
+    onNewClaudeCloudSession
   } = createMenu
   const staticCreateMenuActions: TabBarStaticCreateMenuActions = {
     newTabMenuSurface,
@@ -159,7 +161,8 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewBrowserTab,
     onNewSimulatorTab,
     onNewFileTab,
-    onOpenFileTab
+    onOpenFileTab,
+    onNewClaudeCloudSession
   }
 
   const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null
