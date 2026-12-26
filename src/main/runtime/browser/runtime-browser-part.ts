@@ -223,6 +223,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
     worktreeId: string,
     entryPoint: 'worktree-removal' | 'folder-removal' | 'project-removal'
   ): void {
+    this.deps.workspaceCreation().forgetWorktreeCreate(worktreeId)
     forgetEndedTerminalOutputs(this.deps.records.ptysById, worktreeId)
     releaseRemovedWorkspacePages(this.deps.host.service, this, worktreeId, entryPoint)
   }

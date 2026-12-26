@@ -172,7 +172,8 @@ export const WORKTREE_METHODS = [
             releaseAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
             throw error
           }
-        }
+        },
+        (result) => result.worktree.id
       )
   }),
   WORKTREE_PROVISIONED_ROOT_METHOD,
