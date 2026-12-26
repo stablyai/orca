@@ -179,7 +179,7 @@ export function createTiptapMarkedFacade(): typeof marked {
           const marker = getMarkdownTokenizerStartMarker(start)
           return !marker || source.includes(marker)
         })
-        .map(createMarkdownTokenizerStartCursor)
+        .map((start) => createMarkdownTokenizerStartCursor(start, source))
       this.options.extensions = { ...extensions, startBlock }
       try {
         return super.blockTokens(source, tokens, lastParagraphClipped)

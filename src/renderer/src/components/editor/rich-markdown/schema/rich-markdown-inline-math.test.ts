@@ -47,3 +47,37 @@ it.each<[source: string, math: string[]]>([
 ])('%j', (source, math) => {
   expect(openAndSave(source)).toEqual({ math, saved: source })
 })
+
+// A `$$` that opens no formula is text, so it must not start a new line in the saved paragraph.
+it.each([
+  'The shell expands $$ to its own PID.',
+  'kill $$; echo done\n\nThen wait for $$ to exit.',
+  '> the PID is $$ here',
+  'first line\nPID $$ on the second'
+])('keeps a lone $$ inside its line: %j', (source) => {
+  expect(openAndSave(source).saved).toBe(source)
+})
+
+it('still reads display math after prose', () => {
+  expect(openAndSave('Energy:\n$$\nE = mc^2\n$$').saved).toBe('Energy:\n\n$$\nE = mc^2\n$$')
+  expect(openAndSave('Rows:\n  $$\na\n\nb\n  $$').saved).toBe('Rows:\n\n$$\na\n\nb\n$$')
+  expect(openAndSave('  $$\na\n\nb\n  $$').saved).toBe('$$\na\n\nb\n$$')
+  expect(openAndSave('Energy $$E = mc^2$$').saved).toBe('Energy \n\n$$\nE = mc^2\n$$')
+})
+
+it.each([
+  'Use `$$...$$` for display math.',
+  '`$$x$$` starts the line',
+  'Both `$$a$$` and `$$b$$` are code',
+  'Inside `$$` or as $$ it is the PID'
+])('keeps $$ in inline code inside its paragraph: %j', (source) => {
+  expect(openAndSave(source)).toEqual({ math: [], saved: source })
+})
+
+it('still reads display math after inline code', () => {
+  expect(openAndSave('`code` then $$E = mc^2$$').saved).toBe('`code` then \n\n$$\nE = mc^2\n$$')
+  // Backticks in different paragraphs pair with nothing.
+  expect(openAndSave('it`s\n\nEnergy $$a$$\n\nisn`t').saved).toBe(
+    'it`s\n\nEnergy \n\n$$\na\n$$\n\nisn`t'
+  )
+})
