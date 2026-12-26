@@ -36,7 +36,6 @@ export function useWorkspaceSpaceManagerBindings() {
   const editorDrafts = useAppStoreKey('editorDrafts')
   const browserTabsByWorktree = useAppStoreKey('browserTabsByWorktree')
   const gitStatusByWorktree = useAppStoreKey('gitStatusByWorktree')
-  const remoteStatusesByWorktree = useAppStoreKey('remoteStatusesByWorktree')
   const hostedReviewCache = useAppStoreKey('hostedReviewCache')
   const issueCache = useAppStoreKey('issueCache')
   const linearIssueCache = useAppStoreKey('linearIssueCache')
@@ -58,7 +57,7 @@ export function useWorkspaceSpaceManagerBindings() {
     Record<string, WorkspaceGitRefreshState>
   >({})
   const [gitStatusByWorktreeIdentity, setGitStatusByWorktreeIdentity] = useState<
-    Map<string, GitStatusResult['entries']>
+    Map<string, GitStatusResult>
   >(() => new Map())
   const gitStatusScanGenerationRef = useRef<number | null>(analysis?.scannedAt ?? null)
   const gitStatusByWorktreeIdentityRef = useRef(gitStatusByWorktreeIdentity)
@@ -88,7 +87,6 @@ export function useWorkspaceSpaceManagerBindings() {
     editorDrafts,
     browserTabsByWorktree,
     gitStatusByWorktree,
-    remoteStatusesByWorktree,
     hostedReviewCache,
     issueCache,
     linearIssueCache,

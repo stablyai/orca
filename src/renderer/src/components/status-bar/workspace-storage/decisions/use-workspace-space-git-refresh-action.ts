@@ -62,7 +62,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
                 worktreePath: worktree.path,
                 connectionId: owner.connectionId ?? undefined
               },
-              { includeLineStats: false, includeUpstreamStatus: false, admissionTier: 'background' }
+              { includeLineStats: false, admissionTier: 'background' }
             )
           : Promise.reject(
               new Error(
@@ -78,7 +78,7 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
             return
           }
           const nextStatus = new Map(gitStatusByWorktreeIdentityRef.current)
-          nextStatus.set(identity, status.entries)
+          nextStatus.set(identity, status)
           gitStatusByWorktreeIdentityRef.current = nextStatus
           setGitStatusByWorktreeIdentity(nextStatus)
           setGitRefreshStateByWorktreeId((current) => ({
