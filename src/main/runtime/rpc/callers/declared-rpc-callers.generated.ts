@@ -860,6 +860,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'projectHostSetup.clone': { phone: 'refused', teammate: 'refused' },
   'projectHostSetup.create': { phone: 'refused', teammate: 'refused' },
   'projectHostSetup.delete': { phone: 'refused', teammate: 'refused' },
+  'projectHostSetup.findExistingCheckouts': { phone: 'refused', teammate: 'refused' },
   'projectHostSetup.list': { phone: 'execution-host', teammate: 'refused' },
   'projectHostSetup.setupExistingFolder': { phone: 'refused', teammate: 'refused' },
   'projectHostSetup.update': { phone: 'refused', teammate: 'refused' },

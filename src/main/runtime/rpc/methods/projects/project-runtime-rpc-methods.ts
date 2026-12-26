@@ -104,6 +104,7 @@ export const PROJECT_RUNTIME_METHODS = [
     name: 'projectHostSetup.findExistingCheckouts',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectHostSetupFindExistingCheckouts,
     handler: (params, { runtime }) => runtime.findExistingProjectCheckouts(params)
   }),
