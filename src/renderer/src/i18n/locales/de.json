@@ -22885,8 +22885,8 @@
         "agentsResumed_one": "{{count}} Agent fortgesetzt",
         "agentsResumed_other": "{{count}} Agenten fortgesetzt",
         "showAll": "Alle {{total}} anzeigen",
-        "waitingApproval_one": "{{count}} wartet auf Freigabe",
-        "waitingApproval_other": "{{count}} warten auf Freigabe",
+        "waitingApproval_one": "{{count}} wartet auf Genehmigung",
+        "waitingApproval_other": "{{count}} warten auf Genehmigung",
         "failedCount_one": "Nicht fortgesetzt: {{count}}",
         "failedCount_other": "Nicht fortgesetzt: {{count}}"
       },
@@ -23387,7 +23387,7 @@
         "sessionRestoredWithHistory": "{{agent}} konnte die frühere Sitzung nicht wieder öffnen, daher wird dieser Chat in einer neuen Unterhaltung fortgesetzt, die die früheren Nachrichten enthält.",
         "agentSwitchUnavailable": "{{targetAgent}} ist auf dem Computer, auf dem dieser Chat läuft, nicht verfügbar. Der Chat bleibt bei {{agent}}. Installiere {{targetAgent}} dort oder wähle einen anderen Agenten.",
         "agentSwitchNoAccount": "Wechsel zu {{targetAgent}} nicht möglich: Hier fehlt die Anmeldung. Melde dich bei {{targetAgent}} an und sende diese Nachricht erneut. Dieser Chat bleibt bei {{agent}}.",
-        "agentSwitchDropsApprovals": "{{targetAgent}} kann vor dem Ausführen von Aktionen nicht um Freigabe bitten. Deshalb bleibt der Chat bei {{agent}}, solange dieser um Freigabe bittet.",
+        "agentSwitchDropsApprovals": "{{targetAgent}} kann vor dem Ausführen von Aktionen nicht um Genehmigung bitten. Deshalb bleibt der Chat bei {{agent}}, solange dieser um Genehmigung bittet.",
         "agentSwitchFailed": "Der Agent konnte nicht gewechselt werden. Dieser Chat bleibt bei {{agent}}.",
         "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
         "antigravityAuthUnreachable": "Antigravity konnte Google nicht erreichen, um deine Anmeldung zu überprüfen."
@@ -23474,7 +23474,7 @@
         "clearAfterSending": "Die vorherige Nachricht wird noch gesendet. Nach dem Senden /clear ausführen.",
         "compactAfterSending": "Die vorherige Nachricht wird noch gesendet. Nach dem Senden /compact ausführen.",
         "pendingWork": "Vor der Verwendung dieses Befehls warten, bis ausstehende Arbeiten und Nachrichten abgeschlossen sind.",
-        "pickDropsApprovals": "Dieser Agent kann vor dem Handeln nicht um Freigabe bitten, und dieser Chat fragt nach Freigaben, daher bleibt der Chat bei seinem Agenten.",
+        "pickDropsApprovals": "Dieser Agent kann vor dem Handeln nicht um Genehmigung bitten, und dieser Chat bittet um Genehmigung, daher bleibt der Chat bei seinem Agenten.",
         "pickUnavailable": "Dieser Agent ist auf dem Computer, auf dem der Chat läuft, nicht verfügbar. Der Chat bleibt beim bisherigen Agenten. Installiere ihn dort oder wähle einen anderen Agenten.",
         "workerTaskOpen": "Dieser Chat hat noch eine offene Worker-Aufgabe.",
         "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist."
@@ -32098,9 +32098,9 @@
       "bug-intake": {
         "name": "Fehlerberichte",
         "line": "Erfasst Fehlerberichte aus Slack als Issues mit Schritten zum Nachstellen, damit du ihren Status verfolgen kannst.",
-        "firstChat": "Liest den ausgewählten Kanal und entwirft für jeden neuen Fehlerbericht ein Issue. Legt Issues erst mit deiner Freigabe an.",
+        "firstChat": "Liest den ausgewählten Kanal und entwirft für jeden neuen Fehlerbericht ein Issue. Legt Issues erst mit deiner Genehmigung an.",
         "watches": "Slack-Kanal für Fehlerberichte",
-        "does": "Entwirft pro Fehlerbericht ein Linear-Issue mit Schritten zum Nachstellen. Legt es nach deiner Freigabe an.",
+        "does": "Entwirft pro Fehlerbericht ein Linear-Issue mit Schritten zum Nachstellen. Legt es nach deiner Genehmigung an.",
         "reports": "Hier, wenn ein Fehler gemeldet wird",
         "example1": "Entwurf: „Terminal friert nach dem Ruhezustand unter macOS 27 ein“, mit den Schritten aus dem Thread.",
         "example2": "Mögliches Duplikat von ORC-702.",
@@ -35017,7 +35017,7 @@
       "whoCanAsk": {
         "deletedRole": "Gelöschte Rolle",
         "roleTag": "Discord-Rolle",
-        "roleNote": "Wer auf {{server}} über {{roles}} verfügt, kann {{name}} etwas fragen und die Tools des Bots verwenden. Freigaben erfordern weiterhin die Zustimmung von {{owner}}.",
+        "roleNote": "Wer auf {{server}} über {{roles}} verfügt, kann {{name}} etwas fragen und die Tools des Bots verwenden. Genehmigungen müssen weiterhin von {{owner}} kommen.",
         "addOneRole": "1 Rolle hinzufügen",
         "addSelected": "{{count}} hinzufügen",
         "searchIn": "Auf {{server}} nach Discord-Rollen oder Personen suchen",
