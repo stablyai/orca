@@ -61,7 +61,7 @@ export function NativeChatQuestionCard({
   attachments
 }: NativeChatQuestionCardProps): React.JSX.Element {
   const t = useTranslate()
-  const column = usePromptCardColumn('px-3 pb-4 sm:px-4')
+  const frame = usePromptCardColumn('px-3 pb-4 sm:px-4')
   const cardRef = useRef<HTMLDivElement>(null)
   const surfaceRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -337,10 +337,10 @@ export function NativeChatQuestionCard({
         }
       }}
     >
-      <div className={cn(column, 'flex min-h-0 flex-col')}>
+      <div className={cn(frame.gutter, 'flex min-h-0 flex-col')}>
         <div
           className={cn(
-            'flex min-h-0 flex-col',
+            `${frame.column} flex min-h-0 flex-col`,
             joinedAbove !== null &&
               'rounded-xl shadow-sm [&_[data-native-chat-joined-card]]:border-question-card-border'
           )}
