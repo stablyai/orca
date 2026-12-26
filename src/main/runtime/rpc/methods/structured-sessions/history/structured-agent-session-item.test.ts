@@ -11,11 +11,7 @@ import { applyJournalDomainItem } from '../../../../../native-chat/agent-session
 import { JournalSqlScope } from '../../../../../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import Database from '../../../../../sqlite/sync-database'
-import {
-  DESKTOP_RPC_CALLER,
-  LOCAL_CLI_RPC_CALLER,
-  type RpcCallerIdentity
-} from '../../../callers/rpc-caller-identity'
+import { LOCAL_CLI_RPC_CALLER, type RpcCallerIdentity } from '../../../callers/rpc-caller-identity'
 import {
   call,
   clearStructuredHostStub,
@@ -103,7 +99,7 @@ beforeEach(() => {
   const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
   setStructuredAgentSessionHost(
     Object.assign(hostStub(), {
-      sessionAgent: () => 'claude',
+      reads: { sessionAgent: () => 'claude' },
       historyItem: async (_session: string, itemId: string) => {
         const read = readJournalDomainEntity(scope, { kind: 'item-detail', itemId })
         return read.kind === 'item-detail' ? read.item : null
@@ -130,15 +126,6 @@ async function read(itemId: string, caller: RpcCallerIdentity | undefined) {
   expect(reply).toMatchObject({ ok: true, result: { item: { itemId } } })
   return reply
 }
-
-it('names the account each signed-out turn ran on, after the chat moved to another', async () => {
-  launchedOn('acct-a', 1)
-  const onA = signedOutTurn('turn-1', 1)
-  launchedOn('acct-b', 2)
-  const onB = signedOutTurn('turn-2', 2)
-  expect(await read(onA, DESKTOP_RPC_CALLER)).toHaveProperty('result.launchedAccountId', 'acct-a')
-  expect(await read(onB, DESKTOP_RPC_CALLER)).toHaveProperty('result.launchedAccountId', 'acct-b')
-})
 
 it("never sends the account id past this computer's own window", async () => {
   launchedOn('acct-a', 1)

@@ -251,6 +251,7 @@ export function AutomationRunsBar(props: {
         onChangeText={filters.setQuery}
         placeholder={t('automations.mobile.searchRuns', 'Search runs')}
         bottomInset={insets.bottom}
+        aboveNavigationBar
         leading={{
           icon: SlidersHorizontal,
           accessibilityLabel:

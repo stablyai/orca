@@ -10,6 +10,9 @@ import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/flo
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { wslMovedChatLaunchFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
+import { wslMovedChatSource } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { providerRelayRunLiveness } from '../../../provider-relay/provider-relay-run-liveness'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
 
 /** Resuming a missing floating launch directory elsewhere would change the conversation. */
@@ -20,6 +23,25 @@ export function agentSessionLaunchFolderMissing(
     new Error(`the folder this chat ran in no longer exists: ${launchDirectory}`),
     { reason: 'launchFolderMissing' }
   )
+}
+
+/** A moved project's chats stay on this computer and keep starting in their old folder. */
+async function assertLaunchFolderOnline(record: AgentSessionRecord, folder: string): Promise<void> {
+  const { location } = record
+  if (
+    location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+    wslMovedChatSource(location.workspaceId) !== null
+  ) {
+    return
+  }
+  try {
+    assertWslBridgePathOnline(folder)
+  } catch (error) {
+    // An agent kept over a restart is reattached, not started; refusing would orphan it.
+    if ((await providerRelayRunLiveness(record, { observe: true })) === 'gone') {
+      throw launchPreparationFailure(error)
+    }
+  }
 }
 
 export type AgentSessionLaunchDirectoryDeps = {
@@ -45,6 +67,8 @@ export async function resolveAgentSessionLaunchDirectory(
       : null
   if (pinned !== undefined) {
     const folder = movedFolder ?? pinned
+    // Before the folder check, which would read the offline share.
+    await assertLaunchFolderOnline(record, folder)
     if (!(await isChatFolder(folder))) {
       throw agentSessionLaunchFolderMissing(folder)
     }
@@ -61,6 +85,7 @@ export async function resolveAgentSessionLaunchDirectory(
       ? agentSessionLaunchFolderMissing(workspaceId)
       : error
   })
+  await assertLaunchFolderOnline(record, resolved)
   const shouldPin =
     record.launchDirectory === undefined &&
     (isFloatingWorkspaceId(record.location.workspaceId) ||

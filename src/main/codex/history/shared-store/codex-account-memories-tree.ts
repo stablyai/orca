@@ -41,6 +41,28 @@ function isErrorCode(error: unknown, code: string): boolean {
   return errorCode(error) === code
 }
 
+/** Whether the link's own text names the store's folder, read without going through the link. */
+export async function namesStoreFolder(
+  link: string,
+  storeHome: string,
+  name: string
+): Promise<boolean> {
+  const resolvedTarget = resolve(dirname(link), stripWindowsExtendedPrefix(await readlink(link)))
+  const targetParent = dirname(resolvedTarget)
+  const [resolvedTargetParent, storeReal] = await Promise.all([
+    realpathOr(targetParent, targetParent),
+    realpathOr(storeHome, resolve(storeHome))
+  ])
+  const candidate = normalizeRuntimePathForComparison(
+    join(resolvedTargetParent, basename(resolvedTarget))
+  )
+  const expected = new Set([
+    normalizeRuntimePathForComparison(join(storeReal, name)),
+    normalizeRuntimePathForComparison(join(resolve(storeHome), name))
+  ])
+  return expected.has(candidate)
+}
+
 /** Classifies a memories entry when it is a store-pointing link (`live` or `dangling`), else false. */
 export async function classifyStoreMemoriesLink(
   link: string,
@@ -62,20 +84,7 @@ export async function classifyStoreMemoriesLink(
       throw error
     }
   }
-  const resolvedTarget = resolve(dirname(link), stripWindowsExtendedPrefix(await readlink(link)))
-  const targetParent = dirname(resolvedTarget)
-  const [resolvedTargetParent, storeReal] = await Promise.all([
-    realpathOr(targetParent, targetParent),
-    realpathOr(storeHome, resolve(storeHome))
-  ])
-  const candidate = normalizeRuntimePathForComparison(
-    join(resolvedTargetParent, basename(resolvedTarget))
-  )
-  const expected = new Set([
-    normalizeRuntimePathForComparison(join(storeReal, name)),
-    normalizeRuntimePathForComparison(join(resolve(storeHome), name))
-  ])
-  return expected.has(candidate) ? 'dangling' : false
+  return (await namesStoreFolder(link, storeHome, name)) ? 'dangling' : false
 }
 
 export async function copyDirectoryTree(from: string, to: string): Promise<void> {

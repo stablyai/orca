@@ -1,5 +1,4 @@
 import { editorFileKey } from '../workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import { EDITOR_DRAFT_FIELDS } from '../workspace-layout/persistence/workspace-layout-beside'
 import {
   omitStoredFields,
   pickStoredFields
@@ -63,7 +62,12 @@ export function withUnsavedTexts(
   tab: PersistedOpenFile,
   texts: readonly PersistedOpenFile[]
 ): PersistedOpenFile {
-  const writable = omitStoredFields(tab, [...EDITOR_DRAFT_FIELDS, 'readOnly'])
+  const writable = omitStoredFields(tab, [
+    'dirtyDraftContent',
+    'lastKnownDiskSignature',
+    'strandedDrafts',
+    'readOnly'
+  ])
   return texts
     .map((text) => ({
       ...writable,

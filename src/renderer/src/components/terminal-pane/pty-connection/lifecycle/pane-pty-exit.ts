@@ -1,9 +1,11 @@
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '../../provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
+import { isFocusInsideOrUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store'
+import { isPaneSleepingInView } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import {
   consumeCommittedPtyShutdownExit,
   deferPtyShutdownExit,
@@ -53,7 +55,10 @@ export function initializePanePtyExit(session: PanePtyExitStateSession): void {
     if (targetPaneId !== null) {
       // Retain newborn split failures for diagnostics, moving focus to a sibling with a live PTY.
       session.manager.setActivePane(targetPaneId, {
-        focus: session.deps.isActiveRef.current && session.deps.isVisibleRef.current
+        focus:
+          session.deps.isActiveRef.current &&
+          session.deps.isVisibleRef.current &&
+          isFocusInsideOrUnclaimed(session.pane.container)
       })
     }
   }
@@ -211,7 +216,9 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
         if (session.pendingHibernatedWakeTarget && !pendingWakeMatches) {
           session.pendingHibernatedWakeTarget = null
         }
-        if (session.deps.isVisibleRef.current || pendingWakeMatches) {
+        const isRevealed =
+          session.deps.isVisibleRef.current && !isPaneSleepingInView(session.cacheKey)
+        if (isRevealed || pendingWakeMatches) {
           // Consume wake after exit if reveal/mobile activation already raced arming; a second user event must not be required.
           queueMicrotask(() => {
             session.consumeHibernatedAgentWake()
