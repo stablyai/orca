@@ -1,8 +1,8 @@
 // A send its agent never took because the agent could not start.
-import { readAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentFallbackFailureTrigger } from '../../../shared/agent-session/failures/agent-fallback-failure-trigger'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSubmissionNeverHandedOver } from '../../../shared/agent-session/requests/agent-did-not-start'
+import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentFallbackFailureTrigger } from '#shared/agent-session/failures/agent-fallback-failure-trigger'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSubmissionNeverHandedOver } from '#shared/agent-session/requests/agent-did-not-start'
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import { readJournalSqlRequestStatus } from './status/journal-sql-status-requests'
 import type { HostUnresponsiveCut } from './journal-sql-unresponsive-cut'
