@@ -1,9 +1,20 @@
+import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
+
 // Matches quoted text first, so that a `#` line inside a string is kept; `#>` closes a PowerShell comment.
 const QUOTED_TEXT_OR_COMMENT_LINE_RE =
   /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|^[^\S\n]*(#)(?!>).*$/gm
 // After a command, `#` needs a blank: `#word` is an argument in default zsh, and `|#` can be part of a pattern.
 const HASH_COMMENT_START_RE = /#(?:(?<=^\s*#)(?!>)|(?<=(?<!\\)(?:\\\\)*[ \t;&]#)(?=[ \t#]|$))/y
+// On PowerShell, escapes use `` ` `` rather than `\` (so `C:\` does not escape a blank) and comments
+// can also start right after operators, braces, parens or quotes.
+const WINDOWS_HASH_COMMENT_START_RE =
+  /#(?:(?<=^\s*#)(?!>)|(?<=(?<!`)(?:``)*[ \t;&|(){}"']#)(?=[ \t#]|$))/y
+const WINDOWS_BLOCK_COMMENT_START_RE = /<#(?<=(?:^|(?<!`)(?:``)*[ \t;|&({)},="'])<#)/y
+const WINDOWS_QUOTED_ARGUMENT_START_RE = /["'](?<=(?:^|(?<!`)(?:``)*[ \t;&|(){},])["'])/y
+// PowerShell passes everything after a separate `--%` on as text.
+const WINDOWS_STOP_PARSING_RE = /(?<=\s)--%(?=\s|$)/y
 const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
+const ENDS_WITH_BACKTICK_ESCAPE_RE = /(?<!`)(?:``)*`$/
 const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
@@ -25,8 +36,9 @@ const FUNCTION_BODY_ON_NEXT_LINE_RE =
 const BEFORE_ARRAY_RE =
   /(?:^|[;&|(){])\s*(?:(?:then|do|else)\s+)?(?:(?:declare|typeset|local|readonly)\s(?:[^;&|()]*\s)?)?[A-Za-z_]\w*\+?=(?=\()/g
 const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
+const WINDOWS_QUOTED_TEXT_RE = /<#[\s\S]*?(?:#>|$)|`[\s\S]|'[^']*'|"(?:`[\s\S]|[^"`])*"/g
 
-const QUOTES = new Set<string | undefined>(['"', "'", "$'"])
+const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 
 /**
  * The innermost quote, array, `case` or bracket still open at the end of each line.
@@ -96,21 +108,151 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
   })
 }
 
+/** PowerShell also reads curly quotes as quotes. Keeps every index. */
+function toStraightQuotes(text: string): string {
+  return text.replace(/[\u201c-\u201e]/g, '"').replace(/[\u2018-\u201b]/g, "'")
+}
+
+/**
+ * Windows counterpart to `findOpenSyntax`: PowerShell escapes with `` ` `` rather than `\`, so a
+ * trailing backslash in `"C:\"` closes the string instead of escaping `"`, and `<# ... #>` opens a
+ * block comment.
+ */
+function findWindowsOpenSyntax(lines: string[], commentStarts?: number[]): (string | undefined)[] {
+  const open: string[] = []
+  let quoteStartedArgument = false
+  return lines.map((rawLine, lineIndex) => {
+    const line = toStraightQuotes(rawLine)
+    // The index after a closed quote, `$(...)` or `${...}`, where `#` may still belong to the argument.
+    let closedAt = -1
+    const openQuote = (quote: string, index: number): void => {
+      if (index !== closedAt) {
+        quoteStartedArgument = startsWindowsQuotedArgument(line, index)
+      }
+      open.push(quote)
+    }
+    const arrayStarts = new Set(
+      Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
+    )
+    const caseWords = new Map(
+      Array.from(line.matchAll(CASE_OR_ESAC_RE), (match) => [
+        match.index + match[0].length - 4,
+        match[1]
+      ])
+    )
+    for (let index = 0; index < line.length; index += 1) {
+      const char = line[index]
+      const inside = open.at(-1)
+      if (inside === '<#') {
+        if (char === '#' && line[index + 1] === '>') {
+          open.pop()
+          index += 1
+        }
+      } else if (inside === "'") {
+        if (char === "'") {
+          open.pop()
+          closedAt = index + 1
+        }
+      } else if (char === '`') {
+        index += 1
+      } else if (char === '"') {
+        if (inside === '"') {
+          open.pop()
+          closedAt = index + 1
+        } else {
+          openQuote('"', index)
+        }
+      } else if (char === '$' && (line[index + 1] === '(' || line[index + 1] === '{')) {
+        index += 1
+        open.push(`$${line[index]}`)
+      } else if (inside === '"') {
+        continue
+      } else if (startsWindowsBlockComment(line, index)) {
+        open.push('<#')
+        index += 1
+      } else if (char === "'") {
+        openQuote("'", index)
+      } else if (inside === '${') {
+        if (char === '}') {
+          open.pop()
+          closedAt = index + 1
+          quoteStartedArgument = false
+        }
+      } else if (startsWindowsStopParsing(line, index)) {
+        break
+      } else if (
+        commentStarts &&
+        (index !== closedAt || quoteStartedArgument) &&
+        startsWindowsHashComment(line, index)
+      ) {
+        commentStarts[lineIndex] = index
+        break
+      } else if (caseWords.get(index) === 'case' && inside !== 'array') {
+        open.push('case')
+      } else if (caseWords.get(index) === 'esac' && inside === 'case') {
+        open.pop()
+      } else if (char === '(') {
+        open.push(arrayStarts.has(index) ? 'array' : '(')
+      } else if (char === ')' && inside === '$(') {
+        open.pop()
+        closedAt = index + 1
+        quoteStartedArgument = false
+      } else if (char === ')' && inside !== 'case') {
+        open.pop()
+      }
+    }
+    return open.at(-1)
+  })
+}
+
 function startsHashComment(line: string, index: number): boolean {
   HASH_COMMENT_START_RE.lastIndex = index
   return HASH_COMMENT_START_RE.test(line)
 }
 
-function stripHashComments(lines: string[]): string[] {
+function startsWindowsHashComment(line: string, index: number): boolean {
+  if (line[index] !== '#') {
+    return false
+  }
+  WINDOWS_HASH_COMMENT_START_RE.lastIndex = index
+  return WINDOWS_HASH_COMMENT_START_RE.test(line)
+}
+
+function startsWindowsQuotedArgument(line: string, index: number): boolean {
+  WINDOWS_QUOTED_ARGUMENT_START_RE.lastIndex = index
+  return WINDOWS_QUOTED_ARGUMENT_START_RE.test(line)
+}
+
+function startsWindowsStopParsing(line: string, index: number): boolean {
+  if (line[index] !== '-') {
+    return false
+  }
+  WINDOWS_STOP_PARSING_RE.lastIndex = index
+  return WINDOWS_STOP_PARSING_RE.test(line)
+}
+
+function startsWindowsBlockComment(line: string, index: number): boolean {
+  if (line[index] !== '<' || line[index + 1] !== '#') {
+    return false
+  }
+  WINDOWS_BLOCK_COMMENT_START_RE.lastIndex = index
+  return WINDOWS_BLOCK_COMMENT_START_RE.test(line)
+}
+
+function stripHashComments(lines: string[], isWindowsHost: boolean): string[] {
   const commentStarts: number[] = []
-  findOpenSyntax(lines, commentStarts)
+  if (isWindowsHost) {
+    findWindowsOpenSyntax(lines, commentStarts)
+  } else {
+    findOpenSyntax(lines, commentStarts)
+  }
   return lines.map((line, index) => line.slice(0, commentStarts[index]))
 }
 
-/** Trims a line but keeps a blank escaped at its end, or the backslash would escape the joining `;`. */
-function trimPosixLine(line: string): string {
+/** Trims a line but keeps a blank escaped at its end, or the escape char would escape the joining `;`. */
+function trimEscapedLine(line: string, escapePattern: RegExp): string {
   const trimmed = line.trim()
-  return ENDS_WITH_ESCAPE_RE.test(trimmed) ? line.trimStart().slice(0, trimmed.length + 1) : trimmed
+  return escapePattern.test(trimmed) ? line.trimStart().slice(0, trimmed.length + 1) : trimmed
 }
 
 /** Whether each line is only a `case` pattern, such as `a|b)`. */
@@ -126,24 +268,39 @@ function findCasePatternLines(lines: string[], opensCase: boolean[]): boolean[] 
 /** One line that runs the same commands as the saved ones. */
 export function joinShellLines(
   rawLines: string[],
-  hostPlatform: NodeJS.Platform | undefined
+  hostPlatform: NodeJS.Platform | undefined,
+  shellFamily?: AgentStartupShell
 ): string {
-  // On Windows a trailing backslash ends a path such as `cd C:\`, and cmd has no `#` comments.
-  const isPosixHost = hostPlatform !== undefined && hostPlatform !== 'win32'
-  const script = (isPosixHost ? stripHashComments(rawLines) : rawLines)
-    .join('\n')
-    .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) => (comment ? '' : match))
+  // Only strip trailing `#` comments when the shell grammar is known: cmd.exe has no `#` comments,
+  // Git Bash / WSL use POSIX rules, and PowerShell escapes with `` ` `` instead of `\`.
+  const isPowerShell = hostPlatform === 'win32' && shellFamily === 'powershell'
+  const isPosixHost =
+    hostPlatform !== undefined && (hostPlatform !== 'win32' || shellFamily === 'posix')
+  const script = isPowerShell
+    ? stripHashComments(rawLines, true).join('\n')
+    : (isPosixHost ? stripHashComments(rawLines, false) : rawLines)
+        .join('\n')
+        .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) =>
+          comment ? '' : match
+        )
   const lines = (isPosixHost ? script.replace(LINE_CONTINUATION_RE, '$1') : script)
     .split('\n')
-    .map((line) => (isPosixHost ? trimPosixLine(line) : line.trim()))
+    .map((line) => {
+      if (isPosixHost) {
+        return trimEscapedLine(line, ENDS_WITH_ESCAPE_RE)
+      }
+      return isPowerShell ? trimEscapedLine(line, ENDS_WITH_BACKTICK_ESCAPE_RE) : line.trim()
+    })
     .filter((line) => line.length > 0)
-  const unquotedScript = script.replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, '')
+  const unquotedScript = isPowerShell
+    ? toStraightQuotes(script).replace(WINDOWS_QUOTED_TEXT_RE, '')
+    : script.replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, '')
   // Fish has no `then`, and reads `else if` as one branch where `else; if` nests.
   const hasThen = THEN_KEYWORD_RE.test(unquotedScript)
   // In fish, `case x in` and `function f` are complete commands.
   const isFish = FISH_END_RE.test(unquotedScript) && !ESAC_RE.test(unquotedScript)
   const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
-  const openSyntax = findOpenSyntax(lines)
+  const openSyntax = isPowerShell ? findWindowsOpenSyntax(lines) : findOpenSyntax(lines)
   const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {
