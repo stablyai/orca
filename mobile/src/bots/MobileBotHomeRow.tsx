@@ -172,9 +172,8 @@ export function MobileBotHomeRow({
       dimmed={view.dimmed}
       disabled={isReadOnly}
       onPress={() => onPress(pressPaneKey)}
-      // A down computer can't serve its bot's settings, from the menu or the screen reader.
-      onLongPress={down || isReadOnly ? undefined : onLongPress}
-      onSettings={down || isReadOnly ? undefined : onSettings}
+      onLongPress={onLongPress}
+      onSettings={onSettings}
       // The chevron sits inside the row's button, which VoiceOver reads as one element.
       accessibilityAction={
         fold ? { label: fold.label, run: fold.toggle, expanded: !view.lineageCollapsed } : undefined

@@ -51,8 +51,6 @@ type Props = {
   item: Worktree
   view: WorktreeRowView
   isReadOnly: boolean
-  /** The paired computer is out of reach, so a bot row offers no settings. */
-  offline?: boolean
   repoColor: string
   repoIcon?: MobileRenderableRepoIcon | null
   // Grouped repo header already identifies project; omit duplicate icon/name on each row.
@@ -86,7 +84,6 @@ function WorktreeListRowComponent({
   item,
   view,
   isReadOnly,
-  offline = false,
   repoColor,
   repoIcon,
   hideRepo = false,
@@ -185,10 +182,9 @@ function WorktreeListRowComponent({
             onPress(item)
           }
         }}
-        // A bot's long press offers only its settings, so it goes where they open.
-        onLongPress={onBotSettings && !offline ? openActions : undefined}
+        onLongPress={openActions}
         onSettings={
-          onBotSettings && !offline
+          onBotSettings
             ? () => onBotSettings(item, botSettingsPaneKey(homeChatPane), botId)
             : undefined
         }
