@@ -3143,7 +3143,11 @@
     },
     "filePreviewShare": {
       "preparing": "Datei wird zum Teilen vorbereitet…",
-      "retry": "Erneut teilen"
+      "retry": "Erneut teilen",
+      "savingVideo": "Video wird gesichert…",
+      "saveVideoFailed": "Video konnte nicht gesichert werden",
+      "videoTooLarge": "Videos über 256 MB können nicht auf dem Telefon gesichert werden",
+      "videoHostOutdated": "Aktualisiere Orca dort, wo dieser Arbeitsbereich läuft, um Videos zu sichern"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Editor für {{title}}"
@@ -3227,7 +3231,9 @@
     },
     "filePreviewActions": {
       "openInSession": "In Sitzung öffnen",
-      "saveFirst": "Speichere zuerst deine Änderungen"
+      "saveFirst": "Speichere zuerst deine Änderungen",
+      "saveVideo": "Video sichern",
+      "videoSaved": "Video gesichert"
     },
     "markdownFileLink": {
       "openFailed": "{{path}} konnte nicht geöffnet werden",
@@ -6910,6 +6916,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf dem Computer auf den Host {{distro}} oder entferne sie dort aus Orca. Falls {{distro}} WSL 1 verwendet, konvertiere es dort zuerst: {{command}}",
+      "wslBridgeOfflineDrive": "Über {{distro}} geöffnete Projekte auf Windows-Laufwerken sind offline. Öffne sie auf dem Computer unter ihrem Windows-Laufwerkspfad oder entferne sie dort aus Orca.",
       "allAutomations": "Alle Automatisierungen",
       "schedule": "Zeitplan",
       "project": "Projekt",
@@ -7105,8 +7113,6 @@
         "unsupported": "Der ausgewählte Automatisierungs-Host unterstützt dieses Projekt nicht."
       },
       "wslDistroStopped": "Die WSL-Distribution {{distro}} ist gestoppt, daher hat dieser geplante Lauf sie nicht gestartet. Starte die Distribution oder nutze „Jetzt ausführen“; spätere Läufe finden statt, solange sie läuft.",
-      "wslBridgeOffline": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf den Host {{distro}} oder entferne sie aus Orca.",
-      "wslBridgeOfflineDrive": "Über {{distro}} geöffnete Projekte auf Windows-Laufwerken sind offline. Öffne sie unter ihrem Windows-Laufwerkspfad oder entferne sie aus Orca.",
       "botsOff": "Bots sind in den Einstellungen ausgeschaltet, daher hat Orca diesen Lauf übersprungen.",
       "botsOffByTeam": "Bots sind von deinem Team ausgeschaltet, daher hat Orca diese Ausführung übersprungen.",
       "botMissing": "Der Bot, als der diese Automatisierung läuft, existiert nicht mehr.",

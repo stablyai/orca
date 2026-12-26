@@ -32,6 +32,7 @@ export function combineCompanionEvidence(
     dirtyFileCount: sumKnown(row.dirtyFileCount, companion.dirtyFileCount),
     headOnRemote: isPublished(row) && isPublished(companion),
     atRiskLocalFiles: combineLocalFiles(row.atRiskLocalFiles, companion.atRiskLocalFiles, folder),
+    stoppedWslDistro: row.stoppedWslDistro ?? companion.stoppedWslDistro,
     blockers: [...row.blockers, ...companion.blockers]
   }
 }
