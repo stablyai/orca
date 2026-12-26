@@ -48,6 +48,10 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   constructor(private readonly deps: sessionState.CodexStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
+    if (deps.providerInvocation) {
+      this.refreshHistory = (input) =>
+        refreshCodexSessionHistory(input, deps.providerInvocation, deps.logger)
+    }
     this.notificationRetries = createCodexStructuredNotificationRetry({
       sessionFor: (sessionId) => this.sessions.get(sessionId),
       translate: (sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt) =>
@@ -94,8 +98,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   readonly atRestCommands: sessionState.CodexStructuredSessionAdapterDeps['atRestCommands']
 
-  refreshHistory: NonNullable<SessionAdapter['refreshHistory']> = (input) =>
-    refreshCodexSessionHistory(input, this.deps.providerInvocation, this.deps.logger)
+  readonly refreshHistory?: NonNullable<SessionAdapter['refreshHistory']>
 
   renameProviderSession: NonNullable<SessionAdapter['renameProviderSession']> = (input) =>
     renameCodexProviderSession({

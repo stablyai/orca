@@ -16,11 +16,7 @@ import {
   StaleHistoryError
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { KeptCodexHelperLeads } from './codex-kept-reopen'
-import {
-  codexHistoryTooLarge,
-  helperLimit,
-  readWindow
-} from '../../history/journal-views/codex-history-import-limit'
+import * as limits from '../../history/journal-views/codex-history-import-limit'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { createCodexHistoryImportPlan } from '../../history/journal-views/codex-history-import-plan'
@@ -71,7 +67,7 @@ export async function catchUpCodexThread(input: {
   const { connection, threadId, helper, onHelperCards } = input
   const rebuild = input.onSpawn !== undefined
   const relay = onHelperCards && connection.relay
-  let limit: ReturnType<typeof helperLimit> | undefined
+  let limit: ReturnType<typeof limits.helperLimit> | undefined
   let receiptsRead = false
   const outcome = await runHistoryCatchUp({
     agentName: 'Codex',
@@ -97,8 +93,8 @@ export async function catchUpCodexThread(input: {
           queued: view.helperQueue
         })
       }
-      limit = helper && helperLimit(threadId, view, warn, check, helper, history.reads)
-      const read = readWindow(!!helper, {
+      limit = helper && limits.helperLimit(threadId, view, warn, check, helper, history.reads)
+      const read = limits.readWindow(!!helper, {
         onSummary: limit?.onSummary,
         connection,
         threadId,
@@ -273,7 +269,7 @@ export async function catchUpCodexThread(input: {
         }
         return await staging.finish(expectedCursor, input.assertCurrent)
       } catch (error) {
-        if (input.singleBatch && codexHistoryTooLarge(error)) {
+        if (input.singleBatch && limits.codexHistoryTooLarge(error)) {
           throw new Error('too-large', { cause: error })
         }
         if (limit) {

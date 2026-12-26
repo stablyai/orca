@@ -18,18 +18,12 @@ export async function refreshStructuredAgentSessionHistory(
   publish: () => void
 ): Promise<void> {
   const refresh = deps.adapter.refreshHistory
+  if (!refresh || !session || session.child || !available()) {
+    return
+  }
   const record = deps.store.getRecord(sessionId)
   const head = record && agentSessionProviderHandleChainHead(record.providerHandleChain)
-  if (
-    !refresh ||
-    !record ||
-    !head ||
-    !session ||
-    session.child ||
-    !available() ||
-    record.lease.claimStatus !== 'released' ||
-    record.lease.unreconciled
-  ) {
+  if (!record || !head || record.lease.claimStatus !== 'released' || record.lease.unreconciled) {
     return
   }
   const { journal } = session
