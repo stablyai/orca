@@ -17,9 +17,9 @@ import {
   type AutomaticPaneMover
 } from './automatic-pane-move'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { readTerminalStartFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import { LaunchedAgentExitedError } from '../../terminal/wait/launched-agent-exit-watch'
 
 import { ACCOUNT_MOVE_CONTINUATION } from '../../../../shared/agent-session/lifecycle/stopping/account-move-continuation'

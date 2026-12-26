@@ -1,13 +1,13 @@
 import { beginProgress, progress } from './manual-switch-progress'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService as Runtime } from '../../orca-runtime'
 import * as accounts from '../../../providers/accounts/host-account-mutation-queue'
 import { manualAccountMovesEnabled } from '../launch/structured-agent-account-route'
 import { capturePick, type Batch, type Pick, type Provider } from './manual-switch-selection'
 import type { discoverChats } from './manual-switch-chats'
-import type { SessionMoveReply as Answer } from '../../../../shared/agent-accounts/usage-limited-switch'
+import type { SessionMoveReply as Answer } from '#shared/agent-accounts/usage-limited-switch'
 import { loadOrchestrationDbClassIfPresent } from '../../orchestration/db/orchestration-db-class'
 
 type Request = { provider: Provider; accountId: string | null; version: 1 } & (
