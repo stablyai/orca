@@ -6,7 +6,10 @@ import {
 import type { LocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import { lstat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { describeNonEmptyLeftoverFailure } from '../../filesystem/host-tree-removal-failure'
+import {
+  describeNonEmptyLeftoverFailure,
+  describeRemovalFailureWithProcesses
+} from '../../filesystem/host-tree-removal-failure'
 import { resolveLinkedWorktreeAdminDir } from '../../git/worktrees/removal/missing-worktree-registration-removal'
 import { tryRemoveEmptyHostDirectory } from '../../git/worktrees/removal/prunable-worktree-registration-removal'
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
@@ -40,6 +43,8 @@ import {
 
 export { CheckoutIdentityRefusal, differentCheckoutAtPathError }
 
+const LOCKED_FOLDER_CODES = new Set(['EBUSY', 'EPERM', 'EACCES'])
+
 export function isFinderInspectionFailure(record: WorktreeRemovalRecord, error: unknown): boolean {
   const code = getErrorCode(error)
   return (
@@ -49,7 +54,7 @@ export function isFinderInspectionFailure(record: WorktreeRemovalRecord, error: 
   )
 }
 
-/** Listing and failure recovery retain the same unregistered or temporarily unreadable folders. */
+/** Retain proven leftovers and temporary Finder inspection failures. Foreign checkouts never qualify. */
 export async function isUnregisteredRemovalLeftover(
   record: WorktreeRemovalRecord
 ): Promise<boolean> {
@@ -193,14 +198,26 @@ export async function assertUnregisteredCheckoutMarkerAbsent(
   record: Pick<WorktreeRemovalRecord, 'worktreePath' | 'gitdir' | 'checkoutRootId'>,
   options: LocalWorktreeFilesystemOptions & { signal?: AbortSignal } = {}
 ): Promise<void> {
+  let remainsCause: unknown
   const dirState = await tryRemoveEmptyHostDirectory(record.worktreePath, {
     ...options,
-    ...(record.checkoutRootId ? { checkoutRootId: record.checkoutRootId } : {})
+    ...(record.checkoutRootId ? { checkoutRootId: record.checkoutRootId } : {}),
+    onRemains: (cause) => {
+      remainsCause = cause
+    }
   })
   if ((await readCheckoutMarkerState(record.worktreePath, options)).kind !== 'absent') {
     throw differentCheckoutAtPathError(record.worktreePath)
   }
   if (record.gitdir && (dirState === 'remains' || dirState === 'not-directory')) {
+    // A held or protected folder can be empty; "files remain" would send the user looking for files.
+    if (LOCKED_FOLDER_CODES.has(getErrorCode(remainsCause) ?? '')) {
+      throw await describeRemovalFailureWithProcesses(
+        remainsCause,
+        record.worktreePath,
+        options.signal
+      )
+    }
     throw await describeNonEmptyLeftoverFailure(
       record.worktreePath,
       new Error('ENOTEMPTY'),

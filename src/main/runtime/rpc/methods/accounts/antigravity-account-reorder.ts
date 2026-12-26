@@ -7,6 +7,7 @@ export const antigravityAccountReorderMethod = defineMethod({
   name: 'accounts.antigravityReorder',
   permission: 'accounts-admin',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: AntigravityAccountReorderParams,
   handler: async ({ target, accountIds }, { runtime }) => {
     const service = await getAntigravityAccountService(target)

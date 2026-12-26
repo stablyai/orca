@@ -2,24 +2,11 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isAgentSessionId } from '../../agent-session/lifecycle/agent-session-record'
 import { AGENT_SESSION_ID_MAX_LENGTH as MAX_ID_LENGTH } from '../../agent-session/agent-session-wire'
-import { endsInSpacesOnly, isWorkspaceIdSpacingValid } from '../../worktree/id'
+import { isWorkspaceIdSpacingValid, isWorktreeSelectorSpacingValid } from '../../worktree/id'
 
 export const SessionId = lazyZodSchema(() =>
   z.string().max(MAX_ID_LENGTH).refine(isAgentSessionId, 'Invalid agent session id')
 )
-
-/** `path:` names a folder directly; `id:` and raw selectors carry a workspace id. */
-function isWorktreeSelectorSpacingValid(selector: string): boolean {
-  if (selector === selector.trim()) {
-    return true
-  }
-  if (selector.startsWith('path:')) {
-    return endsInSpacesOnly(selector) && selector.trimEnd() !== 'path:'
-  }
-  return isWorkspaceIdSpacingValid(
-    selector.startsWith('id:') ? selector.slice('id:'.length) : selector
-  )
-}
 
 const boundedText = (message: string, maxLength: number) =>
   z.string().min(1, message).max(maxLength, message)

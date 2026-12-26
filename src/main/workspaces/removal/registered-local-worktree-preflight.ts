@@ -1,3 +1,7 @@
+import { join } from 'node:path'
+import { readAdminRefFile } from '#shared/git/worktrees/git-worktree-ref-reader'
+import { resolveGitDir } from '../../git/source-control/resolve-git-dir'
+import { readCheckedOutBranchRef } from '../../git/worktrees/catalog/worktree-list-reader'
 import {
   assertAcceptedMarkerPresent,
   checkRegistrationBeforeTeardown,
@@ -270,6 +274,19 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
         await preflight(current.markerOptions)
       }
       await assertNoNestedRegisteredWorktree(repo.path, canonicalWorktreePath, localOptions)
+      // Detaching during teardown leaves the marker intact but skips detached-commit preservation.
+      if (current.gitdir && refreshed.branch) {
+        const gitDir = await resolveGitDir(canonicalWorktreePath, localOptions)
+        const head = await readAdminRefFile(join(gitDir, 'HEAD')).catch(() => null)
+        if (head?.kind === 'value' && head.value === `ref: ${refreshed.branch}`) {
+          return
+        }
+        // Reftable checkouts can have a placeholder HEAD file. Let Git resolve it.
+        const liveBranch = await readCheckedOutBranchRef(canonicalWorktreePath, localOptions)
+        if (liveBranch !== refreshed.branch) {
+          throw differentCheckoutAtPathError(canonicalWorktreePath)
+        }
+      }
     },
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(

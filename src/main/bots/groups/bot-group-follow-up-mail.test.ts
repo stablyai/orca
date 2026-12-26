@@ -9,7 +9,7 @@ import { readBotGroupTranscript } from '../../../shared/bots/groups/bot-group-tr
 import { botGroupRoomTimeline } from '../../../shared/bots/groups/bot-group-room-order'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { BOT_GROUP_METHODS } from '../../runtime/rpc/methods/bot-groups'
+import { BOT_GROUP_METHODS } from '../../runtime/rpc/methods/bots/groups/bot-groups'
 import { narrowGroupMailBatch } from './bot-group-peer-requests'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'

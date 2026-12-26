@@ -147,13 +147,13 @@ async function performRemoveWorktree(
     ? { ...options, signal: combinedSignal, force }
     : { ...options, force }
 
-  await runUnderWorktreeDeleteLimit(async () => {
+  const cleanupError = await runUnderWorktreeDeleteLimit(async () => {
     // Inside the slot: a checkout swapped in while this request queued must still be refused.
     await options.beforeCheckoutDelete?.()
     // Markerless admissions never invoke Git or native recursive deletion so a restored checkout cannot be deleted.
     if (options.forbidAnyMarker && !isGitFileWorktreePath(targetPath)) {
       await removeMarkerlessWorktreeDirectly(repoPath, targetPath, cleanupOptions)
-      return
+      return undefined
     }
     detached = await readDetachedHeadBeforeRemoval(targetPath, detached.head, options)
     if (usesNativeWindowsRemoval(worktreePath, options)) {
@@ -191,25 +191,41 @@ async function performRemoveWorktree(
               requireDirectoryRemoved: hadMarker
             })
           ) {
-            return
+            return undefined
           }
           throw error
         }
         await options.beforeCheckoutDelete?.()
         await gitExecFileAsync(['worktree', 'remove', '--force', '--', worktreePath], execOptions)
       }
-      await removeCheckoutLeftByGit(worktreePath, options, expectedRoot)
+      try {
+        await removeCheckoutLeftByGit(worktreePath, options, expectedRoot)
+      } catch (error) {
+        // Git has already unregistered the checkout. Keep its commits before reporting leftover files.
+        if (!detached.head || !(error instanceof Error)) {
+          throw error
+        }
+        return error
+      }
     }
+    return undefined
   })
 
   if (!branchName) {
-    return detached.head
-      ? runKeyedSerializedOperation(branchCleanupQueueByRepo, repoPath, () =>
+    const result: RemoveWorktreeResult = detached.head
+      ? await runKeyedSerializedOperation(branchCleanupQueueByRepo, repoPath, () =>
           withSpan('worktree.remove.detached_head_preserve', () =>
             preserveDetachedHeadAfterWorktreeRemoval(repoPath, worktreePath, detached, options)
           )
         )
       : { branchDeleted: false, branchDeleteOutcome: 'detached' }
+    if (cleanupError) {
+      if (result.warning) {
+        cleanupError.message += ` ${result.warning}`
+      }
+      throw cleanupError
+    }
+    return result
   }
   if (options.deleteBranch === false) {
     return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
@@ -330,6 +346,7 @@ async function removeCheckoutLeftByGit(
     forbidAnyMarker: true,
     requireMarker: true,
     identifyBlockingProcesses: false,
+    checkoutRootId: options.checkoutRootId,
     ...(expectedRoot ? { expectedRoot } : {})
   })
 }

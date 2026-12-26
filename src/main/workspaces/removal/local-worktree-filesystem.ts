@@ -25,7 +25,11 @@ import { describeWslProcessFailure } from '../../wsl/execution/wsl-process-failu
 import type { WorktreeProofAccess } from './worktree-orphan-gitdir-proof'
 import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
 
-export type LocalWorktreeFilesystemOptions = { wslDistro?: string; recognizeAnnexLink?: boolean }
+export type LocalWorktreeFilesystemOptions = {
+  wslDistro?: string
+  recognizeAnnexLink?: boolean
+  checkoutRootId?: string
+}
 
 export type CheckoutMarkerState =
   | { kind: 'absent' }
@@ -289,7 +293,10 @@ export async function removeLocalWorktreePath(
   const distro = resolveTargetWslDistro(targetPath, options)
   if (!distro) {
     await (markerLast
-      ? removeUnregisteredHostCheckout(targetPath, signal, markerOptions)
+      ? removeUnregisteredHostCheckout(targetPath, signal, {
+          ...markerOptions,
+          checkoutRootId: markerOptions.forbidAnyMarker ? options.checkoutRootId : undefined
+        })
       : removeHostTree(targetPath, { signal, identifyBlockingProcesses: true }))
     return
   }

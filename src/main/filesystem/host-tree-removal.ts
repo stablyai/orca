@@ -7,7 +7,16 @@ import {
   differentCheckoutAtPathError
 } from '../../shared/worktree/removal/removal'
 import { join, resolve, win32 } from 'node:path'
-import { lstat, lstatBigInt, readUtf8File, readdir, rm, rmdir, unlink } from './asar-transparent-fs'
+import {
+  lstat,
+  lstatBigInt,
+  readUtf8File,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+  unlink
+} from './asar-transparent-fs'
 import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
@@ -73,6 +82,19 @@ async function deleteHostChildren(root: string, names: readonly string[]): Promi
   }
 }
 
+/** Windows empties a folder that is a process's working directory but cannot remove it; a same-name rename fails first. */
+async function assertRootNotHeldOnWindows(root: string): Promise<void> {
+  if (process.platform !== 'win32') {
+    return
+  }
+  await rename(root, root).catch((error: unknown) => {
+    // Files open inside the folder give EPERM; deleting those can still succeed.
+    if (getErrorCode(error) === 'EBUSY') {
+      throw error
+    }
+  })
+}
+
 function orNullIfMissing<T>(promise: Promise<T>): Promise<T | null> {
   return promise.catch((error: unknown) => {
     const code = getErrorCode(error)
@@ -86,9 +108,13 @@ function orNullIfMissing<T>(promise: Promise<T>): Promise<T | null> {
 async function inspectHostDirectoryRoot(
   root: string,
   targetPath: string,
-  expected?: { dev?: bigint; ino?: bigint } | string
+  expected?: { dev?: bigint; ino?: bigint } | string,
+  checkoutRootId?: string
 ): Promise<{ dev?: bigint; ino?: bigint } | null> {
-  const entry = await orNullIfMissing(lstatBigInt(root))
+  const entry =
+    process.platform === 'darwin' && checkoutRootId
+      ? await inspectFinderCleanupRoot(root, checkoutRootId)
+      : await orNullIfMissing(lstatBigInt(root))
   if (!entry) {
     return null
   }
@@ -143,6 +169,7 @@ export async function removeHostCheckout(
               markerGone = !(await verifyBeforeChildDelete())
             }
             if (!markerGone) {
+              await assertRootNotHeldOnWindows(root)
               await deleteHostChildren(root, names)
               // Child promises settled; their internal Node sibling walks may still be running.
               markerGone = !(await authorize(false))
@@ -229,14 +256,21 @@ export async function removeUnregisteredHostCheckout(
     expectedMarker?: string
     forbidAnyMarker?: boolean
     expectedRoot?: string
+    checkoutRootId?: string
     requireMarker?: boolean
     identifyBlockingProcesses?: boolean
   } = {}
 ): Promise<void> {
-  const { expectedMarker, forbidAnyMarker = false, expectedRoot, requireMarker } = markerOptions
+  const {
+    expectedMarker,
+    forbidAnyMarker = false,
+    expectedRoot,
+    checkoutRootId,
+    requireMarker
+  } = markerOptions
   const identifyProcesses = markerOptions.identifyBlockingProcesses ?? true
   const root = toHostRemovalPath(targetPath)
-  const initialRoot = await inspectHostDirectoryRoot(root, targetPath, expectedRoot)
+  const initialRoot = await inspectHostDirectoryRoot(root, targetPath, expectedRoot, checkoutRootId)
   if (!initialRoot) {
     return
   }
@@ -251,7 +285,7 @@ export async function removeUnregisteredHostCheckout(
   }
   if (initial) {
     const verifyMarker = async (): Promise<boolean> => {
-      if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot))) {
+      if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot, checkoutRootId))) {
         return false
       }
       const current = await inspectHostCheckoutMarker(markerPath, targetPath)
@@ -270,7 +304,7 @@ export async function removeUnregisteredHostCheckout(
 
   let swept = Boolean(requireMarker)
   const assertMarkerlessRoot = async (): Promise<boolean> => {
-    if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot))) {
+    if (!(await inspectHostDirectoryRoot(root, targetPath, initialRoot, checkoutRootId))) {
       return false
     }
     if ((await orNullIfMissing(lstat(markerPath))) !== null) {
@@ -301,7 +335,7 @@ export async function removeUnregisteredHostCheckout(
     })
   } catch (error) {
     const verifyRoot = async () =>
-      Boolean(await inspectHostDirectoryRoot(root, targetPath, initialRoot))
+      Boolean(await inspectHostDirectoryRoot(root, targetPath, initialRoot, checkoutRootId))
     await handleCheckoutRemovalFailure(
       root,
       targetPath,

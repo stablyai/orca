@@ -12,6 +12,7 @@ import {
 import { PairedRuntimeBrowserNetworkTransport } from './paired-runtime-browser-network-transport'
 import { RemoteBrowserSocksServer } from '../tunnels/remote-browser-socks-server'
 import { browserNetworkTunnelAttach } from './browser-network-tunnel-attach'
+import { toError } from '#shared/errors/to-error'
 
 const outboundMemoryBudgets = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry()
 
@@ -120,7 +121,7 @@ export class PairedRuntimeBrowserNetworkRoute {
       this.started = true
       return address
     } catch (error) {
-      const routeError = asError(error)
+      const routeError = toError(error)
       try {
         await this.close(routeError)
       } catch (closeError) {
@@ -257,7 +258,7 @@ export class PairedRuntimeBrowserNetworkRoute {
         () => undefined,
         (recoveryError: unknown) => {
           if (!abort.signal.aborted && !this.closed) {
-            this.reportUnavailable(asError(recoveryError), error)
+            this.reportUnavailable(toError(recoveryError), error)
           }
         }
       )
@@ -297,7 +298,7 @@ export class PairedRuntimeBrowserNetworkRoute {
     try {
       await this.socks.close()
     } catch (closeError) {
-      failures.push(asError(closeError))
+      failures.push(toError(closeError))
     }
     if (failures.length > 0) {
       throw failures.length === 1
@@ -322,6 +323,3 @@ export class PairedRuntimeBrowserNetworkRoute {
     return tunnel
   }
 }
-
-const asError = (error: unknown): Error =>
-  error instanceof Error ? error : new Error(String(error))

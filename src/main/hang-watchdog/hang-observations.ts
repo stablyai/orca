@@ -18,6 +18,7 @@ import {
   parseNativeHangCapture
 } from './hang-capture-codec'
 import { parseHangWorkerSends } from './hang-worker-sends'
+import { asPlainRecord } from '#shared/validation/plain-record'
 export { latestHangMarker } from './hang-observation-schema'
 export type {
   HangSnapshot,
@@ -29,17 +30,11 @@ export type {
   HangDetectionMarker
 } from './hang-observation-schema'
 
-function object(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the branch excludes null, primitives and arrays before reading unknown properties.
-      (value as Record<string, unknown>)
-    : null
-}
 function finite(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
 }
 function parseHangBlockingCall(value: unknown): HangBlockingCall | null {
-  const data = object(value)
+  const data = asPlainRecord(value)
   return data &&
     typeof data.call === 'string' &&
     data.call.length <= HANG_BLOCKING_CALL_CHARS &&
@@ -51,7 +46,7 @@ function numericFields<K extends string>(
   value: unknown,
   keys: readonly K[]
 ): Record<K, number | null> | null {
-  const data = object(value)
+  const data = asPlainRecord(value)
   if (!data) {
     return null
   }
@@ -61,7 +56,7 @@ function numericFields<K extends string>(
   ) as Record<K, number | null>
 }
 export function parsePowerReceipt(value: unknown): HangPowerReceipt | null {
-  const data = object(value)
+  const data = asPlainRecord(value)
   if (
     !data ||
     !['suspend', 'resume', 'lock-screen', 'unlock-screen'].includes(String(data.event)) ||
@@ -78,7 +73,7 @@ export function parsePowerReceipt(value: unknown): HangPowerReceipt | null {
   }
 }
 export function parseLegacyHangMarker(value: unknown): HangDetectionMarker | null {
-  const data = object(value)
+  const data = asPlainRecord(value)
   if (
     !data ||
     !finite(data.detectedAt) ||
@@ -97,7 +92,7 @@ export function parseLegacyHangMarker(value: unknown): HangDetectionMarker | nul
   }
 }
 function parseObservation(value: unknown): HangObservation | null {
-  const data = object(value)
+  const data = asPlainRecord(value)
   if (
     !data ||
     typeof data.id !== 'string' ||
@@ -114,7 +109,7 @@ function parseObservation(value: unknown): HangObservation | null {
   const completedSpans: CompletedHangContext[] = []
   if (Array.isArray(data.completedSpans) && data.completedSpans.length <= 8) {
     for (const item of data.completedSpans) {
-      const span = object(item)
+      const span = asPlainRecord(item)
       if (
         span &&
         typeof span.name === 'string' &&
@@ -131,7 +126,7 @@ function parseObservation(value: unknown): HangObservation | null {
       }
     }
   }
-  const gap = object(data.watchdogGap)
+  const gap = asPlainRecord(data.watchdogGap)
   const workerSends = parseHangWorkerSends(data.workerSends)
   const blockingCall = parseHangBlockingCall(data.blockingCall)
   return {
@@ -174,7 +169,7 @@ export function emptyHangObservations(): HangObservationCollection {
   return { version: 1, observations: [], omitted: 0 }
 }
 export function asHangObservations(value: unknown): HangObservationCollection | null {
-  const data = object(value)
+  const data = asPlainRecord(value)
   if (data?.version === 1) {
     if (!Array.isArray(data.observations) || data.observations.length > 4) {
       return null

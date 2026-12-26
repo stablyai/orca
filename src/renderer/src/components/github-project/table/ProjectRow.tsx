@@ -1,6 +1,8 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import React from 'react'
 import { ExternalLink, Play } from 'lucide-react'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -36,6 +38,7 @@ type Props = {
   onOpenInBrowser?: () => void
   sourceHost?: string
   sourceTarget: RuntimeClientTarget
+  hasReachableBot: boolean
 }
 
 export default function ProjectRow({
@@ -53,7 +56,8 @@ export default function ProjectRow({
   onStartWork,
   onOpenInBrowser,
   sourceHost,
-  sourceTarget
+  sourceTarget,
+  hasReachableBot
 }: Props): React.JSX.Element {
   const t = useTranslate()
   const disabled = row.itemType === 'REDACTED'
@@ -61,6 +65,11 @@ export default function ProjectRow({
   const draftBody =
     row.itemType === 'DRAFT_ISSUE' && row.content.body && row.content.body.trim().length > 0
       ? row.content.body
+      : null
+  const { number, url, title } = row.content
+  const sendTarget =
+    hasReachableBot && number != null && url
+      ? githubSendTarget({ url, number, title }, 'project')
       : null
   const rowInner = (
     <div
@@ -119,7 +128,13 @@ export default function ProjectRow({
           </div>
         )
       })}
-      <div className="flex items-center justify-end gap-1 can-hover:opacity-0 transition group-hover:opacity-100">
+      <div
+        className={cn(
+          'flex items-center justify-end gap-1 can-hover:opacity-0 transition group-hover:opacity-100',
+          // The pointer leaves the row for the menu; its control stays drawn above it.
+          sendTarget && 'has-[[data-state=open]]:opacity-100'
+        )}
+      >
         {row.content.url ? (
           <Tooltip>
             <TooltipTrigger asChild>
@@ -141,21 +156,37 @@ export default function ProjectRow({
           </Tooltip>
         ) : null}
         {!disabled && row.itemType !== 'DRAFT_ISSUE' && row.content.number != null ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={onStartWork}
-                aria-label={t('auto.components.github.project.ProjectRow.75b5d816e3', 'Start work')}
-                className="rounded p-1 hover:bg-muted"
-              >
-                <Play className="size-3.5" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>
-              {t('auto.components.github.project.ProjectRow.75b5d816e3', 'Start work')}
-            </TooltipContent>
-          </Tooltip>
+          <TaskStartSplit
+            variant="ghost-on-accent"
+            size="chip"
+            className="h-auto w-4"
+            surface="quiet-row"
+            chevronClassName="size-3"
+            menuLabel={t('bots.sendTask.moreWorkspaceActions', 'More workspace actions')}
+            menu={sendTarget ? <SendToBotMenuItem target={sendTarget} /> : null}
+          >
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={onStartWork}
+                  aria-label={t(
+                    'auto.components.github.project.ProjectRow.75b5d816e3',
+                    'Start work'
+                  )}
+                  className={cn(
+                    'rounded p-1',
+                    sendTarget ? 'hover:bg-foreground/10' : 'hover:bg-muted'
+                  )}
+                >
+                  <Play className="size-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {t('auto.components.github.project.ProjectRow.75b5d816e3', 'Start work')}
+              </TooltipContent>
+            </Tooltip>
+          </TaskStartSplit>
         ) : null}
       </div>
     </div>
