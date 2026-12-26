@@ -240,8 +240,10 @@ describe('Kimi launch model and effort (#79733)', () => {
       "kimi '--skills-dir' '-mine' '--auto' '--session' 'session_1'"
     )
     expect(resume().env).toMatchObject({ KIMI_MODEL_THINKING_EFFORT: 'max' })
-    expect(resume({ model: 'kimi-code/k3', effort: 'low' }).env).toMatchObject({
-      KIMI_MODEL_THINKING_EFFORT: 'low'
-    })
+    const repicked = resume({ model: 'kimi-code/k3', effort: 'low' })
+    expect(repicked.launchCommand).toBe(
+      "kimi '--skills-dir' '-mine' '--auto' '--model' 'kimi-code/k3' '--session' 'session_1'"
+    )
+    expect(repicked.env).toMatchObject({ KIMI_MODEL_THINKING_EFFORT: 'low' })
   })
 })

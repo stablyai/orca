@@ -16,7 +16,7 @@ import {
 import { SETUP_RUNNER_PATH_ENV_KEYS } from '../../workspace-hooks/setup-hook-env-vars'
 import { getShellReadyWrapperRoot } from '../../providers/local-pty/local-pty-shell-ready-wrapper-root'
 import { ORCA_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/terminal-image-protocol'
-import { KIMI_EFFORT_ENV } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-kimi'
+import { KIMI_EFFORT_ENV } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-kimi'
 import {
   REMOTE_VIEWER_CLIPBOARD_ENV,
   CODEX_REMOTE_VIEWER_SSH_CONNECTION
