@@ -3341,7 +3341,7 @@ html.native-shell body > .status-bar-change-notice-card {
   transition: width 200ms ease;
 }
 
-/* Styleguide list-row hover is the surface accent, same as agent rows; the old 4%/40% washes lifted the card by 1-2/255, reading as no hover. */
+/* Why: full accent, like agent rows; a translucent accent is invisible on the card surface. */
 .worktree-sidebar-card-hover:hover {
   background: var(--worktree-sidebar-accent);
 }
