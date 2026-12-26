@@ -18,6 +18,31 @@ async function localBranchExists(runGit: GitCommandRunner, branchName: string): 
   return stdout.trim() === ref
 }
 
+async function readPushRefspecs(runGit: GitCommandRunner): Promise<string[]> {
+  try {
+    const { stdout } = await runGit(['config', '--get-all', 'remote.origin.push'])
+    return stdout.split(/\r?\n/).filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+/** Whether a refspec can push the branch, assumed for a source that is no full ref, such as HEAD. */
+function mayPushBranch(refspec: string, branchRef: string): boolean {
+  // Git already applied exclusions to the destination that it reports.
+  if (refspec.startsWith('^')) {
+    return false
+  }
+  const [source] = refspec.replace(/^\+/, '').split(':')
+  const [prefix, suffix] = source.split('*')
+  return (
+    !source.startsWith('refs/') ||
+    (suffix === undefined
+      ? source === branchRef
+      : branchRef.startsWith(prefix) && branchRef.endsWith(suffix))
+  )
+}
+
 /**
  * The remote tip of the old name, or null if Git is configured to push the branch elsewhere, or another
  * local branch has the old name or tracks its upstream, as a backup of the branch does.
@@ -27,26 +52,29 @@ export async function readSoleFormerBranchTip(
   branchName: string,
   formerName: string
 ): Promise<string | null> {
+  const branchRef = `refs/heads/${branchName}`
   const formerRef = `refs/heads/${formerName}`
   const upstreamRef = `refs/remotes/origin/${formerName}`
-  const [{ stdout }, pushRefspec] = await Promise.all([
+  const [{ stdout }, pushRefspecs] = await Promise.all([
     runGit([
       'for-each-ref',
       '--format=%(refname) %(upstream) %(push:remotename) %(push:remoteref) %(objectname)',
       'refs/heads/',
       upstreamRef
     ]),
-    getGitConfigValue(runGit, 'remote.origin.push')
+    readPushRefspecs(runGit)
   ])
   const rows = stdout.split(/\r?\n/).map((line) => line.split(' '))
   const claims = rows.filter(([ref, upstream]) => ref === formerRef || upstream === upstreamRef)
   const [ref, , pushRemote, pushRef] = claims[0] ?? []
   if (
     claims.length !== 1 ||
-    ref !== `refs/heads/${branchName}` ||
+    ref !== branchRef ||
     pushRemote !== 'origin' ||
+    // Git reports the destination of one refspec, but pushes the branch with each that covers it.
+    pushRefspecs.filter((refspec) => mayPushBranch(refspec, branchRef)).length > 1 ||
     // Git names no destination for a refspec that starts at HEAD or at a short branch name.
-    ((pushRef || pushRefspec) && pushRef !== formerRef)
+    ((pushRef || pushRefspecs.length > 0) && pushRef !== formerRef)
   ) {
     return null
   }

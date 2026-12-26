@@ -294,20 +294,21 @@ it('pushes to a former name only where git would, and over the remote tip that w
   git(sibling, ['commit', '-q', '--amend', '-m', 'amended'])
   git(work, ['remote', 'add', 'fork', join(root, 'fork.git')])
 
-  for (const [key, value] of [
+  for (const [key, ...values] of [
     ['branch.renamed.pushRemote', 'fork'],
     ['remote.pushDefault', 'fork'],
     ['remote.origin.push', 'refs/heads/renamed:refs/heads/other'],
-    ['remote.origin.push', 'HEAD:refs/heads/other']
+    ['remote.origin.push', 'HEAD:refs/heads/other'],
+    ['remote.origin.push', 'refs/heads/renamed:refs/heads/feat', 'HEAD:refs/heads/other']
   ]) {
     expect(await poll(sibling), key).toMatchObject({ formerBranchTip })
-    git(work, ['config', key, value])
+    values.forEach((value) => git(work, ['config', '--add', key, value]))
     expect(await poll(sibling), `${key}, cached`).not.toHaveProperty('formerBranchTip')
     await expect(
       gitPush(sibling, false, formerName, { forceWithLease: true }),
       key
     ).rejects.toThrow('Refusing to push')
-    git(work, ['config', '--unset', key])
+    git(work, ['config', '--unset-all', key])
     clearEffectiveUpstreamStatusCaches()
   }
   expect(git(pusher, ['ls-remote', 'origin', 'feat'])).toContain(formerBranchTip)
