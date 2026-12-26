@@ -23,9 +23,12 @@ export abstract class OrcaRuntimeWithTerminalSizes extends OrcaRuntimeWithGetOrc
   declare revokeTerminalFileGrantsForClient: RuntimeFileCommandSurface['revokeTerminalFileGrantsForClient']
 
   // A phone must not shrink a terminal it only views where several clients share it: a headless
-  // host's (fixed for the process, so no PTY's mode flips) or a teammate's own. Input or a fit claims it.
+  // host's (fixed for the process, so no PTY's mode flips; its operator can opt out) or a teammate's own.
+  // Input or a fit claims it.
+  private readonly fitPhonesOnOpen = process.env.ORCA_MOBILE_TERMINAL_FIT_ON_OPEN === '1'
   protected readonly mobileDisplayModes = new MobileDisplayModes({
-    defaultsToDesktop: (ptyId) => this.graphAuthority.servesHeadless || this.isTeammatePtyId(ptyId),
+    defaultsToDesktop: (ptyId) =>
+      (this.graphAuthority.servesHeadless && !this.fitPhonesOnOpen) || this.isTeammatePtyId(ptyId),
     isPhonePresent: (ptyId) =>
       this.terminalSizes.phones.isActive(ptyId) ||
       this.terminalSizes.phones.softLeavers.has(ptyId) ||

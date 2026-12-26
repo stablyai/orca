@@ -149,7 +149,7 @@ export class PhoneTerminalFit {
       reportFocusLost: prior?.reportFocusLost
     })
 
-    // Subscribe-fresh in auto mode takes the floor. Headless hosts start in desktop mode, so a lone viewer arrives here only after input or a phone-mode request.
+    // Subscribe-fresh in auto mode takes the floor. By default a headless host's lone viewer arrives here only after input or a phone-mode request.
     return this.fit(ptyId, clientId, { cols: clampedCols, rows: clampedRows })
   }
 
