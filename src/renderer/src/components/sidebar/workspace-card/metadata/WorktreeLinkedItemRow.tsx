@@ -9,7 +9,7 @@ import { WorkspaceAttachmentOrigins } from '../review/WorkspaceAttachmentOrigins
 import {
   workspaceAttachmentLabel,
   workspaceAttachmentProviderLabel
-} from './worktree-attachment-editing'
+} from '@/lib/workspace/references/worktree-attachment-editing'
 import { getWorkspaceAttachmentSourceLabel } from '../review/workspace-attachment-source-label'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 

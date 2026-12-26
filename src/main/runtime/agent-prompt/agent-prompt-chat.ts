@@ -1,24 +1,26 @@
-import { computeAgentSessionPayloadFingerprint } from '../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import type { AgentSessionMutationEnvelope } from '../../../shared/agent-session/agent-session-wire'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { AgentSessionMutationEnvelope } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionPromptRequest } from '../../native-chat/agent-session-wire/operations/structured-agent-session-turns-prompt'
 import {
   AgentSessionRefusalError,
   type AgentSessionWireRefusalCode
-} from '../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
-import { mapChatPrompt, parseChatPromptId } from '../../../shared/agent-prompt/pending-agent-prompt'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { mapChatPrompt, parseChatPromptId } from '#shared/agent-prompt/pending-agent-prompt'
 import type {
   AgentPromptRespondResult,
   PendingAgentPrompt
-} from '../../../shared/rpc-contract/agent-prompt-params'
+} from '#shared/rpc-contract/agent-prompt-params'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { LocatedAgentPrompt } from './located-agent-prompt'
 
 type ChatPromptHost = Pick<
   StructuredAgentSessionHost,
-  'loadedSessionIds' | 'publishedWork' | 'deps' | 'respondToPrompt'
->
+  'loadedSessionIds' | 'publishedWork' | 'deps'
+> & {
+  mutations: Pick<StructuredAgentSessionHost['mutations'], 'respondToPrompt'>
+}
 
 export function agentPromptResultFromRefusal(
   code: AgentSessionWireRefusalCode
@@ -149,7 +151,7 @@ export async function applyChatPrompt(
     clientOperationId
   })
   try {
-    const result = await host.respondToPrompt(
+    const result = await host.mutations.respondToPrompt(
       { callerKey },
       { ...mutation.request, envelope: mutation.envelope }
     )

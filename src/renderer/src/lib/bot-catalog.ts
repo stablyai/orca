@@ -35,6 +35,7 @@ import {
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
+import { canTakeTask } from './bot-host-views'
 import { withKeptBotHomes } from './bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
@@ -46,10 +47,13 @@ import {
 import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import {
   getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/workspaces/bot-homes'
 
 export {
@@ -60,7 +64,7 @@ export {
   openBotWorkspace
 } from './bot-home-open'
 
-export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
+export { readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
 
 const NO_BOTS: readonly Bot[] = []
 
@@ -101,6 +105,14 @@ const readFalse = (): boolean => false
 /** Starts the listing, like useBots, and follows whether it contains any bots. */
 export function useBotPresence(): boolean {
   return useCatalogRead(readHasAnyBot)
+}
+
+const readHasReachableBot = (): boolean => readBots().some(canTakeTask)
+
+/** Starts the listing, and follows whether any bot can take a task now; reads nothing while disabled. */
+export function useHasReachableBot(enabled: boolean): boolean {
+  const read = enabled ? readHasReachableBot : readFalse
+  return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 
 /** Whether any listed bot is synced to Slack, GitHub or Discord. Passive: follows bots another
@@ -266,16 +278,27 @@ export function readBotsEnabled(): boolean {
 
 type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
 
-/** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
+/** Makes the bot on `hostId`; it answers stamped with the host that lists it, so calls about it go there. */
 export async function createBot(
   hostId: ExecutionHostId,
   params: BotCreateParams,
   options?: BotRpcOptions
 ): Promise<Bot> {
-  const target = botHostTarget(hostId)
-  const { bot } = await callRuntimeRpc(target, 'bots.create', params, options)
-  await refreshBotHost(hostId)
-  return stampBotHost(hostId, bot)
+  const { bot } = await callRuntimeRpc(botHostTarget(hostId), 'bots.create', params, options)
+  // Why: "this computer" in Orca Web is its one server, and that server lists the bot.
+  const serverId =
+    hostId === LOCAL_EXECUTION_HOST_ID
+      ? getPairedWebClientEnvironmentId(useAppStore.getState())
+      : null
+  const listedHostId = serverId ? toRuntimeExecutionHostId(serverId) : hostId
+  // The host's answer lists the bot: a list read sent before it, or one that fails, can't drop it.
+  const endUpdate = beginBotHostUpdate(listedHostId)
+  const listed = readHostBots(listedHostId)
+  if (!listed.some((entry) => entry.id === bot.id)) {
+    publish([...listed, bot], undefined, listedHostId)
+  }
+  await endUpdate()
+  return stampBotHost(listedHostId, bot)
 }
 
 /** Shown at once, so a second change made before the first lands builds on it. */

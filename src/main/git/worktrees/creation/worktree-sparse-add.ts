@@ -3,6 +3,8 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { retryOnGitLockContention } from '../../../../shared/git/commands/git-lock-contention'
 import { gitConfigWrite } from './worktree-config-write'
 import { addWorktreeDeferringLocalBaseUpdate } from './worktree-add'
+import { trackReusedBranchRemoteBase } from './worktree-add-base-config'
+import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import type {
   AddWorktreeOptions,
   AddWorktreeResult,
@@ -52,6 +54,11 @@ export async function addSparseWorktree(
       ...gitExecOptions(worktreePath, options),
       admissionClass: 'checkout'
     })
+    if (options.checkoutExistingBranch) {
+      await runWithGitReadCacheInvalidation(() =>
+        trackReusedBranchRemoteBase(worktreePath, branch, options)
+      )
+    }
     added.updateCheckedOutLocalBase?.()
     return addResult
   } catch (error) {

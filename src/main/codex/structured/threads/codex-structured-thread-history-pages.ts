@@ -8,6 +8,7 @@ import {
   readCodexJournalString
 } from '../journal/codex-structured-journal-translation-values'
 import type { CodexHistoryJournalView } from '../../history/journal-views/codex-history-journal-view'
+import { terminalHistoryStatus } from '../../history/journal-views/codex-history-source-facts'
 
 function turnId(turn: Record<string, unknown>): string {
   const id = readCodexJournalString(turn, 'id')
@@ -33,6 +34,8 @@ export type CodexHistoryRead = {
   signal: AbortSignal
   deadline: number
   check: () => void
+  onSummary?: (turn: Record<string, unknown>, first: boolean) => void
+  onSavedTurn?: (turnId: string) => void
 }
 
 async function readPage(
@@ -50,7 +53,10 @@ async function readPage(
         { timeoutMs: Math.max(1, input.deadline - Date.now()) }
       ),
       input.signal
-    )
+    ).catch((error: unknown) => {
+      input.check()
+      throw error
+    })
   )
   input.check()
   if (
@@ -109,7 +115,9 @@ export function selectCodexHistoryTurn(
     if (typeof turn.startedAt !== 'number' || !Number.isFinite(turn.startedAt)) {
       throw new Error('undated-turn')
     }
-    return turn.startedAt * 1000 > anchor.importedAt
+    return anchor.unfinishedImport === turnId(turn)
+      ? terminalHistoryStatus(turn.status)
+      : turn.startedAt * 1000 > anchor.importedAt
   }
   return true
 }
@@ -149,10 +157,12 @@ export async function discoverCodexHistory(
     cursors.add(cursor)
     const page = await readForwardPage(input, cursor, 'summary', limit)
     limit = page.limit
+    const saved: string[] = []
     const selected = new Set<string>()
     let hitCovered = false
     for (const turn of page.turns) {
       const id = turnId(turn)
+      input.onSummary?.(turn, !seen.size)
       if (seen.has(id)) {
         throw new Error('repeated-turn')
       }
@@ -171,10 +181,19 @@ export async function discoverCodexHistory(
       // By Codex's order (newest first): a known turn is settled once a newer one was known too.
       const settled = anchor.newestOpen === true ? knownNewer : anchor.terminal?.has(id)
       knownNewer ||= anchor.known.has(id)
+      if (!selectCodexHistoryTurn(turn, anchor)) {
+        continue
+      }
       if (
-        !selectCodexHistoryTurn(turn, anchor) ||
-        (anchor.known.has(id) && settled && !missingAnswer && !anchor.openTools?.has(id))
+        anchor.known.has(id) &&
+        settled &&
+        !missingAnswer &&
+        !anchor.openTools?.has(id) &&
+        anchor.unfinishedImport !== id
       ) {
+        if (anchor.spawns?.has(id)) {
+          saved.push(id)
+        }
         continue
       }
       selected.add(id)
@@ -183,8 +202,9 @@ export async function discoverCodexHistory(
         throw new Error('too-large')
       }
     }
-    if (selected.size) {
-      pages.push({ cursor, limit, ids: page.ids, selected, next: page.next })
+    if (selected.size || saved.length) {
+      const ids = selected.size ? page.ids : saved
+      pages.push({ cursor, limit, ids, selected, next: page.next })
     }
     if (hitCovered) {
       break
@@ -212,6 +232,13 @@ export async function* loadCodexHistory(
   const pending = [...pages]
   while (pending.length) {
     const descriptor = pending.pop()!
+    if (!descriptor.selected.size) {
+      // Replay missing leads in turn order without fetching an already settled page.
+      for (const id of descriptor.ids.toReversed()) {
+        input.onSavedTurn?.(id)
+      }
+      continue
+    }
     let page
     try {
       page = await readPage(input, descriptor.cursor, 'full', descriptor.limit)

@@ -3,7 +3,7 @@ import type { AgentActivityOrchestrationResult } from '#shared/rpc-contract/agen
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { createAgentOrchestrationChangeNotice } from '../../workspaces/persisted-surfaces/agent-orchestration-change-notice'
 import { AgentOrchestrationSnapshotRevision } from '../../workspaces/persisted-surfaces/agent-orchestration-snapshot-revision'
-import type { DispatchRowChange } from './worker-status-notice'
+import type { DispatchRowNotice } from './worker-status-notice'
 import type { OrchestrationDb } from './orchestration-db'
 
 export type OrchestrationChangeAudience = {
@@ -11,7 +11,7 @@ export type OrchestrationChangeAudience = {
   getStore(): Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'> | null
   readLineageByPaneKey(): Record<string, AgentStatusOrchestrationContext> | undefined
   workerProgressed(dispatchId: string): void
-  workerStatusChanged(dispatchId: string | null, change: DispatchRowChange): void
+  workerStatusChanged: DispatchRowNotice
   federatedWorkersChanged(dispatchIds: readonly string[]): void
   sessionWorkersChanged(sessionId: string): void
   repliesChanged(): void
@@ -37,12 +37,12 @@ export class OrchestrationChangeAnnouncements {
   bind(db: OrchestrationDb): void {
     const { audience } = this
     // A worker can settle with no agent phase change (a failed start, a release); bots re-read.
-    db.workerStatusListener = (dispatchId, change) => {
+    db.workerStatusListener = (dispatchId, change, workerSessionId) => {
       if (change === 'progress' && dispatchId !== null) {
         audience.workerProgressed(dispatchId)
         return
       }
-      audience.workerStatusChanged(dispatchId, change)
+      audience.workerStatusChanged(dispatchId, change, workerSessionId)
       this.lineage.invalidate()
       audience.repliesChanged()
       this.noteLineageChanged()
@@ -58,7 +58,9 @@ export class OrchestrationChangeAnnouncements {
       audience.federatedWorkersChanged(dispatchIds)
       audience.repliesChanged()
       const sessions = new Set(
-        dispatchIds.flatMap((id) => db.getDispatchContextById(id)?.creator_orca_session_id ?? [])
+        dispatchIds.flatMap(
+          (id) => db.dispatches.getDispatchContextById(id)?.creator_orca_session_id ?? []
+        )
       )
       for (const sessionId of sessions) {
         db.sessionWorkersListener?.(sessionId)

@@ -4,7 +4,7 @@ import {
   isOrcaSessionId,
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
@@ -15,6 +15,7 @@ import {
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
 import { journalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
+import { readStructuredAgentSessionDetachedJobs } from '../../native-chat/agent-session-wire/termination/structured-agent-session-detached-jobs'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   closeStructuredAgentSessionChild,
@@ -226,7 +227,11 @@ export function createDeletedBotOrphanSweeper(
         host.reads.subscriberCount(sessionId) === 0 &&
         !guards.isThreadLinked(chatIds) &&
         guards.owesNothing(fromIds, matchIds)
-      if (!eligible(record) || (await hasQueuedRecoverableSubmission(host, sessionId))) {
+      if (
+        !eligible(record) ||
+        (await hasQueuedRecoverableSubmission(host, sessionId)) ||
+        (await readStructuredAgentSessionDetachedJobs(host.deps, sessionId)) !== 'none'
+      ) {
         return false
       }
       return (

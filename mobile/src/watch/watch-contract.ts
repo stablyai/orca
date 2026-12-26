@@ -153,4 +153,3 @@ export type WatchUsage = z.infer<typeof watchUsageSchema>
 export type WatchSnapshot = z.infer<typeof watchSnapshotSchema>
 export type WatchCommand = z.infer<typeof watchCommandSchema>
 export type WatchReply = z.infer<typeof watchReplySchema>
-export type WatchFailureReason = z.infer<typeof watchFailureReason>

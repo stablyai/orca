@@ -16,13 +16,7 @@ import {
 } from './bot-work-row-read'
 import type { BotTurnAddress, BotWorkCheck, BotWorkRecordDeps } from './bot-work-types'
 
-export type {
-  BotTurnAddress,
-  BotWorkCheck,
-  BotWorkRecordDeps,
-  BotWorkWorker,
-  BotWorkWorkspace
-} from './bot-work-types'
+export type { BotTurnAddress, BotWorkWorker, BotWorkWorkspace } from './bot-work-types'
 
 // A stalled host never holds a message back: past this, the turn goes without a note.
 export const BOT_WORK_NOTE_TIMEOUT_MS = 1_500
@@ -190,6 +184,7 @@ export class BotWorkRecord {
         agent: worker?.agent ?? null,
         state: worker?.state ?? null,
         ...(worker?.idle ? { idle: true } : {}),
+        ...(worker?.waitsOnBackground ? { waitsOnBackground: true } : {}),
         ...(worker?.state === 'working' && worker.progressNote
           ? {
               progressNote: cleanBotWorkText(worker.progressNote),
