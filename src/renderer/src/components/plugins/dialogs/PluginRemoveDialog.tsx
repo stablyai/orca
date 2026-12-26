@@ -32,7 +32,9 @@ export function PluginRemoveDialog({
     <Dialog open={Boolean(plugin)} onOpenChange={(open) => !open && !busy && onCancel()}>
       <DialogContent
         surface="security"
-        size="compact"
+        size="confirm"
+        showCloseButton
+        scrollable
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           cancelRef.current?.focus()
@@ -58,11 +60,12 @@ export function PluginRemoveDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button ref={cancelRef} variant="ghost" disabled={busy} onClick={onCancel}>
+          <Button ref={cancelRef} variant="ghost" size="sm" disabled={busy} onClick={onCancel}>
             {t('auto.components.settings.PluginRemoveDialog.cancel', 'Cancel')}
           </Button>
           <Button
             variant="destructive"
+            size="sm"
             disabled={busy || !plugin}
             onClick={() => plugin && onConfirm(plugin.pluginKey)}
           >
