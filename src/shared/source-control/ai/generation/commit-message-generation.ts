@@ -1,12 +1,53 @@
+import { iterateNulDelimitedFields } from '../../../git/commands/nul-delimited-fields'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 import { cleanGeneratedCommitMessage } from './commit-message-agent-output'
 import { limitSection, truncateDiffForPrompt } from './commit-message-prompt'
+
+export const COMMIT_HISTORY_MAX_COMMITS = 15
+// Leaves room under Windows' 30K argv cap alongside staged files and diff budgets.
+const COMMIT_HISTORY_MAX_CHARS = 4_000
+const COMMIT_HISTORY_SEPARATOR = '\n\n---\n\n'
+const COMMIT_HISTORY_ELLIPSIS = '...'
 
 export type CommitMessageDraftContext = {
   branch: string | null
   stagedSummary: string
   stagedPatch: string
+  /** Recent commit messages (subject and body) from HEAD, newest first. Omitted when the template does not reference {commitHistory}. */
+  commitHistory?: string
   /** Workspace-linked GitHub issue number. Omitted entirely when none resolves. */
   linkedIssue?: number | null
+}
+
+/** Parse `git log --format=%B -z` output into bounded, newest-first commit messages. */
+export function formatCommitHistoryFromGitLog(rawNulDelimitedLog: string): string {
+  const kept: string[] = []
+  let totalChars = 0
+  for (const rawRecord of iterateNulDelimitedFields(rawNulDelimitedLog)) {
+    const normalized = rawRecord.replace(/\r\n?/g, '\n').trim()
+    if (!normalized) {
+      continue
+    }
+    if (kept.length === 0) {
+      if (normalized.length > COMMIT_HISTORY_MAX_CHARS) {
+        const cut = sliceAtCodeUnitLimit(
+          normalized,
+          COMMIT_HISTORY_MAX_CHARS - COMMIT_HISTORY_ELLIPSIS.length
+        )
+        return `${cut.trimEnd()}${COMMIT_HISTORY_ELLIPSIS}`
+      }
+      kept.push(normalized)
+      totalChars = normalized.length
+      continue
+    }
+    const addedLength = COMMIT_HISTORY_SEPARATOR.length + normalized.length
+    if (totalChars + addedLength > COMMIT_HISTORY_MAX_CHARS) {
+      break
+    }
+    kept.push(normalized)
+    totalChars += addedLength
+  }
+  return kept.join(COMMIT_HISTORY_SEPARATOR)
 }
 
 type GeneratedCommitMessage = {

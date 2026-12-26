@@ -24,6 +24,11 @@ export function sourceControlVariableDescription(
         'sourceControl.variables.stagedPatch',
         'The staged git patch used for commit-message generation.'
       )
+    case 'commitHistory':
+      return t(
+        'sourceControl.variables.commitHistory',
+        'Recent commit messages (subject and body) from the current branch, newest first. Empty when the repository has no commits yet.'
+      )
     case 'baseBranch':
       return t(
         'sourceControl.variables.baseBranch',

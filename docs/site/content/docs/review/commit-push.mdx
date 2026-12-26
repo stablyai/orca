@@ -35,7 +35,9 @@ Use **Generate pull request details with AI** in the create-review dialog when y
 
 **Generate with AI**, **Generate pull request details with AI**, **Fix with AI**, and **Resolve with AI** are all Source Control AI actions — each one is backed by an **action recipe** that picks the agent, CLI arguments, and prompt template Orca runs when you trigger the action. Edit them under [Settings → Git & Source Control](/docs/settings) → **Action recipes**, either as your global default or scoped to the current repository. For commit messages, pull request details, branch names, and chat names, choose the agent, **Model**, and **Effort** in the action card and save your changes. The commit message model is the default for the other text actions unless they specify their own. Existing Arguments continue to work; when a picker replaces a recognized model or effort flag, Orca removes that flag on save.
 
-Templates can include variables such as `{basePrompt}`, `{branch}`, `{stagedFiles}`, `{stagedPatch}`, and **`{linkedIssue}`** for commit messages; PR details also support `{baseBranch}`, `{currentTitle}`, `{currentBody}`, `{commitSummary}`, `{changedFiles}`, and `{patch}`.
+Templates can include variables such as `{basePrompt}`, `{branch}`, `{stagedFiles}`, `{stagedPatch}`, `{commitHistory}`, and **`{linkedIssue}`** for commit messages; PR details also support `{baseBranch}`, `{currentTitle}`, `{currentBody}`, `{commitSummary}`, `{changedFiles}`, and `{patch}`.
+
+`{commitHistory}` expands to recent commit messages (subject and body) from the current branch, newest first, bounded and truncated to fit prompt limits (or empty when the repository has no commits yet).
 
 `{linkedIssue}` expands to the workspace-linked **GitHub issue number**, or empty when none is linked (including pure Linear/GitLab workspaces). Prefer instructional phrasing — a bare `Fixes #{linkedIssue}` becomes `Fixes #` when unlinked.
 

@@ -26,6 +26,8 @@ const SYNTHETIC_TEXT_GENERATION_CONTEXT: Record<
     branch: 'feature/example',
     stagedFiles: 'M src/example.ts',
     stagedPatch: 'diff --git a/src/example.ts b/src/example.ts',
+    commitHistory:
+      'feat(auth): refresh expired sessions\n\nAvoid forcing a sign-in when the refresh token is still valid.\n\n---\n\nfix(git): handle detached HEAD in status reads',
     linkedIssue: '123'
   },
   pullRequest: {

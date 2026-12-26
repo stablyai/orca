@@ -2,7 +2,14 @@ import type { AiActionId } from './source-control-ai-actions'
 
 /** Key the registry off hover descriptions so an undocumented chip fails compilation. */
 export const SOURCE_CONTROL_ACTION_VARIABLES: Record<AiActionId, SourceControlActionVariable[]> = {
-  commitMessage: ['basePrompt', 'branch', 'stagedFiles', 'stagedPatch', 'linkedIssue'],
+  commitMessage: [
+    'basePrompt',
+    'branch',
+    'stagedFiles',
+    'stagedPatch',
+    'commitHistory',
+    'linkedIssue'
+  ],
   pullRequest: [
     'basePrompt',
     'branch',
@@ -48,6 +55,12 @@ export const SOURCE_CONTROL_ACTION_VARIABLE_INFO = {
     description: 'The staged git patch used for commit-message generation.',
     example: 'diff --git a/src/app.ts b/src/app.ts\n+addActionRecipeDefaults()'
   },
+  commitHistory: {
+    description:
+      'Recent commit messages (subject and body) from the current branch, newest first. Empty when the repository has no commits yet.',
+    example:
+      'feat(auth): refresh expired sessions\n\nAvoid forcing a sign-in when the refresh token is still valid.\n\n---\n\nfix(git): handle detached HEAD in status reads'
+  },
   baseBranch: {
     description: 'The target branch selected in the Create PR composer.',
     example: 'main'
@@ -89,6 +102,24 @@ export const SOURCE_CONTROL_ACTION_VARIABLE_INFO = {
 } satisfies Record<string, SourceControlActionVariableInfo>
 
 export type SourceControlActionVariable = keyof typeof SOURCE_CONTROL_ACTION_VARIABLE_INFO
+
+export const SOURCE_CONTROL_ACTION_TEMPLATE_VARIABLE_RE =
+  /\{\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}\}|\{\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\}/g
+
+export function templateUsesSourceControlActionVariable(
+  template: string | undefined,
+  variable: SourceControlActionVariable
+): boolean {
+  if (!template) {
+    return false
+  }
+  for (const match of template.matchAll(SOURCE_CONTROL_ACTION_TEMPLATE_VARIABLE_RE)) {
+    if ((match[1] ?? match[2]) === variable) {
+      return true
+    }
+  }
+  return false
+}
 
 /** Positive safe integers avoid corrupt issue references and String’s exponent notation at 1e+21. */
 export function isLinkedIssueNumber(linkedIssue: unknown): linkedIssue is number {
