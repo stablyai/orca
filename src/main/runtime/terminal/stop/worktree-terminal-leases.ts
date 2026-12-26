@@ -1,28 +1,22 @@
 import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
-import type {
-  RuntimeWorktreeTerminalSleepState,
-  PtyList
-} from '../records/runtime-terminal-state-records'
+import type { PtyList } from '../records/runtime-terminal-state-records'
 import {
   WorktreeTerminalMutationLock,
   type WorktreeTerminalMutationKind
 } from '../../workspaces/lifecycle/worktree-terminal-mutation-lock'
-import {
-  WorktreeSleepStateMap,
-  hostSleepKey,
-  listSleepWorkspaceId
-} from './worktree-terminal-sleep-key'
+import { hostSleepKey, listSleepWorkspaceId } from './worktree-terminal-sleep-key'
 import { worktreeIdentityKey } from '#shared/worktree/id'
 import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { WORKTREE_TERMINALS_SLEEPING_ERROR } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { WorktreeSleepStates } from './worktree-sleep-states'
 import { terminalSleepClientEvents } from './worktree-terminal-sleep-events'
 
 /** Who may start or stop a worktree's terminals now, and which worktrees' terminals are asleep. */
 export class WorktreeTerminalLeases {
   private readonly lock = new WorktreeTerminalMutationLock()
-  readonly sleepStates = new WorktreeSleepStateMap<RuntimeWorktreeTerminalSleepState>()
+  readonly sleepStates = new WorktreeSleepStates()
 
   constructor(private readonly emitClientEvent: (event: RuntimeClientEvent) => void) {}
 

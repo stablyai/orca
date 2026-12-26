@@ -116,6 +116,25 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
       onStateWritten: (listener) => store.onStateWritten(listener)
     })
   )
+  const emitLifecycleChange = () => {
+    if (pluginService.wantsEvent('workspace.lifecycle.changed')) {
+      pluginService.emitEvent('workspace.lifecycle.changed', {})
+    }
+  }
+  registerRollback(runtime.onLocalWorkspaceSleepChanged(emitLifecycleChange))
+  registerRollback(
+    runtime.onClientEvent(
+      (event) => {
+        if (
+          event.type === 'botsChanged' &&
+          (!event.kinds || event.kinds.some((k) => k === 'bot' || k === 'chats' || k === 'access'))
+        ) {
+          emitLifecycleChange()
+        }
+      },
+      { consumesTerminalSideEffects: false }
+    )
+  )
   registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
   bindDesktopPluginNotices(pluginService, store)
 }

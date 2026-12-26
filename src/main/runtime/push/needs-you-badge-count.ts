@@ -216,7 +216,7 @@ export function subscribeNeedsYouBadgeChanges(
     )
   }
 
-  // Deleting the final bot drops botsChanged when hasBots() turns false, so watch bot writes directly.
+  // Observe local roster changes immediately, before the coalesced botsChanged notice.
   const unsubBotsWritten = source.onBotsWritten?.(() => {
     if (!handlers.isActive() || !botMetadataChanged()) {
       return

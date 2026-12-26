@@ -6,6 +6,7 @@ import { ExpiredSshPaneLeases } from '../../session-lifecycle/projection/expired
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { PtyExecutionContexts } from '../launch/pty-execution-contexts'
 import { ProjectTerminalSpawnAdmission } from '../stop/project-terminal-spawn-admission'
+import { hostSleepKey } from '../stop/worktree-terminal-sleep-key'
 import { WorktreeTerminalLeases } from '../stop/worktree-terminal-leases'
 import { getPtyTerminalState, getTerminalState } from '../wait/terminal-wait-results'
 import { DaemonLaunchNotes } from './daemon-launch-note'
@@ -131,6 +132,14 @@ export class PtyHostPart implements PtyHost {
   /** Live local daemon sessions with no ingested bytes need attachment; existing headless state or snapshot reconciliation means attach already began. */
   isKnownUnattachedLocalDaemonPty(ptyId: string): boolean {
     return this.mainDaemonAttachments.isKnownUnattachedLocal(ptyId)
+  }
+
+  localWorkspaceSleep(workspaceId: string): 'awake' | 'sleeping' | 'unknown' {
+    return this.terminalLeases.sleepStates.localSnapshot(hostSleepKey('local', workspaceId))
+  }
+
+  onLocalWorkspaceSleepChanged(listener: () => void): () => void {
+    return this.terminalLeases.sleepStates.onLocalChange(listener)
   }
 
   acquireWorktreeTerminalSpawn(
