@@ -1,7 +1,9 @@
 import { isTrustedBrowserRenderer } from '../../../ipc/browser/browser-renderer-trust'
 import { resolveRendererWebContents } from '../browser-guest-renderer-target'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
-import { setupGuestContextMenu } from '../input/browser-guest-context-menu'
+import {
+  setupGuestContextMenu,
+  type BuildExtensionPageContextMenu
+} from '../input/browser-guest-context-menu'
 import { setupGrabShortcutForwarding } from '../input/shortcuts/browser-guest-grab-shortcuts'
 import { setupGuestMouseWheelZoomForwarding } from '../input/browser-guest-wheel-zoom'
 import { setupGuestShortcutForwarding } from '../input/shortcuts/browser-guest-shortcut-forwarding'
@@ -12,13 +14,14 @@ import {
   trackHistorySwipe
 } from '../input/history-swipe-tracking'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
-import type { BrowserManagerSettings } from './browser-manager-state'
+import type { BrowserManagerSettings } from './browser-manager-settings'
 
 type BrowserPageInputListenersHost = {
   readonly rendererIdByPageId: ReadonlyMap<string, number>
   readonly worktreeIdByPageId: ReadonlyMap<string, string>
   readonly workspaceIdByPageId: ReadonlyMap<string, string>
   settings: () => BrowserManagerSettings | undefined
+  buildExtensionMenu: BuildExtensionPageContextMenu
   floatingWorkspaceShortcutsActive: () => boolean
   shouldForwardDictationShortcut: () => boolean
   rendererForPage: (browserPageId: string) => Electron.WebContents | null
@@ -96,7 +99,8 @@ export class BrowserPageInputListeners {
       setupGuestContextMenu({
         browserTabId,
         guest,
-        resolveRenderer: (tabId) => this.host.rendererForPage(tabId)
+        resolveRenderer: (tabId) => this.host.rendererForPage(tabId),
+        buildExtensionMenu: (contents, params) => this.host.buildExtensionMenu(contents, params)
       })
     )
   }

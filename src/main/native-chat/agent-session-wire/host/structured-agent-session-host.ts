@@ -154,12 +154,10 @@ export class StructuredAgentSessionHost {
 
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
   loadedSessionIds = this.sessions.loadedSessionIds
-  startingSessionIds = (): string[] => [
-    ...new Set([
-      ...this.runtimeState.startFlights.startingSessionIds(),
-      ...this.runtimeState.acquireAborts.activeSessionIds()
-    ])
-  ]
+  startingSessionIds = (): string[] => {
+    const { startFlights, acquireAborts } = this.runtimeState
+    return [...new Set([...startFlights.startingSessionIds(), ...acquireAborts.activeSessionIds()])]
+  }
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
   assessUpdateChats = (stillFenced?: () => boolean, allowRestartResume?: boolean) =>
     assessUpdateChats(this.collaborators(), stillFenced, allowRestartResume)
@@ -237,7 +235,7 @@ export class StructuredAgentSessionHost {
   stopDelivery = () => {
     this.clientDelivery.stopDelivery()
     ;[this.conversationDelivery, this.queued.drain, this.background].forEach((d) => d.dispose())
-    ;[this.usageLimitContinue, this.idleCompaction].forEach((background) => background.dispose())
+    ;[this.usageLimitContinue, this.idleCompaction, this.checkpoints].forEach((d) => d.dispose())
   }
 
   async flushAllStreamedEvents(options?: { trigger?: 'quit' | 'update' }): Promise<void> {
@@ -261,6 +259,7 @@ export class StructuredAgentSessionHost {
     })
 
   send = this.conversationCommands.send
+  closeLostSend = this.conversationCommands.closeLostSend
 
   queuedMessageSend = this.queued.queuedMessageSend
   queuedMessagesSendAll = this.queued.queuedMessagesSendAll

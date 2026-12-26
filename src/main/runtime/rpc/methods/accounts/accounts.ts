@@ -1,5 +1,6 @@
-import { desktopSelection } from '../../../../providers/accounts/host-account-mutation-queue'
-import { MANUAL_SWITCH_METHODS, desktop } from './manual-switch-methods'
+import { manualSwitch } from '../../../agent-session/installation/manual-switch-offer'
+import { usageLimitedAgents } from '../../../agent-session/installation/manual-switch-limited-agents'
+import { ACCOUNT_SELECTION_METHODS, desktop } from './manual-switch-methods'
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
@@ -11,6 +12,8 @@ import { HostAccountSignInFlows } from '../../../agent-session/environment/host-
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
 import {
+  UsageLimitedAgentsParams,
+  ContinueLimitedAgentsParams,
   AccountsUnsubscribeParams,
   BeginClaudeSignInParams,
   FinishClaudeSignInParams,
@@ -20,9 +23,6 @@ import {
   type ExplicitUsageRefreshProvider,
   ListAccountsParams,
   RemoveAccountParams,
-  SelectAccountParams,
-  SelectClaudeAccountParams,
-  SelectCodexAccountForTargetParams,
   HostAccountSignInStartParams,
   HostAccountSignInWaitParams,
   HostAccountSignInFlowParams,
@@ -107,7 +107,24 @@ async function refreshExplicitProviderUsage(
 }
 
 const ACCOUNT_METHOD_DEFINITIONS = [
-  ...MANUAL_SWITCH_METHODS,
+  defineMethod({
+    name: 'accounts.usageLimitedAgents',
+    ...notShared('accounts-admin'),
+    params: UsageLimitedAgentsParams,
+    handler: (params, ctx) =>
+      'version' in params
+        ? manualSwitch(ctx.runtime, desktop(ctx), params)
+        : usageLimitedAgents(ctx.runtime, params)
+  }),
+  defineMethod({
+    name: 'accounts.continueLimitedAgents',
+    ...notShared('accounts-admin'),
+    params: ContinueLimitedAgentsParams,
+    handler: (params, ctx) =>
+      'version' in params
+        ? manualSwitch(ctx.runtime, desktop(ctx), params)
+        : usageLimitedAgents(ctx.runtime, params, params)
+  }),
   // Only the owning desktop pushes this host's account launch environment, including WSL.
   defineMethod({
     name: 'accounts.setHostLaunchEnv',
@@ -178,40 +195,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       return runtime.getAccountsSnapshot()
     }
   }),
-  defineMethod({
-    name: 'accounts.selectClaude',
-    ...notShared('accounts-admin'),
-    params: SelectClaudeAccountParams,
-    handler: async ({ accountId, ...options }, ctx) =>
-      desktopSelection(
-        ctx.runtime.selectClaudeAccount(accountId, options),
-        accountId,
-        options.movesRunningSessions ? desktop(ctx) : undefined
-      )
-  }),
-  defineMethod({
-    name: 'accounts.selectCodex',
-    ...notShared('accounts-admin'),
-    params: SelectAccountParams,
-    handler: async (params, ctx) =>
-      desktopSelection(
-        ctx.runtime.selectCodexAccount(params.accountId),
-        params.accountId,
-        desktop(ctx)
-      )
-  }),
-  defineMethod({
-    // Use a distinct RPC: old hosts strip unknown target fields and could otherwise clear the host slot.
-    name: 'accounts.selectCodexForTarget',
-    ...notShared('accounts-admin'),
-    params: SelectCodexAccountForTargetParams,
-    handler: async (params, ctx) =>
-      desktopSelection(
-        ctx.runtime.selectCodexAccountForTarget(params.accountId, params.target),
-        params.accountId,
-        params.target.runtime === 'host' ? desktop(ctx) : undefined
-      )
-  }),
+  ...ACCOUNT_SELECTION_METHODS,
   defineMethod({
     name: 'accounts.consumeCodexResetCredit',
     ...notShared('accounts-admin'),

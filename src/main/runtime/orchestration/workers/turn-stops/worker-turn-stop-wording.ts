@@ -37,7 +37,9 @@ export function describeStopSubject(stop: WorkerTurnStop): string {
             ? "Worker's mailbox notice may not have been submitted"
             : stop.startEvidence?.continuePrompt
               ? "Worker's continue prompt may not have been submitted"
-              : WORKER_STOP_SUBJECTS[stop.reason]
+              : stop.closedBy
+                ? 'Worker closed by the user'
+                : WORKER_STOP_SUBJECTS[stop.reason]
 }
 
 const AUTO_CONTINUED_NOTE =
@@ -250,6 +252,9 @@ function describeNextStep(
       'Its Dispatch is closed as failed, and its task has failed too many times to be retried automatically. Tell the user.'
     ]
   }
+  if (stop.closedBy) {
+    return ['Do not start it again unless the user asks.']
+  }
   if (stop.settled === 'failed') {
     // A Task Orca put back to ready starts afresh; --retry-of also takes a local attempt's, keeping its retry chain.
     const start = `orchestration worker-start --task ${taskId}${taskReady ? '' : ` --retry-of ${dispatchId}`}`
@@ -269,9 +274,13 @@ function describeNextStep(
     ]
   }
   if (stop.reason === 'start-blocked') {
-    const by = stop.blockedStart ? ` by ${new Date(stop.blockedStart.readyBy).toISOString()}` : ''
+    const readyBy = stop.blockedStart?.readyBy
+    const limit =
+      readyBy === undefined
+        ? ''
+        : ` If it isn't ready by ${new Date(readyBy).toISOString()}, the start fails and you're told then.`
     return [
-      `Tell the user what it shows and ask them to answer it in that terminal; a new start would stop at the same screen. Orca types the brief once the agent is ready and you're told when it reports. If it isn't ready${by}, the start fails and you're told then. Meanwhile, carry on with other work or end your turn.`,
+      `Tell the user what it shows and ask them to answer it in that terminal; a new start would stop at the same screen. Orca types the brief once the agent is ready and you're told when it reports.${limit} Meanwhile, carry on with other work or end your turn.`,
       `If the user doesn't want to, stop it with your Orca CLI's \`orchestration worker-stop --dispatch ${dispatchId}\`.`
     ]
   }

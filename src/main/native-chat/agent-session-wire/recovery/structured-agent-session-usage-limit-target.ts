@@ -19,6 +19,15 @@ export class UsageLimitTarget implements TargetAccount {
   }
 }
 
+// Only this in-memory refusal was produced by the stale target check for the current send.
+export const staleUsageLimitRefusal = agentSessionFailureFact('notDelivered', {
+  neverReachedAgent: true,
+  refusal: {
+    code: 'agent_session_operation_invalid',
+    details: { reason: 'continuationSuperseded' }
+  }
+})
+
 export function staleUsageLimitRejection(
   selection: RestartSelection | undefined,
   id: string | null
@@ -31,14 +40,8 @@ export function staleUsageLimitRejection(
   ) {
     return undefined
   }
-  return agentSessionFailureWords(
-    agentSessionFailureFact('notDelivered', {
-      neverReachedAgent: true,
-      refusal: {
-        code: 'agent_session_operation_invalid',
-        details: { reason: 'continuationSuperseded' }
-      }
-    }),
-    { surface: 'rejection', retryControl: true }
-  )
+  return agentSessionFailureWords(staleUsageLimitRefusal, {
+    surface: 'rejection',
+    retryControl: true
+  })
 }

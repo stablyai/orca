@@ -5,9 +5,8 @@ import type {
 } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { reportInterruptedChatWorker } from './interrupted-chat-worker'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
-import { reportChatWorkerExit } from './chat-worker-provider-death'
+import { reportChatWorkerStop } from './chat-worker-provider-death'
 import { chatWorkerRemoteAttachment } from './worker-turn-failure-settlement'
 import { workerTurnStopDispatchId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
@@ -26,7 +25,10 @@ function assignment(db: OrchestrationDb | null, sessionId: string) {
     return null
   }
   const id = workerTurnStopDispatchId(target)
-  const state = target.kind === 'local' ? db.getWorkerDispatch(id)?.state : target.attachment.state
+  const state =
+    target.kind === 'local'
+      ? db.workerDispatches.getWorkerDispatch(id)?.state
+      : target.attachment.state
   if (state !== undefined && state !== 'ready') {
     return false
   }
@@ -95,12 +97,11 @@ export class ChatWorkerMoves {
     }
     const interrupted = () => {
       if (db && initial && turn && current()) {
-        reportInterruptedChatWorker(
+        reportChatWorkerStop(
           db,
           initial.target,
           initial.key.from,
-          sessionId,
-          turn.turnId,
+          { sessionId, interruptedTurn: turn.turnId },
           deps
         )
       }
@@ -133,7 +134,7 @@ export class ChatWorkerMoves {
           return
         }
         if (result.exitProven && status === 'lost') {
-          reportChatWorkerExit(
+          reportChatWorkerStop(
             db,
             initial.target,
             initial.key.from,

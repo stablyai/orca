@@ -90,7 +90,7 @@ export class OrchestrationMailboxNotificationCoordinator<
         return (
           // Mirrors deliver(): an unfiltered waiter preempts recovery too.
           !hasUnfilteredOrchestrationWaiter(waiters) &&
-          (db.getPendingMailboxPointerMessages(mailboxHandle).length > 0 ||
+          (db.mailboxPointers.getPendingMailboxPointerMessages(mailboxHandle).length > 0 ||
             selectOrchestrationPointerBatch({
               db,
               mailboxHandle,
@@ -174,7 +174,7 @@ export class OrchestrationMailboxNotificationCoordinator<
     const dbAtFailure = this.deps.getDb()
     const retry = async (refused?: EscalationRetryConditions) => {
       const db = this.deps.getDb()
-      const message = db?.getMessageById(id)
+      const message = db?.inbox.getMessageById(id)
       if (
         !db ||
         db !== dbAtFailure ||
@@ -186,7 +186,7 @@ export class OrchestrationMailboxNotificationCoordinator<
       ) {
         return false
       }
-      const run = db.getRunRaw(message.run_id)
+      const run = db.runs.getRunRaw(message.run_id)
       const mailbox = message.to_handle
       if (
         !run ||
@@ -251,8 +251,9 @@ export class OrchestrationMailboxNotificationCoordinator<
 
   /** Also called when PTY records are pruned without an exit callback. */
   forgetReleasedPointerPty(ptyId: string): void {
+    this.deps.pointerDelivery.holds.forgetPty(ptyId)
     try {
-      this.deps.getDb()?.forgetReleasedPointerPty(ptyId)
+      this.deps.getDb()?.mailboxPointers.forgetReleasedPointerPty(ptyId)
     } catch {
       // Runtime teardown can close the DB before the last PTY exit is handled.
     }
@@ -295,7 +296,7 @@ export class OrchestrationMailboxNotificationCoordinator<
     )
     const directTypes = routed.hasMore
       ? []
-      : (this.deps.getDb()?.getUnreadDirectMessageTypes(handle) ?? [])
+      : (this.deps.getDb()?.foreignDirectMail.getUnreadDirectMessageTypes(handle) ?? [])
     return {
       mailboxHandle: directTypes.length > 0 ? handle : null,
       forwarded: routed.mailboxes,

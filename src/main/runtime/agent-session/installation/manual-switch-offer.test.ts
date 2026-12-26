@@ -157,6 +157,7 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
           userConfigDir: () => home,
           systemDefaultHome: () => home,
           copiedLoginIntoSystemDefault: () => false,
+          copiedLoginIntoSystemDefaultAsync: async () => false,
           coveredBySystemDefault: () => false,
           userHome: home,
           systemDefaultLoginAsync: async () => null
@@ -190,6 +191,7 @@ it('moves all twelve counted chats when the last turn ends while two moves are i
     expect(await answer(offer.offerId)).toEqual({ action: 'admitted' })
     await vi.waitFor(() => expect(moved).toHaveLength(2))
     const active = (await rig.host.currentWork(id))!.activeTurn()!
+    assert(active.item.body.kind === 'turn')
     await rig.journal().appendItem(
       { provider: 'codex', threadId, turnId: 'work', ordinal: 0 },
       {

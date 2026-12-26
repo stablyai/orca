@@ -34,6 +34,7 @@ import {
 } from './structured-agent-session-send-preparation'
 import {
   cancelPlan,
+  type CancelRequest,
   sendPlan,
   setOptionPlan,
   type MutationPlan
@@ -123,13 +124,7 @@ export function sendStructuredAgentSessionTurn(
 export function cancelStructuredAgentSessionTurn(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: {
-    envelope: AgentSessionMutationEnvelope
-    turnId?: string
-    scope?: 'background-tasks'
-    taskId?: string
-    prompt?: { itemId: string; expectedRevision: number }
-  },
+  params: CancelRequest,
   surface: ChatStopSurface = {}
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.scope) {
@@ -151,11 +146,13 @@ export function cancelStructuredAgentSessionTurn(
             targets.map((target) => target.providerId)
           ),
         // At rest, Stop all can end unlisted work with its agent.
-        ...(params.taskId === undefined
-          ? {
-              unlisted: { present: () => context.childWorkIncomplete(sessionId), stop: stopAll }
-            }
-          : {})
+        ...(params.commandsOnly
+          ? { commandContext: context }
+          : params.taskId === undefined
+            ? {
+                unlisted: { present: () => context.childWorkIncomplete(sessionId), stop: stopAll }
+              }
+            : {})
       }),
       openForProviderWrite(context, params.envelope)
     )

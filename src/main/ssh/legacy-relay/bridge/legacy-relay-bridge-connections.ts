@@ -46,7 +46,7 @@ export function createLegacyRelayBridgeConnections(deps: {
         primary.getReusableCredentials() ?? undefined
       ))
   const sides: Side[] = []
-  let primaryChannels = 0
+  const primaryBudgets = new WeakMap<SshConnection, { generation: number; channels: number }>()
   // A sign-in a side could not repeat stays unrepeatable for this primary; retry after it reconnects.
   let sidesRefusedFor: SshConnection | null = null
   let disposed = false
@@ -134,21 +134,28 @@ export function createLegacyRelayBridgeConnections(deps: {
     command: string,
     options: SshExecOptions | undefined
   ): Promise<ClientChannel> => {
+    const generation = primary.getConnectGeneration()
+    let budget = primaryBudgets.get(primary)
+    if (budget?.generation !== generation) {
+      // Channels from before a reconnect are dead, but report 'close' only once a silent shared login ends.
+      budget = { generation, channels: 0 }
+      primaryBudgets.set(primary, budget)
+    }
     // An over-budget relay stays unverifiable and its shell keeps running; the host stays usable.
-    if (primaryChannels >= RELAY_CHANNELS_ON_PRIMARY) {
+    if (budget.channels >= RELAY_CHANNELS_ON_PRIMARY) {
       console.warn('[legacy-relay] relay channel budget on the target connection is full')
       throw new Error(LEGACY_RELAY_CHANNEL_BUDGET_EXHAUSTED)
     }
-    primaryChannels += 1
+    budget.channels += 1
     let channel: ClientChannel
     try {
       channel = await primary.exec(command, options)
     } catch (error) {
-      primaryChannels -= 1
+      budget.channels -= 1
       throw error
     }
     releaseOnClose(channel, () => {
-      primaryChannels -= 1
+      budget.channels -= 1
     })
     return channel
   }

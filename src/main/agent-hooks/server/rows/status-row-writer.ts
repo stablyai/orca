@@ -1,0 +1,115 @@
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { withHeldChildWaitMainAgent } from '../claude/claude-permission-rows'
+import type { StatusPersistence } from '../persistence/status-persistence'
+import type { HookStatusRows } from './hook-status-rows'
+import type { RuntimeObservedPanes } from './runtime-observed-panes'
+import type { StatusPublisher } from './status-publisher'
+import type { StatusRowCommits } from './status-row-commits'
+import type { EnrichedAgentHookEventPayload } from './status-row-types'
+
+type Row = EnrichedAgentHookEventPayload
+
+type RowWrite = {
+  /** The row subscribers last saw. */
+  rowBefore: Row | undefined
+  onCommitted?: () => void
+}
+
+/** Writes the row an event led to, then tells its followers, the saved file and readers, in that order. */
+export class StatusRowWriter {
+  constructor(
+    private readonly parts: {
+      rows: Pick<HookStatusRows, 'write'>
+      observedPanes: Pick<RuntimeObservedPanes, 'observe' | 'forget'>
+      commits: Pick<StatusRowCommits, 'commit' | 'commitApplied'>
+      persistence: Pick<StatusPersistence, 'schedule'>
+      publisher: Pick<StatusPublisher, 'publish'>
+    }
+  ) {}
+
+  writeNextRow(
+    row: Row,
+    {
+      rowBefore,
+      onCommitted,
+      fromAgentHook,
+      authorityRestartId
+    }: RowWrite & { fromAgentHook: boolean; authorityRestartId?: string }
+  ): Row | undefined {
+    // Other restored children can still hold the aggregate open; keep liveness reconciliation eligible.
+    if (row.restoredUnconfirmed) {
+      this.parts.observedPanes.forget(row.paneKey)
+    } else {
+      this.parts.observedPanes.observe(row.paneKey)
+    }
+    if (!this.parts.rows.write(row)) {
+      return undefined
+    }
+    onCommitted?.()
+    this.parts.commits.commitApplied(rowBefore, row, fromAgentHook)
+    // Structured rows serialize nothing; skip the persistence walk for streaming chat updates.
+    if (!row.structuredHost) {
+      this.parts.persistence.schedule()
+    }
+    this.parts.publisher.publish(authorityRestartId ? { ...row, authorityRestartId } : row)
+    return row
+  }
+
+  /** A provider session with no status of its own: it claims no live work. */
+  writeResumeIdentity(row: Row, rowBefore: Row | undefined): Row | undefined {
+    this.parts.observedPanes.forget(row.paneKey)
+    if (!this.parts.rows.write(row)) {
+      return undefined
+    }
+    this.parts.commits.commit(rowBefore, row)
+    this.parts.persistence.schedule()
+    this.parts.publisher.publish(row)
+    return row
+  }
+
+  /** A replayed prompt of the accepted turn: the row resumes it, and no reader sees a transition. */
+  writeResumedTurn(
+    resumed: Row,
+    rowBefore: Row | undefined,
+    onCommitted: (() => void) | undefined
+  ): Row | undefined {
+    if (!this.parts.rows.write(resumed)) {
+      return undefined
+    }
+    onCommitted?.()
+    this.parts.observedPanes.observe(resumed.paneKey)
+    this.parts.commits.commit(rowBefore, resumed)
+    this.parts.persistence.schedule()
+    return resumed
+  }
+
+  /** An open Claude permission dialog keeps the row; the event may still add main-agent progress. */
+  holdClaudePermission(
+    previous: Row,
+    incoming: AgentHookEventPayload,
+    { rowBefore, onAccepted, onCommitted }: RowWrite & { onAccepted?: () => void }
+  ): Row | undefined {
+    const held = withHeldChildWaitMainAgent(previous, incoming)
+    // Child prompts preserve main-agent progress and its paired shell evidence; the main agent's own waits do not.
+    if (previous.toolAgentId) {
+      onAccepted?.()
+    }
+    if (held !== previous) {
+      if (!this.parts.rows.write(held)) {
+        return undefined
+      }
+      if (previous.toolAgentId) {
+        onCommitted?.()
+      }
+      this.parts.persistence.schedule()
+    } else if (previous.toolAgentId) {
+      onCommitted?.()
+    }
+    this.parts.commits.commit(rowBefore, held)
+    // Pushed readers need main-agent changes already visible in snapshots.
+    if (held.payload !== previous.payload) {
+      this.parts.publisher.publish(held)
+    }
+    return held
+  }
+}
