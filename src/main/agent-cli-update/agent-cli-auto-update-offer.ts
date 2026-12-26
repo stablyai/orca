@@ -91,4 +91,5 @@ export async function localOffer(
   if (targetVersion && compareAppVersions(targetVersion, installedVersion) > 0) {
     return { local, cli, installedVersion, targetVersion, settings, channel: 'latest' as const }
   }
+  return undefined
 }

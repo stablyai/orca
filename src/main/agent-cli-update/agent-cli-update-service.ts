@@ -207,9 +207,8 @@ async function updateAgentCli(
   }
   const initial = run.auto
   const local = initial?.local
-  const version = await installedVersion(agent, cli, initial ? 'fresh' : false, local, () =>
-    run.auto === initial && !!initial?.valid()
-  )
+  const current = () => run.auto === initial && !!initial?.valid()
+  const version = await installedVersion(agent, cli, initial ? 'fresh' : false, local, current)
   if (run.auto && (!version || !isValidAppVersion(version))) {
     return { ok: false, output: "Couldn't verify update" }
   }
@@ -261,7 +260,7 @@ async function updateAgentCli(
     // The update may move the binary or leave its launcher untouched, so the CLI a new chat finds is read anew.
     const found = await findOwnAgentCli(agent, settings).catch(() => null)
     if (local && initial) {
-      return verifyLocal(local, cli, found, initial.targetVersion, result)
+      return await verifyLocal(local, cli, found, initial.targetVersion, result)
     }
     const updated = found ?? cli
     const after = await installedVersion(agent, updated, 'fresh')

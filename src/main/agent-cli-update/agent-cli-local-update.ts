@@ -47,7 +47,7 @@ async function layout(agent: LocalAgent, cli: OwnAgentCli) {
   const dirs = new Set<string>()
   const stamps: string[] = []
   async function owned(path: string, link?: string) {
-    requireLayout(path.startsWith(home + '/') && path.split('/').length < 32)
+    requireLayout(path.startsWith(`${home}/`) && path.split('/').length < 32)
     for (let dir = dirname(path); !dirs.has(dir); dir = dirname(dir)) {
       const stat = await lstat(dir)
       requireLayout(stat.isDirectory() && stat.uid === process.getuid?.() && !(stat.mode & 0o022))
@@ -78,12 +78,12 @@ async function layout(agent: LocalAgent, cli: OwnAgentCli) {
     return JSON.parse(Buffer.from(await readFileHead(path, 65536)).toString())
   }
   const bin = dirname(program)
-  const child = { ...env, PATH: bin + ':' + env.PATH }
+  const child = { ...env, PATH: `${bin}:${env.PATH}` }
   if (agent === 'opencode2') {
     requireLayout(program === join(home, '.opencode/bin/opencode2') && realPath === program)
     await owned(program)
     requireLayout(Buffer.from(await readFileHead(program, 64)).toString() === shim)
-    requireLayout((await absent(program + '.cmd')) && (await absent(program + '.exe')))
+    requireLayout((await absent(`${program}.cmd`)) && (await absent(`${program}.exe`)))
     const binary = join(bin, 'opencode')
     await native(binary)
     return { program: binary, env: child, stamps, version: undefined }
@@ -113,12 +113,12 @@ async function layout(agent: LocalAgent, cli: OwnAgentCli) {
   const payload = await manifest(join(platform, 'package.json'))
   const meta = await manifest(join(root, 'codex-package.json'))
   requireLayout(name === '@openai/codex' && typeof version === 'string' && stable(agent, version))
-  requireLayout(payload.name === name && payload.version === version + '-darwin-arm64')
+  requireLayout(payload.name === name && payload.version === `${version}-darwin-arm64`)
   requireLayout(meta.version === version && meta.entrypoint === 'bin/codex')
   const binary = join(root, 'bin/codex')
   await native(binary)
   Object.assign(child, {
-    PATH: tools + ':' + child.PATH,
+    PATH: `${tools}:${child.PATH}`,
     npm_config_prefix: prefix,
     CODEX_MANAGED_PACKAGE_ROOT: pkg,
     CODEX_MANAGED_BY_NPM: '1'

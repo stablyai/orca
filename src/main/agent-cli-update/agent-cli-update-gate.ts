@@ -56,7 +56,7 @@ export async function updateThroughGate(
 ): Promise<AgentCliUpdateRunResult> {
   const gate = gateFor(agent)
   const family = openCode(agent) ? [gateFor('opencode'), gateFor('opencode2')] : [gate]
-  const waits = family.flatMap((g) => [...g.checks, g.update])
+  const waits = family.flatMap((g) => (g.update ? [...g.checks, g.update] : [...g.checks]))
   const running = Promise.allSettled(waits).then(update)
   for (const member of family) {
     member.update = running
