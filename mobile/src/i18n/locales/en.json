@@ -1170,7 +1170,8 @@
       "moreActions": "More actions",
       "automations": "Automations",
       "sharedLinks": "Shared links",
-      "mcpServers": "MCP servers"
+      "mcpServers": "MCP servers",
+      "plugins": "Plugins"
     },
     "deleteConfirm": {
       "changes_one": "{{count}} uncommitted change",
@@ -1383,7 +1384,8 @@
       "workspace": "Workspace",
       "automations": "Automations",
       "mcpServers": "MCP servers",
-      "editComputer": "Edit computer"
+      "editComputer": "Edit computer",
+      "plugins": "Plugins"
     }
   },
   "notifications": {
@@ -10690,5 +10692,16 @@
       "spam": "Comment by {{author}} marked as spam",
       "hidden": "Hidden comment by {{author}}"
     }
+  },
+  "plugins": {
+    "title": "Plugins",
+    "unavailable": "Update Orca on this computer to see its plugins here",
+    "updateApp": "Update Orca Mobile to see plugin panels",
+    "connecting": "Connecting…",
+    "reading": "Reading plugins…",
+    "empty": "No plugin on this computer shows a panel on the phone",
+    "emptyHint": "A plugin with a worker lists its panel here when its manifest sets \"mobile\": true.",
+    "panelGone": "This panel is no longer available on this computer",
+    "opening": "Opening {{panel}}…"
   }
 }

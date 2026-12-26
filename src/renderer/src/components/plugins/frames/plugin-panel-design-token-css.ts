@@ -6,7 +6,7 @@ import { pluginEvent } from '../../../../../shared/plugins/frames/plugin-protoco
 import {
   PANEL_SHELL_COLOR_SCHEME_PLACEHOLDER,
   PANEL_SHELL_TOKENS_PLACEHOLDER
-} from '../../../../../shared/plugins/frames/plugin-panel-shell'
+} from '../../../../../shared/plugins/frames/plugin-panel-shell-placeholders'
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../../../../shared/plugins/frames/plugin-panel-design-tokens'
 import type { PluginFrameWindow } from './plugin-frame-host-lanes'
 

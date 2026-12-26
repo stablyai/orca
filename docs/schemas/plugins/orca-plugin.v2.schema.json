@@ -648,6 +648,14 @@
             "close",
             "keep"
           ]
+        },
+        "mobile": {
+          "description": "Whether Orca Mobile lists this panel under Plugins for the computer it runs on. Off by default. Only `html` panels of a plugin with a worker (`trusted-worker`) show there: a `components` panel, or a panel of a plugin without a worker, ignores it, with a warning, because the phone's frame still resolves `dns-prefetch` and `preconnect` host names. On the phone the page runs as the browser client runs it, in a sandboxed frame with `connect-src 'none'`: `entry` must be one self-contained document (inline its CSS and scripts; relative files do not load), it calls its worker with `orca.plugin.request` and reads its store and settings as on desktop, but gets no worker posts (`orca.plugin.on`) or events, so poll instead; and it has no `orca.shell` or `orca.files`, since Orca cannot verify a press there.",
+          "x-orca-since": "1.4.315",
+          "examples": [
+            true
+          ],
+          "type": "boolean"
         }
       },
       "required": [
