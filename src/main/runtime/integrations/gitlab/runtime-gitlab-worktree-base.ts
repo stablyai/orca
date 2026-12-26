@@ -1,5 +1,5 @@
 import type { GitLabMrStartPoint } from '../../../../shared/worktree/types'
-import { isMissingRemoteRefGitError } from '../../../../shared/git/refs/git-missing-remote-ref'
+import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { requireRepoLocalGitRoute } from '../../../workspaces/execution-host/repo-execution-host'

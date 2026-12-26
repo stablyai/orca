@@ -12,6 +12,7 @@ import {
 import { createDirectWorkItemWorktree } from '@/lib/workspace/creation/work-item/launch-work-item-direct-worktree-create'
 import {
   directWorkItemFailureReporter,
+  resolveMrBaseErrorMessage,
   resolvePrHeadErrorMessage,
   unavailableAgentErrorMessage
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-messages'
@@ -37,7 +38,6 @@ import type { LaunchWorkItemDirectArgs } from '@/lib/workspace/creation/work-ite
 import { prepareDirectWorkItemAgentLaunch } from '@/lib/workspace/creation/work-item/launch-work-item-direct-route-preparation'
 import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { translate } from '@/i18n/i18n'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 /** Create/activate a workspace and deliver work-item context to its agent. Setup decisions, unresolved repos or unavailable agents fall back to the modal; paste failures retain the usable workspace and surface a notice. */
@@ -83,28 +83,18 @@ export async function launchWorkItemDirect(
       itemNumber
     )
     let reviewStart: GitHubPrStartPoint | GitLabMrStartPoint | undefined
-    if (!baseBranch && itemType === 'pr' && itemNumber) {
+    if (!baseBranch && itemNumber && itemType !== 'issue') {
+      const resolveStartPoint =
+        itemType === 'pr' ? resolveDirectPrStartPoint : resolveDirectMrStartPoint
       try {
-        // Direct Use PR bypasses the picker but still needs its resolved head before git worktree add.
-        reviewStart = await resolveDirectPrStartPoint(repoId, itemNumber, context.target, item)
-      } catch {
-        if (args.signal?.aborted) {
-          return 'cancelled'
-        }
-        reportFailure(resolvePrHeadErrorMessage())
-        openModalFallback()
-        return false
-      }
-    } else if (!baseBranch && itemType === 'mr' && itemNumber) {
-      try {
-        reviewStart = await resolveDirectMrStartPoint(repoId, itemNumber, context.target, item)
+        // Direct launch bypasses the picker but still needs the review's resolved head before git worktree add.
+        reviewStart = await resolveStartPoint(repoId, itemNumber, context.target, item)
       } catch (error) {
         if (args.signal?.aborted) {
           return 'cancelled'
         }
         reportFailure(
-          readIpcErrorDetail(error) ??
-            translate('auto.hooks.useComposerState.5f3d2c8a1b', 'Failed to resolve MR base.')
+          itemType === 'pr' ? resolvePrHeadErrorMessage() : resolveMrBaseErrorMessage(error)
         )
         openModalFallback()
         return false
