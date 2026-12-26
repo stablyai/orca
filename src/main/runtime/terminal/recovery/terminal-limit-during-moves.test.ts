@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import * as shutdown from '../../../host/host-shutdown-state'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { HostAccountMutationQueue } from '../../../providers/accounts/host-account-mutation-queue'
 import {
   MANAGED_ACCOUNT_LANES,

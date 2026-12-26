@@ -1,5 +1,5 @@
 import { claudeChatSidecar } from '../../claude/structured/launch/claude-chat-account'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   processEnvWithoutAgentSession,
