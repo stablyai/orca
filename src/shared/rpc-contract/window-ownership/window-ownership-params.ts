@@ -1,3 +1,4 @@
+import { RepoWithHost } from '../github/github-repo-target-params'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -91,4 +92,15 @@ export const WindowMoveTabsParams = lazyZodSchema(() =>
     tabIds: z.array(z.string().min(1)).min(1),
     target: z.object({ windowKey: z.string().min(1) })
   })
+)
+
+export const WindowProjectFoldsParams = lazyZodSchema(() =>
+  z.strictObject({ windowKey: z.string().trim().min(1).optional() })
+)
+
+export const WindowSetProjectCollapsedParams = lazyZodSchema(() =>
+  RepoWithHost.extend({
+    ...WindowProjectFoldsParams.shape,
+    collapsed: z.boolean()
+  }).strict()
 )

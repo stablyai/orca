@@ -1,3 +1,6 @@
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { repoFoldReader, setRepoCollapsed } from './repo-folds'
 import type {
   RuntimeRepoList,
   RuntimeRepoSearchRefs
@@ -52,10 +55,14 @@ async function setRepoHidden(
 }
 
 export const REPO_HANDLERS: Record<string, CommandHandler> = {
-  'repo list': async ({ client, json }) => {
-    const result = await client.call<RuntimeRepoList>('repo.list')
-    printResult(result, json, formatRepoList)
+  'repo list': async (ctx) => {
+    const response = await ctx.client.call<RuntimeRepoList>('repo.list')
+    const readFold = await repoFoldReader(ctx)
+    const result = { ...response.result, repos: response.result.repos.map(readFold) }
+    printResult({ ...response, result }, ctx.json, formatRepoList)
   },
+  'repo collapse': (ctx) => setRepoCollapsed(ctx, true),
+  'repo expand': (ctx) => setRepoCollapsed(ctx, false),
   'repo add': async ({ flags, client, cwd, json }) => {
     const repoPath = getRequiredStringFlag(flags, 'path')
     const kind = getOptionalRepoKind(flags)
@@ -81,11 +88,21 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
       })
     printResult(result, json, formatRepoShow)
   },
-  'repo show': async ({ flags, client, json }) => {
-    const result = await client.call<{ repo: Record<string, unknown> }>('repo.show', {
-      repo: getRequiredStringFlag(flags, 'repo')
+  'repo show': async (ctx) => {
+    const host = await resolveHostFlagTarget(ctx.flags, ctx.client)
+    const response = await ctx.client.call<{ repo: Repo }>('repo.show', {
+      repo: getRequiredStringFlag(ctx.flags, 'repo'),
+      ...(host ? { repoHostId: host.id } : {})
     })
-    printResult(result, json, formatRepoShow)
+    if (host && getRepoExecutionHostId(response.result.repo) !== host.id) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This host did not return the requested repo registration.'
+      )
+    }
+    const readFold = await repoFoldReader(ctx)
+    const result = { ...response.result, repo: readFold(response.result.repo) }
+    printResult({ ...response, result }, ctx.json, formatRepoShow)
   },
   'repo set': async ({ flags, client, json }) => {
     const repo = getRequiredStringFlag(flags, 'repo')

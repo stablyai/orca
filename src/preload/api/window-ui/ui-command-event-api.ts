@@ -1,3 +1,4 @@
+import type { FoldChange, ProjectFoldsUiApi } from '#shared/window-ownership/project-folds'
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type { WslMoveTypingLockUiApi } from './ui-wsl-move-typing-lock-api'
@@ -88,7 +89,7 @@ export type UiCommandEventApi = {
   getJiraSavedFilters?: () => Promise<JiraSavedFilterState>
   mutateJiraSavedFilters?: (mutation: JiraSavedFilterMutation) => Promise<JiraSavedFilterState>
   get: () => Promise<PersistedUIState>
-  set: (args: Partial<PersistedUIState>) => Promise<void>
+  set: (args: Partial<PersistedUIState>, foldChange?: FoldChange) => Promise<void>
   /** Unlike web set, rejects transport failures so the diff writer retries unacknowledged patches. */
   setWithAck?: (args: Partial<PersistedUIState>) => Promise<void>
   /** Activity marks per key, so another device's change to a different key is never overwritten. Desktop only. */
@@ -313,5 +314,6 @@ export type UiCommandEventApi = {
   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void
-} & SleepingMailUiApi &
+} & ProjectFoldsUiApi &
+  SleepingMailUiApi &
   WslMoveTypingLockUiApi
