@@ -2807,7 +2807,7 @@
       "title": "Arbeitsbereichsaktualisierungen"
     },
     "troubleshootCommonIssues": {
-      "allowNotifications": "Prüfen, ob Orca-Benachrichtigungen in den Systemeinstellungen erlaubt sind und weder „Fokus“ noch „Nicht stören“ (Android: „Bitte nicht stören“) aktiv ist.",
+      "allowNotifications": "Prüfen, ob Orca-Benachrichtigungen in den Systemeinstellungen erlaubt sind und weder „Fokus“ noch „Nicht stören“ aktiv ist.",
       "checkTailnet": "Prüfen, ob der Computer nicht im Ruhezustand ist und im Tailnet als verbunden angezeigt wird.",
       "disableVpn": "Dieses VPN deaktivieren oder Split-Tunneling / „Allow LAN“ aktivieren.",
       "notificationsIssue": "Benachrichtigungen kommen nicht an",
