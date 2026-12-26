@@ -11,7 +11,11 @@ import {
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
-import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
+import {
+  isLarkTextRefusal,
+  resolveLarkDeliveryTarget,
+  type ActiveLarkTurnUi
+} from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
 import { LarkOutboxRetry } from './lark-outbox-retry'
@@ -144,7 +148,7 @@ export class LarkReplyDrainer {
             return
           }
           hadFailure = true
-          if (isLarkLastingRefusal(error)) {
+          if (isLarkLastingRefusal(error) || (first.fill.larkPlain && isLarkTextRefusal(error))) {
             this.retry.noteRefused(appId, first.deliveryId)
           } else {
             onlyRefused = false
@@ -199,7 +203,9 @@ export class LarkReplyDrainer {
   ): Promise<boolean> {
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
-    const markdown = localReplyText(row.fill, getBotNameForApp(appId))
+    const markdown = row.fill.larkPlain
+      ? (row.fill.prose ?? null)
+      : localReplyText(row.fill, getBotNameForApp(appId))
     const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
     if (!target) {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)

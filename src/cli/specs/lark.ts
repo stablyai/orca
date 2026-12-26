@@ -43,13 +43,15 @@ export const LARK_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       ]
     },
     post: {
+      booleanFlags: ['plain'],
       summary: 'Post a message in a Feishu / Lark group, thread, or DM as this bot',
-      usage: 'orca lark post <place|@person> (<text> | --text-file <path|->) [--json]',
+      usage: 'orca lark post <place|@person> [--plain] (<text> | --text-file <path|->) [--json]',
       notes: [
         AS_BOT,
         PLACE,
         TO_PERSON,
         `A message ref replies to that message (in thread where the group allows it). ${CHAT_WOKEN_NOTE}`,
+        '--plain sends a copyable text message instead of a card. Markdown stays literal. Keep it within 24 KiB including the JSON wrapper. Oversize messages are refused, never attached.',
         'Mention a person or bot in that chat with <@OPEN_ID>, the ou_… id shown beside their name or by `orca lark find @name`. Anyone outside the chat, @all, and tags in code, `>` quotes or link text stay plain text.',
         'Prints the message ref so you can reply to it, react, edit, or delete it.',
         CHAT_TEXT_FILE_NOTE

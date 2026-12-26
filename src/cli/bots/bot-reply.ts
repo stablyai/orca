@@ -190,6 +190,19 @@ function refuseFlags(flags: HandlerContext['flags']): void {
 
 export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
   'bot reply': async ({ flags, client, json, cwd }) => {
+    const plain = flags.has('plain')
+    if (
+      plain &&
+      ((!flags.has('text') && !flags.has('text-file')) ||
+        ['leave-thread', 'note', 'file', 'choice', 'card-file', 'react'].some((flag) =>
+          flags.has(flag)
+        ))
+    ) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--plain needs --text or --text-file alone in a Feishu / Lark chat.'
+      )
+    }
     if (flags.has('leave-thread')) {
       return leaveThread({ client, flags, json })
     }
@@ -247,9 +260,9 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
         {
           ...caller,
           replyId: randomUUID(),
-          text,
+          ...(plain ? { larkPlainText: text } : { text }),
           ...(notes ? { review: notes } : {}),
-          ...(pagesAsFiles ? { pagesAsFiles: true } : {})
+          ...(!plain && pagesAsFiles ? { pagesAsFiles: true } : {})
         },
         { timeoutMs: REPLY_TIMEOUT_MS }
       )
@@ -261,6 +274,7 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
               if (
                 !(
                   error instanceof RuntimeClientError &&
+                  !plain &&
                   error.code === CONNECTOR_REPLY_HTML_PAGE_AS_FILE
                 ) ||
                 !sessionId

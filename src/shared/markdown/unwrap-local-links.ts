@@ -94,7 +94,18 @@ function needsAngleBrackets(rawUrl: string): boolean {
   return depth !== 0
 }
 
-function unwrapOutsideFences(segment: string): string {
+// Copyable text can look like a link, e.g. [tracking](001234). Keep its punctuation,
+// but never expose a destination that looks like a local file, even when encoded.
+function keepLiteralDestination(url: string): boolean {
+  if (WEB_LINK_PROTOCOL_RE.test(url)) {
+    return true
+  }
+  const decoded = decodeURIComponentOrOriginal(url).trim()
+  // A period alone (e.g. in an order number) is not evidence of a host path.
+  return !FILE_SCHEME_RE.test(decoded) && !/[/\\]|^[a-z]:|^sandbox:/i.test(decoded)
+}
+
+function unwrapOutsideFences(segment: string, literal: boolean): string {
   const preserved: string[] = []
   const stash = (value: string): string => {
     const idx = preserved.length
@@ -108,9 +119,10 @@ function unwrapOutsideFences(segment: string): string {
   for (let pass = 0; pass < MAX_NESTING_PASSES; pass += 1) {
     const next = replaceInlineLinks(
       text,
-      (label, url, rawUrl, isImage) => {
-        if (WEB_LINK_PROTOCOL_RE.test(url)) {
-          const destination = needsAngleBrackets(rawUrl) ? `<${rawUrl}>` : rawUrl
+      (label, url, rawUrl, isImage, isAngle) => {
+        if (literal ? keepLiteralDestination(url) : WEB_LINK_PROTOCOL_RE.test(url)) {
+          const angle = literal ? isAngle : needsAngleBrackets(rawUrl)
+          const destination = angle ? `<${rawUrl}>` : rawUrl
           const raw = `${isImage ? '!' : ''}[${label}](${destination})`
           return isImage ? stash(restore(raw)) : raw
         }
@@ -129,25 +141,29 @@ function unwrapOutsideFences(segment: string): string {
 }
 
 /** Unwraps non-web Markdown links and `<file://...>` / `<sandbox:/...>` autolinks outside fenced code blocks and code spans. */
-export function unwrapLocalLinks(markdown: string): string {
+export function unwrapLocalLinks(
+  markdown: string,
+  mode: 'markdown' | 'literal' = 'markdown'
+): string {
+  const literal = mode === 'literal'
   if (!markdown.includes('](') && !/file:\/\/|sandbox:\//i.test(markdown)) {
     return markdown
   }
   const ranges = getMarkdownFenceRanges(markdown)
   if (ranges.length === 0) {
-    return unwrapOutsideFences(markdown)
+    return unwrapOutsideFences(markdown, literal)
   }
   const parts: string[] = []
   let cursor = 0
   for (const [start, end] of ranges) {
     if (start > cursor) {
-      parts.push(unwrapOutsideFences(markdown.slice(cursor, start)))
+      parts.push(unwrapOutsideFences(markdown.slice(cursor, start), literal))
     }
     parts.push(markdown.slice(start, end))
     cursor = end
   }
   if (cursor < markdown.length) {
-    parts.push(unwrapOutsideFences(markdown.slice(cursor)))
+    parts.push(unwrapOutsideFences(markdown.slice(cursor), literal))
   }
   return parts.join('')
 }

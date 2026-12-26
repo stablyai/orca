@@ -64,9 +64,12 @@ const hasLarkRefusalCode = (error: unknown): error is LarkApiError & { code: num
   !isLarkAuthError(error) &&
   !isLarkTokenExpiredError(error)
 
+export class LarkPlainMessageRefusal extends Error {}
+
 export const isLarkPermanentSendFailure = (error: unknown): boolean =>
-  hasLarkRefusalCode(error) &&
-  (isLarkSendPermissionError(error) || PERMANENT_SEND_CODES.has(error.code))
+  error instanceof LarkPlainMessageRefusal ||
+  (hasLarkRefusalCode(error) &&
+    (isLarkSendPermissionError(error) || PERMANENT_SEND_CODES.has(error.code)))
 
 /** A refusal likely to last until someone changes a setting, or one Orca doesn't know. */
 export const isLarkLastingRefusal = (error: unknown): boolean =>

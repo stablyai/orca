@@ -62,6 +62,7 @@ export type JournalConnectorReplyFill = JournalConnectorReplyKey & {
   answerDeliveryId: string
   turnItemId?: string
   prose?: string
+  larkPlain?: true
   failure?: ConnectorFailure
   links?: ConnectorWorkLink[]
   /** How long the answered turn ran, on the machine's own clock. */
@@ -81,6 +82,7 @@ export type JournalConnectorFilledReply = {
   conversation: { source: string; externalId: string }
   sessionId: string
   prose: string
+  larkPlain?: true
   filledAt: number
   turnStartedAt?: number
   bindingId?: string

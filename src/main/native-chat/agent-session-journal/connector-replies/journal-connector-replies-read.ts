@@ -13,7 +13,7 @@ import {
 // Every column a row reads but prose, which a page reads bounded.
 const OWED_COLUMNS = `account,delivery_id,source,external_id,session_id,epoch,message_id,queued,
   outcome,answer_delivery_id,turn_item_id,failure_json,links_json,took_ms,turn_started_at,filled_at,cut_turn_id,
-  cut_kind,claim_message_id,tools_ran,empty_retried,binding_id`
+  cut_kind,claim_message_id,tools_ran,empty_retried,lark_plain,binding_id`
 const ALL_REPLY_COLUMNS = `${OWED_COLUMNS},prose,quiet_rule,directed_slack_ref,acknowledgements`
 
 /** Rows not yet accepted: unfilled, or filled and unsent; one session's, specific keys, unfilled only, or every one. */
@@ -191,6 +191,7 @@ function replyRowOf(row: Record<string, unknown>): JournalConnectorReplyRow {
             outcome,
             answerDeliveryId: String(row.answer_delivery_id),
             ...(row.turn_item_id === null ? {} : { turnItemId: String(row.turn_item_id) }),
+            ...(Number(row.lark_plain) === 1 ? { larkPlain: true as const } : {}),
             ...(row.prose === null ? {} : { prose: String(row.prose) }),
             ...(row.failure_json === null ? {} : { failure: JSON.parse(String(row.failure_json)) }),
             ...(row.links_json === null ? {} : { links: JSON.parse(String(row.links_json)) }),

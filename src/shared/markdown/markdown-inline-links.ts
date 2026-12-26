@@ -55,7 +55,13 @@ function hasUnescapedBangBefore(text: string, index: number, minStart: number): 
 /** Replaces `[label](url)` (and optionally `![alt](url)`) links; URLs may use `<...>` or balanced/escaped parens. */
 export function replaceInlineLinks(
   text: string,
-  onLink: (label: string, url: string, rawUrl: string, isImage: boolean) => string,
+  onLink: (
+    label: string,
+    url: string,
+    rawUrl: string,
+    isImage: boolean,
+    isAngle: boolean
+  ) => string,
   options?: { includeImages?: boolean; allowEmptyLabel?: boolean }
 ): string {
   if (!text.includes('](')) {
@@ -95,7 +101,7 @@ export function replaceInlineLinks(
     const start = isImage ? match.index - 1 : match.index
     const rawUrl = isAngle ? text.slice(destStart + 1, close - 1) : text.slice(destStart, close)
     const url = rawUrl.replace(ESCAPED_PAREN_RE, '$1')
-    parts.push(text.slice(last, start), onLink(match[1] ?? '', url, rawUrl, isImage))
+    parts.push(text.slice(last, start), onLink(match[1] ?? '', url, rawUrl, isImage, isAngle))
     last = close + 1
   }
   parts.push(text.slice(last))

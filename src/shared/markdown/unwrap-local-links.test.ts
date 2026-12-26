@@ -95,6 +95,17 @@ describe('unwrapLocalLinks', () => {
     )
   })
 
+  it('hides the host path around a copyable image without losing phone or tracking data', () => {
+    expect(
+      unwrapLocalLinks(
+        '[![alt](https://example.com/i.png)](/Users/x/full.png) [Call](tel:+1.212.555.0100) [price](10.50) [tracking](001234)',
+        'literal'
+      )
+    ).toBe(
+      '![alt](https://example.com/i.png) [Call](tel:+1.212.555.0100) [price](10.50) [tracking](001234)'
+    )
+  })
+
   it('keeps links inside fenced code blocks and inline code spans untouched', () => {
     const md = [
       'Inline `[report.pdf](/Users/x/report.pdf)` and ``<file:///Users/x/a.txt>``.',

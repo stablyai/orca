@@ -38,7 +38,7 @@ describe('an answer whose words Lark refuses', () => {
   const { rows, journal } = makeFakeJournal()
   beforeEach(() => void rows.splice(0))
 
-  const owe = (prose: string, deliveryId = 'om_ask'): void =>
+  const owe = (prose: string, deliveryId = 'om_ask', larkPlain?: true): void =>
     void rows.push({
       account: larkReplyAccount(APP),
       deliveryId,
@@ -47,7 +47,7 @@ describe('an answer whose words Lark refuses', () => {
       epoch: 'e1',
       messageId: deliveryId,
       queued: false,
-      fill: { outcome: 'answered', prose, answerDeliveryId: deliveryId, filledAt: 1 }
+      fill: { outcome: 'answered', prose, answerDeliveryId: deliveryId, filledAt: 1, larkPlain }
     })
 
   /** One run of the app: a new one on the same rows is a restart. */
@@ -108,6 +108,19 @@ describe('an answer whose words Lark refuses', () => {
   const replies = () => server.ops.filter((op) => op.kind === 'reply')
   const cardText = (index: number): string =>
     JSON.parse(replies()[index]!.content!).body.elements[0].content
+
+  it('keeps a blocked plain message owed without retrying its words outside the thread', async () => {
+    owe('Copy **004**', 'om_copy', true)
+    const blocked = run({ refuses: ({ path }) => path.includes('/im/') })
+    await blocked.drain()
+    expect(blocked.posts.map((post) => post.status)).toEqual([403])
+    expect(rows).toHaveLength(1)
+    await run().drain()
+    expect(replies().map((op) => [op.msgType, JSON.parse(op.content!).text])).toEqual([
+      ['text', 'Copy **004**']
+    ])
+    expect(rows).toEqual([])
+  })
 
   it('stays owed while even the line is refused, then arrives as written', async () => {
     owe('Wait with `git status`')

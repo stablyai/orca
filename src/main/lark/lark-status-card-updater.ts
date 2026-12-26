@@ -2,9 +2,11 @@
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { fitsLarkPlainMessage, LARK_PLAIN_LIMIT } from '#shared/connectors/lark-message-size'
 import { deliverLarkAnswer } from './lark-answer-delivery'
 import {
   deliverLarkCard,
+  deliverLarkMessage,
   resolveLarkDeliveryTarget,
   type ActiveLarkTurnUi,
   type LarkDeliveryTarget
@@ -14,7 +16,11 @@ import { larkConversationExternalId, parseLarkConversationExternalId } from './l
 import { larkMentionText } from './lark-mentions'
 import { sendOwnLarkAnswer } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
-import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
+import {
+  isLarkSendPermissionError,
+  LarkPlainMessageRefusal,
+  type LarkSendOutcome
+} from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
 import {
   acquireStatusCardUpdate,
@@ -60,7 +66,13 @@ export async function deliverLarkTurnReply(params: {
   stateStore: LarkStateStore
   appId: string
   target: LarkDeliveryTarget
-  fill: { outcome: string; answerDeliveryId: string; tookMs?: number; filledAt: number }
+  fill: {
+    larkPlain?: true
+    outcome: string
+    answerDeliveryId: string
+    tookMs?: number
+    filledAt: number
+  }
   /** Null when the turn left nothing to say: only its card folds. */
   markdown: string | null
   replyInThreadDisabled: Set<string>
@@ -90,7 +102,7 @@ export async function deliverLarkTurnReply(params: {
   const answer =
     outcome === 'no_answer' || markdown === null
       ? undefined
-      : await larkMentionText(client, target, markdown)
+      : await larkMentionText(client, target, markdown, fill.larkPlain)
   let folded = false
   if (claimed && !claimed.alreadyPatched) {
     folded = await updater(true)!(
@@ -116,13 +128,26 @@ export async function deliverLarkTurnReply(params: {
     })
     return
   }
+  if (fill.larkPlain && !fitsLarkPlainMessage(answer.message)) {
+    throw new LarkPlainMessageRefusal(LARK_PLAIN_LIMIT)
+  }
   const { botName } = target
   // The folded card above already shows the time.
   const tookMs = !folded && outcome === 'answered' ? fill.tookMs : undefined
   const words = { ...answer, tookMs, botName }
   const written = { appId, botName, requests: params.requests ?? [] }
-  const sentId = await sendOwnLarkAnswer(written, () =>
-    deliverLarkAnswer(client, target, words, { ...replyOpts, ...legacyInPlace })
+  const sentId = await sendOwnLarkAnswer(written, async () =>
+    fill.larkPlain
+      ? (
+          await deliverLarkMessage(
+            client,
+            target,
+            'text',
+            { text: answer.message },
+            { ...replyOpts, handlesTextRefusal: true }
+          )
+        ).messageId || undefined
+      : deliverLarkAnswer(client, target, words, { ...replyOpts, ...legacyInPlace })
   )
   recordLarkSentReply(sentId, answer.plain)
 }

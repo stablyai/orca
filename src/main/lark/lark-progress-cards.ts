@@ -1,4 +1,5 @@
 // Card JSON 2.0 progress/steps builders and chat-list summary previews.
+import { LARK_MESSAGE_MAX_BYTES } from '#shared/connectors/lark-message-size'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { formatPlanSteps } from '../local-connectors/plan-steps'
 import type { ConnectorOwnActivity } from '../../shared/connectors/connector-turn-activity-contract'
@@ -11,7 +12,7 @@ import {
 } from './lark-card-words'
 
 /** Safe margin below Feishu/Lark's 30 KB interactive card limit. */
-export const LARK_CARD_MAX_BYTES = 24 * 1024
+export const LARK_CARD_MAX_BYTES = LARK_MESSAGE_MAX_BYTES
 
 export type LarkCard2 = {
   schema: '2.0'
