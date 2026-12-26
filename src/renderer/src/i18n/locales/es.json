@@ -31297,7 +31297,10 @@
       "openSome": "Abrir {{n}}",
       "open": "Abrir",
       "later": "Más tarde",
-      "hide": "No volver a mostrar"
+      "hide": "No volver a mostrar",
+      "handedOver_one": "{{count}} edición ya está en su propio espacio de trabajo en el host WSL. Si no la ves allí, reinicia Orca.",
+      "handedOver_many": "{{count}} de ediciones ya están en su propio espacio de trabajo en el host WSL. Si no las ves allí, reinicia Orca.",
+      "handedOver_other": "{{count}} ediciones ya están en su propio espacio de trabajo en el host WSL. Si no las ves allí, reinicia Orca."
     },
     "leftOut": {
       "remove": "Quitar de este equipo",

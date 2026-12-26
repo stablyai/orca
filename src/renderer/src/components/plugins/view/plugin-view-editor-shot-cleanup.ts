@@ -1,3 +1,4 @@
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
@@ -49,6 +50,8 @@ export async function runEditorShotCleanup(captureId: string | undefined): Promi
     now.activeWorktreeId !== previousWorktreeId &&
     now.getKnownWorktreeById(previousWorktreeId)
   ) {
-    activateAndRevealWorktree(previousWorktreeId, { providesInitialSurface: true })
+    runAsAutomaticWorkspaceOpen(() =>
+      activateAndRevealWorktree(previousWorktreeId, { providesInitialSurface: true })
+    )
   }
 }

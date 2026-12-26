@@ -70,7 +70,8 @@ export function installBackendWorktreeWatchers(
     },
     getWorkingAgentCount: () => lease.countEligible(),
     getActiveAgentWorktreeIds: () => lease.listActiveMaintenanceWorktreeIds(),
-    getRepoPathById: (id) => store.getRepo(id)?.path
+    getRepoPathById: (id) => store.getRepo(id)?.path,
+    isShallowRepackEnabled: () => store.getSettings().experimentalShallowCloneRepack === true
   })
   const onVisibility = (_event: unknown, payload: unknown): void => {
     if (disposed) {
