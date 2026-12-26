@@ -7488,7 +7488,7 @@
           "nativeChatCliFork": {
             "cannotOpenInCli": "無法在 CLI 中開啟此工作階段。",
             "queuedPromptsTitle": "佇列中的提示詞不會移至終端機",
-            "queuedPromptsDescription_one": "此聊天的佇列中有 {{count}} 則提示詞。終端機工作階段無法帶走 Orca 的提示詞佇列，這些提示詞會留在聊天中，之後仍可能在聊天中執行。",
+            "queuedPromptsDescription_one": "此聊天的佇列中有 {{count}} 則提示詞。終端機工作階段無法帶走 Orca 的提示詞佇列，這則提示詞會留在聊天中，之後仍可能在聊天中執行。",
             "queuedPromptsDescription_other": "此聊天的佇列中有 {{count}} 則提示詞。終端機工作階段無法帶走 Orca 的提示詞佇列，這些提示詞會留在聊天中，之後仍可能在聊天中執行。",
             "queuedPromptsUnknownDescription": "Orca 無法確認此聊天的佇列中是否有提示詞。終端機工作階段無法帶走 Orca 的提示詞佇列，佇列中的提示詞會留在聊天中，之後仍可能在聊天中執行。"
           },
@@ -20631,7 +20631,11 @@
           "directoryAccessRequestOverflow": "{{folders}}，以及其他 {{count}} 個資料夾",
           "directoryAccessRequestMultiple": "此預覽想要讀取 {{folders}} 中的檔案。",
           "allowDirectories": "允許 {{count}} 個資料夾",
-          "editAddressControl": "編輯網址"
+          "editAddressControl": "編輯網址",
+          "networkBlockedHostsOverflow": "{{hosts}}，以及其他 {{count}} 個",
+          "networkBlockedNotice_one": "已封鎖 {{count}} 個傳送至 {{hosts}} 的請求。預覽只會載入工作區檔案，因此此頁面的部分內容可能無法運作。",
+          "networkBlockedNotice_other": "已封鎖 {{count}} 個傳送至 {{hosts}} 的請求。預覽只會載入工作區檔案，因此此頁面的部分內容可能無法運作。",
+          "openInSystemBrowser": "在系統瀏覽器中開啟"
         },
         "LargeDiffLoadPrompt": {
           "a0af0198aa": "大型差異預設不會顯示。",
