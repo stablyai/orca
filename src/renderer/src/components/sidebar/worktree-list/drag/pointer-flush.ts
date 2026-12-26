@@ -3,6 +3,7 @@ import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import {
   clearWorkspaceKanbanSidebarDropTargetVisual,
   hasWorkspaceKanbanSidebarDropBoard,
+  isWorkspaceKanbanSidebarDropPointInBoard,
   updateWorkspaceKanbanSidebarDropTargetVisual
 } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import { updateSidebarDragPreviewPosition } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
@@ -11,6 +12,7 @@ import {
   isMultiCardDrag,
   shouldPreferSidebarStatusDropTarget
 } from './status-target'
+import { isFolderWorkspaceDragGroupKey } from './groups'
 import { isBackAtDragStart } from './worktree-sidebar-drag-autoscroll'
 import type {
   ShouldShowWorkspaceBoardDropIndicator,
@@ -147,8 +149,15 @@ function placeWorktreePointerDrag(args: WorktreePointerDragFrameArgs): void {
     loseListPlace(args)
     return
   }
+  const folderDrag = isFolderWorkspaceDragGroupKey(drag.sourceGroupKey)
+  if (folderDrag && isWorkspaceKanbanSidebarDropPointInBoard(drag.currentX, drag.currentY)) {
+    drag.reorderIntent = null
+    clearInsertionLine(args)
+    return
+  }
   // Expose the board drop target when dragging starts, before the pointer reaches the sidebar edge.
   if (
+    !folderDrag &&
     !drag.workspaceBoardDragPreviewRequested &&
     !args.workspaceBoardOpen &&
     !hasWorkspaceKanbanSidebarDropBoard()

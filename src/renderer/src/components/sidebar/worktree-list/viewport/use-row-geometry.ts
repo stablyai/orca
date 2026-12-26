@@ -3,9 +3,13 @@ import type React from 'react'
 import type { RenderRow } from '../listing/render-row'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import {
+  isWorkspaceItemRow,
+  workspaceRowIdentity,
+  workspaceRowKey
+} from '../listing/renderable-rows'
 import { getWorktreeDragUnitGroups, type WorktreeDragUnitGroup } from '../drag/worktree-drag-units'
-import { getWorktreeDragGroupKeys } from '../drag/groups'
+import { getWorktreeDragGroupKeys, isFolderWorkspaceDragGroupKey } from '../drag/groups'
 import type { WorktreeSidebarDragRect } from '../drag/worktree-sidebar-drag-autoscroll'
 import {
   isReorderInsideParentBounds,
@@ -69,10 +73,10 @@ function computeDragRanges(
 ): DragUnitRowRanges {
   const rowByGroupIdentity = new Map<string, Map<string, number>>()
   rows.forEach((row, index) => {
-    if (row.type !== 'item') {
+    if (!isWorkspaceItemRow(row)) {
       return
     }
-    const group = groupKeyByRowKey.get(row.rowKey)
+    const group = groupKeyByRowKey.get(workspaceRowKey(row))
     if (!group) {
       return
     }
@@ -80,7 +84,7 @@ function computeDragRanges(
     if (!members) {
       rowByGroupIdentity.set(group, (members = new Map()))
     }
-    members.set(getWorktreeHostIdentity(row.worktree), index)
+    members.set(workspaceRowIdentity(row), index)
   })
   const byRow = new Map<number, DragUnitRowRange>()
   const byGroup = new Map<string, Map<string, DragUnitRowRange>>()
@@ -89,7 +93,11 @@ function computeDragRanges(
     const ranges = new Map<string, DragUnitRowRange>()
     group.units.forEach((unit, groupIndex) => {
       const first = members?.get(unit.worktreeId)
-      const last = members?.get(unit.worktreeIds.at(-1)!)
+      // A folder workspace's slot spans the rows nested under it, which are units of another group.
+      const last =
+        first !== undefined && isFolderWorkspaceDragGroupKey(group.key)
+          ? projection.frames[first].end
+          : members?.get(unit.worktreeIds.at(-1)!)
       if (first === undefined || last === undefined) {
         return
       }
@@ -171,8 +179,10 @@ export function useWorktreeRowGeometry(args: {
     ): WorktreeSidebarDragRect[] => {
       const ranges = getCachedDragRanges(rows, projection, groupKeyByRowKey, draggingWorktreeId)
       const selected = new Map<string, DragUnitRowRange>()
+      const folders = isFolderWorkspaceDragGroupKey(group)
       for (const item of virtualization.virtualizer.getVirtualItems()) {
-        const range = ranges.byRow.get(item.index)
+        // A folder workspace scrolled past its own row can still show nested rows to drop around.
+        const range = ranges.byRow.get(folders ? projection.frames[item.index].root : item.index)
         if (range?.group === group) {
           selected.set(range.identity, range)
         }

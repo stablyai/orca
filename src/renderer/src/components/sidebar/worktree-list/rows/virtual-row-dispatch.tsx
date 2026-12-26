@@ -125,6 +125,13 @@ function folderLineageToggle(
   return row.lineageGroupKey ? ctx.item.getLineageToggleHandler(row.lineageGroupKey) : undefined
 }
 
+/** While folder workspaces reorder, the rows nested under one move with it. */
+function getFolderFamilyPreviewOffset(ctx: WorktreeVirtualRowContext, root: number): number {
+  const unit =
+    ctx.renderRows[root]?.type === 'folder-workspace' ? ctx.dragUnitsByRow.get(root) : undefined
+  return (unit && ctx.worktreeDragState.previewOffsetsByWorktreeId.get(unit.identity)) ?? 0
+}
+
 // Header frames retain sticky positioning; each workspace owns its measured slot.
 export function renderWorktreeVirtualRow(
   ctx: WorktreeVirtualRowContext,
@@ -210,7 +217,7 @@ export function renderWorktreeVirtualRow(
       ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
           ctx.dragUnitsByRow.get(vItem.index)?.identity ?? itemKey
         )
-      : 0) ?? 0
+      : undefined) ?? getFolderFamilyPreviewOffset(ctx, frame.root)
   const activeFamily = ctx.activeFamilyRoots.has(frame.root)
   const familyHidden = ctx.hiddenDragRanges.some(
     ({ start, end }) => frame.root >= start && frame.root <= end
@@ -326,7 +333,7 @@ export function renderActiveFamilyBackdrops(
         ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
             ctx.dragUnitsByRow.get(root)?.identity ?? rootKey
           )
-        : 0) ?? 0
+        : undefined) ?? getFolderFamilyPreviewOffset(ctx, root)
     const familyVariant =
       isWorkspaceItemRow(rootRow) &&
       isActiveSidebarWorkspace(

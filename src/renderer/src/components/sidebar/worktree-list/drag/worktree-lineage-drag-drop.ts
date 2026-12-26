@@ -3,7 +3,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 
 const WORKTREE_CARD_CONTENT_TARGET_SELECTOR = '[data-worktree-card-parent-content]'
 const WORKTREE_DRAG_ROW_SELECTOR = '[data-worktree-drag-id]'
-// Folder workspace rows take drops as parents without joining reorder groups. Not the card surface's
+// Folder workspace rows take drops as parents but reorder only among themselves. Not the card surface's
 // data-worktree-lineage-drop-target, which marks the outlined card and names no row.
 const LINEAGE_DROP_ROW_SELECTOR = `${WORKTREE_DRAG_ROW_SELECTOR}, [data-worktree-lineage-drop-row]`
 

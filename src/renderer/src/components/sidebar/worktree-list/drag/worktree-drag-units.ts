@@ -5,9 +5,11 @@ import {
   PINNED_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
-import { hostScopedDragGroupKey } from './groups'
+import { getFolderWorkspaceDragGroupKey, hostScopedDragGroupKey } from './groups'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 
 export type WorktreeDragUnitGroup = WorktreeDragGroup & {
   units: { worktreeId: string; worktreeIds: string[] }[]
@@ -25,7 +27,13 @@ type WorktreeDragUnitRow =
   | { type: 'imported-worktrees-card' }
   | { type: 'new-external-worktrees-inbox' }
   | { type: 'pending-creation' }
-  | { type: 'folder-workspace' }
+  | {
+      type: 'folder-workspace'
+      folderWorkspace: Pick<
+        FolderWorkspace,
+        'id' | 'projectGroupId' | 'executionHostId' | 'connectionId'
+      >
+    }
   | { type: 'project-window-marker' }
 
 /** The dragged card's workspace parent rows, whose children it can reorder among. */
@@ -73,9 +81,18 @@ export function getWorktreeDragUnitGroups(
   let hostHeaderKey: string | null = null
   let current: { key: string; units: WorktreeDragUnitGroup['units']; fromHeader: boolean } | null =
     null
-  const folderLanes = new Map<string, { key: string; units: WorktreeDragUnitGroup['units'] }>()
-  // A folder workspace row joins no unit, so the rows nested under it start their own units; within
-  // them, a unit is a row plus the deeper rows below it.
+  const lanes = new Map<string, { key: string; units: WorktreeDragUnitGroup['units'] }>()
+  const laneFor = (key: string): { key: string; units: WorktreeDragUnitGroup['units'] } => {
+    let lane = lanes.get(key)
+    if (!lane) {
+      lane = { key, units: [] }
+      lanes.set(key, lane)
+      groups.push({ key, units: lane.units, worktreeIds: [] })
+    }
+    return lane
+  }
+  // A folder workspace row is a unit of its own group, so the rows nested under it start their own
+  // units; within them, a unit is a row plus the deeper rows below it.
   let folderChildUnit: { units: WorktreeDragUnitGroup['units']; depth: number } | null = null
   // The dragged card's parent: while inside its subtree, the parent's children start units.
   let split: { units: WorktreeDragUnitGroup['units']; depth: number } | null = null
@@ -115,6 +132,14 @@ export function getWorktreeDragUnitGroups(
       if (row.type === 'folder-workspace') {
         folderChildUnit = { units: [], depth: Number.POSITIVE_INFINITY }
         split = null
+        const groupKey = getFolderWorkspaceDragGroupKey(
+          current?.key ?? null,
+          row.folderWorkspace.projectGroupId
+        )
+        if (groupKey) {
+          const worktreeId = getFolderWorkspaceHostIdentity(row.folderWorkspace)
+          laneFor(groupKey).units.push({ worktreeId, worktreeIds: [worktreeId] })
+        }
       }
       continue
     }
@@ -127,13 +152,7 @@ export function getWorktreeDragUnitGroups(
     }
     let target: { key: string; units: WorktreeDragUnitGroup['units'] } | null = current
     if (isFolderLaneSectionKey(row.sectionKey)) {
-      const laneKey = hostScopedDragGroupKey(row.sectionKey, hostHeaderKey)
-      target = folderLanes.get(laneKey) ?? null
-      if (!target) {
-        target = { key: laneKey, units: [] }
-        folderLanes.set(laneKey, target)
-        groups.push({ key: target.key, units: target.units, worktreeIds: [] })
-      }
+      target = laneFor(hostScopedDragGroupKey(row.sectionKey, hostHeaderKey))
     } else {
       const fallbackKey = hostScopedDragGroupKey(row.sectionKey || ALL_GROUP_KEY, hostHeaderKey)
       if (!current || (!current.fromHeader && current.key !== fallbackKey)) {

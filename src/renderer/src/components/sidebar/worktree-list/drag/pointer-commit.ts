@@ -10,6 +10,7 @@ import { resolveWorkspaceKanbanCardDropCommitTarget } from '../../workspace-boar
 import { getFullDropIndexForWorktreeDragUnit } from './worktree-drag-units'
 import { resolveWorktreeSidebarStatusDropCommitTarget } from './worktree-sidebar-drop-preview'
 import { getPointerDragTarget, shouldPreferSidebarStatusDropTarget } from './status-target'
+import { isFolderWorkspaceDragGroupKey } from './groups'
 import { isBackAtDragStart } from './worktree-sidebar-drag-autoscroll'
 import type {
   WorktreeDropCommitContext,
@@ -56,6 +57,13 @@ export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
   const windowDrop = dropWorkspacesOutsideWindow(event, drag.pickedCopies)
   if (windowDrop || drag.windowOnly || !ctx.refreshWorktreeDragSession()) {
     ctx.clearWorktreeDrag(windowDrop || undefined)
+    return
+  }
+  if (
+    isFolderWorkspaceDragGroupKey(drag.sourceGroupKey) &&
+    isWorkspaceKanbanSidebarDropPointInBoard(event.clientX, event.clientY)
+  ) {
+    ctx.clearWorktreeDrag()
     return
   }
   const boardDropTarget = resolveWorkspaceKanbanCardDropCommitTarget({

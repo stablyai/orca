@@ -201,7 +201,7 @@ export function useWorktreePointerDrag(args: {
         return
       }
       const groupKey = session.groupKeyByRowKey.get(rowKey)
-      // Folder rows and pinned copies have no reorder group, but can still move between desktop windows.
+      // Pinned copies and folders outside their project group have no reorder group, but can still move between desktop windows.
       const windowOnly = !groupKey && Boolean(window.api?.ownership?.dropTarget)
       const sourceGroupKey = windowOnly ? rowKey : groupKey
       const container = scrollRef.current
