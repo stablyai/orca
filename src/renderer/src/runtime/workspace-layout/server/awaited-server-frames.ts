@@ -26,7 +26,6 @@ export function trackAwaitedServerFrames(
   const awaits = (key: string): boolean =>
     !refused && (!drawn || (!drawn.has(key) && isExpected(key)))
   streams.set(environmentId, awaits)
-  notifyChanged()
   return {
     noteDrawn: (keys) => {
       if (!drawn || keys.length > 0) {

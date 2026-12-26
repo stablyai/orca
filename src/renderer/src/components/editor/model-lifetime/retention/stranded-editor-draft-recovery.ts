@@ -22,11 +22,11 @@ import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { recoveredDraftPlace } from './gone-workspace-drafts'
+import { recoveredDraftPlace } from '@/lib/editor/unsaved-files/gone-workspace-drafts'
 import {
   noteDraftsFromBeforeWindowChange,
   strandedDraftWorkspace
-} from './stranded-draft-workspace'
+} from '@/lib/editor/unsaved-files/stranded-draft-workspace'
 
 let moving = false
 let rerunRequested = false
