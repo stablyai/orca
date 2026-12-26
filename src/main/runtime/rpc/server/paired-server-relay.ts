@@ -1,3 +1,5 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { DelegatedPhone } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import {
@@ -22,13 +24,13 @@ type PairedServerRelayHost = {
   userDataPath: string
   identity: Pick<HostPairingIdentity, 'deviceRegistry'>
   nativeChatDefault: (agent: string) => boolean
+  savedSessionOf: (hostId: ExecutionHostId) => WorkspaceSessionState | null
   runtime: Pick<
     OrcaRuntimeService,
     | 'activeWorkspaceContext'
     | 'describeRecipeWorkspaceEnvironments'
     | 'getExistingOrchestrationDbForReceipts'
     | 'getStatus'
-    | 'getWorkspaceSessionForHost'
     | 'notifyRelayHostRowsChanged'
     | 'notifyRelayHostsChanged'
     | 'notifyWorktreesChangedForRemoteClients'
@@ -123,7 +125,7 @@ export class PairedServerRelay {
           serverRows: pairedServerRows ?? new OnDemandServerWorktreeRows(hosts),
           hostLabelOverrides: () =>
             getHostDisplayLabelOverrides(this.host.runtime.requireStore().getSettings()),
-          getWorkspaceSession: (hostId) => this.host.runtime.getWorkspaceSessionForHost(hostId),
+          getWorkspaceSession: this.host.savedSessionOf,
           recipeEnvironmentsFor: (hostId) =>
             this.host.runtime.describeRecipeWorkspaceEnvironments(hostId),
           ...createRecipeVmRelayLookups(this.host.userDataPath, () =>

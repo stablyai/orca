@@ -173,9 +173,11 @@ function setup() {
   const host = {
     conversation: async () => ({ journal: { queuedMessages: { list: async () => [] } } }),
     serialize: async (_id: string, fn: () => Promise<void>) => fn(),
-    setUserConversationName: async () => null,
-    isSessionTabVisible: () => true,
-    setSessionTabVisibility: async () => {},
+    mutations: { setUserConversationName: async () => null },
+    tabs: {
+      isSessionTabVisible: () => true,
+      setSessionTabVisibility: async () => {}
+    },
     deps: {
       agents: {},
       store: {

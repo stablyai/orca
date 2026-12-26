@@ -18,6 +18,7 @@ import type {
   RetainedWorkerTerminal
 } from '../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import type { RunningStructuredSession } from '../../../../../orchestration/addressing/session-lineage/structured-session-lineage'
+import type { MobileTerminals } from '../../../../../terminal/launch/mobile-terminals-contract'
 
 /** What a follow-up continues, and for a closed worker how it comes back once the follow-up holds its Dispatch. */
 export type WorkerFollowUp = {
@@ -42,6 +43,8 @@ export type WorkerFollowUp = {
   acceptedBy?: { callerFingerprint: string; requestId: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
   takesMailOf?: string
+  /** The Dispatch whose answered question starts this follow-up, checked again in the claim. */
+  answersDispatch?: string
   /** Appended to the Task when a reopen falls back to a fresh agent. */
   earlierWork?: string
 }
@@ -59,7 +62,7 @@ export type ReopenedWorker = {
 
 /** Resume a closed terminal worker's conversation in a new background tab; never a shell. Null: start a fresh agent. */
 export async function reopenWorkerTerminal(
-  runtime: Pick<OrcaRuntimeService, 'resumeAgentSessionInWorkspace'>,
+  mobileTerminals: Pick<MobileTerminals, 'resumeAgentSessionInWorkspace'>,
   worktreeId: string,
   session: WorkerResumeSession,
   dispatchId: string,
@@ -69,7 +72,7 @@ export async function reopenWorkerTerminal(
   /** An archived turn from another host: its transcript names that host's folder. */
   options: { resumeInWorktree?: boolean } = {}
 ): Promise<ReopenedWorker | null> {
-  const resumed = await runtime.resumeAgentSessionInWorkspace(worktreeId, {
+  const resumed = await mobileTerminals.resumeAgentSessionInWorkspace(worktreeId, {
     ...session,
     // Why null: without its own note the worker resumes unrecorded, never with another pane's.
     launchConfig: session.launchConfig ?? null,
@@ -158,7 +161,7 @@ export async function reopenWorkerChat(
   // A chat Orca's release left asleep stays Orca's; an external chat or a tab the user brought back stays theirs.
   const userOpened =
     externalCustody ||
-    (host.isSessionTabVisible(sessionId) &&
+    (host.tabs.isSessionTabVisible(sessionId) &&
       host.deps.store.getRecord(sessionId)?.sleptAt === undefined)
   await publishChatTabInBackground(runtime, host, sessionId)
   return {
@@ -245,5 +248,5 @@ export function workerChatTabVisible(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   running: RunningStructuredSession
 ): boolean {
-  return running.lineage.some((sessionId) => host.isSessionTabVisible(sessionId))
+  return running.lineage.some((sessionId) => host.tabs.isSessionTabVisible(sessionId))
 }

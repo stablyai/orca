@@ -1,5 +1,6 @@
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { MobileTerminals } from '../../../terminal/launch/mobile-terminals-contract'
 import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { paneConversation, paneLiveSessions } from './pane-runs-conversation'
 import { sendRestartContinuePrompt } from './restart-continue-prompt'
@@ -7,7 +8,6 @@ import type { TerminalWorkerRestartResumeDeps } from './terminal-worker-restart-
 
 type ReopenedWorkerRuntime = Pick<
   OrcaRuntimeService,
-  | 'resumeAgentSessionInWorkspace'
   | 'getOrchestrationDispatchAuthority'
   | 'getTerminalPaneKey'
   | 'getTerminalProcessIncarnation'
@@ -36,7 +36,8 @@ type TerminalSteps =
 
 /** How a resumed worker comes back: the way a follow-up reopens a closed one, in its own conversation. */
 export function reopenedWorkerTerminals(
-  runtime: ReopenedWorkerRuntime
+  runtime: ReopenedWorkerRuntime,
+  mobileTerminals: Pick<MobileTerminals, 'resumeAgentSessionInWorkspace'>
 ): Pick<TerminalWorkerRestartResumeDeps, TerminalSteps> {
   return {
     getDb: () => runtime.getExistingOrchestrationDb(),
@@ -49,7 +50,7 @@ export function reopenedWorkerTerminals(
         await import('../../worker-accounts/worker-account-dispatch-env')
       const db = runtime.getExistingOrchestrationDb()
       const resumed = await withDispatchAccount(db, dispatchId, session, switchTo)
-      return reopenWorkerTerminal(runtime, worktreeId, resumed, mutationId)
+      return reopenWorkerTerminal(mobileTerminals, worktreeId, resumed, mutationId)
     },
     stopAgent: (handle) => stopWorkerAgent(runtime, handle),
     terminalAuthority: (handle) => {

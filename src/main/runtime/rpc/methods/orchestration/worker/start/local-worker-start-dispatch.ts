@@ -140,6 +140,7 @@ export function createLocalWorkerStartDispatch(
       : undefined,
     acceptedBy: followUp?.acceptedBy,
     takesMailOf: followUp?.takesMailOf,
+    answersDispatch: followUp?.answersDispatch,
     ...(params.origin ? { originRef: params.origin } : {}),
     ...(params.forQuestion ? { forMessageId: params.forQuestion } : {}),
     ...(chatLineage ? { chatLineage } : {})

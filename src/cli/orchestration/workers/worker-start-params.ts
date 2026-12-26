@@ -91,7 +91,7 @@ export async function buildWorkerStartParams(
     account: getOptionalStringFlag(flags, 'account'),
     timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
     run: getPresentNonBlankStringFlag(flags, 'run'),
-    from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
+    from: await resolveCoordinatorTerminalHandle(flags, client),
     devMode: isDevCliInvocation()
   }
 }

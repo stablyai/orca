@@ -12,6 +12,7 @@ import { wslMoveRepoBackoff } from '../../persistence/moving-wsl-projects/orches
 import { isOrcadFencedAutomation } from '../ownership/orcad-fenced-automation'
 import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { wslBridgeOfflineSubjectOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
@@ -69,16 +70,25 @@ export async function describeStoppedWslDistroRefusal(
   }
   const blocked = await blockedWslDistroForPath(target.cwd, wslDistro)
   if (blocked?.state === 'offline') {
-    // An offline bridge project: no start lifts it, so the copy names Move or Remove.
-    const { distro, drive } = blocked
-    return drive
-      ? automationRunFailure('wslBridgeOfflineDrive', { distro })
-      : automationRunFailure('wslBridgeOffline', {
-          distro,
-          command: wslSetVersion2Command(distro)
-        })
+    return wslBridgeOfflineFailure(blocked)
   }
   return blocked ? automationRunFailure('wslDistroStopped', { distro: blocked.distro }) : null
+}
+
+/** No start lifts an offline bridge project, so the copy names Move or Remove. */
+function wslBridgeOfflineFailure(at: { distro: string; drive?: boolean }): AutomationRunFailure {
+  const { distro, drive } = at
+  return drive
+    ? automationRunFailure('wslBridgeOfflineDrive', { distro })
+    : automationRunFailure('wslBridgeOffline', { distro, command: wslSetVersion2Command(distro) })
+}
+
+/** Run now may start a stopped distro, but nothing opens an offline bridge project. */
+export function describeOfflineWslRefusal(
+  target: Extract<AutomationRunTargetResult, { ok: true }>
+): AutomationRunFailure | null {
+  const offline = wslBridgeOfflineSubjectOfPath(target.cwd)
+  return offline ? wslBridgeOfflineFailure(offline) : null
 }
 
 /** A tick's refusal: the synchronous reasons, then a stopped WSL distro (an async read). */
