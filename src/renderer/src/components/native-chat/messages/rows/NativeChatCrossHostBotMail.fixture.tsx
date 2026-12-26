@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { Bot } from '../../../../../../shared/bot-types'
-import { makeTestBot } from '../../../../../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../../shared/bots/core/bot.test-fixture'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'

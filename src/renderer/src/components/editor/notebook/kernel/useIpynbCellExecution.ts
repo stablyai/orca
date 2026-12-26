@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { resolveNotebookExecutionHost, type NotebookExecutionHost } from './ipynb-execution-host'
-import { registerPendingEditorFlush } from '../../save/flush/editor-pending-flush'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import {
   clearIpynbOutputs,
   updateIpynbCellRuns,

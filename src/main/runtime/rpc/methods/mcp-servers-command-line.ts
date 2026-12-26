@@ -12,7 +12,7 @@ import type {
   McpServerRemoveParams
 } from '../../../../shared/rpc-contract/mcp-servers-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { resolveBotToolInput } from '../../../bots/bot-tool-details'
+import { resolveBotToolInput } from '../../../bots/tools/bot-tool-details'
 import { addMcpServersFromCli, removeMcpServerFromCli } from '../../../mcp-servers/mcp-cli-approval'
 import { removeMcpServer } from '../../../mcp-servers/mcp-host-list'
 import { mcpServersOfPaste } from '../../../mcp-servers/mcp-server-paste'

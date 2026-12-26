@@ -2,7 +2,6 @@ import {
   parseWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../terminal/launch/terminal-workspace-scope'
 import type { RuntimeWorktreeListResult } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { DetectedWorktreeListResult, Worktree } from '../../../shared/worktree/types'
@@ -42,7 +41,7 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
       this.buildRuntimeVisibilitySourceMatchersByRepoId(...args),
     isWorktreeVisible: (...args) => this.isRuntimeWorktreeVisible(...args),
     resolveFolderWorkspaceConnectionId: (workspace) =>
-      this.resolveFolderWorkspaceConnectionId(workspace),
+      this.workspaceSelection.folderConnectionId(workspace),
     folderWorkspaceToResolvedWorktree: (workspace) =>
       this.folderWorkspaceToResolvedWorktree(workspace)
   })
@@ -51,11 +50,6 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
     resolveRepoSelector: (selector) => this.resolveRepoSelector(selector),
     requireStore: () => this.requireStore()
   })
-
-  protected abstract resolveFolderWorkspaceSelector(
-    selector: string,
-    requiredHostId?: ExecutionHostId
-  ): FolderWorkspace | null
 
   protected abstract resolveTerminalWorkspaceLaunchTarget(
     ...args: Parameters<
@@ -262,7 +256,7 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
     const scope = parseWorkspaceKey(key)
     const folder =
       scope?.type === 'folder'
-        ? this.resolveFolderWorkspaceSelector(worktreeSelector, requiredHostId)
+        ? this.workspaceSelection.resolveFolder(worktreeSelector, requiredHostId)
         : undefined
     const gitSelector = reads ? launchTargetGitSelector(worktreeSelector) : null
     const resolved =

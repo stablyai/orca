@@ -1,4 +1,4 @@
-import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { viewedAnswer } from '../../../bots/team-share/bot-share-connector-views'
 // `bots.github.*`: the host account's GitHub link and installs, as this host's own Orca account.

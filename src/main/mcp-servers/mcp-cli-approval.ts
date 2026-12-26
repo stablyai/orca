@@ -20,7 +20,7 @@ import {
   PLUGIN_APPROVAL_STALE_CODE,
   PluginCliError
 } from '../../shared/plugins/approval/plugin-cli-approval'
-import { botToolCredentialsReader } from '../bots/bot-tool-credentials'
+import { botToolCredentialsReader } from '../bots/tools/bot-tool-credentials'
 import { botToolSignInStatusOf } from '../bots/tool-oauth/bot-tool-oauth-tokens'
 import { entryById, removeMcpServer, serverVersion, type HostEntry } from './mcp-host-list'
 import { addMcpServers, assertMcpServerNamesFree } from './mcp-host-list-add'

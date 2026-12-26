@@ -12,13 +12,13 @@ import {
   botToolCredentialsPath,
   commitBotToolOAuth,
   useBotToolCredentialsRoot
-} from '../../../bots/bot-tool-credentials'
-import type * as BotToolsFile from '../../../bots/bot-tools-file'
-import { changeBotToolServers } from '../../../bots/bot-tools-file'
+} from '../../../bots/tools/bot-tool-credentials'
+import type * as BotToolsFile from '../../../bots/tools/bot-tools-file'
+import { changeBotToolServers } from '../../../bots/tools/bot-tools-file'
 import { setBotToolOAuthDeps } from '../../../bots/tool-oauth/bot-tool-oauth'
 import { setMcpServerAgentEnabled } from '../../../mcp-servers/mcp-host-list'
-import { _resetMcpServerSetKeySecretForTests } from '../../../mcp-servers/mcp-server-set-key-secret'
 import { PluginAuditLog } from '../../../plugins/logging/plugin-audit-log'
+import { installProviderRelayRoute } from '../../../provider-relay/provider-relay-route'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcCallerIdentity } from '../callers/rpc-caller-identity'
 import { RpcDispatcher } from '../dispatcher'
@@ -34,7 +34,7 @@ vi.mock('../../../mcp-servers/mcp-host-list-folder', () => ({
 }))
 /** Runs once a change to the list is queued, before its turn comes. */
 const change = vi.hoisted(() => ({ queued: () => {} }))
-vi.mock('../../../bots/bot-tools-file', async (importOriginal) => {
+vi.mock('../../../bots/tools/bot-tools-file', async (importOriginal) => {
   const real = await importOriginal<typeof BotToolsFile>()
   const changeBotToolEntries: typeof real.changeBotToolEntries = (...args) => {
     const written = real.changeBotToolEntries(...args)
@@ -122,6 +122,7 @@ beforeEach(() => {
 afterEach(() => {
   change.queued = () => {}
   vi.restoreAllMocks()
+  installProviderRelayRoute(null)
   setBotToolOAuthDeps({})
   useBotToolCredentialsRoot(null)
   _resetSecretStoreForTests()
@@ -184,7 +185,10 @@ it('gives a code only this host can work out, so none confirms a guess away from
   const params = { source: 'https://docs.example/mcp?key=HUSH', name: 'docs' }
   const { approve } = await call('add', params)
   expect((await call('add', params)).approve).toBe(approve)
-  _resetMcpServerSetKeySecretForTests()
+  // A new start of the daemon brings a new key.
+  const started = { getDaemonIdentity: () => ({ launchNonce: 'next' }) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The key reads only this of a route.
+  installProviderRelayRoute({ current: async () => started } as never)
   expect((await call('add', params)).approve).not.toBe(approve)
 })
 

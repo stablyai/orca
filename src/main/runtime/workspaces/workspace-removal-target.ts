@@ -1,5 +1,3 @@
-import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
-import type { RepoWorktreeRowDeps } from './catalog/repo-worktree-row-resolution'
 import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
@@ -23,18 +21,15 @@ import type {
   ForceDeleteWorktreeBranchResult,
   RemoveWorktreeResult
 } from '../../../shared/worktree/create-types'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../ipc/worktrees/removal/registered-worktree-roots-scoped-invalidation'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from './removal/worktree-removal-agent-trust-cleanup'
-import { waitForPendingWorktreeRemoval } from '../../workspaces/removal/worktree-background-removal'
 import {
   readWorktreeMetaForHost,
   removeWorktreeMetaRow
 } from '../../persistence/host-qualified-worktree-meta'
-import { RuntimeTerminalNames } from '../terminal/title/runtime-terminal-names'
+import { RuntimeWorkspaceMetadata } from './workspace-metadata'
+import { ManagedWorktreeRemoval } from './removal/managed-worktree-removal'
 import { RuntimeNestedWorktreeRemoval } from './removal/runtime-nested-worktree-removal'
 import { InterruptedWorktreeRemovals } from './removal/interrupted-worktree-removals'
 import { readUnattendedSetupTrustContext } from '../../workspace-hooks/effective-hook-config'
@@ -46,7 +41,7 @@ import {
   type RestoreArchivedWorktreeResult
 } from './archive/runtime-workspace-archive'
 
-export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends RuntimeTerminalNames {
+export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends RuntimeWorkspaceMetadata {
   private readonly workspaceArchive = new RuntimeWorkspaceArchive({
     requireStore: () => this.requireStore(),
     resolveRemovalTarget: (selector, hostId) => this.resolveWorktreeRemovalTarget(selector, hostId),
@@ -75,9 +70,8 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
 
   private readonly interruptedRemovals = new InterruptedWorktreeRemovals({
     getStore: () => this.store,
-    endUnsharedTeammateWorkspaces: (opts) => this.endUnsharedTeammateWorkspaces(opts),
-    stopPtys: (worktreeId, options) =>
-      this.stopPtysForDestructiveWorktreeRemoval(worktreeId, options),
+    endUnsharedTeammateWorkspaces: (opts) => this.teammateWorkspaceEnding.endUnshared(opts),
+    stopPtys: (worktreeId, options) => this.removalPtys.stop(worktreeId, options),
     getJobPorts: () => ({
       acquireWatcherRemoval: this.acquireFileWatcherRemoval,
       closeWatchers: (path) => this.closeFileWatchersForRemoval(path),
@@ -88,23 +82,36 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     publish: (repoId) => this.publishWorktreeRemovalChange(repoId)
   })
 
-  protected abstract repoWorktreeRowDeps(): RepoWorktreeRowDeps
-  protected abstract matchWorktreeSelector(
-    selector: string,
-    worktrees: ResolvedWorktree[],
-    explicitWorktreeId?: string | null,
-    requiredHostId?: ExecutionHostId
-  ): ResolvedWorktree
-  protected abstract resolveExplicitWorktreeIdScoped(
-    worktreeId: string,
-    requiredHostId?: ExecutionHostId
-  ): Promise<ResolvedWorktree | null>
-
-  protected abstract cancelScheduledMobileSessionTabsChanged(worktreeId: string): void
+  private readonly managedRemoval = new ManagedWorktreeRemoval(
+    {
+      requireStore: () => this.requireStore(),
+      resolveTarget: (...args) => this.resolveWorktreeRemovalTarget(...args),
+      assertNoLiveChildWorker: (...args) => this.assertNoLiveChildWorker(...args),
+      purge: (...args) => this.purgeRemovedWorktree(...args),
+      ptyStopFor: (...args) => this.removalPtys.stopFor(...args),
+      registrations: this,
+      fileWatchers: {
+        acquireRemoval: (...args) => this.acquireFileWatcherRemoval(...args),
+        closeForRemoval: (path) => this.closeFileWatchersForRemoval(path)
+      },
+      changes: {
+        emitLifecycle: (event) => this.emitWorktreeLifecycle(event),
+        notifyWorktrees: (repoId) => this.notifyWorktreesChanged(repoId),
+        publishRemoval: (repoId) => this.publishWorktreeRemovalChange(repoId)
+      }
+    },
+    this.preservedBranchCleanup,
+    this.interruptedRemovals
+  )
 
   protected abstract notifyMobileSessionTabsRemoved(worktreeId: string): void
 
-  abstract endUnsharedTeammateWorkspaces(opts?: { inventory?: boolean }): Promise<void>
+  removeManagedWorktree(
+    worktreeSelector: string,
+    options?: RemoveManagedWorktreeOptions
+  ): Promise<RemoveWorktreeResult & { warning?: string }> {
+    return this.managedRemoval.remove(worktreeSelector, options)
+  }
 
   archiveManagedWorktree(
     worktreeSelector: string,
@@ -138,12 +145,6 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     this.interruptedRemovals.finishAll()
   }
 
-  protected retryFailedRemoval(
-    ...args: Parameters<InterruptedWorktreeRemovals['retry']>
-  ): Promise<boolean> {
-    return this.interruptedRemovals.retry(...args)
-  }
-
   async resolveWorktreeRemovalTarget(
     worktreeSelector: string,
     requiredHostId?: ExecutionHostId,
@@ -152,21 +153,14 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     return resolveRuntimeWorktreeRemovalTarget({
       selector: worktreeSelector,
       store: this.store,
-      rowDeps: () => this.repoWorktreeRowDeps(),
+      rowDeps: () => this.worktreeCatalog.rowDeps(),
       validateSelector: (value) => this.getValidatedExplicitWorktreeIdSelector(value),
       matchWorktree: (value, rows, hostId) =>
-        this.matchWorktreeSelector(value, rows, undefined, hostId),
+        this.workspaceSelectors.matchWorktree(value, rows, undefined, hostId),
       resolveWorktree: (selector, hostId) => this.resolveGitWorktreeSelector(selector, hostId),
       requiredHostId,
       skipCheckoutGuard: options?.skipCheckoutGuard
     })
-  }
-
-  protected joinPendingWorktreeRemoval(
-    worktreeId: string,
-    { hostId, deleteBranch }: RemoveManagedWorktreeOptions
-  ): Promise<RemoveWorktreeResult> | undefined {
-    return waitForPendingWorktreeRemoval(worktreeId, parseExecutionHostId(hostId)?.id, deleteBranch)
   }
 
   // Host state every removal path drops once Git has let go of the checkout; an archived row keeps its metadata.
@@ -241,7 +235,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
       const removedPublicationEpoch =
         acceptedRendererSnapshot?.publicationEpoch ??
         storedSnapshot?.publicationEpoch ??
-        this.rendererGeneration ??
+        this.graphAuthority.rendererGeneration ??
         undefined
       this.removedMobileSessionWorktreeIds.set(
         worktreeId,
@@ -250,7 +244,7 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
       this.mobileSessionTabsByWorktree.delete(worktreeId)
       this.mobileSessionTabsAgentStatusHeartbeat.removeWorktree(worktreeId)
       this.acceptedRendererMobileSnapshotByWorktree.delete(worktreeId)
-      this.cancelScheduledMobileSessionTabsChanged(worktreeId)
+      this.sessionTabsPublication.cancelScheduled(worktreeId)
       this.notifyMobileSessionTabsRemoved(worktreeId)
       dropRemovedWorktreeProcessState(worktreeId)
       this.releaseRemovedWorktreeHostSessions(worktreeId, 'worktree-removal')

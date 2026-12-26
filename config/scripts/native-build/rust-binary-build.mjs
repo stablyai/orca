@@ -33,6 +33,7 @@ const LINUX_MUSL_TARGETS = {
 }
 
 const SHARED_FINGERPRINT_FILES = [
+  'native/rust-toolchain.toml',
   'config/scripts/native-build/rust-binary-build.mjs',
   'config/scripts/native-build/rustup-target.mjs',
   'config/scripts/native-build/native-binary-format.mjs',
@@ -56,12 +57,15 @@ function collectRustSourceFiles(dir, prefix = '') {
   return files
 }
 
-function resolveLinuxMuslTarget(arch, { allowInstall = true } = {}) {
+function resolveLinuxMuslTarget(arch, { cwd, allowInstall = true }) {
   const muslTarget = LINUX_MUSL_TARGETS[arch]
   if (!muslTarget) {
     return null
   }
-  const installed = spawnSync('rustup', ['target', 'list', '--installed'], { encoding: 'utf8' })
+  const installed = spawnSync('rustup', ['target', 'list', '--installed'], {
+    cwd,
+    encoding: 'utf8'
+  })
   if (installed.status !== 0) {
     return null
   }
@@ -76,7 +80,7 @@ function resolveLinuxMuslTarget(arch, { allowInstall = true } = {}) {
   if (!allowInstall) {
     return null
   }
-  const add = spawnSync('rustup', ['target', 'add', muslTarget], { stdio: 'inherit' })
+  const add = spawnSync('rustup', ['target', 'add', muslTarget], { cwd, stdio: 'inherit' })
   return add.status === 0 ? muslTarget : null
 }
 
@@ -93,8 +97,8 @@ function detectLinuxHostLibc() {
   return 'host-musl'
 }
 
-function detectRustHostTriple() {
-  const probe = spawnSync('rustc', ['-vV'], { encoding: 'utf8' })
+function detectRustHostTriple(cwd) {
+  const probe = spawnSync('rustc', ['-vV'], { cwd, encoding: 'utf8' })
   if (probe.status !== 0) {
     return null
   }
@@ -309,7 +313,7 @@ export function buildRustBinary(
     platform === 'linux' && isHostBuild && hostLibc === 'host-gnu' && tryCacheHit(['host-gnu'])
   const muslTarget =
     platform === 'linux' && isHostBuild
-      ? resolveLinuxMuslTarget(arch, { allowInstall: !hasValidHostFallback })
+      ? resolveLinuxMuslTarget(arch, { cwd: crateRoot, allowInstall: !hasValidHostFallback })
       : null
   const target = muslTarget ?? defaultTarget
   const resolvedTargetLabel = target ?? hostLibc
@@ -333,7 +337,7 @@ export function buildRustBinary(
     rmSync(stamp, { force: true })
   }
 
-  const cargoCheck = spawnSync('cargo', ['--version'], { stdio: 'ignore' })
+  const cargoCheck = spawnSync('cargo', ['--version'], { cwd: crateRoot, stdio: 'ignore' })
   if (cargoCheck.status !== 0) {
     if (optional) {
       removeOwnedOutput()
@@ -347,7 +351,7 @@ export function buildRustBinary(
   // On Alpine (host-musl without rustup), pass explicit --target <host triple> so RUSTFLAGS
   // +crt-static applies only to target binaries and never breaks host proc-macros (serde_derive).
   const isHostMuslFallback = !target && hostLibc === 'host-musl'
-  const buildTarget = target ?? (isHostMuslFallback ? detectRustHostTriple() : null)
+  const buildTarget = target ?? (isHostMuslFallback ? detectRustHostTriple(crateRoot) : null)
   // Why: rustup installs only the host std, so x64 packaging on arm64 Mac runners fails with E0463.
   if (buildTarget && platform === 'darwin') {
     ensureRustupTarget(buildTarget, { cwd: crateRoot })

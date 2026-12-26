@@ -10,7 +10,7 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type GitExec = GitCommandRunner
 
-export type BranchUpstreamProbe =
+type BranchUpstreamProbe =
   | { outcome: 'has-upstream' }
   | { outcome: 'no-upstream' }
   | { outcome: 'probe-failed'; message: string }
@@ -93,8 +93,4 @@ export async function resolveUniqueBranchName(
     }
   }
   return null
-}
-
-export async function renameCurrentBranch(exec: GitExec, newBranch: string): Promise<void> {
-  await exec(['branch', '-m', '--', newBranch])
 }

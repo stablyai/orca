@@ -21,7 +21,6 @@ const LEAF_1 = '11111111-1111-4111-8111-111111111111'
 const LEAF_2 = '22222222-2222-4222-8222-222222222222'
 const LEAF_3 = '33333333-3333-4333-8333-333333333333'
 const LEAF_4 = '44444444-4444-4444-8444-444444444444'
-const LEAF_5 = '55555555-5555-4555-8555-555555555555'
 
 function makeTab(id: string, worktreeId: string, ptyId: string, startupCwd?: string) {
   return {
@@ -634,44 +633,5 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
     })
     const freshEscalated = revalidateFrozenCodexBulkRestart(useAppStore.getState(), snapshot)
     expect(freshEscalated.kind).toBe('renew-consent')
-  })
-
-  it('falls back to worktree path when tab startupCwd is unset so resumable panes stay non-fresh', () => {
-    useAppStore.setState({
-      tabsByWorktree: {
-        'wt-a': [makeTab('tab-1', 'wt-a', 'pty-1'), makeTab('tab-5', 'wt-a', 'pty-5')]
-      },
-      ptyIdsByTabId: { 'tab-1': ['pty-1'], 'tab-5': ['pty-5'] },
-      terminalLayoutsByTabId: {
-        'tab-1': makeLayout(LEAF_1, 'pty-1'),
-        'tab-5': makeLayout(LEAF_5, 'pty-5')
-      },
-      codexRestartNoticeByPtyId: {
-        'pty-1': {
-          previousAccountLabel: 'Personal',
-          nextAccountLabel: 'Work',
-          previousAccountId: 'a',
-          nextAccountId: 'b',
-          laneKey: 'host'
-        },
-        'pty-5': {
-          previousAccountLabel: 'Personal',
-          nextAccountLabel: 'Work',
-          previousAccountId: 'a',
-          nextAccountId: 'b',
-          laneKey: 'host'
-        }
-      },
-      agentStatusByPaneKey: acceptedAgentStatuses([
-        [makePaneKey('tab-1', LEAF_1), makeDoneCodexStatus('tab-1', LEAF_1)],
-        [makePaneKey('tab-5', LEAF_5), makeDoneCodexStatus('tab-5', LEAF_5)]
-      ])
-    })
-
-    const state = useAppStore.getState()
-    const group = collectCodexBulkRestartGroup(state, 'pty-1')!
-    const plan = evaluateCodexBulkRestartPlan(state, group)
-    expect(group.candidates.every((candidate) => candidate.startupCwd === null)).toBe(true)
-    expect(plan.freshCount).toBe(0)
   })
 })

@@ -46,11 +46,15 @@ export class PushHostSessionStore {
       'SELECT host_fingerprint, expires_at FROM push_sessions WHERE token_hash = ?',
       [hashSessionToken(sessionToken)]
     )
-    if (!row) return { ok: false, reason: 'unknown_session' }
+    if (!row) {
+      return { ok: false, reason: 'unknown_session' }
+    }
     const expiresAt = Number(row.expires_at)
     // No skew grace here: a 24h session that just expired should be re-minted
     // through the challenge, which is cheap and already handled by the host.
-    if (this.now() > expiresAt) return { ok: false, reason: 'session_expired' }
+    if (this.now() > expiresAt) {
+      return { ok: false, reason: 'session_expired' }
+    }
     return { ok: true, hostFingerprint: String(row.host_fingerprint), expiresAt }
   }
 

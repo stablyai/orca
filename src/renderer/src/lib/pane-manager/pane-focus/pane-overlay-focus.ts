@@ -1,5 +1,5 @@
 import { focusNativeChatCover } from '@/components/terminal-pane/chat/native-chat-covered-pane'
-import { isDocumentBodyOrNull } from '@/components/terminal-pane/input/ime/terminal-ime-input-context-refresh'
+import { isDocumentBodyOrNull } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { getOverlayFocusOwners } from '../../overlay-interaction/overlay-focus-ownership'
 import type { ManagedPane } from '../pane-manager-types'
 

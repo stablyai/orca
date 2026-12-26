@@ -13,6 +13,8 @@ export type GitReviewBranchSource = {
   pushBranchName?: string | null
   trackedBranchName?: string
   trackedUrls?: string[]
+  /** The PR number a checkout recorded, in the repository the branch fetches from. May be stale. */
+  trackedPullRequest?: { number: number; remoteName: string; urls: string[] }
 }
 
 type GitExec = (args: string[]) => Promise<{ stdout: string }>
@@ -58,7 +60,10 @@ function mappedPushBranch(spec: string, branch: string): string | null {
   return target.replace(/^refs\/heads\//, '')
 }
 
-export type GitReviewBranchSourceResolver = (branch: string) => GitReviewBranchSource | Error
+export type GitReviewBranchSourceResolver = {
+  resolve: (branch: string) => GitReviewBranchSource | Error
+  remoteNames: string[]
+}
 
 /** One repository snapshot resolves any queried branch lazily, avoiding per-branch allocation for the whole repo. */
 export async function createGitReviewBranchSourceResolver(
@@ -107,7 +112,7 @@ export async function createGitReviewBranchSourceResolver(
     return result
   }
   const resolved = new Map<string, GitReviewBranchSource | Error>()
-  return (branch: string): GitReviewBranchSource | Error => {
+  const resolve = (branch: string): GitReviewBranchSource | Error => {
     const cached = resolved.get(branch)
     if (cached) {
       return cached
@@ -186,6 +191,7 @@ export async function createGitReviewBranchSourceResolver(
           throw new Error('Review upstream belongs to another remote')
         }
       }
+      const pullNumber = checkedOutPullNumber(config, branch)
       result = {
         remoteName: remote,
         urls: urlsFor(remote),
@@ -193,6 +199,15 @@ export async function createGitReviewBranchSourceResolver(
         ...(pushBranchName !== branchName ? { pushBranchName } : {}),
         ...(trackedBranchName
           ? { trackedBranchName, trackedUrls: remotes.get(remote)?.fetch ?? [remote] }
+          : {}),
+        ...(pullNumber !== null && trackedRemote
+          ? {
+              trackedPullRequest: {
+                number: pullNumber,
+                remoteName: trackedRemote,
+                urls: remotes.get(trackedRemote)?.fetch ?? [trackedRemote]
+              }
+            }
           : {})
       }
     } catch {
@@ -201,6 +216,20 @@ export async function createGitReviewBranchSourceResolver(
     resolved.set(branch, result)
     return result
   }
+  return { resolve, remoteNames: [...remotes.keys()] }
+}
+
+/** `gh pr checkout` tracks refs/pull/N/head when it cannot push to the fork's branch. */
+function checkedOutPullNumber(config: GitConfigSnapshot, branch: string): number | null {
+  const remote = config.get(`branch.${branch}.remote`)?.at(-1)
+  // A branch started from the checkout can inherit remote and merge, but never pushRemote.
+  if (!remote || config.get(`branch.${branch}.pushremote`)?.at(-1) !== remote) {
+    return null
+  }
+  const merges = config.get(`branch.${branch}.merge`) ?? []
+  const match = merges.length === 1 ? /^refs\/pull\/([1-9]\d*)\/head$/.exec(merges[0]) : null
+  const number = Number(match?.[1])
+  return Number.isSafeInteger(number) ? number : null
 }
 
 function rewritePushUrl(config: GitConfigSnapshot, url: string): string {

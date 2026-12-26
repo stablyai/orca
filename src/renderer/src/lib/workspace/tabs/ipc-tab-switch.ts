@@ -1,5 +1,5 @@
 import { useAppStore } from '../../../store/index'
-import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
+import { displayedTabNavOrder } from '@/components/bots/home-chat/bot-home-tab-order'
 import {
   getActiveEntityIdForTabType,
   getNextTerminalCycleTab,
