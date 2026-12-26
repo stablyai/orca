@@ -12,6 +12,7 @@ import {
 import type { AiVaultSearchResponse } from '../../shared/ai-vault/search/ai-vault-search-types'
 import { buildAiVaultResumeCommand } from '../../shared/ai-vault/resume/ai-vault-resume-command'
 import { stripWindowsPathQuotes } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import {
   copyWindowsDiscoveryPaths,
   readWindowsDiscoveryPath
@@ -62,9 +63,12 @@ export async function installedOpenCode2Command(
   const hasOpenCode2 = wslDistro
     ? (await pluginApi('opencode2')) !== 'unknown'
     : (await resolveCommandOnLocalPath('opencode2', { env })) !== null
-  return !hasOpenCode2 && (await pluginApi('opencode')) === 'v2'
-    ? 'opencode --standalone'
-    : undefined
+  if (hasOpenCode2 || (await pluginApi('opencode')) !== 'v2') {
+    return undefined
+  }
+  // The terminal's own PATH can put a Windows copy first, so name the distro's.
+  const distroCopy = mounts.length > 0 ? await resolveCommandOnLocalPath('opencode', { env }) : null
+  return `${distroCopy ? quotePosixShellUnlessPlain(distroCopy) : 'opencode'} --standalone`
 }
 
 const windowsCopies = new InFlightPromiseDedupe<string | undefined>(

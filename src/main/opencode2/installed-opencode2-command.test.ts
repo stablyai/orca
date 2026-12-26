@@ -20,14 +20,22 @@ afterEach(async () => {
 })
 
 it.skipIf(process.platform === 'win32')(
-  'does not resume a WSL host session with the OpenCode installed in Windows',
+  'resumes a WSL host session only with an OpenCode installed in the distro',
   async () => {
     const npm = join(root, 'c', 'npm')
-    await mkdir(npm, { recursive: true })
-    await writeFile(join(npm, 'opencode'), '#!/bin/sh\necho 2.0.0\n', { mode: 0o755 })
-    vi.stubEnv('PATH', `/usr/bin:/bin:${npm}`)
+    const distro = join(root, "it's local")
+    for (const dir of [npm, distro]) {
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'opencode'), '#!/bin/sh\necho 2.0.0\n', { mode: 0o755 })
+    }
     vi.mocked(readGuestWindowsDriveMountsAsync).mockResolvedValue([join(root, 'c')])
 
+    vi.stubEnv('PATH', `${npm}:/usr/bin:/bin`)
     expect(await installedOpenCode2Command(null)).toBeUndefined()
+
+    vi.stubEnv('PATH', `${npm}:${distro}:/usr/bin:/bin`)
+    expect(await installedOpenCode2Command(null)).toBe(
+      `'${root}/it'\\''s local/opencode' --standalone`
+    )
   }
 )
