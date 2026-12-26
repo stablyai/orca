@@ -74,7 +74,7 @@ export function TerminalWorkspaceDialogs({
           }
         }}
       >
-        <DialogContent size="confirm">
+        <DialogContent size="confirm" scrollable>
           <DialogHeader>
             <DialogTitle>{t('auto.components.Terminal.2fa9c69ff3', 'Close Window?')}</DialogTitle>
             <DialogDescription>

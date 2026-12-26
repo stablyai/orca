@@ -115,12 +115,11 @@ function saveOverSsh(openFilesByWorktree: Record<string, PersistedOpenFile[]>): 
   )
 }
 
-async function moveUnsavedText(): Promise<void> {
-  addRepo('repo-1', '/srv/app')
-  saveOverSsh({ [MOVED]: [file(MOVED, 'a.ts', 'moved')] })
+function writeCommittedMove(supersedesMigrationId?: string): string {
   const manifest = createOrcadMigrationManifest(store, TARGET, { destinationEnvironmentId: ENV })
   writeOrcadMigrationSourceCutover(directory, {
     version: 1,
+    ...(supersedesMigrationId ? { supersedesMigrationId } : {}),
     migrationId: manifest.migrationId,
     phase: 'destination-committed',
     startedAt: manifest.createdAt,
@@ -133,14 +132,22 @@ async function moveUnsavedText(): Promise<void> {
     provenPtyIds: [],
     manifest
   })
+  return manifest.migrationId
+}
+
+async function moveUnsavedText(): Promise<string> {
+  addRepo('repo-1', '/srv/app')
+  saveOverSsh({ [MOVED]: [file(MOVED, 'a.ts', 'moved')] })
+  const migrationId = writeCommittedMove()
   await partitions.ready()
-  await retainOrcadMigrationSource(directory, manifest.migrationId, store)
+  await retainOrcadMigrationSource(directory, migrationId, store)
   store.parts.sshTargets.updateSshTarget(TARGET.id, { orcadFence: { environmentId: ENV } })
+  return migrationId
 }
 
 /** The window replaced the moved text by a newer one. */
-async function moveAndTypeOnServer(): Promise<void> {
-  await moveUnsavedText()
+async function moveAndTypeOnServer(): Promise<string> {
+  const migrationId = await moveUnsavedText()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an empty workspace; the texts need no tab.
   const listed = {
     [MOVED]: { worktreeId: MOVED, groups: [], tabs: [], editorFiles: [], browserTabs: [] }
@@ -151,6 +158,7 @@ async function moveAndTypeOnServer(): Promise<void> {
   const typed = file(MOVED, 'a.ts', 'typed on the server')
   partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [draftKey(typed)]: typed } })
   expect(textsIn(await readHost(SERVER), MOVED)).toEqual(['typed on the server'])
+  return migrationId
 }
 
 /** The older Orca shows the moved project over SSH, and a project is added there. */
@@ -223,6 +231,30 @@ it('draws no layout of the old session for a moved project', async () => {
   drawn.clear()
   watch()()
   expect([...drawn]).toEqual([ADDED])
+})
+
+it('takes an added project out of the drawn layout once it is moved too', async () => {
+  const firstMove = await moveAndTypeOnServer()
+  useOlderOrca([])
+  await store.flushPendingOrThrowAsync()
+  await launch()
+  await readHost(SSH)
+
+  const removed: string[] = []
+  const { snapshot, unsubscribe } = new OrcaRuntimeService(store).subscribeWorkspaceLayouts(
+    (event) => {
+      for (const { key, change } of event.type === 'records' ? event.workspaces : []) {
+        if (change === 'removed') {
+          removed.push(key)
+        }
+      }
+    }
+  )
+  expect(snapshot.map(({ key }) => key)).toEqual([ADDED])
+  writeCommittedMove(firstMove)
+  await Promise.resolve()
+  unsubscribe()
+  expect(removed).toEqual([ADDED])
 })
 
 it('offers a text typed in the older Orca beside the one of the server, once', async () => {
