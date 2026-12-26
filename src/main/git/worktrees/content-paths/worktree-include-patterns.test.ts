@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { resolveWorktreeIncludePaths } from './worktree-include-file'
-import { withoutLinkedWorktrees } from './worktree-include-patterns'
+import { searchScope, withoutLinkedWorktrees } from './worktree-include-patterns'
 
 let repo: string
 
@@ -47,6 +47,48 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(repo, { recursive: true, force: true, maxRetries: 5 })
+})
+
+it('bounds wildcard-only directory scope to the pattern depth', () => {
+  expect(
+    searchScope(
+      [
+        { path: 'generated-a', isDirectory: true },
+        { path: 'cache/nested', isDirectory: true }
+      ],
+      ['*/keep.txt'],
+      24_000
+    )
+  ).toEqual(['--', '.', ':(exclude,glob)**/node_modules/**', ':(exclude,glob)cache/nested/**'])
+
+  expect(
+    searchScope(
+      [
+        { path: 'foo/bar', isDirectory: true },
+        { path: 'foo/bar/deep', isDirectory: true }
+      ],
+      ['foo/*/keep.txt'],
+      24_000
+    )
+  ).toEqual(['--', '.', ':(exclude,glob)**/node_modules/**', ':(exclude,glob)foo/bar/deep/**'])
+
+  expect(
+    searchScope(
+      [
+        { path: 'root-dir', isDirectory: true },
+        { path: 'root-dir/nested', isDirectory: true }
+      ],
+      ['*/*.txt'],
+      24_000
+    )
+  ).toEqual(['--', '.', ':(exclude,glob)**/node_modules/**', ':(exclude,glob)root-dir/nested/**'])
+})
+
+it('includes ignored files matched by a wildcard-only parent directory', async () => {
+  write('.gitignore', '.envrc\n*.log\ngenerated-src/\nnode_modules/\n.agent/\ngenerated-*/\n')
+  write('generated-a/keep.txt')
+
+  expect(await resolveLines('*/keep.txt')).toEqual(['generated-a/keep.txt'])
 })
 
 it('copies exactly the ignored paths the patterns name', async () => {

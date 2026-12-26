@@ -72,7 +72,7 @@ function escapeGlobPath(path: string): string {
 }
 
 /** Keeps git out of ignored folders no pattern names; searching every node_modules takes many seconds. */
-function searchScope(
+export function searchScope(
   ignored: readonly IgnoredEntry[],
   patterns: readonly string[],
   budget: number
@@ -80,10 +80,12 @@ function searchScope(
   const named = namedFolders(patterns)
   const isNamed = (path: string): boolean => {
     const names = path.toLowerCase().split('/')
-    return named.some(({ prefix, suffix, maxDepth }) =>
+    return named.some(({ prefix, suffix, maxDepth, wildcardOnly }) =>
       names.some(
         (name, index) =>
-          (index === names.length - 1 || names.length <= maxDepth) &&
+          (wildcardOnly
+            ? index === names.length - 1 && names.length <= maxDepth
+            : index === names.length - 1 || names.length <= maxDepth) &&
           name.startsWith(prefix) &&
           name.endsWith(suffix)
       )
