@@ -3,7 +3,8 @@ import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
-import { structuredMailBatchSource } from './structured-mail-source'
+import { structuredMailBatchSource, structuredMailMessage } from './structured-mail-source'
+import { formatMessagePointer } from '../formatting/message-formatting'
 import { structuredMailBatchMessage } from './structured-mail-batch'
 import { storedMessageBody } from '../../../../native-chat/agent-session-journal/durable-rows/journal-storage-schema'
 import { readAgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
@@ -156,6 +157,94 @@ it('keeps each message with the worker that sent it when a reused terminal share
     const text = agentMessageDisplayText(written.blocks, from)
     expect(text).toContain('**Docs worker**')
     expect(text).toContain('**Tests worker**')
+  } finally {
+    db.close()
+  }
+})
+
+it('emits native Antigravity MCP reply, follow-up, and pointer guidance only when opted in', () => {
+  const db = new OrchestrationDb(':memory:')
+  try {
+    const run = db.runs.createRun({
+      objective: 'native mail hints',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: null
+    })
+    const message = db.messages.insertMessage({
+      runId: run.id,
+      from: 'term_peer',
+      to: 'dispatch:ctx_123',
+      subject: 'Question',
+      body: 'Need status',
+      type: 'question'
+    })
+    const workerMail = structuredMailMessage({
+      db,
+      mailboxHandle: 'dispatch:ctx_123',
+      dispatchId: 'ctx_123',
+      message,
+      cliCommand: 'orca',
+      followUp: undefined,
+      nativeReportingRole: 'worker',
+      senderSnapshot: () => ({ name: 'Peer', agent: null })
+    })
+    const workerText = workerMail.body.blocks
+      .map((block) => (block.type === 'text' ? block.text : ''))
+      .join('\n')
+    expect(workerText).toContain(`[Reply: orca_worker_reply({ id: "${message.id}", body: "..." })]`)
+    expect(workerText).toContain('orca_worker_reply({ id: "<msg>", body: "<answer>" })')
+    expect(workerText).not.toContain('orca orchestration reply --id')
+
+    const botMail = structuredMailMessage({
+      db,
+      mailboxHandle: 'orca_session_id:11111111-1111-4111-8111-111111111111',
+      dispatchId: null,
+      message,
+      cliCommand: 'orca',
+      followUp: { kind: 'send', dispatchId: 'ctx_999', active: false },
+      nativeReportingRole: 'bot',
+      senderSnapshot: () => ({ name: 'Peer', agent: null })
+    })
+    const botText = botMail.body.blocks
+      .map((block) => (block.type === 'text' ? block.text : ''))
+      .join('\n')
+    expect(botText).toContain(
+      'To give this worker more work: orca_bot_send_message({ to: "dispatch:ctx_999", type: "handoff", subject: "...", body: "..." })'
+    )
+    expect(botText).toContain('orca_bot_reply_message({ id: "<msg>", body: "<answer>" })')
+    expect(botText).not.toContain('orca orchestration send --to dispatch:ctx_999')
+
+    const cliMail = structuredMailMessage({
+      db,
+      mailboxHandle: 'dispatch:ctx_123',
+      dispatchId: 'ctx_123',
+      message,
+      cliCommand: 'orca',
+      followUp: undefined,
+      senderSnapshot: () => ({ name: 'Peer', agent: null })
+    })
+    const cliText = cliMail.body.blocks
+      .map((block) => (block.type === 'text' ? block.text : ''))
+      .join('\n')
+    expect(cliText).toContain(`[Reply: orca orchestration reply --id ${message.id} --body '...']`)
+
+    expect(
+      formatMessagePointer(
+        1,
+        'dispatch:ctx_123',
+        'orca',
+        undefined,
+        undefined,
+        [message.id],
+        'worker'
+      )
+    ).toContain('orca_worker_check({ dispatchId: "ctx_123", unread: true })')
+    expect(
+      formatMessagePointer(1, undefined, 'orca', undefined, undefined, [message.id], 'bot')
+    ).toContain('orca_bot_check_messages({ unread: true })')
+    expect(
+      formatMessagePointer(1, 'dispatch:ctx_123', 'orca', undefined, undefined, [message.id], null)
+    ).toContain('orca orchestration check --dispatch ctx_123')
   } finally {
     db.close()
   }

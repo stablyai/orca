@@ -96,6 +96,8 @@ export type MessageFormattingOptions = {
   followUp?: ReportFollowUpAction
   /** The open item a finished worker was started for, read when the report is shown. */
   reportItem?: BotItemReportFact
+  /** When the recipient has Antigravity's native orchestration MCP relay, emit native tool hints. */
+  nativeReportingRole?: 'worker' | 'bot' | null
 }
 
 function resolveAuthority(
@@ -182,15 +184,23 @@ export function formatMessageBannerWithContent(
   const payload = msg.payload ? appendField(msg.payload, '[Payload: ', ']') : undefined
 
   if (authority === 'current' && options.followUp) {
-    lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)
-  } else if (authority === 'current' && offersReplyHint(msg.from_handle, msg.type)) {
-    const explicitFrom =
-      msg.to_handle.startsWith('run:') || msg.to_handle.startsWith('dispatch:')
-        ? ''
-        : ` --from ${msg.to_handle}`
     lines.push(
-      `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body '...']`
+      `[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca', options.nativeReportingRole === 'bot' ? { nativeBotMcp: true } : undefined)}]`
     )
+  } else if (authority === 'current' && offersReplyHint(msg.from_handle, msg.type)) {
+    if (options.nativeReportingRole === 'worker') {
+      lines.push(`[Reply: orca_worker_reply({ id: "${msg.id}", body: "..." })]`)
+    } else if (options.nativeReportingRole === 'bot') {
+      lines.push(`[Reply: orca_bot_reply_message({ id: "${msg.id}", body: "..." })]`)
+    } else {
+      const explicitFrom =
+        msg.to_handle.startsWith('run:') || msg.to_handle.startsWith('dispatch:')
+          ? ''
+          : ` --from ${msg.to_handle}`
+      lines.push(
+        `[Reply: ${options.cliCommand ?? 'orca'} orchestration reply --id ${msg.id}${explicitFrom} --body '...']`
+      )
+    }
   }
   if (authority === 'current' && options.reportItem) {
     lines.push(`[${formatBotItemReportHint(options.reportItem, options.cliCommand ?? 'orca')}]`)
@@ -221,9 +231,20 @@ export function formatMessagePointer(
   heldDeliveryId?: string,
   terminalHandle?: string,
   /** Named so a check that comes back empty is still traceable to the mail it was woken for. */
-  messageIds?: readonly string[]
+  messageIds?: readonly string[],
+  nativeReportingRole?: 'worker' | 'bot' | null
 ): string {
   const noun = `${count === 1 ? 'message' : 'messages'}${messageIds?.length ? ` (${messageIds.join(', ')})` : ''}`
+  if (!heldDeliveryId && nativeReportingRole === 'worker') {
+    const dispatchId = mailboxHandle?.startsWith('dispatch:')
+      ? mailboxHandle.slice('dispatch:'.length)
+      : undefined
+    const dispatchArg = dispatchId ? `dispatchId: "${dispatchId}", ` : ''
+    return `\nYou have ${count} orchestration ${noun}. Run \`orca_worker_check({ ${dispatchArg}unread: true })\`.\n`
+  }
+  if (!heldDeliveryId && nativeReportingRole === 'bot') {
+    return `\nYou have ${count} orchestration ${noun}. Run \`orca_bot_check_messages({ unread: true })\`.\n`
+  }
   const mailboxFlag = orchestrationCheckMailboxFlag(mailboxHandle)
   const checkCommand = `${cliCommand} orchestration check${mailboxFlag}${terminalHandle ? ` --terminal ${terminalHandle}` : ''}`
   if (heldDeliveryId) {

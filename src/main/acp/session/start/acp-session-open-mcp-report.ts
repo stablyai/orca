@@ -18,8 +18,9 @@ export async function openAcpSessionReportingMcpServers<T>(
   if (input.connection.kept) {
     return open()
   }
+  const hidden = input.launch.orcaOrchestrationMcp?.serverName
   const names = (input.launch.mcpServers ?? [])
-    .filter((server) => acpAgentTakesMcpServer(server, initialized))
+    .filter((server) => server.name !== hidden && acpAgentTakesMcpServer(server, initialized))
     .map((server) => server.name)
   if (names.length === 0) {
     return withAcpSessionOpen(input.launch, cwd, open)

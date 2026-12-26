@@ -199,7 +199,8 @@ export function botRequestView(
   record: BotRequestRecord,
   messageId: string,
   from: string,
-  questionLinked = false
+  questionLinked = false,
+  useNativeBotReply = false
 ): Record<string, string> {
   const sender = botRequestSenderName(record, from)
   const origin = { from: sender, for: askersOf(record), ...originLine(record) }
@@ -210,7 +211,10 @@ export function botRequestView(
       next: `Use it in your own work if it bears on it. If it needs nothing from you, stay silent with ${BOT_QUIET_MARKER}.`
     }
   }
-  const reply = (body: string) => `orca orchestration reply --id ${messageId} --body '${body}'`
+  const reply = (body: string) =>
+    useNativeBotReply
+      ? `orca_bot_reply_message({ id: "${messageId}", body: "${body}" })`
+      : `orca orchestration reply --id ${messageId} --body '${body}'`
   const kind =
     record.purpose === 'handoff'
       ? 'handoff: the job is yours now'
@@ -277,8 +281,12 @@ const onlyWhatsNew = (shown: string) =>
 export function botAnswerView(
   record: BotRequestRecord,
   posted: boolean,
-  shownInRoom = false
+  shownInRoom = false,
+  useNativeBotReply = false
 ): Record<string, string> {
+  const replyHint = useNativeBotReply
+    ? 'orca_bot_reply_message({ id: "<original-question-id>", body: "<answer>" })'
+    : "orca orchestration reply --id <original-question-id> --body '<answer>'"
   const owners = !record.group && answerStaysOnCard(record)
   const inRoom = `The room already shows this answer on ${record.toBotName}'s turn, so don't repeat, quote or summarize it.`
   const next = shownInRoom
@@ -294,7 +302,7 @@ export function botAnswerView(
         : owners
           ? `${ON_THE_CARD} ${onlyWhatsNew('the card')}`
           : record.answersRequest
-            ? "Check which request this result belongs to. If it answers an outstanding question from another chat, use orca orchestration reply --id <original-question-id> --body '<answer>'. A final chat message alone does not answer agent mail."
+            ? `Check which request this result belongs to. If it answers an outstanding question from another chat, use ${replyHint}. A final chat message alone does not answer agent mail.`
             : `Pass this answer on to ${askersOf(record)} as your final message.`
   return { from: record.toBotName, answers: `your ${record.purpose}`, next }
 }
@@ -363,10 +371,11 @@ export function botRequestPayload(
   from: string,
   images: readonly string[] = [],
   questionLinked = false,
-  senderPayload?: string
+  senderPayload?: string,
+  useNativeBotReply = false
 ): string {
   return JSON.stringify({
-    botRequest: botRequestView(record, messageId, from, questionLinked),
+    botRequest: botRequestView(record, messageId, from, questionLinked, useNativeBotReply),
     ...(images.length > 0 ? { images } : {}),
     ...(senderPayload === undefined ? {} : { senderPayload: parsedOrRaw(senderPayload) })
   })

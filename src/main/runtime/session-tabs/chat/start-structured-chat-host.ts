@@ -107,6 +107,7 @@ function sessionEventDeps(
       chatTurnEndInferred: workers().chatWorkerModelWait.turnEndInferred
     },
     firstWorkRenameRuntime: host.service,
+    antigravityMcpRuntime: host.service,
     structuredAgentStatusSinkFn: host.inputs.structuredAgentStatusSink,
     botAttentionDeliveryDeps: () => bots.botAttentionDeliveryDeps(),
     // Gives installed bots' older background chats their rows once the chat host is up.

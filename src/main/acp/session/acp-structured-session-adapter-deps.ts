@@ -1,3 +1,4 @@
+import type { AntigravityActiveWorkerDispatch } from '../../runtime/orchestration/mcp-relay/antigravity-orchestration-mcp-contract'
 import type {
   AcpLaunchInvocationDeps,
   AcpStructuredLaunch
@@ -53,6 +54,8 @@ export type AcpStructuredSessionAdapterDeps = {
   freshlyListsModel?: (sessionId: string, model: string) => Promise<boolean>
   /** Whether `sessionId` currently holds an active orchestration worker dispatch. */
   hasActiveWorkerDispatch?: (sessionId: string) => boolean
+  /** The active orchestration worker dispatch assigned to `sessionId`, when present. */
+  getActiveWorkerDispatch?: (sessionId: string) => AntigravityActiveWorkerDispatch | null
   onEvent?: (event: StructuredAgentSessionLifecycleEvent) => void
   onTitleChanged?: (
     sessionId: string,

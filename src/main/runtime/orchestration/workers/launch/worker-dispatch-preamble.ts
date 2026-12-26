@@ -80,20 +80,50 @@ function windowsSandboxLine(
     : ''
 }
 
-// Antigravity tries commands sandboxed first "unless mentioned otherwise"; stating the bypass up front avoids a failing turn per call.
-// The file flags stay out of its auto-approval list: a bypassed CLI could mail any file the user can read (#71607).
-function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefined): string {
-  if (!runsInAntigravity) {
+// Legacy PTY Antigravity cannot receive ACP mcpServers; avoid instructing BypassSandbox in any brief.
+function antigravitySandboxLine(
+  cli: string,
+  runsInAntigravity: boolean | undefined,
+  chat: boolean
+): string {
+  if (!runsInAntigravity || chat) {
     return ''
   }
-  return `Run only these \`${cli} orchestration\` commands (\`check\`, \`ask\`, \`send\`, \`task-update\`, \`reply\`)
-with the terminal sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Orca runtime access.
-\`--body-file\` and \`--note-file\` can stop to ask the user, so keep \`--body\` and \`--note\` to one plain line without
-apostrophes, backslashes, $, % or backticks. On Windows, put values and paths in double quotes, not single quotes.
-For a longer report, write a file and add \`--report-path <path>\` to worker_done, with the key results in \`--body\`.
-Only if your coordinator is on another computer, where it cannot open that path, send the report with \`--body-file <path>\`.
+  return `This terminal session does not carry Orca's ACP reporting tools. Keep \`${cli} orchestration\` values plain and use \`--report-path <path>\` for longer reports instead of \`--body-file\`.\n\n`
+}
 
-`
+function buildAntigravityMcpReportingSection(params: {
+  taskId: string
+  dispatchId: string
+  unreadMail?: boolean
+}): string {
+  const unreadLine = params.unreadMail
+    ? '  # Messages for this task are waiting; call orca_worker_check with unread: true.\n\n'
+    : ''
+  return `=== REPORTING TOOLS ===
+
+Use Orca's dispatch-bound MCP tools below for all routine reporting.
+Do NOT use \`BypassSandbox: true\` or shell \`orca orchestration\` commands for routine reporting;
+multiline text goes directly in \`body\` or \`question\`.
+
+${unreadLine}  - Ask the coordinator (never use local ask_question prompts):
+    orca_worker_ask({ dispatchId: "${params.dispatchId}", question: "<your question>" })
+    Then end your turn; Orca wakes you with the answer.
+
+  - Report a blocker when the coordinator must act before you can continue:
+    orca_worker_escalate({ dispatchId: "${params.dispatchId}", taskId: "${params.taskId}", subject: "Blocked: <reason>", body: "<details>" })
+
+  - Finish exactly once (three-sentence body: what you did, what you found, what remains).
+    Use outcome "succeeded" for finished work even when tests found bugs; "failed" only if you could not finish.
+    Include filesModified or reportPath only with real values.
+    orca_worker_done({ dispatchId: "${params.dispatchId}", taskId: "${params.taskId}", subject: "<short status>", body: "<summary>", outcome: "succeeded" })
+
+  - Optional passive progress for long runs:
+    orca_worker_progress({ dispatchId: "${params.dispatchId}", note: "<status>" })
+
+  - Check incoming messages or reply to a message ID:
+    orca_worker_check({ dispatchId: "${params.dispatchId}", unread: true })
+    orca_worker_reply({ id: "<message_id>", body: "<answer>" })`
 }
 
 // Chat mail arrives directly; terminal workers need the check syntax so they never guess `check --from`.
@@ -126,32 +156,31 @@ function checkLines({
 
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
-  // Dev agents must reach the dev socket through orca-dev.
   const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
   const chat = isSessionHandle(params.workerHandle)
+  const useAntigravityMcp = chat && params.runsInAntigravity === true
   const surface = chat ? 'chat' : 'terminal'
   const postDoneInstructions = buildPostWorkerDoneInstructions({
     cli,
     workerKind: params.workerKind ?? 'prompt-returning-agent',
-    chat
+    chat,
+    useAntigravityMcp
   })
+  const reachIntro = useAntigravityMcp
+    ? `The coordinator cannot see this ${surface}. Reach it with the Orca reporting tools below:`
+    : `The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestration\` commands\nbelow:`
+  const progressLine = useAntigravityMcp
+    ? `Use orca_worker_progress for progress. ${AGENT_MAIL_ANSWER_RULE}`
+    : `Use task-update --note for progress. ${AGENT_MAIL_ANSWER_RULE}`
+  const reportingBlock = useAntigravityMcp
+    ? buildAntigravityMcpReportingSection({
+        taskId: params.taskId,
+        dispatchId: params.dispatchId,
+        unreadMail: params.unreadMail
+      })
+    : `=== CLI COMMANDS ===
 
-  // Use one-line recipes across POSIX/PowerShell/cmd; fence comments and use plain reasons to avoid misleading Chat rendering (STA-8200).
-  const header = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.
-${dispatchIdentityLines(params)}
-
-The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestration\` commands
-below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
-the task asks. An unthreaded status to your own coordinator is recorded passively and does not wake it when sent without --item.
-Use task-update --note for progress. ${AGENT_MAIL_ANSWER_RULE}
-Unless the task asks you to keep waiting, if your work is waiting on CI or a review, send worker_done now and say what is still pending; task waiting instructions override this rule.
-${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself unless the task or your agent's own settings or instructions call for subagents. Start no Orca helper workers unless the task asks.
-Every worktree of a repository shares one \`git stash\`: set work aside with a WIP commit instead. Never run a bare \`git stash pop\`, \`drop\` or \`clear\`; restore your own entry with \`git stash apply <sha>\`.
-Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
-
-=== CLI COMMANDS ===
-
-${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
+${antigravitySandboxLine(cli, params.runsInAntigravity, chat)}\`\`\`sh
 ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  # ${AGENT_MAIL_QUOTING_RULE}
   # Ask the coordinator, then end your turn; Orca wakes you with the answer.
   # Never use a local question prompt such as AskUserQuestion; the
@@ -170,7 +199,21 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<3-sentence summary: what you did, what you found, what remains>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 
   # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note '<status>'
-\`\`\`
+\`\`\``
+
+  // Use one-line recipes across POSIX/PowerShell/cmd; fence comments and use plain reasons to avoid misleading Chat rendering (STA-8200).
+  const header = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.
+${dispatchIdentityLines(params)}
+
+${reachIntro} ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
+the task asks. An unthreaded status to your own coordinator is recorded passively and does not wake it when sent without --item.
+${progressLine}
+Unless the task asks you to keep waiting, if your work is waiting on CI or a review, send worker_done now and say what is still pending; task waiting instructions override this rule.
+${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself unless the task or your agent's own settings or instructions call for subagents. Start no Orca helper workers unless the task asks.
+Every worktree of a repository shares one \`git stash\`: set work aside with a WIP commit instead. Never run a bare \`git stash pop\`, \`drop\` or \`clear\`; restore your own entry with \`git stash apply <sha>\`.
+Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
+
+${reportingBlock}
 
 ${postDoneInstructions}`
 
@@ -181,7 +224,7 @@ ${postDoneInstructions}`
   const subDispatch = params.canDispatchSubWorkers
     ? params.subWorkersInOwnRun
       ? buildOwnRunSubDispatchSection(cli)
-      : buildSubDispatchSection(cli, params.workerHandle)
+      : buildSubDispatchSection(cli, params.workerHandle, useAntigravityMcp)
     : ''
 
   return `${header}${drift}${subDispatch}
@@ -222,19 +265,22 @@ block; follow it under its new Dispatch, using that preamble's --task-id and --d
 function buildPostWorkerDoneInstructions({
   cli,
   workerKind,
-  chat
+  chat,
+  useAntigravityMcp = false
 }: {
   cli: string
   workerKind: NonNullable<PreambleParams['workerKind']>
   chat: boolean
+  useAntigravityMcp?: boolean
 }): string {
+  const checkRef = useAntigravityMcp ? 'orca_worker_check' : `${cli} orchestration check`
   // Redispatch arrives as new input; post-completion inbox polling looks hung. Chats have no shell to exit.
   if (workerKind === 'bare-shell' && !chat) {
     return `=== AFTER YOU SEND worker_done ===
 
 worker_done ends your turn for this task. Do NOT start other work,
 do NOT run a sleep/poll loop, and do NOT keep calling
-\`${cli} orchestration check\`.
+\`${checkRef}\`.
 
 Exit the shell after completion. Bare-shell workers have no idle agent prompt
 for Orca to reuse.`
@@ -244,7 +290,7 @@ for Orca to reuse.`
 
 worker_done ends your turn for this task: return to an idle prompt. Do NOT
 start other work, do NOT run a sleep/poll loop, and do NOT keep calling
-\`${cli} orchestration check\`.
+\`${checkRef}\`.
 
 A direct instruction from the user takes precedence over this idle rule: it is
 new work, so do it without the settled task or Dispatch IDs.
@@ -254,18 +300,25 @@ ${chat ? CHAT_REDISPATCH_PARAGRAPH : TERMINAL_REDISPATCH_PARAGRAPH}`
 }
 
 // Omit disabled delegation entirely; fence placeholders and separate closing rules so Chat rendering preserves the instructions.
-function buildSubDispatchSection(cli: string, workerHandle: string): string {
+function buildSubDispatchSection(
+  cli: string,
+  workerHandle: string,
+  useAntigravityMcp = false
+): string {
+  const replyLine = useAntigravityMcp
+    ? '  # Answer a helper question by its message ID:\n  orca_worker_reply({ id: "<message_id>", body: "<answer>" })'
+    : `  # Answer a helper's question by its message ID:\n  ${cli} orchestration reply --from ${workerHandle} --id <message_id> --body '<answer>'`
+  const checkRef = useAntigravityMcp ? 'orca_worker_check' : 'check'
   return `
 
 === SUB-DISPATCH ===
 If the task asks for helper workers, start them here. They report to you: their
-questions, escalations, and worker_done arrive in your own \`check\`, next to
+questions, escalations, and worker_done arrive in your own \`${checkRef}\`, next to
 your coordinator's mail.
 
 \`\`\`sh
   ${cli} orchestration worker-start --from ${workerHandle} --spec "<sub-task>" --worktree current --agent <agent> --json
-  # Answer a helper's question by its message ID:
-  ${cli} orchestration reply --from ${workerHandle} --id <message_id> --body '<answer>'
+${replyLine}
 \`\`\`
 
 Wait until every helper has settled (worker_done, a failed start, stop, or

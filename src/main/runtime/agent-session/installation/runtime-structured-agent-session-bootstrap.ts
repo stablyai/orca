@@ -19,9 +19,11 @@ import { createStructuredChatNamingHandler } from '../../../native-chat/structur
 import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runtime'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import { createAntigravityOrchestrationMcpResolver } from '../../orchestration/mcp-relay/antigravity-orchestration-mcp-resolver'
 import {
   isStructuredWorkerChat,
-  structuredChatHasActiveDispatch,
+  structuredChatActiveDispatch,
   structuredWorkerOpenTaskTitle,
   structuredWorkerOwesWork
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
@@ -93,6 +95,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   ) => void
   workerAutoReleaseActivity: Pick<WorkerAutoReleaseActivity, 'observeChat' | 'observeChatRest'>
   firstWorkRenameRuntime: FirstWorkRenameRuntime
+  antigravityMcpRuntime?: OrcaRuntimeService
   structuredAgentStatusSinkFn: StructuredAgentSessionStatusSink | null
   onStructuredSessionTabHidden: NonNullable<StructuredHostDeps['onSessionTabHidden']>
   structuredChatMessageOwed: NonNullable<StructuredHostDeps['queuedAgentMessageOwed']>
@@ -147,6 +150,18 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         logger
       )
     )
+    const botDeps = context.botStructuredSessionHostDeps(
+      () => context.requireStore(),
+      botStructuredSessionWiring
+    )
+    const activeDispatchFor = (sessionId: string) =>
+      structuredChatActiveDispatch(context.getExistingOrchestrationDb(), sessionId)
+    const antigravityOrchestrationMcp = createAntigravityOrchestrationMcpResolver({
+      runtime: context.antigravityMcpRuntime,
+      getExistingOrchestrationDb: context.getExistingOrchestrationDb,
+      hasActiveDispatch: (sessionId) => activeDispatchFor(sessionId) !== null,
+      isBotHome: botDeps.isBotHome
+    })
     return {
       legacySessionTabIds: context.legacySessionTabIds,
       teammateHomeBots: context.teammateHomeBots,
@@ -154,10 +169,9 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       claimKeyId: context.claimKeyId,
       logger,
       ...context.structuredAgentCatalogDependencies(),
-      ...context.botStructuredSessionHostDeps(
-        () => context.requireStore(),
-        botStructuredSessionWiring
-      ),
+      ...botDeps,
+      resolveAntigravityOrchestrationMcp: antigravityOrchestrationMcp.resolve,
+      disposeAntigravityOrchestrationMcp: antigravityOrchestrationMcp.dispose,
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       isWorkspaceGone: (workspaceId, hostId) =>
@@ -250,8 +264,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         }
         return true
       },
-      hasActiveWorkerDispatch: (sessionId) =>
-        structuredChatHasActiveDispatch(context.getExistingOrchestrationDb(), sessionId),
+      hasActiveWorkerDispatch: (sessionId) => activeDispatchFor(sessionId) !== null,
+      getActiveWorkerDispatch: activeDispatchFor,
       // Workers fall back to Ask when a CLI meets its launch floor and only predates Auto; regular chats keep the upgrade prompt.
       autoVersionFallback: (agent, installed, minimum, sessionId) =>
         resolveStructuredWorkerIdentityForRoot(sessionId, context.getExistingOrchestrationDb()) !==

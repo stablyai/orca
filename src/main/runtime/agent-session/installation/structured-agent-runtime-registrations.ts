@@ -259,6 +259,7 @@ function createAcpAdapter(
           model
         }),
       hasActiveWorkerDispatch: deps.hasActiveWorkerDispatch,
+      getActiveWorkerDispatch: deps.getActiveWorkerDispatch,
       ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction),
       onDispatchSettledLate: followUps.onDispatchSettledLate,
       persistResumePoint: async ({ sessionId, fence, handle }) => {

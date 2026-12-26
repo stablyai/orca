@@ -1,3 +1,4 @@
+import type { AntigravityOrchestrationMcpGrant } from '../../runtime/orchestration/mcp-relay/antigravity-orchestration-mcp-contract'
 import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
@@ -137,6 +138,48 @@ async function readAcpLaunchInvocation(
   return authSnapshot ? { ...baseInvocation, authSnapshot } : baseInvocation
 }
 
+async function resolveAntigravityOrchestrationMcpLaunch(
+  spec: contract.AcpLaunchSpec,
+  basis: {
+    readOnly: unknown
+    toolFree: boolean
+    orchestrationMcp?: () => Promise<AntigravityOrchestrationMcpGrant | null>
+  },
+  mcpServers: NonNullable<AcpStructuredLaunch['mcpServers']>,
+  visualsFields: ReturnType<typeof acpVisualsLaunch>['fields'],
+  toolsAppBound: boolean | undefined
+) {
+  const orchestrationMcp =
+    spec.agent === 'antigravity' && !basis.readOnly && !basis.toolFree
+      ? ((await basis.orchestrationMcp?.()) ?? null)
+      : null
+  const allMcpServers = orchestrationMcp ? [...mcpServers, orchestrationMcp.server] : mcpServers
+  const prevRelease = visualsFields.release
+  const launchFields = orchestrationMcp
+    ? {
+        ...visualsFields,
+        release: async () => {
+          orchestrationMcp.release()
+          await prevRelease?.()
+        }
+      }
+    : visualsFields
+  return {
+    launchFields,
+    ...(allMcpServers.length > 0 ? { mcpServers: allMcpServers } : {}),
+    ...(orchestrationMcp
+      ? {
+          orcaOrchestrationMcp: {
+            serverName: orchestrationMcp.serverName,
+            role: orchestrationMcp.role
+          }
+        }
+      : {}),
+    // A token this app's tool relay issued for this run ends with it, so the agent does too.
+    ...(toolsAppBound || orchestrationMcp ? { appBoundGrants: true as const } : {})
+  }
+}
+
 export function acpStructuredLaunchPart(
   agentSpec: contract.AcpLaunchSpec,
   deps: AcpStructuredLaunchPartDeps
@@ -237,12 +280,26 @@ export function acpStructuredLaunchPart(
       mcp,
       { cwd, env: launched.env, envToDelete: launched.envToDelete, inherited }
     )
+    const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
+    const { cliDirs: additionalDirs } = visualsPack
+    const resume = await resolveAcpLaunchResume({
+      agent: spec.agent,
+      sessionId: identity.sessionId,
+      dialect: spec.dialect,
+      providerHandleChain: record.providerHandleChain,
+      savedSession: deps.savedSession
+    })
+    const orchestrationLaunch = await resolveAntigravityOrchestrationMcpLaunch(
+      spec,
+      basis,
+      mcpServers,
+      visualsPack.fields,
+      tools.appBound
+    )
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
-    const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
-    const { cliDirs: additionalDirs } = visualsPack
     const args = [
       ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),
       ...userArgs,
@@ -268,16 +325,18 @@ export function acpStructuredLaunchPart(
         args: [...prefixArgs, ...args],
         fullAccess,
         ...(allowUserOverrides ? {} : { allowUserOverrides: false }),
-        ...visualsPack.fields,
-        ...(mcpServers.length > 0 ? { mcpServers } : {}),
+        ...orchestrationLaunch.launchFields,
+        ...(orchestrationLaunch.mcpServers ? { mcpServers: orchestrationLaunch.mcpServers } : {}),
         orcaMcpServerNames,
+        ...(orchestrationLaunch.orcaOrchestrationMcp
+          ? { orcaOrchestrationMcp: orchestrationLaunch.orcaOrchestrationMcp }
+          : {}),
         ...(tools.botId || basis.readOnly ? { botScopedMcp: true as const } : {}),
         ...(tools.hostMcpConfigAbsent && !tools.botId && !basis.readOnly
           ? { hostMcpConfigAbsent: true as const }
           : {}),
         ...(toolsKey ? { toolsKey } : {}),
-        // A token this app's tool relay issued for this run ends with it, so the agent does too.
-        ...(tools.appBound ? { appBoundGrants: true as const } : {}),
+        ...(orchestrationLaunch.appBoundGrants ? { appBoundGrants: true as const } : {}),
         ...(model ? { launchModel: model } : {}),
         ...(record.options?.model || record.options?.effort
           ? { intendedOptions: { model: record.options.model, effort: record.options.effort } }
@@ -289,13 +348,7 @@ export function acpStructuredLaunchPart(
         accountHome,
         ...(movedHome ? { launchedAccountHome: movedHome } : {}),
         ...(kept ? { kept } : {}),
-        resume: await resolveAcpLaunchResume({
-          agent: spec.agent,
-          sessionId: identity.sessionId,
-          dialect: spec.dialect,
-          providerHandleChain: record.providerHandleChain,
-          savedSession: deps.savedSession
-        })
+        resume
       },
       env: launchMcp.withDirectBridgedMcpEnv(
         spec,

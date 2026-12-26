@@ -227,6 +227,7 @@ export async function installOnJournal(
     stopCommands?.()
     stopChatFileSweep?.()
     deps.turnContext?.dispose?.()
+    deps.disposeAntigravityOrchestrationMcp?.()
     deps.attentionDelivery?.clear()
     host?.deps.sidecarPromptSuggestions?.dispose()
     return namingStopped

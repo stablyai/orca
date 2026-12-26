@@ -1,3 +1,7 @@
+import type {
+  AntigravityActiveWorkerDispatch,
+  AntigravityOrchestrationMcpRole
+} from '../../runtime/orchestration/mcp-relay/antigravity-orchestration-mcp-contract'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type {
   AgentChatPermissionChoice,
@@ -26,8 +30,12 @@ export type AcpStructuredSession = {
   orcaCliCommand?: string
   /** The child process's `PATHEXT` value on Windows, when present. */
   windowsPathext?: string
+  /** Session-scoped loopback orchestration MCP server granted for this Antigravity ACP child. */
+  orcaOrchestrationMcp?: { serverName: string; role: AntigravityOrchestrationMcpRole }
   /** Whether this chat currently holds an active orchestration worker dispatch. */
   hasActiveWorkerDispatch?: () => boolean
+  /** The active orchestration worker dispatch assigned to this chat, when present. */
+  getActiveWorkerDispatch?: () => AntigravityActiveWorkerDispatch | null
   /** Session modes this launch reports as Orca's permission modes. */
   permissionModes: Readonly<Partial<Record<AgentChatPermissionMode, string>>> | undefined
   /** The chat's permission choice this agent applies now; a pick moves it once applied. */

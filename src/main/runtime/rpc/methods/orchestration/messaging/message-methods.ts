@@ -176,7 +176,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
       kind: 'writes',
       caller: 'callerTerminalHandle',
       callerPane: 'senderPaneKey',
-      targets: { id: 'task', run: 'run' },
+      targets: { id: 'task', run: 'run', dispatch: 'dispatch' },
       rule: taskUpdateAccess
     },
     handler: (params, { runtime, recordMutationReceipt }, grant) => {

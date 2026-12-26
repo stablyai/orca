@@ -316,5 +316,91 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
         })
       ).toThrowError(expect.objectContaining({ code: 'forbidden' }))
     })
+
+    it('fences explicit dispatch on successor retry and rejects combining dispatch with status', async () => {
+      const state = harness.setup()
+      const { activePanes, activeIncarnations } = setupPaneRuntime(state)
+      const inc = `runtime_test:${WORKER_HANDLE}:1`
+      activePanes.set(WORKER_HANDLE, WORKER_PANE)
+      activeIncarnations.set(WORKER_HANDLE, inc)
+      vi.spyOn(state.runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
+
+      const first = startSupervisedWorker(state, WORKER_HANDLE, WORKER_PANE, 'Retried task')
+      await harness.call(
+        'orchestration.send',
+        {
+          from: WORKER_HANDLE,
+          type: 'worker_done',
+          subject: 'Failed',
+          body: 'First attempt failed.',
+          payload: JSON.stringify({
+            taskId: first.task.id,
+            dispatchId: first.dispatch.id,
+            outcome: 'failed'
+          })
+        },
+        state.ctx
+      )
+      if (!isOrcaSessionId(CREATOR_SESSION)) {
+        throw new Error('Expected valid creator session UUID')
+      }
+      state.db.taskStatus.updateTaskStatus(first.task.id, 'ready')
+      const successor = state.db.workerStarts.createStartingWorkerDispatch({
+        creator: { kind: 'session', orcaSessionId: CREATOR_SESSION },
+        maxDepth: 10,
+        taskId: first.task.id,
+        startOptions: { agent: 'codex' }
+      })
+      state.db.workerAuthority.prepareStartingWorkerAuthority({
+        dispatchId: successor.dispatch.id,
+        handle: WORKER_HANDLE,
+        paneKey: WORKER_PANE,
+        processIncarnation: inc,
+        worktreeId: 'repo_1::/tmp/wt',
+        effects: [],
+        setupState: 'not_applicable'
+      })
+      state.db.workerDispatches.markWorkerDispatchReady(successor.dispatch.id)
+
+      await expect(
+        harness.call(
+          'orchestration.taskUpdate',
+          {
+            id: first.task.id,
+            dispatch: first.dispatch.id,
+            note: 'stale attempt note',
+            callerTerminalHandle: WORKER_HANDLE
+          },
+          state.ctx
+        )
+      ).rejects.toMatchObject({ code: 'dispatch_inactive' })
+      expect(
+        state.db.dispatches.getDispatchContextById(successor.dispatch.id)?.progress_note
+      ).toBeNull()
+
+      await expect(
+        harness.call(
+          'orchestration.taskUpdate',
+          {
+            id: first.task.id,
+            dispatch: successor.dispatch.id,
+            note: 'active successor note',
+            callerTerminalHandle: WORKER_HANDLE
+          },
+          state.ctx
+        )
+      ).resolves.toMatchObject({
+        dispatchId: successor.dispatch.id,
+        progressNote: 'active successor note'
+      })
+
+      expect(() =>
+        harness.findMethod('orchestration.taskUpdate').params?.parse({
+          id: first.task.id,
+          dispatch: successor.dispatch.id,
+          status: 'completed'
+        })
+      ).toThrow(/cannot be combined with --status/)
+    })
   })
 })

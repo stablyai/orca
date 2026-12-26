@@ -160,10 +160,17 @@ function matchOrcaLauncher(
   return actual !== null && expected !== null && actual === expected ? { kind: 'exact' } : null
 }
 
-function validateWorkerOrchestrationArgv(args: readonly string[]): boolean {
+type ParsedWorkerArgv = {
+  subcommandName: string
+  flags: Map<string, string>
+}
+
+function validateWorkerOrchestrationArgv(args: readonly string[]): ParsedWorkerArgv | null {
   let index = 0
   let sawOrchestration = false
+  let subcommandName: string | undefined
   let subcommand: SubcommandFlags | undefined
+  const parsedFlags = new Map<string, string>()
   while (index < args.length && !subcommand) {
     const token = args[index]!
     if (token === '--json' || token === '--json=true' || token === '--json=false') {
@@ -171,52 +178,89 @@ function validateWorkerOrchestrationArgv(args: readonly string[]): boolean {
       continue
     }
     if (token.startsWith('--')) {
-      return false
+      return null
     }
     if (!sawOrchestration) {
       if (token !== 'orchestration') {
-        return false
+        return null
       }
       sawOrchestration = true
       index += 1
       continue
     }
     if (!Object.hasOwn(ALLOWED_WORKER_ORCHESTRATION_SUBCOMMANDS, token)) {
-      return false
+      return null
     }
+    subcommandName = token
     subcommand = ALLOWED_WORKER_ORCHESTRATION_SUBCOMMANDS[token]
     index += 1
   }
-  if (!subcommand) {
-    return false
+  if (!subcommand || !subcommandName) {
+    return null
   }
   while (index < args.length) {
     const token = args[index]!
     if (!token.startsWith('--') || token.length <= 2) {
-      return false
+      return null
     }
     const eq = token.indexOf('=')
     const flag = eq === -1 ? token.slice(2) : token.slice(2, eq)
     const inlineValue = eq === -1 ? undefined : token.slice(eq + 1)
     if (subcommand.booleanFlags.has(flag)) {
       if (inlineValue !== undefined && inlineValue !== 'true' && inlineValue !== 'false') {
-        return false
+        return null
       }
       index += 1
       continue
     }
     if (subcommand.valueFlags.has(flag)) {
       if (inlineValue !== undefined) {
+        if (parsedFlags.has(flag)) {
+          return null
+        }
+        parsedFlags.set(flag, inlineValue)
         index += 1
         continue
       }
       const next = args[index + 1]
-      if (next === undefined || next.startsWith('--')) {
-        return false
+      if (next === undefined || next.startsWith('--') || parsedFlags.has(flag)) {
+        return null
       }
+      parsedFlags.set(flag, next)
       index += 2
       continue
     }
+    return null
+  }
+  return { subcommandName, flags: parsedFlags }
+}
+
+function matchesActiveDispatch(
+  parsed: ParsedWorkerArgv,
+  activeDispatch: { dispatchId: string; sessionId?: string } | undefined
+): boolean {
+  if (!activeDispatch) {
+    return true
+  }
+  const dispatchIdFlag = parsed.flags.get('dispatch-id')
+  if (dispatchIdFlag !== undefined && dispatchIdFlag !== activeDispatch.dispatchId) {
+    return false
+  }
+  const namedDispatch = parsed.flags.get('dispatch')
+  if (
+    namedDispatch !== undefined &&
+    (parsed.subcommandName === 'brief' || parsed.subcommandName === 'check') &&
+    namedDispatch !== activeDispatch.dispatchId
+  ) {
+    return false
+  }
+  const fromFlag = parsed.flags.get('from')
+  if (
+    activeDispatch.sessionId &&
+    fromFlag !== undefined &&
+    fromFlag.startsWith('orca_session_id:') &&
+    fromFlag !== `orca_session_id:${activeDispatch.sessionId}`
+  ) {
     return false
   }
   return true
@@ -228,7 +272,12 @@ const isUnsafeWindowsPath = (filePath: string): boolean => /^[\\/]{2}/.test(file
 /** Synchronous command check; returns a Windows cwd-shadowing probe descriptor only when needed. */
 export function parseAllowedAntigravityWorkerOrchestrationCommand(
   request: RequestPermissionRequest,
-  target: { cwd: string; orcaCliCommand?: string; platform?: NodeJS.Platform }
+  target: {
+    cwd: string
+    orcaCliCommand?: string
+    platform?: NodeJS.Platform
+    activeDispatch?: { dispatchId: string; sessionId?: string }
+  }
 ): ParsedAntigravityWorkerOrchestrationCommand | null {
   if (request.toolCall.kind !== 'execute' || !isAntigravityAutoReviewEscalation(request)) {
     return null
@@ -248,7 +297,8 @@ export function parseAllowedAntigravityWorkerOrchestrationCommand(
     return null
   }
   const launcher = matchOrcaLauncher(tokens[0]!, target.orcaCliCommand, platform)
-  if (!launcher || !validateWorkerOrchestrationArgv(tokens.slice(1))) {
+  const parsedArgv = validateWorkerOrchestrationArgv(tokens.slice(1))
+  if (!launcher || !parsedArgv || !matchesActiveDispatch(parsedArgv, target.activeDispatch)) {
     return null
   }
   if (platform === 'win32' && launcher.kind === 'bare') {
@@ -319,7 +369,13 @@ export async function hasWindowsCwdShadowingLauncher(
 /** True only when an Antigravity execute permission request runs one safe worker orchestration CLI command. */
 export async function isAllowedAntigravityWorkerOrchestrationCommand(
   request: RequestPermissionRequest,
-  target: { cwd: string; orcaCliCommand?: string; platform?: NodeJS.Platform; pathext?: string }
+  target: {
+    cwd: string
+    orcaCliCommand?: string
+    platform?: NodeJS.Platform
+    pathext?: string
+    activeDispatch?: { dispatchId: string; sessionId?: string }
+  }
 ): Promise<boolean> {
   const parsed = parseAllowedAntigravityWorkerOrchestrationCommand(request, target)
   if (!parsed) {

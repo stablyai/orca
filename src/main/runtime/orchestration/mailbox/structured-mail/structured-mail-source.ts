@@ -1,6 +1,9 @@
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
-import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
+import {
+  AGENT_STATUS_RULE,
+  antigravityAgentStatusRule
+} from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { MessageRow } from '../../db/orchestration-records'
@@ -53,6 +56,8 @@ export function structuredMailMessage(input: {
   itemOwner?: BotItemOwner | null
   /** The chat reading it. */
   sessionId?: string
+  /** Antigravity native MCP reporting role for this chat, when available. */
+  nativeReportingRole?: 'worker' | 'bot' | null
   /** The reading chat's bound conversation and whether its answer to this mail lands there. */
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
   provenanceCache?: StructuredMailProvenanceCache
@@ -63,7 +68,8 @@ export function structuredMailMessage(input: {
     const formatting = {
       cliCommand: input.cliCommand,
       followUp: input.followUp,
-      senderRecords: input.db
+      senderRecords: input.db,
+      nativeReportingRole: input.nativeReportingRole
     }
     const formatted = formatMessageBannerWithContent(input.message, formatting)
     const whole = [{ type: 'text' as const, text: formatted.text }]
@@ -105,7 +111,8 @@ export function structuredMailMessage(input: {
     input.cliCommand,
     undefined,
     undefined,
-    [input.message.id]
+    [input.message.id],
+    input.nativeReportingRole
   ).trim()
   return {
     body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: pointer }], from },
@@ -124,10 +131,12 @@ export function withConversationNotes(
   from: ReturnType<typeof structuredMailSource>,
   {
     cliCommand,
-    conversationPlace
+    conversationPlace,
+    nativeReportingRole
   }: {
     cliCommand: OrchestrationCliCommand
     conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
+    nativeReportingRole?: 'worker' | 'bot' | null
   },
   sender: string
 ): { type: 'text'; text: string }[][] {
@@ -151,6 +160,9 @@ export function withConversationNotes(
   if (itemMail || bound?.answersThere) {
     return [placed]
   }
-  const rule = `[Agent mail. ${AGENT_STATUS_RULE}]`
+  const ruleText = nativeReportingRole
+    ? antigravityAgentStatusRule(nativeReportingRole)
+    : AGENT_STATUS_RULE
+  const rule = `[Agent mail. ${ruleText}]`
   return [[{ type: 'text', text: `${text}\n\n${place ? `${rule}\n${place}` : rule}` }], placed]
 }
