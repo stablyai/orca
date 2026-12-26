@@ -399,13 +399,8 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         wake: () => wake(),
         flush: () => journalChanged.flush(send.sessionId)
       })
-      const scheduleRead = () => {
-        if (checks.active()) {
-          changed()
-        } else {
-          journalChanged.schedule(send.sessionId)
-        }
-      }
+      const scheduleRead = () =>
+        checks.active() ? changed() : journalChanged.schedule(send.sessionId)
       const bgWait = createBackgroundWait(host.reads?.subscribeBackgroundWork, send.sessionId, {
         enabled: waitForBackground,
         limitMs: bgLimitMs,
@@ -449,8 +444,10 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       }
       let prior: PlannedInputs | undefined
       let readAt = 0
+      let workAt = 0
       const read = async (): Promise<TurnRead> => {
         readAt = seen()
+        workAt = changes
         const end = await readRunTurn(
           host,
           send,
@@ -475,8 +472,12 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         journalChanged.flush(send.sessionId)
         return readAt !== seen()
       }
-      const verifyHead = (answer: TurnRead, attempt: number) =>
+      const verifyAnswer = (answer: TurnRead, attempt: number) =>
         checks.sampleHead(attempt, async () => {
+          // Live work can change without a journal write. Only completion hints can use the cursor.
+          if (workAt !== changes) {
+            return read()
+          }
           const reads = await host.journalReads(send.sessionId)
           readAt = seen()
           return !ended && prior && sameJournalCursor(prior.cursor, await reads.cursor())
@@ -498,11 +499,10 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           // Keep the original turn pinned through the last live-work read, even after a wait.
           if (!ended && raced(end)) {
             end = await checks.bounded(read)
-            // Recheck completion hints only. Live work can change without a journal write.
             const beforeHead = changes
             let attempt = 0
             while (!ended && success(end) && raced(end)) {
-              end = await verifyHead(end, attempt++)
+              end = await verifyAnswer(end, attempt++)
               if (changes !== beforeHead) {
                 end = unavailable('shared')
               }

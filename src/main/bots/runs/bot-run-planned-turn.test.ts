@@ -31,6 +31,7 @@ async function deliverRunBesideMessage(
     | 'late steer'
     | 'steer after background'
     | 'repeated completion'
+    | 'work during verification'
     | 'cursor replay'
     | 'steer during cursor'
     | 'steer after initial question'
@@ -102,6 +103,7 @@ async function deliverRunBesideMessage(
   let firstCursor = true
   let asking = false
   let background = wentTo === 'steer after background'
+  let startedWork = false
   let clear: LiveBackgroundWorkListener = () => {}
   let steered = false
   let reads = 0
@@ -153,13 +155,14 @@ async function deliverRunBesideMessage(
       } else if (reads === 1 && wentTo === 'after read') {
         setTimeout(openOtherTurn, 0)
       } else if (
+        wentTo === 'work during verification' ||
         wentTo === 'repeated completion' ||
         wentTo === 'cursor replay' ||
         wentTo === 'steer during cursor'
       ) {
         if (reads === 1) {
           setTimeout(openOtherTurn, 75)
-        } else {
+        } else if (wentTo !== 'work during verification' || reads === 2) {
           notify()
         }
       } else if (reads === 1 && background) {
@@ -196,7 +199,21 @@ async function deliverRunBesideMessage(
       }
     }),
     reads: {
-      readBackgroundWork: () => (background ? { count: 1, blocking: true } : undefined),
+      readBackgroundWork: () => {
+        if (wentTo === 'work during verification' && reads === 3 && !startedWork) {
+          // Start work after the empty sample, without advancing the journal.
+          queueMicrotask(() => {
+            startedWork = true
+            background = true
+            clear(send.sessionId, { count: 1, blocking: true })
+            setTimeout(() => {
+              background = false
+              clear(send.sessionId, { count: 0, blocking: false })
+            }, 50)
+          })
+        }
+        return background ? { count: 1, blocking: true } : undefined
+      },
       subscribeBackgroundWork: (listener: LiveBackgroundWorkListener) => {
         clear = listener
         return () => {}
@@ -206,9 +223,13 @@ async function deliverRunBesideMessage(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every host read the watch makes; its journal reads are the real ones
   const watch = watchBotTurnEnds(host as never, { waitForBackgroundWork: true })
   const { posted, deliver } = makeDeliveryDeps()
-  const end = watch.next(send)
+  const end = watch.next(send).then((answer) => ({ answer, background, startedWork }))
   await vi.runAllTimersAsync()
-  const result = await deliver(await end)
+  const settled = await end
+  if (wentTo === 'work during verification') {
+    expect(settled).toMatchObject({ startedWork: true, background: false })
+  }
+  const result = await deliver(settled.answer)
   return { posted, status: result.status, snapshot: result.outputSnapshot?.content ?? null }
 }
 
@@ -217,7 +238,7 @@ it.each([
   'during read',
   'after read',
   'repeated completion',
-  'cursor replay',
+  'work during verification',
   'question during recheck'
 ] as const)(
   "posts only the run's answer once when the other message opens its own turn: %s",
@@ -234,11 +255,23 @@ it.each([
   "run's turn",
   'unrecorded',
   'late steer',
-  'steer during cursor',
   'steer after background',
   'steer after initial question'
 ] as const)('never posts a turn another message may have joined: %s', async (wentTo) => {
   expect(await deliverRunBesideMessage(wentTo)).toEqual({
+    posted: [],
+    status: 'completed',
+    snapshot: null
+  })
+})
+
+it('distinguishes a completion replay from a steer behind the same hint during cursor verification', async () => {
+  expect(await deliverRunBesideMessage('cursor replay')).toEqual({
+    posted: ['Weekly report: 3 fixes.'],
+    status: 'completed',
+    snapshot: 'Weekly report: 3 fixes.'
+  })
+  expect(await deliverRunBesideMessage('steer during cursor')).toEqual({
     posted: [],
     status: 'completed',
     snapshot: null
