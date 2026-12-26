@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useAppStore } from '@/store'
@@ -8,21 +8,28 @@ import { useAppStore } from '@/store'
 /** The owner's Home Chat sets the bot's default agent, so switching its agent asks first. */
 export function useConfirmBotHomeAgentSwitch(): (
   botName: string,
-  agent: string
+  agent: string,
+  modelLabel?: string
 ) => Promise<boolean> {
   const confirm = useConfirmationDialog()
   return useCallback(
-    async (botName, agent) => {
+    async (botName, agent, modelLabel) => {
       if (useAppStore.getState().settings?.skipBotAgentSwitchConfirm) {
         return true
       }
       const label = structuredAgentLabel(agent)
       let dontAskAgain = false
       const confirmed = await confirm({
-        title: translate('bots.homeAgentSwitch.title', 'Switch {{name}} to {{agent}}?', {
-          name: botName,
-          agent: label
-        }),
+        title: modelLabel
+          ? translate(
+              'bots.homeAgentSwitch.titleWithModel',
+              'Switch {{name}} to {{agent}} · {{model}}?',
+              { name: botName, agent: label, model: modelLabel }
+            )
+          : translate('bots.homeAgentSwitch.title', 'Switch {{name}} to {{agent}}?', {
+              name: botName,
+              agent: label
+            }),
         description: translate(
           'bots.homeAgentSwitch.body',
           "Home Chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change.",

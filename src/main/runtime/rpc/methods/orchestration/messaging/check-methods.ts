@@ -27,7 +27,7 @@ import {
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import {
-  callerHoldsDispatchPane,
+  callerHoldsDispatch,
   dispatchFenced,
   findCheckedDispatch,
   findCompletedDispatchMailbox,
@@ -187,7 +187,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
 
         const activeDispatch = findCheckedDispatch(db, { handle, paneKey, named: params.dispatch })
         // Why: reading another pane's Dispatch mail is wrong in every mode, so peek is fenced too.
-        if (activeDispatch && !callerHoldsDispatchPane(activeDispatch, paneKey)) {
+        if (activeDispatch && !callerHoldsDispatch(activeDispatch, paneKey)) {
           throw dispatchFenced()
         }
         if (

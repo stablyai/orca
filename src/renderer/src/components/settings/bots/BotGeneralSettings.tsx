@@ -15,7 +15,7 @@ import {
   botDefaultPermissionTooltip,
   botDefaultPermissionUnknownLabel
 } from '@/components/bots/settings-view/bot-default-permission-copy'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import { useBotDefaultPermission } from '@/components/bots/settings-view/use-bot-new-chat-permission'
 import { useBotComputerName } from '@/components/bots/settings-view/BotComputerPage'
@@ -23,7 +23,7 @@ import {
   NATIVE_CHAT_PERMISSION_MODE_ICONS,
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel
-} from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+} from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import {
   SettingsControlsOffContext,
   SettingsInsetGroup
@@ -57,14 +57,17 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
   const defaultModelHint = useBotSettingsModel(bot, worktreeId)
   const confirmAgentSwitch = useConfirmBotHomeAgentSwitch()
   // The permission has its own subpage; the picker sets the agent and what it runs on.
-  const setAgentSetup = async ({ agent, launch }: BotAgentSetup): Promise<void> => {
+  const setAgentSetup = async (
+    { agent, launch }: BotAgentSetup,
+    modelLabel?: string
+  ): Promise<void> => {
     if (agent === bot.agent) {
       if (JSON.stringify(launch) !== JSON.stringify(bot.launch)) {
         await update({ launch: launch ?? null })
       }
       return
     }
-    if (await confirmAgentSwitch(bot.name, agent)) {
+    if (await confirmAgentSwitch(bot.name, agent, modelLabel)) {
       await update({ agent, launch: launch ?? null })
     }
   }
@@ -88,7 +91,8 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
           defaultModelHint={defaultModelHint}
           withPermission={false}
           variant="switcher"
-          onChange={(setup) => void setAgentSetup(setup)}
+          browseOnTab
+          onChange={(setup, _permissionPicked, modelLabel) => void setAgentSetup(setup, modelLabel)}
         />
       </div>
     </SettingsInsetGroup>

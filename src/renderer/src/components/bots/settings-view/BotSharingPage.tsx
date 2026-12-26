@@ -41,7 +41,7 @@ import { TeamShareAddField } from '../team-share/BotTeamShareAddField'
 import { TeamSharePeopleList, TeamShareRowsInset } from '../team-share/BotTeamShareRows'
 import { useBotTeamShareList } from '../team-share/use-bot-team-share-list'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import type { BotSettingsPage } from './bot-settings-place'
+import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { botSharingState, botSharingValue } from './bot-sharing-state'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotCopyLinkOnlySharingView } from './BotCopyLinkOnlySharingView'
@@ -56,7 +56,7 @@ export function BotSharingGroup({
   open: (page: BotSettingsPage) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut())
+  const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   // Sharing off: the row tells only of the link, whatever share list is stored.
   const shares = useTeamSharingOffered() ? bot.shares : undefined
   const state = botSharingState(shares, read.kind === 'read' ? read.link : undefined)
@@ -77,7 +77,7 @@ export function BotSharingGroup({
 }
 
 export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
-  const linkState = useBotShareLink(bot, undefined, useOrcaCloudSignedOut())
+  const linkState = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   const [open, setOpen] = useState<'dialog' | 'stop' | null>(null)
   // The link was just updated in place, so its caption says just now.
   const mounted = useMountedRef()

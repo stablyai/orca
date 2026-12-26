@@ -6,8 +6,8 @@ import {
   registerPersistentWebview,
   unregisterPersistentWebview,
   webviewRegistry
-} from '@/components/browser-pane/host-guest/webview-registry'
-import { reportBrowserGuestVisibility } from '../host-guest/browser-guest-activity'
+} from '@/lib/browser/guest/webview-registry'
+import { reportBrowserGuestVisibility } from '@/lib/browser/guest/browser-guest-activity'
 import { enableBrowserPinchZoom } from '@/components/browser-pane/host-guest/viewport/browser-pinch-zoom'
 import { isPageDocumentNavigationStart } from '@/components/browser-pane/host-guest/lifecycle/browser-page-webview-navigation-handlers'
 
@@ -19,6 +19,7 @@ export function attachDocPreviewWebview({
   onLoadStarted,
   onLoadStopped,
   onLoadFailed,
+  onRenderProcessGone,
   onNavigated,
   onTitleUpdated,
   onViewportMessage
@@ -30,6 +31,7 @@ export function attachDocPreviewWebview({
   onLoadStarted: () => void
   onLoadStopped: () => void
   onLoadFailed: (event: Electron.DidFailLoadEvent) => void
+  onRenderProcessGone: () => void
   onNavigated: () => void
   onTitleUpdated: (event: Electron.PageTitleUpdatedEvent) => void
   onViewportMessage: (event: { message?: string }) => void
@@ -56,6 +58,7 @@ export function attachDocPreviewWebview({
   webview.addEventListener('did-start-navigation', onNavigationStarted)
   webview.addEventListener('did-stop-loading', onLoadStopped)
   webview.addEventListener('did-fail-load', onLoadFailed)
+  webview.addEventListener('render-process-gone', onRenderProcessGone)
   // Track both sibling-document navigation and fragment history for Back/Forward.
   webview.addEventListener('did-navigate', onNavigated)
   webview.addEventListener('did-navigate-in-page', onNavigated)
@@ -76,6 +79,7 @@ export function attachDocPreviewWebview({
       webview.removeEventListener('did-start-navigation', onNavigationStarted)
       webview.removeEventListener('did-stop-loading', onLoadStopped)
       webview.removeEventListener('did-fail-load', onLoadFailed)
+      webview.removeEventListener('render-process-gone', onRenderProcessGone)
       webview.removeEventListener('did-navigate', onNavigated)
       webview.removeEventListener('did-navigate-in-page', onNavigated)
       webview.removeEventListener('page-title-updated', onTitleUpdated)

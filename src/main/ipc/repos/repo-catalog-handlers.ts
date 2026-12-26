@@ -14,7 +14,7 @@ import {
   scheduleRepoGitUsernameEnrichment
 } from '../../workspaces/catalog/lazy-repo-git-enrichment'
 import { onMainWindowFocused } from '../../window/visibility/main-window-visibility'
-import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
 import { refreshProjectsWhenRetiredNoticeQueued } from './wsl-retired-notice-projects-refresh'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
@@ -37,6 +37,7 @@ import {
 } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
+import { forgetRemovedProjectWorkspaces } from '../../runtime/workspace-layout/remote-server-removed-project'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
 
 let stopRefreshingOnFocus: (() => void) | null = null
@@ -44,7 +45,10 @@ let stopRefreshingOnFocus: (() => void) | null = null
 export function registerRepoCatalogHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
-  runtime: Pick<OrcaRuntimeService, 'removeProject' | 'workspaceChatRecords'>,
+  runtime: Pick<
+    OrcaRuntimeService,
+    'removeProject' | 'workspaceChatRecords' | 'remoteServerLayouts'
+  >,
   ipc: IpcHandleRegistrar
 ): void {
   // Enrichment deduplicates by callback identity; per-call closures accumulate broadcasts during slow sweeps.
@@ -179,6 +183,10 @@ export function registerRepoCatalogHandlers(
         host.environmentId,
         args.repoId
       )
+      if (runtime.remoteServerLayouts) {
+        await runtime.remoteServerLayouts.partitions.ready()
+        forgetRemovedProjectWorkspaces(runtime.remoteServerLayouts, host.environmentId, args.repoId)
+      }
     }
     invalidateAuthorizedRootsCache()
     notifyReposChanged(mainWindow)

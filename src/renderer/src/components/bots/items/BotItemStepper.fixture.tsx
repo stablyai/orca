@@ -9,7 +9,7 @@ import type { BotItemWaitingQuestion } from './BotItemReplyingTo'
 import { botRefKey } from '@/lib/bot-hosts'
 import { i18n, loadRendererUiLanguage } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { updateNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 
 const item = makeTestBotItem(7, { title: 'Fix the share dialog' })
 const NO_STEP = (): void => {}
