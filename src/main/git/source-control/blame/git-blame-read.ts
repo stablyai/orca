@@ -9,6 +9,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { peekWslGitReadEnvironment } from '../../command-runner/host-routing/wsl-git-read-environment'
+import { usesHostGitForWslLinkedWorktree } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { readGitBlobAtOidPath } from '../diffs/git-blob-read'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
@@ -32,6 +33,7 @@ const MAX_SHALLOW_BYTES = 1024 * 1024
 
 // Deepening can replace one boundary OID with another in the same timestamp bucket.
 async function readShallowBoundary(
+  cwd: string,
   commonDir: string,
   options: GitRuntimeOptions
 ): Promise<string | null> {
@@ -40,11 +42,15 @@ async function readShallowBoundary(
     return null
   }
   // A WSL login shell can set GIT_SHALLOW_FILE outside the host environment.
-  if (options.wslDistro && !peekWslGitReadEnvironment(options.wslDistro)) {
+  if (
+    options.wslDistro &&
+    !peekWslGitReadEnvironment(options.wslDistro) &&
+    !usesHostGitForWslLinkedWorktree(cwd, options.wslDistro)
+  ) {
     return null
   }
   const file = windowsFsPath(join(hostDir, 'shallow'))
-  return readStampWithinDeadline(shallowProbes, file, async () => {
+  const read = async () => {
     try {
       const { buffer } = await readNodeFileWithinLimit(file, MAX_SHALLOW_BYTES, {
         regularFileOnly: true
@@ -53,7 +59,15 @@ async function readShallowBoundary(
     } catch {
       return null
     }
-  })
+  }
+  // An earlier probe may hold the old file across a fetch. Join only to wait for it to finish.
+  if (
+    shallowProbes.has(file) &&
+    (await readStampWithinDeadline(shallowProbes, file, read)) === null
+  ) {
+    return null
+  }
+  return readStampWithinDeadline(shallowProbes, file, read)
 }
 
 /**
@@ -79,7 +93,7 @@ export async function getBlame(
   const readInputs = () =>
     Promise.all([
       repoRoot ? readBlameIgnoreRevisionsIdentity(repoRoot, inputOptions) : null,
-      head.shallow ? readShallowBoundary(head.commonDir, inputOptions) : ''
+      head.shallow ? readShallowBoundary(fileDir, head.commonDir, inputOptions) : ''
     ])
   const [ignoreIdentity, boundary] = await readInputs()
   // Never share a token or in-flight read for an unverifiable shallow history.
