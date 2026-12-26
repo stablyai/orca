@@ -151,10 +151,9 @@ function chunkedPastePlan(body: string): TerminalPastePlan {
 
 async function connectPane(
   capabilities: Record<string, 1>,
-  callbacks: { onWriteUnavailable?: () => void } = {},
-  environmentId = 'env-1',
-  onTypingDiscardedAtReplacement?: () => void
+  options: { environmentId?: string; onTypingDiscardedAtReplacement?: () => void } = {}
 ) {
+  const { environmentId = 'env-1', onTypingDiscardedAtReplacement } = options
   const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
   const transport = createRemoteRuntimePtyTransport(environmentId, {
     worktreeId: 'wt-1',
@@ -163,7 +162,7 @@ async function connectPane(
     onTypingDiscardedAtReplacement
   })
   onTestFinished(() => transport.destroy?.())
-  transport.attach({ existingPtyId: 'remote:terminal-1', cols: 80, rows: 24, callbacks })
+  transport.attach({ existingPtyId: 'remote:terminal-1', cols: 80, rows: 24, callbacks: {} })
   await vi.waitFor(() => expect(subscribeFrameCount()).toBe(1))
   const streamId = latestSubscribePayload().streamId
   attachStream(streamId, capabilities)
@@ -237,7 +236,10 @@ describe('remote pane input across a silent outage', () => {
       await import('./recovery/remote-runtime-pty-recovery-state')
     const host = { id: 'server', createdAt: 1, pairingRevision: 7 }
     publish([host])
-    const { transport } = await connectPane({ inputAck: 1 }, {}, 'relayed-wsl:server:wsl%3AUbuntu')
+    const { transport } = await connectPane(
+      { inputAck: 1 },
+      { environmentId: 'relayed-wsl:server:wsl%3AUbuntu' }
+    )
     transport.sendInput('private', 'driving')
     const next = [{ ...host, pairingRevision: 8 }]
     publish(next, { retired: [], sameHost: [], pending: [{ id: 'server', fromRevision: 7 }] })
@@ -382,7 +384,10 @@ describe('remote pane input across a silent outage', () => {
         resetRemoteRuntimeTransport()
         const host = installInputHost()
         const reportDropped = vi.fn()
-        const { transport } = await connectPane({ inputAck: 1 }, {}, 'env-1', reportDropped)
+        const { transport } = await connectPane(
+          { inputAck: 1 },
+          { onTypingDiscardedAtReplacement: reportDropped }
+        )
         for (const [index, loss] of losses.entries()) {
           host.losing = loss.lost
           transport.sendInput(loss.key, 'driving')
