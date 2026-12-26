@@ -65,7 +65,7 @@ async function launchedWorker(agent: 'antigravity' | 'grok', agentArgs: string) 
     shellReadyTimeoutMs: undefined,
     installDeviceAttributesFilter: () => {},
     releaseDeviceAttributesFilter: () => {},
-    acceptStartupIngress: (data) => runtime.onPtyData(PTY_ID, data, 1)
+    acceptStartupIngress: (data) => runtime.parts.ingestion.onPtyData(PTY_ID, data, 1)
   })
   dispose = () => {
     shell.dispose()

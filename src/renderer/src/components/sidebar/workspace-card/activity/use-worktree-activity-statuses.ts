@@ -10,9 +10,9 @@ import {
   worktreeActivityFields,
   type WorktreeActivityInputs
 } from './use-worktree-activity-status'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const EMPTY_STATUSES = new Map<string, WorktreeStatus>()
-const subscribeToNothing = (): (() => void) => () => {}
 const getEmptyStatuses = (): Map<string, WorktreeStatus> => EMPTY_STATUSES
 // Non-hook helper so React Compiler does not treat Zustand store methods as bare hook references.
 const getAppStoreState = (): AppState => useAppStore.getState()
