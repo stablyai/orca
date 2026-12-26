@@ -13,7 +13,10 @@ import {
   resolveWorktreeRemovalMetadata,
   resolveWorktreeRemovalRepoOwner
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
-import { removeHostDirectoryHoldingOnlyDsStore } from '../../../filesystem/host-tree-removal'
+import {
+  readFinderCleanupRootId,
+  removeHostDirectoryHoldingOnlyDsStore
+} from '../../../filesystem/host-tree-removal'
 import type { InterruptedWorktreeRemovalHost } from './interrupted-worktree-removal-host'
 import { listVisibleWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
@@ -133,7 +136,10 @@ async function finishInterruptedLocalWorktreeRemoval(
     import('../../../workspaces/removal/local-worktree-removal-recovery'),
     import('./runtime-local-worktree-removal-finish')
   ])
-  const localOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const localOptions = {
+    ...getLocalProjectWorktreeGitOptions(store, repo),
+    ...(record.checkoutRootId ? { checkoutRootId: record.checkoutRootId } : {})
+  }
   const finishArgs: RuntimeLocalWorktreeRemovalFinishArgs = {
     store,
     removedPushTarget: args.removedMeta?.pushTarget,
@@ -151,6 +157,7 @@ async function finishInterruptedLocalWorktreeRemoval(
   const branch = record.branch ? { name: record.branch, head: record.head } : null
   const branchCleanupOptions = {
     ...localOptions,
+    savedDetachedBranch: record.preservedBranch,
     deleteBranch: record.deleteBranch,
     backgroundBranchProof
   }
@@ -229,8 +236,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     await assertResumedSubmodulesSafe(finishArgs, record, optionsWithSignal)
   }
   const leftover =
-    !deletable &&
-    (await assertUnregisteredLeftoverRemovable(repo.path, record.worktreePath, worktrees))
+    !deletable && (await assertUnregisteredLeftoverRemovable(repo.path, record, worktrees))
   if (leftover && !record.force) {
     throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
   }
@@ -296,9 +302,13 @@ async function finishInterruptedLocalWorktreeRemoval(
           branch,
           // Recheck after teardown awaits in case a checkout with `.git` appeared meanwhile.
           async () => {
-            if (process.platform === 'darwin' && record.gitdir) {
+            const { checkoutRootId, worktreePath } = record
+            if (process.platform === 'darwin' && record.gitdir && checkoutRootId) {
               // The assert below reports whatever is still left.
-              await removeHostDirectoryHoldingOnlyDsStore(record.worktreePath).catch(() => {})
+              await removeHostDirectoryHoldingOnlyDsStore(
+                worktreePath,
+                async () => (await readFinderCleanupRootId(worktreePath)) === checkoutRootId
+              ).catch(() => {})
             }
             return assertUnregisteredCheckoutMarkerAbsent(record, optionsWithSignal)
           },

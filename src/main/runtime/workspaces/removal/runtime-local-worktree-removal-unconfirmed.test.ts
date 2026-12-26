@@ -1,11 +1,12 @@
 // Interrupted removal must preserve changed checkouts and unconfirmed host records.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { FinderCleanupIdentityRefusal } from '../../../filesystem/host-tree-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
@@ -138,6 +139,61 @@ it('keeps a checkout committed while an interrupted removal waits for watchers',
   await expect(job.run(new AbortController().signal)).rejects.toThrow(CheckoutIdentityRefusal)
   expect(await readFile(file, 'utf8')).toBe('new work\n')
 })
+
+it.skipIf(process.platform === 'win32')(
+  'preserves a replacement folder and its Finder metadata during recovery',
+  async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const worktreePath = join(scratchDir, 'checkout')
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', '-b', 'feature', worktreePath], repoPath)
+    const gitdir = await readCheckoutMarkerIdentity(worktreePath)
+    await git(['worktree', 'remove', worktreePath], repoPath)
+    await mkdir(worktreePath)
+    const file = join(worktreePath, '.DS_Store')
+    await writeFile(file, 'replacement')
+    const record = {
+      worktreeId: 'repo::feature',
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      gitdir,
+      branch: 'feature',
+      head: '',
+      force: false,
+      deleteBranch: false,
+      requestedAt: FIXED_TIMESTAMP
+    }
+    const { host } = removalHost(repoPath)
+    vi.stubGlobal('process', Object.create(process, { platform: { value: 'darwin' } }))
+    try {
+      for (const checkoutRootId of ['1:2:3', undefined]) {
+        const job = interruptedLocalWorktreeRemovalJob(
+          { ...record, checkoutRootId },
+          host,
+          'startup'
+        )
+        const failure = expect(job.run(new AbortController().signal)).rejects
+        await (checkoutRootId
+          ? failure.toThrow(FinderCleanupIdentityRefusal)
+          : failure.toMatchObject({ code: 'ENOTEMPTY' }))
+      }
+      expect(await readFile(file, 'utf8')).toBe('replacement')
+      await unlink(file)
+      const retry = interruptedLocalWorktreeRemovalJob(
+        { ...record, checkoutRootId: '1:2:3' },
+        host,
+        'retry'
+      )
+      await expect(retry.run(new AbortController().signal)).rejects.toThrow(
+        FinderCleanupIdentityRefusal
+      )
+      expect(existsSync(worktreePath)).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  }
+)
 
 it('keeps records unconfirmed when Git cannot be read after a runtime orphan cleanup trashes the checkout', async () => {
   const repoPath = join(scratchDir, 'repo')

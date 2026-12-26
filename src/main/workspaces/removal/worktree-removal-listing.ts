@@ -83,7 +83,7 @@ export async function withUnregisteredRemovalCheckouts(
       record.trashPath
         ? await worktreeCheckoutExists(record.trashPath)
         : (!failed && (await worktreeCheckoutExists(record.worktreePath))) ||
-          (failed && (await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath)))
+          (failed && (await isUnregisteredRemovalLeftover(record)))
     ) {
       leftovers.push({
         path: record.worktreePath,

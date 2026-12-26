@@ -1,5 +1,7 @@
+import { FinderCleanupIdentityRefusal } from '../../filesystem/host-tree-removal'
 import {
   CheckoutIdentityRefusal,
+  isFinderInspectionFailure,
   isRecordedCheckout,
   isUnregisteredRemovalLeftover,
   registeredRemovalCheckout
@@ -22,6 +24,9 @@ export async function failureLeftByGit(
         `, then retry deletion. If you removed the folder at ${record.worktreePath} yourself, retry deletion to finish cleanup.`
     ),
     failedAt: Date.now()
+  }
+  if (error instanceof FinderCleanupIdentityRefusal) {
+    return { ...failure, finderIdentityRefused: true }
   }
   if (record.trashPath) {
     return failure
@@ -52,7 +57,7 @@ export async function failureLeftByGit(
       marker.kind === 'file' &&
       Boolean(record.gitdir) &&
       marker.identity === record.gitdir &&
-      (await isUnregisteredRemovalLeftover(record.repoPath, record.worktreePath))
+      (await isUnregisteredRemovalLeftover(record))
     ) {
       return failure
     }
@@ -62,6 +67,6 @@ export async function failureLeftByGit(
       `[worktrees] could not inspect failed removal of ${record.worktreePath}`,
       inspectError
     )
-    return undefined
+    return isFinderInspectionFailure(record, inspectError) ? failure : undefined
   }
 }
