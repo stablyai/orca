@@ -21,7 +21,7 @@ import {
   claudeAccountSwitchCopy,
   antigravityAccountSwitchCopy
 } from '@/lib/provider-accounts/account-switch-copy'
-import { manualAccountMovesEnabled } from '../../../../../shared/agent-accounts/manual-account-moves'
+import { showsClaudeTerminalsSetting } from './accounts-claude-search'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { Tooltip, TooltipTrigger, TooltipContent } from '../../ui/tooltip'
@@ -154,7 +154,7 @@ export function ProviderSettings({
           )}
           {claude && (
             <>
-              {!manualAccountMovesEnabled('claude') && (
+              {showsClaudeTerminalsSetting(model.wslSupportedPlatform) && (
                 <RunningSessionSwitchSetting
                   copy={claudeAccountSwitchCopy(t)}
                   value={settings.claudeAccountSwitchRunningSessions}

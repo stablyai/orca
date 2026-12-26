@@ -2,9 +2,12 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { manualAccountMovesEnabled } from '../../../../../shared/agent-accounts/manual-account-moves'
 import { searchKeywords } from '../search/settings-search-keywords'
+import type { SettingsSearchEntry } from '../search/settings-search'
 import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
 
-export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
+const CLAUDE_TERMINALS_SECTION_ID = 'accounts-claude-terminals'
+
+export const getClaudeSearchCatalog = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.accounts.search.be3a748ebb', 'Claude accounts'),
     description: translate(
@@ -22,14 +25,10 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.accounts.search.f2d666a886', 'optional']
     ])
   },
-  ...(manualAccountMovesEnabled('claude')
-    ? []
-    : [
-        {
-          ...getRunningSessionSwitchSearchEntries().claude,
-          targetSectionId: 'accounts-claude-terminals'
-        }
-      ]),
+  {
+    ...getRunningSessionSwitchSearchEntries().claude,
+    targetSectionId: CLAUDE_TERMINALS_SECTION_ID
+  },
   {
     targetSectionId: 'accounts-claude-polling',
     title: translate('accounts.claude.oauthUsage.title', 'Check Claude usage'),
@@ -49,3 +48,23 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
     ])
   }
 ])
+
+/** Once Orca asks about running sessions, only an account pick for WSL still reads this setting. */
+export function showsClaudeTerminalsSetting(wslSupportedPlatform: boolean): boolean {
+  return wslSupportedPlatform || !manualAccountMovesEnabled('claude')
+}
+
+export function withShownClaudeTerminalsEntry(
+  entries: SettingsSearchEntry[],
+  wslSupportedPlatform: boolean
+): SettingsSearchEntry[] {
+  return showsClaudeTerminalsSetting(wslSupportedPlatform)
+    ? entries
+    : entries.filter((entry) => entry.targetSectionId !== CLAUDE_TERMINALS_SECTION_ID)
+}
+
+export function getAccountsClaudeSearchEntries(
+  wslSupportedPlatform: boolean
+): SettingsSearchEntry[] {
+  return withShownClaudeTerminalsEntry(getClaudeSearchCatalog(), wslSupportedPlatform)
+}
