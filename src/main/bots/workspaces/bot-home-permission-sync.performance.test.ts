@@ -1,7 +1,7 @@
 import { countIo, expectIoAtScale } from '../../../shared/testing/operation-count.test-support'
 import { expect, it } from 'vitest'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { syncDefaultBotHomePermissions } from './bot-home-permission-sync'
 
 it('skips storage for pinned bots and reads group records once for Default bots', async () => {

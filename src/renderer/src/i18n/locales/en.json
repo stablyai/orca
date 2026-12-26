@@ -3500,6 +3500,16 @@
           "items": "items"
         }
       },
+      "shallowCloneRepack": {
+        "title": "Tidy Git storage in shallow clones",
+        "description": "Combine Git’s pack files when a clone with partial history collects too many, so Git stays fast. Orca already does this for full clones. Needs Git 2.56 or later.",
+        "kw": {
+          "git": "git",
+          "repack": "repack",
+          "maintenance": "maintenance",
+          "disk": "disk"
+        }
+      },
       "macTerminalHostIdentity": {
         "title": "Keep local network access in terminals",
         "description": "Stops terminals on this Mac from losing your local network after an Orca update or crash.",
@@ -4129,7 +4139,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Mobile Emulator"
+            "372d21d428": "Mobile Emulator",
+            "shuttingDown": "Shutting down…"
           }
         }
       },
@@ -7122,12 +7133,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Close pinned tab?",
-            "0d1963f4a6": "This tab is pinned. Are you sure you want to close it?",
-            "dont_ask_again": "Don't ask again for pinned tabs",
             "0b38ee2f86": "Cancel",
             "c337c9d75c": "Close",
             "unsent_notes_title": "Discard unsent notes?",
-            "unsent_notes_description": "This tab has notes you haven't sent. Closing it discards them."
+            "unsent_notes_discard": "Discard"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "Authentication failed for {{value0}}. Connect again to continue this terminal session.",
@@ -8600,7 +8609,7 @@
           "upToDate_one": "{{count}} skill is up to date."
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Replace with Orca's copy (keeps a backup)"
+          "replaceWithOrca": "Replace with this Orca version's copy (keeps a backup)"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Update available",
@@ -9330,10 +9339,7 @@
           "0e0e6764af": "Contained projects",
           "55f75628c0": "Project folders on disk are not deleted.",
           "removeContainedProjects_one": "Remove {{count}} contained project",
-          "removeContainedProjects_other": "Remove {{count}} contained projects",
-          "deleteGroupDescription": "Delete <name>{{name}}</name>.",
-          "moreProjects_one": "+{{count}} more",
-          "moreProjects_other": "+{{count}} more"
+          "removeContainedProjects_other": "Remove {{count}} contained projects"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Cancel",
@@ -15786,8 +15792,8 @@
           "updateServerDefaults": "Update this server to configure visibility defaults."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Stop cleanup?",
-          "description": "The VM may remain running and incur charges. You can retry cleanup later.",
+          "title": "Stop cleaning up {{name}}?",
+          "description": "The VM may keep running and incur charges. You can retry later.",
           "cancel": "Keep cleaning",
           "stopping": "Stopping…",
           "confirm": "Stop cleanup"
@@ -16003,6 +16009,7 @@
           "linkedProjectsNoAutomations": "This host’s Orca server already had {{paths}}, so this desktop now uses the server’s copy. This desktop’s tabs there were not moved, and worktrees it created there show as external worktrees.",
           "automationsLeftDisabled_one": "This host’s Orca server took over {{count}} automation but couldn’t turn it back on. Turn it on in Automations.",
           "automationsLeftDisabled_other": "This host’s Orca server took over {{count}} automations but couldn’t turn them back on. Turn them on in Automations.",
+          "unsavedEditsAfterRestart": "Your unsaved edits in the moved projects will appear after you restart Orca.",
           "launchSessionEnded": "Terminals on this Mac may have lost local network access because the SSH session that started this host’s Orca server ended. Restart Orca’s server to restore it.",
           "behindRolledBack": "Runs an older version of Orca’s server than this app; the last update was rolled back. Use Update server to try again.",
           "behindNoTemplate": "Runs a version of Orca’s server this app can’t update; this build has no server for this host.",
@@ -16247,7 +16254,10 @@
           "title": "Restore removed hosts?",
           "description": "Restore removed ~/.ssh/config hosts in Settings and all host pickers.",
           "none": "No removed hosts from ~/.ssh/config.",
-          "confirm": "Restore"
+          "confirm": "Restore",
+          "showHosts": "Show hosts",
+          "titleCount_one": "Restore {{count}} removed host?",
+          "titleCount_other": "Restore {{count}} removed hosts?"
         },
         "SshTargetList": {
           "addedInOrca": "Added in Orca",
@@ -18191,9 +18201,13 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} lines added, {{value1}} lines deleted",
                       "8a9b97b666": "{{value0}} lines added",
                       "52c366d88d": "{{value0}} lines deleted",
+                      "additions_one": "{{count}} addition",
+                      "additions_other": "{{count}} additions",
+                      "deletions_one": "{{count}} deletion",
+                      "deletions_other": "{{count}} deletions",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} — test code: {{value1}} lines added, {{value2}} lines deleted",
                       "6b2d0f14a7": "Tests",
                       "9e4a3c5081": "Non-test",
@@ -18982,6 +18996,7 @@
             "listLabel": "Projects",
             "noProjects": "No projects yet.",
             "projectDetail": "Project",
+            "hostsConfigured": "{{count}} hosts configured",
             "manageProjects": "Manage projects"
           },
           "RunTargetCombobox": {
@@ -21458,7 +21473,6 @@
           "2faecab10b": "Run Now",
           "13118faadf": "Unknown project",
           "73f630b49d": "Cancel",
-          "1e2e41392f": "Don't ask again",
           "19a6e30eae": "Refresh automations",
           "77c2778945": "Automations",
           "e1bf9b1512": "Workspace is not available.",
@@ -21481,8 +21495,6 @@
           "2430fecf53": "Choose a run location and enter a prompt before saving.",
           "376631ef2b": "Resume",
           "b457436d6a": "Pause",
-          "8500baacb4": "external source",
-          "36f71740a7": "Selected workspace",
           "cd8397cc32": "New workspace each run",
           "paused": "Paused",
           "missingWorkspace": "Missing workspace",
@@ -21501,8 +21513,8 @@
           "tableLastRun": "Last run",
           "ownerChanged": "This automation changed hosts. Refresh and try again.",
           "setupSkippedChanged": "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved when the automation was saved. Save the automation again to review the current commands.",
-          "deleteAutomationDescription": "Delete <name/> and its run history. Workspaces created by previous runs are not deleted.",
-          "deleteExternalAutomationDescription": "Delete <name/> from <provider/> on <host/>.",
+          "deleteAutomationDescription": "Deletes its run history. Workspaces stay.",
+          "deleteExternalAutomationDescription": "From {{provider}} on {{host}} · {{schedule}}",
           "runUsageSummaryTokens_one": "{{cost}} est. · {{tokens}} token",
           "runUsageSummaryTokens_other": "{{cost}} est. · {{tokens}} tokens"
         },
@@ -21863,8 +21875,15 @@
           "partialFailureOfHosts_other": "{{failed}} of {{count}} hosts could not be loaded"
         },
         "automationTargetAvailability": {
+          "missingProject": "The target project is no longer available.",
           "hostMismatch": "The saved run host no longer matches this project setup.",
-          "projectSetupNotReady": "Project setup on the selected automation host is {{setupState}}."
+          "projectSetupNotReady": "Project setup on the selected automation host is {{setupState}}.",
+          "missingWorkspace": "The target workspace is no longer available.",
+          "connectSshHost": "Connect this SSH host before running manually.",
+          "sshHostConnecting": "This SSH host is still connecting.",
+          "checkingRemoteServer": "Checking the selected remote server before running manually.",
+          "reconnectRemoteServer": "Reconnect this remote server before running manually.",
+          "remoteServerNotReady": "The selected remote server is not ready to run automations yet."
         },
         "launchSettings": {
           "needsFreshSession": "Agent launch settings require a fresh session for every run."
@@ -24430,6 +24449,10 @@
         "imageCount_other": "{{count}} images",
         "queued": "Queued",
         "clearAll": "Clear all",
+        "autoResumes": "auto-resumes",
+        "waitsForLimit": "waits for limit",
+        "pausedStopped": "stopped",
+        "pausedFailed": "failed",
         "editReturned": "Your edit is in the chat box.",
         "commandsUnsupported": "Commands can't be saved in a queued message.",
         "imageCount": "{{count}} images",
@@ -26002,6 +26025,8 @@
           "closedToast_other": "Closed {{count}} files with unsaved edits from {{workspace}}",
           "reopen": "Reopen",
           "reopenFailed": "Some files couldn't be reopened. Open a workspace and try Reopen again.",
+          "tooLargeToKeep_one": "{{count}} file is too large to keep once this message closes. Reopen it now.",
+          "tooLargeToKeep_other": "{{count}} files are too large to keep once this message closes. Reopen them now.",
           "line_one": "Unsaved edits in {{count}} file will be discarded: {{files}}",
           "line_other": "Unsaved edits in {{count}} files will be discarded: {{files}}"
         },
@@ -28254,7 +28279,8 @@
     "delete": "Delete",
     "close": "Close",
     "save": "Save",
-    "undo": "Undo"
+    "undo": "Undo",
+    "deleteNamed": "Delete “{{name}}”?"
   },
   "terminal": {
     "codexRestart": {
@@ -29686,6 +29712,7 @@
       "blockedOtherRepo": "{{path}} (its folder now holds another repository’s worktree)",
       "blockedWindowsGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project with Git for Windows; for any other, check git worktree list there. Then choose Repair again.",
       "blockedWslGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project from WSL; for any other, check git worktree list there. Then choose Repair again.",
+      "recordsUnreadable": "Orca could not read this repository’s worktree records at {{path}}. Check that the folder is reachable, then choose Repair again.",
       "partial": "Some worktree links were repaired, but these weren’t: {{paths}}. Choose Repair again.",
       "done": "Worktree links repaired.",
       "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again."
@@ -29708,7 +29735,8 @@
       "changed": "Moved earlier, then changed here by an older version of Orca. It is not moved again.",
       "chatsStay": "Existing chats stay on this computer. New chats in this project start on the WSL host.",
       "browserLoginsConflict": "Browser sign-ins won’t carry over, because the host’s browser profile is already in use. Sign in again in the host’s browser tabs after the move.",
-      "browserLoginsNotCarried": "Browser sign-ins won’t carry over to this host. Sign in again in its browser tabs after the move."
+      "browserLoginsNotCarried": "Browser sign-ins won’t carry over to this host. Sign in again in its browser tabs after the move.",
+      "relayedPhones": "Phones connected through another computer won’t see these projects after the move."
     },
     "cancel": "Cancel",
     "progress": {
@@ -29848,7 +29876,7 @@
       "sharedAutomationBlocked": "It shares an automation with another project, and Orca can’t move some of their saved data yet, so they stay on this computer.",
       "savedStateClash": "Its saved data clashes with another project in this move, so it stays on this computer.",
       "outsideWorkspaceTabsMore": "It has open tabs in folders this distro can’t reach ({{paths}} and {{more}} more). Mount their drives in WSL, or close the terminals, files and browser tabs in those workspaces, then Check again. Chats can stay open.",
-      "outsideWorkspaceTabs": "It has open tabs in a folder this distro can’t reach ({{paths}}). Mount its drive in WSL, or close the terminals, files and browser tabs there, then Check again. Chats can stay open."
+      "outsideWorkspaceTabs": "It has open tabs in places this distro can’t reach ({{paths}}). For each folder, mount its drive in WSL, or close the terminals, files and browser tabs there. Then choose Check again. Chats can stay open."
     },
     "reloadToast": {
       "title": "Reload to finish the move"
@@ -29995,7 +30023,9 @@
       "openSome": "Open {{n}}",
       "open": "Open",
       "later": "Later",
-      "hide": "Don’t show again"
+      "hide": "Don’t show again",
+      "handedOver_one": "{{count}} edit is now in its own workspace on the WSL host. If you don’t see it there, restart Orca.",
+      "handedOver_other": "{{count}} edits are now in their own workspace on the WSL host. If you don’t see them there, restart Orca."
     },
     "typingLock": {
       "title": "Finishing the project move…",
@@ -30024,6 +30054,17 @@
       "changeSettingToo": "Changing Worktree location isn’t enough on its own: its other folders above are outside {{distro}} too.",
       "changeSetting": "Change Worktree location in the project’s settings to a folder inside {{distro}}, or clear it. Then check again.",
       "openSettings": "Open project settings"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "Some tabs and unsaved edits are kept on this computer. They come back when this folder is available.",
+      "folderMissing": "Some tabs are kept on this computer. They come back when this folder is available.",
+      "hostOutdated": "Some tabs are kept on this computer until the {{distro}} host is updated.",
+      "notTaken": "Some tabs are kept on this computer.",
+      "textAtNextStart": "Unsaved edits in this workspace open the next time Orca starts.",
+      "outputKept": "Its terminal tabs open with a new shell. Their earlier output stays on this computer.",
+      "chatsKept": "Its chats are in the sidebar, under Moved to WSL hosts.",
+      "close": "Close",
+      "hostHasTabs": "Some tabs are kept on this computer because this workspace has tabs of its own. To bring over its terminal and browser tabs, close all tabs here and restart Orca."
     }
   },
   "onboarding": {
@@ -30537,7 +30578,8 @@
       "notWindowsDrive": "A folder of this project is not on a Windows drive.",
       "gitMissing": "Git for Windows is not installed. Install it from git-scm.com, then try again.",
       "wslWorktrees": "WSL Git created these workspaces, and Git for Windows cannot read them: {{paths}}. Choose Repair to point them at Windows paths (git in WSL terminals then can’t use them, as with workspaces Git for Windows creates), remove them, or keep this project on WSL Git.",
-      "worktreeFolder": "New workspaces for this project are set to go inside WSL. Choose a folder on a Windows drive in this project’s settings first."
+      "worktreeFolder": "New workspaces for this project are set to go inside WSL. Choose a folder on a Windows drive in this project’s settings first.",
+      "worktreeLinksUnreadable": "Orca could not read this repository’s worktree records at {{path}}, so it did not convert. Check that the folder is reachable, then try again."
     }
   },
   "wslDriveRuntimeAsk": {
@@ -32401,7 +32443,7 @@
       "nextAt": "next {{time}}",
       "deleting": "Deleting…",
       "deleteFailed": "Couldn’t delete {{name}}",
-      "deleteDescription": "Delete <name/> and its run history."
+      "deleteDescription": "Deletes its run history."
     },
     "access": {
       "thisComputer": "this computer",

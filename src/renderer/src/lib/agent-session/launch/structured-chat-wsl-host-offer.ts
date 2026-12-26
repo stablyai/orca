@@ -7,13 +7,13 @@ import type { Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { readWslHostOfferGate } from '@/components/sidebar/project-admission/host-selection/wsl-host-offer'
+import { readWslHostOfferGate } from '@/runtime/hosts/wsl/wsl-host-offer'
 import {
   runningWslDistroAsHost,
   runWslDistroAsHost,
   subscribeWslDistroHostRuns
-} from '@/components/sidebar/project-admission/host-selection/wsl-host-offer-actions'
-import { addWslHostDistro } from '@/components/sidebar/host-admission/wsl/add-wsl-host-distro'
+} from '@/runtime/hosts/wsl/wsl-host-offer-actions'
+import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { openWslMoveDialogFor } from '@/components/wsl-move/wsl-move-entry'
 import {

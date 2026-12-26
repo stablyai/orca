@@ -1160,6 +1160,7 @@
     "orcad.migration.abortCatalogByReference",
     "orcad.migration.catalogState",
     "orcad.migration.commitCatalog",
+    "orcad.migration.importStayedTabs",
     "orcad.migration.stageBlobChunk",
     "orcad.migration.stageCatalog",
     "orcad.migration.stageSnapshotChunk",

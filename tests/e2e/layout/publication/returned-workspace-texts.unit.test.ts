@@ -4,9 +4,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { MAIN_WINDOW_KEY } from '../../../../src/shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf
+} from '../../../../src/shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '../../../../src/shared/window-ownership/window-group-claims'
 import { toRuntimeExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { PureClientDesktopOverlayPatch } from '../../../../src/shared/workspace-session/pure-client-desktop-overlay'
+import {
+  pureClientDraftTabKey,
+  type PureClientDesktopOverlayPatch
+} from '../../../../src/shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '../../../../src/shared/workspace-session/workspace-session-state-types'
 import type { WorkspaceLayoutChangeFrame } from '../../../../src/shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { getDefaultWorkspaceSession } from '../../../../src/shared/orca-profiles/constants'
 import { RemoteServerLayoutCache } from '../../../../src/main/runtime/workspace-layout/remote-server-layout-cache'
@@ -19,6 +27,7 @@ import { RemoteServerPureClientPartitions } from '../../../../src/main/runtime/w
 import { RemoteServerWindowFanout } from '../../../../src/main/runtime/workspace-layout/remote-server-window-fanout'
 import { installServerLayoutFrames } from '@/runtime/workspace-layout/server/server-layout-frames'
 import {
+  mirrorSnapshot,
   runtimeEnvironment,
   runtimeStatusEntry,
   settle
@@ -27,16 +36,19 @@ import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
+import { recoverStrandedEditorDrafts } from '@/components/editor/model-lifetime/retention/stranded-editor-draft-recovery'
 
 const ENV = 'env-returned'
 const HOST = toRuntimeExecutionHostId(ENV)
 const [HERE, AWAY] = ['repo::/here', 'repo::/away']
 const FILE = '/away/a.txt'
 const FOLDER = 'folder:notes'
+const SECOND = 'second'
 const mocks = vi.hoisted(() => ({
+  copyCreated: Promise.resolve(),
   subscribe: (
     _onFrame: (frame: WorkspaceLayoutChangeFrame) => void
-  ): { close: () => void; resync: () => void } => ({ close() {}, resync() {} })
+  ): { close: () => void; redraw: () => void } => ({ close() {}, redraw() {} })
 }))
 vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
   subscribeRuntimeLayout: (
@@ -50,13 +62,51 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) => ({
   callRuntimeRpc: async () => ({ ok: true, result: {} })
 }))
 
+vi.mock('@/lib/editor/file-operations/create-untitled-markdown', () => ({
+  createUntitledMarkdownFile: async (path: string, worktreeId: string) => {
+    await mocks.copyCreated
+    return {
+      filePath: `${path}/recovered.txt`,
+      relativePath: 'recovered.txt',
+      worktreeId,
+      language: 'plaintext',
+      isUntitled: true,
+      mode: 'edit'
+    }
+  }
+}))
+
 let profileDir: string
 let partitions: RemoteServerPureClientPartitions
 let cache: RemoteServerLayoutCache
 let fanout: RemoteServerWindowFanout
 let uninstall = (): void => {}
 let seq = 0
+let redraws = 0
+let shares: Record<string, WorkspaceShare> = {}
+let saved: WorkspaceSessionState
 const patches: PureClientDesktopOverlayPatch[] = []
+
+const shareForWindow = (windowKey: string): WorkspaceShare => shares[windowKey] ?? { kind: 'all' }
+const layouts = {
+  cacheFor: () => cache,
+  shareForWindow,
+  get partitions() {
+    return partitions
+  }
+}
+
+function connectToHost(): void {
+  cache = new RemoteServerLayoutCache(ENV)
+  fanout = new RemoteServerWindowFanout(
+    cache,
+    shareForWindow,
+    (_what, error) => {
+      throw error
+    },
+    () => partitions.readDesktopOverlay(ENV)
+  )
+}
 
 const layoutOf = (key: string, withFile: boolean) => ({
   worktreeId: key,
@@ -206,23 +256,21 @@ async function showFolder() {
 beforeEach(async () => {
   profileDir = mkdtempSync(join(tmpdir(), 'returned-texts-'))
   partitions = new RemoteServerPureClientPartitions()
-  partitions.initialize(profileDir, { getLiveWindowKeys: () => [MAIN_WINDOW_KEY] })
+  shares = {}
+  saved = getDefaultWorkspaceSession()
+  partitions.initialize(profileDir, {
+    getLiveWindowKeys: () => [
+      MAIN_WINDOW_KEY,
+      ...Object.keys(shares).filter((key) => key === SECOND)
+    ],
+    readStoredSession: () => saved,
+    onHandBackToStore: (_hostId, session) => {
+      saved = session
+    }
+  })
   await partitions.ready()
   partitions.onPureClientActivated(ENV)
-  cache = new RemoteServerLayoutCache(ENV)
-  const layouts = {
-    cacheFor: () => cache,
-    shareForWindow: () => ({ kind: 'all' as const }),
-    partitions
-  }
-  fanout = new RemoteServerWindowFanout(
-    cache,
-    layouts.shareForWindow,
-    (_what, error) => {
-      throw error
-    },
-    () => partitions.readDesktopOverlay(ENV)
-  )
+  connectToHost()
   mocks.subscribe = (onFrame) => {
     const open = () =>
       fanout.subscribe({
@@ -237,13 +285,16 @@ beforeEach(async () => {
     let stream = open()
     return {
       close: () => stream.unsubscribe(),
-      resync: () => {
+      redraw: () => {
+        redraws++
         stream.unsubscribe()
         stream = open()
       }
     }
   }
   patches.length = 0
+  redraws = 0
+  mocks.copyCreated = Promise.resolve()
   vi.stubGlobal('window', {
     api: {
       worktrees: {},
@@ -373,4 +424,183 @@ it('keeps the text of a missing folder that still shows a chat of this computer'
   hostPublishes(here, { key: FOLDER, withFile: true })
   await settle()
   expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed']], waiting: [] })
+})
+
+it('draws workspaces that are listed again one after the other from one snapshot', async () => {
+  hostLists()
+  hostLists(HERE)
+  hostLists(HERE, AWAY)
+  await vi.waitFor(() => expect(shownTexts().tabs).toEqual([[FILE, 'typed']]))
+  expect(Object.keys(useAppStore.getState().groupsByWorktree).sort()).toEqual([AWAY, HERE])
+  expect(redraws).toBe(1)
+})
+
+it.each([
+  ['a first text', undefined],
+  ['a newer text', 'typed']
+])('keeps %s typed just before the host left the workspace out', async (_name, saved) => {
+  const { openFiles, setEditorDraft, clearEditorDraft, markFileDirty } = useAppStore.getState()
+  const { id } = openFiles.find(({ worktreeId }) => worktreeId === AWAY)!
+  if (saved === undefined) {
+    markFileDirty(id, false)
+    clearEditorDraft(id)
+    await vi.waitFor(() => expect(keptTexts(AWAY)).toBeUndefined())
+  }
+  setEditorDraft(id, 'typed later')
+  markFileDirty(id, true)
+  patches.length = 0
+
+  hostPublishes({ key: HERE, withFile: false })
+  await vi.waitFor(() => expect(patches).toHaveLength(2))
+  expect(shownTexts()).toEqual({ tabs: [], waiting: [] })
+  expect(keptTexts(AWAY)).toEqual(['typed later'])
+
+  hostPublishes({ key: HERE, withFile: false }, { key: AWAY, withFile: true })
+  await vi.waitFor(() => expect(shownTexts().tabs).toEqual([[FILE, 'typed later']]))
+  expect(keptTexts(AWAY)).toEqual(['typed later'])
+})
+
+const setHostStatus = (isDisconnected: boolean): void =>
+  useAppStore.setState({
+    runtimeStatusByEnvironmentId: new Map([[ENV, runtimeStatusEntry('r1', true, isDisconnected)]])
+  })
+
+async function disconnect(): Promise<void> {
+  partitions.onConnectionRetired(ENV)
+  connectToHost()
+  setHostStatus(true)
+  await settle()
+}
+
+function typeInSecondWindow(): void {
+  applyRemoteDesktopOverlayPatch(layouts, ENV, SECOND, {
+    draftsSet: {
+      [pureClientDraftTabKey(AWAY, FILE)]: {
+        filePath: FILE,
+        relativePath: 'a.txt',
+        worktreeId: AWAY,
+        language: 'plaintext',
+        runtimeEnvironmentId: ENV,
+        dirtyDraftContent: 'typed in the second window'
+      }
+    }
+  })
+}
+
+function discardShownTexts(): void {
+  const { openFiles, clearEditorDraft, markFileDirty } = useAppStore.getState()
+  for (const { id } of openFiles) {
+    markFileDirty(id, false)
+    clearEditorDraft(id)
+  }
+}
+
+/** The window's older tab mirror lists the host's tabs before the layout stream's first frame. */
+function drawMirror(): void {
+  mirrorSnapshot(useAppStore, ENV, {
+    worktree: AWAY,
+    publicationEpoch: 'epoch',
+    snapshotVersion: 1,
+    activeGroupId: 'g',
+    activeTabId: 'tab',
+    activeTabType: 'file',
+    tabs: [
+      {
+        type: 'file',
+        id: 'tab',
+        title: 'a.txt',
+        filePath: FILE,
+        relativePath: 'a.txt',
+        language: 'plaintext',
+        isActive: true,
+        isDirty: false
+      }
+    ]
+  })
+}
+
+async function connectAgain(): Promise<void> {
+  partitions.onPureClientActivated(ENV)
+  setHostStatus(false)
+  await settle()
+  hostPublishes({ key: HERE, withFile: false }, { key: AWAY, withFile: true })
+  await settle()
+}
+
+it('shows the text of a second window that Disconnect closed after the next Connect', async () => {
+  shares = { [MAIN_WINDOW_KEY]: { kind: 'none' }, [SECOND]: { kind: 'all' } }
+  fanout.publishOwnerChange([workspaceIdentityOf(HOST, AWAY)])
+  await vi.waitFor(() => expect(shownTexts().tabs).toEqual([]))
+  typeInSecondWindow()
+  await disconnect()
+  shares = {}
+  partitions.onWindowClosed(SECOND, () => undefined)
+
+  drawMirror()
+  await connectAgain()
+  await vi.waitFor(() =>
+    expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed in the second window']], waiting: [] })
+  )
+  expect(keptTexts(AWAY)).toEqual(['typed in the second window'])
+})
+
+it('does not show a text again that this window discarded while disconnected', async () => {
+  await disconnect()
+  discardShownTexts()
+  // Connected before the window's next save of its session.
+  drawMirror()
+  await connectAgain()
+  await vi.waitFor(() => expect(keptTexts(AWAY)).toBeUndefined())
+  expect(shownTexts()).toEqual({ tabs: [[FILE, undefined]], waiting: [] })
+})
+
+it('shows the text of a closed second window in the tab this one has of the same file', async () => {
+  discardShownTexts()
+  await vi.waitFor(() => expect(keptTexts(AWAY)).toBeUndefined())
+  shares = { [SECOND]: { kind: 'all' } }
+  typeInSecondWindow()
+  await disconnect()
+  shares = {}
+  partitions.onWindowClosed(SECOND, () => undefined)
+
+  patches.length = 0
+  await connectAgain()
+  await vi.waitFor(() =>
+    expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed in the second window']], waiting: [] })
+  )
+  await vi.waitFor(() => expect(patches).not.toHaveLength(0))
+  expect(patches.flatMap(({ draftsRemove = [] }) => draftsRemove)).toEqual([])
+  expect(keptTexts(AWAY)).toEqual(['typed in the second window'])
+})
+
+it('keeps a text whose own tab closes while another waiting text opens', async () => {
+  let finishCopy = (): void => {}
+  mocks.copyCreated = new Promise((resolve) => (finishCopy = resolve))
+  const waiting = (relativePath: string, dirtyDraftContent: string) => ({
+    filePath: `/away/${relativePath}`,
+    relativePath,
+    worktreeId: AWAY,
+    language: 'plaintext',
+    runtimeEnvironmentId: ENV,
+    dirtyDraftContent
+  })
+  useAppStore.setState({
+    activeWorktreeId: HERE,
+    activeWorkspaceExecutionHostId: HOST,
+    workspaceSessionReady: true,
+    strandedEditorDrafts: { [AWAY]: [waiting('a.txt', 'typed'), waiting('b.txt', 'other')] }
+  })
+  recoverStrandedEditorDrafts()
+  await settle()
+  hostPublishes({ key: HERE, withFile: false })
+  hostLists(HERE)
+  await settle()
+  finishCopy()
+  await vi.waitFor(() => expect(shownTexts().waiting).toEqual([]))
+  await settle()
+  expect(keptTexts(AWAY)).toEqual(['typed'])
+
+  hostPublishes({ key: HERE, withFile: false }, { key: AWAY, withFile: true })
+  hostLists(HERE, AWAY)
+  await vi.waitFor(() => expect(shownTexts().tabs).toContainEqual([FILE, 'typed']))
 })

@@ -37,14 +37,10 @@ class PaneRuntime extends OrcaRuntimeService {
       checkHookAgentPresence: deps.checkHookAgentPresence,
       retireAgentHookCompatibilityAuthority: deps.retireAgentHookCompatibilityAuthority
     })
-  }
-
-  protected override collectAgentStatusPaneKeysForPty(): Set<string> {
-    return new Set([PANE])
-  }
-
-  protected override retirePtyAgentLaunchAuthority(_ptyId: string, confirmedExit?: boolean): void {
-    this.retireAgentHookCompatibilityAuthorityFn?.(PANE, { confirmedExit })
+    Object.assign(this.parts.records, { collectAgentStatusPaneKeysForPty: () => new Set([PANE]) })
+    this.parts.orchestration.retirePtyAgentLaunchAuthority = (_ptyId, confirmedExit) => {
+      deps.retireAgentHookCompatibilityAuthority(PANE, { confirmedExit })
+    }
   }
 }
 

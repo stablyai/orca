@@ -1,6 +1,6 @@
-import { botGroupLatestOperation } from '../../../shared/bots/bot-group'
+import { botGroupLatestOperation } from '../../../shared/bots/groups/bot-group'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import type { BotGroupTakesOver } from '../../../shared/bots/bot-group-turn-takeovers'
+import type { BotGroupTakesOver } from '../../../shared/bots/groups/bot-group-turn-takeovers'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 
