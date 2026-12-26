@@ -599,21 +599,36 @@ const twinOfServerWorkspace = () =>
 const select = (activeWorktreeId: string, activeWorkspaceExecutionHostId: ExecutionHostId) =>
   useAppStore.setState({ activeWorktreeId, activeWorkspaceExecutionHostId })
 
-it("keeps a server's text while another host's copy of its workspace would get the tab", async () => {
-  twinOfServerWorkspace()
-  connect()
-  useAppStore.setState({ strandedEditorDrafts: { 'there::/srv': [draft('server', 'server')] } })
-  recoverStrandedEditorDrafts()
-  await settle()
-  select('there::/srv', 'ssh:box')
-  await settle()
-  expect(created).toEqual([])
-  expect(Object.keys(useAppStore.getState().strandedEditorDrafts)).toEqual(['there::/srv'])
+const removeTwin = () =>
+  useAppStore.setState(({ repos, worktreesByRepo }) => ({
+    repos: repos.filter((row) => row.executionHostId !== 'ssh:box'),
+    worktreesByRepo: {
+      ...worktreesByRepo,
+      there: worktreesByRepo.there!.filter((row) => row.hostId !== 'ssh:box')
+    }
+  }))
 
-  select('there::/srv', SERVER)
-  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
-  expect(recovered()).toEqual({ server: 'there::/srv' })
-})
+it.each([
+  ["the server's copy is selected", () => select('there::/srv', SERVER)],
+  ['the other copy is gone', removeTwin]
+])(
+  "keeps a server's text from another host's copy of its workspace until %s",
+  async (_, settles) => {
+    twinOfServerWorkspace()
+    connect()
+    useAppStore.setState({ strandedEditorDrafts: { 'there::/srv': [draft('server', 'server')] } })
+    recoverStrandedEditorDrafts()
+    select('there::/srv', 'ssh:box')
+    await settle()
+    select('here::/main', 'local')
+    await settle()
+    expect(created).toEqual([])
+
+    settles()
+    await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
+    expect(recovered()).toEqual({ server: 'there::/srv' })
+  }
+)
 
 it("keeps a server's text when another host's copy is selected while its file is made", async () => {
   twinOfServerWorkspace()
