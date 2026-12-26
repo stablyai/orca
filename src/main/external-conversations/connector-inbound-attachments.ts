@@ -69,7 +69,7 @@ const FAILURE_COPY: Record<FailureReason, { reason: string; notice: (name: strin
   external_group: {
     reason: 'files cannot be downloaded in external groups',
     notice: (name) =>
-      `Could not read ${name}: files can't be downloaded in external groups. Paste its text instead.`
+      `Could not read ${name}: Feishu/Lark didn't allow the download in this external group. Paste its text instead.`
   },
   restricted: {
     reason: 'downloads are restricted for this message or group',

@@ -386,7 +386,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     [
       234009,
       'Lack of necessary permissions.',
-      "Could not read image: files can't be downloaded in external groups. Paste its text instead.",
+      "Could not read image: Feishu/Lark didn't allow the download in this external group. Paste its text instead.",
       'files cannot be downloaded in external groups'
     ],
     [
