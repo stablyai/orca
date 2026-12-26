@@ -33,6 +33,8 @@ export type SeededRestoreContext = {
   readCheckpointBlobs: () => Promise<CheckpointBlobs>
   /** Checkpoint files the disk does not hold as captured; undefined until they were compared. */
   unrestoredPaths?: ReadonlySet<string>
+  /** Checkpoint files the restore wrote back: those missing or changed when the rewind began. */
+  restoredPaths?: ReadonlySet<string>
   wslDistro: string | undefined
   longPaths: readonly string[]
   token: string

@@ -171,12 +171,13 @@ describe('RewindCheckpointService', () => {
   })
 
   it.each([
-    { subfolder: '', originalPutBack: false },
-    { subfolder: 'app', originalPutBack: false },
-    { subfolder: '', originalPutBack: true }
+    { subfolder: '', originalPutBack: false, stillIgnored: [] },
+    { subfolder: 'app', originalPutBack: false, stillIgnored: [] },
+    { subfolder: '', originalPutBack: true, stillIgnored: [] },
+    { subfolder: 'app', originalPutBack: false, stillIgnored: ['mod.pyc'] }
   ])(
-    'keeps a renamed ignored folder, which no checkpoint holds, but not a renamed tracked one ($subfolder, original put back: $originalPutBack)',
-    async ({ subfolder, originalPutBack }) => {
+    'keeps a renamed ignored folder, which no checkpoint holds, but not a renamed tracked one ($subfolder, original put back: $originalPutBack, still ignored: $stillIgnored)',
+    async ({ subfolder, originalPutBack, stillIgnored }) => {
       isolateProcessGitConfig()
       const workspace = path.join(await createRepo(), subfolder)
       // Git unquotes a listed path that starts with a quote, which Windows forbids in names.
@@ -184,10 +185,25 @@ describe('RewindCheckpointService', () => {
       await mkdir(path.join(workspace, 'uploads'), { recursive: true })
       await writeFile(path.join(workspace, 'uploads', 'photo.txt'), 'photo\n', 'utf8')
       await writeFile(path.join(workspace, 'uploads', '.gitattributes'), '*.txt -text\n', 'utf8')
+      // Git lists the files of a folder that holds an ignored one individually.
+      for (const name of stillIgnored) {
+        await writeFile(path.join(workspace, 'uploads', name), 'cache\n', 'utf8')
+      }
+      for (const folder of ['', 'uploads']) {
+        await writeFile(path.join(workspace, folder, 'LICENSE'), 'license\n', 'utf8')
+        await writeFile(path.join(workspace, folder, '__init__.py'), '', 'utf8')
+      }
+      await mkdir(path.join(workspace, 'web'))
+      await writeFile(path.join(workspace, 'web', 'index.ts'), 'index\n', 'utf8')
+      await writeFile(path.join(workspace, 'web', 'bundle.js'), 'bundle\n', 'utf8')
       await mkdir(path.join(workspace, 'docs'))
       await writeFile(path.join(workspace, 'docs', 'guide.txt'), 'guide\r\n', 'utf8')
       await writeFile(path.join(workspace, '.gitattributes'), '/docs/** text eol=crlf\n', 'utf8')
-      await writeFile(path.join(workspace, '.gitignore'), 'uploads/\n', 'utf8')
+      await writeFile(
+        path.join(workspace, '.gitignore'),
+        'uploads/\n/web/bundle.js\n*.pyc\n',
+        'utf8'
+      )
       await git(workspace, ['add', '.'])
       await git(workspace, ['commit', '-m', 'ignore uploads'])
       const { storage } = createSqliteStorage()
@@ -201,6 +217,7 @@ describe('RewindCheckpointService', () => {
 
       await rename(path.join(workspace, 'uploads'), path.join(workspace, 'storage'))
       await rename(path.join(workspace, 'docs'), path.join(workspace, manual))
+      await rename(path.join(workspace, 'web'), path.join(workspace, 'site'))
       if (originalPutBack) {
         await git(workspace, ['checkout', '--', 'docs'])
       }
@@ -217,10 +234,53 @@ describe('RewindCheckpointService', () => {
       expect(restored.ok).toBe(true)
       expect((await readdir(path.join(workspace, 'storage')).catch(() => [])).toSorted()).toEqual([
         '.gitattributes',
+        'LICENSE',
+        '__init__.py',
+        ...stillIgnored,
         'photo.txt'
       ])
+      expect(await readdir(path.join(workspace, 'site'))).toEqual(['bundle.js'])
+      expect(await readdir(path.join(workspace, 'web'))).toEqual(['index.ts'])
       expect(await readFile(path.join(workspace, 'docs', 'guide.txt'), 'utf8')).toBe('guide\r\n')
       expect(await fileExists(path.join(workspace, manual))).toBe(false)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'rewinds past a file in a renamed ignored folder whose WSL name Windows cannot open',
+    async () => {
+      isolateProcessGitConfig()
+      const repo = await createRepo()
+      await mkdir(path.join(repo, 'logs'))
+      await writeFile(path.join(repo, 'logs', 'app.log'), 'log\n', 'utf8')
+      await writeFile(path.join(repo, 'logs', '10:00.log'), 'log\n', 'utf8')
+      await writeFile(path.join(repo, '.gitignore'), 'logs/\n', 'utf8')
+      await git(repo, ['add', '.'])
+      await git(repo, ['commit', '-m', 'ignore logs'])
+      const { storage } = createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger)
+      await service.captureTurnBaseline({
+        sessionId: 'sess-1',
+        itemId: 'orca:send:m1',
+        cwd: repo,
+        wslDistro: 'Ubuntu'
+      })
+
+      await rename(path.join(repo, 'logs'), path.join(repo, 'old-logs'))
+      await writeFile(path.join(repo, 'tracked.txt'), 'agent\n', 'utf8')
+
+      const restored = await service.restoreForRewind({
+        sessionId: 'sess-1',
+        itemId: 'orca:send:m1',
+        operationId: 'op-1',
+        isWorkspaceBusy: notBusy
+      })
+      expect(restored.ok).toBe(true)
+      expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('v1\n')
+      expect((await readdir(path.join(repo, 'old-logs'))).toSorted()).toEqual([
+        '10:00.log',
+        'app.log'
+      ])
     }
   )
 

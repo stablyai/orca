@@ -259,6 +259,7 @@ async function restoreGitCheckpointWithContext(
         applyTrackedRestore
       )
     }
+    ctx.restoredPaths = ctx.unrestoredPaths
     ctx.unrestoredPaths = new Set()
     await runRestoreCleanPasses({
       target,

@@ -14,13 +14,11 @@ const HASH_MAX_BYTES = 512 * 1024 * 1024
 
 /**
  * Returns those of the untracked `files` that existed before the checkpoint without being in it.
- * A wholly untracked folder of `folders` (each ending in a slash) that holds one is the user's, so
- * its other older files count too, even with the content of a checkpoint file.
+ * A folder the checkpoint does not know that holds one is the user's, so its other older files count
+ * too, even with the content of a checkpoint file. Only if the restore wrote that file back is its
+ * older copy taken for the file itself, moved here by the agent.
  */
-export type FindOlderFiles = (
-  files: readonly string[],
-  folders?: readonly string[]
-) => Promise<Set<string>>
+export type FindOlderFiles = (files: readonly string[]) => Promise<Set<string>>
 
 type StatedFile = { baseDir: string; relPath: string; hostPath: string; stats: Stats }
 
@@ -48,10 +46,11 @@ function quoteStdinPath(gitPath: string): string {
     : gitPath
 }
 
-function folderOf(file: string, folders: ReadonlySet<string>): string | undefined {
-  for (let slash = file.indexOf('/'); slash !== -1; slash = file.indexOf('/', slash + 1)) {
-    const folder = file.slice(0, slash + 1)
-    if (folders.has(folder)) {
+/** The topmost folder of `relPath` that is not among `knownFolders`, which end in a slash. */
+function newFolderOf(relPath: string, knownFolders: ReadonlySet<string>): string | undefined {
+  for (let slash = relPath.indexOf('/'); slash !== -1; slash = relPath.indexOf('/', slash + 1)) {
+    const folder = relPath.slice(0, slash + 1)
+    if (!knownFolders.has(folder)) {
       return folder
     }
   }
@@ -143,10 +142,14 @@ export function createOlderFilesFinder(input: {
     return checkoutDir ? [...files, ...(await statFiles(checkoutDir, [...unrestoredPaths]))] : files
   }
 
-  const findCheckpointCopies = async (older: readonly StatedFile[]): Promise<Set<StatedFile>> => {
+  /** `moved` holds the copies of files the restore wrote back. */
+  const findCheckpointCopies = async (
+    older: readonly StatedFile[]
+  ): Promise<{ copies: Set<StatedFile>; moved: Set<StatedFile> }> => {
     const copies = new Set<StatedFile>()
+    const moved = new Set<StatedFile>()
     if (older.length === 0) {
-      return copies
+      return { copies, moved }
     }
     const regular = older.filter(({ stats }) => stats.isFile())
     const oids = await hashFiles(regular, false)
@@ -159,42 +162,57 @@ export function createOlderFilesFinder(input: {
     })
     for (const checkpoint of input.allCtxs) {
       const blobs = await checkpoint.readCheckpointBlobs()
+      const restoredOids = new Set(
+        [...(checkpoint.restoredPaths ?? [])].map((relPath) => blobs.oidByPath.get(relPath))
+      )
       for (const [file, oid] of oids) {
         if (blobs.oids.has(oid)) {
           copies.add(file)
+        }
+        if (restoredOids.has(oid)) {
+          moved.add(file)
         }
       }
     }
     // Attributes set for the old path no longer apply here, so also compare the bytes on disk.
     const unmatched = regular.filter((file) => !copies.has(file))
     if (unmatched.length === 0) {
-      return copies
+      return { copies, moved }
     }
     const unmatchedSizes = new Set(unmatched.map(({ stats }) => stats.size))
     const originals: StatedFile[] = []
+    const restoredOriginals: StatedFile[] = []
     for (const checkpoint of input.allCtxs) {
       for (const file of await listCheckpointFiles(checkpoint)) {
         if (file.stats.isFile() && unmatchedSizes.has(file.stats.size)) {
           originals.push(file)
+          if (checkpoint.restoredPaths?.has(file.relPath)) {
+            restoredOriginals.push(file)
+          }
         }
       }
     }
     if (originals.length === 0) {
-      return copies
+      return { copies, moved }
     }
     const originalSizes = new Set(originals.map(({ stats }) => stats.size))
     const sameSize = unmatched.filter(({ stats }) => originalSizes.has(stats.size))
     const rawOids = await hashFiles([...sameSize, ...originals], true)
     const originalOids = new Set(originals.flatMap((file) => rawOids.get(file) ?? []))
+    const restoredOids = new Set(restoredOriginals.flatMap((file) => rawOids.get(file) ?? []))
     for (const file of sameSize) {
-      if (originalOids.has(rawOids.get(file) ?? '')) {
+      const oid = rawOids.get(file) ?? ''
+      if (originalOids.has(oid)) {
         copies.add(file)
       }
+      if (restoredOids.has(oid)) {
+        moved.add(file)
+      }
     }
-    return copies
+    return { copies, moved }
   }
 
-  return async (files, folders = []) => {
+  return async (files) => {
     const unknown = files.filter((file) => !found.has(file))
     const older = (
       await statFiles(
@@ -202,21 +220,23 @@ export function createOlderFilesFinder(input: {
         unknown.map((file) => `${pathPrefix}${file}`)
       )
     ).filter(({ stats }) => existedBefore(stats, capturedAtMs, wslDistro))
-    const copies = await findCheckpointCopies(older)
-    const copiedFiles: string[] = []
+    const { copies, moved } = await findCheckpointCopies(older)
+    const copiesOfUnmoved: string[] = []
     for (const entry of older) {
       const file = entry.relPath.slice(pathPrefix.length)
-      if (copies.has(entry)) {
-        copiedFiles.push(file)
-      } else {
+      if (!copies.has(entry)) {
         found.add(file)
+      } else if (!moved.has(entry)) {
+        copiesOfUnmoved.push(file)
       }
     }
-    if (copiedFiles.length > 0 && found.size > 0) {
-      const untrackedFolders = new Set(folders)
-      const userFolders = new Set([...found].map((file) => folderOf(file, untrackedFolders)))
-      for (const file of copiedFiles) {
-        const folder = folderOf(file, untrackedFolders)
+    if (copiesOfUnmoved.length > 0 && found.size > 0) {
+      const { folders } = await ctx.readCheckpointBlobs()
+      const userFolders = new Set(
+        [...found].map((file) => newFolderOf(`${pathPrefix}${file}`, folders))
+      )
+      for (const file of copiesOfUnmoved) {
+        const folder = newFolderOf(`${pathPrefix}${file}`, folders)
         if (folder !== undefined && userFolders.has(folder)) {
           found.add(file)
         }

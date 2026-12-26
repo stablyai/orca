@@ -217,7 +217,42 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     input.liveAttrsGitArgs,
     input.syncLiveAttributes
   )
-  const olderFiles = await input.findOlderFiles?.(fileCandidates)
+  const dirFiles = await listUntrackedFilesInDirectories(
+    input.target,
+    input.longPaths,
+    input.env,
+    dirCandidates
+  )
+  const dirAttrs = await collectEffectiveAttrPaths(input.target.cwd, dirFiles, input.wslDistro)
+  for (const file of dirAttrs) {
+    attrPaths.push(file)
+  }
+  const lfsInDirs = await listProtectedLfsPaths(
+    input.target,
+    dirFiles,
+    input.lfsFilters,
+    input.env,
+    dirAttrs,
+    input.liveAttrsEnv,
+    input.liveAttrsGitArgs,
+    input.syncLiveAttributes
+  )
+  const allProtectedInDirs = new Set(lfsInDirs)
+  if (protectedLfs) {
+    for (const file of dirFiles) {
+      if (!dirAttrs.has(file) && protectedLfs.has(file)) {
+        allProtectedInDirs.add(file)
+      }
+    }
+    for (const file of lfsInDirs) {
+      protectedLfs.add(file)
+    }
+  }
+  // In one call, because Git lists a folder that holds an ignored file one by one.
+  const olderFiles = await input.findOlderFiles?.([
+    ...fileCandidates,
+    ...dirFiles.filter((file) => !allProtectedInDirs.has(file))
+  ])
   for (const file of fileCandidates) {
     if (olderFiles?.has(file)) {
       keptFiles = true
@@ -231,68 +266,34 @@ export async function discoverCleanTargetsPreservingLfs(input: {
       targets.push(file)
     }
   }
-  if (dirCandidates.length > 0) {
-    const dirFiles = await listUntrackedFilesInDirectories(
-      input.target,
-      input.longPaths,
-      input.env,
-      dirCandidates
-    )
-    const dirAttrs = await collectEffectiveAttrPaths(input.target.cwd, dirFiles, input.wslDistro)
-    for (const file of dirAttrs) {
-      attrPaths.push(file)
-    }
-    const lfsInDirs = await listProtectedLfsPaths(
-      input.target,
-      dirFiles,
-      input.lfsFilters,
-      input.env,
-      dirAttrs,
-      input.liveAttrsEnv,
-      input.liveAttrsGitArgs,
-      input.syncLiveAttributes
-    )
-    const allProtectedInDirs = new Set(lfsInDirs)
-    if (protectedLfs) {
-      for (const file of dirFiles) {
-        if (!dirAttrs.has(file) && protectedLfs.has(file)) {
-          allProtectedInDirs.add(file)
-        }
-      }
-      for (const file of lfsInDirs) {
-        protectedLfs.add(file)
-      }
-    }
-    const olderInDirs = await input.findOlderFiles?.(
-      dirFiles.filter((file) => !allProtectedInDirs.has(file)),
-      dirCandidates
-    )
-    for (const file of olderInDirs ?? []) {
+  for (const file of dirFiles) {
+    if (olderFiles?.has(file)) {
       allProtectedInDirs.add(file)
     }
-    if (allProtectedInDirs.size === 0) {
-      for (const dir of dirCandidates) {
-        targets.push(dir)
-      }
-    } else {
-      keptFiles = true
-      const { wholeDirs, mixedFiles } = selectCleanDirectoryTargets(
-        dirCandidates,
-        dirFiles,
-        allProtectedInDirs
-      )
-      for (const dir of wholeDirs) {
-        targets.push(dir)
-      }
-      for (const file of mixedFiles) {
-        if (
-          shouldValidate &&
-          !resolveContainedHostTarget(input.target.cwd, file, input.wslDistro)
-        ) {
-          throw new Error(`Could not move untracked path during restore: ${file}`)
+  }
+  if (allProtectedInDirs.size === 0) {
+    for (const dir of dirCandidates) {
+      targets.push(dir)
+    }
+  } else {
+    keptFiles = true
+    const { wholeDirs, mixedFiles } = selectCleanDirectoryTargets(
+      dirCandidates,
+      dirFiles,
+      allProtectedInDirs
+    )
+    for (const dir of wholeDirs) {
+      targets.push(dir)
+    }
+    for (const file of mixedFiles) {
+      if (shouldValidate && !resolveContainedHostTarget(input.target.cwd, file, input.wslDistro)) {
+        if (input.findOlderFiles) {
+          // Its age is unknown, and a name the host cannot open must not fail the rewind.
+          continue
         }
-        targets.push(file)
+        throw new Error(`Could not move untracked path during restore: ${file}`)
       }
+      targets.push(file)
     }
   }
   return { targets, keptFiles, attrPaths }

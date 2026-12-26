@@ -11,6 +11,8 @@ export type CheckpointBlobs = {
   oids: ReadonlySet<string>
   /** By path from the top level. */
   oidByPath: ReadonlyMap<string, string>
+  /** Every folder with an entry, from the top level and ending in a slash. */
+  folders: ReadonlySet<string>
 }
 
 async function listCheckpointBlobs(
@@ -20,6 +22,7 @@ async function listCheckpointBlobs(
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
   const oids = new Set<string>()
   const oidByPath = new Map<string, string>()
+  const folders = new Set<string>()
   let rest = ''
   await gitStreamStdout(['ls-tree', '-r', '-z', '--full-name', commitOid, '--', '.'], {
     cwd: target.cwd,
@@ -35,14 +38,20 @@ async function listCheckpointBlobs(
       for (const record of records) {
         const tab = record.indexOf('\t')
         const [, type, oid] = record.slice(0, tab).split(' ')
+        const relPath = record.slice(tab + 1)
         if (type === 'blob' && oid) {
           oids.add(oid)
-          oidByPath.set(record.slice(tab + 1), oid)
+          oidByPath.set(relPath, oid)
+        }
+        let slash = relPath.lastIndexOf('/')
+        while (slash > 0 && !folders.has(relPath.slice(0, slash + 1))) {
+          folders.add(relPath.slice(0, slash + 1))
+          slash = relPath.lastIndexOf('/', slash - 1)
         }
       }
     }
   })
-  return { oids, oidByPath }
+  return { oids, oidByPath, folders }
 }
 
 /** Reads, at most once, what the checkpoint holds for the workspace folder: all that a restore writes back. */
