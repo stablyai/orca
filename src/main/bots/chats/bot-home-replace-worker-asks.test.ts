@@ -254,7 +254,7 @@ it('holds reconciler during replace, reopens local+remote asks as unread without
   await Promise.resolve()
   await s.reconciler.settled()
 
-  const nextHome = await s.lifecycle.replace(s.host, s.bot(), 'owner')
+  const { sessionId: nextHome } = await s.lifecycle.replace(s.host, s.bot(), 'owner')
   await Promise.resolve()
   await s.reconciler.settled()
 

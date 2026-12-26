@@ -1,8 +1,13 @@
 import React from 'react'
-import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator
+} from '@/components/ui/dropdown-menu'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import { AgentInstallOffers } from '../../agent/AgentInstallOffers'
 import type { AgentPickerMenuLaunch } from '../../agent/AgentLaunchPickerMenuRow'
@@ -11,13 +16,15 @@ import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/ne
 import { isAgentMenuZeroReady } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { chatUnavailableLabel } from '../../agent/launch-menu/agent-menu-row-presentation'
 import { AgentMenuLoadingRows } from '../../agent/launch-menu/AgentMenuItems'
+import { BotAgentAvatar } from '../avatars/BotAgentAvatar'
 import { botAgentLabel } from '../core/bot-presentation'
 import { useBotNewChatLaunch } from './use-bot-new-chat-launch'
 import type { BotHomeOffers } from '../../../../../shared/bots/settings/bot-agent-choices'
 
-/** The + menu's side-chat agent items in a bot's home, as far as `offers` has them. The menu's
- *  search field keeps focus on open; while it holds a query the same chats are search results
- *  instead (`buildBotNewChatSearchOptions`). */
+/** The + menu's side-chat agent items in a bot's home, as far as `offers` has them, plus a New
+ *  Home Chat entry once Settings › Bots's `showNewHomeChatEntry` is on. The menu's search field
+ *  keeps focus on open; while it holds a query the same chats are search results instead
+ *  (`buildBotNewChatSearchOptions`). */
 export function BotNewChatMenuItems({
   bot,
   offers,
@@ -32,28 +39,56 @@ export function BotNewChatMenuItems({
   runLaunch?: AgentPickerMenuLaunch
 }): React.JSX.Element {
   const t = useTranslate()
-  const { startSideChat } = useBotNewChatLaunch(bot, workspaceId)
+  const { startSideChat, newHomeChat } = useBotNewChatLaunch(bot, workspaceId)
+  const showNewHomeChat = useAppStoreKey('settings')?.showNewHomeChatEntry === true
 
   const entries = offers.agents
   const isTeammate = offers.workspaceTabs === 'teammate'
   const loading = !isTeammate && model?.state === 'loading'
   const hasReady = !(isTeammate ? false : isAgentMenuZeroReady(model)) && entries.length > 0
+  const homeEntry = showNewHomeChat ? (
+    <>
+      <DropdownMenuItem
+        variant="create"
+        onSelect={() => void newHomeChat()}
+        onKeyDown={sendTypingToSearch}
+      >
+        <BotAgentAvatar bot={bot} agent={bot.agent} />
+        <span className="min-w-0 flex-1 truncate">
+          {t('bots.newHomeChat.action', 'New Home Chat')}
+        </span>
+        <span className="font-normal text-muted-foreground">
+          {t('bots.newHomeChat.hint', 'starts fresh')}
+        </span>
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
+    </>
+  ) : null
   if (loading) {
-    return <AgentMenuLoadingRows count={model.placeholderCount} variant="create" />
+    return (
+      <>
+        {homeEntry}
+        <AgentMenuLoadingRows count={model.placeholderCount} variant="create" />
+      </>
+    )
   }
   if (!hasReady) {
     return (
-      <AgentInstallOffers
-        hostTarget={isTeammate ? null : botTarget(bot)}
-        model={isTeammate ? undefined : model}
-        runLaunch={isTeammate ? undefined : runLaunch}
-        hideAgentSettings
-        variant="create"
-      />
+      <>
+        {homeEntry}
+        <AgentInstallOffers
+          hostTarget={isTeammate ? null : botTarget(bot)}
+          model={isTeammate ? undefined : model}
+          runLaunch={isTeammate ? undefined : runLaunch}
+          hideAgentSettings
+          variant="create"
+        />
+      </>
     )
   }
   return (
     <>
+      {homeEntry}
       <DropdownMenuLabel variant="create">
         <span className="min-w-0 truncate font-medium">{bot.name}</span>
         <span className="shrink-0 whitespace-nowrap opacity-75">

@@ -1,3 +1,5 @@
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { requireSessionHandoffComplete } from '../../../../../bots/workspaces/bot-home-replacement-finalization'
 import {
   AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_PENDING_SEND_RESULT_RUNTIME_CAPABILITY
@@ -36,6 +38,10 @@ export async function sendStructuredAgentSessionForClient(
   // A pick names the agent the chat will run next, so this client must be able to use it.
   if (params.targetSelection && isAgentSessionProviderSwitchReleased()) {
     requireStructuredAgentAudience(context, params.targetSelection.agent)
+  }
+  const bot = botOfSession(context.runtime.bots, params.envelope.sessionId, host)
+  if (bot) {
+    requireSessionHandoffComplete(bot, params.envelope.sessionId)
   }
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const typedBy = typedByOf(context)

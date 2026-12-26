@@ -54,6 +54,11 @@ const pane = {
 
 export const expanded = defineFixture(pane)
 
+export const withNewHomeChat = defineFixture({
+  ...pane,
+  store: { settings: { ...pane.store.settings, botsEnabled: true, showNewHomeChatEntry: true } }
+})
+
 export const withWorkspaceCleanup = defineFixture({
   ...pane,
   interact: (frame) => {

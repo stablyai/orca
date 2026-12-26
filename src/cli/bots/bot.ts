@@ -1,3 +1,5 @@
+import { BOTS_HOME_HANDOFF_RETRY_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { Bot } from '../../shared/bot-types'
 import {
   BOT_ROSTER_COMMANDS,
@@ -94,11 +96,40 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
   'bot new-chat': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
-    const result = await callBots<{ sessionId: string | null }>(client, 'bots.chat.reset', {
-      ...callerChat(),
-      ...(botId ? { botId } : {})
+    const retry = getPresentStringFlag(flags, 'retry-handoff')
+    const params = { ...callerChat(), ...(botId ? { botId } : {}) }
+    const result = retry
+      ? await client.call<RpcResultByMethod['bots.chat.reset']>('bots.chat.reset', params, {
+          requestSelection: {
+            paramsForStatus: (status) => {
+              if (
+                !status ||
+                typeof status !== 'object' ||
+                !('capabilities' in status) ||
+                !Array.isArray(status.capabilities) ||
+                !status.capabilities.includes(BOTS_HOME_HANDOFF_RETRY_CAPABILITY)
+              ) {
+                throw new RuntimeClientError(
+                  'incompatible_runtime',
+                  'Update Orca on the bot’s host to retry a Home Chat handoff.'
+                )
+              }
+              return { ...params, expectedHomeSessionId: retry, resumeFinalization: true }
+            }
+          }
+        })
+      : await callBots<RpcResultByMethod['bots.chat.reset']>(client, 'bots.chat.reset', params)
+    printResult(result, json, ({ sessionId, finalizationPending, queueRetained }) => {
+      if (finalizationPending) {
+        return `The Home Chat handoff is pending. From the new Home Chat, or outside the bot with --bot, run orca bot new-chat --retry-handoff ${sessionId}.`
+      }
+      if (queueRetained) {
+        return 'The Home Chat is ready. Some queued messages stayed in the previous chat.'
+      }
+      return retry
+        ? 'Finished the Home Chat handoff.'
+        : 'Started a new Home Chat. The old one stays in history.'
     })
-    printResult(result, json, () => 'Started a new Home Chat. The old one stays in history.')
   },
   'bot memory forget': async ({ flags, client, json }) => {
     const fact = getOptionalStringFlag(flags, 'fact')

@@ -1,3 +1,4 @@
+import { requireSessionHandoffComplete } from '../workspaces/bot-home-replacement-finalization'
 // An agent's sessions are native chats in its home folder; each person it works with has one ongoing
 // Home Chat: the owner's, shared with its direct messages, and one per teammate it is shared with.
 import { opensHostTab } from '../../../shared/bots/access/bot-acts-for'
@@ -12,8 +13,9 @@ import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-name'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
-import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
+import { botHomeActsFor, botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import { botHomeLifecycle, type BotHomeHandover } from '../workspaces/bot-home-lifecycle'
+import { botChatReset, showBotHome } from './bot-chat-reset'
 import { botHomePlace } from '../workspaces/bot-home-place'
 import type { ChatStatusLineHost } from './bot-chat-status-line'
 import { botStructuredHost, requireStructuredHost } from '../hosts/bot-structured-host'
@@ -106,22 +108,10 @@ export function botChatSessions(deps: BotChatDependencies) {
   const underLock = <T>(key: string, botId: string, work: Locked<T>): Promise<T> =>
     runKeyedSerializedOperation(queues, key, async () => work(await deps.host(), requireBot(botId)))
 
-  /** The owner's Home is shown again if its tab was closed. A teammate's is returned as it is: it
-   *  takes mail with its tab closed, so nothing reopens a tab the owner closed. */
-  const shown = async (
-    host: BotChatHost,
-    bot: Bot,
-    of: BotHomeOf,
-    sessionId: string
-  ): Promise<string> => {
-    // Already visible in the durable store: repair a missing live snapshot without reloading the host tab index.
-    if (
-      of === 'owner' &&
-      (host.deps.store.isSessionTabVisible?.(sessionId) !== true ||
-        deps.syncVisibleTab?.(host, bot, sessionId) === false)
-    ) {
-      await deps.showTab(bot, sessionId)
-    }
+  const shown = showBotHome(deps)
+  const openForDelivery = async (host: BotChatHost, bot: Bot, of: BotHomeOf) => {
+    const sessionId = await open(host, bot, of)
+    requireSessionHandoffComplete(requireBot(bot.id), sessionId)
     return sessionId
   }
 
@@ -139,20 +129,16 @@ export function botChatSessions(deps: BotChatDependencies) {
     work: (sessionId: string) => Promise<T> | T
   ): Promise<T> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) =>
-      work(await shown(host, bot, of, await open(host, bot, of)))
+      work(await shown(host, bot, of, await openForDelivery(host, bot, of)))
     )
 
-  /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
-   *  in history. Holds the retired Home's session key too, so a send into it can't race the close.
-   *  `requestedBy`: the chat whose agent asked, when one did. */
-  const reset = (botId: string, of: BotHomeOf, requestedBy?: string): Promise<string> =>
-    underLock(homeLockKey(botId, of), botId, async (host, bot) => {
-      const retiring = botHome(bot, of)
-      const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
-      const replaceHome = () => replace(host, bot, of, requestedBy, place)
-      return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
-    })
+  const reset = botChatReset(
+    deps,
+    replace,
+    (botId, of, work) => underLock(homeLockKey(botId, of), botId, work),
+    (botId, root, work) => runKeyedSerializedOperation(queues, sessionLockKey(botId, root), work),
+    shown
+  )
 
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
@@ -199,9 +185,9 @@ export function botChatSessions(deps: BotChatDependencies) {
     from?: BotChatSender,
     run?: BotRunFields
   ): Promise<Delivered> =>
-    deliverUnderLock(homeLockKey(botId, of), botId, async (host, bot, admitting) =>
-      deliver(host, admitting, botId, await open(host, bot, of), text, from, run)
-    )
+    deliverUnderLock(homeLockKey(botId, of), botId, async (host, bot, admitting) => {
+      return deliver(host, admitting, botId, await openForDelivery(host, bot, of), text, from, run)
+    })
 
   /** As `sendToChat`, into another of the bot's chats the caller already checked takes mail. */
   const sendToSession = async (
@@ -212,9 +198,10 @@ export function botChatSessions(deps: BotChatDependencies) {
     from?: BotChatSender
   ): Promise<Delivered> => {
     const root = botHomeRootOf(await deps.host())(sessionId)
-    return deliverUnderLock(sessionLockKey(botId, root), botId, async (host, _bot, admitting) =>
-      deliver(host, admitting, botId, sessionId, text, from, run)
-    )
+    return deliverUnderLock(sessionLockKey(botId, root), botId, async (host, bot, admitting) => {
+      requireSessionHandoffComplete(bot, sessionId)
+      return deliver(host, admitting, botId, sessionId, text, from, run)
+    })
   }
 
   /** An owner's card answer into `sessionId`, or into the Chat; `sending` runs as the host's send starts. */
@@ -232,7 +219,8 @@ export function botChatSessions(deps: BotChatDependencies) {
         sending()
         return admitting.send(...args)
       }
-      const chat = sessionId ?? (await open(host, bot, 'owner'))
+      const chat = sessionId ?? (await openForDelivery(host, bot, 'owner'))
+      requireSessionHandoffComplete(bot, chat)
       return deliver(host, { ...admitting, send }, botId, chat, text, 'card-answer')
     })
   }

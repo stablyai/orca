@@ -1,3 +1,4 @@
+import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { DndContext } from '@dnd-kit/core'
@@ -54,12 +55,13 @@ function makeBot(hostId: ExecutionHostId): Bot {
   })
 }
 
-function menuCase(hostId: ExecutionHostId) {
+function menuCase(hostId: ExecutionHostId, showNewHomeChatEntry = false) {
   const bot = makeBot(hostId)
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   return defineFixture({
     width: 420,
     store: {
+      settings: createGlobalSettingsFixture({ showNewHomeChatEntry }),
       activeWorktreeId: worktreeId,
       activeGroupIdByWorktree: { [worktreeId]: GROUP_ID },
       folderWorkspaces: [
@@ -152,3 +154,4 @@ function menuCase(hostId: ExecutionHostId) {
 
 export const owner = menuCase(LOCAL_EXECUTION_HOST_ID)
 export const teammate = menuCase(SHARED_HOST)
+export const ownerWithHomeReset = menuCase(LOCAL_EXECUTION_HOST_ID, true)

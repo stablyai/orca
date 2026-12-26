@@ -1,5 +1,6 @@
+import { SqlJournalQueuedMessages } from '../../native-chat/agent-session-journal/store/journal-sql-queued-messages'
 import { randomUUID } from 'node:crypto'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
@@ -20,7 +21,7 @@ import { structuredAgentSessionCompactBody } from '../../native-chat/agent-sessi
 import { replyEventsOf } from '../../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../../connector-cloud/connector-reply-outcome-sentence'
 import { botChatSessions } from './bot-chat-session'
-import { withBotHome } from '../../../shared/bots/chats/bot-home-of'
+import { botHomeKey, withBotHome } from '../../../shared/bots/chats/bot-home-of'
 import type { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 
@@ -66,7 +67,8 @@ describe('replacing a chat carries its unsent queued messages', () => {
   async function setup(
     createChat?: (sessionId: string) => Promise<void>,
     newChatAgent: 'codex' | 'claude' = 'codex',
-    agents?: StructuredAgentRegistry
+    agents?: StructuredAgentRegistry,
+    dropUnreadMail = async () => {}
   ) {
     rig = await createQueuedMessageTestRig()
     const current = rig
@@ -99,11 +101,17 @@ describe('replacing a chat carries its unsent queued messages', () => {
       )
       expect(attached).toMatchObject({ ok: true })
     }
-    const chats = botChatSessions({
+    const deps: Parameters<typeof botChatSessions>[0] = {
       bots: {
         list: () => [bot],
         setHome: async (_id, of, home) => {
-          bot = { ...bot, ...withBotHome(bot, of, home) }
+          bot = {
+            ...bot,
+            ...withBotHome(bot, of, home),
+            ...(home.handoff
+              ? { homeHandoffs: { ...bot.homeHandoffs, [botHomeKey(of)]: home.handoff } }
+              : {})
+          }
           return bot
         }
       },
@@ -122,8 +130,9 @@ describe('replacing a chat carries its unsent queued messages', () => {
         return { stopped: true }
       },
       moveRunChat: async () => {},
-      dropUnreadMail: async () => {}
-    })
+      dropUnreadMail
+    }
+    const chats = botChatSessions(deps)
     await current.workingSend()
     expect(await current.send('owner text', 'queue-if-active').result).toMatchObject({ ok: true })
     const { queuedMessages } = (await current.host.conversation(HOST_TEST_SESSION)).journal
@@ -155,7 +164,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
       deliveryMode: 'steer'
     })
     await queuedMessages.insert({ messageId: 'editing', body: message('editing') })
-    return { chats }
+    return { chats, reopen: () => botChatSessions({ ...deps, bots: { ...deps.bots } }) }
   }
 
   async function queuedTexts(sessionId: string) {
@@ -175,7 +184,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
 
   it('moves them, in order with sender and images, out of the old chat', async () => {
     const { chats } = await setup()
-    const next = await chats.reset('bot-1', 'owner')
+    const { sessionId: next } = await chats.reset('bot-1', 'owner')
     expect(next).not.toBe(HOST_TEST_SESSION)
     const bodies = await received(next)
     expect(bodies.map(textOf)).toEqual([
@@ -194,7 +203,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
 
   it('tells a queued direct message it stopped instead of moving it', async () => {
     const { chats } = await setup()
-    const next = await chats.reset('bot-1', 'owner')
+    const { sessionId: next } = await chats.reset('bot-1', 'owner')
     expect((await received(next)).map(textOf)).not.toContain('slack dm')
     expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).not.toContain('slack dm')
     const owed = await rig!.store.connectorReplies().readOwed(DM_DELIVERY.account, null, 10)
@@ -217,9 +226,104 @@ describe('replacing a chat carries its unsent queued messages', () => {
       messageId: 'compact',
       body: structuredAgentSessionCompactBody('focus on tests')
     })
-    const next = await chats.reset('bot-1', 'owner')
+    const { sessionId: next } = await chats.reset('bot-1', 'owner')
     expect((await received(next)).map(textOf)).not.toContain('/compact focus on tests')
     expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toContain('/compact focus on tests')
+  })
+
+  it('finishes a partial queue move on the same Home without admitting a card twice', async () => {
+    const { chats, reopen } = await setup()
+    const failure = vi
+      .spyOn(SqlJournalQueuedMessages.prototype, 'withdraw')
+      .mockRejectedValueOnce(new Error('write failed'))
+    const outcome = await chats.reset('bot-1', 'owner').finally(() => failure.mockRestore())
+    expect(outcome.finalizationPending).toBe(true)
+    const next = outcome.sessionId
+    expect(await chats.ensure('bot-1', 'owner')).toBe(next)
+    expect((await received(next)).map(textOf)).toEqual(['owner text'])
+    expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toContain('owner text')
+    await expect(chats.sendToChat('bot-1', 'owner', 'later')).rejects.toThrow(
+      'bot_home_finalization_pending'
+    )
+    const retry = () =>
+      reopen().reset('bot-1', 'owner', undefined, {
+        expectedHomeSessionId: next,
+        resumeFinalization: true
+      })
+    expect(await Promise.all([retry(), retry()])).toEqual([
+      { sessionId: next },
+      { sessionId: next }
+    ])
+    expect(
+      await chats.reset('bot-1', 'owner', undefined, {
+        expectedHomeSessionId: next,
+        resumeFinalization: true
+      })
+    ).toEqual({ sessionId: next })
+    expect((await received(next)).map(textOf)).toEqual([
+      'owner text',
+      'run result',
+      'look at this',
+      'maybe sent',
+      'plan it first'
+    ])
+    expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toEqual(['mail', 'editing'])
+  })
+
+  it('keeps uncopied cards in history when the replacement context was cleared', async () => {
+    const { chats, reopen } = await setup()
+    const fail = vi
+      .spyOn(SqlJournalQueuedMessages.prototype, 'insert')
+      .mockRejectedValueOnce(new Error('target write failed'))
+    const result = await chats.reset('bot-1', 'owner').finally(() => fail.mockRestore())
+    expect(result.finalizationPending).toBe(true)
+    const store = rig!.host.deps.store
+    const read = store.getConversation.bind(store)
+    const boundary = vi.spyOn(store, 'getConversation').mockImplementation((id) => {
+      const record = read(id)
+      return record && id === result.sessionId
+        ? {
+            ...record,
+            providerContextBoundary: { operationId: 'clear-home', afterFence: 0, clearedAt: 1 }
+          }
+        : record
+    })
+    try {
+      expect(
+        await reopen().reset('bot-1', 'owner', undefined, {
+          expectedHomeSessionId: result.sessionId,
+          resumeFinalization: true
+        })
+      ).toEqual({ sessionId: result.sessionId, queueRetained: true })
+      expect((await received(result.sessionId)).map(textOf)).toEqual([])
+      expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toContain('owner text')
+    } finally {
+      boundary.mockRestore()
+    }
+  })
+
+  it('returns the saved Home even when finalization fails after the queue moved', async () => {
+    const dropUnreadMail = vi
+      .fn(async () => {})
+      .mockRejectedValueOnce(new Error('mail unavailable'))
+    const { chats } = await setup(undefined, 'codex', undefined, dropUnreadMail)
+    const { sessionId, finalizationPending } = await chats.reset('bot-1', 'owner')
+    expect(finalizationPending).toBe(true)
+    expect(await chats.ensure('bot-1', 'owner')).toBe(sessionId)
+    expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toEqual(['mail', 'editing'])
+    expect(
+      await chats.reset('bot-1', 'owner', undefined, {
+        expectedHomeSessionId: sessionId,
+        resumeFinalization: true
+      })
+    ).toEqual({ sessionId })
+    expect((await received(sessionId)).map(textOf)).toEqual([
+      'owner text',
+      'run result',
+      'look at this',
+      'maybe sent',
+      'plan it first'
+    ])
   })
 
   it('keeps them in the old chat when the new chat cannot be made', async () => {

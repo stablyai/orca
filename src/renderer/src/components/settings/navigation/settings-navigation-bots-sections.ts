@@ -46,6 +46,23 @@ export function buildBotsPageSettingsSections({
           ),
           keywords: botsSearchKeywords()
         },
+        {
+          title: translate(
+            'settings.bots.showNewHomeChatEntry',
+            'Show a "New Home Chat" entry in the bot menu'
+          ),
+          description: translate(
+            'settings.bots.showNewHomeChatEntryDescription',
+            'Adds New Home Chat to a bot’s + menu; picking it replaces the bot’s conversation with a fresh Home chat.'
+          )
+        },
+        {
+          title: translate('settings.bots.askNewHomeChat', 'Ask before a new Home Chat'),
+          description: translate(
+            'settings.bots.askNewHomeChatDescription',
+            'Confirm before New Home Chat replaces the conversation a bot carries.'
+          )
+        },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'

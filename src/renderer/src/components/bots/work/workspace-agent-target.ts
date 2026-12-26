@@ -1,3 +1,8 @@
+import {
+  BOTS_GUARDED_HOME_RESET_CAPABILITY,
+  BOTS_HOME_HANDOFF_RETRY_CAPABILITY
+} from '#shared/bot-runtime-capabilities'
+import { translate } from '@/i18n/i18n'
 // Renderer RPC targeting and workspace-scoped chat actions backed by the single shared resolver.
 import { OWNER_VIEW_ACCOUNT } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { OWNER_UNMADE_HOME_ID } from '../../../../../shared/bots/chat-tree/bot-chat-tree-homes'
@@ -67,6 +72,43 @@ export async function openWorkspaceHomeChat(agent: Bot, workspaceId?: string): P
   })
   await refreshBotHost(resolved.catalogHostId)
   return sessionId
+}
+
+/** Starts a fresh Home Chat for `workspaceId`, failing closed when a teammate view has no view target. */
+export class HomeChatHostUpdateRequired extends Error {}
+
+export async function newWorkspaceHomeChat(
+  resolved: ResolvedWorkspaceAction,
+  resumeFinalization?: true
+) {
+  const target = requireTarget(resolved)
+  const params = {
+    botId: resolved.agent.id,
+    expectedHomeSessionId: resolved.homeSessionId,
+    resumeFinalization
+  }
+  const result = await callRuntimeRpc(target, 'bots.chat.reset', params, {
+    paramsForStatus: (status) => {
+      if (
+        target.kind === 'environment' &&
+        !status?.capabilities?.includes(
+          resumeFinalization
+            ? BOTS_HOME_HANDOFF_RETRY_CAPABILITY
+            : BOTS_GUARDED_HOME_RESET_CAPABILITY
+        )
+      ) {
+        throw new HomeChatHostUpdateRequired(
+          translate(
+            'bots.newHomeChat.updateHost',
+            'Update Orca on the bot’s host to start a new Home Chat.'
+          )
+        )
+      }
+      return params
+    }
+  })
+  await refreshBotHost(resolved.catalogHostId).catch(() => undefined)
+  return result
 }
 
 /** Starts a side chat in `workspaceId`, failing closed when a teammate view has no view target. */
