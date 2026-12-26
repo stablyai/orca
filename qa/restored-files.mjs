@@ -1,7 +1,7 @@
 // #83368: two files of a project on the WSL host open, one with unsaved text; Orca ended and started again: does each file show its content, when, and what does the log say meanwhile. No agent involved
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
-import { hostProject, hostButton, ready } from './bridge-drop.mjs'
+import { hostProject, hostButton, ready, bridges, end } from './bridge-drop.mjs'
 import { byDialog } from './who-gets-stuck.mjs'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -27,6 +27,18 @@ async function stopped(tag, id) {
     const click = await q.click(q.rect(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Start( |$)/.test(b.innerText.trim())).sort((a,b)=>Math.abs(a.getBoundingClientRect().x-500)-Math.abs(b.getBoundingClientRect().x-500))[0]`)), a = await until(tag, 'dirty.txt', 120000); await q.shot(`stopped-${i}-after-start`); await tab('clean.txt'); const b = await until(tag, 'clean.txt', 30000); log(`RESULT stopped ${i}, Start: ${click}; unsaved file ${short(a)}, other file ${short(b)}; pairing lines ${pairing(tag)}`); if (!up()) { q.hold('qarun'); await sleep(20000) }
   }
 }
+/** needs the test-only build whose file reads wait qaReadDelayMs before the answer is used: during that wait the host's connection changes */
+async function delayed(tag, id) {
+  const reads = () => js(`return window.__qaReads??null`).catch(() => null), all = [], hosts = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.state).join()`).catch(String), set = (ms) => js(`localStorage.setItem('qaReadDelayMs',A.v);return localStorage.getItem('qaReadDelayMs')`, { v: String(ms) }); let i = 0
+  for (const how of ['nothing', 'bridge', 'bridge', 'bridge', 'stop', 'stop']) {
+    i++; const first = i % 2 ? 'dirty.txt' : 'clean.txt', second = i % 2 ? 'clean.txt' : 'dirty.txt'; await tab(first); log('delay set ' + await set(20000)); await sleep(12000); await q.killApp(); await sleep(4000); q.hold('qarun'); await step(`delayed start ${i}, ${how}`, () => q.startApp(tag, OFF)); const t0 = Date.now()
+    let r; while (Date.now() - t0 < 90000) { r = await reads(); if (r?.some((x) => x[2] === 'answered' && x[1].endsWith(first))) break; await sleep(200) } const at = r?.find((x) => x[2] === 'answered' && x[1].endsWith(first))?.[0], p0 = pairing(tag); if (!at) { log(`RESULT delayed ${i}: SETUP, no read of ${first} seen, ${short(r)}`); await q.shot(`delayed-${i}-no-read`); continue }
+    const late = Date.now() - at, seen = [[Date.now() - at, await hosts()]]; let did = 'nothing'; if (how === 'bridge') { did = []; for (const b of bridges()) did.push(await end(b)) } if (how === 'stop') { did = q.wsl('--terminate', 'qarun'); q.hold('qarun') } const done = Date.now() - at; await set(0)
+    for (const t = Date.now(); Date.now() - t < 45000;) { const h = await hosts(); if (h !== seen.at(-1)[1]) seen.push([Date.now() - at, h]); if (Date.now() - at > 22000 && /ready/.test(h)) break; await sleep(200) } let pressed = null; if (!await ready(3)) { pressed = await hostButton(); await ready(90); await q.leaveSettings(); await sleep(2000) }
+    const a = await until(tag, first, 60000), l = await look(); await q.shot(`delayed-${i}-first`); await tab(second); const b = await until(tag, second, 20000); await tab(first); const c = a.ms === null ? await until(tag, first, 15000) : null; const o = { i, how, file: first, changeAfterTheRead: [late, done], did, hostStates: seen, connectPressed: pressed && true, shows: a.ms !== null, onScreen: a.ms === null ? l : undefined, otherFile: b.ms !== null, afterChangingTabs: c && c.ms !== null, unsavedKept: (await drafts()).some(([k, v]) => k === 'dirty.txt' && v.includes(WORD.trim())), pairingLines: pairing(tag) - p0, reads: (await reads())?.map(([t, f, w]) => [t - at, f.split('/').pop(), w]) }; all.push(o); log(`RESULT delayed ${i}: ${short(o, 3500)}`)
+  }
+  log('RESULT delayed, all [what changed, file shows, after changing tabs]: ' + short(all.map((o) => [o.how, o.shows, o.afterChangingTabs])))
+}
 export async function run(starts, then = false) {
   app(); const id = Date.now().toString(36).slice(-4), tag = 'rf' + id, w = 'rf' + id, p = `/home/u/${w}/cw`, all = []
   try {
@@ -44,7 +56,7 @@ export async function run(starts, then = false) {
       const c = await tab(second), b = await until(tag, second, 30000); await q.shot(`start-${i}-second`); const r = { start: i, onScreen: l0.tab, first: a, afterSwitching: help, second: [second, c, b], unsavedKept: kept === 1, pairingBefore: before, pairingAll: pairing(tag) }; all.push(r); log(`RESULT start ${i}: ${short(r, 1500)}`)
       if (pairing(tag)) log('LOG LINES ' + appLog(tag).split('\n').filter((l) => /pairing changed|Error occurred/.test(l)).slice(0, 12).join(' / ').slice(0, 1500))
     }
-    if (then) await stopped(tag, made.id)
+    if (then) await (then === 'delay' ? delayed : stopped)(tag, made.id)
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { log(`RESULT all ${short(all.map((r) => [r.onScreen, r.first.ms, r.second[0], r.second[2].ms, r.unsavedKept, r.pairingAll]), 3000)}`); try { await q.killApp() } catch {} process.exit(0) }
 }
 

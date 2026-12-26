@@ -1,0 +1,19 @@
+diff --git a/src/renderer/src/components/editor/loading/useEditorPanelFileContentLoader.ts b/src/renderer/src/components/editor/loading/useEditorPanelFileContentLoader.ts
+index fd077d3a7aa189693d1e7b84e41b05ca2883bcf2..b544039154fc9207978636c96a537d1ae4417d04 100644
+--- a/src/renderer/src/components/editor/loading/useEditorPanelFileContentLoader.ts
++++ b/src/renderer/src/components/editor/loading/useEditorPanelFileContentLoader.ts
+@@ -237,6 +237,14 @@ export function useEditorPanelFileContentLoader({
+         const result = await readEditorPanelFileContent(key, options, () =>
+           readEditorCsvFileContent(readArgs, allowPagedPreview)
+         )
++        // Test-only build: the answer waits, so that a connection change can land during the read.
++        const qa = window as unknown as { __qaReads?: unknown[] }
++        const reads = (qa.__qaReads ??= [])
++        reads.push([Date.now(), filePath, 'answered'])
++        await new Promise((resolve) =>
++          setTimeout(resolve, Number(localStorage.getItem('qaReadDelayMs') ?? 0))
++        )
++        reads.push([Date.now(), filePath, 'used'])
+         if (!requestCurrent()) {
+           return
+         }

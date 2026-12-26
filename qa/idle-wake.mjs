@@ -31,11 +31,18 @@ const cases = {
     const P = await setup(tag, w)
     if (await rest('reload', P)) { await js(`setTimeout(()=>location.reload(),200);return 1`); await sleep(9000); const ms = await quiet(150000); await q.shot('reload'); log(`RESULT reload of the window with the host's workspace open: server ${ms === null ? 'stayed stopped for 150 s' : `STARTED BY ITSELF, seen ${ms + 9000} ms after the reload`}, ${await state()}`); if (ms === null) await wake('reload, then its own card', 'click on the workspace that is already open', cardOf(P)) }
     if (await rest('two windows', P)) {
-      const id = await js(`return g().activeWorktreeId`); await activate(LOCAL); log('second window ' + short(await js(`return await window.api.runtime.call({method:'window.claim',params:{item:{kind:'workspace',hostId:'local',workspaceKey:A.id},target:'new-window',cause:'automatic',select:true}})`, { id }), 400)); await sleep(12000); const n = await q.mainJs(`return require('electron').BrowserWindow.getAllWindows().length`)
+      const id = await js(`return g().activeWorktreeId`); await activate(LOCAL); log('second window ' + short(await menu(id, '/^Open in New Window/'), 900)); await sleep(12000); const n = await q.mainJs(`return require('electron').BrowserWindow.getAllWindows().length`)
       if (n < 2) log('RESULT two windows: SETUP, no second window'); else { if (!gone(server())) log('opening the second window started the host; it must rest again'); await sleep(140000); const before = server(); if (!gone(before)) log(`RESULT two windows: SETUP, host not idle with two windows, ${before}`); else { for (let k = 0; k < 6; k++) { await q.mainJs(`const w=require('electron').BrowserWindow.getAllWindows()[${k % 2}];w.show();w.focus();return w.id`); await sleep(5000) } const ms = await quiet(90000); await q.shot('two-windows'); log(`RESULT changing between two windows 6 times: server ${ms === null ? 'stayed stopped' : `STARTED, seen ${ms} ms after the last change`}, ${await state()}`) } }
     }
     await activate(P); await sleep(6000); await q.killApp(); let since = Date.now(); q.wsl('--terminate', 'qarun'); for (const t = Date.now(); Date.now() - t < 120000 && Date.now() - since < 20000; await sleep(500)) if (up()) { since = Date.now(); q.wsl('--terminate', 'qarun') }
     if (up()) return log('RESULT restart: SETUP, the distro does not stay stopped'); await step('start with the distro stopped', () => q.startApp(tag, ENV)); let on = null; for (const t = Date.now(); Date.now() - t < 150000 && on === null; await sleep(500)) if (up()) on = Date.now() - t; await q.shot('restart'); log(`RESULT restart with the distro stopped, the host's workspace open: the distro ${on === null ? 'stayed stopped for 150 s' : `STARTED BY ITSELF after ${on} ms`}, ${await state()}`)
+  },
+  async windows(tag, w) {
+    const P = await setup(tag, w)
+    if (await rest('two windows', P)) {
+      const id = await js(`return g().activeWorktreeId`); await activate(LOCAL); log('second window ' + short(await menu(id, '/^Open in New Window/'), 900)); await sleep(12000); const n = await q.mainJs(`return require('electron').BrowserWindow.getAllWindows().length`)
+      if (n < 2) log('RESULT two windows: SETUP, no second window'); else { if (!gone(server())) log('opening the second window started the host; it must rest again'); await sleep(140000); const before = server(); if (!gone(before)) log(`RESULT two windows: SETUP, host not idle with two windows, ${before}`); else { for (let k = 0; k < 6; k++) { await q.mainJs(`const w=require('electron').BrowserWindow.getAllWindows()[${k % 2}];w.show();w.focus();return w.id`); await sleep(5000) } const ms = await quiet(90000); await q.shot('two-windows'); log(`RESULT changing between two windows 6 times: server ${ms === null ? 'stayed stopped' : `STARTED, seen ${ms} ms after the last change`}, ${await state()}`) } }
+    }
   },
   /** the active Windows project is removed; the only other workspace is on the host, distro stopped */
   async removal(tag, w) {
@@ -43,7 +50,7 @@ const cases = {
     let since = Date.now(); q.wsl('--terminate', 'qarun'); for (const t = Date.now(); Date.now() - t < 120000 && Date.now() - since < 20000; await sleep(500)) if (up()) { since = Date.now(); q.wsl('--terminate', 'qarun') }
     if (up()) return log('RESULT removal: SETUP, the distro does not stay stopped')
     const seen = () => js(`const id=g().activeWorktreeId,all=Object.values(g().worktreesByRepo).flat();return {active:all.find(w=>w.id===id)?.path??id,view:g().activeView,all:all.map(w=>[w.path,w.hostId]),repos:g().repos.map(r=>r.path)}`)
-    const before = await seen(); log('before ' + short(before)); await q.shot('removal-before'); if (!/qawake/.test(before.active ?? '') || before.all.length !== 2) return log('RESULT removal: SETUP, not the active Windows project plus one host workspace')
+    const before = await seen(); log('before ' + short(before)); await q.shot('removal-before'); if (!/qawake/.test(before.active ?? '') || before.all.some(([p]) => !/qawake|cw$|projects.Home$/.test(p))) return log('RESULT removal: SETUP, not the active Windows project plus one host workspace')
     const id = await js(`return g().activeWorktreeId`); let on = null; log('Remove Project ' + short(await menu(id, '/^Remove Project/'), 2500))
     for (const t = Date.now(); Date.now() - t < 150000 && on === null; await sleep(500)) if (up()) on = Date.now() - t
     const after = await seen(); await q.shot('removal-after'); log('after ' + short(after)); if (after.repos.some((p) => /qawake/.test(p))) return log('RESULT removal: SETUP, the project was not removed')
