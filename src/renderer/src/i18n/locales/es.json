@@ -9525,6 +9525,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Esa carpeta está en {{value0}}, no en {{value1}}.",
           "outsideDistro": "Elige una carpeta dentro de {{value0}}.",
+          "typedPath": "Introduce una ruta de Linux o una ruta en \\\\wsl.localhost\\{{value0}}.",
           "underDistro": "Este host solo puede agregar carpetas en \\\\wsl.localhost\\{{value0}}."
         },
         "sidebar": {
@@ -33518,7 +33519,10 @@
         "previous": "Elemento anterior",
         "place": "{{index}} / {{total}}",
         "next": "Elemento siguiente",
-        "showEarlier": "Mostrar anteriores"
+        "showEarlier": "Mostrar anteriores",
+        "earlierFailed": "No se pudieron mostrar los anteriores.",
+        "readFailed": "No se pudo leer este elemento.",
+        "activityFailed": "No se pudo leer."
       },
       "activity": {
         "canceled": "· Elemento cancelado",
