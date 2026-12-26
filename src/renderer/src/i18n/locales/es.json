@@ -5899,6 +5899,7 @@
             "hostTerminalCap": "El host ya está ejecutando tantas terminales como permite Orca. Cierra una terminal que ya no necesites y vuelve a intentarlo.",
             "retry": "Reintentar",
             "retrying": "Reintentando…",
+            "wslStartRetryHint": "WSL tardó demasiado en responder. Cuando WSL esté listo, Reintentar vuelve a iniciar este terminal y ejecuta cualquier comando que siga pendiente.",
             "retryUnavailable": "Reintentar no pudo volver a conectarse todavía. Vuelve a intentarlo en breve.",
             "ownerUnaskedDaemon": "Es posible que un servicio de terminal anterior siga ejecutando esta terminal, así que Orca no inició una segunda copia. Salga de Orca y vuelva a abrirlo para intentar reconectarla.",
             "retryStillHeld": "Sigue retenida. Salga de Orca y vuelva a abrirlo.",
@@ -5923,7 +5924,8 @@
             "inputClosedDetail": "Puede que su programa siga ejecutándose, pero lo que escribes ya no le llega. Al reiniciar, ese programa se cierra y se abre una nueva terminal aquí.",
             "dismiss": "Descartar",
             "close": "Cerrar",
-            "restart": "Reiniciar"
+            "restart": "Reiniciar",
+            "inputClosedRestart": "Reiniciar"
           },
           "TerminalPane": {
             "ac112e9036": "Quitar título",
@@ -24997,6 +24999,7 @@
           "uncommittedFiles_many": "{{count}} archivos sin confirmar",
           "couldntCheck": "No se pudieron comprobar los cambios",
           "unreachableReconnectOnly": "No se puede conectar con {{host}}. Vuelve a conectarlo para eliminar.",
+          "wslNotRunning": "{{distro}} no está en ejecución, así que no se comprobó su estado de Git.",
           "wslStopped": "No se puede comprobar su estado de Git mientras su distribución de WSL no esté disponible."
         },
         "group": {
@@ -25696,6 +25699,7 @@
           "unpushedCommits": "Confirmaciones sin enviar",
           "ignoredFiles": "Archivos ignorados",
           "gitUnknown": "No se pudo leer el estado de Git",
+          "wslStopped": "La distribución de WSL no está en ejecución",
           "archiveUnavailable": "Archivado no disponible",
           "archiveScript": "Tiene un script de archivado",
           "removing": "Ya se está eliminando",
