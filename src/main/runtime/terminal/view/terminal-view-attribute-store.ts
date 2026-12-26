@@ -100,12 +100,14 @@ export function setPairedViewerColors(colors: TerminalOscColorQueryReplyColors):
 /** A paired device whose disconnect reaches `forgetDeviceTheme`: its socket's closing aborts the signal first. */
 export type ColorDevice = { id: string; signal: AbortSignal }
 
-/** Undefined for local callers and for calls made for a device without its socket, which never disconnect. */
+/** Undefined unless one client holds the device: clients sharing a pairing code would overwrite each other's theme,
+ *  and a view's or socketless call's disconnect is never reported. */
 export function colorDeviceOf(caller: {
   pairedDeviceId?: string
+  pairedDeviceHeldByOneClient?: boolean
   signal?: AbortSignal
 }): ColorDevice | undefined {
-  return caller.pairedDeviceId && caller.signal
+  return caller.pairedDeviceHeldByOneClient && caller.pairedDeviceId && caller.signal
     ? { id: caller.pairedDeviceId, signal: caller.signal }
     : undefined
 }
