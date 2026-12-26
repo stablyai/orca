@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { acquireWebviewsDragPassthrough } from '../browser-pane/host-guest/drag/webview-drag-passthrough'
+import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getDraggedSplitRatio,

@@ -8,13 +8,17 @@ import {
   isChatAttachmentStorePath
 } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useNativeChatLinkClick } from '../../native-chat/links/actions/native-chat-link-click-context'
+import { isNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { isBrowserAttachmentFileToken } from '@/lib/files/drop/browser-attachment-files'
 import { handleChatAttachmentClick } from '../../native-chat/media/text/native-chat-attachment-click'
 import { NativeChatAttachmentOpener } from '../../native-chat/media/text/NativeChatTextAttachments'
 
 export function BotItemCommentFiles({
-  paths
+  paths,
+  stagedScope
 }: {
   paths: readonly string[]
+  stagedScope?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
   const onLinkClick = useNativeChatLinkClick()
@@ -29,8 +33,12 @@ export function BotItemCommentFiles({
           path,
           t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
         )
+        const staged = Boolean(stagedScope && isNativeChatStagedFileInScope(stagedScope, path))
+        const previewOnly = staged || isBrowserAttachmentFileToken(path)
         const openPreview =
-          openAttachment && isChatAttachmentStorePath(path) && openAttachment.canOpen(path)
+          openAttachment &&
+          (staged || isChatAttachmentStorePath(path)) &&
+          openAttachment.canOpen(path)
             ? () => openAttachment.open(path)
             : null
         const href = createNativeChatFileHref(path, 'literal')
@@ -42,7 +50,7 @@ export function BotItemCommentFiles({
             className="min-w-0 max-w-full truncate text-primary underline underline-offset-2 hover:text-primary/80"
             onClick={(event) => {
               event.preventDefault()
-              handleChatAttachmentClick(event, { path, onLinkClick, openPreview })
+              handleChatAttachmentClick(event, { path, previewOnly, onLinkClick, openPreview })
             }}
           >
             {name}

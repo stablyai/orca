@@ -4,6 +4,7 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import {
   automaticAccountSwitchAfter,
+  mergeAutomaticAccountSwitchHandledCuts,
   readAutomaticAccountSwitchHandledCuts,
   restoreAutomaticAccountSwitchProviderMap,
   type AutomaticAccountSwitchProvider,
@@ -12,7 +13,7 @@ import {
 import { samePausedAccountIds } from '../../../shared/settings/paused-accounts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { AntigravityAccountVault } from '../../antigravity/native-account-store'
+import type { AntigravityAccountVault } from '../../antigravity/accounts/native-account-store'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import {
   hasSwitchDestination,
@@ -21,12 +22,13 @@ import {
 } from '../../../shared/agent-accounts/switch-destination'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
-const MAX_HANDLED_SWITCH_CUTS = 64
-
 export type AccountSwitchSettings = ReturnType<RuntimeStore['getSettings']> &
   Pick<
     AutomaticAccountSwitchSettings,
-    'automaticAccountSwitching' | 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+    | 'automaticAccountSwitching'
+    | 'accountCooldowns'
+    | 'accountFallbackCooldowns'
+    | 'automaticAccountSwitchHandledCuts'
   > &
   Partial<Pick<GlobalSettings, 'httpProxyUrl' | 'httpProxyBypassRules' | 'pausedAccounts'>>
 
@@ -52,6 +54,7 @@ export function sameAutomaticSwitchSettings(
     automaticAccountSwitchAfter(latest, provider) ===
       automaticAccountSwitchAfter(before, provider) &&
     latest.accountCooldowns?.[provider] === before.accountCooldowns?.[provider] &&
+    latest.accountFallbackCooldowns?.[provider] === before.accountFallbackCooldowns?.[provider] &&
     latest.automaticAccountSwitchHandledCuts?.[provider] ===
       before.automaticAccountSwitchHandledCuts?.[provider] &&
     samePausedAccountIds(latest.pausedAccounts?.[provider], before.pausedAccounts?.[provider]) &&
@@ -76,64 +79,61 @@ export function recordHandledSwitchCuts(
   handledCutIds: readonly string[]
 ): Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'> {
   const seen = readAutomaticAccountSwitchHandledCuts(settings, provider)
-  for (const id of handledCutIds) {
-    seen.add(id)
-  }
   return {
     automaticAccountSwitchHandledCuts: {
       ...settings.automaticAccountSwitchHandledCuts,
-      [provider]: [...seen].slice(-MAX_HANDLED_SWITCH_CUTS)
+      [provider]: mergeAutomaticAccountSwitchHandledCuts(seen, handledCutIds)
     }
   }
 }
 
-export function restoreAutomaticSwitchStatePatch(
-  latest: Pick<
-    AutomaticAccountSwitchSettings,
-    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-  >,
-  before: Pick<
-    AutomaticAccountSwitchSettings,
-    'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-  >,
-  recorded: Pick<AutomaticAccountSwitchSettings, 'accountCooldowns'>,
-  provider: AutomaticAccountSwitchProvider
-): Pick<
+type SwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
-  'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-> | null {
-  if (latest.accountCooldowns?.[provider] !== recorded.accountCooldowns?.[provider]) {
+  'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
+>
+
+export function restoreAutomaticSwitchStatePatch(
+  latest: SwitchStatePatch,
+  before: SwitchStatePatch,
+  recorded: SwitchStatePatch,
+  p: AutomaticAccountSwitchProvider
+): SwitchStatePatch | null {
+  const restore = restoreAutomaticAccountSwitchProviderMap
+  if (
+    latest.automaticAccountSwitchHandledCuts?.[p] !==
+    recorded.automaticAccountSwitchHandledCuts?.[p]
+  ) {
     return null
   }
-  return {
-    accountCooldowns: restoreAutomaticAccountSwitchProviderMap(
-      latest.accountCooldowns,
-      provider,
-      before.accountCooldowns?.[provider]
-    ),
-    automaticAccountSwitchHandledCuts: restoreAutomaticAccountSwitchProviderMap(
+  const patch: SwitchStatePatch = {
+    automaticAccountSwitchHandledCuts: restore(
       latest.automaticAccountSwitchHandledCuts,
-      provider,
-      before.automaticAccountSwitchHandledCuts?.[provider]
+      p,
+      before.automaticAccountSwitchHandledCuts?.[p]
     )
   }
+  if (latest.accountCooldowns?.[p] === recorded.accountCooldowns?.[p]) {
+    patch.accountCooldowns = restore(latest.accountCooldowns, p, before.accountCooldowns?.[p])
+    const fb = recorded.accountFallbackCooldowns?.[p]
+    if (fb !== undefined && latest.accountFallbackCooldowns?.[p] === fb) {
+      patch.accountFallbackCooldowns = restore(
+        latest.accountFallbackCooldowns,
+        p,
+        before.accountFallbackCooldowns?.[p]
+      )
+    }
+  }
+  return patch
 }
 
-export async function persistRejectedSwitchAccounts(
-  rejected: readonly { id: string; signedOutAt: number }[] | undefined,
-  markSignedOut: ((accountId: string, signedOutAt: number) => Promise<void> | void) | undefined
-): Promise<void> {
-  if (!rejected?.length || !markSignedOut) {
-    return
-  }
-  for (const entry of rejected) {
-    await markSignedOut(entry.id, entry.signedOutAt)
-  }
-}
-
-const translate = (key: string, fallback: string, values: Record<string, string>) =>
+export const translateAutomaticSwitchText = (
+  key: string,
+  fallback: string,
+  values: Record<string, string>
+) =>
   getRuntimeDesktopSurface().translateNotification?.(key, fallback, values) ??
   fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) => values[name] ?? '')
+const translate = translateAutomaticSwitchText
 
 export type AutomaticAccountSwitchSkipReason =
   | 'no-other-account'
@@ -283,13 +283,14 @@ export function stopOnwardSwitchCuts<T>(
   hop: number | undefined,
   saveState: (
     patch: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>
-  ) => void
+  ) => void,
+  stopEntryOf?: (cut: T) => string
 ) {
   saveState(
     recordHandledSwitchCuts(
       settings,
       provider,
-      cuts.map((c) => `${cutIdOf(c)}:stop`)
+      cuts.map((c) => (stopEntryOf ? stopEntryOf(c) : `${cutIdOf(c)}:stop`))
     )
   )
   return {

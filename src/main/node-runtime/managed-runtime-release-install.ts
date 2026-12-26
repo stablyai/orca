@@ -11,8 +11,8 @@ import {
 } from '../../shared/source-control/ai/generation/commit-message-agent-output'
 import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installation/managed-runtime-install'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
-import { redactString } from '../../shared/observability/redactor'
 import { formatFileSize } from '../../shared/text/format-bytes'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   resolveInstalledRuntimeRelease,
   ManagedRuntimeStartError,
@@ -254,7 +254,7 @@ export function isFinalInstallFailure(error: unknown): boolean {
 }
 
 export function installFailureText(label: string, error: unknown, deadline: AbortSignal): string {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (deadline.aborted) {
     return `Installing ${label} took longer than 45 minutes. Try again.`
   }
@@ -288,16 +288,13 @@ function startFailureText(failure: ManagedRuntimeStartFailure): string {
     case 'timeout':
       return `It timed out after ${Math.round(failure.timeoutMs / 1000)} seconds.`
     case 'version': {
-      const answered = sanitizeAgentFailureDetail(
-        redactString(stripAnsiControlSequences(failure.answered))
-      )
+      const answered = sanitizeAgentFailureDetail(stripAnsiControlSequences(failure.answered))
       return `It answered as version ${answered ?? 'unknown'}, expected ${failure.expected}.`
     }
     case 'exit': {
       const { code, signal } = failure.exit
       const status = code !== null ? `code ${code}` : `signal ${signal ?? 'unknown'}`
-      const stderr = redactString(stripAnsiControlSequences(failure.stderr))
-      const detail = sanitizeAgentFailureDetail(excerptAgentFailureOutput('', stderr))
+      const detail = sanitizeAgentFailureDetail(excerptAgentFailureOutput('', failure.stderr))
       return detail ? `It exited with ${status}: ${detail}` : `It exited with ${status}.`
     }
   }

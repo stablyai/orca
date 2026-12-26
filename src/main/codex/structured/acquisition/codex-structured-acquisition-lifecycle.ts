@@ -6,16 +6,32 @@ import { providerSpawnAbsent } from '../../../provider-process/provider-executab
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { providerStartupFailureFact } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import { cancelProcessAcquisition } from '@orca/process-host/cancel-process-acquisition'
-import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   AgentSessionAcquisitionExitUnprovenError,
   AgentSessionAcquisitionRootExitObservedError
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import { isCodexAppServerHandshakeExitUnprovenError } from '../../app-server/codex-app-server-handshake-exit-proof'
+import { CodexAcquisitionWindow } from '../acquisition/codex-structured-acquisition-window'
+import { snapshotCodexCliFreshness } from '../launch/codex-launched-cli-freshness'
 import type {
   CodexAcquisitionAttempt,
   CodexAcquisitionRegistry
 } from '../session-lifecycle/codex-structured-session-state'
+
+export function createCodexAcquisitionAttempt(): CodexAcquisitionAttempt {
+  let finish = (): void => {}
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  return {
+    window: new CodexAcquisitionWindow(),
+    freshness: snapshotCodexCliFreshness(),
+    cancelled: false,
+    exitProven: false,
+    finished,
+    finish
+  }
+}
 
 export async function stopSupersededCodexAcquisition(input: {
   sessionId: string

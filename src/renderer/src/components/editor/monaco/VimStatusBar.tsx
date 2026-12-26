@@ -1,6 +1,6 @@
 import { useContext, useImperativeHandle, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getModelText } from '../model-lifetime/buffer-text/monaco-model-file-text'
 import { EditableMonacoContext } from './editable-monaco-context'
 
@@ -18,7 +18,7 @@ export function VimStatusBar({
 }): React.JSX.Element | null {
   const registerEditor = useContext(EditableMonacoContext)?.registerEditor
   useImperativeHandle(registerEditor, () => editor, [editor])
-  const enabled = useAppStore((s) => s.settings?.editorKeybindings === 'vim')
+  const enabled = useAppStoreKey('settings', (settings) => settings?.editorKeybindings === 'vim')
   const statusRef = useRef<HTMLDivElement>(null)
   const save = useEffectEvent(() => {
     const model = editor.getModel()

@@ -16,6 +16,7 @@ import {
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
+import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
 export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCreateActionsModel) {
   const {
@@ -24,6 +25,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     findProjectRowRepo,
     isProjectRowOpen,
     openWorkspaceCreate,
+    patchOpenProjectRowDetail,
     projectCommentDraft,
     projectEditingCommentDraft,
     projectMutating,
@@ -35,11 +37,11 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     setProjectEditingCommentId,
     setProjectMutating,
     setProjectRepoNotInOrca,
-    setProjectRowDetail,
     setProjectRowDetailError,
     setProjectRowItem,
     tasksSupported
   } = model
+  const captureProjectBoardTaskSync = useProjectBoardTaskSync(model)
   const createWorkspaceFromProjectRow = useCallback(
     async (row: GitHubProjectRow, githubHost?: string): Promise<void> => {
       if (!tasksSupported) {
@@ -119,6 +121,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         )
         return
       }
+      const syncTaskLists = captureProjectBoardTaskSync()
       setProjectMutating(true)
       try {
         // Keep host selection on each typed provider send; source checks verify Project calls route to their owning host.
@@ -157,6 +160,17 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               translate('tasks.projectBoard.updateGitHubItemFailed', 'Failed to update GitHub item')
           )
         }
+        const priorState = row.content.state?.toUpperCase()
+        const stateChanged =
+          (updates.state === 'closed' && priorState !== 'CLOSED' && priorState !== 'MERGED') ||
+          (updates.state === 'open' && priorState === 'CLOSED')
+        const task = projectRowTaskItem(
+          row,
+          findProjectRowRepo(row, activeGitHubProjectHost),
+          type,
+          activeGitHubProjectHost
+        )
+        syncTaskLists(stateChanged ? { removed: task, mutatedItem: task } : { mutatedItem: task })
         setProjectRowItem((current) => {
           if (!current || current.id !== row.id) {
             return current
@@ -195,10 +209,8 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               }
             : table
         )
-        if (updates.body !== undefined && isProjectRowOpen(row)) {
-          setProjectRowDetail((current) =>
-            current?.provider === 'github' ? { ...current, body: updates.body ?? '' } : current
-          )
+        if (updates.body !== undefined) {
+          patchOpenProjectRowDetail(row, (detail) => ({ ...detail, body: updates.body ?? '' }))
         }
       } catch (err) {
         triggerError()
@@ -212,7 +224,13 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, projectMutating]
+    [
+      activeGitHubProjectHost,
+      captureProjectBoardTaskSync,
+      client,
+      findProjectRowRepo,
+      projectMutating
+    ]
   )
 
   const addProjectRowComment = useCallback(
@@ -247,13 +265,12 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
           )
         }
         setProjectCommentDraft('')
-        if (result.comment && isProjectRowOpen(row)) {
-          setProjectRowDetail((current) =>
-            current?.provider === 'github'
-              ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
-                { ...current, comments: [...current.comments, result.comment as DetailComment] }
-              : current
-          )
+        if (result.comment) {
+          patchOpenProjectRowDetail(row, (detail) => ({
+            ...detail,
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
+            comments: [...detail.comments, result.comment as DetailComment]
+          }))
         }
       } catch (err) {
         triggerError()
@@ -310,21 +327,20 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
                   translate('tasks.projectBoard.editCommentFailed', 'Failed to edit comment'))
           )
         }
-        setProjectRowDetail((current) =>
-          current?.provider === 'github'
-            ? {
-                ...current,
-                comments: current.comments.map((candidate) =>
-                  Number(candidate.id) === commentId ? { ...candidate, body } : candidate
-                )
-              }
-            : current
-        )
-        setProjectEditingCommentId(null)
-        setProjectEditingCommentDraft('')
+        patchOpenProjectRowDetail(row, (detail) => ({
+          ...detail,
+          comments: detail.comments.map((candidate) =>
+            Number(candidate.id) === commentId ? { ...candidate, body } : candidate
+          )
+        }))
+        if (isProjectRowOpen(row)) {
+          setProjectEditingCommentId(null)
+          setProjectEditingCommentDraft('')
+        }
       } catch (err) {
         triggerError()
-        setProjectRowDetailError(
+        reportProjectRowError(
+          row,
           err instanceof Error
             ? err.message
             : translate('tasks.projectBoard.editCommentFailed', 'Failed to edit comment')

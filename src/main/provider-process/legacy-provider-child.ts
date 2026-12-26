@@ -1,3 +1,4 @@
+import { trackHostLaunch } from '../host/host-shutdown-state'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
@@ -67,7 +68,7 @@ export class LegacyProviderChild extends EventEmitter implements ProviderChild {
     }
     this.stderrFilter.pipe(this.stderr, { end: false })
     this.reportEnded = raw.connected
-      ? new Promise((resolve) => raw.once('disconnect', resolve))
+      ? trackHostLaunch(new Promise((resolve) => raw.once('disconnect', resolve)))
       : Promise.resolve()
     raw.once('message', (message: unknown) => this.observeReport(message))
     raw.once('spawn', () => notifyProviderChild(this, 'spawn'))

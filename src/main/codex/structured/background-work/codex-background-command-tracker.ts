@@ -33,6 +33,11 @@ type Command = {
   occurrence: StructuredCommandOccurrence
 }
 
+export type CodexListedBackgroundTerminals = {
+  itemIds: ReadonlySet<string>
+  processIds: ReadonlySet<string>
+}
+
 export type CodexBackgroundCommandChange =
   | {
       type: 'started'
@@ -44,15 +49,15 @@ export type CodexBackgroundCommandChange =
       /** Weak, so a queued edge never keeps the command or its text alive. */
       occurrence?: WeakRef<StructuredCommandOccurrence>
     }
-  | { type: 'ended'; threadId: string; taskId: string }
+  | { type: 'ended'; threadId: string; itemId: string; taskId: string }
 
 export class CodexBackgroundCommandTracker {
   private readonly commands = new Map<string, Command>()
   private readonly byThread = new Map<string, Set<string>>()
   private readonly settled = new Set<string>()
-  /** Commands without a process ID that outlived their turn, which only Codex's terminal list
-   *  proves live. A start arriving after its turn ended is never marked: it can be a yielded
-   *  code-mode cell's approval still pending, which no list names yet. */
+  /** Commands that outlived their turn, which only Codex's terminal list proves live. A start
+   *  arriving after its turn ended is never marked: it can be a yielded code-mode cell's approval
+   *  still pending, which no list names yet. */
   private readonly unproven = new Set<string>()
 
   constructor(private readonly primaryThreadId: string) {}
@@ -92,9 +97,7 @@ export class CodexBackgroundCommandTracker {
         !command.backgrounded
       ) {
         command.backgrounded = true
-        if (command.processId === undefined) {
-          this.unproven.add(key)
-        }
+        this.unproven.add(key)
         backgrounded.push(this.liveChange(command))
       }
     }
@@ -133,11 +136,22 @@ export class CodexBackgroundCommandTracker {
   endUnlisted(
     threadId: string,
     itemIds: readonly string[],
-    listedItems: ReadonlySet<string>
-  ): CodexBackgroundCommandChange[] {
-    return itemIds.flatMap((itemId) =>
-      listedItems.has(itemId) ? [] : (this.end(this.commandKey(threadId, itemId)) ?? [])
-    )
+    listed: CodexListedBackgroundTerminals
+  ): Extract<CodexBackgroundCommandChange, { type: 'ended' }>[] {
+    // An older Codex lists terminals without their items, so any of them may be the command.
+    const unnamed = listed.itemIds.size < listed.processIds.size
+    return itemIds.flatMap((itemId) => {
+      const key = this.commandKey(threadId, itemId)
+      const command = this.commands.get(key)
+      if (!command) {
+        return []
+      }
+      const alive =
+        command.processId !== undefined
+          ? listed.processIds.has(command.processId)
+          : unnamed || listed.itemIds.has(itemId)
+      return alive ? [] : (this.end(key) ?? [])
+    })
   }
 
   private liveChange(command: Command): Extract<CodexBackgroundCommandChange, { type: 'started' }> {
@@ -209,9 +223,9 @@ export class CodexBackgroundCommandTracker {
 
   clear(): CodexBackgroundCommandChange[] {
     const ended = [...this.commands.values()].map(
-      ({ threadId, task, occurrence }): CodexBackgroundCommandChange => {
+      ({ threadId, itemId, task, occurrence }): CodexBackgroundCommandChange => {
         endStructuredCommandOccurrence(occurrence)
-        return { type: 'ended', threadId, taskId: task.id }
+        return { type: 'ended', threadId, itemId, taskId: task.id }
       }
     )
     this.commands.clear()
@@ -222,7 +236,7 @@ export class CodexBackgroundCommandTracker {
   }
 
   /** Retires the key so a replayed frame cannot start the command again. */
-  private end(key: string): CodexBackgroundCommandChange | null {
+  private end(key: string): Extract<CodexBackgroundCommandChange, { type: 'ended' }> | null {
     const existing = this.commands.get(key)
     if (existing) {
       endStructuredCommandOccurrence(existing.occurrence)
@@ -236,7 +250,12 @@ export class CodexBackgroundCommandTracker {
     }
     this.rememberSettled(key)
     return existing
-      ? { type: 'ended', threadId: existing.threadId, taskId: existing.task.id }
+      ? {
+          type: 'ended',
+          threadId: existing.threadId,
+          itemId: existing.itemId,
+          taskId: existing.task.id
+        }
       : null
   }
 

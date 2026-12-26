@@ -5,6 +5,7 @@ import type {
   CommandOf,
   LayoutApplyOutcome,
   LayoutCommand,
+  LayoutCommandResult,
   LayoutEffects,
   LayoutRefusalCode
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
@@ -13,6 +14,8 @@ import {
   resolveHostId,
   type SessionHostPartitionOperations
 } from '../loading-store/workspace-sessions/session-host-partitions'
+import type { SessionSnapshotOperations } from '../loading-store/workspace-sessions/session-snapshot-operations'
+import { tryLiveStatusEdit } from './command-application/live-status-record-edit'
 import type {
   BatchableDurableProfileStateMutation,
   DurableProfileStateMutation,
@@ -21,7 +24,8 @@ import type {
 import {
   applyLayout,
   applyEditorFileRenamesInPartitions,
-  topologyCommitContext
+  topologyCommitContext,
+  type TerminalTopologyCommitContext
 } from './terminal-topology-commit'
 import { keepFrozen, type LayoutCommandRun } from './command-application/layout-command-commit'
 import { applyLayoutRenames } from './command-application/terminal-layout-renames-commit'
@@ -38,10 +42,7 @@ import { isWriteBehindLayoutCommand } from './layout-command-write-behind'
 import { moveTabAcrossPartitions } from './pane-moves/cross-partition-tab-move'
 import { writeRestorable } from './command-application/restorable-write'
 import { raisingBindingGenerations } from './pane-ownership/layout-command-binding-generations'
-import {
-  keepPartitionHeldLayout,
-  partitionHeldLayoutOf
-} from '../loading-store/workspace-sessions/held-layouts'
+import type { PrimaryStateWriteOperations } from '../loading-store/profile-writing/primary-state-writes'
 import { assignWorkspaceSessionPartition } from './pane-ownership/terminal-topology-membership'
 import {
   repairDuplicatePtyPanesMutation,
@@ -72,34 +73,19 @@ function writingOnly<T>(
 
 type LayoutCommandRuntime = Pick<
   StoreRuntimeState,
-  | 'runDurableMutation'
-  | 'state'
-  | 'dirtyProfileStateDomains'
-  | 'writesFrozen'
-  | 'ptyBindingGenerations'
-  | 'heldLayouts'
+  'state' | 'admission' | 'changes' | 'ptyBindingGenerations' | 'heldLayouts' | 'load'
 >
 
-const layoutCommandPersistenceContext = Symbol('LayoutCommandPersistence')
-type LayoutCommandPersistenceContext = {
-  runtime: LayoutCommandRuntime
-  sessions: SessionHostPartitionOperations
-  /** Retry failed profile writes later in layout-owner builds. */
-  writeLater?: () => void
-  leadChatOf?: LayoutLiveContext['leadChatOf']
-}
-
 export class LayoutCommandPersistence {
-  readonly [layoutCommandPersistenceContext]: LayoutCommandPersistenceContext
-
   constructor(
-    runtime: LayoutCommandRuntime,
-    sessions: SessionHostPartitionOperations,
-    writeLater?: () => void,
-    leadChatOf?: LayoutLiveContext['leadChatOf']
-  ) {
-    this[layoutCommandPersistenceContext] = { runtime, sessions, writeLater, leadChatOf }
-  }
+    private readonly runtime: LayoutCommandRuntime,
+    private readonly sessions: SessionHostPartitionOperations,
+    private readonly sessionSnapshots: Pick<SessionSnapshotOperations, 'editSleepingAgentSession'>,
+    private readonly writes: PrimaryStateWriteOperations,
+    /** Retries the profile write of a terminal close that failed to save. */
+    private readonly writeLater?: () => void,
+    private readonly leadChatOf?: LayoutLiveContext['leadChatOf']
+  ) {}
 
   /** Apply to every holder, routed first (local fallback); report routed effects only through onEffects. */
   applyLayoutCommand(
@@ -110,48 +96,64 @@ export class LayoutCommandPersistence {
       live?: LayoutLiveContext
       visibility?: LayoutClientVisibility
       stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
-      onEffects?: (effects: LayoutEffects) => void
+      onEffects?: (effects: LayoutEffects, result: LayoutCommandResult) => void
       onApplied?: LayoutCommandRun['onApplied']
       /** Force save-first durability even for layout-only commands (e.g. paired-server ownership commits). */
       durable?: boolean
     } = {}
   ): Promise<LayoutApplyOutcome> {
-    const context = this[layoutCommandPersistenceContext]
     const resolved = hostIds.length > 0 ? hostIds.map(resolveHostId) : [resolveHostId()]
     let effects: LayoutEffects | undefined
     const commit = raisingBindingGenerations(
-      context.runtime,
+      this.runtime.ptyBindingGenerations,
       resolved,
-      (hostId) => context.sessions.getWorkspaceSession(hostId),
-      applyLayout(resolved, command, topologyCommitContext(context), {
-        live: { leadChatOf: context.leadChatOf, ...run.live, visibility: run.visibility },
+      (hostId) => this.sessions.getWorkspaceSession(hostId),
+      applyLayout(resolved, command, this.topology(), {
+        live: { leadChatOf: this.leadChatOf, ...run.live, visibility: run.visibility },
         stopBeforeWrite: run.stopBeforeWrite,
         noteEffects: (noted) => (effects = noted),
         onApplied: run.onApplied
       })
     )
-    const admitted = (): BatchableDurableProfileStateMutation<LayoutApplyOutcome> =>
-      run.admit &&
-      !run.admit(resolved.map((hostId) => context.sessions.getWorkspaceSession(hostId)))
-        ? { value: { ok: false, code: 'tab_not_found' }, persist: false }
-        : commit()
+    const admitted = (): BatchableDurableProfileStateMutation<LayoutApplyOutcome> => {
+      if (
+        run.admit &&
+        !run.admit(resolved.map((hostId) => this.sessions.getWorkspaceSession(hostId)))
+      ) {
+        return { value: { ok: false, code: 'tab_not_found' }, persist: false }
+      }
+      if (!run.durable && !run.admit && !run.onApplied && !run.onEffects && !run.stopBeforeWrite) {
+        const liveStatus = tryLiveStatusEdit(
+          resolved,
+          command,
+          this.runtime.admission.isClosed,
+          (hostId) => this.sessions.getWorkspaceSession(hostId),
+          (paneKey, edit, hostId) =>
+            this.sessionSnapshots.editSleepingAgentSession(paneKey, edit, hostId)
+        )
+        if (liveStatus) {
+          return liveStatus
+        }
+      }
+      return commit()
+    }
     // External side effects (onApplied, stopBeforeWrite) and explicit durable requests cannot defer durability.
     const batchable = !run.onApplied && !run.stopBeforeWrite
     const writeBehind = batchable && !run.durable && isWriteBehindLayoutCommand(command)
     // Applied closes must stay closed even when persistence fails; layout-only edits commit in memory and write behind.
     const applied: Promise<LayoutApplyOutcome> = writeBehind
-      ? context.runtime.runDurableMutation(writingOnly(resolved, admitted), { writeBehind: true })
-      : context.writeLater && isTerminalClose(command)
+      ? this.writes.runDurableMutation(writingOnly(resolved, admitted), { writeBehind: true })
+      : this.writeLater && isTerminalClose(command)
         ? keptOnWriteFailure(
             (mutate) =>
-              context.runtime.runDurableMutation(
+              this.writes.runDurableMutation(
                 mutate,
                 batchable ? { batchable: true, keepOnWriteFailure: true } : undefined
               ),
             writingOnly(resolved, admitted),
-            context.writeLater
+            this.writeLater
           )
-        : context.runtime.runDurableMutation(
+        : this.writes.runDurableMutation(
             writingOnly(resolved, admitted),
             batchable ? { batchable: true } : undefined
           )
@@ -160,7 +162,7 @@ export class LayoutCommandPersistence {
     }
     return applied.then((outcome) => {
       if (outcome.ok && effects) {
-        run.onEffects?.(effects)
+        run.onEffects?.(effects, outcome.result)
       }
       return outcome
     })
@@ -170,15 +172,14 @@ export class LayoutCommandPersistence {
   applyEditorFileRenamesAcrossPartitions(
     batches: readonly { hostId: string; command: CommandOf<'renameEditorFiles'> }[]
   ): Promise<LayoutApplyOutcome> {
-    const context = this[layoutCommandPersistenceContext]
     const resolved = batches.map(({ hostId, command }) => ({
       hostId: resolveHostId(hostId),
       command
     }))
-    return context.runtime.runDurableMutation(
+    return this.writes.runDurableMutation(
       writingOnly(
         resolved.map(({ hostId }) => hostId),
-        applyEditorFileRenamesInPartitions(resolved, topologyCommitContext(context))
+        applyEditorFileRenamesInPartitions(resolved, this.topology())
       ),
       { batchable: true }
     )
@@ -188,24 +189,23 @@ export class LayoutCommandPersistence {
   applyTabRenames(
     batches: readonly { hostId: string; renames: readonly CommandOf<'renameTab'>[] }[]
   ): Promise<{ rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[]> {
-    const context = this[layoutCommandPersistenceContext]
     const resolved = batches.map(({ hostId, renames }) => ({
       hostId: resolveHostId(hostId),
       renames
     }))
-    return context.runtime.runDurableMutation(
+    return this.writes.runDurableMutation(
       writingOnly(
         resolved.map(({ hostId }) => hostId),
-        applyLayoutRenames(resolved, topologyCommitContext(context))
+        applyLayoutRenames(resolved, this.topology())
       ),
       { batchable: true }
     )
   }
 
-  /** Repo ids valid at profile load (registered, staged-migration, and paired-host repos). */
-  getLoadValidRepoIds(): ReadonlySet<string> {
-    const { state } = this[layoutCommandPersistenceContext].runtime
-    return loadValidRepoIds(state.repos, state)
+  /** Repo ids valid at profile load (registered, staged-migration, and paired-host repos); null: all. */
+  getLoadValidRepoIds(): ReadonlySet<string> | null {
+    const { load, state } = this.runtime
+    return loadValidRepoIds(state.repos, state, load.provedReposUnmoved)
   }
 
   /** Persist many chat-tab opens/closes across partitions in one durable write. */
@@ -215,18 +215,17 @@ export class LayoutCommandPersistence {
     if (batches.length === 0) {
       return Promise.resolve({ refused: [], written: false })
     }
-    const context = this[layoutCommandPersistenceContext]
     const resolved = batches.map(({ hostId, steps }) => ({
       hostId: resolveHostId(hostId),
       steps
     }))
     const hostIds = resolved.map(({ hostId }) => hostId)
-    return context.runtime.runDurableMutation(
+    return this.writes.runDurableMutation(
       raisingBindingGenerations(
-        context.runtime,
+        this.runtime.ptyBindingGenerations,
         hostIds,
-        (hostId) => context.sessions.getWorkspaceSession(hostId),
-        applyChatTabBatch(resolved, topologyCommitContext(context))
+        (hostId) => this.sessions.getWorkspaceSession(hostId),
+        applyChatTabBatch(resolved, this.topology())
       ),
       { batchable: true }
     )
@@ -238,18 +237,18 @@ export class LayoutCommandPersistence {
     toHostId: string,
     run?: { visibility?: LayoutClientVisibility }
   ): Promise<LayoutApplyOutcome> {
-    const commit = topologyCommitContext(this[layoutCommandPersistenceContext])
+    const commit = this.topology()
     const [from, to] = [resolveHostId(fromHostId), resolveHostId(toHostId)]
-    const { runtime } = this[layoutCommandPersistenceContext]
-    return runtime.runDurableMutation(
+    const { heldLayouts } = this.runtime
+    return this.writes.runDurableMutation(
       () => {
         const moved = moveTabAcrossPartitions(
           {
             hostId: from,
             session: commit.getSession(from),
-            views: partitionHeldLayoutOf(runtime, from)
+            views: heldLayouts.of(from)
           },
-          { hostId: to, session: commit.getSession(to), views: partitionHeldLayoutOf(runtime, to) },
+          { hostId: to, session: commit.getSession(to), views: heldLayouts.of(to) },
           command,
           run?.visibility
         )
@@ -257,10 +256,7 @@ export class LayoutCommandPersistence {
           return { value: moved.value, persist: false }
         }
         const viewRestores = moved.views
-          ? [
-              keepPartitionHeldLayout(runtime, from, moved.views.from),
-              keepPartitionHeldLayout(runtime, to, moved.views.to)
-            ]
+          ? [heldLayouts.replace(from, moved.views.from), heldLayouts.replace(to, moved.views.to)]
           : []
         const sessionRestores = (
           [
@@ -284,13 +280,16 @@ export class LayoutCommandPersistence {
 
   /** Runtime-only repair: transfer pane owners before persisting one-pane-per-terminal layouts. */
   repairDuplicatePtyPanes(transfer: (move: DuplicatePtyPaneTransfer) => boolean): Promise<number> {
-    const context = this[layoutCommandPersistenceContext]
     // Frozen/imported profiles cannot write or transfer owners.
-    if (context.runtime.writesFrozen) {
+    if (this.runtime.admission.writesFrozen) {
       return Promise.resolve(0)
     }
-    return context.runtime.runDurableMutation(
-      repairDuplicatePtyPanesMutation(topologyCommitContext(context), transfer)
+    return this.writes.runDurableMutation(
+      repairDuplicatePtyPanesMutation(this.topology(), transfer)
     )
+  }
+
+  private topology(): TerminalTopologyCommitContext {
+    return topologyCommitContext({ runtime: this.runtime, sessions: this.sessions })
   }
 }

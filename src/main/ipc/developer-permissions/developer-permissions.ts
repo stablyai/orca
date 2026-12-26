@@ -2,8 +2,9 @@ import { execFile } from 'node:child_process'
 import dgram from 'node:dgram'
 import { ipcMain, shell, systemPreferences } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import { getMacosFullDiskAccessStatus } from '../../macos-permissions/macos-full-disk-access-status'
-import { getTerminalHostsFullDiskAccessStatus } from '../../daemon/permissions/daemon-full-disk-access-status'
+import { getRunningTerminalHostsFullDiskAccessStatus } from '../../daemon/permissions/daemon-full-disk-access-status'
 import { testLocalNetworkConnection } from './local-network-connection-test'
 import type {
   DeveloperPermissionId,
@@ -153,14 +154,19 @@ async function getPermissionState(id: DeveloperPermissionId): Promise<DeveloperP
       return { id, status: getMediaStatus(id) }
     case 'accessibility':
       return { id, status: getAccessibilityStatus() }
-    case 'full-disk-access':
+    case 'full-disk-access': {
+      const [status, terminalHostStatus] = await Promise.all([
+        getMacosFullDiskAccessStatus(),
+        process.platform === 'darwin' && !isDesktopCoreOwnerBackend()
+          ? getRunningTerminalHostsFullDiskAccessStatus()
+          : Promise.resolve(undefined)
+      ])
       return {
         id,
-        status: await getMacosFullDiskAccessStatus(),
-        ...(process.platform === 'darwin'
-          ? { terminalHostStatus: await getTerminalHostsFullDiskAccessStatus() }
-          : {})
+        status,
+        ...(terminalHostStatus !== undefined ? { terminalHostStatus } : {})
       }
+    }
     // macOS exposes no per-app Files-and-Folders status; callers open its settings pane.
     case 'files-and-folders':
     case 'automation':

@@ -6,12 +6,14 @@ import {
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { joinGitFilePath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type {
   DiffContent,
   FileContent,
   EditorPanelFileContentLoader,
   OutstandingDiffRead
 } from './editor-panel-content-types'
+import { hasLiveRead } from './live-content-read'
 import { isReloadableSingleFileDiffTab } from './editor-panel-diff-reload'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 import { useQuickOpenHistoryVisit } from '../panel/use-quick-open-history-visit'
@@ -40,16 +42,6 @@ type UseEditorPanelActiveTabContentLoadParams = {
   outstandingDiffReadsRef: MutableRefObject<Record<string, OutstandingDiffRead>>
   loadFileContent: EditorPanelFileContentLoader
   loadDiffContent: EditorPanelDiffContentLoader
-}
-
-// Reuse live reads across visibility changes; invalidation generations distinguish superseded reads.
-function hasLiveRead(
-  generationsById: Record<string, number>,
-  outstandingById: Record<string, number>,
-  id: string
-): boolean {
-  const generation = generationsById[id]
-  return generation !== undefined && outstandingById[id] === generation
 }
 
 export function useEditorPanelActiveTabContentLoad({
@@ -88,7 +80,7 @@ export function useEditorPanelActiveTabContentLoad({
       ? ''
       : conflictOverviewViewsKey(state, overviewWorktreeId, overviewPaths)
   )
-  const encodingKey = useAppStore(({ settings }) =>
+  const encodingKey = useAppStoreFields(['settings'], ({ settings }) =>
     gitDiffEncodingKey(
       getGitDiffEncodingOptions(settings?.diffFileEncoding, settings?.diffGuessFileEncoding)
     )

@@ -69,7 +69,9 @@ export class ReserveRehome {
     }
     if (
       input.leaves.some(
-        (leave) => leave.closeCode === RELAY_CLOSE_CODE.PEER_DROPPED && now - leave.at <= RESERVE_REHOME_PEER_DROPPED_MS
+        (leave) =>
+          leave.closeCode === RELAY_CLOSE_CODE.PEER_DROPPED &&
+          now - leave.at <= RESERVE_REHOME_PEER_DROPPED_MS
       )
     ) {
       return 'peer-dropped'
@@ -80,7 +82,8 @@ export class ReserveRehome {
       return 'unknown-leave-region'
     }
     const movedAt = this.moved.get(hostKey(identity))
-    const movedByThisDirector = movedAt !== undefined && now - movedAt < RESERVE_REHOME_HOST_COOLDOWN_MS
+    const movedByThisDirector =
+      movedAt !== undefined && now - movedAt < RESERVE_REHOME_HOST_COOLDOWN_MS
     if (leftRegions.size > 1 || movedByThisDirector) {
       return 'moved-recently'
     }
@@ -121,7 +124,10 @@ export class ReserveRehome {
       this.budgets.set(cellId, budget)
     }
     const minutes = Math.max(0, now - budget.refilledAt) / 60_000
-    budget.tokens = Math.min(1, budget.tokens + minutes * controls * RESERVE_REHOME_SOURCE_SHARE_PER_MINUTE)
+    budget.tokens = Math.min(
+      1,
+      budget.tokens + minutes * controls * RESERVE_REHOME_SOURCE_SHARE_PER_MINUTE
+    )
     budget.refilledAt = now
     return budget
   }
@@ -146,7 +152,10 @@ export class ReserveRehomeSwitch {
   isOpen(now: number): boolean {
     const last = this.last
     return (
-      last !== null && last.enabled && last.notBefore <= now && now - last.readAt <= RESERVE_REHOME_SWITCH_STALE_MS
+      last !== null &&
+      last.enabled &&
+      last.notBefore <= now &&
+      now - last.readAt <= RESERVE_REHOME_SWITCH_STALE_MS
     )
   }
 

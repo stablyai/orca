@@ -1,15 +1,20 @@
 // Sweep all fork remotes with cleanup's shared predicates to reclaim leaks from legacy metadata or external worktree removal.
-
-// Sweep all fork remotes with cleanup's shared predicates to reclaim leaks from legacy metadata or external worktree removal.
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { listWorktreesSharedStrictAllowingTrueEmpty } from '../worktrees/catalog/worktree-scan-cache'
-import type { GitPushTarget } from '../../../shared/worktree/types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { getRepoIdFromWorktreeId, worktreeIdentityKey } from '../../../shared/worktree/id'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import {
-  findWorktreeMetaReferencingRemote,
+  cleanupUnusedWorktreePushTargetRemoteWithExec,
+  listRepoPushTargets,
   hasBranchConfigUsingRemote,
+  referencesPushTargetRemote,
+  removeUnusedRemote,
   type GitRemoteExec,
   type WorktreePushTargetStore
 } from './worktree-push-target-cleanup'
@@ -39,42 +44,13 @@ async function listPrRemoteCandidates(
     .map(([name, url]) => ({ name, url }))
 }
 
-async function shouldReclaimPrRemote(
-  execGit: GitRemoteExec,
-  repoPath: string,
-  repoId: string,
-  store: WorktreePushTargetStore,
-  remote: PrRemoteCandidate,
-  getLiveWorktreeKeys: () => Promise<ReadonlySet<string>>
-): Promise<boolean> {
-  const target: Pick<GitPushTarget, 'remoteName' | 'remoteUrl'> = {
-    remoteName: remote.name,
-    remoteUrl: remote.url
-  }
-  const initialEntries = findWorktreeMetaReferencingRemote(store, repoId, target)
-  // Require persisted creation provenance; names and URLs cannot prove ownership.
-  if (!initialEntries.some(({ meta }) => meta.pushTarget?.remoteCreated === true)) {
-    return false
-  }
-  const liveWorktreeKeys = await getLiveWorktreeKeys()
-  // Re-read metadata after listing so a worktree created during the scan is protected.
-  const referencingEntries = findWorktreeMetaReferencingRemote(store, repoId, target)
-  if (!referencingEntries.some(({ meta }) => meta.pushTarget?.remoteCreated === true)) {
-    return false
-  }
-  const stillClaimedByLiveWorktree = referencingEntries.some(({ worktreeId }) =>
-    liveWorktreeKeys.has(worktreeIdentityKey(worktreeId))
+type PushTargetRow = ReturnType<typeof listRepoPushTargets>[number]
+
+// Aliases can protect a remote but cannot grant permission to prune one.
+function createdOnHost({ alias, meta }: PushTargetRow, hostId: ExecutionHostId): boolean {
+  return (
+    !alias && (!meta.hostId || meta.hostId === hostId) && meta.pushTarget?.remoteCreated === true
   )
-  if (stillClaimedByLiveWorktree) {
-    return false
-  }
-  // Preserved branches still need their fork even after the worktree is gone.
-  if (
-    await hasBranchConfigUsingRemote(execGit, repoPath, target, { requireExistingBranch: true })
-  ) {
-    return false
-  }
-  return true
 }
 
 export async function reconcileOrphanedPrRemotesWithExec(
@@ -82,7 +58,14 @@ export async function reconcileOrphanedPrRemotesWithExec(
   repoId: string,
   store: WorktreePushTargetStore,
   execGit: GitRemoteExec,
-  liveWorktreePaths: readonly string[] | (() => Promise<readonly string[]>)
+  liveWorktreePaths: readonly string[] | (() => Promise<readonly string[]>),
+  {
+    hostId = LOCAL_EXECUTION_HOST_ID,
+    snapshot = listRepoPushTargets(store, repoId, hostId)
+  }: {
+    hostId?: ExecutionHostId
+    snapshot?: PushTargetRow[]
+  } = {}
 ): Promise<string[]> {
   let cachedKeys: Promise<ReadonlySet<string>> | undefined
   const getLiveWorktreeKeys = (): Promise<ReadonlySet<string>> => {
@@ -98,27 +81,44 @@ export async function reconcileOrphanedPrRemotesWithExec(
   }
   const reclaimed: string[] = []
   for (const remote of await listPrRemoteCandidates(execGit, repoPath)) {
+    const target = { remoteName: remote.name, remoteUrl: remote.url }
+    const references = ({ meta }: PushTargetRow) =>
+      meta.pushTarget && referencesPushTargetRemote(meta.pushTarget, target)
+    const initial = snapshot.filter(references)
+    if (!initial.some((entry) => createdOnHost(entry, hostId))) {
+      continue
+    }
+    const liveWorktreeKeys = await getLiveWorktreeKeys()
+    if (initial.some(({ worktreeId }) => liveWorktreeKeys.has(worktreeIdentityKey(worktreeId)))) {
+      continue
+    }
     if (
-      await shouldReclaimPrRemote(execGit, repoPath, repoId, store, remote, getLiveWorktreeKeys)
+      await hasBranchConfigUsingRemote(execGit, repoPath, target, { requireExistingBranch: true })
     ) {
-      await execGit(['remote', 'remove', remote.name], repoPath)
+      continue
+    }
+    // A locator migration can move an owner without replacing the metadata object.
+    const stale = new Map<PushTargetRow['meta'], Set<string>>()
+    for (const { meta, worktreeId } of initial) {
+      const locators = stale.get(meta) ?? new Set<string>()
+      locators.add(worktreeId)
+      stale.set(meta, locators)
+    }
+    const unused = () => {
+      const current = listRepoPushTargets(store, repoId, hostId).filter(references)
+      return (
+        current.some((entry) => createdOnHost(entry, hostId)) &&
+        !current.some(
+          ({ meta, worktreeId }) =>
+            (!meta.hostId || meta.hostId === hostId) && !stale.get(meta)?.has(worktreeId)
+        )
+      )
+    }
+    if (await removeUnusedRemote(execGit, repoPath, remote.name, unused)) {
       reclaimed.push(remote.name)
     }
   }
   return reclaimed
-}
-
-function hasRepoRemoteCreatedPushTarget(store: WorktreePushTargetStore, repoId: string): boolean {
-  // Partial or null test stores may omit getAllWorktreeMeta; treat them as having no fork remote provenance.
-  if (typeof store?.getAllWorktreeMeta !== 'function') {
-    return false
-  }
-  for (const [worktreeId, meta] of Object.entries(store.getAllWorktreeMeta())) {
-    if (getRepoIdFromWorktreeId(worktreeId) === repoId && meta.pushTarget?.remoteCreated === true) {
-      return true
-    }
-  }
-  return false
 }
 
 // Rate-limit subprocess-heavy sweeps so removal bursts cannot repeat the same repo scan.
@@ -138,34 +138,88 @@ function logReclaimed(repoPath: string, reclaimed: string[]): void {
   }
 }
 
+export function cleanupRemoteExec(gitOptions: { wslDistro?: string }): GitRemoteExec {
+  return (args, cwd, canDispatch) =>
+    gitExecFileAsync(args, { cwd, ...gitOptions, canDispatch, spawnOnWorkerThread: true })
+}
+
+async function listLiveWorktreePaths(
+  repoPath: string,
+  gitOptions: { wslDistro?: string }
+): Promise<string[]> {
+  const worktrees = await listWorktreesSharedStrictAllowingTrueEmpty(repoPath, {
+    ...gitOptions,
+    keepDistrosStopped: true
+  })
+  const unchecked = worktrees.find((worktree) => worktree.uncheckedInWslDistro)
+  if (unchecked) {
+    // Only Git's own listing may prove a worktree gone; the sweep runs again later.
+    throw new Error(`${unchecked.path} may be in a WSL distro that is not running.`)
+  }
+  return worktrees.map((worktree) => worktree.path)
+}
+
 /** Best-effort, rate-limited sweep run alongside single-target cleanup (see call sites). */
 export async function reconcileOrphanedPrRemotes(
   repoPath: string,
   repoId: string,
   store: WorktreePushTargetStore,
-  gitOptions: { wslDistro?: string } = {}
+  gitOptions: { wslDistro?: string } = {},
+  hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 ): Promise<void> {
   // Without Orca-created fork remote provenance for this repo, nothing can be reclaimed; skip Git scans.
-  if (!shouldReconcileNow(repoId) || !hasRepoRemoteCreatedPushTarget(store, repoId)) {
+  if (!shouldReconcileNow(repoId) || typeof store?.getAllWorktreeMeta !== 'function') {
     return
   }
-  lastReconciledAtByRepoId.set(repoId, Date.now())
   try {
+    const snapshot = listRepoPushTargets(store, repoId, hostId)
+    if (!snapshot.some((entry) => createdOnHost(entry, hostId))) {
+      return
+    }
+    lastReconciledAtByRepoId.set(repoId, Date.now())
     logReclaimed(
       repoPath,
       await reconcileOrphanedPrRemotesWithExec(
         repoPath,
         repoId,
         store,
-        (args, cwd) => gitExecFileAsync(args, { cwd, ...gitOptions }),
-        async () =>
-          (await listWorktreesSharedStrictAllowingTrueEmpty(repoPath, gitOptions)).map(
-            (worktree) => worktree.path
-          )
+        cleanupRemoteExec(gitOptions),
+        () => listLiveWorktreePaths(repoPath, gitOptions),
+        { hostId, snapshot }
       )
     )
   } catch (error) {
     lastReconciledAtByRepoId.delete(repoId)
     console.warn(`[worktrees] Failed to reconcile orphaned PR remotes for ${repoPath}`, error)
   }
+}
+
+export async function cleanupUnusedWorktreePushTargetRemote(
+  repoPath: string,
+  removedWorktreeId: string,
+  removed: Pick<WorktreeMeta, 'instanceId' | 'pushTarget'> | undefined,
+  store: WorktreePushTargetStore,
+  gitOptions: { wslDistro?: string } = {},
+  preservedBranchHostId?: ExecutionHostId
+): Promise<void> {
+  try {
+    await cleanupUnusedWorktreePushTargetRemoteWithExec(
+      repoPath,
+      removedWorktreeId,
+      removed,
+      store,
+      cleanupRemoteExec(gitOptions),
+      preservedBranchHostId
+    )
+  } catch (error) {
+    console.warn(`[worktrees] Failed to clean up fork PR remote for ${removedWorktreeId}`, error)
+  }
+  // Reclaim legacy/external-removal leaks asynchronously; per-repo rate limits bound subprocess cost.
+  void reconcileOrphanedPrRemotes(
+    repoPath,
+    getRepoIdFromWorktreeId(removedWorktreeId),
+    store,
+    gitOptions,
+    preservedBranchHostId
+  )
 }

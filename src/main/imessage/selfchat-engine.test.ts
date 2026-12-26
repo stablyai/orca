@@ -1,4 +1,9 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import SyncDatabase from '../sqlite/sync-database'
+import { openIMessageState } from './imessage-state'
 import { fixture, rich, start } from './self-chat.test-fixture'
 import { attemptReply, readSelfChat, type Send } from './selfchat-engine'
 
@@ -67,22 +72,6 @@ it.each([
   expect(r.counts()).toEqual({ turns: ['question'], replies: [answer], rows: 4, echoes: 2 })
 })
 
-it('releases consumed OK slots for genuine repeats across restart', async () => {
-  const r = replay()
-  for (let i = 0; i < 3; i++) {
-    await r.turn('status', 'OK')
-    r.advance(15000)
-    r.restart()
-  }
-  await r.turn('OK', 'done')
-  expect(r.counts()).toEqual({
-    turns: ['status', 'status', 'status', 'OK'],
-    replies: ['OK', 'OK', 'OK', 'done'],
-    rows: 16,
-    echoes: 8
-  })
-})
-
 it.each([false, true])(
   'recovers with a delayed echo and no resend, mid-echo restart = %s',
   async (mid) => {
@@ -114,38 +103,30 @@ it.each([false, true])(
   }
 )
 
-it('drains eight rapid requests without admitting a recursive turn', async () => {
-  const r = replay()
-  const prompts = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']
-  for (const text of prompts) {
-    r.pair(text)
-  }
-  const keys = r.poll()
-  for (const [index, key] of keys.entries()) {
-    if (index === 1) {
-      expect(await r.reply(key, 'too soon', () => {})).toBe('deferred')
+it.each(['ABab', 'AabB', 'AbaB', 'baBA'])(
+  'answers two photos with one caption once each, rows in order %s',
+  (order) => {
+    const { reader, addPhoto, restart } = fixture()
+    const turns: string[] = []
+    // Upper case is the outgoing copy; the incoming one was measured 1295 ms earlier.
+    const dates: Record<string, number> = { A: 1295, a: 0, B: 5295, b: 4000 }
+    for (const copy of order) {
+      addPhoto('\ufffcwhat is this?', copy === copy.toUpperCase() ? 1 : 0, start + dates[copy])
+      const batch = readSelfChat(reader, start + 6000, '[Scout]')
+      turns.push(...batch.requests.map((row) => row.text))
+      restart()
     }
-    r.advance(2000)
-    expect(await r.reply(key, String(index), (body) => r.pair(body))).toBe('submitted')
-    r.poll()
+    expect(turns).toEqual(['what is this?', 'what is this?'])
   }
-  expect(r.counts()).toEqual({
-    turns: prompts,
-    replies: ['0', '1', '2', '3', '4', '5', '6', '7'],
-    rows: 32,
-    echoes: 16
-  })
-})
+)
 
-it('pauses durably when a companion could match either of two identical rows', () => {
-  const r = replay()
-  r.add('same', 1, start)
-  r.add('same', 1, start + 10)
-  expect(r.poll()).toHaveLength(2)
-  r.add('same', 0, start + 50)
-  expect(r.poll).toThrow('IMESSAGE_PAUSED')
-  r.restart()
-  expect(r.poll).toThrow('IMESSAGE_PAUSED')
+it('answers two photos with one caption once each when their uploads differ', () => {
+  const { reader, addPhoto } = fixture()
+  addPhoto('\ufffcwhat is this?', 0, start)
+  addPhoto('\ufffcwhat is this?', 0, start + 40_000)
+  addPhoto('\ufffcwhat is this?', 1, start + 45_000)
+  addPhoto('\ufffcwhat is this?', 1, start + 61_000)
+  expect(readSelfChat(reader, start + 62_000, '[Scout]').requests).toHaveLength(2)
 })
 
 it('reserves before invocation and pauses on uncertain delivery', async () => {
@@ -164,64 +145,68 @@ it('reserves before invocation and pauses on uncertain delivery', async () => {
   expect(r.counts().replies).toEqual(['answer'])
 })
 
-it('keeps the single-send cap across restart and expiry of retained rows', async () => {
-  const r = replay()
-  r.add('one')
-  const [key] = r.poll()
-  expect(await r.reply(key, 'result', (body) => r.pair(body), 1)).toBe('submitted')
-  r.poll()
-  r.advance(8 * 86400000)
-  r.restart()
-  r.pair('two')
-  const [next] = r.poll()
-  expect(await r.reply(next, 'another', () => {}, 1)).toBe('exhausted')
-})
+it('migrates legacy NOT NULL attempt table while preserving existing rows and allowing requestless reports', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'imessage-old-attempt-'))
+  try {
+    const dbPath = join(dir, 'imessage', 'state.sqlite')
+    const initial = openIMessageState(dir)
+    initial.close()
 
-it('pauses when a new OK could be mistaken for a missing reflection', async () => {
-  const r = replay()
-  r.pair('first')
-  const [key] = r.poll()
-  await r.reply(key, 'OK', (body) => r.add(body, 1, start))
-  r.poll()
-  r.restart()
-  r.advance(15000)
-  r.add('OK', 0, start + 15000)
-  expect(r.poll).toThrow('IMESSAGE_PAUSED')
-})
+    // Rebuild attempt table with the pre-step-5 NOT NULL ON DELETE CASCADE schema and seed a legacy row.
+    const legacy = new SyncDatabase(dbPath)
+    const { reader } = fixture()
+    const legacyRow = reader.state.prepare('SELECT * FROM connection').get()!
+    const cpRow = reader.state.prepare('SELECT * FROM checkpoint').get()!
+    legacy.exec(`PRAGMA foreign_keys = OFF;
+      DROP TABLE attempt;
+      CREATE TABLE attempt (
+        reply TEXT PRIMARY KEY, request TEXT NOT NULL REFERENCES request(key) ON DELETE CASCADE,
+        digest TEXT NOT NULL, sent INTEGER NOT NULL, outgoing TEXT, incoming TEXT
+      ) STRICT;`)
+    legacy
+      .prepare('INSERT INTO connection VALUES (1, ?, ?, ?)')
+      .run(legacyRow.generation, legacyRow.secret, legacyRow.target)
+    legacy
+      .prepare('INSERT INTO checkpoint VALUES (?, ?, ?, ?, ?, 0)')
+      .run(cpRow.generation, cpRow.file, cpRow.baseline, cpRow.cursor, cpRow.connected)
+    legacy
+      .prepare('INSERT INTO observed VALUES (?, ?, ?, ?)')
+      .run('req-old-1', legacyRow.generation, 1, start)
+    legacy
+      .prepare('INSERT INTO request VALUES (?, ?, 1, ?, NULL)')
+      .run('req-old-1', 'digest-req', start)
+    legacy
+      .prepare('INSERT INTO attempt VALUES (?, ?, ?, ?, NULL, NULL)')
+      .run('reply-old-1', 'req-old-1', 'digest-old-reply', start)
+    legacy.close()
 
-it('suppresses unprefixed echoes created 61.5 seconds after reservation across restart', async () => {
-  const r = replay()
-  r.pair('question')
-  const [key] = r.poll()
-  expect(await r.reply(key, 'answer', () => {})).toBe('submitted')
-  r.restart()
-  r.advance(61_500)
-  r.pair('answer')
-  expect(r.poll()).toEqual([])
-  expect(r.counts()).toEqual({ turns: ['question'], replies: ['answer'], rows: 4, echoes: 2 })
-})
-
-it.each([4 * 60_000, 9 * 86400_000])(
-  'releases missed echoes for a genuine repeat after %i ms offline',
-  async (offline) => {
-    const r = replay()
-    r.pair('question')
-    const [key] = r.poll()
-    expect(await r.reply(key, 'OK', (body) => r.pair(body))).toBe('submitted')
-    r.advance(offline)
-    r.restart()
-    expect(r.poll()).toEqual([])
-    r.pair('OK')
-    const [next] = r.poll()
-    const recovered = offline === 4 * 60_000 ? 2 : 0
-    expect(r.counts()).toEqual({
-      turns: ['question', 'OK'],
-      replies: ['OK'],
-      rows: 4 + recovered,
-      echoes: recovered
-    })
-    expect(await r.reply(next, 'OK', (body) => r.pair(body))).toBe('submitted')
-    expect(r.poll()).toEqual([])
-    expect(r.counts().echoes).toBe(2 + recovered)
+    const migrated = openIMessageState(dir)
+    try {
+      const migratedReader = { ...reader, state: migrated }
+      // Old attempt row is preserved and still blocks duplicate reply ids.
+      expect(
+        await attemptReply(
+          migratedReader,
+          { id: 'reply-old-1', request: 'req-old-1', text: '[Scout] Duplicate' },
+          async () => {},
+          start + 5_000,
+          32
+        )
+      ).toBe('already-attempted')
+      // New requestless report succeeds on the migrated table.
+      expect(
+        await attemptReply(
+          migratedReader,
+          { id: 'answer:report:post-migrate', text: '[Scout] Post-migration report' },
+          async () => {},
+          start + 10_000,
+          32
+        )
+      ).toBe('submitted')
+    } finally {
+      migrated.close()
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
-)
+})

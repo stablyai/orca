@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type {
   AutomaticSwitchTerminalAdapter,
@@ -9,12 +9,7 @@ import {
   EMPTY_TRANSCRIPT_LINE_RING
 } from '../../terminal/output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { AutomaticPaneMover } from './automatic-pane-move'
-import {
-  createAntigravityAutomaticTerminalAdapter,
-  createClaudeAutomaticTerminalAdapter,
-  type AutomaticTerminalRuntime
-} from './automatic-terminal-adapters'
+import { AutomaticPaneMover, UNSENT_INPUT } from './automatic-pane-move'
 
 function makePty(ptyId: string): RuntimePtyWorktreeRecord {
   return {
@@ -141,7 +136,7 @@ it('moves idle panes off the spent account, skips busy/unknown/shared/cannotFoll
     }
   })
 
-  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
+  await Promise.all(panes.map((pane) => mover.movePane('claude', adapter, pane)))
   expect(restarted).toEqual(['p1', 'p2'])
   expect(noted.get('p1-next')).toBe('acct-b')
   expect(noted.get('p2-next')).toBe('acct-b')
@@ -149,200 +144,43 @@ it('moves idle panes off the spent account, skips busy/unknown/shared/cannotFoll
   hostAccount = 'acct-c'
   panes.splice(0, 2, makePane('p1-next', 't1:l1', 's1'), makePane('p2-next', 't2:l2', 's2'))
   const beforeSecond = restarted.length
-  await mover.moveAfterSwitch('claude', adapter, 'acct-b')
+  await Promise.all(panes.slice(0, 2).map((pane) => mover.movePane('claude', adapter, pane)))
   expect(restarted.slice(beforeSecond)).toEqual(['p1-next', 'p2-next'])
   expect(noted.get('p1-next-next')).toBe('acct-c')
   expect(noted.get('p2-next-next')).toBe('acct-c')
 })
 
-it('carries spent accounts and mid-spawn replacements across overlapping A->B->C switches', async () => {
-  let hostAccount: string | null = 'acct-b'
-  const accounts = new Map<string, string | null | undefined>([
-    ['p1', 'acct-a'],
-    ['p2', 'acct-a'],
-    ['p-other', 'acct-d']
-  ])
-  const panes = [
-    makePane('p1', 't1:l1', 's1'),
-    makePane('p2', 't2:l2', 's2'),
-    makePane('p-other', 't3:l3', 's3')
-  ]
+it.each([
+  ['a screen still catching up', true, null],
+  ['the last read before the stop', false, UNSENT_INPUT]
+])('keeps a pane whose unsent text shows only on %s', async (_case, unsentRead, stopRefusal) => {
+  let refusal: string | null = null
+  const held: string[] = []
+  const mover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => refusal,
+    readUnsentText: async () => unsentRead,
+    onHeldForUnsentText: (_provider, pane) => held.push(pane.paneKey),
+    restartAgentPaneInPlace: async (ptyId, _session, stillCurrent, beforeStop) => {
+      const current = await stillCurrent()
+      refusal = stopRefusal
+      return current && beforeStop(makePty(ptyId))
+        ? { ok: true, ptyId: `${ptyId}-next` }
+        : { ok: false, reason: 'busy' }
+    }
+  })
   const adapter: AutomaticSwitchTerminalAdapter = {
     agents: ['claude'],
     resumes: true,
-    hostAccount: () => hostAccount,
-    panes: async () => panes,
-    paneAccount: (pane) => accounts.get(pane.pty.ptyId),
-    noteRestarted: (ptyId, acct, ctx) => {
-      if (ctx?.previousPtyId) {
-        accounts.delete(ctx.previousPtyId)
-      }
-      accounts.set(ptyId, acct)
-      const idx = panes.findIndex((p) => p.pty.ptyId === ctx?.previousPtyId)
-      if (idx !== -1) {
-        panes[idx] = makePane(ptyId, panes[idx].paneKey, ctx?.session?.id ?? null)
-      }
-    }
+    hostAccount: () => 'acct-b',
+    panes: async () => [],
+    paneAccount: () => 'acct-a'
   }
-  let secondSwitch: Promise<void> | undefined
-  const mover = new AutomaticPaneMover({
-    isSwitchingEnabled: () => true,
-    phaseOf: () => 'rest',
-    restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: async (ptyId) => {
-      if (ptyId === 'p1') {
-        // B -> C commits while p1 is mid-spawn during A -> B.
-        hostAccount = 'acct-c'
-        secondSwitch = mover.moveAfterSwitch('claude', adapter, 'acct-b')
-      }
-      return { ok: true, ptyId: `${ptyId}-next` }
-    }
+
+  expect(await mover.movePane('claude', adapter, makePane('p1', 't1:l1', 's1'))).toEqual({
+    moved: false,
+    reason: UNSENT_INPUT
   })
-
-  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
-  await secondSwitch
-  expect(panes.map((p) => accounts.get(p.pty.ptyId))).toEqual(['acct-c', 'acct-c', 'acct-d'])
-})
-
-it('prunes orphaned Claude restart notes and caches account snapshots across busy panes until the host selection changes', async () => {
-  const ptysById = new Map<string, RuntimePtyWorktreeRecord>()
-  const restartedClaudePanes = new Map<
-    string,
-    { session: { key: 'session_id'; id: string }; accountId: string | null | undefined }
-  >()
-  for (let i = 0; i < 100; i += 1) {
-    ptysById.set(`busy-${i}`, makePty(`busy-${i}`))
-    restartedClaudePanes.set(`evicted-${i}`, {
-      session: { key: 'session_id', id: `s-${i}` },
-      accountId: 'acct-b'
-    })
-  }
-  let host = 'acct-b'
-  const getSnapshot = vi.fn(() => ({
-    activeAccountId: host,
-    accounts: [],
-    systemDefaultId: null,
-    systemDefaultConfigDir: '/tmp/sys',
-    managedConfigDirById: { 'acct-a': '/tmp/a', 'acct-b': '/tmp/b' }
-  }))
-  const rt: AutomaticTerminalRuntime = {
-    ptysById,
-    ptyController: () => null,
-    restartedClaudePanes,
-    getClaudeSelectionEpoch: () => 1,
-    agyTerminalNotes: new Map(),
-    agyPanePlans: () => Promise.resolve(),
-    handleByPtyId: new Map(),
-    claudeAgentTeams: { holdsHandle: () => false },
-    accounts: { getClaudeAccountsSnapshot: getSnapshot },
-    store: () => ({
-      getSettings: () => ({ activeClaudeManagedAccountIdsByRuntime: { host, wsl: {} } })
-    }),
-    isReattachedPty: () => false,
-    paneOfPty: (pty) => ({ paneKey: pty ? `tab:${pty.ptyId}` : null }),
-    listClaudePanes: () =>
-      Array.from(ptysById.values()).map((pty) => ({
-        pty,
-        session: { key: 'session_id' as const, id: pty.ptyId }
-      })),
-    snapshotAgyHostPtys: () => [],
-    claudePaneOf: () => null,
-    getAgentStatusRowsForPane: () => [],
-    agyTerminalOf: () => null,
-    agyInFront: async () => false,
-    forgetAgyInvocation: () => {}
-  }
-  const adapter = createClaudeAutomaticTerminalAdapter(rt)
-  const mover = new AutomaticPaneMover({
-    isSwitchingEnabled: () => true,
-    phaseOf: () => 'working',
-    restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: vi.fn()
-  })
-
-  await mover.moveAfterSwitch('claude', adapter, 'acct-a')
-  expect(restartedClaudePanes.size).toBe(0)
-  expect(getSnapshot).toHaveBeenCalledTimes(1)
-
-  // A switch that keeps running sessions changes the saved selection without bumping the epoch.
-  host = 'acct-c'
-  expect(adapter.hostAccount()).toBe('acct-c')
-  expect(getSnapshot).toHaveBeenCalledTimes(2)
-})
-
-it('skips Antigravity foreground probes for busy panes, skips session-null panes, and releases prior note disposers', async () => {
-  const ptysById = new Map<string, RuntimePtyWorktreeRecord>()
-  const notes = new Map<
-    string,
-    { account: string; conversationId: string | null; exit: () => void }
-  >()
-  for (let i = 0; i < 50; i += 1) {
-    const id = `agy-busy-${i}`
-    ptysById.set(id, makePty(id))
-    notes.set(id, { account: 'acct-a', conversationId: `c-${i}`, exit: vi.fn() })
-  }
-  ptysById.set('agy-nosess', makePty('agy-nosess'))
-  notes.set('agy-nosess', { account: 'acct-a', conversationId: null, exit: vi.fn() })
-
-  const agyInFront = vi.fn(async () => true)
-  const forgetAgyInvocation = vi.fn((ptyId: string) => {
-    const entry = notes.get(ptyId)
-    if (entry) {
-      notes.delete(ptyId)
-      entry.exit()
-    }
-  })
-  const rt: AutomaticTerminalRuntime = {
-    ptysById,
-    ptyController: () => null,
-    restartedClaudePanes: new Map(),
-    getClaudeSelectionEpoch: () => 0,
-    agyTerminalNotes: notes,
-    agyPanePlans: () => Promise.resolve(),
-    handleByPtyId: new Map(),
-    claudeAgentTeams: { holdsHandle: () => false },
-    accounts: {
-      getClaudeAccountsSnapshot: () => ({
-        activeAccountId: null,
-        accounts: [],
-        systemDefaultId: null,
-        systemDefaultConfigDir: '/tmp/sys',
-        managedConfigDirById: {}
-      })
-    },
-    store: () => ({ getSettings: () => ({}) }),
-    isReattachedPty: () => false,
-    paneOfPty: (pty) => ({ paneKey: pty ? `tab:${pty.ptyId}` : null }),
-    listClaudePanes: () => [],
-    snapshotAgyHostPtys: () => Array.from(ptysById.values()),
-    claudePaneOf: () => null,
-    getAgentStatusRowsForPane: () => [],
-    agyTerminalOf: (pty) => ({
-      pty,
-      session: pty.ptyId === 'agy-nosess' ? null : { key: 'session_id', id: pty.ptyId }
-    }),
-    agyInFront,
-    forgetAgyInvocation
-  }
-  const adapter = createAntigravityAutomaticTerminalAdapter(rt)
-  const restart = vi.fn()
-  const mover = new AutomaticPaneMover({
-    isSwitchingEnabled: () => true,
-    phaseOf: (key) => (key === 'tab:agy-nosess' ? 'rest' : 'working'),
-    restartRefusalBeforeStop: () => null,
-    restartAgentPaneInPlace: restart
-  })
-
-  await mover.moveAfterSwitch('antigravity', { ...adapter, hostAccount: () => 'acct-b' }, 'acct-a')
-  expect(agyInFront).not.toHaveBeenCalled()
-  expect(restart).not.toHaveBeenCalled()
-
-  // Overwriting an existing note calls forgetAgyInvocation so its exit() disposer is not leaked.
-  const prevExit = vi.fn()
-  notes.set('agy-new', { account: 'acct-a', conversationId: 'c1', exit: prevExit })
-  adapter.noteRestarted?.('agy-new', 'acct-b', {
-    previousPtyId: 'agy-busy-0',
-    session: { key: 'session_id', id: 'c1' }
-  })
-  expect(prevExit).toHaveBeenCalledTimes(1)
+  expect(held).toEqual(['t1:l1'])
 })

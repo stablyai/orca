@@ -6,13 +6,21 @@ import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-opti
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { DEFAULT_GIT_MAX_BUFFER } from '../../command-runner/git-exec-options'
 import type { GetStatusOptions } from './get-status-options'
-import { listUntrackedDirectoryFiles, readStatusScanConfig } from './status-untracked-directories'
+import type { StampedGitConfig } from '../input-stamps/stamped-git-config'
+import {
+  isGitConfigTrue,
+  listUntrackedDirectoryFiles,
+  readStatusStampedGitConfig,
+  resolveUntrackedScan
+} from './status-untracked-directories'
 
 /** Failed reads keep the rows parsed before Git failed; `error` carries the failure, including aborts. */
 export type StatusPorcelainRead = {
   parser: StatusPorcelainParser
   stoppedEarly: boolean
   error?: unknown
+  /** Stamped config already read for untracked expansion; undefined when this path did not read it. */
+  stampedConfig?: StampedGitConfig | null
 }
 
 // Keep non-ASCII paths readable instead of Git's octal escapes.
@@ -40,7 +48,6 @@ async function hasRunningFsmonitor(
     })
     return true
   } catch {
-    // Missing, unsupported or unresponsive daemon. Keep the background no-monitor default.
     return false
   }
 }
@@ -57,37 +64,42 @@ export async function readStatusPorcelain(
 ): Promise<StatusPorcelainRead> {
   const worktreeKey = JSON.stringify([worktreePath, options.wslDistro ?? ''])
   const fallbackAtMs = expansionFallbackAtMs.get(worktreeKey)
+  // Git never uses the untracked cache when it also collects ignored paths.
   const forceAll =
     options.includeIgnored ||
     !isUntrackedExpansionEnabled() ||
     (fallbackAtMs !== undefined && performance.now() - fallbackAtMs < EXPANSION_FALLBACK_RETRY_MS)
-  // Only the periodic status refresh requests line-stat reuse. Never probe every checkout in a cleanup sweep.
-  const safetyPoll = options.admissionTier === 'background' && options.reuseLineStats === true
-  const config = forceAll && !safetyPoll ? null : await readStatusScanConfig(worktreePath, options)
-  const args =
-    safetyPoll && config?.builtinFsmonitor && (await hasRunningFsmonitor(worktreePath, options))
-      ? ['-c', 'core.fsmonitor=true', ...STATUS_ARGS]
-      : STATUS_ARGS
-  const streamAllUntracked = () =>
-    streamStatusPorcelain(
-      [...args, ALL_UNTRACKED_FILES_ARG, ...(options.includeIgnored ? ['--ignored=matching'] : [])],
-      worktreePath,
-      options,
-      limit,
-      sharedLinks
-    )
-  // -uall bypasses the untracked cache unless configured, so list only collapsed rows when possible.
-  if (forceAll || !config || config.untracked === 'uall') {
+  // Only periodic refreshes of a viewed checkout reuse line stats; cleanup sweeps must not probe every checkout.
+  const periodicRefresh = options.admissionTier === 'background' && options.reuseLineStats === true
+  const stampedConfig =
+    forceAll && !periodicRefresh
+      ? undefined
+      : await readStatusStampedGitConfig(worktreePath, options)
+  // Probe on every refresh: status restarts a stopped daemon, so a remembered answer could revive one.
+  const reuseFsmonitor =
+    periodicRefresh &&
+    isGitConfigTrue(stampedConfig?.values.get('core.fsmonitor')) &&
+    (await hasRunningFsmonitor(worktreePath, options))
+  const statusArgs = reuseFsmonitor ? ['-c', 'core.fsmonitor=true', ...STATUS_ARGS] : STATUS_ARGS
+  const streamAllUntracked = async (): Promise<StatusPorcelainRead> => {
+    const ignoredArgs = options.includeIgnored ? ['--ignored=matching'] : []
+    const args = [...statusArgs, ALL_UNTRACKED_FILES_ARG, ...ignoredArgs]
+    const read = await streamStatusPorcelain(args, worktreePath, options, limit, sharedLinks)
+    return { ...read, stampedConfig }
+  }
+  // -uall bypasses the untracked cache unless configured, so scan in the configured mode and list only collapsed rows.
+  const scan = forceAll ? 'uall' : resolveUntrackedScan(stampedConfig ?? null)
+  if (scan === 'uall') {
     return streamAllUntracked()
   }
-  const read = await streamStatusPorcelain(args, worktreePath, options, limit, sharedLinks)
-  if (read.error !== undefined || config.untracked === 'configured-all') {
-    return read
+  const read = await streamStatusPorcelain(statusArgs, worktreePath, options, limit, sharedLinks)
+  if (read.error !== undefined || scan === 'configured-all') {
+    return { ...read, stampedConfig }
   }
   const expanded = await expandUntrackedDirectories(read, worktreePath, options, limit, sharedLinks)
   if (expanded) {
     expansionFallbackAtMs.delete(worktreeKey)
-    return expanded
+    return { ...expanded, stampedConfig }
   }
   if (!options.signal?.aborted) {
     expansionFallbackAtMs.set(worktreeKey, performance.now())

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import {
   AgentSessionAcquisitionExitProvenError,
   AgentSessionAcquisitionExitUnprovenError,
@@ -28,6 +29,7 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 import { ensureAcpUnpooledLoginTracker } from './acp-unpooled-login-tracker'
+import { launchAccountTarget, sharedLaunchAccountKey } from './acp-restart-account'
 
 export async function startAcpStructuredSession(
   deps: AcpStructuredSessionAdapterDeps,
@@ -48,25 +50,37 @@ export async function startAcpStructuredSession(
     // selection as the child spawns.
     await deps.spec.launchAccount?.atLaunch()
     let accountKey: string | undefined
+    let accountTarget: string | undefined
     let launchedAccountId: string | undefined
+    let savedManagedAccount = false
     const { acquisition, session } = await acquireAcpStructuredSession({
       acquire: input,
-      deps: deps,
+      deps,
       generation,
       ...(sharedServers ? { sharedServers } : {}),
       abandoned: () => attempt.signal.aborted,
-      track: (connection, launch, releaseWindow) => {
+      track: (connection, launch, releaseWindow, keptAccountKey) => {
         releaseSpawnWindow = releaseWindow
         const { launchAccount: account } = launch.spec
         const prepared = launch.preparedAccount
         // A launch on another home or store, which no saved account names, records none.
         const foreign = prepared !== undefined && 'foreign' in prepared
         const login = prepared && !('foreign' in prepared) ? prepared : undefined
-        accountKey =
-          account?.usedBy?.(launch) === false || foreign
-            ? undefined
-            : (login?.key ?? account?.current() ?? undefined)
-        launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
+        if (!connection.kept) {
+          accountKey = sharedLaunchAccountKey(launch)
+          accountTarget = launchAccountTarget(launch)
+          launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
+          // Only a personal saved subscription (not direct login, API key, enterprise or foreign)
+          // is a managed billing route; special auth routes stay `unknown` while keeping their ID.
+          savedManagedAccount =
+            !foreign &&
+            typeof accountKey === 'string' &&
+            accountKey.length > 0 &&
+            launchedAccountId === accountKey &&
+            !isUnnamedAgyLogin(launch.spec.agent, accountKey)
+        } else if (account && keptAccountKey !== undefined) {
+          accountKey = keptAccountKey
+        }
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
             input.events?.observeRootExit?.()
@@ -127,10 +141,23 @@ export async function startAcpStructuredSession(
     } else {
       children.endedBeforeAcquire.delete(sessionId)
     }
+    let launchAccount = acquisition.launchAccount
+    if (launchAccount.kind !== 'kept' && (launchedAccountId !== undefined || savedManagedAccount)) {
+      const movedAccountHome = launchAccount.movedAccountHome
+      const accountHome = launchAccount.kind === 'fresh' ? launchAccount.accountHome : undefined
+      launchAccount = {
+        kind: 'fresh',
+        route: savedManagedAccount ? 'managed' : 'unknown',
+        ...(accountHome ? { accountHome } : {}),
+        ...(launchedAccountId !== undefined ? { accountId: launchedAccountId } : {}),
+        ...(movedAccountHome ? { movedAccountHome } : {})
+      }
+    }
     return {
       ...acquisition,
+      launchAccount,
       ...(accountKey === undefined ? {} : { accountKey }),
-      ...(launchedAccountId === undefined ? {} : { launchedAccountId })
+      ...(accountTarget === undefined ? {} : { accountTarget })
     }
   } catch (error) {
     children.endings.retire(sessionId, generation)

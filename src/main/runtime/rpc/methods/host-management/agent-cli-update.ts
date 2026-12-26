@@ -2,6 +2,7 @@ import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-d
 // Updates for the user's own agent CLIs, checked and run on the host they are installed on.
 
 import { captureAgentCliPolicy } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
   AgentCliConsentGetParams,
   AgentCliConsentSetParams,
@@ -18,28 +19,12 @@ import {
 } from '../../../../agent-cli-update/agent-cli-update-service'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
-import { isPersonCaller } from '../orchestration/access/worker-approval-access'
+import { isConsentDesktop } from './agent-cli-consent-desktop'
 import { agentCliConsentOwner } from '../../../host-runtime-capabilities'
 import {
   prepareAgentCliConsent,
   readAgentCliConsent
 } from '../../../../agent-cli-update/agent-cli-consent'
-
-export function isConsentDesktop(context: RpcContext) {
-  const { callerScope, caller, clientKind, plugin, orchestrationCaller } = context
-  return !(
-    plugin ||
-    clientKind === 'mobile' ||
-    orchestrationCaller !== undefined ||
-    !isPersonCaller(context) ||
-    !(
-      (callerScope?.kind === 'owner' && caller?.kind === 'desktop') ||
-      (callerScope?.kind === 'runtime-paired' &&
-        !callerScope.browser &&
-        caller?.kind === 'paired-device')
-    )
-  )
-}
 
 function consentOwner(context: RpcContext) {
   if (!isConsentDesktop(context)) {
@@ -52,11 +37,16 @@ function consentOwner(context: RpcContext) {
   return owner
 }
 
+// Older phones have no finish-event listener and consume lost-run reconciliation on one check; wait
+// up to half their 2-minute check timeout so normal updates answer with the post-update state.
+const LEGACY_MOBILE_UPDATE_WAIT_MS = 60_000
+
 export const AGENT_CLI_UPDATE_METHODS = [
   defineMethod({
     name: 'agentCliUpdate.consentGet',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliConsentGetParams,
     handler: (_params, context) =>
       readAgentCliConsent(consentOwner(context)).then(async (consent) => {
@@ -74,6 +64,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.consentSet',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliConsentSetParams,
     handler: async ({ mode, expectedRevision }, context) => {
       const owner = consentOwner(context)
@@ -90,6 +81,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.autoPlan',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliAutoPlanParams,
     handler: async (_params, { runtime }) => {
       const fence = captureAgentCliPolicy()
@@ -100,6 +92,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.autoRun',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliAutoRunParams,
     handler: async (params, { runtime }) => {
       const fence = captureAgentCliPolicy()
@@ -110,6 +103,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.autoReceipts',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, context) => {
       consentOwner(context)
@@ -120,6 +114,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.autoResult',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliAutoResultParams,
     handler: async (params, { runtime }) =>
       (await runtime.agentCliAutoUpdate().get()).autoResult(params.requestId)
@@ -128,18 +123,58 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.check',
     permission: 'workspace',
     share: 'not-shared',
+    // Phones gate their agent CLI rows on agent-cli-update.mobile.v1. A run joins one already going.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentCliUpdateCheckParams,
-    handler: ({ agents, refreshModelList }, { runtime }) =>
-      checkAgentCliUpdates(
+    handler: (
+      { agents, refreshModelList },
+      { runtime, clientKind, pairedDeviceParentId, clientCapabilities, capabilitySource, signal }
+    ) => {
+      const hasFinishEvent = (capabilities: readonly string[] | undefined) =>
+        capabilities?.includes(AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY) === true
+      // Relayed phones have runtime.clientEvents.subscribe intercepted by their parent desktop, so
+      // they never receive a remote server's agentCliUpdateFinished events; direct older phones lack it.
+      const relayedPhone = clientKind === 'mobile' && pairedDeviceParentId !== undefined
+      const waitForRunningUpdatesMs =
+        clientKind === 'mobile' &&
+        (relayedPhone || !hasFinishEvent(capabilitySource?.current ?? clientCapabilities))
+          ? LEGACY_MOBILE_UPDATE_WAIT_MS
+          : undefined
+      // Reconnecting newer phones over relay pipeline runtime.clientCapabilities.update beside early
+      // RPCs; stop waiting immediately if the socket advertises finish-event support mid-wait.
+      let cancelWait: AbortController | undefined
+      let stopObserving: (() => void) | undefined
+      if (waitForRunningUpdatesMs !== undefined && !relayedPhone && capabilitySource) {
+        cancelWait = new AbortController()
+        stopObserving = capabilitySource.observe(() => {
+          if (hasFinishEvent(capabilitySource.current)) {
+            cancelWait?.abort()
+          }
+        })
+        if (hasFinishEvent(capabilitySource.current)) {
+          cancelWait.abort()
+        }
+      }
+      const check = checkAgentCliUpdates(
         runtime.requireStore().getSettings(),
         agents,
-        refreshModelList ? { refreshModelList: true } : undefined
+        refreshModelList || waitForRunningUpdatesMs !== undefined
+          ? {
+              ...(refreshModelList ? { refreshModelList: true } : {}),
+              ...(waitForRunningUpdatesMs !== undefined
+                ? { waitForRunningUpdatesMs, signal, cancelWait: cancelWait?.signal }
+                : {})
+            }
+          : undefined
       )
+      return stopObserving ? check.finally(stopObserving) : check
+    }
   }),
   defineMethod({
     name: 'agentCliUpdate.run',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentCliUpdateRunParams,
     handler: ({ agent }, { runtime }) =>
       runAgentCliUpdate(agent, runtime.requireStore().getSettings())
@@ -149,6 +184,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, ctx, emit) => {
       let dispose = (): void => {}

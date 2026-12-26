@@ -1,59 +1,37 @@
-import {
-  freezeAndDrainGithubCacheWrites,
-  persistGithubCache,
-  saveGithubCacheNow,
-  suspendGithubCachePersistence
-} from '../github-cache/github-cache-persistence'
-
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { PrimaryStateWriteOperations } from './primary-state-writes'
-import { enqueueWrite, scheduleWriteBehindFlush } from './primary-state-writes'
-import { markNonLayoutSessionWrite } from './primary-state-write-runtime'
-import { drainProfileStateOperations, runProfileStateFlush } from './profile-state-flush-lifetime'
-import type { PendingProfileStateFlushOptions } from './profile-state-flush-lifetime'
+import { drainProfileStateOperations } from './pending-profile-work'
+
+export type PendingProfileStateFlushOptions = {
+  signal?: AbortSignal
+  drainToStableGeneration?: boolean
+  fullCheckpoint?: boolean
+  /** Skip complete-profile escalation when the caller only mutated state through tracked store methods. */
+  trackedOnly?: boolean
+}
 
 type WriteFlushBarrierOperationsRuntime = Pick<
   StoreRuntimeState,
   | 'activeViewPreference'
-  | 'automationListProjectionCache'
-  | 'dataFile'
-  | 'firstPendingSaveAt'
-  | 'githubCacheDirty'
-  | 'githubCachePersistedAt'
-  | 'githubCacheLegacyFileHash'
-  | 'githubCachePersistenceDisabled'
-  | 'githubCachePersistTimer'
-  | 'githubCacheRetryDelayMs'
-  | 'lastDurableWriteGeneration'
-  | 'pendingProfileFlushes'
-  | 'pendingProfileMaintenance'
-  | 'profileMaintenancePending'
+  | 'admission'
+  | 'automationList'
+  | 'changes'
+  | 'githubCache'
+  | 'pendingWork'
   | 'profileStateAuthority'
-  | 'quitFlushPromise'
-  | 'quitPending'
-  | 'quitFlushStarted'
+  | 'saveTimer'
   | 'staleProfileStateTempCleanup'
-  | 'state'
-  | 'writeGeneration'
-  | 'lastNonLayoutSessionWriteGeneration'
-  | 'writeTimer'
-  | 'writeTimerKind'
-  | 'writesFrozen'
 >
 
-const writeFlushBarrierOperationsContext = Symbol('WriteFlushBarrierOperations')
-type WriteFlushBarrierOperationsContext = {
-  runtime: WriteFlushBarrierOperationsRuntime
-  writes: PrimaryStateWriteOperations
-  bestEffortFinalFlush?: Promise<void>
-}
-
 export class WriteFlushBarrierOperations {
-  readonly [writeFlushBarrierOperationsContext]: WriteFlushBarrierOperationsContext
+  private quitPending = false
+  private finalFlush: Promise<void> | null = null
+  private bestEffortFinalFlush: Promise<void> | undefined
 
-  constructor(runtime: WriteFlushBarrierOperationsRuntime, writes: PrimaryStateWriteOperations) {
-    this[writeFlushBarrierOperationsContext] = { runtime, writes }
-  }
+  constructor(
+    private readonly runtime: WriteFlushBarrierOperationsRuntime,
+    private readonly writes: PrimaryStateWriteOperations
+  ) {}
 
   flush(): void {
     this.flushImmediate(false)
@@ -65,16 +43,15 @@ export class WriteFlushBarrierOperations {
   }
 
   private flushImmediate(trackedOnly: boolean): void {
-    const { runtime, writes } = this[writeFlushBarrierOperationsContext]
-    runtime.automationListProjectionCache = null
-    if (runtime.quitFlushStarted || runtime.profileMaintenancePending) {
+    const { runtime, writes } = this
+    runtime.automationList.forget()
+    if (runtime.admission.isFinalizing) {
       return
     }
     if (runtime.profileStateAuthority?.asynchronous) {
-      runtime.writeGeneration++
-      markNonLayoutSessionWrite(runtime)
-      void flushCurrentStateAsync(this, { drainToStableGeneration: false, trackedOnly }).catch(
-        (error) => console.error('[persistence] Failed to flush state:', error)
+      runtime.changes.recordEditTo()
+      void this.flushCurrentState({ drainToStableGeneration: false, trackedOnly }).catch((error) =>
+        console.error('[persistence] Failed to flush state:', error)
       )
       return
     }
@@ -88,91 +65,87 @@ export class WriteFlushBarrierOperations {
     } catch (err) {
       console.error('[active-view] Failed to flush preference:', err)
     }
-    persistGithubCache(runtime)
+    runtime.githubCache.save()
   }
 
   flushAsync(): Promise<void> {
-    const context = this[writeFlushBarrierOperationsContext]
-    context.bestEffortFinalFlush ??= this.flushFinalOrThrowAsync().catch((error) =>
+    this.bestEffortFinalFlush ??= this.flushFinalOrThrowAsync().catch((error) =>
       console.error('[persistence] Failed to flush final state:', error)
     )
-    return context.bestEffortFinalFlush
+    return this.bestEffortFinalFlush
   }
 
   flushFinalOrThrowAsync(): Promise<void> {
-    const { runtime } = this[writeFlushBarrierOperationsContext]
-    if (runtime.quitFlushPromise) {
-      return runtime.quitFlushPromise
+    const { runtime } = this
+    const { admission } = runtime
+    if (this.finalFlush) {
+      return this.finalFlush
     }
-    runtime.quitFlushStarted = true
-    runtime.quitFlushPromise = Promise.resolve(runtime.pendingProfileMaintenance)
+    admission.startQuitFlush()
+    this.finalFlush = Promise.resolve(admission.pendingMaintenance)
       .catch((error: unknown) => {
         // Failed maintenance may re-admit unchanged storage before this final checkpoint.
-        if (runtime.profileMaintenancePending || runtime.writesFrozen) {
+        if (admission.maintenancePending || admission.writesFrozen) {
           throw error
         }
       })
       .then(async () => {
-        if (runtime.profileMaintenancePending) {
+        if (admission.maintenancePending) {
           return
         }
         await drainProfileStateOperations([
-          ...runtime.pendingProfileFlushes,
+          ...runtime.pendingWork.flushes,
           runtime.staleProfileStateTempCleanup,
           runtime.profileStateAuthority?.drainBackups?.(true)
         ])
-        await flushCurrentStateAsync(this, { final: true })
+        await this.flushCurrentState({ final: true })
       })
       .finally(async () => {
         // A rejected drain skips the final save; no retry may outlive quit.
-        suspendGithubCachePersistence(runtime)
+        runtime.githubCache.suspend()
         // Quit is final: nothing may write after it, and no cache save may outlive it.
-        await freezeAndDrainGithubCacheWrites(runtime)
-        if (runtime.profileStateAuthority?.asynchronous) {
-          await runtime.profileStateAuthority.close()
-        }
+        await runtime.githubCache.freezeAndDrain()
+        await runtime.profileStateAuthority?.close?.()
       })
-    return runtime.quitFlushPromise
+    return this.finalFlush
   }
 
   /** Mark quit underway; an aborted quit resumes write-behind with resumeAfterQuitAborted. */
   markQuitPending(): void {
-    this[writeFlushBarrierOperationsContext].runtime.quitPending = true
+    this.quitPending = true
   }
 
   /** Resume write-behind persistence after a vetoed/cancelled quit. */
   resumeAfterQuitAborted(): void {
-    const { runtime, writes } = this[writeFlushBarrierOperationsContext]
-    if (!runtime.quitPending || runtime.quitFlushStarted) {
+    if (!this.quitPending || this.runtime.admission.quitFlushStarted) {
       return
     }
-    runtime.quitPending = false
+    this.quitPending = false
     // Re-arm write-behind persistence if an aborted quit cleared the timer while edits remained undurable.
-    if (
-      !runtime.writesFrozen &&
-      !runtime.profileMaintenancePending &&
-      !runtime.writeTimer &&
-      runtime.lastDurableWriteGeneration < runtime.writeGeneration
-    ) {
-      scheduleWriteBehindFlush(writes)
+    this.resumeUnsavedChanges()
+  }
+
+  /** Leaves no unsaved edit without a timer to save it. */
+  private resumeUnsavedChanges(): void {
+    const { admission, changes, saveTimer } = this.runtime
+    if (!admission.isClosed && !saveTimer.isArmed && !changes.isDurable) {
+      this.writes.scheduleWriteBehind()
     }
   }
 
   flushPendingAsync(): Promise<void> {
-    const { runtime } = this[writeFlushBarrierOperationsContext]
-    if (runtime.writesFrozen || runtime.quitFlushStarted || runtime.profileMaintenancePending) {
+    if (this.runtime.admission.isClosed) {
       return Promise.resolve()
     }
     // Best-effort callers must not livelock while the live app keeps mutating state.
-    return flushCurrentStateAsync(this, { drainToStableGeneration: false }).catch(() => {})
+    return this.flushCurrentState({ drainToStableGeneration: false }).catch(() => {})
   }
 
   flushPendingOrThrowAsync(options: PendingProfileStateFlushOptions = {}): Promise<void> {
-    const { runtime } = this[writeFlushBarrierOperationsContext]
-    if (runtime.writesFrozen || runtime.profileMaintenancePending || runtime.quitFlushStarted) {
+    if (this.runtime.admission.isClosed) {
       return Promise.reject(new Error('Cannot flush while persistence is finalized'))
     }
-    return flushCurrentStateAsync(this, {
+    return this.flushCurrentState({
       signal: options.signal,
       drainToStableGeneration: options.drainToStableGeneration,
       fullCheckpoint: options.fullCheckpoint,
@@ -180,11 +153,8 @@ export class WriteFlushBarrierOperations {
       requireInitialGenerationDurable: true
     })
   }
-}
 
-export async function flushCurrentStateAsync(
-  owner: WriteFlushBarrierOperations,
-  {
+  async flushCurrentState({
     final = false,
     signal,
     drainToStableGeneration = true,
@@ -198,78 +168,65 @@ export async function flushCurrentStateAsync(
     requireInitialGenerationDurable?: boolean
     fullCheckpoint?: boolean
     trackedOnly?: boolean
-  }
-): Promise<void> {
-  const { runtime, writes } = owner[writeFlushBarrierOperationsContext]
-  return runProfileStateFlush(runtime, async () => {
-    const requiredDurableGeneration = requireInitialGenerationDurable
-      ? runtime.writeGeneration
-      : null
-    try {
-      for (;;) {
-        await writes.waitForAdmittedMutations()
+  }): Promise<void> {
+    const { runtime, writes } = this
+    const { admission, changes } = runtime
+    return runtime.pendingWork.runFlush(async () => {
+      const requiredDurableGeneration = requireInitialGenerationDurable ? changes.generation : null
+      try {
+        for (;;) {
+          await writes.waitForAdmittedMutations()
 
-        if (signal?.aborted) {
-          throw new Error('Persistence flush aborted')
-        }
-        if (runtime.writeTimer) {
-          clearTimeout(runtime.writeTimer)
-          runtime.writeTimer = null
-        }
-        runtime.writeTimerKind = null
-        runtime.firstPendingSaveAt = null
-        const generation = runtime.writeGeneration
-        try {
-          await enqueueWrite(writes, {
-            fullCheckpoint,
-            skipIfClean: trackedOnly && !fullCheckpoint,
-            signal
-          })
-        } finally {
-          await (final
-            ? runtime.activeViewPreference.flushAsync()
-            : runtime.activeViewPreference.flushPendingAsync(signal))
-          // Quit and explicit barriers save the cache now (off main, after any save in flight).
-          if (final || requireInitialGenerationDurable) {
-            // A stalled cache commit must not trip the caller's deadline; it finishes in the background.
-            await untilAborted(saveGithubCacheNow(runtime), signal)
-          } else {
-            persistGithubCache(runtime)
+          if (signal?.aborted) {
+            throw new Error('Persistence flush aborted')
           }
-          if (final || runtime.profileMaintenancePending) {
-            await runtime.profileStateAuthority?.drainBackups?.(true)
+          runtime.saveTimer.settle()
+          const { generation } = changes
+          try {
+            await writes.enqueueWrite({
+              fullCheckpoint,
+              skipIfClean: trackedOnly && !fullCheckpoint,
+              signal
+            })
+          } finally {
+            await (final
+              ? runtime.activeViewPreference.flushAsync()
+              : runtime.activeViewPreference.flushPendingAsync(signal))
+            // Quit and explicit barriers save the cache now (off main, after any save in flight).
+            if (final || requireInitialGenerationDurable) {
+              // A stalled cache commit must not trip the caller's deadline; it finishes in the background.
+              await untilAborted(runtime.githubCache.saveNow(), signal)
+            } else {
+              runtime.githubCache.save()
+            }
+            if (final || admission.maintenancePending) {
+              await runtime.profileStateAuthority?.drainBackups?.(true)
+            }
           }
-        }
-        if (signal?.aborted) {
-          throw new Error('Persistence flush aborted')
-        }
-        if (!drainToStableGeneration) {
-          if (
-            requiredDurableGeneration === null ||
-            runtime.lastDurableWriteGeneration >= requiredDurableGeneration
-          ) {
+          if (signal?.aborted) {
+            throw new Error('Persistence flush aborted')
+          }
+          if (!drainToStableGeneration) {
+            if (
+              requiredDurableGeneration === null ||
+              changes.durableGeneration >= requiredDurableGeneration
+            ) {
+              break
+            }
+            continue
+          }
+          if (generation === changes.generation) {
             break
           }
-          continue
         }
-        if (generation === runtime.writeGeneration) {
-          break
+      } catch (error) {
+        if (!final) {
+          this.resumeUnsavedChanges()
         }
+        throw error
       }
-    } catch (error) {
-      if (
-        !final &&
-        !runtime.quitFlushStarted &&
-        !runtime.profileMaintenancePending &&
-        !runtime.writesFrozen &&
-        !runtime.writeTimer &&
-        runtime.lastDurableWriteGeneration < runtime.writeGeneration
-      ) {
-        scheduleWriteBehindFlush(writes)
-      }
-      throw error
-    }
-  })
+    })
+  }
 }
 
 /** Resolves when `work` settles or `signal` aborts, whichever is first; never rejects. */

@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
@@ -18,15 +19,17 @@ import type {
   GetSelectedCodexHomePath,
   PrepareClaudeAuth,
   PrepareCodexSessionResume
-} from '../host-env/types'
+} from '../../../pty/host-env/types'
 import type { StablePaneOwner } from '../pane/stable-owner'
-import type { ResolvedPtyHost } from '../provider/registry'
-import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env'
+import type { ResolvedPtyHost } from '../../../providers/pty/registry'
+import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'
+import type { PtySpawnCodexResumeDeps } from '../spawn/spawn-host-env-types'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 
 export type PtySpawnIpcArgs = {
   cols: number
   rows: number
+  cell?: PtyCellSize
   cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
@@ -78,6 +81,7 @@ export type PtySpawnIpcArgs = {
 }
 
 export type AdoptStablePaneArgs = {
+  deferredStartupPromise?: Promise<void>
   cols: number
   rows: number
   cwd?: string
@@ -86,6 +90,7 @@ export type AdoptStablePaneArgs = {
   preAllocatedHandle?: string
   tabId: string
   leafId: string
+  validateAttach?: (ptyId: string) => void
   onAdopted?: (result: PtySpawnResult) => void
   onOutcome?: (outcome: PtySpawnOutcome, operation: PaneSpawnOperation) => void
   completed?: AdoptStablePaneResult
@@ -119,6 +124,7 @@ export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
     prepareCodexSessionResume?: PrepareCodexSessionResume
     onCodexHomePtySpawned?: (args: CodexHomePtySpawnedLifecycleArgs) => void
   }
+  getLocalPtyProviderStartupPromise?: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
   getLocalPtyStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
   adoptStablePane: (args: AdoptStablePaneArgs) => Promise<AdoptStablePaneResult | null>
   assertWorkspaceAcceptsNewPty: (
@@ -127,7 +133,7 @@ export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
     cwd?: string,
     passiveWslRestore?: boolean,
     connectionId?: string | null
-  ) => Promise<void> | void
+  ) => Promise<PtyStartAdmission> | void
   resolvePtySpawnStartupCwd: (
     worktreeId: string | undefined,
     cwd: string | undefined,
@@ -138,5 +144,8 @@ export type PtySpawnIpcDeps = PtySpawnCodexResumeDeps & {
   trustedTerminalHandleEnv: Set<string>
   sendPtySpawnedToRenderer: (id: string) => void
   syncPtyBackgroundedDelivery: (id: string, caller: string) => void
-  stopReplacedPty: (id: string, options?: { resumesAgent?: boolean }) => Promise<void>
+  stopReplacedPty: (
+    id: string,
+    options?: { resumesAgent?: boolean; validateOwner?: () => void }
+  ) => Promise<void>
 }
