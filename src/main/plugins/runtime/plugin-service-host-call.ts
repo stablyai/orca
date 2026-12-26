@@ -1,4 +1,7 @@
-import { capabilityKinds } from '../../../shared/plugins/capabilities/plugin-capabilities'
+import {
+  capabilityKinds,
+  type PluginCapabilityKind
+} from '../../../shared/plugins/capabilities/plugin-capabilities'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginAuditLog } from '../logging/plugin-audit-log'
 import type {
@@ -70,6 +73,8 @@ export type PluginHostCaller = {
   click?: PluginLinkClick
   /** Aborts when a worker cancels the call or exits. */
   signal?: AbortSignal
+  /** What the calling worker was started with: one an update replaced gets no newer grant. */
+  worker?: { grantedCapabilities: readonly PluginCapabilityKind[] }
 }
 
 type FindApprovedPlugin = (
@@ -120,8 +125,13 @@ export function resolvePluginServiceHostCallPolicy(input: {
   log?: (pluginKey: string) => (line: string) => void
 }): PluginHostCallPolicy {
   const plugin = input.findApprovedPlugin(input.pluginKey)
+  const workerGrants = input.caller?.worker?.grantedCapabilities
   return {
-    grantedCapabilities: plugin ? capabilityKinds(plugin.manifest.capabilities) : null,
+    grantedCapabilities: plugin
+      ? capabilityKinds(plugin.manifest.capabilities).filter(
+          (kind) => !workerGrants || workerGrants.includes(kind)
+        )
+      : null,
     allowProposed: plugin?.isDev === true,
     services:
       input.runtimeDelegate && hostCallRuntime

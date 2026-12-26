@@ -104,3 +104,46 @@ describe('startPluginWorker event delivery', () => {
     expect(lines).toContain('[plugin:test.plugin] exceeded the pending event limit')
   })
 })
+
+describe('startPluginWorker whenIdle', () => {
+  it('resolves only once every accepted request and event is settled', async () => {
+    const { handle, child, deliveries } = await startReadyWorker()
+    const command = handle.invokeCommand('demo.run')
+    for (let index = 0; index < 65; index++) {
+      handle.deliverEvent('agent.status.changed', index)
+    }
+    let idle = false
+    const whenIdle = handle.whenIdle().then(() => (idle = true))
+    // The 65th event is queued until an ack frees its slot.
+    for (let acked = 0; acked < 65; acked++) {
+      child.emit('message', pluginResult(deliveries()[acked].id, null))
+    }
+    await command
+    expect(idle).toBe(false)
+    child.emit('message', pluginResult(deliveries()[65].id, null))
+    await whenIdle
+    expect(handle.inFlightCount()).toBe(0)
+  })
+
+  it('resolves when the last request is cancelled or the worker exits', async () => {
+    const { handle, child } = await startReadyWorker()
+    const cancel = new AbortController()
+    const request = handle.requestFromPanel({
+      name: 'load',
+      input: null,
+      panel: { id: 'panel', surface: 'panel', contributionId: 'main' },
+      timeoutMs: 60_000,
+      signal: cancel.signal
+    })
+    const cancelled = handle.whenIdle()
+    cancel.abort()
+    await expect(request).rejects.toThrow('was cancelled')
+    await cancelled
+
+    const command = handle.invokeCommand('demo.run')
+    const exited = handle.whenIdle()
+    child.emit('exit', 1)
+    await expect(command).rejects.toThrow('worker exited before responding')
+    await exited
+  })
+})

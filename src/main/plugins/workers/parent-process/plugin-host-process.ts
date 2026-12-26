@@ -13,20 +13,15 @@ import {
   pluginEvent,
   pluginOutcomeResponse,
   pluginRequest,
-  normalizePluginErrorCode,
   readPluginEnvelope,
   type PluginEnvelope
 } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginWorkerHandle, StartPluginWorkerOptions } from './plugin-host-process-types'
-import {
-  requestError,
-  sendPluginWorkerRequest,
-  type PendingCall,
-  type PluginWorkerRequestChannel
-} from './plugin-worker-requests'
+import { sendPluginWorkerRequest, type PluginWorkerRequestChannel } from './plugin-worker-requests'
 import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
+import { PluginWorkerInFlight } from './plugin-worker-in-flight'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
@@ -67,7 +62,6 @@ export async function startPluginWorker(
   pipePluginWorkerOutput(child.stderr, 'error', log)
   workerEnv.attachPluginWorkerWatchdogPipe(child)
 
-  const pendingCommands = new Map<number, PendingCall>()
   const exitCallbacks: ((code: number | null) => void)[] = []
   // One id space for host → worker requests: commands and event deliveries share `res`.
   let nextId = 0
@@ -94,26 +88,19 @@ export async function startPluginWorker(
     }
   })
 
-  function rejectAllPending(reason: string): void {
-    for (const [callId, entry] of pendingCommands) {
-      clearTimeout(entry.timer)
-      pendingCommands.delete(callId)
-      entry.reject(requestError('unavailable', reason))
-    }
-    events.clear()
-  }
+  const inFlight = new PluginWorkerInFlight(events)
 
   child.on('exit', (code) => {
     exited = true
     exitCode = code
-    rejectAllPending(`${tag} worker exited before responding`)
+    inFlight.rejectAll(`${tag} worker exited before responding`)
     for (const callback of exitCallbacks) {
       callback(code)
     }
   })
   child.on('disconnect', () => {
     // IPC may close while the worker remains alive; kill it to enter normal supervision.
-    rejectAllPending(`${tag} worker disconnected before responding`)
+    inFlight.rejectAll(`${tag} worker disconnected before responding`)
     if (!exited) {
       child.kill('SIGKILL')
     }
@@ -143,7 +130,7 @@ export async function startPluginWorker(
       fail(failure)
       child.kill('SIGKILL')
       // fail() stops acting after readiness; reject post-ready in-flight calls here too.
-      rejectAllPending(failure.message)
+      inFlight.rejectAll(failure.message)
     })
     child.on('exit', (code) => fail(new Error(`${tag} worker exited before ready (code ${code})`)))
     const inFlightHostCalls = new PluginWorkerHostCalls()
@@ -157,18 +144,7 @@ export async function startPluginWorker(
       switch (message.kind) {
         case 'res': {
           lastActivityAt = Date.now()
-          const entry = pendingCommands.get(message.id)
-          if (events.settle(message.id) || !entry) {
-            return
-          }
-          clearTimeout(entry.timer)
-          pendingCommands.delete(message.id)
-          if (message.error) {
-            const code = normalizePluginErrorCode(message.error.code)
-            entry.reject(requestError(code, message.error.message || 'plugin command failed'))
-          } else {
-            entry.resolve(message.result)
-          }
+          inFlight.settle(message)
           return
         }
         case 'req': {
@@ -207,7 +183,7 @@ export async function startPluginWorker(
           log('error', reason)
         }
         fail(new Error(reason))
-        rejectAllPending(reason)
+        inFlight.rejectAll(reason)
         child.kill('SIGKILL')
       }
     })
@@ -226,10 +202,11 @@ export async function startPluginWorker(
   })
 
   const requests: PluginWorkerRequestChannel = {
-    pending: pendingCommands,
+    pending: inFlight.requests,
     send: sendToChild,
     nextId: () => nextId++,
     isRunning: () => !exited && !disposed,
+    onSettled: inFlight.onSettled,
     tag
   }
 
@@ -276,7 +253,8 @@ export async function startPluginWorker(
       events.deliver(event, payload)
     },
     lastActivityAt: () => lastActivityAt,
-    inFlightCount: () => pendingCommands.size + events.inFlightCount(),
+    inFlightCount: inFlight.count,
+    whenIdle: inFlight.whenIdle,
     async dispose() {
       if (disposed) {
         return
