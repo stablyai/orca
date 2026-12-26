@@ -8,6 +8,7 @@ import {
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { isQuietGitControlFlowExit } from '../../command-runner/host-routing/git-command-resolution'
 import { peekWslGitReadEnvironment } from '../../command-runner/host-routing/wsl-git-read-environment'
 import { usesHostGitForWslLinkedWorktree } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
@@ -23,6 +24,7 @@ import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { readStampWithinDeadline, type StampProbes } from '../input-stamps/deadline-bounded-stamp'
 import { readStampedGitConfig, type StampedGitConfig } from '../input-stamps/stamped-git-config'
+import { resolveGitConfigPath } from '../input-stamps/stamped-git-config-parser'
 import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/worktree-diff-stamp'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
@@ -53,7 +55,22 @@ async function readMailmapIdentity(
   config: StampedGitConfig | null
 ): Promise<string | null> {
   const paths = [join(repoRoot, '.mailmap')]
-  if (config?.values.get('mailmap.file')) {
+  if (!config) {
+    // WSL can still reuse blame when Git confirms there is no override to stamp.
+    try {
+      await gitExecFileAsync(
+        ['config', '--name-only', '--get-regexp', '^mailmap\\.(file|blob)$'],
+        gitReadOptionsForWorktree(repoRoot, options)
+      )
+      return null
+    } catch (error) {
+      if (!isQuietGitControlFlowExit(error)) {
+        return null
+      }
+    }
+  }
+  const configuredFile = config?.values.get('mailmap.file')
+  if (configuredFile) {
     // Git expands path modifiers such as :(optional) before opening the file.
     try {
       const { stdout } = await gitExecFileAsync(
@@ -61,8 +78,12 @@ async function readMailmapIdentity(
         gitReadOptionsForWorktree(repoRoot, options)
       )
       paths.push(resolve(repoRoot, stdout.replace(/\0$/, '')))
-    } catch {
-      return null
+    } catch (error) {
+      const optional = ':(optional)'
+      if (!isQuietGitControlFlowExit(error) || !configuredFile.startsWith(optional)) {
+        return null
+      }
+      paths.push(resolveGitConfigPath(configuredFile.slice(optional.length), repoRoot))
     }
   }
   // A blob can be a moving ref or an index entry relative to blame's cwd (e.g. :./authors).
@@ -96,7 +117,7 @@ async function readAttributionInputs(
   options: GitRuntimeOptions
 ) {
   if (!repoRoot) {
-    return { ignore: null, mailmap: '' }
+    return { ignore: null, mailmap: null }
   }
   const config = await readStampedGitConfig(repoRoot, options)
   const [ignore, mailmap] = await Promise.all([
