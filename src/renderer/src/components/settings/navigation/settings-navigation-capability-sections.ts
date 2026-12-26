@@ -85,7 +85,10 @@ export function buildCapabilitySettingsSections(
         'Switch AI accounts and track provider usage.'
       ),
       icon: UserCog,
-      searchEntries: getAccountsPaneSearchEntries({ includeZcodeCliSetup: showZcodeCliSetup }),
+      searchEntries: getAccountsPaneSearchEntries({
+        includeZcodeCliSetup: showZcodeCliSetup,
+        wslSupportedPlatform: isLocalWindowsHost
+      }),
       group: 'capabilities'
     },
     {

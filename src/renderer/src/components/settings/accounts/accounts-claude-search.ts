@@ -1,8 +1,12 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { searchKeywords } from '../search/settings-search-keywords'
+import type { SettingsSearchEntry } from '../search/settings-search'
+import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
 
-export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
+const CLAUDE_TERMINALS_SECTION_ID = 'accounts-claude-terminals'
+
+export const getClaudeSearchCatalog = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.accounts.search.be3a748ebb', 'Claude accounts'),
     description: translate(
@@ -19,6 +23,10 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.accounts.search.c759741d77', 'quota'],
       ['auto.components.settings.accounts.search.f2d666a886', 'optional']
     ])
+  },
+  {
+    ...getRunningSessionSwitchSearchEntries().claude,
+    targetSectionId: CLAUDE_TERMINALS_SECTION_ID
   },
   {
     targetSectionId: 'accounts-claude-polling',
@@ -39,3 +47,19 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
     ])
   }
 ])
+
+/** Only an account pick for WSL still reads the running terminals setting. */
+export function withShownClaudeTerminalsEntry(
+  entries: SettingsSearchEntry[],
+  wslSupportedPlatform: boolean
+): SettingsSearchEntry[] {
+  return wslSupportedPlatform
+    ? entries
+    : entries.filter((entry) => entry.targetSectionId !== CLAUDE_TERMINALS_SECTION_ID)
+}
+
+export function getAccountsClaudeSearchEntries(
+  wslSupportedPlatform: boolean
+): SettingsSearchEntry[] {
+  return withShownClaudeTerminalsEntry(getClaudeSearchCatalog(), wslSupportedPlatform)
+}

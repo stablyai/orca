@@ -128,7 +128,7 @@ export function useAccountsPaneUsageActions(
   const { wslHostDistro, roster } = context
   const claudeSectionShown = matchesSettingsSearch(
     model.searchQuery,
-    getAccountsClaudeSearchEntries()
+    getAccountsClaudeSearchEntries(model.wslSupportedPlatform)
   )
   const codexSectionShown = matchesSettingsSearch(
     model.searchQuery,
