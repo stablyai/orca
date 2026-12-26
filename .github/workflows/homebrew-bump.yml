@@ -89,16 +89,28 @@ jobs:
             exit 1
           fi
 
+          # Why: the Linux AppImage cask ships stable releases only, alongside the macOS cask.
+          linux_path=""
+          if [[ "$token" == "orca" ]]; then
+            linux_path="Casks/orca-linux.rb"
+            if [[ ! -f "$linux_path" ]]; then
+              echo "::error::Missing cask template: $linux_path" >&2
+              exit 1
+            fi
+          fi
+
           echo "token=$token" >>"$GITHUB_OUTPUT"
           echo "path=$path" >>"$GITHUB_OUTPUT"
+          echo "linux_path=$linux_path" >>"$GITHUB_OUTPUT"
           echo "branch=bump/${branch_token}-${VERSION}" >>"$GITHUB_OUTPUT"
           echo "title=${token} ${VERSION}" >>"$GITHUB_OUTPUT"
 
-      - name: Download DMGs and compute sha256
+      - name: Download DMGs and AppImages and compute sha256
         id: hash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.tag.outputs.tag }}
+          LINUX_PATH: ${{ steps.cask.outputs.linux_path }}
         run: |
           set -euo pipefail
           mkdir -p dmgs
@@ -112,12 +124,28 @@ jobs:
           echo "arm=$arm"     >>"$GITHUB_OUTPUT"
           echo "intel=$intel" >>"$GITHUB_OUTPUT"
 
+          if [[ -n "$LINUX_PATH" ]]; then
+            mkdir -p appimages
+            gh release download "$TAG" \
+              --repo "${{ github.repository }}" \
+              --pattern 'orca-linux-arm64.AppImage' \
+              --pattern 'orca-linux.AppImage' \
+              --dir appimages
+            linux_arm=$(sha256sum appimages/orca-linux-arm64.AppImage | awk '{print $1}')
+            linux_intel=$(sha256sum appimages/orca-linux.AppImage     | awk '{print $1}')
+            echo "linux_arm=$linux_arm"     >>"$GITHUB_OUTPUT"
+            echo "linux_intel=$linux_intel" >>"$GITHUB_OUTPUT"
+          fi
+
       - name: Render updated cask file
         env:
           VERSION: ${{ steps.tag.outputs.version }}
           ARM_SHA: ${{ steps.hash.outputs.arm }}
           INTEL_SHA: ${{ steps.hash.outputs.intel }}
           CASK_PATH: ${{ steps.cask.outputs.path }}
+          LINUX_PATH: ${{ steps.cask.outputs.linux_path }}
+          LINUX_ARM_SHA: ${{ steps.hash.outputs.linux_arm }}
+          LINUX_INTEL_SHA: ${{ steps.hash.outputs.linux_intel }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -140,8 +168,29 @@ jobs:
               raise SystemExit(f"Expected one version and one architecture checksum pair in {p}")
           p.write_text(src)
           print(src)
+
+          linux_path = os.environ.get("LINUX_PATH")
+          if linux_path:
+              p = pathlib.Path(linux_path)
+              src = p.read_text()
+              src, versions = re.subn(
+                  r'(?m)^  version "[^"]+"$', f'  version "{os.environ["VERSION"]}"', src
+              )
+              src, checksums = re.subn(
+                  r'sha256 arm64_linux:\s*"[0-9a-f]+",\s*\n\s*x86_64_linux:\s*"[0-9a-f]+"',
+                  f'sha256 arm64_linux:  "{os.environ["LINUX_ARM_SHA"]}",\n'
+                  f'         x86_64_linux: "{os.environ["LINUX_INTEL_SHA"]}"',
+                  src,
+              )
+              if versions != 1 or checksums != 1:
+                  raise SystemExit(f"Expected one version and one Linux checksum pair in {p}")
+              p.write_text(src)
+              print(src)
           PY
           ruby -c "$CASK_PATH"
+          if [[ -n "$LINUX_PATH" ]]; then
+            ruby -c "$LINUX_PATH"
+          fi
 
       # Use org-installed buf0-bot’s short-lived App token for cross-repo pushes; GITHUB_TOKEN is repo-scoped.
       - name: Generate buf0-bot token
@@ -166,6 +215,7 @@ jobs:
           VERSION: ${{ steps.tag.outputs.version }}
           TAG: ${{ steps.tag.outputs.tag }}
           CASK_PATH: ${{ steps.cask.outputs.path }}
+          LINUX_PATH: ${{ steps.cask.outputs.linux_path }}
           BRANCH: ${{ steps.cask.outputs.branch }}
           TITLE: ${{ steps.cask.outputs.title }}
           ALLOW_DOWNGRADE: ${{ inputs.allow_downgrade }}
@@ -182,35 +232,43 @@ jobs:
               rc = m.group(4)
               return (major, minor, patch, 0, int(rc)) if rc is not None else (major, minor, patch, 1, 0)
 
-          cask = os.environ["CASK_PATH"]
-          cask_path = pathlib.Path("tap") / cask
           requested = os.environ["VERSION"]
           allow_downgrade = os.environ.get("ALLOW_DOWNGRADE", "").lower() == "true"
 
+          # Every cask this run writes is checked; the Linux cask can be ahead of the macOS one.
           # An unreadable tap version cannot be ordered, so it blocks the same way a downgrade does.
-          problem = None
-          if cask_path.exists():
+          problems = []
+          for cask in filter(None, (os.environ["CASK_PATH"], os.environ.get("LINUX_PATH"))):
+              cask_path = pathlib.Path("tap") / cask
+              if not cask_path.exists():
+                  continue
               matches = re.findall(r'(?m)^[ \t]*version "([^"]+)"$', cask_path.read_text())
               current = parse_version(matches[0]) if len(matches) == 1 else None
               wanted = parse_version(requested)
               if current is None or wanted is None:
-                  problem = f"Cannot order {requested} against the version in the tap's {cask}"
+                  problems.append(f"Cannot order {requested} against the version in the tap's {cask}")
               elif wanted < current:
-                  problem = f"{cask} would downgrade from {matches[0]} to {requested}"
-          if problem and not allow_downgrade:
-              print(f"::error::{problem} (pass allow_downgrade=true to override)")
+                  problems.append(f"{cask} would downgrade from {matches[0]} to {requested}")
+          for problem in problems:
+              if allow_downgrade:
+                  print(f"::warning::{problem}; continuing because allow_downgrade=true")
+              else:
+                  print(f"::error::{problem} (pass allow_downgrade=true to override)")
+          if problems and not allow_downgrade:
               raise SystemExit(1)
-          if problem:
-              print(f"::warning::{problem}; continuing because allow_downgrade=true")
           PY
           mkdir -p "tap/$(dirname "$CASK_PATH")"
           cp "$CASK_PATH" "tap/$CASK_PATH"
+          if [[ -n "$LINUX_PATH" ]]; then
+            cp "$LINUX_PATH" "tap/$LINUX_PATH"
+          fi
 
           cd tap
           # Match the buf0-bot App’s commit author for tap history/PR attribution.
           git config user.name  "buf0-bot[bot]"
           git config user.email "252831055+buf0-bot[bot]@users.noreply.github.com"
 
+          git add -N "$CASK_PATH" ${LINUX_PATH:+"$LINUX_PATH"}
           if git diff --quiet; then
             echo "Cask already up-to-date for $TAG; nothing to do."
             exit 0
@@ -218,7 +276,7 @@ jobs:
 
           branch="$BRANCH"
           git checkout -b "$branch"
-          git add "$CASK_PATH"
+          git add "$CASK_PATH" ${LINUX_PATH:+"$LINUX_PATH"}
           git commit -m "$TITLE"
           head_sha=$(git rev-parse HEAD)
           git push -u origin "$branch" --force
