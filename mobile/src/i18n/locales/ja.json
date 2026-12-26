@@ -3701,7 +3701,7 @@
       "reopenMrConfirmMessage": "!{{number}} が再オープンされます。"
     },
     "prActionsState": {
-      "behindHint": "マージする前にブランチを更新する",
+      "behindHint": "マージする前にブランチを更新してください",
       "behindLabel": "遅れ",
       "blockedHint": "GitHub がこの PR がブロックされていると報告しています",
       "blockedLabel": "ブロック中",
@@ -3709,13 +3709,13 @@
       "changesRequestedLabel": "変更要求",
       "checkingHint": "GitHub はまだこの PR のマージステータスを計算中です",
       "checkingLabel": "確認中",
-      "checksPassedHint": "チェックは通過しました。マージ可否はマージ前に再確認されます。",
+      "checksPassedHint": "チェックに合格しました。マージ可否はマージ前に再確認されます。",
       "checksPassedLabel": "チェックに合格しました",
-      "closedHint": "この PR は終了しました",
+      "closedHint": "この PR はクローズされています",
       "closedLabel": "クローズ",
       "conflictsHint": "GitHub がマージ競合を報告",
       "conflictsLabel": "競合",
-      "draftHint": "この PR はまだドラフトです",
+      "draftHint": "この PR はまだ下書きです",
       "draftLabel": "下書き",
       "mergeConfirmMessage": "#{{number}} をベースブランチにマージします。",
       "mergeQueueAutoMergeOnHint": "このベースブランチは GitHub マージキューを使用します",
@@ -3727,9 +3727,9 @@
       "mergeStatusUnavailableLabel": "マージ",
       "mergeThrough_one": "#{{number}} までマージ · {{count}} 件の PR",
       "mergeThrough_other": "#{{number}} までマージ · {{count}} 件の PR",
-      "mergeableChecksFailedHint": "GitHub は、この PR はマージできると言っていますが、一部のチェックが失敗しました",
+      "mergeableChecksFailedHint": "GitHub によると、この PR はマージ可能ですが、一部のチェックが失敗しました",
       "mergeableChecksFailedLabel": "チェックに失敗しました",
-      "mergeableChecksPassedHint": "GitHub によると、この PR はマージ可能で、チェックも成功しています",
+      "mergeableChecksPassedHint": "GitHub によると、この PR はマージ可能で、チェックにも合格しています",
       "mergeableChecksPassedLabel": "マージ可能",
       "mergeableChecksPendingHint": "GitHub によると、この PR はマージ可能ですが、チェックはまだ実行中です",
       "mergeableChecksPendingLabel": "チェック保留中",
@@ -3755,7 +3755,7 @@
     },
     "prCheckDetail": {
       "annotations": "注釈",
-      "annotationsTruncated": "最初の 20 個の注釈を表示",
+      "annotationsTruncated": "最初の 20 件の注釈を表示しています",
       "jobsTruncated": "最初の 100 件のジョブを表示しています",
       "noDetails": "表示できる詳細がありません。"
     },
@@ -3860,7 +3860,7 @@
       "runningSection": "実行中",
       "queued": "待機中",
       "inProgress": "進行中",
-      "passedSection": "通過",
+      "passedSection": "成功",
       "neutralSection": "中立",
       "namesAndMore": "{{names}} ほか {{count}} 件",
       "running": "実行中 {{count}} 件",
@@ -3875,7 +3875,7 @@
       "previewNoText": "コードまたは画像のみ",
       "showAll": "すべて表示",
       "commentOnPr": "#{{number}} にコメント…",
-      "allCount": "全て {{count}}",
+      "allCount": "全 {{count}} 件",
       "noUnresolved": "未解決のスレッドはありません。",
       "hideBots": "ボットを非表示",
       "commentActions": "このコメントのその他の操作",
@@ -3967,15 +3967,15 @@
     },
     "prViewPanel": {
       "branchUnavailable": "現在のブランチを取得できません。",
-      "hostUnsupportedPanel": "アプリ内でのレビュー詳細は現在 GitHub と GitLab のリモートに対応しています。「変更」からレビューを作成し、ブラウザーで開いてください。",
-      "supportedRemoteRequired": "このタブでレビュー詳細を表示するには GitHub または GitLab のリモートが必要です。その他の対応ホストでは、「変更」からレビューを作成してブラウザーで開いてください。"
+      "hostUnsupportedPanel": "アプリ内でのレビュー詳細は現在 GitHub と GitLab のリモートに対応しています。「変更点」からレビューを作成し、ブラウザーで開いてください。",
+      "supportedRemoteRequired": "このタブでレビュー詳細を表示するには GitHub または GitLab のリモートが必要です。その他の対応ホストでは、「変更点」からレビューを作成してブラウザーで開いてください。"
     },
     "reviewerPickerDrawer": {
       "loadFailed": "ユーザーの読み込みに失敗しました",
       "noMatches": "一致するユーザーはいません"
     },
     "reviewersSection": {
-      "approved": "承認された",
+      "approved": "承認済み",
       "changesRequested": "変更要求",
       "commented": "コメント済み",
       "dismissed": "却下済み",
@@ -3989,8 +3989,8 @@
     },
     "gitlabMergeState": {
       "mergedHint": "このマージリクエストはすでにマージされています",
-      "closedHint": "このマージリクエストは閉じられています",
-      "draftHint": "このマージリクエストはまだドラフトです",
+      "closedHint": "このマージリクエストはクローズされています",
+      "draftHint": "このマージリクエストはまだ下書きです",
       "conflictsHint": "GitLab がマージの競合を報告しています",
       "approvalRequiredHint": "この MR をマージするには GitLab での承認が必要です",
       "changesRequestedHint": "レビュアーがこのマージリクエストに変更をリクエストしました",
@@ -3999,18 +3999,18 @@
       "checksMustPassLabel": "チェックの合格が必須",
       "checksMustPassHint": "この MR をマージするにはパイプラインの成功が必要です",
       "checksRunningHint": "パイプラインがまだ実行中です",
-      "checkingHint": "GitLab がこのマージリクエストの状態を計算中です",
+      "checkingHint": "GitLab はまだこのマージリクエストの状態を計算中です",
       "blockedHint": "GitLab がこのマージリクエストのブロックを報告しています",
       "unreportedHint": "GitLab から最終的なマージ状態がまだ報告されていません",
-      "mergeableChecksFailedHint": "GitLab ではマージ可能ですが、一部のパイプラインジョブが失敗しています",
-      "mergeableChecksPendingHint": "GitLab ではマージ可能ですが、パイプラインがまだ保留中です",
-      "mergeableHint": "GitLab ではマージ可能です",
+      "mergeableChecksFailedHint": "GitLab によると、この MR はマージ可能ですが、一部のパイプラインジョブが失敗しています",
+      "mergeableChecksPendingHint": "GitLab によると、この MR はマージ可能ですが、パイプラインがまだ保留中です",
+      "mergeableHint": "GitLab によると、この MR はマージ可能です",
       "mergeConfirmMessage": "!{{number}} をベースブランチにマージします。"
     },
     "gitlabActions": {
       "reviewerIdMissing": "GitLab レビュアーのユーザー ID を解決できませんでした。",
       "autoMergeUnsupported": "GitLab のマージリクエストでは自動マージを利用できません。",
-      "markDraftUnsupported": "GitLab のマージリクエストではドラフトへの変更に対応していません。",
+      "markDraftUnsupported": "GitLab のマージリクエストでは下書きへの変更に対応していません。",
       "noRetryableJobs": "再試行可能な失敗した GitLab ジョブが見つかりません。",
       "commentActionUnsupported": "このコメント操作は GitLab のマージリクエストではサポートされていません。"
     },
