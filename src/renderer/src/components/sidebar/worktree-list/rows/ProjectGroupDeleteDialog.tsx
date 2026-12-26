@@ -153,11 +153,7 @@ export function ProjectGroupDeleteDialog({
                 className="mt-0.5"
               />
               <span className="min-w-0 flex-1">
-                <Label
-                  htmlFor={removeProjectsId}
-                  variant="control"
-                  className="block cursor-pointer text-[13px]"
-                >
+                <Label htmlFor={removeProjectsId} variant="dialog" className="block cursor-pointer">
                   {removeContainedProjectCopy}
                 </Label>
                 <span
