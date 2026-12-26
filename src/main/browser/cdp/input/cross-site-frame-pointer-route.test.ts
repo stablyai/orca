@@ -1,8 +1,14 @@
 import type { WebContents } from 'electron'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
 
-it('routes visible desktop mouse moves and clicks into nested cross-site frames without offscreen hover leaves (#81461)', async () => {
+import { runWithRemoteCliPageAdmission } from '../../routing/input-ownership/remote-cli-page-admission'
+import { releaseHeldPageInput } from './guest-direct-key-input'
+import { cdpPointerStateFor, pressCdpPointerButton } from './cdp-pointer-input'
+
+function visibleTab(stalledInput?: string) {
+  let outerTarget = false
+  let stalled = false
   const calls: { method: string; params: Record<string, unknown>; sessionId?: string }[] = []
   const ownerQuad = (x1: number, y1: number, x2: number, y2: number) => [
     x1,
@@ -19,7 +25,19 @@ it('routes visible desktop mouse moves and clicks into nested cross-site frames 
     params: Record<string, unknown> = {},
     sessionId?: string
   ): Promise<unknown> => {
+    const detached = stalled && stalledInput === 'detached'
+    if (detached && sessionId === 'inner-sess' && method === 'Input.dispatchMouseEvent') {
+      throw new Error('Session with given id not found')
+    }
     calls.push({ method, params, sessionId })
+    if (
+      stalled &&
+      sessionId === 'inner-sess' &&
+      method === 'Input.dispatchMouseEvent' &&
+      params.type === stalledInput
+    ) {
+      return new Promise(() => {})
+    }
     switch (method) {
       case 'Target.getTargets':
         return {
@@ -32,9 +50,13 @@ it('routes visible desktop mouse moves and clicks into nested cross-site frames 
         return { frameTree: { frame: { id: 'main' } } }
       case 'Target.attachToTarget':
         return {
-          sessionId: params.targetId === 'outer-oopif' ? 'outer-sess' : 'inner-sess'
+          sessionId:
+            params.targetId === 'outer-oopif' ? 'outer-sess' : detached ? 'new-inner' : 'inner-sess'
         }
       case 'Page.getLayoutMetrics':
+        if (stalled && sessionId === 'inner-sess') {
+          return new Promise(() => {})
+        }
         return { cssVisualViewport: { pageX: 0, pageY: 0 } }
       case 'DOM.getNodeForLocation':
         return { backendNodeId: sessionId === undefined ? 10 : 20 }
@@ -42,7 +64,7 @@ it('routes visible desktop mouse moves and clicks into nested cross-site frames 
         if (sessionId === undefined) {
           return { node: { nodeName: 'IFRAME', frameId: 'outer-oopif' } }
         }
-        if (sessionId === 'outer-sess') {
+        if (sessionId === 'outer-sess' && !outerTarget) {
           return { node: { nodeName: 'IFRAME', frameId: 'inner-oopif' } }
         }
         return { node: { nodeName: 'INPUT' } }
@@ -71,9 +93,23 @@ it('routes visible desktop mouse moves and clicks into nested cross-site frames 
         { processId: 2, origin: 'http://localhost:4000' }
       ]
     },
-    debugger: { sendCommand }
+    debugger: { sendCommand, isAttached: () => true }
   } as unknown as WebContents
 
+  return {
+    guest,
+    calls,
+    aimAtOuter: (value: boolean) => {
+      outerTarget = value
+    },
+    stallInner: () => {
+      stalled = true
+    }
+  }
+}
+
+it('routes visible desktop mouse moves and clicks into nested cross-site frames without offscreen hover leaves (#81461)', async () => {
+  const { guest, calls } = visibleTab()
   await sendGuestCdpCommand(guest, 'Input.dispatchMouseEvent', {
     type: 'mouseMoved',
     x: 150,
@@ -117,3 +153,80 @@ it('routes visible desktop mouse moves and clicks into nested cross-site frames 
     }
   ])
 })
+
+it.each(['layout', 'mouseReleased', 'mouseMoved', 'detached', 'explicit'])(
+  'revoking a press retires it without taking over a later drag (%s)',
+  async (stalledInput) => {
+    const { guest, calls, aimAtOuter, stallInner } = visibleTab(stalledInput)
+    const host = new AbortController()
+    const mouse = (type: string, button: string, buttons: number) =>
+      sendGuestCdpCommand(guest, 'Input.dispatchMouseEvent', {
+        type,
+        x: 150,
+        y: 120,
+        button,
+        buttons,
+        clickCount: 1
+      })
+    const agent = cdpPointerStateFor(guest, 'agent')
+    const cleanup = Promise.withResolvers<void>()
+    pressCdpPointerButton(agent, 'left')
+    await runWithRemoteCliPageAdmission(
+      guest.id,
+      () => {},
+      () =>
+        stalledInput === 'explicit'
+          ? sendGuestCdpCommand(
+              guest,
+              'Input.dispatchMouseEvent',
+              {
+                type: 'mousePressed',
+                x: 30,
+                y: 40,
+                button: 'left',
+                buttons: 1
+              },
+              'client-sess'
+            )
+          : mouse('mousePressed', 'left', 1),
+      {
+        hostRevoked: host.signal,
+        inPageTurn: async (work) => {
+          await work()
+          cleanup.resolve()
+        },
+        releaseHeld: (release) => releaseHeldPageInput(guest, release, async () => () => {})
+      }
+    )
+    aimAtOuter(true)
+    await mouse('mousePressed', 'right', 2)
+    stallInner()
+    vi.useFakeTimers()
+    try {
+      host.abort()
+      await vi.runAllTimersAsync()
+      await cleanup.promise
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(agent.buttons).toBe(0)
+    // A new hit test here would go back to the inner frame rather than finish the drag.
+    aimAtOuter(false)
+    await mouse('mouseReleased', 'right', 0)
+    expect(
+      calls
+        .filter((c) => c.params.type === 'mouseReleased')
+        .map((c) => [c.params.button, c.sessionId])
+    ).toEqual([
+      [
+        'none',
+        stalledInput === 'detached'
+          ? 'new-inner'
+          : stalledInput === 'explicit'
+            ? 'client-sess'
+            : 'inner-sess'
+      ],
+      ['right', 'outer-sess']
+    ])
+  }
+)

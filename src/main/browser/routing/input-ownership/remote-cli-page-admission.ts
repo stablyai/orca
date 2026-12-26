@@ -80,6 +80,11 @@ export function runUnderRemoteCliPageAdmission<T>(webContentsId: number, handle:
   return admission ? messageAdmission.run(admission, handle) : handle()
 }
 
+/** The helper can deliver a host command outside its original RPC call. */
+export function isRemoteCliPageInput(webContentsId: number): boolean {
+  return messageAdmission.getStore() !== undefined || admissions.has(webContentsId)
+}
+
 /** Reject revoked host work; desktop-owned work remains admitted. */
 export function assertRemoteCliPageAccess(webContentsId?: number): void {
   assertRemoteCliBrowserAccess(webContentsId)

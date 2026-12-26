@@ -16,7 +16,18 @@ import {
   type PointerRoute
 } from './cross-site-frame-wheel-flush'
 import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
-import { cdpPointerButtonMask, normalizeCdpPointerButton } from './cdp-pointer-targets'
+import type { CdpPointerOwner } from './cdp-pointer-input'
+import {
+  capturedPointerRoute,
+  isSessionGone,
+  notePointerDelivery,
+  cancelAgentPress
+} from './frame-pointer-capture'
+import {
+  cdpPointerButtonMask,
+  normalizeCdpPointerButton,
+  type CdpPointerButton
+} from './cdp-pointer-targets'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
 import {
   frameOwnerMapping,
@@ -32,8 +43,6 @@ import { isPlainRecord } from '../../../../shared/validation/plain-record'
 // Why: page-level CDP mouse input over a cross-site frame lands in its parent (on offscreen pages
 // and on visible tabs too). Send it to the cross-site frame's own session instead.
 
-// A press keeps its frame until release, as Chromium's mouse capture does for a drag.
-const pressedRouteByGuest = new WeakMap<WebContents, PointerRoute>()
 const hoveredRouteByGuest = new WeakMap<WebContents, PointerRoute>()
 // Off every frame, so a frame the pointer left clears its hover as Chromium's mouse leave does.
 const OFF_FRAME_POINT = { x: -1, y: -1 }
@@ -103,11 +112,6 @@ function isChordPress(params: Record<string, unknown>): boolean {
   return typeof params.buttons === 'number' && (params.buttons & ~own) !== 0
 }
 
-// Chromium's reply when a frame navigated away or the debugger reattached since the session opened.
-function isSessionGone(error: unknown): boolean {
-  return error instanceof Error && /session with given id not found/i.test(error.message)
-}
-
 /** Chromium scales every session's points by the page's scale; only the page itself undoes it. */
 function toFrameInput({ frames, pageScale }: PointerRoute, point: Point): Point {
   const at = toFrame(frames, point)
@@ -149,6 +153,19 @@ async function moveHover(
   }
 }
 
+function guardedInput(
+  webContents: WebContents,
+  send: GuestSessionCdpSender
+): GuestSessionCdpSender {
+  // Routing and each earlier event awaited the page, which may have left the URL this input was
+  // meant for or lost its remote admission; the checks throw before the send, stopping the sequence.
+  return (method, inputParams, inputSessionId) => {
+    assertRemoteCliPageAccess(webContents.id)
+    assertExpectedPageUrlForStep()
+    return send(method, inputParams, inputSessionId)
+  }
+}
+
 async function sendToRoute(
   webContents: WebContents,
   send: GuestSessionCdpSender,
@@ -156,13 +173,7 @@ async function sendToRoute(
   params: Record<string, unknown>,
   point: Point
 ): Promise<unknown> {
-  // Routing and each earlier event awaited the page, which may have left the URL this input was
-  // meant for or lost its remote admission; the checks throw before the send, stopping the sequence.
-  const sendInput: GuestSessionCdpSender = (method, inputParams, inputSessionId) => {
-    assertRemoteCliPageAccess(webContents.id)
-    assertExpectedPageUrlForStep()
-    return send(method, inputParams, inputSessionId)
-  }
+  const sendInput = guardedInput(webContents, send)
   // Input activates the frame and its ancestors, and any of them can open a file picker that only
   // its own session can catch, so cover them before the first event reaches any of them.
   for (const frameSessionId of route.sessions) {
@@ -202,7 +213,12 @@ export async function sendOffscreenPagePointerInput(
   webContents: WebContents,
   send: GuestSessionCdpSender,
   params: Record<string, unknown>,
-  options: { readDeviceMetricsEpoch?: () => number } = {}
+  options: {
+    readDeviceMetricsEpoch?: () => number
+    owner?: CdpPointerOwner
+    intentButton?: unknown
+    releaseAgentPointer?: CdpPointerButton
+  } = {}
 ): Promise<unknown> {
   const { type, x, y } = params
   if (
@@ -218,7 +234,16 @@ export async function sendOffscreenPagePointerInput(
   if (type !== 'mouseWheel') {
     invalidateWheelRouteCache(webContents)
   }
-  const pressed = pressedRouteByGuest.get(webContents)
+  if (options.releaseAgentPointer && type === 'mouseReleased') {
+    return cancelAgentPress(
+      webContents,
+      guardedInput(webContents, send),
+      params,
+      options.releaseAgentPointer
+    )
+  }
+  const owner = options.owner ?? 'person'
+  const pressed = type === 'mouseWheel' ? undefined : capturedPointerRoute(webContents, owner)
   const captured =
     pressed &&
     (type === 'mouseReleased' ||
@@ -258,12 +283,8 @@ export async function sendOffscreenPagePointerInput(
       : await resolvePointerRoute(webContents, send, point, { pressing: type === 'mousePressed' })
     result = await sendToRoute(webContents, currentSend, route, params, point)
   }
-  // Only delivered input moves the capture: a refused release keeps it for cleanup's release.
-  if (type === 'mouseReleased' && !isButtonHeld(params)) {
-    pressedRouteByGuest.delete(webContents)
-  } else if (type === 'mousePressed' || captured) {
-    // Keeps the remapped or reattached frames, so later held events don't repeat the recovery.
-    pressedRouteByGuest.set(webContents, route)
+  if (type === 'mousePressed' || type === 'mouseReleased' || captured) {
+    notePointerDelivery(webContents, owner, params, route, options.intentButton)
   }
   return result
 }

@@ -251,21 +251,19 @@ export async function releaseHeldPageInput(
     const remaining = { ...state }
     releaseCdpPointerButton(remaining, button)
     // Preserve other callers' held buttons when releasing this one.
-    const result = await send(release.method, { ...release.params, buttons: remaining.buttons })
-    // Neutral cancel sends button:'none', so retire the original press ID explicitly to prevent duplicate teardown.
-    forgetRemoteCliHeldMousePress(webContents.id, button)
-    if (remaining.buttons === 0) {
-      // Clear implicit pointer capture in Chromium without delivering a click to the captured control.
-      await send('Input.dispatchMouseEvent', {
-        type: 'mouseMoved',
-        x: -1,
-        y: -1,
-        button: 'none',
-        buttons: 0
-      }).catch(() => {})
+    try {
+      return await sendGuestCdpCommand(
+        webContents,
+        release.method,
+        { ...release.params, buttons: remaining.buttons },
+        undefined,
+        { releaseAgentPointer: button }
+      )
+    } finally {
+      // Revocation retires the press even when its frame has already gone away.
+      forgetRemoteCliHeldMousePress(webContents.id, button)
+      releaseCdpPointerButton(state, button)
     }
-    releaseCdpPointerButton(state, button)
-    return result
   } finally {
     lease.release()
   }

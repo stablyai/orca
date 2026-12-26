@@ -19,9 +19,13 @@ import {
 } from '../../backends/offscreen-page-viewport-capture-gate'
 import { withAgentInputInjection } from '../input/agent-input-injection'
 import { invalidateWheelRouteCache } from '../input/cross-site-frame-wheel-flush'
+import { notePointerDelivery } from '../input/frame-pointer-capture'
 import { sendOffscreenPagePointerInput } from '../input/offscreen-frame-pointer-route'
+import { activeRpcBrowserPagePicker } from '../../agent-browser/session-routing/person-pick-hold'
+import type { CdpPointerButton } from '../input/cdp-pointer-targets'
 import {
   assertRemoteCliPageAccess,
+  isRemoteCliPageInput,
   readRemoteCliAdmittedPage,
   trackRemoteCliInput
 } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -67,7 +71,11 @@ export function sendGuestCdpCommand(
   method: string,
   params?: Record<string, unknown>,
   sessionId?: string,
-  options?: { onMetricsApplied?: (epoch: number) => void; fromDebugger?: boolean }
+  options?: {
+    onMetricsApplied?: (epoch: number) => void
+    fromDebugger?: boolean
+    releaseAgentPointer?: CdpPointerButton
+  }
 ): Promise<unknown> {
   const send = (): Promise<unknown> => {
     // Check and send in one task: isCrashed flips in the task that removes the view.
@@ -115,9 +123,22 @@ export function sendGuestCdpCommand(
         : result
     }
     const inputParams = prepareGuestCdpInput(guest, method, params, sessionId)
-    if (method === 'Input.dispatchMouseEvent' && sessionId === undefined && inputParams) {
+    if (method === 'Input.dispatchMouseEvent' && inputParams) {
       // Page-level CDP mouse input misses cross-site frames on both offscreen and visible tabs (#48525, #67013, #81461).
+      const owner =
+        options?.releaseAgentPointer || isRemoteCliPageInput(guest.id)
+          ? 'agent'
+          : activeRpcBrowserPagePicker()
+      if (sessionId !== undefined) {
+        return sendRaw(method, inputParams, sessionId).then((result) => {
+          notePointerDelivery(guest, owner, inputParams, sessionId)
+          return result
+        })
+      }
       return sendOffscreenPagePointerInput(guest, sendRaw, inputParams, {
+        intentButton: params?.button,
+        owner,
+        releaseAgentPointer: options?.releaseAgentPointer,
         readDeviceMetricsEpoch: () => readGuestDeviceMetricsEpoch(guest)
       })
     }
