@@ -88,11 +88,15 @@ export function browserExtensionHostLabel(pattern: string): string | null {
   return host
 }
 
+function isWildcardHostLabel(label: string): boolean {
+  return label.startsWith('*.') && label.length > 2 && !label.startsWith('*.*.')
+}
+
 function hostLabelCovers(granted: string, candidate: string): boolean {
   if (granted === candidate) {
     return true
   }
-  if (!granted.startsWith('*.') || granted.length <= 2 || granted.startsWith('*.*.')) {
+  if (!isWildcardHostLabel(granted)) {
     return false
   }
   return candidate === granted.slice(2) || candidate.endsWith(granted.slice(1))
@@ -114,11 +118,15 @@ export function browserExtensionHostWarning(
     return { kind: 'allSites' }
   }
   const unique = [...new Set(labels.filter((label): label is string => label !== null))]
+  const wildcards = unique.filter(isWildcardHostLabel)
   return {
     kind: 'sites',
-    hosts: unique.filter(
-      (label) => !unique.some((other) => other !== label && hostLabelCovers(other, label))
-    )
+    hosts:
+      wildcards.length === 0
+        ? unique
+        : unique.filter(
+            (label) => !wildcards.some((other) => other !== label && hostLabelCovers(other, label))
+          )
   }
 }
 
