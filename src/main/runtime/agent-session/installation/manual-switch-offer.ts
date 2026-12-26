@@ -94,8 +94,12 @@ async function execute(
   const { pick, slots, queue } = receipt
   await Promise.all(
     Array.from(batch.rows, async ([id, check]) => {
-      const checked = (reason?: Parameters<Tracking['checked']>[0]) =>
-        tracking.checked(batch.stayed?.(id) === false ? undefined : reason)
+      let attempted = false
+      const checked = (reason?: Parameters<Tracking['checked']>[0]) => {
+        // A move that began can leave a session stopped, whatever account it now shows.
+        const began = attempted && (reason === 'failed' || reason === 'unconfirmed')
+        tracking.checked(began || batch.stayed?.(id) !== false ? reason : undefined)
+      }
       try {
         await batch.prepare?.(id)
         let idleDeadline: number | undefined
@@ -134,6 +138,7 @@ async function execute(
             if (!row.run) {
               return checked('busy')
             }
+            attempted = true
             const result = await row.run()
             checked(moveFailure(result))
             return
@@ -143,7 +148,7 @@ async function execute(
         }
         checked('changed')
       } catch {
-        checked(pick.signal.aborted ? 'changed' : 'failed')
+        checked(attempted ? 'failed' : pick.signal.aborted ? 'changed' : 'read-failed')
       }
     })
   )
