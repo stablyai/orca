@@ -428,8 +428,34 @@ jobs:
                 -f tag_name="$tag" \
                 -f target_commitish="$GITHUB_SHA" \
                 -f previous_tag_name="$previous_tag" \
-                --jq .body > "$notes_file"; then
+                --jq .body > "$notes_file.raw"; then
                 : > "$notes_file"
+              elif node "$GITHUB_WORKSPACE/config/scripts/group-android-release-notes.mjs" \
+                < "$notes_file.raw" > "$notes_file"; then
+                # Why: grouping adds headings, so notes that fit the budget flat can
+                # overflow it grouped — truncation would cut entries off the end. The
+                # flat body always fits when the grouped one doesn't, and loses nothing.
+                # The budget is the writer's real budget (the character cap minus the
+                # verification section), not GitHub's API cap.
+                NOTES_RESERVE="$(verification_section | wc -c | tr -d ' ')" \
+                NOTES_MODULE="$GITHUB_WORKSPACE/config/scripts/create-draft-release.mjs" \
+                  node --input-type=module -e '
+                    const { readFileSync, renameSync } = await import("node:fs")
+                    const { pathToFileURL } = await import("node:url")
+                    const { MAX_RELEASE_BODY_LENGTH } = await import(
+                      pathToFileURL(process.env.NOTES_MODULE).href
+                    )
+                    const budget = MAX_RELEASE_BODY_LENGTH - Number(process.env.NOTES_RESERVE)
+                    const grouped = readFileSync(process.argv[1], "utf8")
+                    const raw = readFileSync(process.argv[2], "utf8")
+                    if (grouped.length > budget && raw.length <= budget) {
+                      renameSync(process.argv[2], process.argv[1])
+                    }
+                  ' -- "$notes_file" "$notes_file.raw"
+              else
+                # Why: a grouping bug must not ship a bare release — fall back to
+                # the flat generated notes rather than an empty body.
+                mv "$notes_file.raw" "$notes_file"
               fi
             fi
             if [ ! -s "$notes_file" ]; then
