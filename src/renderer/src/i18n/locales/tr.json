@@ -4068,7 +4068,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Mobil Emülatör"
+            "372d21d428": "Mobil Emülatör",
+            "shuttingDown": "Kapatılıyor…"
           }
         }
       },
@@ -6622,6 +6623,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "{{agent}} terminalde açılıyor",
+            "queueInChat": "Beklerken mesajları kuyruğa alın.",
+            "switchToChat": "Sohbete geç",
             "dabd226118": "Kapat",
             "34dd5ee38b": "Yeniden dene",
             "ed2a664f8b": "Worktree oluşturulamadı",
@@ -7882,6 +7886,7 @@
             "earlierReading": "Önceki veri: {{time}}",
             "modelWeeklyLimit": "{{model}} haftalık sınırı: {{usage}}",
             "resetsIn": "{{duration}} içinde sıfırlanır",
+            "resetAt": "Sıfırlandı: {{time}}",
             "wslUsageNotShown": "WSL kullanımı henüz gösterilmiyor",
             "refreshProvider": "{{provider}} kullanımını yenile",
             "refreshing": "Yenileniyor…",
@@ -8052,6 +8057,7 @@
             "accounts": "Hesaplar"
           },
           "InlineUsageBars": {
+            "resetAt": "sıfırlandı: {{time}}",
             "resetsIn": "{{duration}} içinde sıfırlanır"
           },
           "UsageDisplayToggle": {
@@ -10570,6 +10576,7 @@
           "dbdb0b0bd8": "Çalışma alanı kimliği geçersiz kılma",
           "d70a5287a4": "Otomatik arama başarısız olursa isteğe bağlı çalışma alanı kimliği geçersiz kılma.",
           "62ab430f94": "Tarayıcınızın DevTools → Network → herhangi bir opencode.ai isteğinden, __Host-console_session dahil tam Cookie başlığını yapıştırın (örn.",
+          "d5267cce63": "). Eski kimlik doğrulama çerezi tek başına yeterli değildir. OpenCode Go kimlik doğrulaması web tabanlıdır ve Windows ile WSL terminalleri arasında paylaşılır.",
           "67e3c33670": "OpenCode Go oturum çerezi",
           "0335bd31d5": "Oran sınırı verilerini almak için __Host-console_session dahil tam opencode.ai Cookie başlığını yapıştırın.",
           "ea631977b5": "OpenCode Go sağlayıcı ayarlarını yapılandırın.",
@@ -18242,6 +18249,8 @@
             "allScope": "Tümü",
             "viewOptionsAriaLabel": "Oturum Geçmişi görünüm seçenekleri",
             "viewOptions": "Görünüm seçenekleri",
+            "viewOptionsChangedAriaLabel": "Oturum Geçmişi görünüm seçenekleri (varsayılana göre {{count}} değişiklik)",
+            "viewOptionsChanged": "Görünüm seçenekleri ({{count}} değişiklik)",
             "agents": "Ajanlar",
             "selectAllAgents": "Tümünü seç",
             "clearAgents": "Temizle",
@@ -18863,6 +18872,7 @@
             "listLabel": "Projeler",
             "noProjects": "Henüz proje yok.",
             "projectDetail": "Proje",
+            "hostsConfigured": "{{count}} ana makine yapılandırıldı",
             "manageProjects": "Projeleri yönet"
           },
           "RunTargetCombobox": {
@@ -19859,6 +19869,8 @@
           "94756f08ba": "Satır içi diff'e geç",
           "c98ce191da": "Bu diff'in açılacak değiştirilmiş taraf dosyası yok",
           "9b80bbe1de": "Dosya sekmesini aç",
+          "executableAdded": "Çalıştırma biti eklendi",
+          "executableRemoved": "Çalıştırma biti kaldırıldı",
           "f0fd4174b5": "Zengin markdown düzenlemeyi kullanmak için dosya sekmesini açın",
           "a10d9b8337": "Dosyayı aç",
           "2076ecfc9c": "Önceki değişiklik",
@@ -21744,7 +21756,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "Kaydedilen çalıştırma ana makinesi artık bu proje kurulumuyla eşleşmiyor.",
-          "projectSetupNotReady": "Seçilen otomasyon ana bilgisayarındaki proje kurulumu {{setupState}}."
+          "projectSetupNotReady": "Seçilen otomasyon ana bilgisayarındaki proje kurulumu {{setupState}}.",
+          "missingProject": "Hedef proje artık kullanılamıyor.",
+          "missingWorkspace": "Hedef çalışma alanı artık kullanılamıyor.",
+          "connectSshHost": "Elle çalıştırmadan önce bu SSH sunucusuna bağlanın.",
+          "sshHostConnecting": "Bu SSH sunucusuna hâlâ bağlanılıyor.",
+          "checkingRemoteServer": "Elle çalıştırmadan önce seçilen uzak sunucu kontrol ediliyor.",
+          "reconnectRemoteServer": "Elle çalıştırmadan önce bu uzak sunucuya yeniden bağlanın.",
+          "remoteServerNotReady": "Seçilen uzak sunucu henüz otomasyonları çalıştırmaya hazır değil."
         },
         "launchSettings": {
           "needsFreshSession": "Aracı başlatma ayarları her çalıştırmada yeni bir oturum gerektirir."
@@ -27104,6 +27123,8 @@
     "title": "Ajanlar",
     "total": "toplam {{count}}",
     "close": "Panoyu kapat",
+    "overWorkspace": "Çalışma alanınızın üzerinde",
+    "escClose": "Kapat",
     "settings": {
       "showIdle": "Boştaki ajanları göster",
       "showIdleCopy": "İşlerini tamamladıklarını bildirmeden 30 dakikadır sessiz kalan ajanları dahil edin. Varsayılan olarak gizlidir."
@@ -29279,6 +29300,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "klasör",
     "table": {
       "lastActive": "Son etkinlik",
       "actions": "İşlemler"
@@ -29310,7 +29332,8 @@
       "moreErrors": "{{value0}} tarama hatası daha"
     },
     "status": {
-      "notManaged": "Yönetilmiyor"
+      "notManaged": "Yönetilmiyor",
+      "keepFolder": "Koru: klasör"
     },
     "chart": {
       "folderSizes": "Klasör boyutları",
@@ -29337,6 +29360,7 @@
     "delete": {
       "pending": "Silme işlemi devam ediyor.",
       "main": "Ana worktree korunuyor.",
+      "folder": "Klasör projeleri korunuyor.",
       "unmanaged": "Bu çalışma alanı artık Orca tarafından yönetilmiyor.",
       "unavailable": "Bu çalışma alanı korunuyor veya kullanılamıyor."
     },
@@ -30371,7 +30395,9 @@
       "openSome": "{{n}} tanesini aç",
       "open": "Aç",
       "later": "Daha sonra",
-      "hide": "Bir daha gösterme"
+      "hide": "Bir daha gösterme",
+      "handedOver_one": "{{count}} düzenleme artık WSL ana makinesindeki kendi çalışma alanında. Orada görmüyorsanız Orca’yı yeniden başlatın.",
+      "handedOver_other": "{{count}} düzenleme artık WSL ana makinesindeki kendi çalışma alanında. Orada görmüyorsanız Orca’yı yeniden başlatın."
     }
   },
   "automations": {

@@ -4105,7 +4105,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "手機模擬器"
+            "372d21d428": "手機模擬器",
+            "shuttingDown": "正在關閉…"
           }
         }
       },
@@ -18953,6 +18954,7 @@
             "listLabel": "專案",
             "noProjects": "尚無專案。",
             "projectDetail": "專案",
+            "hostsConfigured": "已設定 {{count}} 台主機",
             "manageProjects": "管理專案"
           },
           "RunTargetCombobox": {
@@ -21836,7 +21838,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "儲存的執行主機與此專案設定不再相符。",
-          "projectSetupNotReady": "所選自動化主機上的專案設定目前為 {{setupState}}。"
+          "projectSetupNotReady": "所選自動化主機上的專案設定目前為 {{setupState}}。",
+          "missingProject": "目標專案已無法使用。",
+          "missingWorkspace": "目標工作區已無法使用。",
+          "connectSshHost": "請先連線至此 SSH 主機，再手動執行。",
+          "sshHostConnecting": "此 SSH 主機仍在連線中。",
+          "checkingRemoteServer": "手動執行前，正在檢查所選的遠端伺服器。",
+          "reconnectRemoteServer": "請先重新連線至此遠端伺服器，再手動執行。",
+          "remoteServerNotReady": "所選的遠端伺服器尚未準備好執行自動化。"
         },
         "launchSettings": {
           "needsFreshSession": "代理程式啟動設定要求每次執行都使用新工作階段。"
@@ -30677,7 +30686,8 @@
       "openSome": "開啟 {{n}} 處",
       "open": "開啟",
       "later": "稍後",
-      "hide": "不再顯示"
+      "hide": "不再顯示",
+      "handedOver_other": "{{count}} 處編輯現已位於 WSL 主機上其所屬的工作區中。如果在那裡看不到，請重新啟動 Orca。"
     },
     "leftOut": {
       "remove": "從這台電腦移除",
@@ -30701,6 +30711,17 @@
       "changeSettingToo": "只變更「工作樹位置」還不夠：上方列出的其他資料夾也在 {{distro}} 之外。",
       "changeSetting": "請在專案設定中將「工作樹位置」改為 {{distro}} 內的資料夾，或將其清空。然後再重新檢查。",
       "openSettings": "開啟專案設定"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "部分分頁和未儲存的編輯內容會留在這台電腦上。此資料夾可用時，它們就會回來。",
+      "folderMissing": "部分分頁會留在這台電腦上。此資料夾可用時，它們就會回來。",
+      "hostOutdated": "在 {{distro}} 主機更新之前，部分分頁會留在這台電腦上。",
+      "notTaken": "部分分頁會留在這台電腦上。",
+      "textAtNextStart": "此工作區中未儲存的編輯內容會在下次啟動 Orca 時開啟。",
+      "outputKept": "其終端機分頁會以新的 shell 開啟。先前的輸出會留在這台電腦上。",
+      "chatsKept": "其聊天位於側邊欄的「已移至 WSL 主機」下。",
+      "close": "關閉",
+      "hostHasTabs": "部分分頁會留在這台電腦上，因為此工作區已有自己的分頁。若要將其終端機和瀏覽器分頁帶過來，請關閉這裡的所有分頁，然後重新啟動 Orca。"
     }
   },
   "automations": {
