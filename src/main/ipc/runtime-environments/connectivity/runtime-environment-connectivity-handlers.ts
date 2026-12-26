@@ -1,5 +1,4 @@
-import { resolveBootstrapPairing } from '../pairing/bootstrap-pairing-resolve'
-import type { BootstrapPairingProbe } from '../../../../shared/remote-runtime/pairing/bootstrap-pairing-probe'
+import { probeBootstrapPairing } from '../pairing/bootstrap-pairing-resolve'
 import { connectRelayedWslHost, relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
@@ -69,6 +68,7 @@ import {
   liftSshUserDisconnectForEnvironment
 } from '../../ssh/ssh-host-user-disconnect'
 import { observeWslOrcadHostResponse } from '../../../wsl/orcad/wsl-orcad-host-environments'
+import { getWslHostService } from '../../../wsl/host-lifecycle/wsl-host-service-instance'
 import {
   assertWslHostReachable,
   isGatedOffWslHost
@@ -143,17 +143,9 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       return result
     }
   )
-  // The new server's state only; the resolved link (with its token) never leaves main.
   ipcMain.handle(
     'runtimeEnvironments:probeBootstrapPairing',
-    async (_event, args: { pairingCode: unknown }): Promise<BootstrapPairingProbe> => {
-      const code = typeof args?.pairingCode === 'string' ? args.pairingCode : ''
-      const resolved = await resolveBootstrapPairing(code)
-      if (resolved.state === 'not-bootstrap') {
-        return { state: 'invalid', reason: 'not-a-bootstrap-link' }
-      }
-      return resolved.state === 'ready' ? { state: 'ready' } : resolved
-    }
+    (_event, args: { pairingCode: unknown }) => probeBootstrapPairing(args?.pairingCode)
   )
   ipcMain.handle(
     'runtimeEnvironments:bindTeammateView',
@@ -179,6 +171,7 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       closeLegacySelectorTransport(args.selector, environment.id)
       // Also clear the managed host SSH connection shown in Settings (#30085).
       await disconnectManagedHostOfEnvironmentForUser(environment, runtimeLayer)
+      getWslHostService()?.disconnectedByUser(environment.id)
       return { disconnected: redactRuntimeEnvironment(environment) }
     }
   )

@@ -9,7 +9,7 @@ import {
   type RepoSelectorHiddenPreference
 } from '../workspaces/catalog/repo-selector-match'
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
-import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { teardownStops } from '../workspaces/removal/owned-session-teardown-policy'

@@ -85,3 +85,12 @@ export async function resolveBootstrapPairing(
     })
   }
 }
+
+/** The new server's state only; the resolved link (with its token) never leaves main. */
+export async function probeBootstrapPairing(pairingCode: unknown): Promise<BootstrapPairingProbe> {
+  const resolved = await resolveBootstrapPairing(typeof pairingCode === 'string' ? pairingCode : '')
+  if (resolved.state === 'not-bootstrap') {
+    return { state: 'invalid', reason: 'not-a-bootstrap-link' }
+  }
+  return resolved.state === 'ready' ? { state: 'ready' } : resolved
+}

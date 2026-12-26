@@ -3,9 +3,9 @@ import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/con
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { makePty, makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
-import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
+import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
 
-vi.mock('../../../ipc/worktrees/worktree-remote', () => ({
+vi.mock('../../../git/remotes/worktree-push-target-materialization', () => ({
   materializeWorktreePushTargetRemote: vi.fn()
 }))
 
