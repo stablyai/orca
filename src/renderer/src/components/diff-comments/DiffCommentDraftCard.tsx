@@ -116,7 +116,13 @@ export function DiffCommentDraftCard({
     if (typeof ResizeObserver === 'undefined') {
       return
     }
+    // A carried-over note mounts in a hidden zone, where the height of its text reads as zero.
+    let unmeasured = bodyRef.current !== ''
     const observer = new ResizeObserver(() => {
+      if (unmeasured && textarea?.getClientRects().length) {
+        unmeasured = false
+        resizeDraftTextarea(textarea)
+      }
       onContentResizeRef.current?.()
     })
     observer.observe(card)
