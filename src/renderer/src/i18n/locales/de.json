@@ -3909,7 +3909,7 @@
                       "suppression": "Die entfernte Laufzeitumgebung aktualisieren, um die Verknüpfung mit GitHub-Pull-Requests aufzuheben"
                     }
                   },
-                  "dismissRenameError": "Aktualisiere die Remote-Laufzeit, um Fehler der automatischen Benennung auszublenden"
+                  "dismissRenameError": "Aktualisiere die entfernte Laufzeitumgebung, um Fehler der automatischen Benennung auszublenden"
                 }
               }
             }
@@ -22995,7 +22995,7 @@
         "thisComputer": "dieser Computer"
       },
       "remoteTerminal": {
-        "connectionClosed": "Verbindung zur Remote-Laufzeit geschlossen.",
+        "connectionClosed": "Verbindung zur entfernten Laufzeitumgebung geschlossen.",
         "streamClosed": "Remote-Terminal-Stream geschlossen.",
         "streamEnded": "Remote-Terminal-Stream beendet.",
         "streamStopped": "Der Remote-Terminal-Stream reagiert nicht mehr."
@@ -23017,7 +23017,7 @@
       },
       "errors": {
         "hostChangedInFlight": "Der Host hat sich geändert, während {{method}} ausgeführt wurde. Aktualisiere die Ansicht, um zu prüfen, ob der Aufruf ausgeführt wurde.",
-        "linearFilterUpdateRequired": "Diese entfernte Laufzeit muss aktualisiert werden, um Linear-Issues zu filtern.",
+        "linearFilterUpdateRequired": "Diese entfernte Laufzeitumgebung muss aktualisiert werden, um Linear-Issues zu filtern.",
         "quickOpenUpdateRequired": "Die Schnellöffnen-Suche erfordert einen neueren gekoppelten Orca-Host. Aktualisiere den Remote-Host und verbinde dich erneut.",
         "remoteDownloadUpdateRequired": "Der Remote-Dateidownload erfordert einen neueren Orca-Server. Aktualisiere den Headless-Server und versuche es erneut."
       },
