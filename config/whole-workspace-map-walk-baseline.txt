@@ -89,7 +89,7 @@
 2 src/renderer/src/store/slices/editor/closing/recently-closed-editor-tabs.ts
 1 src/renderer/src/store/slices/editor/git/open-conflict-review.ts
 1 src/renderer/src/store/slices/editor/hydration/hydrate-editor-session.ts
-1 src/renderer/src/store/slices/editor/hydration/hydrated-editor-session-state.ts
+1 src/renderer/src/store/slices/editor/hydration/restored-session-files.ts
 2 src/renderer/src/store/slices/editor/markdown/markdown-preview-actions.ts
 1 src/renderer/src/store/slices/editor/opening/open-file-mutations.ts
 1 src/renderer/src/store/slices/editor/tabs/editor-tab-close-through-layout-owner.ts
