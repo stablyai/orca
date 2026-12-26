@@ -15,7 +15,8 @@ import {
   type BotLookAround
 } from '../../../../../../shared/bots/look-around/bot-look-around'
 import type { Bot } from '../../../../../../shared/bot-types'
-import { resolve, suggest } from '../../../../../bots/look-around/bot-look-around-state'
+import { resolve } from '../../../../../bots/look-around/bot-look-around-state'
+import { suggestFromLook } from '../../../../../bots/look-around/bot-look-around-suggest'
 import {
   markUpNextSeen,
   upNextUnseenByBot
@@ -97,17 +98,12 @@ export const BOT_LOOK_AROUND_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotSuggest,
     handler: (params, context) => {
-      const { runtime } = context
-      const caller = callerOf(params.callerSessionId, context)
-      const botId = caller ? runtime.lookAround.botOfLook(caller) : null
-      if (!caller || !botId) {
-        throw new InvalidArgumentError('Only a look-around run can suggest next steps.')
-      }
-      const { callerSessionId: _caller, ...input } = params
-      const outcome = runtime.lookAround.update(botId, (state) => {
-        const next = suggest(state, caller, input, Date.now())
-        return { state: next.state, result: next.outcome }
-      })
+      const { callerSessionId, ...input } = params
+      const outcome = suggestFromLook(
+        context.runtime.lookAround,
+        callerOf(callerSessionId, context) ?? '',
+        input
+      )
       if (!outcome.ok) {
         throw new InvalidArgumentError(outcome.refusal)
       }
