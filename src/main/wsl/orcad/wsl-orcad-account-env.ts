@@ -27,7 +27,7 @@ export type WslOrcadAccountEnvDependencies = {
   /** The pointer-only env a non-Claude pane gets, so a typed `claude` still follows the account. */
   claudeTerminalEnv(target: WslAccountTarget): Record<string, string>
   /** The selected Codex account's home (a UNC or guest path); null on System default. */
-  prepareCodexHome(target: WslAccountTarget): Promise<string | null>
+  prepareCodexHome(target: WslAccountTarget, purpose: 'launch' | 'push'): Promise<string | null>
   /** Whether an Orca-managed Claude or Codex account is selected for the distro. */
   managedAccountSelected(target: WslAccountTarget): boolean
   /** Tells the user the selected account was not applied: the distro's orcad predates it. */
@@ -99,7 +99,7 @@ export async function prepareWslOrcadAccountEnv(
   } else {
     Object.assign(env, accountKeysOf(dependencies.claudeTerminalEnv(target)))
   }
-  const codexHome = await dependencies.prepareCodexHome(target)
+  const codexHome = await dependencies.prepareCodexHome(target, purpose)
   const guestHome = codexHome ? guestCodexHomePath(codexHome, distro) : null
   if (guestHome) {
     // Do not mark ORCA_CODEX_HOME: orcad strips CODEX_HOME when they match.

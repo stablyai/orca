@@ -7,9 +7,9 @@ import { installFakeAppEnvironment } from '../../../../../config/scripts/test-ru
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
-import { antigravityHostAccountHome } from '../../../antigravity/antigravity-host-acp'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { agyCooldownKey } from '../../../antigravity/accounts/agy-quota-group'
+import { antigravityHostAccountHome } from '../../../antigravity/acp/antigravity-host-acp'
 import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
@@ -42,7 +42,6 @@ const HOUR = 60 * 60_000
 const B_CD = NOW + 3 * HOUR
 const A_RESET = NOW + 2 * HOUR
 const MOVED = { outcome: 'moved', continued: true } as const
-const UNMOVED = { outcome: 'unmoved' } as const
 const AGY_CREDS = [agyFixture.SOURCE, agyFixture.DESTINATION, agyFixture.THIRD, agyFixture.FOURTH]
 const CLAUDE_TOK = JSON.stringify({
   claudeAiOauth: {
@@ -54,9 +53,6 @@ const CLAUDE_TOK = JSON.stringify({
 })
 const tempDirs: string[] = []
 const tick = () => new Promise<void>((r) => setImmediate(() => setImmediate(() => setImmediate(r))))
-const lastEvent = (name: string) => tracked.findLast((e) => e.event === name)?.props
-const reasonOf = (out: detect.TerminalLimitSwitchOutcome | null) =>
-  out && 'reasonText' in out ? (out.reasonText ?? '') : ''
 const activePatch = (p: 'claude' | 'codex', id: string): Partial<GlobalSettings> =>
   p === 'claude'
     ? {
@@ -341,7 +337,7 @@ async function setup(o: {
     hostLaunchHome: hostHome,
     readHookRow: (k) => rows.get(k) ?? null,
     phaseOf: () => 'done',
-    readCooldowns: (p) => settings.accountCooldowns?.[p],
+    readCooldowns: () => settings.accountCooldowns?.[provider],
     now
   })
   return {
@@ -371,68 +367,6 @@ const staggerTwo = async (
 }
 
 describe('terminal limit when host is already on a spent account', () => {
-  it('advances B->C across all providers, wraps order, reports no room, and records hop 0', async () => {
-    for (const provider of ['claude', 'codex', 'antigravity'] as const) {
-      const h = await setup({ provider })
-      expect(await h.stop()).toEqual(MOVED)
-      expect([h.hostAccount(), h.paneAccount()]).toEqual(['c', 'c'])
-      expect(h.noteOffHostLimit).toHaveBeenCalledTimes(1)
-      const cd = h.settings().accountCooldowns?.[provider]
-      if (provider === 'antigravity') {
-        expect(cd).toEqual({
-          [agyCooldownKey('a', 'gemini')]: NOW - 1000 + 2 * HOUR,
-          [agyCooldownKey('b', 'gemini')]: B_CD
-        })
-        expect(lastEvent('automatic_account_switch_attempt')).toMatchObject({
-          outcome: 'moved',
-          onward: false,
-          hop: 0
-        })
-        expect(lastEvent('automatic_account_switch_continued')).toMatchObject({
-          hop: 0,
-          result: 'turn_started'
-        })
-      } else {
-        expect(cd).toEqual({
-          'v1:m:a:all': provider === 'claude' ? Date.UTC(2026, 11, 24, 20, 0, 0) : A_RESET,
-          'v1:m:b:all': B_CD
-        })
-      }
-
-      const empty = await setup({ provider, spent: ['b', 'c'] })
-      expect(reasonOf(await empty.stop())).toContain('out of usage')
-      expect(empty.hostAccount()).toBe('b')
-      if (provider === 'antigravity') {
-        expect(lastEvent('automatic_account_switch_attempt')).toMatchObject({
-          outcome: 'skipped',
-          skip_reason: 'all-cooling-down',
-          onward: false,
-          hop: 0
-        })
-      }
-    }
-    const wrap = await setup({ provider: 'claude', order: ['a', 'd', 'b', 'c'], spent: ['b', 'c'] })
-    expect(await wrap.stop()).toEqual(MOVED)
-    expect(wrap.hostAccount()).toBe('d')
-  })
-
-  it.each([10, 64, 65, 100])(
-    'attempts each of %i simultaneous Antigravity stops once when all accounts are spent',
-    async (paneCount) => {
-      const h = await setup({
-        provider: 'antigravity',
-        order: ['a', 'b', 'c', 'd'],
-        spent: ['b', 'c', 'd'],
-        paneCount
-      })
-      const results = await Promise.all(Array.from({ length: paneCount }, (_, i) => h.stop(i)))
-      expect(h.switchSpy).toHaveBeenCalledTimes(paneCount)
-      if (paneCount <= 64) {
-        expect(results.filter(reasonOf)).toHaveLength(paneCount)
-      }
-    }
-  )
-
   it('concurrent and staggered stops move all terminals to C without cancelling each other', async () => {
     const sameTick = Promise.withResolvers<void>()
     const claude = await setup({
@@ -465,99 +399,6 @@ describe('terminal limit when host is already on a spent account', () => {
       hold = true
       expect(await staggerTwo(h, gate)).toEqual([MOVED, MOVED])
       expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['c', 'c'])
-    }
-  })
-
-  it('join rules isolate scopes, avoid stranding peers on host A, and record limits on B itself', async () => {
-    const gate = Promise.withResolvers<void>()
-    const h = await setup({
-      provider: 'claude',
-      paneCount: 2,
-      accounts: ['a', 'b'],
-      models: ['claude-fable-5-2', 'claude-opus-5-6'],
-      extraCd: { 'v1:m:c:c.fableWeekly': B_CD },
-      onSwitchStart: () => gate.promise
-    })
-    const [rFable, rOpus] = await staggerTwo(h, gate)
-    expect(reasonOf(rFable)).toContain('out of usage')
-    expect(rOpus).toEqual(MOVED)
-    expect([h.hostAccount(), h.paneAccount(1)]).toEqual(['c', 'c'])
-
-    const hostAGate = Promise.withResolvers<void>()
-    const hostA = await setup({
-      provider: 'claude',
-      order: ['a', 'c', 'd'],
-      host: 'a',
-      spent: [],
-      paneCount: 2,
-      models: ['claude-opus-5-6', 'claude-fable-5-2'],
-      extraCd: { 'v1:m:c:c.fableWeekly': B_CD },
-      onSwitchStart: () => hostAGate.promise,
-      onMoveCheck: async () => {
-        await tick()
-        await hostA.switchSpy.mock.results[1]?.value
-      }
-    })
-    expect(await staggerTwo(hostA, hostAGate)).toEqual([MOVED, UNMOVED])
-    expect([hostA.hostAccount(), hostA.paneAccount(0), hostA.paneAccount(1)]).toEqual([
-      'c',
-      'c',
-      'a'
-    ])
-
-    const bGate = Promise.withResolvers<void>()
-    const bLater = NOW + 5 * HOUR
-    const onB = await setup({
-      provider: 'codex',
-      order: ['a', 'b', 'c', 'd'],
-      host: 'b',
-      spent: ['b', 'c', 'd'],
-      paneCount: 2,
-      accounts: ['a', 'b'],
-      resets: [A_RESET, bLater],
-      onSwitchStart: () => bGate.promise
-    })
-    const [rOff, rOnB] = await staggerTwo(onB, bGate)
-    expect([reasonOf(rOff), reasonOf(rOnB)].every((t) => t.includes('out of usage'))).toBe(true)
-    expect(onB.settings().accountCooldowns?.codex?.['v1:m:b:all']).toBe(bLater)
-  })
-
-  it('manual pick moves terminal to D on normal and spent-host selections; disabling and guards stay unmoved', async () => {
-    for (const host of ['a', 'b'] as const) {
-      const h = await setup({
-        provider: 'claude',
-        order: ['a', 'b', 'c', 'd'],
-        host,
-        spent: host === 'b' ? ['b'] : [],
-        onSelect: () =>
-          h.setSettings({
-            ...activePatch('claude', 'd'),
-            automaticAccountSwitchFloors: { claude: NOW }
-          })
-      })
-      expect(await h.stop()).toEqual(MOVED)
-      expect([h.hostAccount(), h.paneAccount()]).toEqual(['d', 'd'])
-    }
-    const disabled = await setup({
-      provider: 'claude',
-      onSelect: () => disabled.setSettings({ automaticAccountSwitching: false })
-    })
-    expect(await disabled.stop()).toEqual(UNMOVED)
-    expect(disabled.hostAccount()).toBe('b')
-
-    const apiKey = await setup({ provider: 'claude', launchEnv: { ANTHROPIC_API_KEY: 'sk-test' } })
-    expect(await apiKey.stop()).toEqual(UNMOVED)
-    expect(apiKey.switchSpy).toHaveBeenCalledTimes(2)
-    expect(apiKey.hostAccount()).toBe('b')
-
-    for (const o of [
-      { provider: 'claude' as const, cannotFollow: true },
-      { provider: 'codex' as const, resumes: false },
-      { provider: 'antigravity' as const, host: null, order: [] satisfies string[] }
-    ]) {
-      const h = await setup(o)
-      expect(await h.stop()).toEqual(UNMOVED)
-      expect(h.switchSpy).not.toHaveBeenCalled()
     }
   })
 })

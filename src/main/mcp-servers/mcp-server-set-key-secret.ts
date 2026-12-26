@@ -81,14 +81,6 @@ async function resolveDaemonStartSecret(): Promise<Buffer> {
   return runOnly
 }
 
-/** Test-only: forget every key, as a restarted process would. */
-export function _resetMcpServerSetKeySecretForTests(): void {
-  secret = null
-  runOnly = null
-  daemonStartKey = null
-  inFlightDaemonKey = null
-}
-
 function sealingStore(): SecretStore | null {
   if (!hasSecretStore()) {
     return null

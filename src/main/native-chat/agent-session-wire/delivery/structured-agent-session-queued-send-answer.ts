@@ -7,7 +7,6 @@ import {
   mailRejectionRetry,
   dispatchWasWithdrawn
 } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
-import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import type { SqlJournalQueuedMessages } from '../../agent-session-journal/store/journal-sql-queued-messages'
 
 type SendAnswerJournal = {
@@ -148,21 +147,4 @@ export async function structuredSendAnswer(
         ? { kind: 'refused' }
         : { kind: 'unknown' }
   }
-}
-
-/** Absent is asked again after the chat's lane, and proves nothing while the host still runs the send. */
-export async function settledStructuredSendAnswer(
-  host: Pick<StructuredAgentSessionHost, 'sendAnswer' | 'serialize' | 'holdsSend'>,
-  sessionId: string,
-  operationId: string
-): Promise<StructuredSendAnswer> {
-  const answer = await host.sendAnswer(sessionId, operationId)
-  if (answer.kind !== 'absent') {
-    return answer
-  }
-  await host.serialize(sessionId, async () => {})
-  // Read first: a send that ends during the read below has recorded its answer by then.
-  const held = host.holdsSend(sessionId, operationId)
-  const settled = await host.sendAnswer(sessionId, operationId)
-  return held && settled.kind === 'absent' ? { kind: 'unreadable' } : settled
 }

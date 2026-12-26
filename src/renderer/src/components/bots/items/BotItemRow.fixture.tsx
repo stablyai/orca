@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import { BotItemRow } from './BotItemRow'
 
 const now = Date.now()

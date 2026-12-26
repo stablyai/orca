@@ -1,3 +1,4 @@
+import type { RefObject } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -37,7 +38,8 @@ export function NativeChatQuestionCardHeader({
   disabled,
   cancelDisabled,
   onCollapse,
-  onCancel
+  onCancel,
+  headerRef
 }: {
   index: number
   total: number
@@ -47,6 +49,7 @@ export function NativeChatQuestionCardHeader({
   onCollapse?: () => void
   /** Without it (nothing to dismiss) there is no ×. */
   onCancel?: () => void
+  headerRef?: RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
   const actions =
@@ -84,7 +87,11 @@ export function NativeChatQuestionCardHeader({
     </div>
   )
   return total > 1 ? (
-    <div data-native-chat-dock-pinned className={cn('shrink-0', HEADER_FOCUS_CLASSES)}>
+    <div
+      ref={headerRef}
+      data-native-chat-dock-pinned
+      className={cn('shrink-0', HEADER_FOCUS_CLASSES)}
+    >
       <div className="flex items-center justify-between gap-2 pt-2.5 pr-3 pb-0.5 pl-4">
         <span
           dir="ltr"
@@ -105,6 +112,7 @@ export function NativeChatQuestionCardHeader({
     </div>
   ) : (
     <div
+      ref={headerRef}
       data-native-chat-dock-pinned
       className={cn(
         'flex shrink-0 items-start gap-2 pt-3 pb-1.5 pl-4',

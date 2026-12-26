@@ -12,10 +12,9 @@ import {
 import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usage-schema'
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
 import { legacyJournalRetirementTelemetrySchema } from './schemas/telemetry-legacy-journal-retirement-schema'
-import {
-  chatHistoryCleanupRunSchema,
-  deletedChatsDiscardSchema
-} from './schemas/telemetry-deleted-chats-event-schemas'
+import { botOutcomeEventSchemas } from './schemas/telemetry-bot-outcome-schemas'
+import { gitPackRepackSchema } from './schemas/telemetry-git-repack-event-schema'
+import * as deletedChats from './schemas/telemetry-deleted-chats-event-schemas'
 import {
   agentDashboardActiveSchema,
   agentDashboardEnabledSchema,
@@ -26,7 +25,7 @@ import {
   agentPromptSentSchema,
   agentStartedSchema,
   activityBarPositionChangedSchema,
-  appLaunchEventSchemas,
+  appEventSchemas,
   appStarredOrcaSchema,
   featureInteractionUsageBucketReachedSchema,
   repoAddedSchema,
@@ -71,6 +70,7 @@ import {
 } from './schemas/telemetry-feature-education-event-schemas'
 import { workflowOutcomeEventSchemas } from './schemas/telemetry-workflow-outcome-schemas'
 import {
+  botItemRestoreOutcomeSchema,
   chatUiFeatureTipActionSchema,
   chatUiFeatureTipExposureSchema,
   agentDefaultSurfaceChangedSchema,
@@ -153,7 +153,7 @@ export const eventSchemas = {
   agent_dashboard_active: agentDashboardActiveSchema,
   agent_dashboard_enabled: agentDashboardEnabledSchema,
   agent_dashboard_opened: agentDashboardOpenedSchema,
-  ...appLaunchEventSchemas,
+  ...appEventSchemas,
   activity_bar_position_changed: activityBarPositionChangedSchema,
   app_starred_orca: appStarredOrcaSchema,
   star_nag_outcome: starNagOutcomeEventSchema,
@@ -210,6 +210,7 @@ export const eventSchemas = {
   app_rail_intro_action: appRailSchemas.appRailIntroActionSchema,
 
   ...nativeChatEventSchemas,
+  bot_item_restore_outcome: botItemRestoreOutcomeSchema,
   mobile_session_opened: mobileSessionOpenedSchema,
 
   telemetry_opted_in: telemetryOptedInSchema,
@@ -283,8 +284,10 @@ export const eventSchemas = {
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
   legacy_journal_retirement: legacyJournalRetirementTelemetrySchema,
-  chat_history_cleanup_run: chatHistoryCleanupRunSchema,
-  deleted_chats_discard: deletedChatsDiscardSchema,
+  chat_history_cleanup_run: deletedChats.chatHistoryCleanupRunSchema,
+  deleted_chats_discard: deletedChats.deletedChatsDiscardSchema,
+
+  git_pack_repack: gitPackRepackSchema,
 
   plugin_installed: pluginInstalledSchema,
 
@@ -293,6 +296,7 @@ export const eventSchemas = {
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
 
   ...automaticAccountSwitchEventSchemas,
+  ...botOutcomeEventSchemas,
   ...browserExtensionsEventSchemas,
   ...agentHookLifecycleEventSchemas
 } as const

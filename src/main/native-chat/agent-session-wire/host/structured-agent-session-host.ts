@@ -259,7 +259,7 @@ export class StructuredAgentSessionHost {
     })
 
   send = this.conversationCommands.send
-  holdsSend = this.conversationCommands.holdsSend
+  closeLostSend = this.conversationCommands.closeLostSend
 
   queuedMessageSend = this.queued.queuedMessageSend
   queuedMessagesSendAll = this.queued.queuedMessagesSendAll

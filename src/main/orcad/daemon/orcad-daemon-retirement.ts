@@ -7,7 +7,7 @@ import {
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { listOrcadDaemonWork } from '../diagnostics/orcad-terminal-census'
-import type { DaemonIdleRetirementResult } from '../../daemon/providers/adapter/daemon-pty-runtime-state'
+import type { DaemonIdleRetirementResult } from '../../daemon/providers/adapter/daemon-pty-adapter-options'
 import type { OrcadDaemonRetirementVerdict } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS } from '../host-lifecycle/managed-stop/orcad-stop-deadlines'
 

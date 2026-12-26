@@ -1,13 +1,13 @@
-import { isHome } from '../../../src/shared/bots/bot-homes'
-import { botPreviewFacts } from '../../../src/shared/bots/bot-collapsed-preview'
+import { isHome } from '../../../src/shared/bots/workspaces/bot-homes'
+import { botPreviewFacts } from '../../../src/shared/bots/sidebar/bot-collapsed-preview'
 import { hostBotActivity } from './work/host-bot-activity'
-import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
-import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
-import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/bot-row-status'
+import { accessRequestPerson } from '../../../src/shared/bots/access/bot-access-request'
+import { getBotSidebarEntries } from '../../../src/shared/bots/sidebar/bot-sidebar-entries'
+import { foldBotStatus, type BotRowStatus } from '../../../src/shared/bots/sidebar/bot-row-status'
 import {
   botFoldLiveStatus,
   countLiveBotWorkspaces
-} from '../../../src/shared/bots/bot-sidebar-workspaces'
+} from '../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
@@ -15,9 +15,9 @@ import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
 import { botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
-import { matchBotSearchText } from '../../../src/shared/bots/bot-sidebar-search'
+import { matchBotSearchText } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
 import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
-import { botTemplateText } from '../../../src/shared/bots/bot-template-text'
+import { botTemplateText } from '../../../src/shared/bots/create/bot-template-text'
 import type { ListedHostBots } from './host-bot-listing'
 import {
   drawHostBotGroupEntry,
@@ -27,9 +27,9 @@ import {
 import { hostBotWorkerLines, type lazyHostBotLineage } from './work/host-bot-worker-lines'
 import { readersRows } from './mobile-bot-row-line'
 import { hostBotChatItems } from './host-bot-chat-items'
-import { botLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
+import { botLineLive } from '../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
 import { hostBotFoldKey } from './host-bot-fold-key'
-import { botListsUnderRow } from '../../../src/shared/bots/bot-sidebar-tree'
+import { botListsUnderRow } from '../../../src/shared/bots/sidebar/bot-sidebar-tree'
 import { hostBotsKey } from './core/host-bots-read'
 import { hostBotTreeKey } from './chat-tree/bot-chat-tree-reads'
 
@@ -134,7 +134,7 @@ export function drawHostBotEntries(
     const { bot } = entry
     // Its fold lists every worker; its status counts the reader's own work alone.
     const othersWork = listing.othersWork?.[bot.id]
-    const { statusWorkers, allLines, lines, branches } = hostBotWorkerLines({
+    const { statusWorkers, allLines, lines, chatBranches } = hostBotWorkerLines({
       listing,
       botId: bot.id,
       homeId: home.id,
@@ -180,23 +180,28 @@ export function drawHostBotEntries(
     const tree =
       !listsUnder || query ? undefined : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
     // Until its first read lands it lists nothing, so its rows don't swap under you.
-    const chatItems =
-      tree === 'loading'
-        ? []
-        : hostBotChatItems({
-            tree,
-            branches: branches.map((branch) => ({ ...branch, lines: branch.lines.map(place) })),
-            home: drawnHome,
-            homeIdentity: identity(home.row),
-            hostKey,
-            botId: bot.id,
-            folds: inputs.chatFolds,
-            steps: inputs.chatSteps,
-            dimmed: bot.paused,
-            lineLive: botLineLive(
-              statusWorkers.map((worker) => [worker.worktreeId, getWorktreeDotStatus(worker)])
-            )
-          })
+    let placed: WorkspaceListItem[]
+    if (tree === 'loading' || (!listsUnder && !query)) {
+      placed = []
+    } else if (tree?.chats.length) {
+      placed = hostBotChatItems({
+        tree,
+        ownChats: listing.ownChats?.[bot.id],
+        branches: chatBranches(place),
+        home: drawnHome,
+        homeIdentity: identity(home.row),
+        hostKey,
+        botId: bot.id,
+        folds: inputs.chatFolds,
+        steps: inputs.chatSteps,
+        dimmed: bot.paused,
+        lineLive: botLineLive(
+          statusWorkers.map((worker) => [worker.worktreeId, getWorktreeDotStatus(worker)])
+        )
+      })
+    } else {
+      placed = lines.map(place)
+    }
     // As the desktop's search: a bot whose name doesn't match may match by what it's for, which its row then shows.
     const nameMatches = !query || matchBotSearchText(bot.name, inputs.search) !== null
     const saved = nameMatches ? undefined : purposes?.get(bot.id)
@@ -251,7 +256,6 @@ export function drawHostBotEntries(
         botFacts
       }
     }
-    const placed = chatItems ?? lines.map(place)
     const shownLines = query ? placed.filter((line) => matches(line.row, lineQuery)) : placed
     if (!nameMatches && !purposeMatch && shownLines.length === 0) {
       continue

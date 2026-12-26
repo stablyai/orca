@@ -18,6 +18,7 @@ import {
   type LarkAppCredential
 } from './lark-credential-store'
 import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
+import { isLateLarkMessageGone } from './lark-recalled-message'
 import { LarkRestClient } from './lark-rest-client'
 import { resolveLarkOwnerPlace } from './lark-message-text'
 import { openLarkAsyncQuestion } from './lark-prompt-delivery'
@@ -94,6 +95,8 @@ export class LarkHostService {
       getApp: (appId) => this.appsCache.get(appId) ?? null,
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
       asAsker: (event) => this.bridge.asAsker(event),
+      isMessageGone: (event) =>
+        isLateLarkMessageGone(this.clients.get(event.appId), event, (deps.now ?? Date.now)()),
       onAuthorizedMessage: (routed) => {
         this.recheck(routed.app)
         return this.bridge.dispatchInbound(routed)

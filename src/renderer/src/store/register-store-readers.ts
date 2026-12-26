@@ -10,10 +10,6 @@ import { registerAppHttpLinkStateAccessor } from '@/lib/browser/navigation/app-h
 import { registerServerPortForwardStateAccessor } from '@/lib/workspace-ports/server-port-forward-support'
 import { attachEditorBufferIdentityEvents } from './slices/editor/buffers/editor-buffer-identity-events'
 import { registerWindowsPathAccessEnvironments } from '@/lib/files/os-open/windows-path-access'
-// upward-import-ok: hands the store to the chat's sender, which store slices load
-import { returnStructuredAgentSessionSendIfLost } from '@/components/native-chat/session/structured/delivery/structured-agent-session-lost-send-return'
-// upward-import-ok: hands the store to the chat's sender, which store slices load
-import { registerStructuredAgentSessionLostSendReturn } from '@/components/native-chat/session/structured/delivery/structured-agent-session-send-dispatch'
 import type { StoreObserverHost } from './store-observer-installers'
 
 /** Hands the store to modules that cannot import it without an initialization cycle. */
@@ -31,5 +27,4 @@ export function registerStoreReaders(store: StoreObserverHost): void {
   attachEditorBufferIdentityEvents(() => store.getState())
   registerWindowsPathAccessEnvironments(() => store.getState().runtimeEnvironments)
   registerWorkspaceHttpLinkBrowserOpener(openWorkspaceHttpLink)
-  registerStructuredAgentSessionLostSendReturn(returnStructuredAgentSessionSendIfLost)
 }
