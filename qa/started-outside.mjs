@@ -51,6 +51,17 @@ const all = {
     log('the project is opened now ' + short(await openIt(paths(w)[0]).catch(String), 300)); const o = Date.now(); for (let i = 0; i < 9 && !m; i++) { m = await watch(tag, w, 60000, (x) => x, true); await away() }
     log(`RESULT ${t}, after the project was opened: ${m ? `moved ${Math.round((Date.now() - o) / 1000)} s later` : 'NOT moved in 9 min'}; steps asked ${short(checks())}; record ${short(record(tag))}`); await q.shot('first-after-opening')
   },
+  // #84202: the same with the distro running all the time, and after "Not now"
+  async firstup() {
+    const t = 'no workspace open, qarun running', tag = 'sou', w = 'sou1'; ON = AUTO; noteChecks(); await begin(tag, w, false, true); if (!up()) q.hold('qarun'); await step('start, window hidden', () => q.startApp(tag, ON)); if (!up()) setup('qarun does not run'); await away(); const t0 = Date.now()
+    let m = false; for (let i = 0; i < 25 && !m; i++) { m = await watch(tag, w, 60000, (x) => x, true); await away() }
+    verdict(`${t}: it moves by itself`, m, `${Math.round((Date.now() - t0) / 1000)} s; steps asked ${short(checks())}; record ${short(record(tag))}; ${short(await page().catch(String))}`); await q.shot('firstup-end')
+  },
+  async firstno() {
+    const t = 'no workspace open, qarun running, Not now', tag = 'son', w = 'son1'; ON = AUTO; noteChecks(); await begin(tag, w, true, true); if (!up()) q.hold('qarun'); await step('start, window hidden', () => q.startApp(tag, ON)); if (!up()) setup('qarun does not run'); await away()
+    let m = false; for (let i = 0; i < 25 && !m; i++) { m = await watch(tag, w, 60000, (x) => x, true); await away() }
+    verdict(`${t}: nothing moves in 25 min`, !m, `steps asked ${short(checks())}; record ${short(record(tag))}; ${short(await page().catch(String))}`); await q.shot('firstno-end')
+  },
   async a() { const t = 'stopped from the start', tag = 'soa', w = 'soa1'; await begin(tag, w); await stop(); await step('start, window hidden', () => q.startApp(tag, ON)); await away(); if (await stopped(tag, w, t)) await outside(tag, w, t, true) },
   async b() {
     const t = 'seen running first', tag = 'sob', w = 'sob1'; await begin(tag, w); if (!up()) q.hold('qarun'); await step('start, qarun running', () => q.startApp(tag, ON)); log('user counted as present (visible window and no idle time, both replaced in the check) ' + short(await presence(true))); await sleep(90000)
