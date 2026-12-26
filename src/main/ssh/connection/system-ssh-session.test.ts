@@ -49,7 +49,7 @@ describe.runIf(process.platform !== 'win32')('commands after a lost connection',
     listener = createServer((socket) => {
       if (refusesNext) {
         refusesNext = false
-        socket.destroy()
+        socket.resetAndDestroy()
         return
       }
       sockets.push(socket)
