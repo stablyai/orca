@@ -201,6 +201,14 @@ const ORCA_READS: readonly (readonly string[])[] = [
 ]
 
 function orcaReads(args: readonly string[]): boolean {
+  // `bot chats open|close` acts, and the CLI takes the word after flags too (`bot chats --json close`).
+  if (
+    args[0] === 'bot' &&
+    args[1] === 'chats' &&
+    args.some((word) => /^(open|close)$/.test(word))
+  ) {
+    return false
+  }
   return (
     !args.some((word) => /^--(join|download|out|offer)/.test(word)) &&
     ORCA_READS.some((path) => path.every((word, index) => args[index] === word))
