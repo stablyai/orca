@@ -1,8 +1,8 @@
 import { lstat, mkdir, readFile, realpath } from 'node:fs/promises'
 import { dirname, isAbsolute, join, sep } from 'node:path'
 import { parse, stringify } from 'smol-toml'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
 
