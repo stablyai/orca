@@ -2,7 +2,7 @@ import {
   mainAgentStatusEqual,
   type AgentMainAgentStatus
 } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
-import { carryPassiveWaitReason } from '../../../../../../shared/agent-status/lifecycle/passive-wait-carry'
+import { carryPassiveWaitReason } from '#shared/agent-status/lifecycle/passive-wait-carry'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusObservationOrigin } from '../../../../../../shared/agent-status/contracts/agent-status-observation'
 import type { AgentStatusPayload } from '../contracts/agent-status-contract'

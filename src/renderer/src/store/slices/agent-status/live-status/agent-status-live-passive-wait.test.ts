@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import type { AgentStatusObservationOrigin } from '../../../../../../shared/agent-status/contracts/agent-status-observation'
+import type { AgentStatusObservationOrigin } from '#shared/agent-status/contracts/agent-status-observation'
 import type { AgentStatusPayload } from '../contracts/agent-status-contract'
 
 const paneKey = 'tab-a:22222222-2222-4222-8222-222222222222'
