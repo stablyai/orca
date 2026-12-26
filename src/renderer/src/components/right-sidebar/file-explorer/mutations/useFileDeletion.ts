@@ -24,7 +24,7 @@ import {
 import {
   commitFileExplorerOp,
   dropFileExplorerHistoryThrough,
-  getFileExplorerHistoryMark
+  startFileExplorerOp
 } from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   deleteRuntimePath,
@@ -58,6 +58,8 @@ type UseFileDeletionParams = {
 
 type RunDeleteOptions = {
   historyMark: number
+  /** Undo of a single delete need not wait for the refresh after it. */
+  onRecorded?: () => void
   skipConfirmation?: boolean
   editors: FileExplorerDeletionEditor[]
 }
@@ -198,6 +200,7 @@ export function useFileDeletion({
             } else {
               dropFileExplorerHistoryThrough(options.historyMark)
             }
+            options.onRecorded?.()
 
             for (const file of filesToClose) {
               closeFile(file.id)
@@ -229,15 +232,17 @@ export function useFileDeletion({
 
   const requestDelete = useCallback(
     (node: TreeNode) => {
-      const historyMark = getFileExplorerHistoryMark()
+      const { historyMark, end } = startFileExplorerOp()
       const editors = openFiles ?? useAppStore.getState().openFiles
       awaitUndoAfterFileOperation()
       setSelectedPaths(new Set([node.path]))
-      void runDelete(node, { historyMark, editors }).then((deleted) => {
-        if (deleted) {
-          setSelectedPaths(new Set())
-        }
-      })
+      void runDelete(node, { historyMark, onRecorded: end, editors })
+        .then((deleted) => {
+          if (deleted) {
+            setSelectedPaths(new Set())
+          }
+        })
+        .finally(end)
     },
     [openFiles, runDelete, setSelectedPaths]
   )
@@ -255,7 +260,7 @@ export function useFileDeletion({
       const roots = selectDeletionRoots(nodes)
       // Mixed batches must distinguish permanent remote deletion from local Trash.
       const hasLocalDelete = roots.some(isLocalDeleteNode)
-      const historyMark = getFileExplorerHistoryMark()
+      const { historyMark, end } = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       // Clear selection after the whole batch so concurrent completions cannot restore stale partial sets.
       void (async () => {
@@ -310,7 +315,7 @@ export function useFileDeletion({
               .map((node) => node.path)
           )
         )
-      })()
+      })().finally(end)
     },
     [confirm, isWindows, openFiles, runDelete, requestDelete, setSelectedPaths]
   )

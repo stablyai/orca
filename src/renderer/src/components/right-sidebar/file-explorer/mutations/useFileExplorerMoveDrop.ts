@@ -6,7 +6,7 @@ import { executeOpenEditorPathMove } from '@/lib/editor/file-operations/execute-
 import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
 import {
   commitFileExplorerOp,
-  getFileExplorerHistoryMark
+  startFileExplorerOp
 } from '@/lib/files/explorer/fileExplorerUndoRedo'
 import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
@@ -56,9 +56,9 @@ export function useFileExplorerMoveDrop({
       const newPath = joinPath(destDir, fileName)
       const operationOwner = getOperationOwnerForPath(sourcePath)
 
+      const { historyMark, end } = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       const run = async (): Promise<void> => {
-        const historyMark = getFileExplorerHistoryMark()
         try {
           const operationGuard = captureFileExplorerOperationGuard(activeWorktreeId, operationOwner)
           const operationRoute = operationGuard.route
@@ -103,7 +103,9 @@ export function useFileExplorerMoveDrop({
               await Promise.all([refreshDir(sourceDir), refreshDir(destDir)])
             }
           })
+          end()
         } catch (err) {
+          end()
           toast.error(
             stripIpcInvokeWrapper(
               err,
