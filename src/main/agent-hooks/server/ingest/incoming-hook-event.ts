@@ -21,6 +21,7 @@ export function withoutIngestOnlyFields(event: IncomingAgentHookEvent) {
     rooted: _rooted,
     liftRestartTokenFence,
     endedByUser: _endedByUser,
+    pluginOriginToolRequest: _pluginOriginToolRequest,
     spooledAgeMs: _spooledAgeMs,
     ...payload
   } = event

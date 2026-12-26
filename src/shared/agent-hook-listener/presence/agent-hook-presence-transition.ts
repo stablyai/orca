@@ -1,5 +1,8 @@
 import type { AgentHookEventPayload } from '../listener-event'
-import { isSameAgentProcess } from '../../agent-status/process/agent-process-presence'
+import {
+  isSameAgentProcess,
+  transitionProcesslessOwnerSession
+} from '../../agent-status/process/agent-process-presence'
 import { sameAgentStatusTerminalOwner } from '../../agent-status/identity/agent-status-terminal-owner'
 import { hasSeparateHookSessionAdmission, readHookSessionContext } from '../pane-provider-session'
 import { resolveAgentStatusIdentity } from '../../agent-status/identity/agent-status-identity'
@@ -128,19 +131,22 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
           context.continuesOwnerSession,
           context.continuesFromSession
         )
-  // A verified process-less continuation advances the owner's session for identity checks too.
+  // A verified process-less continuation or prior-owner return rotates session for identity checks too.
   const next = transitioned?.agentPresence
-  const continuesOwner =
+  const rotatedOwner =
     owner &&
     !owner.process &&
-    context.continuesOwnerSession &&
+    !owner.ended &&
     next &&
     !next.ended &&
     next.agent === owner.agent &&
-    next.session === context.event.providerSession?.id
+    next.session === context.event.providerSession?.id &&
+    next.session !== owner.session
+      ? next
+      : owner
   return {
     ...context,
-    owner: continuesOwner ? next : owner,
+    owner: rotatedOwner,
     statusAdmissionSession,
     acquired,
     transitioned,
@@ -211,26 +217,29 @@ function transitionHookPresence(
         agentPresence: { ...kept, ...incoming.agentPresence, ...(session ? { session } : {}) }
       }
     }
-    // Without a recorded process, only an explicit continuation (e.g. Claude /clear)
-    // replacing the owning session advances it; arbitrary hooks or another Claude clearing do not.
+    // Without a recorded process, a /clear from any owned session advances it and keeps prior sessions;
+    // a main-session return to a prior owned session rotates it back without adopting any unproved process.
     const replacedSession =
       continuesFromSession ??
       (previous?.payload.agentType === owner.agent ? previous.providerSession?.id : undefined)
-    if (
-      !owner.process &&
-      continuesOwnerSession &&
-      (!incoming.connectionId || !incoming.agentPresence?.process) &&
-      owner.agent === incoming.payload.agentType &&
-      !hasSeparateHookSessionAdmission(owner.agent) &&
-      owner.session !== undefined &&
-      incoming.providerSession?.id &&
-      incoming.providerSession.id !== owner.session &&
-      replacedSession === owner.session
-    ) {
-      return {
-        ...incoming,
-        agentPresence: { ...owner, session: incoming.providerSession.id }
-      }
+    const rotated = transitionProcesslessOwnerSession({
+      owner,
+      incomingAgent: incoming.payload.agentType,
+      incomingSession: incoming.providerSession?.id,
+      incomingProcess: incoming.agentPresence?.process,
+      incomingFallback: incoming.agentPresence?.fallback,
+      remote: Boolean(incoming.connectionId),
+      separateAdmission: hasSeparateHookSessionAdmission(owner.agent),
+      continuesOwnerSession,
+      replacedSession,
+      hookEventName: incoming.hookEventName,
+      toolAgentId: incoming.toolAgentId,
+      teammateName: incoming.teammateName,
+      toolUseId: incoming.toolUseId,
+      pluginOriginToolRequest: incoming.pluginOriginToolRequest
+    })
+    if (rotated) {
+      return { ...incoming, agentPresence: rotated }
     }
     // Why: nested agents inherit ORCA_PANE_KEY; their hooks update status, never ownership.
     return incoming.agentPresence === owner ? incoming : { ...incoming, agentPresence: owner }
@@ -255,10 +264,11 @@ function transitionHookPresence(
       ? incoming.providerSession?.id
       : undefined
     : (incoming.agentPresence?.session ?? incoming.providerSession?.id)
+  const { priorSessions: _priorSessions, ...incomingPresence } = incoming.agentPresence ?? {}
   return {
     ...incoming,
     agentPresence: {
-      ...incoming.agentPresence,
+      ...incomingPresence,
       agent,
       ...(sender ? { process: sender } : {}),
       ...(session ? { session } : {})

@@ -89,6 +89,8 @@ export type AgentHookRelayEnvelope = {
   compactTrigger?: 'manual' | 'auto'
   /** Claude tool execution id, when the source hook provides one. */
   toolUseId?: string
+  /** True when a PermissionRequest omitting tool_use_id matched an open or ended plugin call. */
+  pluginOriginToolRequest?: true
   /** Optional, replay only: Claude requests the relay saw end while this receiver may have been away. */
   claudeSettledRequests?: readonly ClaudeSettledRequest[]
   /** Claude subagent identity, when the source hook provides one. */

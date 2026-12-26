@@ -29,6 +29,7 @@ import {
 import { claudeRowHasUnlistedLiveWork } from '../providers/claude/lifecycle/claude-pane-hold-evidence'
 import { readString } from '../tool-input-preview'
 import { readClaudeBatchSettledRequests } from '../claude-settled-permission-requests'
+import { hasClaudePluginPermissionOrigin } from '../claude-tool-request-identity'
 import { hasSeparateHookSessionAdmission, readPaneSessionContext } from '../pane-provider-session'
 import { withMuseLiveEffort } from '../providers/muse/muse-live-effort'
 import { routeJcodeHelperHook } from '../providers/jcode/jcode-helper-permission-wait'
@@ -63,17 +64,15 @@ export function normalizeHookPayload(
   if (!envelope) {
     return null
   }
-  const {
-    record,
-    eventName,
-    paneKey: stampedPaneKey,
-    hookPayloadRecord,
-    tabId: stampedTabId,
-    worktreeId: stampedWorktreeId,
-    launchToken: stampedLaunchToken
-  } = envelope
+  const { record, eventName, hookPayloadRecord } = envelope
+  const stamped = {
+    paneKey: envelope.paneKey,
+    tabId: envelope.tabId,
+    worktreeId: envelope.worktreeId,
+    launchToken: envelope.launchToken
+  }
   if (source === 'claude') {
-    state.claudeUnconfirmedRestoredStatusPaneKeys.delete(stampedPaneKey)
+    state.claudeUnconfirmedRestoredStatusPaneKeys.delete(stamped.paneKey)
   }
   const sessions = readPaneSessionContext(state, source, envelope, eventName)
   const { providerSession, statusAdmissionSession, antigravityTranscriptOrigin } = sessions
@@ -93,8 +92,8 @@ export function normalizeHookPayload(
   const tuiAdmission =
     source === 'opencode' && record.opencodeTui === 1 && isOpenCodeSharedServerPost(source, record)
       ? options.admitOpenCodeTui?.({
-          paneKey: stampedPaneKey,
-          launchToken: stampedLaunchToken,
+          paneKey: stamped.paneKey,
+          launchToken: stamped.launchToken,
           hookEventName: typeof eventName === 'string' ? eventName : undefined,
           hasExplicitPrompt: hasExplicitUserPrompt(
             source,
@@ -108,12 +107,6 @@ export function normalizeHookPayload(
     return null
   }
   // Rewrite frozen OpenCode1 server stamps before status/routing/fences use the wrong pane (#21359).
-  const stamped = {
-    paneKey: stampedPaneKey,
-    tabId: stampedTabId,
-    worktreeId: stampedWorktreeId,
-    launchToken: stampedLaunchToken
-  }
   const { paneKey, tabId, worktreeId, launchToken } =
     tuiAdmission === 'preserve-poster'
       ? stamped
@@ -161,6 +154,13 @@ export function normalizeHookPayload(
     sessionId: providerSession?.id,
     isReplay: options.isReplay === true
   })
+  const teammateName =
+    source === 'claude' && eventName === 'TeammateIdle'
+      ? readString(hookPayloadRecord, 'teammate_name')
+      : undefined
+  const pluginOriginToolRequest =
+    source === 'claude' &&
+    hasClaudePluginPermissionOrigin(state, paneKey, eventName, hookPayloadRecord)
   if (
     processAdmission.refused ||
     isInheritedHookStatus(
@@ -168,6 +168,11 @@ export function normalizeHookPayload(
         paneKey,
         worktreeId,
         connectionId: null,
+        hookEventName: typeof eventName === 'string' ? eventName : undefined,
+        toolUseId: readFirstString(hookPayloadRecord, ['tool_use_id', 'toolUseId']),
+        ...(pluginOriginToolRequest ? { pluginOriginToolRequest: true as const } : {}),
+        toolAgentId: readFirstString(hookPayloadRecord, ['agent_id', 'agentId']),
+        teammateName,
         providerSession: providerSession ?? undefined,
         statusAdmissionSession,
         ...claudeClear.markers,
@@ -251,6 +256,10 @@ export function normalizeHookPayload(
       ? readClaudeBatchSettledRequests(hookPayloadRecord)
       : undefined
 
+  const resolvedProviderSession =
+    providerSession && source === 'muse'
+      ? withMuseLiveEffort(state, paneKey, providerSession)
+      : providerSession
   return {
     paneKey,
     source,
@@ -280,11 +289,9 @@ export function normalizeHookPayload(
     grokPromptBoundary: grokActiveTurn ? true : undefined,
     compactTrigger,
     toolUseId: readFirstString(turnOrder.hookPayload, ['tool_use_id', 'toolUseId']),
+    ...(turnOrder.pluginOriginToolRequest ? { pluginOriginToolRequest: true as const } : {}),
     toolAgentId: readFirstString(hookPayloadRecord, ['agent_id', 'agentId']),
-    teammateName:
-      source === 'claude' && eventName === 'TeammateIdle'
-        ? readString(hookPayloadRecord, 'teammate_name')
-        : undefined,
+    teammateName,
     toolAgentType: readString(hookPayloadRecord, 'agent_type'),
     ...(source === 'claude'
       ? {
@@ -292,14 +299,7 @@ export function normalizeHookPayload(
         }
       : {}),
     ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
-    ...(providerSession
-      ? {
-          providerSession:
-            source === 'muse'
-              ? withMuseLiveEffort(state, paneKey, providerSession)
-              : providerSession
-        }
-      : {}),
+    ...(resolvedProviderSession ? { providerSession: resolvedProviderSession } : {}),
     ...(statusAdmissionSession ? { statusAdmissionSession } : {}),
     ...claudeClear.markers,
     ...turnlessPost.markers,

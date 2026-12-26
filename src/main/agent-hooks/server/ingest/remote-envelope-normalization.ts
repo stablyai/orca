@@ -58,6 +58,7 @@ export type RemoteAgentStatusEnvelope = {
   continuesFromSession?: unknown
   compactTrigger?: unknown
   toolUseId?: string
+  pluginOriginToolRequest?: unknown
   claudeSettledRequests?: unknown
   toolAgentId?: string
   teammateName?: string
@@ -93,6 +94,7 @@ export type RemoteEnvelopeFields = {
   worktreeId?: string
   promptInteractionKey?: string
   toolUseId?: string
+  pluginOriginToolRequest?: true
   claudeSettledRequests?: readonly ClaudeSettledRequest[]
   toolAgentId?: string
   teammateName?: string
@@ -248,6 +250,8 @@ export function normalizeRemoteEnvelopeFields(envelope: RemoteEnvelopeFacts): Re
       envelope.worktreeId === undefined ? undefined : envelope.worktreeId.trim() || undefined,
     promptInteractionKey: trimmedText(envelope.promptInteractionKey),
     toolUseId: trimmedText(envelope.toolUseId),
+    pluginOriginToolRequest:
+      fromClaude && envelope.pluginOriginToolRequest === true ? true : undefined,
     claudeSettledRequests: fromClaude ? readEnvelopeSettledRequests(envelope) : undefined,
     toolAgentId: trimmedText(envelope.toolAgentId),
     teammateName: trimmedText(envelope.teammateName),
