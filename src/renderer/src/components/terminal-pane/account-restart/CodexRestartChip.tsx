@@ -316,39 +316,41 @@ function LoudRestartOverlay({
               {restartNotice.previousAccountLabel} →{' '}
               <span className="font-medium text-foreground">{restartNotice.nextAccountLabel}</span>
             </div>
-            <div className="flex items-center gap-1.5">
+            {/* Why justify-between: in longer locales the restart pair wraps onto a left-aligned line. */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
               <Button
                 type="button"
                 variant="ghost-muted"
                 size="sm"
-                className="mr-auto"
                 title={t('auto.components.CodexRestartChip.6133594b12', 'Keep old account')}
                 onClick={handleDismissCurrent}
               >
                 {t('terminal.codexRestart.keepOld', 'Keep old')}
               </Button>
-              {eligibleCount >= 2 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {eligibleCount >= 2 && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={checkingBulk}
+                    onClick={handleRequestRestartAll}
+                  >
+                    {t('terminal.codexRestart.restartAllCount', 'Restart all ({{count}})', {
+                      count: eligibleCount
+                    })}
+                  </Button>
+                )}
                 <Button
                   type="button"
-                  variant="secondary"
+                  variant="default"
                   size="sm"
                   disabled={checkingBulk}
-                  onClick={handleRequestRestartAll}
+                  onClick={handleRestartCurrent}
                 >
-                  {t('terminal.codexRestart.restartAllCount', 'Restart all ({{count}})', {
-                    count: eligibleCount
-                  })}
+                  {t('auto.components.CodexRestartChip.c72a5fb234', 'Restart')}
                 </Button>
-              )}
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                disabled={checkingBulk}
-                onClick={handleRestartCurrent}
-              >
-                {t('auto.components.CodexRestartChip.c72a5fb234', 'Restart')}
-              </Button>
+              </div>
             </div>
           </>
         )}
