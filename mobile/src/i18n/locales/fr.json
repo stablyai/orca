@@ -1219,7 +1219,9 @@
         "pairedComputer": "Ordinateur appairé",
         "notConnected": "N’était pas connecté",
         "declined": "Refusé",
-        "waitingOn": "En attente d’approbation sur {{computer}}"
+        "waitingOn": "En attente d’approbation sur {{computer}}",
+        "couldNotReach": "Impossible de joindre {{name}}",
+        "waiting": "En attente de réponse"
       },
       "offer": {
         "unknownAgent": "{{bot}} utilise un agent que cette app ne connaît pas. Touchez « Modifier » pour en choisir un.",
@@ -1262,7 +1264,9 @@
         "agentOff": "Désactivé dans les paramètres des agents sur {{computer}}",
         "cantRunOn": "Ne peut pas s’exécuter sur {{computer}}",
         "respondOnDesktop": "Ouvrez ce chat sur ordinateur pour répondre.",
-        "updateAndRespondOnDesktop": "Mettez à jour le serveur proposant et ouvrez ce chat sur ordinateur."
+        "updateAndRespondOnDesktop": "Mettez à jour le serveur proposant et ouvrez ce chat sur ordinateur.",
+        "fallbackTitle": "Proposition de nouveau bot",
+        "createdCapsule": "{{name}} créé"
       },
       "toolAdded": {
         "added": "Ajouté",
