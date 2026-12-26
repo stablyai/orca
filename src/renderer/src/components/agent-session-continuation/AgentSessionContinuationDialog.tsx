@@ -400,7 +400,7 @@ export function AgentSessionContinuationDialog({
               'Tell the next agent what to do. Leave empty to continue from the context.'
             )}
             onChange={(event) => setInstructionDraft({ request, value: event.target.value })}
-            className="min-h-20 resize-y"
+            className="max-h-[min(15rem,35vh)] min-h-20 resize-y"
           />
         </div>
 
