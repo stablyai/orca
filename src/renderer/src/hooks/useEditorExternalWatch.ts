@@ -290,7 +290,7 @@ export function useEditorExternalWatch(): void {
   useRefusedRootRewatch(
     explorerLinks,
     symlinkedFolders,
-    heldWatchRootsRef.current,
+    heldWatchRootsRef,
     useCallback((payload) => {
       announceLocalCatchUp(payload)
       fsChangedHandlerRef.current?.(payload)

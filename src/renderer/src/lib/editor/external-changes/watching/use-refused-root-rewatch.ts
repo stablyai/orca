@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import { markWorktreeCatchUpPayload } from '@/runtime/files/watching/worktree-file-change-event'
 import {
@@ -17,7 +17,7 @@ import type { ExplorerLinkedFolders } from './explorer-linked-folders'
 export function useRefusedRootRewatch(
   explorerLinks: ExplorerLinkedFolders,
   symlinkedFolders: SymlinkedTabFolderWatches,
-  heldWatchRoots: HeldWatchRoots,
+  heldWatchRootsRef: RefObject<HeldWatchRoots>,
   onCatchUp: (payload: FsChangedPayload) => void
 ): void {
   const [refusedRoots, setRefusedRoots] = useState<readonly string[]>([])
@@ -38,6 +38,7 @@ export function useRefusedRootRewatch(
     if (released.length === 0) {
       return
     }
+    const heldWatchRoots = heldWatchRootsRef.current
     setRefusedRoots((roots) => roots.filter((path) => !released.includes(path)))
     for (const worktreePath of released) {
       const root = localWatchRoot(worktreePath)
@@ -56,5 +57,5 @@ export function useRefusedRootRewatch(
         }
       })
     }
-  }, [refusedRoots, explorerLinks, symlinkedFolders, heldWatchRoots, onCatchUp])
+  }, [refusedRoots, explorerLinks, symlinkedFolders, heldWatchRootsRef, onCatchUp])
 }
