@@ -1,7 +1,7 @@
 import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
 import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { readChatRecords } from './chat-records'
 import { CHAT_RESPONSE_LEDGER_STARTED_AT, sumChatResponseUsage } from './chat-response-usage-ledger'
 import { readAntigravityWindowUsage } from './antigravity-transcript-usage'
 import {
@@ -33,16 +33,12 @@ export function agentUsageProvider(
 
 /** When the chat was created, from its record on this host. */
 export function chatCreatedAt(chatSessionId: string | null | undefined): number | null {
-  return chatSessionId
-    ? (readAgentSessionRecordStore()?.getRecord(chatSessionId)?.createdAt ?? null)
-    : null
+  return chatSessionId ? (readChatRecords()?.getRecord(chatSessionId)?.createdAt ?? null) : null
 }
 
 /** The agent a chat runs, from its record on this host. */
 export function chatProvider(chatSessionId: string | null | undefined): string | null {
-  return chatSessionId
-    ? (readAgentSessionRecordStore()?.getRecord(chatSessionId)?.provider ?? null)
-    : null
+  return chatSessionId ? (readChatRecords()?.getRecord(chatSessionId)?.provider ?? null) : null
 }
 
 /** A chat's provider-native session id (Claude's session id, Codex's thread id), when it runs that provider. */
@@ -53,7 +49,7 @@ export function chatProviderSessionId(
   if (!chatSessionId || !provider) {
     return null
   }
-  const record = readAgentSessionRecordStore()?.getRecord(chatSessionId)
+  const record = readChatRecords()?.getRecord(chatSessionId)
   if (record?.provider !== provider) {
     return null
   }
@@ -114,9 +110,7 @@ function grokWindowUsage(input: AgentWindowUsageInput): AutomationRunUsage {
 /** Antigravity writes each step's tokens to the conversation's transcript. */
 async function antigravityWindowUsage(input: AgentWindowUsageInput): Promise<AutomationRunUsage> {
   const ids = chatProviderSessionIds(input.chatSessionId, 'antigravity')
-  const chat = input.chatSessionId
-    ? readAgentSessionRecordStore()?.getRecord(input.chatSessionId)
-    : null
+  const chat = input.chatSessionId ? readChatRecords()?.getRecord(input.chatSessionId) : null
   const { startedAt, completedAt } = input
   if (!chat || ids.length === 0 || startedAt === null || completedAt === null) {
     return unavailableAgentUsage(

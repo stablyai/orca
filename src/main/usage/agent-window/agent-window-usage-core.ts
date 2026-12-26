@@ -1,6 +1,6 @@
 import type { AutomationUsageInput } from '../../../shared/backend/backend-service-contract'
 import type { AutomationRunUsage } from '../../../shared/automations/history/automation-run'
-import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { readChatRecords } from './chat-records'
 
 /** Every provider session id the chat has had, oldest first, when it runs that provider. */
 export function chatProviderSessionIds(
@@ -10,7 +10,7 @@ export function chatProviderSessionIds(
   if (!chatSessionId || !provider) {
     return []
   }
-  const record = readAgentSessionRecordStore()?.getRecord(chatSessionId)
+  const record = readChatRecords()?.getRecord(chatSessionId)
   // A resume can append another link naming the same session; each is read once.
   return record?.provider === provider
     ? [...new Set(record.providerHandleChain.map((link) => link.handle.nativeId))]
