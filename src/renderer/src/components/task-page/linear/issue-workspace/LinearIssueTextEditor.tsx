@@ -2,12 +2,13 @@ import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { LinearIssueMarkdownDescriptionEditor } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownDescriptionEditor'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -57,7 +58,7 @@ export function LinearIssueTextEditor({
     createLinearIssueTextDraftState(draftKey, issue)
   )
   const [savingField, setSavingField] = useState<LinearIssueTextField | null>(null)
-  const lastDraftKeyRef = useRef(draftKey)
+  const isShownDraft = useLatestHandler((key: string) => key === draftKey)
   const mountedRef = useMountedRef()
   const resolvedDraftState = resolveLinearIssueTextDraftState(draftState, draftKey, issue)
   const draftKeyChanged = draftState.draftKey !== draftKey
@@ -67,7 +68,6 @@ export function LinearIssueTextEditor({
     if (draftKeyChanged && savingField !== null) {
       setSavingField(null)
     }
-    lastDraftKeyRef.current = draftKey
   }
   useEffect(() => forgetRefusedLinearIssueText(draftKey), [draftKey])
   const titleDraft = resolvedDraftState.title
@@ -125,7 +125,7 @@ export function LinearIssueTextEditor({
       } catch (error) {
         const text = field === 'title' ? titleDraft : (descriptionOverride ?? descriptionDraft)
         if (isLatestLinearIssueTextSave(save)) {
-          if (mountedRef.current && lastDraftKeyRef.current === draftKey) {
+          if (mountedRef.current && isShownDraft(draftKey)) {
             setDraftState((current) =>
               restoreRefusedLinearIssueText(current, draftKey, issue, field, text)
             )
@@ -145,12 +145,21 @@ export function LinearIssueTextEditor({
         )
       } finally {
         endLinearIssueTextSave(save)
-        if (mountedRef.current && lastDraftKeyRef.current === draftKey) {
+        if (mountedRef.current && isShownDraft(draftKey)) {
           setSavingField(null)
         }
       }
     },
-    [descriptionDraft, draftKey, issue, mountedRef, providerSettings, titleDraft, setAttempted]
+    [
+      descriptionDraft,
+      draftKey,
+      isShownDraft,
+      issue,
+      mountedRef,
+      providerSettings,
+      titleDraft,
+      setAttempted
+    ]
   )
 
   const handleDescriptionKeyDown = useCallback(
