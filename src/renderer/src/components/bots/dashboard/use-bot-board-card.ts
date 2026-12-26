@@ -16,10 +16,10 @@ import {
 } from '../../../../../shared/bots/bot-board-snapshot'
 import type { BotRowLine, BotRowPlace } from '../../../../../shared/bots/bot-row-line'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import { useBotAvatarLook } from '../bot-avatar-image'
+import { useBotAvatarLook } from '../avatars/bot-avatar-image'
 import { useBotRowDetails } from '../BotHoverDetails'
 import { askOf } from '../BotHoverNeedsYou'
-import { getBotPurpose } from '../bot-purpose-cache'
+import { getBotPurpose } from '../create/bot-purpose-cache'
 import { useBotNow } from '../use-bot-now'
 import type { BotDashboardFact } from './use-bot-dashboard-facts'
 

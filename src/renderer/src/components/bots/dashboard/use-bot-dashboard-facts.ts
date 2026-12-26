@@ -36,7 +36,7 @@ export function useBotDashboardFacts(): { facts: BotDashboardFact[]; groups: rea
       ),
     [bots, groups, workspaces]
   )
-  const homeWorkers = useBotHomeWorkers(rows, rows.length)
+  const homeWorkers = useBotHomeWorkers(rows)
   const workersByHostIdentity = useMemo(
     () =>
       new Map(

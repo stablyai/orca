@@ -1,4 +1,5 @@
-import type { UISlice, UISliceSet } from './ui-slice-contract'
+import type { AppStoreSet } from '../../types'
+import type { UISlice } from './ui-slice-contract'
 
 type BoardDrawerKey = 'agentDashboardDrawerOpen' | 'botDashboardDrawerOpen'
 
@@ -13,7 +14,7 @@ function boardDrawerState(
 }
 
 /** The Agent Dashboard's and the Bots board's sheet flags and setters. */
-export function createBoardDrawerActions(set: UISliceSet): Partial<UISlice> {
+export function createBoardDrawerActions(set: AppStoreSet): Partial<UISlice> {
   return {
     agentDashboardDrawerOpen: false,
     setAgentDashboardDrawerOpen: (open) => set(boardDrawerState('agentDashboardDrawerOpen', open)),
