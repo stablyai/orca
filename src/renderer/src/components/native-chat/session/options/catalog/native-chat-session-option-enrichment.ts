@@ -6,7 +6,6 @@ import {
   scopesListedModelsByWorkspace
 } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { CatalogModel } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '#shared/source-control/ai/generation/commit-message-host-key'
 import { structuralValuesEqual } from '../../../../../../../shared/collections/structural-value-equality'
 import { mergeDiscoveredCatalogModels } from '../../../../../../../shared/native-chat/input/session-options/native-chat-discovered-catalog-models'
 import type {
@@ -59,17 +58,12 @@ function enrichmentKey(agent: AgentType, hostKey: string): string {
 }
 
 function shouldRefreshSettledEntry(
-  args: {
-    agent: AgentType
-    hostKey: string
-    usesHostCatalog?: boolean
-    refreshOnDemand?: boolean
-  },
+  args: { agent: AgentType; usesHostCatalog?: boolean; refreshOnDemand?: boolean },
   entry: CatalogEnrichmentEntry,
   now: number
 ): boolean {
-  // The host's login-renewal check skips WSL, which paired hosts may run; relisting there could sign Claude out.
-  if (args.agent === 'claude' && args.hostKey !== LOCAL_COMMIT_MESSAGE_HOST_KEY) {
+  // Elsewhere (WSL, a wrapper command) the login-renewal check can miss the login used; relisting could sign Claude out.
+  if (args.agent === 'claude' && args.usesHostCatalog !== true) {
     return false
   }
   // The host caches these listings itself, and OMP's workspace config can change at any time.
