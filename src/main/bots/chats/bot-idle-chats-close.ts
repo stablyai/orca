@@ -6,6 +6,7 @@ import type { BotIdleChatsClose } from '../../../shared/rpc-contract/bots-params
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { readStructuredAgentSessionDetachedJobs } from '../../native-chat/agent-session-wire/termination/structured-agent-session-detached-jobs'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { chatStatusInTurn } from '../../runtime/orchestration/terminal-authority/release/worker-auto-release-activity'
 import {
@@ -60,7 +61,8 @@ async function idleBotChats(
   for (const chat of chats) {
     if (
       ![...chat.matchIds].some((id) => open.has(id)) &&
-      !(await hasQueuedRecoverableSubmission(host, chat.sessionId))
+      !(await hasQueuedRecoverableSubmission(host, chat.sessionId)) &&
+      (await readStructuredAgentSessionDetachedJobs(host.deps, chat.sessionId)) === 'none'
     ) {
       idle.push(chat)
     }

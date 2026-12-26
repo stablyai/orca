@@ -141,6 +141,13 @@ describe('bots.chats.closeIdle', () => {
     expect(place(BG_TASK_CHAT)).toBe('background')
     expect(place(DONE_CHAT)).toBe('background')
 
+    // A job its agent left running keeps a chat open, and out of the count.
+    r.host.deps.readDetachedJobs = async () => 'running'
+    expect(await closeIdle(runtime, bot.id, true)).toEqual({ closable: 0, closed: 0 })
+    expect(await closeIdle(runtime, bot.id, false)).toEqual({ closable: 0, closed: 0 })
+    expect(place(DONE_CHAT)).toBe('background')
+    delete r.host.deps.readDetachedJobs
+
     // Created just now: the owner's close has no quiet wait.
     expect(await closeIdle(runtime, bot.id, false)).toEqual({ closable: 2, closed: 2 })
     expect(place(BG_TASK_CHAT)).toBe('closed')
