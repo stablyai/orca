@@ -80,7 +80,7 @@ function allowedTerminalOptionKeys(agent: AgentType): ReadonlySet<string> {
   return keys
 }
 
-/** Saved options for a terminal launch, omitting unsupported keys, blank values, chat-only effort, and permissions the agent lacks. */
+/** Saved options for a terminal launch, omitting unsupported keys, blank values, chat-only effort, and permissions without a terminal flag except Ask. */
 export function toTerminalSessionOptionValues(
   values: Readonly<Record<string, unknown>> | undefined,
   agent: AgentType
@@ -118,12 +118,14 @@ export function toTerminalSessionOptionValues(
       filtered[key] = value
     }
   }
-  // A mode without a flag still has to replace the Settings permission, or the launch gains access.
+  // Ask without a flag still has to replace the Settings permission, or the launch gains access.
   if (
     permission &&
     isTuiAgent(agent) &&
-    agentPermissionHasTerminalChoice(agent, 'own') &&
-    agentPermissionChoices(agent).includes(permission)
+    (agentPermissionHasTerminalChoice(agent, permission) ||
+      (permission === 'ask' &&
+        agentPermissionHasTerminalChoice(agent, 'own') &&
+        agentPermissionChoices(agent).includes('ask')))
   ) {
     filtered.permissionMode = permission
   }

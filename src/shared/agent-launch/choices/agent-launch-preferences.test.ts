@@ -22,13 +22,12 @@ describe('toTerminalSessionOptionValues', () => {
     ).toEqual({ fastMode: 'true', permissionMode: 'full-access' })
   })
 
-  it('keeps a saved permission the terminal has no flag for, so Settings cannot widen it', () => {
+  it('keeps a saved Ask the terminal has no flag for, so Settings cannot widen it', () => {
     expect(toTerminalSessionOptionValues({ permissionMode: 'ask' }, 'copilot')).toEqual({
       permissionMode: 'ask'
     })
-    expect(toTerminalSessionOptionValues({ permissionMode: 'accept-edits' }, 'devin')).toEqual({
-      permissionMode: 'accept-edits'
-    })
+    // No flag means asking, which is stricter than a saved Auto.
+    expect(toTerminalSessionOptionValues({ permissionMode: 'auto' }, 'copilot')).toBeUndefined()
     // OpenCode refuses a launch that carries an option it does not know.
     expect(toTerminalSessionOptionValues({ permissionMode: 'ask' }, 'opencode')).toBeUndefined()
   })
