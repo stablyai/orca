@@ -13,20 +13,6 @@ env:
   ORCA_TELEMETRY_DISABLED: '1'
   DO_NOT_TRACK: '1'
 jobs:
-  privacy:
-    strategy: { fail-fast: false, matrix: { os: [macos-14, macos-15, macos-26, macos-15-intel] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v6
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@v6
-        with: { node-version: 24 }
-      - run: bash lab/mac/privacy.sh
-        env: { GH_TOKEN: '${{ github.token }}' }
-      - if: always()
-        uses: actions/upload-artifact@v7
-        with: { name: 'privacy-${{ matrix.os }}', path: '~/lab/res', retention-days: 14 }
   server:
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
     runs-on: ${{ matrix.os }}
@@ -52,8 +38,7 @@ jobs:
           pnpm build:orcad
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --aot --smoke --out-dir out/orcad-bun
           cat out/orcad-bun/.aot
-      - run: bash lab/mac/facts.sh out/orcad out/orcad-bun
-      - run: python3 lab/mac/bench.py out/orcad out/orcad-bun result.json 15 16
+      - run: ls out/orcad && NODE_ENTRY=orcad.js python3 lab/mac/bench.py out/orcad out/orcad-bun result.json 15 16
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'bench-${{ matrix.os }}', path: result.json, retention-days: 14 }

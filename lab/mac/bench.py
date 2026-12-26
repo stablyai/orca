@@ -3,7 +3,7 @@ import json, os, re, shutil, signal, statistics, subprocess, sys, tempfile, time
 NODE_SLOT, BUN_SLOT, OUT = map(os.path.abspath, sys.argv[1:4]); ROUNDS = int(sys.argv[4]); IDLE_MIN = int(sys.argv[5])
 import glob
 node = glob.glob(os.path.join(os.path.dirname(NODE_SLOT), 'runtimes', 'node-*', 'bin', 'node'))[0]
-CMD = {'node': [node, '--disable-wasm-trap-handler', '--wasm-max-mem-pages=1024', '--max-semi-space-size=8', NODE_SLOT + '/launcher.cjs'], 'bun': [BUN_SLOT + '/orcad']}
+CMD = {'node': [node, '--disable-wasm-trap-handler', '--wasm-max-mem-pages=1024', '--max-semi-space-size=8', NODE_SLOT + '/' + os.environ['NODE_ENTRY']], 'bun': [BUN_SLOT + '/orcad']}
 port = [41000]
 def start(kind):
     home = tempfile.mkdtemp(prefix='srv-'); port[0] += 1
