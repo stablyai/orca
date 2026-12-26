@@ -2,7 +2,7 @@ import {
   normalizeCustomModelPricingEntries,
   type CustomModelPricingEntry
 } from '#shared/agent-usage/pricing/custom-model-pricing'
-import type { appStoreActions } from '@/store/actions'
+import { appStoreActions } from '@/store/actions'
 
 export async function persistCustomModelPricing(
   previous: CustomModelPricingEntry[],
@@ -29,10 +29,15 @@ export async function persistCustomModelPricing(
       await persist({ customModelPricing: nextEntries })
       return true
     }
-    const applied = await navigator.locks.request('orca.customModelPricing', write)
+    // Web clients on non-secure origins lack Web Locks. Still check the saved
+    // baseline on every write, and refresh it when a peer has changed the list.
+    const applied = await (navigator.locks
+      ? navigator.locks.request('orca.customModelPricing', write)
+      : write())
     if (applied) {
       callbacks.onSuccess()
     } else {
+      await appStoreActions.fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
       callbacks.onConflict()
     }
   } catch {

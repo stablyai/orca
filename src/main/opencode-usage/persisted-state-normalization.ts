@@ -29,6 +29,19 @@ export function getDefaultState(): OpenCodeUsagePersistedState {
 export function normalizePersistedState(
   state: OpenCodeUsagePersistedState
 ): OpenCodeUsagePersistedState {
+  if (state.schemaVersion === 8) {
+    // Keep the last readable report until a scan succeeds. Version 8 cannot establish
+    // whether every event in a subtotal was priced. Never reuse its source aggregates.
+    return {
+      ...state,
+      processedDatabases: [],
+      sessions: state.sessions.map(normalizeSessionCost),
+      dailyAggregates: state.dailyAggregates.map((row) => ({
+        ...normalizeDailyAggregateCost(row),
+        hasUnpricedEvents: row.totalTokens > 0
+      }))
+    }
+  }
   if (state.schemaVersion !== SCHEMA_VERSION) {
     const defaults = getDefaultState()
     return {
