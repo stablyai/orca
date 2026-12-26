@@ -12,6 +12,7 @@ import type {
   LocalAgentHookFootprintOptions
 } from './local-agent-hook-footprint'
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
+import { reportAgentHookFailure } from './agent-hook-failure-sink'
 
 export type AgentHookBirthCheckResult =
   | { check: 'new'; check_reason: 'clean' }
@@ -54,7 +55,7 @@ export type BirthProofStore = {
   profileBornThisLoad: boolean
   isWritesFrozen?: () => boolean
   getSettings?: () => AdmissionSettings
-  getOnboarding?: () => Pick<OnboardingState, 'closedAt'>
+  parts?: { preferences?: { getOnboarding?: () => Pick<OnboardingState, 'closedAt'> } }
   updateSettings?: (updates: AdmissionPatch) => unknown
   updateSettingsAndFlush: (
     updates: AdmissionPatch,
@@ -91,7 +92,7 @@ export function editsAgentHooks(edit: object): boolean {
 }
 
 function setupClosed(store: BirthProofStore): boolean {
-  const state = store.getOnboarding?.()
+  const state = store.parts?.preferences?.getOnboarding?.()
   return state?.closedAt != null
 }
 
@@ -147,6 +148,9 @@ async function commitAdmission(store: BirthProofStore, birth = false, attempt = 
         1000 * 2 ** (attempt - 1)
       )
       decisionRetry.unref()
+    }
+    if (attempt === 1 && !isHookStartupQuitting(store)) {
+      reportAgentHookFailure('save', 'none', error)
     }
     throw error
   }

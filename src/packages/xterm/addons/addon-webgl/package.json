@@ -1,0 +1,12 @@
+{
+  "name": "@xterm/addon-webgl",
+  "version": "0.20.0-beta.333",
+  "private": true,
+  "license": "MIT",
+  "main": "lib/addon-webgl.js",
+  "module": "lib/addon-webgl.mjs",
+  "types": "typings/addon-webgl.d.ts",
+  "peerDependencies": {
+    "@xterm/xterm": "workspace:*"
+  }
+}

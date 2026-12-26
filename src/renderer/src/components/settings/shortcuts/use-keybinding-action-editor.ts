@@ -7,6 +7,7 @@ import { getEffectiveKeybindingsForDefinition } from '../../../../../shared/keyb
 import { getKeybindingDefinition } from '../../../../../shared/keybindings/definitions'
 import {
   getKeybindingResetBindings,
+  keybindingConflictBlocksSave,
   resolveKeybindingOverrides
 } from '../../../../../shared/keybindings/profile-defaults'
 import { keybindingFromInputForAction } from '../../../../../shared/keybindings/input'
@@ -15,7 +16,8 @@ import type {
   KeybindingActionId,
   KeybindingDefinition,
   KeybindingInput,
-  KeybindingOverrides
+  KeybindingOverrides,
+  KeybindingPlatform
 } from '../../../../../shared/keybindings/types'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -39,7 +41,7 @@ import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const isMac = navigator.userAgent.includes('Mac')
-const SHORTCUT_EDITOR_PLATFORM: NodeJS.Platform = isMac
+const SHORTCUT_EDITOR_PLATFORM: KeybindingPlatform = isMac
   ? 'darwin'
   : navigator.userAgent.includes('Windows')
     ? 'win32'
@@ -164,7 +166,7 @@ export function useKeybindingActionEditor() {
         ignoredActionIds: ignoredConflictActionIds,
         includeMainProcessInterception: true
       }
-    ).find((conflict) => conflict.actionIds.includes(actionId))
+    ).find((conflict) => keybindingConflictBlocksSave(conflict, actionId, platform, keybindings))
     if (blockingConflict) {
       const labels = blockingConflict.actionIds
         .filter((id) => id !== actionId)

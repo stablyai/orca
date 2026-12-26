@@ -46,7 +46,20 @@ age as specs change. Full CI runs on the existing runner classes are required to
 measure elapsed-time and occupancy improvements, including discovery overhead.
 No retries, assertions, coverage exclusions, runner classes or shard counts changed.
 
-## Current unit refresh, December 20, 2026, shared Vitest transforms
+## Current unit refresh, December 25, 2026, after the test prune
+
+The prune left about 450 current test files unmeasured. The importer averaged five complete first
+attempts on 40 shards, all from after the prune; the JSON records the runs. Entries for files no
+longer on main were dropped. Replaying held-out runs, limited to files still on main, gives these
+lightest and busiest shards in worker-seconds:
+
+| Held-out run | Previous | Refreshed |
+| ------------ | -------- | --------- |
+| 51762624844  | 142–217  | 156–210   |
+| 51762543197  | 150–219  | 168–200   |
+| 51762492401  | 141–226  | 151–219   |
+
+## Historical unit refresh, December 20, 2026, shared Vitest transforms
 
 The previous timings predate shared transforms. The importer averaged five complete
 first attempts on 32 hosted ARM shards with four workers, Node 24.24.0 and Bun

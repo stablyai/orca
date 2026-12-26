@@ -54,7 +54,7 @@ import {
 import { assertWslUncPathRunning, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { resolveWorktreeScanRuntime } from '../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
-import { readDesktopWorktreeCatalog } from '../worktrees/listing/detected-worktree-scan-cache'
+import { readDesktopWorktreeCatalog } from '../../workspaces/catalog/detected-worktree-scan-cache'
 import { peekWorktreeCatalog } from '../../workspaces/catalog/repo-worktree-catalog-owner'
 import type { WorktreeCatalogObservation } from '../../workspaces/catalog/repo-worktree-catalog-observation'
 
@@ -79,14 +79,14 @@ export async function listCleanupGitWorktrees(
     return { route, gitWorktrees: [] }
   }
   const localGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  // Scans run unasked (hourly, and on opening review): a stopped distro is refused, not listed empty (E9).
+  // Scans run unasked (hourly, and on opening review): a stopped distro is refused, not listed empty.
   await assertWslUncPathRunning(repo.path, localGitOptions.wslDistro)
   return {
     route,
     localGitOptions,
     gitWorktrees: await withWorkspaceCleanupTimeout(
       async (signal) => {
-        const options = { ...localGitOptions, signal }
+        const options = { ...localGitOptions, signal, keepDistrosStopped: true }
         if (catalogCheck !== 'fresh') {
           const rows = await readSharedLocalCatalog(store, repo, localGitOptions, catalogCheck)
           if (rows) {
@@ -112,7 +112,7 @@ async function readSharedLocalCatalog(
   gitOptions: { wslDistro?: string },
   catalogCheck: WorkspaceCleanupCatalogCheck
 ): Promise<GitWorktreeInfo[] | null> {
-  // A WSL listing must not boot a stopped distro (E9); keep the existing listing there.
+  // A WSL listing must not boot a stopped distro; keep the existing listing there.
   if (
     getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
     wslDistroForPath(repo.path, gitOptions.wslDistro)

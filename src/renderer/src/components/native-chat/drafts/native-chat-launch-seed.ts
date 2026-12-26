@@ -1,4 +1,4 @@
-import type { NativeChatLaunchDraft } from './native-chat-launch-prompt'
+import type { NativeChatLaunchDraft } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
 
 /** The unsent TUI launch prefill and this pane’s adoption/cleanup authority. */
 export type NativeChatLaunchSeed = {

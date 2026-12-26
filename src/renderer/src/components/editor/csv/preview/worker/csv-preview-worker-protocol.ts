@@ -1,5 +1,5 @@
-import type { CsvIndex } from '../../document/csv-byte-index'
-import type { CsvPreviewErrorCode } from '../../csv-preview-error'
+import type { CsvIndex } from '@/lib/editor/csv/csv-byte-index'
+import type { CsvPreviewErrorCode } from '@/lib/editor/csv/csv-preview-error'
 
 export type CsvWorkerCommand =
   | { kind: 'init'; delimiter: string }

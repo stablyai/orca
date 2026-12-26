@@ -111,6 +111,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         ...(args.comment ? { comment: args.comment } : {}),
         workspaceStatus: args.workspaceStatus,
         manualOrder: args.manualOrder,
+        clientMutationId: args.clientMutationId,
         // Switch point: the host lists this creation under the window's id only on the dark path.
         ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? { creationId: args.creationId } : {})
       })
@@ -196,8 +197,7 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
             }
           } catch (error) {
             ended(false)
-            const failure = errorMessage(error)
-            return { worktreeId, failure, chatFailed: false, receipts: [] }
+            return { worktreeId, failure: errorMessage(error), chatFailed: false, receipts: [] }
           }
         })
       ),

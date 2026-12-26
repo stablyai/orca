@@ -11,10 +11,11 @@ import {
 } from './mailbox-message-receipt'
 import { createDirectMailSnapshotRouter } from './mailbox-page-routing'
 import { routeSettledDispatchMail } from './route-settled-dispatch-mail'
+import { isFencedByStop } from '../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import { isPotentiallyLiveRemoteAttachment } from '../../../../orchestration/db/federation/remote-attachment-liveness'
 import {
   asDispatchFence,
-  callerHoldsDispatchPane,
+  callerHoldsDispatch,
   dispatchFenced,
   findCheckedDispatch
 } from './dispatch-mailbox-fence'
@@ -36,8 +37,8 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
     remoteAttachment
   } = args
   // A restart-reissued caller is pinned to its recovered process at every fence, local or federated.
-  const holdsDispatch = (current: Parameters<typeof callerHoldsDispatchPane>[0]) =>
-    callerHoldsDispatchPane(current, paneKey) && (args.recoveredLocalProcessCurrent?.() ?? true)
+  const holdsDispatch = (current: Parameters<typeof callerHoldsDispatch>[0]) =>
+    callerHoldsDispatch(current, paneKey) && (args.recoveredLocalProcessCurrent?.() ?? true)
   const readCheckedDispatch = () =>
     findCheckedDispatch(db, { handle, paneKey, named: params.dispatch })
   const workerMailbox = activeDispatch
@@ -57,14 +58,27 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
     return undefined
   }
   const deliveryRunId = workerMailbox.runId
-  db.requireRun(deliveryRunId)
+  db.runs.requireRun(deliveryRunId)
   const mailboxIdentity = { runId: deliveryRunId, dispatchId: workerMailbox.dispatchId }
   const address = `dispatch:${workerMailbox.dispatchId}`
   // Federated hosts keep consumer generations on remote_dispatch_attachments, without a dispatch_contexts row.
   const readCurrentGeneration = (): number | undefined =>
     activeDispatch
-      ? db.getDispatchContextById(workerMailbox.dispatchId)?.consumer_generation
-      : db.getRemoteDispatchAttachment(workerMailbox.dispatchId)?.consumer_generation
+      ? db.dispatches.getDispatchContextById(workerMailbox.dispatchId)?.consumer_generation
+      : db.remoteAttachments.getRemoteDispatchAttachment(workerMailbox.dispatchId)
+          ?.consumer_generation
+  const holdsAttachment = (): boolean => {
+    const current = paneKey ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey) : undefined
+    return (
+      current?.dispatch_id === workerMailbox.dispatchId &&
+      !isFencedByStop(current) &&
+      db.remoteAuthority.isRemoteAttachmentProcessCurrent({
+        dispatchId: workerMailbox.dispatchId,
+        paneKey: paneKey ?? null,
+        processIncarnation: args.processIncarnation()
+      })
+    )
+  }
   const routeDirectSnapshot = createDirectMailSnapshotRouter(db, signal)
   const revalidateWorkerMailbox = async (): Promise<void> => {
     if (activeDispatch) {
@@ -76,26 +90,18 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
         }
         throw dispatchFenced()
       }
-    } else if (remoteAttachment && paneKey) {
-      const current = db.findActiveRemoteAttachmentForPane(paneKey)
-      if (
-        current?.dispatch_id === remoteAttachment.dispatch_id &&
-        db.isRemoteAttachmentProcessCurrent({
-          dispatchId: current.dispatch_id,
-          paneKey,
-          processIncarnation: args.processIncarnation()
-        })
-      ) {
-        return
-      }
+    } else if (holdsAttachment()) {
+      return
     }
-    const latestDispatch = db.getDispatchContextById(workerMailbox.dispatchId)
+    const latestDispatch = db.dispatches.getDispatchContextById(workerMailbox.dispatchId)
     const owningRunId = latestDispatch?.run_id ?? activeDispatch?.run_id ?? workerMailbox.runId
     // A federated Dispatch has no local row. While its attachment may still be live, only this caller
     // lost it: its mail stays for its worker, never moved into this host's placeholder for the home Run.
     const federatedStillLive =
       !activeDispatch &&
-      isPotentiallyLiveRemoteAttachment(db.getRemoteDispatchAttachment(workerMailbox.dispatchId))
+      isPotentiallyLiveRemoteAttachment(
+        db.remoteAttachments.getRemoteDispatchAttachment(workerMailbox.dispatchId)
+      )
     if (
       owningRunId &&
       !federatedStillLive &&
@@ -116,7 +122,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
 
   if (activeDispatch) {
     await routeDirectSnapshot(activeDispatch.run_id, handle, (throughSequence) =>
-      db.routeUnreadDirectMessagesToDispatchMailbox(
+      db.directMail.routeUnreadDirectMessagesToDispatchMailbox(
         activeDispatch.id,
         activeDispatch.run_id,
         handle,
@@ -126,7 +132,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
     const assigneeHandle = activeDispatch.assignee_handle
     if (assigneeHandle && assigneeHandle !== handle) {
       await routeDirectSnapshot(activeDispatch.run_id, assigneeHandle, (throughSequence) =>
-        db.routeUnreadDirectMessagesToDispatchMailbox(
+        db.directMail.routeUnreadDirectMessagesToDispatchMailbox(
           activeDispatch.id,
           activeDispatch.run_id,
           assigneeHandle,
@@ -140,7 +146,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
   let acknowledged
   try {
     acknowledged = params.ack
-      ? db.acknowledgeMailboxDelivery({
+      ? db.mailboxDeliveries.acknowledgeMailboxDelivery({
           runId: deliveryRunId,
           mailboxHandle: address,
           consumerGeneration: workerMailbox.generation,
@@ -164,12 +170,12 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
     params.format || params.inject
       ? {
           formatted: messages
-            .map((message) => formatMessageBanner(message, { peerMail: db }))
+            .map((message) => formatMessageBanner(message, { senderRecords: db }))
             .join('\n\n')
         }
       : {}
   const showAll = params.all === true || (params.unread === false && params.peek !== true)
-  const readPeek = () => db.getUnreadMessages(address, typeFilter)
+  const readPeek = () => db.inbox.getUnreadMessages(address, typeFilter)
   const result = (batch: MailboxDeliveryBatch | undefined) => {
     const receipt = deliveryReceipt({
       db,
@@ -195,15 +201,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
         if (current?.id !== activeDispatch.id || !holdsDispatch(current)) {
           throw dispatchFenced()
         }
-      } else if (
-        !paneKey ||
-        db.findActiveRemoteAttachmentForPane(paneKey)?.dispatch_id !== workerMailbox.dispatchId ||
-        !db.isRemoteAttachmentProcessCurrent({
-          dispatchId: workerMailbox.dispatchId,
-          paneKey,
-          processIncarnation: args.processIncarnation()
-        })
-      ) {
+      } else if (!holdsAttachment()) {
         throw dispatchFenced()
       }
       if (args.deferDelivery?.()) {
@@ -229,7 +227,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
     }
   }
   if (showAll) {
-    const messages = db.getAllMessagesForHandle(address, 100, typeFilter)
+    const messages = db.inbox.getAllMessagesForHandle(address, 100, typeFilter)
     return {
       ...mailboxIdentity,
       messages: exposeMessages(messages),

@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import { bindOrcadStopTerminalAdmission } from '../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { TerminalUpdateAdmission } from '../../../runtime/terminal/stop/terminal-update-admission'
-import { ask, busy, rig } from './structured-agent-session-manual-account-move.test-fixture'
+import { StructuredAgentSessionInputNotAdmitted } from '../delivery/structured-agent-session-input-admission'
+import { ask, busy, rig, setup } from './structured-agent-session-manual-account-move.test-fixture'
 import {
   HOST_TEST_SESSION as id,
   hostTestOperationId
@@ -224,4 +225,57 @@ it('refuses a working move before stopping while update admission is closed', as
   expect(rig.starts).toHaveBeenCalledTimes(1)
   expect(rig.dispatch).toHaveBeenCalledTimes(1)
   expect(await rig.journal().stopMarks.latest()).toBeNull()
+})
+
+it.each(['ordinary', 'continue'] as const)(
+  'only blocks another move while the unanswered %s send still has an owner',
+  async (source) => {
+    const snapshot = source === 'ordinary' ? await setup() : await busy(false)
+    const input = await snapshot()
+    const cancel = new AbortController()
+    const move =
+      source === 'continue' ? rig.host.moveAccount({ ...input, signal: cancel.signal }) : undefined
+    const messageId = move ? input.operationId : await rig.workingSend()
+    if (move) {
+      await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
+      cancel.abort()
+      expect((await move).outcome).toBe('interrupted-unconfirmed')
+    }
+    expect((await rig.host.moveAccount(await snapshot())).outcome).toBe('refused')
+    const child = rig.host.collaboratorsForTests().sessions.get(id)!.child!
+    await rig.host.handleAdapterEvent({
+      type: 'ended',
+      sessionId: id,
+      fence: child.fence,
+      acquisitionGeneration: child.generation!,
+      cause: 'unexpected-exit',
+      reason: 'exited'
+    })
+    for (const restart of [false, true]) {
+      if (restart) {
+        await rig.quitRestartHostProcess()
+      }
+      await eventually(async () =>
+        expect(await rig.submission(messageId)).toMatchObject({
+          dispatchState: 'unknown',
+          recovered: true
+        })
+      )
+      expect(await rig.host.moveAccount(await snapshot())).toEqual({ outcome: 'assigned' })
+    }
+    expect(rig.dispatch).toHaveBeenCalledTimes(move ? 2 : 1)
+  }
+)
+
+it('hands Continue to a replacement once when its first child refused before writing', async () => {
+  const input = await (await busy(false))()
+  rig.dispatch.mockImplementationOnce(async () => {
+    throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+  })
+  const move = rig.host.moveAccount(input)
+  await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(3))
+  expect(rig.dispatch.mock.calls[2][0].clientMessageId).toBe(input.operationId)
+  await rig.settleAccepted(input.operationId, 'continued')
+  expect((await move).outcome).toBe('continued')
+  expect(rig.dispatch).toHaveBeenCalledTimes(3)
 })
