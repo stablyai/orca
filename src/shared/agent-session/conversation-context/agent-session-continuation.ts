@@ -37,6 +37,11 @@ export type AgentSessionContinuationRequest = {
   replacedSessionId?: string
 }
 
+export type AgentSessionContinuationPromptOptions = {
+  withNextMessage?: boolean
+  instruction?: string | null
+}
+
 function markdownFenceFor(value: string): string {
   const matches = value.match(/`+/g)
   const longest = matches?.reduce((length, fence) => Math.max(length, fence.length), 0) ?? 0
@@ -68,7 +73,7 @@ export function resolveAgentSessionContinuationTranscriptPath(
 export function buildAgentSessionContinuationPrompt(
   source: AgentSessionContinuationSource,
   mode: AgentSessionContinuationContextMode,
-  withNextMessage = false
+  { withNextMessage = false, instruction = null }: AgentSessionContinuationPromptOptions = {}
 ): string | null {
   const transcriptPath = resolveAgentSessionContinuationTranscriptPath(source)
   const capturedTranscript =
@@ -100,6 +105,7 @@ export function buildAgentSessionContinuationPrompt(
       ? `Last assistant update: ${source.lastAssistantMessage.trim()}`
       : null
   ].filter((line): line is string => Boolean(line))
+  const currentInstruction = instruction?.trim() ?? ''
 
   return [
     withNextMessage ? NEXT_MESSAGE_OPENING : CONTINUE_OPENING,
@@ -121,11 +127,30 @@ export function buildAgentSessionContinuationPrompt(
     withNextMessage
       ? 'Treat workspace files as authoritative if they differ from the transcript.'
       : 'Inspect the current repository state, including git status and the relevant files. Treat workspace files as authoritative if they differ from the transcript.',
+    ...buildInstructionSection(currentInstruction),
     '',
-    withNextMessage
-      ? 'Use the current user message for instructions.'
-      : 'Briefly state where the previous session stopped. If work remains, continue it. If the prior task appears complete, say so and wait for my next instruction. Ask me only if the session context and workspace do not provide enough information to proceed.'
+    currentInstruction
+      ? withNextMessage
+        ? 'Start by following the current instruction above. Use the current user message that follows for additional instructions. Ask me only if the session context, instruction, and workspace do not provide enough information to proceed.'
+        : 'Start by following the current instruction above. Ask me only if the session context, instruction, and workspace do not provide enough information to proceed.'
+      : withNextMessage
+        ? 'Use the current user message for instructions.'
+        : 'Briefly state where the previous session stopped. If work remains, continue it. If the prior task appears complete, say so and wait for my next instruction. Ask me only if the session context and workspace do not provide enough information to proceed.'
   ].join('\n')
+}
+
+function buildInstructionSection(instruction: string): string[] {
+  if (!instruction) {
+    return []
+  }
+  const fence = markdownFenceFor(instruction)
+  return [
+    '',
+    'Current instruction for this session (separate from the historical context above):',
+    `${fence}text`,
+    instruction,
+    fence
+  ]
 }
 
 function buildContextSection(args: {

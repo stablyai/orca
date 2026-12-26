@@ -187,7 +187,7 @@ export async function readReplacementCatchUp(
           sourceKind: 'chat'
         },
         'focused',
-        true
+        { withNextMessage: true }
       )
     }
   } catch {

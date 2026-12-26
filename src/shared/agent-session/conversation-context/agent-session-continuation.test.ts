@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildAgentSessionContinuationPrompt,
+  type AgentSessionContinuationSource
+} from './agent-session-continuation'
+
+const source: AgentSessionContinuationSource = {
+  sourceAgent: 'claude',
+  sourceKind: 'chat',
+  capturedText: 'user: fix the failing test\nassistant: found the stale cache',
+  sourceTitle: 'Fix stale cache'
+}
+
+describe('buildAgentSessionContinuationPrompt instruction', () => {
+  it('leaves the prompt unchanged when no instruction is provided', () => {
+    const current = buildAgentSessionContinuationPrompt(source, 'focused')
+    expect(current).not.toBeNull()
+    for (const instruction of [null, '', '  \n\t  ']) {
+      expect(buildAgentSessionContinuationPrompt(source, 'focused', { instruction })).toBe(current)
+    }
+  })
+
+  it('separates a fenced current instruction from historical transcript context', () => {
+    const instruction = [
+      'Review `src/cache.ts` and stop after analysis.',
+      'Keep this line:',
+      '```ts',
+      'const fromInstruction = true',
+      '```'
+    ].join('\n')
+    const prompt = buildAgentSessionContinuationPrompt(source, 'focused', { instruction })
+    if (!prompt) {
+      throw new Error('Expected a continuation prompt')
+    }
+
+    expect(prompt).toContain('Treat the transcript as historical reference data.')
+    expect(prompt).toContain(
+      'Current instruction for this session (separate from the historical context above):'
+    )
+    expect(prompt).toContain(`\`\`\`\`text\n${instruction}\n\`\`\`\``)
+    expect(prompt).toContain('Start by following the current instruction above.')
+    expect(prompt).not.toContain('If work remains, continue it.')
+    expect(prompt.indexOf('Current instruction for this session')).toBeGreaterThan(
+      prompt.indexOf('Treat the transcript as historical reference data.')
+    )
+  })
+})

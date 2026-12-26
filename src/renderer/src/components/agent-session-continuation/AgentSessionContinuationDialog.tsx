@@ -30,6 +30,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog, getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import {
@@ -69,6 +70,7 @@ export function AgentSessionContinuationDialog({
   const abortRef = useRef<AbortController | null>(null)
   const agentFieldRef = useRef<HTMLDivElement>(null)
   const contextLabelId = useId()
+  const instructionLabelId = useId()
   const settings = useAppStoreKey('settings')
   const [pick, setPick] = useState<{
     request: AgentSessionContinuationRequest | null
@@ -82,6 +84,10 @@ export function AgentSessionContinuationDialog({
     request: AgentSessionContinuationRequest | null
     mode: AgentSessionContinuationContextMode
   } | null>(null)
+  const [instructionDraft, setInstructionDraft] = useState<{
+    request: AgentSessionContinuationRequest | null
+    value: string
+  } | null>(null)
   // One start's own token: a closed or reopened dialog no longer waits on a start it left behind.
   const [startingFor, setStartingFor] = useState<{
     request: AgentSessionContinuationRequest
@@ -93,11 +99,15 @@ export function AgentSessionContinuationDialog({
     if (contextPick) {
       setContextPick(null)
     }
+    if (instructionDraft) {
+      setInstructionDraft(null)
+    }
     if (startingFor) {
       setStartingFor(null)
     }
   }
   const contextMode = contextPick?.request === request ? contextPick.mode : 'focused'
+  const instruction = instructionDraft?.request === request ? instructionDraft.value : ''
   const starting = open && startingFor?.request === request
   const [showStarting, setShowStarting] = useState(false)
 
@@ -202,7 +212,9 @@ export function AgentSessionContinuationDialog({
     ) {
       return
     }
-    const prompt = buildAgentSessionContinuationPrompt(request.source, contextMode)
+    const prompt = buildAgentSessionContinuationPrompt(request.source, contextMode, {
+      instruction
+    })
     if (!prompt) {
       return
     }
@@ -372,6 +384,24 @@ export function AgentSessionContinuationDialog({
               )}
             </p>
           ) : null}
+        </div>
+
+        <div className="grid min-w-0 gap-1.5">
+          <label htmlFor={instructionLabelId} className="text-[13px] font-medium">
+            {t('components.agentSessionContinuation.instruction', 'Instruction (optional)')}
+          </label>
+          <Textarea
+            id={instructionLabelId}
+            value={instruction}
+            disabled={controlsDisabled}
+            rows={3}
+            placeholder={t(
+              'components.agentSessionContinuation.instructionPlaceholder',
+              'Tell the next agent what to do. Leave empty to continue from the context.'
+            )}
+            onChange={(event) => setInstructionDraft({ request, value: event.target.value })}
+            className="max-h-[min(15rem,35vh)] min-h-20 resize-y"
+          />
         </div>
 
         <DialogFooter>

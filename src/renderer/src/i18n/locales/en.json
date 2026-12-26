@@ -26021,6 +26021,8 @@
       "noAgents": "No enabled agents were detected on this workspace host.",
       "onlySourceFamilyDetected": "Only Agents sharing the usage limit with {{agent}} are available on this workspace host. Enable or install a different Agent.",
       "context": "Context",
+      "instruction": "Instruction (optional)",
+      "instructionPlaceholder": "Tell the next agent what to do. Leave empty to continue from the context.",
       "starting": "Starting…",
       "noContext": "No session context is available to continue in a new session.",
       "agentDisabled": "{{agent}} is disabled in Agent settings.",
