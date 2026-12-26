@@ -1715,6 +1715,13 @@
       "meta_one": "최근 확인에 실패했습니다",
       "meta_other": "최근 {{count}}회 확인에 실패했습니다"
     },
+    "keptAccount": {
+      "continueWith": "{{account}}(으)로 계속",
+      "removed": "계정이 제거됨",
+      "sendWith": "{{account}}(으)로 보내기",
+      "signInOnHost": "{{host}}에서 {{account}}에 로그인하세요.",
+      "signedOut": "{{account}} 계정이 로그아웃되었습니다."
+    },
     "sharedHeld": {
       "waiting": "{{owner}}의 컴퓨터 대기 중",
       "notSent": "전송되지 않음",

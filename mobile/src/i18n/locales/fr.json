@@ -1771,6 +1771,13 @@
       "meta_many": "Les {{count}} dernières tentatives ont échoué",
       "turnedOff_many": "Exploration désactivée : les {{count}} dernières tentatives ont échoué. Réactivez-la dans les Paramètres."
     },
+    "keptAccount": {
+      "continueWith": "Continuer avec {{account}}",
+      "removed": "Compte supprimé",
+      "sendWith": "Envoyer avec {{account}}",
+      "signInOnHost": "Connectez-vous à {{account}} sur {{host}}.",
+      "signedOut": "{{account}} est déconnecté."
+    },
     "sharedHeld": {
       "waiting": "En attente de l’ordinateur de {{owner}}",
       "notSent": "Non envoyé",

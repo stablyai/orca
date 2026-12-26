@@ -24,6 +24,7 @@ import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { MobileSessionDockOverlapContext } from './mobile-session-dock-overlap'
+import { useMobileKeptPaneAccount } from './native-chat/input/queued-messages/use-mobile-kept-chat-account'
 import type { MobileSessionActiveContentController } from './mobile-session-active-content-controller'
 
 export type MobileSessionContentRowController = Pick<
@@ -70,6 +71,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   const dictationLive = useMobileDictationLive(dictation, cancelDictation, hostId)
   // The phone dock's open keys cover the terminal's bottom; its output lifts by that much.
   const [dockOverlap, setDockOverlap] = useState(0)
+  const keptPane = useMobileKeptPaneAccount(controller)
   const [terminalHeight, setTerminalHeight] = useState(0)
   // A leftward swipe across a chat, a note or a terminal opens the tabs sidebar (a terminal decides
   // its own touches and hands the swipe over). A browser tab's page and diffs take their own swipes.
@@ -124,12 +126,14 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
           <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
             <MobileSessionActiveContent
               controller={controller}
+              accountLineShown={keptPane.account !== null}
               onTerminalHeightChange={setTerminalHeight}
             />
           </MobileSessionDockOverlapContext.Provider>
           {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
           <MobileSessionCommandDock
             controller={controller}
+            keptPane={keptPane}
             terminalHeight={terminalHeight}
             onOverlapChange={setDockOverlap}
           />

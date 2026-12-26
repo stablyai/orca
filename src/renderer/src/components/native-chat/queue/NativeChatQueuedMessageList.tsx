@@ -7,7 +7,7 @@ import {
   NativeChatQueuedMessageCard,
   queuedMessageCardCaption
 } from './NativeChatQueuedMessageCard'
-import type { KeptChat } from '../host-access/use-kept-chat-account'
+import type { KeptChat } from '../../../../../shared/agent-session/view/kept-chat-account-hooks'
 import { NativeChatQueueHeader } from './NativeChatQueueHeader'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
 import {

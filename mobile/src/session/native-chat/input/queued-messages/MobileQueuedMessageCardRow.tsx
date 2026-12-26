@@ -293,7 +293,7 @@ function QueuedMessageCardContents({
           ) : null}
         </View>
         <View style={styles.iconColumns}>
-          {!queuedMessageCardOffersSend(card, agentWorking) ? null : (
+          {card.stuck || !queuedMessageCardOffersSend(card, agentWorking) ? null : (
             <MobilePendingButton
               label={
                 interrupts

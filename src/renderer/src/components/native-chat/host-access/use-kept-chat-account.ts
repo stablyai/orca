@@ -1,19 +1,22 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { runWithFinally } from '@/lib/run-with-finally'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { watchProviderAccounts } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import { readLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { waitsForChatAccount } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalRenderItem as Item,
   AgentJournalSubmission
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
+import {
+  createKeptChatAccountHooks,
+  KEPT_SEND_TIMEOUT_MS,
+  KEPT_START_TIMEOUT_MS,
+  type KeptChat
+} from '../../../../../shared/agent-session/view/kept-chat-account-hooks'
 import type { RpcSendParams } from '../../../../../shared/rpc-contract/rpc-send-params'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -21,9 +24,9 @@ import { KEPT_CLAUDE_CREATE } from '../../../../../shared/terminal/pty/lifecycle
 import type { StructuredAgentSessionQueuedMessagesController } from '../queue/use-structured-agent-session-queued-messages'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
 
-// The host's start waits up to two minutes for the first message to be taken.
-const SEND_TIMEOUT_MS = 130_000
-const NONE: ReadonlySet<string> = new Set()
+const { useKeptChat, useKeptFailureRows, useKeptPane, useKeptWaiting } = createKeptChatAccountHooks(
+  { useEffect, useMemo, useRef, useState }
+)
 
 /** Whether this host can keep Claude conversations on their account at all. */
 export function offersKeptAccounts(target: RuntimeClientTarget): boolean {
@@ -77,47 +80,29 @@ function useClaudeAccountsKey(target: RuntimeClientTarget, watching: boolean): s
 }
 
 type Subject = RpcSendParams<'accounts.keptChat'>
-type Answer = { subject: Subject; account: KeptChatAccount | null | undefined }
-const keyOf = (subject: Subject): string =>
-  'paneKey' in subject ? subject.paneKey : subject.messageId
 
-/** `account` is undefined where the host could not answer, and null once it can run again. */
-export function useKeptAccountAnswer(
-  target: RuntimeClientTarget,
-  /** Stable while it names the same message or pane; null asks nothing. */
-  subject: Subject | null,
-  attempt: unknown
-): Answer | null {
-  const accounts = useClaudeAccountsKey(target, subject !== null)
-  const [answer, setAnswer] = useState<Answer | null>(null)
-  useEffect(() => {
-    if (!subject) {
-      return
-    }
-    let cancelled = false
-    const settle = (account: Answer['account']): void => {
-      if (!cancelled) {
-        setAnswer({ subject, account })
-      }
-    }
-    void callRuntimeRpc(target, 'accounts.keptChat', subject).then(settle, () => settle(undefined))
-    return () => {
-      cancelled = true
-    }
-  }, [target, subject, accounts, attempt])
-  return subject && answer && keyOf(answer.subject) === keyOf(subject) ? answer : null
+function useAsk(target: RuntimeClientTarget) {
+  return useCallback(
+    (subject: Subject) => callRuntimeRpc(target, 'accounts.keptChat', subject),
+    [target]
+  )
 }
 
-export type KeptChat = {
-  /** What the line above the message box says; null draws none. */
-  account: KeptChatAccount | null
-  sending: boolean
-  send: () => void
-  /** The messages that line speaks for: they show no error of their own. */
-  covered: ReadonlySet<string>
-  /** Whether those can be sent by their own Send; `notSent` while they cannot and are all there is. */
-  sendable: boolean
-  notSent: boolean
+/** A terminal whose own account is gone or signed out; `asked` changes with what it last failed on. */
+export function useKeptPaneAccount({
+  target,
+  asked,
+  ...pane
+}: Pick<Parameters<typeof useKeptPane>[0], 'pane' | 'asked' | 'onError'> & {
+  target: RuntimeClientTarget
+}): ReturnType<typeof useKeptPane> {
+  return useKeptPane({
+    ...pane,
+    asked: `${asked}:${useClaudeAccountsKey(target, true)}`,
+    ask: useAsk(target),
+    use: (press) =>
+      callRuntimeRpc(target, 'accounts.useAccount', press, { timeoutMs: KEPT_START_TIMEOUT_MS })
+  })
 }
 
 /** A chat whose own account is gone or signed out, while a message waits for it. */
@@ -129,62 +114,17 @@ export function useKeptChatAccount(input: {
 }): KeptChat {
   const { target, sessionId } = input
   const { cards, shown } = input.queue
-  const keeps = useKeepsAccounts(target, input.agent)
-  const { waiting, own } = useMemo(() => {
-    if (!keeps) {
-      return { waiting: NONE, own: NONE }
-    }
-    const [own, waiting] = [new Set<string>(), new Set<string>()]
-    for (const card of cards) {
-      const why = card.state === 'returned' && waitsForChatAccount(card.returnedRejection)
-      for (const held of why === 'kept' ? [own, waiting] : why ? [waiting] : []) {
-        held.add(card.messageId)
-      }
-    }
-    return { own, waiting }
-  }, [keeps, cards])
-  const [first] = waiting
-  const [attempt, setAttempt] = useState(0)
-  const subject = useMemo(
-    () => (first === undefined ? null : { sessionId, messageId: first }),
-    [sessionId, first]
-  )
-  const answer = useKeptAccountAnswer(target, subject, attempt)
-  const [pressed, setPressed] = useState<{ sessionId: string; account: KeptChatAccount }>()
-  const sending = pressed?.sessionId === sessionId ? pressed.account : null
-  const account = first === undefined ? null : (sending ?? answer?.account ?? null)
-  const send = (): void => {
-    if (sending || account?.state !== 'removed') {
-      return
-    }
-    // What the person sees now, read before anything can change it.
-    const messages = shown?.(waiting) ?? []
-    setPressed({ sessionId, account })
-    void runWithFinally(
-      () =>
-        callRuntimeRpc(
-          target,
-          'accounts.useAccount',
-          { sessionId, accountId: account.accountId, messages },
-          { timeoutMs: SEND_TIMEOUT_MS }
-        ),
-      () => {
-        setPressed(undefined)
-        setAttempt((count) => count + 1)
-      }
-    ).catch((error: unknown) => toast.error(errorMessage(error)))
-  }
-  // Without the line a message keeps its error, unless it only waited for the chat's own account.
-  const covered = account ? waiting : answer && answer.account === undefined ? NONE : own
-  const sendable = answer?.account === null && !sending
-  return {
-    account,
-    sending: sending !== null,
-    send,
-    covered,
-    sendable,
-    notSent: !sendable && covered.size > 0 && covered.size === cards.length
-  }
+  const held = useKeptWaiting(cards, useKeepsAccounts(target, input.agent), sessionId)
+  return useKeptChat({
+    held,
+    cards,
+    accounts: useClaudeAccountsKey(target, held.subject !== null),
+    ask: useAsk(target),
+    use: (press) =>
+      callRuntimeRpc(target, 'accounts.useAccount', press, { timeoutMs: KEPT_SEND_TIMEOUT_MS }),
+    shown: (ids) => shown?.(ids) ?? [],
+    onError: (error) => toast.error(errorMessage(error))
+  })
 }
 
 type Journal = { journalItems: readonly Item[]; submissions: readonly AgentJournalSubmission[] }
@@ -193,29 +133,9 @@ type Journal = { journalItems: readonly Item[]; submissions: readonly AgentJourn
 export function useSessionWithoutKeptFailures(
   session: NativeChatLiveSession,
   { journalItems, submissions }: Journal,
-  { account, covered, sendable }: KeptChat
+  kept: KeptChat
 ): NativeChatLiveSession {
-  const rows = rowsBesideStreamedText(journalItems)
-  const replaced = useMemo(() => {
-    let next = 0
-    return account || sendable
-      ? rows.flatMap(({ body, itemId, sequence }) => {
-          // Both are in journal order; the row a failed start leaves follows the send it was for.
-          while ((submissions[next]?.submittedSequence ?? sequence) < sequence) {
-            next += 1
-          }
-          const sent = submissions[next - 1]
-          const card = sent?.keptAsQueuedMessageId ?? sent?.queuedMessageId
-          const failed = body.kind === 'status' && waitsForChatAccount(body.failure)
-          return failed && card && covered.has(card) ? [itemId] : []
-        })
-      : []
-  }, [covered, rows, submissions, account, sendable])
-  // Their messages leave the box once sent; what was already told there does not come back here.
-  const [told, setTold] = useState(NONE)
-  if (replaced.some((id) => !told.has(id))) {
-    setTold(new Set([...told, ...replaced]))
-  }
+  const told = useKeptFailureRows(rowsBesideStreamedText(journalItems), submissions, kept)
   return useMemo(
     () =>
       told.size > 0

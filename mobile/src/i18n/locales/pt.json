@@ -1747,6 +1747,13 @@
       "meta_other": "As últimas {{count}} verificações falharam",
       "meta_many": "As últimas {{count}} verificações falharam"
     },
+    "keptAccount": {
+      "continueWith": "Continuar com {{account}}",
+      "removed": "Conta removida",
+      "sendWith": "Enviar com {{account}}",
+      "signInOnHost": "Entre em {{account}} em {{host}}.",
+      "signedOut": "{{account}} está desconectado."
+    },
     "sharedHeld": {
       "waiting": "Aguardando o computador de {{owner}}",
       "notSent": "Não enviada",

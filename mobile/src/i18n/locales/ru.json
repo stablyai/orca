@@ -1744,6 +1744,13 @@
       "meta_many": "Последние {{count}} осмотров не удались",
       "meta_other": "Последние {{count}} осмотров не удались"
     },
+    "keptAccount": {
+      "continueWith": "Продолжить через {{account}}",
+      "removed": "Аккаунт удалён",
+      "sendWith": "Отправить через {{account}}",
+      "signInOnHost": "Войдите в {{account}} на {{host}}.",
+      "signedOut": "Выполнен выход из {{account}}."
+    },
     "sharedHeld": {
       "waiting": "Ожидание компьютера {{owner}}",
       "notSent": "Не отправлено",

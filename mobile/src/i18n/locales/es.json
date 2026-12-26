@@ -1771,6 +1771,13 @@
       "meta_many": "Fallaron los últimos {{count}} intentos",
       "turnedOff_many": "Vistazo automático desactivado: fallaron los últimos {{count}} intentos. Vuelve a activarlo en Ajustes."
     },
+    "keptAccount": {
+      "continueWith": "Continuar con {{account}}",
+      "removed": "Cuenta eliminada",
+      "sendWith": "Enviar con {{account}}",
+      "signInOnHost": "Inicia sesión en {{account}} en {{host}}.",
+      "signedOut": "{{account}} tiene la sesión cerrada."
+    },
     "sharedHeld": {
       "waiting": "Esperando al equipo de {{owner}}",
       "notSent": "No enviado",

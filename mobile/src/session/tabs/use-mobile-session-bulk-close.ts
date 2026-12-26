@@ -96,6 +96,9 @@ export function useMobileSessionBulkClose(
     pendingTerminalRecoveryContextKey !== null &&
     pendingTerminalRecoveryContextKey === parkedPendingTerminalContext
 
+  // Until the host answered this, what it made of the tab is still open.
+  const [answeredActivation, setAnsweredActivation] = useState<string>()
+  const activationKey = `${worktreeId}:${activePendingTerminalTab?.id}:${activePendingTerminalTab?.leafId ?? ''}`
   useEffect(() => {
     if (!client || connState !== 'connected' || !activePendingTerminalTab) {
       if (connState !== 'connected' || !activePendingTerminalTab) {
@@ -103,7 +106,6 @@ export function useMobileSessionBulkClose(
       }
       return
     }
-    const activationKey = `${worktreeId}:${activePendingTerminalTab.id}:${activePendingTerminalTab.leafId ?? ''}`
     if (pendingTerminalActivationAttemptRef.current === activationKey) {
       return
     }
@@ -135,7 +137,9 @@ export function useMobileSessionBulkClose(
           pendingTerminalActivationAttemptRef.current = null
         }
       })
+      .finally(() => setAnsweredActivation(activationKey))
   }, [
+    activationKey,
     activePendingTerminalTab,
     applySessionTabs,
     client,
@@ -153,6 +157,7 @@ export function useMobileSessionBulkClose(
     activeFileTab,
     activeBrowserTab,
     activePendingTerminalTab,
+    pendingTerminalAnswered: answeredActivation === activationKey,
     isPendingTerminalRecoveryParked,
     retryPendingTerminalRecovery
   }

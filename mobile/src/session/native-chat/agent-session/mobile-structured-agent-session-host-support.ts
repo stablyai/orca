@@ -55,6 +55,7 @@ import {
   SKILL_DISCOVER_WORKSPACE_CAPABILITY
 } from '../../../../../src/shared/skills/capabilities/skill-install-capability'
 import { AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/lifecycle/stopping/agent-session-continue-interrupted-capability'
+import { KEPT_CLAUDE_CREATE } from '../../../../../src/shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 
 export type StructuredAgentSessionHostSupport = {
@@ -132,6 +133,8 @@ export type StructuredAgentSessionHostSupport = {
   switchProvider?: boolean
   stagedTargetSelection?: boolean
   pickedAgentCommands?: boolean
+  /** The host can keep a Claude chat on its own account, and answers what became of it. */
+  keepsAccounts?: boolean
   /** The host answers `agentSession.agents` with its registered agents and their capabilities. */
   registeredAgents?: boolean
 }
@@ -236,6 +239,7 @@ export function structuredAgentSessionHostSupport(
     subscribeInstallsHost: capabilities.includes(
       AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
     ),
+    keepsAccounts: capabilities.includes(KEPT_CLAUDE_CREATE),
     switchProvider,
     stagedTargetSelection:
       switchProvider && capabilities.includes(AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY),

@@ -1715,6 +1715,13 @@
       "meta_one": "直近の確認に失敗しました",
       "meta_other": "直近 {{count}} 回の確認に失敗しました"
     },
+    "keptAccount": {
+      "continueWith": "{{account}} で続行",
+      "removed": "アカウントが削除されました",
+      "sendWith": "{{account}} で送信",
+      "signInOnHost": "{{host}} で {{account}} にサインインしてください。",
+      "signedOut": "{{account}} はサインアウトしています。"
+    },
     "sharedHeld": {
       "waiting": "{{owner}} さんのコンピューターを待機中",
       "notSent": "未送信",

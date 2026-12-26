@@ -40,6 +40,8 @@ import {
 } from '../terminal/session/accessory-keys/use-session-terminal-key-rail'
 import { terminalDockStylesSheet } from '../terminal/session/accessory-keys/terminal-dock-styles'
 import { useThemedStyles } from '../theme/themed-styles'
+import { MobileKeptAccountLine } from './native-chat/input/queued-messages/MobileKeptAccountLine'
+import type { MobileKeptPane } from './native-chat/input/queued-messages/use-mobile-kept-chat-account'
 import { SHEET_CURVE } from '../components/motion/sheet-motion-values'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
@@ -76,10 +78,12 @@ export type MobileSessionCommandDockController = Pick<
 // The key row above one live field in the chat composer's pill: every letter typed goes straight to the terminal, shell or agent.
 export function MobileSessionCommandDock({
   controller,
+  keptPane,
   terminalHeight,
   onOverlapChange
 }: {
   controller: MobileSessionCommandDockController
+  keptPane: MobileKeptPane
   terminalHeight: number
   /** How far the open keys reach up over the terminal, which lifts its output like the keyboard. */
   onOverlapChange?: (overlap: number) => void
@@ -141,8 +145,24 @@ export function MobileSessionCommandDock({
     handleDictationPressOut
   } = controller.dictationControls
   const { isAttaching, isAttachmentBusy, attachImage } = controller.attachments
+  const accountLine = keptPane.account && (
+    <MobileKeptAccountLine
+      account={keptPane.account}
+      hostName={keptPane.hostName}
+      place="terminal"
+      sending={keptPane.starting}
+      onSend={keptPane.start}
+    />
+  )
   if (!dockShown) {
-    return null
+    // A terminal that did not start has no keys, only what is wrong with it.
+    return (
+      accountLine && (
+        <View style={[dockStyles.dock, { paddingTop: 0, paddingBottom: insets.bottom }]}>
+          {accountLine}
+        </View>
+      )
+    )
   }
   const dictating =
     dictation.isStarting ||
@@ -187,10 +207,12 @@ export function MobileSessionCommandDock({
       style={[
         dockStyles.dock,
         { paddingBottom: insets.bottom, marginTop: -overlap },
+        accountLine && { paddingTop: 0 },
         phoneDock && { paddingLeft: insets.left, paddingRight: insets.right },
         liftStyle
       ]}
     >
+      {accountLine}
       {(!phoneDock || expansion.sheetScope !== null) && (
         <MobileTerminalMoreKeysSheet
           key={phoneDock ? expansion.sheetScope : 'row-or-rail'}

@@ -46,6 +46,9 @@ export const EXECUTION_HOST_METHODS = [
   // Saved agy accounts belong to the host whose chats run agy.
   'accounts.antigravityList',
   'accounts.antigravitySelect',
+  // A kept chat's account belongs to the host that runs the chat.
+  'accounts.keptChat',
+  'accounts.useAccount',
   ...MOBILE_BOT_RPC_METHODS,
   'browser.back',
   // Gated on browser.certificate-trust.v1; older hosts refuse it here, which the phone treats as unavailable.

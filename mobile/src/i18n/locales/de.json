@@ -1721,6 +1721,13 @@
       "meta_one": "Der letzte Versuch ist fehlgeschlagen",
       "meta_other": "Die letzten {{count}} Versuche sind fehlgeschlagen"
     },
+    "keptAccount": {
+      "continueWith": "Mit {{account}} fortfahren",
+      "removed": "Konto entfernt",
+      "sendWith": "Mit {{account}} senden",
+      "signInOnHost": "Melde dich auf {{host}} bei {{account}} an.",
+      "signedOut": "{{account}} ist abgemeldet."
+    },
     "sharedHeld": {
       "waiting": "Warten auf den Computer von {{owner}}",
       "notSent": "Nicht gesendet",

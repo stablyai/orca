@@ -34,7 +34,7 @@ import type {
   CaptureStructuredAgentSessionPresentation,
   StructuredAgentSessionMutate
 } from '../session/structured/writes/use-structured-agent-session-mutate'
-import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { shownQueuedMessages } from '../../../../../shared/agent-session/view/kept-chat-account-hooks'
 import { createQueueBatchCardSource } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { useStructuredAgentSessionQueueBatch } from './use-structured-agent-session-queue-actions'
@@ -238,16 +238,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     [inFlight]
   )
 
-  /** These messages as they are on screen now, for an action that must send exactly them. */
   const shown = useCallback(
-    (ids: ReadonlySet<string>) =>
-      (queuedMessages ?? [])
-        .filter(({ messageId }) => ids.has(messageId))
-        .sort((left, right) => left.position - right.position)
-        .map(({ messageId, body }) => ({
-          messageId,
-          fingerprint: agentSessionSendBodyFingerprint(sessionId, body)
-        })),
+    (ids: ReadonlySet<string>) => shownQueuedMessages(queuedMessages, ids, sessionId),
     [queuedMessages, sessionId]
   )
 

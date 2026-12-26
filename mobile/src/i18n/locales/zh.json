@@ -1664,6 +1664,13 @@
       "meta_one": "最近一次巡视失败",
       "meta_other": "最近 {{count}} 次巡视均失败"
     },
+    "keptAccount": {
+      "continueWith": "使用 {{account}} 继续",
+      "removed": "账户已移除",
+      "sendWith": "使用 {{account}} 发送",
+      "signInOnHost": "请在 {{host}} 上登录 {{account}}。",
+      "signedOut": "{{account}} 已退出登录。"
+    },
     "sharedHeld": {
       "waiting": "正在等待 {{owner}} 的电脑",
       "notSent": "未发送",

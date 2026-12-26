@@ -41,9 +41,11 @@ import type { MobileSessionActiveContentController } from './mobile-session-acti
 
 export function MobileSessionActiveContent(props: {
   controller: MobileSessionActiveContentController
+  /** The line above the keys says why this terminal has not started. */
+  accountLineShown: boolean
   onTerminalHeightChange: (height: number) => void
 }) {
-  const { controller, onTerminalHeightChange } = props
+  const { controller, accountLineShown, onTerminalHeightChange } = props
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const executionHost = useWorkspaceExecutionHost()
@@ -234,7 +236,9 @@ export function MobileSessionActiveContent(props: {
         {toast}
       </View>
     ) : activePendingTerminalTab ? (
-      isPendingTerminalRecoveryParked ? (
+      accountLineShown ? (
+        <View style={styles.terminalFrame} />
+      ) : isPendingTerminalRecoveryParked ? (
         <MobileStateView
           icon={CircleAlert}
           title={t(

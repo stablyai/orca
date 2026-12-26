@@ -1664,6 +1664,13 @@
       "meta_one": "上一次檢視失敗",
       "meta_other": "最近 {{count}} 次檢視皆失敗"
     },
+    "keptAccount": {
+      "continueWith": "使用 {{account}} 繼續",
+      "removed": "帳戶已移除",
+      "sendWith": "使用 {{account}} 傳送",
+      "signInOnHost": "請在 {{host}} 上登入 {{account}}。",
+      "signedOut": "{{account}} 已登出。"
+    },
     "sharedHeld": {
       "waiting": "正在等待 {{owner}} 的電腦",
       "notSent": "未傳送",

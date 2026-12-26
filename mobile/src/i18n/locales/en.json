@@ -5282,6 +5282,13 @@
       "serverAccess": "Let agents on {{server}} message bots here?",
       "notNow": "Not now"
     },
+    "keptAccount": {
+      "continueWith": "Continue with {{account}}",
+      "removed": "Account removed",
+      "sendWith": "Send with {{account}}",
+      "signInOnHost": "Sign in to {{account}} on {{host}}.",
+      "signedOut": "{{account}} is signed out."
+    },
     "sharedHeld": {
       "waiting": "Waiting for {{owner}}’s computer",
       "notSent": "Not sent",
