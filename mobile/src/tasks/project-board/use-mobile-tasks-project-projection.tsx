@@ -7,6 +7,7 @@ import { githubProjectHost } from '../../../../src/shared/github/projects/projec
 import { hasSettledHostRepoList } from '../repositories/host-repo-list'
 import { isHostedTaskRepo, listTaskSourceRepos } from '../repositories/hosted-repo-selection'
 import { useCallback, useMemo } from 'react'
+import { getTaskProjectPickerGroups } from '../../../../src/shared/work-items/task-repo-selection'
 import {
   groupRows,
   sortRows,
@@ -73,16 +74,21 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
     () => listTaskSourceRepos(hostedRepos, effectiveRepoIds),
     [effectiveRepoIds, hostedRepos]
   )
+  // One repo per project, as desktop matches Project rows: the selected twin, else the local one.
+  const projectRowRepos = useMemo(
+    () => getTaskProjectPickerGroups(hostedRepos, effectiveRepoIds).map((group) => group.repo),
+    [effectiveRepoIds, hostedRepos]
+  )
   const findProjectRowRepo = useCallback(
     // `githubHost` is the Project host an earlier lookup used, for a row that outlives a Project switch.
     (row: GitHubProjectRow, githubHost?: string): RepoSummary | null =>
       findRepoForGitHubProjectRepository(
         row.content.repository,
-        hostedRepos,
+        projectRowRepos,
         githubRepoSlugCache,
         githubHost ?? activeGitHubProjectHost
       ),
-    [activeGitHubProjectHost, githubRepoSlugCache, hostedRepos]
+    [activeGitHubProjectHost, githubRepoSlugCache, projectRowRepos]
   )
   // Empty every() is true before repos load; consult resource readiness before claiming No project items.
   const githubProjectRepoSlugReady = useMemo(
@@ -97,14 +103,14 @@ export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateM
   const visibleGitHubProjectRows = useMemo(
     () =>
       githubProjectTable
-        ? (filterGitHubProjectRowsForRepos(
+        ? filterGitHubProjectRowsForRepos(
             githubProjectTable.rows,
-            hostedRepos,
+            projectRowRepos,
             githubRepoSlugCache,
             activeGitHubProjectHost
-          ) as GitHubProjectRow[])
+          )
         : [],
-    [activeGitHubProjectHost, githubProjectTable, githubRepoSlugCache, hostedRepos]
+    [activeGitHubProjectHost, githubProjectTable, githubRepoSlugCache, projectRowRepos]
   )
   const visibleGitHubProjectGroups = useMemo<ProjectGroup[]>(() => {
     if (!githubProjectTable) {

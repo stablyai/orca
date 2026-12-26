@@ -108,22 +108,18 @@ export function findRepoForGitHubProjectRepository<Repo extends GitHubProjectRep
       githubRepoIdentityKey(state.repository) === requestedIdentityKey
     )
   })
-  if (slugMatches.length === 1) {
+  // Several repos can claim a row (forks, or twins not yet known as one project). Desktop still
+  // lists it, so pick the first: actions name the row's repository and only run through this one.
+  if (slugMatches.length > 0) {
     return slugMatches[0]!
-  }
-  if (slugMatches.length > 1) {
-    return null
   }
 
   // Match origin before fork parent so upstream clones win, while personal forks still receive upstream Project rows.
   const upstreamMatches = repos.filter(
     (repo) => upstreamIdentityKeyForRepo(repo, slugStates.get(repo.id)) === requestedIdentityKey
   )
-  if (upstreamMatches.length === 1) {
+  if (upstreamMatches.length > 0) {
     return upstreamMatches[0]!
-  }
-  if (upstreamMatches.length > 1) {
-    return null
   }
 
   if (!isDefaultGitHubHost(projectHost)) {
