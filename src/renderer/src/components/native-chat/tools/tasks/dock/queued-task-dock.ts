@@ -40,6 +40,13 @@ export function useQueuedTaskDock(
   return useMemo(() => ({ review, toggle }), [review])
 }
 
+export function isHoldingTask(
+  row: WorkerDockRowView | undefined,
+  ids?: ReadonlySet<string>
+): row is WorkerDockRowView {
+  return !!row && row.kind !== 'worker' && !row.ended && ids?.has(row.dispatchId) === true
+}
+
 export function useTaskReviewOpener(
   {
     expanded,
@@ -58,6 +65,9 @@ export function useTaskReviewOpener(
   const dock = useContext(QueuedTaskDockContext)
   const [opener, setOpener] = useState<HTMLButtonElement | null>(null)
   const ids = dock?.review?.ids
+  if (opener && !expanded) {
+    setOpener(null)
+  }
   const restore = () => {
     if (opener && !opener.isConnected) {
       focusWorkerDockPaneEditor(pill.current?.closest('[data-native-chat-root]'))
@@ -91,7 +101,7 @@ export function useTaskReviewOpener(
     let first = -1
     for (let i = 0; i < items.length; i++) {
       const row = rows.get(items[i].id)
-      if (!row || row.kind === 'worker' || row.ended || !ids?.has(row.dispatchId)) {
+      if (!isHoldingTask(row, ids)) {
         continue
       }
       if (workerDockCanStop(row)) {
@@ -110,8 +120,6 @@ export function useTaskReviewOpener(
   useLayoutEffect(() => {
     if (opener && expanded) {
       focusTask()
-    } else if (opener) {
-      setOpener(null)
     }
   }, [opener, expanded, focusTask])
   return { restore, reviewing: opener && expanded ? ids : undefined }

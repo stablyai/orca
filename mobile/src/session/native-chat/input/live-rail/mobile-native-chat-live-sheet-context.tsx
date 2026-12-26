@@ -48,7 +48,11 @@ export function useMobileNativeChatOpenLiveSheet(targets?: Targets): (() => void
 }
 
 export type FocusTitle = { titleRef?: RefObject<ComponentRef<typeof View> | null> }
-export function useRunningTaskFocus(tasks: readonly LiveRailTask[]) {
+export function useRunningTaskFocus(tasks: readonly LiveRailTask[]): {
+  scroll: RefObject<ComponentRef<typeof ScrollView> | null>
+  title: RefObject<ComponentRef<typeof View> | null>
+  first: LiveRailTask | undefined
+} {
   const targets = useContext(MobileNativeChatLiveSheetContext)?.targets
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const title = useRef<ComponentRef<typeof View>>(null)

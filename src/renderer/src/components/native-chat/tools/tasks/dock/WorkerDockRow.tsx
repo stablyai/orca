@@ -1,4 +1,4 @@
-import { ReviewingTasks } from './queued-task-dock'
+import { isHoldingTask, ReviewingTasks } from './queued-task-dock'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AgentSessionCommandDetailTuple } from '../../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import {
@@ -145,9 +145,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     setWasExpanded(true)
   }
   const reviewing = useContext(ReviewingTasks)
-  const showAction =
-    pending ||
-    (row && row.kind !== 'worker' && !row.ended && row.stoppable && reviewing?.has(row.dispatchId))
+  const showAction = pending || (isHoldingTask(row, reviewing) && row.stoppable)
   const rowId = row?.id ?? id ?? ''
   const workflow = row?.workflow
   const treeOpen = workflow !== undefined && opened?.get(rowId) === true

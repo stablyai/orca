@@ -108,7 +108,7 @@ function QueuedMessageTaskReview({
         size="xs"
         data-queued-task-review=""
         aria-expanded={false}
-        className="h-auto min-h-6 max-w-full shrink items-start py-0.75 text-left whitespace-normal"
+        className="h-auto min-h-6 max-w-full shrink text-left whitespace-normal"
         onClick={(event) =>
           toggle?.current?.(event.currentTarget, event.detail === 0 ? 'key' : 'pointer')
         }

@@ -184,6 +184,18 @@ export function MobileQueuedMessageCardRow({
   return <QueuedMessageCardContents card={card} {...actions} />
 }
 
+function useTaskReview(card: MobileQueuedMessageCard, t: Translate, hidden: boolean) {
+  const { taskReview, switchesTo } = card
+  const open = useMobileNativeChatOpenLiveSheet(taskReview?.ids)
+  if (hidden || !taskReview || !switchesTo || !open) {
+    return null
+  }
+  const words = taskReviewWords(taskReview, switchesTo, t)
+  const showIcon = !words.caption && isTuiAgent(switchesTo)
+  const icon = showIcon ? <MobileAgentIcon agentId={switchesTo} size={14} /> : undefined
+  return { ...words, open, icon }
+}
+
 function QueuedMessageCardContents({
   card,
   busyControl,
@@ -204,11 +216,7 @@ function QueuedMessageCardContents({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const returned = card.state === 'returned'
-  const openTasks = useMobileNativeChatOpenLiveSheet(card.taskReview?.ids)
-  const review =
-    openTasks && card.taskReview && card.switchesTo && !returned && !stopCommands
-      ? { ...taskReviewWords(card.taskReview, card.switchesTo, t), open: openTasks }
-      : null
+  const review = useTaskReview(card, t, returned || !!stopCommands)
   const caption = review ? review.caption : card.caption
   const typist = usePhoneOtherPersonTypist(card.typist)
   // A card that needs attention offers its retry unless sending now would cancel the running turn.
@@ -302,15 +310,11 @@ function QueuedMessageCardContents({
               </Text>
             )
           ) : null}
-          {review && card.switchesTo ? (
+          {review ? (
             <MobilePendingButton
               label={review.label}
               numberOfLines={0}
-              icon={
-                !review.caption && isTuiAgent(card.switchesTo) ? (
-                  <MobileAgentIcon agentId={card.switchesTo} size={14} />
-                ) : undefined
-              }
+              icon={review.icon}
               style={[
                 styles.steerPill,
                 { minHeight: QUEUE_ICON_COLUMN, maxWidth: '100%', alignSelf: 'flex-start' }
