@@ -134,8 +134,8 @@ Each of these is a decision. None is an oversight.
   `HttpLinkActionDestinations` keep the user's default, so the same URL can open differently
   depending on where it was clicked.
 - **A routed link is not attributed at click time.** Nothing in the popover, the hint or the opened
-  tab says which plugin sent the link where it went. The only place a user sees a plugin's routes is
-  the install consent page, before approval. Attribution was considered and deliberately not built in this
+  tab says which plugin sent the link where it went. A user sees a plugin's routes on its
+  page in Settings → Plugins, before and after approval. Attribution was considered and deliberately not built in this
   phase: the popover is only one of three activation gestures — modifier-click takes the direct
   branch and the popover can be disabled outright (`terminalLinkActionPopoverEnabled`) — so a badge
   there would have covered a third of the cases while reading as though it covered all of them.

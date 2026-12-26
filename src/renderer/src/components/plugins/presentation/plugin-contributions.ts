@@ -19,17 +19,19 @@ import {
   chatAppContributionRows,
   fontContributionRows,
   mcpServerContributionRows,
+  nameFromContributionPath,
   statusBarContributionRows,
+  linkRouteContributionRows,
   vmRecipeContributionRows,
   statusBarItemTitles,
   withMode
 } from './plugin-contribution-row-labels'
 
-/** The manifest points shown as named rows; commands, shortcuts, events, settings and link
- *  routes have their own lists, and hooks show as the trusted-worker access they need. */
+/** The manifest points shown as named rows; commands, shortcuts, events and settings have their
+ *  own lists, and hooks show as the trusted-worker access they need. */
 export type PluginContributionKind = Exclude<
   PluginContributionPoint,
-  'commands' | 'keybindings' | 'events' | 'hooks' | 'settings' | 'linkRoutes'
+  'commands' | 'keybindings' | 'events' | 'hooks' | 'settings'
 >
 
 /** One named thing a plugin adds, ready to show as a row. */
@@ -70,6 +72,8 @@ export type PluginContributionSource = {
   statusBarItems: readonly string[]
   /** Each server's name with its URL or the command line that starts it. */
   mcpServers: readonly { name: string; detail: string }[]
+  /** Destination is absent when only a catalog summary names the route. */
+  linkRoutes: readonly { hostname: string; destination?: 'orca-browser' | 'system-browser' }[]
   chatApps: readonly string[]
 }
 
@@ -86,17 +90,8 @@ export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
   newFiles: [],
   statusBarItems: [],
   mcpServers: [],
+  linkRoutes: [],
   chatApps: []
-}
-
-/** "recipes/ubuntu-dev.json" → "Ubuntu dev"; manifests name these files by path only. */
-export function nameFromContributionPath(path: string): string {
-  const file = path.split('/').pop() ?? path
-  const words = file
-    .replace(/\.json$/i, '')
-    .replace(/[-_.]+/g, ' ')
-    .trim()
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : path
 }
 
 export function manifestContributionSource(manifest: PluginManifest): PluginContributionSource {
@@ -123,6 +118,7 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     newFiles: contributes.newFiles,
     statusBarItems: statusBarItemTitles(contributes.statusBarItems),
     mcpServers: contributes.mcpServers.map(pluginMcpServerListing),
+    linkRoutes: contributes.linkRoutes,
     chatApps: contributes.chatApps?.map((chatApp) => chatApp.name) ?? []
   }
 }
@@ -170,6 +166,7 @@ export function summaryContributionSource(
     // Why no detail: install checks a summary's names, not its details, so a catalog's address or
     // command line could differ from what runs.
     mcpServers: of('mcpServers').map((item) => ({ name: item.name, detail: '' })),
+    linkRoutes: of('linkRoutes').map((item) => ({ hostname: item.name })),
     chatApps: of('chatApps').map((item) => item.name)
   }
 }
@@ -319,6 +316,7 @@ export function describePluginContributions(
   rows.push(...mcpServerContributionRows(source.mcpServers, t))
   rows.push(...chatAppContributionRows(source.chatApps, t))
   rows.push(...vmRecipeContributionRows(source.vmRecipes, t))
+  rows.push(...linkRouteContributionRows(source.linkRoutes, t))
   return rows
 }
 
