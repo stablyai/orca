@@ -315,7 +315,9 @@ it('keeps the project on WSL Git when the worktrees went back', async () => {
 
 it('changes nothing saved for a move that was taken back but left a folder', async () => {
   writeDistroWorktreeMove(userDataPath, { ...move, phase: 'left' })
-  await nextStart()
+  const ran: string[] = []
+  await nextStart((id) => ran.push(id))
+  expect(ran).toEqual([])
   expect(saved()).toEqual(before())
   expect(journal()?.phase).toBe('left')
 })

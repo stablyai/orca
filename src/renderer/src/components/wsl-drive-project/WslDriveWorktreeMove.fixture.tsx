@@ -42,6 +42,7 @@ const card = (shown: React.ComponentProps<typeof WslDriveWorktreeMoveCard>['plan
     hasOtherBlockers={false}
     offersLineEndings
     onCheck={async () => {}}
+    onResultCleared={() => {}}
   />
 )
 
