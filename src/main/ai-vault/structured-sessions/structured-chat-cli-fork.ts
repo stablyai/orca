@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
-import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
+import { codexHomeRolloutRelativePath } from '../../codex/history/resume/codex-rollout-layout'
 import {
   agentForksConversations,
   agentForksThroughChat
@@ -22,7 +22,7 @@ import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/inst
 import { readPiSessionHeader } from '../../pi/rpc/launch/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
-import type { JournalSavedContent } from '../../native-chat/agent-session-journal/journal-domain-fork-reads'
+import type { JournalSavedContent } from '../../native-chat/agent-session-journal/forks/journal-domain-fork-reads'
 
 function assertNativeConversationContent(content: JournalSavedContent): void {
   if (content !== 'content') {
@@ -171,11 +171,11 @@ export async function prepareStructuredChatCliFork(
   const preparedHome = result.useRealCodexHome ? null : (result.substituteCodexHome ?? codexHome)
   if (codexHome && (result.useRealCodexHome || result.substituteCodexHome)) {
     // Codex canonicalizes CODEX_HOME, so Windows transcripts can carry a \\?\ prefix (#27200).
-    const relativePath = codexDatedRolloutRelativePath(join(codexHome, 'sessions'), filePath)
+    const relativePath = codexHomeRolloutRelativePath(codexHome, filePath)
     if (!relativePath) {
       throw new Error('The prepared conversation is unavailable in the selected account.')
     }
-    filePath = join(preparedHome ?? getSystemCodexHomePath(), 'sessions', relativePath)
+    filePath = join(preparedHome ?? getSystemCodexHomePath(), relativePath)
     const preparedFile = await stat(filePath)
     if (!preparedFile.isFile() || preparedFile.size === 0) {
       throw new Error('The prepared conversation is unavailable in the selected account.')

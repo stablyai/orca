@@ -7,4 +7,5 @@ export type FirstWorkBranchRenameEvent = {
   prompt: string | undefined
   assistantMessage: string | undefined
   isReplay: boolean | undefined
+  agentType: string | undefined
 }

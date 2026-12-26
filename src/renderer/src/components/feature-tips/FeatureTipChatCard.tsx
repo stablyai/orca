@@ -1,6 +1,6 @@
 import type { CSSProperties, JSX, ReactNode } from 'react'
 import { ArrowUp, ChevronDown, Hand, Plus, Square, X } from 'lucide-react'
-import { nativeChatPermissionModeLabel } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
+import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'

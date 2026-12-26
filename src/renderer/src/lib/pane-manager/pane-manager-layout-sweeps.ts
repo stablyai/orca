@@ -1,5 +1,4 @@
 import type { ManagedPaneInternal } from './pane-manager-types'
-import './pane-layout/pane-tree-ops'
 import { equalizePaneSplitSizes } from './pane-layout/pane-tree-equalization'
 import { fitRevealedPane } from './terminal-fit/pane-reveal-fit'
 

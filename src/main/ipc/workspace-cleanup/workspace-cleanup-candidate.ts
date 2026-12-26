@@ -1,18 +1,15 @@
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { confirmedStoppedDistro } from '../../git/worktrees/catalog/worktree-stopped-distro'
 import type { Worktree } from '../../../shared/worktree/types'
 import { getWorktreeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import {
-  readWorkspaceReviewPR,
-  type PRCacheView
-} from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
   createWorkspaceCleanupFingerprint,
   getWorkspaceCleanupAutomationRunReasons,
   getWorkspaceCleanupInactivityReasons,
   getWorkspaceCleanupMergeReasons,
-  getWorkspaceCleanupOrchestrationWorkerReasons,
   isWorkspaceOldForCleanup,
   type WorkspaceCleanupAutomationRunLookup,
   type WorkspaceCleanupBlocker,
@@ -30,15 +27,30 @@ import {
 } from '../../../shared/workspace-cleanup/workspace-cleanup-candidate-fields'
 import type { WorkspaceCleanupGitRoute } from './workspace-cleanup-git-route'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { WorkspaceCleanupReleasedWorker } from './workspace-cleanup-orchestration-workers'
-import type { WorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
-import type { WorkspaceCleanupRepoEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
+import {
+  getWorkspaceCleanupOrchestrationWorkerReasons,
+  type WorkspaceCleanupReleasedWorker
+} from './workspace-cleanup-orchestration-workers'
+import { hasOpenCachedGitHubPR } from './workspace-cleanup-merge-evidence'
+import {
+  withCompanionGitEvidence,
+  type CleanupCompanion,
+  type CleanupRepoReads
+} from './workspace-cleanup-companion-evidence'
 import type { LocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+
+const UNREADABLE_GIT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
+  'main-worktree',
+  'folder-repo',
+  'wsl-stopped'
+])
 
 export async function buildWorkspaceCleanupCandidate(args: {
   repo: Repo
   worktree: Worktree
   lockedByGit: boolean
+  /** Its folder is in a WSL distro not known to run: nothing in it was read. */
+  wslStopped?: boolean
   scannedAt: number
   route: WorkspaceCleanupGitRoute
   prCache: PRCacheView<PRInfo>
@@ -47,9 +59,8 @@ export async function buildWorkspaceCleanupCandidate(args: {
   findAutomationRun: WorkspaceCleanupAutomationRunLookup
   releasedWorker?: WorkspaceCleanupReleasedWorker
   signal?: AbortSignal
-  repoRefs: WorkspaceCleanupRepoRefs
-  /** Background runner only: reuses a kept row's unchanged evidence. */
-  gitEvidenceReuse?: WorkspaceCleanupRepoEvidenceReuse
+  repoReads: CleanupRepoReads
+  companions: readonly CleanupCompanion[]
   localGitOptions?: LocalProjectWorktreeGitOptions
 }): Promise<WorkspaceCleanupCandidate> {
   const {
@@ -61,8 +72,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
     skipGit,
     forceGitCheck,
     releasedWorker,
-    signal,
-    repoRefs
+    signal
   } = args
   const blockers: WorkspaceCleanupBlocker[] = []
   const reasons = getWorkspaceCleanupWorkspaceReasons(worktree, scannedAt, args.findAutomationRun)
@@ -76,6 +86,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
   }
   if (args.lockedByGit) {
     blockers.push('locked-by-git')
+  }
+  if (args.wslStopped) {
+    blockers.push('wsl-stopped')
   }
   if (worktree.isPinned) {
     blockers.push('pinned')
@@ -94,20 +107,27 @@ export async function buildWorkspaceCleanupCandidate(args: {
   })
 
   const coordinatorBranch = releasedWorker?.coordinatorBranch
-  const reuse = args.gitEvidenceReuse
+  const { repoRefs, reuse } = args.repoReads.forRepo(repo)
   const gitEvidence = !shouldReadGit
     ? createEmptyWorkspaceCleanupGitEvidence()
-    : await readWorkspaceCleanupGitEvidence(
-        worktree,
-        repo,
-        route,
-        prCache,
-        repoRefs,
-        signal,
-        coordinatorBranch,
-        reuse ? (parts) => reuse.read(worktree, coordinatorBranch, parts) : undefined,
-        args.localGitOptions
+    : await withCompanionGitEvidence(
+        () =>
+          readWorkspaceCleanupGitEvidence(
+            worktree,
+            repo,
+            route,
+            prCache,
+            repoRefs,
+            signal,
+            coordinatorBranch,
+            reuse ? (parts) => reuse.read(worktree, coordinatorBranch, parts) : undefined,
+            args.localGitOptions
+          ),
+        { ...args, coordinatorBranch }
       )
+  const stoppedWslDistro = args.wslStopped
+    ? await confirmedStoppedDistro(worktree.path)
+    : gitEvidence.stoppedWslDistro
   appendWorkspaceCleanupItems(blockers, gitEvidence.blockers)
   appendWorkspaceCleanupItems(reasons, getWorkspaceCleanupMergeReasons(gitEvidence.merge))
   appendWorkspaceCleanupItems(
@@ -143,7 +163,9 @@ export async function buildWorkspaceCleanupCandidate(args: {
         : {}),
       ...(gitEvidence.merge ? { merge: gitEvidence.merge } : {}),
       atRiskLocalFiles: gitEvidence.atRiskLocalFiles,
-      ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {})
+      ...(gitEvidence.missingCheckout ? { missingCheckout: true } : {}),
+      ...(stoppedWslDistro ? { stoppedWslDistro } : {}),
+      ...(gitEvidence.blockersByRepo ? { blockersByRepo: gitEvidence.blockersByRepo } : {})
     },
     fingerprint: ''
   }
@@ -263,22 +285,12 @@ function shouldReadWorkspaceCleanupGitEvidence(args: {
   if (blockers.includes('pinned') && !forceGitCheck) {
     return false
   }
-  if (blockers.includes('main-worktree') || blockers.includes('folder-repo')) {
+  if (blockers.some((blocker) => UNREADABLE_GIT_BLOCKERS.has(blocker))) {
     return false
   }
 
   // Inactivity drives recommendations; Git evidence guards dirty and local-only work during removal.
   return true
-}
-
-// Only GitHub PR state is cached in main today; non-GitHub providers have no persisted main cache.
-function hasOpenCachedGitHubPR(
-  worktree: Worktree,
-  repo: Repo,
-  prCache: PRCacheView<PRInfo>
-): boolean {
-  const state = readWorkspaceReviewPR(worktree, repo, prCache)?.state
-  return state === 'open' || state === 'draft'
 }
 
 function uniqueWorkspaceCleanupBlockers(

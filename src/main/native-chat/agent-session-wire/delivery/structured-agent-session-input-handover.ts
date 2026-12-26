@@ -74,8 +74,7 @@ export async function beginStructuredAgentSessionInputHandover(
     if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
       throw error
     }
-    await rejectUnreadyInput(session, next.clientMessageId, binding.fence, error.outcome)
-    return null
+    return rejectUnreadyInput(session, next, binding.fence, error.outcome, isDisposed())
   }
   const failureTextContext = await deps.failureTextContext(sessionId)
   return beginSubmissionHandover(
@@ -85,7 +84,7 @@ export async function beginStructuredAgentSessionInputHandover(
       fence: awaitedChild.fence,
       adapter: deps.adapter,
       agents: deps.agents,
-      failureTextContext: failureTextContext,
+      failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
       ...(deps.clearProviderHandoff
@@ -245,7 +244,7 @@ export async function beginStructuredAgentSessionInputHandover(
                 )
               }
               binding = current
-              await assertRestartKeptConversation(reason, next, deps.record(sessionId), session)
+              await assertRestartKeptConversation(reason, next, sessionId, session, deps)
               recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
               await rebind(current.fence)
               await validate(signal)
@@ -293,6 +292,7 @@ export async function beginStructuredAgentSessionInputHandover(
       acquireAborts: deps.acquireAborts,
       deliveryOrder: deps.deliveryOrder,
       workChanged: () => deps.workChanged?.(sessionId),
+      quitting: isDisposed,
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
       settled: (id) => settleRestartSelection(session, id),

@@ -1,3 +1,4 @@
+import type { RpcMethodListedByHand } from '../callers/rpc-method-callers'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 /** Linear and Jira have no workspace; untagged phone calls use the desktop's "New projects open on" host, as its Tasks page does. */
@@ -35,7 +36,7 @@ export const DEFAULT_SCOPE_HOST_METHODS = [
   'linear.teamMembers',
   'linear.teamStates',
   'linear.updateIssue'
-] as const
+] as const satisfies readonly RpcMethodListedByHand[]
 
 /** Untagged calls (older phones) that store the tracker account: they must not move hosts when the relay flips.
  *  Newer phones tag these with the host they bound when setup started. */
@@ -46,12 +47,23 @@ const ACCOUNT_SETUP_METHODS: readonly string[] = [
 ]
 
 // Structural, not RpcRequest: the CLI typecheck reaches this file, and core.ts would pull in all of main.
-type TrackerCall = { method: string; executionHost?: unknown }
+type TrackerCall = { method: string; params?: unknown; executionHost?: unknown }
+
+/** The method whose host this call must reach: asking for a write's answer follows the write. */
+function followedMethod({ method, params }: TrackerCall): unknown {
+  return method === 'clientWrite.answer' &&
+    typeof params === 'object' &&
+    params !== null &&
+    'method' in params
+    ? params.method
+    : method
+}
 
 export function isUntaggedTrackerCall(request: TrackerCall): boolean {
+  const followed = followedMethod(request)
   return (
     request.executionHost === undefined &&
-    DEFAULT_SCOPE_HOST_METHODS.some((method) => method === request.method)
+    DEFAULT_SCOPE_HOST_METHODS.some((method) => method === followed)
   )
 }
 

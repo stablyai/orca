@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { hostBotsKey } from '../../bots/host-bots-read'
+import { hostBotsKey } from '../../bots/core/host-bots-read'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { isSafeSenderScope } from '../native-chat/transcript/agent-messages/mobile-agent-sender-validation'
 import { mobileAgentSenderStore } from '../native-chat/transcript/agent-messages/mobile-agent-sender-store'
 import type { SessionTabsResult } from './mobile-session-tabs'
 import type { SessionTabsStreamSource } from './mobile-session-tabs-stream-health-types'
-
-export type { SessionTabsStreamSource }
 
 export function useMobileSessionSenderSync(hostId: string, worktreeId: string) {
   const senderHostKey = hostBotsKey(hostId, useWorkspaceExecutionHost())

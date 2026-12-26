@@ -16,7 +16,7 @@ export const WORKTREE_SLEEP_CHANNELS = [
   'worktrees:sleep',
   'worktrees:sleepReopened',
   'worktrees:resumeSleptPane',
-  'worktrees:retireStrandedSleepRecord'
+  'worktrees:retireStrandedSleepRecords'
 ] as const
 export const WORKTREE_FORGET_CHANNELS = [
   'worktrees:forgetLocal',
@@ -81,9 +81,11 @@ export const CATALOG_BROADCASTS = [
   'worktrees:gitStatusMetadataChanged',
   'worktrees:headIdentitiesChanged',
   'worktrees:metadataSet',
+  'worktrees:unreadChanged',
   'worktrees:branchAutoRenameAttempt',
   'createWorktree:progress',
-  'workspaceCleanup:runFinished'
+  'workspaceCleanup:runFinished',
+  'workspaceCleanup:codexHistorySizeChanged'
 ] as const
 
 export const REPO_CATALOG_IPC_INVOKE_CHANNELS = (
@@ -110,6 +112,23 @@ export const REPO_CATALOG_IPC_INVOKE_CHANNELS = (
     ['sparsePresets:list', 'sparsePresets:save', 'sparsePresets:remove']
   ] as const
 ).flat()
+
+export const BACKEND_CATALOG_EDIT_IPC_INVOKE_CHANNELS = [
+  'worktrees:updateMeta',
+  'worktrees:persistSortOrder',
+  'repos:update',
+  'repos:reorder',
+  'repos:reorderForHost',
+  'projects:update',
+  'projectGroups:update',
+  'projectGroups:updateMany',
+  'projectGroups:moveProject',
+  'folderWorkspaces:update',
+  'sparsePresets:save',
+  'sparsePresets:remove',
+  'workspaceCleanup:dismiss',
+  'workspaceCleanup:clearDismissals'
+] as const
 
 export const BACKEND_CATALOG_IPC_INVOKE_CHANNELS = [
   ...WORKTREE_HANDLER_CHANNELS,

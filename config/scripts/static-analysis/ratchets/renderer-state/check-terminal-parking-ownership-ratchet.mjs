@@ -3,6 +3,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
+import { sourceImportPath } from '../../../workspace/source-imports/source-import-path.mjs'
 
 const RENDERER = 'src/renderer/src/'
 const WATCHERS = `${RENDERER}components/terminal-pane/parking/output-watchers/`
@@ -23,10 +24,7 @@ const ROOTS = new Map([
     `${RENDERER}components/terminal/workspace-mounting/terminal-parking-pass-candidates.ts`,
     ['collectTerminalParkingPassCandidates']
   ],
-  [
-    `${RENDERER}components/terminal/workspace-mounting/split-group-mount.ts`,
-    ['anyMountedWorktreeHasLayout']
-  ],
+  [`${RENDERER}store/terminals/mounting/split-group-mount.ts`, ['anyMountedWorktreeHasLayout']],
   [
     `${RENDERER}components/terminal-pane/parking/lifecycle/use-parked-terminal-watcher-synchronization.ts`,
     ['useParkedTerminalWatcherSynchronization']
@@ -220,11 +218,7 @@ function collectUnaddressedWrites(root) {
 }
 
 function resolveImport(root, from, specifier) {
-  const base = specifier.startsWith('@/')
-    ? RENDERER + specifier.slice(2)
-    : specifier.startsWith('.')
-      ? path.posix.join(path.posix.dirname(from), specifier)
-      : null
+  const base = sourceImportPath(from, specifier)
   if (!base) {
     return null
   }

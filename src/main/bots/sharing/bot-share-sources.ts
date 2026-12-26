@@ -14,7 +14,6 @@ import {
 import { soulDescription } from '../../../shared/bot-soul'
 import type { BotToolServer } from '../../../shared/bot-tools'
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../shared/bot-types'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import {
   BOT_PACKAGE_PURPOSE_MAX,
   botPackageResults,
@@ -22,10 +21,10 @@ import {
   type BotPackageConnector,
   type BotPackageV1,
   type BotShareLeftOut
-} from '../../../shared/bots/bot-package'
+} from '../../../shared/bots/sharing/bot-package'
 import type { Repo } from '../../../shared/repository/repo-types'
-import { botHomeFolder } from '../bot-home'
-import { localSkillProjects } from '../bot-skill-projects'
+import { assertBotHomePresent, botHomeFolder } from '../workspaces/bot-home'
+import { localSkillProjects } from '../skills/bot-skill-projects'
 import { ownPath, validPartName, type Home } from './bot-share-own-path'
 import { readShareSkills, type BotShareSkill } from './bot-share-skills'
 import {
@@ -33,8 +32,8 @@ import {
   type BotShareSkillListing,
   type BotShareSkillsRead
 } from './bot-share-skill-reads'
-import { botToolCredentialHeaderNames } from '../bot-tool-credentials'
-import { botToolsPath, readBotToolServers } from '../bot-tools-file'
+import { botToolCredentialHeaderNames } from '../tools/bot-tool-credentials'
+import { botToolsPath, readBotToolServers } from '../tools/bot-tools-file'
 import { landingLine } from './bot-package-transport'
 import { stripPngMetadata } from './png-metadata-strip'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
@@ -257,13 +256,8 @@ export async function readBotShareable(
 ): Promise<BotShareable> {
   const leftOut: BotShareable['leftOut'] = []
   const homePath = input.home ?? botHomeFolder(input.bot)
-  // Why: a missing home has no SOUL.md either; other filesystem failures keep runtime_error.
-  const homeReal = await realpath(homePath).catch((error: unknown) => {
-    throw errnoCodeOrUnknown(error) === 'ENOENT'
-      ? new InvalidArgumentError(SHARE_SOUL_MISSING)
-      : error
-  })
-  const home: Home = { path: homePath, real: homeReal }
+  await assertBotHomePresent(homePath)
+  const home: Home = { path: homePath, real: await realpath(homePath) }
   const skillProjects = localSkillProjects(input.bot.skillProjects ?? [], input.repos ?? []).map(
     (repo) => ({
       name: repo.displayName.trim() || basename(repo.path).trim() || repo.id,

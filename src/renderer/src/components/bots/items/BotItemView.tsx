@@ -6,15 +6,16 @@
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotItemViewFileContext, useBotItemWebLinkSource } from './bot-item-link-context'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 import { botItemOtherDraftsScope } from './bot-item-other-drafts'
-import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
+import type { BotItemHeldAnswer } from '../../../../../shared/bots/items/bot-item-held-answers'
 import '../../native-chat/appearance/native-chat-appearance.css'
 import { NativeChatJumpToLatest } from '../../native-chat/viewport/scroll/NativeChatJumpToLatest'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
@@ -23,8 +24,8 @@ import {
   type NativeChatMarkdownImageOwner
 } from '../../native-chat/media/images/native-chat-markdown-image-owner'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
-import { botErrorMessage } from '../bot-presentation'
-import { useBotTranscriptFollow } from '../use-bot-transcript-follow'
+import { botErrorMessage } from '../core/bot-presentation'
+import { useBotTranscriptFollow } from '../chats/use-bot-transcript-follow'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { NativeChatFileLinkExistenceContext } from '../../native-chat/links/actions/native-chat-file-link-existence'
 import {
@@ -45,11 +46,12 @@ import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
 import { useBotItemView, type BotItemViewRead } from './use-bot-item-view'
+import { useBotItemColdRestoreOutcome, type BotItemRestoreResult } from './bot-item-cold-restore'
 import { useBotItemCommentAttachments } from './use-bot-item-comment-attachments'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import { BotItemNavRow } from './BotItemStepper'
-import { BotItemLoading } from './BotItemLoading'
+import { BotItemActivityLoading, BotItemLoading, BotItemUnread } from './BotItemLoading'
 import { BotItemCloseNote } from './BotItemCloseNote'
 import {
   BotItemAssigneeRow,
@@ -81,14 +83,15 @@ export function BotItemView(
     onShown?: (item: BotItem) => void
     onLoading?: () => (() => void) | undefined
     onGone?: (uid: string) => void
+    onColdRestoreOutcome?: (result: BotItemRestoreResult) => void
   }
 ): React.JSX.Element {
-  const { bot, uid, listed, takeFocus, commentRef, nav, onShown, onLoading, onGone } = p
+  const { bot, uid, listed, takeFocus, commentRef, nav, onShown, onLoading } = p
   const offline = useBotItemOffline()
-  const view = useBotItemView(bot, uid, listed)
+  const raw = useBotItemView(bot, uid, listed)
+  const view = useBotItemColdRestoreOutcome(bot.hostId, uid, raw, p.onGone, p.onColdRestoreOutcome)
   const { deleted, item } = view
   useFollowReassignedItem(bot, item?.owner.botId, uid)
-  useEffect(() => void (deleted && onGone?.(uid)), [deleted, onGone, uid])
   // Once per mount (the view is keyed by item), and once under a replayed effect too.
   const told = useRef(false)
   useEffect(() => {
@@ -122,34 +125,6 @@ export function BotItemView(
       commentRef={commentRef}
       nav={nav}
     />
-  )
-}
-
-/** No item to show yet (reading, or the read failed): the arrows still sit at the bottom, and it holds
- *  focus a removed control (Retry) dropped. */
-function BotItemUnread(p: {
-  takeFocus?: () => boolean
-  failed: boolean
-  deleted: boolean
-  nav?: React.ReactNode
-  children: React.ReactNode
-}): React.JSX.Element {
-  const { takeFocus, failed, deleted, nav, children } = p
-  const pane = useRef<HTMLDivElement | null>(null)
-  useEffect(
-    () => void (takeFocus?.() && pane.current?.focus({ preventScroll: true })),
-    [takeFocus, failed, deleted]
-  )
-  return (
-    <div
-      ref={pane}
-      tabIndex={-1}
-      data-bot-item-focus-home=""
-      className="flex min-h-0 flex-1 flex-col outline-none"
-    >
-      {children}
-      {nav ? <BotItemNavRow nav={nav} /> : null}
-    </div>
   )
 }
 
@@ -216,6 +191,9 @@ export function BotItemBody(
   const [activityMounted, setActivityMounted] = useState(false)
   // Queue one interruptible mount so store updates cannot keep Activity waiting in a new lane.
   useEffect(() => void startTransition(() => setActivityMounted(true)), [])
+  const activityShown = view.eventsRead && activityMounted
+  // The skeleton takes only the room left in the pane, so it never makes the page scroll.
+  const activityLoading = !activityShown && !view.failed && !deleted
   const follow = useBotTranscriptFollow({
     itemCount: view.events.length + pending.shown.length,
     isWorking: false,
@@ -310,7 +288,15 @@ export function BotItemBody(
                         ref={scrollRef}
                         {...scrollerProps}
                         data-bot-item-scroll={deleted ? '' : 'comment-box'}
-                        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none]"
+                        onWheel={(event) =>
+                          !headerRef.current?.querySelector('[data-bot-item-title]:active') &&
+                          scrollerProps.onWheel?.(event)
+                        }
+                        // Chromium's selection autoscroll jumps to the top while the sticky title is dragged over.
+                        className={cn(
+                          'scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none] has-[[data-bot-item-title]:active]:overflow-y-hidden has-[[data-bot-item-title]:active]:[scrollbar-gutter:stable]',
+                          activityLoading && 'flex flex-col'
+                        )}
                       >
                         <BotItemHeader
                           bot={bot}
@@ -321,7 +307,14 @@ export function BotItemBody(
                           snoozing={snoozing}
                           headerRef={headerRef}
                         />
-                        <div ref={contentRef} className={`flex flex-col gap-4 pt-2 ${GUTTER}`}>
+                        <div
+                          ref={contentRef}
+                          className={cn(
+                            'flex flex-col gap-4 pt-2',
+                            GUTTER,
+                            activityLoading && 'min-h-0 flex-1'
+                          )}
+                        >
                           {item.description ? (
                             <BotItemClampedText
                               text={item.description}
@@ -340,7 +333,12 @@ export function BotItemBody(
                                 {t('bots.items.field.chat', 'Chat')}
                               </dt>
                               <dd className="flex h-6 items-center">
-                                <BotItemChatLink bot={bot} chat={chat} title={chatTitle} />
+                                <BotItemChatLink
+                                  bot={bot}
+                                  item={item}
+                                  chat={chat}
+                                  title={chatTitle}
+                                />
                               </dd>
                               {item.doneMeans ? (
                                 <>
@@ -354,7 +352,9 @@ export function BotItemBody(
                               ) : null}
                             </dl>
                           </fieldset>
-                          <section className="pb-6">
+                          <section
+                            className={cn('pb-6', activityLoading && 'min-h-0 overflow-clip')}
+                          >
                             <h3 className="mb-1.5 text-xs text-muted-foreground">
                               {t('bots.items.view.activity', 'Activity')}
                             </h3>
@@ -369,7 +369,7 @@ export function BotItemBody(
                               </Button>
                             ) : null}
                             {/* From the list's row, the Activity shows once read: never a false "No comments". */}
-                            {view.eventsRead && activityMounted ? (
+                            {activityShown ? (
                               <BotItemBotNamesContext value={botNames}>
                                 <BotItemActivityList
                                   bot={bot}
@@ -380,6 +380,8 @@ export function BotItemBody(
                                   onWindowDrawn={follow.repinIfFollowing}
                                 />
                               </BotItemBotNamesContext>
+                            ) : activityLoading ? (
+                              <BotItemActivityLoading />
                             ) : null}
                           </section>
                         </div>
