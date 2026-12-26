@@ -23,7 +23,7 @@ import type {
   CodexHomePtySpawnedLifecycleArgs,
   GetSelectedCodexHomePath,
   PrepareCodexSessionResume
-} from '../ipc/pty/host-env/types'
+} from '../pty/host-env/types'
 import { registerLazyDaemonManagementHandlers } from '../ipc/pty/ipc/lazy-pty-management-ipc'
 import { registerSshHandlers } from '../ipc/ssh/ssh'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'

@@ -1,0 +1,135 @@
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { isPtyActivelyTyping } from './terminal-delivery-hold'
+import type { PtyInputHold } from './terminal-delivery-hold'
+import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { isCodexAsyncQuestionOpen } from '../../session-lifecycle/projection/codex-async-question-title-hold'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import type { TerminalScreens } from '../output/terminal-screens'
+import type { PtyPaneKeys } from '../identity/pty-pane-keys'
+import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
+import type { PtyHookRows } from '../query/pty-hook-rows'
+import type { TrustedTerminalScreens } from '../output/trusted-terminal-screens'
+import type { AntigravityMailGuard } from './antigravity-mail-guard'
+
+export type TerminalInputHoldsHost = {
+  getRecipientAgent(ptyId: string): TerminalAgent | null
+  /** An approval someone still has to answer, for this pane or, with no key, for any. */
+  hasOpenApproval(paneKey?: string): boolean
+  getRespawnedAt(ptyId: string): number | undefined
+  getLastAgentStatus(ptyId: string): AgentStatus | null
+}
+
+/** What a terminal shows that typed input would answer: an approval, a dialog or an open subagent. */
+export class TerminalInputHolds {
+  /** Terminals whose worker Orca is stopping: mail typed now would start its next turn. */
+  private readonly workerStopPtyIds = new Set<string>()
+
+  constructor(
+    private readonly host: TerminalInputHoldsHost,
+    private readonly paneKeys: PtyPaneKeys,
+    private readonly hookRows: PtyHookRows,
+    private readonly screens: TerminalScreens,
+    private readonly trustedScreens: TrustedTerminalScreens,
+    private readonly mailGuard: AntigravityMailGuard,
+    private readonly runFacts: TerminalRunFactsRegister
+  ) {}
+
+  isAwaitingUserInput(ptyId: string): boolean {
+    const agent = this.host.getRecipientAgent(ptyId)
+    return (
+      this.hasOpenApproval(ptyId) ||
+      this.isClaudeDialogOpen(ptyId, agent) ||
+      this.mailGuard.isAwaitingUserInput(ptyId, agent)
+    )
+  }
+
+  beginWorkerStop(ptyId: string): void {
+    this.workerStopPtyIds.add(ptyId)
+  }
+
+  /** False when the terminal's exit already ended the hold. */
+  endWorkerStop(ptyId: string): boolean {
+    return this.workerStopPtyIds.delete(ptyId)
+  }
+
+  /** Single-pass delivery input hold: O(1) worker-stop and approval holds, Claude dialog, Codex question,
+   *  Claude subagent view, or fail-closed agy signal/screen. */
+  readForDelivery(ptyId: string, agent: TerminalAgent | null): PtyInputHold {
+    if (this.workerStopPtyIds.has(ptyId)) {
+      return 'stopping'
+    }
+    if (
+      this.hasOpenApproval(ptyId) ||
+      this.isClaudeDialogOpen(ptyId, agent) ||
+      this.isCodexQuestionOpen(ptyId, agent)
+    ) {
+      return 'prompt'
+    }
+    if (this.isClaudeSubagentOpen(ptyId, agent)) {
+      return 'open-subagent'
+    }
+    return this.mailGuard.readDeliveryScreenHold(ptyId, agent)
+  }
+
+  blocksMail(ptyId: string): boolean {
+    return this.readForDelivery(ptyId, this.host.getRecipientAgent(ptyId)) !== null
+  }
+
+  canResumeDeferredEnter(ptyId: string): boolean {
+    return !this.blocksMail(ptyId) && !isPtyActivelyTyping(this.runFacts, ptyId)
+  }
+
+  async prepareScreenBeforeEnter(ptyId: string, options?: { deferred?: boolean }): Promise<void> {
+    if (
+      !this.isAwaitingUserInput(ptyId) &&
+      (options?.deferred === true ||
+        this.mailGuard.isTarget(ptyId) ||
+        this.host.getRecipientAgent(ptyId) === 'claude')
+    ) {
+      await this.trustedScreens.catchUp(ptyId)
+    }
+  }
+
+  private hasOpenApproval(ptyId: string): boolean {
+    if (!this.host.hasOpenApproval()) {
+      return false
+    }
+    return [...this.paneKeys.collectWithRaw(ptyId)].some((key) => this.host.hasOpenApproval(key))
+  }
+
+  private isClaudeDialogOpen(ptyId: string, agent: TerminalAgent | null): boolean {
+    const join = this.hookRows.read(ptyId)
+    return isClaudeDialogHoldingPane({
+      row: join ? selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true }) : null,
+      respawnedAt: this.host.getRespawnedAt(ptyId),
+      readScreenLines: () => this.screens.readLines(ptyId),
+      readTrustedScreenLines: () =>
+        agent === 'claude' ? (this.trustedScreens.read(ptyId)?.lines ?? null) : null
+    })
+  }
+
+  /** Any prompt dismisses Codex's async question, or answers it in its chooser. It waits until answered
+   *  or the turn ends, which rests the title, so a row of any age holds under a working one. */
+  private isCodexQuestionOpen(ptyId: string, agent: TerminalAgent | null): boolean {
+    if (agent !== 'codex' || this.host.getLastAgentStatus(ptyId) !== 'working') {
+      return false
+    }
+    const join = this.hookRows.read(ptyId)
+    const row = join && selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true })
+    return (
+      !!row &&
+      isCodexAsyncQuestionOpen(row) &&
+      row.receivedAt >= (this.host.getRespawnedAt(ptyId) ?? -1)
+    )
+  }
+
+  /** Typed wake lines would land in the Claude subagent transcript its agent-view plugin shows. */
+  private isClaudeSubagentOpen(ptyId: string, agent: TerminalAgent | null): boolean {
+    return (
+      agent === 'claude' &&
+      agentHookServer.claudeSubagentInView(this.paneKeys.collectWithRaw(ptyId))
+    )
+  }
+}

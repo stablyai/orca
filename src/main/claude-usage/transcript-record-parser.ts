@@ -15,12 +15,13 @@ import {
   type JsonlFileCheckpoint
 } from '../usage/source-input/jsonl/jsonl-file-checkpoint'
 import { buildClaudeUsageDedupeKey } from './claude-usage-dedupe-key'
+import { labelClaudeModelForSpeed } from './claude-model-pricing'
 
 type ClaudeUsageSourceRecord = {
   type?: string
   sessionId?: string
   timestamp?: string
-  cwd?: string
+  cwd?: unknown
   gitBranch?: string
   requestId?: string
   /** Stable row id when present; preserved across fork-copied history. */
@@ -29,7 +30,7 @@ type ClaudeUsageSourceRecord = {
   agentId?: string
   message?: {
     id?: string
-    model?: string
+    model?: unknown
     usage?: {
       input_tokens?: number
       output_tokens?: number
@@ -40,6 +41,8 @@ type ClaudeUsageSourceRecord = {
         ephemeral_5m_input_tokens?: number
         ephemeral_1h_input_tokens?: number
       }
+      /** `fast` for a turn in Fast, which costs a multiple of the standard rates. */
+      speed?: string
     }
   }
 }
@@ -97,7 +100,8 @@ function parseClaudeUsageSourceRecord(
     return null
   }
 
-  const usage = parsed.message?.usage
+  const { cwd, message } = parsed
+  const usage = message?.usage
   const inputTokens = usage?.input_tokens ?? 0
   const outputTokens = usage?.output_tokens ?? 0
   const cacheReadTokens = usage?.cache_read_input_tokens ?? 0
@@ -115,8 +119,11 @@ function parseClaudeUsageSourceRecord(
   return {
     sessionId,
     timestamp: parsed.timestamp,
-    model: parsed.message?.model ?? null,
-    cwd: parsed.cwd ?? null,
+    model: labelClaudeModelForSpeed(
+      typeof message?.model === 'string' ? message.model : null,
+      usage?.speed
+    ),
+    cwd: typeof cwd === 'string' ? cwd : null,
     gitBranch: parsed.gitBranch ?? null,
     // Forks rewrite sessionId; message IDs and UUID fallbacks preserve ownership across files.
     dedupeKey: buildClaudeUsageDedupeKey(parsed),

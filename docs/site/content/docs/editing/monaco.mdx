@@ -7,7 +7,7 @@ Orca's code editor is Monaco — the same editor VS Code uses — with a few Orc
 
 ## Autosave
 
-Files save on blur and after short idle periods. There is no "dirty" dot because there are no unsaved changes in normal flow.
+Auto save is **off by default** (`editor.autoSave: false`). Save manually with `Cmd-S` (macOS) or `Ctrl-S` (Windows / Linux), or turn on **Settings → General → Auto save** to save edits automatically after a short pause (default `1000` ms, configurable via `editor.autoSaveDelayMs` in `~/.orca/settings.json`).
 
 Before each save, Orca checks that the file has not changed on disk since the tab last read or wrote it. If it has, autosave pauses and the changed-on-disk banner lets you compare, reload, keep your edits, or explicitly overwrite the disk version. Your edits stay in the tab until you choose.
 
@@ -66,3 +66,8 @@ By default the editor and diff views use the same font as the terminal. Leave **
 ## Language support
 
 Syntax highlighting ships for the languages Monaco supports out of the box, plus extras such as Solidity, Twig templates, Quarto (`.qmd`), R Markdown (`.Rmd`), and shell startup dotfiles such as `.bashrc` and `.zshrc`. Nim and Typst are highlighted through Orca's shared TextMate grammar layer, so a single very long line cannot freeze the window. Orca is intentionally editor-first, not IDE-first — run type-checkers and linters in a terminal pane.
+
+## Next steps
+
+- [Rich markdown editor](/docs/editing/markdown) — edit Markdown with slash commands, tables, and inline review notes.
+- [Diff viewer](/docs/review/diff-viewer) — review changes against your base ref and annotate hunks for an agent.

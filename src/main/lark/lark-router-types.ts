@@ -22,6 +22,8 @@ export type LarkRoutedMessage = {
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
+  /** Told once the message waits in its conversation's queue. */
+  onQueued?: () => void
 }
 
 export type LarkPendingPrompt = {
@@ -44,6 +46,8 @@ export type LarkRouterDeps = {
   getBot: (botId: string) => Bot | null
   /** A bot's message as the person our own assistant wrote it for, if it did. */
   asAsker?: (event: LarkInboundMessageEvent) => Promise<LarkInboundMessageEvent>
+  /** Whether an event that came late is for a message recalled since. */
+  isMessageGone?: (event: LarkInboundMessageEvent) => Promise<boolean>
   onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
   sendNotice: (
     app: LarkAppCredential,

@@ -1,4 +1,4 @@
-import { botTidyUp, patchTidyUp } from '../bots/bot-tidy-up'
+import { botTidyUp, patchTidyUp } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -10,12 +10,15 @@ import {
   type Bot,
   type BotMember
 } from '../bot-types'
-import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capacity'
-import { BotTakeOverSchema } from '../bots/bot-take-over'
-import { botLookAround, patchLookAround } from '../bots/bot-look-around'
-import { withBotOfferAnswer } from '../bots/bot-offer-answers'
-import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
-import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
+import { botMembersFullError, planBotMemberAdds } from '../bots/access/bot-member-capacity'
+import { BotTakeOverSchema } from '../bots/work/bot-take-over'
+import { botLookAround, patchLookAround } from '../bots/look-around/bot-look-around'
+import { withBotOfferAnswer } from '../bots/requests/bot-offer-answers'
+import {
+  type BotCancelledWait,
+  withBotCancelledWait
+} from '../bots/automations/bot-cancelled-waits'
+import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
@@ -194,7 +197,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     cancelledWait?: BotCancelledWait
   }
 export type BotDeleteParams = z.infer<typeof BotDelete>
-export { BotAvatarRead, BotAvatarUpload, type BotAvatarUploadParams } from './bot-avatar-params'
+export { BotAvatarRead, BotAvatarUpload } from './bot-avatar-params'
 export type BotSessionStartParams = z.infer<typeof BotSessionStart>
 /** A run that couldn't start, sent again from its card in that chat. */
 export const BotRunSendAgainParams = lazyZodSchema(() =>
@@ -209,7 +212,7 @@ export type BotChatResetParams = z.infer<typeof BotChatReset>
 
 /** Who can ask after the people an update takes off and adds, applied to the list the host has now.
  *  Throws botMembersFullError, saving nothing, when an add would pass a limit. */
-export function applyBotMemberUpdates(
+function applyBotMemberUpdates(
   members: readonly BotMember[],
   updates: Pick<BotUpdateParams['updates'], 'removeMember' | 'removeMembers' | 'addMembers'>
 ): BotMember[] {

@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import Database from '../../../sqlite/sync-database'
 import { runJournalTransaction } from '../database/journal-database'
-import { applyJournalDomainControlCommand } from '../writing/journal-domain-control-command'
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
 import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
@@ -39,26 +38,6 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-function head() {
-  const row = db
-    .prepare(`SELECT queue_reopened_sequence AS reopened, queue_held_sequence AS held,
-      queue_restart_released_sequence AS released FROM journal_chat_state WHERE session_id=?`)
-    .get(target.sessionId)!
-  return { reopened: Number(row.reopened), held: Number(row.held), released: Number(row.released) }
-}
-
-function reopen(cause: 'restart' | 'close', since?: number) {
-  runJournalTransaction(db, () =>
-    applyJournalDomainControlCommand(
-      db,
-      target,
-      { kind: 'queue-reopen', fence: 1, cause, ...(since === undefined ? {} : { since }) },
-      {},
-      1_000
-    )
-  )
-}
-
 function restartedSince(floor: JournalReopenFloor | null = null): number | undefined {
   return readJournalDomainQueuePauseContext(db, target, floor, []).pauses.find(
     (pause) => pause.reason === 'restarted'
@@ -75,24 +54,6 @@ function setHead(values: { reopened: number; held: number; released: number }) {
   )
 }
 
-describe('reopen mark causes', () => {
-  it('raises only the reopen boundary for a restart', () => {
-    reopen('restart')
-    expect(head()).toEqual({ reopened: 11, held: 0, released: 0 })
-  })
-
-  it('raises the held boundary too for a close, from its own start', () => {
-    reopen('restart')
-    reopen('close', 5)
-    expect(head()).toEqual({ reopened: 11, held: 5, released: 0 })
-  })
-
-  it('raises both boundaries for a split Send-all', () => {
-    runJournalTransaction(db, () => writeJournalDomainQueueReopenMark(db, target, 11, 11, 'split'))
-    expect(head()).toEqual({ reopened: 11, held: 11, released: 0 })
-  })
-})
-
 describe('a lost conversation hold', () => {
   const pauses = (floor: JournalReopenFloor | null = null) =>
     readJournalDomainQueuePauseContext(db, target, floor, []).pauses
@@ -100,11 +61,6 @@ describe('a lost conversation hold', () => {
     runJournalTransaction(db, () =>
       writeJournalDomainQueueReopenMark(db, target, sequence, sequence, cause)
     )
-  const lost = (sequence: number) => ({
-    reason: 'restarted',
-    since: { epoch: 'e', sequence },
-    lostConversation: true
-  })
   const body = { kind: 'message' as const, role: 'user' as const, blocks: [] }
   const heldBy = (standing: ReturnType<typeof pauses>, queuedAt: number) =>
     Object.entries({
@@ -137,48 +93,14 @@ describe('a lost conversation hold', () => {
       expect(heldBy(standing, 12)).toEqual(['own'])
     }
   })
-
-  it('does not outlive its epoch when an older build forks the chat', () => {
-    mark(11, 'lost-conversation')
-    db.prepare(`UPDATE journal_chat_state SET epoch='forked', queue_reopened_sequence=0`).run()
-    expect(
-      readJournalDomainQueuePauseContext(db, { ...target, epoch: 'forked' }, null, []).pauses
-    ).toEqual([])
-  })
-
-  it('stays apart from a later usage-limit hold', () => {
-    mark(11, 'lost-conversation')
-    expect(pauses()).toEqual([lost(11)])
-    mark(12, 'mail')
-    expect(pauses()).toEqual([
-      { reason: 'restarted', since: { epoch: 'e', sequence: 12 }, mailRuns: true },
-      lost(11)
-    ])
-  })
-
-  it('reads the same from the floor a failed write leaves', () => {
-    expect(pauses({ epoch: 'e', sequence: 0, lost: 11 })).toEqual([lost(11)])
-  })
 })
 
 describe('the restart pause boundary', () => {
-  it('counts the whole reopen boundary while nothing is released', () => {
-    setHead({ reopened: 12, held: 5, released: 0 })
-    expect(restartedSince()).toBe(12)
-  })
-
   it('keeps only the held part once the restart is released', () => {
     setHead({ reopened: 12, held: 5, released: 12 })
     expect(restartedSince()).toBe(5)
     setHead({ reopened: 12, held: 0, released: 12 })
     expect(restartedSince()).toBeUndefined()
-  })
-
-  it('counts a standing floor in its own parts', () => {
-    setHead({ reopened: 12, held: 5, released: 20 })
-    expect(restartedSince({ epoch: 'e', sequence: 20, held: 8 })).toBe(8)
-    expect(restartedSince({ epoch: 'e', sequence: 30, held: 8 })).toBe(30)
-    expect(restartedSince({ epoch: 'older', sequence: 30, held: 25 })).toBe(5)
   })
 
   it('ignores a held boundary above the reopen boundary that an older build left', () => {

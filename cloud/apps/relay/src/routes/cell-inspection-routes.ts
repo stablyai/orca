@@ -1,7 +1,7 @@
 import type { Hono } from 'hono'
 import { z } from 'zod'
 import type { RelayConfig } from '../config.js'
-import { isRelayDatabaseTransientError } from '../database/database.js'
+import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
 import { classifyShadowSeat } from '../cell/seats/shadow-directory-compare.js'
 import { type RejectAdminOperation, requestTooLarge } from './admin-operation-rejection.js'
 import type { RelayAppEnv, RelayAppOperations } from './relay-app-operations.js'
@@ -28,10 +28,7 @@ export function registerCellInspectionRoutes(
   config: RelayConfig,
   operations: Pick<
     RelayAppOperations,
-    | 'assignments'
-    | 'cellIncarnation'
-    | 'reservePlacement'
-    | 'shadowSeats'
+    'assignments' | 'cellIncarnation' | 'reservePlacement' | 'shadowSeats'
   >,
   rejectAdminOperation: RejectAdminOperation
 ): void {
@@ -156,7 +153,10 @@ export function registerCellInspectionRoutes(
         context.header('Retry-After', String(config.publicAssignmentRetryAfterSeconds))
         return context.json({ error: 'reserve_status_unavailable', reason: view.reason }, 503)
       }
-      return context.json({ v: 1, status: { ...result.status, perHost: null, reserve: view.reserve } })
+      return context.json({
+        v: 1,
+        status: { ...result.status, perHost: null, reserve: view.reserve }
+      })
     } catch (error) {
       return rejectAdminOperation(context, error, 404)
     }

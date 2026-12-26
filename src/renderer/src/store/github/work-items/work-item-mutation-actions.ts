@@ -61,7 +61,7 @@ export const createWorkItemMutationActions = (
           if (!repositoryKey) {
             return true
           }
-          const itemRepository = parseGitHubIssueOrPRLink(item.url)?.slug
+          const itemRepository = parseGitHubIssueOrPRLink(item.url)?.slug ?? item.prRepo
           return (
             itemRepository !== undefined && githubRepoIdentityKey(itemRepository) === repositoryKey
           )

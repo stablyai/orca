@@ -282,9 +282,7 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
 function hasBlockTableAt(source: string, line: number): boolean {
   const tokens: Token[] = []
   markdown.block.parse(source, markdown, {}, tokens)
-  return tokens.some(
-    (token) => token.type === 'table_open' && token.map !== null && token.map[0] === line
-  )
+  return tokens.some((token) => token.type === 'table_open' && token.map?.[0] === line)
 }
 
 /** `growing`: the text is still arriving, so markup its end leaves open is closed first, instead
