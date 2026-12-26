@@ -7,7 +7,8 @@ let lastPressed: WeakRef<Element> | null = null
 
 function findReadingArea(): Element | null {
   const focused = document.activeElement
-  if (!focused || isEditableTarget(focused)) {
+  // A focused frame (HTML output, chat app) keeps the native action, which selects inside it.
+  if (!focused || isEditableTarget(focused) || focused instanceof HTMLIFrameElement) {
     return null
   }
   // A click on plain text can leave the focus on the page or on a container around the area.
