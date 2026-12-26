@@ -4,6 +4,7 @@
 import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
 import type {
   AutomaticAccountSwitchAttemptProps,
+  AutomaticAccountSwitchContinuedReason,
   AutomaticAccountSwitchContinuedResult,
   AutomaticAccountSwitchFailureClass,
   AutomaticAccountSwitchRecoverMsBucket,
@@ -166,7 +167,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
   surface: AutomaticAccountSwitchSurface
   hop: number | undefined
   result: AutomaticAccountSwitchContinuedResult
-  reason?: 'person_or_newer_work' | 'continue_failed' | 'foreground_unknown' | 'foreground_other'
+  reason?: AutomaticAccountSwitchContinuedReason
   recoverMs?: number
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)
@@ -192,23 +193,17 @@ export function trackAutomaticAccountSwitchContinued(args: {
 
 export function trackTerminalSwitchContinued(
   provider: string,
-  result: AutomaticAccountSwitchResult | undefined,
-  outcome:
-    | { outcome: 'moved'; continued: boolean }
-    | { outcome: 'unmoved' | 'superseded'; reason?: 'foreground_unknown' | 'foreground_other' },
+  hop: number,
+  continued: boolean,
+  reason: 'foreground_unknown' | 'foreground_other' | undefined,
   recoverMs: number
 ): void {
-  const movedResult = result && !('reasons' in result) ? result : undefined
-  if (!movedResult && outcome.outcome !== 'moved') {
-    return
-  }
-  const continued = outcome.outcome === 'moved' && outcome.continued
   trackAutomaticAccountSwitchContinued({
     provider,
     surface: 'terminal',
-    hop: movedResult?.hop ?? 0,
+    hop,
     result: continued ? 'turn_started' : 'not_continued',
-    ...(outcome.outcome === 'unmoved' && outcome.reason && { reason: outcome.reason }),
+    ...(reason && { reason }),
     ...(continued ? { recoverMs } : {})
   })
 }

@@ -29,6 +29,8 @@ import { offHostLimitRecorder } from './terminal-usage-limit-cooldown'
 import * as detect from './terminal-usage-limit-detect'
 import type * as telemetryClient from '../../../telemetry/client'
 import { makePty, makeRow, movedToDone, PANE_KEY } from './terminal-usage-limit.test-fixture'
+import { PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
+import { createClaudeHookGate } from './terminal-usage-limit-gate.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 
 const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
@@ -413,3 +415,58 @@ describe('terminal limit when host is already on a spent account', () => {
     }
   })
 })
+
+it.each(['stop', 'tool work'])(
+  'keeps the opened turn after foreign %s and consumes its own end once',
+  async (event) => {
+    const g = await createClaudeHookGate([PANE], { processless: true })
+    try {
+      await g.triggerQuotaOnA(PANE)
+      await g.followupAndAccept(PANE)
+      const expired = 'Login expired · Please run /login'
+      const foreign = { oldProcess: true, promptId: '' }
+      if (event === 'stop') {
+        await g.stopAuth(PANE, expired, foreign)
+      } else {
+        for (const hook_event_name of ['PreToolUse', 'PostToolUse']) {
+          await g.post(
+            PANE,
+            { hook_event_name, tool_name: 'Read', tool_input: {}, tool_use_id: 'late' },
+            foreign
+          )
+        }
+      }
+      expect(g.moves).toEqual(['1:acc-b'])
+      await g.stopAuth(PANE, expired)
+      await g.stopAuth(PANE, expired)
+      expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
+    } finally {
+      g.cleanup()
+    }
+  }
+)
+
+it.each(['normal end', 'new prompt', 'retired launch', 'restart'])(
+  'drops a pending continuation on %s before a late sign-out',
+  async (scenario) => {
+    const g = await createClaudeHookGate()
+    try {
+      await g.triggerQuotaOnA(PANE)
+      await g.followupAndAccept(PANE)
+      if (scenario === 'normal end') {
+        await g.post(PANE, { hook_event_name: 'Stop' })
+      } else if (scenario === 'new prompt') {
+        await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'my own work' })
+      } else if (scenario === 'retired launch') {
+        g.trigger.notePtyExited(g.panes.get(PANE)!.pty.ptyId)
+      } else {
+        g.trigger.clearPendingOnward()
+      }
+      expect(g.trigger['pendingOnwardByPane'].size).toBe(0)
+      await g.stopAuth(PANE, 'Login expired · Please run /login')
+      expect(g.moves).toEqual(['1:acc-b'])
+    } finally {
+      g.cleanup()
+    }
+  }
+)

@@ -1,0 +1,307 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
+import { resolveOnwardHostAccount } from '../../../providers/accounts/automatic-switch-onward'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
+import { expect, vi } from 'vitest'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { AgentTransitionDetector } from '../../../agent-hooks/observations/agent-transition-detector'
+import { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { readHostAgentProcess } from '../../../agent-hooks/server/exits/windows-hook-agent-process'
+import {
+  buildBody,
+  ingestProgramStatusOsc,
+  PANE,
+  postHookEvent
+} from '../../../agent-hooks/server/testing/server.test-fixtures'
+import type {
+  AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchResult,
+  AutomaticSwitchAdapter,
+  AutomaticSwitchTerminalPane
+} from '../../../providers/accounts/automatic-switch-adapter'
+import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import { makePty, NOW } from './terminal-usage-limit.test-fixture'
+import { detectClaudeTerminalUsageLimit } from './terminal-usage-limit-detect'
+import { TerminalUsageLimit } from './terminal-usage-limit'
+
+export type AccountPane = AutomaticSwitchTerminalPane & { account: string }
+
+type HookOptions = { oldProcess?: boolean; promptId?: string; omitToken?: boolean }
+
+export function makeMoverTestDouble(movePane: AutomaticPaneMover['movePane']): AutomaticPaneMover {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal AutomaticPaneMover double for unit tests
+  return { movePane } as unknown as AutomaticPaneMover
+}
+
+export function makeOnwardTestAdapter(args: {
+  provider: 'claude' | 'codex' | 'antigravity'
+  panes: () => AccountPane[]
+  paneForKey: (k: string) => AccountPane | null
+  host: () => string
+  onSwitch: (cut: AutomaticAccountSwitchCut) => AutomaticAccountSwitchResult
+  limit: NonNullable<NonNullable<AutomaticSwitchAdapter['terminal']>['limit']>
+}): AutomaticSwitchAdapter {
+  const handled: string[] = []
+  return {
+    provider: args.provider,
+    label: args.provider,
+    after: () => 0,
+    idle: () => true,
+    stateKey: () => 'k',
+    onwardAccount: (root, _r, id) =>
+      resolveOnwardHostAccount(
+        { automaticAccountSwitchHandledCuts: { [args.provider]: handled } },
+        args.provider,
+        args.host(),
+        root,
+        id,
+        3
+      ),
+    terminal: {
+      agents: [args.provider],
+      resumes: true,
+      panes: async () => args.panes(),
+      paneForKey: args.paneForKey,
+      paneAccount: (p) => args.paneForKey(p.paneKey)?.account ?? null,
+      hostAccount: args.host,
+      warm: async () => true,
+      limit: args.limit
+    },
+    switch: async ({ cuts: [cut] }) => {
+      const result = args.onSwitch(cut)
+      if (!('reasons' in result)) {
+        handled.push(automaticSwitchCutIdentity(cut.id, cut.cut))
+      }
+      return result
+    }
+  }
+}
+
+export async function createClaudeHookGate(
+  paneKeys: readonly string[] = [PANE],
+  options: { processless?: boolean; tokenless?: boolean; otherFailureSession?: boolean } = {}
+) {
+  let clock = NOW
+  const dateNowSpy = vi.spyOn(Date, 'now').mockImplementation(() => clock)
+  const dir = mkdtempSync(join(tmpdir(), 'orca-claude-gate-'))
+  const server = new AgentHookServer()
+  await server.start({ env: 'production', userDataPath: join(dir, 'orca') })
+  const oldGone = new Set<string>()
+  const liveProc = (await readHostAgentProcess(process.pid)) ?? {
+    pid: process.pid,
+    platform: process.platform,
+    startTime: 'birth'
+  }
+  const oldProc = { pid: 5150, platform: process.platform, startTime: 'old-birth' }
+  server.setHookRootEvidenceReader(async ({ paneKey, process: proc }) => ({
+    verdict: oldGone.has(paneKey) && proc.pid === oldProc.pid ? 'competing' : 'root',
+    binding: String(proc.pid)
+  }))
+  const detector = new AgentTransitionDetector({
+    resolveTabWorktreeId: () => 'wt-1',
+    subscribeToPtyExit: () => () => {},
+    now: () => clock
+  })
+  detector.attach(server)
+  const sidOf = (k: string) =>
+    k === PANE ? 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' : 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+  const panes = new Map<string, AccountPane>()
+  const gates = new Map<string, PromiseWithResolvers<boolean>[]>()
+  const deliveries = new Map<string, Promise<unknown>[]>()
+  const moves: string[] = []
+  const switches: { paneKey: string; onward: boolean; hop: number }[] = []
+  let host = 'acc-a'
+  const makePane = (k: string, account: string): AccountPane => ({
+    agent: 'claude',
+    paneKey: k,
+    session: {
+      key: 'session_id',
+      id: sidOf(k)
+    },
+    pty: {
+      ...makePty(`${k}:${account}`),
+      incarnationId: `inc:${account}`,
+      launchToken: account === 'acc-a' ? `old-${k}` : `new-${k}`
+    },
+    account
+  })
+  for (const k of paneKeys) {
+    panes.set(k, makePane(k, 'acc-a'))
+    gates.set(k, [Promise.withResolvers<boolean>(), Promise.withResolvers<boolean>()])
+  }
+  const adapter = makeOnwardTestAdapter({
+    provider: 'claude',
+    panes: () => [...panes.values()],
+    paneForKey: (k) => panes.get(k) ?? null,
+    host: () => host,
+    limit: detectClaudeTerminalUsageLimit,
+    onSwitch: (cut) => {
+      const hop = cut.onward ? 1 : 0
+      switches.push({ paneKey: cut.subject?.paneKey ?? '', onward: Boolean(cut.onward), hop })
+      host = host === 'acc-a' ? 'acc-b' : 'acc-c'
+      return { ...cut, movedTo: host, ...(hop > 0 ? { hop } : {}) }
+    }
+  })
+  const mover = makeMoverTestDouble(async (_p, _t, pane, opts) => {
+    const target = opts?.target ?? ''
+    const previous = deliveries.get(pane.paneKey) ?? []
+    const outcome = trigger.awaitLimitSwitch(
+      pane.paneKey,
+      detector.latestRow(pane.paneKey)!.stateStartedAt
+    )!
+    deliveries.set(pane.paneKey, [...previous, outcome])
+    moves.push(`${pane.paneKey === PANE ? '1' : '2'}:${target}`)
+    panes.set(pane.paneKey, makePane(pane.paneKey, target))
+    return {
+      moved: true as const,
+      ptyId: `${pane.paneKey}:${target}`,
+      followupAccepted:
+        gates.get(pane.paneKey)?.[previous.length]?.promise ?? Promise.resolve(false)
+    }
+  })
+  const trigger = new TerminalUsageLimit({
+    isSwitchingEnabled: () => true,
+    adapters: () => new Map([['claude', adapter]]),
+    paneMover: () => mover,
+    hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
+    readHookRow: (k) => {
+      const row = detector.latestRow(k)
+      // Changing the incoming hook's session also resets the turn before recovery sees it.
+      return options.otherFailureSession &&
+        row?.mainAgent?.failure?.error === 'authentication_failed'
+        ? { ...row, providerSession: { key: 'session_id', id: sidOf('other') } }
+        : row
+    },
+    phaseOf: (k) => detector.phaseOf(k),
+    readCooldowns: () => undefined,
+    now: () => clock
+  })
+  detector.subscribe((c) => trigger.observe(c))
+  const promptSeq = new Map<string, number>()
+  const post = async (k: string, payload: Record<string, unknown>, opts?: HookOptions) => {
+    clock += 20
+    const isOld = opts?.oldProcess ?? !oldGone.has(k)
+    const n = (promptSeq.get(k) ?? 0) + (payload.hook_event_name === 'UserPromptSubmit' ? 1 : 0)
+    promptSeq.set(k, n)
+    const pid =
+      opts?.promptId ??
+      (payload.hook_event_name === 'SessionStart'
+        ? undefined
+        : `11111111-1111-4111-8111-11111111111${Math.min(n, 9)}`)
+    const agentProcess = JSON.stringify(isOld ? oldProc : liveProc)
+    const res = await postHookEvent(
+      server,
+      buildBody(
+        { session_id: panes.get(k)!.session!.id, ...(pid ? { prompt_id: pid } : {}), ...payload },
+        {
+          paneKey: k,
+          tabId: k === PANE ? 'tab-1' : 'tab-good',
+          agentProcess: options.processless ? undefined : agentProcess,
+          launchToken:
+            options.tokenless || opts?.omitToken ? undefined : `${isOld ? 'old' : 'new'}-${k}`
+        }
+      )
+    )
+    expect(res.status).toBe(204)
+  }
+  const clear = (k: string) => {
+    clock += 20
+    server.clearPaneState(k, { forgetAgentExit: true })
+    oldGone.add(k)
+  }
+  const launchReplacement = (k: string, retired = false) => {
+    const stopped = detector.latestRow(k)!
+    clear(k)
+    if (retired) {
+      server.retirePaneAuthority(k)
+    }
+    server.setTerminalPaneLifecycle({
+      ownsProcess: () => true,
+      isStopping: () => false,
+      isReversibleStop: () => false,
+      isPlaced: () => true,
+      readSavedRecord: () => ({
+        paneKey: k,
+        worktreeId: 'wt-1',
+        agent: 'claude',
+        providerSession: stopped.providerSession!,
+        state: 'done',
+        mainAgent: stopped.mainAgent,
+        prompt: '',
+        capturedAt: clock,
+        updatedAt: stopped.receivedAt,
+        origin: 'live'
+      })
+    })
+    server.recordLaunchResumeIdentity({
+      paneKey: k,
+      worktreeId: 'wt-1',
+      agentType: 'claude',
+      providerSession: stopped.providerSession!,
+      launchedAt: clock
+    })
+    expect(detector.latestRow(k)?.observation?.origin).toBe('launch')
+  }
+  const reportWorking = () => {
+    clock += 20
+    ingestProgramStatusOsc(server, '\x1b]7501;state=working:app=claude-code\x1b\\')
+  }
+  const clearAndResume = async (k: string) => {
+    clear(k)
+    await post(k, { hook_event_name: 'SessionStart', source: 'resume' })
+  }
+  const accept = async (k: string, index = 0) => {
+    clock += 20
+    gates.get(k)![index]!.resolve(true)
+    expect((await withTimeoutResult(deliveries.get(k)![index]!, 2000)).ok).toBe(true)
+  }
+  const triggerQuotaOnA = async (k: string) => {
+    await post(k, { hook_event_name: 'SessionStart', source: 'startup' })
+    await post(k, { hook_event_name: 'UserPromptSubmit', prompt: 'work' })
+    await post(k, {
+      hook_event_name: 'StopFailure',
+      error: 'rate_limit',
+      last_assistant_message: "You've hit your limit · resets 8pm (UTC)"
+    })
+  }
+  const followupAndAccept = async (k: string, index = 0) => {
+    await clearAndResume(k)
+    await post(k, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
+    await accept(k, index)
+  }
+  const stopAuth = (k: string, message: string, opts?: HookOptions) =>
+    post(
+      k,
+      {
+        hook_event_name: 'StopFailure',
+        error: 'authentication_failed',
+        last_assistant_message: message
+      },
+      opts
+    )
+  const cleanup = () => {
+    server.stop()
+    dateNowSpy.mockRestore()
+    rmSync(dir, { recursive: true, force: true })
+  }
+  return {
+    detector,
+    trigger,
+    panes,
+    moves,
+    switches,
+    host: () => host,
+    post,
+    clearAndResume,
+    launchReplacement,
+    reportWorking,
+    accept,
+    triggerQuotaOnA,
+    clear,
+    followupAndAccept,
+    stopAuth,
+    cleanup
+  }
+}

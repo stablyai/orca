@@ -94,6 +94,18 @@ export type AutomaticAccountSwitchContinuedResult = z.infer<
   typeof automaticAccountSwitchContinuedResultSchema
 >
 
+export const AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_REASONS = [
+  'person_or_newer_work',
+  'continue_failed',
+  'upstream_error',
+  'request_refused',
+  'auth_unconfirmed',
+  'foreground_unknown',
+  'foreground_other'
+] as const
+export type AutomaticAccountSwitchContinuedReason =
+  (typeof AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_REASONS)[number]
+
 export const AUTOMATIC_ACCOUNT_SWITCH_RECOVER_MS_BUCKETS = [
   '<10s',
   '10-60s',
@@ -158,9 +170,7 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
       provider: automaticAccountSwitchProviderSchema,
       surface: automaticAccountSwitchSurfaceSchema,
       hop: z.number().int().min(0).max(5),
-      reason: z
-        .enum(['person_or_newer_work', 'continue_failed', 'foreground_unknown', 'foreground_other'])
-        .optional(),
+      reason: z.enum(AUTOMATIC_ACCOUNT_SWITCH_CONTINUED_REASONS).optional(),
       result: automaticAccountSwitchContinuedResultSchema,
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
