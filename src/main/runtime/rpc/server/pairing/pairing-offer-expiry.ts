@@ -31,12 +31,14 @@ export function reusablePairingOffer<T extends DeviceEntry>(
   grants: readonly RuntimeDeviceGrant[],
   offerTtlMs: number | undefined,
   createdByDeviceId?: string,
+  requiredReach?: RuntimePairingReach,
   now = Date.now()
 ): T | null {
   return (
     offers.find(
       (d) =>
         d.createdByDeviceId === createdByDeviceId &&
+        (requiredReach === undefined || d.pairingReach === requiredReach) &&
         sameGrants(d, grants) &&
         (offerTtlMs === undefined
           ? d.offerExpiresAt === undefined
@@ -74,13 +76,15 @@ export function withoutStaleUnreusableUnboundOffers(
   grants: readonly RuntimeDeviceGrant[],
   offerTtlMs: number | undefined,
   createdByDeviceId: string | undefined,
-  hasSessionToken: (device: DeviceEntry) => boolean
+  hasSessionToken: (device: DeviceEntry) => boolean,
+  requiredReach?: RuntimePairingReach
 ): DeviceEntry[] {
   const stale = new Set(
     pendingPairingOffers(devices, scope, seen).filter(
       (d) =>
         !d.relayBinding &&
         !hasSessionToken(d) &&
+        (requiredReach === undefined || d.pairingReach === requiredReach) &&
         d.createdByDeviceId === createdByDeviceId &&
         sameGrants(d, grants) &&
         (offerTtlMs === undefined ? d.offerExpiresAt === undefined : d.offerExpiresAt !== undefined)

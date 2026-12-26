@@ -83,13 +83,10 @@ export class DeviceRegistryOffers {
     if (live !== this.store.devices) {
       this.store.saveOrLog({}, 'prune expired pairing offers', this.store.devices, live)
     }
-    // Reuse only identical grants so re-advertisement cannot expand permissions.
-    const existing = this.getPendingDevice(
-      scope,
-      options.offerTtlMs,
-      grants,
-      options.createdByDeviceId
-    )
+    // Runtime links must keep their requested reach, whether issued by the CLI or Settings.
+    const { offerTtlMs, createdByDeviceId } = options
+    const reach = scope === 'runtime' ? pairingReach : undefined
+    const existing = this.getPendingDevice(scope, offerTtlMs, grants, createdByDeviceId, reach)
     if (existing) {
       // Widen advertised reach, never narrow it and break an off-host link already handed out.
       const widen = pairingReach === 'network' && existing.pairingReach !== 'network'
@@ -102,10 +99,11 @@ export class DeviceRegistryOffers {
       scope,
       this.sightings.seenDeviceIds,
       validGrants(grants, scope) ?? [],
-      options.offerTtlMs,
-      options.createdByDeviceId,
+      offerTtlMs,
+      createdByDeviceId,
       (device) =>
-        this.sessionTokens.get(device.deviceId) !== undefined || device.token !== undefined
+        this.sessionTokens.get(device.deviceId) !== undefined || device.token !== undefined,
+      reach
     )
     return this.createAndPersistDevice(retained, name, scope, pairingReach, grants, options)
   }
@@ -130,14 +128,16 @@ export class DeviceRegistryOffers {
     scope: DeviceScope = 'mobile',
     offerTtlMs?: number,
     grants: readonly RuntimeDeviceGrant[] = [],
-    createdByDeviceId?: string
+    createdByDeviceId?: string,
+    requiredReach?: RuntimePairingReach
   ): TokenDeviceEntry | null {
     this.store.adoptExternalEdits({ fresh: true })
     return reusablePairingOffer(
       this.sessionTokens.readableOffers(this.listPendingDevices(scope)),
       validGrants(grants, scope) ?? [],
       offerTtlMs,
-      createdByDeviceId
+      createdByDeviceId,
+      requiredReach
     )
   }
 
