@@ -35,6 +35,7 @@ async function launch() {
       declarative_net_request: {
         rule_resources: [
           { id: 'basic', enabled: true, path: 'list.json' },
+          { id: 'social', enabled: true, path: 'list.json' },
           { id: 'strict', enabled: false, path: 'list.json' }
         ]
       }
@@ -52,7 +53,7 @@ async function launch() {
       lists: rules.enabledRulesetIds(),
       own: rules.getRules('dynamic').map((rule) => rule.id)
     }))
-  return { rules, active, quit: () => getBrowserExtensionDnrStore().close() }
+  return { rules, active, engine: host.engine, quit: () => getBrowserExtensionDnrStore().close() }
 }
 
 async function savedFile(): Promise<string> {
@@ -66,22 +67,28 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   'keeps an ad blocker’s saved rules when they cannot be read as it loads',
   async () => {
     const first = await launch()
-    await first.rules.updateEnabledRulesets(['strict'], ['basic'])
+    await first.rules.updateEnabledRulesets(['strict'], ['social'])
     await first.rules.updateRules('dynamic', [], [{ ...RULE, id: 1 }])
     await first.quit()
 
     await chmod(await savedFile(), 0)
     const second = await launch()
     // It still blocks with the lists it ships with, and session rules need no file.
-    expect((await second.active()).lists).toEqual(['basic'])
+    expect((await second.active()).lists).toEqual(['basic', 'social'])
     await second.rules.updateRules('session', [], [{ ...RULE, id: 9 }])
     const refused = second.rules.updateRules('dynamic', [], [{ ...RULE, id: 2 }])
     const error = await refused.catch((reason: unknown) => reason)
     await chmod(await savedFile(), 0o600)
+    const switched = vi.spyOn(second.engine, 'setRuleset')
     await second.rules.updateRules('dynamic', [], [{ ...RULE, id: 3 }])
+    // Requests are filtered all along: the new list is on before the old one goes off.
+    const lists = switched.mock.calls.flatMap(([, source, index]) =>
+      source.kind === 'static' ? [`${source.id} ${index ? 'on' : 'off'}`] : []
+    )
+    expect(lists).toEqual(['basic on', 'strict on', 'social off'])
     await second.quit()
 
-    expect(await (await launch()).active()).toEqual({ lists: ['strict'], own: [1, 3] })
+    expect(await (await launch()).active()).toEqual({ lists: ['basic', 'strict'], own: [1, 3] })
     expect(error).toBeInstanceOf(Error)
   }
 )
