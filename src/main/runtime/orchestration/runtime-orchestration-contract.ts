@@ -71,6 +71,8 @@ export type RuntimeOrchestration = {
   /** For sync hooks that may create the database: writes now, or once its code has loaded. */
   withOrchestrationDb(write: (db: OrchestrationDb) => void): void
   getNestedWorkerMaxDepth(): number
+  /** A worker started with a time budget, or the database opened: the nearest deadline is armed. */
+  rearmWorkerTimeBudgets(): void
   resolveOrchestrationWorkerServer(selector: string): Promise<OrchestrationWorkerServer>
   /** Every server paired to this host; none in a runtime that can't dial servers. */
   listOrchestrationWorkerServers(): Promise<
@@ -148,7 +150,10 @@ export type RuntimeOrchestrationDeps = {
     | 'stopOrchestrationPeerMailRelay'
   >
   tabs: Late<SessionTabLists, 'refreshAgentSenderAssociations'>
-  workers: Late<AgentWorkers, 'disposeChatWorkerModelWaits' | 'releaseUsageLimitStalls'>
+  workers: Late<
+    AgentWorkers,
+    'disposeChatWorkerModelWaits' | 'releaseUsageLimitStalls' | 'workerTurnStopReportDeps'
+  >
   usageLimits: Late<AgentUsageLimits, 'antigravityPaneMoves' | 'noteAutomaticSwitchPtyExited'>
   crew: Late<CrewActivity, 'bindOrchestrationReaders' | 'continueRestoredWorkerMail'>
 }
@@ -172,6 +177,7 @@ export const RUNTIME_ORCHESTRATION_API = [
   'listOrchestrationWorkerServers',
   'maintainOrchestrationDbForQuit',
   'orchestrationSshAttachments',
+  'rearmWorkerTimeBudgets',
   'resolveOrchestrationWorkerServer',
   'startupWorkerAuthority',
   'stopOrchestrationFederationRelay',

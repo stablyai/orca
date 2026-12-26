@@ -82,9 +82,11 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
       }
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatch)
       const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatch)
+      // Settling an interrupted start, or the wait above, can have closed the Dispatch.
+      const latest = db.dispatches.getDispatchContextById(params.dispatch) ?? dispatch
       return {
-        dispatch: exposeDispatchContext(dispatch),
-        worker: exposeWorker(worker),
+        dispatch: exposeDispatchContext(latest),
+        worker: exposeWorker(worker, latest),
         ...projectWorkerShowCustody(runtime, db, params.dispatch, resource),
         terminal: observation.exact ? observation.terminal : null,
         observation: exposeObservation(observation),

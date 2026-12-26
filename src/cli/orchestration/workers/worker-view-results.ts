@@ -40,6 +40,8 @@ export type WorkerShowResult = {
     agentTerminalHandle: string | null
     worktreeId?: string | null
     lastError?: string | null
+    /** Present only for a worker started with --budget-minutes. */
+    timeBudget?: { minutes: number; deadlineAt: string; overrun: boolean }
   }
   projection?: WorkerProjection | null
   terminalResource?: {

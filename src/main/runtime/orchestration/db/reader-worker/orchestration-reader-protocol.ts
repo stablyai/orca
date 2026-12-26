@@ -6,6 +6,7 @@ import type {
   WorkerTerminalListRow
 } from '../worker-terminal/worker-terminal-list-page-read'
 import type { WorkerCreatedWorktree } from '../worker-dispatch/worker-created-worktrees'
+import type { OpenWorkerTimeBudget } from '../worker-dispatch/open-worker-time-budgets'
 import type { BatchedDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import type {
   DispatchWorkerListing,
@@ -107,6 +108,10 @@ export type OrchestrationReads = {
   mailboxesHoldingMail: {
     args: Parameters<typeof readMailboxesHoldingMail>[1]
     value: ReturnType<typeof readMailboxesHoldingMail>
+  }
+  openWorkerTimeBudgets: {
+    args: Record<string, never>
+    value: OpenWorkerTimeBudget[]
   }
   orchestrationDailyOutcomes: {
     args: Parameters<typeof readOrchestrationDailyOutcomes>[1]

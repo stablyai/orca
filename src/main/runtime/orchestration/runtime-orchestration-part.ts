@@ -44,6 +44,7 @@ import {
   type OrchestrationCliTarget
 } from './workers/launch/orchestration-cli-command'
 import { disposeStrandedWorkerMailMonitor } from './workers/reports/unread-worker-mail-bounce'
+import { WorkerTimeBudgetScheduler } from './workers/time-budget/worker-time-budget-scheduler'
 
 export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   readonly crewChanges = new CrewChanges()
@@ -83,6 +84,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     sshAttachments: this.orchestrationSshAttachments.attachments
   })
   private readonly agentReads: AgentOrchestrationReads
+  private readonly workerTimeBudgets: WorkerTimeBudgetScheduler
 
   constructor(private readonly deps: RuntimeOrchestrationDeps) {
     const { service, inputs } = deps.host
@@ -96,6 +98,15 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
       dispatchAuthority: (handle, context) =>
         this.getOrchestrationDispatchAuthority(handle, context)
     })
+    this.workerTimeBudgets = new WorkerTimeBudgetScheduler({
+      getDb: () => this.openedDb,
+      runtimeId: deps.host.runtimeId,
+      notify: (...mail) => this.deps.workers().workerTurnStopReportDeps.notify(...mail)
+    })
+  }
+
+  rearmWorkerTimeBudgets(): void {
+    this.workerTimeBudgets.rearm()
   }
 
   get openedDb(): OrchestrationDb | null {
@@ -272,6 +283,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     this.deps.crew().bindOrchestrationReaders(db)
     // Recover deadlines armed before a restart.
     getWorkerTerminalAutoReleaseScheduler(this.deps.host.service).rearm()
+    this.workerTimeBudgets.start()
     this.deps.crew().continueRestoredWorkerMail(db)
     // No terminal prompt's hold survives a restart; its card must not stay answerable.
     closeOrphanedTerminalApprovals(db)
@@ -281,6 +293,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     this.deps.mail().restoredMailRedrive.stop()
     this.deps.mail().mailPointerRepointScheduler.clear()
     disposeStrandedWorkerMailMonitor(this.deps.host.key)
+    this.workerTimeBudgets.stop()
   }
 
   private releaseDatabaseTimers(): void {
