@@ -8,6 +8,7 @@ import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-re
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { openBotHomePanelFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
+import { beginItemChatFollow } from '@/components/bots/items/bot-item-beside-chat-open'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -196,6 +197,9 @@ function showBotHomePanel(): void {
   setRightSidebarOpen(true)
 }
 
+const ownsBotHome = (bot: Bot): boolean =>
+  isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)
+
 let pendingBotChatItemLookup: { token: number; controller: AbortController } | null = null
 let nextBotChatItemLookupToken = 0
 
@@ -215,10 +219,7 @@ function openBotChatItem(bot: Bot, thread: AgentPaneThread): void {
     openBotItem(bot, cached.uid)
     return
   }
-  const ownedHere = isWorkspaceOwnedByThisWindow(
-    folderWorkspaceKey(bot.folderWorkspaceId),
-    bot.hostId
-  )
+  const ownedHere = ownsBotHome(bot)
   if (ownedHere) {
     showBotHomePanel()
   }
@@ -332,15 +333,15 @@ function ItemEntryRow({
   const controls = useActivityInboxRowControls(entry)
   const openFullInBot = (): void => {
     onClosePopover?.()
-    if (!canOpenInBot) {
-      return
+    if (canOpenInBot) {
+      cancelPendingBotChatItemLookup()
+      if (ownsBotHome(bot)) {
+        const follow = gone ? undefined : beginItemChatFollow(bot, item.uid, true)
+        openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid, undefined, follow))
+      } else {
+        openBotItem(bot, item.uid)
+      }
     }
-    cancelPendingBotChatItemLookup()
-    if (!isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
-      openBotItem(bot, item.uid)
-      return
-    }
-    openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid))
   }
   return (
     <ActivityInboxBotItemPopover
