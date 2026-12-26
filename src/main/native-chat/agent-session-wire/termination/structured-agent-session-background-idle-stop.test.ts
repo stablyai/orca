@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { nativeChatBackgroundIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
+import { nativeChatBackgroundIdleStopMs } from '#shared/native-chat/settings/native-chat-idle-stop'
 import {
   createRestTestRig,
   REST_TEST_CALLER,

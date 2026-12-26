@@ -32,7 +32,7 @@ import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cl
 import {
   nativeChatBackgroundIdleStopMs,
   nativeChatIdleStopMs
-} from '../../../../shared/native-chat/settings/native-chat-idle-stop'
+} from '#shared/native-chat/settings/native-chat-idle-stop'
 import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
 import { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
