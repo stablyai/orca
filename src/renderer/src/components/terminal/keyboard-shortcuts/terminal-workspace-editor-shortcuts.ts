@@ -1,9 +1,6 @@
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
-import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '#shared/editor/notebooks/notebook-size-limits'
-import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { useAppStore } from '../../../store/index'
-import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { AppState } from '@/store/types'
+import { showsNotebookCells } from '@/lib/editor/notebook/shown-notebook-cells'
 import {
   ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT,
   type EditorRequestCmdSaveDetail
@@ -19,18 +16,6 @@ type EditorShortcutContext = {
   floatingWorkspaceFocused: boolean
   matchShortcut: (actionId: KeybindingActionId) => boolean
   notifyTerminalCapture: (actionId: KeybindingActionId) => void
-}
-
-function showsNotebookCells(state: AppState, file: OpenFile): boolean {
-  // Editing past the raw-text limit shows cells again while the stored mode still says source.
-  const overTextLimit = (state.editorDrafts[file.id]?.length ?? 0) > NOTEBOOK_RAW_TEXT_MAX_CHARS
-  return (
-    file.mode === 'edit' &&
-    file.readOnly !== true &&
-    detectLanguage(file.filePath) === 'notebook' &&
-    (overTextLimit || (state.markdownViewMode[file.id] ?? 'rich') === 'rich') &&
-    state.editorViewMode[file.id] !== 'changes'
-  )
 }
 
 // Return false for unclaimed chords so remaining workspace shortcuts can handle them.
@@ -72,7 +57,7 @@ export function handleTerminalWorkspaceEditorShortcut({
       if (activeFile?.mode === 'diff') {
         const wrapOn = state.settings?.diffWordWrap === true
         void state.updateSettings({ diffWordWrap: !wrapOn })
-      } else if (activeFile && showsNotebookCells(state, activeFile)) {
+      } else if (showsNotebookCells(state.activeFileId)) {
         void state.updateSettings({ notebookWordWrap: state.settings?.notebookWordWrap !== true })
       } else {
         const wrapOn = state.settings?.editorWordWrap !== false
