@@ -7,7 +7,7 @@ import {
   type Range
 } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
-import { useTranslate } from '@/i18n/use-translate'
+import { ActivityThreadListEmpty } from './activity-thread-list-empty'
 import { ActivityThreadListToolbar } from './activity-thread-list-toolbar'
 import {
   getActiveStickyHeaderIndex,
@@ -78,6 +78,7 @@ export function ActivityThreadListPane({
   showFilterControls = true,
   showOptionsMenu = true,
   showInlineActions = true,
+  onShowRead,
   scrollTopRef
 }: {
   threadListRef?: React.RefObject<HTMLDivElement | null>
@@ -116,10 +117,11 @@ export function ActivityThreadListPane({
   showFilterControls?: boolean
   showOptionsMenu?: boolean
   showInlineActions?: boolean
+  /** Offered in the empty state when Unreads is hiding read threads. */
+  onShowRead?: () => void
   /** Optional view-local scroll memory; updated without triggering React renders. */
   scrollTopRef?: React.MutableRefObject<number>
 }): React.JSX.Element {
-  const t = useTranslate()
   // Why: the store, not the pane, owns folds so they survive sidebar remounts, Activity visits and restarts.
   const effectiveCollapsedGroupKeys = useAppStoreKey('agentsCollapsedGroups')
   const handleToggleGroup = appStoreActions.toggleAgentsCollapsedGroup
@@ -307,7 +309,8 @@ export function ActivityThreadListPane({
         <div
           ref={scrollContainerRef}
           onScroll={scrollTopRef ? handleScroll : undefined}
-          className="h-full overflow-y-auto overflow-x-hidden px-1.5 pb-1.5 pt-px scrollbar-sleek"
+          tabIndex={-1}
+          className="h-full overflow-y-auto overflow-x-hidden px-1.5 pb-1.5 pt-px outline-none scrollbar-sleek"
         >
           <div
             className="relative w-full"
@@ -370,12 +373,10 @@ export function ActivityThreadListPane({
             })}
           </div>
           {visibleThreadCount === 0 ? (
-            <div className="px-3 py-8 text-center text-xs text-muted-foreground">
-              {t(
-                'auto.components.activity.ActivityPrototypePage.7cd632006b',
-                'No agent activity matches these filters.'
-              )}
-            </div>
+            <ActivityThreadListEmpty
+              onShowRead={onShowRead}
+              scrollContainerRef={scrollContainerRef}
+            />
           ) : null}
         </div>
       </div>
