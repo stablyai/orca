@@ -1,7 +1,6 @@
 import { useMemo, useRef } from 'react'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab, refreshBotHost } from '@/lib/bot-catalog'
-import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { watchChatOpenIntent, type ChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -25,15 +24,49 @@ async function focusReplacementHome(
     // so the opener's watcher does not retire and invalidate a caller currentness callback.
     intent.stop()
     let stoppedQuietly = false
-    const opened = await openBotHomeTab(bot, {
-      onQuietStop: () => {
-        stoppedQuietly = true
+    const opened = await openBotHomeTab(
+      { ...bot, chatSessionId: nextSessionId },
+      {
+        onQuietStop: () => {
+          stoppedQuietly = true
+        }
       }
-    })
+    )
     return opened || stoppedQuietly
   }
-  const opened = await openBotChatTab(bot, nextSessionId, intent)
-  return opened || intent.moved() || intent.linkOpened()
+  // Stopping the final watcher also makes moved() true. Capture navigation before cleanup.
+  let superseded = false
+  const opened = await openBotChatTab(bot, nextSessionId, {
+    ...intent,
+    stop: () => {
+      superseded = intent.moved()
+      intent.stop()
+    }
+  })
+  return opened || superseded || intent.linkOpened()
+}
+
+async function resetHome(
+  bot: NonNullable<ReturnType<typeof useBotChatIdentity>>,
+  intent: ChatOpenIntent
+): Promise<boolean> {
+  let resetCommitted = false
+  try {
+    const { sessionId } = await callBotRpc<{ sessionId: string | null }>(bot, 'bots.chat.reset', {
+      botId: bot.id
+    })
+    resetCommitted = true
+    await refreshBotHost(bot.hostId)
+    return !sessionId || (await focusReplacementHome(bot, sessionId, intent))
+  } catch (error) {
+    if (!resetCommitted) {
+      await refreshBotHost(bot.hostId).catch(() => undefined)
+    }
+    console.error('[bots] failed to start a new Home Chat via /new-chat:', error)
+    return false
+  } finally {
+    intent.stop()
+  }
 }
 
 /** Client-side `/new-chat` handler for a bot's own Home Chat (equivalent to `orca bot new-chat`). */
@@ -43,6 +76,7 @@ export function useBotHomeNewChat(
   target: RuntimeClientTarget,
   onError: (message: string | null) => void
 ): NativeChatStructuredComposerTransport['newChat'] {
+  const t = useTranslate()
   const bot = useBotChatIdentity(workspaceId, sessionId, target)
   const pendingRef = useRef(false)
   const isHome = isOwnBotHome(bot, sessionId)
@@ -53,64 +87,17 @@ export function useBotHomeNewChat(
     return {
       run: () => {
         if (pendingRef.current) {
-          return translate('components.native-chat.newChat.pending', 'Starting a new Home Chat…')
+          return t('components.native-chat.newChat.pending', 'Starting a new Home Chat…')
         }
         pendingRef.current = true
-        const intent = watchChatOpenIntent()
-        void (async () => {
-          let resetCommitted = false
-          try {
-            const { sessionId: nextSessionId } = await callBotRpc<{ sessionId: string | null }>(
-              bot,
-              'bots.chat.reset',
-              { botId: bot.id }
-            )
-            resetCommitted = true
-            await refreshBotHost(bot.hostId)
-            if (nextSessionId && !(await focusReplacementHome(bot, nextSessionId, intent))) {
-              onError(
-                translate(
-                  'components.native-chat.newChat.failed',
-                  "Couldn't start a new Home Chat."
-                )
-              )
-            }
-          } catch (error) {
-            if (!resetCommitted) {
-              await refreshBotHost(bot.hostId).catch(() => undefined)
-              const refreshed = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
-              const committedNext =
-                refreshed?.chatSessionId && refreshed.chatSessionId !== sessionId
-                  ? refreshed.chatSessionId
-                  : null
-              if (committedNext && refreshed) {
-                const opened = await focusReplacementHome(
-                  { ...refreshed, hostId: bot.hostId },
-                  committedNext,
-                  intent
-                ).catch((openError) => {
-                  console.error(
-                    '[bots] failed to open replacement Home Chat via /new-chat:',
-                    openError
-                  )
-                  return false
-                })
-                if (opened) {
-                  return
-                }
-              }
-            }
-            console.error('[bots] failed to start a new Home Chat via /new-chat:', error)
-            onError(
-              translate('components.native-chat.newChat.failed', "Couldn't start a new Home Chat.")
-            )
-          } finally {
-            pendingRef.current = false
-            intent.stop()
+        void resetHome(bot, watchChatOpenIntent()).then((opened) => {
+          pendingRef.current = false
+          if (!opened) {
+            onError(t('components.native-chat.newChat.failed', "Couldn't start a new Home Chat."))
           }
-        })()
+        })
         return null
       }
     }
-  }, [bot, isHome, onError, sessionId])
+  }, [bot, isHome, onError, t])
 }
