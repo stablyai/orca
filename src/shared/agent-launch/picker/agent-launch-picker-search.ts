@@ -73,6 +73,8 @@ const tokens = (value: string): string[] =>
     .replace(/extra[\s-]*high/g, 'xhigh')
     .split(/[\s_\-/·]+/)
     .filter(Boolean)
+export { tokens as agentPickerSearchTokens }
+
 const score = (word: string, values: readonly string[]): number =>
   values.includes(word)
     ? 2
@@ -229,7 +231,11 @@ function rankAgentPickerSetups(
       rankEntryMatches(entry, words, best, limit)
     }
   }
-  return best.map(({ entry, model, effort, score: total }) => ({
+  return best.map(rankedSetup)
+}
+
+function rankedSetup({ entry, model, effort, score: total }: Match): RankedSetup {
+  return {
     setup: {
       entry,
       model,
@@ -241,7 +247,7 @@ function rankAgentPickerSetups(
       label: [entry.label, model.label, effort?.label].filter(Boolean).join(' · ')
     },
     score: total
-  }))
+  }
 }
 
 export function searchAgentPickerSetups(
@@ -263,6 +269,32 @@ export function searchAgentPickerSetups(
 export const AGENT_PICKER_SEARCH_LIMIT = 60
 /** Rows kept for model matches beside a named agent's own list. */
 const MATCH_ROWS = 24
+
+/** Reuse the catalog index, row budget and choice resolution for a less strict model-only pass. */
+export function searchAgentPickerModelFallback(
+  entries: readonly AgentPickerEntry[],
+  query: string,
+  match: (model: AgentPickerModel, words: readonly string[]) => number
+): AgentPickerSetup[] {
+  const perEntry = entries.map((entry) => {
+    const best: Match[] = []
+    for (const model of pickerModels(entry)) {
+      if (model.hidden || model.runningOnly) {
+        continue
+      }
+      const score = match(model, modelTokens(model))
+      if (score > 0 && !fullAt(best, MATCH_ROWS, score)) {
+        keepBest(best, { entry, model, score }, MATCH_ROWS)
+      }
+    }
+    return best
+  })
+  const best = shareAgentPickerMatches(perEntry, MATCH_ROWS, entries)
+  return orderSearchedAgentPickerSetups(
+    best.map((item) => rankedSetup(item).setup),
+    query
+  )
+}
 
 /**
  * Launchable agents' models a query names, at most `limit`: each named agent's own list (shared
