@@ -396,14 +396,36 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
       'downloads are restricted for this message or group'
     ]
   ])(
-    'says why Lark refused a picture (code %i) and still answers the text',
+    'says why Lark refused a picture (code %i), sent or forwarded, and still answers the text',
     async (code, msg, notice, reason) => {
-      const { server: srv, deliveries } = await boot()
-      srv.addResource('om_plan', 'img_plan', {
+      const forwarded = (id: string, imageKey: string) => ({
+        message_id: id,
+        upper_message_id: 'om_forward',
+        msg_type: 'image',
+        sender: { id: 'ou_teammate_dev', sender_type: 'user' },
+        body: { content: JSON.stringify({ image_key: imageKey }) }
+      })
+      const { server: srv, deliveries } = await boot({
+        messagesById: {
+          om_forward: [
+            { message_id: 'om_forward', msg_type: 'merge_forward' },
+            forwarded('om_child_refused', 'img_plan'),
+            forwarded('om_child_only', 'img_child')
+          ]
+        }
+      })
+      const refusal = {
         status: 400,
         bytes: Buffer.from(JSON.stringify({ code, msg })),
         contentType: 'application/json'
-      })
+      }
+      srv.addResource('om_plan', 'img_plan', refusal)
+      srv.addResource('om_forward', 'img_plan', refusal)
+      srv.addResource('om_child_only', 'img_child', { bytes: PNG_A, contentType: 'image/png' })
+      const saidWhy = (messageId: string) =>
+        srv.ops.some(
+          (op) => op.kind === 'reply' && op.targetId === messageId && op.content?.includes(notice)
+        )
       await srv.pushEvent(APP_ID, 'im.message.receive_v1', {
         sender: { sender_id: { open_id: 'ou_owner_mira' }, sender_type: 'user' },
         message: {
@@ -426,11 +448,28 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
       })
       await vi.waitFor(() => expect(deliveries).toHaveLength(1))
       expect(deliveries[0]!.text).toBe(`check this plan\n\n[file: image, not attached: ${reason}]`)
-      expect(
-        srv.ops.some(
-          (op) => op.kind === 'reply' && op.targetId === 'om_plan' && op.content?.includes(notice)
-        )
-      ).toBe(true)
+      expect(saidWhy('om_plan')).toBe(true)
+
+      await srv.pushEvent(APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_mira' }, sender_type: 'user' },
+        message: {
+          message_id: 'om_forward',
+          chat_id: 'oc_dm_mira',
+          chat_type: 'p2p',
+          message_type: 'merge_forward',
+          content: 'Merged and Forwarded Message'
+        }
+      })
+      await vi.waitFor(() => expect(deliveries).toHaveLength(2))
+      expect(deliveries[1]!.text).toContain(`[file: image, not attached: ${reason}]`)
+      expect(deliveries[1]!.images).toHaveLength(1)
+      expect(saidWhy('om_forward')).toBe(true)
+      const triedIds = (fileKey: string) =>
+        srv.resourceRequests
+          .filter((r) => r.fileKey === fileKey && r.messageId !== 'om_plan')
+          .map((r) => r.messageId)
+      expect(triedIds('img_plan')).toEqual(['om_forward'])
+      expect(triedIds('img_child')).toEqual(['om_forward', 'om_child_only'])
     }
   )
 })
