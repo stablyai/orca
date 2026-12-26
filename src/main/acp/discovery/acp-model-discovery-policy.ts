@@ -123,7 +123,8 @@ export type AcpModelDiscovery =
   | {
       kind: 'command'
       args: readonly string[]
-      parse(stdout: string): AgentSessionModelOption[]
+      usesConfigFiles?: true
+      parse(stdout: string, input?: AcpModelConfigInput): AgentSessionModelOption[]
       listingNamesConfiguredModel: boolean
       /** Unsupported releases use session discovery when enabled, otherwise live-chat catalogs. */
       supportsVersion?(version: string): boolean

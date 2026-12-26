@@ -26,7 +26,7 @@ async function show(ptyId: string, screen?: string): Promise<void> {
   runtime.registerPty(ptyId, 'synthetic-folder')
   runtime.parts.records.ptysById.get(ptyId)!.launchAgent = 'mistral-vibe'
   if (screen !== undefined) {
-    runtime.onPtyData(ptyId, screen, 1)
+    runtime.parts.ingestion.onPtyData(ptyId, screen, 1)
     await runtime.parts.screens.headlessTerminals.get(ptyId)!.writeChain
   } else {
     runtime.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 1, generation: 'continued' })

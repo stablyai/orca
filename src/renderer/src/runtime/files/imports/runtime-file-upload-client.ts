@@ -100,12 +100,12 @@ export async function ensureRuntimeDirectory(
   if (!destinationArgs) {
     return
   }
-  const parts = normalizeRelativePath(destinationArgs.relativePath)
+  const parts = normalizeRelativePath(destinationArgs.relativePath, context.worktreePath)
     .split('/')
     .filter((part) => part.length > 0)
   let current = ''
   for (const part of parts) {
-    current = joinRuntimeRelativePath(current, part)
+    current = joinRuntimeRelativePath(current, part, context.worktreePath)
     const absolutePath = joinPath(context.worktreePath ?? '', current)
     session.assertCurrent()
     if (
@@ -135,7 +135,8 @@ export async function ensureRuntimeDropStagingIgnored(
   session: RuntimeFileImportSession
 ): Promise<void> {
   const destinationArgs = getRemoteFileArgs(context, destinationDir)
-  const destination = destinationArgs && normalizeRelativePath(destinationArgs.relativePath)
+  const destination =
+    destinationArgs && normalizeRelativePath(destinationArgs.relativePath, context.worktreePath)
   if (
     !destinationArgs ||
     (destination !== DROP_STAGING_RELATIVE_DIR &&
@@ -143,7 +144,11 @@ export async function ensureRuntimeDropStagingIgnored(
   ) {
     return
   }
-  const ignoreRelativePath = joinRuntimeRelativePath(DROP_STAGING_RELATIVE_DIR, '.gitignore')
+  const ignoreRelativePath = joinRuntimeRelativePath(
+    DROP_STAGING_RELATIVE_DIR,
+    '.gitignore',
+    context.worktreePath
+  )
   try {
     session.assertCurrent()
     // A user-edited ignore file is theirs to keep; a concurrent drop can only rewrite the same content.

@@ -92,6 +92,7 @@ export function createAgentPromptControls(
       getOutputSequence,
       readWaitScreen,
       getRecipientAgent: (ptyId) => mail().mailForeground.getRecipientAgent(ptyId),
+      readReportedDraft: (ptyId, agent) => inputHolds.readReportedDraft(ptyId, agent),
       hasMailFlight: (ptyId) => mail().orchestrationMailboxPointerDelivery.hasFlight(ptyId)
     },
     screens.terminalScreens,

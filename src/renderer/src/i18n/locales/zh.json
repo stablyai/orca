@@ -10184,7 +10184,7 @@
         "AdvancedNetworkSettingsSection": {
           "3e431564b5": "localhost, 127.0.0.1, *.internal",
           "33ee3ca3af": "可选，用逗号、分号或换行符分隔主机",
-          "0adfce9fa7": "支持HTTP、HTTP(s)、SOCKS、SOCKS5 和SOCKS5h",
+          "0adfce9fa7": "支持 http、https、socks、socks4 和 socks5 URL",
           "476f302aca": "http://proxy.example.com:8080",
           "1e214e265a": "留空以使用系统设置和继承的代理变量。",
           "823e0f15b1": "用于 Orca 网络请求和本地终端子进程的代理 URL",
@@ -14554,7 +14554,7 @@
           "devChannelPlatforms": "macOS、Windows 和 Linux"
         },
         "TerminalTccAttributionNotice": {
-          "body": "终端守护进程由已卸载的 Orca 启动，macOS 无法正确归因权限，重启守护进程可修复(运行中会话会关闭)",
+          "body": "终端守护进程由已不存在的 Orca 安装启动，因此 macOS 无法将其命令归属于 Orca：“辅助功能”和“自动化”授权会被静默忽略（osascript 失败，错误 -25211）。重启守护进程即可修复；正在运行的终端会话将会关闭",
           "title": "macOS 权限授权未到达终端",
           "63b8513f1e": "打开管理会话"
         },
@@ -16572,8 +16572,8 @@
                 "0dca6bfab5": "打开检查详细信息",
                 "991f50c7e4": "尚未报告任何 CI 检查",
                 "e15a8b77ef": "此检查没有可用的内联详细信息",
-                "679bf2093c": "复制日志尾部",
-                "d713f500b2": "日志尾部(最后 200 行)",
+                "679bf2093c": "复制日志摘录",
+                "d713f500b2": "日志摘录",
                 "49731703ea": "任务",
                 "f2fe8a4e8f": "注释",
                 "2dd5ddabc4": "工作流程#",

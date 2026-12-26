@@ -39,7 +39,7 @@ export function registerWorktreeSleepHandlers(
     if (automatic !== undefined && typeof automatic !== 'boolean') {
       throw new Error('invalid_automatic')
     }
-    return context.runtime.resumeSleptPane(pane, automatic)
+    return context.runtime.parts.resume.resumeSleptPane(pane, automatic)
   })
   ipc.handle(
     'worktrees:retireStrandedSleepRecords',
@@ -51,7 +51,7 @@ export function registerWorktreeSleepHandlers(
       ) {
         throw new Error('invalid_sleep_record')
       }
-      return context.runtime.retireStrandedSleepRecords(args.worktreeId, args.paneKeys)
+      return context.runtime.parts.resume.retireStrandedSleepRecords(args.worktreeId, args.paneKeys)
     }
   )
 }
