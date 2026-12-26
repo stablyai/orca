@@ -18,7 +18,7 @@ jobs:
         os: [macos-15, macos-15-intel]
         n: [1]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 350
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with: { persist-credentials: false }
@@ -27,7 +27,7 @@ jobs:
         with:
           name: lab-${{ runner.arch }}
           path: ${{ runner.temp }}
-          run-id: LAB_RUN
+          run-id: 52024474801
           github-token: ${{ github.token }}
       - name: Measure
         env:
@@ -35,10 +35,7 @@ jobs:
         run: |
           zstd -dc "$RUNNER_TEMP/lab.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/lab.tar.zst"
           bash lab/perf/slots.sh "$(node -p process.arch)" "$HOME/lab"; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers
-          cd ~/lab && node perf.mjs ROUNDS "result-$JOB_N.jsonl" nodeA,nodeB,bun
+          cd ~/lab && node perf.mjs 6 "result-$JOB_N.jsonl" nodeA,nodeB,bun
+      # A trial: only the round time, failed operations and orders come out; timings and memory are deleted.
       - if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: result-${{ matrix.os }}-${{ matrix.n }}
-          path: ~/lab/result-*.jsonl
-          retention-days: 30
+        run: python3 lab/perf/trial.py ~/lab/result-*.jsonl; rm -f ~/lab/result-*.jsonl

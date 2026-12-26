@@ -499,6 +499,7 @@ let code = 0,
   r = 0,
   bad = 0
 for (; r < ROUNDS && !code; r++) {
+  const began = Date.now()
   try {
     const startOrder = orderFor('start')
     for (const v of startOrder) {
@@ -552,6 +553,7 @@ for (; r < ROUNDS && !code; r++) {
     }
   }
   await reap()
+  console.log('round', r, 'took', Math.round((Date.now() - began) / 1000), 's')
 }
 console.log('rounds', r)
 process.exit(code)
