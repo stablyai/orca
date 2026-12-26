@@ -26,8 +26,9 @@ export const MAX_ASKER_IMAGE_BYTES = 10 * 1024 * 1024
 export const ASKER_IMAGES_BUDGET_MS = 10_000
 
 // A file the request lists under its words, as Orca Cloud writes one: `[image: name, file F0123]`.
-const IMAGE_LINE = /^\[image: .+, file ([A-Za-z0-9]{1,64})\]$/
-const FILE_LINE = /^\[(?:image|file): .+, file [A-Za-z0-9]{1,64}\]$|^\[file Slack does not show\]$/
+const IMAGE_LINE = /^\[image: .+, file ([A-Za-z0-9_-]{1,64})\]$/
+const FILE_LINE =
+  /^\[(?:image|file): .+, file [A-Za-z0-9_-]{1,64}\]$|^\[file Slack does not show\]$/
 
 /** The ids of the images a request lists, in order, up to the most a turn takes. Only the lines at
  *  its very end are a list: the same words typed higher up are the person's own. */

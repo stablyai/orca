@@ -177,7 +177,7 @@ export async function setupMainOwnedWorkspace(
     },
     getForegroundProcess: async () => null
   })
-  await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
+  await runtime.parts.graph.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
   const ptyIds = opts.split ? [PTY_A, PTY_B] : [PTY_A]
   for (const [index, ptyId] of ptyIds.entries()) {
     const leafId = index === 0 ? LEAF_A : LEAF_B

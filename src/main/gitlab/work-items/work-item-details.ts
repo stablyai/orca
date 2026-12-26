@@ -23,6 +23,7 @@ import { GitLabIncompletePaginationError } from '../requests/gitlab-paginated-li
 import { gitLabRunTimes } from '../pipelines/gitlab-run-times'
 import { acquire, release } from '../requests/glab-request-admission'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
+import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
 import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
@@ -64,17 +65,17 @@ export async function getWorkItemDetails(
   options: { includeReviewDetails?: boolean; markViewerComments?: boolean } = {}
 ): Promise<GitLabWorkItemDetails | null> {
   // Retain the list row's selected project to avoid same-number fork/upstream collisions.
-  const projectRef =
-    projectRefOverride ??
-    (
-      await resolveIssueSource(
-        repoPath,
-        preference,
-        await getGlabKnownHosts(connectionId, localGitOptions),
-        connectionId,
-        localGitOptions
-      )
-    ).source
+  const projectRef = projectRefOverride
+    ? await resolveAuthorizedGlabProjectRef(projectRefOverride, connectionId, localGitOptions)
+    : (
+        await resolveIssueSource(
+          repoPath,
+          preference,
+          await getGlabKnownHosts(connectionId, localGitOptions),
+          connectionId,
+          localGitOptions
+        )
+      ).source
   if (!projectRef) {
     return null
   }

@@ -40,6 +40,8 @@ export const BUN_AOT_STAGED_HELPERS = [
   'guest-helpers',
   // The same program's tasks that work on the user's agent settings and accounts there.
   'guest-data-helpers',
+  // Its tasks that move the user's conversations into the shared folder.
+  'guest-history-helpers',
   // Not a Bun helper: xterm's faster parser for terminals that Node runs.
   'node-terminal-fast-path'
 ] as const
@@ -57,6 +59,7 @@ export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper>
   'linux-server-daemon',
   'guest-helpers',
   'guest-data-helpers',
+  'guest-history-helpers',
   'node-terminal-fast-path'
 ])
 
