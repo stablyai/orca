@@ -178,6 +178,34 @@ it('parses and round-trips list-nested tilde code fences like backtick fences', 
   }
 })
 
+it.each([
+  ['at the end of the file', 'last words', 'last words', { type: 'hardBreak' }, 'last words'],
+  ['before a word', 'last ', 'last words', { type: 'hardBreak' }, 'last   \nwords'],
+  ['before a word of a list', 'first ', '* first item', { type: 'hardBreak' }, '* first   \nitem'],
+  ['at the end of a heading', 'Setext', 'Setext', { type: 'text', text: ' ' }, 'Setext ']
+])(
+  'keeps every other line when whitespace that Markdown cannot hold is typed %s',
+  (_, before, line, typed, savedLine) => {
+    const source = createBigSource(['Setext', '======', ''], ['* first item', '', 'last words', ''])
+    const editor = createEditor(source)
+    try {
+      const refs = createCommitRefs(editor, source)
+      let position = -1
+      editor.state.doc.descendants((node, offset) => {
+        if (node.text?.startsWith(before)) {
+          position = offset + before.length
+        }
+      })
+      editor.commands.insertContentAt(position, typed)
+      expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+        source.replace(line, savedLine)
+      )
+    } finally {
+      editor.destroy()
+    }
+  }
+)
+
 function endOfText(editor: Editor, text: string): number {
   let end = -1
   editor.state.doc.descendants((node, position) => {

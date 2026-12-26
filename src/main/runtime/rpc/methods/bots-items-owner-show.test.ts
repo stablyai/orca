@@ -162,8 +162,9 @@ describe('bots.items.owner.show', () => {
     const joinSpy = vi.spyOn(host.join, 'readLinkedWorkers').mockResolvedValue(new Map())
 
     const full = await callOwnerShow(host, { botId: 'bot-1', item: uid, newest: true })
-    expect(joinSpy).toHaveBeenCalledWith(['ctx_1'], { ownerDetail: true })
+    expect(joinSpy).toHaveBeenCalledWith(['ctx_1'], expect.objectContaining({ ownerDetail: true }))
     expect('item' in full && full.item.uid).toBe(uid)
+    expect('workersTimedOut' in full).toBe(false)
 
     joinSpy.mockClear()
     const fast = await callOwnerShow(host, {
@@ -219,6 +220,28 @@ describe('bots.items.owner.show', () => {
     })
     expect(legacy.item?.number).toBe(1)
     expect(legacy.nextCursor).toBe('e1')
+  })
+
+  it('sets workersTimedOut only when ownerDetail worker join expires', async () => {
+    const store = openStore()
+    const { uid } = seedItem(store, 2)
+    const host = makeHost(store)
+    vi.spyOn(host.join, 'readLinkedWorkers').mockImplementationOnce(async (_refs, options) => {
+      options?.onDeadlineExpired?.()
+      return new Map()
+    })
+
+    const timedOut = BotItemShowReadSchema.parse(
+      await callOwnerShow(host, { botId: 'bot-1', item: uid, newest: true })
+    )
+    expect(timedOut.workersTimedOut).toBe(true)
+    expect(timedOut.item.uid).toBe(uid)
+    expect(timedOut.events).toHaveLength(3)
+    expect(timedOut.item.links[0]).toMatchObject({
+      kind: 'dispatch',
+      ref: 'ctx_1',
+      state: 'unknown'
+    })
   })
 
   it('traces slow unary calls in RpcDispatcher.dispatchStreamingObjects with scope remote-server', async () => {
