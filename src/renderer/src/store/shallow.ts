@@ -1,28 +1,22 @@
 import { useCallback, useRef } from 'react'
 import { shallow as zustandShallow } from 'zustand/vanilla/shallow'
 
-// `for...in` with Object.hasOwn stays on V8's fast path; propertyIsEnumerable does not.
+const propertyIsEnumerable = Object.prototype.propertyIsEnumerable
+
 function shallowPlainObjects(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
-  let countA = 0
-  for (const key in a) {
-    if (!Object.hasOwn(a, key)) {
-      continue
-    }
-    countA += 1
-    if (!Object.hasOwn(b, key) || !Object.is(a[key], b[key])) {
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) {
+    return false
+  }
+  for (let i = 0; i < keysA.length; i += 1) {
+    const key = keysA[i]
+    // Selectors build keys in one order, so the slower lookup is only for reordered objects.
+    if ((key !== keysB[i] && !propertyIsEnumerable.call(b, key)) || !Object.is(a[key], b[key])) {
       return false
     }
   }
-  let countB = 0
-  for (const key in b) {
-    if (Object.hasOwn(b, key)) {
-      if (!Object.hasOwn(a, key)) {
-        return false
-      }
-      countB += 1
-    }
-  }
-  return countA === countB
+  return true
 }
 
 function hasOwnMethodOverride(obj: object, keys: readonly (string | symbol)[]): boolean {
@@ -44,7 +38,7 @@ const MAP_OVERRIDE_KEYS: readonly (string | symbol)[] = [
 ]
 const SET_OVERRIDE_KEYS: readonly (string | symbol)[] = ['entries', 'has', 'size', Symbol.iterator]
 
-/** Zero-allocation shallow equality for plain objects, standard arrays, Maps and Sets (avoids zustand/vanilla/shallow's per-call Map allocations while preserving exact parity). */
+/** Shallow equality without zustand/vanilla/shallow's per-call Map allocations, with exactly its results. */
 export function shallow<T>(valueA: T, valueB: T): boolean {
   if (Object.is(valueA, valueB)) {
     return true
