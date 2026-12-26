@@ -6622,6 +6622,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "{{agent}} terminalde açılıyor",
+            "queueInChat": "Beklerken mesajları kuyruğa alın.",
+            "switchToChat": "Sohbete geç",
             "dabd226118": "Kapat",
             "34dd5ee38b": "Yeniden dene",
             "ed2a664f8b": "Worktree oluşturulamadı",

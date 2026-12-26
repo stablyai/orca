@@ -5555,6 +5555,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "ターミナルで {{agent}} を開いています",
+            "queueInChat": "待っている間にメッセージをキューに追加できます。",
+            "switchToChat": "チャットに切り替え",
             "dabd226118": "閉じる",
             "34dd5ee38b": "再試行",
             "ed2a664f8b": "ワークツリーを作成できませんでした",
