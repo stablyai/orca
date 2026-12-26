@@ -52,7 +52,11 @@ type PaneNews = {
   terminalTitle?: string
 }
 
-type TurnNews = PaneNews & { row: AgentStatusIpcPayload }
+type TurnNews = PaneNews & {
+  row: AgentStatusIpcPayload
+  /** A window owned the pane when this was decided. */
+  windowOwned: boolean
+}
 
 export type TerminalAgentPhonePushDeps = {
   /** A desktop window owns this host and pushes its phones itself. */
@@ -98,10 +102,16 @@ export class TerminalAgentPhonePush {
           ? getConnectionExecutionHostId(row.connectionId)
           : null,
         labels: this.readLabels(worktreeId, paneKey),
-        row
+        row,
+        windowOwned: deps.hasWindow()
       }),
       deliver: (news, row) => {
         this.hooklessNews.noteFinish(news.paneKey)
+        if (row.state !== 'done') {
+          // A window opened during the hold replays the wait silently; one that closed alerted as it went.
+          this.send({ ...news, row }, news.windowOwned)
+          return
+        }
         // The turn's reply can arrive after the finish was decided; same turn, so the same state.
         // A row without one (a /clear's new session) keeps the reply already captured.
         const replied =
@@ -205,14 +215,14 @@ export class TerminalAgentPhonePush {
     }
   }
 
-  private send(news: PaneNews): void {
+  private send(news: PaneNews, windowTells = this.deps.hasWindow()): void {
     const { source, worktreeId, paneKey, row, workspaceExecutionHostId } = news
     const liveTitle = this.deps.readTerminalTitle(paneKey)
     const turnState = withApprovalTitle(row?.state, liveTitle)
     const readOrchestration = () => this.deps.readOrchestration(paneKey)
-    // Recheck window ownership at delivery to avoid duplicating a newly opened window's push.
+    // Unless decided earlier, window ownership is read at delivery to avoid duplicating a newly opened window's push.
     if (
-      this.deps.hasWindow() ||
+      windowTells ||
       this.deps.isWorkspaceMuted(worktreeId) ||
       this.isHostListPane?.(paneKey, worktreeId) === false ||
       isCoordinatorOnlyNews(turnState, readOrchestration) ||

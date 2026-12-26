@@ -132,9 +132,7 @@ export function withPermissionSettlement(
   return { ...next, payload: settled ? { ...payload, permissionSettled: true } : payload }
 }
 
-/** Local panes read the producer, which tracks every open request. A relayed pane's producer lives on
- *  its host, so only the row's own identified PermissionRequest can vouch, and not for a subagent's
- *  request that a new turn released. */
+/** The producer tracks every open request: local panes read it, and a relayed pane's states it on the row. */
 function isDepartedClaudePermissionSettled(
   state: HookListenerState,
   waiting: EnrichedAgentHookEventPayload,
@@ -144,9 +142,7 @@ function isDepartedClaudePermissionSettled(
     return false
   }
   return waiting.connectionId
-    ? waiting.hookEventName === 'PermissionRequest' &&
-        waiting.toolUseId !== undefined &&
-        (waiting.toolAgentId === undefined || !(next.hasExplicitPrompt || next.opensTurn))
+    ? next.payload.permissionSettled === true
     : !claudeHasRequestAwaitingUser(state, waiting.paneKey)
 }
 

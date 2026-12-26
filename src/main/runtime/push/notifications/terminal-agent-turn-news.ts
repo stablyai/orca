@@ -204,13 +204,14 @@ export class TerminalAgentTurnNews<Prepared> {
     paneKey: string,
     worktreeId: string,
     row: AgentStatusIpcPayload,
-    waitOutQuiet: boolean
+    waitOutQuiet: boolean,
+    preparedAtHold?: Prepared
   ): void {
     // A structured chat's projected row is announced by the structured lane.
     if (row.structuredHost) {
       return
     }
-    const prepared = this.deps.prepare({ paneKey, worktreeId, row })
+    const prepared = preparedAtHold ?? this.deps.prepare({ paneKey, worktreeId, row })
     if (!waitOutQuiet) {
       this.deps.deliver(prepared, row)
       return
@@ -229,11 +230,14 @@ export class TerminalAgentTurnNews<Prepared> {
     if (row.structuredHost) {
       return
     }
+    // A permission request is decided news that waits; an auth block is news only if it outlasts its wait.
+    const prepared =
+      row.state === 'waiting' ? this.deps.prepare({ paneKey, worktreeId, row }) : undefined
     const gate = createAttentionQuietGate<AgentStatusIpcPayload>({
       readCurrent: () => this.deps.readHookRow(paneKey),
       setTimer: this.deps.setTimer,
       onHostStop: this.deps.onHostStop,
-      deliver: (latest) => this.announce(paneKey, worktreeId, latest, false),
+      deliver: (latest) => this.announce(paneKey, worktreeId, latest, false, prepared),
       onClear: () => {
         if (this.quietAttentionByPane.get(paneKey) === gate) {
           this.quietAttentionByPane.delete(paneKey)

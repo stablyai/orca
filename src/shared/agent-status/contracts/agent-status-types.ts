@@ -208,7 +208,8 @@ export type AgentStatusPayload = {
    *  unreported. Host-local: mail delivery reads it; it is not published to paired clients. */
   composerDraft?: boolean
   /** The permission request this `working` run followed ended itself. Absent when another agent's
-   *  event moved the row while the request may still wait, and from older hosts. */
+   *  event moved the row while the request may still wait, and from older hosts. A relay sets it on every
+   *  `working` row with no request open; the receiving host keeps it only after a wait. */
   permissionSettled?: true
 }
 
