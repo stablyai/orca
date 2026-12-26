@@ -144,6 +144,7 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
       )
       await captureSavedResumeCleanup(
         runtime,
+        runtime?.parts.resume,
         ctx.deps.store,
         facts.savedResumePaneKey ?? null,
         ctx.resumeAdmission,
@@ -171,8 +172,8 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
         refusal &&
         refusal.verdict !== 'unverifiable'
       ) {
-        void runtime
-          ?.forgetRefusedSavedResume?.(
+        void runtime?.parts.resume
+          .forgetRefusedSavedResume(
             args.worktreeId,
             facts.savedResumePaneKey,
             refusal.refused,

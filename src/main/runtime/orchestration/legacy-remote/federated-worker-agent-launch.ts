@@ -95,7 +95,7 @@ export async function launchFederatedWorkerAgent(args: {
           params.setup,
           readUnattendedSetupTrustContext(runtime)
         )
-        const result = await runtime.createManagedWorktree({
+        const result = await runtime.parts.workspaceCreation.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             terminalCreation = terminal
             // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
