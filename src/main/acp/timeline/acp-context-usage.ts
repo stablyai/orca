@@ -11,6 +11,7 @@ import type {
 
 import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate, UsageUpdate } from '../generated/acp-protocol.generated'
+import { recordBilledChatResponseUsage } from '../../usage/agent-window/chat-response-usage-ledger'
 
 export class AcpContextTimeline {
   readonly hidden = new AcpHiddenContextReport()
@@ -52,6 +53,11 @@ export class AcpContextTimeline {
   ): ProviderTimelineEvent[] {
     const tokens = dialect.contextWindow?.(models)
     return tokens === undefined ? [] : this.update({ window: { tokens, capturedAt: at } }, join)
+  }
+
+  /** Adds a response's billed tokens to the thread's run and Dispatch usage. */
+  billed(join: ProviderTimelineJoin, at: number, used: AgentSessionContextUsed | undefined): void {
+    recordBilledChatResponseUsage(join.thread, at, used)
   }
 
   /** The count some agents report with a prompt's result; it lands on the thread. */

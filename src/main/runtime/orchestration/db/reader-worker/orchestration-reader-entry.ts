@@ -33,6 +33,14 @@ import {
   readAutomationRunsDailyOutcomes,
   readOrchestrationDailyOutcomes
 } from '../telemetry/orchestration-outcomes-daily-read'
+import {
+  readWorkerDispatchesAwaitingUsage,
+  readWorkerDispatchUsage
+} from '../../workers/usage/worker-dispatch-usage'
+import {
+  readBotTurnLastEndedAt,
+  readBotTurnPromptCache
+} from '../bot-turn-usage/bot-turn-usage-reads'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import type {
   OrchestrationReaderRequest,
@@ -133,6 +141,14 @@ function runRead(
       return readWorkerAttentionInputs(connection, request.args.dispatchIds)
     case 'linkedWorkerPrints':
       return readPrints(connection, request.args.kept)
+    case 'workerDispatchesAwaitingUsage':
+      return readWorkerDispatchesAwaitingUsage(connection, request.args)
+    case 'workerDispatchUsage':
+      return readWorkerDispatchUsage(connection, request.args)
+    case 'botTurnLastEndedAt':
+      return readBotTurnLastEndedAt(connection, request.args)
+    case 'botTurnPromptCache':
+      return readBotTurnPromptCache(connection, request.args)
     case 'linkedWorkerReportsAndReasons':
       return {
         reports: batchDispatchReports(connection, request.args.reportDispatchIds),

@@ -20,6 +20,21 @@ export function formatTokens(value: number, intlLocale: string = getIntlLocale()
   return `${(value / 1_000_000_000).toFixed(1)}B`
 }
 
+/** A share as a percent; within 1% of either end it keeps two decimals, so 99.98% never reads 100%. */
+export function formatSharePercent(value: number | null): string {
+  if (value === null) {
+    return 'n/a'
+  }
+  const percent = value * 100
+  if (percent > 0 && percent < 1) {
+    return `${Math.max(Math.round(percent * 100) / 100, 0.01).toFixed(2)}%`
+  }
+  if (percent > 99 && percent < 100) {
+    return `${Math.min(Math.round(percent * 100) / 100, 99.99).toFixed(2)}%`
+  }
+  return `${Math.round(percent)}%`
+}
+
 export function formatCost(value: number | null): string {
   if (value === null) {
     return 'n/a'

@@ -71,7 +71,8 @@ export class AutomationService {
 
   constructor(
     private readonly store: Store,
-    private readonly opts: AutomationServiceOptions = {}
+    /** Public so workers' usage reads the same usage stores. */
+    readonly opts: AutomationServiceOptions = {}
   ) {
     this.tickMs = opts.tickMs ?? DEFAULT_TICK_MS
     this.allowRemoteHostScheduling = opts.allowRemoteHostScheduling ?? false

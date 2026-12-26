@@ -129,6 +129,7 @@
 1 src/main/bots/tools/bot-tools-snapshot.ts # moved from bot-tools-file.ts with the snapshot read of the credential store
 1 src/main/bots/turns/bot-turn-ended.ts
 1 src/main/bots/turns/bot-turn-for.ts
+4 src/main/bots/turns/bot-turn-usage-recorder.ts # writeBotTurnUsage once per ended bot chat turn, after its async usage read, with one retry on failure; the turn reads run on the reader thread
 1 src/main/bots/work/bot-work-runtime.ts
 4 src/main/browser-passwords/browser-password-chromium-import.ts
 3 src/main/browser-passwords/browser-password-store.ts
@@ -1253,6 +1254,7 @@
 7 src/main/runtime/orchestration/legacy-remote/federation-control.ts
 1 src/main/runtime/orchestration/legacy-remote/federation-relay-enqueue.ts # its own transaction became savepoint-aware so a worker report and its record commit together; no new statements
 3 src/main/runtime/orchestration/legacy-remote/federation-relay.ts
+1 src/main/runtime/orchestration/legacy-remote/federation-worker-usage.ts # registers the paired-server worker usage RPC method, like every orchestration method
 2 src/main/runtime/orchestration/legacy-remote/federation.ts
 4 src/main/runtime/orchestration/legacy-remote/remote-attachment-proven-exit-release.ts
 2 src/main/runtime/orchestration/legacy-remote/remote-dispatch-attachment-create.ts
@@ -1332,6 +1334,8 @@
 6 src/main/runtime/orchestration/workers/turn-stops/worker-turn-failure-settlement.ts # one savepoint per worker turn that ended on an unrecoverable provider failure, around orchestration DB writes that were already synchronous, so the settlement and its mail commit together
 3 src/main/runtime/orchestration/workers/turn-stops/worker-turn-stop-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
 4 src/main/runtime/orchestration/workers/turn-stops/worker-working-observation.ts
+1 src/main/runtime/orchestration/workers/usage/worker-usage-recorder.ts # writeWorkerDispatchUsage: one row write per settled Dispatch after its async usage read
+1 src/main/runtime/orchestration/workers/usage/worker-usage-watch.ts # recordSettledWorkerUsage after a Dispatch settles, one pass at a time; its reads run on the reader thread
 1 src/main/runtime/orchestration/workers/worker-recovery-controls.ts
 1 src/main/runtime/parts/runtime-subscriptions.ts
 2 src/main/runtime/push/push-unregister-outbox.ts
@@ -1343,6 +1347,7 @@
 2 src/main/runtime/rpc/dispatcher.ts
 2 src/main/runtime/rpc/methods/accounts/accounts.ts
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
+1 src/main/runtime/rpc/methods/automations/worker-usage-read.ts # recordSettledWorkerUsage when the report opens, one pass at a time; its reads run on the reader thread
 2 src/main/runtime/rpc/methods/bots-update.ts
 3 src/main/runtime/rpc/methods/bots.ts
 1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
