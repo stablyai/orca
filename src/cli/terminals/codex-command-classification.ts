@@ -148,6 +148,17 @@ function isShellAssignment(token: string): boolean {
   return /^[A-Za-z_][A-Za-z0-9_]*=/.test(token)
 }
 
+const ENV_FLAGS_WITH_VALUES = new Set(
+  '-u --unset -C --chdir -P -S --split-string -a --argv0 --block-signal --default-signal --ignore-signal'.split(
+    ' '
+  )
+)
+const CLAUDE_FLAGS_WITH_VALUES = new Set(
+  '--model --fallback-model --system-prompt --append-system-prompt --mcp-config --add-dir --allowedTools --disallowedTools --resume -r --session-id --permission-mode --output-format --input-format --max-turns --agent --settings --setting-sources'.split(
+    ' '
+  )
+)
+
 function stripShellLaunchPrefix(tokens: string[]): string[] {
   const remaining = [...tokens]
   while (remaining[0] && isShellAssignment(remaining[0])) {
@@ -155,25 +166,23 @@ function stripShellLaunchPrefix(tokens: string[]): string[] {
   }
   if (remaining[0] && commandBasename(remaining[0]) === 'env') {
     remaining.shift()
+    let optionsEnded = false
     while (remaining[0]) {
       const token = remaining[0]
       if (isShellAssignment(token)) {
         remaining.shift()
-        continue
-      }
-      if (token === '-u' || token === '--unset') {
+      } else if (optionsEnded) {
+        break
+      } else if (token === '--') {
+        remaining.shift()
+        optionsEnded = true
+      } else if (ENV_FLAGS_WITH_VALUES.has(token)) {
         remaining.splice(0, 2)
-        continue
-      }
-      if (token.startsWith('--unset=')) {
+      } else if (token.startsWith('-')) {
         remaining.shift()
-        continue
+      } else {
+        break
       }
-      if (token.startsWith('-')) {
-        remaining.shift()
-        continue
-      }
-      break
     }
   }
   return remaining
@@ -276,6 +285,22 @@ function isNonInteractiveCodexSubcommand(tokens: string[]): boolean {
   return CODEX_NON_INTERACTIVE_SUBCOMMANDS.has(normalizedSubcommand)
 }
 
+function isNonInteractiveClaudeInvocation(tokens: string[]): boolean {
+  for (let i = 1; i < tokens.length; i += 1) {
+    const token = tokens[i]
+    if (token === '--') {
+      break
+    }
+    if (isHelpFlag(token) || isVersionFlag(token) || isClaudePrintFlag(token)) {
+      return true
+    }
+    if (CLAUDE_FLAGS_WITH_VALUES.has(token)) {
+      i += 1
+    }
+  }
+  return false
+}
+
 export function shouldUseRendererBackedInteractiveTerminal(command: string | undefined): boolean {
   if (!command) {
     return false
@@ -290,9 +315,7 @@ export function shouldUseRendererBackedInteractiveTerminal(command: string | und
     return !isNonInteractiveCodexSubcommand(tokens)
   }
   if (isClaudeExecutable(executable)) {
-    return !tokens
-      .slice(1)
-      .some((token) => isHelpFlag(token) || isVersionFlag(token) || isClaudePrintFlag(token))
+    return !isNonInteractiveClaudeInvocation(tokens)
   }
   return false
 }
