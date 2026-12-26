@@ -91,13 +91,9 @@ function runAccountAction(
 /** Runs one account action at a time. A click made while another action is in flight shows the
  *  rows busy and runs once it ends; a background re-read asked for meanwhile runs after that.
  *  `keepShown`: a background re-read, which leaves the rows enabled. */
-export function useAntigravityAccountRun(
-  perform: PerformAccountAction,
-  mounted: RefObject<boolean>,
-  host: string
-): {
+export function useAntigravityAccountRun(perform: PerformAccountAction, host: string): {
   busy: boolean
-  pending: RefObject<boolean>
+  mounted: RefObject<boolean>
   run: (
     action: AccountAction,
     argument?: AccountActionArgument,
@@ -105,6 +101,7 @@ export function useAntigravityAccountRun(
   ) => Promise<void>
 } {
   const [busy, setBusy] = useState(false)
+  const mounted = useRef(true)
   const pending = useRef(false)
   const rereadQueued = useRef(false)
   const queuedClick = useRef<QueuedClick | null>(null)
@@ -128,7 +125,7 @@ export function useAntigravityAccountRun(
         })
       }
     }
-  }, [mounted])
+  }, [])
 
   function run(action: AccountAction, argument?: AccountActionArgument, keepShown = false) {
     return runAccountAction(
@@ -139,5 +136,5 @@ export function useAntigravityAccountRun(
     )
   }
 
-  return { busy, pending, run }
+  return { busy, mounted, run }
 }
