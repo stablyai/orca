@@ -1,6 +1,6 @@
 import { access, readFile } from 'node:fs/promises'
 import * as path from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type {
   GitAbortOperationRequest,
   GitConflictOperation

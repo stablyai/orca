@@ -94,7 +94,7 @@ async function readTerminalTranscript(
   ): Promise<TerminalAgentTranscriptSource | ReverseLookupUnavailable | null | undefined> =>
     agentHookServer.terminalAgentTranscriptSource(
       orcaSessionId,
-      () => ctx.runtime.readLocalSleepingAgentSessions(),
+      () => ctx.runtime.parts.sessions.readLocalSleepingAgentSessions(),
       known
     )
   const source = await locate()

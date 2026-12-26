@@ -1,10 +1,10 @@
 /** Moves a project's worktrees out of a distro up to their finished checkouts, or none of them. */
 import { randomUUID } from 'node:crypto'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import type {
   DistroWorktreeMoveCheck,
   MovedDistroWorktreeOutcome
-} from '../../../../shared/wsl-move/distro-worktree-move-types'
+} from '#shared/wsl-move/distro-worktree-move-types'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
 import {
   isBranchMoved,

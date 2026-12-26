@@ -1,3 +1,4 @@
+import type { AccountMove } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentModelCatalogService } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
@@ -92,6 +93,11 @@ export class StructuredChatHostPart implements StructuredChatHost {
     botRequestFailed: (failure) => this.deps.bots.botSessions.requestFailed(failure)
   })
 
+  readonly beginChatWorkerMove = (input: AccountMove) => {
+    this.deps.orchestration.getExistingOrchestrationDb()
+    return this.chatWorkerEvents.beginChatWorkerMove(input)
+  }
+
   constructor(private readonly deps: StructuredChatHostDeps) {}
 
   ensureStructuredAgentSessionHost(request?: StructuredAgentSessionHostRequest): Promise<void> {
@@ -149,7 +155,7 @@ export class StructuredChatHostPart implements StructuredChatHost {
     }
     const support = await structuredAgentCreateSupportAt({
       agent,
-      runtime: this.deps.host.service,
+      runtime: this.deps.host,
       location: this.structuredSessionLocations.ofRepo(repo, workspace),
       workspacePath: async () => workspace?.path ?? repo.path,
       accountHome: () => this.resolveStructuredAgentAccountHome(agent, 'read'),

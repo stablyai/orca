@@ -4,7 +4,7 @@ import type {
   DistroWorktreeMoveBlocker,
   DistroWorktreeMoveResult,
   LeftDistroWorktree
-} from '../../../../shared/wsl-move/distro-worktree-move-types'
+} from '#shared/wsl-move/distro-worktree-move-types'
 import { wslMoveBlockerTitle } from '../wsl-move/wsl-move-blocker-copy'
 import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
 

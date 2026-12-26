@@ -3,9 +3,9 @@ import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/pref
 import { useWslHostsAcceptNewWork } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { wslGitDistroOfRuntime } from '../../../../shared/execution-host/project-execution-runtime'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { wslGitDistroOfRuntime } from '#shared/execution-host/project-execution-runtime'
+import type { Repo } from '#shared/repository/repo-types'
 
 /**
  * What an offline workspace inside WSL says, and the settings that move it to the project's drive;

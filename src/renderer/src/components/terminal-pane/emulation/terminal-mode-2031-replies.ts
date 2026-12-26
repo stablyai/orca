@@ -4,9 +4,18 @@ import {
 } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
+import { BoundedMap } from '../../../../../shared/collections/bounded-map'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 
-type Mode2031ReplyTransport = Pick<PtyTransport, 'isConnected' | 'sendInputImmediate' | 'getPtyId'>
+/** The mode each PTY's program last knew. Outlives the pane, so a remount can report a switch it missed. */
+export const lastKnownMode2031ByPtyId = new BoundedMap<string, TerminalColorSchemeMode>({
+  maxEntries: 1_000
+})
+
+type Mode2031ReplyTransport = Pick<
+  PtyTransport,
+  'isConnected' | 'isGridHoldKnown' | 'sendInputImmediate' | 'getPtyId'
+>
 
 function sendMode2031Reply(
   transport: Mode2031ReplyTransport,
@@ -26,7 +35,8 @@ export function maybePushMode2031Flip(
   paneMode2031: Map<number, boolean>,
   paneLastThemeMode: Map<number, TerminalColorSchemeMode>
 ): boolean {
-  if (!transport.isConnected()) {
+  // A remote host names the grid holder around its first image; that report catches up.
+  if (!transport.isConnected() || transport.isGridHoldKnown?.() === false) {
     return false
   }
   // The phone or paired desktop holding this PTY's grid reports its own appearance; catch up on release.
@@ -44,5 +54,8 @@ export function maybePushMode2031Flip(
     return false
   }
   paneLastThemeMode.set(paneId, mode)
+  if (ptyId) {
+    lastKnownMode2031ByPtyId.set(ptyId, mode)
+  }
   return true
 }

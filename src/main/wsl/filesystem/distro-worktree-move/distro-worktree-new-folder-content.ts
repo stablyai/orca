@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto'
 import type { Dirent } from 'node:fs'
 import { readdir, readFile, readlink, rm, rmdir } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { hasErrorCode } from '../../../../shared/errors/errno-code'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { hasErrorCode } from '#shared/errors/errno-code'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
 
 const MAX_READS = 16

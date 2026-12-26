@@ -13,7 +13,7 @@ import {
   getHostDaemonLaunchSignal,
   isHostQuitPending,
   isHostStoppingOrShuttingDown
-} from '../quit/host-shutdown-state'
+} from '../../host/host-shutdown-state'
 import {
   getDaemonEndpointFacts,
   getDaemonLifecycleEpoch,

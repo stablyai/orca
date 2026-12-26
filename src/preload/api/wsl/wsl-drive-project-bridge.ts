@@ -4,7 +4,7 @@ import type {
   DistroWorktreeMovePlan,
   DistroWorktreeMoveRequest,
   DistroWorktreeMoveResult
-} from '../../../shared/wsl-move/distro-worktree-move-types'
+} from '#shared/wsl-move/distro-worktree-move-types'
 import type {
   WslDriveProjectConversionResult,
   WslDriveProjectPreview,

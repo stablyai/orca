@@ -14,7 +14,7 @@ import { DialogCancel, DialogWarning } from '@/components/ui/dialog-parts'
 import type {
   DistroWorktreeMovePlan,
   DistroWorktreeMoveResult
-} from '../../../../shared/wsl-move/distro-worktree-move-types'
+} from '#shared/wsl-move/distro-worktree-move-types'
 import { WslDriveLineEndingsChoice } from './WslDriveLineEndingsChoice'
 import { WslDriveOldFolderFiles } from './WslDriveOldFolderFiles'
 import { chatName } from './wsl-drive-worktree-move-copy'

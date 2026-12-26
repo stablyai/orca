@@ -11,19 +11,25 @@ import { resolveGitCommonDir, resolveGitDir } from '../resolve-git-dir'
 export type StampedGitConfigKey =
   | 'attr.tree'
   | 'core.attributesfile'
+  | 'core.fsmonitor'
   | 'core.ignorecase'
   | 'status.showuntrackedfiles'
   | 'core.untrackedcache'
   | 'feature.manyfiles'
+  | 'mailmap.file'
+  | 'mailmap.blob'
   | 'lfs.storage'
 
 const RETAINED_CONFIG_KEYS: ReadonlyMap<string, StampedGitConfigKey> = new Map([
   ['attr.tree', 'attr.tree'],
   ['core.attributesfile', 'core.attributesfile'],
+  ['core.fsmonitor', 'core.fsmonitor'],
   ['core.ignorecase', 'core.ignorecase'],
   ['status.showuntrackedfiles', 'status.showuntrackedfiles'],
   ['core.untrackedcache', 'core.untrackedcache'],
   ['feature.manyfiles', 'feature.manyfiles'],
+  ['mailmap.file', 'mailmap.file'],
+  ['mailmap.blob', 'mailmap.blob'],
   ['lfs.storage', 'lfs.storage']
 ])
 
@@ -31,6 +37,7 @@ export type ParsedGitConfigList = {
   values: Map<StampedGitConfigKey, string>
   diffTextconvDrivers: Set<string>
   hasBlameIgnoreRevsFile: boolean
+  hasSubmodules: boolean
   inputFiles: string[]
   originFiles: ReadonlySet<string>
   conditionalIncludeTargets: ReadonlySet<string>
@@ -78,6 +85,7 @@ export function parseStampedGitConfigList(
   const values = new Map<StampedGitConfigKey, string>()
   const diffTextconvDrivers = new Set<string>()
   let hasBlameIgnoreRevsFile = false
+  let hasSubmodules = false
   const inputFiles = new Map<string, string>()
   const originKeys = new Set<string>()
   const originFiles = new Set<string>()
@@ -104,6 +112,12 @@ export function parseStampedGitConfigList(
     const rawValue = newline === -1 ? implicitValue : field.slice(newline + 1)
     if (rawKey === 'blame.ignorerevsfile' && rawValue !== '') {
       hasBlameIgnoreRevsFile = true
+    }
+    if (
+      rawKey.startsWith('submodule.') &&
+      (rawKey.endsWith('.url') || rawKey.endsWith('.active'))
+    ) {
+      hasSubmodules = true
     }
     if (rawKey.startsWith('includeif.')) {
       hasConditionalInclude = true
@@ -167,6 +181,7 @@ export function parseStampedGitConfigList(
     values,
     diffTextconvDrivers,
     hasBlameIgnoreRevsFile,
+    hasSubmodules,
     inputFiles: [...inputFiles.values()],
     originFiles,
     conditionalIncludeTargets,
@@ -189,6 +204,8 @@ type StampedConfigValues = {
   diffTextconvDrivers: ReadonlySet<string>
   /** Any non-empty ignore-revisions file value; Git interprets the complete multi-value list. */
   hasBlameIgnoreRevsFile: boolean
+  /** Any submodule registered by `git submodule add`, `init` or a recursive clone. */
+  hasSubmodules: boolean
 }
 
 export function buildStampedGitConfig(
@@ -201,11 +218,12 @@ export function buildStampedGitConfig(
   /** info/attributes and the effective global attributes file. */
   attributeFiles: readonly string[]
 } {
-  const { values, diffTextconvDrivers, hasBlameIgnoreRevsFile } = config
+  const { values, diffTextconvDrivers, hasBlameIgnoreRevsFile, hasSubmodules } = config
   return {
     values,
     diffTextconvDrivers,
     hasBlameIgnoreRevsFile,
+    hasSubmodules,
     files,
     attributeFiles: [
       path.join(locations.commonDir, 'info', 'attributes'),

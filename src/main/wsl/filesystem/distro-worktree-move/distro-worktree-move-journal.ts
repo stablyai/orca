@@ -9,8 +9,8 @@
  * - `left`: taken back, but not in the worktrees listed: kept only to tell the user.
  * - `finished`: kept, because the old folders' records stay in the repo and no longer count.
  */
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
-import type { MovedFolder } from '../../../../shared/wsl-move/moved-folder-path'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import type { MovedFolder } from '#shared/wsl-move/moved-folder-path'
 import { createMigrationJournalDirectory } from '../../../persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory'
 
 const PHASES = ['prepared', 'checked-out', 'profile-rewritten', 'finished', 'left'] as const

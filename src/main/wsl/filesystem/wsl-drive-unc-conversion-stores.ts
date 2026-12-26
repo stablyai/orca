@@ -15,12 +15,12 @@ import {
 } from '../../filesystem/durable-file-write'
 import { rewriteWslMoveOrchestrationHistoryFile } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite'
 import { readTerminalHistoryMetaFromDir } from '../../daemon/history/storage/terminal-history-metadata'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { splitWorktreeId } from '../../../shared/worktree/id'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import type { MovedFolders } from '../../../shared/wsl-move/moved-folder-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type WslDriveUncConversionStorePaths = {

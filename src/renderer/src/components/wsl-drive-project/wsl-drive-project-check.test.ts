@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { DistroWorktreeMovePlan } from '../../../../shared/wsl-move/distro-worktree-move-types'
-import type { WslDriveProjectBlocker } from '../../../../shared/wsl-move/wsl-drive-project-types'
+import type { DistroWorktreeMovePlan } from '#shared/wsl-move/distro-worktree-move-types'
+import type { WslDriveProjectBlocker } from '#shared/wsl-move/wsl-drive-project-types'
 import { checkWslDriveProject } from './wsl-drive-project-check'
 
 const made = (...paths: string[]): WslDriveProjectBlocker => ({

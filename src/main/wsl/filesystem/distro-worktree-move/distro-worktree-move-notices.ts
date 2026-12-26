@@ -1,5 +1,5 @@
 /** What a move tells the user once it is over, until they dismiss it. */
-import type { DistroWorktreeMoveNotice } from '../../../../shared/wsl-move/distro-worktree-move-types'
+import type { DistroWorktreeMoveNotice } from '#shared/wsl-move/distro-worktree-move-types'
 import {
   isDistroWorktreeMoveSettled,
   listDistroWorktreeMoves,

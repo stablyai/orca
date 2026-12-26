@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import type {
   DistroWorktreeMovePlan,
   DistroWorktreeMoveResult
-} from '../../../../shared/wsl-move/distro-worktree-move-types'
+} from '#shared/wsl-move/distro-worktree-move-types'
 import { WslDriveWorktreeMoveDialog } from './WslDriveWorktreeMoveDialog'
 import {
   closeChatsFirst,

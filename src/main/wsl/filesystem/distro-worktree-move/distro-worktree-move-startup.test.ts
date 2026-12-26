@@ -3,10 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { Project } from '../../../../shared/project/project-types'
-import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { Project } from '#shared/project/project-types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import {
   repo,
   terminalTab,
@@ -29,7 +29,7 @@ import {
   dismissDistroWorktreeMoveNotice,
   listDistroWorktreeMoveNotices
 } from './distro-worktree-move-notices'
-import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
+import { shouldShowWorktree } from '#shared/worktree/visibility/worktree-visibility-resolution'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { HistoryManager } from '../../../daemon/history/storage/history-manager'
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'

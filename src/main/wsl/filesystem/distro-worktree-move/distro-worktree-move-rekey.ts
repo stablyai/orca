@@ -3,10 +3,10 @@ import { isDeepStrictEqual } from 'node:util'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { MovedFolder, MovedFolders } from '../../../../shared/wsl-move/moved-folder-path'
+} from '#shared/execution-host/execution-host'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { MovedFolder, MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { forgottenPathUpdate } from '../../../persistence/tracking-repos/forgotten-path-update'
 import { rekeyMovedWorktrees } from '../moved-worktree-rekey'
 import type { SavedStateRekey } from '../saved-state-rekey'
