@@ -16,6 +16,7 @@ import { useNativeChatDictation } from '../../native-chat/composer/editor/use-na
 import { NativeChatComposerNotices } from '../../native-chat/composer/controls/NativeChatComposerNotices'
 import { useNativeChatComposerNotice } from '../../native-chat/composer/controls/use-native-chat-composer-notice'
 import { NativeChatPromptEditor } from '../../native-chat/composer/editor/NativeChatPromptEditor'
+import { registerNativeChatNotesBox } from '../../native-chat/media/notes/native-chat-notes-handoff'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
 import { useNativeChatComposerKeyDown } from '../../native-chat/composer/editor/use-native-chat-composer-keydown'
 import { NativeChatComposerMenus } from '../../native-chat/composer/pickers/NativeChatComposerMenus'
@@ -207,6 +208,15 @@ function BotItemCommentField({
     longPasteThreshold: BOT_ITEM_LIMITS.text,
     setNotice
   })
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!element) {
+      return
+    }
+    return registerNativeChatNotesBox(element, () =>
+      hidden || !takesFiles ? null : composer.current
+    )
+  }, [hidden, takesFiles])
   const events = useNativeChatDraftEvents({
     draft,
     setDraft,
@@ -342,6 +352,7 @@ function BotItemCommentField({
     <NativeChatComposerRoomProvider mentions={mentions}>
       <div
         ref={box}
+        data-native-chat-notes-root=""
         data-native-chat-composer-scope={scopeKey}
         onClick={(event) => focusBotItemCommentPaddingClick(event, input.current, caretToEnd)}
         className={cn(

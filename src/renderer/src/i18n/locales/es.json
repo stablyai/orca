@@ -23552,6 +23552,7 @@
         "startFailed": "No se pudo iniciar {{distro}}. Compruébalo en Ajustes → Servidores remotos de Orca.",
         "unverifiable": "Orca no pudo comprobar si {{distro}} se está ejecutando",
         "startToSend": "Inicie {{distro}} para enviar.",
+        "startToLoad": "Iniciar {{distro}} para cargar",
         "startDistro": "Iniciar {{distro}}"
       },
       "interruptedContinue": {
