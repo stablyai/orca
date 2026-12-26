@@ -1,0 +1,51 @@
+import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { AntigravityRunningPaneMoves } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
+import { ClaudeAccountSwitchNotices } from '../../session-lifecycle/projection/claude-account-switch-window-notice'
+import { ClaudeRunningPaneMoves } from '../../session-lifecycle/projection/claude-running-pane-account-move'
+import { McpStaleTerminals } from '../../session-lifecycle/projection/mcp-stale-terminal-restart'
+import type { AgentUsageLimitsDeps } from '../agent-usage-limits-contract'
+
+export type AccountPaneMoves = ReturnType<typeof createAccountPaneMoves>
+
+/** What restarts running panes after the account or the settings they launched with changed. */
+export function createAccountPaneMoves({
+  window,
+  host,
+  ptyHost,
+  agents,
+  input,
+  restarts,
+  recovery
+}: AgentUsageLimitsDeps) {
+  const { runningAgentPanes, agentPaneRestarts } = restarts
+  const getSettings = () => host.store?.getSettings()
+  const hasNoWindow = () => window.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID
+
+  const claude = new ClaudeRunningPaneMoves(runningAgentPanes, agentPaneRestarts, {
+    getSettings,
+    getAccounts: () => host.accounts.getClaudeAccountsSnapshot(),
+    tellWindowPaneHeld: (ptyId, worktreeId) =>
+      window.notifier?.agentHeldForUnsentText?.(ptyId, { agent: 'claude', worktreeId })
+  })
+  const claudeSwitchNotices = new ClaudeAccountSwitchNotices(claude, {
+    getSettings,
+    getAccountsWithFolders: () => host.accounts.getClaudeAccountsSnapshot('folders'),
+    hasNoWindow,
+    getNotifier: () => window.notifier,
+    readUnsentText: (ptyId) => input.readUnsentText(ptyId),
+    runsClaude: (ptyId) => agents.getPaneTerminalAgent(ptyId) === 'claude'
+  })
+  const antigravity = new AntigravityRunningPaneMoves(runningAgentPanes, agentPaneRestarts, {
+    getSettings,
+    hasNoWindow,
+    tellWindow: (change) => window.notifier?.accountSelectedElsewhere?.('antigravity', change),
+    mayRestartWorker: (pane) => recovery.capturePaneRestartWorker(pane).eligible()
+  })
+  const mcpStale = new McpStaleTerminals(runningAgentPanes, agentPaneRestarts, {
+    getSettings,
+    readClaudeAccounts: () => host.accounts.readClaudeAccountsAsync(),
+    claudeRestartNoteOf: (pty) => claude.restartNoteOf(pty),
+    wslDistroOf: (ptyId) => ptyHost.wslDistroOf(ptyId)
+  })
+  return { claude, claudeSwitchNotices, antigravity, mcpStale }
+}

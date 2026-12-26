@@ -134,6 +134,7 @@ export function PluginMarketplaceSourceDialog({
       <DialogContent
         surface="security"
         scrollable
+        busy={busyAction !== null}
         className="sm:max-w-xl"
         onOpenAutoFocus={(event) => {
           event.preventDefault()

@@ -335,7 +335,20 @@
       "certificateChallengeChanged": "Sertifika isteği değişti. Sayfayı yeniden deneyin ve yeni uyarıyı inceleyin.",
       "certificateProceedFailed": "Orca bu sertifika isteğini onaylayamadı. Sayfayı yeniden deneyin ve tekrar deneyin.",
       "certificateChallengeUnavailable": "Bu sertifika isteği artık kullanılamıyor. Yeni bir istek için sayfayı yeniden deneyin.",
-      "thisAddress": "bu adres"
+      "thisAddress": "bu adres",
+      "cantReachHost": "{{value0}} adresine ulaşılamıyor",
+      "cantLoadPage": "Bu sayfa yüklenemiyor",
+      "blockedTitle": "{{host}} engellendi",
+      "blockedDescription": "Bir eklenti bu sayfayı engelledi. Açmak için eklentide bu siteye izin verip yeniden deneyin.",
+      "notRunningTitle": "{{host}} adresinde henüz hiçbir şey çalışmıyor",
+      "notRunningDescription": "Bu adres için geliştirme sunucusunu başlatın.",
+      "refusedTitle": "{{host}} bağlantıyı reddetti",
+      "refusedDescription": "Site kapalı veya adres yanlış olabilir.",
+      "dnsTitle": "{{host}} bulunamadı",
+      "dnsDescription": "Adreste yazım hatası olup olmadığını kontrol edin.",
+      "offlineTitle": "Çevrimdışısınız",
+      "timeoutTitle": "{{host}} zamanında yanıt vermedi",
+      "resetTitle": "{{host}} bağlantısı kesildi"
     },
     "pagePrompt": {
       "downloadStarted": "Sunucuda {{path}} konumuna indiriliyor",
@@ -609,6 +622,7 @@
       "signIn": "Oturum aç",
       "signInHint": "Bu sohbeti çalıştıran bilgisayarda bir terminal açar",
       "forkedFrom": "Çatallandığı kaynak",
+      "forkedFromSchedules": "Zamanlanmış görevler asıl sohbette kaldı.",
       "botCreated": "Bot oluşturuldu",
       "autoReviewDenied": "{{agent}} ajanının otomatik incelemesi işlemi reddetti: {{action}}",
       "notSignedIn": "{{agent}} oturumu açık değil.",
@@ -1187,7 +1201,8 @@
         "task": "Görevi gönderen:",
         "update": "Güncellemeyi gönderen:",
         "message": "Mesajı gönderen:",
-        "notSentYet": "henüz gönderilmedi"
+        "notSentYet": "henüz gönderilmedi",
+        "workerWaiting": "Bekliyor"
       },
       "kind": {
         "started": "Başlatıldı",
@@ -1673,7 +1688,27 @@
       "taskCount_one": "{{count}} görev",
       "taskCount_other": "{{count}} görev",
       "workerCount_one": "{{count}} alt ajan",
-      "workerCount_other": "{{count}} alt ajan"
+      "workerCount_other": "{{count}} alt ajan",
+      "workflow": "İş akışı",
+      "doneCount": "{{count}} tamamlandı",
+      "endedTitle": "Bitti",
+      "workflowsSection": "İş akışları",
+      "workflowFailed": "Başarısız",
+      "workflowRunning": "Çalışıyor",
+      "workflowQueued": "Sırada",
+      "workflowStopped": "Durduruldu",
+      "workflowUnknown": "Durum bilinmiyor",
+      "workflowNotRun": "Çalıştırılmadı",
+      "workflowDone": "Tamamlandı",
+      "workflowAgents": "Ajanlar",
+      "workflowMore": "+{{count}} tane daha",
+      "workflowRunFailed": "Çalıştırma başarısız oldu",
+      "workflowProgress": "Görevlendirilen {{total}} ajandan {{done}} tanesi tamamlandı",
+      "workflowCount_one": "{{count}} iş akışı",
+      "workflowCount_other": "{{count}} iş akışı",
+      "workflowPhaseNumber": "Aşama {{number}}",
+      "workflowNotListed": "{{count}} tane daha listelenmedi",
+      "workflowPhasePosition": "Aşama {{position}}/{{phases}}"
     },
     "liveLine": {
       "waitingOnCommands_one": "{{count}} komutun tamamlanması bekleniyor",
@@ -2231,7 +2266,6 @@
         "ranTimes": "{{count}} çalıştırma",
         "didNotFinish": "{{count}} tamamlanamadı",
         "messages": "{{count}} mesaj",
-        "since": "Başlangıç: {{time}}",
         "count": "{{count}} güncelleme",
         "memoryUpdated": "Bellek güncellendi",
         "toolAdded": "Araç eklendi",
@@ -5316,7 +5350,8 @@
     },
     "commitRunners": {
       "actionFailed": "Kaynak kontrolü işlemi gerçekleştirilemedi",
-      "commitFailed": "Commit'lenemedi"
+      "commitFailed": "Commit'lenemedi",
+      "unconfirmed": "Doğrulanamadı. Tekrar commit yapmadan önce commit'leri kontrol edin."
     },
     "conflictAbort": {
       "abortMerge": "Merge'i iptal et",
@@ -5480,6 +5515,7 @@
       "discardButton": "At",
       "discardConfirmMessage": "“{{path}}” dosyasındaki değişiklikler atılsın mı? Bu işlem geri alınamaz.",
       "discardTitle": "Değişikliği At",
+      "loadBranchesFailed": "Branch’ler yüklenemedi",
       "openPrMessage": "Tarayıcınızda açılsın mı?",
       "openPrWithWarning": "Tarayıcınızda açılsın mı?\n\n{{warning}}",
       "prCreatedTitle": "Pull Request Oluşturuldu",
@@ -5854,12 +5890,14 @@
     "githubProjectList": {
       "browseProjects": "Projelere göz at",
       "chooseProject": "Bir GitHub projesi seçin",
+      "currentIteration": "Güncel",
       "emptyField": "Boş",
       "issueSubtitle": "Sorun · {{repository}}{{number}}",
       "itemSubtitle": "Proje öğesi · {{repository}}{{number}}",
       "items": "Öğeler",
       "moreFields_one": "+{{count}} alan",
       "moreFields_other": "+{{count}} alan",
+      "noField": "{{field}} yok",
       "noItems": "Proje öğesi yok",
       "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} tane daha",
@@ -6188,10 +6226,10 @@
       "nothingForYou": "Size atanmış bir şey yok"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Anahtarınız, Orca’nın Görevler için kullandığı bilgisayarda saklanır.",
       "connect": "Bağlan",
       "createWorkspaceIn": "Çalışma Alanı İçin Repo",
       "description": "Açıklama",
-      "keySecurityHint": "Anahtarınız, sunucunun işletim sistemi anahtar zinciriyle şifrelenir ve yerel olarak saklanır.",
       "linearSettingsLink": "Linear ayarlarını aç",
       "linearTeam": "Linear Takımı",
       "origin": "Origin",
@@ -6370,11 +6408,15 @@
       "checkNeutral": "Nötr"
     },
     "jiraConnect": {
+      "savedTitle": "Jira hesabı kaydedildi",
+      "refreshFailed": "Jira henüz yenilenemedi.",
+      "refreshStillFailed": "Jira hâlâ yenilenemedi.",
+      "savedTargetMoved": "Jira kaydedildi, ancak Görevler artık başka bir bilgisayar kullanıyor.",
+      "tasksComputerStorageHint": "Belirteciniz, Orca’nın Görevler için kullandığı bilgisayarda saklanır.",
       "title": "Jira’yı bağla",
       "siteUrl": "ekibin.atlassian.net",
       "email": "Atlassian e-postası",
       "apiToken": "API belirteci",
-      "storageHint": "Belirtecin bu ana bilgisayarda saklanır, işletim sistemi destekliyorsa şifrelenir.",
       "createToken": "API belirteci oluştur",
       "failed": "Bağlantı başarısız",
       "serverNeedsUpdate": "Bu sunucunun önce Orca güncellemesi alması gerekiyor. Bunun yerine Jira’yı Orca masaüstünden bağla.",
@@ -6399,6 +6441,7 @@
     "listErrors": {
       "connectJiraFailed": "Jira’ya bağlanılamadı",
       "connectLinearFailed": "Linear’a bağlanılamadı",
+      "createIssueUnconfirmed": "Doğrulanamadı. Tekrar oluşturmadan önce sorunları kontrol edin.",
       "createLinearIssueFailed": "Linear sorunu oluşturulamadı",
       "createProviderIssueFailed": "{{provider}} sorunu oluşturulamadı",
       "createTaskFailed": "Görev oluşturulamadı",
@@ -6440,8 +6483,6 @@
     "hostedReview": {
       "priorityUrgent": "Acil",
       "noReviewers": "İnceleyen yok",
-      "unknownHead": "bilinmeyen head",
-      "base": "temel",
       "closePullRequestTitle": "Pull Request’i Kapat",
       "closePrConfirm": "PR #{{number}} kapatılsın mı?",
       "closePrLabel": "PR’yi Kapat",

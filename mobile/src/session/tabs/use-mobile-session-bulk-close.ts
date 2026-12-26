@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import { useEffect, useState } from 'react'
 import {
   createBulkCloseSheetActions,
@@ -7,52 +8,38 @@ import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
-import type { MobileSessionCloseActionsModel } from './use-mobile-session-close-actions'
 
-type MobileSessionBulkCloseScope = Pick<
-  MobileSessionCloseActionsModel,
-  | 'worktreeId'
-  | 'client'
-  | 'connState'
-  | 'sessionTabs'
-  | 'sessionTabsRef'
-  | 'activeSessionTabIdRef'
-  | 'markdownDocsRef'
-  | 'orphanedMarkdownTabIdsRef'
-  | 'pendingTerminalActivationAttemptRef'
-  | 'activeSessionTab'
-  | 'scheduleDelayedAction'
-  | 'applySessionTabs'
-  | 'fetchSessionTabs'
-  | 'switchSessionTab'
-  | 'handleCloseSessionTab'
-  | 'pendingTerminalRecoveryContextKey'
-  | 'parkedPendingTerminalContext'
-  | 'retryPendingTerminalRecovery'
->
-
-export function useMobileSessionBulkClose(scope: MobileSessionBulkCloseScope) {
+export function useMobileSessionBulkClose(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'documents'
+    | 'selection'
+    | 'feedback'
+    | 'tabApplication'
+    | 'tabReconciliation'
+    | 'tabSwitching'
+    | 'closeActions'
+  >
+) {
   const t = useMobileTranslation()
+  const { worktreeId } = scope.route
+  const { client, connState } = scope.connection
+  const { sessionTabs, sessionTabsRef, activeSessionTabIdRef } = scope.tabState
+  const { markdownDocsRef } = scope.documents
+  const { orphanedMarkdownTabIdsRef, applySessionTabs } = scope.tabApplication
+  const { pendingTerminalActivationAttemptRef, activeSessionTab } = scope.selection
+  const { scheduleDelayedAction } = scope.feedback
   const {
-    worktreeId,
-    client,
-    connState,
-    sessionTabs,
-    sessionTabsRef,
-    activeSessionTabIdRef,
-    markdownDocsRef,
-    orphanedMarkdownTabIdsRef,
-    pendingTerminalActivationAttemptRef,
-    activeSessionTab,
-    scheduleDelayedAction,
-    applySessionTabs,
     fetchSessionTabs,
-    switchSessionTab,
-    handleCloseSessionTab,
     pendingTerminalRecoveryContextKey,
     parkedPendingTerminalContext,
     retryPendingTerminalRecovery
-  } = scope
+  } = scope.tabReconciliation
+  const { switchSessionTab } = scope.tabSwitching
+  const { handleCloseSessionTab } = scope.closeActions
   const [answerBulkClose, setAnswerBulkClose] = useState<((confirmed: boolean) => void) | null>(
     null
   )
@@ -170,6 +157,3 @@ export function useMobileSessionBulkClose(scope: MobileSessionBulkCloseScope) {
     retryPendingTerminalRecovery
   }
 }
-
-export type MobileSessionBulkCloseModel = MobileSessionCloseActionsModel &
-  ReturnType<typeof useMobileSessionBulkClose>

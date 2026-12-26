@@ -5,13 +5,13 @@ import { Text, View } from 'react-native'
 import {
   botItemCommentMailOf,
   botItemCommentWaitText
-} from '../../../../src/shared/bots/bot-item-comment-wait'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
+} from '../../../../src/shared/bots/items/bot-item-comment-wait'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import {
   SENDING_CUE_DELAY_MS,
   createBotItemCommentWaitHoldHook,
   createBotItemSendingCueHook
-} from '../../../../src/shared/bots/bot-item-pending-comment-row'
+} from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useAppActive, useSharedNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

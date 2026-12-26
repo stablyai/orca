@@ -19,7 +19,7 @@ import {
   ensureAuthorizedRootsCache,
   isPathAllowedByCanonicalRegisteredRoot,
   isRegisteredWorktreePath
-} from '../../worktrees/removal/registered-worktree-roots-cache'
+} from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 
 export const PATH_ACCESS_DENIED_MESSAGE = `${PATH_OUTSIDE_ALLOWED_DIRECTORIES}. If this blocks a legitimate workflow, please file a GitHub issue.`
 /** Lazily share allowed roots across every check in one authorization. */
@@ -73,7 +73,7 @@ export async function resolveAuthorizedPath(
   options: ResolveAuthorizedPathOptions = {}
 ): Promise<string> {
   const resolvedTarget = resolve(targetPath)
-  // An offline bridge project's files aren't read or written through the bridge (slice 10).
+  // An offline bridge project's files aren't read or written through the bridge.
   assertWslBridgePathOnline(resolvedTarget)
   // Reuse store-derived roots while fully checking each candidate.
   const allowedRoots = createAllowedRootsSnapshot(store, options.extraRoots, options.exactRoots)

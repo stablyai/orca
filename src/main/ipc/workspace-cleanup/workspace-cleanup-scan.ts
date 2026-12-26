@@ -7,6 +7,7 @@ import type {
   WorkspaceCleanupScanArgs,
   WorkspaceCleanupScanResult
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import { distroKeptStopped } from '../../git/worktrees/catalog/worktree-stopped-distro'
 import {
   createWorkspaceCleanupListing,
   discoverWorkspaceCleanupRepo,
@@ -40,7 +41,7 @@ import {
 import {
   getTargetWorktreeIdsByRepo,
   hasTargetedWorkspaceCleanupScan
-} from './workspace-cleanup-scan-targets'
+} from '../../workspaces/cleanup/workspace-cleanup-scan-targets'
 import { runtimeVisibleRepos } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
 import {
   createWorkspaceCleanupReleasedWorkerLookup,
@@ -245,11 +246,12 @@ async function scanLocalRepoWorkspaces(
         persistedActivityWorktree,
         scannedAt
       )
-      const worktreeWithActivity = (
-        targetWorktreeIds ? !refreshTargetActivity : persistedActivityIsRecent
-      )
-        ? persistedActivityWorktree
-        : await args.repoReads.forRepo(repo).readActivity(route, worktree)
+      // Unasked reads must not boot a stopped distro; the row waits until it runs.
+      const wslStopped = (await distroKeptStopped(worktree.path)) !== null
+      const worktreeWithActivity =
+        wslStopped || (targetWorktreeIds ? !refreshTargetActivity : persistedActivityIsRecent)
+          ? persistedActivityWorktree
+          : await args.repoReads.forRepo(repo).readActivity(route, worktree)
       const isInactive = isWorkspaceInactiveForCleanup(worktreeWithActivity, scannedAt)
       if (!targetWorktreeIds && !includeAllWorkspaces && !isInactive) {
         return null
@@ -265,6 +267,7 @@ async function scanLocalRepoWorkspaces(
         repo,
         worktree: worktreeWithActivity,
         lockedByGit,
+        wslStopped,
         scannedAt,
         route,
         prCache,

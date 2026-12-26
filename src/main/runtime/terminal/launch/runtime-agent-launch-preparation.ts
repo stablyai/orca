@@ -1,7 +1,7 @@
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { resolveStartupCwdWithFallback } from '../../../ipc/pty/host-env/spawn-startup-target'
+import { resolveStartupCwdWithFallback } from '../../../pty/host-env/spawn-startup-target'
 import { getWslContextFromWorktreeId } from '../../../providers/local-pty/local-pty-launch-context'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
@@ -15,12 +15,23 @@ import {
   prepareHostAgentTerminalLaunch
 } from './runtime-agent-terminal-startup'
 import { resolveLocalLaunchRuntime } from './agent-launch-scope-runtime'
-import { RuntimeTerminalNames } from '../title/runtime-terminal-names'
-import { firstSizeFor, type FirstSize, type FirstSizePane } from '../../../pty/pane/pty-first-size'
+import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { toAgentSessionOptions } from '../../session-construction/agent-session/agent-session-launch-options'
 import { reconcileManagedAgentHooksForLaunch } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
 
-export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames {
-  async resolveAgentTerminalCreateOptions(
+export type RuntimeAgentLaunchPreparationHost = {
+  getStore(): RuntimeStore | null
+  getRuntimeId(): string
+  getAccounts(): RuntimeAccountController
+  ensureStructuredAgentSessionHost(): Promise<void>
+}
+
+/** Plans a terminal's agent launch, and refuses a fresh start whose session another owner holds. */
+export class RuntimeAgentLaunchPreparation {
+  constructor(private readonly host: RuntimeAgentLaunchPreparationHost) {}
+
+  async resolveCreateOptions(
     workspace: TerminalWorkspaceLaunchScope,
     opts: TerminalCreateOptions,
     sessionOptions: Readonly<Record<string, SessionOptionValue>> | undefined = opts.sessionOptions
@@ -29,13 +40,13 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
       workspace,
       opts,
       {
-        store: this.store,
-        hostIdentity: this.runtimeId,
-        toSessionOptions: (preferences) => this.toAgentSessionOptions(preferences)
+        store: this.host.getStore(),
+        hostIdentity: this.host.getRuntimeId(),
+        toSessionOptions: toAgentSessionOptions
       },
       sessionOptions
     )
-    const { store } = this
+    const store = this.host.getStore()
     if (store && resolvedLaunch.launchAgent && !workspace.connectionId) {
       await reconcileManagedAgentHooksForLaunch(
         () => store.getSettings(),
@@ -43,11 +54,11 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
         () => Boolean(resolveLocalLaunchRuntime(resolvedLaunch, workspace, store).wsl)
       )
     }
-    return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.accounts)
+    return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.host.getAccounts())
   }
 
   /** Stable pane adoption never executes the command. Only a fresh native spawn checks ownership. */
-  async checkFreshTerminalStart(
+  async checkFreshStart(
     workspace: TerminalWorkspaceLaunchScope,
     cwd: string,
     tabId: string | undefined,
@@ -74,8 +85,8 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
       const pty =
         launch.launchRuntime?.pty ??
         resolvePlainTerminalPtyOptions(
-          this.store ?? undefined,
-          this.store?.getSettings(),
+          this.host.getStore() ?? undefined,
+          this.host.getStore()?.getSettings(),
           workspace.id,
           launch.shellOverride,
           workspace,
@@ -129,22 +140,10 @@ export abstract class RuntimeAgentLaunchPreparation extends RuntimeTerminalNames
     }
     const saved = requested?.checkResume === 'saved' ? requested : undefined
     if (requested?.command && requested.command !== launch.command) {
-      await assertTerminalStartAllowed(this, requested.command, saved, scope)
+      await assertTerminalStartAllowed(this.host, requested.command, saved, scope)
     }
     if (launch.command) {
-      await assertTerminalStartAllowed(this, launch.command, saved, scope)
+      await assertTerminalStartAllowed(this.host, launch.command, saved, scope)
     }
-  }
-
-  /** The first grid of a terminal this process starts in `pane`, from what its windows last measured. */
-  protected firstPaneSize(pane: FirstSizePane): FirstSize {
-    return firstSizeFor(this.getWorkspaceSessionForWorktree(pane.workspaceId), pane, {
-      byGroupId: this.windowPublishers.grids.byGroupId ?? this.terminalGroupGridSizes,
-      singleGroup:
-        this.windowPublishers.grids.singleGroupFor(
-          this.windowPublishers.views.windowIdFor(pane.workspaceId),
-          this.authoritativeWindowId
-        ) ?? this.singleGroupWorkspaceGridSize
-    })
   }
 }

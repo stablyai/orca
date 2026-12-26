@@ -343,7 +343,20 @@
       "certificateChallengeChanged": "Запрос сертификата изменился. Повторите загрузку страницы и просмотрите новое предупреждение.",
       "certificateProceedFailed": "Orca не смогла подтвердить сертификат. Загрузите страницу снова и повторите попытку.",
       "certificateChallengeUnavailable": "Этот запрос сертификата больше недоступен. Загрузите страницу снова, чтобы создать новый.",
-      "thisAddress": "этот адрес"
+      "thisAddress": "этот адрес",
+      "cantReachHost": "Не удаётся связаться с {{value0}}",
+      "cantLoadPage": "Не удаётся загрузить эту страницу",
+      "blockedTitle": "Сайт {{host}} заблокирован",
+      "blockedDescription": "Расширение заблокировало эту страницу. Чтобы открыть её, разрешите доступ к этому сайту в расширении и повторите попытку.",
+      "notRunningTitle": "На {{host}} пока ничего не запущено",
+      "notRunningDescription": "Запустите сервер разработки для этого адреса.",
+      "refusedTitle": "{{host}} отклонил соединение",
+      "refusedDescription": "Сайт может быть недоступен, или адрес указан неверно.",
+      "dnsTitle": "Не удалось найти {{host}}",
+      "dnsDescription": "Проверьте адрес на опечатки.",
+      "offlineTitle": "Нет подключения к интернету",
+      "timeoutTitle": "{{host}} слишком долго не отвечает",
+      "resetTitle": "Соединение с {{host}} прервано"
     },
     "stream": {
       "updateApp": "Обновите приложение Orca, чтобы транслировать сюда вкладки браузера.",
@@ -628,6 +641,7 @@
       "signIn": "Войти",
       "signInHint": "Открывает терминал на компьютере с этим чатом",
       "forkedFrom": "Ответвление от",
+      "forkedFromSchedules": "Запланированные задачи остались в исходном чате.",
       "botCreated": "Бот создан",
       "autoReviewDenied": "Автоматическая проверка {{agent}} отклонила: {{action}}",
       "notSignedIn": "Вход в {{agent}} не выполнен.",
@@ -1156,6 +1170,8 @@
       "outcomeUnknownReturned": "Не удалось подтвердить возврат к этому сообщению. Ваш текст снова в поле ввода. Orca проверит разговор перед отправкой следующего сообщения.",
       "timeout": "После возврата к сообщению чат не обновился. Откройте его заново, чтобы увидеть актуальную историю.",
       "pending": "Дождитесь возврата к предыдущему сообщению.",
+      "folderUnverified": "Orca не удалось проверить, куда указывает этот диск. Изменений нет. Повторите попытку. Если это повторяется, перезапустите или обновите Orca.",
+      "folderChanged": "Orca не может подтвердить, что эта буква диска по-прежнему указывает на папку, в которой был сделан снимок. Изменений нет.",
       "checkpointUnavailable": "Снимок файлов для этого сообщения больше недоступен. Изменений нет.",
       "workspaceBusy": "В этом рабочем пространстве активен другой чат. Остановите его перед восстановлением файлов или сохраните изменения в файлах.",
       "gitIndexLocked": "Git занят в этом рабочем пространстве (заблокирован .git/index.lock). Дождитесь завершения другой операции Git и повторите попытку.",
@@ -1164,6 +1180,8 @@
       "unavailableWorkspaceBusy": "В этом рабочем пространстве активен другой чат. Остановите его перед восстановлением файлов.",
       "unavailableCaptureFailed": "Не удалось сохранить снимок файлов для этого сообщения.",
       "unavailableNoCheckpoint": "Для этого сообщения нет сохранённого снимка файлов.",
+      "unavailableFolderUnverified": "Orca не удалось проверить, куда указывает этот диск. Повторите попытку. Если это повторяется, перезапустите или обновите Orca.",
+      "unavailableFolderChanged": "Orca не может подтвердить, что эта буква диска по-прежнему указывает на папку, в которой был сделан снимок.",
       "unavailableExpired": "Снимок файлов для этого сообщения больше недоступен.",
       "confirmationBase": "Это сообщение и всё после него будут удалены. Сообщение вернётся в поле ввода, где его можно отредактировать и отправить снова.",
       "confirmWithFiles": "Вернуться и восстановить файлы",
@@ -1171,6 +1189,7 @@
       "restoreFilesDescription": "Отменяет правки файлов, внесённые агентом или вручную начиная с этого шага.",
       "checkingSnapshot": "Проверка снимка файлов…",
       "filesRestoreFailedAfterRewind": "Чат вернулся к выбранному сообщению. Восстановить файлы рабочего пространства не удалось. Изменения в файлах сохранены на диске.",
+      "filesPartlyRestored": "Чат вернулся к выбранному сообщению, но файлы в {{folder}} могли восстановиться лишь частично. Резервная копия прежних файлов сохранена в {{backupDir}}.",
       "filesRestorePartialAfterRewind": "Чат вернулся к выбранному сообщению. Восстановление файлов рабочего пространства и возврат к их прежнему состоянию завершились с ошибками. Резервная копия прежних файлов сохранена на диске."
     },
     "fork": {
@@ -1270,6 +1289,7 @@
         "update": "Обновление от",
         "message": "Сообщение от",
         "notSentYet": "ещё не отправлено",
+        "workerWaiting": "Ожидание",
         "forItems": "для",
         "notTakenYet": "Ещё не взято в работу",
         "namesAndMore": "{{names}} и ещё {{count}}"
@@ -1863,7 +1883,29 @@
       "workerCount_one": "{{count}} исполнитель",
       "workerCount_other": "{{count}} исполнителя",
       "workerCount_few": "{{count}} исполнителя",
-      "workerCount_many": "{{count}} исполнителей"
+      "workerCount_many": "{{count}} исполнителей",
+      "workflow": "Рабочий процесс",
+      "doneCount": "Завершено: {{count}}",
+      "endedTitle": "Завершено",
+      "workflowsSection": "Рабочие процессы",
+      "workflowFailed": "Ошибка",
+      "workflowRunning": "Выполняется",
+      "workflowQueued": "В очереди",
+      "workflowStopped": "Остановлено",
+      "workflowUnknown": "Статус неизвестен",
+      "workflowNotRun": "Не запускалось",
+      "workflowDone": "Готово",
+      "workflowAgents": "Агенты",
+      "workflowMore": "Ещё {{count}}",
+      "workflowRunFailed": "Запуск завершился ошибкой",
+      "workflowProgress": "Завершено агентов: {{done}} из {{total}} назначенных",
+      "workflowCount_one": "{{count}} рабочий процесс",
+      "workflowCount_other": "Рабочих процессов: {{count}}",
+      "workflowPhaseNumber": "Этап {{number}}",
+      "workflowNotListed": "Ещё {{count}} не показаны",
+      "workflowPhasePosition": "Этап {{position}}/{{phases}}",
+      "workflowCount_few": "Рабочих процессов: {{count}}",
+      "workflowCount_many": "Рабочих процессов: {{count}}"
     },
     "liveLine": {
       "waitingOnCommands_one": "Ожидание выполнения {{count}} команды",
@@ -2476,7 +2518,6 @@
         "ranTimes": "Запусков: {{count}}",
         "didNotFinish": "Не завершено: {{count}}",
         "messages": "Сообщений: {{count}}",
-        "since": "Начало: {{time}}",
         "automationCreated": "Автоматизация создана",
         "automationUpdated": "Автоматизация обновлена",
         "count": "Обновлений: {{count}}",
@@ -2647,7 +2688,7 @@
       },
       "workerDock": {
         "starting": "Запуск",
-        "idle": "В ожидании",
+        "idle": "Бездействует",
         "failed": "Ошибка",
         "stopping": "Останавливается…",
         "coordinator": "Ожидает координатора",
@@ -3416,7 +3457,12 @@
       "readFailed": "Не удалось загрузить ботов на {{host}}.",
       "invites": "Приглашения",
       "cantReachMany": "Нет связи с компьютерами: {{count}}. Их боты появятся, когда связь восстановится.",
-      "allBots": "Все боты"
+      "allBots": "Все боты",
+      "listedElsewhere": "Показаны отдельно: {{names}}",
+      "pinPlace": "Закреплено, {{position}} из {{count}}",
+      "pinnedOne": "Закреплено: {{name}}",
+      "pinsNotSaved": "Не удалось сохранить закрепление",
+      "unpinnedOne": "Закрепление снято: {{name}}"
     },
     "computers": {
       "pairComputer": "Сопрячь компьютер"
@@ -5702,7 +5748,8 @@
     },
     "commitRunners": {
       "actionFailed": "Не удалось выполнить операцию управления версиями",
-      "commitFailed": "Не удалось создать коммит"
+      "commitFailed": "Не удалось создать коммит",
+      "unconfirmed": "Не подтверждено. Проверьте коммиты перед повторным коммитом."
     },
     "conflictAbort": {
       "abortMerge": "Прервать слияние",
@@ -5890,6 +5937,7 @@
       "discardButton": "Отменить изменения",
       "discardConfirmMessage": "Отменить изменения в «{{path}}»? Это действие необратимо.",
       "discardTitle": "Отменить изменение",
+      "loadBranchesFailed": "Не удалось загрузить ветки",
       "openPrMessage": "Открыть в браузере?",
       "openPrWithWarning": "Открыть в браузере?\n\n{{warning}}",
       "prCreatedTitle": "Пул-реквест создан",
@@ -6284,6 +6332,7 @@
     "githubProjectList": {
       "browseProjects": "Просмотреть проекты",
       "chooseProject": "Выберите проект GitHub",
+      "currentIteration": "Текущее",
       "emptyField": "Пусто",
       "issueSubtitle": "Задача · {{repository}}{{number}}",
       "itemSubtitle": "Элемент проекта · {{repository}}{{number}}",
@@ -6292,6 +6341,7 @@
       "moreFields_many": "+{{count}} полей",
       "moreFields_one": "+{{count}} поле",
       "moreFields_other": "+{{count}} поля",
+      "noField": "Без {{field}}",
       "noItems": "В проекте нет элементов",
       "pullRequestSubtitle": "Пул-реквест · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "Ещё {{count}}",
@@ -6628,10 +6678,10 @@
       "nothingForYou": "Вам ничего не назначено"
     },
     "tasksCreateDrawers": {
+      "tasksComputerKeyHint": "Ваш ключ хранится на компьютере, который Orca использует для задач.",
       "connect": "Подключить",
       "createWorkspaceIn": "Где создать рабочее пространство",
       "description": "Описание",
-      "keySecurityHint": "Ваш ключ шифруется с помощью хранилища ключей ОС сервера и хранится локально.",
       "linearSettingsLink": "Открыть настройки Linear",
       "linearTeam": "Команда Linear",
       "origin": "Исходный репозиторий",
@@ -6812,11 +6862,15 @@
       "checkNeutral": "Нейтральный результат"
     },
     "jiraConnect": {
+      "savedTitle": "Аккаунт Jira сохранён",
+      "refreshFailed": "Пока не удалось обновить Jira.",
+      "refreshStillFailed": "По-прежнему не удалось обновить Jira.",
+      "savedTargetMoved": "Jira сохранён, но для задач теперь используется другой компьютер.",
+      "tasksComputerStorageHint": "Ваш токен хранится на компьютере, который Orca использует для задач.",
       "title": "Подключить Jira",
       "siteUrl": "your-team.atlassian.net",
       "email": "Почта Atlassian",
       "apiToken": "API-токен",
-      "storageHint": "Токен хранится на этом хосте и шифруется, если ОС это поддерживает.",
       "createToken": "Создать API-токен",
       "failed": "Не удалось подключиться",
       "serverNeedsUpdate": "Сначала обновите Orca на этом сервере. Или подключите Jira в Orca на компьютере.",
@@ -6841,6 +6895,7 @@
     "listErrors": {
       "connectJiraFailed": "Не удалось подключить Jira",
       "connectLinearFailed": "Не удалось подключить Linear",
+      "createIssueUnconfirmed": "Не подтверждено. Проверьте задачи перед повторным созданием.",
       "createLinearIssueFailed": "Не удалось создать задачу Linear",
       "createProviderIssueFailed": "Не удалось создать задачу {{provider}}",
       "createTaskFailed": "Не удалось создать задачу",
@@ -6882,8 +6937,6 @@
     "hostedReview": {
       "priorityUrgent": "Срочный",
       "noReviewers": "Нет ревьюеров",
-      "unknownHead": "неизвестная ветка head",
-      "base": "базовая",
       "closePullRequestTitle": "Закрыть пул-реквест",
       "closePrConfirm": "Закрыть PR #{{number}}?",
       "closePrLabel": "Закрыть PR",
@@ -9100,8 +9153,10 @@
       "signInFailure": {
         "unsupported": "Это приложение пока не поддерживается.",
         "unavailable": "Не удаётся связаться с приложением. Проверьте адрес и попробуйте снова.",
+        "privateSignInServer": "Сервер входа этого приложения, {{origin}}, использует частный адрес. Orca блокирует это для приложения с публичным адресом.",
         "noTool": "У этого бота больше нет этого инструмента.",
         "desktopOnly": "Войдите через Orca на {{host}}.",
+        "noKeyring": "На этом компьютере нет системного хранилища ключей, поэтому Orca не может сохранить здесь данные входа.",
         "denied": "Доступ не разрешён.",
         "expired": "Срок входа истёк. Попробуйте ещё раз.",
         "couldNotSignIn": "Не удалось войти. Попробуйте ещё раз."
@@ -11010,7 +11065,7 @@
       "startedTitle": "Удаление началось, но возникла ошибка",
       "startedMessage": "Напишите на help@stably.ai, если нужна помощь.",
       "unsureTitle": "Не удалось подтвердить удаление",
-      "unsureMessage": "Напишите на help@stably.ai перед повторной попыткой.",
+      "unsureMessage": "Проверьте подключение к интернету и попробуйте снова или напишите на help@stably.ai.",
       "failedTitle": "Не удалось удалить аккаунт",
       "failedMessage": "Ничего не изменилось. Попробуйте снова или напишите на help@stably.ai.",
       "failed": "Не удалось удалить аккаунт. Ничего не изменилось. Попробуйте снова или напишите на help@stably.ai."
