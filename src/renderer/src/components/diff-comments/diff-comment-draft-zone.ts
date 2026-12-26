@@ -91,13 +91,18 @@ export function useDiffCommentDraftZone({
   )
 
   useEffect(() => {
+    unmountedRef.current = false
+    return () => {
+      unmountedRef.current = true
+    }
+  }, [])
+  useEffect(() => {
     onCreateCommentRef.current = onCreateComment
     onLegacyAddCommentClickRef.current = onAddCommentClick
   }, [onAddCommentClick, onCreateComment])
   const keepUnmountedDraft = useUnmountedDiffCommentDrafts({
     draftKey,
     editor: canOpenDraft ? editor : null,
-    unmountedRef,
     draftZoneRef,
     pendingDraftRef,
     inFlightSubmissionsRef,

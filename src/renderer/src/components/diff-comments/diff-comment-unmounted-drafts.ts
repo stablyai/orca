@@ -13,12 +13,18 @@ import {
 
 // Session memory, like unsent review text. A list, since two splits can leave notes on one diff.
 const unmountedDrafts = new Map<string, CarriedDiffCommentDraft[]>()
+// Each draft holds its file's lines, so only the most recently left diffs keep theirs.
+const MAX_HELD_DIFFS = 50
 
 function keepDraft(draftKey: string | undefined, draft: CarriedDiffCommentDraft | null): void {
   if (draftKey === undefined || !draft?.body.trim()) {
     return
   }
   unmountedDrafts.set(draftKey, [...(unmountedDrafts.get(draftKey) ?? []), draft])
+  const [oldest] = unmountedDrafts.keys()
+  if (unmountedDrafts.size > MAX_HELD_DIFFS) {
+    unmountedDrafts.delete(oldest)
+  }
 }
 
 /** Hands a draft over once, so no second view can show or submit it too. */
@@ -39,7 +45,6 @@ export function useUnmountedDiffCommentDrafts(args: {
   draftKey: string | undefined
   /** Null while this view cannot show a draft; a kept one waits until it can. */
   editor: monacoEditor.ICodeEditor | null
-  unmountedRef: RefObject<boolean>
   draftZoneRef: RefObject<DraftZoneEntry | null>
   pendingDraftRef: RefObject<CarriedDiffCommentDraft | null>
   inFlightSubmissionsRef: RefObject<Map<object, InFlightDiffCommentSubmission>>
@@ -49,7 +54,6 @@ export function useUnmountedDiffCommentDrafts(args: {
   const {
     draftKey,
     editor,
-    unmountedRef,
     draftZoneRef,
     pendingDraftRef,
     inFlightSubmissionsRef,
@@ -70,17 +74,15 @@ export function useUnmountedDiffCommentDrafts(args: {
   }, [draftZoneRef, failedSubmitQueueRef, pendingDraftRef])
 
   useEffect(() => {
-    unmountedRef.current = false
     const inFlight = inFlightSubmissionsRef.current
     const failedQueue = failedSubmitQueueRef.current
     return () => {
-      unmountedRef.current = true
       keepHeldDrafts()
       inFlight.clear()
       failedQueue.forEach(dismissQueuedDraftToast)
       failedQueue.length = 0
     }
-  }, [failedSubmitQueueRef, inFlightSubmissionsRef, keepHeldDrafts, unmountedRef])
+  }, [failedSubmitQueueRef, inFlightSubmissionsRef, keepHeldDrafts])
 
   useEffect(() => {
     if (!editor || draftZoneRef.current || pendingDraftRef.current) {
