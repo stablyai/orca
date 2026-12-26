@@ -34,21 +34,21 @@ export const PLUGIN_VIEW_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: PluginShotParams,
-    handler: async (params, ctx) => (await requirePluginView()).shot(params, ctx.signal)
+    handler: async (params) => (await requirePluginView()).shot(params)
   }),
   defineMethod({
     name: 'plugins.shotEditor',
     permission: 'host-admin',
     share: 'not-shared',
     params: PluginShotEditorParams,
-    handler: async (params, ctx) => (await requirePluginView()).shotEditor(params, ctx.signal)
+    handler: async (params) => (await requirePluginView()).shotEditor(params)
   }),
   defineMethod({
     name: 'plugins.shotChrome',
     permission: 'host-admin',
     share: 'not-shared',
     params: PluginShotChromeParams,
-    handler: async (params, ctx) => (await requirePluginView()).shotChrome(params, ctx.signal)
+    handler: async (params) => (await requirePluginView()).shotChrome(params)
   }),
   defineMethod({
     // Never opens the plugin's panel or reaches its guest or worker; see plugin-view-replay-shot.
@@ -56,6 +56,6 @@ export const PLUGIN_VIEW_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: PluginShotReplayParams,
-    handler: async (params, ctx) => (await requirePluginView()).shotReplay(params, ctx.signal)
+    handler: async (params) => (await requirePluginView()).shotReplay(params)
   })
 ]

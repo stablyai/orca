@@ -21,7 +21,6 @@ import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 import { focusEditorGuestForKeys } from './plugin-view-editor-key-focus'
 import { PLUGIN_SHOT_ACT_WINDOW_SHOWN_MESSAGE, pluginShotThemeDecision } from './plugin-shot-policy'
 import { resolvePluginViewEditor } from './plugin-view-target'
-import { queuePluginShot } from './plugin-view-shot-queue'
 import type { PluginViewDesktopDeps } from './plugin-view-desktop'
 
 export type PluginEditorShotResult = {
@@ -88,81 +87,19 @@ async function runEditorActs(
   }
 }
 
-type EditorShotParams = {
-  pluginKey: string
-  filePath: string
-  colorScheme?: PluginViewColorScheme
-  width?: number
-  height?: number
-  acts?: PluginEditorShotAct[]
-  /** Act on the file itself instead of a copy. */
-  inPlace?: boolean
-}
-
-type EditorShotFile = {
-  scratchDir: string | null
-  shotPath: string
-  target: { filePathAliases?: string[]; fallbackFolder: string }
-}
-
-// Why 6 x 1s: Node waits 1s longer on each retry, about 21s in all, which outlasts a renderer that
-// answers end-capture after its 10s limit and only then lets go of the scratch workspace.
-const SCRATCH_RM_RETRIES = { maxRetries: 6, retryDelay: 1_000 }
-
-function removeScratchDir(scratchDir: string | null): void {
-  // Why not awaited: a folder Windows still holds, or a slow drive, must not replace the shot's
-  // own result or error.
-  if (scratchDir) {
-    void rm(scratchDir, { recursive: true, force: true, ...SCRATCH_RM_RETRIES }).catch(
-      () => undefined
-    )
-  }
-}
-
-async function prepareEditorShotFile(
-  deps: PluginViewDesktopDeps,
-  { filePath, acts, inPlace }: EditorShotParams
-): Promise<EditorShotFile> {
-  // Why a copy: acts are real input, and a shot must never change the author's file.
-  const scratchDir =
-    acts && !inPlace
-      ? await mkdtemp(join(deps.shotScratchRoot?.() ?? tmpdir(), 'orca-editor-shot-'))
-      : null
-  const shotPath = scratchDir ? join(scratchDir, basename(filePath)) : filePath
-  try {
-    if (scratchDir) {
-      await copyFile(filePath, shotPath)
-    }
-    return { scratchDir, shotPath, target: await pluginEditorFileTarget(shotPath) }
-  } catch (error) {
-    removeScratchDir(scratchDir)
-    throw error
-  }
-}
-
-/** Readies the file before the shot waits its turn on `contents`, so a slow drive delays only
- *  this shot; the window decisions and the editor are still made when its turn comes. */
 export async function shootPluginEditor(
   deps: PluginViewDesktopDeps,
   contents: WebContents,
-  params: EditorShotParams,
-  signal?: AbortSignal
-): Promise<PluginEditorShotResult> {
-  const file = await prepareEditorShotFile(deps, params)
-  try {
-    return await queuePluginShot(contents, signal, () =>
-      shootEditorInTurn(deps, contents, params, file)
-    )
-  } finally {
-    removeScratchDir(file.scratchDir)
+  params: {
+    pluginKey: string
+    filePath: string
+    colorScheme?: PluginViewColorScheme
+    width?: number
+    height?: number
+    acts?: PluginEditorShotAct[]
+    /** Act on the file itself instead of a copy. */
+    inPlace?: boolean
   }
-}
-
-async function shootEditorInTurn(
-  deps: PluginViewDesktopDeps,
-  contents: WebContents,
-  params: EditorShotParams,
-  { scratchDir, shotPath, target }: EditorShotFile
 ): Promise<PluginEditorShotResult> {
   const { pluginKey, filePath, acts } = params
   const editor = await resolvePluginViewEditor(deps.source, pluginKey, filePath)
@@ -177,10 +114,19 @@ async function shootEditorInTurn(
     deps.windowShown()
   )
   const { cursor } = deps.logsSince(pluginKey)
+  // Why a copy: acts are real input, and a shot must never change the author's file.
+  const scratchDir =
+    acts && !params.inPlace
+      ? await mkdtemp(join(deps.shotScratchRoot?.() ?? tmpdir(), 'orca-editor-shot-'))
+      : null
+  const shotPath = scratchDir ? join(scratchDir, basename(filePath)) : filePath
   const captureId = randomUUID()
   return withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
     let wokeGuest: WebContents | undefined
     try {
+      if (scratchDir) {
+        await copyFile(filePath, shotPath)
+      }
       const reply: PluginViewReply = await requestPluginViewFromRenderer(
         contents,
         {
@@ -188,7 +134,7 @@ async function shootEditorInTurn(
           pluginKey,
           editorId: editor.editorId,
           filePath: shotPath,
-          ...target,
+          ...(await pluginEditorFileTarget(shotPath)),
           capture: {
             ...(scratchDir ? { scratch: true as const } : {}),
             ...(acts && params.inPlace ? { keepOpen: true as const } : {}),
@@ -275,6 +221,9 @@ async function shootEditorInTurn(
         { kind: 'end-capture', captureId },
         OPEN_TIMEOUT_MS
       ).catch(() => null)
+      if (scratchDir) {
+        await rm(scratchDir, { recursive: true, force: true })
+      }
     }
   })
 }

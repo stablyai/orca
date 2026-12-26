@@ -18,10 +18,6 @@ const DISCONNECT_FORWARDED_METHODS = new Set([
   'google.drive.mkdir',
   'google.drive.move',
   'google.drive.upload',
-  'plugins.shot',
-  'plugins.shotChrome',
-  'plugins.shotEditor',
-  'plugins.shotReplay',
   'linear.commentEdit',
   'linear.commentDelete'
 ])

@@ -1,5 +1,4 @@
 import type { WebContents } from 'electron'
-import { withinPluginShotStep } from './plugin-view-shot-queue'
 
 /** The host page's script that gives the guest's `<webview>` DOM focus. */
 export function hostWebviewFocusScript(guestContentsId: number): string {
@@ -34,14 +33,7 @@ export async function focusEditorGuestForKeys(
   guest: WebContents,
   lastPoint: { x: number; y: number } | null
 ): Promise<void> {
-  // Why caught: a guest still attaching cannot be focused yet; the key is sent regardless. One that
-  // never answers ends the shot instead, or each further key would wait out the limit again.
-  await withinPluginShotStep(
-    host.executeJavaScript(hostWebviewFocusScript(guest.id)).catch(() => false),
-    'focusing the editor'
-  )
-  await withinPluginShotStep(
-    guest.executeJavaScript(guestKeyTargetFocusScript(lastPoint)).catch(() => false),
-    'focusing the editor'
-  )
+  // Why caught: a guest still attaching cannot be focused yet; the key is sent regardless.
+  await host.executeJavaScript(hostWebviewFocusScript(guest.id)).catch(() => false)
+  await guest.executeJavaScript(guestKeyTargetFocusScript(lastPoint)).catch(() => false)
 }

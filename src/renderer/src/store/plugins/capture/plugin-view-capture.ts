@@ -15,11 +15,6 @@ type PluginViewCaptureState = {
   editorLoads: Readonly<Record<string, number>>
   /** The shot whose overrides are on screen; only its `end` puts them back. */
   owner: string | null
-  /** What the right sidebar's placement says (above the workspace or not), published by whoever lays it out. */
-  placementOnTop: boolean | null
-  /** `placementOnTop` as it was when the shot began; the layout keeps it until the shot ends. */
-  pinnedOnTop: boolean | null
-  publishPlacementOnTop: (onTop: boolean) => void
   begin: (overrides: {
     owner?: string
     panelWidth: number | null
@@ -40,10 +35,6 @@ export const usePluginViewCaptureStore = create<PluginViewCaptureState>()((set) 
   editorSize: null,
   editorLoads: {},
   owner: null,
-  placementOnTop: null,
-  pinnedOnTop: null,
-  publishPlacementOnTop: (onTop) =>
-    set((state) => (state.placementOnTop === onTop ? state : { placementOnTop: onTop })),
   begin: ({ owner, ...overrides }) =>
     set((state) => ({
       editorFileId: null,
@@ -51,7 +42,6 @@ export const usePluginViewCaptureStore = create<PluginViewCaptureState>()((set) 
       ...overrides,
       owner: owner ?? null,
       capturing: true,
-      pinnedOnTop: state.placementOnTop,
       editorLoads: overrides.editorFileId
         ? {
             ...state.editorLoads,
@@ -68,7 +58,6 @@ export const usePluginViewCaptureStore = create<PluginViewCaptureState>()((set) 
             panelWidth: null,
             dark: null,
             capturing: false,
-            pinnedOnTop: null,
             editorFileId: null,
             editorSize: null,
             owner: null

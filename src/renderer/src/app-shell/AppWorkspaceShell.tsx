@@ -142,6 +142,24 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
   )
 }
 
+function stackedShellProps(
+  layout: AppChromeLayout
+): React.HTMLAttributes<HTMLDivElement> & Record<`data-${string}`, string | undefined> {
+  if (!layout.rightSidebarStacked) {
+    return {}
+  }
+  const { isFloating, shouldMount } = layout.leftTitlebarChromeLayout
+  // Why: the right panel's header sits outside the workspace subtree, so it reads the measured width from the shell.
+  const style: React.CSSProperties & Record<'--collapsed-sidebar-header-width', string> = {
+    '--collapsed-sidebar-header-width': `${layout.collapsedSidebarHeaderWidth}px`
+  }
+  return {
+    'data-right-sidebar-stacked': '',
+    'data-left-header-floating': isFloating || !shouldMount ? '' : undefined,
+    style
+  }
+}
+
 export function AppWorkspaceShell(props: {
   layout: AppChromeLayout
   floatingWorkspace: FloatingWorkspacePanelState
@@ -165,10 +183,6 @@ export function AppWorkspaceShell(props: {
   )
 
   const stacked = layout.rightSidebarStacked
-  const stackedShellStyle: React.CSSProperties &
-    Record<'--collapsed-sidebar-header-width', string> = {
-    '--collapsed-sidebar-header-width': `${layout.collapsedSidebarHeaderWidth}px`
-  }
   const leftListOpen = layout.showSidebar && layout.sidebarOpen
   // Without a docked left rail or open sidebar, inset the card's left edge so its rounded corners stay framed.
   const insetCardLeft =
@@ -209,14 +223,7 @@ export function AppWorkspaceShell(props: {
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card=""
-        data-right-sidebar-stacked={stacked ? '' : undefined}
-        data-left-header-floating={
-          layout.leftTitlebarChromeLayout.isFloating || !layout.leftTitlebarChromeLayout.shouldMount
-            ? ''
-            : undefined
-        }
-        // Why: the right panel's header sits outside the workspace subtree, so it reads the measured width here, only while stacked.
-        style={stacked ? stackedShellStyle : undefined}
+        {...stackedShellProps(layout)}
         data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}

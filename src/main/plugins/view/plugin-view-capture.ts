@@ -1,6 +1,5 @@
 import type { NativeImage, WebContents } from 'electron'
 import type { PluginViewDrawnPanel } from '../../../shared/plugins/view/plugin-view-protocol'
-import { withinPluginShotStep } from './plugin-view-shot-queue'
 
 // Why 5 MiB: base64 of it still fits the 8 MiB frame remote Orca servers accept.
 export const PLUGIN_SHOT_MAX_PNG_BYTES = 5 * 1024 * 1024
@@ -121,10 +120,7 @@ async function captureUntilDrawn(
   wait: (ms: number) => Promise<void>
 ): Promise<NativeImage> {
   const grab = async (): Promise<NativeImage> => {
-    const shot = await withinPluginShotStep(
-      contents.capturePage(target, HIDDEN_CAPTURE),
-      'capturing the window'
-    )
+    const shot = await contents.capturePage(target, HIDDEN_CAPTURE)
     return shot.isEmpty() ? shot : atSize(shot, target.width, target.height)
   }
   let image = await grab()
@@ -158,10 +154,7 @@ export async function capturePluginPanelPng(
   }
   // An html panel's guest is drawn over this capture below, so only a bare host is retried.
   let image: NativeImage = guest
-    ? await withinPluginShotStep(
-        contents.capturePage(target, HIDDEN_CAPTURE),
-        'capturing the window'
-      )
+    ? await contents.capturePage(target, HIDDEN_CAPTURE)
     : await captureUntilDrawn(contents, target, wait)
   if (image.isEmpty()) {
     throw new Error('Orca drew nothing to capture; try again once its window has loaded.')
@@ -169,10 +162,7 @@ export async function capturePluginPanelPng(
   image = atSize(image, target.width, target.height)
   if (guest && !guest.contents.isDestroyed()) {
     const area = pluginPanelCaptureRect(guest.rect, zoom)
-    const shot =
-      area.width > 0 && area.height > 0
-        ? await withinPluginShotStep(guest.contents.capturePage(), "capturing the panel's page")
-        : null
+    const shot = area.width > 0 && area.height > 0 ? await guest.contents.capturePage() : null
     if (shot && !shot.isEmpty()) {
       const top = atSize(shot, area.width, area.height)
       const bitmap = compositeBitmap(

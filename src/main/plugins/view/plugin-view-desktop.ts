@@ -21,7 +21,6 @@ import {
   withPaintingWhileHidden
 } from './plugin-view-capture'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
-import { queuePluginShot, withinPluginShotStep } from './plugin-view-shot-queue'
 import { pluginShotActRefusal, pluginShotThemeDecision } from './plugin-shot-policy'
 import { shootPluginReplay, type PluginShotReplayResult } from './plugin-view-replay-shot'
 import type {
@@ -83,32 +82,20 @@ export type PluginViewDesktop = {
     panelId?: string
     filePath?: string
   }): Promise<PluginViewOpenResult>
-  shot(
-    params: {
-      pluginKey: string
-      panelId?: string
-      colorScheme?: PluginViewColorScheme
-      width?: number
-      ifShown?: boolean
-      acts?: PluginShotAct[]
-    },
-    signal?: AbortSignal
-  ): Promise<PluginShotResult | PluginShotNotShown>
+  shot(params: {
+    pluginKey: string
+    panelId?: string
+    colorScheme?: PluginViewColorScheme
+    width?: number
+    ifShown?: boolean
+    acts?: PluginShotAct[]
+  }): Promise<PluginShotResult | PluginShotNotShown>
   /** `shot --scenario`: captures a CLI-rendered tree without opening the plugin's panel. */
-  shotReplay(
-    params: z.infer<typeof PluginShotReplayParams>,
-    signal?: AbortSignal
-  ): Promise<PluginShotReplayResult>
+  shotReplay(params: z.infer<typeof PluginShotReplayParams>): Promise<PluginShotReplayResult>
   /** `shot --editor`: opens the file in the plugin's editor and captures that editor. */
-  shotEditor(
-    params: z.infer<typeof PluginShotEditorParams>,
-    signal?: AbortSignal
-  ): Promise<PluginEditorShotResult>
+  shotEditor(params: z.infer<typeof PluginShotEditorParams>): Promise<PluginEditorShotResult>
   /** `shot --status-bar` / `--window`: captures Orca's own chrome, where plugins draw too. */
-  shotChrome(
-    params: z.infer<typeof PluginShotChromeParams>,
-    signal?: AbortSignal
-  ): Promise<PluginChromeShotResult>
+  shotChrome(params: z.infer<typeof PluginShotChromeParams>): Promise<PluginChromeShotResult>
 }
 
 export type PluginViewDesktopDeps = {
@@ -159,15 +146,6 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
     }
     return contents
   }
-  // Why only shots: a shot lists plugins in the window's queue, where a list that never ends would
-  // hold every later shot; `open` waits in no queue, so it waits as long as the list takes.
-  const shotDeps: PluginViewDesktopDeps = {
-    ...deps,
-    source: {
-      list: () => withinPluginShotStep(deps.source.list(), "listing Orca's plugins"),
-      findValidPlugin: (pluginKey) => deps.source.findValidPlugin(pluginKey)
-    }
-  }
 
   return {
     open: async ({ pluginKey, panelId, filePath }) => {
@@ -210,120 +188,109 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
       return { pluginKey, kind: 'panel', panelId: panel.panelId, title: panel.title }
     },
 
-    shotEditor: (params, signal) => shootPluginEditor(shotDeps, requireContents(), params, signal),
-    shotChrome: (params, signal) => {
-      const contents = requireContents()
-      return queuePluginShot(contents, signal, () => shootPluginChrome(shotDeps, contents, params))
-    },
+    shotEditor: (params) => shootPluginEditor(deps, requireContents(), params),
+    shotChrome: (params) => shootPluginChrome(deps, requireContents(), params),
 
-    shotReplay: (params, signal) => {
-      const contents = requireContents()
-      return queuePluginShot(contents, signal, () =>
-        shootPluginReplay({ contents, windowShown: deps.windowShown() }, params)
-      )
-    },
+    shotReplay: (params) =>
+      shootPluginReplay({ contents: requireContents(), windowShown: deps.windowShown() }, params),
 
-    shot: async ({ pluginKey, panelId, colorScheme: requested, width, ifShown, acts }, signal) => {
+    shot: async ({ pluginKey, panelId, colorScheme: requested, width, ifShown, acts }) => {
+      const panel = await resolvePluginViewPanel(deps.source, pluginKey, panelId)
       const contents = requireContents()
-      // Why the panel and both window decisions inside the queue: an earlier shot can run for
-      // tens of seconds, and a window shown meanwhile must not be themed or clicked.
-      return queuePluginShot(contents, signal, async () => {
-        const panel = await resolvePluginViewPanel(shotDeps.source, pluginKey, panelId)
-        const actRefusal = acts ? pluginShotActRefusal(panel.ui, deps.windowShown()) : null
-        if (actRefusal) {
-          throw new PluginCliError('invalid_argument', actRefusal.message, {
-            reason: actRefusal.reason,
-            nextSteps: actRefusal.nextSteps
-          })
-        }
-        const actsTimeoutMs = (acts?.length ?? 0) * ACT_TIMEOUT_MS
-        const { colorScheme, themeReason } = pluginShotThemeDecision(requested, deps.windowShown())
-        return withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
-          const { cursor } = deps.logsSince(pluginKey)
-          const captureId = randomUUID()
-          let restored: boolean | undefined
-          const shot = await (async (): Promise<PluginShotResult | PluginShotNotShown> => {
-            try {
-              const reply = await requestPluginViewFromRenderer(
-                contents,
-                {
-                  kind: 'open-panel',
-                  pluginKey,
-                  panelId: panel.panelId,
-                  capture: {
-                    guestRevision: panel.guestRevision,
-                    ...(width === undefined ? {} : { width }),
-                    ...(colorScheme === undefined ? {} : { colorScheme }),
-                    ...(ifShown ? { ifShown: true } : {}),
-                    ...(acts ? { acts } : {}),
-                    captureId,
-                    timeoutMs: RENDER_TIMEOUT_MS
-                  }
-                },
-                RENDER_TIMEOUT_MS + SETTLE_TIMEOUT_MS + actsTimeoutMs + REPLY_GRACE_MS
-              )
-              if (ifShown && !reply.ok && reply.code === PLUGIN_VIEW_NOT_SHOWN_CODE) {
-                return {
-                  pluginKey,
-                  panelId: panel.panelId,
-                  title: panel.title,
-                  notShown: reply.message
+      const actRefusal = acts ? pluginShotActRefusal(panel.ui, deps.windowShown()) : null
+      if (actRefusal) {
+        throw new PluginCliError('invalid_argument', actRefusal.message, {
+          reason: actRefusal.reason,
+          nextSteps: actRefusal.nextSteps
+        })
+      }
+      const actsTimeoutMs = (acts?.length ?? 0) * ACT_TIMEOUT_MS
+      const { colorScheme, themeReason } = pluginShotThemeDecision(requested, deps.windowShown())
+      const { cursor } = deps.logsSince(pluginKey)
+      const captureId = randomUUID()
+      return withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
+        let restored: boolean | undefined
+        const shot = await (async (): Promise<PluginShotResult | PluginShotNotShown> => {
+          try {
+            const reply = await requestPluginViewFromRenderer(
+              contents,
+              {
+                kind: 'open-panel',
+                pluginKey,
+                panelId: panel.panelId,
+                capture: {
+                  guestRevision: panel.guestRevision,
+                  ...(width === undefined ? {} : { width }),
+                  ...(colorScheme === undefined ? {} : { colorScheme }),
+                  ...(ifShown ? { ifShown: true } : {}),
+                  ...(acts ? { acts } : {}),
+                  captureId,
+                  timeoutMs: RENDER_TIMEOUT_MS
                 }
-              }
-              const error = failed(reply)
-              if (error) {
-                throw error
-              }
-              const drawn = reply.ok ? reply.panel : undefined
-              if (!drawn) {
-                throw new Error('Orca did not report where the panel is drawn.')
-              }
-              const guest =
-                drawn.ui === 'html'
-                  ? deps.guestsOf(pluginKey).find((each) => each.getURL() === drawn.guestUrl)
-                  : undefined
-              await settlePluginFrameGuest(guest)
-              const image = await capturePluginPanelPng(
-                contents,
-                drawn.rect,
-                guest && drawn.guestRect
-                  ? { contents: guest, rect: drawn.guestRect, fromBitmap: deps.imageFromBitmap }
-                  : undefined
-              )
-              const logged = deps
-                .logsSince(pluginKey, cursor)
-                .lines.filter((line) => line.level === 'error')
-                .map((line) => line.line)
+              },
+              RENDER_TIMEOUT_MS + SETTLE_TIMEOUT_MS + actsTimeoutMs + REPLY_GRACE_MS
+            )
+            if (ifShown && !reply.ok && reply.code === PLUGIN_VIEW_NOT_SHOWN_CODE) {
               return {
                 pluginKey,
                 panelId: panel.panelId,
                 title: panel.title,
-                ui: drawn.ui,
-                png: image.png.toString('base64'),
-                width: image.width,
-                height: image.height,
-                colorScheme: drawn.colorScheme,
-                themeApplied: drawn.themeApplied,
-                ...(themeReason ? { themeReason } : {}),
-                settled: drawn.settled,
-                errors: [...(drawn.issue ? [drawn.issue] : []), ...logged].slice(0, MAX_ERRORS),
-                ...(drawn.pendingRequests === undefined
-                  ? {}
-                  : { pendingRequests: drawn.pendingRequests }),
-                ...(drawn.actions ? { actions: drawn.actions } : {})
+                notShown: reply.message
               }
-            } finally {
-              const ended = await requestPluginViewFromRenderer(
-                contents,
-                { kind: 'end-capture', captureId },
-                OPEN_TIMEOUT_MS
-              ).catch(() => null)
-              restored = ended?.ok ? ended.restored : undefined
             }
-          })()
-          // After --act: whether the panel's atoms were put back once the capture ended.
-          return 'png' in shot && acts ? { ...shot, restored: restored === true } : shot
-        })
+            const error = failed(reply)
+            if (error) {
+              throw error
+            }
+            const drawn = reply.ok ? reply.panel : undefined
+            if (!drawn) {
+              throw new Error('Orca did not report where the panel is drawn.')
+            }
+            const guest =
+              drawn.ui === 'html'
+                ? deps.guestsOf(pluginKey).find((each) => each.getURL() === drawn.guestUrl)
+                : undefined
+            await settlePluginFrameGuest(guest)
+            const image = await capturePluginPanelPng(
+              contents,
+              drawn.rect,
+              guest && drawn.guestRect
+                ? { contents: guest, rect: drawn.guestRect, fromBitmap: deps.imageFromBitmap }
+                : undefined
+            )
+            const logged = deps
+              .logsSince(pluginKey, cursor)
+              .lines.filter((line) => line.level === 'error')
+              .map((line) => line.line)
+            return {
+              pluginKey,
+              panelId: panel.panelId,
+              title: panel.title,
+              ui: drawn.ui,
+              png: image.png.toString('base64'),
+              width: image.width,
+              height: image.height,
+              colorScheme: drawn.colorScheme,
+              themeApplied: drawn.themeApplied,
+              ...(themeReason ? { themeReason } : {}),
+              settled: drawn.settled,
+              errors: [...(drawn.issue ? [drawn.issue] : []), ...logged].slice(0, MAX_ERRORS),
+              ...(drawn.pendingRequests === undefined
+                ? {}
+                : { pendingRequests: drawn.pendingRequests }),
+              ...(drawn.actions ? { actions: drawn.actions } : {})
+            }
+          } finally {
+            const ended = await requestPluginViewFromRenderer(
+              contents,
+              { kind: 'end-capture', captureId },
+              OPEN_TIMEOUT_MS
+            ).catch(() => null)
+            restored = ended?.ok ? ended.restored : undefined
+          }
+        })()
+        // After --act: whether the panel's atoms were put back once the capture ended.
+        return 'png' in shot && acts ? { ...shot, restored: restored === true } : shot
       })
     }
   }
