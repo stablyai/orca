@@ -3875,6 +3875,46 @@ jobs:
             orca-server-sha256sums.txt \
             --clobber --repo "$GITHUB_REPOSITORY"
 
+  # After publish, like the server tarballs: a failure here only leaves the Arch packages missing.
+  # Stable only, because pacman versions cannot contain the hyphen in an -rc tag.
+  publish-arch-package:
+    needs:
+      - cut
+      - publish-release
+    if: ${{ !cancelled() && needs.publish-release.result == 'success' && needs.cut.outputs.tag != '' && !contains(needs.cut.outputs.tag, '-') }}
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    defaults:
+      run:
+        # Why: container jobs default to `sh`.
+        shell: bash
+    env:
+      TAG: ${{ needs.cut.outputs.tag }}
+    steps:
+      # Why first: without git, actions/checkout falls back to a REST tarball.
+      - name: Install tools
+        run: pacman -Syu --noconfirm --needed git github-cli
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: |
+            /LICENSE
+            /packaging/arch/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Repackage the released .deb files
+        run: |
+          set -euo pipefail
+          useradd -m builder
+          runuser -u builder -- env HOME=/home/builder packaging/arch/build.sh "${TAG#v}" /home/builder/out
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "$TAG" /home/builder/out/*.pkg.tar.zst --clobber --repo "$GITHUB_REPOSITORY"
+
   post-release-e2e:
     needs:
       - cut
