@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   classifyWorktreeRemovalFailure,
+  isLockedWorktreeRemovalError,
+  isSubmoduleWorktreeRemovalRefusal,
   RUNNING_AGENT_SESSION_REMOVAL_PREFIX,
   STILL_LIVE_DETAIL_PREFIX,
   SUBMODULE_REMOVAL_REFUSAL,
@@ -19,6 +21,10 @@ import {
   formatArchiveHookFailure
 } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { RecipeWorkspaceRemovalError } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
+import {
+  isNestedWorktreeRemovalError,
+  NESTED_WORKTREE_REMOVAL_PREFIX
+} from '#shared/worktree/removal/nested-removal'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { deleteLostContact } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
@@ -47,6 +53,25 @@ function worktree(path: string): GitWorktreeInfo {
 }
 
 describe('structured-session teardown refusal provenance', () => {
+  it('keeps a hook’s Git diagnostics out of workspace removal decisions', () => {
+    const output = 'fatal: cannot remove a locked working tree'
+    const message = formatArchiveHookFailure({
+      worktreePath: '/w/feature',
+      outcome: 'exited',
+      exitCode: 128,
+      output: `${output}\n${SUBMODULE_REMOVAL_REFUSAL}\n${NESTED_WORKTREE_REMOVAL_PREFIX} /w/other`
+    })
+    expect(isLockedWorktreeRemovalError(output)).toBe(true)
+    expect(isLockedWorktreeRemovalError(message)).toBe(false)
+    expect(isSubmoduleWorktreeRemovalRefusal(message)).toBe(false)
+    expect(isNestedWorktreeRemovalError(message)).toBe(false)
+    expect(classifyWorktreeRemovalFailure(message, STRICT, null)).toEqual({
+      forceDeleteReason: null,
+      canWaiveArchiveHook: true,
+      locked: false
+    })
+  })
+
   it('never selects a session reason from text alone', () => {
     const genuine = refusalMessage('/w/feature')
     const archive = formatArchiveHookFailure({
