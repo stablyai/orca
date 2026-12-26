@@ -9,6 +9,7 @@ import {
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
 const AS_CHECK = 'as its last check begins'
+const ACCOUNT_CHANGED = 'during its last check, which finds another account'
 const BEFORE_HANDOVER = 'between its last check and its handover'
 const AFTER = 'after its handover has begun'
 /** Resolves true when this moment has quit Orca. */
@@ -24,6 +25,10 @@ vi.mock('../../delivery/structured-agent-session-input-readiness', async (import
       const quit = await reached.moment?.(AS_CHECK)
       // The caller read `disposed` before this moment quit Orca.
       const disposed = args[0].disposed || quit === true
+      if (await reached.moment?.(ACCOUNT_CHANGED)) {
+        const { session, next } = args[0]
+        session.restartSelection = { messageId: next.clientMessageId, current: () => false }
+      }
       return original.assertStructuredAgentSessionInputReady({ ...args[0], disposed })
     }
   }
@@ -120,6 +125,15 @@ describe('a message on its way to the agent when Orca quits', () => {
       expect(await rig.drafts()).toHaveLength(0)
     }
   )
+
+  it(`stays refused when quit comes ${ACCOUNT_CHANGED}`, async () => {
+    const id = await sendAsOrcaQuits(ACCOUNT_CHANGED)
+    expect(await rig.submission(id)).toMatchObject({
+      dispatchState: 'rejected',
+      rejection: { kind: 'accountSwitchInProgress' }
+    })
+    expect(await rig.drafts()).toHaveLength(0)
+  })
 
   it('is announced once, when the next start hands it over', async () => {
     await sendAsOrcaQuits(BEFORE_HANDOVER, { picked: true })
