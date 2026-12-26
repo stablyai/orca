@@ -13,7 +13,10 @@ type RestoredBrowserHandleSource = {
 // Coalesce only in-flight attempts; early unreachable hydration must retry. Adoption spends restored markers to end retries.
 const preparingEnvironmentIds = new Set<string>()
 // Restart must bypass preparation aimed at the dead runtime; coalescing loses the only authority-change signal until timeout.
-const environmentIdsAwaitingRepreparation = new Map<string, BrowserClientHostPlacementPreference>()
+const queuedPreparations = new Map<
+  string,
+  { preference: BrowserClientHostPlacementPreference; completion: PromiseWithResolvers<void> }
+>()
 
 /** What a reclaim reads again on every attempt: this window's handles, and whether the host answers. */
 export type BrowserClientHostReclaimSource = {
@@ -199,11 +202,16 @@ async function prepareBrowserClientHost(
 ): Promise<void> {
   if (preparingEnvironmentIds.has(environmentId)) {
     if (repreparesWhenBusy) {
-      const awaiting = environmentIdsAwaitingRepreparation.get(environmentId)
-      environmentIdsAwaitingRepreparation.set(
-        environmentId,
-        awaiting === 'client' ? awaiting : preference
-      )
+      // Retry stays pending until the shared follow-up finishes, including when another contact joins it.
+      const queued = queuedPreparations.get(environmentId) ?? {
+        preference,
+        completion: Promise.withResolvers<void>()
+      }
+      if (preference === 'client') {
+        queued.preference = 'client'
+      }
+      queuedPreparations.set(environmentId, queued)
+      return queued.completion.promise
     }
     return
   }
@@ -241,9 +249,9 @@ async function prepareBrowserClientHost(
   }
   const lost = lostWhilePreparing.delete(environmentId)
   const asked = askedWhilePreparing.delete(environmentId)
-  const awaitingPreference = environmentIdsAwaitingRepreparation.get(environmentId)
-  if (awaitingPreference) {
-    environmentIdsAwaitingRepreparation.delete(environmentId)
+  const queued = queuedPreparations.get(environmentId)
+  if (queued) {
+    queuedPreparations.delete(environmentId)
     // The queued preparation inherits what this one owed: a loss makes it a reclaim, an ask waits on.
     if (lost && reclaimSource && !reclaimRetries.has(environmentId)) {
       reclaimRetries.set(environmentId, { attempts: 0 })
@@ -251,7 +259,8 @@ async function prepareBrowserClientHost(
     if (asked) {
       askedWhilePreparing.add(environmentId)
     }
-    await prepareBrowserClientHost(environmentId, awaitingPreference)
+    queued.completion.resolve(prepareBrowserClientHost(environmentId, queued.preference))
+    return queued.completion.promise
   } else if (failure || lost) {
     retryReclaimAfterFailure(environmentId, failure?.error)
   } else if (reclaimRetries.has(environmentId)) {
