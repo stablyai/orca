@@ -8,7 +8,7 @@ import type {
   WorkspaceLayoutViolation
 } from '../../../src/shared/workspace-layout/invariants/workspace-layout-rule-types'
 import { checkWorkspaceLayoutModelRules } from '../../../src/shared/workspace-layout/invariants/workspace-layout-model-rules'
-import type { LiveWorkspace } from './workspace-layout-oracle-feed'
+import type { LiveWorkspace } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-feed'
 
 export type OraclePane = { leafId: string; ptyId: string | null }
 export type OracleTab = { id: string; kind: string; entityId: string; customTitle: string | null }

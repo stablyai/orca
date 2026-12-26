@@ -17,7 +17,7 @@ import {
 } from './helpers/packaged-old-orca'
 import { createDesktopMobilePairingOffer } from './helpers/paired-electron-client'
 import { pairMobileClient } from './helpers/paired-mobile-client'
-import { readPersistedProfileState } from './helpers/persisted-profile-state'
+import { readPersistedProfileState } from '../e2e/desktop/electron-fixtures/persisted-profile-state'
 import { waitForActiveWorktree, waitForSessionReady } from './helpers/store'
 import { waitForActiveTerminalManager } from './helpers/terminal'
 import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'

@@ -6,7 +6,7 @@ import {
   resolveActiveTabId,
   type ActivePaneHookDescriptor,
   type PaneIdentitySnapshot
-} from './terminal-pane-identity'
+} from '../../e2e/terminal/layout/terminal-pane-identity'
 import {
   discoverActivePtyId as discoverActivePtyIdImpl,
   waitForActivePaneHookDescriptor as waitForActivePaneHookDescriptorImpl
@@ -30,7 +30,7 @@ export { requestTerminalPaneClose } from './terminal-pane-operations'
 export {
   expectTerminalAccessibilityText,
   readTerminalAccessibilityText
-} from './terminal-accessibility-tree'
+} from '../../e2e/terminal/input/terminal-accessibility-tree'
 
 export {
   getTerminalContent,

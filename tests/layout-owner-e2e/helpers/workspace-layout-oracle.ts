@@ -17,13 +17,16 @@ import {
   liveLayoutModels,
   type LiveLayoutFeed,
   type LiveWorkspace
-} from './workspace-layout-oracle-feed'
+} from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-feed'
 import { compareClientToRuntime, compareDrawnToRuntime } from './workspace-layout-oracle-compare'
 import { readClientView, readDrawnLayout, type ClientView } from './workspace-layout-oracle-views'
 import { expectedDifferences, type ExpectedLayout } from './workspace-layout-oracle-expected'
 import { checkLayoutRoundTrip } from '../../../src/shared/workspace-layout/persistence/workspace-layout-round-trip-check'
-import { checkPaneMarkers } from './workspace-layout-oracle-markers'
-import { installRemountCounter, readRemountCounts } from './workspace-layout-oracle-watch'
+import { checkPaneMarkers } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-markers'
+import {
+  installRemountCounter,
+  readRemountCounts
+} from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-watch'
 
 export type OracleCheck =
   | 'rules'

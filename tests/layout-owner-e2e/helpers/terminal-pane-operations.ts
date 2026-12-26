@@ -3,7 +3,7 @@ import {
   getTerminalContent,
   readPaneIdentitySnapshot,
   resolveActiveTabId
-} from './terminal-pane-identity'
+} from '../../e2e/terminal/layout/terminal-pane-identity'
 import {
   REQUEST_ACTIVE_TERMINAL_PANE_CLOSE_EVENT,
   REQUEST_ACTIVE_TERMINAL_PANE_SPLIT_EVENT

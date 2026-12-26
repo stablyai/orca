@@ -1,6 +1,9 @@
 import type { Page } from '@stablyai/playwright-test'
 import { expect } from '@stablyai/playwright-test'
-import type { BrowserTabSummary, ExplorerFileSummary } from './runtime-types'
+import type {
+  BrowserTabSummary,
+  ExplorerFileSummary
+} from '../../e2e/desktop/renderer-probes/runtime-types'
 
 export async function getStoreState<T>(page: Page, selector: string): Promise<T> {
   return page.evaluate((selector) => {

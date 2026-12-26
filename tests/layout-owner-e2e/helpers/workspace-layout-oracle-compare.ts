@@ -1,7 +1,7 @@
 // Compare runtime layout to each view, excluding viewer-owned selection, focus and sizes.
 
 import { isTerminalOwnerPartition } from '../../../src/shared/workspace-layout/terminal-topology/terminal-owner-invariants'
-import type { LiveWorkspace } from './workspace-layout-oracle-feed'
+import type { LiveWorkspace } from '../../e2e/layout/workspace-oracle/workspace-layout-oracle-feed'
 import type { ClientView, DrawnLayout, DrawnTerminalSurface } from './workspace-layout-oracle-views'
 
 type RuntimeTab = {

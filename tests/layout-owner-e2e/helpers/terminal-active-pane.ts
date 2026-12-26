@@ -1,10 +1,10 @@
 import { expect, type Page } from '@stablyai/playwright-test'
-import { buildFreshShellProbeInputSequence } from '../terminal-probe-input-sequence'
+import { buildFreshShellProbeInputSequence } from '../../e2e/terminal/input/terminal-probe-input-sequence'
 import {
   getTerminalContent,
   resolveActiveTabId,
   type ActivePaneHookDescriptor
-} from './terminal-pane-identity'
+} from '../../e2e/terminal/layout/terminal-pane-identity'
 
 export async function waitForActivePaneHookDescriptor(
   page: Page,
