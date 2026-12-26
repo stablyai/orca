@@ -16,7 +16,8 @@ import type {
   KeybindingActionId,
   KeybindingDefinition,
   KeybindingInput,
-  KeybindingOverrides
+  KeybindingOverrides,
+  KeybindingPlatform
 } from '../../../../../shared/keybindings/types'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -40,7 +41,7 @@ import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const isMac = navigator.userAgent.includes('Mac')
-const SHORTCUT_EDITOR_PLATFORM: NodeJS.Platform = isMac
+const SHORTCUT_EDITOR_PLATFORM: KeybindingPlatform = isMac
   ? 'darwin'
   : navigator.userAgent.includes('Windows')
     ? 'win32'

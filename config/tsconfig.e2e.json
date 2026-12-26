@@ -8,10 +8,14 @@
     "../tests/**/*.ts",
     "../tests/**/*.tsx",
     "../src/renderer/src/env.d.ts",
+    "../src/renderer/src/lib/editor/monaco/monaco-internal-module-types.ts",
     "../src/types/**/*"
   ],
   "exclude": ["../tests/e2e/.cross-version-checkouts/**"],
   "compilerOptions": {
+    "noImplicitAny": true,
+    // Build scripts are .mjs; infer their types instead of hand-writing declarations.
+    "allowJs": true,
     "allowImportingTsExtensions": true,
     // Why: specs run browser code inside page.evaluate, so the DOM lib has to be visible here
     // even though the harness itself is Node.
