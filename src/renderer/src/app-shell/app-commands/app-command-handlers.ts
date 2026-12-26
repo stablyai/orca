@@ -2,10 +2,8 @@ import * as rightSidebarVisibility from '@/store/slices/right-sidebar/right-side
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
-import { requestScrollToCurrentWorkspaceRevealAndRename } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
-import { toast } from 'sonner'
-import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
-import { workspaceRenameUnsupportedReason } from '@/lib/app-commands/workspace-rename-target'
+import { renameCurrentWorkspace, revealCurrentWorkspace } from './current-workspace-sidebar-actions'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { setShowSleepingWorkspacesKeepingActiveRow } from '@/components/sidebar/worktree-list/controls/sleeping-workspaces-visibility'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
@@ -203,22 +201,20 @@ export function createAppCommandHandlers(
       }
     ],
     [
+      'sidebar.revealCurrent',
+      // Falls through where the crosshair is absent: the floating panel and popped-out windows.
+      () =>
+        !floatingWorkspaceFocused &&
+        !isSecondaryAppWindow() &&
+        claim('sidebar.revealCurrent', revealCurrentWorkspace)
+    ],
+    [
       'workspace.rename',
       () => {
         if (!workspaceChromeActive || floatingWorkspaceFocused || !activeWorktreeId) {
           return false
         }
-        return claim('workspace.rename', () => {
-          // A bot's or group's page is its home, not a worktree: say so rather than rename
-          // something else or queue a Projects reveal that can never land.
-          const unsupported = workspaceRenameUnsupportedReason(readSidebarRevealTarget())
-          if (unsupported) {
-            toast.info(unsupported)
-            return
-          }
-          useAppStore.getState().setSidebarOpen(true)
-          requestScrollToCurrentWorkspaceRevealAndRename()
-        })
+        return claim('workspace.rename', renameCurrentWorkspace)
       }
     ],
     [
