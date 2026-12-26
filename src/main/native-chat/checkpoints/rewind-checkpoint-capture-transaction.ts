@@ -192,13 +192,20 @@ export async function executeRewindCheckpointCapture(input: {
   const latest = await storage
     .read({ kind: 'latest-ready', sessionId, cwd, wslDistro }, input.signal)
     .catch(() => null)
+  let differsFromHead = false
   if (
     latest &&
     latest.checkpointRef !== checkpointRef &&
     latest.folderTarget === baseRow.folderTarget &&
-    (await copyGitCheckpointRefIfUnchanged(target, latest.checkpointRef, checkpointRef).catch(
-      () => false
-    ))
+    (await copyGitCheckpointRefIfUnchanged(
+      target,
+      latest.checkpointRef,
+      checkpointRef,
+      true,
+      () => {
+        differsFromHead = true
+      }
+    ).catch(() => false))
   ) {
     timeouts.clear(lockKey)
     await saveRow(
@@ -211,7 +218,7 @@ export async function executeRewindCheckpointCapture(input: {
     )
     return
   }
-  const captured = await captureGitCheckpoint(target, checkpointRef)
+  const captured = await captureGitCheckpoint(target, checkpointRef, { differsFromHead })
   timeouts.clear(lockKey)
   await saveRow(
     {
