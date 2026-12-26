@@ -3,10 +3,13 @@ import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
+import { prepareDirectWorkItemSetup } from '@/lib/workspace/creation/work-item/direct-work-item-setup'
 import { resolveCreatedWorkspaceOtherOwner } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { reviewSetupTrustMismatch } from '@/store/slices/worktrees/create/created-worktree-setup-trust'
+import type { Worktree } from '#shared/worktree/types'
+import { pickApprovedSetupHashes } from '#shared/worktree/creation/approved-setup-hashes'
 import {
   carryWorkspaceForkChanges,
   readWorkspaceForkStatus,
@@ -62,7 +65,7 @@ function notifyOmittedChanges(omitted: readonly string[]): void {
 /** Resolves to whether the workspace may open; nothing runs in it while a failed copy is undecided. */
 async function carryChangesOrAsk(
   source: ResolvedForkSource,
-  childId: string,
+  child: Worktree,
   hooks: WorkspaceAgentForkHooks
 ): Promise<boolean> {
   const newRequest = (): WorkspaceForkCarryRequest => ({
@@ -72,7 +75,7 @@ async function carryChangesOrAsk(
   let request = newRequest()
   for (;;) {
     hooks.onPhase('copying')
-    const carried = await carryWorkspaceForkChanges(source, childId, request)
+    const carried = await carryWorkspaceForkChanges(source, child, request)
     if (carried.ok) {
       if (carried.omitted) {
         notifyOmittedChanges(carried.omitted)
@@ -150,10 +153,18 @@ async function createForkOnSource(
     )
   }
 
+  // The host refuses to create a workspace whose project asks about setup, unless it gets an answer.
+  const setupDecision =
+    source.repo.hookSettings?.setupRunPolicy === 'ask'
+      ? await prepareDirectWorkItemSetup(source.repo, source.hostId)
+      : 'inherit'
+  if (setupDecision === 'cancelled' || setupDecision === 'review-request') {
+    return null
+  }
   const setup = await confirmWorkspaceSetupDecision(
     useAppStore.getState,
     source.repo.id,
-    'inherit',
+    setupDecision,
     source.hostId,
     () => false,
     undefined,
@@ -188,8 +199,16 @@ async function createForkOnSource(
       () => false
     ))
   // A paired host opens a new workspace's terminals itself, unless it is asked to wait.
-  const terminalsHeld =
-    source.target.kind === 'environment' && (await workspaceForkHostSupportsCarry(source))
+  const holdTerminals = await workspaceForkHostSupportsCarry(source)
+  const carry = options.carry && options.base === undefined
+  if (carry && !holdTerminals) {
+    throw new Error(
+      translate(
+        'components.agentSessionFork.carryNeedsHost',
+        'Copying changes requires a compatible workspace host.'
+      )
+    )
+  }
   hooks.onPhase('creating')
   const created = await useAppStore.getState().createWorktree({
     repoId: source.repo.id,
@@ -205,16 +224,12 @@ async function createForkOnSource(
     options: {
       executionHostId: source.hostId,
       ...(parent ? { parentWorktreeId: source.worktree.id } : {}),
-      ...(terminalsHeld ? { holdTerminals: true } : {}),
+      holdTerminals,
       ...pickApprovedSetupHashes(setup)
     }
   })
   const child = created.worktree
-  if (
-    options.carry &&
-    options.base === undefined &&
-    !(await carryChangesOrAsk(source, child.id, hooks))
-  ) {
+  if (carry && !(await carryChangesOrAsk(source, child, hooks))) {
     toast.warning(
       translate(
         'components.agentSessionFork.leftPaused',
@@ -224,10 +239,19 @@ async function createForkOnSource(
     return child.id
   }
   hooks.onPhase('starting')
+  if (holdTerminals) {
+    reviewSetupTrustMismatch(
+      useAppStore.getState,
+      source.repo.id,
+      source.hostId,
+      created,
+      source.target
+    )
+  }
   await openWorkspaceFork({
     source,
     child,
-    terminalsHeld,
+    terminalsHeld: holdTerminals && source.target.kind === 'environment',
     // Approval saved for the project carries no decision; the host checks it before returning setup.
     ...(created.setup && setup.trustDecision !== 'skip' ? { setup: created.setup } : {}),
     ...(created.defaultTabs

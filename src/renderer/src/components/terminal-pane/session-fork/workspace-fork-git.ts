@@ -8,12 +8,13 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import { runtimeTargetSupportsCapability } from '@/runtime/rpc/compatibility/runtime-target-capability'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
-import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../../shared/orchestration/orchestration-retry-request-id'
-import { GIT_WORKING_TREE_CARRY_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
+import { GIT_WORKING_TREE_CARRY_CAPABILITY } from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import {
   normalizeWorkingTreeCarryResult,
   type WorkingTreeCarryResult
-} from '../../../../../shared/git/working-tree-carry/working-tree-carry-result'
+} from '#shared/git/working-tree-carry/working-tree-carry-result'
+import type { Worktree } from '#shared/worktree/types'
 import type { resolveWorkspaceForkSource } from './workspace-fork-source'
 
 type ResolvedSource = NonNullable<ReturnType<typeof resolveWorkspaceForkSource>>
@@ -62,12 +63,13 @@ export type WorkspaceForkCarryRequest = { id: string; unconfirmed: boolean }
 
 export async function carryWorkspaceForkChanges(
   source: ResolvedSource,
-  targetWorktreeId: string,
+  child: Pick<Worktree, 'id' | 'instanceId'>,
   request: WorkspaceForkCarryRequest
 ): Promise<Extract<WorkingTreeCarryResult, { ok: true }> | WorkspaceForkCarryFailure> {
   let sent = false
   const params = {
-    worktree: toRuntimeWorktreeSelector(targetWorktreeId),
+    worktree: toRuntimeWorktreeSelector(child.id),
+    worktreeInstanceId: child.instanceId,
     sourceWorktree: toRuntimeWorktreeSelector(source.worktree.id),
     clientMutationId: request.id,
     ...(request.unconfirmed ? { clientMutationReplayOnly: true } : {})

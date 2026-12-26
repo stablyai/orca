@@ -26180,6 +26180,7 @@
       "sshRouteUnavailable": "이 SSH 대상에서 워크스페이스를 포크하려면 Orca 호스트 연결이 필요합니다.",
       "starting": "워크스페이스 여는 중…",
       "statusUnavailable": "원본 브랜치와 커밋을 읽지 못했습니다.",
+      "terminalsUnconfirmed": "새 워크스페이스에서 설정 또는 일부 탭이 시작되지 않았을 수 있습니다.",
       "title": "에이전트 세션 포크",
       "transcript": "터미널 컨텍스트를 초안으로"
     }

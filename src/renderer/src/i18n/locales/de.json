@@ -27229,6 +27229,7 @@
       "sshRouteUnavailable": "Dieses SSH-Ziel benötigt eine Orca-Host-Verbindung, um einen Arbeitsbereich abzuzweigen.",
       "starting": "Arbeitsbereich wird geöffnet…",
       "statusUnavailable": "Der ursprüngliche Branch und Commit konnten nicht gelesen werden.",
+      "terminalsUnconfirmed": "Im neuen Arbeitsbereich wurden die Einrichtung oder einige Tabs möglicherweise nicht gestartet.",
       "title": "Agentensitzung abzweigen",
       "transcript": "Terminal-Kontext als Entwurf"
     }

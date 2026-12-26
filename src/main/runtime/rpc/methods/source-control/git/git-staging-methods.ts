@@ -5,7 +5,7 @@ import {
   GitFilePath,
   GitResolveConflict,
   GitWorkingTreeCarry
-} from '../../../../../../shared/rpc-contract/source-control/git-params'
+} from '#shared/rpc-contract/source-control/git-params'
 import { defineGitUserActMethod } from './git-user-act-method'
 
 export const GIT_STAGING_METHODS = [
@@ -17,6 +17,7 @@ export const GIT_STAGING_METHODS = [
     handler: async (params, { runtime }) =>
       runtime.carryRuntimeWorkingTreeChanges(params.sourceWorktree, params.worktree, {
         clientMutationId: params.clientMutationId,
+        targetInstanceId: params.worktreeInstanceId,
         replayOnly: params.clientMutationReplayOnly
       })
   }),

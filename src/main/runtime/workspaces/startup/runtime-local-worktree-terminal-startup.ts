@@ -78,7 +78,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   ports: RuntimeLocalWorktreeTerminalPorts
 }): Promise<RuntimeLocalWorktreeTerminalStartupResult> {
   const { request, repo, worktree, defaultTabs, startup, ports } = args
-  if (request.holdTerminals && !startup) {
+  if (request.holdTerminals) {
     return {
       ...(args.warning ? { warning: args.warning } : {}),
       ...(args.setup ? { returnedSetup: args.setup } : {}),

@@ -15,13 +15,13 @@ import {
   dispatchCreatedWorkspaceAgentLaunch,
   type CreatedWorkspaceOtherOwner
 } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import type { OwnershipSessionForkLaunchPayload } from '../../../../../shared/window-ownership/window-ownership-agent-launch'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { OwnershipSessionForkLaunchPayload } from '#shared/window-ownership/window-ownership-agent-launch'
 import type {
   WorktreeDefaultTabsLaunch,
   WorktreeSetupLaunch
-} from '../../../../../shared/worktree/creation/launch-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/worktree/creation/launch-types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   copyAgentSessionForkContext,
   type PreparedAgentSessionFork
@@ -110,23 +110,36 @@ function holdAgentUntilSetup(launch: ForkLaunch): ForkLaunch {
   }
 }
 
-/** Has a paired host open the terminals it held back; only the conversation is left to launch. */
+function notifyTerminalsUnconfirmed(detail?: string): void {
+  toast.warning(
+    translate(
+      'components.agentSessionFork.terminalsUnconfirmed',
+      'Setup or some tabs may not have started in the new workspace.'
+    ),
+    { description: detail }
+  )
+}
+
+/** Has a paired host open the terminals it held back. */
 async function startHeldTerminals(
   { source, child }: WorkspaceForkOpening,
   { conversation, setup, defaultTabs }: ForkLaunch
-): Promise<ForkLaunch> {
-  await callRuntimeRpc<unknown>(
+): Promise<void> {
+  const { tabsFailed } = await callRuntimeRpc(
     source.target,
     'worktree.startTerminals',
     {
       worktree: toRuntimeWorktreeSelector(child.id),
+      worktreeInstanceId: child.instanceId,
       ...(setup ? { setup } : {}),
       ...(defaultTabs ? { defaultTabs } : {}),
       agentFollows: conversation !== null
     },
     { timeoutMs: 60_000 }
   )
-  return { conversation }
+  if (tabsFailed) {
+    notifyTerminalsUnconfirmed()
+  }
 }
 
 async function openInOwnerWindow(
@@ -235,13 +248,17 @@ export async function openWorkspaceFork(opening: WorkspaceForkOpening): Promise<
     let launch = holdAgentUntilSetup({ conversation, setup, defaultTabs })
     if (opening.terminalsHeld) {
       try {
-        launch = await startHeldTerminals(opening, launch)
+        await startHeldTerminals(opening, launch)
       } catch (error) {
-        if (!otherOwner) {
-          revealFork(opening)
+        const failure = error instanceof Error ? error : new Error(String(error))
+        notifyTerminalsUnconfirmed(failure.message)
+        // An agent that waits for setup would wait forever.
+        if (launch.conversation !== conversation) {
+          unavailable = failure
+          launch = { conversation: null }
         }
-        throw error
       }
+      launch = { conversation: launch.conversation }
     }
     await (otherOwner ? openInOwnerWindow(opening, otherOwner, launch) : openHere(opening, launch))
     if (unavailable) {

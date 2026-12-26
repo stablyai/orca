@@ -1,4 +1,4 @@
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { WorkspaceAgentForkDialog } from './TerminalAgentSessionForkDialog'
 
 export default function SidebarAgentSessionForkDialog({

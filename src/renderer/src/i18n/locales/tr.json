@@ -27141,6 +27141,7 @@
       "sshRouteUnavailable": "Bu SSH hedefinde çalışma alanı fork'lamak için bir Orca ana makine bağlantısı gerekir.",
       "starting": "Çalışma alanı açılıyor…",
       "statusUnavailable": "Kaynak branch ve commit okunamadı.",
+      "terminalsUnconfirmed": "Yeni çalışma alanında kurulum veya bazı sekmeler başlamamış olabilir.",
       "title": "Ajan Oturumunu Fork'la",
       "transcript": "Taslak olarak terminal bağlamı"
     }

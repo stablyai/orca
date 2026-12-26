@@ -27287,6 +27287,7 @@
       "sshRouteUnavailable": "此 SSH 目標需要 Orca 主機連線才能派生工作區。",
       "starting": "正在開啟工作區…",
       "statusUnavailable": "無法讀取來源分支和提交。",
+      "terminalsUnconfirmed": "新工作區中的設定或部分分頁可能未啟動。",
       "title": "派生代理程式工作階段",
       "transcript": "將終端機上下文作為草稿"
     }

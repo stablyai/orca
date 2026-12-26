@@ -27222,6 +27222,7 @@
       "sshRouteUnavailable": "Cette cible SSH nécessite une connexion à un hôte Orca pour forker un espace de travail.",
       "starting": "Ouverture de l'espace de travail…",
       "statusUnavailable": "Impossible de lire la branche et le commit source.",
+      "terminalsUnconfirmed": "La configuration ou certains onglets n'ont peut-être pas été lancés dans le nouvel espace de travail.",
       "title": "Forker la session d'agent",
       "transcript": "Contexte du terminal comme brouillon"
     }

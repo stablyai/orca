@@ -26114,6 +26114,7 @@
       "sshRouteUnavailable": "この SSH ターゲットでワークスペースをフォークするには、Orca ホスト接続が必要です。",
       "starting": "ワークスペースを開いています…",
       "statusUnavailable": "元のブランチとコミットを読み取れませんでした。",
+      "terminalsUnconfirmed": "新しいワークスペースで、設定または一部のタブが開始されていない可能性があります。",
       "title": "Agent セッションをフォーク",
       "transcript": "ターミナルコンテキストを下書きにする"
     }

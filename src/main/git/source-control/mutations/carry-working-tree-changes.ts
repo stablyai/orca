@@ -1,10 +1,11 @@
 import { resolve } from 'node:path'
-import { carryWorkingTreeChanges } from '../../../../shared/git/working-tree-carry/working-tree-change-carry'
-import type { WorkingTreeCarryResult } from '../../../../shared/git/working-tree-carry/working-tree-carry-result'
+import { carryWorkingTreeChanges } from '#shared/git/working-tree-carry/working-tree-change-carry'
+import type { WorkingTreeCarryResult } from '#shared/git/working-tree-carry/working-tree-carry-result'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
+import { checkIgnoredPaths } from '../ignores/check-ignored-paths'
 import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
 import {
   copyNodeWorkingTreeEntry,
@@ -47,6 +48,7 @@ export async function carryLocalWorkingTreeChanges(
                 wslDistro: options.wslDistro
               }
             ),
+          findIgnored: (root, paths) => checkIgnoredPaths(root, paths, options),
           sumEntrySizes: sumNodeEntrySizes,
           copyEntry: copyNodeWorkingTreeEntry,
           isOccupied: isNodeWorkingTreePathOccupied,

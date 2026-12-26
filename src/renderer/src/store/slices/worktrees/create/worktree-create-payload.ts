@@ -50,7 +50,8 @@ export type CreateWorktreeCallOptions = {
   }
   legacyStartup?: () => WorktreeStartupLaunch | undefined
   setupOnly?: boolean
-  /** A paired host leaves setup and default tabs to `worktree.startTerminals`. */
+  /** The caller opens setup, its review and the default tabs later. A paired host leaves them to
+   *  `worktree.startTerminals`. */
   holdTerminals?: boolean
   hookTrustContext?: 'vm'
   /** Hash of the confirmed setup content; see CreateWorktreeArgs. */

@@ -26180,6 +26180,7 @@
       "sshRouteUnavailable": "此 SSH 目标需要 Orca 主机连接才能派生工作区",
       "starting": "正在打开工作区…",
       "statusUnavailable": "无法读取源分支和提交",
+      "terminalsUnconfirmed": "新工作区中的设置或部分标签页可能未启动",
       "title": "派生智能体会话",
       "transcript": "将终端上下文作为草稿"
     }

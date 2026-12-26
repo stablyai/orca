@@ -1,14 +1,12 @@
 import { errorMessage } from '../../errors/error-message'
 import { readGitCommandFailureStderr } from '../commands/git-command-failure-text'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { restoreTreePaths } from './snapshot-tree-path-restore'
+import { CARRY_IDENTITY, keepOutOfSnapshot } from './snapshot-tree-path-restore'
 import type { WorkingTreeCarryResult } from './working-tree-carry-result'
 
 export const CARRY_MAX_UNTRACKED_FILES = 2000
 export const CARRY_MAX_UNTRACKED_BYTES = 200 * 1024 * 1024
 const CARRY_DETAIL_MAX_LENGTH = 500
-// Why: old Git needs a committer identity for temporary commits; -c crosses WSL where env doesn't.
-const CARRY_IDENTITY = ['-c', 'user.name=Orca', '-c', 'user.email=orca@localhost']
 
 // Why: the io refuses to follow a symlinked parent folder; tagged so the carry knows nothing was written.
 export const CARRY_SYMLINKED_ANCESTOR_CODE = 'CARRY_SYMLINKED_ANCESTOR'
@@ -19,6 +17,8 @@ export type WorkingTreeCarryIo = {
   git: WorkingTreeCarryGit
   /** Relative paths of the links Orca placed in this worktree. */
   findSharedLinks: (root: string) => Promise<readonly string[]>
+  /** Which paths the ignore rules of this worktree match. */
+  findIgnored: (root: string, relativePaths: string[]) => Promise<string[]>
   /** Entries that no longer exist count as zero. */
   sumEntrySizes: (root: string, relativePaths: readonly string[]) => Promise<number>
   /** Resolves to the entry's size, or to null, writing nothing, when it no longer exists. */
@@ -109,19 +109,12 @@ async function runForPaths(
   return output
 }
 
-/** Rebuilds the snapshot with `paths` as they are in `base`, so their edits never reach the child. */
-async function keepOutOfSnapshot(
-  io: WorkingTreeCarryIo,
-  targetPath: string,
-  snapshot: string,
-  base: string,
-  paths: readonly string[]
-): Promise<string> {
-  const tree = await restoreTreePaths(io.git, targetPath, snapshot, base, paths)
-  const parents = ['-p', base, '-p', `${snapshot}^2`]
-  return (
-    await io.git([...CARRY_IDENTITY, 'commit-tree', tree, ...parents, '-m', 'Orca'], targetPath)
-  ).trim()
+async function filterAsync<T>(
+  items: readonly T[],
+  keep: (item: T) => Promise<boolean>
+): Promise<T[]> {
+  const kept = await Promise.all(items.map(keep))
+  return items.filter((_, index) => kept[index])
 }
 
 // Why: stash create/apply moves tracked edits as git objects (binary-safe, Git 2.25) without touching the source.
@@ -255,23 +248,33 @@ async function carryChanges(
     ...[...removedFromIndex].filter((path) => !untrackedPaths.has(path))
   ]
   // Stash records these too, but an ignored file must not reach the child, where it is tracked.
-  const ignoredEdits = splitNulSeparated(
-    await runForPaths(
-      io.git,
-      sourcePath,
-      ['ls-files', '--others', '--ignored', '--exclude-standard', '-z'],
-      [...removedFromIndex]
-    )
-  )
-  if (ignoredEdits.length > 0) {
+  const ignoredEdits = await io.findIgnored(sourcePath, [...removedFromIndex])
+  // Only Git can replace the old name of a case-only rename, which is still on disk.
+  const renamedInPlace =
+    removedFromIndex.size > 0
+      ? await filterAsync(
+          stashAddedPaths,
+          async (path) =>
+            (await io.isOccupied(targetPath, path, deletedByStash)) &&
+            !(await io.isOccupied(targetPath, path, replacedPaths))
+        )
+      : []
+  // Applying a stash replaces ignored files without asking, so it must not create any.
+  const leftToStash = new Set(renamedInPlace)
+  const addedPaths = stashAddedPaths.filter((path) => !leftToStash.has(path))
+  const keptOut = [...ignoredEdits, ...addedPaths]
+  if (keptOut.length > 0) {
     stashCommit = await keepOutOfSnapshot(
-      io,
+      io.git,
       targetPath,
       stashCommit,
       targetHead.trim(),
-      ignoredEdits
+      keptOut,
+      renamedInPlace.length === 0
     )
   }
+  const submodules = new Set(changedSubmodules)
+  const addedFiles = addedPaths.filter((path) => !submodules.has(path))
   const [stillAtTargetHead, stillClean] = await Promise.all([
     io.git(['rev-parse', 'HEAD'], targetPath),
     readTargetStatus(io, targetPath, targetLinks)
@@ -288,7 +291,10 @@ async function carryChanges(
       mayHaveWritten = true
       // Why: stash.index=true would leave these changes staged in the child.
       await io.git(['-c', 'stash.index=false', 'stash', 'apply', stashCommit], targetPath)
-      await runForPaths(io.git, targetPath, ['reset', '-q', targetHead.trim()], stashAddedPaths)
+      await runForPaths(io.git, targetPath, ['reset', '-q', targetHead.trim()], renamedInPlace)
+    }
+    for (const relativePath of addedFiles) {
+      await io.copyEntry(sourcePath, targetPath, relativePath, Number.POSITIVE_INFINITY)
     }
     for (const relativePath of untrackedToCopy) {
       try {

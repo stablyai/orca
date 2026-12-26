@@ -27316,6 +27316,7 @@
       "sshRouteUnavailable": "This SSH target needs an Orca host connection to fork a workspace.",
       "starting": "Opening workspace…",
       "statusUnavailable": "Could not read the source branch and commit.",
+      "terminalsUnconfirmed": "Setup or some tabs may not have started in the new workspace.",
       "title": "Fork Agent Session",
       "transcript": "Terminal context as a draft"
     }

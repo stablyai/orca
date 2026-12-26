@@ -26566,6 +26566,7 @@
       "sshRouteUnavailable": "Este destino SSH necesita una conexión a un host de Orca para bifurcar un espacio de trabajo.",
       "starting": "Abriendo espacio de trabajo…",
       "statusUnavailable": "No se pudieron leer la rama y el commit de origen.",
+      "terminalsUnconfirmed": "Es posible que la configuración o algunas pestañas no se hayan iniciado en el nuevo espacio de trabajo.",
       "title": "Bifurcar sesión del agente",
       "transcript": "Contexto del terminal como borrador"
     }

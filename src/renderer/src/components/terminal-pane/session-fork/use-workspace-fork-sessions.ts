@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   workspaceForkSessions,
   workspaceLiveForkRows,

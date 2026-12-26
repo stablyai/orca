@@ -5,9 +5,9 @@ import {
   getRepoExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
+} from '#shared/execution-host/execution-host'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 
 export type WorkspaceForkSource = {
   worktreeId: string

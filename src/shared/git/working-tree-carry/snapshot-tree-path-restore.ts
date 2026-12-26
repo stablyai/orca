@@ -1,7 +1,15 @@
 import type { WorkingTreeCarryGit } from './working-tree-change-carry'
 
+// Why: old Git needs a committer identity for temporary commits; -c crosses WSL where env doesn't.
+export const CARRY_IDENTITY = ['-c', 'user.name=Orca', '-c', 'user.email=orca@localhost']
+
 /** Entry name to `<mode> <type> <oid>`. */
 type TreeEntries = Map<string, string>
+
+// --missing: a partial clone may not have every object yet.
+async function writeTree(git: WorkingTreeCarryGit, root: string, listing: string): Promise<string> {
+  return (await git(['mktree', '-z', '--missing'], root, listing)).trim()
+}
 
 async function readTreeEntries(
   git: WorkingTreeCarryGit,
@@ -9,9 +17,12 @@ async function readTreeEntries(
   tree: string | undefined
 ): Promise<TreeEntries> {
   const listing = tree ? await git(['ls-tree', '--full-tree', '-z', tree], root) : ''
-  // Git output is decoded as UTF-8, so writing such a name back would rename the file.
+  // Git output is decoded as UTF-8; a name that did not survive it would come back renamed.
   if (listing.includes('\uFFFD')) {
-    throw new Error('A changed folder has a file name that is not valid UTF-8.')
+    const original = (await git(['rev-parse', `${tree}^{tree}`], root)).trim()
+    if ((await writeTree(git, root, listing)) !== original) {
+      throw new Error('A changed folder has a file name that is not valid UTF-8.')
+    }
   }
   const lines = listing.split('\0').filter((line) => line.length > 0)
   return new Map(
@@ -27,14 +38,16 @@ function folderTree(entries: TreeEntries, name: string): string | undefined {
   return type === 'tree' ? oid : undefined
 }
 
-/** Copy of `tree` with `paths` as they are in `baseTree`. Uses tree objects only, never an index. */
-export async function restoreTreePaths(
+/** Copy of `tree` with `paths` as they are in `baseTree`, or null when nothing is left in it.
+ *  Uses tree objects only, never an index. `listsEveryAddition`: `paths` names all that `baseTree` lacks. */
+async function restoreTreePaths(
   git: WorkingTreeCarryGit,
   root: string,
   tree: string | undefined,
   baseTree: string | undefined,
-  paths: readonly string[]
-): Promise<string> {
+  paths: readonly string[],
+  listsEveryAddition: boolean
+): Promise<string | null> {
   const [entries, baseEntries] = await Promise.all([
     readTreeEntries(git, root, tree),
     readTreeEntries(git, root, baseTree)
@@ -55,16 +68,44 @@ export async function restoreTreePaths(
     }
   }
   for (const [folder, inner] of pathsByFolder) {
+    if (listsEveryAddition && !folderTree(baseEntries, folder)) {
+      entries.delete(folder)
+      continue
+    }
     const restored = await restoreTreePaths(
       git,
       root,
       folderTree(entries, folder),
       folderTree(baseEntries, folder),
-      inner
+      inner,
+      listsEveryAddition
     )
-    entries.set(folder, `040000 tree ${restored}`)
+    if (restored) {
+      entries.set(folder, `040000 tree ${restored}`)
+    } else {
+      entries.delete(folder)
+    }
   }
-  const listing = [...entries].map(([name, entry]) => `${entry}\t${name}\0`).join('')
-  // --missing: a partial clone may not have every object yet.
-  return (await git(['mktree', '-z', '--missing'], root, listing)).trim()
+  if (entries.size === 0) {
+    return null
+  }
+  return writeTree(git, root, [...entries].map(([name, entry]) => `${entry}\t${name}\0`).join(''))
+}
+
+/** Rebuilds the snapshot with `paths` as they are in `base`, so their edits never reach the child. */
+export async function keepOutOfSnapshot(
+  git: WorkingTreeCarryGit,
+  targetPath: string,
+  snapshot: string,
+  base: string,
+  paths: readonly string[],
+  listsEveryAddition: boolean
+): Promise<string> {
+  const tree =
+    (await restoreTreePaths(git, targetPath, snapshot, base, paths, listsEveryAddition)) ??
+    (await git(['mktree'], targetPath, '')).trim()
+  const parents = ['-p', base, '-p', `${snapshot}^2`]
+  return (
+    await git([...CARRY_IDENTITY, 'commit-tree', tree, ...parents, '-m', 'Orca'], targetPath)
+  ).trim()
 }

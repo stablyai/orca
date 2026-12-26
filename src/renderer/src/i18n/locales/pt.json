@@ -28480,6 +28480,7 @@
       "sshRouteUnavailable": "Este destino SSH precisa de uma conexão com um host do Orca para fazer fork de um espaço de trabalho.",
       "starting": "Abrindo espaço de trabalho…",
       "statusUnavailable": "Não foi possível ler a branch e o commit de origem.",
+      "terminalsUnconfirmed": "A configuração ou algumas abas podem não ter sido iniciadas no novo espaço de trabalho.",
       "title": "Fazer Fork da Sessão do Agente",
       "transcript": "Contexto do terminal como rascunho"
     }

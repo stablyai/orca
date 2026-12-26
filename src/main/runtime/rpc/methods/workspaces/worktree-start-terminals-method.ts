@@ -1,5 +1,5 @@
-import { getSetupRunnerCommandPlatformForPath } from '../../../../../shared/agent-launch/startup/setup-runner-command'
-import { WorktreeStartTerminals } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
+import { getSetupRunnerCommandPlatformForPath } from '#shared/agent-launch/startup/setup-runner-command'
+import { WorktreeStartTerminals } from '#shared/rpc-contract/workspaces/worktree-params'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { defineMethod, notShared } from '../../core'
 
@@ -7,10 +7,14 @@ export const WORKTREE_START_TERMINALS_METHOD = defineMethod({
   name: 'worktree.startTerminals',
   ...notShared('workspace'),
   params: WorktreeStartTerminals,
-  handler: async ({ worktree: selector, setup, defaultTabs, agentFollows }, context) => {
+  handler: async (params, context) => {
+    const { setup, defaultTabs, agentFollows } = params
     const { runtime } = context
-    const worktree = await runtime.showManagedWorktree(selector)
-    const { setupSpawned } = await runtime.provisionManagedWorktreeTerminals({
+    const worktree = await runtime.showManagedWorktree(params.worktree)
+    if (params.worktreeInstanceId && worktree.instanceId !== params.worktreeInstanceId) {
+      throw new Error('Another workspace replaced the one that was created.')
+    }
+    const { setupSpawned, failed } = await runtime.provisionManagedWorktreeTerminals({
       worktreeSelector: `id:${worktree.id}`,
       worktreeId: worktree.id,
       worktreePath: worktree.path,
@@ -30,6 +34,6 @@ export const WORKTREE_START_TERMINALS_METHOD = defineMethod({
     if (setup && !setupSpawned) {
       throw new Error('Could not start setup in this workspace.')
     }
-    return { started: true as const }
+    return { started: true as const, ...(failed ? { tabsFailed: true as const } : {}) }
   }
 })

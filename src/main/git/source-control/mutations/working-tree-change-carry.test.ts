@@ -12,6 +12,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,9 +22,10 @@ import {
   CARRY_SYMLINKED_ANCESTOR_CODE,
   carryWorkingTreeChanges,
   type WorkingTreeCarryIo
-} from '../../../../shared/git/working-tree-carry/working-tree-change-carry'
-import { normalizeWorkingTreeCarryResult } from '../../../../shared/git/working-tree-carry/working-tree-carry-result'
+} from '#shared/git/working-tree-carry/working-tree-change-carry'
+import { normalizeWorkingTreeCarryResult } from '#shared/git/working-tree-carry/working-tree-carry-result'
 import { openPinnedSubdirectory } from '../../../filesystem/pinned-subdirectory'
+import { checkIgnoredPaths } from '../ignores/check-ignored-paths'
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import {
   copyNodeWorkingTreeEntry,
@@ -52,6 +54,7 @@ const io: WorkingTreeCarryIo = {
   isOccupied: isNodeWorkingTreePathOccupied,
   isStandaloneRepository: isNodeStandaloneRepository,
   findSharedLinks: async () => [],
+  findIgnored: checkIgnoredPaths,
   findSymlinkedAncestor: findNodeSymlinkedAncestor
 }
 
@@ -273,12 +276,10 @@ describe('carryWorkingTreeChanges', () => {
     const result = await carryWorkingTreeChanges(
       {
         ...io,
-        git: async (args, cwd, stdin) => {
-          if (args.includes('--ignored')) {
-            writeFileSync(join(target, 'mine.txt'), 'mine\n')
-            git(target, 'add', 'mine.txt')
-          }
-          return io.git(args, cwd, stdin)
+        findIgnored: async (root, paths) => {
+          writeFileSync(join(target, 'mine.txt'), 'mine\n')
+          git(target, 'add', 'mine.txt')
+          return io.findIgnored(root, paths)
         }
       },
       source,
@@ -287,6 +288,40 @@ describe('carryWorkingTreeChanges', () => {
 
     expect(result).toEqual({ ok: false, reason: 'target_dirty' })
     expect(git(target, 'status', '--porcelain')).toBe('A  mine.txt\n')
+  })
+
+  it('never replaces ignored target files that appear before the changes are applied', async () => {
+    const { source, target } = createRepoWithChild({ '.gitignore': '.env\ncache/\n' })
+    mkdirSync(join(source, 'config'))
+    writeFileSync(join(source, '.env'), 'source\n')
+    writeFileSync(join(source, 'cache'), 'source\n')
+    writeFileSync(join(source, 'config', '.env'), 'source\n')
+    git(source, 'add', '--force', '.env', 'cache', 'config/.env')
+
+    const result = await carryWorkingTreeChanges(
+      {
+        ...io,
+        git: async (args, cwd, stdin) => {
+          if (args.includes('apply')) {
+            writeFileSync(join(target, '.env'), 'mine\n')
+            mkdirSync(join(target, 'cache'))
+            writeFileSync(join(target, 'cache', 'entry'), 'mine\n')
+          }
+          return io.git(args, cwd, stdin)
+        }
+      },
+      source,
+      target
+    )
+
+    expect(result).toMatchObject({ ok: false, reason: 'partially_applied' })
+    expect(readFileSync(join(target, '.env'), 'utf8')).toBe('mine\n')
+    expect(readFileSync(join(target, 'cache', 'entry'), 'utf8')).toBe('mine\n')
+    unlinkSync(join(target, '.env'))
+    rmSync(join(target, 'cache'), { recursive: true })
+    expect(await carryWorkingTreeChanges(io, source, target)).toMatchObject({ ok: true })
+    expect(readFileSync(join(target, 'config', '.env'), 'utf8')).toBe('source\n')
+    expect(git(target, 'diff', '--cached', '--name-only')).toBe('')
   })
 
   it('skips an untracked file deleted after it was listed', async () => {
@@ -399,27 +434,6 @@ describe('carryWorkingTreeChanges', () => {
     })
     expect(readFileSync(join(target, 'tracked.txt'), 'utf8')).toBe('new child edit\n')
     expect(readFileSync(join(target, 'copy-a.txt'), 'utf8')).toBe('a\n')
-  })
-
-  it('leaves a successfully written file intact when unstaging it fails', async () => {
-    const { source, target } = createRepoWithChild()
-    writeFileSync(join(source, 'staged-new.txt'), 'new\n')
-    git(source, 'add', 'staged-new.txt')
-    const interruptedIo: WorkingTreeCarryIo = {
-      ...io,
-      git: async (args, cwd) => {
-        if (cwd === target && args.includes('reset')) {
-          throw new Error('simulated index lock')
-        }
-        return io.git(args, cwd)
-      }
-    }
-
-    expect(await carryWorkingTreeChanges(interruptedIo, source, target)).toMatchObject({
-      ok: false,
-      reason: 'partially_applied'
-    })
-    expect(readFileSync(join(target, 'staged-new.txt'), 'utf8')).toBe('new\n')
   })
 
   it('copies an edited file left on disk after removal from the source index', async () => {

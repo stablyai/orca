@@ -25,21 +25,25 @@ export class RuntimeGitStagingCommands {
   carryRuntimeWorkingTreeChanges(
     sourceSelector: string,
     targetSelector: string,
-    request: { clientMutationId: string; replayOnly?: boolean }
+    {
+      targetInstanceId,
+      ...request
+    }: { clientMutationId: string; replayOnly?: boolean; targetInstanceId?: string }
   ): Promise<WorkingTreeCarryResult> {
     return this.carryResults.run(
       {
         ...request,
         scope: 'git.carryWorkingTreeChanges',
-        payload: { sourceSelector, targetSelector }
+        payload: { sourceSelector, targetSelector, targetInstanceId }
       },
-      () => this.startWorkingTreeCarry(sourceSelector, targetSelector)
+      () => this.startWorkingTreeCarry(sourceSelector, targetSelector, targetInstanceId)
     )
   }
 
   private async startWorkingTreeCarry(
     sourceSelector: string,
-    targetSelector: string
+    targetSelector: string,
+    targetInstanceId: string | undefined
   ): Promise<WorkingTreeCarryResult> {
     const [sourceResult, targetResult] = await Promise.allSettled([
       this.host.resolveRuntimeGitTarget(sourceSelector),
@@ -54,7 +58,8 @@ export class RuntimeGitStagingCommands {
       source.executionHostId !== target.executionHostId ||
       target.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
       source.worktree.repoId !== target.worktree.repoId ||
-      source.worktree.id === target.worktree.id
+      source.worktree.id === target.worktree.id ||
+      (targetInstanceId && target.worktree.instanceId !== targetInstanceId)
     ) {
       return { ok: false, reason: 'worktree_unavailable' }
     }

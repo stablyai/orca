@@ -1,5 +1,6 @@
 import { Suspense, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
@@ -23,7 +24,7 @@ export function AgentSessionForkSurface(): React.JSX.Element | null {
           setStarted(null)
           const state = useAppStore.getState()
           if (state.activeModal === 'agent-session-fork' && state.modalData === request) {
-            state.closeModal()
+            appStoreActions.closeModal()
           }
         }}
       />

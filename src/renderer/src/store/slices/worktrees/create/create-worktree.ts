@@ -173,14 +173,16 @@ export function createCreateWorktree(
           }
           const { result } = outcome
           showWorktreeCreateWarningToast(result.warning)
-          reviewSetupTrustMismatch(
-            get,
-            repoId,
-            creationHostId,
-            result,
-            target,
-            options?.hookTrustContext
-          )
+          if (!options?.holdTerminals) {
+            reviewSetupTrustMismatch(
+              get,
+              repoId,
+              creationHostId,
+              result,
+              target,
+              options?.hookTrustContext
+            )
+          }
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
           return { ...result, worktree: adoptedWorktree }
         } catch (error) {

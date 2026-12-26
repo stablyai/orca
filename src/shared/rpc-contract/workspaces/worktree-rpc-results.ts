@@ -59,4 +59,5 @@ export type WorktreeRpcResults = {
   'worktree.runApprovedSetup': RunApprovedWorktreeSetupResult
   'worktree.set': { worktree: WorktreeWithLineage; warnings?: WorkspaceStatusWarning[] }
   'worktree.show': { worktree: Worktree }
+  'worktree.startTerminals': { started: true; tabsFailed?: true }
 }

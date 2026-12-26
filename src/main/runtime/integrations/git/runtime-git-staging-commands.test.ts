@@ -91,4 +91,16 @@ describe.skipIf(process.platform === 'win32')('RuntimeGitStagingCommands (real G
     ])
     expect(await carry(check)).toEqual(copied)
   })
+
+  it('copies nothing into another workspace that took the path of the requested one', async () => {
+    git('worktree', 'add', '-q', '-b', 'child', child)
+
+    expect(
+      await commands().carryRuntimeWorkingTreeChanges('wt-1', 'wt-child', {
+        clientMutationId: 'request-1',
+        targetInstanceId: 'replaced'
+      })
+    ).toEqual({ ok: false, reason: 'worktree_unavailable' })
+    expect(git('-C', child, 'status', '--porcelain')).toBe('')
+  })
 })

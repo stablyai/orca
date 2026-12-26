@@ -142,6 +142,8 @@ export const WorktreeRunApprovedSetup = lazyZodSchema(() =>
 /** Opens what a create with `holdTerminals` returned. */
 export const WorktreeStartTerminals = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    // Refuses another workspace that took the same path since the caller created this one.
+    worktreeInstanceId: OptionalString,
     setup: z
       .object({
         cwd: OptionalString,

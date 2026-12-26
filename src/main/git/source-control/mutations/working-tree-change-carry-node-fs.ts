@@ -2,8 +2,8 @@ import { constants as fsConstants, type Stats } from 'node:fs'
 import { lstat, open, readdir, readlink, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openPinnedSubdirectory } from '../../../filesystem/pinned-subdirectory'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { CARRY_SYMLINKED_ANCESTOR_CODE } from '../../../../shared/git/working-tree-carry/working-tree-change-carry'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { CARRY_SYMLINKED_ANCESTOR_CODE } from '#shared/git/working-tree-carry/working-tree-change-carry'
 
 // Why: git reports paths with '/', so split before joining with the host separator.
 function resolveEntryPath(root: string, relativePath: string): string {

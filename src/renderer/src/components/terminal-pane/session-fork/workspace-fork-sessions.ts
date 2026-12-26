@@ -1,14 +1,14 @@
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '@/store/types'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentSessionRecord
-} from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AiVaultResumeCommandSession } from '../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { AiVaultResumeCommandSession } from '#shared/ai-vault/resume/ai-vault-resume-startup'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type WorkspaceForkSession = {
   key: string
