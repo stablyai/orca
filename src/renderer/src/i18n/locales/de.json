@@ -9300,10 +9300,7 @@
           "0e0e6764af": "Enthaltene Projekte",
           "55f75628c0": "Projektordner auf dem Datenträger werden nicht gelöscht.",
           "removeContainedProjects_one": "{{count}} enthaltenes Projekt entfernen",
-          "removeContainedProjects_other": "{{count}} enthaltene Projekte entfernen",
-          "deleteGroupDescription": "<name>{{name}}</name> löschen.",
-          "moreProjects_one": "+{{count}} weiteres",
-          "moreProjects_other": "+{{count}} weitere"
+          "removeContainedProjects_other": "{{count}} enthaltene Projekte entfernen"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Abbrechen",

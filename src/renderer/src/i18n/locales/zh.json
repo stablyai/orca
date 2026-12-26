@@ -8144,10 +8144,7 @@
           "0e0e6764af": "包含的项目",
           "55f75628c0": "不会删除磁盘上的项目文件夹",
           "removeContainedProjects_other": "移除包含的 {{count}} 个项目",
-          "deleteGroupDescription": "删除 <name>{{name}}</name>",
-          "moreProjects_other": "另有 {{count}} 个",
-          "removeContainedProjects_one": "移除包含的 {{count}} 个项目",
-          "moreProjects_one": "+另外 {{count}} 个"
+          "removeContainedProjects_one": "移除包含的 {{count}} 个项目"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "取消",

@@ -9225,10 +9225,7 @@
           "0e0e6764af": "İçerdiği projeler",
           "55f75628c0": "Diskteki proje klasörleri silinmez.",
           "removeContainedProjects_other": "İçerdiği {{count}} projeyi kaldır",
-          "removeContainedProjects_one": "İçerdiği {{count}} projeyi kaldır",
-          "deleteGroupDescription": "<name>{{name}}</name> silinecek.",
-          "moreProjects_other": "+{{count}} tane daha",
-          "moreProjects_one": "+{{count}} tane daha"
+          "removeContainedProjects_one": "İçerdiği {{count}} projeyi kaldır"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "İptal",

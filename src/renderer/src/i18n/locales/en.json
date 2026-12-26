@@ -9328,10 +9328,7 @@
           "0e0e6764af": "Contained projects",
           "55f75628c0": "Project folders on disk are not deleted.",
           "removeContainedProjects_one": "Remove {{count}} contained project",
-          "removeContainedProjects_other": "Remove {{count}} contained projects",
-          "deleteGroupDescription": "Delete <name>{{name}}</name>.",
-          "moreProjects_one": "+{{count}} more",
-          "moreProjects_other": "+{{count}} more"
+          "removeContainedProjects_other": "Remove {{count}} contained projects"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Cancel",

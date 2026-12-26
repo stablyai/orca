@@ -9017,11 +9017,7 @@
           "55f75628c0": "Les dossiers de projets sur le disque ne sont pas supprimés.",
           "removeContainedProjects_one": "Retirer {{count}} projet du groupe",
           "removeContainedProjects_other": "Retirer {{count}} projets du groupe",
-          "removeContainedProjects_many": "Retirer {{count}} projets du groupe",
-          "deleteGroupDescription": "Supprimer <name>{{name}}</name>.",
-          "moreProjects_one": "+{{count}} de plus",
-          "moreProjects_other": "+{{count}} de plus",
-          "moreProjects_many": "+{{count}} de plus"
+          "removeContainedProjects_many": "Retirer {{count}} projets du groupe"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Annuler",
