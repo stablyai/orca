@@ -47,5 +47,5 @@ export function createAccountPaneMoves({
     claudeRestartNoteOf: (pty) => claude.restartNoteOf(pty),
     wslDistroOf: (ptyId) => ptyHost.wslDistroOf(ptyId)
   })
-  return { claude, claudeSwitchNotices, antigravity, mcpStale }
+  return { claude, claudeSwitchNotices, hasNoWindow, antigravity, mcpStale }
 }

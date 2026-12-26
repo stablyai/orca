@@ -21,6 +21,7 @@ import {
   claudeAccountSwitchCopy,
   antigravityAccountSwitchCopy
 } from '@/lib/provider-accounts/account-switch-copy'
+import { hasUsableWslAccounts, showsClaudeTerminalsSetting } from './accounts-claude-search'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { Tooltip, TooltipTrigger, TooltipContent } from '../../ui/tooltip'
@@ -73,6 +74,11 @@ export function ProviderSettings({
   const claude = provider === 'claude' && !isRemoteAccountScope
   const agy =
     provider === 'antigravity' && !isRemoteAccountScope && accountRuntime.runtime === 'host'
+  const claudeTerminals =
+    claude &&
+    showsClaudeTerminalsSetting(
+      hasUsableWslAccounts({ ...model, shownWslDistro: accountRuntime.wslDistro })
+    )
   const [target, setTarget] = useState<'dialog' | 'terminals' | 'polling' | null>(null)
   const terminals = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('terminals'))
   const polling = useSettingsTargetReveal<HTMLSpanElement>(() => setTarget('polling'))
@@ -106,7 +112,9 @@ export function ProviderSettings({
   }
   return (
     <Dialog open={target !== null} onOpenChange={(open) => setTarget(open ? 'dialog' : null)}>
-      {(claude || agy) && <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />}
+      {(claudeTerminals || agy) && (
+        <span hidden id={`accounts-${provider}-terminals`} ref={terminals} />
+      )}
       {claude && <span hidden id="accounts-claude-polling" ref={polling} />}
       <Tooltip>
         <TooltipTrigger asChild>
@@ -153,11 +161,15 @@ export function ProviderSettings({
           )}
           {claude && (
             <>
-              <RunningSessionSwitchSetting
-                copy={claudeAccountSwitchCopy(t)}
-                value={settings.claudeAccountSwitchRunningSessions}
-                onChange={(value) => updateSettings({ claudeAccountSwitchRunningSessions: value })}
-              />
+              {claudeTerminals && (
+                <RunningSessionSwitchSetting
+                  copy={claudeAccountSwitchCopy(t)}
+                  value={settings.claudeAccountSwitchRunningSessions}
+                  onChange={(value) =>
+                    updateSettings({ claudeAccountSwitchRunningSessions: value })
+                  }
+                />
+              )}
               <ClaudeOAuthUsageSetting
                 settings={settings}
                 updateSettings={updateSettings}

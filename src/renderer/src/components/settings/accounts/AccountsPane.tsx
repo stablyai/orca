@@ -5,7 +5,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
-import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
+import { getAccountsClaudeSearchEntries, hasUsableWslAccounts } from './accounts-claude-search'
 import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
 import {
   getAccountsCodexSearchEntries,
@@ -130,7 +130,17 @@ export function AccountsPane({
     settings,
     updateSettingsOrThrow
   })
-  const claudeSectionShown = matchesSettingsSearch(searchQuery, getAccountsClaudeSearchEntries())
+  const claudeSectionShown = matchesSettingsSearch(
+    searchQuery,
+    getAccountsClaudeSearchEntries(
+      hasUsableWslAccounts({
+        isRemoteAccountScope,
+        shownWslDistro: accountRuntime.wslDistro,
+        wslAvailable,
+        wslDistros
+      })
+    )
+  )
   const codexSectionShown = matchesSettingsSearch(searchQuery, getAccountsCodexSearchEntries())
   const { claudeAccountUsage, codexAccountUsage } = useObservedAccountUsage({
     isRemoteAccountScope,
