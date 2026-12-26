@@ -26,7 +26,7 @@ async function addField(w, H) {
     ['own distro, \\\\wsl.localhost', share(`${H}/p1`), `${H}/p1`, 'works'], ['own distro, \\\\wsl$', share(`${H}/p2`).replace('wsl.localhost', 'wsl$'), `${H}/p2`, 'works'],
     ['a C: folder', 'C:\\Users\\Public', null, 'drive'], ['quoted, as Copy as path gives it', `"${share(`${H}/p3`)}"`, `${H}/p3`, 'note']
   ]) {
-    log(`\n##### Host path, ${t}`); log('dialog ' + await open('browse-runtime')); if (!await js(`return !!${F}`)) log('open the field ' + await button('Enter host path')); await sleep(800)
+    log(`\n##### Host path, ${t}`); log('dialog ' + await open('browse-runtime')); if (!await js(`return !!${F}`)) log('leave the folder list ' + await button('^Cancel$')); await sleep(800); if (!await js(`return !!${F}`)) log('open the field ' + await button('Enter host path')); await sleep(800)
     if (!await paste(F, text)) { await q.shot(`add-${kind}-not-pasted`); verdict(`Host path, ${t}`, null, 'the field did not take the text'); continue }
     const before = await listed(); log('Add ' + await button('^Add Git Project')); const s = await gone(); await sleep(2500); const now = await listed(), end = await said(); await q.shot(`add-${t}`.replace(/\W+/g, '-')); const fresh = now.filter(([p]) => !before.some(([b]) => b === p))
     if (kind === 'works') verdict(`Host path, ${t}: added as its Linux path on the host`, fresh.length === 1 && fresh[0][0] === want && fresh[0][1] === HOST, [fresh, s])
@@ -54,7 +54,8 @@ async function settingsFields(w, H, made) {
   // the place of a field is found by its visible name
   const place = (name) => `(()=>{const l=[...document.querySelectorAll('label')].find(e=>e.getClientRects().length&&e.innerText.trim()===${JSON.stringify(name)});let p=l;for(let i=0;i<4&&p;i++){p=p.parentElement;const x=p?.querySelector('input');if(x)return x}})()`
   const WT = place('Worktree location'), WD = place('Workspace directory')
-  const show = async (which) => { await js(`g().closeSettingsPage?.();await zz(1500);return 1`); await js(which === 'repo' ? `g().openSettingsPage();g().openSettingsTarget({pane:'repo',repoId:A.repo});await zz(4000);return 1` : `g().openSettingsPage();g().openSettingsTarget({pane:'general',repoId:null,hostScope:{kind:'environment',environmentId:'wsl:qarun'}});await zz(4000);return 1`, { repo }) }
+  const show = async (which) => { await js(`g().closeSettingsPage?.();await zz(1500);return 1`); await js(which === 'repo' ? `g().openSettingsPage();g().openSettingsTarget({pane:'repo',repoId:A.repo});await zz(4000);return 1` : `g().openSettingsPage();g().openSettingsTarget({pane:'general',repoId:null,hostScope:{kind:'environment',environmentId:'wsl:qarun'}});await zz(4000);return 1`, { repo })
+    if (!await js(`return !!(${which === 'repo' ? WT : WD})`)) { await q.click(q.rect(`(()=>{const t=[...document.querySelectorAll('*')].find(e=>!e.children.length&&e.getClientRects().length&&e.textContent.trim()===${JSON.stringify(which === 'repo' ? 'Worktrees & files' : 'Workspace folder')});t?.scrollIntoView({block:'center'});return t})()`)); await sleep(2500) } }
   const value = async (which) => { await show(which); return js(`return (${which === 'repo' ? WT : WD})?.value??'NO FIELD'`) }
   const saved = () => js(`return g().repos.find(r=>r.id===A.repo)?.worktreeBasePath??null`, { repo })
   const toasts = () => js(`return [...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,300))`)
@@ -84,6 +85,6 @@ async function settingsFields(w, H, made) {
 }
 export async function run(...names) {
   app(); const w = `pp${Date.now().toString(36).slice(-4)}`, H = `/home/u/${w}`
-  try { const made = await hostProject('paths', w); for (const n of names) try { log(`\n===== ${n}`); await { add: addField, create: createField, settings: settingsFields }[n](w, H, made) } catch (e) { log(`CASE ${n} THREW ${e.stack}`); await q.shot(`threw-${n}`).catch(() => '') } } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') }
+  try { const made = await hostProject('paths', w); user('git config --global user.name QA; git config --global user.email qa@example.invalid'); for (const n of names) try { log(`\n===== ${n}`); await { add: addField, create: createField, settings: settingsFields }[n](w, H, made) } catch (e) { log(`CASE ${n} THREW ${e.stack}`); await q.shot(`threw-${n}`).catch(() => '') } } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') }
   log('\n' + verdicts.join('\n')); try { await q.killApp() } catch {} process.exit(0)
 }
