@@ -60,12 +60,17 @@ function unnamedAuthor({ caller }: Pick<RpcContext, 'caller'>): BotMemoryAuthor 
 }
 
 async function readMemoryForStatus(
-  bot: Parameters<typeof botHomeFolder>[0]
+  bot: Parameters<typeof botHomeFolder>[0],
+  budgetChanged = false
 ): Promise<string | null> {
   const path = join(botHomeFolder(bot), 'MEMORY.md')
   const memory = await localBotHomeFilesystem.readText(path)
   if (memory === null && !(await localBotHomeFilesystem.fileMissing(path))) {
-    throw new InvalidArgumentError("Orca couldn't read this bot's MEMORY.md.")
+    throw new InvalidArgumentError(
+      budgetChanged
+        ? "The budget changed, but Orca couldn't read this bot's MEMORY.md."
+        : "Orca couldn't read this bot's MEMORY.md."
+    )
   }
   return memory
 }
@@ -102,23 +107,24 @@ export const BOT_MEMORY_METHODS = [
       ) {
         throw new InvalidArgumentError('Background memory upkeep cannot change the memory budget.')
       }
-      const memory = await readMemoryForStatus(bot)
+      let updated = bot
       let changed = false
-      const updated =
-        params.bytes === undefined
-          ? bot
-          : await context.runtime.bots.update(
-              bot.id,
-              (current) => {
-                if (botMemoryBudgetBytes(current) === params.bytes) {
-                  return null
-                }
-                changed = true
-                return { memoryBudgetBytes: params.bytes }
-              },
-              // Seeding a missing MEMORY.md here would make the reported bytes stale.
-              { recordOnly: true }
-            )
+      if (params.bytes !== undefined) {
+        // Reject an unreadable file before changing the budget. Its contents can change in the queue.
+        await readMemoryForStatus(bot)
+        updated = await context.runtime.bots.update(
+          bot.id,
+          (current) => {
+            if (botMemoryBudgetBytes(current) === params.bytes) {
+              return null
+            }
+            changed = true
+            return { memoryBudgetBytes: params.bytes }
+          },
+          { recordOnly: true }
+        )
+      }
+      const memory = await readMemoryForStatus(updated, changed)
       return { ...botMemoryStatusOf(updated, memory), changed }
     }
   }),

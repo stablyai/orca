@@ -222,13 +222,17 @@ export class BotController {
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost.
-   *  `recordOnly` saves a setting bot.json doesn't hold without writing or seeding the home. */
+   *  `recordOnly` persists a setting without writing or seeding the home. */
   update(botId: string, edit: BotEdit, { recordOnly = false } = {}): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
+        // A retry after a failed flush may already see the requested value in memory.
+        if (recordOnly) {
+          await persistBotStore(store)
+        }
         return home.bot
       }
       const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
@@ -260,6 +264,9 @@ export class BotController {
       }
       store.saveBot(next)
       this.shareNames.saved(bot, next)
+      if (recordOnly) {
+        await persistBotStore(store)
+      }
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
