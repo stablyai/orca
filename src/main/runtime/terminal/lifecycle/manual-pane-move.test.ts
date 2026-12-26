@@ -196,7 +196,7 @@ it.each([
     })
     if (scenario.startsWith('unsent')) {
       runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'unsent text')
-      runtime.onPtyData(PTY_ID, '❯ unsent text', 1)
+      runtime.parts.ingestion.onPtyData(PTY_ID, '❯ unsent text', 1)
     }
     const { snapshot } = await scanAutomaticPaneHolders(terminal, 'b')
     if (scenario === 'idle') {

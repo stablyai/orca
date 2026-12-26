@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -419,7 +420,7 @@ describe('the session an address check opens', () => {
         open.delete(new Headers(init.headers).get('mcp-session-id') ?? '')
         return new Response(null, { status: 204 })
       }
-      const session = `session-${open.size + 1}`
+      const session = randomUUID()
       open.add(session)
       return Response.json(
         { jsonrpc: '2.0', id: 1, result },
@@ -430,6 +431,36 @@ describe('the session an address check opens', () => {
       expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind })
     }
     await vi.waitFor(() => expect([...open]).toEqual([]))
+  })
+
+  it('is left alone when the server gives every client the same id', async () => {
+    // A bot has used the server since before Orca first checks its address.
+    const open = new Set(['shared'])
+    const methods: string[] = []
+    const fetch = async (url: string | URL, init?: RequestInit) => {
+      if (new URL(url).pathname !== '/mcp') {
+        return new Response('{}', { status: 404 })
+      }
+      methods.push(init?.method ?? 'GET')
+      if (init?.method === 'DELETE') {
+        open.delete(new Headers(init.headers).get('mcp-session-id') ?? '')
+        return new Response(null, { status: 204 })
+      }
+      return Response.json(
+        { jsonrpc: '2.0', id: 1, result: answers[0][1] },
+        { headers: { 'mcp-session-id': 'shared' } }
+      )
+    }
+    const settled = () => new Promise((resolve) => setImmediate(resolve))
+    const address = `${app.url}?one-session-id`
+    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
+    // The first check opens a second session to compare the two ids.
+    await vi.waitFor(() => expect(methods).toEqual(['POST', 'POST']))
+    await settled()
+    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
+    await settled()
+    expect(methods).toEqual(['POST', 'POST', 'POST'])
+    expect([...open]).toEqual(['shared'])
   })
 
   it('does not change the answer when ending it fails at once', async () => {
