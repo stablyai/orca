@@ -1,3 +1,7 @@
+import {
+  mobileNativeChatRowTail,
+  noteMobileNativeChatRowTail
+} from '../projection/mobile-native-chat-row-tail'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBotCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 
@@ -12,10 +16,6 @@ type SetupRunScan = {
 }
 
 const scanCache = new WeakMap<readonly NativeChatMessage[], SetupRunScan>()
-const tailLineage = new WeakMap<
-  readonly NativeChatMessage[],
-  { from: WeakRef<readonly NativeChatMessage[]>; kept: number }
->()
 const subsetLineage = new WeakMap<
   readonly NativeChatMessage[],
   WeakRef<readonly NativeChatMessage[]>
@@ -28,9 +28,7 @@ export function noteMobileNativeChatSetupRowsTail(
   from: readonly NativeChatMessage[],
   kept: number
 ): void {
-  if (next !== from && kept >= 0 && kept <= from.length && kept <= next.length) {
-    tailLineage.set(next, { from: new WeakRef(from), kept })
-  }
+  noteMobileNativeChatRowTail(next, from, kept, 'setup')
 }
 
 /** Records that every Google setup row in `next` came from `from` (filter/reorder), so an empty
@@ -162,7 +160,7 @@ function scanSetupRows(rows: readonly NativeChatMessage[], depth = 0): SetupRunS
       return scan
     }
   }
-  const tail = tailLineage.get(rows)
+  const tail = mobileNativeChatRowTail(rows)
   if (tail) {
     const from = tail.from.deref()
     if (from && tail.kept <= from.length && tail.kept <= rows.length) {

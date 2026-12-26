@@ -13,7 +13,7 @@ import { normalizePtySpawnSessionId } from '../spawn/spawn-operation'
 import { attachPaneView, mayAttachPty } from './attach-pane'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import { isDeferredDaemonInitPending } from '../../../daemon/providers/lifecycle/daemon-provider-state'
-import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
 
 function hasSavedOwner(deps: PtySpawnIpcDeps, args: PtySpawnIpcArgs): boolean {
