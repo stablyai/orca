@@ -1,5 +1,13 @@
 import { expect, it } from 'vitest'
-import { agentSessionRefusalNotice } from '#shared/agent-session/failures/agent-session-refusal-notice'
+import {
+  agentSessionWriteNoticeEnglish,
+  agentSessionWriteNoticeParts
+} from '#shared/agent-session/failures/agent-session-refusal-notice'
+import { readAgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  agentSessionRefusalFailure,
+  type AgentSessionWriteKind
+} from '#shared/agent-session/failures/agent-session-write-failure'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -240,16 +248,21 @@ it('tells both apps that a refused Send, Send all or Resume met the usage limit'
   const context = { now: () => NOW, readStatusSummary: () => ({}) }
   const record = current.store.getRecord(SESSION)
   const refused = (await usageLimitRefusal(context, { sessionId: SESSION, journal }, record))!
-  const { refusal } = JSON.parse(JSON.stringify(refused)) as typeof refused
-  const named = { agentName: 'Codex' }
+  const said = (sent: unknown, write: AgentSessionWriteKind, agentName?: string) => {
+    // Over the wire, then read and worded as each app does.
+    const read = readAgentSessionRefusalReference(JSON.parse(JSON.stringify(sent)))!
+    return agentSessionWriteNoticeEnglish(
+      agentSessionWriteNoticeParts(agentSessionRefusalFailure(read), write, { agentName })
+    )
+  }
   // The phone's Send, then Send all and the desktop's Send, then Resume.
   for (const write of ['composer-send', 'send'] as const) {
-    expect(agentSessionRefusalNotice(refusal, write, named)).toBe(
+    expect(said(refused.refusal, write, 'Codex')).toBe(
       'Your message was not sent. Codex hit its usage limit.'
     )
   }
-  expect(agentSessionRefusalNotice(refusal, 'command', named)).toBe('Codex hit its usage limit.')
-  expect(agentSessionRefusalNotice(refusal, 'command')).toBe('The agent hit its usage limit.')
-  const olderHost = { ...refusal, details: undefined }
-  expect(agentSessionRefusalNotice(olderHost, 'command', named)).toBe("The command didn't run.")
+  expect(said(refused.refusal, 'command', 'Codex')).toBe('Codex hit its usage limit.')
+  expect(said(refused.refusal, 'command')).toBe('The agent hit its usage limit.')
+  const olderHost = { ...refused.refusal, details: undefined }
+  expect(said(olderHost, 'command', 'Codex')).toBe("The command didn't run.")
 })
