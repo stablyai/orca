@@ -97,7 +97,7 @@ export function readReplacedWorkerRestartClaim(
   dispatchId: string
 ): WorkerRestartResumeClaim | null {
   try {
-    return db ? readClaimable(db, dispatchId, { allowResumedStage: true }) : null
+    return db ? readClaimable(db, dispatchId, { replacedInPlace: true }) : null
   } catch (error) {
     console.warn('[orchestration] reading a worker replacement claim failed', dispatchId, error)
     return null
@@ -107,7 +107,7 @@ export function readReplacedWorkerRestartClaim(
 function readClaimable(
   db: OrchestrationDb,
   dispatchId: string,
-  options: { allowResumedStage?: boolean } = {}
+  options: { replacedInPlace?: boolean } = {}
 ): WorkerRestartResumeClaim | null {
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
@@ -118,9 +118,11 @@ function readClaimable(
     !dispatch ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
     worker?.state !== 'ready' ||
-    (!options.allowResumedStage && worker.stage === WORKER_RESTART_RESUMED_STAGE) ||
+    (!options.replacedInPlace && worker.stage === WORKER_RESTART_RESUMED_STAGE) ||
     !resource?.worktree_id ||
-    resource.ownership_state !== 'owned' ||
+    // A pane replaced in place comes back whoever opened it, `worker-start --terminal` included.
+    (resource.ownership_state !== 'owned' &&
+      !(options.replacedInPlace && resource.ownership_state === 'external')) ||
     !RESUMABLE_RELEASE_STATES.includes(resource.release_state) ||
     resource.retained_reason === UNPROVEN_RETAINED ||
     !session ||
@@ -209,7 +211,7 @@ export function isWorkerRestartResumeOpen(db: OrchestrationDb, dispatchId: strin
   return (
     (dispatch?.status === 'pending' || dispatch?.status === 'dispatched') &&
     db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'ready' &&
-    resource?.ownership_state === 'owned' &&
+    (resource?.ownership_state === 'owned' || resource?.ownership_state === 'external') &&
     RESUMABLE_RELEASE_STATES.includes(resource.release_state) &&
     resource.retained_reason !== UNPROVEN_RETAINED
   )
@@ -267,7 +269,7 @@ export function rebindRestartedWorkerTerminal(
             SET terminal_handle = ?, pane_key = ?, process_incarnation = ?, process_boot_id = ?,
                 endpoint_incarnation = ?, host_scope = COALESCE(?, host_scope),
                 updated_at = datetime('now')
-          WHERE owner_dispatch_id = ? AND ownership_state = 'owned'
+          WHERE owner_dispatch_id = ? AND ownership_state IN ('owned', 'external')
             AND release_state IN ${RESUMABLE_RELEASE_SQL}
             AND COALESCE(retained_reason, '') != '${UNPROVEN_RETAINED}'`
       )
