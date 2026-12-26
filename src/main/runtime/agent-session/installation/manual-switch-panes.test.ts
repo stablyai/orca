@@ -76,6 +76,32 @@ it('reports both refused restarts after a confirmed terminal batch', async () =>
   )
 })
 
+it('reports a terminal whose restart failed after its agent was stopped', async () => {
+  const fixture = setup(false)
+  const { runtime, panes } = fixture
+  runtime.getAutomaticSwitchRuntime().paneMover = new AutomaticPaneMover({
+    isSwitchingEnabled: () => false,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    restartAgentPaneInPlace: async (ptyId) => {
+      panes.splice(
+        panes.findIndex(({ pty }) => pty.ptyId === ptyId),
+        1
+      )
+      return { ok: false, reason: 'create_failed' }
+    }
+  })
+  const answer = await question(fixture, 2)
+  expect(await answer()).toEqual({ action: 'admitted' })
+  await vi.waitFor(async () =>
+    expect(await answer.status()).toEqual({
+      action: 'progress',
+      done: true,
+      skipped: { failed: 2 }
+    })
+  )
+})
+
 it.each([true, false])(
   'discards terminal drafts only with Move all confirmation (%s)',
   async (confirmed) => {

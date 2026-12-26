@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
@@ -119,8 +120,10 @@ export async function handleRunningClaudeSessionsAfterSwitch(
         return
       }
       if (status.done) {
-        const stayed = Object.values(status.skipped).reduce<number>((n, m) => n + (m ?? 0), 0)
-        warnNotMoved(stayed, status.skipped.busy ?? 0, accountLabel)
+        const { failed = 0, unconfirmed = 0, ...left } = status.skipped
+        const stayed = Object.values(left).reduce<number>((n, m) => n + (m ?? 0), 0)
+        warnNotMoved(stayed, left.busy ?? 0, accountLabel)
+        warnMayHaveStopped(failed + unconfirmed)
         return
       }
     }
@@ -132,6 +135,19 @@ function warnNotMoved(count: number, busy: number, account: string): void {
     toast.warning(
       claudeAccountSwitchCopy().reviewBody(count, account),
       busy > 0 ? { description: heldBusyOrFreshNote(busy, busy, 0) } : undefined
+    )
+  }
+}
+
+/** Their move began, so "not moved" could be wrong. */
+function warnMayHaveStopped(count: number): void {
+  if (count > 0) {
+    toast.warning(
+      translate(
+        'accounts.moveSessions.mayHaveStopped',
+        '{{count}} Claude sessions may have stopped during the move.',
+        { count, defaultValue_one: '{{count}} Claude session may have stopped during the move.' }
+      )
     )
   }
 }

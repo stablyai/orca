@@ -29237,7 +29237,10 @@
       "interruptedUnsentLost_many": "As sessões em execução serão interrompidas, e o texto não enviado nos terminais será perdido.",
       "interrupted_one": "A sessão em execução será interrompida.",
       "interrupted_other": "As sessões em execução serão interrompidas.",
-      "interrupted_many": "As sessões em execução serão interrompidas."
+      "interrupted_many": "As sessões em execução serão interrompidas.",
+      "mayHaveStopped_one": "{{count}} sessão do Claude pode ter parado durante a movimentação.",
+      "mayHaveStopped_other": "{{count}} sessões do Claude podem ter parado durante a movimentação.",
+      "mayHaveStopped_many": "{{count}} sessões do Claude podem ter parado durante a movimentação."
     }
   },
   "fileSearch": {

@@ -28683,7 +28683,9 @@
       "interruptedUnsentLost_one": "Çalışan oturum kesintiye uğrayacak ve terminallerdeki gönderilmemiş metin kaybolacak.",
       "interruptedUnsentLost_other": "Çalışan oturumlar kesintiye uğrayacak ve terminallerdeki gönderilmemiş metin kaybolacak.",
       "interrupted_one": "Çalışan oturum kesintiye uğrayacak.",
-      "interrupted_other": "Çalışan oturumlar kesintiye uğrayacak."
+      "interrupted_other": "Çalışan oturumlar kesintiye uğrayacak.",
+      "mayHaveStopped_one": "{{count}} Claude oturumu taşıma sırasında durmuş olabilir.",
+      "mayHaveStopped_other": "{{count}} Claude oturumu taşıma sırasında durmuş olabilir."
     }
   },
   "fileSearch": {

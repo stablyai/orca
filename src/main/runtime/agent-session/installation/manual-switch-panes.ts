@@ -61,8 +61,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       return chatStayed?.(id) !== false
     }
     const pane = terminal.paneForKey?.(id.slice(prefix.length))
-    const account = pane?.session ? terminal.paneAccount(pane) : undefined
-    return account !== undefined && account !== target
+    return !!pane?.session && terminal.paneAccount(pane) !== target
   }
   let room: ReturnType<typeof quotaCheck> | undefined
   const inspect = async (paneKey: string, starting?: boolean) => {

@@ -29970,7 +29970,11 @@
       "interrupted_one": "Активная сессия будет прервана.",
       "interrupted_few": "Активные сессии будут прерваны.",
       "interrupted_many": "Активные сессии будут прерваны.",
-      "interrupted_other": "Активные сессии будут прерваны."
+      "interrupted_other": "Активные сессии будут прерваны.",
+      "mayHaveStopped_one": "{{count}} сессия Claude могла остановиться при переносе.",
+      "mayHaveStopped_other": "{{count}} сессии Claude могли остановиться при переносе.",
+      "mayHaveStopped_few": "{{count}} сессии Claude могли остановиться при переносе.",
+      "mayHaveStopped_many": "{{count}} сессий Claude могли остановиться при переносе."
     }
   },
   "fileSearch": {
