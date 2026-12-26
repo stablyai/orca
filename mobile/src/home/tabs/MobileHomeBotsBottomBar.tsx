@@ -1,4 +1,10 @@
+import { SlidersHorizontal } from 'lucide-react-native'
+import { useState } from 'react'
+import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
+import { ListGroup } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
+import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { SwitchRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { HomeBotFolder } from '../bots/home-bot-folders'
 import type { HomeBotRow } from '../bots/home-bot-rows'
@@ -24,23 +30,49 @@ export function filterHomeBotRows(
   )
 }
 
-/** The Bots tab's search, above the tabs. Asking and asleep bots show on their faces, so there's no
- *  filter to set. */
 export function MobileHomeBotsBottomBar(props: {
   query: string
   onQueryChange: (query: string) => void
+  showPaused: boolean
+  onShowPausedChange: (show: boolean) => void
   onCoveredHeightChange: (height: number) => void
 }) {
   const t = useMobileTranslation()
+  const [showFilters, setShowFilters] = useState(false)
+  const close = () => setShowFilters(false)
+  const title = t('agents.filterSheet.title', 'Filter')
   return (
-    <BottomSearchBar
-      value={props.query}
-      onChangeText={props.onQueryChange}
-      placeholder={t('home.bots.search', 'Search bots')}
-      // The tab bar under it already keeps clear of the home indicator.
-      bottomInset={0}
-      grouped
-      onCoveredHeightChange={props.onCoveredHeightChange}
-    />
+    <>
+      <BottomSearchBar
+        value={props.query}
+        onChangeText={props.onQueryChange}
+        placeholder={t('home.bots.search', 'Search bots')}
+        // The tab bar under it already keeps clear of the home indicator.
+        bottomInset={0}
+        grouped
+        leading={{
+          icon: SlidersHorizontal,
+          accessibilityLabel: props.showPaused
+            ? title
+            : t('agents.filterSheet.activeLabel', 'Filter, {{count}} active', { count: 1 }),
+          badge: props.showPaused ? 0 : 1,
+          onPress: () => setShowFilters(true)
+        }}
+        onCoveredHeightChange={props.onCoveredHeightChange}
+      />
+      <BottomDrawer visible={showFilters} onClose={close}>
+        <SheetHeader
+          title={title}
+          trailing={{ label: t('agents.filterSheet.done', 'Done'), onPress: close }}
+        />
+        <ListGroup>
+          <SwitchRow
+            label={t('home.bots.showPaused', 'Show paused bots')}
+            value={props.showPaused}
+            onChange={props.onShowPausedChange}
+          />
+        </ListGroup>
+      </BottomDrawer>
+    </>
   )
 }
