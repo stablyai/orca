@@ -282,6 +282,27 @@ it('takes the text along that was typed last before the first settle', async () 
   expect(read(partitions)).toEqual([[HOST_FILE, 'v2']])
 })
 
+it.each([
+  ['is undone', 'undo', [[HOST_FILE, 'on host']]],
+  ['commits', 'commit', [[HOST_FILE, 'on host', 'moved']]]
+])("keeps the host's own text of a file when the move under way %s", async (_, end, expected) => {
+  const before = await launch(false)
+  savedOnHost = {
+    ...getDefaultWorkspaceSession(),
+    openFilesByWorktree: {
+      [HOST_ID]: [{ ...draft('on host', HOST_FILE), worktreeId: HOST_ID }]
+    }
+  }
+  keepEdits(before, 'move-1', [draft('moved')])
+  before.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
+  if (end === 'undo') {
+    putBack.add('move-1')
+  } else {
+    committed.add('move-1')
+  }
+  expect(read(before)).toEqual(expected)
+})
+
 it('puts the hand-over on disk at once, so a crash cannot repeat it', async () => {
   const partitions = await launch()
   keepEdits(partitions, 'move-1', [draft('one')])
