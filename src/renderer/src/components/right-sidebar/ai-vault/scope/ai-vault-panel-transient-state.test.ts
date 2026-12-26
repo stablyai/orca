@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
 
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   hasMultipleExecutionHosts,
   useAiVaultPanelCollapsedGroups,
-  useAiVaultPanelTransientState,
   type AiVaultCollapsibleGroup
 } from './ai-vault-panel-transient-state'
+import { AI_VAULT_VIEW_OPTIONS_STORAGE_KEY } from './ai-vault-view-options-persistence'
+import { useAiVaultPanelScope } from './use-ai-vault-panel-scope'
 
 function group(
   key: string,
@@ -25,8 +26,12 @@ function group(
 function renderPanelCollapse(initialGroups: readonly AiVaultCollapsibleGroup[], local = false) {
   return renderHook(
     ({ groups }: { groups: readonly AiVaultCollapsibleGroup[] }) => {
-      const panelState = useAiVaultPanelTransientState(local)
-      return useAiVaultPanelCollapsedGroups(panelState, groups)
+      const panelScope = useAiVaultPanelScope({
+        activeProjectKey: null,
+        activeWorktreePath: null,
+        local
+      })
+      return useAiVaultPanelCollapsedGroups(panelScope, groups)
     },
     { initialProps: { groups: initialGroups } }
   )
@@ -54,6 +59,10 @@ describe('hasMultipleExecutionHosts', () => {
 })
 
 describe('useAiVaultPanelCollapsedGroups', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+  })
+
   it('keeps single-host sidebar groups expanded by default and toggles them normally', () => {
     const groups = [group('single:a', 'Repo A', ['local']), group('single:b', 'Repo B', ['local'])]
     const { result } = renderPanelCollapse(groups)
@@ -194,5 +203,24 @@ describe('useAiVaultPanelCollapsedGroups', () => {
 
     expect(result.current.collapsedGroups.has('cap:listed-keep')).toBe(false)
     expect(result.current.collapsedGroups.has('cap:evictable')).toBe(true)
+  })
+
+  it('preserves previously persisted collapsedGroups and expands them on first click across multiple hosts', () => {
+    window.localStorage.setItem(
+      AI_VAULT_VIEW_OPTIONS_STORAGE_KEY,
+      JSON.stringify({ collapsedGroups: ['legacy:a'] })
+    )
+    const groups = [
+      group('legacy:a', 'Repo A', ['local']),
+      group('legacy:b', 'Repo B', ['ssh:devbox'])
+    ]
+    const { result } = renderPanelCollapse(groups)
+
+    expect(result.current.collapsedGroups.has('legacy:a')).toBe(true)
+    expect(result.current.collapsedGroups.has('legacy:b')).toBe(true)
+
+    act(() => result.current.toggleGroup('legacy:a'))
+    expect(result.current.collapsedGroups.has('legacy:a')).toBe(false)
+    expect(result.current.collapsedGroups.has('legacy:b')).toBe(true)
   })
 })

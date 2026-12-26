@@ -150,7 +150,9 @@ function buildLayoutFrameSlicesTitledBy(
   const workspaceKeys = new Set(Object.keys(layouts))
 
   // Restore resets agent titles because a prior session's agents have exited; a live one has not.
-  const rows = buildWorkspaceTerminalRowPlan(session, workspaceKeys, liveTitles)
+  const rows = buildWorkspaceTerminalRowPlan(session, workspaceKeys, {
+    liveTitleTabIds: liveTitles
+  })
   const terminalLayoutsByTabId = buildWorkspaceTerminalLayoutPlan({
     ownershipTransfersByTabId: new Map(),
     ownershipTransferTabIds: new Set(),

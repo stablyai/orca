@@ -6,14 +6,18 @@ import {
   type AiVaultSearchSort,
   type AiVaultSort
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { persistedUIValuesEqual } from '../../../../../../shared/collections/persisted-ui-equality'
 import {
+  AI_VAULT_VIEW_OPTIONS_STORAGE_KEY,
   createDefaultAiVaultViewOptions,
   enabledAiVaultAgents,
   readAiVaultViewOptions,
   writeAiVaultViewOptions,
-  type AiVaultViewOptions
+  toggleAiVaultGroupCollapse,
+  type AiVaultViewOptions,
+  type ToggleAiVaultGroupOptions
 } from './ai-vault-view-options-persistence'
-import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
+import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 
 type AiVaultViewOptionsUpdate = (current: AiVaultViewOptions) => AiVaultViewOptions
 
@@ -23,9 +27,15 @@ const listeners = new Set<() => void>()
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
+  if (listeners.size === 1) {
+    window.addEventListener('storage', onStorage)
+    // Another window may have saved between the first render's read and this subscription.
+    refreshOptions()
+  }
   return () => {
     listeners.delete(listener)
     if (listeners.size === 0) {
+      window.removeEventListener('storage', onStorage)
       mountedOptions = null
     }
   }
@@ -36,6 +46,38 @@ function getOptions(): AiVaultViewOptions {
   return mountedOptions
 }
 
+function showOptions(next: AiVaultViewOptions): void {
+  mountedOptions = next
+  for (const listener of listeners) {
+    listener()
+  }
+}
+
+function keepIfEqual<T>(current: T, stored: T): T {
+  return persistedUIValuesEqual(current, stored) ? current : stored
+}
+
+function refreshOptions(): void {
+  const current = getOptions()
+  const stored = readAiVaultViewOptions()
+  if (persistedUIValuesEqual(current, stored)) {
+    return
+  }
+  // Unchanged arrays keep their identity so another window's save does not refilter sessions or rebuild rows.
+  showOptions({
+    ...stored,
+    disabledAgents: keepIfEqual(current.disabledAgents, stored.disabledAgents),
+    collapsedGroups: keepIfEqual(current.collapsedGroups, stored.collapsedGroups),
+    expandedGroups: keepIfEqual(current.expandedGroups, stored.expandedGroups)
+  })
+}
+
+function onStorage(event: StorageEvent): void {
+  if (event.key === AI_VAULT_VIEW_OPTIONS_STORAGE_KEY || event.key === null) {
+    refreshOptions()
+  }
+}
+
 function updateOptions(update: AiVaultViewOptionsUpdate): void {
   const current = getOptions()
   const candidate = update(current)
@@ -43,10 +85,37 @@ function updateOptions(update: AiVaultViewOptionsUpdate): void {
     return
   }
   // Setters preserve validity; skip renormalization to retain disabledAgents identity and cached session filtering.
-  mountedOptions = candidate
   writeAiVaultViewOptions(candidate)
-  for (const listener of listeners) {
-    listener()
+  showOptions(candidate)
+}
+
+function togglePersistedGroup(key: string, options?: ToggleAiVaultGroupOptions): void {
+  updateOptions((current) => {
+    const currentCollapsed = new Set(current.collapsedGroups)
+    const currentExpanded = new Set(current.expandedGroups)
+    const next = toggleAiVaultGroupCollapse(
+      { collapsedGroups: currentCollapsed, expandedGroups: currentExpanded },
+      key,
+      options
+    )
+    return {
+      ...current,
+      collapsedGroups:
+        next.collapsedGroups === currentCollapsed
+          ? current.collapsedGroups
+          : [...next.collapsedGroups],
+      expandedGroups:
+        next.expandedGroups === currentExpanded ? current.expandedGroups : [...next.expandedGroups]
+    }
+  })
+}
+
+export function usePersistedAiVaultGroupCollapse() {
+  const { collapsedGroups, expandedGroups } = useSyncExternalStore(subscribe, getOptions)
+  return {
+    collapsedGroups: useMemo(() => new Set(collapsedGroups), [collapsedGroups]),
+    expandedGroups: useMemo(() => new Set(expandedGroups), [expandedGroups]),
+    toggleGroup: togglePersistedGroup
   }
 }
 
@@ -152,6 +221,8 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
   const resetViewOptions = useCallback(() => {
     updateOptions((current) => ({
       ...createDefaultAiVaultViewOptions(),
+      collapsedGroups: current.collapsedGroups,
+      expandedGroups: current.expandedGroups,
       // The Session History picker resets only what it shows, so the sidebar keeps its agents and empty-session setting.
       ...(local
         ? { disabledAgents: current.disabledAgents, hideEmptySessions: current.hideEmptySessions }

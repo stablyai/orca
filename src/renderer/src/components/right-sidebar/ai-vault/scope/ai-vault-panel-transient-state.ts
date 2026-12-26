@@ -5,8 +5,10 @@ import type {
   AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { DEFAULT_AI_VAULT_SCOPE } from './ai-vault-scope-state'
-
-const MAX_COLLAPSED_GROUPS = 512
+import {
+  toggleAiVaultGroupCollapse,
+  type ToggleAiVaultGroupOptions
+} from './ai-vault-view-options-persistence'
 
 export type AiVaultCollapsibleGroup = {
   key: string
@@ -14,22 +16,17 @@ export type AiVaultCollapsibleGroup = {
   sessions: readonly Pick<AiVaultSession, 'executionHostId'>[]
 }
 
-type ToggleGroupOptions = {
-  defaultCollapsed?: boolean
-  listedKeys?: ReadonlySet<string>
-}
-
 type AiVaultPanelTransientState = {
   preferredScope: AiVaultScope
   collapsedGroups: ReadonlySet<string>
-  groupCollapseOverrides: ReadonlyMap<string, boolean>
+  expandedGroups: ReadonlySet<string>
 }
 
 type AiVaultPanelGroupCollapseState = {
   local: boolean
   collapsedGroups: ReadonlySet<string>
-  groupCollapseOverrides: ReadonlyMap<string, boolean>
-  toggleGroup: (key: string, options?: ToggleGroupOptions) => void
+  expandedGroups: ReadonlySet<string>
+  toggleGroup: (key: string, options?: ToggleAiVaultGroupOptions) => void
 }
 
 export function hasMultipleExecutionHosts(
@@ -63,50 +60,11 @@ function collectListedGroupKeys(
   return keys
 }
 
-function togglePanelGroup(
-  snapshot: AiVaultPanelTransientState,
-  key: string,
-  options?: ToggleGroupOptions
-): AiVaultPanelTransientState {
-  const defaultCollapsed = options?.defaultCollapsed ?? false
-  const currentlyCollapsed = snapshot.groupCollapseOverrides.get(key) ?? defaultCollapsed
-  const nextCollapsed = !currentlyCollapsed
-
-  const nextOverrides = new Map(snapshot.groupCollapseOverrides)
-  // Re-insert so the most recently toggled group stays newest under the LRU cap.
-  nextOverrides.delete(key)
-  nextOverrides.set(key, nextCollapsed)
-
-  if (nextOverrides.size > MAX_COLLAPSED_GROUPS) {
-    for (const candidate of nextOverrides.keys()) {
-      if (nextOverrides.size <= MAX_COLLAPSED_GROUPS) {
-        break
-      }
-      if (candidate !== key && !options?.listedKeys?.has(candidate)) {
-        nextOverrides.delete(candidate)
-      }
-    }
-  }
-
-  const nextCollapsedGroups = new Set<string>()
-  for (const [groupKey, isCollapsed] of nextOverrides) {
-    if (isCollapsed) {
-      nextCollapsedGroups.add(groupKey)
-    }
-  }
-
-  return {
-    ...snapshot,
-    collapsedGroups: nextCollapsedGroups,
-    groupCollapseOverrides: nextOverrides
-  }
-}
-
 function createPanelState() {
   let snapshot: AiVaultPanelTransientState = {
     preferredScope: DEFAULT_AI_VAULT_SCOPE,
     collapsedGroups: new Set(),
-    groupCollapseOverrides: new Map()
+    expandedGroups: new Set()
   }
   const listeners = new Set<() => void>()
   const update = (next: AiVaultPanelTransientState): void => {
@@ -126,12 +84,15 @@ function createPanelState() {
         update({ ...snapshot, preferredScope })
       }
     },
-    toggleGroup: (key: string, options?: ToggleGroupOptions) =>
-      update(togglePanelGroup(snapshot, key, options))
+    toggleGroup: (key: string, options?: ToggleAiVaultGroupOptions) =>
+      update({
+        ...snapshot,
+        ...toggleAiVaultGroupCollapse(snapshot, key, options)
+      })
   }
 }
 
-// Sidebar navigation unmounts the panel; its choices last until this renderer reloads.
+// Sidebar navigation unmounts the panel; its scope lasts until this renderer reloads, its folds are saved.
 const sidebarState = createPanelState()
 
 export function useAiVaultPanelTransientState(local = false) {
@@ -168,12 +129,12 @@ export function useAiVaultPanelCollapsedGroups(
     }
     const next = new Set(panelState.collapsedGroups)
     for (const group of groups) {
-      if (group.label !== null && !panelState.groupCollapseOverrides.has(group.key)) {
+      if (group.label !== null && !panelState.expandedGroups.has(group.key)) {
         next.add(group.key)
       }
     }
     return next
-  }, [collapseNewByDefault, groups, panelState.collapsedGroups, panelState.groupCollapseOverrides])
+  }, [collapseNewByDefault, groups, panelState.collapsedGroups, panelState.expandedGroups])
 
   const handleToggleGroup = useLatestHandler((key: string) =>
     panelState.toggleGroup(key, {

@@ -29,7 +29,7 @@ import {
 import {
   migrateRestoredEditorFileOwner,
   restoredOwnerMigrationErrorMessage
-} from '../file-ownership/migrate-restored-editor-file-owner'
+} from '@/lib/editor/file-operations/migrate-restored-editor-file-owner'
 import { findRestoredEditorWorkspaceRuntimeOwner } from '../file-ownership/restored-editor-workspace-runtime-owner'
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import { placeAbsoluteTab } from '../file-ownership/absolute-tab-placement'
@@ -39,16 +39,19 @@ import {
   applyEditorFileLoadFailure,
   getEditorFileLoadFailureContent
 } from '../external-changes/editor-deleted-file-reload'
+import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import {
-  acquireEditorFileOperation,
-  isSameEditorFileOperationIdentity
-} from '@/lib/editor/file-operations/editor-file-operation-owner'
+  editorFileReadState,
+  optionsAfterChangedConnection,
+  UNREACHABLE_HOST
+} from './editor-file-read-state'
 import { whenFloatingWorkspacePathResolved } from './when-floating-workspace-path-resolved'
 
 export function useEditorPanelFileContentLoader({
   fileLoadRetryAttemptsRef,
   fileReadGenerationCounterRef,
   fileReadGenerationRef,
+  loadFileContentRef,
   openFilesRef,
   outstandingFileReadsRef,
   setFileContents
@@ -66,24 +69,20 @@ export function useEditorPanelFileContentLoader({
         file.filePath === filePath &&
         (worktreeId === undefined || file.worktreeId === worktreeId) &&
         (relativePath === undefined || file.relativePath === relativePath)
-      const requestCurrent = (): boolean => {
-        if (fileReadGenerationRef.current[id] !== generation) {
-          return false
-        }
-        const live = useAppStore.getState().openFiles.find((file) => file.id === id)
-        if ((live && !matchesRequest(live)) || (requiredLive && !live)) {
-          return false
-        }
-        if (requestedFile && live && !isSameEditorFileOperationIdentity(requestedFile, live)) {
-          return false
-        }
-        try {
-          acquisition?.assertCurrent()
-          return true
-        } catch {
-          return false
-        }
-      }
+      const readState = () =>
+        editorFileReadState({
+          isNewest: fileReadGenerationRef.current[id] === generation,
+          live: useAppStore.getState().openFiles.find((file) => file.id === id),
+          matchesRequest,
+          requested: requestedFile,
+          requiresLive: requiredLive,
+          acquisition
+        })
+      const requestCurrent = (): boolean => readState() === 'current'
+      const setUnlessSuperseded: typeof setFileContents = (update) =>
+        setFileContents((prev) =>
+          readState() === 'superseded' ? prev : typeof update === 'function' ? update(prev) : update
+        )
       try {
         await whenFloatingWorkspacePathResolved(worktreeId)
         const resolvedConnectionId = getConnectionIdForFile(worktreeId ?? null, filePath)
@@ -268,10 +267,8 @@ export function useEditorPanelFileContentLoader({
             : readArgs
           : null
         const loaded = byteSource ? { ...result, byteSource } : result
-        setFileContents((prev) =>
-          requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
-        )
-        stampCleanTabDiskBaseline(id, result)
+        setUnlessSuperseded((prev) => ({ ...prev, [id]: keepShownCsvPreview(prev[id], loaded) }))
+        stampCleanTabDiskBaseline(id, result, result.diskSignature)
         noteExtOk('content', options, useAppStore.getState(), id, result, filePath)
       } catch (err) {
         if (!requestCurrent()) {
@@ -286,14 +283,19 @@ export function useEditorPanelFileContentLoader({
           filePath,
           tabs: openFilesRef.current,
           failure,
-          setFileContents: (update) =>
-            setFileContents((prev) =>
-              requestCurrent() ? (typeof update === 'function' ? update(prev) : update) : prev
-            )
+          setFileContents: setUnlessSuperseded
         })
       } finally {
         if (outstandingFileReadsRef.current[id] === generation) {
           delete outstandingFileReadsRef.current[id]
+        }
+        if (readState() === 'owner-changed') {
+          const again = optionsAfterChangedConnection(options)
+          if (again) {
+            void loadFileContentRef.current?.(filePath, id, worktreeId, relativePath, again)
+          } else {
+            setFileContents((prev) => (prev[id] ? prev : { ...prev, [id]: UNREACHABLE_HOST }))
+          }
         }
       }
     },
@@ -301,6 +303,7 @@ export function useEditorPanelFileContentLoader({
       fileLoadRetryAttemptsRef,
       fileReadGenerationCounterRef,
       fileReadGenerationRef,
+      loadFileContentRef,
       openFilesRef,
       outstandingFileReadsRef,
       setFileContents

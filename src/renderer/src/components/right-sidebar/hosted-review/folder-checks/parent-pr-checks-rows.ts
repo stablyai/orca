@@ -9,7 +9,7 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { reviewRepositoryOf } from '@/lib/source-control/review/review-owner'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
-import { getWorktreeCardPrDisplay } from '@/components/sidebar/workspace-card/review/worktree-card-pr-display'
+import { getWorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { getGitHubRepoCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
 import {
