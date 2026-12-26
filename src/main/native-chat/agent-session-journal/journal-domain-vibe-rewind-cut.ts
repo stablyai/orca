@@ -1,7 +1,7 @@
 import {
   isVibeRewindItem,
   isVibeRewindTurn
-} from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type { JournalRewindCut, JournalRewindSelection } from './rewind/journal-domain-rewind-cut'
 import { rewindPosition } from './rewind/journal-domain-rewind-membership'

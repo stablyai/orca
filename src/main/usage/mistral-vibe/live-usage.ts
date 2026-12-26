@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { isRetryableVibeLedgerError } from './ledger-write-error'
 import type { VibeLedgerEvent, VibeLedgerBatch } from './types'
 

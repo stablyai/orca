@@ -1,6 +1,6 @@
 import { requireListedVibeModel } from '../../../../terminal/launch/mistral-vibe/vibe-model-admission'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { getAgentSessionOptionLaunchCatalog } from '../../../../../../shared/agent-session/options/agent-session-option-catalog'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import type { AgentModelCatalogService } from '../../../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 

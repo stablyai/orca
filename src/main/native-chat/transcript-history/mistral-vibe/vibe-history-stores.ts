@@ -1,5 +1,5 @@
-import { isVibeRootSessionId } from '../../../../shared/agent-session/lifecycle/resume/vibe-resume-locator'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { isVibeRootSessionId } from '#shared/agent-session/lifecycle/resume/vibe-resume-locator'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { isVibeSourceFileError } from './vibe-stored-session-error'
 import { admitTranscriptPath } from '../../transcript-discovery/transcript-path-admission'
 import { realpath } from 'node:fs/promises'
@@ -8,7 +8,7 @@ import {
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
   SYSTEM_DATA_ACCOUNT_RESUME_ID,
   VIBE_RESUME_FILE_ENV
-} from '../../../../shared/agent-launch/environment/managed-data-account-resume'
+} from '#shared/agent-launch/environment/managed-data-account-resume'
 import { vibeHistoryHomes } from './vibe-transcript'
 import { readVibeSessionLogging } from './vibe-session-paths'
 import {

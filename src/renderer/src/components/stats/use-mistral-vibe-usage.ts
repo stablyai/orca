@@ -3,11 +3,11 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   ProviderRateLimits,
   RateLimitState
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 export type MistralVibeUsage = {
   reading: ProviderRateLimits | null

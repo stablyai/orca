@@ -13,7 +13,7 @@ import { ManagedDataAccountProfileRemoval } from './profile-removal'
 import { ManagedDataAccountCredentialBaselines } from './credential-baselines'
 import { managedDataAccountStateSchema } from './managed-data-account-state'
 
-import { mistralVibeAccountEnvironment } from '../../shared/agent-launch/environment/mistral-vibe-account-environment'
+import { mistralVibeAccountEnvironment } from '#shared/agent-launch/environment/mistral-vibe-account-environment'
 
 export class ManagedDataAccountService {
   private pending: Promise<unknown> = Promise.resolve()

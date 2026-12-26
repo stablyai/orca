@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 const accountSchema = lazyZodSchema(() =>
   z.object({

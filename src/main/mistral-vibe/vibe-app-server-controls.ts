@@ -1,4 +1,4 @@
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { vibeSessionHistory } from '../native-chat/transcript-history/mistral-vibe/vibe-history-pages'
 import { forkVibeConversation } from './vibe-fork-boundary'
 import {

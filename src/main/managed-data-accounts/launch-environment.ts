@@ -1,4 +1,4 @@
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { VibeTerminalStartupRefusal } from './vibe-terminal-startup-refusal'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'

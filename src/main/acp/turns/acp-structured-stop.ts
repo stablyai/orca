@@ -1,5 +1,5 @@
 import { closeAcpChildSessions } from './acp-structured-child-stop'
-import { providerDiagnostic } from '../../../shared/agent-session/failures/agent-session-failure'
+import { providerDiagnostic } from '#shared/agent-session/failures/agent-session-failure'
 import {
   isAcpReadySession,
   type AcpStructuredChild

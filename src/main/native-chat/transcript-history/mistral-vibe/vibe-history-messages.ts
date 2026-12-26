@@ -1,8 +1,5 @@
 import { failedVibeEffect } from './vibe-history-updates'
-import type {
-  NativeChatMessage,
-  NativeChatBlock
-} from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage, NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import {
   vibeNumber,
   vibeObject,

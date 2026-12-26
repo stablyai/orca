@@ -1,4 +1,4 @@
-import type { VibeCostEstimate } from '../../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
+import type { VibeCostEstimate } from '#shared/agent-usage/analytics/mistral-vibe-usage-types'
 import type { Translate } from '@/i18n/use-translate'
 import { formatCostWithCoverage } from './usage-formatters'
 

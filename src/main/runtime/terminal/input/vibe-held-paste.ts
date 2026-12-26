@@ -1,8 +1,8 @@
-import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
+import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
 import type { HeldAgentPrompt } from './agent-prompt-write-options'
 import { agentPromptSettledWithin } from './agent-prompt-submission-verification'
 import { evaluateAgentStateRules } from '../../agent-state-rules/agent-state-rules-engine'
-import { sanitizeAgentPromptText } from '../../../../shared/agent-launch/startup/agent-prompt-sanitize'
+import { sanitizeAgentPromptText } from '#shared/agent-launch/startup/agent-prompt-sanitize'
 
 export function guardVibeRetryInput(
   write: (bytes: string) => boolean,

@@ -2,7 +2,7 @@ import { getAiVaultResumeWorkspaceWslDistro } from '@/lib/agent-session/resume/h
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { canResumeAiVaultSessionOnTarget } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
-import { canPrepareVibeHistoryCopy } from '../../../../../../shared/ai-vault/resume/vibe-history-copy-command'
+import { canPrepareVibeHistoryCopy } from '#shared/ai-vault/resume/vibe-history-copy-command'
 import {
   getAiVaultResumeWorkspaceExecutionHostId,
   getAiVaultResumeWorkspaceTargetStatus

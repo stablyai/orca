@@ -1,8 +1,5 @@
 import { extname, join } from 'node:path'
-import type {
-  AiVaultAgent,
-  AiVaultScanIssue
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent, AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { SessionFileWalkOptions } from '../session-scanner-types'
 import { wslGatedReaddir } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'

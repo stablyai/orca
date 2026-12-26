@@ -1,9 +1,6 @@
-import { errorMessage } from '../../../../shared/errors/error-message'
-import type {
-  CreateWorktreeResult,
-  SetupTrustMismatch
-} from '../../../../shared/worktree/create-types'
-import { CREATED_WORKSPACE_MODEL_REFUSAL } from '../../../../shared/agent-launch/contracts/agent-launch-replay-refusal'
+import { errorMessage } from '#shared/errors/error-message'
+import type { CreateWorktreeResult, SetupTrustMismatch } from '#shared/worktree/create-types'
+import { CREATED_WORKSPACE_MODEL_REFUSAL } from '#shared/agent-launch/contracts/agent-launch-replay-refusal'
 import { VibeTerminalStartupRefusal } from '../../../managed-data-accounts/vibe-terminal-startup-refusal'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 

@@ -1,7 +1,7 @@
 import type { UsageDailyAggregate, UsageSession } from '../rollups/usage-rollup-records'
 
 import type { VibeRates } from './model-pricing'
-import type { VibeCostEstimate } from '../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
+import type { VibeCostEstimate } from '#shared/agent-usage/analytics/mistral-vibe-usage-types'
 export type MistralVibeUsageMetric = VibeCostEstimate & { estimatedCostUsd: number }
 
 export type MistralVibeUsageSession = UsageSession<MistralVibeUsageMetric>

@@ -15,7 +15,7 @@ import {
   type WslTranscriptFsLaunch,
   resolveWslTranscriptFsProcessEntryPath
 } from './wsl-transcript-fs-process-spawn'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { wslTranscriptFsProcessFailureError } from '../wsl-transcript-fs-error'
 
 // Require the worker global too: leaked VITEST=true must never enable in-process UNC I/O in real apps.

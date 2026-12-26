@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { parseVibeSessionTotals, type VibeSessionReading } from './session-reader'
 
 // SessionLogger appends UTC date, time and the first eight UUID characters to its configurable prefix.

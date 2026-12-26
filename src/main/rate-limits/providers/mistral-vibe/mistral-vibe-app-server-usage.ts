@@ -9,7 +9,7 @@ import { resolveCommandOnLocalPath } from '../../../command-path/command-path-re
 import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import { mistralVibeUsageUnavailable, parseMistralVibeUsage } from './mistral-vibe-usage-response'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 export function mistralVibeUsageAccountId(): string | null {
   return getManagedDataAccountService().list('mistral-vibe').activeAccountId

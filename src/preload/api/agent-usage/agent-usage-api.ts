@@ -1,7 +1,7 @@
 import type {
   MistralVibeUsageSnapshot,
   MistralVibeUsageBreakdownKind
-} from '../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
+} from '#shared/agent-usage/analytics/mistral-vibe-usage-types'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type {

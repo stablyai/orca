@@ -9,7 +9,7 @@ import { mistralVibeUsageUnavailable } from '../providers/mistral-vibe/mistral-v
 import type {
   ProviderRateLimits,
   RateLimitState
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 export class MistralVibeUsage {
   constructor(

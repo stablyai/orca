@@ -8,9 +8,9 @@ import { WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY } from '../../../.
 import { assertRuntimeEnvironmentCapability } from '../../runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
-import { CREATED_WORKSPACE_MODEL_REFUSAL } from '../../../../shared/agent-launch/contracts/agent-launch-replay-refusal'
-import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
-import { jsonObject } from '../../../../shared/json-stream/json-value-property'
+import { CREATED_WORKSPACE_MODEL_REFUSAL } from '#shared/agent-launch/contracts/agent-launch-replay-refusal'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
+import { jsonObject } from '#shared/json-stream/json-value-property'
 import {
   getRuntimeTargetHostId,
   runtimeTargetForOwnerEnvironment

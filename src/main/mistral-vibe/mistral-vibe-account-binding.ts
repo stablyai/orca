@@ -3,7 +3,7 @@ import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import type { AcpAccountBinding } from '../acp/launch/acp-account-binding'
 import { getManagedDataAccountService } from '../managed-data-accounts/service'
 import { overlayManagedDataAccountEnvironment } from '../managed-data-accounts/launch-environment'
-import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
 const directory = directoryAccountBinding('VIBE_HOME', (home) => join(home, '.vibe'))
 

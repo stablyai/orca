@@ -195,7 +195,12 @@ export async function createStructuredWorkerSession(args: {
         'A structured worker must run on the local execution host outside WSL.'
       )
     }
-    await checkStructuredWorkerModel(host.readModelCatalog, args.agent, sessionId, args.options)
+    await checkStructuredWorkerModel(
+      host.reads.readModelCatalog,
+      args.agent,
+      sessionId,
+      args.options
+    )
     const options = await seedListedAntigravityFamily(host, record)
     ensureStructuredWorkerSessionBinding(identity)
     return { identity, host, fence: created.value.fence, options }

@@ -7,14 +7,14 @@ import {
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { prepareExecutionHostStartupInputs } from '../../../opencode/model-launch/opencode-model-startup-plan'
-import type { AgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
-import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import type { AgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
+import type { AgentLaunchRuntime } from '#shared/agent-launch/startup/agent-launch-runtime'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import { isWslTerminalSpawn } from '../../../pty/host-env/wsl-terminal-spawn'
 import { resolveWslHostAgentLaunchInputsAsync } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 import { WorktreeModelStartupRefusal } from './worktree-model-startup-refusal'

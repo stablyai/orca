@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { ManagedDataAccountService } from './service'
 import { captureMistralVibeCredentials } from './mistral-vibe-credentials'
 import { parseVibeDotenv, serializeVibeDotenvValue } from './mistral-vibe-dotenv'
-import { loadWindowsSecurity } from '../../shared/secure-storage/windows-security-addon'
+import { loadWindowsSecurity } from '#shared/secure-storage/windows-security-addon'
 
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))

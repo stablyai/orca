@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { it, expect } from 'vitest'
-import type { AgentStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveVibeTerminalCatalogCommand } from './vibe-terminal-catalog-command'
 
 it('resolves literal catalog paths while refusing shell expressions that spell those same paths', async () => {

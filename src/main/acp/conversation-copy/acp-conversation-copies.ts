@@ -1,4 +1,4 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { forkAdvertised } from './acp-fork-advertised'
 import {
   isAcpReadySession,

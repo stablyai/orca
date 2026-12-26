@@ -9,7 +9,7 @@ import {
   vibeString,
   type VibeObject
 } from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
-import { canonicalAgentSessionDigest } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { canonicalAgentSessionDigest } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 
 type Request = (method: string, params: unknown) => Promise<unknown>
 

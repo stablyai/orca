@@ -6,8 +6,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../shared/secure-storage/windows-security-addon'
-import { createFakeWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon.test-fixture'
+} from '#shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { openVibeLedger, vibeLedgerPath } from './ledger-database'
 
 let profile: string

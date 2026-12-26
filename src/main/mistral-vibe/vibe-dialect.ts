@@ -1,5 +1,5 @@
 import type { AcpDialect } from '../acp/acp-dialects/acp-dialect'
-import type { NativeChatSubagentState } from '../../shared/native-chat/native-chat-types'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import { readAcpSessionEvent } from '../acp/protocol/acp-session-events'
 import {
   vibeObject,

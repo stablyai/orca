@@ -5,7 +5,7 @@ import {
   type ContentBlock,
   type SessionConfigOption
 } from '../acp/generated/acp-protocol.generated'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   vibeObject,
   vibeObjects,
@@ -13,7 +13,7 @@ import {
   type VibeObject,
   type VibeRequest
 } from '../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
-import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 
 import { effectiveVibePolicy, VIBE_PERMISSION_POLICIES } from './vibe-permission-policy'
 export { VIBE_PERMISSION_POLICIES }

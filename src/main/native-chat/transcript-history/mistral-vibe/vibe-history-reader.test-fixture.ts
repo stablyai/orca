@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 
 export async function installVibeHistoryFixture(root: string, executable = process.execPath) {
   const launches = join(root, 'reader-launches')

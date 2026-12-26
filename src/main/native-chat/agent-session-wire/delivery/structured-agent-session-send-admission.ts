@@ -24,7 +24,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
-import { permissionModeOfferedOnSwitch } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { permissionModeOfferedOnSwitch } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { codexSteerDelivery } from '../options/structured-agent-session-message-options'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'

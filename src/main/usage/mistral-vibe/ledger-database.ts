@@ -8,11 +8,11 @@ import {
   type BigIntStats
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   restrictWindowsDirectoryAsync,
   restrictWindowsFile
-} from '../../../shared/secure-storage/secure-path-windows-acl'
+} from '#shared/secure-storage/secure-path-windows-acl'
 import SyncDatabase from '../../sqlite/sync-database'
 import { vibeUsageHash } from './live-usage-index'
 import { VibeLedgerAccessError } from './ledger-write-error'

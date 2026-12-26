@@ -1,4 +1,4 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, delimiter } from 'node:path'
@@ -7,8 +7,8 @@ import { readVibeHistoryProcess, type VibeHistoryRead } from './vibe-history-pro
 import { acquireVibeHistoryLease } from './vibe-history-worker-lease'
 import { VibeStoredSessionError } from './vibe-stored-session-error'
 import { AiVaultScanIssueError } from '../../../ai-vault/parsing/session-scan-issues'
-import { aiVaultScanIssueText } from '../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
-import { resolveExecutableCommandAsync } from '../../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { aiVaultScanIssueText } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { resolveExecutableCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import {
   pickAllowedEnv,
   RUNTIME_ENV_ALLOWLIST

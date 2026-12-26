@@ -1,4 +1,4 @@
-import { AGENT_SESSION_VIBE_RESUME_RUNTIME_CAPABILITY as VIBE_RESUME } from '../../../shared/agent-session/lifecycle/resume/agent-session-resume-runtime-capabilities'
+import { AGENT_SESSION_VIBE_RESUME_RUNTIME_CAPABILITY as VIBE_RESUME } from '#shared/agent-session/lifecycle/resume/agent-session-resume-runtime-capabilities'
 import { isWindowsProcessStartTimeAvailable } from '../../windows/windows-process-table'
 import type { RuntimeKey } from '../construction/runtime-key'
 import * as host from '../host-runtime-capabilities'

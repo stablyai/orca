@@ -24,7 +24,7 @@ import {
   getAiVaultSessionSources
 } from './ai-vault-session-sources-registry'
 import { knownLocalWorkspacePaths } from './known-workspace-paths'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   resolveVibeHistoryStores,
   vibeLegacyPrefixesByRoot

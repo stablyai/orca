@@ -3,15 +3,15 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   isRuntimePathAbsolute,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
-import type { ProjectHostSetup } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+} from '#shared/file-access/cross-platform-path'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 
 /** The persisted registrations a host answers from without scanning Git. */

@@ -1,6 +1,6 @@
 import { VibeTerminalStartupRefusal } from '../../../../managed-data-accounts/vibe-terminal-startup-refusal'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { MANAGED_DATA_ACCOUNT_RESUME_ENV } from '../../../../../shared/agent-launch/environment/managed-data-account-resume'
+import { errorMessage } from '#shared/errors/error-message'
+import { MANAGED_DATA_ACCOUNT_RESUME_ENV } from '#shared/agent-launch/environment/managed-data-account-resume'
 import type { VibeTerminalCatalogSelection } from './vibe-terminal-model'
 
 export const VIBE_WORKTREE_MODEL_ENV = 'ORCA_VIBE_STARTUP_MODEL'

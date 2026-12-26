@@ -1,6 +1,6 @@
 import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
-import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import type { ExplicitUsageRefreshProvider } from '#shared/rpc-contract/accounts/accounts-params'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 const STALE_USAGE_WAIT_MS = 10_000
 const EXPLICIT_CLAUDE_RPC_BUDGET_MS = 25_000

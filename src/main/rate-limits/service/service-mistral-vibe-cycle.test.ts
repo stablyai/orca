@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { createRateLimitServiceParts } from './rate-limit-service-parts'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 it('keeps system and managed quota results on the account that requested them', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-vibe-cycle-'))

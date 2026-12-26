@@ -4,12 +4,12 @@ import {
   resolveStartupShell,
   tokenizeStartupCommand,
   type AgentStartupShell
-} from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { extractLeadingEnvAssignments } from '../../../../../shared/shell/launch/command-environment'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { extractLeadingEnvAssignments } from '#shared/shell/launch/command-environment'
 import {
   pathEnvRelativeTo,
   stripWindowsPathQuotes
-} from '../../../../../shared/shell/command-resolution/node-cli-command-resolution'
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { resolveCommandOnLocalPath } from '../../../../command-path/command-path-resolver'
 import { resolvePathEnvKey } from '../../../../pty/environment/windows-path-segment-merge'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'

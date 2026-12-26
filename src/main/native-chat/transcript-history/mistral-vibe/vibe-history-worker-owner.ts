@@ -1,5 +1,5 @@
 import { MessagePort } from 'node:worker_threads'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { VibeHistoryLease } from './vibe-history-lease'
 import type { VibeLeaseResponse } from './vibe-history-worker-lease'
 

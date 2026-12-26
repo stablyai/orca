@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { UsageWorktreeRef } from './usage-worktree-metadata'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'

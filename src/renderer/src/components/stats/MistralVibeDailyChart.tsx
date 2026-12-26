@@ -1,4 +1,4 @@
-import type { MistralVibeUsageDailyPoint } from '../../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
+import type { MistralVibeUsageDailyPoint } from '#shared/agent-usage/analytics/mistral-vibe-usage-types'
 import { vibeCostLabel } from './vibe-cost-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { UsageDailyTokenChart } from './UsageDailyTokenChart'

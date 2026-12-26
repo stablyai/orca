@@ -1,8 +1,8 @@
 import {
   readAgentJournalTurn,
   agentJournalTurnBody
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   isProviderTimelineTurnInNamespace,
   providerTimelineTurnKeyPart,

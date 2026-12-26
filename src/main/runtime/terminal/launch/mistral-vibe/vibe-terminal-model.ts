@@ -1,15 +1,15 @@
 import { isAbsolute } from 'node:path'
 import { homedir } from 'node:os'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
-import type { AgentStartupPlanInputs } from '../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
-import { singleSourceModelFromArgs } from '../../../../../shared/agent-launch/choices/agent-choice-args'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import type { AgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
+import { singleSourceModelFromArgs } from '#shared/agent-launch/choices/agent-choice-args'
 import { resolveVibeTerminalCatalogCommand } from './vibe-terminal-catalog-command'
 import { applyManagedDataAccountEnvironment } from '../../../../managed-data-accounts/launch-environment'
 import { getManagedDataAccountService } from '../../../../managed-data-accounts/service'
 import {
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
   SYSTEM_DATA_ACCOUNT_RESUME_ID
-} from '../../../../../shared/agent-launch/environment/managed-data-account-resume'
+} from '#shared/agent-launch/environment/managed-data-account-resume'
 import { runAgentModelCatalogSession } from '../../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { connectVibeAppServer } from '../../../../mistral-vibe/vibe-app-server-connection'

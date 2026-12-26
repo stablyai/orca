@@ -11,7 +11,7 @@ import { normalizeWorkspaceLineageByChildKey } from '../../applying-settings/ui-
 import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folder-parent-lineage-persistence'
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
 import { partitionPersistedBots } from '../../../../shared/bot-types'
-import { migrateLegacyVibeBotPermissions } from '../../../../shared/bots/bot-vibe-permission-migration'
+import { migrateLegacyVibeBotPermissions } from '#shared/bots/bot-vibe-permission-migration'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/sharing/bot-older-build-support'
 import {
   moveRecordSharesToStore,

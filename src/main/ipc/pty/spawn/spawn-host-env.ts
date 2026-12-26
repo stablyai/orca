@@ -2,7 +2,7 @@ import {
   VIBE_WORKTREE_MODEL_ENV,
   verifyVibeWorktreeSpawn
 } from '../../../runtime/terminal/launch/mistral-vibe/vibe-worktree-startup'
-import { VIBE_RESUME_FILE_ENV } from '../../../../shared/agent-launch/environment/managed-data-account-resume'
+import { VIBE_RESUME_FILE_ENV } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'

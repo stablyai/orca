@@ -1,5 +1,5 @@
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import type { AgentSessionModelOption } from '../../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 
 export function requireListedVibeModel(
   models: AgentSessionModelOption[],

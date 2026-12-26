@@ -1,7 +1,7 @@
 import { isVibeSourceAccessDenied } from '../../native-chat/transcript-history/mistral-vibe/vibe-stored-session-error'
 import { readdir, stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { isVibeLedgerName, vibeUsageHash } from './live-usage-index'
 

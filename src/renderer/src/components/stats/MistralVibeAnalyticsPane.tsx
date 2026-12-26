@@ -5,7 +5,7 @@ import { Coins, Activity, DatabaseZap, FolderKanban, Sigma, Sparkles } from 'luc
 import type {
   MistralVibeUsageRange,
   MistralVibeUsageScope
-} from '../../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
+} from '#shared/agent-usage/analytics/mistral-vibe-usage-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'

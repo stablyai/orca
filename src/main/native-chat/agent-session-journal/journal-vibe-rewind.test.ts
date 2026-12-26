@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   JOURNAL_DOMAIN_ITEM_COLUMNS,
   journalDomainItemColumns
@@ -15,7 +15,7 @@ import { JournalForkPreparation } from './forks/journal-fork-preparation'
 import { readJournalDomainForkBoundary } from './forks/journal-domain-fork-reads'
 import { structuredAgentSessionForkBoundary } from '../agent-session-wire/acquisition/structured-agent-session-fork-boundary'
 import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
-import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import type { JournalReplacementItem } from './context-epochs/journal-epoch-replacement'
 
 function insertIndexedRow(

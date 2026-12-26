@@ -1,5 +1,5 @@
 import type { Bot } from '../../../../shared/bot-types'
-import { withExplicitVibeBotPermission } from '../../../../shared/bots/bot-vibe-permission-migration'
+import { withExplicitVibeBotPermission } from '#shared/bots/bot-vibe-permission-migration'
 import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/sharing/bot-older-build-support'
 import {
   removeBotShares,

@@ -8,7 +8,7 @@ import type {
   MistralVibeUsageSessionRow,
   MistralVibeUsageSnapshot,
   MistralVibeUsageSummary
-} from '../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
+} from '#shared/agent-usage/analytics/mistral-vibe-usage-types'
 import type { UsageStoreHost } from '../usage-store-host'
 import { UsageProviderStoreLifecycle } from '../provider-lifecycle/usage-provider-store-lifecycle'
 import {

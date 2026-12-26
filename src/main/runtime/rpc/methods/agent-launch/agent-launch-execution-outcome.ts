@@ -9,7 +9,7 @@ import {
 import type { RpcContext } from '../../core'
 import { readsAgentLaunchTabClosed, type AgentLaunchRefusal } from './agent-launch-replay'
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
-import { CREATED_WORKSPACE_MODEL_REFUSAL } from '../../../../../shared/agent-launch/contracts/agent-launch-replay-refusal'
+import { CREATED_WORKSPACE_MODEL_REFUSAL } from '#shared/agent-launch/contracts/agent-launch-replay-refusal'
 import { CreatedWorkspaceModelRefusal } from '../../../workspaces/startup/worktree-model-startup-refusal'
 import { agentLaunchFailureCode } from './agent-launch-failure-code'
 

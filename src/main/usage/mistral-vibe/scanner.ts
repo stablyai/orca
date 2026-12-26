@@ -6,7 +6,7 @@ import {
   readLedger,
   rollupIntegrity
 } from './ledger-scan-recovery'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { createUsageWorktreeResolver } from '../worktree-attribution/usage-worktree-resolver'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import { readVibeSessionReadings } from './session-readings'

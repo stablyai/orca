@@ -1,5 +1,5 @@
-import * as abort from '../../../shared/concurrency/abort-signal-reason'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import * as abort from '#shared/concurrency/abort-signal-reason'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { runWslTranscriptFsTask, type WslTranscriptFsTaskPriority } from './wsl-transcript-fs-gate'
 import { runWslTranscriptFsProcess } from './process/wsl-transcript-fs-process-dispatch'
 import type { WslTranscriptFsReusableProcessCall } from './process/wsl-transcript-fs-process-protocol'

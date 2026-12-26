@@ -2,7 +2,7 @@ import { AiVaultScanIssueError } from '../../ai-vault/parsing/session-scan-issue
 import { lstat, readdir, realpath } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   configuredVibeSessionSaveDir,
   readVibeHomeConfig

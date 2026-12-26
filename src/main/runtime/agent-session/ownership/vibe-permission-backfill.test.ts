@@ -11,7 +11,7 @@ import {
   readPersistedTestAgentSessionStore,
   seedTestAgentSessionRecordStore
 } from '../records/agent-session-record-store-persistence.test-fixture'
-import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 
 it('backfills legacy Vibe Auto as Ask through SQL save and reopen without changing explicit Smart', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'vibe-permission-backfill-'))

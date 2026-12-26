@@ -1,4 +1,4 @@
-import { mistralVibeAccountEnvironment } from '../../shared/agent-launch/environment/mistral-vibe-account-environment'
+import { mistralVibeAccountEnvironment } from '#shared/agent-launch/environment/mistral-vibe-account-environment'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

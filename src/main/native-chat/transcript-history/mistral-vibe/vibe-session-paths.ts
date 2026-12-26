@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { isVibeSourceFileError } from './vibe-stored-session-error'
 import { vibeMetadataFile } from './vibe-metadata-file'
 import { homedir } from 'node:os'

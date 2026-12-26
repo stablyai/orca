@@ -1,7 +1,7 @@
 import type { Stats } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, join, win32 } from 'node:path'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   openTranscriptReadStream,
   wslGatedLstat,

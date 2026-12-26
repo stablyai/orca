@@ -1,12 +1,9 @@
 import type { WorktreeModelStartupEnvironment } from './runtime-worktree-model-startup'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import {
-  isTuiAgentEnabled,
-  pickTuiAgent
-} from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { getRepoSshConnectionId } from '../../../../shared/execution-host/execution-host'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgentEnabled, pickTuiAgent } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
 import { agentCommandOverrideDetectionOptions } from '../../../preflight/installed-agent-detection'
 
 /** Choose requested, default or execution-host-detected agent; null means no agent. */

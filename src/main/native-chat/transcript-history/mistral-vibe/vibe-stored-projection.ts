@@ -1,4 +1,4 @@
-import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { VibeStoredSessionError, isVibeSourceFileError } from './vibe-stored-session-error'
 import { basename, dirname, join, resolve } from 'node:path'
 import { vibeObject, vibeString, type VibeObject } from './vibe-wire-values'

@@ -1,4 +1,4 @@
-import { providerSessionLocatorIdentifies } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { providerSessionLocatorIdentifies } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import {
   closeSync,

@@ -1,4 +1,4 @@
-import { vibeAutoPermissionOffered } from '../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { vibeAutoPermissionOffered } from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { acpSelectChoices } from './acp-select-choices'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { withLiveCatalogListing } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'

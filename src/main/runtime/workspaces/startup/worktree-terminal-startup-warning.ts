@@ -1,6 +1,6 @@
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { errorMessage } from '#shared/errors/error-message'
+import { formatTerminalStartFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
+import { readableWslDistroHoldText } from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 
 export function appendWorktreeStartupFailure(
   warning: string | undefined,

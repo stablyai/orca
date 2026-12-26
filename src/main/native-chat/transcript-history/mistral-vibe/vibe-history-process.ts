@@ -1,6 +1,6 @@
 import { VIBE_HISTORY_MAX_BYTES, vibeHistoryPagesNewestFirst } from './vibe-history-pages'
 import type { Readable, Writable } from 'node:stream'
-import { createIncrementalNdjsonFramer } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { createIncrementalNdjsonFramer } from '#shared/json-stream/main-process-ndjson-framer'
 import { vibeObject, type VibeObject } from './vibe-wire-values'
 import { VibeStoredSessionError } from './vibe-stored-session-error'
 

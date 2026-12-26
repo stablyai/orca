@@ -1,6 +1,6 @@
 import { readVibeProjection } from '../../native-chat/transcript-history/mistral-vibe/vibe-stored-projection'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { MistralVibeUsageParsedEvent } from './types'
 
 const tokens = () => z.number().int().nonnegative().safe()

@@ -1,16 +1,16 @@
-import { buildVibeHistoryCopyCommand } from '../../shared/ai-vault/resume/vibe-history-copy-command'
+import { buildVibeHistoryCopyCommand } from '#shared/ai-vault/resume/vibe-history-copy-command'
 import { prepareAiVaultSessionResume } from '../ipc/ai-vault/ai-vault-resume'
 import { execSync } from 'node:child_process'
 import { cp, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { buildAgentResumeStartupPlan } from '../../shared/agent-launch/startup/tui-agent-resume-startup'
+import { buildAgentResumeStartupPlan } from '#shared/agent-launch/startup/tui-agent-resume-startup'
 import {
   tokenizeStartupCommand,
   buildShellCommandFromArgv
-} from '../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { buildAiVaultLocalResumeStartup } from '../../shared/ai-vault/resume/ai-vault-resume-startup'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { buildAiVaultLocalResumeStartup } from '#shared/ai-vault/resume/ai-vault-resume-startup'
 import {
   resolveVibeTerminalSession,
   resolveVibeHistoryStores,

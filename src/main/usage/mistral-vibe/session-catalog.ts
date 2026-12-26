@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { basename, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { vibeMetadataFile } from '../../native-chat/transcript-history/mistral-vibe/vibe-metadata-file'
 import { isVibeObject } from '../../native-chat/transcript-history/mistral-vibe/vibe-wire-values'
 import { parseVibeSessionTotals } from './session-reader'

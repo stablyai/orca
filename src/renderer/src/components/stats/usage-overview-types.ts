@@ -17,7 +17,7 @@ import type {
   MistralVibeUsageDailyPoint,
   MistralVibeUsageScanState,
   MistralVibeUsageSummary
-} from '../../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
+} from '#shared/agent-usage/analytics/mistral-vibe-usage-types'
 import type {
   MuseUsageDailyPoint,
   MuseUsageScanState,

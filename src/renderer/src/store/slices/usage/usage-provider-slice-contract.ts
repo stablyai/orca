@@ -21,7 +21,7 @@ import type {
   MistralVibeUsageRange,
   MistralVibeUsageScope,
   MistralVibeUsageSnapshot
-} from '../../../../../shared/agent-usage/analytics/mistral-vibe-usage-types'
+} from '#shared/agent-usage/analytics/mistral-vibe-usage-types'
 import type {
   MuseUsageRange,
   MuseUsageScope,

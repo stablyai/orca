@@ -1,5 +1,5 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { MistralVibeUsageView } from './MistralVibeUsagePane'
 import { ProviderSegment } from '../status-bar/usage/StatusBarProviderSegment'
 import { ProviderPanel } from '../status-bar/usage/provider-usage-panel'

@@ -28,7 +28,7 @@ import { VibeAppServerState } from './vibe-app-server-state'
 import { VibeAppServerCalls } from './vibe-app-server-calls'
 import { VibeAppServerControls } from './vibe-app-server-controls'
 import { vibeForkTarget } from './vibe-fork-boundary'
-import { abortSignalReason } from '../../shared/concurrency/abort-signal-reason'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { handleVibeNotification } from './vibe-app-server-events'
 
 export class VibeAppServerConnection extends AcpAgentConnection {

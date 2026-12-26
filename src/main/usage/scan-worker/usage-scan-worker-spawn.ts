@@ -1,4 +1,4 @@
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { RetryableVibeLedgerError } from '../mistral-vibe/ledger-write-error'
 import type {
   MistralVibeUsageDailyAggregate,
