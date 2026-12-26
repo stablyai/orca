@@ -211,12 +211,12 @@ export async function resolveStructuredAgentCommandAsync(
   agent: TuiAgent | CustomAcpAgentId,
   settings: CommandSettings,
   options: CommandOptions = {},
-  stock: { command?: string } = {}
+  stock: { command?: string; resolve?: typeof resolveCliCommandAsync } = {}
 ): Promise<StructuredAgentCommand> {
   // A custom agent has no Command setting: its own command is the whole definition.
   if (isCustomAcpAgentId(agent) || !hasExplicitTuiLaunchCommand(settings, agent)) {
     const command = stock.command ?? agent
-    const resolved = await resolveStockProgramAsync(agent, command, options)
+    const resolved = await resolveStockProgramAsync(agent, command, options, stock.resolve)
     return finalizeStockCommand(agent, command, resolved, options)
   }
   return finalizeOverride(

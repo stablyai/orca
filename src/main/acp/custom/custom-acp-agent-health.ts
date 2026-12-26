@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createAcpAgentConnection } from '../process/acp-agent-connection'
 import { ORCA_ACP_CLIENT_INFO } from '../launch/acp-client-info'
-import { resolveAcpLaunchCommandAsync } from '../launch/acp-launch-command'
+import { resolveAcpLaunchCommand } from '../launch/acp-launch-command'
 import type { AcpLaunchGate } from '../launch/acp-launch-gate'
 import { customAcpLaunchGate, customAcpLaunchSpec } from './custom-acp-launch-spec'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -193,7 +193,7 @@ async function checkEntered(
       process.platform
     )
     // Found the way a chat finds it: PATH, Windows shims and WSL paths included.
-    launch = await resolveAcpLaunchCommandAsync(customAcpLaunchSpec(agent), env, {
+    launch = await resolveAcpLaunchCommand(customAcpLaunchSpec(agent), env, {
       commandSettings: settings,
       dataDirectory: getProfileUserDataPath()
     })

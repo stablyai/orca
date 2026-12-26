@@ -28,6 +28,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     if (
       !isMultiplexStreamAttached(state, stream) ||
       stream.outputPaused ||
+      stream.exitDrainTimer ||
       stream.ackRecoverySnapshotInFlight ||
       // Images bypass ACK windows, so one per drained window keeps a slow link from queueing them without bound.
       stream.ackRecoveryAwaitedBytes > 0
@@ -43,7 +44,11 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         stream.ptyId,
         carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
       )
-      if (!isMultiplexStreamAttached(state, stream) || stream.outputPaused) {
+      if (
+        !isMultiplexStreamAttached(state, stream) ||
+        stream.outputPaused ||
+        stream.exitDrainTimer
+      ) {
         return
       }
       if (!serialized) {
@@ -100,7 +105,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       stream.ackRecoveryHistoryOwed = !carriesHistory
       replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
     } catch (error) {
-      if (!isMultiplexStreamAttached(state, stream)) {
+      if (!isMultiplexStreamAttached(state, stream) || stream.exitDrainTimer) {
         return
       }
       state.sendStreamError(
@@ -143,6 +148,14 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         (total, pending) => total + pending.bytes.byteLength,
         0
       )
+      if (stream.exitDrainTimer && stream.ackPendingOutput.length === 0) {
+        // Detach releases shared credit and runs the scheduler again, so finish outside this round.
+        queueMicrotask(() => {
+          if (isMultiplexStreamAttached(state, stream)) {
+            state.detachStream(stream.streamId, 'exited')
+          }
+        })
+      }
     }
     releaseAckPendingHoldbackIfDrained(state, stream)
     if (

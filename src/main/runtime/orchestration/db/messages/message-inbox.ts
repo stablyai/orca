@@ -178,12 +178,7 @@ export class MessageInboxStore extends OrchestrationStore {
   }
 
   getAllMessages(toHandle: string, limit = 20): MessageRow[] {
-    return selectMessageRows(
-      this.orchestration,
-      'FROM messages WHERE to_handle = ? ORDER BY sequence DESC LIMIT ?',
-      toHandle,
-      limit
-    )
+    return this.getAllMessagesForHandle(toHandle, limit)
   }
 
   getMessageById(id: string): MessageRow | undefined {
@@ -192,6 +187,28 @@ export class MessageInboxStore extends OrchestrationStore {
       .prepare(`SELECT ${MESSAGE_COLUMN_LIST} FROM messages WHERE id = ?`)
       .get(id) as MessageRow | undefined
     return message ? exposeMessageTimestamps(message) : undefined
+  }
+
+  /** The question `dispatchId`'s worker asked, whether by ask or by send. */
+  getQuestionAskedBy(messageId: string, dispatchId: string): MessageRow | undefined {
+    return selectMessageRows(
+      this.orchestration,
+      `FROM messages WHERE id = ?1 AND type = 'question' AND (
+         EXISTS (SELECT 1 FROM question_threads WHERE message_id = ?1 AND dispatch_id = ?2)
+         OR EXISTS (
+           SELECT 1 FROM message_dispatch_provenance WHERE message_id = ?1 AND dispatch_id = ?2))`,
+      messageId,
+      dispatchId
+    )[0]
+  }
+
+  /** Unread mail whose generated id carries `idPrefix`. */
+  getUnreadMessagesByIdPrefix(idPrefix: string): MessageRow[] {
+    return selectMessageRows(
+      this.orchestration,
+      "FROM messages WHERE id > ?1 || '_' AND id < ?1 || '_~' AND read = 0",
+      idPrefix
+    )
   }
 
   /** `taker` is who this read hands any agent question to, stamped in the same write. */
@@ -273,21 +290,13 @@ export class MessageInboxStore extends OrchestrationStore {
   }
 
   // Resume after the outbound ask and return only replies addressed to this worker.
-  getThreadMessagesFor(threadId: string, toHandle: string, afterSequence?: number): MessageRow[] {
-    if (afterSequence !== undefined) {
-      return selectMessageRows(
-        this.orchestration,
-        'FROM messages WHERE thread_id = ? AND to_handle = ? AND sequence > ? ORDER BY sequence ASC',
-        threadId,
-        toHandle,
-        afterSequence
-      )
-    }
+  getThreadMessagesFor(threadId: string, toHandle: string, afterSequence = 0): MessageRow[] {
     return selectMessageRows(
       this.orchestration,
-      'FROM messages WHERE thread_id = ? AND to_handle = ? ORDER BY sequence ASC',
+      'FROM messages WHERE thread_id = ? AND to_handle = ? AND sequence > ? ORDER BY sequence ASC',
       threadId,
-      toHandle
+      toHandle,
+      afterSequence
     )
   }
 }

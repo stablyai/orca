@@ -4,7 +4,7 @@ import { announceCodexHistorySizeChanges } from '../../codex/history/disk-usage/
 import { installGitHubProjectAccounts } from '../../github/accounts/github-project-account'
 import { setPRConflictSummaryRemoteFetches } from '../../github/pull-requests/conflicts/conflict-summary'
 import { syncPRAutoRefreshCadence } from '../../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
-import { registerDetectedWorktreeScanInvalidation } from '../../ipc/worktrees/listing/register-detected-worktree-scan-invalidation'
+import { registerDetectedWorktreeScanInvalidation } from '../../workspaces/catalog/register-detected-worktree-scan-invalidation'
 import { configureHostReadableTranscriptPathSources } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { onWorktreeCatalogHeadsPatched } from '../../workspaces/catalog/repo-worktree-catalog-owner'
 import { registerWorktreeChangeInvalidator } from '../../workspaces/catalog/worktree-change-invalidators'

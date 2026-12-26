@@ -1,6 +1,7 @@
 import type { AgentStatus } from '../../../../../shared/agent-status/title/agent-title-core'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { RunRow } from '../../db/orchestration-records'
+import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
 import { liveDispatchMailboxes, liveRemoteDispatchMailboxes } from './live-dispatch-mailboxes'
 
 /** A live terminal mail pointers are typed into, keyed by its PTY rather than any window pane. */
@@ -97,14 +98,10 @@ export class OrchestrationMailboxOwner {
       db.dispatchLookup.getActiveDispatchForIdentity(terminalHandle, paneKey)
     )
     if (dispatch) {
-      return this.resolveDispatchMailbox(
-        db,
-        terminal,
-        dispatch.id,
-        dispatch.run_id,
-        requestedMailbox,
-        options
-      )
+      const { id, run_id: runId } = dispatch
+      return dispatchReadsMail(dispatch)
+        ? this.resolveDispatchMailbox(db, terminal, id, runId, requestedMailbox, options)
+        : null
     }
 
     const attached = firstDefined(paneKeys, (paneKey) =>

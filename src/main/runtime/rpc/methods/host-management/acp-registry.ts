@@ -22,6 +22,7 @@ export const ACP_REGISTRY_METHODS = [
     name: 'acpRegistry.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => listAcpRegistryCatalog(runtime.requireStore())
   }),
@@ -29,6 +30,7 @@ export const ACP_REGISTRY_METHODS = [
     name: 'acpRegistry.operation',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AcpRegistryAgentParams,
     handler: async ({ id }) => ({ operation: await acpRegistryOperation(id) })
   }),
@@ -36,6 +38,7 @@ export const ACP_REGISTRY_METHODS = [
     name: 'acpRegistry.install',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AcpRegistryAgentParams,
     handler: async ({ id }, { runtime }) => installAcpRegistryAgent(id, runtime.requireStore())
   }),
@@ -43,6 +46,7 @@ export const ACP_REGISTRY_METHODS = [
     name: 'acpRegistry.remove',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AcpRegistryAgentParams,
     handler: async ({ id }, { runtime }) => ({
       ok: true,
@@ -53,6 +57,7 @@ export const ACP_REGISTRY_METHODS = [
     name: 'customAcpAgent.health',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: CustomAcpAgentCheckParams,
     handler: async ({ agent }) => ({ health: lastCustomAcpAgentHealth(agent) })
   }),
@@ -60,6 +65,7 @@ export const ACP_REGISTRY_METHODS = [
     name: 'customAcpAgent.check',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: CustomAcpAgentCheckParams,
     handler: async ({ agent }, { runtime }) =>
       checkCustomAcpAgent(agent, runtime.requireStore().getSettings())
@@ -68,6 +74,7 @@ export const ACP_REGISTRY_METHODS = [
     name: 'customAcpAgent.signIn',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: CustomAcpAgentSignInParams,
     handler: async ({ agent, methodId, checkedAt }, { runtime }) =>
       checkCustomAcpAgent(agent, runtime.requireStore().getSettings(), { methodId, checkedAt })

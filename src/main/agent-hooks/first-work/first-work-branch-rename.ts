@@ -40,6 +40,7 @@ import {
 } from './first-work-rename-attempts'
 import {
   failedGenerationVerdict,
+  unlistedBranchNamesVerdict,
   unpreparedTargetVerdict,
   resolveFirstWorkContext,
   verdictBuilders,
@@ -249,12 +250,17 @@ async function runAutoRename(
         return stop('no-distinct-name', 'model produced only the configured prefix', true)
       }
       const newBranch = await resolveUniqueBranchName(
-        [exec, ...companions.map((member) => checkoutGitExec(member.checkoutPath))],
+        exec,
+        companions.map((member) => checkoutGitExec(member.checkoutPath)),
         slug,
         // Use the nonthrowing builder so invalid prefixes follow this background task's stop/retry policy.
         (slugLeaf) => computeBranchName(slugLeaf, branchSettings, username),
-        currentBranch
-      )
+        currentBranch,
+        'publishable'
+      ).catch((error: unknown) => unlistedBranchNamesVerdict(error, verdicts))
+      if (newBranch && typeof newBranch !== 'string') {
+        return newBranch
+      }
       if (!newBranch || newBranch === currentBranch) {
         return stop('no-distinct-name', `no distinct unique branch name for slug "${slug}"`, true)
       }

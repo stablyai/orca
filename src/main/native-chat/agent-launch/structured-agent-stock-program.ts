@@ -35,10 +35,12 @@ export function resolveStockProgram(
 export async function resolveStockProgramAsync(
   agent: string,
   command: string,
-  options: Parameters<typeof resolveGuestNativeProgramAsync>[1]
+  options: Parameters<typeof resolveGuestNativeProgramAsync>[1],
+  resolve?: Parameters<typeof resolveGuestNativeProgramAsync>[3]
 ): Promise<string | null> {
-  if (!namesOneFile(agent, command)) {
-    return resolveGuestNativeProgramAsync(command, options)
+  // An injected resolver names the program itself, as resolveStockProgram treats it.
+  if (resolve || !namesOneFile(agent, command)) {
+    return resolveGuestNativeProgramAsync(command, options, undefined, resolve)
   }
   const found = await resolveExecutableCommandAsync(command, options)
   if (found) {
