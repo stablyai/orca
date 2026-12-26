@@ -6,6 +6,8 @@ import {
   workerPaneKey
 } from '../worker/release/worker-release.test-fixture'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { reserveRemotePlacement } from '../../../../orchestration/db/remote-owned/remote-placements'
+import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
 import { continueAllUnreadWorkerMail } from './settled-worker-follow-through'
 import { workerAskNotices } from './worker-ask-notices'
 
@@ -208,14 +210,16 @@ it.each([
   ['its worker reported failure', 'failed'],
   ['its follow-up was stopped', 'stopped'],
   ['its Task has a newer attempt', 'retried'],
+  ['its Task has a newer attempt on a paired server', 'retried on a server'],
   ['its Task gets a newer attempt while the follow-up is placed', 'retried while placing']
 ] as const)('keeps the answer without starting the worker when %s', async (_, change) => {
-  const { db, runtime, call, dispatchId, answer, finish } = await askingWorker()
-  const retryTask = () => {
+  const { db, runtime, call, activeRunId, dispatchId, answer, finish } = await askingWorker()
+  const readyTask = () => {
     const taskId = db.dispatches.getDispatchContextById(dispatchId)?.task_id ?? ''
     db.taskStatus.updateTaskStatus(taskId, 'ready')
-    createRootDispatch(db, taskId, 'term_retry')
+    return taskId
   }
+  const retryTask = () => createRootDispatch(db, readyTask(), 'term_retry')
   try {
     let lastDispatchId = dispatchId
     if (change === 'failed') {
@@ -235,6 +239,20 @@ it.each([
         db.workerStops.settleWorkerStop(lastDispatchId)
       } else if (change === 'retried') {
         retryTask()
+      } else if (change === 'retried on a server') {
+        const link = openRemoteRunLink(db, activeRunId, {
+          environmentId: 'env-1',
+          name: 'worker-box',
+          peerFingerprint: 'peer-fp',
+          homePeerFingerprint: 'home-fp',
+          pairingRevision: 1
+        })
+        reserveRemotePlacement(db, {
+          link,
+          taskId: readyTask(),
+          requestKey: 'req-1',
+          creator: { kind: 'system' }
+        })
       } else {
         vi.mocked(runtime.parts.catalog.showManagedTerminalWorkspace).mockImplementationOnce(
           async () => {

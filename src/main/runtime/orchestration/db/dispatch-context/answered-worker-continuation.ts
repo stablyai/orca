@@ -1,7 +1,6 @@
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../orchestration-db'
 import type { DispatchContextRow } from '../orchestration-records'
-import { getLiveRemotePlacement } from '../remote-owned/remote-placement-hold'
 
 /** Only the worker's own clean report leaves it `succeeded`; a stop, a failure or a Dispatch completed
  *  over it does not. A paired server's worker continues there, not here. */
@@ -58,9 +57,13 @@ export function assertAnswerContinuesWorker(
   }
 }
 
+/** A newer attempt here is the Task's latest Dispatch; one on a paired server has no row here, but its
+ *  placement takes the Task out of the state this Dispatch settled it in. */
 function isReplaced(db: OrchestrationDb, dispatch: DispatchContextRow): boolean {
+  const taskStatus = db.tasks.getTask(dispatch.task_id)?.status
   return (
     db.dispatches.getDispatchContext(dispatch.task_id)?.id !== dispatch.id ||
-    getLiveRemotePlacement(db, dispatch.task_id) !== undefined
+    taskStatus === 'dispatched' ||
+    (dispatch.status === 'completed' && taskStatus !== 'completed')
   )
 }
