@@ -59,10 +59,6 @@ export class PtyRegistryPart implements PtyRegistry {
     return this.deps.ptyHost.ptyRegistrationClaims.begin(ptyId, incarnationId)
   }
 
-  narrowPtyRegistration(...args: Parameters<PtyRegistrationClaims['narrow']>): boolean {
-    return this.deps.ptyHost.ptyRegistrationClaims.narrow(...args)
-  }
-
   cancelPendingPtyRegistration(...args: Parameters<PtyRegistrationClaims['cancel']>): void {
     this.deps.ptyHost.ptyRegistrationClaims.cancel(...args)
   }
