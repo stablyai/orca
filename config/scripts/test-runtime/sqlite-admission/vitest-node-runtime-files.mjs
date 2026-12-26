@@ -62,7 +62,7 @@ const NODE_RUNTIME_INCLUDE = [
   // Bun on Windows turns `file:////host/share` into `\host\share`; Electron main's Node rejects it.
   // Bun's fs.watch reports a deleted watch root by plain path, not libuv's namespaced echo.
   ...(process.platform === 'win32'
-    ? ['src/main/ipc/filesystem/access/local-file-access-resolution-network-path.test.ts']
+    ? ['src/main/filesystem/access/local-file-access-resolution-network-path.test.ts']
     : [])
 ]
 

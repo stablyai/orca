@@ -65,6 +65,8 @@ export const CLIENT_EVENT_METHODS = [
     name: 'runtime.clientEvents.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    // The Mac republishes host changes it already observes.
+    callers: { phone: 'paired-desktop', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: ClientEventsSubscribeParams,
     handler: async (params, ctx, emit) => {
       const { runtime, connectionId, clientKind, pairedDeviceId, clientCapabilities } = ctx
@@ -219,6 +221,7 @@ export const CLIENT_EVENT_METHODS = [
     name: 'runtime.clientEvents.claimLegacyJournalRetirement',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ClaimLegacyJournalRetirementParams,
     handler: async ({ consumer, notAccepting, result }, ctx) => {
       const device = legacyJournalRetirementDevice(ctx)
@@ -258,6 +261,7 @@ export const CLIENT_EVENT_METHODS = [
     name: 'runtime.clientEvents.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'own', hostWindow: 'none' } },
     params: ClientEventsUnsubscribeParams,
     handler: async (params, { runtime, connectionId }) => {
       const expectedPrefix = `runtime-client-events-${connectionId ?? 'inproc'}-`
