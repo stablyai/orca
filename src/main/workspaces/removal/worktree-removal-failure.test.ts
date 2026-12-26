@@ -1,5 +1,4 @@
-import { execFile, spawn } from 'node:child_process'
-import { once } from 'node:events'
+import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +7,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { differentCheckoutAtPathError } from '../../../shared/worktree/removal/removal'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { failureLeftByGit } from './worktree-removal-failure'
-import { assertUnregisteredCheckoutMarkerAbsent } from './worktree-removal-leftover'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -86,34 +84,4 @@ describe('failureLeftByGit', () => {
       await rm(scratch, { recursive: true, force: true })
     }
   })
-
-  it.runIf(process.platform === 'win32')(
-    'names the blocking Windows process when an emptied worktree folder fails rmdir with EBUSY',
-    async () => {
-      const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-leftover-ebusy-')))
-      const wtPath = join(scratch, 'wt')
-      await mkdir(wtPath, { recursive: true })
-      const holder = spawn(process.env.ComSpec ?? 'cmd.exe', ['/d'], {
-        cwd: wtPath,
-        windowsHide: true
-      })
-      try {
-        await once(holder.stdout, 'data')
-        await expect(
-          assertUnregisteredCheckoutMarkerAbsent({
-            worktreePath: wtPath,
-            gitdir: join(scratch, 'repo', '.git', 'worktrees', 'wt')
-          })
-        ).rejects.toMatchObject({
-          code: 'EBUSY',
-          message: expect.stringContaining(`cmd.exe (pid ${holder.pid})`)
-        })
-      } finally {
-        const exited = once(holder, 'exit')
-        holder.kill()
-        await exited
-        await rm(scratch, { recursive: true, force: true })
-      }
-    }
-  )
 })

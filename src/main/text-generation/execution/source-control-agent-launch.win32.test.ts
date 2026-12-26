@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { spawnSourceControlAgent } from './source-control-agent-launch'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
 import { runLocalSourceControlPlan } from './source-control-local-process'
@@ -11,19 +12,12 @@ function isPidAlive(pid: number): boolean {
     process.kill(pid, 0)
     return true
   } catch (error) {
-    return (error as NodeJS.ErrnoException)?.code === 'EPERM'
+    return errnoCodeOrUnknown(error) === 'EPERM'
   }
 }
 
-async function waitForPidExit(pid: number, timeoutMs = 4_000): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (!isPidAlive(pid)) {
-      return true
-    }
-    await new Promise((resolve) => setTimeout(resolve, 40))
-  }
-  return !isPidAlive(pid)
+async function waitForPidExit(pid: number): Promise<void> {
+  await vi.waitFor(() => expect(isPidAlive(pid)).toBe(false), { timeout: 4_000 })
 }
 
 function forceKillPid(pid: number | undefined): void {
@@ -149,19 +143,13 @@ describe.runIf(process.platform === 'win32')(
         grandchildPid = parsed.grandchildPid
         expect(parsed.payload).toBe('slug-result')
         expect(grandchildPid).toBeGreaterThan(0)
-        expect(await waitForPidExit(grandchildPid)).toBe(true)
+        await waitForPidExit(grandchildPid)
 
         // No lingering grandchild holds heldDir as CWD, so removal succeeds immediately.
         await rm(heldDir, { recursive: true })
       } finally {
         forceKillPid(grandchildPid)
         forceKillPid(childPid)
-        if (grandchildPid) {
-          await waitForPidExit(grandchildPid, 2_000)
-        }
-        if (childPid) {
-          await waitForPidExit(childPid, 2_000)
-        }
         await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }).catch(
           () => undefined
         )
@@ -219,17 +207,11 @@ describe.runIf(process.platform === 'win32')(
         await killSourceControlAgentProcess(child)
         await closed
 
-        expect(await waitForPidExit(grandchildPid)).toBe(true)
+        await waitForPidExit(grandchildPid)
         await rm(heldDir, { recursive: true })
       } finally {
         forceKillPid(grandchildPid)
         forceKillPid(rootPid)
-        if (grandchildPid) {
-          await waitForPidExit(grandchildPid, 2_000)
-        }
-        if (rootPid) {
-          await waitForPidExit(rootPid, 2_000)
-        }
         await rm(scratch, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }).catch(
           () => undefined
         )

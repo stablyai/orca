@@ -139,16 +139,6 @@ export declare function tcpClientOwnerAsync(
  */
 export declare function driveConnectionsAsync(letters: string): Promise<(string | null)[]>
 
-export type WindowsPathProcess = { pid: number; name: string }
-
-/**
- * Processes holding open handles (including working directories) to any path in `paths`, without
- * following symlinks or junctions. Unopenable paths are skipped.
- */
-export declare function processesUsingPathsAsync(
-  paths: readonly string[]
-): Promise<WindowsPathProcess[]>
-
 /**
  * Decrypts a current-user DPAPI blob (no entropy, never prompts). Returns null when DPAPI refuses
  * it (wrong user or machine, corruption). Replaces a PowerShell Add-Type path that Constrained

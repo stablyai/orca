@@ -1,14 +1,9 @@
 import { readdir, readFile, readlink, realpath } from 'node:fs/promises'
-import { basename, resolve, win32 } from 'node:path'
+import { basename, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
-import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
-import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
-import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { readdirWithFileTypes } from './asar-transparent-fs'
 
 export type BlockingDirectoryProcess = { pid: number; name: string }
 
@@ -18,11 +13,6 @@ const LINUX_MAX_PIDS_TO_SCAN = 2_000
 const LINUX_SCAN_BATCH_SIZE = 64
 const MACOS_LSOF_TIMEOUT_MS = 1_000
 const MACOS_LSOF_MAX_OUTPUT_BYTES = 1024 * 1024
-const WINDOWS_SCAN_BUDGET_MS = 1_000
-const WINDOWS_MAX_DIRS_TO_SCAN = 256
-const WINDOWS_MAX_FILES_TO_SCAN = 256
-const WINDOWS_QUERY_BATCH_SIZE = 64
-const WINDOWS_MAX_HINT_ANCESTORS = 8
 const MAX_MATCHES_TO_COLLECT = 6
 const MAX_SHOWN_PROCESSES = 3
 const PID_ENTRY_RE = /^[1-9]\d*$/
@@ -221,164 +211,12 @@ async function findBlockingProcessesMac(
     : parseLsofCwdOutput(result.stdout, prefixes, process.pid)
 }
 
-function toWin32FsPath(targetPath: string): string {
-  return isWindowsAbsolutePathLike(targetPath) && !isWslUncPath(targetPath)
-    ? win32.toNamespacedPath(targetPath)
-    : targetPath
-}
-
-function buildWindowsInitialQueryPaths(resolvedTarget: string, hintPath?: string): string[] {
-  const paths = [resolvedTarget]
-  if (!hintPath) {
-    return paths
-  }
-  const normalizedTarget = resolvedTarget.toLowerCase()
-  const seen = new Set<string>([normalizedTarget])
-  let candidate = win32.resolve(stripWin32LongPathPrefix(hintPath))
-  const rel = win32.relative(normalizedTarget, candidate.toLowerCase())
-  if (!rel || rel.startsWith('..') || win32.isAbsolute(rel)) {
-    return paths
-  }
-  for (let depth = 0; depth < WINDOWS_MAX_HINT_ANCESTORS; depth += 1) {
-    const key = candidate.toLowerCase()
-    if (seen.has(key)) {
-      break
-    }
-    seen.add(key)
-    paths.push(candidate)
-    const parent = win32.dirname(candidate)
-    if (!parent || parent === candidate) {
-      break
-    }
-    candidate = parent
-  }
-  return paths
-}
-
-function appendWindowsMatches(
-  raw: readonly { pid: number; name: string }[],
-  selfPid: number,
-  seenPids: Set<number>,
-  matches: BlockingDirectoryProcess[]
-): boolean {
-  for (const item of raw) {
-    if (
-      !Number.isInteger(item.pid) ||
-      item.pid <= 0 ||
-      item.pid === selfPid ||
-      seenPids.has(item.pid)
-    ) {
-      continue
-    }
-    seenPids.add(item.pid)
-    if (matches.push({ pid: item.pid, name: sanitizeName(item.name) }) >= MAX_MATCHES_TO_COLLECT) {
-      break
-    }
-  }
-  return matches.length > 0
-}
-
-async function findBlockingProcessesWindows(
-  targetPath: string,
-  deadline: number,
-  options: { signal?: AbortSignal; hintPath?: string }
-): Promise<BlockingDirectoryProcess[]> {
-  if (options.signal?.aborted || Date.now() >= deadline) {
-    return []
-  }
-  const loaded = await withDeadline(loadWindowsSecurityAsync(), deadline, null, options.signal)
-  if (!loaded || 'error' in loaded || !loaded.addon.hasNativeExport('processesUsingPathsAsync')) {
-    return []
-  }
-  const resolvedTarget = win32.resolve(stripWin32LongPathPrefix(targetPath))
-  const matches: BlockingDirectoryProcess[] = []
-  const seenPids = new Set<number>()
-  const queryBatch = async (paths: readonly string[]): Promise<boolean> => {
-    if (paths.length === 0 || options.signal?.aborted || Date.now() >= deadline) {
-      return matches.length > 0
-    }
-    const raw = await withDeadline(
-      loaded.addon.processesUsingPathsAsync(paths).catch(() => []),
-      deadline,
-      [],
-      options.signal
-    )
-    return appendWindowsMatches(raw, process.pid, seenPids, matches)
-  }
-
-  // O(1) fast path covers root CWD locks and specific failing file/directory paths without walking disk.
-  if (await queryBatch(buildWindowsInitialQueryPaths(resolvedTarget, options.hintPath))) {
-    return matches
-  }
-
-  // Bounded BFS fallback locates locks on subdirectories or files when an atomic root rename fails.
-  const queue = [resolvedTarget]
-  let queueIndex = 0
-  let scannedDirs = 0
-  const pendingDirs: string[] = []
-  const pendingFiles: string[] = []
-  while (queueIndex < queue.length && !options.signal?.aborted && Date.now() < deadline) {
-    const dir = queue[queueIndex]!
-    queueIndex += 1
-    const entries = await withDeadline(
-      readdirWithFileTypes(toWin32FsPath(dir)).catch(() => null),
-      deadline,
-      null,
-      options.signal
-    )
-    if (!entries) {
-      continue
-    }
-    for (const entry of entries) {
-      if (entry.isSymbolicLink()) {
-        continue
-      }
-      const entryPath = win32.join(dir, entry.name)
-      if (entry.isDirectory()) {
-        if (scannedDirs >= WINDOWS_MAX_DIRS_TO_SCAN) {
-          continue
-        }
-        scannedDirs += 1
-        queue.push(entryPath)
-        pendingDirs.push(entryPath)
-        if (
-          pendingDirs.length >= WINDOWS_QUERY_BATCH_SIZE &&
-          (await queryBatch(pendingDirs.splice(0, WINDOWS_QUERY_BATCH_SIZE)))
-        ) {
-          return matches
-        }
-      } else if (entry.isFile() && pendingFiles.length < WINDOWS_MAX_FILES_TO_SCAN) {
-        pendingFiles.push(entryPath)
-      }
-    }
-  }
-  if (pendingDirs.length > 0 && (await queryBatch(pendingDirs))) {
-    return matches
-  }
-  for (
-    let offset = 0;
-    offset < pendingFiles.length && !options.signal?.aborted && Date.now() < deadline;
-    offset += WINDOWS_QUERY_BATCH_SIZE
-  ) {
-    if (await queryBatch(pendingFiles.slice(offset, offset + WINDOWS_QUERY_BATCH_SIZE))) {
-      return matches
-    }
-  }
-  return matches
-}
-
-/** Failure-only, deadline-bounded lookup for external processes holding or running inside `targetPath`. */
+/** Failure-only, deadline-bounded lookup for external processes whose cwd is inside `targetPath`. */
 export async function findBlockingDirectoryProcesses(
   targetPath: string,
-  options: { signal?: AbortSignal; hintPath?: string } = {}
+  options: { signal?: AbortSignal } = {}
 ): Promise<BlockingDirectoryProcess[]> {
-  if (options.signal?.aborted) {
-    return []
-  }
-  if (process.platform === 'win32') {
-    return findBlockingProcessesWindows(targetPath, Date.now() + WINDOWS_SCAN_BUDGET_MS, options)
-  }
-  if (process.platform !== 'linux' && process.platform !== 'darwin') {
+  if (options.signal?.aborted || (process.platform !== 'linux' && process.platform !== 'darwin')) {
     return []
   }
   const deadline =

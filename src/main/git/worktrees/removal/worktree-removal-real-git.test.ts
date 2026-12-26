@@ -149,8 +149,7 @@ describe('worktree removal against the real Git binary', () => {
         // cmd's banner proves it already holds the folder; 'spawn' can fire earlier.
         await once(holder.stdout, 'data')
         await expect(removeWorktree(repoPath, worktreePath, true)).rejects.toMatchObject({
-          code: 'EBUSY',
-          message: expect.stringContaining(`cmd.exe (pid ${holder.pid})`)
+          code: 'EBUSY'
         })
         expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
         expect(existsSync(join(worktreePath, '.git'))).toBe(true)

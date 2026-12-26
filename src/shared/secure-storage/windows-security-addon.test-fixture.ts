@@ -148,7 +148,6 @@ export function createFakeWindowsSecurity(): FakeWindowsSecurity {
     isolatedSpawnBreaksAwayFromJob: () => true,
     tcpClientOwnerAsync: async () => null,
     driveConnectionsAsync: async (letters) => [...letters].map(() => ''),
-    processesUsingPathsAsync: async () => [],
     dpapiUnprotectData: (blob) => blob,
     dpapiProtectData: (data) => data,
     hasNativeExport: () => true,
