@@ -75,7 +75,7 @@ describe('a Home Chat for each person', () => {
     const current = rig
     // The rig's host names nothing; names go through the record store's own write rule.
     const host: StructuredAgentSessionHost = Object.create(current.host)
-    host.setUserConversationName = async (sessionId, name, write) => {
+    host.mutations.setUserConversationName = async (sessionId, name, write) => {
       await current.store.setUserConversationName(sessionId, name, write)
       return null
     }
@@ -113,7 +113,7 @@ describe('a Home Chat for each person', () => {
     }
     await attach(ALICE_HOME)
     if (aliceHomeName) {
-      await host.setUserConversationName(ALICE_HOME, aliceHomeName, 'rename')
+      await host.mutations.setUserConversationName(ALICE_HOME, aliceHomeName, 'rename')
     }
     const shareNames = new BotShareNameChanges()
     const retitled = vi.fn()

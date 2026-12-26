@@ -33,7 +33,7 @@ import {
 } from '../provider/local-startup-promises'
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
-import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 
@@ -77,10 +77,14 @@ export async function executePtySpawn(
     }
     if (ctx.isDaemonHostSpawn && expectedPtyId) {
       ctx.preparedProvisionalExecutionContext =
-        ctx.deps.runtime?.preparePtyExecutionContext?.(expectedPtyId, ctx.expectedWslDistro, {
-          resetIncarnation: ctx.ownsNewIncarnation && !stablePaneOwnerCandidate,
-          preserveExisting: !ctx.ownsNewIncarnation || Boolean(stablePaneOwnerCandidate)
-        }) ?? false
+        ctx.deps.runtime?.parts.ptyHost.ptyExecutionContexts.prepare(
+          expectedPtyId,
+          ctx.expectedWslDistro,
+          {
+            resetIncarnation: ctx.ownsNewIncarnation && !stablePaneOwnerCandidate,
+            preserveExisting: !ctx.ownsNewIncarnation || Boolean(stablePaneOwnerCandidate)
+          }
+        ) ?? false
     }
     const sequenceBeforeProviderSpawn = expectedPtyId
       ? (ctx.deps.runtime?.getPtyOutputSequence?.(expectedPtyId) ?? 0)
@@ -117,6 +121,7 @@ export async function executePtySpawn(
       }
       facts.beforeProviderSpawn?.()
       ctx.applyTeamRules?.(ctx.spawnOptions)
+      ctx.providerReached = true
     }
     if (args.agentSessionEnsure && !ctx.preAdoptedStablePane) {
       // Claims can outlive this controller; import authoritative owner listings before deciding absence.
@@ -245,7 +250,7 @@ export async function executePtySpawn(
     // Admit registration before mutating sequence/context or publishing durable state.
     if (
       ctx.pendingRegistrationClaim &&
-      !ctx.deps.runtime?.narrowPtyRegistration(
+      !ctx.deps.runtime?.parts.ptyHost.ptyRegistrationClaims.narrow(
         ctx.result.id,
         ctx.pendingRegistrationClaim,
         ctx.result.incarnationId
@@ -289,7 +294,7 @@ export async function executePtySpawn(
       shellOverride: ctx.spawnOptions.shellOverride,
       cwd: ctx.spawnOptions.cwd
     })
-    ctx.deps.runtime?.preparePtyExecutionContext?.(ctx.result.id, spawnedWslDistro)
+    ctx.deps.runtime?.parts.ptyHost.ptyExecutionContexts.prepare(ctx.result.id, spawnedWslDistro)
     ctx.spawnTiming?.mark('provider_spawn')
   } catch (err) {
     throw failPtySpawnExecute(ctx, err, {
