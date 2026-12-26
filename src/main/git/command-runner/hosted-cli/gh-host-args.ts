@@ -1,12 +1,79 @@
+import { foldGitHubWwwRemoteHost } from '../../../../shared/git/remotes/git-remote-host-alias'
+
 const SCP_REPO_RE = /^[^/\s@]+@([^/\s:]+):(.+)$/
 
+// Common value-taking gh options whose separate values must not be misread as flags (e.g. `--title -R...`).
+const GH_OTHER_VALUE_FLAGS = new Set([
+  '--title',
+  '-t',
+  '--body',
+  '-b',
+  '--body-file',
+  '-F',
+  '--base',
+  '-B',
+  '--head',
+  '-H',
+  '--label',
+  '-l',
+  '--assignee',
+  '-a',
+  '--reviewer',
+  '-r',
+  '--milestone',
+  '-m',
+  '--project',
+  '-p',
+  '--jq',
+  '-q',
+  '--template',
+  '--field',
+  '--raw-field',
+  '-f',
+  '--header',
+  '--input',
+  '--cache',
+  '--preview',
+  '--method',
+  '-X',
+  '--comment',
+  '--state',
+  '-s',
+  '--json',
+  '--limit',
+  '-L',
+  '--search',
+  '-S',
+  '--author',
+  '-A',
+  '--reason',
+  '--subject',
+  '--match-head-commit',
+  '--ref',
+  '--workflow',
+  '-w',
+  '--branch',
+  '--commit',
+  '--dir',
+  '-D',
+  '--pattern',
+  '--name',
+  '-n',
+  '--user',
+  '-u'
+])
+
 function hasGhHostnameFlag(args: readonly string[]): boolean {
-  for (const arg of args) {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]
     if (arg === '--') {
       break
     }
     if (arg === '--hostname' || arg.startsWith('--hostname=')) {
       return true
+    }
+    if (GH_OTHER_VALUE_FLAGS.has(arg)) {
+      i += 1
     }
   }
   return false
@@ -23,14 +90,15 @@ function extractGhRepoHostname(value: string | undefined): string | undefined {
       if (!parsed.hostname || parsed.pathname.split('/').filter(Boolean).length < 2) {
         return undefined
       }
-      return parsed.protocol === 'ssh:' && parsed.port === '22' ? parsed.hostname : parsed.host
+      // gh targets the API hostname without SSH/HTTP transport ports; fold github.com aliases.
+      return foldGitHubWwwRemoteHost(parsed.hostname)
     } catch {
       return undefined
     }
   }
   const scp = SCP_REPO_RE.exec(trimmed)
   if (scp && scp[2].split('/').filter(Boolean).length >= 2) {
-    return scp[1]
+    return foldGitHubWwwRemoteHost(scp[1])
   }
   const parts = trimmed.split('/')
   if (parts.length === 3 && parts.every(Boolean)) {
@@ -102,6 +170,11 @@ export function applyGhHostToArgs(args: string[], host?: string): string[] {
       qualified.push(`--repo=${hostQualifiedGhRepoValue(arg.slice('--repo='.length), host)}`)
       continue
     }
+    if (GH_OTHER_VALUE_FLAGS.has(arg) && i + 1 < result.length) {
+      qualified.push(arg, result[i + 1])
+      i += 1
+      continue
+    }
     qualified.push(arg)
   }
   return qualified
@@ -109,16 +182,20 @@ export function applyGhHostToArgs(args: string[], host?: string): string[] {
 
 export function explicitGhHostname(args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i += 1) {
-    if (args[i] === '--') {
+    const arg = args[i]
+    if (arg === '--') {
       break
     }
-    if (args[i] === '--hostname') {
+    if (arg === '--hostname') {
       const value = args[i + 1]?.trim()
       return value || undefined
     }
-    if (args[i].startsWith('--hostname=')) {
-      const value = args[i].slice('--hostname='.length).trim()
+    if (arg.startsWith('--hostname=')) {
+      const value = arg.slice('--hostname='.length).trim()
       return value || undefined
+    }
+    if (GH_OTHER_VALUE_FLAGS.has(arg)) {
+      i += 1
     }
   }
   return undefined
@@ -126,8 +203,13 @@ export function explicitGhHostname(args: readonly string[]): string | undefined 
 
 export function explicitGhRepoHostname(args: readonly string[]): string | undefined {
   for (let i = 0; i < args.length; i += 1) {
-    if (args[i] === '--') {
+    const arg = args[i]
+    if (arg === '--') {
       break
+    }
+    if (arg === '--hostname' || GH_OTHER_VALUE_FLAGS.has(arg)) {
+      i += 1
+      continue
     }
     const repoFlag = readGhRepoFlagAt(args, i)
     if (!repoFlag) {
@@ -146,10 +228,11 @@ export function explicitGhRepoHostname(args: readonly string[]): string | undefi
 export function collectGhArgvHostSignals(args: readonly string[]): string[] {
   const hosts: string[] = []
   for (let i = 0; i < args.length; i += 1) {
-    if (args[i] === '--') {
+    const arg = args[i]
+    if (arg === '--') {
       break
     }
-    if (args[i] === '--hostname') {
+    if (arg === '--hostname') {
       const value = args[i + 1]?.trim()
       if (value) {
         hosts.push(value.toLowerCase())
@@ -157,11 +240,15 @@ export function collectGhArgvHostSignals(args: readonly string[]): string[] {
       i += 1
       continue
     }
-    if (args[i].startsWith('--hostname=')) {
-      const value = args[i].slice('--hostname='.length).trim()
+    if (arg.startsWith('--hostname=')) {
+      const value = arg.slice('--hostname='.length).trim()
       if (value) {
         hosts.push(value.toLowerCase())
       }
+      continue
+    }
+    if (GH_OTHER_VALUE_FLAGS.has(arg)) {
+      i += 1
       continue
     }
     const repoFlag = readGhRepoFlagAt(args, i)
