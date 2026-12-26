@@ -4,14 +4,14 @@ import {
   runtimeEnvironmentSubscriptionId,
   type RuntimeEnvironmentSubscribeArgs,
   type RuntimeEnvironmentSubscriptionHandlerDependencies
-} from './runtime-environment-subscription-setup'
-import { isHostWindowDocument } from '../teammate-view/teammate-view-channel'
+} from '../../../runtime/environments/subscriptions/runtime-environment-subscription-setup'
+import { isHostWindowDocument } from '../host-window-document'
 import {
   openTeammateViewSubscription,
   refuseEndedTeammateView
-} from '../teammate-view/teammate-view-window-subscription'
+} from '../../../runtime/environments/teammate-view/teammate-view-window-subscription'
 import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
-import { subscribeRuntimeEnvironmentForDocument } from './runtime-environment-document-subscription'
+import { subscribeRuntimeEnvironmentForDocument } from '../../../runtime/environments/subscriptions/runtime-environment-document-subscription'
 import { electronDocumentEndpoint } from '../../../backend-desktop/electron-document-endpoint'
 
 export function registerRuntimeEnvironmentSubscriptionHandlers(
