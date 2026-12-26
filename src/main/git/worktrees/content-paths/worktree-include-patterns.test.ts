@@ -116,6 +116,17 @@ it('includes ignored files matched by a wildcard-only parent directory', async (
   expect(await resolveLines('keep*.txt', '*/config/**')).toEqual([])
 })
 
+it('searches an ignored folder named with literal brackets without opening unrelated folders', async () => {
+  write('.gitignore', '\\[slug\\]/\n\\[id\\]/\n')
+  write('svc-a/[slug]/post.json')
+  write('svc-a/[id]/other.json')
+
+  expect(await resolveLines('**/\\[slug\\]/*.json', '**/*.json')).toEqual([
+    'svc-a/[slug]/post.json'
+  ])
+  expect(await resolveLines('**/[[]slug[]]/*.json')).toEqual(['svc-a/[slug]/post.json'])
+})
+
 it('copies exactly the ignored paths the patterns name', async () => {
   expect(
     await resolveLines('**/.envrc', '**/generated-src/jooq/**', '*.log', '!keep-out.log')
