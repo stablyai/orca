@@ -109,6 +109,10 @@ export function useNativeChatFailedTurnSetup(
   )
   const signIn = useManagedAccountSignIn(agent, accountId, chat?.failure, chat?.failureRows ?? 0)
   const systemLabel = t('accounts.claude.systemDefault', 'System default')
+  // A pinned chat never runs on System default again, so signing that in fixes nothing here.
+  if (setup && saved?.agent === 'claude' && row.account === 'system' && saved.pinned) {
+    return { ...setup, signIn: null, signInAccountLabel: undefined, switchedToSignInAccount: false }
+  }
   // Claude only: a Codex terminal keeps the selected account's home, so its login can't be the system one.
   if (setup && saved?.agent === 'claude' && row.account === 'system' && selectedId) {
     return {

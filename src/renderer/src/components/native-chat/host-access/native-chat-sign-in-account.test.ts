@@ -2,7 +2,10 @@ import { expect, it } from 'vitest'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { NativeChatClaudePin } from '../claude-account/use-native-chat-claude-account'
 import type { NativeChatHostSetup } from './native-chat-host-setup'
-import { activeManagedSignInAccountId } from './native-chat-sign-in-account'
+import {
+  activeManagedSignInAccountId,
+  claudePinWithholdsSignIn
+} from './native-chat-sign-in-account'
 import { nativeChatSetupAction } from './native-chat-sign-in-notice'
 
 const LOCAL = { kind: 'local' } as const
@@ -36,6 +39,15 @@ it("signs a pinned chat in to its pinned account, never this computer's selected
   expect(signsIn({ accountId: 'removed', saved: false })).toBeNull()
   expect(signsIn('unknown')).toBeNull()
   expect(signsIn(undefined)).toBe('selected')
+})
+
+it('withholds the terminal sign-in from a pinned chat, not from one that failed on System default', () => {
+  const withheld = (claudePin: NativeChatClaudePin, account: 'managed' | 'system') =>
+    claudePinWithholdsSignIn({ claudePin, account })
+  expect(withheld({ accountId: 'removed', saved: false }, 'system')).toBe(true)
+  expect(withheld('unknown', 'managed')).toBe(true)
+  expect(withheld('unknown', 'system')).toBe(false)
+  expect(withheld(undefined, 'managed')).toBe(false)
 })
 
 it("offers a pinned account's refusal only the pinned account's own sign-in", () => {

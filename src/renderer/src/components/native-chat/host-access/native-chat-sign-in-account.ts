@@ -23,6 +23,16 @@ import type {
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionLatestFailureLine } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
 
+/** No sign-in here serves this chat's pin: its account was removed, isn't known yet, or is on another
+ *  computer, whose sign-in terminal would use that computer's selected account. */
+export function claudePinWithholdsSignIn(input: {
+  account: AgentSessionAccountKind | undefined
+  claudePin?: NativeChatClaudePin
+}): boolean {
+  // Only an unpinned chat runs on System default, so that failure settles a pin not known yet.
+  return input.claudePin === 'unknown' ? input.account !== 'system' : input.claudePin !== undefined
+}
+
 type Submission = Pick<AgentJournalSubmission, 'dispatchState' | 'rejection' | 'submittedSequence'>
 
 /** The chat's current failure: the newer of its latest unresolved failure line and its latest

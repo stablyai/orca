@@ -36,7 +36,8 @@ import { didLatestAutomaticSwitchMoveTo } from '../../../../../shared/agent-sess
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   activeManagedSignInAccountId,
-  activeSignInAccountLabel
+  activeSignInAccountLabel,
+  claudePinWithholdsSignIn
 } from './native-chat-sign-in-account'
 import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
 import { useSavedAccountChat } from './use-native-chat-failed-turn-setup'
@@ -206,9 +207,7 @@ function useNativeChatSignIn(
   const command = agentSessionSignInCommand(input.agent, signInOptions)
   const displayCommand = agentSessionSignInDisplayCommand(input.agent, signInOptions)
   const viaTerminal = useNativeChatTerminalSignIn(input, terminal, command, displayCommand)
-  // No sign-in here serves this pin: its account was removed, isn't known yet, or is on another
-  // computer, whose sign-in terminal would use that computer's selected account.
-  if (!accountId && input.claudePin) {
+  if (!accountId && claudePinWithholdsSignIn(input)) {
     return { signIn: null }
   }
   // A managed account owns sign-in: a terminal login after it succeeds would sign in another account.
