@@ -1,5 +1,5 @@
 import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
+import { composeWorktreeId, splitWorktreeId } from '#shared/worktree/id'
 // oxfmt-ignore
 import { getRepoExecutionHostId, isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
@@ -24,7 +24,10 @@ import {
   getRepoOwnedWorktreeMeta,
   isWorktreeMetaOwnedByRepo
 } from '../../../workspaces/catalog/worktree-metadata-ownership'
-import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
+import {
+  adoptUnicodeVariantWorktreeMeta,
+  unicodeVariantWorktreeIds
+} from '../../../workspaces/catalog/unicode-variant-worktree-meta'
 import type { RuntimeWorktreeScanResult } from './repo-worktree-resolution-scan'
 import {
   projectCachedWorktreeRemovals,
@@ -178,9 +181,17 @@ export function projectRepoWorktreeRows(
   const snapshot = deps.readOnlyAdmission
     ? readAllWorktreeMetaForHost(store, expectedHostId, repo.id)
     : undefined
+  const aliases =
+    snapshot && scan?.ok && process.platform === 'darwin' && isRepoOnCatalogHost(repo)
+      ? unicodeVariantWorktreeIds(repo, scan.worktrees, Object.keys(snapshot))
+      : undefined
   const repoKey = worktreeRowMemoRepoKey(repo)
   const rows = (scan?.worktrees ?? []).map((gitWorktree): RepoWorktreeRow => {
-    const worktreeId = `${repo.id}::${gitWorktree.path}`
+    const listedId = composeWorktreeId(repo.id, gitWorktree.path)
+    // Keep the saved key for the later lineage write, without migrating metadata on admission.
+    const worktreeId = snapshot?.[listedId] ? listedId : (aliases?.get(listedId) ?? listedId)
+    const savedPath =
+      worktreeId !== listedId ? splitWorktreeId(worktreeId)?.worktreePath : undefined
     let meta: WorktreeMeta | undefined
     if (ownedMeta?.has(worktreeId)) {
       meta = ownedMeta.get(worktreeId)
@@ -193,7 +204,12 @@ export function projectRepoWorktreeRows(
         (isWorktreeMetaOwnedByRepo(repo, known, repoOwnerCount) ? known : undefined)
     }
     const build = (): RepoWorktreeRow => ({
-      ...mergeWorktree(repo.id, gitWorktree, meta, repo.displayName),
+      ...mergeWorktree(
+        repo.id,
+        savedPath ? { ...gitWorktree, path: savedPath } : gitWorktree,
+        meta,
+        repo.displayName
+      ),
       hostId: meta?.hostId ?? expectedHostId,
       parentWorktreeId: null,
       childWorktreeIds: [],

@@ -20,6 +20,7 @@ export type RuntimeStoreParts = {
   sparsePresets?: StorePart<'sparsePresets'>
   bots?: StorePart<'bots'>
   metadata?: StorePart<'metadata'>
+  preferences?: StorePart<'preferences'>
   projects?: StorePart<'projects'>
   mobileTabSelections?: StorePart<'mobileTabSelections'>
 }

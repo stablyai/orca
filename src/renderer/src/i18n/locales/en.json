@@ -28948,6 +28948,7 @@
     }
   },
   "worktree": {
+    "sameProjectRequired": "The workspace host requires a parent with a confirmed project in the same store.",
     "setupTrust": {
       "createdBranchSkipped": "Setup didn't run: this workspace's branch has different orca.yaml setup commands than the ones you approved.",
       "runFailed": "Could not start setup.",

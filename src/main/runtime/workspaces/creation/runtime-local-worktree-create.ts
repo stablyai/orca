@@ -1,3 +1,5 @@
+import { assertExplicitParentBeforeCheckout } from '../lineage/runtime-project-lineage'
+import type { WorktreeLineageResolution } from '../lineage/runtime-worktree-lineage-resolution'
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
 import {
@@ -74,6 +76,7 @@ type RuntimeLocalWorktreeCreateArgs<T> = RemoteTrackingBaseProbes & {
     options?: LocalGitExecOptions
   ) => Promise<RemoteFetchResult>
   fetchMissingBase: (baseBranch: string, options?: LocalGitExecOptions) => Promise<void>
+  lineageResolution?: WorktreeLineageResolution
   onWorktreeMetadataPersisted: (worktree: Worktree) => T
   rearm: PreparationRearmHolder
   timing: WorktreeCreateTimingRecorder
@@ -229,6 +232,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
   let checkoutAdded = false
   let registered = false
   try {
+    assertExplicitParentBeforeCheckout(store, repo, args.lineageResolution)
     const git = await createRuntimeLocalGitWorktree({
       request,
       repo,

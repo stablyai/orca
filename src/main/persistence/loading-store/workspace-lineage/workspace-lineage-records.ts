@@ -1,18 +1,17 @@
-import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import type { WorktreeLineage, WorkspaceLineage } from '../../../../shared/worktree/lineage-types'
-import {
-  worktreeWorkspaceKey,
-  type WorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import type { WorktreeLineage, WorkspaceLineage } from '#shared/worktree/lineage-types'
+import { worktreeWorkspaceKey, type WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   admitPersistedLineageWrite,
   createLineageProjectLookup,
   getWorkspaceLineagePolicy,
   projectLineageAllowed
-} from '../../../../shared/workspace-lineage-policy'
-import { toWorkspaceLineageRow } from '../../../../shared/worktree/lineage/worktree-lineage-workspace-row'
-import { folderParentDefeatsInferredParent } from './folder-parent-lineage-persistence'
+} from '#shared/workspace-lineage-policy'
+import {
+  folderParentDefeatsInferredParent,
+  toWorkspaceLineageRow
+} from '#shared/worktree/lineage/worktree-lineage-workspace-row'
 
 export function projectWorktreeLineage(
   state: StoreRuntimeState['state'],

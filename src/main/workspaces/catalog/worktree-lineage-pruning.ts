@@ -14,7 +14,9 @@ import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orch
 import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { isLocalWorktreeScanGenerationCurrent } from './local-worktree-scan-generation'
 
-type WorktreeLineagePruningStore = Pick<Store, 'getRepos' | 'getWorktreeMeta' | 'setWorktreeMeta'> &
+type WorktreeLineagePruningStore = {
+  parts?: { metadata?: Partial<Pick<Store['parts']['metadata'], 'getLineageForPruning'>> }
+} & Pick<Store, 'getRepos' | 'getWorktreeMeta' | 'setWorktreeMeta'> &
   Partial<
     Pick<
       Store,
@@ -94,9 +96,13 @@ export function pruneLineageForMissingRepoWorktrees(
   ) {
     return
   }
-  const worktreeLineage = store.getAllWorktreeLineage()
-  const workspaceLineage = store.getAllWorkspaceLineage?.() ?? {}
-  const crossStoreChildKeys = Object.keys(store.getAllCrossStoreWorkspaceLineage?.() ?? {})
+  // A hidden parent must still lose its old instance identity on confirmed disappearance.
+  const saved = store.parts?.metadata?.getLineageForPruning?.()
+  const worktreeLineage = saved?.worktreeLineage ?? store.getAllWorktreeLineage()
+  const workspaceLineage = saved?.workspaceLineage ?? store.getAllWorkspaceLineage?.() ?? {}
+  const crossStoreChildKeys = Object.keys(
+    saved?.crossStoreLineage ?? store.getAllCrossStoreWorkspaceLineage?.() ?? {}
+  )
   const repoPrefix = `${repo.id}::`
   // Skip live-path indexing when this repo has no stored lineage, or when an empty scan cannot prove deletion.
   if (

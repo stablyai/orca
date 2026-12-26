@@ -1,4 +1,3 @@
-import { enforceCreateLineageHostBoundary, admitProject } from './runtime-project-lineage'
 import { structuredWorkerProcessIncarnation } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
 import { readActingSessionWorkspaceKey } from '../../rpc/orchestration/callers/orchestration-session-caller'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -24,6 +23,7 @@ import {
   resolveBotCaller,
   resolveBotOwnerForActorWorkspace
 } from './runtime-bot-created-lineage'
+import { enforceCreateLineageHostBoundary, admitProject } from './runtime-project-lineage'
 import { RuntimeWorktreeLineageController } from './runtime-worktree-lineage-controller'
 import type {
   WorktreeLineageInput,

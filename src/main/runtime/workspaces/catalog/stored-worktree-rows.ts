@@ -1,8 +1,8 @@
-import { splitWorktreeId } from '../../../../shared/worktree/id'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 

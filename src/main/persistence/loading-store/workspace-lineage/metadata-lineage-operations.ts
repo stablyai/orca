@@ -1,5 +1,6 @@
+import { validCrossStoreLineage } from '#shared/worktree/lineage/cross-store-lineage-records'
 import * as records from './workspace-lineage-records'
-import { assertPersistedLineageAcyclic } from '../../../../shared/workspace-lineage-policy'
+import { assertPersistedLineageAcyclic } from '#shared/workspace-lineage-policy'
 import {
   hasWorktreeConversationLinks,
   getWorktreePushTargetAliases,
@@ -211,6 +212,15 @@ export class MetadataLineageOperations {
 
   getAllWorktreeLineage(): Record<string, WorktreeLineage> {
     return records.projectAllWorktreeLineage(this.runtime.state)
+  }
+
+  getLineageForPruning() {
+    const state = this.runtime.state
+    return {
+      worktreeLineage: state.worktreeLineageById,
+      workspaceLineage: state.workspaceLineageByChildKey,
+      crossStoreLineage: validCrossStoreLineage(state.crossStoreLineageByChildKey)
+    }
   }
 
   validatePersistedLineageParent(lineage: WorkspaceLineage, hostId: ExecutionHostId): void {

@@ -79,6 +79,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'parent-environment':
     "--parent-environment <environment> Environment holding --parent-worktree: local, or a saved environment id or name (default: the worktree's own)",
   path: '--path <path>          Path argument for the command',
+  policy: '--policy any-project|same-project Set the serving host’s workspace nesting policy',
   pr: '--pr <number|null>     Linked GitHub pull request number; null clears on set',
   prompt: '--prompt <text>        Prompt text for agent-backed commands',
   query: '--query <text>        Search text for matching refs',

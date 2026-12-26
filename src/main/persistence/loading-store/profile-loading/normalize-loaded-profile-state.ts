@@ -1,4 +1,4 @@
-import { getWorkspaceLineagePolicy } from '../../../../shared/workspace-lineage-policy'
+import { getWorkspaceLineagePolicy } from '#shared/workspace-lineage-policy'
 import { decodeSavedLocalPtyReference } from '../../restoring-sessions/saved-local-terminal-ids'
 import { normalizePersistedMobileClientTabSelections } from '../../../runtime/client/navigation/client-session-tab-selection-persistence'
 import type { SshRemotePtyLease } from '../../../../shared/remote-runtime/ssh/ssh-types'

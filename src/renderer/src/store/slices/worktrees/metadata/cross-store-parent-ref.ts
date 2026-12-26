@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type { AppState } from '../../../types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -54,7 +55,10 @@ export async function buildCrossStoreParentRef(
   const childStatus = await callRuntimeRpc<RuntimeStatus>(childTarget, 'status.get')
   if (childStatus.workspaceLineagePolicy === 'same-project') {
     throw new Error(
-      'The workspace host requires a parent with a confirmed project in the same store.'
+      translate(
+        'worktree.sameProjectRequired',
+        'The workspace host requires a parent with a confirmed project in the same store.'
+      )
     )
   }
   assertCrossStoreLineageSupported(

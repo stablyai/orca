@@ -12,6 +12,7 @@ import {
   type GlobalWindowsRuntimeDefault
 } from '../../../../shared/execution-host/project-runtime-preference'
 import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   mergeWorkspaceCleanupRulesInput,
@@ -73,9 +74,9 @@ export type RuntimeClientSettings = Pick<
   | 'minimaxEndpoint'
   | 'zcodePlanSite'
   | 'prBotAuthorOverrides'
-  | 'workspaceLineagePolicy'
   | 'worktreeVisibilityDefaults'
   | 'machineName'
+  | 'workspaceLineagePolicy'
   | 'nativeChatPermissionMode'
   | 'botFollowUps'
   | 'nativeChatQueueFollowUps'
@@ -110,19 +111,24 @@ export type RuntimeClientSettings = Pick<
 } & ReportedHostOwnedSettings
 
 export function projectRuntimeClientSettingsDefaults(
-  settings: Parameters<typeof hostNativeChatDefaults>[0] &
-    Partial<
-      Pick<
-        GlobalSettings,
-        'localWindowsRuntimeDefault' | 'botsEnabled' | 'sourceControlAi' | 'commitMessageAi'
-      >
-    >,
+  settings: Parameters<typeof hostNativeChatDefaults>[0] & Partial<GlobalSettings>,
   isHeadless: boolean
 ): Pick<
   RuntimeClientSettings,
-  'nativeChatDefaults' | 'localWindowsRuntimeDefault' | 'botsEnabled' | 'chatNaming'
+  | 'nativeChatDefaults'
+  | 'localWindowsRuntimeDefault'
+  | 'botsEnabled'
+  | 'chatNaming'
+  | 'workspaceLineagePolicy'
+  | 'hostSettingOverrides'
 > {
   return {
+    workspaceLineagePolicy: settings.workspaceLineagePolicy ?? 'any-project',
+    hostSettingOverrides: Object.fromEntries(
+      [...getHostDisplayLabelOverrides(settings)].map(
+        ([hostId, displayLabel]) => [hostId, { displayLabel }] as const
+      )
+    ),
     botsEnabled: isBotsEnabled(settings),
     nativeChatDefaults: hostNativeChatDefaults(settings, isHeadless),
     localWindowsRuntimeDefault: normalizeGlobalWindowsRuntimeDefault(
@@ -239,7 +245,6 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'minimaxEndpoint'
   | 'zcodePlanSite'
   | 'prBotAuthorOverrides'
-  | 'workspaceLineagePolicy'
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
@@ -262,8 +267,11 @@ export function projectHostNotificationSettings(
   return { enabled, agentTaskComplete, agentNeedsInput, terminalBell }
 }
 
+export type RuntimeClientSettingsPatch = RuntimeClientSettingsUpdate &
+  Pick<RuntimeClientSettings, 'workspaceLineagePolicy'>
+
 export function runtimeClientSettingsUpdateMovesWorktreeRoots(
-  updates: RuntimeClientSettingsUpdate
+  updates: RuntimeClientSettingsPatch
 ): boolean {
   return (
     updates.workspaceLineagePolicy !== undefined ||

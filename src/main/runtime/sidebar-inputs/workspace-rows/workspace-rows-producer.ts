@@ -98,6 +98,15 @@ export class WorkspaceRowsProducer {
       },
       { consumesTerminalSideEffects: false }
     )
+    // Failed durable writes restore settings without scheduling another save.
+    sources.store?.parts?.preferences?.onSettingsApplied?.((previous, next) => {
+      if (
+        previous.workspaceLineagePolicy !== next.workspaceLineagePolicy &&
+        this.visibilitySettingsChanged()
+      ) {
+        this.revision.bump({ urgent: true })
+      }
+    })
     // Folder workspace and lineage writes are catalog saves.
     sources.store?.onStateWritten?.((domains, options) => {
       if (options?.onlyExternalConversationLinks) {

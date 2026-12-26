@@ -210,6 +210,7 @@ export async function handleSettingsSet(
     }
   } else if (
     hooks ||
+    'workspaceLineagePolicy' in sanitizedArgs ||
     'alwaysForceDeleteWorktrees' in sanitizedArgs ||
     'alwaysForceDeletePreservedBranches' in sanitizedArgs
   ) {

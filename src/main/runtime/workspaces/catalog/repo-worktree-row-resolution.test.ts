@@ -85,6 +85,35 @@ function createHarness(options: {
   return { deps, removeWorktreeLineage, meta }
 }
 
+it('admits only an unambiguous local macOS spelling without migrating the stored identity', async () => {
+  const stored = 'repo-orca::/work/cafe\u0301'
+  const worktrees = [checkout('/work/café', 'refs/heads/feature')]
+  const { deps, meta } = createHarness({
+    scanRepo: async () => ({ ok: true, worktrees }),
+    initialMeta: { [stored]: { instanceId: 'original', projectId: 'project' } }
+  })
+  deps.readOnlyAdmission = true
+  const resolve = (target = repo) =>
+    resolveRepoWorktreeRows(deps, target, Object.fromEntries(meta), new Map())
+  const platform = process.platform
+  try {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    expect((await resolve())[0].instanceId).toBeUndefined()
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+    expect((await resolve({ ...repo, connectionId: 'remote' }))[0].instanceId).toBeUndefined()
+    expect((await resolve())[0]).toMatchObject({
+      id: stored,
+      instanceId: 'original',
+      projectId: 'project'
+    })
+    expect([...meta.keys()]).toEqual([stored])
+    worktrees.push(checkout('/work/cafe\u0301', 'refs/heads/other'))
+    expect((await resolve())[0].instanceId).toBeUndefined()
+  } finally {
+    Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+  }
+})
+
 it('stores no record for a prunable registration, and keeps the record of a checkout that turned prunable', async () => {
   const otherHost = '/work/orca/.git/worktrees/sockeye/C:/Users/me/orca/sockeye'
   let worktrees: GitWorktreeInfo[] = [

@@ -12,7 +12,6 @@ import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catal
 import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control/listing/source-control-group-order'
 import { applyNativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/native-chat-session-options'
-import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -38,8 +37,7 @@ import {
   projectRuntimeClientSettingsUpdateReply,
   runtimeClientSettingsUpdateMovesWorktreeRoots,
   type RuntimeClientSettings,
-  type RuntimeClientSettingsUpdate,
-  type RuntimeHostDisplayLabelOverrides,
+  type RuntimeClientSettingsPatch,
   type RuntimeSharingServicePresence
 } from './runtime-client-settings-shape'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
@@ -130,7 +128,6 @@ export class RuntimeClientSettingsController {
               ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
             )
           }),
-      workspaceLineagePolicy: settings.workspaceLineagePolicy ?? 'any-project',
       worktreeVisibilityDefaults: settings.worktreeVisibilityDefaults ?? { external: 'hide' },
       workspaceCleanupPolicy: settings.workspaceCleanupPolicy ?? getDefaultWorkspaceCleanupRules(),
       machineName: settings.machineName ?? '',
@@ -148,16 +145,11 @@ export class RuntimeClientSettingsController {
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour
       // the agent saved for each one as the desktop does. Absent on older hosts.
       sourceControlAi: projectSourceControlLaunchRecipes(settings),
-      ...projectRuntimeClientSettingsDefaults(settings, this.isHeadless()),
-      hostSettingOverrides: Object.fromEntries(
-        [
-          ...getHostDisplayLabelOverrides({ hostSettingOverrides: settings.hostSettingOverrides })
-        ].map(([hostId, displayLabel]) => [hostId, { displayLabel }])
-      ) as RuntimeHostDisplayLabelOverrides
+      ...projectRuntimeClientSettingsDefaults(settings, this.isHeadless())
     }
   }
 
-  async update(updates: RuntimeClientSettingsUpdate) {
+  async update(updates: RuntimeClientSettingsPatch) {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
@@ -187,6 +179,11 @@ export class RuntimeClientSettingsController {
       if (!hookReconcile.isModeOnlyHookEdit(updates)) {
         await saved.hookResult
       }
+    } else if (patch.workspaceLineagePolicy !== undefined) {
+      if (!this.store.updateSettingsAndFlush) {
+        throw new Error('runtime_unavailable')
+      }
+      await this.store.updateSettingsAndFlush(patch, { notifyListeners: true })
     } else {
       this.store.updateSettings(patch, { notifyListeners: true })
     }

@@ -164,7 +164,7 @@ export function createCreateWorktree(
             target,
             pickClientWorktreeCreateSettings(get().settings)
           )
-          if (lostRequestedParent(outcome, parent, target)) {
+          if (!outcome.result.warnings?.length && lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()
           }
           const adoptedWorktree = applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
@@ -173,7 +173,7 @@ export function createCreateWorktree(
             holdCreatedSidebarWorkspace({ worktree: created })
           }
           const { result } = outcome
-          showWorktreeCreateWarningToast(result.warning)
+          showWorktreeCreateWarningToast(result.warning, result.warnings)
           reviewSetupTrustMismatch(
             get,
             repoId,

@@ -1,7 +1,7 @@
 import {
   appendLineageDiagnosticComment,
   getWorkspaceLineagePolicy
-} from '../../../../shared/workspace-lineage-policy'
+} from '#shared/workspace-lineage-policy'
 import {
   readAllWorktreeMetaForHost,
   worktreeRowTarget
@@ -92,7 +92,7 @@ export function crossStoreCreateLineage(input: {
 
 export function recordCreatedWorktreeLineage(
   store: RuntimeStore | null,
-  worktree: Pick<Worktree, 'id' | 'instanceId' | 'hostId'>,
+  worktree: Pick<Worktree, 'id' | 'instanceId' | 'hostId'> & { comment?: string },
   resolution: WorktreeLineageRecordingResolution
 ): {
   lineage: WorktreeLineage | null
@@ -109,8 +109,12 @@ export function recordCreatedWorktreeLineage(
     if (restricted && store && target && warnings.length) {
       const meta = readAllWorktreeMetaForHost(store, target.hostId)[worktree.id]
       const comment = appendLineageDiagnosticComment(meta?.comment, { kind: 'none', warnings })
-      if (comment !== meta?.comment) {
-        store.setWorktreeMeta(target, { comment })
+      if (comment !== undefined) {
+        if (comment !== meta?.comment) {
+          store.setWorktreeMeta(target, { comment })
+        }
+        // Creation returns this snapshot, which predates the diagnostic write.
+        worktree.comment = comment
       }
     }
     return { lineage: null, workspaceLineage: null, warnings }

@@ -2,7 +2,7 @@ import {
   getWorkspaceLineagePolicy,
   PROJECT_LINEAGE_CONFLICT_MESSAGE,
   WorkspaceLineagePolicyError
-} from '../../../../shared/workspace-lineage-policy'
+} from '#shared/workspace-lineage-policy'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { WORKSPACE_LINEAGE_DOMAINS } from '../../profile-save-domains'
 import type { WorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'

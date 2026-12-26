@@ -14,7 +14,10 @@ import {
   getWorktreeIdFromHostIdentity
 } from './worktree/host-qualified-identity'
 import { splitWorktreeId } from './worktree/id'
-import { toWorkspaceLineageRow } from './worktree/lineage/worktree-lineage-workspace-row'
+import {
+  folderParentDefeatsInferredParent,
+  toWorkspaceLineageRow
+} from './worktree/lineage/worktree-lineage-workspace-row'
 
 export type WorkspaceLineagePolicy = 'any-project' | 'same-project'
 export type LineageProjectCatalog = {
@@ -206,6 +209,16 @@ export function projectLineageAllowed(
   return Boolean(child?.projectId && parent?.projectId && child.projectId === parent.projectId)
 }
 
+function savedParent(state: LineageState, key: WorkspaceKey): WorkspaceLineage | undefined {
+  const scope = parseWorkspaceKey(key)
+  const legacy =
+    scope?.type === 'worktree' ? state.worktreeLineageById[scope.worktreeId] : undefined
+  const row = state.workspaceLineageByChildKey[key]
+  return legacy && !folderParentDefeatsInferredParent(legacy, row)
+    ? toWorkspaceLineageRow(legacy)
+    : row
+}
+
 /** Mutation validation reads saved edges, never the project-filtered consumer graph. */
 export function assertPersistedLineageAcyclic(
   state: LineageState,
@@ -227,10 +240,7 @@ export function assertPersistedLineageAcyclic(
     if (!lookup(key, instanceId, hostId)) {
       break
     }
-    const scope = parseWorkspaceKey(key)
-    const saved =
-      scope?.type === 'worktree' ? state.worktreeLineageById[scope.worktreeId] : undefined
-    const next = saved ? toWorkspaceLineageRow(saved) : state.workspaceLineageByChildKey[key]
+    const next = savedParent(state, key)
     if (
       !next ||
       next.childInstanceId !== instanceId ||
@@ -251,12 +261,7 @@ export function admitPersistedLineageWrite(
   if (getWorkspaceLineagePolicy(state.settings) !== 'same-project') {
     return true
   }
-  const scope = parseWorkspaceKey(edge.childWorkspaceKey)
-  const legacy =
-    scope?.type === 'worktree' ? state.worktreeLineageById[scope.worktreeId] : undefined
-  const saved = legacy
-    ? toWorkspaceLineageRow(legacy)
-    : state.workspaceLineageByChildKey[edge.childWorkspaceKey]
+  const saved = savedParent(state, edge.childWorkspaceKey)
   if (
     edge.capture.confidence === 'inferred' &&
     (state.crossStoreLineageByChildKey?.[edge.childWorkspaceKey] ||

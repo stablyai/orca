@@ -169,6 +169,8 @@ With `same-project`, both workspaces must have the same confirmed project ID. Di
 
 If Orca infers an incompatible parent, such as the active folder of another project, it creates a root workspace in the requested project and warns you. An explicit incompatible parent blocks creation or reparenting. Use `--no-parent` to request a root.
 
+Orca rechecks an explicit parent before checkout. If the parent disappears or changes projects while Git is creating the checkout, Orca keeps the new workspace as a root and warns you. Reparent that workspace instead of creating it again.
+
 Enabling the restriction hides incompatible links from the workspace tree. It leaves the saved relationships, task references, workspaces, files and sessions intact. Run `orca host lineage-policy --policy any-project` to show saved links again.
 
 ## Using plain git

@@ -1,4 +1,4 @@
-import { getWorkspaceLineagePolicy } from '../../../../shared/workspace-lineage-policy'
+import { getWorkspaceLineagePolicy } from '#shared/workspace-lineage-policy'
 import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import {
   isCrossStoreInferredSource,

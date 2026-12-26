@@ -1,3 +1,4 @@
+import { WORKSPACE_LINEAGE_POLICY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type {
   CliStatusResult,
   RuntimeStatus
@@ -19,6 +20,14 @@ import type {
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { isProcessRunning } from '../connection/runtime-pid-liveness'
 import { runtimeAccessDeniedError } from '../connection/runtime-access-denied'
+
+export function projectWorkspaceLineagePolicy(status: RuntimeStatus) {
+  const policy = status.workspaceLineagePolicy
+  return status.capabilities?.includes(WORKSPACE_LINEAGE_POLICY_RUNTIME_CAPABILITY) &&
+    (policy === 'any-project' || policy === 'same-project')
+    ? { workspaceLineagePolicy: policy }
+    : {}
+}
 
 export async function getCliStatus(
   userDataPath: string
@@ -142,7 +151,7 @@ function projectConnectedStatus(
       ...(response.result.remoteUpdateSupport
         ? { remoteUpdateSupport: response.result.remoteUpdateSupport }
         : {}),
-      workspaceLineagePolicy: response.result.workspaceLineagePolicy,
+      ...projectWorkspaceLineagePolicy(response.result),
       ...(response.result.capabilities ? { capabilities: response.result.capabilities } : {}),
       ...(response.result.degradations ? { degradations: response.result.degradations } : {})
     },

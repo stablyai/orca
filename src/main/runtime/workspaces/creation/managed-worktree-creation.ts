@@ -1,4 +1,5 @@
 import { fetchMissingCreateBase } from '../../../workspaces/creation/missing-create-base-fetch'
+import { resolveCreationLineage } from './managed-worktree-creation-host'
 import { resolveFolderCreation } from '../lineage/folder-create-lineage'
 import { withLineageProvenance } from '../lineage/runtime-worktree-lineage-resolution'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -18,10 +19,7 @@ import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree
 import { extendOrcaWorktreeSettle } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import { createdWorktreeLifecycleIdentity } from '../lifecycle/worktree-lifecycle-event'
 
-import {
-  resolveCreationLineage,
-  type ManagedWorktreeCreationHost
-} from './managed-worktree-creation-host'
+import type { ManagedWorktreeCreationHost } from './managed-worktree-creation-host'
 import type { WorktreeStartupPlans } from '../startup/worktree-startup-plans'
 import type { CreatedWorktreeTerminals } from '../startup/created-worktree-terminals'
 import type { RuntimeWorkspaceNavigation } from '../startup/runtime-workspace-navigation'
@@ -187,6 +185,7 @@ export class ManagedWorktreeCreation {
     ])
     const localCreate = await createRuntimeLocalManagedWorktree({
       request: stampedArgs,
+      lineageResolution,
       repo,
       store: this.host.requireStore(),
       createdWithAgent: startup.effectiveCreatedWithAgent,

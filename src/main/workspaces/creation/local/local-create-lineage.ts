@@ -78,7 +78,10 @@ export function recordWorkspaceLineageForCreatedWorktree(
           code: 'LINEAGE_PARENT_CONTEXT_CONFLICT',
           message:
             'Workspace kept as a root because parent project admission changed during creation.',
-          details: { parentWorkspaceKey: args.parentWorkspace }
+          details: {
+            parentWorkspaceKey: args.parentWorkspace,
+            explicitParent: args.parentWorkspace.startsWith('worktree:')
+          }
         }
       ]
     }

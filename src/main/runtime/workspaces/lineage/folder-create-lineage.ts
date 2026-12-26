@@ -1,7 +1,7 @@
 import type { ManagedWorktreeCreationHost } from '../creation/managed-worktree-creation-host'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { appendLineageDiagnosticComment } from '../../../../shared/workspace-lineage-policy'
+import type { Repo } from '#shared/repository/repo-types'
+import { appendLineageDiagnosticComment } from '#shared/workspace-lineage-policy'
 import { handleWorktreeCreateLineageError } from './runtime-lineage-error'
 import {
   withLineageProvenance,

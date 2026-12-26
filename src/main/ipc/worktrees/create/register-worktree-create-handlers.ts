@@ -1,4 +1,4 @@
-import { appendLineageDiagnosticComment } from '../../../../shared/workspace-lineage-policy'
+import { appendLineageDiagnosticComment } from '#shared/workspace-lineage-policy'
 import { rootOnlyFolderLineage } from '../../../runtime/workspaces/lineage/folder-create-lineage'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'

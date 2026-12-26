@@ -1,3 +1,4 @@
+import { assertExplicitParentBeforeCheckout } from '../../../runtime/workspaces/lineage/runtime-project-lineage'
 import { appendLineageDiagnosticComment } from '#shared/workspace-lineage-policy'
 import { resolveTaskFolderForCheckout } from '../../../runtime/workspaces/task-folder/task-folder-initial-commits'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
@@ -98,17 +99,17 @@ async function performLocalWorktreeCreate(
   const { repo, store, runtime, timing } = request
   let { args } = request
   const restricted = store.getSettings().workspaceLineagePolicy === 'same-project'
-  const policyLineage = restricted
-    ? await runtime.resolveLineageForWorktreeCreate(
-        {
-          parentWorkspace: args.parentWorkspace,
-          parentWorkspaceOrigin: 'manual',
-          crossStoreParent: args.crossStoreParent,
-          comment: args.comment
-        },
-        repo
-      )
-    : undefined
+  const resolveParent = () =>
+    runtime.resolveLineageForWorktreeCreate(
+      {
+        parentWorkspace: args.parentWorkspace,
+        parentWorkspaceOrigin: 'manual',
+        crossStoreParent: args.crossStoreParent,
+        comment: args.comment
+      },
+      repo
+    )
+  const policyLineage = restricted ? await resolveParent() : undefined
   if (policyLineage) {
     args = { ...args, comment: appendLineageDiagnosticComment(args.comment, policyLineage) }
   }
@@ -118,7 +119,7 @@ async function performLocalWorktreeCreate(
     await assertCreatableCrossStoreParent(runtime, args.crossStoreParent)
   }
   // A task id in the note names the parent here, as it does for every other create path.
-  const noteLineage =
+  let noteLineage =
     policyLineage ??
     (args.comment && !args.parentWorkspace && !args.crossStoreParent
       ? await runtime
@@ -185,6 +186,15 @@ async function performLocalWorktreeCreate(
   const worktreePath = taskFolderPlan
     ? joinPath(name.worktreePath, taskFolderPlan.anchor.segment)
     : name.worktreePath
+  // The policy may have been enabled while we fetched the base.
+  if (
+    !restricted &&
+    (args.parentWorkspace || args.crossStoreParent) &&
+    store.getSettings().workspaceLineagePolicy === 'same-project'
+  ) {
+    noteLineage = await resolveParent()
+  }
+  assertExplicitParentBeforeCheckout(store, repo, noteLineage)
   // Why: the catalog watcher can publish the checkout mid-create; the renderer must not seed it a shell yet.
   emitLocalCreateProgress(create, 'creating', {
     worktreeId: composeWorktreeId(repo.id, worktreePath)
