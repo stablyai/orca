@@ -2,6 +2,7 @@ import {
   agentPromptObservationSignal,
   assertAgentPromptRequestActive,
   createAgentPromptSignals,
+  holdForLaunchComposer,
   waitForAgentPromptPromise
 } from './agent-prompt-signals'
 import { deliverPastedAgentPromptSubmit } from './agent-prompt-submit-delivery'
@@ -57,10 +58,15 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       lifecycleSignal
     )
     const incarnationId = this.ptysById.get(ptyId)?.incarnationId
+    const prePasteSignal = await holdForLaunchComposer(
+      options.composerReady ? undefined : this.launchComposerReadyByPtyId.get(ptyId),
+      { deliverySignal, admissionSignal },
+      () => this.agentPromptWritability.assertGeneration(ptyId, generation)
+    )
     const permission = await this.agentPromptPermissionGuards.create(
       handle,
       ptyId,
-      admissionSignal,
+      prePasteSignal,
       options
     )
     const writeHostPlatform = this.getPtyWriteHostPlatform(ptyId)
@@ -92,13 +98,13 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     let stagedFilePath: string | null = null
     let renderGate: ReturnType<typeof this.createAgentPromptRenderGate> = null
     const ensurePermissionSafe = (): Promise<void> | null => {
-      assertWritable(admissionSignal)
+      assertWritable(prePasteSignal)
       const catchUp = permission.checkSafe()
       if (!catchUp) {
         return null
       }
       return catchUp.then(() => {
-        assertWritable(admissionSignal)
+        assertWritable(prePasteSignal)
         permission.assertSafe()
       })
     }
@@ -111,7 +117,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       return renderGate
     }
     try {
-      await beforeWrite(admissionSignal)
+      await beforeWrite(prePasteSignal)
       const prepSafe = ensurePermissionSafe()
       if (prepSafe) {
         await prepSafe
@@ -123,9 +129,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
           pastePayload,
           prompt: options.promptForSchedule,
           inputKind: options.inputKind,
-          signal: admissionSignal
+          signal: prePasteSignal
         }),
-        admissionSignal
+        prePasteSignal
       )
       stagedFilePath = activeWrite.filePath
       const pasteSafe = ensurePermissionSafe()
@@ -167,8 +173,6 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             signal: deliverySignal,
             suffixFailureError: options.suffixFailureError,
             readAgent: () => this.getPtyAgent(ptyId),
-            readLaunchWatch: () =>
-              this.launchComposerReadyByPtyId.get(ptyId) ?? Promise.resolve(true),
             guardSubmit: (currentPastedAt) =>
               this.agentPromptSubmitHolds.guardSubmit(
                 handle,

@@ -28,12 +28,9 @@ const CHIP_FRAME = readFixture('claude-2-1-346-long-paste-chip.txt')
 const FIVE_LINES = 'one\ntwo\nthree\nfour\nfive'
 const chipFrame = (lines: number): string => CHIP_FRAME.replace('#1]', `#1 +${lines} lines]`)
 
-async function sendToClaudePane(
-  pasteFrames: string[],
-  empty = EMPTY,
-  prompt = PROMPT,
-  identity: 'launchAgent' | 'launchCommandAgent' = 'launchAgent'
-) {
+type ClaudePaneIdentity = 'launchAgent' | 'launchCommandAgent'
+
+function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
   const runtime = new OrcaRuntimeService()
   const writes: { data: string; at: number }[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches runtime PTY test harness internals.
@@ -70,20 +67,59 @@ async function sendToClaudePane(
   pty.incarnationId = 'inc-1'
   internals.issuePtyHandle(pty)
   const [handle = ''] = internals.handles.keys()
-  feed(empty)
-  await internals.headlessTerminals.get('pty-claude')!.writeChain
-  const send = runtime.sendTerminalAgentPrompt(handle, prompt, {
-    inputKind: 'driving',
-    acceptQueued: true,
-    observationTimeoutMs: 0,
-    requestId: 'req-claude-hidden-caret'
-  })
+  return {
+    runtime,
+    feed,
+    settleScreen: () => internals.headlessTerminals.get('pty-claude')!.writeChain,
+    send: (prompt: string, observationSignal?: AbortSignal) =>
+      runtime.sendTerminalAgentPrompt(handle, prompt, {
+        inputKind: 'driving',
+        acceptQueued: true,
+        observationTimeoutMs: 0,
+        requestId: 'req-claude-hidden-caret',
+        observationSignal
+      }),
+    readWriteTimes: () => ({
+      pastedAt: writes.find((write) => write.data.includes(AGENT_PROMPT_BRACKETED_PASTE_END))?.at,
+      enteredAt: writes.find((write) => write.data === AGENT_PROMPT_SUBMIT)?.at
+    })
+  }
+}
+
+async function sendToClaudePane(
+  pasteFrames: string[],
+  empty = EMPTY,
+  prompt = PROMPT,
+  identity: ClaudePaneIdentity = 'launchAgent'
+) {
+  const pane = openClaudePane(pasteFrames, identity)
+  pane.feed(empty)
+  await pane.settleScreen()
+  const send = pane.send(prompt)
   await vi.advanceTimersByTimeAsync(10_000)
   const result = await send
-  const paste = writes.find((write) => write.data.includes(AGENT_PROMPT_BRACKETED_PASTE_END))!
-  const enter = writes.find((write) => write.data === AGENT_PROMPT_SUBMIT)!
-  await runtime.onPtyExit('pty-claude', 0)
-  return { submit: result.prompt?.submit, pasteToEnterMs: enter.at - paste.at }
+  const { pastedAt, enteredAt } = pane.readWriteTimes()
+  await pane.runtime.onPtyExit('pty-claude', 0)
+  return { submit: result.prompt?.submit, pasteToEnterMs: enteredAt! - pastedAt! }
+}
+
+/** Sends while Claude boots: a cursor-show at 500 ms, then silence until the composer draws at 5 s. */
+async function sendToBootingClaudePane(observer?: AbortController) {
+  const pane = openClaudePane([FIRST_ROW_FRAME, WRAPPED_DRAFT_FRAME], 'launchCommandAgent')
+  pane.runtime.watchLaunchComposer('pty-claude', 'claude')
+  const startedAt = Date.now()
+  const send = pane.send(PROMPT, observer?.signal).catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(500)
+  pane.feed('\x1b[?25h')
+  await vi.advanceTimersByTimeAsync(2_500)
+  observer?.abort()
+  await vi.advanceTimersByTimeAsync(2_000)
+  pane.feed(EMPTY)
+  await vi.advanceTimersByTimeAsync(20_000)
+  const result = await send
+  const { pastedAt, enteredAt } = pane.readWriteTimes()
+  await pane.runtime.onPtyExit('pty-claude', 0)
+  return { result, pastedAt: pastedAt! - startedAt, enteredAt: enteredAt! - startedAt }
 }
 
 describe('Claude render gate with its simulated caret (#62583)', () => {
@@ -110,6 +146,21 @@ describe('Claude render gate with its simulated caret (#62583)', () => {
       'launchCommandAgent'
     )
     expect(submit).toMatchObject({ renderWait: 'cap' })
+  })
+
+  it('holds the paste and its Enter until a booting Claude draws its composer (#14505)', async () => {
+    vi.useFakeTimers()
+    const { result, pastedAt, enteredAt } = await sendToBootingClaudePane()
+    expect(pastedAt).toBeGreaterThanOrEqual(5_000)
+    expect(enteredAt).toBeGreaterThan(pastedAt)
+    expect(result).toMatchObject({ prompt: { submit: { renderWait: 'draft' } } })
+  })
+
+  it('still submits when the caller disconnects while Claude boots', async () => {
+    vi.useFakeTimers()
+    const { pastedAt, enteredAt } = await sendToBootingClaudePane(new AbortController())
+    expect(pastedAt).toBeGreaterThanOrEqual(5_000)
+    expect(enteredAt).toBeGreaterThan(pastedAt)
   })
 
   it('waits out the cap on a chip whose line count is not the paste', async () => {
