@@ -146,9 +146,9 @@ try {
       assert(done.status === 0, `browser ${args[0]} failed:\n${done.stderr}\n${done.stdout}`)
       return done.stdout
     }
-    inBrowser('tab', 'create', '--url', 'data:text/html,<title>orca-smoke</title>')
-    const title = inBrowser('eval', '--expression', 'document.title + 6 * 7')
-    assert(title.includes('orca-smoke42'), `the page answered: ${title}`)
+    inBrowser('tab', 'create', '--url', 'about:blank')
+    const answer = inBrowser('eval', '--expression', 'document.URL + 6 * 7')
+    assert(answer.includes('about:blank42'), `the page answered: ${answer}`)
     console.log('PASS the server drove a browser with its bundled driver')
   }
 } finally {

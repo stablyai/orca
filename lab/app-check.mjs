@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { inspectAndExtractTar } from '../src/main/orcad/updates/orcad-release-tar.ts'
 import { listOrcadArtifactFilenames, readOrcadArtifactIdentity } from '../src/main/orcad/artifact-slots/orcad-artifact-identity.ts'
 const dir = await mkdtemp(join(tmpdir(), 'app-'))
-await inspectAndExtractTar(process.argv[2], dir)
+await inspectAndExtractTar(process.argv[2], dir, new AbortController().signal)
 const [top] = await readdir(dir); const slot = join(dir, top, 'orcad')
 const said = /^orcad (.+)$/m.exec(await readFile(join(dir, top, 'VERSION'), 'utf8'))[1]
 const got = await readOrcadArtifactIdentity(slot), names = await listOrcadArtifactFilenames(slot)

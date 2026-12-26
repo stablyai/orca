@@ -21,9 +21,9 @@ const cli = (...a) => {
 }
 cli('repo', 'add', '--path', project, '--kind', 'folder')
 const wt = ['--worktree', 'path:' + project]
-cli('browser', 'tab', 'create', '--url', 'data:text/html,<title>probe</title>', ...wt)
-const r = cli('browser', 'eval', '--expression', 'document.title + 6 * 7', ...wt)
-const works = r.status === 0 && r.stdout.includes('probe42')
+cli('browser', 'tab', 'create', '--url', 'about:blank', ...wt)
+const r = cli('browser', 'eval', '--expression', 'document.URL + 6 * 7', ...wt)
+const works = r.status === 0 && r.stdout.includes('about:blank42')
 console.log(`RESULT ${name}: browser ${works ? 'WORKS' : 'DOES NOT WORK'} (expected ${expect})`)
 try { process.kill(-server.pid, 'SIGTERM') } catch {}
 await new Promise((r) => setTimeout(r, 4000)); try { process.kill(-server.pid, 'SIGKILL') } catch {}

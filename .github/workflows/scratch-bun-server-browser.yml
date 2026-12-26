@@ -47,7 +47,7 @@ jobs:
         if: always()
         run: |
           export BROWSER="$(command -v google-chrome)" CLI="$PWD/out/orcad/out/cli/index.js"; bad=0
-          mkdir -p /tmp/s; cp -r out/orcad /tmp/s/node; cp -r out/today/x/orcad /tmp/s/today; cp -r out/fixed/x/orcad /tmp/s/fixed
+          mkdir -p /tmp/s; cp -r out/runtimes /tmp/s/; cp -r out/orcad /tmp/s/node; cp -r out/today/x/orcad /tmp/s/today; cp -r out/fixed/x/orcad /tmp/s/fixed
           node lab/browser-probe.mjs node works node /tmp/s/node/orcad.js || bad=1
           node lab/browser-probe.mjs bun-today fails /tmp/s/today/orcad || bad=1
           node lab/browser-probe.mjs bun-fixed works /tmp/s/fixed/orcad || bad=1
