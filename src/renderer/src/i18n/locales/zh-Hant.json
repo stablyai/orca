@@ -6926,6 +6926,7 @@
             "e4aa243f8c": "重新啟動常駐程式",
             "retry": "重試",
             "retrying": "正在重試…",
+            "wslStartRetryHint": "WSL 回應時間過長。WSL 就緒後，按一下「重試」會重新啟動此終端機，並執行仍在等待的命令（如有）。",
             "retryUnavailable": "重試仍無法重新連線。稍後再試。",
             "ownerUnaskedDaemon": "較舊的終端機服務可能仍在執行此終端機，因此 Orca 沒有啟動第二個副本。請結束並重新開啟 Orca 以嘗試重新連線。",
             "retryStillHeld": "仍在保留中。請結束並重新開啟 Orca。",
@@ -6957,7 +6958,8 @@
             "inputClosedDetail": "其中的程式可能仍在執行，但你輸入的內容已傳不到它。重新啟動會結束該程式，並在此開啟新的終端機。",
             "dismiss": "關閉",
             "close": "關閉",
-            "restart": "重新啟動"
+            "restart": "重新啟動",
+            "inputClosedRestart": "重新啟動"
           },
           "TerminalPane": {
             "ac112e9036": "刪除標題",
