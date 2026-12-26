@@ -6,6 +6,9 @@
 import type { MessageBoxOptions } from 'electron'
 import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
 
+// Re-exported so browser-passwords and api-keys, which runtime imports, need no import of runtime.
+export type { RpcCallerIdentity }
+
 export type AgentSecretDecision =
   | { allowed: true; via: 'touch-id' | 'dialog' | 'e2e' }
   | { allowed: false; reason: 'declined' | 'unavailable' }

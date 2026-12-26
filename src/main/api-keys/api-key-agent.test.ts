@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ApiKeyAuditRecord } from '../../shared/api-keys/api-keys-types'
+import type { ApiKeyAuditRecord } from '#shared/api-keys/api-keys-types'
 import { API_KEY_NOT_RECORDED_DETAIL, callApiWithKey, listApiKeysForAgent } from './api-key-agent'
 import { bot, ENTRIES, entry, setup, terminalAgent, VALUES } from './api-key-agent.test-fixtures'
 import { readApiKeyAuditRecord } from './api-key-audit-log'

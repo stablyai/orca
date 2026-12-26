@@ -6,9 +6,9 @@
 import type {
   BrowserPasswordAgentAccess,
   BrowserPasswordAgentAuditCaller
-} from '../../shared/browser/passwords/browser-password-agent-access'
-import type { BrowserPasswordEntrySummary } from '../../shared/browser/passwords/browser-passwords-types'
-import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
+} from '#shared/browser/passwords/browser-password-agent-access'
+import type { BrowserPasswordEntrySummary } from '#shared/browser/passwords/browser-passwords-types'
+import type { RpcCallerIdentity } from '../agent-secrets/agent-secret-caller'
 import type {
   BrowserPasswordAgentDecision,
   BrowserPasswordAgentUse
