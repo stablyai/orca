@@ -1,3 +1,4 @@
+import type { NestedRepoTelemetryRuntimeKind } from '../../../../../../shared/telemetry/nested-repo-telemetry'
 import { useId, useState, type Dispatch, type SetStateAction } from 'react'
 import { CircleStop, Loader2 } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -21,7 +22,7 @@ type AddRepoNestedImportStepProps = {
   selectedPaths: Set<string>
   isAdding: boolean
   scanInProgress: boolean
-  isSsh?: boolean
+  runtimeKind: NestedRepoTelemetryRuntimeKind
   onGroupNameChange: (value: string) => void
   onSelectedPathsChange: Dispatch<SetStateAction<Set<string>>>
   onImport: (mode: ProjectGroupImportMode) => void
@@ -35,7 +36,7 @@ export function AddRepoNestedImportStep({
   selectedPaths,
   isAdding,
   scanInProgress,
-  isSsh = false,
+  runtimeKind,
   onGroupNameChange,
   onSelectedPathsChange,
   onImport,
@@ -50,6 +51,7 @@ export function AddRepoNestedImportStep({
   const [pendingImportMode, setPendingImportMode] = useState<
     'folder' | ProjectGroupImportMode | null
   >(null)
+  const isSsh = runtimeKind === 'ssh'
   const noRepositoriesSelected = selectedPaths.size === 0
   const showOpenAsFolderSpinner = isAdding && pendingImportMode === 'folder'
   const showSeparateSpinner =
@@ -177,12 +179,13 @@ export function AddRepoNestedImportStep({
               </span>
             </Label>
           </div>
-          <div className="flex shrink-0 flex-wrap justify-end gap-2">
-            {noRepositoriesSelected ? (
+          <div className="flex w-full flex-wrap justify-end gap-2">
+            {runtimeKind === 'local' || noRepositoriesSelected ? (
               <Button
                 onClick={handleOpenAsFolder}
                 disabled={isAdding || scanInProgress}
                 variant="secondary"
+                className="mr-auto"
               >
                 {showOpenAsFolderSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
                 {t('auto.components.sidebar.AddRepoNestedImportStep.e52454b7f6', 'Open as Folder')}
