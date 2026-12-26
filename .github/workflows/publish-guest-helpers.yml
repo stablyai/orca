@@ -22,6 +22,11 @@ on:
       - 'src/main/codex/configuration/settings/codex-config-sync-wsl-*.ts'
       - 'src/main/opencode/text-tasks/**'
       - 'src/main/provider-process/provider-process-supervisor.ts'
+      - 'src/main/ai-vault/scanners/opencode/reader-transport/**'
+      - 'src/main/sqlite/**'
+      - 'src/main/codex/history/shared-store/**'
+      - 'src/main/claude-accounts/profiles/**'
+      - 'src/main/filesystem/**'
 
 permissions: {}
 
@@ -89,6 +94,13 @@ jobs:
               request="{\"nonce\":\"$(printf %032d 0)\",\"binary\":\"/tmp/opencode\",\"prefixArgs\":[],\"prompt\":\"hi\",\"runArgs\":[],\"timeoutMs\":10000}"
               (echo "$request"; sleep 5) | SHELL=/bin/sh /program/orca-guest-helpers opencode-text-task
               [ "$(tail -n 1 /tmp/calls)" = serve ]
+              /program/orca-guest-helpers opencode-reader-check | grep -x "/program/orca-guest-helpers"
+              (echo "{\"id\":1,\"kind\":\"list\",\"dbPaths\":[],\"limit\":1}"; sleep 2) | /program/orca-guest-helpers opencode-sqlite-reader | grep "\"ok\":true"
+              mkdir -p "$HOME/moved/sessions" "$HOME/.claude" && echo "{}" > "$HOME/moved/sessions/rollout-a.jsonl"
+              /program/orca-guest-helpers codex-history share "$HOME/moved" "$HOME/.codex" | grep "\"result\":\"shared\""
+              grep -x "{}" "$HOME/.codex/sessions/rollout-a.jsonl"
+              /program/orca-guest-helpers claude-profile "$HOME" Check acc1
+              [ "$(readlink "$HOME/.local/share/orca/claude-profiles/acc1/home/projects")" = "$HOME/.claude/projects" ]
             '
             echo '::endgroup::'
           done

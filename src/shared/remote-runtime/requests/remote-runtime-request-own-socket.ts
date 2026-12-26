@@ -58,7 +58,8 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
   latchedHostCheck?: RemoteRuntimeClientHandshake,
   prepareGuard?: RuntimeRequestGuard,
   /** Replaces timeoutMs once the host authenticates, so only a reachable host gets a long reply wait. */
-  responseTimeoutMs?: number
+  responseTimeoutMs?: number,
+  onResponseDeadline?: (deadlineMs: number) => void
 ): Promise<RuntimeRpcResponse<TResult>> {
   throwIfSignalAborted(signal)
   if (!isSafeTimerDelayMs(timeoutMs) || !isSafeTimerDelayMs(responseTimeoutMs ?? timeoutMs)) {
@@ -180,12 +181,13 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
           return
         }
         preparingSend = true
-        startResponseWait()
         void sendPreparedRpc(status)
       }
 
       async function sendPreparedRpc(status?: unknown): Promise<void> {
         try {
+          startResponseWait()
+          onResponseDeadline?.(deadline)
           if (requestSelection) {
             const selectedParams = requestSelection.paramsForStatus(status)
             releaseRemoteRuntimePreparedRequest(pendingRequest)

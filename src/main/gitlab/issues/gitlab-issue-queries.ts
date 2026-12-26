@@ -12,6 +12,7 @@ import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec
 import { getIssueProjectRef, resolveIssueSource } from './gitlab-issue-source-resolution'
 import { classifyGlabError, classifyListFetchError } from '../requests/glab-error-classification'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
+import { resolveAuthorizedGlabProjectRef } from '../projects/glab-host-trust'
 import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { parseGlabJsonList, parseGlabPaginationHeader } from '../requests/glab-api-response'
 import type { ProjectRef } from '../projects/project-ref-parser'
@@ -40,10 +41,14 @@ export async function getIssue(
   localGitOptions: LocalGitExecOptions = {},
   explicitProject?: ProjectRef
 ): Promise<GitLabIssueInfo | null> {
-  const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
-  const projectRef =
-    explicitProject ??
-    (await getIssueProjectRef(repoPath, knownHosts, connectionId, localGitOptions))
+  const projectRef = explicitProject
+    ? await resolveAuthorizedGlabProjectRef(explicitProject, connectionId, localGitOptions)
+    : await getIssueProjectRef(
+        repoPath,
+        await getGlabKnownHosts(connectionId, localGitOptions),
+        connectionId,
+        localGitOptions
+      )
   // Unresolved SSH projects have no usable local cwd; do not attempt glab repository inference.
   if (!projectRef) {
     return null
@@ -54,7 +59,7 @@ export async function getIssue(
       [
         'api',
         ...(explicitProject
-          ? ['--hostname', explicitProject.host]
+          ? ['--hostname', projectRef.host]
           : glabHostnameArgs(projectRef, connectionId)),
         `projects/${encodedProject(projectRef.path)}/issues/${issueNumber}`
       ],
@@ -208,17 +213,17 @@ export async function addIssueComment(
   projectRefOverride?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabCommentResult> {
-  const projectRef =
-    projectRefOverride ??
-    (
-      await resolveIssueSource(
-        repoPath,
-        preference,
-        await getGlabKnownHosts(connectionId, localGitOptions),
-        connectionId,
-        localGitOptions
-      )
-    ).source
+  const projectRef = projectRefOverride
+    ? await resolveAuthorizedGlabProjectRef(projectRefOverride, connectionId, localGitOptions)
+    : (
+        await resolveIssueSource(
+          repoPath,
+          preference,
+          await getGlabKnownHosts(connectionId, localGitOptions),
+          connectionId,
+          localGitOptions
+        )
+      ).source
   if (!projectRef) {
     return codeHostFailure('gitlab.projectUnresolved')
   }

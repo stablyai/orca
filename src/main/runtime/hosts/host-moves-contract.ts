@@ -28,6 +28,3 @@ export type HostMovesDeps = {
     'refreshPtyWorktreeRecordsFromController' | 'refreshRecordsWithInventory'
   >
 }
-
-/** What the runtime service offers its callers from here. */
-export const HOST_MOVES_API = ['orcadMigration', 'wslMoveTerminals'] as const

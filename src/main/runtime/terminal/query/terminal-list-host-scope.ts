@@ -23,7 +23,7 @@ export class TerminalListHostScope {
     includeConfiguredHosts = true
   ): Set<ExecutionHostId> {
     const hostIds = new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID])
-    for (const hostId of this.host.getStore()?.getWorkspaceSessionHostIds?.() ?? []) {
+    for (const hostId of this.host.getStore()?.getWorkspaceSessionHostIds() ?? []) {
       hostIds.add(hostId)
     }
     for (const hostId of additionalHostIds) {

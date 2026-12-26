@@ -22,7 +22,7 @@ import {
   RichMarkdownLinkBubble,
   type LinkBubbleState
 } from '@/components/editor/rich-markdown/links/RichMarkdownLinkBubble'
-import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
+import { encodeLoadedMarkdownForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import { mergeRichMarkdownSource } from '@/components/editor/rich-markdown/document/rich-markdown-block-source'
 import { createRichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import {
@@ -182,7 +182,7 @@ function GitHubRichMarkdownComposer({
   }
 
   // Encode initial markdown once; subsequent external value sync runs in the effect below.
-  const [initialContent] = useState(() => encodeRawMarkdownHtmlForRichEditor(toLf(value), codec))
+  const [initialContent] = useState(() => encodeLoadedMarkdownForRichEditor(toLf(value), codec))
   const markdownPaste = useGitHubMarkdownPaste(codec, editorRef)
   const editorProps = useMemo(
     () => ({

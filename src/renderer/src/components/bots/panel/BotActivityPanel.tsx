@@ -47,8 +47,12 @@ import {
   BotItemsFilterButton,
   BotItemsFilterChips,
   type BotItemsPeople
-} from '../items/BotItemsFilter'
-import { BotItemsSearchBar, BotItemsSearchButton, useBotItemsSearch } from '../items/BotItemsSearch'
+} from '../items/list/BotItemsFilter'
+import {
+  BotItemsSearchBar,
+  BotItemsSearchButton,
+  useBotItemsSearch
+} from '../items/list/BotItemsSearch'
 import {
   botItemPersonMark,
   botPersonPick,
@@ -57,15 +61,15 @@ import {
   type BotChatPersonPick
 } from '../../../../../shared/bots/chats/bot-chat-people'
 import { useBotPeoplePick } from '../access/BotPersonPickItems'
-import { BotItemsSection } from '../items/BotItemsSection'
-import { BotItemsReadFailed } from '../items/BotItemsReadFailed'
-import { beginItemChatFollow, useItemChatFollow } from '../items/bot-item-beside-chat-open'
+import { BotItemsSection } from '../items/list/BotItemsSection'
+import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
+import { beginItemChatFollow, useItemChatFollow } from '../items/opening/bot-item-beside-chat-open'
 import { BotItemPane } from '../items/BotItemPane'
-import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/bot-item-open'
+import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from '../items/opening/bot-item-open'
 import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-walk'
-import { useBotItems } from '../items/use-bot-items'
-import { useBotItemsHeldView } from '../items/use-bot-items-held-view'
-import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/use-bot-items-seen-mark'
+import { useBotItems } from '../items/list/use-bot-items'
+import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
+import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/list/use-bot-items-seen-mark'
 import {
   loadedBotItemWalkList,
   useBotItemWalk,
@@ -77,7 +81,7 @@ import {
   botItemsShownReadState,
   useBotItemsShownGroups,
   useBotItemsShownRead
-} from '../items/use-bot-items-shown-list'
+} from '../items/list/use-bot-items-shown-list'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
 
 /** Focus after the panel shows Activity again: the gear that opened settings. */
