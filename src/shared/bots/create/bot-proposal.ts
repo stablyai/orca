@@ -11,6 +11,8 @@ import { isBotMascotId, mascotAvatar } from '../../bot-avatar'
 import { BOT_AGENTS, type Bot, type BotAgent, BotNameSchema } from '../../bot-types'
 import { tuiAgentDisplayName } from '../../agent-launch/catalog/tui-agent-display-names'
 import { BotLaunchSchema, type BotLaunch } from '../chats/bot-launch'
+import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-values'
+import { botOfferAccessText, offeredPermissionOn } from './bot-offer-access'
 import {
   BOT_CONNECTOR_NAMES,
   type BotTemplate,
@@ -76,6 +78,9 @@ export const BotProposalSchema = lazyZodSchema(() =>
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
     agent: z.enum(BOT_AGENTS).optional(),
     launch: BotLaunchSchema.optional(),
+    permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+    /** Resolved by the host, its own name included; a bot's request can't carry this. */
+    project: z.object({ id: z.string().min(1).max(256), name: z.string().min(1) }).optional(),
     destination: BotOfferDestinationSchema.optional()
   })
 )
@@ -139,10 +144,15 @@ export function proposalCreateParams(
   const keepId =
     !proposal.templateId || target.templatePackages || isLegacyBotTemplateId(proposal.templateId)
   const seed = proposalSeed(keepId ? proposal : { ...proposal, templateId: undefined })
+  // Kept on another agent too: a dropped Ask would become the owner's chat default.
+  const permissionMode =
+    proposal.permissionMode && offeredPermissionOn(agent, proposal.permissionMode)
   return {
     name: proposal.name.trim(),
     agent,
     ...(agent === proposal.agent && proposal.launch ? { launch: proposal.launch } : {}),
+    ...(permissionMode ? { permissionMode } : {}),
+    ...(proposal.project ? { projectId: proposal.project.id } : {}),
     ...(proposal.mascot && isBotMascotId(proposal.mascot)
       ? { avatar: mascotAvatar(proposal.mascot) }
       : {}),
@@ -261,23 +271,34 @@ export function botCreateOfferText(offer: BotCreateOfferRecord, botName: string)
     : ''
   const setup = botCreateOfferRunText(offer.proposal)
   const runs = setup ? ` It would run on ${setup}.` : ''
+  const access = botOfferAccessText(offer.proposal)
   const action = destination
     ? ` Proposed computer: ${destination.label}. Accepting this offer requires remote bot creation support.`
     : ' Create it from New bot in Orca.'
-  return `${botName} suggests a new bot, ${name}: ${purpose}${sentenceStop(purpose)}${takes}${runs}${action}`
+  return `${botName} suggests a new bot, ${name}: ${purpose}${sentenceStop(purpose)}${takes}${runs}${access && ` ${access}`}${action}`
 }
 
-/** A card that names its agent goes under its own key: older clients show the line instead. */
+/** A card that names its agent, or a permission or project, goes under its own key: older clients show
+ *  the line instead. They would drop a proposed Ask and make the bot on the owner's default. */
 export function botCreateOfferBody(
   offer: BotCreateOffer,
   botName: string
 ): AgentJournalPlainStatusItem &
-  ({ botCreateOffer: BotCreateOffer } | { botCreateOfferWithAgent: BotCreateOffer }) {
+  (
+    | { botCreateOffer: BotCreateOffer }
+    | { botCreateOfferWithAgent: BotCreateOffer }
+    | { botCreateOfferWithAccess: BotCreateOffer }
+  ) {
+  const { agent, permissionMode, project } = offer.proposal
   return {
     kind: 'status',
     text: botCreateOfferText(offer, botName),
     presentation: BOT_CREATE_OFFER_PRESENTATION,
-    ...(offer.proposal.agent ? { botCreateOfferWithAgent: offer } : { botCreateOffer: offer })
+    ...(permissionMode || project
+      ? { botCreateOfferWithAccess: offer }
+      : agent
+        ? { botCreateOfferWithAgent: offer }
+        : { botCreateOffer: offer })
   }
 }
 
@@ -288,7 +309,9 @@ export function botCreateOfferOf(body: AgentJournalItemBody): BotCreateOffer | n
       ? BotCreateOfferSchema.safeParse(body.botCreateOffer)
       : 'botCreateOfferWithAgent' in body
         ? BotCreateOfferSchema.safeParse(body.botCreateOfferWithAgent)
-        : null
+        : 'botCreateOfferWithAccess' in body
+          ? BotCreateOfferSchema.safeParse(body.botCreateOfferWithAccess)
+          : null
   return offer?.success && !offer.data.proposal.destination ? offer.data : null
 }
 

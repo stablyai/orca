@@ -13,6 +13,7 @@ import {
   type BotStore
 } from '../core/bot-controller-store'
 import type { BotOrigin } from '../core/bot-controller'
+import { assertOfferProjectHere, resolveOfferProject } from './bot-offer-access'
 import { botRemoteOfferCreation } from './bot-remote-offer-creation'
 
 type FromOffer = NonNullable<BotCreateParams['fromOffer']>
@@ -85,6 +86,9 @@ export function botOfferCreation(deps: BotOfferCreationDeps) {
           existing: true
         }
       }
+      if (input.projectId) {
+        assertOfferProjectHere(store, input.projectId)
+      }
       const bot = await deps.makeBot(store, input, origin)
       store.saveBot(bot)
       store.saveBot({
@@ -140,6 +144,9 @@ export function botOfferCreation(deps: BotOfferCreationDeps) {
     return creation
   }
   return {
+    /** A bot's `--project`, as this computer knows it. */
+    project: (selector: string) =>
+      deps.queue(async (store) => resolveOfferProject(store, selector)),
     local,
     journal,
     updateSource,

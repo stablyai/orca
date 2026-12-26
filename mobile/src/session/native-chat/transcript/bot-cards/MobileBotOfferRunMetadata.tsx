@@ -1,5 +1,5 @@
 import { Text, View } from 'react-native'
-import { Server } from 'lucide-react-native'
+import { Folder, Server } from 'lucide-react-native'
 import {
   botCreateOfferAgent,
   type BotCreateOfferAgent
@@ -21,6 +21,8 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { CHAT_CARD_ICON, CHAT_CARD_INSET } from '../kit/mobile-native-chat-card-layout'
 import { MobileNativeChatCard, mobileNativeChatSavedForLater } from '../kit/MobileNativeChatCard'
+import { mobilePermissionModeCopy } from '../../../../bots/settings/mobile-permission-mode-copy'
+import { permissionChoiceLeading } from '../../input/session-options/mobile-native-chat-permission-mode-icons'
 import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import { mobileBotCreateOfferSay } from './mobile-bot-card-copy'
 
@@ -61,6 +63,50 @@ export function MobileBotOfferRunMetadata({
       </View>
     </View>
   ) : null
+}
+
+/** What the new bot may do and its project: on the card's face, as its Create button is. */
+export function MobileBotOfferAccess({
+  proposal: { agent, permissionMode, project },
+  fontScale,
+  onCard = false
+}: {
+  proposal: Pick<BotProposal, 'agent' | 'permissionMode' | 'project'>
+  fontScale: number
+  onCard?: boolean
+}): React.JSX.Element | null {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  if (!permissionMode && !project) {
+    return null
+  }
+  const text = [styles.runText, chatMetaType(fontScale)]
+  const mode = permissionMode ? mobilePermissionModeCopy(agent ?? '', permissionMode, t) : null
+  const full = permissionMode === 'full-access'
+  return (
+    <View style={[styles.access, onCard && styles.onCard]}>
+      {mode && permissionMode ? (
+        <View style={styles.runPart}>
+          {permissionChoiceLeading(colors, permissionMode, 14)}
+          <Text style={[text, full && styles.full]}>{mode.label}</Text>
+        </View>
+      ) : null}
+      {mode && full ? <Text style={[text, styles.full]}>{mode.description}</Text> : null}
+      {project ? (
+        <View
+          accessible
+          accessibilityLabel={`${t('hostScreen.workspaceOptionControls.project', 'Project')}: ${project.name}`}
+          style={styles.runPart}
+        >
+          <Folder size={14} color={colors.textMuted} style={styles.projectIcon} />
+          <Text style={text} numberOfLines={1}>
+            {project.name}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  )
 }
 
 export function MobileRemoteBotOfferCard({
@@ -113,6 +159,9 @@ export function MobileRemoteBotOfferCard({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   onCard: { marginTop: spacing.xs, marginBottom: spacing.xs, paddingHorizontal: CHAT_CARD_INSET },
+  access: { gap: spacing.xxs },
+  projectIcon: { flexShrink: 0 },
+  full: { color: colors.statusAmberText },
   clip: { flexShrink: 1, overflow: 'hidden' },
   runMetadata: { flexDirection: 'row', flexWrap: 'wrap', marginLeft: -spacing.md },
   runPart: { maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: spacing.xs },

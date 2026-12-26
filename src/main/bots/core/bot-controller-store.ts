@@ -15,6 +15,7 @@ import {
 import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from '../avatars/bot-avatar-revision'
+import type { BotProjectCatalog } from '../requests/bot-offer-access'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from '../workspaces/bot-home'
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
@@ -37,6 +38,7 @@ export type BotStore = Required<
   >
 > &
   OfferStorage &
+  BotProjectCatalog &
   Pick<RuntimeStore, 'parts'>
 
 export type BotOfferStore = BotStore &

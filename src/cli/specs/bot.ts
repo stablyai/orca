@@ -11,7 +11,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Propose a new bot to your owner as a card in your chat; it is created only when they accept',
     usage:
-      'orca bot create --offer --name <name> --purpose <one sentence> [--on <saved Orca server>] [--template <id>] [--agent <agent>] [--model <id>] [--effort <level>] [--watches <text>] [--does <text>] [--reports <text>] [--worktree <selector>]... [--json]',
+      'orca bot create --offer --name <name> --purpose <one sentence> [--on <saved Orca server>] [--template <id>] [--agent <agent>] [--model <id>] [--effort <level>] [--permission <mode>] [--project <id or name>] [--watches <text>] [--does <text>] [--reports <text>] [--worktree <selector>]... [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'name',
@@ -22,6 +22,8 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'agent',
       'model',
       'effort',
+      'permission',
+      'project',
       'watches',
       'does',
       'reports',
@@ -35,7 +37,9 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       '--purpose becomes the first line of its SOUL.md, written before its first turn; it starts by reading and reporting only. --template takes a built-in template id (pr-review, release, support…; a wrong id lists them all) and fills --name, --purpose, --watches, --does and --reports when you leave them out.',
       "--worktree takes id:<id> or name:<workspace name>, as `orca worktree ps` shows them; the new bot's first turn takes each over. Repeat it for several. Prefer the id: a name found only on a paired server is refused if another one shares it or cannot be read.",
       '--agent: the agent the new bot runs on (claude, codex…; a wrong id lists them all). Your owner sees it on the card and can change it. Default: the agent you run on.',
-      '--model and --effort propose a model id and reasoning effort for that agent.'
+      '--model and --effort propose a model id and reasoning effort for that agent.',
+      '--permission proposes what it may do without asking: ask, accept-edits, auto or full-access. A mode its agent lacks is refused. Default: your owner’s setting for new chats.',
+      '--project proposes the project it works in, by id or name as `orca project list` shows them on this chat’s computer. Your owner sees both on the card and can change them. Neither goes with --on.'
     ]
   },
   {

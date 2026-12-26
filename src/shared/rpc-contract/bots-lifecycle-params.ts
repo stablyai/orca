@@ -113,16 +113,21 @@ export const BotCreate = lazyZodSchema(() =>
 
 /** `orca bot create --offer`: a card in the calling bot's chat proposing a new bot; Orca picks its mascot. */
 export const BotCreateOfferRequest = lazyZodSchema(() =>
-  BotProposalSchema.omit({ mascot: true, destination: true })
+  BotProposalSchema.omit({ mascot: true, destination: true, project: true })
     .extend({
       callerSessionId: requiredString("Run this from a bot's chat."),
       on: z
         .string()
         .refine((value) => value.trim().length > 0, 'Missing saved Orca server for --on.')
-        .optional()
+        .optional(),
+      /** An id or name as the bot typed it; the host resolves it. */
+      project: z.string().trim().min(1).max(256).optional()
     })
     .refine(({ on, worktrees }) => on === undefined || !worktrees?.length, {
       message: '--on cannot be combined with --worktree.'
+    })
+    .refine(({ on, permissionMode, project }) => on === undefined || !(permissionMode || project), {
+      message: '--on cannot be combined with --permission or --project.'
     })
 )
 
