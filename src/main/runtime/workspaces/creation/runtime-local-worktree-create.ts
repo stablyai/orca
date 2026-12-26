@@ -136,7 +136,8 @@ async function performRuntimeLocalWorktreeCreate<T>(
   const chosenBasePromise = taskFolderAnchorBases(
     repo.path,
     anchorMemberPlan?.anchor,
-    request
+    request,
+    worktreeGitOptions
   ).then(({ anchorOverrideBase, anchorDefaultBase }) =>
     resolveLocalWorktreeCreateBase({
       repoPath: repo.path,

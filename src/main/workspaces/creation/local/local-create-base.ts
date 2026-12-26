@@ -79,16 +79,20 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       gitExecOptions.wslDistro
     )
   }
-  const chosenBasePromise = taskFolderAnchorBases(repo.path, anchorMemberPlan?.anchor, args).then(
-    ({ anchorOverrideBase, anchorDefaultBase }) =>
-      resolveLocalWorktreeCreateBase({
-        repoPath: repo.path,
-        requestedBaseBranch: anchorOverrideBase ?? args.baseBranch,
-        repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
-        resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
-        gitOptions: create.gitOptions,
-        probes: create.runtime.remoteFetches
-      })
+  const chosenBasePromise = taskFolderAnchorBases(
+    repo.path,
+    anchorMemberPlan?.anchor,
+    args,
+    create.gitOptions
+  ).then(({ anchorOverrideBase, anchorDefaultBase }) =>
+    resolveLocalWorktreeCreateBase({
+      repoPath: repo.path,
+      requestedBaseBranch: anchorOverrideBase ?? args.baseBranch,
+      repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
+      resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
+      gitOptions: create.gitOptions,
+      probes: create.runtime.remoteFetches
+    })
   )
   const [username, branchSettings, chosenBase] = await Promise.all([
     usernamePromise,
