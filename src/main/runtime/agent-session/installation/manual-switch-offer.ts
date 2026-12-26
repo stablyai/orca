@@ -1,4 +1,5 @@
-import { beginProgress, progress, moveFailure } from './manual-switch-progress'
+import { beginProgress, progress, moveFailure, type Reason } from './manual-switch-progress'
+import { trackAccountSessionMove } from '../../../telemetry/automatic-account-switch-telemetry'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { randomUUID } from 'node:crypto'
@@ -95,10 +96,11 @@ async function execute(
   await Promise.all(
     Array.from(batch.rows, async ([id, check]) => {
       let attempted = false
-      const checked = (reason?: Parameters<Tracking['checked']>[0]) => {
+      const checked = (reason?: Reason) => {
         // A move that began can leave a session stopped, whatever account it now shows.
         const began = attempted && (reason === 'failed' || reason === 'unconfirmed')
-        tracking.checked(began || batch.stayed?.(id) !== false ? reason : undefined)
+        const stayed = began || batch.stayed?.(id) !== false
+        tracking.checked(!reason ? 'moved' : stayed ? reason : 'gone')
       }
       try {
         await batch.prepare?.(id)
@@ -204,6 +206,23 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
   }
 }
 
+async function firstListing(receipt: Receipt): Promise<Answer> {
+  const answer = await inspect(receipt).catch(() => listFailed(receipt))
+  if (answer.action === 'offer') {
+    const { provider } = receipt.pick
+    trackAccountSessionMove({ provider, stage: 'asked', offered: answer.count })
+  }
+  return answer
+}
+
+/** A newer pick ends a listing too, which is no failure. */
+function listFailed({ pick }: Receipt) {
+  if (!pick.signal.aborted) {
+    trackAccountSessionMove({ provider: pick.provider, stage: 'list_failed' })
+  }
+  return none
+}
+
 export async function manualSwitch(
   runtime: Runtime,
   owner: string | undefined,
@@ -225,7 +244,7 @@ export async function manualSwitch(
   }
   if ('manualSwitchId' in params) {
     return receipt.pick.manualSwitchId === params.manualSwitchId
-      ? (receipt.listing ??= inspect(receipt).catch(() => none))
+      ? (receipt.listing ??= firstListing(receipt))
       : none
   }
   const offer = receipt.offer
@@ -235,7 +254,7 @@ export async function manualSwitch(
   receipt.offer = undefined
   if (offer.running?.(offer.keys)) {
     return (receipt.listing = inspect(receipt, offer)
-      .catch(() => none)
+      .catch(() => listFailed(receipt))
       .finally(() => {
         receipt.offer ??= offer
       }))

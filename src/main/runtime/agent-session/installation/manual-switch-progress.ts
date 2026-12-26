@@ -1,7 +1,8 @@
 import type { OrcaRuntimeService as Runtime } from '../../orca-runtime'
 import type { Provider } from './manual-switch-selection'
+import { trackAccountSessionMove } from '../../../telemetry/automatic-account-switch-telemetry'
 
-type Reason = 'account-busy' | 'changed' | 'busy' | 'read-failed' | 'unconfirmed' | 'failed'
+export type Reason = 'account-busy' | 'changed' | 'busy' | 'read-failed' | 'unconfirmed' | 'failed'
 type Selection = { provider: Provider; accountId: string | null }
 type Progress = Selection & {
   owner: string
@@ -31,11 +32,19 @@ export function beginProgress(
   const skip = (reason: Reason, n = 1) => {
     report.skipped[reason] = (report.skipped[reason] ?? 0) + n
   }
+  const { provider } = selection
+  const offered = count
+  let [moved, gone] = [0, 0]
+  trackAccountSessionMove({ provider, stage: 'accepted', offered })
   return {
-    checked(reason?: Reason) {
+    checked(outcome: Reason | 'moved' | 'gone') {
       count--
-      if (reason) {
-        skip(reason)
+      if (outcome === 'moved') {
+        moved++
+      } else if (outcome === 'gone') {
+        gone++
+      } else {
+        skip(outcome)
       }
     },
     finish() {
@@ -43,6 +52,10 @@ export function beginProgress(
         skip('changed', count)
       }
       report.done = true
+      const { 'account-busy': account_busy = 0, 'read-failed': read_failed = 0 } = report.skipped
+      const { changed = 0, busy = 0, unconfirmed = 0, failed = 0 } = report.skipped
+      const stayed = { account_busy, changed, busy, read_failed, unconfirmed, failed }
+      trackAccountSessionMove({ provider, stage: 'finished', offered, moved, gone, ...stayed })
       setTimeout(() => entries.delete(id), 300_000).unref()
     }
   }
