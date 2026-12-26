@@ -60,7 +60,7 @@ class ExpandedLinkChecks {
   }
 
   /** A link keeps its last answer meanwhile, so the resync after an ordinary repoint still reaches the Explorer. */
-  recheckNamedBy({ events }: FsChangedPayload): void {
+  recheckNamedBy({ events, linkTooLarge }: FsChangedPayload): void {
     if (this.links.length === 0) {
       return
     }
@@ -69,7 +69,10 @@ class ExpandedLinkChecks {
       const key = normalizeRuntimePathForComparison(absolutePath)
       const below = key.endsWith('/') ? key : `${key}/`
       for (const link of this.links) {
-        if (link.key === key || link.key.startsWith(below)) {
+        if (linkTooLarge && link.key === key) {
+          this.watchable.set(link.path, false)
+          this.publish()
+        } else if (link.key === key || link.key.startsWith(below)) {
           this.due.add(link.path)
         }
       }

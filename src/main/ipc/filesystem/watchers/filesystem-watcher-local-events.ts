@@ -225,7 +225,7 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
 /** What a listener leaving now would never receive: the queued batch and any flush still statting, without directory stats. */
 export function undeliveredBatchPayload(root: WatchedRoot): FsChangedPayload | undefined {
   const { cancelled, events, overflowed, flushing } = root.batch
-  if (cancelled || (events.length === 0 && !overflowed && !flushing)) {
+  if (cancelled || watchesFormerTarget(root) || (events.length === 0 && !overflowed && !flushing)) {
     return undefined
   }
   const pending: WatcherEventBatchState = {

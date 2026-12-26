@@ -29,6 +29,7 @@ import {
   type HeldWatchRoots
 } from '@/lib/editor/external-changes/watching/editor-external-watch-local-roots'
 import { SymlinkedTabFolderWatches } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-folders'
+import { useRefusedRootRewatch } from '@/lib/editor/external-changes/watching/use-refused-root-rewatch'
 import { useExplorerLinkedFolders } from '@/lib/editor/external-changes/watching/explorer-linked-folders'
 import { selectLocalTabFoldersKey } from '@/lib/editor/external-changes/watching/editor-external-watch-tab-folders-key'
 import { SymlinkedTabFiles } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-files'
@@ -285,6 +286,16 @@ export function useEditorExternalWatch(): void {
   useEffect(() => {
     symlinkedFolders.sync(tabFoldersKey, targetsRef.current, heldWatchRootsRef.current)
   }, [symlinkedFolders, tabFoldersKey])
+
+  useRefusedRootRewatch(
+    explorerLinks,
+    symlinkedFolders,
+    heldWatchRootsRef.current,
+    useCallback((payload) => {
+      announceLocalCatchUp(payload)
+      fsChangedHandlerRef.current?.(payload)
+    }, [])
+  )
 
   // Changes made while a link was collapsed, or before its watch started, reached nobody.
   useEffect(() => {
