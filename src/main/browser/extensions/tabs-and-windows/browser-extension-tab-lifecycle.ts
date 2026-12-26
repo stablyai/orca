@@ -122,8 +122,27 @@ export function announceRegisteredBrowserExtensionTab(
   }
 }
 
+/** For a guest nothing observes: its session has no extension profile. */
+function forgetTabWhenDestroyed(contents: Electron.WebContents): void {
+  const tabId = contents.id
+  contents.once('destroyed', () => {
+    // Deferred: a session can gain a profile later, and its observer still reads these on close.
+    queueMicrotask(() => {
+      pageIdByTabId.delete(tabId)
+      announcedTabWindowIds.delete(tabId)
+      unannouncedChanges.delete(tabId)
+    })
+  })
+}
+
 function announceRegisteredTab(contents: Electron.WebContents, browserPageId: string): void {
   const webContentsId = contents.id
+  if (
+    !pageIdByTabId.has(webContentsId) &&
+    !getBrowserExtensionProfileIdForSession(contents.session)
+  ) {
+    forgetTabWhenDestroyed(contents)
+  }
   pageIdByTabId.set(webContentsId, browserPageId)
   const discarded = takeDiscardedBrowserTabId(browserPageId)
   const replaces = discarded?.session === contents.session
