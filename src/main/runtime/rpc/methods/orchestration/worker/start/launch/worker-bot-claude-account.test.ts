@@ -156,8 +156,10 @@ beforeEach(() => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub ends the launch at host create and supplies the reads made before it.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
   const router = {
-    savedAccount: (id: string) => (accounts.has(id) ? { id, lastAuthenticatedAt: 1 } : undefined),
-    accountLogin: (id: string) => (accounts.get(id) === 'signedIn' ? { id } : null)
+    savedAccounts: () => [],
+    savedAccount: (id: string) =>
+      accounts.has(id) ? { id, email: id, lastAuthenticatedAt: 1 } : undefined,
+    accountLogin: (id: string) => (accounts.get(id) === 'signedIn' ? { email: id } : null)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start asks the router only whether an account is saved and signed in.
   installClaudeProfileRouter(router as never)
