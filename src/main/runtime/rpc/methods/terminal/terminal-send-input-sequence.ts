@@ -35,6 +35,7 @@ export const TERMINAL_INPUT_SESSION_METHOD = defineMethod({
   name: 'terminal.openInputSession',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: TerminalOpenInputSession,
   handler: (params, context) => {
     const owner = mobileOwner(params, context)
