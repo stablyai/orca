@@ -52,15 +52,12 @@ export function usageRowSignInOpensSettings(
   if (provider === 'antigravity') {
     return !hasAntigravityAccounts
   }
-  // Remote rosters are absent from local settings and keep the shortcut.
-  if (settings?.activeRuntimeEnvironmentId?.trim()) {
-    return true
-  }
   const saved =
     provider === 'claude'
       ? settings?.claudeManagedAccounts
       : provider === 'codex'
         ? settings?.codexManagedAccounts
         : undefined
-  return !saved?.length
+  // Remote rosters are absent from local settings and keep the shortcut.
+  return !(!settings?.activeRuntimeEnvironmentId?.trim() && (saved?.length ?? 0) > 0)
 }
