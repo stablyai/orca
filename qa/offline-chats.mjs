@@ -1,0 +1,82 @@
+// chats in an offline WSL project (stand-in agent in the distro and on Windows, never the real CLI): new chat, existing chat, due automation, Move, controls
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { L, U, add, begin, cases, dlg, js, log, off, openIt, q, settled, start, step, verdict } from './mv.mjs'
+import { asPrerelease } from './released.mjs'
+import { select } from './spellings.mjs'
+
+const TAG = 'oc', W = 'offchat', P = U(W, 'cw'), WIN = 'C:\\qa-offchat\\wp', OFFLINE = { ...off, ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' }
+const REFUSAL = /opened from Windows are offline|project is offline|bridge.?offline/i
+const STRIP = `[...document.querySelectorAll('[data-wsl-bridge-offline-strip]')].find(e=>e.getClientRects().length)`
+const wp = (p) => `/mnt/${p[0].toLowerCase()}${p.slice(2).replaceAll('\\', '/')}`
+const root = (s) => q.wsl('-d', 'qarun', '-u', 'root', '--', 'bash', '-c', s)
+const setup = (why) => { throw new Error('SETUP: ' + why) }
+async function until(read, ms, every = 700) { for (const t = Date.now(); Date.now() - t < ms; await q.sleep(every)) { const v = await read().catch(() => null); if (v) return v } return null }
+function install() {
+  log('windows agent ' + q.buildAgent()); const out = join(q.bin, 'claude-linux')
+  log('linux agent ' + q.sh(join(q.root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', '--target=bun-linux-x64', join(import.meta.dirname, 'stand-in-claude.cjs'), '--outfile', out], 240000).slice(-120))
+  root(`mkdir -p /opt/qa-agent && cp '${wp(out)}' /opt/qa-agent/claude && chmod 755 /opt/qa-agent/claude && chown -R u /opt/qa-agent && ln -sf /opt/qa-agent/claude /usr/local/bin/claude`)
+  log('in the distro: ' + q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-lc', 'command -v claude; claude --version'))
+}
+// what each stand-in was really asked, and which agent processes live in the distro
+const linux = () => root('cat /opt/qa-agent/claude-stand-in.jsonl.turns.log 2>/dev/null').trim().split('\n').filter(Boolean)
+const windows = () => { try { return q.agentLogAll().filter(Boolean) } catch { return [] } }
+const procs = () => root('pgrep -af "[q]a-agent/claude|[l]ocal/bin/claude" | cut -c1-120').trim()
+const mark = () => ({ l: linux().length, w: windows().length })
+const since = (m) => ({ linux: linux().slice(m.l).map((x) => x.slice(0, 200)), windows: windows().slice(m.w).map((x) => x.slice(0, 200)) })
+const view = (typed) => js(`const vis=e=>e.getClientRects().length,b=document.body.innerText;const c=composer();return {refusal:[...new Set(b.split('\\n').map(x=>x.trim()).filter(x=>new RegExp(A.re,'i').test(x)))].slice(0,5),typedInField:[...document.querySelectorAll('[contenteditable=true],textarea,input')].filter(vis).map(e=>e.value??e.innerText).filter(t=>t.includes(A.typed)),typedOnPage:b.includes(A.typed),toasts:[...document.querySelectorAll('[data-sonner-toast]')].map(e=>e.innerText.slice(0,300)),composer:c?.innerText??null,tabs:(g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label]),strip:!!(${STRIP}),retry:[...document.querySelectorAll('button')].filter(b=>/^(Retry|Try again)$/.test(b.innerText.trim())&&vis(b)).length,tail:b.slice(-300)}`, { re: REFUSAL.source, typed })
+const hosts = () => js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>[x.distro,x.state])`)
+const chatTab = () => q.click(`const t=(g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).find(t=>/chat|agent/.test(t.contentType));const e=[...document.querySelectorAll('[data-tab-id],[role=tab]')].find(e=>e.getClientRects().length&&t&&e.innerText.trim().startsWith(t.label.slice(0,12)));if(!e)return (g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).map(t=>[t.contentType,t.label]).join('/');const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`)
+async function chat(prompt) { let r; for (let i = 0; i < 3; i++) { r = await step('new chat ' + prompt, () => q.newChat(prompt), 900); if (!/NOCARD|NOCHAT/.test(JSON.stringify(r))) return r; await q.shot(`no-card-${prompt.replace(/\W/g, '-')}-${i}`); await q.esc(); await q.sleep(4000) } return r }
+const answered = (lines, typed) => lines.some((x) => x.includes(typed))
+
+async function offlineChats() {
+  await begin(TAG, W, ['cw'], async () => install())
+  mkdirSync(WIN, { recursive: true }); writeFileSync(join(WIN, 'a.txt'), 'base wp\n'); for (const a of [['init', '-q', '-b', 'main'], ['add', '-A'], ['-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-qm', 'base']]) execFileSync('git', a, { cwd: WIN })
+  const wsl = await add(P), win = await add(WIN); if (!wsl?.id || !win?.id) setup('a project was not added')
+  log('runtime ' + JSON.stringify(await js(`return g().updateProject('repo:'+A.id,{localWindowsRuntimePreference:{kind:'wsl',distro:'qarun'}})`, { id: wsl.id })))
+  if ((await hosts()).some(([d]) => /^qarun$/i.test(d))) setup('qarun already has a host')
+  await select(P); let m = mark(); await chat('turn-1 edit-1'); await step('second message', () => q.say('turn-1 edit-2', 9000), 600); await q.shot('chat-before')
+  log('AGENT before ' + JSON.stringify(since(m))); if (!answered(since(m).linux, 'edit-2')) setup('no working chat in the distro while the bridge is online')
+  const due = new Date(Date.now() + 9 * 60000), made = await js(`const x=await window.api.runtime.call({method:'automation.create',params:{name:'qa-due',prompt:'turn-1 edit-8',agentId:'claude',repo:'id:'+A.id,workspaceMode:'new_per_run',rrule:A.rule,dtstart:Date.now(),enabled:true}});return x.ok?{id:x.result.automation.id,next:x.result.automation.nextRunAt,enabled:x.result.automation.enabled}:x.error??x`, { id: wsl.id, rule: `FREQ=DAILY;BYHOUR=${due.getHours()};BYMINUTE=${due.getMinutes()}` })
+  log(`automation, due ${due.toISOString()}: ${JSON.stringify(made)}`)
+  log('WSL hosts on ' + await js(`await g().updateSettings({experimentalWslHosts:true});await zz(2000);return g().settings.experimentalWslHosts`))
+  await step('quit', () => q.quitApp()); asPrerelease(); await step('start, projects offline', () => q.startApp(TAG, OFFLINE)); await q.sleep(8000)
+  if (!(await js('return g().wslBridgeOffline===true'))) setup('the app does not report the bridge as offline')
+  q.hold('qarun'); log('distros running ' + q.running() + ', agents in the distro: ' + (procs() || 'none'))
+
+  await select(P); await q.sleep(3000); log('chat tab ' + await chatTab()); await q.sleep(5000); await q.shot('old-chat'); const old = await view('edit-2'); verdict('2a existing chat: history can be read', old.typedOnPage, old)
+  m = mark(); const said = await step('message in the existing chat', () => q.say('KEPT turn-1 edit-3', 12000), 900), kept = await view('KEPT turn-1 edit-3'); await q.shot('old-chat-said'); let s = since(m)
+  const typedKept = !/NO COMPOSER|NO SEND/.test(JSON.stringify(said)); verdict('2b existing chat: the message reaches no agent', typedKept ? !answered([...s.linux, ...s.windows], 'edit-3') : null, s); verdict('2c existing chat: offline text shown', typedKept ? kept.refusal.length > 0 : null, kept); verdict('2d existing chat: the message is not lost', typedKept ? kept.typedOnPage : null, kept.typedInField)
+
+  m = mark(); const fresh = JSON.stringify(await chat('NEW turn-1 edit-7')); await q.sleep(5000); const nv = await view('NEW turn-1 edit-7'); await q.shot('new-chat'); s = since(m)
+  const pressed = !/NOCARD|NOCHAT/.test(fresh); if (!pressed) log('no chat button in the offline project: ' + fresh.slice(-600))
+  verdict('1a new chat: starts no agent', pressed ? s.linux.length + s.windows.length === 0 : null, { ...s, running: procs() }); verdict('1b new chat: offline text shown', pressed ? nv.refusal.length > 0 : null, nv); verdict('1c new chat: the typed prompt is still there', pressed ? nv.typedInField.length > 0 || nv.typedOnPage : null, nv.typedInField); await q.esc()
+
+  m = mark(); await select(WIN); await chat('turn-1 edit-5'); await step('message in the Windows chat', () => q.say('turn-1 edit-6', 9000), 600); await q.shot('windows-chat'); s = since(m); verdict('5a chat in a Windows-drive project starts and answers', answered(s.windows, 'edit-6'), s)
+
+  if (!made?.id) verdict('3 due automation', null, made)
+  else {
+    const runs = () => js(`const x=await window.api.runtime.call({method:'automation.runs',params:{automationId:A.id}});return x.ok?x.result.runs.map(r=>({id:r.id.slice(0,8),status:r.status,error:r.error??r.failure??null,at:r.scheduledFor})):x.error`, { id: made.id })
+    m = mark(); let last = ''; const first = await until(async () => { const r = await runs(), t = JSON.stringify(r); if (t !== last) { log('runs ' + t); last = t } return Array.isArray(r) && r.length && !/^(pending|dispatching|running|queued)/.test(r[0].status) && r }, Math.max(60000, due.getTime() - Date.now() + 240000), 3000)
+    for (const t = Date.now(); Date.now() - t < 240000; await q.sleep(5000)) { const x = JSON.stringify(await runs()); if (x !== last) { log('runs ' + x); last = x } }
+    const end = await runs(); s = since(m); verdict('3a due automation: starts no agent', first ? !answered([...s.linux, ...s.windows], 'edit-8') : null, s); verdict('3b no retry loop: one run in 4 min after it ended', first ? end.length === 1 : null, end)
+    await js(`g().openAutomationsPage?.();g().setActiveView('automations');await zz(4000);return 1`); await q.shot('automations'); log('row ' + await q.click(q.rect(`[...document.querySelectorAll('*')].filter(e=>e.children.length===0&&e.getClientRects().length&&e.innerText?.trim()==='qa-due').at(-1)`))); await q.sleep(3000); await q.shot('automation-open')
+    const page = await view('qa-due'); verdict('3c the automation shows the offline reason', first ? page.refusal.length > 0 : null, { page: page.refusal, tail: page.tail, end })
+    log('automation off ' + JSON.stringify(await js(`const x=await window.api.runtime.call({method:'automation.delete',params:{id:A.id}});return x.ok||x.error`, { id: made.id })))
+  }
+
+  await js(`g().setActiveView('terminal');await zz(1500);return 1`); await select(P); await q.sleep(4000); const before = await view('KEPT turn-1 edit-3'); await q.shot('before-move'); log('before the move ' + JSON.stringify(before))
+  log('Move in the strip: ' + await q.click(q.rect(`[...(${STRIP})?.querySelectorAll('button')||[]].find(b=>/^Move to qarun host/.test(b.innerText.trim())&&!b.disabled)`)))
+  const ask = await until(dlg, 300000) && await settled(); await q.shot('dialog'); log('DIALOG ' + JSON.stringify(ask)); if (!ask) return verdict('4 Move from the strip', null, 'no dialog')
+  await start(); const listed = await until(async () => (await js(`return g().repos.map(r=>[r.path,r.executionHostId||'local'])`)).some(([p, h]) => p === L(W, 'cw') && /wsl/.test(h)), 60000); verdict('4a the project is on the host', !!listed); if (!listed) return
+  await q.leaveSettings(); await openIt(L(W, 'cw')); await q.sleep(5000); log('chat tab ' + await chatTab()); await q.sleep(6000); await q.shot('chat-moved'); const moved = await view('KEPT turn-1 edit-3'), hist = await view('edit-2')
+  verdict('4b the existing chat is on the host with its history', hist.typedOnPage, hist); verdict('4c the kept message is still there', typedKept && kept.typedOnPage ? moved.typedOnPage : null, moved)
+  m = mark(); const inField = moved.composer?.includes('KEPT turn-1 edit-3')
+  // the kept text itself is sent, never typed again; a kept bubble has its own button
+  log('send the kept message ' + await q.click(q.rect(inField ? `(()=>{let c=composer();for(let i=0;i<10&&c;i++){c=c.parentElement;const b=[...c.querySelectorAll('button')].find(b=>/^Send/.test(b.getAttribute('aria-label')||'')&&!b.disabled);if(b)return b}})()` : `[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&/^(Retry|Send again|Resend|Try again)/.test(b.innerText.trim()||b.getAttribute('aria-label')||''))`))); await q.sleep(12000); await q.shot('kept-sent'); s = since(m)
+  verdict('4d the kept message can be sent and is answered', moved.typedOnPage ? answered(s.linux, 'edit-3') : null, s); const go = await step('next message', () => q.say('turn-1 edit-4', 10000), 700); s = since(m); verdict('4e the chat goes on with its memory', answered(s.linux, 'edit-4'), [go, s])
+  m = mark(); await chat('turn-1 edit-9'); await q.sleep(5000); await q.shot('host-chat'); s = since(m); verdict('5b a new chat on the WSL host starts', answered(s.linux, 'edit-9'), s)
+}
+export async function run() { await cases(['chats in an offline project', offlineChats]) }
