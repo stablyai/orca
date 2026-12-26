@@ -423,7 +423,8 @@ describe('refused worktree add with real Git', () => {
         createdWithAgent: undefined,
         resolveRemoteTrackingBase: fetches.resolveRemoteTrackingBase.bind(fetches),
         hasRemoteTrackingRef: fetches.hasRemoteTrackingRef.bind(fetches),
-        refreshRemoteTrackingBase: fetches.getOrStartRemoteTrackingBaseRefresh.bind(fetches),
+        getOrStartRemoteTrackingBaseRefresh:
+          fetches.getOrStartRemoteTrackingBaseRefresh.bind(fetches),
         fetchMissingBase: async () => undefined,
         onWorktreeMetadataPersisted: () => expect.unreachable('the create should fail'),
         rearm: { fire: () => {} },
