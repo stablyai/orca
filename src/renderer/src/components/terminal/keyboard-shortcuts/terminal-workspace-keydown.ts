@@ -24,6 +24,7 @@ import {
   launchAgentTabShortcut,
   launchFloatingWorkspaceAgentShortcut
 } from './agent-tab-shortcut-launch'
+import { handleBotNewSideChatShortcut } from '../../bots/chats/bot-new-side-chat-shortcut'
 import { handleTerminalWorkspaceEditorShortcut } from './terminal-workspace-editor-shortcuts'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
 
@@ -121,6 +122,17 @@ export function handleTerminalWorkspaceKeyDown(
     return
   }
   if (!activeWorktreeId) {
+    return
+  }
+  if (
+    handleBotNewSideChatShortcut({
+      event,
+      activeWorktreeId,
+      floatingWorkspaceFocused,
+      matchTabShortcut,
+      notifyTerminalCapture
+    })
+  ) {
     return
   }
   if (!event.repeat && matchTabShortcut('tab.newBrowser')) {
