@@ -34,7 +34,9 @@ export function noteLocalWslTerminalSpawn(args: {
     // A WSL shell whose distro the spawn didn't report runs in the default distro.
     wslLocalPtyPresence.noteLive(args.ptyId, null)
     if (!args.reattach) {
-      void noteWslDefaultDistroWoken(args.spawnStartedAt).catch(() => {})
+      void noteWslDefaultDistroWoken(args.spawnStartedAt)
+        .then((distro) => noteWslDistrosRunning(distro ? [distro] : []))
+        .catch(() => {})
     }
   }
 }
