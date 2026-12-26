@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatTurnDiffRollup } from './NativeChatTurnDiffRollup'
 import { NativeChatMessageList } from '../../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
@@ -59,20 +60,28 @@ const diff = nativeChatTurnDiffs(
   messages,
   messages.map(() => 'turn')
 ).get('turn')!
+const CHAT_STYLE = nativeChatAppearanceStyle({})
+function RollupFrame({ diff: turnDiff }: { diff: typeof diff }) {
+  return (
+    <div className="native-chat-appearance bg-chat-canvas p-4" style={CHAT_STYLE}>
+      <NativeChatTurnDiffRollup diff={turnDiff} />
+    </div>
+  )
+}
 export const settled = defineFixture({
   width: 560,
-  render: () => <NativeChatTurnDiffRollup diff={diff} />
+  render: () => <RollupFrame diff={diff} />
 })
 export const opened = defineFixture({
   width: 560,
-  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  render: () => <RollupFrame diff={diff} />,
   interact: (frame) => {
-    frame.querySelector<HTMLButtonElement>('button')?.click()
+    frame.querySelector<HTMLButtonElement>('button[aria-expanded]')?.click()
   }
 })
 export const hideShown = defineFixture({
   width: 560,
-  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  render: () => <RollupFrame diff={diff} />,
   // Keyboard focus shows the Hide button, as card hover does, without a pointer in the headless shot.
   interact: (frame) => {
     frame.ownerDocument.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
@@ -84,7 +93,7 @@ const [greeting] = diff.files
 export const singleFile = defineFixture({
   width: 560,
   render: () => (
-    <NativeChatTurnDiffRollup
+    <RollupFrame
       diff={{
         files: [greeting],
         added: greeting.added,
@@ -119,11 +128,11 @@ const manyDiff = {
 }
 export const twentyFourFiles = defineFixture({
   width: 560,
-  render: () => <NativeChatTurnDiffRollup diff={manyDiff} />
+  render: () => <RollupFrame diff={manyDiff} />
 })
 export const twentyFourFilesNarrow = defineFixture({
   width: 320,
-  render: () => <NativeChatTurnDiffRollup diff={manyDiff} />
+  render: () => <RollupFrame diff={manyDiff} />
 })
 
 const session: NativeChatLiveSession = {
@@ -139,7 +148,10 @@ const session: NativeChatLiveSession = {
 }
 function Transcript({ working = false }: { working?: boolean }) {
   return (
-    <div className="flex h-[600px] flex-col">
+    <div
+      className="native-chat-appearance flex h-[600px] flex-col bg-chat-canvas"
+      style={CHAT_STYLE}
+    >
       <NativeChatMessageList
         session={session}
         isWorking={working}

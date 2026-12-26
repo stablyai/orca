@@ -168,6 +168,12 @@
   }
 }
 
+/* Use chat-contrast diff tokens inside the turn-diff rollup without mutating source-control views. */
+.native-chat-turn-diff-card {
+  --git-decoration-added: var(--chat-diff-added);
+  --git-decoration-deleted: var(--chat-diff-removed);
+}
+
 /* Registered so find reads the fade as px. */
 @property --native-chat-dock-fade {
   syntax: '<length>';
