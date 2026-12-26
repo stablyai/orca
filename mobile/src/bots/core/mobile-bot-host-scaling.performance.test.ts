@@ -123,7 +123,7 @@ it.each([10, 100])(
       expect(visits).toBe(0)
       for (const key of keys) {
         expect(removed.has(key)).toBe(true)
-        expect(removed.has(key + '\0same')).toBe(true)
+        expect(removed.has(`${key}\0same`)).toBe(true)
       }
     } finally {
       act(() => view.unmount())
@@ -150,7 +150,7 @@ async function watchPurposes(
   const cache = new QueryClient()
   const hosts = servers(size).map((hostId) => ({
     hostId,
-    label: 'Server ' + hostId,
+    label: `Server ${hostId}`,
     health: 'available',
     relay: 'ready'
   }))
@@ -415,7 +415,10 @@ it('adds no route searches on unrelated renames even while waiting for a server'
     await expectIoAtScale(
       (size) => watchPurposes(io, size, 'last'),
       async ({ hosts, feed, notice, reconnect, reads }) => {
-        const watched = hosts[hosts.length - 1]
+        const watched = hosts.at(-1)
+        if (!watched) {
+          throw new Error('Expected at least one host')
+        }
         const snapshot = feed.getLastReadSnapshot
         let comparisons = 0
         vi.spyOn(feed, 'getLastReadSnapshot').mockImplementation(() => {
