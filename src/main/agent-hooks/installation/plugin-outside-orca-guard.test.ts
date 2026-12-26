@@ -39,7 +39,7 @@ type SentinelRuntime = {
   exports: Record<string, unknown>
   env: Record<string, string | undefined>
   fsCalls: ReturnType<typeof vi.fn>
-  requestMock: ReturnType<typeof vi.fn>
+  connectMock: ReturnType<typeof vi.fn>
   setTimeoutMock: ReturnType<typeof vi.fn>
   setIntervalMock: ReturnType<typeof vi.fn>
 }
@@ -56,8 +56,8 @@ function loadEmittedModule(
     readFileSync: (path: string) => fsCalls('readFileSync', path),
     existsSync: (path: string) => fsCalls('existsSync', path)
   }
-  const requestMock = vi.fn(() => {
-    throw new Error('unexpected request outside Orca')
+  const connectMock = vi.fn(() => {
+    throw new Error('unexpected connection outside Orca')
   })
   const setTimeoutMock = vi.fn(() => {
     throw new Error('unexpected setTimeout outside Orca')
@@ -74,8 +74,8 @@ function loadEmittedModule(
       if (specifier === 'fs' || specifier === 'node:fs') {
         return fsMock
       }
-      if (specifier === 'node:http') {
-        return { request: requestMock }
+      if (specifier === 'node:net') {
+        return { connect: connectMock }
       }
       throw new Error(`unexpected require(${specifier})`)
     },
@@ -104,7 +104,7 @@ function loadEmittedModule(
   context.globalThis = context
   createContext(context)
   runInContext(transpileToCommonJs(source), context)
-  return { exports: module.exports, env, fsCalls, requestMock, setTimeoutMock, setIntervalMock }
+  return { exports: module.exports, env, fsCalls, connectMock, setTimeoutMock, setIntervalMock }
 }
 
 const ENDPOINT_ONLY_ENV = {
@@ -126,7 +126,7 @@ describe('Amp plugin outside Orca', () => {
       expect(factory({ on })).toBeUndefined()
       expect(on).not.toHaveBeenCalled()
       expect(runtime.fsCalls).not.toHaveBeenCalled()
-      expect(runtime.requestMock).not.toHaveBeenCalled()
+      expect(runtime.connectMock).not.toHaveBeenCalled()
       expect(runtime.setTimeoutMock).not.toHaveBeenCalled()
     }
   )

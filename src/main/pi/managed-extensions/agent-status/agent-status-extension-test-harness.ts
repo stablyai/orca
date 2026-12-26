@@ -117,20 +117,20 @@ export function createAgentStatusExtensionHarness(args: {
   sharedEventBus?: boolean
 }): AgentStatusExtensionHarness {
   const fetchMock = vi.fn(args.fetchImpl ?? (async () => ({ ok: true })))
-  // The extension posts with http.request; each post is read and answered here as a fetch call.
-  const requestMock = (
-    url: string,
-    options: RequestInit,
-    onResponse: (response: { statusCode: number; headers: object; resume: () => void }) => void
-  ) => {
-    const request = new EventEmitter()
-    const end = (body: string): void => {
-      void fetchMock(url, { ...options, body }).then(
-        ({ ok }) => onResponse({ statusCode: ok ? 200 : 500, headers: {}, resume: () => {} }),
-        (error) => request.emit('error', error)
+  // The extension posts over a plain socket; each post is read and answered here as a fetch call.
+  const connectMock = (port: number, hostname: string) => {
+    const socket = new EventEmitter()
+    const write = (request: string): void => {
+      const [head = '', body = ''] = request.split('\r\n\r\n')
+      const [requestLine = '', ...headerLines] = head.split('\r\n')
+      const [method, pathname] = requestLine.split(' ')
+      const headers = Object.fromEntries(headerLines.map((line) => line.split(': ')))
+      void fetchMock(`http://${hostname}:${port}${pathname}`, { method, headers, body }).then(
+        ({ ok }) => socket.emit('data', Buffer.from(`HTTP/1.1 ${ok ? 200 : 500}\r\n\r\n`)),
+        (error) => socket.emit('error', error)
       )
     }
-    return Object.assign(request, { end })
+    return Object.assign(socket, { write, destroy: () => {} })
   }
 
   const spawnedChildren: FakeCurlChild[] = []
@@ -189,8 +189,8 @@ export function createAgentStatusExtensionHarness(args: {
     if (specifier === 'child_process') {
       return { spawn: spawnMock }
     }
-    if (specifier === 'node:http') {
-      return { request: requestMock }
+    if (specifier === 'node:net') {
+      return { connect: connectMock }
     }
     throw new Error(`unexpected require(${specifier})`)
   })
