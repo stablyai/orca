@@ -12,7 +12,7 @@ export async function recordAndReadWorkerUsage(
   const db = runtime.getOrchestrationDb()
   const pass = recordSettledWorkerUsage(
     db,
-    runtime.agentUsageClients(),
+    runtime.parts.orchestration.agentUsageClients(),
     Date.now(),
     federatedWorkerUsageReader(runtime)
   ).catch(() => true)
