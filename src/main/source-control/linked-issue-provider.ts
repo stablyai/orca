@@ -1,6 +1,6 @@
-import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
-import { isLinkedIssueNumber } from '../../shared/source-control/ai/recipes/source-control-ai-action-variables'
-import type { WorkspaceAttachment, WorkspaceLinkedItem } from '../../shared/worktree/types'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { isLinkedIssueNumber } from '#shared/source-control/ai/recipes/source-control-ai-action-variables'
+import type { WorkspaceAttachment, WorkspaceLinkedItem } from '#shared/worktree/types'
 
 export type PullRequestLinkedIssueMeta = {
   linkedIssue?: number | null
@@ -33,8 +33,8 @@ export function inferIssueProvider(
     : null
 }
 
-/** The forge issue number {linkedIssue} expands to; null when none is linked or both forge slots tie. */
-export function linkedIssueNumberForTemplate(
+/** The linked forge issue number; null when none is linked or both forge slots tie. */
+export function linkedForgeIssueNumber(
   meta: PullRequestLinkedIssueMeta | null | undefined,
   provider?: HostedReviewProvider | null
 ): number | null {

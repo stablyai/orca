@@ -1,5 +1,4 @@
 import type { Store } from '../../persistence/loading-store/store'
-import { linkedIssueNumberForTemplate } from '../../source-control/linked-issue-provider'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
 import { comparableLocalPath } from '../../filesystem/comparable-local-path'
@@ -55,14 +54,4 @@ export function resolveSourceControlAiLinkedIssueMeta(
     return null
   }
   return store.getWorktreeMeta(args.worktreeId) ?? null
-}
-
-export function resolveSourceControlAiLinkedIssue(
-  store: Store,
-  args: LinkedIssueLookupArgs,
-  resolvedWorktreePath?: string
-): number | null {
-  return linkedIssueNumberForTemplate(
-    resolveSourceControlAiLinkedIssueMeta(store, args, resolvedWorktreePath)
-  )
 }

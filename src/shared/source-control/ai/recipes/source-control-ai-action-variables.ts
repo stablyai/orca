@@ -83,7 +83,7 @@ export const SOURCE_CONTROL_ACTION_VARIABLE_INFO = {
   },
   linkedIssue: {
     description:
-      'The issue number linked to this workspace on its git host (GitHub or GitLab). Empty when no host issue is linked (including Linear-only workspaces). Prefer instructional templates: a bare "Fixes #{linkedIssue}" becomes "Fixes #" when unlinked.',
+      'The issue number linked to this workspace on its git host (GitHub or GitLab). Empty when no host issue is linked (including Linear-only workspaces), or when the GitLab issue belongs to another project than origin. Prefer instructional templates: a bare "Fixes #{linkedIssue}" becomes "Fixes #" when unlinked.',
     example: '123'
   }
 } satisfies Record<string, SourceControlActionVariableInfo>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { linkGitHubReferences } from '#shared/github/markdown/github-reference-links'
 import { resolveWorkspaceIssueReferenceProps } from './workspace-issue-reference-target'
 
 const githubItem = {
@@ -22,13 +23,11 @@ describe('resolveWorkspaceIssueReferenceProps', () => {
   it('ignores a GitHub creation item once the workspace links a GitLab issue', () => {
     const workspace = { linkedIssue: null, linkedGitLabIssue: 7, linkedWorkItem: githubItem }
     expect(resolveWorkspaceIssueReferenceProps(workspace, null)).toEqual({})
-    expect(
-      resolveWorkspaceIssueReferenceProps(workspace, {
-        provider: 'gitlab',
-        url: 'https://git.acme.dev/team/app/-/merge_requests/3'
-      })
-    ).toEqual({ gitlabProject: { host: 'git.acme.dev', path: 'team/app' } })
+    // The review can live in another project than issue 7.
+    const review = { provider: 'gitlab', url: 'https://git.acme.dev/team/app/-/merge_requests/3' }
+    expect(resolveWorkspaceIssueReferenceProps(workspace, review)).toEqual({})
   })
+
   it('ignores a same-forge item from another project after a number-only relink', () => {
     const staleItem = {
       provider: 'gitlab' as const,
@@ -57,5 +56,25 @@ describe('resolveWorkspaceIssueReferenceProps', () => {
         null
       )
     ).toEqual(expected)
+  })
+
+  it('links a bare GitLab number to the stored project and leaves other references as text', () => {
+    const linkedWorkItem = {
+      provider: 'gitlab' as const,
+      type: 'issue' as const,
+      number: 7,
+      title: 'Current',
+      url: 'https://git.acme.dev/team/%73ub/app/-/issues/7'
+    }
+    const { gitlabProject } = resolveWorkspaceIssueReferenceProps(
+      { linkedIssue: null, linkedGitLabIssue: 7, linkedWorkItem },
+      null
+    )
+    const text = { type: 'text', value: 'see #7, other/lib#8 and #12345678901234567890' }
+    const paragraph = { type: 'paragraph', children: [text] }
+    linkGitHubReferences(paragraph, gitlabProject ?? null)
+    expect(paragraph.children.flatMap((node) => ('url' in node ? [node.url] : []))).toEqual([
+      'https://git.acme.dev/team/sub/app/-/issues/7'
+    ])
   })
 })
