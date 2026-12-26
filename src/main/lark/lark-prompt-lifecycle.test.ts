@@ -359,7 +359,7 @@ describe('Lark prompt lifecycle', () => {
     })
     const card = () => server.ops.find((op) => op.content?.includes('Which seeds?'))
     await vi.waitFor(() => expect(card()?.content).toContain('counts as the answer'))
-    const say = (id: string, msgType: string, content: object, at = Date.now() + 1_000) =>
+    const say = (id: string, msgType: string, content: object, at = 9_999_999_999_999) =>
       server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
         sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
         message: {
@@ -372,7 +372,7 @@ describe('Lark prompt lifecycle', () => {
         }
       })
 
-    await say('om_early', 'text', { text: 'hello' }, Date.now() - 60_000)
+    await say('om_early', 'text', { text: 'hello' }, 1_700_000_000_000)
     await say('om_photo', 'post', {
       content: [
         [

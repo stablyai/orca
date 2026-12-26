@@ -163,7 +163,13 @@ async function createHarness() {
       await bridge.handleCallback(routed)
     }
   }
-  const type = async (from: number, name: string, text: string, messageId: number) => {
+  const type = async (
+    from: number,
+    name: string,
+    text: string,
+    messageId: number,
+    signal?: AbortSignal
+  ) => {
     const routed = await router.routeUpdate(CRED, {
       update_id: updateId++,
       message: {
@@ -177,7 +183,7 @@ async function createHarness() {
       }
     })
     if (routed.kind === 'message') {
-      await bridge.dispatchInbound(routed)
+      await bridge.dispatchInbound(routed, signal)
     }
   }
   return {
@@ -304,6 +310,8 @@ it('takes a typed answer only from someone who may answer the question the chat 
   await vi.waitFor(() => expect(h.sent('Which seeds?')).toHaveLength(1))
   // The group lets Rae ask by naming the assistant, which is not the right to answer.
   await h.type(500009, 'Rae', '@scout_a8f29c10fe_bot plant weeds', 2_001)
+  // Its handler was cancelled, so the message comes again.
+  await h.type(500001, 'Maya', 'Tulips', 1_999, AbortSignal.abort())
   // Written before the question was there.
   await h.type(500001, 'Maya', 'also water the roses', 900)
   expect(h.answer).not.toHaveBeenCalled()
