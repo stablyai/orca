@@ -2,7 +2,7 @@ import type { AppState } from '../../types'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import type { StoreObserverHost } from '../../store-observer-installers'
 import { findCopyRows } from './worktree-diff-comments-selector'
-import { findOwnedFolder, type DiffCommentOwner } from './diff-comment-owner'
+import { diffCommentOwnerKey, findOwnedFolder, type DiffCommentOwner } from './diff-comment-owner'
 import { readDiffCommentsFromHost } from './diff-comment-host-write'
 import { diffCommentSendKey } from '@/store/slices/diff-comments/notes-send-in-flight'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
@@ -91,6 +91,10 @@ export function resolveDiffCommentsBaseAfterFailure(args: {
   })
 }
 
+export function hasUnconfirmedDiffCommentWrite(owner: DiffCommentOwner): boolean {
+  return failedWritesByCopy.has(diffCommentOwnerKey(owner))
+}
+
 export function clearDiffCommentFailureOwner(floorKey: string): void {
   untrack(floorKey)
 }
@@ -120,9 +124,14 @@ export function recordDiffCommentFailureOwner(args: {
     removedIds: new Set<string>()
   }
   const before = new Set(sentBase.map((note) => noteVersion(owner, note)))
-  for (const version of sent.map((note) => noteVersion(owner, note))) {
+  for (const note of sent) {
+    const version = noteVersion(owner, note)
     if (!before.has(version)) {
       failed.versions.add(version)
+      // A legacy host can store this write without its unknown commit metadata.
+      if (note.reviewedCommit) {
+        failed.versions.add(noteVersion(owner, { ...note, reviewedCommit: undefined }))
+      }
     }
   }
   const sentIds = new Set(sent.map((note) => note.id))

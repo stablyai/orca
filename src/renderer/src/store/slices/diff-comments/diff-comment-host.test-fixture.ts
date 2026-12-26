@@ -1,6 +1,9 @@
 import { vi } from 'vitest'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
-import type { DiffCommentBaseMutation } from '../../../../../shared/file-review/diff-comment-mutation'
+import type {
+  DiffCommentBaseMutation,
+  DiffCommentDeliverySnapshot
+} from '../../../../../shared/file-review/diff-comment-mutation'
 import { applyDiffCommentWrite } from '../../../../../shared/file-review/diff-comment-mutation'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -17,18 +20,45 @@ export const host: {
   notes: DiffComment[]
   // Older host: drops the cleanup field it does not know, as a stripping parser would.
   ignoresCleanup: boolean
+  ignoresReviewedCommit: boolean
   gate: ((updates: Updates) => Promise<void>) | null
   // The next write lands, then its answer is lost.
   dropNextAck: boolean
   // Folders in the catalog besides the one whose notes `notes` holds.
   otherFolders: FolderWorkspace[]
-} = { notes: [], ignoresCleanup: false, gate: null, dropNextAck: false, otherFolders: [] }
+} = {
+  notes: [],
+  ignoresCleanup: false,
+  ignoresReviewedCommit: false,
+  gate: null,
+  dropNextAck: false,
+  otherFolders: []
+}
 
 async function applyWrite(updates: Updates): Promise<void> {
   await host.gate?.(updates)
-  const applied = host.ignoresCleanup
+  let applied = host.ignoresCleanup
     ? { ...updates, deliveredDiffCommentSnapshots: undefined }
     : updates
+  if (host.ignoresReviewedCommit) {
+    const strip = ({ reviewedCommit: _reviewedCommit, ...note }: DiffComment): DiffComment => note
+    if (applied.diffComments) {
+      host.notes = host.notes.map(strip)
+      applied = {
+        ...applied,
+        diffComments: applied.diffComments.map(strip),
+        diffCommentsBase: applied.diffCommentsBase?.map(strip)
+      }
+    }
+    if (applied.deliveredDiffCommentSnapshots) {
+      applied = {
+        ...applied,
+        deliveredDiffCommentSnapshots: applied.deliveredDiffCommentSnapshots.map(
+          ({ reviewedCommit: _reviewedCommit, ...note }): DiffCommentDeliverySnapshot => note
+        )
+      }
+    }
+  }
   host.notes = applyDiffCommentWrite(host.notes, applied) ?? host.notes
   if (host.dropNextAck) {
     host.dropNextAck = false
