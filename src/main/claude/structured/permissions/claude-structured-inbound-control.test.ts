@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
 import { REPLY_ONLY_REFUSAL, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { ensureAgentSessionAttachmentClaimTables } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
+import { attachmentContentUploadId } from '../../../native-chat/agent-session-attachments/agent-session-attachment-content-id'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { readJournalSqlAttachmentClaims } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-attachment-claim-reads'
@@ -319,6 +320,35 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
         controller.abort()
         expect(await check.result).toBeNull()
       }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('auto-allows a pending storeContent attachment when rootDir is absent until whenWritten recreates it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-claude-attach-missing-root-'))
+    try {
+      const rootDir = join(dir, 'agent-session-attachments')
+      const baseStore = new AgentSessionAttachmentStore(rootDir, {
+        hasSession: () => true,
+        claimingSessions: async () => ['s1']
+      })
+      const bytes = Buffer.from('pending')
+      const expectedPath = join(rootDir, attachmentContentUploadId(bytes, true), 'image.png')
+      let created = false
+      const store: ClaudeAttachmentReadStore = {
+        rootDir,
+        whenWritten: async (filePath) => {
+          const written = baseStore.storeContent(bytes, '.png', 'image', true)
+          expect(written).toBe(filePath)
+          await baseStore.whenWritten(written)
+          created = true
+        },
+        uploadClaims: (uploadId) => baseStore.uploadClaims(uploadId)
+      }
+      const resolved = await claimedAttachmentRealPath(expectedPath, 's1', store)
+      expect(created).toBe(true)
+      expect(resolved).toBe(await realpath(expectedPath))
     } finally {
       await rm(dir, { recursive: true, force: true })
     }

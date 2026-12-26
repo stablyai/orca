@@ -50,14 +50,15 @@ export async function claimedAttachmentRealPath(
   }
   try {
     // Reject store-external paths (including Windows UNC paths) before touching filePath with realpath.
-    const realRoot = await realpath(store.rootDir)
+    const preRoot = await realpath(store.rootDir).catch(() => null)
     if (
       !parseAgentSessionAttachmentStorePath(store.rootDir, filePath) &&
-      !parseAgentSessionAttachmentStorePath(realRoot, filePath)
+      !(preRoot && parseAgentSessionAttachmentStorePath(preRoot, filePath))
     ) {
       return null
     }
     await store.whenWritten(filePath)
+    const realRoot = await realpath(store.rootDir)
     const realFile = await realpath(filePath)
     const stored = parseAgentSessionAttachmentStorePath(realRoot, realFile)
     if (!stored || !(await lstat(realFile)).isFile()) {
