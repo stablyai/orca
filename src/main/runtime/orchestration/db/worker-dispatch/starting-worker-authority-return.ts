@@ -5,36 +5,22 @@ import {
 import type { OrchestrationDb } from '../orchestration-db'
 import { runInImmediateTransaction } from '../worker-terminal/worker-terminal-still-owned-listing'
 
-// What a transfer overwrites, except the auto-close: it would close the terminal under the person's draft.
-const RETURNED_COLUMNS = [
-  'owner_dispatch_id',
-  'prior_owner_dispatch_ids',
-  'terminal_handle',
-  'pane_key',
-  'process_incarnation',
-  'endpoint_id',
-  'endpoint_incarnation',
-  'host_scope',
-  'release_state',
-  'retained_reason',
-  'release_requested_at',
-  'release_completed_at',
-  'release_error'
-] as const satisfies readonly (keyof WorkerTerminalResourceRow)[]
-
 /** Undoes `prepareStartingWorkerAuthority` on a reused terminal that refused the brief: `takenOver` goes
- *  back to its earlier owner, which no longer closes it on its own. */
+ *  back to its earlier owner, without its auto-close, which would lose the person's draft. */
 export function returnStartingWorkerAuthority(
-  this: OrchestrationDb,
+  orchestration: OrchestrationDb,
   dispatchId: string,
   takenOver: WorkerTerminalResourceRow | undefined
 ): void {
-  runInImmediateTransaction(this, () => {
-    const held = this.getWorkerTerminalResourceByOwner(dispatchId)
-    if (!held || this.getWorkerDispatch(dispatchId)?.state !== 'starting') {
+  runInImmediateTransaction(orchestration, () => {
+    const held = orchestration.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+    if (
+      !held ||
+      orchestration.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'starting'
+    ) {
       return
     }
-    this.db
+    orchestration.db
       .prepare(
         `UPDATE dispatch_contexts
             SET assignee_handle = NULL, assignee_pane_key = NULL, assignee_orca_session_id = NULL,
@@ -43,7 +29,7 @@ export function returnStartingWorkerAuthority(
       )
       .run(dispatchId)
     if (!takenOver) {
-      this.db
+      orchestration.db
         .prepare(
           "DELETE FROM worker_terminal_resources WHERE id = ? AND ownership_state = 'external'"
         )
@@ -51,15 +37,24 @@ export function returnStartingWorkerAuthority(
       return
     }
     // A Keep open chosen since the transfer stays.
-    const { release_state, retained_reason } = workerKeepOpenReason(held) ? held : takenOver
-    const returned = { ...takenOver, release_state, retained_reason }
-    this.db
+    const release = workerKeepOpenReason(held) ? held : takenOver
+    orchestration.db
       .prepare(
         `UPDATE worker_terminal_resources
-            SET ${RETURNED_COLUMNS.map((column) => `${column} = ?`).join(', ')},
-                updated_at = datetime('now')
+            SET owner_dispatch_id = ?, prior_owner_dispatch_ids = ?, release_state = ?,
+                retained_reason = ?, release_requested_at = ?, release_completed_at = ?,
+                release_error = ?, updated_at = datetime('now')
           WHERE id = ?`
       )
-      .run(...RETURNED_COLUMNS.map((column) => returned[column]), held.id)
+      .run(
+        takenOver.owner_dispatch_id,
+        takenOver.prior_owner_dispatch_ids,
+        release.release_state,
+        release.retained_reason,
+        takenOver.release_requested_at,
+        takenOver.release_completed_at,
+        takenOver.release_error,
+        held.id
+      )
   })
 }

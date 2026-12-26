@@ -29,6 +29,8 @@ export type SnapshotEntryTrace = {
   promptId?: string | null
   heard: 'told' | 'delivery' | 'report' | 'none'
   prompt: SnapshotPromptSource
+  /** Its agent isn't back yet, so the prompt can't be answered; it is told once it is. */
+  waitsForAgent?: true
   standing?: StructuredAgentSessionPromptStanding
 }
 /** Only attempted eligible wire forms survive a watch; raw local observations grant no publication. */

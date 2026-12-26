@@ -3,7 +3,7 @@ import { cn } from '../../../../lib/class-names'
 import { getRuntimeEnvironmentRegistration } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
 import { resolveImageAbsolutePath } from '../../../editor/markdown/link-routing/markdown-preview-links'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../../shared/agent-session/agent-session-attachments'
-import { useNativeChatVisualOwner } from '../visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { basename } from '../../../../lib/path'
 import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
@@ -27,7 +27,7 @@ import { classifyRemoteImageRefBlock } from '../../../../../../shared/native-cha
 import {
   useIsNativeChatStagedFileInScope,
   useNativeChatStagedScopePaths
-} from '../../drafts/native-chat-draft-attachment-staging'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { useNativeChatImagePreviews } from './native-chat-image-original'
 import { NativeChatImageTile } from './NativeChatImageTile'
 import { useReadableTranscriptImages, useOtherImageVersion } from './transcript-image-saved-copy'

@@ -1,7 +1,7 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
-import { agentComposerHoldsUnsentText } from './agent-composer-unsent-text'
+import { agentComposerHoldsTextAtCursor } from './agent-composer-unsent-text'
 
 const COMPOSER_OCCUPIED = 'agent_prompt_composer_not_empty'
 
@@ -20,23 +20,15 @@ export function agentComposerProvablyOccupied(
   ) {
     return false
   }
-  const cursor = state.emulator.getCursorLineContext()
-  // Text right of the cursor may be a suggestion, which NO_COLOR paints without its dim.
-  const typed = cursor && { ...cursor, afterCursor: '', rawAfterCursor: '' }
   // Why: this has no cap, so a misread draft blocks the dispatch for as long as it shows.
-  return agentComposerHoldsUnsentText(typed, agent)
+  return agentComposerHoldsTextAtCursor(state.emulator.getCursorLineContext(), agent)
 }
 
-export function assertAgentComposerEmpty(
-  handle: string,
-  ...composer: Parameters<typeof agentComposerProvablyOccupied>
-): void {
-  if (agentComposerProvablyOccupied(...composer)) {
-    throw new OrchestrationError(
-      COMPOSER_OCCUPIED,
-      `The agent in terminal ${handle} has unsent text in its input box, so the task was not typed there. Submit or clear that text, or use another terminal, then dispatch again.`
-    )
-  }
+export function composerOccupiedRefusal(handle: string): OrchestrationError {
+  return new OrchestrationError(
+    COMPOSER_OCCUPIED,
+    `The agent in terminal ${handle} has unsent text in its input box, so the task was not typed there. Submit or clear that text, or use another terminal, then dispatch again.`
+  )
 }
 
 /** Thrown before a prompt's first write, so nothing was typed. */

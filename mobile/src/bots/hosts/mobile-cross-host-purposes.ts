@@ -1,8 +1,8 @@
 // Remote-purposes TTL cache, per-host projection, host sync/fetch, pruning, and topology.
 import { LOCAL_EXECUTION_HOST_ID as L } from '../../../../src/shared/execution-host/execution-host'
-import { botHostKey } from '../../../../src/shared/bots/bot-host-key'
-import * as targets from '../../../../src/shared/bots/bot-mention-targets'
-import { botTemplateText } from '../../../../src/shared/bots/bot-template-text'
+import { botHostKey } from '../../../../src/shared/bots/hosts/bot-host-key'
+import * as targets from '../../../../src/shared/bots/chats/bot-mention-targets'
+import { botTemplateText } from '../../../../src/shared/bots/create/bot-template-text'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { connectionHostStatus } from '../../query/host-status-query'
 import type { MentionBot } from '../../session/native-chat/composer/menus/use-mobile-native-chat-mention-bots'
@@ -66,7 +66,6 @@ export function crossHostReader(id: symbol | null, d?: Keys | null, r?: Keys) {
   const ev = store.evictUnwatchedHostBots
   peerKeys.forEach((k) => void (!keep.has(k) && (peerKeys.delete(k), ev(k))))
 }
-export const remotePurposesCacheSizeForTests = () => pCache.size
 export const watchRelayFeed = (f: RelayHostsFeed, fn: () => void) => f.observe(fn)
 const isFresh = (at: number | null) => at !== null && Date.now() - at < 60_000
 const readP = (k: string, src: number, inst: string | null, ep?: string) => {

@@ -32,6 +32,7 @@ import {
   ORCAD_CLI_ENTRY_FILENAME,
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
+  ORCAD_PLUGIN_AUTHORING_ARTIFACTS,
   ORCAD_EMOJI_SHORTCODE_DATASET,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
@@ -58,6 +59,7 @@ import { resolveBuildSourceCommit } from '../../build-identity/build-source-comm
 import { verifyNativeBinaryFormat } from '../../native-build/native-binary-format.mjs'
 import { windowsConptyRuntimeDir } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import { recordOrcadAotOrderProfile, resolveOrcadAotOrderConfig } from './orcad-aot-order.mjs'
+import { BUN_AOT_TYPED_SOURCE_ARGS } from '../../desktop-build/bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..', '..')
 const argv = process.argv.slice(2)
@@ -181,6 +183,7 @@ const baseBunArgs = [
   ...(enableAot
     ? [
         '--aot',
+        ...BUN_AOT_TYPED_SOURCE_ARGS,
         ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : []),
         ...(enableTrim ? ['--trim'] : []),
         ...(!keepFunctionSource ? ['--no-compile-function-source'] : [])
@@ -389,6 +392,10 @@ cpSync(join(ROOT, 'resources', 'licenses', 'ripgrep'), join(outDir, 'ripgrep', '
 cpSync(join(ROOT, 'resources', 'native-chat-visuals'), join(outDir, 'native-chat-visuals'), {
   recursive: true
 })
+for (const artifact of ORCAD_PLUGIN_AUTHORING_ARTIFACTS) {
+  mkdirSync(dirname(join(outDir, artifact)), { recursive: true })
+  copyFileSync(join(ROOT, artifact), join(outDir, artifact))
+}
 for (const artifact of ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
   mkdirSync(dirname(join(outDir, artifact)), { recursive: true })
   copyFileSync(join(ROOT, 'native', ...artifact.split('/')), join(outDir, ...artifact.split('/')))

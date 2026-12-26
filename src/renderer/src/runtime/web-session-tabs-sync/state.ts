@@ -46,6 +46,7 @@ export type SnapshotFreshness = {
   publicationEpoch: string
   snapshotVersion: number
   followApplied?: true
+  emptiedByUser?: true
 }
 
 export type ReceivedSessionTabsSnapshot = SnapshotFreshness & {
@@ -65,7 +66,12 @@ export type SessionTabsRuntimeHistory = RetiredValueHistory
 export type SessionTabsPublicationEpochHistory = RetiredValueHistory
 
 export type WebSessionTabsSnapshotApplyOptions = {
-  contentScope?: 'all' | 'agent-session'
+  /** `browser`: a paired desktop's pages in another server's workspace, and nothing else. */
+  contentScope?: 'all' | 'agent-session' | 'browser'
+  /** The workspace's server draws its groups: the frame may not add, drop or rearrange one. */
+  keepsServerGroups?: boolean
+  /** The workspace's server has not published its tabs yet: a paired desktop's rows wait for its groups. */
+  awaitsServerLayout?: boolean
   requestReceivedFrame?: number
   preserveLocalLayout?: boolean
   /** Leave pending focus intent intact for frame-drawn workspaces whose snapshot tab patch is dropped. */
@@ -289,6 +295,7 @@ export type WebSessionTabsSyncState = Pick<
       | 'pendingStartupByTabId'
       | 'runtimePaneTitlesByTabId'
       | 'sleepingAgentSessionsByPaneKey'
+      | 'unverifiedPtyLossTabIds'
     >
   >
 

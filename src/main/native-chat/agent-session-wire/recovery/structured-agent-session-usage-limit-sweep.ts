@@ -12,19 +12,14 @@ import {
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import * as send from './structured-agent-session-usage-limit-send'
-import type {
-  UsageLimitContinueSendCut as Cut,
-  UsageLimitRestart as Restart,
-  UsageLimitTrackedAttempt as Attempt
-} from './structured-agent-session-usage-limit-send'
 
 export function resolveUsageLimitReadState(args: {
   deps: UsageLimitSweepDeps
   holds: UsageLimitAccountHolds
-  attempts: ReadonlyMap<string, Attempt>
+  attempts: ReadonlyMap<string, send.UsageLimitTrackedAttempt>
   id: string
   active: HostUsageLimitCut | null
-  eligible: (id: string, cut: HostUsageLimitCut) => cut is Cut
+  eligible: (id: string, cut: HostUsageLimitCut) => cut is send.UsageLimitContinueSendCut
 }): AgentSessionStatusSummary['usageLimitContinue'] {
   const { deps, holds, attempts, id, active, eligible } = args
   const cut =
@@ -83,7 +78,7 @@ export function retainUsageLimitShown(args: {
   onShown?: (id: string) => void
   onHidden?: (id: string) => void
   told: ReadonlySet<(sessionId?: string) => void>
-  attempts: Map<string, Attempt>
+  attempts: Map<string, send.UsageLimitTrackedAttempt>
   hasRecord: (id: string) => boolean
   retainables: readonly ({ retain(shown: ReadonlySet<string>): void } | undefined)[]
 }): Set<string> {
@@ -110,14 +105,12 @@ export function retainUsageLimitShown(args: {
   return shown
 }
 
-export type UsageLimitCutDisposition = disp.UsageLimitCutDisposition
-
 export async function runUsageLimitContinueSweep(args: {
   deps: UsageLimitSweepDeps
   holds: UsageLimitAccountHolds
   cold: UsageLimitColdCuts
-  attempts: Map<string, Attempt>
-  restarts: Map<string, Restart>
+  attempts: Map<string, send.UsageLimitTrackedAttempt>
+  restarts: Map<string, send.UsageLimitRestart>
   selected?: SelectedAccountChats
   candidates: Iterable<string>
   scopedIds?: ReadonlySet<string>
@@ -126,7 +119,7 @@ export async function runUsageLimitContinueSweep(args: {
   noteLimitReached?: (id: string, read: HostUsageLimitCut | null) => void
   noteLimitedCut: (id: string, read: HostUsageLimitCut | null) => void
   continuable: (id: string, cut: HostUsageLimitCut) => boolean
-  eligible: (id: string, cut: HostUsageLimitCut) => cut is Cut
+  eligible: (id: string, cut: HostUsageLimitCut) => cut is send.UsageLimitContinueSendCut
   resetContinue?: NativeChatResetContinueTracker
   publishScheduled: () => Promise<void>
 }): Promise<'moved' | 'stale' | undefined> {
@@ -160,8 +153,8 @@ export async function runUsageLimitContinueSweep(args: {
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
       args.noteLimitReached?.(id, read)
-      if (!deps.accountSwitch?.wasSwitched(id, read)) {
-        automatic?.collect(id, read)
+      if (!deps.accountSwitch?.wasSwitched(id, read) && !automatic?.collect(id, read)) {
+        deps.accountSwitch?.limits.attempt(id, read, deps.now(), 'not_eligible')
       }
       await holds.attribute(id, deps.host, read, deps.now())
       if (deps.accountSwitch?.isSwitchedPending(id, read) && !attributionCurrent(id)) {
@@ -241,18 +234,24 @@ export async function runUsageLimitContinueSweep(args: {
       holds.askForRelaunchRoom(id, cut, deps.now())
     }
     if (!cut || !canTry || !eligible(id, cut)) {
+      let gate: 'switch_pending' | 'not_eligible' | undefined
+      const manual = () =>
+        (gate ??=
+          cut && disp.waitingForManualContinue(deps, holds, id, cut)
+            ? 'switch_pending'
+            : 'not_eligible')
       if (cut) {
-        const manual = () =>
-          disp.waitingForManualContinue(deps, holds, id, cut) ? 'switch_pending' : 'not_eligible'
         resetContinue?.report(
           id,
           !cont ? (chainLim ? 'chain_limit' : 'ended') : !canTry ? 'send_refused' : manual
         )
       }
-      if (read && deps.accountSwitch?.isSwitchedPending(id, read)) {
+      const sw = deps.accountSwitch
+      if (read && (sw?.isSwitchedPending(id, read) || sw?.tracking(id, read))) {
         const signedOut = read.signedOut && (read.signedOut.cause ?? 'signed-out') === 'signed-out'
+        const waiting = canTry && manual() === 'not_eligible'
         const reason = signedOut ? 'signed_out_onward' : 'not_continued'
-        await deps.accountSwitch.releaseSwitched(id, read, reason)
+        await sw.releaseSwitched(id, read, waiting ? 'waiting' : reason)
       }
       continue
     }
@@ -263,7 +262,7 @@ export async function runUsageLimitContinueSweep(args: {
     } else {
       resetContinue?.report(id, readiness)
       if (now >= retryAt && read && deps.accountSwitch?.isSwitchedPending(id, read)) {
-        await deps.accountSwitch.releaseSwitched(id, read)
+        await deps.accountSwitch.releaseSwitched(id, read, 'waiting')
       }
     }
   }

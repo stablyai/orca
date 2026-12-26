@@ -35,8 +35,22 @@ export const AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS = [
   'all-paused',
   'not-signed-in',
   'could-not-check',
-  'history-cannot-move'
+  'history-cannot-move',
+  'external_login',
+  'source_unknown',
+  'not_eligible'
 ] as const
+const switchReasons = [
+  ...AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS,
+  'person_or_newer_work',
+  'timeout',
+  'switch_failed',
+  'continue_failed',
+  'identity_late',
+  'host_spent',
+  'unnamed'
+] as const
+export type AutomaticAccountSwitchReason = (typeof switchReasons)[number]
 export const automaticAccountSwitchSkipReasonSchema = lazyZodSchema(() =>
   z.enum(AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS)
 )
@@ -93,6 +107,8 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
       provider: automaticAccountSwitchProviderSchema,
       surface: automaticAccountSwitchSurfaceSchema,
       launch_source: launchSourceSchema.optional(),
+      reason: z.enum(switchReasons).optional(),
+      previous: z.enum([...switchReasons, 'moved']).optional(),
       outcome: automaticAccountSwitchOutcomeSchema,
       skip_reason: automaticAccountSwitchSkipReasonSchema.optional(),
       failure_class: automaticAccountSwitchFailureClassSchema.optional(),
@@ -130,6 +146,7 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
       provider: automaticAccountSwitchProviderSchema,
       surface: automaticAccountSwitchSurfaceSchema,
       hop: z.number().int().min(0).max(5),
+      reason: z.enum(['person_or_newer_work', 'continue_failed']).optional(),
       result: automaticAccountSwitchContinuedResultSchema,
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
@@ -208,10 +225,26 @@ export const nativeChatResetContinueSchema = lazyZodSchema(() =>
     )
 )
 
+const RES = ['ok', 'closed_early', 'cancelled', 'replaced', 'timeout', 'refused', 'error'] as const
+
+export const accountSignInResultSchema = lazyZodSchema(() =>
+  z
+    .object({
+      provider: automaticAccountSwitchProviderSchema,
+      kind: z.enum(['add', 'sign_in_again']),
+      way: z.enum(['browser', 'copy_link', 'device', 'pasted_code']),
+      result: z.enum(RES),
+      runtime: z.enum(['local', 'wsl'])
+    })
+    .strict()
+)
+export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
+
 export const automaticAccountSwitchEventSchemas = {
   automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
   automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
   automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
   automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
-  native_chat_reset_continue: nativeChatResetContinueSchema
+  native_chat_reset_continue: nativeChatResetContinueSchema,
+  account_sign_in_result: accountSignInResultSchema
 } as const

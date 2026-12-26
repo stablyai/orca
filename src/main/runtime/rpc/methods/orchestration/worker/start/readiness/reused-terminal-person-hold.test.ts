@@ -9,6 +9,7 @@ import {
   TERMINAL_HANDLE,
   WORKTREE_ID
 } from '../../../../../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { bindPaneFirst } from '../../../../../../terminal/layout/bind-first-pane.test-fixture'
 import { readReusedTerminalPersonHold } from './reused-terminal-person-hold'
 import type { AgentStatusIpcPayload } from '../../../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -88,14 +89,17 @@ async function followUp(
   if (hookState) {
     postHook(hookState)
   }
-  const runId = db.createRun({
+  const reusedProcess = reusesTerminal
+    ? runtime.getTerminalPromptRequestBinding(TERMINAL_HANDLE)
+    : undefined
+  const runId = db.runs.createRun({
     objective: 'follow up',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
   }).id
   const startOn = (spec: string, external: boolean) => {
-    const taskId = db.createTask({ runId, spec }).id
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const taskId = db.tasks.createTask({ runId, spec }).id
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'system' },
       maxDepth: 3,
       taskId,
@@ -107,22 +111,28 @@ async function followUp(
       worktreeId: WORKTREE_ID,
       terminalHandle: TERMINAL_HANDLE
     }
-    db.recordWorkerStage({ ...stage, stage: 'terminal_readying' })
+    db.workerStages.recordWorkerStage({ ...stage, stage: 'terminal_readying' })
     const binder = createWorkerTerminalBinder({
       runtime,
       setupStage: { ...stage, db, setup: SETUP, effects: [] },
       authority: undefined,
       external,
       sleptProcessIncarnation: null,
-      retained: undefined
+      retained: undefined,
+      reusedProcess: external ? reusedProcess : undefined
     })
     return { taskId, dispatch, ...binder }
   }
   const finishWorker = () => {
     const { taskId, dispatch, bindTerminal } = startOn('earlier work', false)
     bindTerminal()
-    db.markWorkerDispatchReady(dispatch.id)
-    db.settleWorkerReport({ taskId, dispatchId: dispatch.id, outcome: 'succeeded', result: '{}' })
+    db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+    db.workerReports.settleWorkerReport({
+      taskId,
+      dispatchId: dispatch.id,
+      outcome: 'succeeded',
+      result: '{}'
+    })
     return dispatch.id
   }
   const earlierId = ownedByFinishedWorker ? finishWorker() : ''
@@ -145,7 +155,8 @@ async function followUp(
       taskSpec: 'next work',
       coordinatorHandle: 'term_coordinator',
       devMode: false,
-      requestId: dispatch.id
+      requestId: dispatch.id,
+      reusedProcess
     })
   })
   const fail = vi.fn(async (_error: unknown, _stage: string) => {})
@@ -155,6 +166,7 @@ async function followUp(
     dispatchId: dispatch.id,
     terminalHandle: TERMINAL_HANDLE,
     readiness: { agent, reusesTerminal },
+    reusedProcess,
     setup: SETUP,
     launchedAt: Date.now(),
     handOver,
@@ -164,6 +176,7 @@ async function followUp(
   })
   return {
     runtime,
+    reusedProcess,
     paint,
     postHook,
     exit: () => runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { providerExitObserved: true }),
@@ -172,9 +185,10 @@ async function followUp(
     fail,
     dispatchId: dispatch.id,
     earlierId,
-    custody: (id: string) => db.getWorkerTerminalResourceByOwner(id),
-    state: () => db.getWorkerDispatch(dispatch.id)?.state,
-    failStart: () => db.failWorkerStart(dispatch.id, 'agent_readiness', 'its agent exited'),
+    custody: (id: string) => db.workerTerminals.getWorkerTerminalResourceByOwner(id),
+    state: () => db.workerDispatches.getWorkerDispatch(dispatch.id)?.state,
+    failStart: () =>
+      db.workerDispatches.failWorkerStart(dispatch.id, 'agent_readiness', 'its agent exited'),
     mail: () => db.db.prepare('SELECT subject, body FROM messages ORDER BY sequence').all()
   }
 }
@@ -186,9 +200,7 @@ it('holds a follow-up behind an open question past the deadline, says so once, t
   expect(worker.mail()).toEqual([
     {
       subject: 'Worker needs a person before it can start',
-      body: expect.stringMatching(
-        /is showing a prompt\.[^]*Orca keeps waiting however long they take;[^]*worker-stop --dispatch/
-      )
+      body: expect.stringMatching(/is showing a prompt\.[^]*worker-stop --dispatch/)
     }
   ])
   expect(worker.handOver).not.toHaveBeenCalled()
@@ -201,7 +213,7 @@ it('holds a follow-up behind an open question past the deadline, says so once, t
 it('holds a follow-up behind a draft typed while it waits, and hands it over once the draft is sent', async () => {
   const worker = await followUp(QUESTION)
   await vi.advanceTimersByTimeAsync(DEADLINE_MS - 60_000)
-  worker.runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'half a thought')
+  worker.runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', 'half a thought')
   await worker.paint(composer('half a thought') + report('working'))
   await vi.advanceTimersByTimeAsync(65_000)
   expect(worker.state()).toBe('starting')
@@ -235,13 +247,41 @@ it('never hands over a held follow-up that was stopped', async () => {
   expect(worker.handOver).not.toHaveBeenCalled()
 })
 
+it('never types into or takes a process that replaced the one it was waiting on', async () => {
+  const worker = await followUp(QUESTION)
+  await vi.advanceTimersByTimeAsync(5_000)
+  const [tabId, leafId] = PANE_KEY.split(':')
+  const ptyId = 'pty-replacement'
+  bindPaneFirst(worker.runtime, { worktreeId: WORKTREE_ID, tabId, leafId, ptyId })
+  worker.runtime.registerPty(ptyId, WORKTREE_ID, null, {
+    tabId,
+    leafId,
+    incarnationId: 'replacement-incarnation',
+    agentLaunchAuthority: { launchToken: 'replacement', launchAgent: 'omp' }
+  })
+  worker.runtime.registerPreAllocatedHandleForPty(ptyId, TERMINAL_HANDLE)
+  await worker.runtime.syncWindowGraph(1, {
+    tabs: [{ tabId, worktreeId: WORKTREE_ID, title: 'omp', activeLeafId: leafId, layout: null }],
+    leaves: [{ tabId, worktreeId: WORKTREE_ID, leafId, paneRuntimeId: 1, ptyId }],
+    mountedLeaves: [{ tabId, leafId, paneRuntimeId: 1 }]
+  })
+  expect(worker.runtime.getTerminalPtyIdForHandle(TERMINAL_HANDLE)).toBe(ptyId)
+  worker.runtime.onPtyData(ptyId, WORKING, 1)
+  await vi.advanceTimersByTimeAsync(PAST_DEADLINE_MS)
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.custody(worker.dispatchId)).toBeUndefined()
+})
+
 it('counts an agent that left its question for the shell as gone', async () => {
   const worker = await followUp(QUESTION)
   const read = () =>
     readReusedTerminalPersonHold(
-      worker.runtime,
-      TERMINAL_HANDLE,
-      { agent: 'omp', reusesTerminal: true },
+      {
+        runtime: worker.runtime,
+        terminalHandle: TERMINAL_HANDLE,
+        readiness: { agent: 'omp', reusesTerminal: true },
+        reusedProcess: worker.reusedProcess
+      },
       'agent-interactive-prompt'
     )
   expect(await read()).toBe('agent-interactive-prompt')
@@ -276,7 +316,7 @@ it('never types into a question that only an aged hook row still reports', async
 it('waits out a draft left longer than the mail hold, then types the brief once', async () => {
   const worker = await followUp(QUESTION)
   await vi.advanceTimersByTimeAsync(DEADLINE_MS - 60_000)
-  worker.runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'half a thought')
+  worker.runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', 'half a thought')
   await worker.paint(composer('half a thought') + report('working'))
   await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
   expect(worker.state()).toBe('starting')

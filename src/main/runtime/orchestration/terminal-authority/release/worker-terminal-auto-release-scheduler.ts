@@ -34,7 +34,9 @@ export class WorkerTerminalAutoReleaseScheduler {
   constructor(private readonly runtime: WorkerTerminalReleaseRuntime) {}
 
   rearm(): void {
-    const next = this.runtime.getOrchestrationDb().nextWorkerTerminalAutoReleaseAtMs()
+    const next = this.runtime
+      .getOrchestrationDb()
+      .terminalAutoRelease.nextWorkerTerminalAutoReleaseAtMs()
     if (this.timer && this.timerDeadlineMs === next) {
       return
     }
@@ -62,7 +64,7 @@ export class WorkerTerminalAutoReleaseScheduler {
     try {
       const claimed = this.runtime
         .getOrchestrationDb()
-        .claimDueWorkerTerminalAutoReleases(
+        .terminalAutoRelease.claimDueWorkerTerminalAutoReleases(
           Date.now(),
           (resource) =>
             this.runtime.isWorkerAgentInTurn(resource) || this.isAwaitedByStart(resource)
@@ -77,7 +79,7 @@ export class WorkerTerminalAutoReleaseScheduler {
     try {
       const federated = this.runtime
         .getOrchestrationDb()
-        .claimDueFederatedHomeAutoReleases(Date.now())
+        .federatedAutoReleases.claimDueFederatedHomeAutoReleases(Date.now())
       await Promise.all(
         federated.map((dispatchId) =>
           releaseFederatedWorkerAtHomeDeadline(this.runtime, dispatchId).catch(
@@ -105,12 +107,16 @@ export class WorkerTerminalAutoReleaseScheduler {
       try {
         const db = this.runtime.getExistingOrchestrationDb()
         const resource = this.awaitedByStart.get(dispatchId)
-        if (!db || !resource?.pane_key || db.getWorkerDispatch(dispatchId)?.state === 'starting') {
+        if (
+          !db ||
+          !resource?.pane_key ||
+          db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'starting'
+        ) {
           return
         }
         this.awaitedByStart.delete(dispatchId)
         if (!this.runtime.isWorkerAgentInTurn(resource)) {
-          db.restartWorkerTerminalAutoRelease(resource.pane_key)
+          db.terminalAutoRelease.restartWorkerTerminalAutoRelease(resource.pane_key)
         }
       } catch (error) {
         warnAutoReleaseFailure(error)
@@ -129,7 +135,7 @@ export class WorkerTerminalAutoReleaseScheduler {
     const current = this.runtime.getTerminalHandleForPaneKey(paneKey)
     for (const handle of new Set([recorded, current ?? recorded])) {
       const claim = findWorkerTerminalClaim(db, handle, this.runtime, paneKey)
-      if (claim && db.getWorkerDispatch(claim.dispatchId)?.state === 'starting') {
+      if (claim && db.workerDispatches.getWorkerDispatch(claim.dispatchId)?.state === 'starting') {
         this.awaitedByStart.set(claim.dispatchId, resource)
         return true
       }

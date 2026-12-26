@@ -24,6 +24,7 @@ import {
   createWorkerBriefWriteGuard,
   sendGuardedWorkerBrief
 } from '../../../../../../terminal/wait/launched-agent-write-guard'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { mayWorkerTakeBrief } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
@@ -56,6 +57,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   requestId: string
   /** The agent this worker start launched into `terminalHandle`; absent for a caller's terminal. */
   launchedAgent?: string | null
+  /** The process a caller's terminal must still run to be sent the brief. */
+  reusedProcess?: AgentPromptExpectedBinding
   /** The caller's readiness budget; a structured worker's start counts against it. */
   readinessTimeoutMs?: number
 }): Promise<{
@@ -79,7 +82,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,
     coordinatorHandle: orcaSessionIdOrHandle(args.coordinatorHandle, args.db),
-    coordinatedFrom: args.db.getPeerRun(args.runId)?.home_label,
+    coordinatedFrom: args.db.peerRuns.getPeerRun(args.runId)?.home_label,
     // Its mailbox stays keyed by the handle; its commands name its Orca session ID, which binds to it.
     workerHandle:
       structuredSession && isOrcaSessionId(structuredSession.identity.sessionId)
@@ -89,10 +92,11 @@ export async function deliverWorkerDispatchPreamble(args: {
           : terminalHandle,
     devMode: args.devMode,
     ...cliTarget,
-    unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
+    unreadMail:
+      args.db.directMail.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
   })
   if (chat) {
-    const dispatch = args.db.getDispatchContextById(args.dispatchId)
+    const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
     if (!dispatch) {
       throw new OrchestrationError(
         'dispatch_not_found',
@@ -105,7 +109,7 @@ export async function deliverWorkerDispatchPreamble(args: {
   }
   if (structuredSession) {
     // A stop that landed after the start's last wait hands the worker back, as the terminal path does.
-    if (args.db.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
+    if (args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.state !== 'starting') {
       throw new Error('request_aborted')
     }
     const delivery = await sendStructuredWorkerPreamble({
@@ -144,7 +148,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     runsOnNativeWindows: cliTarget.runsOnNativeWindows
   })
   if (usesBriefPointer && cliTarget.runsInAntigravity !== undefined) {
-    args.db.recordDispatchBriefContext(args.dispatchId, {
+    args.db.dispatchBriefs.recordDispatchBriefContext(args.dispatchId, {
       runsInAntigravity: cliTarget.runsInAntigravity
     })
   }
@@ -166,7 +170,7 @@ export async function deliverWorkerDispatchPreamble(args: {
       }
   const sent = await sendGuardedWorkerBrief(
     briefGuard,
-    () => mayWorkerTakeBrief(args.db.getWorkerDispatch(args.dispatchId)),
+    () => mayWorkerTakeBrief(args.db.workerDispatches.getWorkerDispatch(args.dispatchId)),
     (write) =>
       sendAgentTurn({
         kind: 'terminal',
@@ -176,6 +180,7 @@ export async function deliverWorkerDispatchPreamble(args: {
         // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
         withholdSubmitOnDialog: true,
         refuseComposerDraft: !args.launchedAgent,
+        expectedBinding: args.reusedProcess,
         turn
       })
   )
@@ -207,8 +212,7 @@ function chatTaskTurnStart(delivery: ChatTaskDelivery): WorkerTurnStartObservati
         queued: true,
         reason:
           "The task is waiting as a card in the chat's queue and is sent when the queue reaches " +
-          'it. If the worker then reports, this Dispatch settles normally. worker-abandon ' +
-          'settles the Dispatch but does not remove the card from the chat.'
+          'it. If the worker then reports, this Dispatch settles normally.'
       }
   }
 }

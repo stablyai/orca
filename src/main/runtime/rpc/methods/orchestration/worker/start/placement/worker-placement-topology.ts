@@ -20,6 +20,7 @@ import { supportedStructuredSeedOptions } from '../../../../../../agent-session/
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
 
@@ -224,7 +225,7 @@ export function monitorWorkerSetup(args: {
     .waitForSetupTerminalCompletion(setupTerminal.id)
     .then((completion) => {
       const setupState = completion.exitCode === 0 ? 'succeeded' : 'failed'
-      const evidence = args.db.updateWorkerSetupEvidence({
+      const evidence = args.db.workerStages.updateWorkerSetupEvidence({
         dispatchId: args.dispatchId,
         setupState,
         effects: args.effects.map((effect) =>
@@ -235,8 +236,8 @@ export function monitorWorkerSetup(args: {
       if (!evidence.changed || setupState === 'succeeded') {
         return
       }
-      const dispatch = args.db.getDispatchContextById(args.dispatchId)
-      const message = args.db.insertMessage({
+      const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
+      const message = args.db.messages.insertMessage({
         runId: args.runId,
         from: `dispatch:${args.dispatchId}`,
         to: dispatch ? dispatchReportMailbox(args.db, dispatch) : `run:${args.runId}`,
@@ -275,6 +276,8 @@ export function createWorkerTerminalBinder(args: {
   external: boolean
   sleptProcessIncarnation: string | null | undefined
   retained: { assertStarting: (dispatchId: string) => void } | undefined
+  /** The process a reused terminal ran when this start took it; only that one may be bound. */
+  reusedProcess?: AgentPromptExpectedBinding
 }): { bindTerminal: () => void; unbindTerminal: () => void } {
   const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
   let bound = false
@@ -283,10 +286,13 @@ export function createWorkerTerminalBinder(args: {
     if (bound) {
       return
     }
+    if (args.reusedProcess) {
+      args.runtime.assertTerminalPromptBinding(terminalHandle, args.reusedProcess)
+    }
     if (args.retained) {
       args.retained.assertStarting(dispatchId)
     } else {
-      takenOver = db.prepareStartingWorkerAuthority({
+      takenOver = db.workerAuthority.prepareStartingWorkerAuthority({
         dispatchId,
         handle: terminalHandle,
         ...(args.authority ?? requireWorkerAuthority(args.runtime, terminalHandle)),
@@ -301,7 +307,7 @@ export function createWorkerTerminalBinder(args: {
   }
   const unbindTerminal = () => {
     if (bound && !args.retained) {
-      db.returnStartingWorkerAuthority(dispatchId, takenOver)
+      db.workerAuthority.returnStartingWorkerAuthority(dispatchId, takenOver)
       bound = false
     }
   }

@@ -20,8 +20,6 @@ import { ConnectorWakePolls } from './connector-wake-polls'
 const HELLO_AFTER_SILENCE_MS = 10 * 60_000
 const REVIEW_FEATURE: contract.ConnectorCloudFeature = 'review'
 
-export type { ConnectorPollClientOptions } from './connector-machine'
-
 export class ConnectorPollClient {
   readonly seam: ExternalConversationSeam
   private readonly host: ExternalConversationHost
@@ -316,7 +314,7 @@ export class ConnectorPollClient {
     this.helloRev = null
     this.options.events.useCloudFeatures(this.features, answer.helloRev)
     this.wake.offer(answer.wake ?? null)
-    machine.helloAnswered?.(answer)
+    machine.helloAnswered?.(answer, this.deliveries.webhookEnded)
     // A fresh watch's first event is the snapshot, which opens this hello's numbered events.
     this.watch({ rev: answer.helloRev, again, current })
     this.helloRev = answer.helloRev
