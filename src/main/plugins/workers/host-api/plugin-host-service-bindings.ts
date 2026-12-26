@@ -40,6 +40,7 @@ export type PluginRuntimeDelegate = {
   ): Promise<{ accepted: boolean }>
   dispatchPluginNotification(input: {
     pluginId: string
+    pluginName?: string
     title: string
     body?: string
   }): Promise<{ delivered: boolean }>

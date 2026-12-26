@@ -292,10 +292,13 @@ export class RuntimeMobileNotificationController {
 
   async dispatchPlugin(input: {
     pluginId: string
+    pluginName?: string
     title: string
     body?: string
   }): Promise<{ delivered: boolean }> {
-    const title = `${input.pluginId}: ${input.title}`
+    // Why: pluginId is `<publisher>.<id>`; label with the manifest name users know.
+    const label = input.pluginName?.trim() || input.pluginId
+    const title = `${label}: ${input.title}`
     const body = input.body ?? ''
     let delivered = false
     try {
