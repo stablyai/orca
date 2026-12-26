@@ -6,7 +6,7 @@ import type {
   AgentJournalToolCallItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { keepAgentJournalToolTiming } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { keepAgentJournalToolTiming } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import type { JournalTimelineView } from '../../../native-chat/agent-session-journal/writing/journal-timeline-view'
 import type * as timeline from '../../../native-chat/agent-session-journal/writing/journal-timeline-resolution'
 import { codexToolTurnKey } from '../../../native-chat/agent-session-journal/provider-history/journal-codex-tool-turn'

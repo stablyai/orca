@@ -4,7 +4,7 @@ import { agentJournalSubmissionKey } from '../../../../../../shared/agent-sessio
 import { MessageRow } from './NativeChatMessageRow'
 import { useStructuredAgentSessionDeliveryNotices } from '../../session/structured/delivery/use-structured-agent-session-delivery-notices'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
-import type { NativeChatToolCallBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatToolCallBlock } from '#shared/native-chat/native-chat-types'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatToolLine } from '../../tools/lines/NativeChatToolLine'
 

@@ -21,7 +21,7 @@ export type JournalResolvedItem = {
 }
 import type { JournalTimelineView } from './journal-timeline-view'
 import { requiresTerminalSettlement } from '../item-lifecycle/journal-terminal-settlement'
-import { keepToolCallTiming } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { keepToolCallTiming } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { relightsProviderTimelineBackgroundTask } from '../../agent-session-timeline/provider-timeline-background-tasks'
 import * as timeline from '../../agent-session-timeline/provider-timeline-writer-resolution'
 import {

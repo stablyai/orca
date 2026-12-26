@@ -15,7 +15,7 @@ import { readJournalDomainDispatchItem } from '../dispatch/journal-domain-dispat
 import { writeJournalDomainCurrentItem } from '../items/journal-domain-current-item'
 import { isProviderUserMessageEcho } from '../projection/journal-item-echo'
 import { journalItemRevisionValue } from '../projection/journal-item-fold'
-import { stampToolCallTiming } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { stampToolCallTiming } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { journalRenderItem } from '../projection/journal-render-item'
 import { journalRowBase } from '../writing/journal-row-builders'
 import {

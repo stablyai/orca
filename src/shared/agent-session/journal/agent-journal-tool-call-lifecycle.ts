@@ -10,6 +10,9 @@ import type {
 
 export type AgentJournalToolCallLifecycle = AgentJournalToolCallState | 'interrupted'
 
+/** Covers restoring `"startedAt"` and `"completedAt"` epoch-ms fields (~53 JSON bytes max). */
+export const AGENT_JOURNAL_TOOL_TIMING_BYTES = 128
+
 /** How the turn or session around a still-running call ended. */
 export type AgentJournalRunningCallEnd = Exclude<AgentJournalTurnLifecycleState, 'running'>
 
