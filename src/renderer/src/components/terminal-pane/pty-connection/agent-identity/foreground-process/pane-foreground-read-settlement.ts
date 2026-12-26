@@ -95,7 +95,7 @@ export async function confirmDiscoveredAgentForRouting(args: {
     (confirmedRead.remoteEvidenceVerdict === null ||
       confirmedRead.remoteEvidenceVerdict === 'live') &&
     (isShellProcess(confirmedRead.processName) ||
-      !isAgentForegroundWrapperProcess(confirmedRead.processName))
+      !isAgentForegroundWrapperProcess(confirmedRead.processName, args.recognized.agent))
   if (isConfirmedConcreteNonAgent) {
     if (args.reason === 'command' && args.retryDelay !== undefined) {
       args.scheduleRetry(args.retryDelay)

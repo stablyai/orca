@@ -26,6 +26,7 @@ export type AcpStructuredChild = Pick<
   | 'permissionModes'
   | 'permission'
   | 'launchArgsGrantFullAccess'
+  | 'askPinned'
   | 'endedBeforeAcquire'
   | 'connection'
   | 'closeRequested'
@@ -96,6 +97,10 @@ export function acpKeepsSessionAfterLoss(child: AcpStructuredChild, error: Error
 /** A ready child whose agent takes a send now, reading it with the messages already waiting. */
 export function takesSteer(session: AcpStructuredChild | undefined): boolean {
   return isAcpReadySession(session) && session.turns.takesPromptSteer
+}
+
+export function acpHoldsDispatch(session: AcpStructuredChild | undefined): boolean {
+  return isAcpReadySession(session) && session.turns.running
 }
 
 export function acpRunningPermissionMode(

@@ -1614,6 +1614,7 @@
         "remoteSsh": "SSH 経由の {{host}} 上にあります。{{bot}} はこのコンピュータで動作しているため、まだ読み込めません。",
         "claudeOnly": "Claude のみ",
         "notClaude": "Claude 対象外",
+        "notGajaeCode": "Gajae Code 対象外",
         "own": "{{bot}} 自身のスキル",
         "ownNone": "自身のスキルはまだありません。",
         "ownShort": "自身のスキル",
@@ -2971,7 +2972,8 @@
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         }
       },
       "remotePairingCopy": {
@@ -24558,6 +24560,11 @@
         "phaseTitle": "フェーズ {{index}}",
         "phasePosition": "フェーズ {{position}}/{{phases}}",
         "notListed": "他 {{count}} 件は一覧にありません"
+      },
+      "agentDefaultModel": {
+        "title": "{{model}} を使用しますか?",
+        "body": "Gajae Code は、このモデルを今後の新しいチャットとターミナルのデフォルトとして保存します。現在のデフォルトプリセットがオフになる場合があります。",
+        "action": "モデルを使用"
       }
     },
     "tab": {
@@ -35890,6 +35897,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "コマンドをコピーしました",
     "commandNotCopied": "コマンドをコピーできませんでした",
     "copyCommand": "コピー",

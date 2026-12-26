@@ -1,4 +1,7 @@
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   admitStructuredAgentSessionInput,
@@ -6,15 +9,45 @@ import {
   type StructuredAgentSessionAdmitFreshInput
 } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import type { AgentSessionDispatchOutcome } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { errorMessage } from '#shared/errors/error-message'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
+import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+
+type RejectedDispatch = Extract<AgentSessionDispatchOutcome, { state: 'rejected' }>
+
+/** Once the process exited, an unwritten message goes to a new child, after the old run has ended. */
+export function assertAcpRunNotEnding(
+  session: Pick<AcpStructuredSession, 'exitObservedAt' | 'ended'>
+): void {
+  if (session.exitObservedAt !== null && !session.ended) {
+    throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+  }
+}
+
+/** A check before the prompt was written failed, so the agent never saw the message. */
+export function undeliveredAcpDispatch(
+  session: Pick<AcpStructuredSession, 'spec'>,
+  error: unknown
+): RejectedDispatch {
+  return {
+    state: 'rejected',
+    ...agentSessionFailureWords(
+      agentSessionFailureFact('notDelivered', {
+        neverReachedAgent: true,
+        detail: providerDiagnostic(errorMessage(error), 'log')
+      }),
+      { surface: 'rejection', agentName: acpAgentName(session.spec.agent) }
+    )
+  }
+}
 
 /** Only for a send refused before its prompt was written. */
 export function rejectedAcpDispatch(
   session: Pick<AcpStructuredSession, 'spec'> & {
     turns?: Pick<AcpStructuredSession['turns'], 'steerCancel'> | null
   }
-): Extract<AgentSessionDispatchOutcome, { state: 'rejected' }> {
+): RejectedDispatch {
   const kind = session.turns?.steerCancel.is('recycled') ? 'notDelivered' : 'providerExited'
   return {
     state: 'rejected',
@@ -23,6 +56,18 @@ export function rejectedAcpDispatch(
       agentName: acpAgentName(session.spec.agent)
     })
   }
+}
+
+/** What a send meets at a child that can take none; undefined while it can. */
+export function lostAcpDispatch(
+  session: AcpStructuredChild | undefined
+): RejectedDispatch | undefined {
+  // Only a hosted session's run takes time to end after its process exits.
+  if (session?.spec.dialect.closesSession) {
+    assertAcpRunNotEnding(session)
+  }
+  // Protocol loss prevents dispatch even before exit is proven.
+  return session && session.journalClosed !== null ? rejectedAcpDispatch(session) : undefined
 }
 
 /** Commit under host admission while rejecting cleanly if the child ends or recycles mid-wait. */

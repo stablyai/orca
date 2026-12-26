@@ -57,7 +57,8 @@ export type BotOwnSkills = {
 
 const AGENT_FOLDERS: readonly (readonly [BotAgentSkillsFolder, string])[] = [
   ['claude', BOT_AGENT_SKILLS_FOLDERS.claude],
-  ['agents', BOT_AGENT_SKILLS_FOLDERS.agents]
+  ['agents', BOT_AGENT_SKILLS_FOLDERS.agents],
+  ['gajae-code', BOT_AGENT_SKILLS_FOLDERS['gajae-code']]
 ]
 
 /** skills/'s own skills: real folders right under it (never links) holding a SKILL.md. */
@@ -188,6 +189,7 @@ export async function linkBotOwnSkills(
   const lockKey = `${platform}:${platform === 'win32' ? realHome.toLowerCase() : realHome}`
   const request: CoalescedLinkRequest = {
     copy: platform === 'win32' && options.agent === 'antigravity',
+    gajaeCode: options.agent === 'gajae-code',
     agentsFolderOnly: options.agentsFolderOnly === true,
     createMissingSkillsDir: options.createMissingSkillsDir !== false,
     changedEntries:
@@ -233,7 +235,11 @@ export async function linkBotOwnSkills(
     }
     const activeKeys = new Set(skills.map((skill) => normalizeSkillEntryKey(skill.entry, platform)))
     for (const [found, folder] of AGENT_FOLDERS) {
-      if (req.agentsFolderOnly && found !== 'agents') {
+      // Only Gajae Code reads .gjc/skills, so no other bot's home gets that folder.
+      if (
+        (req.agentsFolderOnly && found !== 'agents') ||
+        (found === 'gajae-code' && !req.gajaeCode)
+      ) {
         continue
       }
       if (found === 'agents' && req.copy && recorded === null) {

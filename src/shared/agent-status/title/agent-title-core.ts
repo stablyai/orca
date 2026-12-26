@@ -135,6 +135,12 @@ export function isClaudeManagementTitle(title: string): boolean {
   return CLAUDE_MANAGEMENT_TITLE_RE.test(title)
 }
 
+/** A leading Claude name owns the title even when its task text names another agent. */
+export function hasExplicitLeadingClaudeIdentity(title: string): boolean {
+  const trimmed = title.trimStart()
+  return trimmed.toLowerCase().startsWith('claude') && titleHasAgentName(trimmed, 'claude')
+}
+
 export function isCursorNativeAgentTitle(title: string): boolean {
   return title.trim().toLowerCase() === CURSOR_NATIVE_TITLE_LOWER
 }

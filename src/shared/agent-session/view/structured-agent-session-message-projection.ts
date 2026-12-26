@@ -176,9 +176,7 @@ export function projectStructuredAgentSessionMessageRows(
   // Keep stopped-before-start sends in conversation history; queued handoffs stay in their cards.
   const stoppedBeforeStart = new Map(
     submissions
-      .filter(
-        (submission) => dispatchWasWithdrawn(submission) && submission.queuedMessageId === undefined
-      )
+      .filter((send) => dispatchWasWithdrawn(send) && !agentJournalSubmissionReturnedToCard(send))
       .map((submission) => [agentJournalSubmissionKey(submission.clientMessageId), submission])
   )
   // Other rejections are ledger-only unless explicitly shown in place as unsent.

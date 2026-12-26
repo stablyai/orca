@@ -44,6 +44,16 @@ export const SHARED_TOOL_PROCESS_SESSION_FILES = [
     defaultHome: '.gemini/antigravity-cli',
     dir: 'orca-sessions',
     readsTokenFromFile: true
+  },
+  {
+    provider: 'gajae-code',
+    // GJC exports the id to every tool, whoever started the broker, so its file alone names the chat.
+    sessionIdEnvs: ['GJC_SESSION_ID'],
+    homeEnv: 'GJC_CODING_AGENT_DIR',
+    defaultHome: '.gjc/agent',
+    dir: 'orca-sessions',
+    readsTokenFromFile: false,
+    fileNamesCaller: true
   }
 ] as const
 /** The session ids Orca writes and reads as file names. */

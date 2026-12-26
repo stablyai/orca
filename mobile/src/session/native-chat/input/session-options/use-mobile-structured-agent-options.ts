@@ -25,6 +25,7 @@ import {
   structuredAgentSessionOptionAvailability,
   createStructuredAgentSessionOptionsWriteOwner
 } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
+import { useMobileAgentDefaultModelConfirm } from './use-mobile-agent-default-model-confirm'
 import { useMobileStructuredOptionSurface } from './use-mobile-structured-option-surface'
 import { lockedStructuredAgentSessionOptionSnapshot } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-snapshot'
 
@@ -217,6 +218,7 @@ export function useMobileStructuredAgentOptions(args: {
     readOptionSnapshot,
     onOptionError: args.onOptionError
   })
+  const { confirmAgentDefault, agentDefaultPrompt } = useMobileAgentDefaultModelConfirm(sessionId)
   const readWriteContext = () => {
     const currentState = projectRuntimeReports({
       ...optionStateRef.current,
@@ -233,6 +235,7 @@ export function useMobileStructuredAgentOptions(args: {
       existingChat: createdHere === undefined || args.hasTurn === true,
       isCurrentContext,
       queues: appliesOnAttach,
+      confirmAgentDefault,
       flush: (isCurrent: () => boolean, queued?: boolean) => {
         if (fence !== null) {
           held.sendPicks(isCurrent, queued)
@@ -278,6 +281,8 @@ export function useMobileStructuredAgentOptions(args: {
 
   return {
     optionPickerRequest,
+    /** The model pick waiting for the person's answer. */
+    agentDefaultPrompt,
     conversationCommands:
       conversationSupport?.sessionId === sessionId ? conversationSupport.commands : undefined,
     compactInstructions:

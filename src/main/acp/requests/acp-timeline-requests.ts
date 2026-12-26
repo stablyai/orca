@@ -45,7 +45,9 @@ export function acpPermissionPresentation(
     ? (dialect?.toolName?.(toolCall) ?? toolCall.name ?? announced?.name)
     : undefined
   const title = plan ? 'Review proposed plan' : toolName ? `Allow ${toolName}?` : toolCall.title
-  const input = untitled ? (toolCall.rawInput ?? announced?.input) : plan?.text
+  const input = untitled
+    ? (toolCall.rawInput ?? announced?.input)
+    : (plan?.text ?? dialect?.permissionInput?.(toolCall))
   const about =
     description ?? (dialect?.permissionContentIsReason ? permissionReason(toolCall) : '')
   return {

@@ -11,7 +11,11 @@ import {
   type NativeChatVisualsLaunch
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { AcpLaunchSpec } from './acp-launch-contract'
-import { acpLaunchInstructions, type AcpInstructionsLaunch } from './acp-instructions'
+import {
+  AcpInstructionsLeftoverError,
+  acpLaunchInstructions,
+  type AcpInstructionsLaunch
+} from './acp-instructions'
 
 /** Whether a launch may prepare inline visuals; guards read-only/tool-free in depth beside composition. */
 export function canLoadAcpVisuals(
@@ -85,6 +89,9 @@ function optionalAroundSessionOpen(
     try {
       return await place(cwd)
     } catch (error) {
+      if (error instanceof AcpInstructionsLeftoverError) {
+        throw error
+      }
       logger?.warn(`${agent} cannot place the visuals instructions; the chat has no visuals`, {
         scope: 'nativeChatVisuals.acp',
         sessionId,
@@ -143,7 +150,7 @@ export async function acpInstructionsWithVisuals(
   if (unloadedVisuals && visualsByInstructions(spec)) {
     const section = nativeChatVisualsSection(
       unloadedVisuals.skill,
-      spec.sharedServer ? unloadedVisuals.folder : undefined
+      spec.sharedServer || spec.sharedToolProcess ? unloadedVisuals.folder : undefined
     )
     const resumeSessionMeta = spec.sharedServer
       ? spec.instructions?.resumeVisualsMeta?.(unloadedVisuals.folder)

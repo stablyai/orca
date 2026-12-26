@@ -210,10 +210,11 @@ export function botPackageResults(
 /** A bot's own skills, in its home, for every agent: Orca links each into the agents' skills folders. */
 export const BOT_OWN_SKILLS_FOLDER = 'skills'
 
-/** Where each agent loads skills from in a bot's home: Claude, then the folder every other agent reads. */
+/** Where agents discover skills in a bot's home. */
 export const BOT_AGENT_SKILLS_FOLDERS = {
   claude: '.claude/skills',
-  agents: '.agents/skills'
+  agents: '.agents/skills',
+  'gajae-code': '.gjc/skills'
 } as const
 export type BotAgentSkillsFolder = keyof typeof BOT_AGENT_SKILLS_FOLDERS
 

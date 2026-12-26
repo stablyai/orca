@@ -26,6 +26,7 @@ import {
   useNativeChatCliUpdate
 } from '../../../host-access/native-chat-cli-update'
 import { useStructuredAgentSessionOptionState } from './use-structured-agent-session-option-state'
+import { useConfirmAgentDefaultModel } from './use-confirm-agent-default-model'
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   flushStructuredSessionSelectionOptions,
@@ -122,6 +123,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     receiveCatalog
   })
 
+  const confirmAgentDefault = useConfirmAgentDefaultModel()
   const readWriteContext = () => {
     const view = optionView(optionStateRef.current, launchSeedOptions, pickerOptions)
     return {
@@ -145,6 +147,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
         }
       },
       capturePresentation,
+      ...(confirmAgentDefault ? { confirmAgentDefault } : {}),
       presentFailure: (failure: Parameters<typeof agentSessionWriteFailureText>[0]) =>
         toast.error(agentSessionWriteFailureText(failure, 'option')),
       revalidate: rereadOptions,

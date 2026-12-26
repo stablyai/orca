@@ -1,4 +1,4 @@
-import { retryAcpRequest } from '../protocol/acp-request-retry'
+import { adoptListingSession, startListingSession } from './acp-listing-session-start'
 import { observeAcpForkSupport } from '../capabilities/acp-fork-support'
 import {
   assertStructuredAgentResolutionCurrent,
@@ -30,7 +30,6 @@ import type {
 } from '../generated/acp-protocol.generated'
 import type { AgentModelCatalogReady } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
-import { AcpAgentError } from '../transport/acp-errors'
 import { rethrowClassifiedAcpAuthError } from '../launch/acp-auth-error-classifier'
 
 /** Session-free capability boundary: no session methods are exposed. */
@@ -48,26 +47,7 @@ export type AcpModelCatalogSessionConnection = Omit<
   start(options: AcpSessionStartOptions): Promise<AcpSessionStarted>
   setConfigOption(configId: string, value: string): Promise<SetSessionConfigOptionResponse>
   deleteSession(sessionId: string): Promise<unknown>
-}
-
-// OpenCode can answer -32603 while its providers are still opening; a later attempt lists them.
-async function startListingSession(
-  connection: AcpModelCatalogSessionConnection,
-  workspace: string,
-  operation?: StructuredAgentResolutionOperation,
-  auth?: Pick<
-    AcpSessionStartOptions,
-    'authMethodId' | 'authenticateBeforeSession' | 'authMethodUnavailableMessage'
-  >
-): Promise<AcpSessionStarted> {
-  return retryAcpRequest(
-    () => connection.start({ cwd: workspace, mcpServers: [], ...auth }),
-    {
-      signal: operation?.signal,
-      assertCurrent: () => assertStructuredAgentResolutionCurrent(operation)
-    },
-    (error) => error instanceof AcpAgentError && error.code === -32603
-  )
+  requestExtension?(method: string, params: unknown): Promise<unknown>
 }
 
 export type AcpReadSessionModelsResult = {
@@ -130,6 +110,7 @@ export async function readSessionModels(
   )
   onSessionStarted?.(started.sessionId)
   let stopped = false
+  let cleanupOwned = false
   const cleanup = async (): Promise<void> => {
     stopped = true
     if (deletes) {
@@ -138,23 +119,27 @@ export async function readSessionModels(
       })
     }
   }
-  const options = new AcpStructuredOptions(spec.dialect)
-  options.adoptSession(started.response, 'new')
-  // Read before probing moves the session: a chat its settings do not move starts here.
-  const openedOn =
-    (spec.configuredModel || listing.listingNamesConfiguredModel) && launchedModel === undefined
-      ? options.configuredDefault()
-      : undefined
-  let models = applyConfigModelEfforts(options.read().models, configEfforts, 'unknown-only')
-  const attemptedModels: string[] = []
-  const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
-  const partial = () => {
-    stopped = true
-    return snapshot()
-  }
-  ready?.(cleanup, models.length > 0 ? partial : undefined)
-  const progress = () => publish?.(snapshot())
   try {
+    const options = new AcpStructuredOptions(spec.dialect)
+    await adoptListingSession(options, connection, started)
+    assertStructuredAgentResolutionCurrent(operation)
+    // Read before probing moves the session: a chat its settings do not move starts here.
+    const openedOn =
+      (spec.configuredModel || listing.listingNamesConfiguredModel) && launchedModel === undefined
+        ? options.configuredDefault()
+        : undefined
+    let models = applyConfigModelEfforts(options.read().models, configEfforts, 'unknown-only')
+    const attemptedModels: string[] = []
+    const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
+    const partial = () => {
+      stopped = true
+      return snapshot()
+    }
+    if (ready) {
+      ready(cleanup, models.length > 0 ? partial : undefined)
+      cleanupOwned = true
+    }
+    const progress = () => publish?.(snapshot())
     if (launchedModel !== undefined) {
       attemptedModels.push(launchedModel)
       const running = options.read().current.model
@@ -309,7 +294,7 @@ export async function readSessionModels(
       configured: model ? { model, ...(effort ? { effort } : {}) } : {}
     }
   } finally {
-    if (!ready) {
+    if (!cleanupOwned) {
       await cleanup()
     }
   }

@@ -40,6 +40,9 @@ export function agentLaunchPromptScopeKey(entry: AgentPickerEntry): string {
   )
 }
 
+/** What a launch answers: false when it was refused, `declined` when the person canceled it. */
+export type AgentLaunchAnswer = boolean | void | Promise<boolean | 'declined'>
+
 /** The chat composer as a launch's first prompt: sending it is the launch, so nothing reaches a session. */
 export function AgentLaunchPromptComposer({
   entry,
@@ -50,7 +53,7 @@ export function AgentLaunchPromptComposer({
   entry: AgentPickerEntry
   composerRef: Ref<NativeChatComposerHandle>
   disabled?: boolean
-  onLaunch: (prompt: string) => boolean | void | Promise<boolean>
+  onLaunch: (prompt: string) => AgentLaunchAnswer
 }): React.JSX.Element {
   const t = useTranslate()
   const scopeKey = agentLaunchPromptScopeKey(entry)
@@ -98,7 +101,16 @@ export function AgentLaunchPromptComposer({
     () => ({
       onEmptySubmit: () => {
         const submitted = readNativeChatComposerDraft(scopeKey)
-        if (onLaunch('') !== false) {
+        const result = onLaunch('')
+        if (result instanceof Promise) {
+          void result.then((accepted) => {
+            if (accepted !== false && accepted !== 'declined') {
+              clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
+            }
+          })
+          return
+        }
+        if (result !== false) {
           clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
         }
       },

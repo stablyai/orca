@@ -5,6 +5,10 @@ import type {
   SessionOptionValue
 } from '../../../native-chat/input/native-chat-session-options'
 import { encodeStructuredAgentSessionOptionValue } from '../selection/structured-agent-session-option-codec'
+import {
+  AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID,
+  agentDefaultModelPick
+} from '../selection/agent-default-model-consent'
 import { canSetStructuredAgentSessionOption } from '../view/structured-agent-session-option-snapshot'
 import {
   structuredAgentSessionOptionPicks,
@@ -36,6 +40,8 @@ type WriteContext = {
   /** The chat has not attached: picks wait for flushQueued, and setOption returns once taken. */
   queues?: boolean
   capturePresentation?: () => () => boolean
+  /** Asks before a pick the agent also saves as its own default; without it such a pick is not taken. */
+  confirmAgentDefault?: (modelLabel: string) => Promise<boolean>
   presentFailure?: (failure: AgentSessionWriteFailure) => void
   revalidate: () => void
   revalidateOn: 'settled' | 'refused-current'
@@ -150,7 +156,22 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
       value: SessionOptionValue,
       options?: StructuredAgentSessionOptionWriteOptions
     ): Promise<boolean> {
-      const context = read()
+      let context = read()
+      const agentDefault = agentDefaultModelPick(context.view, id, value)
+      if (agentDefault !== undefined) {
+        const asked = attachment
+        const label = context.view.catalog?.models.find((row) => row.id === agentDefault)?.label
+        if (
+          !admitsStructuredAgentSessionOption(context, id, value) ||
+          !(await context.confirmAgentDefault?.(label ?? agentDefault)) ||
+          asked !== attachment ||
+          !context.isCurrentContext()
+        ) {
+          return false
+        }
+        // The chat moved on while the person decided.
+        context = read()
+      }
       const { controller, view } = context
       const encoded = encodeStructuredAgentSessionOptionValue(id, value)
       if (
@@ -184,6 +205,9 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         }
       }
       if (context.hold) {
+        if (agentDefault !== undefined) {
+          void context.hold(AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID, agentDefault, view)
+        }
         const held = context.hold(id, encoded, view)
         // Held picks precede any presentation scope, so every refusal reports.
         void held?.then((outcome) => settled(outcome, outcome.kind === 'refused'))
@@ -195,6 +219,9 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         { [id]: encoded },
         context.existingChat
       )[0]
+      if (agentDefault !== undefined) {
+        controller.issue(AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID, agentDefault, null)
+      }
       const operation = controller.issue(
         id,
         encoded,

@@ -132,6 +132,25 @@ export async function resolveHandover(
     return
   }
   try {
+    if (outcome.state === 'rejected' && outcome.keepsMessage) {
+      await ctx.journal.appendLifecycleBatch({
+        settlementId: `kept-send:${clientMessageId}`,
+        fence: ctx.fence,
+        keepFailedStart: true,
+        mutations: [],
+        dispatches: [
+          {
+            clientMessageId,
+            state: 'rejected',
+            reason: outcome.reason,
+            rejection: outcome.rejection,
+            fence: ctx.fence
+          }
+        ]
+      })
+      ctx.settled?.(clientMessageId)
+      return
+    }
     await ctx.journal.resolveDispatch(
       outcome.state === 'accepted'
         ? {

@@ -5,6 +5,7 @@ import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isBotAgent } from '../../../../../shared/bot-types'
 import { botLaunchSeedOptions } from '../../../../../shared/bots/chats/bot-launch'
+import { withoutUnaskedDefaultModel } from '#shared/native-chat/input/session-options/structured-launch-seed-options'
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent
@@ -36,7 +37,10 @@ export function botChatDefaults(worktreeId: string, agent: TuiAgent) {
   if (!bot || !readBotHostListed(bot.hostId)) {
     return undefined
   }
-  const options = bot.agent === agent ? botLaunchSeedOptions(bot.launch) : undefined
+  const options =
+    bot.agent === agent
+      ? withoutUnaskedDefaultModel(agent, botLaunchSeedOptions(bot.launch))
+      : undefined
   const permission = bot.permissionMode && newChatPermissionMode(agent, bot.permissionMode)
   return permission ? { ...options, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permission } : options
 }

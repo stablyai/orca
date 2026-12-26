@@ -5,6 +5,7 @@ import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/pick
 import { terminalPendingReason } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { rowTitle } from './agent-menu-row-presentation'
 import { useTranslate } from '@/i18n/use-translate'
+import type { AgentLaunchAnswer } from '@/components/agent/AgentLaunchPromptComposer'
 
 const ROW_NAVIGATION_KEYS = new Set(['ArrowLeft', 'ArrowUp', 'ArrowDown', 'Home', 'End'])
 
@@ -23,7 +24,7 @@ export function TabAgentSurfaceChoiceRow({
   label: string
   disabled: boolean
   terminalPending?: boolean
-  runLaunch: (row: NewTabAgentMenuRow) => boolean | void | Promise<boolean>
+  runLaunch: (row: NewTabAgentMenuRow) => AgentLaunchAnswer
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()

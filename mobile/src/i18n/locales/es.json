@@ -1965,6 +1965,11 @@
       "wordsOnly": "Solo se admite texto. Cierra esta barra para enviar archivos al chat.",
       "noLongerOpen": "Ya no hace falta responder. Cierra esta barra para volver al chat.",
       "openInItems": "Abrir en Elementos"
+    },
+    "agentDefaultModel": {
+      "title": "¿Usar {{model}}?",
+      "body": "Gajae Code guarda este modelo como predeterminado para los próximos chats y terminales nuevos. Es posible que se desactive tu preset predeterminado actual.",
+      "action": "Usar modelo"
     }
   },
   "common": {

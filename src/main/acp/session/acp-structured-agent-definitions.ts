@@ -1,3 +1,4 @@
+import { AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID } from '#shared/agent-session/options/selection/agent-default-model-consent'
 import type { StructuredAgentDefinition } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { agentHostName } from '../../../shared/agent-launch/catalog/agent-host-name'
@@ -59,6 +60,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     restingOptions: {
       acceptsKey: (key) =>
         isAcpStructuredOptionKey(key) ||
+        (spec.dialect.modelValues !== undefined && key === AGENT_DEFAULT_MODEL_CONSENT_OPTION_ID) ||
         (spec.dialect.fastConfigId !== undefined && key === 'fastMode') ||
         (spec.dialect.interactionModes !== undefined && key === 'interactionMode'),
       // Populate catalogs from live agents.

@@ -1965,6 +1965,11 @@
       "wordsOnly": "Texte uniquement. Fermez cette barre pour envoyer des fichiers dans le chat.",
       "noLongerOpen": "Plus besoin de répondre. Fermez cette barre pour revenir au chat.",
       "openInItems": "Ouvrir dans Éléments"
+    },
+    "agentDefaultModel": {
+      "title": "Utiliser {{model}} ?",
+      "body": "Gajae Code enregistre ce modèle comme modèle par défaut pour les prochains nouveaux chats et terminaux. Votre préréglage par défaut actuel risque d’être désactivé.",
+      "action": "Utiliser le modèle"
     }
   },
   "common": {

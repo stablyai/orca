@@ -80,7 +80,11 @@ export function acpPermissionModeRequiresAcquisition(
   mode: AgentChatPermissionChoice
 ): boolean {
   // Launch arguments that skip approvals leave only with the process, even under `own`.
-  const revoked = session.launchArgsGrantFullAccess && isAgentFullAccessBlocked()
+  // Nor can a process left to the agent's own settings be made to ask.
+  const revoked =
+    isAgentFullAccessBlocked() &&
+    (session.launchArgsGrantFullAccess ||
+      (session.spec.dialect.askCapabilities !== undefined && !session.askPinned))
   const deferred =
     !session.turns.running &&
     acpModeTakesLive(session, mode) &&

@@ -8,9 +8,12 @@ import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionCommandTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { withStoppedHistory } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../journal-domain-submission-admission'
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
+import { applyJournalDomainDispatchCommand } from '../dispatch/journal-domain-dispatch-command'
 import {
   applyJournalDomainInputRecovery,
   type JournalDomainInputRecoveryOperation
@@ -506,4 +509,101 @@ it("keeps a room handoff unsent at restart as an unattended card, but not Orca's
   expect(card).toMatchObject({ state: 'waiting', unattended: true })
   expect(f.attempt('handoff')?.admittedPersonal).toBe(false)
   expect(f.card('continue')).toBeUndefined()
+})
+
+it('returns a direct send proven unsent to a waiting card instead of losing it', () => {
+  const f = fixture()
+  f.admit('direct')
+  f.dispatch({
+    clientMessageId: 'direct',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  const rejected = agentSessionFailureWords(
+    agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
+    { surface: 'rejection' }
+  )
+  const result = f.transaction(() =>
+    applyJournalDomainDispatch(
+      f.db,
+      target,
+      {
+        kind: 'late-dispatch',
+        input: {
+          clientMessageId: 'direct',
+          fence: 1,
+          state: 'rejected',
+          unrun: true,
+          requeueUnrun: true,
+          ...rejected
+        }
+      },
+      now + 40
+    )
+  )
+  expect(result.cards.map((card) => card.messageId)).toEqual(['direct'])
+  expect(f.card('direct')).toMatchObject({
+    state: 'waiting',
+    deliveryMode: 'queue',
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'direct' }] }
+  })
+  expect(f.attempt('direct')?.submission).toMatchObject({
+    dispatchState: 'rejected',
+    keptAsQueuedMessageId: 'direct',
+    rejection: { kind: 'cancelled', neverReachedAgent: true }
+  })
+})
+
+it('sends a direct message kept as a card at quit once after restart, without stopped history ahead of it', () => {
+  const f = fixture()
+  const body = message('SAY: MSG')
+  f.admit('direct', { body })
+  f.dispatch({
+    clientMessageId: 'direct',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  const rejected = agentSessionFailureWords(
+    agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
+    { surface: 'rejection' }
+  )
+  f.transaction(() =>
+    applyJournalDomainDispatch(
+      f.db,
+      target,
+      {
+        kind: 'late-dispatch',
+        input: {
+          clientMessageId: 'direct',
+          fence: 1,
+          state: 'rejected',
+          unrun: true,
+          requeueUnrun: true,
+          ...rejected
+        }
+      },
+      now + 40
+    )
+  )
+  f.restart()
+  f.admit('resend', { body }, { messageId: 'direct', expect: 'waiting' })
+  const handover = f.transaction(() =>
+    applyJournalDomainDispatchCommand(
+      f.db,
+      target,
+      {
+        kind: 'handover',
+        input: { clientMessageId: 'resend', fence: 1, turnScope: { kind: 'thread' }, body }
+      },
+      now + 50
+    )
+  )
+  const carried =
+    handover.value && typeof handover.value === 'object' && 'carried' in handover.value
+      ? handover.value.carried
+      : undefined
+  const outgoing = carried ? withStoppedHistory(body, carried.messages) : body
+  expect(outgoing.blocks).toEqual([{ type: 'text', text: 'SAY: MSG' }])
 })

@@ -15,6 +15,11 @@ export class AgentSessionOptionRejectedError extends Error {
   }
 }
 
+/** Refused until the person agrees; their message stays in the queue to send again. */
+export class AgentSessionOptionNeedsConsentError extends AgentSessionOptionRejectedError {
+  readonly keepsMessage = true
+}
+
 export function isAgentSessionOptionRejectedError(
   error: unknown
 ): error is AgentSessionOptionRejectedError {

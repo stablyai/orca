@@ -23,19 +23,13 @@ import {
   AcpSignInPromptError
 } from '../transport/acp-errors'
 import { resolveAcpPeerOptions, type AcpPeerOptions } from '../transport/acp-peer-limits'
-import { AcpSessionRuntime, type AcpSessionCallOptions } from '../protocol/acp-session-runtime'
+import type { AcpSessionCallOptions } from '../protocol/acp-session-runtime'
+import { AcpHostedSessionRuntime } from '../protocol/acp-hosted-session-runtime'
+import type { AcpSignInWatch } from './acp-sign-in-watch'
 import { redactString, redactTextTail } from '../../../shared/observability/redactor'
 import type { AcpSessionRuntimeOptions } from '../protocol/acp-session-runtime-options'
 import { keptAcpSession, type AcpKeptSession } from './acp-kept-session'
 import type { AcpRelayedProcess } from './acp-kept-agent'
-
-export type AcpSignInWatch = {
-  /** Returns a valid link, null for a malformed sign-in line, or undefined for other output. */
-  read(line: string, source: 'stdout' | 'stderr'): string | null | undefined
-  answered?(signedIn: boolean): void
-  /** Keeps the connection open for sign-in instead of closing it signed out. */
-  link?(link: string): void
-}
 
 // Allow full sign-in links while keeping the diagnostic tail smaller.
 const SIGN_IN_LINE_MAX_CHARS = 32_768
@@ -71,7 +65,7 @@ type AcpConnectionLifecycle = {
   outputEndTimer?: ReturnType<typeof setTimeout>
 }
 
-export class AcpAgentConnection extends AcpSessionRuntime {
+export class AcpAgentConnection extends AcpHostedSessionRuntime {
   private readonly managed: ManagedProviderProcess
   /** The agent kept running under the terminal daemon from before this app started. */
   readonly kept: AcpKeptSession | null
@@ -341,6 +335,10 @@ export class AcpAgentConnection extends AcpSessionRuntime {
 
   override close(error?: Error): Promise<boolean> {
     this.lifecycle.closing ||= this.managed.rootVerdict !== 'exited'
+    return this.closeHostedSession(() => this.closeProcess(error))
+  }
+
+  private closeProcess(error?: Error): Promise<boolean> {
     clearTimeout(this.lifecycle.outputEndTimer)
     this.lifecycle.finishExit?.()
     this.drainNotifications(error)

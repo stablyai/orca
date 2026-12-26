@@ -57,7 +57,7 @@ async function agentHoldsPty(
     return (
       isAgentForegroundProcess(foreground, agent) ||
       (acceptWrapper &&
-        isAgentForegroundWrapperProcess(foreground) &&
+        isAgentForegroundWrapperProcess(foreground, agent) &&
         !isShellProcess(foreground) &&
         process.hasChildProcesses === true)
     )

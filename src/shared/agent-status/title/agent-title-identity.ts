@@ -10,6 +10,7 @@ import {
 } from './agent-name-token-match'
 import { CLAUDE_IDLE, containsAgentSpinnerGlyph } from './agent-title-glyphs'
 import {
+  hasExplicitLeadingClaudeIdentity,
   isClaudeManagementTitle,
   isCursorAgentTitle,
   isGeminiTerminalTitle,
@@ -52,10 +53,7 @@ function computeIsClaudeAgent(title: string): boolean {
     return !isCursorAgentTitle(title) && !lower.includes('openclaude')
   }
 
-  const trimmedTitle = title.trimStart()
-  return (
-    trimmedTitle.toLowerCase().startsWith('claude') && titleHasAgentName(trimmedTitle, 'claude')
-  )
+  return hasExplicitLeadingClaudeIdentity(title)
 }
 
 /** Pure in `title` — memoized so repeated selector reads skip the regex ladder. */
@@ -158,6 +156,14 @@ function computeAgentLabel(title: string): string | null {
   }
   if (HERMES_AGENT_NAME_RE.test(title)) {
     return 'Hermes'
+  }
+  // An explicit Claude name owns the title before other task-text mentions, including GJC.
+  if (hasExplicitLeadingClaudeIdentity(title)) {
+    return 'Claude Code'
+  }
+  // After the other names: a `gjc` or `gajae code` mention is often another agent's task text.
+  if (titleHasAgentName(title, 'gjc') || titleHasAgentName(title, 'gajae code')) {
+    return 'Gajae Code'
   }
   if (isClaudeAgent(title)) {
     return 'Claude Code'

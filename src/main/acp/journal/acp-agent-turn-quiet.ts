@@ -22,7 +22,10 @@ type AcpAgentTurnLane = {
 export class AcpAgentTurnQuiet {
   private timer: ReturnType<typeof setTimeout> | null = null
   private asking = false
+  private working = false
   private disposed = false
+  /** Moves on each report that work ended, and each end Orca gives it. */
+  reports = 0
 
   constructor(
     private readonly lane: AcpAgentTurnLane,
@@ -32,7 +35,7 @@ export class AcpAgentTurnQuiet {
   /** Lane activity restarts the quiet period; an open request waits for its person. */
   restart(calls = this.lane.translator.agentTurnCalls()): void {
     this.stop()
-    if (calls === null || this.asking || this.disposed) {
+    if (calls === null || this.asking || this.working || this.disposed) {
       return
     }
     const at = this.now()
@@ -72,8 +75,22 @@ export class AcpAgentTurnQuiet {
     this.restart()
   }
 
+  /** An agent that reports its own work needs no quiet period while it works. */
+  observePhase(phase: 'working' | 'idle' | 'ended'): void {
+    this.working = phase === 'working'
+    if (phase === 'ended') {
+      this.reports += 1
+    }
+    if (phase === 'ended' && this.endUnasked()) {
+      this.retireLostSession()
+    } else {
+      this.restart()
+    }
+  }
+
   /** Returns whether an agent turn ended. */
   end(stopReason?: string, cancel?: AcpPromptCancel): boolean {
+    this.reports += 1
     const events = this.lane.translator.endAgentTurn(this.now(), stopReason, cancel)
     if (events.length > 0) {
       this.lane.apply(events)

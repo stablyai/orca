@@ -464,6 +464,11 @@
     }
   },
   "chat": {
+    "agentDefaultModel": {
+      "title": "{{model}}을(를) 사용할까요?",
+      "body": "Gajae Code는 이 모델을 이후 새 대화와 터미널의 기본값으로 저장합니다. 기존 기본 프리셋이 해제될 수 있습니다.",
+      "action": "모델 사용"
+    },
     "turnEffects": {
       "automationUpdated": "{{name}} 업데이트됨",
       "automationCreated": "{{name}} 생성됨",

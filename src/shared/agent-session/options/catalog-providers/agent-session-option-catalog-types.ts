@@ -61,6 +61,8 @@ export type CatalogModel = {
   supportsAutoMode?: boolean
   /** The agent's own config leaves this model out of its picker in this workspace. */
   hidden?: boolean
+  /** Picking it also saves it as the agent's own default, for every new chat and terminal. */
+  savesAgentDefault?: true
   options: CatalogOption[]
 }
 

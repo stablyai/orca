@@ -7,7 +7,30 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveStructuredEnvAccountHomePath } from '../../runtime/agent-session/environment/structured-agent-account-home'
 
+import type { AcpSessionHost } from '../acp-dialects/acp-hosted-session-dialect'
 import type { AcpPreparedAccount } from './acp-launch-contract'
+
+/** What starts a process the agent's launches share; see `AcpSharedProcessHooks`. */
+export type AcpSharedProcessLaunch = {
+  command?: string
+  prefixArgs?: readonly string[]
+  env: Readonly<Record<string, string>>
+  envToDelete?: readonly string[]
+}
+
+/** For an agent whose sessions all run under one background process. */
+export type AcpSharedProcessHooks = {
+  /** Before each spawn, starts that process, so it belongs to no launch's process tree and ending
+   *  one chat can't end the others. */
+  startSharedProcess?(launch: AcpSharedProcessLaunch): Promise<void>
+  /** Closes one session through it, for a chat whose ACP process can't: resolves once `host` no
+   *  longer runs it. A host that replaced it is never touched. */
+  endSessionHost?(
+    launch: AcpSharedProcessLaunch,
+    sessionId: string,
+    host: AcpSessionHost | undefined
+  ): Promise<void>
+}
 
 type AccountPin = { accountHomeVariable: string } | { accountLocatorKind: 'opencode' }
 

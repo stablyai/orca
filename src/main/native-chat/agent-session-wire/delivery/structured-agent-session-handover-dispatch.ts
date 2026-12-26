@@ -80,6 +80,7 @@ export async function dispatchSafely(
     if (isAgentSessionOptionRejectedError(error)) {
       return {
         state: 'rejected',
+        ...('keepsMessage' in error ? { keepsMessage: true as const } : {}),
         ...agentSessionFailureWords(
           error.rejection ??
             agentSessionFailureFact('providerRejected', { detail: providerDiagnosticOf(error) }),

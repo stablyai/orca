@@ -21,6 +21,20 @@ export const STRUCTURED_LAUNCH_OPTION_IDS = [
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID
 ] as const
 
+/** A model saved in settings, which nobody was asked about, without what would make the agent save
+ *  it as its own default: Gajae Code saves every model but a preset (`gajae-code/…`), so the chat
+ *  runs Gajae Code's own default instead. */
+export function withoutUnaskedDefaultModel(
+  agent: string,
+  seed: Record<string, string> | undefined
+): Record<string, string> | undefined {
+  if (agent !== 'gajae-code' || !seed?.model || seed.model.startsWith('gajae-code/')) {
+    return seed
+  }
+  const { model: _model, effort: _effort, ...rest } = seed
+  return Object.keys(rest).length > 0 ? rest : undefined
+}
+
 /** Share bounded-string seed narrowing with orchestration --model/--effort. Empty results must be undefined:
  * an empty durable map throws agent_session_options_invalid outside wire refusals and strands launch fallback. */
 export function narrowStructuredLaunchSeedOptions(

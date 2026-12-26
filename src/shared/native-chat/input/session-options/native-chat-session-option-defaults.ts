@@ -23,14 +23,16 @@ import {
   STRUCTURED_LAUNCH_OPTION_IDS,
   STRUCTURED_LAUNCH_SEED_OPTION_IDS,
   narrowStructuredLaunchSeedOptions,
-  parseStructuredLaunchSeedOptions
+  parseStructuredLaunchSeedOptions,
+  withoutUnaskedDefaultModel
 } from './structured-launch-seed-options'
 
 export {
   STRUCTURED_LAUNCH_OPTION_IDS,
   STRUCTURED_LAUNCH_SEED_OPTION_IDS,
   narrowStructuredLaunchSeedOptions,
-  parseStructuredLaunchSeedOptions
+  parseStructuredLaunchSeedOptions,
+  withoutUnaskedDefaultModel
 }
 
 export function resolveNativeChatSessionOptionDefaults(
@@ -102,9 +104,12 @@ export function structuredLaunchSeedOptions(
         defaults: settings?.agentLaunchChoices?.[agent]
       })
     : undefined
-  const selection = choices
-    ? parseStructuredLaunchSeedOptions({ ...choices.options, model: choices.model })
-    : undefined
+  const selection = withoutUnaskedDefaultModel(
+    agent,
+    choices
+      ? parseStructuredLaunchSeedOptions({ ...choices.options, model: choices.model })
+      : undefined
+  )
   const permissionMode = newChatPermissionModeForSettings(agent, settings)
   return permissionMode
     ? { ...selection, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode }

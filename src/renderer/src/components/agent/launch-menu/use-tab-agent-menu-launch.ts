@@ -20,6 +20,8 @@ import {
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
+import { useAgreeToLaunchModel } from '@/components/native-chat/session/options/structured/use-confirm-agent-default-model'
+import type { AgentLaunchInputViews } from '#shared/agent-launch/choices/agent-launch-choices'
 import { readAgentMenuTerminalPending } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import { botChatDefaults } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 
@@ -67,8 +69,13 @@ export function useTabAgentMenuLaunch({
   /** A New Chat opened at once: its composer takes the focus the menu gives back. */
   onFocusChat?: (tabId: string) => void
 }) {
+  const agreeToLaunchModel = useAgreeToLaunchModel()
   const runLaunch = useCallback(
-    (row: NewTabAgentMenuRow, draft?: AgentPickerDraft, pickerEntry?: AgentPickerEntry) => {
+    (
+      row: NewTabAgentMenuRow,
+      draft?: AgentPickerDraft,
+      pickerEntry?: AgentPickerEntry
+    ): boolean | Promise<boolean | 'declined'> => {
       if (
         disabled ||
         row.kind === 'chat-unavailable' ||
@@ -85,72 +92,89 @@ export function useTabAgentMenuLaunch({
       const { agent } = row
       const entry = getCatalogEntry(agent)
       const label = entry?.label ?? agent
-      const result = launchAgentInNewTabWithOutcome({
-        requestId: createNonSecureContextUuid(),
-        focusIntent: captureNativeChatComposerFocusIntent(),
-        ...(row.kind === 'chat' || row.kind === 'cli'
-          ? {
-              requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
-              selectedExecutionHostId: row.executionHostId
-            }
-          : {}),
-        agent,
-        ...(draft
-          ? agentPickerFreshLaunchInputs(
-              draft,
-              {
-                surface: row.kind === 'chat' ? 'chat' : 'terminal',
-                executionHostId: row.executionHostId
-              },
-              pickerEntry
-            )
-          : // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices.
-            { chatSessionOptions: botChatDefaults(worktreeId, agent) }),
-        worktreeId,
-        groupId,
-        // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
-        ...(prompt !== undefined ? { prompt } : draft?.prompt ? { prompt: draft.prompt } : {}),
-        ...(promptDelivery !== undefined ? { promptDelivery } : {}),
-        ...(launchSource !== undefined ? { launchSource } : {}),
-        ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
-        ...(onPromptDeliveryUnconfirmed ? { onPromptDeliveryUnconfirmed } : {}),
-        // Notes keep their text until it goes out, so the new chat's composer never gets a copy.
-        ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
-      })
-      if (!result || 'refused' in result) {
-        return false
-      }
-      if (onPromptHandedOff && result.promptDeliveryResult) {
-        const outcome = newAgentPromptOutcome({ delivery: result.promptDeliveryResult })
-        onPromptHandedOff(outcome)
-        // The notes keep the text, so they say once why it did not go, as a send to a chat does.
-        void outcome.then(({ failure }) => {
-          if (failure) {
-            toast.error(
-              translate('auto.store.slices.ui.53883b7bc3', "Couldn't send to {{value0}}", {
-                value0: label
-              }),
-              {
-                description: activeAgentNotesSendFailureMessage(failure.status, {
-                  explicitTarget: true,
-                  code: failure.code
-                })
+      const inputs = draft
+        ? agentPickerFreshLaunchInputs(
+            draft,
+            {
+              surface: row.kind === 'chat' ? 'chat' : 'terminal',
+              executionHostId: row.executionHostId
+            },
+            pickerEntry
+          )
+        : // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices.
+          { chatSessionOptions: botChatDefaults(worktreeId, agent) }
+      const start = (launchInputs: AgentLaunchInputViews): false | true | Promise<boolean> => {
+        const result = launchAgentInNewTabWithOutcome({
+          requestId: createNonSecureContextUuid(),
+          focusIntent: captureNativeChatComposerFocusIntent(),
+          ...(row.kind === 'chat' || row.kind === 'cli'
+            ? {
+                requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
+                selectedExecutionHostId: row.executionHostId
               }
-            )
-          }
+            : {}),
+          agent,
+          ...launchInputs,
+          worktreeId,
+          groupId,
+          // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
+          ...(prompt !== undefined ? { prompt } : draft?.prompt ? { prompt: draft.prompt } : {}),
+          ...(promptDelivery !== undefined ? { promptDelivery } : {}),
+          ...(launchSource !== undefined ? { launchSource } : {}),
+          ...(onPromptDelivered !== undefined ? { onPromptDelivered } : {}),
+          ...(onPromptDeliveryUnconfirmed ? { onPromptDeliveryUnconfirmed } : {}),
+          // Notes keep their text until it goes out, so the new chat's composer never gets a copy.
+          ...(onPromptHandedOff ? { promptKeptByCaller: true as const } : {})
         })
+        if (!result || 'refused' in result) {
+          return false
+        }
+        if (onPromptHandedOff && result.promptDeliveryResult) {
+          const outcome = newAgentPromptOutcome({ delivery: result.promptDeliveryResult })
+          onPromptHandedOff(outcome)
+          // The notes keep the text, so they say once why it did not go, as a send to a chat does.
+          void outcome.then(({ failure }) => {
+            if (failure) {
+              toast.error(
+                translate('auto.store.slices.ui.53883b7bc3', "Couldn't send to {{value0}}", {
+                  value0: label
+                }),
+                {
+                  description: activeAgentNotesSendFailureMessage(failure.status, {
+                    explicitTarget: true,
+                    code: failure.code
+                  })
+                }
+              )
+            }
+          })
+        }
+        if (result.surface.kind === 'local-chat') {
+          onFocusChat?.(result.surface.tabId)
+        } else if (result.surface.kind !== 'local-terminal') {
+          onFocusHostTerminal?.()
+        } else {
+          onFocusTerminal(result.surface.tabId)
+        }
+        // A setup submission waits for actual prompt ownership, not just surface dispatch.
+        return !draft?.prompt || agentLaunchPromptOwnership(result.promptDeliveryResult)
       }
-      if (result.surface.kind === 'local-chat') {
-        onFocusChat?.(result.surface.tabId)
-      } else if (result.surface.kind !== 'local-terminal') {
-        onFocusHostTerminal?.()
-      } else {
-        onFocusTerminal(result.surface.tabId)
+      const asked =
+        row.kind === 'chat' && draft
+          ? agreeToLaunchModel(
+              pickerEntry?.catalog,
+              inputs.chatSessionOptions ?? inputs.sessionOptions
+            )
+          : undefined
+      if (!asked) {
+        return start(inputs)
       }
-      // A setup submission waits for actual prompt ownership, not just surface dispatch.
-      return !draft?.prompt || agentLaunchPromptOwnership(result.promptDeliveryResult)
+      return asked.then((chatSessionOptions) =>
+        chatSessionOptions === null ? 'declined' : start({ ...inputs, chatSessionOptions })
+      )
     },
     [
+      agreeToLaunchModel,
       worktreeId,
       groupId,
       onFocusTerminal,

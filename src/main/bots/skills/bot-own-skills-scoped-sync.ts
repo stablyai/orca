@@ -21,6 +21,7 @@ import type { ScannedSkill } from './bot-skill-projects'
 
 export type CoalescedLinkRequest = {
   copy: boolean
+  gajaeCode: boolean
   agentsFolderOnly: boolean
   createMissingSkillsDir: boolean
   changedEntries: Set<string> | undefined
@@ -83,6 +84,7 @@ export function coalescedLink(
   existing.homeKeys.add(requestedKey)
   if (existing.pending) {
     existing.pending.copy ||= request.copy
+    existing.pending.gajaeCode ||= request.gajaeCode
     existing.pending.agentsFolderOnly &&= request.agentsFolderOnly
     existing.pending.createMissingSkillsDir ||= request.createMissingSkillsDir
     if (!existing.pending.changedEntries || !request.changedEntries) {

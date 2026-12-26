@@ -37,6 +37,7 @@ import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-c
 import { nativeChatCommandOpensTerminal } from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import type { MobileAgentDefaultModelPrompt } from './use-mobile-agent-default-model-confirm'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import {
   forgetMobileNativeChatAppliedSessionOptionFill,
@@ -50,6 +51,7 @@ export type MobileNativeChatSessionOptionsController = {
   optionPickerRequest?: { id: string; sequence: number } | null
   snapshot: SessionOptionDescriptor[]
   pendingId: string | null
+  agentDefaultPrompt?: MobileAgentDefaultModelPrompt | null
   /** Structured picks are taken before the chat attaches and applied when it does. */
   appliesOnAttach?: boolean
   /** A pick waits for the chat to attach. */

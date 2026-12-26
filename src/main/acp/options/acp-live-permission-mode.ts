@@ -18,7 +18,13 @@ import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
 
 export type LivePermissionSession = Pick<
   AcpStructuredSession,
-  'spec' | 'connection' | 'options' | 'permissionModes' | 'permission' | 'launchArgsGrantFullAccess'
+  | 'spec'
+  | 'connection'
+  | 'options'
+  | 'permissionModes'
+  | 'permission'
+  | 'launchArgsGrantFullAccess'
+  | 'askPinned'
 >
 
 export type AcpDeferredPermissionHooks = {

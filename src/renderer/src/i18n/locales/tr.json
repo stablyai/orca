@@ -2441,6 +2441,7 @@
       "skills": {
         "claudeOnly": "Yalnızca Claude",
         "notClaude": "Claude için değil",
+        "notGajaeCode": "Gajae Code için değil",
         "notLoaded": "Hiçbir ajan bunu yüklemiyor",
         "own": "{{bot}} botunun kendi becerileri",
         "ownNone": "Henüz kendine ait becerisi yok.",
@@ -4055,7 +4056,8 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         }
       },
       "remotePairingCopy": {
@@ -25568,6 +25570,11 @@
         "phaseTitle": "Aşama {{index}}",
         "phasePosition": "Aşama {{position}}/{{phases}}",
         "notListed": "{{count}} tanesi daha listelenmiyor"
+      },
+      "agentDefaultModel": {
+        "title": "{{model}} kullanılsın mı?",
+        "body": "Gajae Code bu modeli, sonraki yeni sohbetler ve terminaller için varsayılan olarak kaydeder. Mevcut varsayılan ön ayarınız devre dışı kalabilir.",
+        "action": "Modeli kullan"
       }
     },
     "tab": {
@@ -35673,6 +35680,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "Komut kopyalandı",
     "commandNotCopied": "Komut kopyalanamadı",
     "copyCommand": "Kopyala",

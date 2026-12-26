@@ -9,6 +9,7 @@ import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { claudeUpdateChannel } from '../claude/managed-runtime/claude-managed-runtime'
+import { gajaeCodeDistTag } from '../gajae-code/gajae-code-configured-model'
 import type { ManagedPackage } from './agent-cli-own-install'
 
 const recordSchema = lazyZodSchema(() =>
@@ -46,7 +47,8 @@ const PUBLIC_VOLTA_NPM_PACKAGES: Readonly<Record<AgentCliUpdateAgent, readonly s
   devin: [],
   codebuddy: ['@tencent-ai/codebuddy-code'],
   antigravity: [],
-  dsh: ['@deepseek-ai/dsh']
+  dsh: ['@deepseek-ai/dsh'],
+  'gajae-code': ['gajae-code', '@gajae-code/coding-agent']
 }
 
 async function readRecord(voltaHome: string, name: string) {
@@ -143,7 +145,12 @@ export async function voltaShim(
       const pkg = record.package
       const folder = join(home, 'tools', 'image', 'packages', pkg)
       // npm's tag for the user's Claude channel, so the command installs the version compared with.
-      const tag = pkg === CLAUDE_CODE ? await claudeUpdateChannel(env) : 'latest'
+      const tag =
+        pkg === CLAUDE_CODE
+          ? await claudeUpdateChannel(env)
+          : agent === 'gajae-code'
+            ? await gajaeCodeDistTag(env)
+            : 'latest'
       const publicNpmPackage = PUBLIC_VOLTA_NPM_PACKAGES[agent].includes(pkg)
       return {
         target: join(

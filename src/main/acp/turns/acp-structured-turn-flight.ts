@@ -14,7 +14,7 @@ import {
   settleAcpStoppedSteers
 } from './acp-steer-group'
 import {
-  openAcpPromptTurn,
+  openAcpPromptTurnOnce,
   sendAcpTurnPrompt,
   settleAcpActiveAgentFailure,
   type AcpEarlierPromptAnswer,
@@ -79,8 +79,8 @@ export class AcpTurnFlight {
 
   start(send: AcpTurnSend): void {
     const entry = this.begin(send)
-    const opened = openAcpPromptTurn(this.ctx.deps.lane, send)
-    this.send(entry, opened.promptId)
+    entry.atSend = openAcpPromptTurnOnce(this.ctx.deps.lane, entry)
+    this.send(entry, acpPromptTurnId(send.clientMessageId))
     this.advanceActive(entry)
   }
 

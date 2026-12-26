@@ -91,12 +91,8 @@ export class AcpPendingSteers {
 
   submit(send: AcpTurnSend, steer: AcpSteerMode): void {
     // Concurrent-prompt dialects steer via session/prompt without cancelling the active turn.
-    const mode =
-      this.deps.dialect?.promptSteers === true
-        ? 'wait'
-        : this.cancelsToSteer(send)
-          ? 'cancel'
-          : steer
+    const promptSteers = this.deps.dialect?.promptSteers === true
+    const mode = promptSteers ? 'wait' : this.cancelsToSteer(send) ? 'cancel' : steer
     this.queue.push({ send, mode })
     if (mode === 'cancel' && this.turns.busy()) {
       this.turns.cancel()
@@ -210,11 +206,12 @@ export class AcpPendingSteers {
     }
   }
 
-  reject(clientMessageId: string, fact: SubmissionRejectionFact): void {
+  reject(clientMessageId: string, fact: SubmissionRejectionFact, unrun?: true): void {
     if (this.unsettled.delete(clientMessageId)) {
       this.deps.settle({
         clientMessageId,
         state: 'rejected',
+        ...(unrun ? { unrun } : {}),
         ...agentSessionFailureWords(fact, { surface: 'rejection', agentName: this.deps.agentName })
       })
     }

@@ -1848,6 +1848,11 @@
       "wordsOnly": "这里只能用文字回答。关闭此栏后即可向聊天发送文件",
       "noLongerOpen": "此问题已无需回答。关闭此栏即可返回聊天",
       "openInItems": "在“事项”中打开"
+    },
+    "agentDefaultModel": {
+      "title": "使用 {{model}}？",
+      "body": "Gajae Code 会将此模型保存为以后新建聊天和终端的默认模型。当前的默认预设可能会被停用。",
+      "action": "使用模型"
     }
   },
   "common": {

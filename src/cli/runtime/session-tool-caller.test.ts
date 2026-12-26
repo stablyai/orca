@@ -229,4 +229,38 @@ describe('adoptSessionToolCaller', () => {
       await rm(appDataDir, { recursive: true, force: true })
     }
   })
+
+  it("names a GJC chat by its session's file, whichever chat started the shared broker", async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-gjc-caller-'))
+    try {
+      await mkdir(join(home, 'orca-sessions'))
+      const publish = (id: string, values: object) =>
+        writeFile(join(home, 'orca-sessions', `${id}.json`), JSON.stringify(values))
+      await publish('chat-b', { ORCA_AGENT_SESSION_TOOL_TOKEN: 'token-b' })
+      await publish('closed-bot', { orcaBot: '1' })
+      const env: NodeJS.ProcessEnv = {
+        GJC_CODING_AGENT_DIR: home,
+        GJC_SESSION_ID: 'chat-b',
+        ORCA_AGENT_SESSION_ID: 'chat-a',
+        ORCA_TERMINAL_HANDLE: 'term_a'
+      }
+      await adoptSessionToolCaller(env, async (token) =>
+        token === 'token-b' ? { env: { ORCA_AGENT_SESSION_ID: 'chat-b' } } : { env: null }
+      )
+      expect(env.ORCA_AGENT_SESSION_ID).toBe('chat-b')
+      expect(env.ORCA_TERMINAL_HANDLE).toBeUndefined()
+      const refused = async () => ({ env: null })
+      await expect(
+        adoptSessionToolCaller(
+          { GJC_CODING_AGENT_DIR: home, GJC_SESSION_ID: 'closed-bot' },
+          refused
+        )
+      ).rejects.toThrow(/ran nothing/)
+      await expect(
+        adoptSessionToolCaller({ GJC_CODING_AGENT_DIR: home, GJC_SESSION_ID: 'terminal' }, refused)
+      ).resolves.toBeUndefined()
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
 })

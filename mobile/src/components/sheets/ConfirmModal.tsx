@@ -31,11 +31,17 @@ type Props = ContentProps & {
   visible: boolean
   /** False when only an answer may close it, e.g. a page blocked until it gets one. */
   dismissible?: boolean
+  onAfterClose?: () => void
 }
 
-export function ConfirmModal({ visible, dismissible, ...content }: Props) {
+export function ConfirmModal({ visible, dismissible, onAfterClose, ...content }: Props) {
   return (
-    <BottomDrawer visible={visible} onClose={content.onCancel} dismissible={dismissible}>
+    <BottomDrawer
+      visible={visible}
+      onClose={content.onCancel}
+      onAfterClose={onAfterClose}
+      dismissible={dismissible}
+    >
       <ConfirmContent {...content} />
     </BottomDrawer>
   )

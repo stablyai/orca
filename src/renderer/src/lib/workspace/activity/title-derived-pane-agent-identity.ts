@@ -16,6 +16,7 @@ export const TITLE_AGENT_LABEL_TO_TYPE: Record<string, AgentType> = {
   Devin: 'devin',
   ZCode: 'zcode',
   Jcode: 'jcode',
+  'Gajae Code': 'gajae-code',
   Antigravity: 'antigravity',
   OpenCode: 'opencode',
   'OpenCode 2': 'opencode2',

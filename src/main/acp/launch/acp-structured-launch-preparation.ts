@@ -72,6 +72,7 @@ export async function prepareAcpLaunch<
     spec: {
       command: string
       managedRuntime?: Pick<NonNullable<AcpLaunchSpec['managedRuntime']>, 'label'>
+      startSharedProcess?: AcpLaunchSpec['startSharedProcess']
       account: Pick<AcpLaunchSpec['account'], 'prepare'>
       launchAccount?: Pick<NonNullable<AcpLaunchSpec['launchAccount']>, 'directLoginRevision'>
     }
@@ -118,6 +119,8 @@ export async function prepareAcpLaunch<
         next = { ...next, preparedAccount }
       }
     }
+    await (next.kept ? undefined : spec.startSharedProcess?.(next))
+    closedBeforeSpawn()
     check?.(next, true)
     return await applyAcpSessionStore(next, closedBeforeSpawn, preparationFailure)
   } catch (error) {

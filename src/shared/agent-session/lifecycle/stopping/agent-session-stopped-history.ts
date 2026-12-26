@@ -99,13 +99,15 @@ function deliveryBytes(words: string): number {
   return wordsBytes(words) + STOPPED_MESSAGE_FRAMING_BYTES
 }
 
-/** Structural candidate; body and size policy remain in the shared selector. */
+/** Structural candidate; body and size policy remain in the shared selector. A message kept as a
+ *  waiting card is delivered by that card itself, so it is not replayed ahead of another send. */
 export function stoppedHistoryCandidate(submission: AgentJournalSubmission): boolean {
   return (
     submission.acceptedSequence !== undefined &&
     submission.origin === 'client' &&
     submission.source?.kind === 'user' &&
     submission.queuedMessageId === undefined &&
+    submission.keptAsQueuedMessageId === undefined &&
     withdrawnUnwritten(submission)
   )
 }

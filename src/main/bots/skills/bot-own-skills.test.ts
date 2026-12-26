@@ -43,6 +43,17 @@ describe('bot own skills on Windows Antigravity', () => {
     await rm(root, { recursive: true, force: true })
   })
 
+  it('exposes the bot-owned skill in the GJC project root and in Settings', async () => {
+    await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage', 'Read the queue.'))
+    await linkBotOwnSkills(home, { agent: 'gajae-code' })
+    expect(await readFile(join(home, '.gjc', 'skills', 'triage', 'SKILL.md'), 'utf8')).toContain(
+      'Read the queue.'
+    )
+    expect((await botOwnSkillsView(home)).skills).toEqual([
+      expect.objectContaining({ name: 'triage', loadedBy: ['claude', 'agents', 'gajae-code'] })
+    ])
+  })
+
   it('replaces an existing skill link to skills/<name>, never external links or user folders', async () => {
     const linkType = process.platform === 'win32' ? 'junction' : 'dir'
     await writeText(home, 'skills/triage/SKILL.md', skillDoc('triage'))
