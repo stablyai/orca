@@ -5,7 +5,7 @@ import {
   ITEM_WAIT_ENDED_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../shared/bot-runtime-capabilities'
-import { AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY } from '../../../shared/automations/automation-runtime-capabilities'
+import { AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
 import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../../shared/git/commands/git-commit-action'
 import { GIT_GRAPH_TAB_CAPABILITY } from '../../../shared/source-control/runtime/git-graph-capabilities'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'

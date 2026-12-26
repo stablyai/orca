@@ -26,7 +26,7 @@ import { AutomationBotAgentField } from './AutomationBotAgentField'
 import { AutomationBotEventsField } from './AutomationBotEventsField'
 import { openBotHomeTab, useBotThreadReplies } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
-import { hostAnswersThreads } from '../../../../../shared/automation-event-triggers'
+import { hostAnswersThreads } from '#shared/automation-event-triggers'
 import { botEventsHaveThreads } from '../../../../../shared/automations/bot-automation-target-edit'
 
 const SETTINGS_SIDEBAR_CLASS =

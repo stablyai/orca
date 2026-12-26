@@ -1,14 +1,14 @@
 // Starts automations on group messages the chat apps connected to this host hear, by Slack's rules: a
 // person's new top-level message, or a reply in a thread the rule names, in a group the owner is in.
 import { randomUUID } from 'node:crypto'
-import type { Automation } from '../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   AutomationLocalChatTrigger,
   AutomationRunEvent,
   LocalChatEventSource
-} from '../../shared/automation-event-triggers'
-import { isLocalChatTrigger } from '../../shared/automation-event-triggers'
-import type { Bot } from '../../shared/bot-types'
+} from '#shared/automation-event-triggers'
+import { isLocalChatTrigger } from '#shared/automation-event-triggers'
+import type { Bot } from '#shared/bot-types'
 import type { EventStartGate } from '../automations/automation-trigger-runs'
 
 export type LocalMessageTriggers = {

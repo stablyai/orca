@@ -1,5 +1,5 @@
 // What a Feishu/Lark group message is to automations: its refs, who and where, and the owner's membership.
-import { botLarkApps, type Bot } from '../../shared/bot-types'
+import { botLarkApps, type Bot } from '#shared/bot-types'
 import {
   startHeardMessageRuns,
   type LocalMessageTriggers

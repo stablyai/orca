@@ -1,10 +1,10 @@
 // A client from before a rule's source counts it as a missing connector and throws naming it, so it
 // gets each automation without those rules. Local callers and newer clients see all.
-import { isLocalChatTrigger } from '../../../shared/automation-event-triggers'
-import { isGoogleTrigger } from '../../../shared/automation-google-triggers'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import { AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY } from '../../../shared/automations/automation-runtime-capabilities'
-import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../../../shared/google/google-connect-types'
+import { isLocalChatTrigger } from '#shared/automation-event-triggers'
+import { isGoogleTrigger } from '#shared/automation-google-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import { AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
+import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
 import type { RpcContext } from './core'
 
 export function automationForClient<A extends Pick<Automation, 'on'>>(

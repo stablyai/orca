@@ -1,10 +1,7 @@
 // Automations on group messages: a missed guard here starts runs in a loop, twice, or on a group its
 // owner isn't in.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type {
-  AutomationEventTrigger,
-  AutomationRunEvent
-} from '../../shared/automation-event-triggers'
+import type { AutomationEventTrigger, AutomationRunEvent } from '#shared/automation-event-triggers'
 import type { EventStartGate } from '../automations/automation-trigger-runs'
 import { connectorTriggers } from '../connector-cloud/connector-triggers'
 import type { LocalMessageTriggers } from '../local-connectors/message-triggers'

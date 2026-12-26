@@ -3,9 +3,9 @@ import {
   isLocalChatTrigger,
   type AutomationEventTrigger,
   type AutomationLocalChatTrigger
-} from '../../shared/automation-event-triggers'
-import { withTriggerNames } from '../../shared/automation-trigger-filters'
-import type { Bot } from '../../shared/bot-types'
+} from '#shared/automation-event-triggers'
+import { withTriggerNames } from '#shared/automation-trigger-filters'
+import type { Bot } from '#shared/bot-types'
 import { getLocalChatActions, type LocalChatActionRuntime } from './chat-actions'
 
 export type LocalTriggerRole = 'place' | 'subject' | 'person'
