@@ -6,6 +6,7 @@ import {
   resolveTabTitleAfterPaneClose,
   shouldClearLaunchAgentForClosedPane
 } from '../../layout/close/terminal-pane-close-identity'
+import { clearTerminalFontSizeOverride } from '../../appearance/terminal-font-size-overrides'
 import { releaseTerminalScrollIntentKey } from '../../../../lib/pane-manager/terminal-scroll/terminal-scroll-intent-key-store'
 import { parkedWatchersByTabId } from './terminal-parked-watcher-registry'
 
@@ -26,6 +27,7 @@ export function collapseParkedTerminalLeaf(tabId: string, leafId: string, ptyId?
   }
   state.setTabLayout(tabId, detached.sourceLayout)
   releaseTerminalScrollIntentKey(leafId)
+  clearTerminalFontSizeOverride(leafId)
   const activeLeafId = detached.sourceLayout.activeLeafId
   const activePtyId = activeLeafId
     ? detached.sourceLayout.ptyIdsByLeafId?.[activeLeafId]
