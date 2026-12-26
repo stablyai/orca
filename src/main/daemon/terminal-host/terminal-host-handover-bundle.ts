@@ -1,3 +1,10 @@
+import { isManagedShellLifecycleHandoverState } from '../../managed-shell-lifecycle'
+import {
+  validateShellLifecycleStateLease,
+  registerImportedShellLifecycleStateLease,
+  SHELL_LIFECYCLE_BINDING_ENV,
+  SHELL_LIFECYCLE_STATE_ENV
+} from '../../managed-shell-lifecycle-state-file'
 import { rememberPtyCellSize } from '../../pty/resize-native-pty'
 import type { FileHandle, open } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -24,7 +31,7 @@ export type TerminalHostHandoverBundle =
       automaticSessionIds?: string[]
     }
   | {
-      version: 2
+      version: 2 | 3
       handoverId?: string
       killedTombstones: string[]
       automaticSessionIds?: string[]
@@ -60,6 +67,7 @@ export function isHandoverBundleHeader(value: unknown): value is TerminalHostHan
   }
   return (
     value.version === 2 ||
+    value.version === 3 ||
     (value.version === 1 && 'sessions' in value && Array.isArray(value.sessions))
   )
 }
@@ -83,17 +91,17 @@ export function isValidHandoverRecord(value: unknown): value is HandoverSessionR
 
 export async function forEachHandoverBundleLine(
   handle: FileHandle,
-  onLine: (line: string, index: number) => void
+  onLine: (line: string, index: number) => void | Promise<void>
 ): Promise<void> {
   const buf = Buffer.allocUnsafe(READ_CHUNK_BYTES)
   const decoder = new StringDecoder('utf8')
   const parts: string[] = []
   let offset = 0
   let index = 0
-  const emit = (raw: string): void => {
+  const emit = async (raw: string): Promise<void> => {
     const line = raw.endsWith('\r') ? raw.slice(0, -1) : raw
     if (line) {
-      onLine(line, index)
+      await onLine(line, index)
       index += 1
     }
   }
@@ -108,7 +116,7 @@ export async function forEachHandoverBundleLine(
     let nl = chunk.indexOf('\n', start)
     while (nl !== -1) {
       const piece = chunk.slice(start, nl)
-      emit(parts.length > 0 ? `${parts.join('')}${piece}` : piece)
+      await emit(parts.length > 0 ? `${parts.join('')}${piece}` : piece)
       parts.length = 0
       start = nl + 1
       nl = chunk.indexOf('\n', start)
@@ -122,7 +130,7 @@ export async function forEachHandoverBundleLine(
     parts.push(tail)
   }
   if (parts.length > 0) {
-    emit(parts.join(''))
+    await emit(parts.join(''))
   }
 }
 
@@ -131,9 +139,9 @@ export async function validateHandoverBundle(
   handle: FileHandle
 ): Promise<TerminalHostHandoverBundle> {
   let header: TerminalHostHandoverBundle | null = null
-  let isV2 = false
-  let v2RecordCount = 0
-  await forEachHandoverBundleLine(handle, (line, index) => {
+  let streamed = false
+  let recordCount = 0
+  await forEachHandoverBundleLine(handle, async (line, index) => {
     const parsed: unknown = JSON.parse(line)
     if (index === 0) {
       if (!isHandoverBundleHeader(parsed)) {
@@ -141,25 +149,39 @@ export async function validateHandoverBundle(
       }
       if (
         parsed.version === 1 &&
-        (parsed.sessions.length === 0 || !parsed.sessions.every(isValidHandoverRecord))
+        (parsed.sessions.length === 0 ||
+          !parsed.sessions.every((r) => isValidHandoverRecord(r) && r.shellLifecycle === undefined))
       ) {
         throw new Error('Invalid handover session record')
       }
       header = parsed
-      isV2 = parsed.version === 2
+      streamed = parsed.version !== 1
       return
     }
-    if (isV2) {
+    if (streamed) {
       if (!isValidHandoverRecord(parsed)) {
         throw new Error('Invalid handover session record')
       }
-      v2RecordCount += 1
+      const lifecycle = parsed.shellLifecycle
+      if (lifecycle !== undefined) {
+        if (
+          header?.version !== 3 ||
+          !lifecycle ||
+          !isManagedShellLifecycleHandoverState(lifecycle.filter)
+        ) {
+          throw new Error('Invalid shell lifecycle handover')
+        }
+        if (lifecycle.lease !== undefined) {
+          await validateShellLifecycleStateLease(lifecycle.lease)
+        }
+      }
+      recordCount += 1
     }
   })
   if (!header) {
     throw new Error('Unsupported handover bundle format')
   }
-  if (isV2 && v2RecordCount === 0) {
+  if (streamed && recordCount === 0) {
     throw new Error('Empty handover bundle')
   }
   return header
@@ -201,6 +223,15 @@ export function adoptHandoverSessionRecord(params: {
       initialFgPgid: rustLive?.fgPgid ?? pty.fgPgid,
       initialUtf8Carry: pty.utf8CarryBase64 ? Buffer.from(pty.utf8CarryBase64, 'base64') : undefined
     })
+    const env: Record<string, string> = pty.shellPathEnv ? { PATH: pty.shellPathEnv } : {}
+    const lifecycle = record.shellLifecycle
+    if (lifecycle) {
+      env[SHELL_LIFECYCLE_BINDING_ENV] = lifecycle.filter.binding
+    }
+    if (lifecycle?.lease) {
+      registerImportedShellLifecycleStateLease(lifecycle.lease)
+      env[SHELL_LIFECYCLE_STATE_ENV] = lifecycle.lease.path
+    }
     if (pty.cell) {
       rememberPtyCellSize(handle, pty.cell)
     }
@@ -215,11 +246,12 @@ export function adoptHandoverSessionRecord(params: {
       ...(record.wslDistro ? { wslDistro: record.wslDistro } : {}),
       uncHost: pty.shellCwd ? extractUncShareHost(pty.shellCwd) : undefined,
       ...(record.ownerBackend ? { ownerBackend: record.ownerBackend } : {}),
+      handoverShellLifecycle: lifecycle?.filter,
       subprocess: createDaemonPtySubprocessHandle({
         process: handle,
         shellPath: pty.shellPath,
         spawnCwd: pty.shellCwd,
-        env: pty.shellPathEnv ? { PATH: pty.shellPathEnv } : {},
+        env,
         startupCommandDeliveredInShellArgs: pty.startupCommandDeliveredInShellArgs,
         reportsChildExitStatus: pty.reportsChildExitStatus,
         sessionId: record.sessionId,

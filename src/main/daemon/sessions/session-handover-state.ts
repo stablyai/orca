@@ -1,3 +1,5 @@
+import type { ManagedShellLifecycleHandoverState } from '../../managed-shell-lifecycle'
+import type { ShellLifecycleLeaseReceipt } from '../../managed-shell-lifecycle-state-file'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
@@ -51,6 +53,10 @@ export type HandoverRustPtyRecord = {
 }
 
 export type HandoverSessionRecord = {
+  shellLifecycle?: {
+    filter: ManagedShellLifecycleHandoverState
+    lease?: ShellLifecycleLeaseReceipt
+  }
   sessionId: string
   incarnationId: string
   terminalHandle?: string

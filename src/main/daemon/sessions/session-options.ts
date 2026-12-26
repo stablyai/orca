@@ -1,3 +1,4 @@
+import type { ManagedShellLifecycleHandoverState } from '../../managed-shell-lifecycle'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
@@ -9,6 +10,7 @@ export type SessionOptions = {
   sessionId: string
   /** Preserved across live daemon handover so attached clients match the same incarnation. */
   incarnationId?: string
+  handoverShellLifecycle?: ManagedShellLifecycleHandoverState
   /** Pre-populated VT checkpoint and output sequence for live daemon handover hydration. */
   handoverOutput?: OutputPlaneHandoverHydration
   /** The shell outlived another daemon, so it may have sent OSC 133 marks this session never saw. */

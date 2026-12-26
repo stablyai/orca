@@ -1,5 +1,6 @@
 import type { TerminalForegroundObservation } from './terminal-foreground-observation'
 import type { RemoteForegroundEvidence } from '../foreground/foreground-process-evidence'
+import type { HostShellLifecycleObservation } from '../../../terminal-shell-lifecycle'
 import { errorMessage } from '../../../errors/error-message'
 
 /** Keep unverifiable distinct from no-children; legacy booleans collapsed failed inspection and Windows relay defaults into false, bypassing close guards. */
@@ -15,6 +16,7 @@ export type ClientOnlyUnverifiableReason =
 
 /** Forbid host identity on renderer-only verdicts so transport failures cannot masquerade as host observations. */
 export type ClientOnlyUnverifiableInspection = {
+  shellLifecycle?: never
   foregroundProcess: null
   hasChildProcesses: false
   verdict: 'unverifiable'
@@ -35,6 +37,7 @@ export type ClientOnlyUnverifiableInspection = {
 
 /** Compatibility-shaped host/local inspection returned by the inspect RPC. */
 export type HostProcessInspection = {
+  shellLifecycle?: HostShellLifecycleObservation
   foregroundObservation?: TerminalForegroundObservation
   foregroundProcess: string | null
   hasChildProcesses: boolean
@@ -93,6 +96,7 @@ export function classifyTerminalProcessInspectionFailure(
     message.includes('terminal_exited') ||
     message.includes('terminal_gone') ||
     message.includes('no_connected_pty') ||
+    message.startsWith('Session not found: ') ||
     /PTY\s+"[^"]+"\s+not found/i.test(message)
   ) {
     return 'terminal_gone'
@@ -115,6 +119,9 @@ export function classifyTerminalProcessInspectionFailure(
     return 'old_host'
   }
   if (
+    (error instanceof Error &&
+      (error.name === 'DaemonConnectionLostError' ||
+        error.name === 'DaemonRequestNotWrittenError')) ||
     code === 'CONNECTION_LOST' ||
     code === 'DISPOSED' ||
     code === 'socket_closed' ||
