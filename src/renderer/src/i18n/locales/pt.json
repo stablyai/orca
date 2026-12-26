@@ -158,8 +158,7 @@
       "changedFiles": "Um resumo dos arquivos alterados entre a branch e sua base.",
       "patch": "O diff da branch em relação à base usado para gerar os detalhes do PR.",
       "firstPrompt": "A primeira solicitação do usuário neste espaço de trabalho ou chat.",
-      "assistantMessage": "A resposta inicial do agente, quando disponível no Orca.",
-      "linkedIssue": "O número da issue do GitHub vinculada a este espaço de trabalho. Fica vazio quando não há issue do GitHub vinculada (incluindo espaços vinculados ao GitLab). Prefira modelos com instruções: \"Fixes #{linkedIssue}\" isolado vira \"Fixes #\" quando não há vínculo."
+      "assistantMessage": "A resposta inicial do agente, quando disponível no Orca."
     },
     "textGeneration": {
       "errors": {
@@ -7917,7 +7916,7 @@
             "355868ac19": "Presets de Sparse Checkout",
             "2e216fbad2": "Local da Worktree",
             "ea22e2187e": "Caminhos Compartilhados de Worktree",
-            "aced2fc1be": "Comando Personalizado de Issue do GitHub",
+            "aced2fc1be": "Comando Personalizado de Issue",
             "7a89e2dc09": "Runtime do Projeto",
             "b1b5a4139d": "Configurações MCP",
             "7f380f89ea": "Nome de Exibição",
@@ -8404,7 +8403,7 @@
           "issueCommandWslStopped": "A distribuição WSL {{distro}} está parada. Abra um terminal nela para ver ou editar este comando.",
           "bfdb1266ce": "Script de Arquivamento",
           "1c17e751c4": "Quando Executar a Configuração",
-          "da00f141c2": "Comando Personalizado de Issue do GitHub",
+          "da00f141c2": "Comando Personalizado de Issue",
           "88c6d1e54a": "Origem do Comando",
           "01bdba296f": "Hooks de Worktree",
           "1ecf0b115a": "Script de Configuração",
@@ -8412,7 +8411,7 @@
           "yamlNotDetected": "Nenhum <yaml>orca.yaml</yaml> detectado",
           "yamlNotDetectedDescription": "Adicione um para compartilhar scripts com sua equipe.",
           "copyTemplate": "Copiar modelo",
-          "saveIssueCommandFailed": "Falha ao salvar o comando de issue do GitHub."
+          "saveIssueCommandFailed": "Falha ao salvar o comando de issue."
         },
         "RepositoryPane": {
           "15a99d9b9f": "Caminhos relativos são resolvidos a partir da raiz deste projeto.",

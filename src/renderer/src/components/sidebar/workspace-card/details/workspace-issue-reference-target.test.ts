@@ -29,4 +29,19 @@ describe('resolveWorkspaceIssueReferenceProps', () => {
       })
     ).toEqual({ gitlabProject: { host: 'git.acme.dev', path: 'team/app' } })
   })
+  it('ignores a same-forge item from another project after a number-only relink', () => {
+    const staleItem = {
+      provider: 'gitlab' as const,
+      type: 'issue' as const,
+      number: 3,
+      title: 'Old',
+      url: 'https://git.acme.dev/team/old/-/issues/3'
+    }
+    const workspace = { linkedIssue: null, linkedGitLabIssue: 7, linkedWorkItem: staleItem }
+    expect(resolveWorkspaceIssueReferenceProps(workspace, null)).toEqual({})
+    const current = { ...staleItem, number: 7, url: 'https://git.acme.dev/team/app/-/issues/7' }
+    expect(
+      resolveWorkspaceIssueReferenceProps({ ...workspace, linkedItems: [current] }, null)
+    ).toEqual({ gitlabProject: { host: 'git.acme.dev', path: 'team/app' } })
+  })
 })

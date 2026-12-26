@@ -10670,7 +10670,7 @@
           "issueCommandWslStopped": "WSL ディストリビューション {{distro}} は停止しています。このコマンドを表示または編集するには、そこでターミナルを開いてください。",
           "bfdb1266ce": "アーカイブスクリプト",
           "1c17e751c4": "セットアップをいつ実行するか",
-          "da00f141c2": "カスタム GitHub Issue コマンド",
+          "da00f141c2": "カスタム Issue コマンド",
           "88c6d1e54a": "コマンドソース",
           "01bdba296f": "ワークツリーフック",
           "1ecf0b115a": "セットアップスクリプト",
@@ -10678,7 +10678,7 @@
           "yamlNotDetected": "<yaml>orca.yaml</yaml> は検出されませんでした",
           "yamlNotDetectedDescription": "追加すると、スクリプトをチームと共有できます。",
           "copyTemplate": "テンプレートをコピー",
-          "saveIssueCommandFailed": "GitHub Issue コマンドの保存に失敗しました。"
+          "saveIssueCommandFailed": "Issue コマンドの保存に失敗しました。"
         },
         "RepositoryIconPicker": {
           "2b7d27b93c": "{{value0}} リポジトリカラーを使用する",
@@ -12961,7 +12961,7 @@
             "355868ac19": "スパースチェックアウトプリセット",
             "2e216fbad2": "ワークツリーの場所",
             "ea22e2187e": "ワークツリー共有パス",
-            "aced2fc1be": "カスタム GitHub Issue コマンド",
+            "aced2fc1be": "カスタム Issue コマンド",
             "7a89e2dc09": "プロジェクトのランタイム",
             "b1b5a4139d": "MCP 構成",
             "7f380f89ea": "表示名",
@@ -27680,8 +27680,7 @@
       "changedFiles": "このブランチとベースブランチの間で変更されたファイルの概要です。",
       "patch": "PR の詳細の生成に使う、このブランチとベースブランチの差分です。",
       "firstPrompt": "このワークスペースまたはチャットでの最初のユーザーの依頼です。",
-      "assistantMessage": "Orca が取得できる場合の、Agent の最初の応答です。",
-      "linkedIssue": "このワークスペースにリンクされた GitHub Issue の番号です。GitHub Issue がリンクされていない場合は空です（GitLab にリンクされたワークスペースを含む）。指示を含むテンプレートを使ってください。リンクがない場合、単独の「Fixes #{linkedIssue}」は「Fixes #」になります。"
+      "assistantMessage": "Orca が取得できる場合の、Agent の最初の応答です。"
     },
     "textGeneration": {
       "errors": {

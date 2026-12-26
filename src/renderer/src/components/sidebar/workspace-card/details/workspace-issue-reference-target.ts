@@ -11,53 +11,68 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 
 export type IssueReferenceProps = { githubRepo?: RepoSlug; gitlabProject?: ProjectSlug }
 
-type Forge = 'github' | 'gitlab'
+type LinkedIssues = Pick<
+  Worktree,
+  'linkedIssue' | 'linkedGitLabIssue' | 'linkedWorkItem' | 'linkedItems'
+>
 
-function currentIssueProvider(
-  workspace: Pick<Worktree, 'linkedIssue' | 'linkedGitLabIssue'>
-): Forge | null {
-  const github = isLinkedIssueNumber(workspace.linkedIssue)
-  const gitlab = isLinkedIssueNumber(workspace.linkedGitLabIssue)
-  return github === gitlab ? null : github ? 'github' : 'gitlab'
-}
-
-function propsFromUrl(
-  provider: string | undefined,
-  url: string | undefined,
-  current: Forge | null
-): IssueReferenceProps | null {
-  if (!url || (current && provider !== current)) {
+function currentIssue(
+  workspace: LinkedIssues
+): { provider: 'github' | 'gitlab'; number: number } | null {
+  const { linkedIssue, linkedGitLabIssue } = workspace
+  const github = isLinkedIssueNumber(linkedIssue)
+  const gitlab = isLinkedIssueNumber(linkedGitLabIssue)
+  if (github === gitlab) {
     return null
   }
-  if (provider === 'github') {
-    const slug = parseGitHubIssueOrPRLink(url)?.slug
+  return github
+    ? { provider: 'github', number: linkedIssue }
+    : gitlab
+      ? { provider: 'gitlab', number: linkedGitLabIssue }
+      : null
+}
+
+function propsFromLink(
+  link: { provider: string; url?: string } | null | undefined
+): IssueReferenceProps | null {
+  if (!link?.url) {
+    return null
+  }
+  if (link.provider === 'github') {
+    const slug = parseGitHubIssueOrPRLink(link.url)?.slug
     return slug ? { githubRepo: slug } : null
   }
-  if (provider === 'gitlab') {
-    const slug = parseGitLabIssueOrMRLink(url)?.slug
+  if (link.provider === 'gitlab') {
+    const slug = parseGitLabIssueOrMRLink(link.url)?.slug
     return slug ? { gitlabProject: slug } : null
   }
   return null
 }
 
 /** Where a bare `#123` in a workspace note resolves. Only a stored URL proves the host
- *  (GHES, self-hosted GitLab); a source that disagrees with the currently linked issue's
- *  forge is stale, so the note renders plain text rather than a wrong link. */
+ *  (GHES, self-hosted GitLab). A stored item that is not the currently linked issue is stale,
+ *  so the note renders plain text rather than a wrong link. */
 export function resolveWorkspaceIssueReferenceProps(
-  workspace:
-    | Pick<Worktree, 'linkedIssue' | 'linkedGitLabIssue' | 'linkedWorkItem'>
-    | null
-    | undefined,
+  workspace: LinkedIssues | null | undefined,
   review: { provider: string; url?: string } | null | undefined
 ): IssueReferenceProps {
   if (!workspace) {
     return {}
   }
-  const current = currentIssueProvider(workspace)
-  const item = workspace.linkedWorkItem
+  const current = currentIssue(workspace)
+  if (!current) {
+    return propsFromLink(workspace.linkedWorkItem) ?? propsFromLink(review) ?? {}
+  }
+  const item = [workspace.linkedWorkItem, ...(workspace.linkedItems ?? [])].find(
+    (candidate) =>
+      candidate?.type === 'issue' &&
+      candidate.provider === current.provider &&
+      candidate.number === current.number &&
+      candidate.url
+  )
   return (
-    propsFromUrl(item?.provider, item?.url, current) ??
-    propsFromUrl(review?.provider, review?.url, current) ??
+    propsFromLink(item) ??
+    (review?.provider === current.provider ? propsFromLink(review) : null) ??
     {}
   )
 }

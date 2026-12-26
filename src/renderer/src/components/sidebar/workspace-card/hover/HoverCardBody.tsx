@@ -62,10 +62,6 @@ export function HoverCardBody({
   const menuScope = React.useContext(WorktreeContextMenuPortalScope)
   const hostOff = useWslHostOffForRepo(repo)
   const stayed = useStayedWorkspace(workspace?.id, { withClosed: true })
-  const issueReferenceProps = React.useMemo(
-    () => resolveWorkspaceIssueReferenceProps(workspace, props.review),
-    [workspace, props.review]
-  )
   const title = props.workspaceTitle || props.branchName
   const taskActions = getWorktreeCardTaskActions(closeHover, props)
   const dismissing = (handler: ((event: React.MouseEvent) => void) | undefined) =>
@@ -150,7 +146,7 @@ export function HoverCardBody({
           </HoverCardGlyph>
           <CommentMarkdownAsync
             content={comment ?? ''}
-            {...issueReferenceProps}
+            {...resolveWorkspaceIssueReferenceProps(workspace, props.review)}
             className="min-w-0 flex-1 break-words text-xs leading-4 text-foreground [&_.comment-md-p+.comment-md-p]:mt-1 [&_.comment-md-p]:block"
             // Mirrors remark-breaks so the fallback keeps the note's line count.
             fallbackClassName="whitespace-pre-wrap"

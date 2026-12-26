@@ -157,6 +157,7 @@ export function getRepositoryGitHooksSearchParts(
         [
           repo.displayName,
           ['auto.components.settings.repository.search.2011a6a4f2', 'github issue command'],
+          ['auto.components.settings.repository.search.gitlabIssueCommand', 'gitlab issue command'],
           ['auto.components.settings.repository.search.66b584bd6c', 'issue command'],
           ['auto.components.settings.repository.search.ec70364df2', 'workflow'],
           ['auto.components.settings.commit.message.ai.search.3766941527', 'agent'],
