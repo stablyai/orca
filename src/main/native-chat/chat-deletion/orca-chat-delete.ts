@@ -14,7 +14,7 @@ import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/li
 import { botOfSession } from '../../bots/chats/bot-session-tabs'
 import { handOverBotChatToHome } from '../../bots/runs/bot-side-chat-handover'
 import type { Bot } from '../../../shared/bot-types'
-import { withoutBotChatPins } from '../../../shared/bots/chats/bot-chat-pins'
+import { withoutBotChatPins } from '#shared/bots/chats/bot-chat-pins'
 import { withoutBotHome } from '../../../shared/bots/chats/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { DeletedChatConversation } from './deleted-chats'

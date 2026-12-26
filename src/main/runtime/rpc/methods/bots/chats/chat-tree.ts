@@ -4,11 +4,8 @@ import {
   type BotChatOrigin,
   type BotChatTreeChat
 } from '../../../../../../shared/bots/chat-tree/bot-chat-tree'
-import {
-  botChatPinChange,
-  withBotChatPins
-} from '../../../../../../shared/bots/chats/bot-chat-pins'
-import type { BotHomeOf } from '../../../../../../shared/bots/chats/bot-home-of'
+import { botChatPinChange, withBotChatPins } from '#shared/bots/chats/bot-chat-pins'
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import {
   SHARE_BY_BOT,
   SHARE_SCOPED
