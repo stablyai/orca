@@ -30,7 +30,8 @@ export async function checkWslMovedDistro(
     return 'present'
   }
   const verdict = wslMovedDistroVerdict(await readWslDistroRegistrations(), distro, guids)
-  return verdict === 'unknown' && guids.length === 0 ? 'present' : verdict
+  // Nothing moved there, or no id to compare: an unreadable registry holds nothing up.
+  return verdict === 'unknown' && (guids.length === 0 || !finished) ? 'present' : verdict
 }
 
 /** For the move itself: a new GUID the user accepted with Move to host counts as the distro's own. */

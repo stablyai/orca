@@ -64,6 +64,7 @@ export type NewHostRigOptions = {
   automations?: { id: string; enabled: boolean }[]
   /** The record's state, with no answer given; a done distro answered "Don't ask again" when unset. */
   state?: WslMoveOrchestratorRecord['state']
+  userAsked?: true
   /** Linux paths the new distro has; every one when unset. */
   folders?: readonly string[]
 }
@@ -124,7 +125,8 @@ export function useNewHostRig() {
       attempts: 0,
       appVersion: '1.0.0',
       updatedAt: 0,
-      answer: options.state ? null : { choice: 'not-asked' }
+      answer: options.state ? null : { choice: 'not-asked' },
+      ...(options.userAsked ? { userAsked: true, userAskedAt: 0 } : {})
     }
     const ports = fakePorts({
       load: () => ({

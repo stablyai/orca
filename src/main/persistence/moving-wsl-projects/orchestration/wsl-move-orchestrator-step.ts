@@ -177,8 +177,12 @@ export async function runWslMoveOrchestratorStep(
     if (changedUnder(record)) {
       return
     }
-    if (verdict === 'unknown' && context.newHost === 'shown') {
-      commit(applyWslMoveNewHostRefused(record, { failed: 'registry-unreadable' }, now()))
+    if (verdict === 'unknown' && trigger === 'user') {
+      commit(
+        context.newHost === 'shown'
+          ? applyWslMoveNewHostRefused(record, { failed: 'registry-unreadable' }, now())
+          : apply(record, DISTRO_UNVERIFIED)
+      )
       return
     }
     record = commit(applyWslMovedDistroVerdict(record, verdict, now()))
@@ -214,6 +218,9 @@ export async function runWslMoveOrchestratorStep(
       }
       if (verdict === 'gone' && !finished) {
         return true
+      }
+      if (verdict === 'unknown' && record.state.kind === 'parked') {
+        return false
       }
       record = commit(
         verdict === 'unknown'

@@ -22,6 +22,8 @@ export function isWslMoveFailingRepeatedly({
     state.kind === 'backoff' &&
     state.waits === undefined &&
     state.reason !== 'wsl_move_finished_earlier_move' &&
+    // Nothing was tried, and Orca's own wait needs no one.
+    state.reason !== 'wsl_move_distro_unverified' &&
     (attempts >= 2 || (state.retries ?? 0) >= 3)
   )
 }

@@ -120,10 +120,11 @@ describe("the bridge move prompt's Not now and Don't ask again", () => {
     const moveToHost = (orchestrator: WslMoveOrchestrator) =>
       orchestrator.userAction('Ubuntu', 'move-to-new-host')
 
-    it('releases the old moves first, once, also after a second click', async () => {
+    it('releases the old moves first, once, also after a second click or an opened project', async () => {
       await duringCheck(async (orchestrator) => {
         await moveToHost(orchestrator)
         await moveToHost(orchestrator)
+        await orchestrator.trigger('Ubuntu', 'project-opened')
       })
       expect(ports.releaseForNewHost).toHaveBeenCalledTimes(1)
     })

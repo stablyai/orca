@@ -33,8 +33,8 @@ const TRIGGERS: WslMoveOrchestratorTrigger[] = [
 
 describe('a distro replaced while one of its projects is still on this computer', () => {
   const { rig, chain, rowOf, start, hostGuid } = useNewHostRig()
-  const oneLeft = (state?: WslMoveOrchestratorState) =>
-    start({ host: nothingHeld, rows: [rowOf('repo-1'), rowOf('repo-2')], state })
+  const oneLeft = (state?: WslMoveOrchestratorState, userAsked?: true) =>
+    start({ host: nothingHeld, rows: [rowOf('repo-1'), rowOf('repo-2')], state, userAsked })
 
   describe.each(STATES)('$kind', (state) => {
     it.each(TRIGGERS)('%s offers it and reaches no host', async (trigger) => {
@@ -62,6 +62,38 @@ describe('a distro replaced while one of its projects is still on this computer'
     expect(ports.prepareHost).not.toHaveBeenCalled()
     expect(ports.settleMove).not.toHaveBeenCalled()
     expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced' })
+  })
+
+  it.each(TRIGGERS)('offers it for a postponed move the user asked for: %s', async (trigger) => {
+    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
+    const { ports, orchestrator } = oneLeft({ kind: 'deferred', blockers: [], rechecks: 0 }, true)
+    await orchestrator.trigger('Ubuntu', trigger)
+    expect(ports.start).not.toHaveBeenCalled()
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced' })
+    expect(orchestrator.list()[0]?.userAsked).toBeUndefined()
+  })
+
+  it.each(TRIGGERS)('moves nothing while the registry cannot be read: %s', async (trigger) => {
+    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
+    const { ports, orchestrator } = oneLeft({ kind: 'deferred', blockers: [], rechecks: 0 })
+    ports.checkMovedDistro = async () => 'unknown'
+    await orchestrator.trigger('Ubuntu', trigger)
+    expect(ports.prepareHost).not.toHaveBeenCalled()
+    expect(ports.start).not.toHaveBeenCalled()
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({
+      kind: 'backoff',
+      reason: 'wsl_move_distro_unverified'
+    })
+  })
+
+  it('keeps Not now when an interrupted move cannot be told from the registry', async () => {
+    const notNow = { kind: 'parked', reason: 'not-now', until: 1e15 } as const
+    const { ports, orchestrator } = oneLeft(notNow)
+    ports.unsettledMove = () => 'in-doubt'
+    ports.checkMovedDistro = async () => 'unknown'
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.settleMove).not.toHaveBeenCalled()
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual(notNow)
   })
 
   it('waits when the registry cannot be read, asking less and less often', async () => {

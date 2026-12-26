@@ -44,9 +44,10 @@ it('takes the name for another distro even while the old one goes on under a new
   expect(await check('old')).toBe('replaced')
 })
 
-it('cannot tell while the registry is unreadable, unless there is no id to compare', async () => {
+it('cannot tell while the registry is unreadable, unless nothing moved or there is no id to compare', async () => {
   registrations.mockResolvedValue(null)
   expect(await check('new')).toBe('unknown')
+  expect(await checkWslMovedDistro('/unused', 'Ubuntu', null)).toBe('present')
   savedHost.mockResolvedValue(null)
   expect(await check()).toBe('present')
   expect(await checkWslMovedDistro('/unused', 'Ubuntu', null)).toBe('present')
