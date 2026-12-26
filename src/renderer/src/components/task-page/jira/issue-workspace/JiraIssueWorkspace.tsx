@@ -67,20 +67,18 @@ export default function JiraIssueWorkspace({
     issueLoading,
     labelsDraft,
     labelsSource,
+    loadedRequestKeyRef,
     optimisticCommentsRef,
     pendingField,
     priorities,
     requestIdRef,
-    commentDraft,
-    commentSubmitting,
-    setCommentDraft,
-    setCommentSubmitting,
     setFullIssue,
     setLabelsDraft,
     setLabelsSource,
     setPendingField,
     setTitleDraft,
-    titleDraft
+    titleDraft,
+    unsentComment
   } = useJiraIssueWorkspaceData({ issue, owner, requestKey })
   const displayed = fullIssue ?? issue
   const siteId = displayed?.siteId ?? undefined
@@ -90,15 +88,12 @@ export default function JiraIssueWorkspace({
     displayed?.key
   ])
   const handleSubmitComment = useJiraIssueCommentSubmission({
-    commentDraft,
-    commentSubmitting,
     displayed,
+    loadedRequestKeyRef,
     optimisticCommentsRef,
     owner,
-    requestIdRef,
-    setCommentDraft,
-    setCommentSubmitting,
-    setComments
+    setComments,
+    unsentComment
   })
   useJiraIssueMutationState({
     scope: requestKey,
@@ -253,9 +248,9 @@ export default function JiraIssueWorkspace({
             />
 
             <JiraIssueCommentComposer
-              commentDraft={commentDraft}
-              setCommentDraft={setCommentDraft}
-              commentSubmitting={commentSubmitting}
+              commentDraft={unsentComment.body}
+              setCommentDraft={unsentComment.setBody}
+              commentSubmitting={unsentComment.sending}
               handleSubmitComment={() => void handleSubmitComment()}
             />
           </div>

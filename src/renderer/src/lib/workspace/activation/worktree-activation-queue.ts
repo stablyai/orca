@@ -16,6 +16,7 @@ export type MobileWake = Pick<Wake, 'onSessionLaunched' | 'skipClaimKeys'> & {
 type PendingWake = Pick<MobileWake, 'skipClaimKeys' | 'onSessionLaunched'> & {
   claims: ReadonlyMap<string, string>
   placedClaims: Map<string, string>
+  readers: Set<Activation>
   release: () => void
 }
 type Activation = {
@@ -24,7 +25,6 @@ type Activation = {
   desktopRequested: boolean
   wake?: PendingWake
   hasFreshClaims: boolean
-  phoneRequested: boolean
 }
 
 const inFlight = new Map<string, Activation>()
@@ -61,6 +61,7 @@ function rememberWake(
     skipClaimKeys,
     claims,
     placedClaims,
+    readers: new Set<Activation>(),
     release: () => {
       unsubscribe()
       if (pendingWakes.get(owner) === pending) {
@@ -97,9 +98,9 @@ export function queueWorktreeActivation(
     existing.desktopRequested ||= !mobileWake
     if (mobileWake) {
       existing.hasFreshClaims = true
-      existing.phoneRequested = true
     }
     existing.wake = wake ?? existing.wake
+    existing.wake?.readers.add(existing)
     return existing.gate
   }
 
@@ -134,11 +135,8 @@ export function queueWorktreeActivation(
     // The sweep may retire the original pane before resuming a newer record
     // for the same conversation. Freeze the surviving claims for this sweep.
     const requested = new Set(mobile.claims.values())
-    // A separate desktop activation can reuse the wake, but not its placed sessions.
-    if (request.phoneRequested) {
-      for (const claim of mobile.placedClaims.values()) {
-        requested.add(claim)
-      }
+    for (const claim of mobile.placedClaims.values()) {
+      requested.add(claim)
     }
     return {
       onSessionLaunched: mobile.onSessionLaunched,
@@ -179,8 +177,10 @@ export function queueWorktreeActivation(
       return 'blocked' as const
     })
     .finally(() => {
-      // Retain placed sessions through the one retry, never beyond this phone open.
-      if (request.phoneRequested && request.wake) {
+      // A returning desktop may already be reading inventory for this wake.
+      // Drop placed sessions only after the last overlapping read settles.
+      request.wake?.readers.delete(request)
+      if (request.wake && request.wake.readers.size === 0) {
         request.wake.placedClaims.clear()
         if (!request.wake.claims.size && pendingWakes.get(owner) === request.wake) {
           request.wake.release()
@@ -195,9 +195,9 @@ export function queueWorktreeActivation(
     gate,
     desktopRequested: !mobileWake,
     hasFreshClaims: Boolean(mobileWake),
-    phoneRequested: Boolean(mobileWake),
     wake
   }
+  wake?.readers.add(request)
   inFlight.set(worktreeId, request)
   return gate
 }
