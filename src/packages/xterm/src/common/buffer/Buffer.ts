@@ -640,7 +640,8 @@ export class Buffer extends Disposable implements IBuffer {
     this._isClearing = false;
   }
 
-  public addMarker(y: number): Marker {
+  // Orca: followReflow moves the marker with its cells when widening merges its row, instead of disposing it.
+  public addMarker(y: number, followReflow?: boolean): Marker {
     const marker = new Marker(y);
     this.markers.push(marker);
     marker.register(this.lines.onTrim(amount => {
@@ -658,7 +659,11 @@ export class Buffer extends Disposable implements IBuffer {
     marker.register(this.lines.onDelete(event => {
       // Delete the marker if it's within the range
       if (marker.line >= event.index && marker.line < event.index + event.amount) {
-        marker.dispose();
+        if (followReflow && event.reflow) {
+          marker.line = event.index - 1;
+        } else {
+          marker.dispose();
+        }
       }
 
       // Shift the marker if it's after the deleted range
