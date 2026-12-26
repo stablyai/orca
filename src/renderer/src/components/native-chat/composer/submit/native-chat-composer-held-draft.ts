@@ -1,6 +1,6 @@
 import { holdNativeChatSend } from '../../session/status/native-chat-held-sends'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { admitNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 
 /** Keeps the draft for the agent's return as the text it would send, its pastes resolved, so clearing the draft loses
