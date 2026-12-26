@@ -1,4 +1,4 @@
-// Guards the repeated-report re-render: a working agent's repeated report moves only its clocks, yet each one rebuilt and
+// Guards #84181: a working agent's repeated report moves only its clocks, yet each one rebuilt and
 // re-rendered every row of the Threads and Agents lists.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
