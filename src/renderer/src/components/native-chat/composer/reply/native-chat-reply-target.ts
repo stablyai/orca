@@ -3,9 +3,9 @@
 // reply, nothing another window does changes it, and a reload starts with none.
 
 import { useSyncExternalStore } from 'react'
-import type { NativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { nativeChatReplyExcerpt, nativeChatReplyQuoteOf } from './native-chat-reply-quote'
-import { resolveNativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-memory'
+import { resolveNativeChatComposerDraftOwner } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import type { NativeChatReplySource } from './native-chat-reply-context'
 
 export type NativeChatReplyTarget = {

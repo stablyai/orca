@@ -56,6 +56,7 @@
     "lib": {
       "rateLimits": {
         "errors": {
+          "antigravityAccountUnconfirmed": "Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.",
           "antigravityAgyReported": "Antigravity usage is not available. agy reported: {{detail}}",
           "antigravityAgyReportedExit": "Antigravity usage is not available. agy reported (exit {{code}}): {{detail}}",
           "antigravityCliStartFailed": "Antigravity usage is not available. The Antigravity CLI could not be started: {{error}}.",
@@ -68,7 +69,6 @@
           "antigravityProxyAuthRequired": "Antigravity usage is not available. The network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.",
           "antigravityQuotaUnreadable": "Antigravity usage is not available. The CLI could not read this account’s quota.",
           "antigravityRateLimited": "Antigravity usage is not available right now. The Antigravity API is rate-limiting this account.",
-          "antigravityAccountUnconfirmed": "Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.",
           "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
           "antigravityServerError": "Antigravity usage is not available right now. The Antigravity API returned a server error.",
           "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
@@ -717,7 +717,9 @@
       "taskCount_one": "{{count}} task",
       "taskCount_other": "{{count}} tasks",
       "workerCount_one": "{{count}} worker",
-      "workerCount_other": "{{count}} workers"
+      "workerCount_other": "{{count}} workers",
+      "workflowCount_one": "{{count}} workflow",
+      "workflowCount_other": "{{count}} workflows"
     },
     "lookAroundOff": {
       "meta_one": "The last look failed",
@@ -1153,34 +1155,6 @@
       "hours_other": "{{count}}h",
       "minutes_one": "{{count}}m",
       "minutes_other": "{{count}}m"
-    },
-    "backgroundTask": {
-      "countAgents_one": "{{count}} agent",
-      "countAgents_other": "{{count}} agents",
-      "countMonitors_one": "{{count}} monitor",
-      "countMonitors_other": "{{count}} monitors",
-      "countShell_one": "{{count}} shell",
-      "countShell_other": "{{count}} shells",
-      "countTasks_one": "{{count}} task",
-      "countTasks_other": "{{count}} tasks",
-      "countWorkflows_one": "{{count}} workflow",
-      "countWorkflows_other": "{{count}} workflows",
-      "headerTotalCount_one": "{{count}} background task",
-      "headerTotalCount_other": "{{count}} background tasks",
-      "stateBlockedCount_one": "{{value0}} blocked",
-      "stateBlockedCount_other": "{{value0}} blocked",
-      "stateDoneCount_one": "{{value0}} done",
-      "stateDoneCount_other": "{{value0}} done",
-      "stateIdleCount_one": "{{value0}} stopped",
-      "stateIdleCount_other": "{{value0}} stopped",
-      "stateMonitoringCount_one": "{{value0}} monitoring",
-      "stateMonitoringCount_other": "{{value0}} monitoring",
-      "stateUnverifiableCount_one": "{{value0}} with status unavailable",
-      "stateUnverifiableCount_other": "{{value0}} with status unavailable",
-      "stateWaitingCount_one": "{{value0}} waiting",
-      "stateWaitingCount_other": "{{value0}} waiting",
-      "stateWorkingCount_one": "{{value0}} working",
-      "stateWorkingCount_other": "{{value0}} working"
     },
     "bulkTabClose": {
       "confirm_one": "Close {{count}} tab",

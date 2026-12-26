@@ -170,7 +170,9 @@ export async function wakeReusedSleptAgent(
   if (placed.structuredSession || workerChat) {
     return null
   }
-  const incarnation = runtime.sleptAgentProcessIncarnation(placed.terminalHandle)
+  const incarnation = runtime.sleptAgents.paneForHandle(placed.terminalHandle)
+    ? runtime.getTerminalProcessIncarnation(placed.terminalHandle)
+    : null
   await runtime.wakeSleptAgentHandle(placed.terminalHandle, { timeoutMs })
   return incarnation
 }

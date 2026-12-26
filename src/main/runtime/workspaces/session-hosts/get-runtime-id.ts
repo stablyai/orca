@@ -11,14 +11,57 @@ import {
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { RuntimeFederationOperations } from '../../orchestration/federation/runtime-federation-operations'
-import type { RuntimeWorkspaceSelectors } from '../workspace-selectors'
+import {
+  floatingWorkspaceToWorktree,
+  isFloatingWorkspaceId
+} from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { RuntimeRestartRecovery } from '../../orchestration/terminal-authority/runtime-restart-recovery'
+import {
+  TerminalSurfaceIdentity,
+  type ExactPersistedTerminalSurface,
+  type ExactTerminalSurface
+} from '../persisted-surfaces/terminal-surface-identity'
+import { MobileSessionSurfaceMembership } from '../../session-tabs/restoration/mobile-session-surface-membership'
+import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import {
+  failedWorktreeRemovals,
+  pendingWorktreeRemovals
+} from '../../../workspaces/removal/worktree-removal-table'
 import { twinRepoRouteListingToken } from './twin-repo-session-host'
 
-export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeFederationOperations {
-  protected abstract buildResolvedWorktreeForHost(
-    ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
-  ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
+export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeRestartRecovery {
+  private readonly terminalSurfaceIdentity = new TerminalSurfaceIdentity({
+    getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+    getOwnWorkspaceSession: (worktreeId) => this.getOwnWorkspaceSessionForWorktree(worktreeId),
+    isGraphReady: () => this.graphStatus === 'ready',
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    paneOf: (pty) => this.paneOfPty(pty),
+    getHandle: (ptyId) => this.handleByPtyId.get(ptyId),
+    getTab: (tabId) => this.tabs.get(tabId),
+    getLeaf: (tabId, leafId) => this.leaves.get(this.getLeafKey(tabId, leafId)),
+    getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId)
+  })
+
+  protected readonly sessionSurfaceMembership = new MobileSessionSurfaceMembership({
+    getSnapshot: (worktreeId) => this.mobileSessionTabsByWorktree.get(worktreeId),
+    getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
+    hasTopologyRevision: (repoId) => this.terminalTopologyRevisionByRepoId.has(repoId),
+    hasPersistedSurface: (worktreeId, tabId, leafId) =>
+      this.terminalSurfaceIdentity.isPersisted(worktreeId, tabId, leafId),
+    getMainOwnedWorkspaces: () => startedMainTerminalSurfaces(this)?.ownedWorkspaces(),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    paneOf: (pty) => this.paneOfPty(pty)
+  })
+
+  protected hasExactPersistedTerminalSurfaceIdentity(
+    expected: ExactPersistedTerminalSurface
+  ): boolean {
+    return this.terminalSurfaceIdentity.matchesPersisted(expected)
+  }
+
+  protected hasExactTerminalSurfaceIdentity(expected: ExactTerminalSurface): boolean {
+    return this.terminalSurfaceIdentity.matchesLive(expected)
+  }
 
   getRuntimeId(): string {
     return this.runtimeId
@@ -63,6 +106,16 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeFederationOpera
     return (
       this.workspaceSessions.getHostIdsForTab(worktreeId, tabId)[0] ??
       this.workspaceSessions.getHostId(worktreeId)
+    )
+  }
+
+  /** Automatic restores re-lock a Windows leftover. A renamed checkout no longer owns this path. */
+  protected isRemovingTabWorkspace(worktreeId: string, tabId: string): boolean {
+    return (
+      (pendingWorktreeRemovals.ownsCheckout(worktreeId) ||
+        failedWorktreeRemovals.ownsCheckout(worktreeId)) &&
+      executionHostOfPartition(this.getWorkspaceSessionHostIdForTab(worktreeId, tabId)) ===
+        LOCAL_EXECUTION_HOST_ID
     )
   }
 
@@ -112,6 +165,9 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeFederationOpera
     worktreeId: string,
     hostId: ExecutionHostId
   ): { workspace: string; repo?: string } | null {
+    if (isFloatingWorkspaceId(worktreeId)) {
+      return { workspace: floatingWorkspaceToWorktree('').displayName }
+    }
     const folder = parseWorkspaceKey(worktreeId)
     if (folder?.type === 'folder') {
       const name = this.store?.getFolderWorkspace?.(folder.folderWorkspaceId)?.name
@@ -119,7 +175,7 @@ export abstract class OrcaRuntimeWithGetRuntimeId extends RuntimeFederationOpera
     }
     const worktree =
       this.resolvedWorktrees.lookup(hostId, worktreeId) ??
-      this.buildResolvedWorktreeForHost(worktreeId, hostId)
+      this.worktreeCatalog.forHost(worktreeId, hostId)
     if (!worktree?.displayName) {
       return null
     }

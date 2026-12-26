@@ -1,4 +1,4 @@
-import { currentDraftScope } from '../../drafts/native-chat-launch-draft-source'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 
 // Capture ownership before tab removal can erase it.
 export const chipScopes = new Map<string, string>()

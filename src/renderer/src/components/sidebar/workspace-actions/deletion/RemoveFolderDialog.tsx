@@ -17,7 +17,7 @@ import {
   isRuntimeOwnedSshTargetId,
   normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { countOpenRepoTerminalTabs } from '@/store/repos/repo-worktree-ids'
+import { countOpenRepoChatTabs, countOpenRepoTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
@@ -28,6 +28,10 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
+import {
+  wslMoveOpenChatsClose,
+  wslMoveRemoveLeavesHistory
+} from '@/components/wsl-move/wsl-move-left-out-copy'
 
 // NUL cannot occur in project names, so translated name-token splitting is unambiguous.
 const NAME_TOKEN = '\u0000'
@@ -45,6 +49,9 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const displayName = typeof modalData.displayName === 'string' ? modalData.displayName : ''
   const hostId =
     typeof modalData.hostId === 'string' ? normalizeExecutionHostId(modalData.hostId) : null
+
+  /** Set by the WSL move dialog when the distro's host has a project at the same folder. */
+  const alsoOnWslHost = typeof modalData.alsoOnWslHost === 'string' ? modalData.alsoOnWslHost : null
 
   // Remote files remain on the named host’s disk; ghost-host labels explain where recovery is possible.
   const sshConnectionId = useAppStoreKey(
@@ -122,6 +129,11 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           }
         )
 
+  const openChatCount = useAppStoreFields(
+    ['worktreesByRepo', 'detectedWorktreesByRepo', 'unifiedTabsByWorktree'],
+    (s) => (alsoOnWslHost && repoId && hostId ? countOpenRepoChatTabs(s, repoId, hostId) : 0)
+  )
+
   // Translate the whole sentence for reorderable locales, then restore emphasis at the name sentinel.
   const description =
     onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
@@ -181,6 +193,16 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           ) : null}
           {openTerminalWarning ? (
             <p className="text-xs font-medium text-foreground">{openTerminalWarning}</p>
+          ) : null}
+          {openChatCount > 0 ? (
+            <p className="text-xs font-medium text-foreground">
+              {wslMoveOpenChatsClose(openChatCount, t)}
+            </p>
+          ) : null}
+          {alsoOnWslHost ? (
+            <p className="text-xs text-muted-foreground">
+              {wslMoveRemoveLeavesHistory(alsoOnWslHost, t)}
+            </p>
           ) : null}
         </DialogHeader>
         <RemovalUnsavedFilesNotice targets={unsavedTargets} enabled={isOpen} />

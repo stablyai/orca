@@ -4,7 +4,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
 import { ColumnResizeHandle } from '@/components/ui/column-resize-handle'
-import { CSV_MAX_COLUMN_WIDTH, CSV_MIN_COLUMN_WIDTH } from './columns/csv-column-width-limits'
+import {
+  CSV_MAX_COLUMN_WIDTH,
+  CSV_MIN_COLUMN_WIDTH
+} from '@/lib/editor/csv/csv-column-width-limits'
 import { CsvCellValue } from './CsvCellValue'
 import { csvCellIsSelected, type CsvCellSelection } from './csv-cell-selection'
 import type { CsvGridInteraction } from './csv-grid-interaction'

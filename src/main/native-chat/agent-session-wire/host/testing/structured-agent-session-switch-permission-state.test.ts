@@ -1,7 +1,7 @@
 import * as handoff from '../../operations/structured-agent-session-provider-handoff'
 import { expect, it, vi } from 'vitest'
 import type { AgentChatPermissionChoice } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { createConfiguredPermissionMode } from '../../../../bots/bot-provider-switch-sync'
+import { createConfiguredPermissionMode } from '../../../../bots/chats/bot-provider-switch-sync'
 import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
 import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'

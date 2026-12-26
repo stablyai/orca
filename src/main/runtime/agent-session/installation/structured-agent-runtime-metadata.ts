@@ -1,3 +1,5 @@
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   hasReplayAccountIdentity,
@@ -19,6 +21,7 @@ import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-struc
 import { CLAUDE_CLI_CONVERSATIONS } from '../../../claude/claude-cli-conversations'
 import { CODEX_CLI_CONVERSATIONS } from '../../../codex/history/journal-views/codex-cli-conversations'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
+import { followsDesktopClaudeSelection } from '../../../claude/structured/launch/claude-launch-account'
 import { supportsClaudeStructuredLocation } from '../../../claude/structured/launch/claude-structured-location-support'
 import { supportsAcpStructuredLocation } from '../../../acp/session/acp-structured-location-support'
 import { PI_RPC_RUNTIME_METADATA } from '../../../pi/rpc-runtime-metadata'
@@ -217,8 +220,9 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
       modelCatalog: claudeModelCatalogDiscovery,
       ...CLAUDE_CLI_CONVERSATIONS,
       supportsLocation: supportsClaudeStructuredLocation,
-      // Without a router a launch keeps the record's home (resolveClaudeStructuredLaunchHome).
-      launchFollowsSelection: () => getClaudeProfileRouter() !== undefined,
+      // With neither, a launch keeps the record's home (prepareClaudeLaunchAccount).
+      launchFollowsSelection: (launchEnv) =>
+        getClaudeProfileRouter() !== undefined || followsDesktopClaudeSelection(launchEnv),
       resolveAccountHome: async ({ launchEnv, location, purpose }, services) =>
         agentSessionAccountHome(
           CLAUDE_STRUCTURED_AGENT,
@@ -259,4 +263,15 @@ export function supportedStructuredSeedOptions(
   return Object.fromEntries(
     Object.entries(options ?? {}).filter(([key]) => definition?.restingOptions.acceptsKey(key))
   )
+}
+
+/** Use the registered definition to pin account home; reads/create must not install the host just to inspect it. */
+export function requireRegisteredStructuredAgent(agent: StructuredAgentId) {
+  const definition = structuredAgentRuntimeMetadata(agent)?.definition
+  if (!definition) {
+    throw agentSessionRefusalError('structured_agent_session_unsupported', {
+      reason: 'hostUnsupported'
+    })
+  }
+  return definition
 }

@@ -105,7 +105,7 @@ export class PairedRuntimeBrowserNetworkTransport {
   }
 
   private async startTransport(): Promise<BrowserNetworkTunnelClient> {
-    // Never dialled while its WSL host is held down idle, first open or reconnect (E9).
+    // Never dialled while its WSL host is held down idle, first open or reconnect.
     const heldDown = browserHostIdleStopRefusal(this.options.environmentId)
     if (heldDown) {
       throw heldDown

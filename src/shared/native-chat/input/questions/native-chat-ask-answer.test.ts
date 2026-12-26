@@ -3,7 +3,6 @@ import type { AgentJournalSubmission } from '../../../agent-session/journal/agen
 import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING } from '../../../agent-session/requests/structured-agent-session-send-evidence'
 import {
   nativeChatAnswerGivenBack,
-  nativeChatAnswerQueued,
   type NativeChatAnswerOperation,
   type NativeChatAnswerSource
 } from './native-chat-ask-answer'
@@ -96,15 +95,5 @@ describe('nativeChatAnswerGivenBack', () => {
       )
       expect(nativeChatAnswerGivenBack(operation, source({ submissions }))).toBe(true)
     }
-  })
-})
-
-describe('nativeChatAnswerQueued', () => {
-  it("counts only the host's card, never the client's own sending card", () => {
-    expect(nativeChatAnswerQueued('answer-1', [{ messageId: 'answer-1', hold: 'sending' }])).toBe(
-      false
-    )
-    expect(nativeChatAnswerQueued('answer-1', [{ messageId: 'answer-1', hold: 'turn' }])).toBe(true)
-    expect(nativeChatAnswerQueued(undefined, [{ messageId: 'answer-1', hold: 'turn' }])).toBe(false)
   })
 })

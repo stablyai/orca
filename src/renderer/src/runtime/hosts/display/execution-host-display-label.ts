@@ -16,10 +16,11 @@ import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktre
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { selectRuntimeAwareSshTargetLabel } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 import type { AppState } from '@/store/types'
+import type { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
-import type { SharedBotHostView } from '../../../../../shared/bots/shared-bot-hosts'
+import type { SharedBotHostView } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 
 /** Every store field the label reads, for a component that follows only these. */
 export const EXECUTION_HOST_LABEL_FIELDS = [
@@ -108,7 +109,13 @@ export function selectExecutionHostDisplayLabel(
 }
 
 /** Return null for contested ownership; unresolved-owner is routing bookkeeping, never a user-visible machine name. */
-export function selectWorktreeHostDisplayLabel(state: AppState, worktreeId: string): string | null {
+export function selectWorktreeHostDisplayLabel(
+  state: Pick<
+    AppState,
+    (typeof workspaceOwnerKeys)[number] | (typeof EXECUTION_HOST_LABEL_FIELDS)[number]
+  >,
+  worktreeId: string
+): string | null {
   const hostId = getExecutionHostIdForWorktree(state, worktreeId)
   if (isUnresolvedOwnerHostId(hostId)) {
     return null

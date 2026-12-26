@@ -6,11 +6,12 @@ import {
 } from '../../../provider-process/provider-executable-missing'
 import { initializeCodexAppServerConnection } from '../codex-app-server-handshake'
 import { isCodexRelayReplay } from '../codex-app-server-relay'
+import type { KeptProviderRelay } from '../../../provider-relay/app-provider-relays'
+import { isUnexpectedCodexServerExit } from '../codex-server-exit-cause'
 import {
-  providerRelayQuitting,
-  type KeptProviderRelay
-} from '../../../provider-relay/app-provider-relays'
-import { reportCodexSharedServerProblem } from '../codex-server-launch-telemetry'
+  reportCodexServerStarted,
+  reportCodexSharedServerProblem
+} from '../codex-server-launch-telemetry'
 import type { CodexSharedServer } from './codex-shared-server'
 import { codexFrameThreadId } from './codex-shared-server-frames'
 import { retiringHungCodexServers } from './codex-shared-server-hang-watch'
@@ -54,6 +55,8 @@ export async function startCodexSharedServer(
   relayed: CodexSharedServerRelayed | undefined
 ): Promise<void> {
   let initialized = false
+  let counted = false
+  let reattached = false
   let initializeExit: { error: Error; exit: CodexAppServerExit } | undefined
   const open = retiringHungCodexServers(connect, server)
   const connection = await open(server.spec.launch, {
@@ -103,21 +106,18 @@ export async function startCodexSharedServer(
       if (!initialized && exit?.expected === false) {
         initializeExit = { error, exit }
       }
-      const expectedDaemonStop =
-        !exit?.endedBy && (exit?.relayStop === 'idle-stopped' || exit?.relayStop === 'cap-stopped')
       if (
         initialized &&
-        (exit?.expected !== true || exit.endedBy !== undefined) &&
-        !expectedDaemonStop &&
+        (counted || reattached) &&
         !server.exited &&
-        !providerRelayQuitting() &&
         !server.keep.toDaemon &&
         !server.keep.isHandedOff &&
-        server.physicalConnection?.relay?.handedOff?.() !== true
+        isUnexpectedCodexServerExit(exit, server.physicalConnection?.relay?.handedOff?.() === true)
       ) {
         reportCodexSharedServerProblem(
           exit?.endedBy ? 'protocol_failure' : 'crashed',
-          codexSharedServerProblemFacts(server, 'running', { error, exit })
+          codexSharedServerProblemFacts(server, 'running', { error, exit }),
+          counted
         )
       }
       server.exitedWith(error)
@@ -133,11 +133,17 @@ export async function startCodexSharedServer(
     server.keep.serverStartTimeMs = (await readProcessStartTimeMs(connection.pid)) ?? undefined
   }
   try {
+    // The native chat pool negotiates once; individual leases never send initialize to Codex.
     server.initializeResult = await initializeCodexAppServerConnection(
       connection,
-      INITIALIZE_TIMEOUT_MS
+      INITIALIZE_TIMEOUT_MS,
+      { mcpApps: true }
     )
     initialized = true
+    reattached = connection.relay?.reattached === true
+    if (!reattached && !server.exited) {
+      counted = reportCodexServerStarted('shared', Boolean(connection.relay))
+    }
   } catch (error) {
     // A server that never initialized serves nobody; the next chat gets a fresh one.
     server.draining = true
