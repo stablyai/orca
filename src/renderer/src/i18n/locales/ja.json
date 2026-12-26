@@ -87,8 +87,7 @@
       "appearance": "外観",
       "notifications": "通知",
       "keyboardShortcuts": "キーボードショートカット",
-      "privacySecurity": "プライバシーとセキュリティ",
-      "usageAccounts": "使用状況とアカウント"
+      "privacySecurity": "プライバシーとセキュリティ"
     },
     "chat": {
       "launch": {
@@ -2057,7 +2056,11 @@
       "hostReadFailed": "{{host}} からスキル公開設定を読み込めませんでした。",
       "hostUnsupported": "{{host}} でスキルを共有するには、新しい Orca が必要です。{{host}} の Orca を更新してください。"
     },
+    "orcaAccount": {
+      "optional": "（任意）"
+    },
     "linkedAccounts": {
+      "description": "共有されたボットが、各サービス上であなたを識別できるようになります。",
       "unlink": "連携を解除",
       "linkAccount": "アカウントを連携",
       "anotherAccount": "別のアカウント",
@@ -4455,6 +4458,7 @@
         "createWorkspace": "ワークスペースを作成"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "PR がマージキューに追加されました",
         "closeTitle": "PR #{{number}} を閉じますか？",
         "mergeLabel": "マージコミットを作成",
         "mergeTitle": "マージコミットを作成して PR #{{number}} をマージしますか？",
@@ -14558,11 +14562,11 @@
           "reportingDisclosure": "「デバイス」ビューには、Orca のバージョン、リリースチャンネル、デバイス名、プラットフォーム、アップデートの状態、Orca がインストールできなかった必須プラグイン、デバイスが最後にレポートした日時が表示されます。",
           "benefitsTitle": "アカウントに含まれています",
           "artifactsTitle": "アーティファクトの共有",
-          "artifactsDescription": "HTML ファイルと Markdown ファイルを公開し、すべての共有リンクを Orca から管理します。",
+          "artifactsDescription": "HTML ファイルと Markdown ファイルを、誰でも開けるリンクとして公開します。",
           "relayTitle": "Orca Relay",
-          "relayDescription": "モバイル回線または任意の Wi-Fi 経由で Orca Mobile をこのデスクトップに接続します。",
+          "relayDescription": "どのネットワークからでも、スマートフォンでこのデスクトップに接続できます。",
           "skillsTitle": "スキルの共有",
-          "skillsDescription": "一覧に載らないリンクでスキルを共有し、他のデバイスにインストールします。",
+          "skillsDescription": "スキルをリンクで送り、他のデバイスにインストールします。",
           "keywordAccount": "アカウント",
           "keywordLogin": "ログイン",
           "keywordLogout": "ログアウト",
