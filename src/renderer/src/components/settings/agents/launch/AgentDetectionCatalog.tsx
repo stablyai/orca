@@ -162,12 +162,13 @@ export function AgentDetectionCatalog({
             }
             action={
               installed ? (
-                <>
+                <div className="flex flex-wrap items-center">
                   {order?.length ? (
                     <Button
                       type="button"
                       variant="ghost-muted"
                       size="xs"
+                      className="h-7"
                       onClick={() => saveOrder([])}
                     >
                       {t('tabBar.createRow.reset', 'Reset Order')}
@@ -197,7 +198,7 @@ export function AgentDetectionCatalog({
                       ? t('auto.components.settings.AgentsPane.c9b33eb5c0', 'Refreshing…')
                       : t('auto.components.settings.AgentsPane.0d9e293a02', 'Refresh')}
                   </Button>
-                </>
+                </div>
               ) : undefined
             }
           >
