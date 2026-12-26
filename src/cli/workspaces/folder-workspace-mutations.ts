@@ -28,6 +28,7 @@ import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
+import { muteAfterSet } from './worktree-notification-mute'
 import {
   callerStopUnsupportedError,
   findCallerInRemovalTarget
@@ -139,7 +140,24 @@ async function setFolderWorkspace(
   if (!updated.result.folderWorkspace) {
     throw folderGone(folderId, serverFlag)
   }
-  return showFolderWorkspace(client, folderId)
+  // Before the mute, so a connection lost during it still prints the saved result.
+  let shown: RuntimeRpcSuccess<RuntimeWorktreeSetResult>
+  try {
+    shown = await showFolderWorkspace(client, folderId)
+  } catch (error) {
+    // A failed readback must not skip the requested mute, nor hide that the update was saved.
+    const changed = await muteAfterSet(client, flags, key)
+    const mutedNote =
+      changed.notificationsMuted === undefined
+        ? ''
+        : ` and notifications ${changed.notificationsMuted ? 'muted' : 'unmuted'}`
+    console.error(
+      `error: the changes were saved${mutedNote}, but Orca could not show the folder workspace.`
+    )
+    throw error
+  }
+  const muted = await muteAfterSet(client, flags, key)
+  return { ...shown, result: { ...shown.result, ...muted } }
 }
 
 /** `worktree rm` on a folder workspace: Orca forgets it; the folder stays on disk. False for any other selector. */
