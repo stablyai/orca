@@ -97,7 +97,7 @@ const helper = spawn(process.execPath, [helperScript, grandchildScript, readyFil
 });
 let out = '';
 helper.stdout.on('data', (chunk) => { out += chunk.toString('utf8'); });
-helper.once('exit', () => {
+helper.once('close', () => {
   if (fs.existsSync(readyFile) && out.trim()) {
     process.stdout.write(out.trim() + '\\n');
   }
