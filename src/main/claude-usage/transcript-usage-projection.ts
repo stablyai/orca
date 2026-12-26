@@ -87,10 +87,20 @@ function maxTurnTokens(
   }
 }
 
+export function getClaudeUsageProjectionTimeZoneKey(): string | undefined {
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
+  const tz = process.env.TZ
+  if (!timeZone || timeZone === 'Etc/Unknown' || (!tz && /^[+-]/.test(timeZone))) {
+    return undefined
+  }
+  // Date can honor distinct POSIX TZ settings that Intl reports as the same offset.
+  return `${timeZone}|${tz ?? ''}`
+}
+
 export async function projectClaudeUsageScanFile(
   read: ClaudeUsageScanFile,
   worktreeLookup: Map<string, ClaudeUsageWorktreeRef>,
-  timeZone: string,
+  timeZone: string | undefined,
   claimKey: (key: string) => boolean,
   previous?: ClaudeUsagePersistedFile,
   deferredMaxima?: ReadonlyMap<string, ClaudeUsageTokenTotals>

@@ -18,6 +18,7 @@ import {
 } from './usage-aggregation'
 import {
   CLAUDE_USAGE_PROJECTION_VERSION,
+  getClaudeUsageProjectionTimeZoneKey,
   projectClaudeUsageScanFile
 } from './transcript-usage-projection'
 import { reconcileDeferredClaudeTokenMaxima } from './deferred-token-maxima'
@@ -46,7 +47,7 @@ async function planClaudeUsageFile(
   filePath: string,
   previous: ClaudeUsagePersistedFile | undefined,
   resumable: ReadonlySet<ClaudeUsagePersistedFile>,
-  timeZone: string
+  timeZone: string | undefined
 ): Promise<ClaudeUsageFilePlan> {
   const fileInfo = await getClaudeUsageProcessedFileStat(filePath)
   const validProjection =
@@ -56,6 +57,7 @@ async function planClaudeUsageFile(
     Array.isArray(previous.ownedDedupeKeys) &&
     typeof previous.hasDeferredClaims === 'boolean' &&
     previous.projectionVersion === CLAUDE_USAGE_PROJECTION_VERSION &&
+    timeZone !== undefined &&
     previous.projectionTimeZone === timeZone
   const previousId = previous?.physicalFileId ?? previous?.parseResumeState?.physicalFileId
   const reusable = Boolean(
@@ -97,7 +99,7 @@ export async function scanClaudeUsageFiles(
   dailyAggregates: ClaudeUsageDailyAggregate[]
 }> {
   const files = await listClaudeTranscriptFiles(profileDirs)
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const timeZone = getClaudeUsageProjectionTimeZoneKey()
   const normalized = normalizeClaudeUsageSourceFiles(previousProcessedFiles, verifiedSources)
   previousProcessedFiles = normalized.processedFiles
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))
