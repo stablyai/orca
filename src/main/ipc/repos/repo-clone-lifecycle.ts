@@ -93,7 +93,15 @@ export function registerRepoCloneHandlers(
 
   ipc.handle('repos:clone', async (event, requested: RepoCloneArgs): Promise<Repo> => {
     const args = { ...requested, url: cloneUrlFromGitHubPage(requested.url) }
-    const clonePath = await admitClonePath(store, deriveValidatedClonePath(args))
+    const { clonePath, saved } = await admitClonePath(
+      store,
+      deriveValidatedClonePath(args),
+      args.url
+    )
+    if (saved) {
+      emitRepoAdded('clone_url', true, true)
+      return saved
+    }
     // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()
     addPendingDesktopCloneController(pendingController)

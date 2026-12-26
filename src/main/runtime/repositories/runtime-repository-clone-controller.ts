@@ -128,7 +128,11 @@ export class RuntimeRepositoryCloneController {
       folderName
     })
     await refuseWslHostWindowsDrivePath(trimmedDestination)
-    const clonePath = await admitClonePath(store, requestedClonePath)
+    const { clonePath, saved } = await admitClonePath(store, requestedClonePath, trimmedUrl)
+    if (saved) {
+      cancellation?.seal()
+      return saved
+    }
     return runWithResolvedClonePathLock(
       clonePath,
       async ({ resolvedDestination, resolvedClonePath }) => {

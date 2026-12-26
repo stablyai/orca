@@ -151,13 +151,14 @@ export async function importNestedAsMultiRepoProject(args: {
   }
 
   const normalizedParent = normalizeRuntimePathForComparison(parentPath)
-  const existingAnchor = store
-    .getRepos()
-    .find(
-      (candidate) =>
-        getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
-        normalizeRuntimePathForComparison(candidate.path) === normalizedParent
-    )
+  const existingAnchor =
+    store
+      .getRepos()
+      .find(
+        (candidate) =>
+          getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
+          normalizeRuntimePathForComparison(candidate.path) === normalizedParent
+      ) ?? args.savedThroughWsl?.(parentPath)
   const addedRepos: Repo[] = []
   let anchorRepo = existingAnchor
   if (!anchorRepo) {
