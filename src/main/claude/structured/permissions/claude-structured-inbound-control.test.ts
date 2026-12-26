@@ -147,6 +147,10 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
       }
       const linkToOwn = await linkTo(own, '11111111-1111-4111-8111-111111111111')
       const linkToOther = await linkTo(other, '22222222-2222-4222-8222-222222222222')
+      const elsewhere = await mkdtemp(join(dir, 'elsewhere-'))
+      const outsideRoot = join(elsewhere, 'agent-session-attachments')
+      await symlink(store.rootDir, outsideRoot, 'junction')
+      const outside = join(outsideRoot, basename(dirname(own)), basename(own))
 
       const outcome = async (filePath: string, reason: object, readOnly?: ReadOnlySessionMode) => {
         const abort = new AbortController()
@@ -176,6 +180,8 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
 
       expect(await outcome(other, folder)).toBe('asked')
       expect(await outcome(linkToOther, folder)).toBe('asked')
+      // Refused by its text: resolving it could contact a network share the path names.
+      expect(await outcome(outside, folder)).toBe('asked')
       expect(await outcome(unsent, folder)).toBe('asked')
 
       const matchedAskRule = { source: 'policySettings', toolName: 'Read' }
