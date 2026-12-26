@@ -94,6 +94,18 @@ function useTitlebarControlFocusHandoff(controlsRef: React.RefObject<TitlebarCon
   }, [controlsRef])
 }
 
+// The logo button can disappear without unmounting the rest of the title bar.
+function handOffLogoFocus(button: HTMLButtonElement | null): (() => void) | undefined {
+  if (!button) {
+    return
+  }
+  return () => {
+    if (document.activeElement === button) {
+      requestAnimationFrame(() => restoreTitlebarFocus('toggle'))
+    }
+  }
+}
+
 function WorkspaceLogo(): React.JSX.Element {
   const t = useTranslate()
   const enabled = useAppStoreFields(
@@ -110,6 +122,7 @@ function WorkspaceLogo(): React.JSX.Element {
       <TooltipTrigger asChild>
         <button
           type="button"
+          ref={handOffLogoFocus}
           className="titlebar-icon-button titlebar-deselect"
           aria-label={label}
           onClick={deselectWorkspace}

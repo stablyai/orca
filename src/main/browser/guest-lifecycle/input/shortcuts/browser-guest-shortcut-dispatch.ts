@@ -100,6 +100,20 @@ function replaysRightSidebar({ input, action, page, keybindings, pageChord }: Gu
   )
 }
 
+// Replay only an assigned chord. A floating page must never deselect the workspace behind it.
+function replaysWorkspaceDeselect({ ctx, input, page, keybindings }: GuestKeyPress): boolean {
+  return (
+    page &&
+    keybindings?.['workspace.deselect'] !== undefined &&
+    !mayBeAltGraph(input) &&
+    !textInputOwnsComposition(input) &&
+    !shortcutProducesText(input, process.platform) &&
+    keybindingMatchesAction('workspace.deselect', input, process.platform, keybindings) &&
+    !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings) &&
+    ctx.resolveWorktreeId?.(ctx.browserTabId) !== FLOATING_TERMINAL_WORKTREE_ID
+  )
+}
+
 /** An IME composition keeps the key, as in the main window. */
 function forwardsDictation({ ctx, input, action }: GuestKeyPress): boolean {
   return (
@@ -234,7 +248,8 @@ export function forwardGuestShortcutInput(
       keybindings,
       ctx.isMobileEmulatorEnabled?.() ?? true
     ) ||
-    matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
+    matchesGuestReboundWorktreeChord(input, process.platform, keybindings) ||
+    replaysWorkspaceDeselect(press)
 
   // Why: a key Orca takes from the page as its own action runs a plugin bound to it instead, as in Orca's own UI.
   if (
