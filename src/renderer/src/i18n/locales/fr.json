@@ -34209,6 +34209,7 @@
       "deliveryUnconfirmed": "Livraison non confirmée",
       "starting": "Démarrage…",
       "notStarted": "Non démarré",
+      "noBotAsked": "Aucun bot n’a été sollicité. Mentionnez-en un avec @Nom ou modifiez le réglage « Réponses ».",
       "continuedInNextMessage": "Poursuivi avec votre message suivant",
       "renameThreadNeedsHostUpdate": "Mettez à jour Orca sur {{host}} pour renommer les fils.",
       "peerReadItems": "{{bot}} a lu une mise à jour de ses éléments",
