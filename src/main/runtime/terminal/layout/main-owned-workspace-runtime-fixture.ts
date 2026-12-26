@@ -153,8 +153,7 @@ export async function setupMainOwnedWorkspace(
         if (updates.mobileAutoRestoreFitMs !== undefined) {
           mobileAutoRestoreFitMs = updates.mobileAutoRestoreFitMs
         }
-      },
-      flushOrThrow: () => undefined
+      }
     })
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a close, rename and sleep reach.

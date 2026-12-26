@@ -20,6 +20,7 @@ import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-
 import { makeTestBot } from '../core/bot.test-fixture'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 // The owner's host: a shared bot whose home parents one worker worktree, and the owner's own repo,
 // worktree and folder beside it.
@@ -92,7 +93,7 @@ beforeEach(() => {
   }
   scanned = [WORKER, OWNERS, OWNERS_IN_AGENT_REPO]
   lineage = { [`worktree:${WORKER}`]: workerRecord(WORKER) }
-  runtime = new OrcaRuntimeService(fake(store))
+  runtime = new OrcaRuntimeService(fake(withInMemorySessions(store)))
   // The host's cached worktree scan, which the set reads.
   vi.spyOn(
     fake<{ snapshot: () => Promise<unknown> }>(runtime.worktreeCatalog),
