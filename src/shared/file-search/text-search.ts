@@ -42,7 +42,10 @@ const SEARCH_MAX_FILE_SIZE = 5 * 1024 * 1024
 export type SearchOptionsLike = Pick<
   SearchOptions,
   'caseSensitive' | 'wholeWord' | 'useRegex' | 'includePattern' | 'excludePattern'
->
+> & {
+  /** Replaces the include globs with an ignore file, plus the include's own negated globs. */
+  includeRules?: { ignoreFilePath: string; excludeGlobs: readonly string[] }
+}
 
 /** Use target . or one root-relative folder, with cwd at the search root so anchored globs match root-relative paths. */
 export function buildRgArgs(query: string, target: string, opts: SearchOptionsLike): string[] {
@@ -55,7 +58,10 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
     ...(opts.wholeWord ? ['--word-regexp'] : []),
     ...ripgrepPatternModeArgs(query, opts.useRegex),
-    ...toRgIncludeGlobs(opts.includePattern ?? '').flatMap((glob) => ['--glob', glob]),
+    ...(opts.includeRules ? ['--ignore-file', opts.includeRules.ignoreFilePath] : []),
+    ...(opts.includeRules?.excludeGlobs ?? toRgIncludeGlobs(opts.includePattern ?? '')).flatMap(
+      (glob) => ['--glob', glob]
+    ),
     // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
     ...toRgExcludeGlobs(opts.excludePattern ?? '', target !== '.').flatMap((glob) => [
       '--glob',
@@ -78,7 +84,8 @@ export function ingestRgJsonLine(
   rootPath: string,
   acc: SearchAccumulator,
   maxResults: number,
-  transformAbsPath?: (p: string) => string | null
+  transformAbsPath?: (p: string) => string | null,
+  includesPath?: (relativePath: string) => boolean
 ): 'continue' | 'stop' {
   if (acc.totalMatches >= maxResults) {
     return 'stop'
@@ -110,6 +117,9 @@ export function ingestRgJsonLine(
   }
   const absPath = resolveSearchResultPath(rootPath, mappedPath)
   const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
+  if (includesPath && !includesPath(relPath)) {
+    return 'continue'
+  }
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
   const lineNumber = data.line_number ?? 0
   for (const sub of ripgrepMatchRanges(lineContent, data.submatches ?? [], readOffset, () => {
