@@ -4797,16 +4797,16 @@
           "museNoAllowance": "Muse-Nutzung ist nicht verfügbar. Dieses Konto hat kein Muse-Abonnementkontingent.",
           "museAllowanceNotReported": "Muse-Nutzung ist nicht verfügbar. Muse hat kein Abonnementkontingent gemeldet.",
           "museUsageNotReported": "Muse hat in diesem Zeitfenster noch keine Nutzung gemeldet. Sie erscheint, sobald du Muse das nächste Mal verwendest.",
-          "opencodeGoFailedStatus": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{status}})",
-          "opencodeGoFailedNetwork": "OpenCode Go-Nutzungsanfrage fehlgeschlagen (Netzwerkfehler)",
-          "opencodeGoFailedErrorName": "OpenCode Go-Nutzungsanfrage fehlgeschlagen ({{errorName}})",
-          "opencodeGoUnparseable": "OpenCode Go-Nutzungsantwort konnte nicht geparst werden",
-          "opencodeGoNoSubscription": "Dieses OpenCode-Konto hat kein OpenCode Go-Abonnement. Abonniere unter opencode.ai, um die Go-Nutzung zu sehen.",
-          "opencodeConsoleSignInRejected": "OpenCode Console hat die gespeicherte Anmeldung abgelehnt. Öffne OpenCode und führe /connect aus, oder füge in den Einstellungen einen OpenCode Go-Schlüssel hinzu.",
-          "opencodeGoApiKeyRejected": "Der OpenCode Go-API-Schlüssel wurde abgelehnt. Führe in OpenCode /connect aus oder ersetze den Schlüssel in den Einstellungen.",
-          "opencodeGoCancelled": "OpenCode Go-Nutzungsanfrage abgebrochen",
-          "opencodeGoNoCredentials": "Kein OpenCode Go-API-Schlüssel oder Sitzungs-Cookie konfiguriert",
-          "opencodeCredentialDatabaseUnreadable": "Die OpenCode-Zugangsdatenbank konnte nicht gelesen werden, daher wurde OPENCODE_API_KEY nicht verwendet; es könnte ein Zen-Schlüssel sein. Füge deinen OpenCode Go-Schlüssel in den Einstellungen hinzu oder versuche es erneut.",
+          "opencodeGoFailedStatus": "OpenCode-Go-Nutzungsanfrage fehlgeschlagen ({{status}})",
+          "opencodeGoFailedNetwork": "OpenCode-Go-Nutzungsanfrage fehlgeschlagen (Netzwerkfehler)",
+          "opencodeGoFailedErrorName": "OpenCode-Go-Nutzungsanfrage fehlgeschlagen ({{errorName}})",
+          "opencodeGoUnparseable": "OpenCode-Go-Nutzungsantwort konnte nicht geparst werden",
+          "opencodeGoNoSubscription": "Dieses OpenCode-Konto hat kein OpenCode-Go-Abonnement. Abonniere unter opencode.ai, um die Go-Nutzung zu sehen.",
+          "opencodeConsoleSignInRejected": "OpenCode Console hat die gespeicherte Anmeldung abgelehnt. Öffne OpenCode und führe /connect aus, oder füge in den Einstellungen einen OpenCode-Go-Schlüssel hinzu.",
+          "opencodeGoApiKeyRejected": "Der OpenCode-Go-API-Schlüssel wurde abgelehnt. Führe in OpenCode /connect aus oder ersetze den Schlüssel in den Einstellungen.",
+          "opencodeGoCancelled": "OpenCode-Go-Nutzungsanfrage abgebrochen",
+          "opencodeGoNoCredentials": "Kein OpenCode-Go-API-Schlüssel oder Sitzungs-Cookie konfiguriert",
+          "opencodeCredentialDatabaseUnreadable": "Die OpenCode-Zugangsdatenbank konnte nicht gelesen werden, daher wurde OPENCODE_API_KEY nicht verwendet; es könnte ein Zen-Schlüssel sein. Füge deinen OpenCode-Go-Schlüssel in den Einstellungen hinzu oder versuche es erneut.",
           "antigravityRateLimited": "Antigravity-Nutzung ist derzeit nicht verfügbar. Die Antigravity-API begrenzt Anfragen für dieses Konto.",
           "antigravityNotEntitled": "Antigravity-Nutzung ist nicht verfügbar. Dieses Konto ist angemeldet, aber nicht für ein Antigravity-Kontingent berechtigt.",
           "antigravityServerError": "Antigravity-Nutzung ist derzeit nicht verfügbar. Die Antigravity-API hat einen Serverfehler zurückgegeben.",
@@ -6955,7 +6955,7 @@
           },
           "TerminalProcessExitOverlay": {
             "capacityTitle": "Konsolenlimit von Git Bash erreicht",
-            "capacityDetail": "Git Bash hat das Limit von 128 Konsolen erreicht. Ungenutzte Git Bash-Terminals schließen und dieses Terminal anschließend neu starten.",
+            "capacityDetail": "Git Bash hat das Limit von 128 Konsolen erreicht. Ungenutzte Git-Bash-Terminals schließen und dieses Terminal anschließend neu starten.",
             "failedTitle": "Terminal beendet",
             "endedDetail": "Das Terminal läuft nicht mehr.",
             "inputClosedTitle": "Terminal nimmt keine Eingaben mehr an",
@@ -11582,7 +11582,7 @@
           "e7a3ae8c4e": "Mobil",
           "174f4a3c6d": "Terminals und Agenten vom Smartphone aus steuern.",
           "682293cadf": "Die Orca Mobile-Schaltfläche oben in der linken Seitenleiste anzeigen.",
-          "d4f2b65f30": "Die Orca Mobile-Verknüpfung in der Seitenleiste anzeigen.",
+          "d4f2b65f30": "Die Orca-Mobile-Verknüpfung in der Seitenleiste anzeigen.",
           "49089c92b3": "Schaltfläche „Orca Mobile“ anzeigen",
           "signInOutro": ", dann melde dich unten an oder kopple es.",
           "accountAccessNote": "Smartphones, die bei deinem Konto angemeldet sind, können diesen Computer öffnen."
@@ -19075,7 +19075,7 @@
         "PhoneCarousel": {
           "96d651cb87": "Terminal-Sitzung",
           "93217b41c1": "Worktree-Liste",
-          "89c7713645": "Orca Mobile-Startbildschirm"
+          "89c7713645": "Orca-Mobile-Startbildschirm"
         },
         "mobile": {
           "platform": {
@@ -19472,7 +19472,7 @@
             "17cfdc3344": "Grep",
             "9923847785": "Read",
             "c0eb94125e": "Grenzfälle der Authentifizierung prüfen",
-            "431ca9842a": "Claude Code-Sitzung gestartet",
+            "431ca9842a": "Claude-Code-Sitzung gestartet",
             "000106adfe": "claude",
             "7d9f1d5f7d": "(0,8 s)",
             "944199e54a": "› Warenkorbsumme wird aktualisiert",
@@ -19678,7 +19678,7 @@
         "tips": {
           "CliFeatureTipVisual": {
             "badb4fc342": ">",
-            "22e62f3bab": "Claude Code-Sitzung gestartet"
+            "22e62f3bab": "Claude-Code-Sitzung gestartet"
           },
           "CmdJPaletteTipDialog": {
             "rebindInSettings": "Das Tastenkürzel lässt sich jederzeit unter <link>Einstellungen → Tastenkürzel</link> ändern."
@@ -21636,7 +21636,7 @@
           "unknownHost": "dieser Host",
           "hostLoading": "Host wird geladen…",
           "hostLoadingDetail": "Es wird darauf gewartet, dass {{hostLabel}} seine Automatisierungen meldet.",
-          "hostError": "Automatisierungen von {{hostLabel}} konnten nicht geladen werden",
+          "hostError": "Automatisierungen konnten nicht geladen werden ({{hostLabel}})",
           "hostUnavailableDetail": "Der Host konnte nicht erreicht werden, daher sind seine Automatisierungen unbekannt.",
           "hostIncompatibleDetail": "Dieser Server ist zu alt, um Automatisierungen nach Host einzugrenzen.",
           "hostStaleDetail": "Die letzte Aktualisierung wurde nicht abgeschlossen.",
@@ -21649,7 +21649,7 @@
         },
         "hostNotice": {
           "loading": "Host wird geladen…",
-          "unavailable": "{{hostLabel}} konnte nicht erreicht werden. Die zuletzt von diesem Host geladenen Automatisierungen werden angezeigt.",
+          "unavailable": "Nicht erreichbar: {{hostLabel}}. Die zuletzt von diesem Host geladenen Automatisierungen werden angezeigt.",
           "ghost": "{{hostLabel}} wurde entfernt. Weiterhin zugeordnete Automatisierungen bleiben aufgelistet.",
           "removed": "Der ausgewählte Host ist nicht mehr verfügbar. Alle Hosts werden angezeigt."
         },
@@ -23266,7 +23266,7 @@
         "antigravityNotSignedIn": "Antigravity ist nicht angemeldet. Unter Einstellungen → Konten bei KI-Anbietern → Antigravity anmelden. Anschließend die Nachricht erneut senden.",
         "antigravitySystemNotSignedIn": "Antigravity ist nicht angemeldet. Zum Anmelden `agy` auf dem Computer ausführen, auf dem dieser Chat läuft, und die Nachricht dann erneut senden.",
         "antigravityAccountTypeUnsupported": "Antigravity unterstützt den ausgewählten Kontotyp nicht. Antigravity aktualisieren oder den Kontotyp in den Einstellungen ändern.",
-        "antigravityCloudProjectMissing": "Google Agent Platform benötigt ein Google Cloud-Projekt. `gcloud config set project <id>` ausführen oder ein Projekt in den Einstellungen eingeben.",
+        "antigravityCloudProjectMissing": "Google Agent Platform benötigt ein Google-Cloud-Projekt. `gcloud config set project <id>` ausführen oder ein Projekt in den Einstellungen eingeben.",
         "antigravityApiKeyUnreadable": "Der für Antigravity gespeicherte Gemini-API-Schlüssel kann auf diesem Computer nicht gelesen werden. Unter Einstellungen → Konten bei KI-Anbietern → Antigravity erneut speichern.",
         "antigravityApiKeyMissing": "Für Antigravity ist kein Gemini-API-Schlüssel gespeichert und GEMINI_API_KEY ist nicht gesetzt. Unter Einstellungen → Konten bei KI-Anbietern → Antigravity einen Schlüssel hinzufügen.",
         "cliMissing": "{{agent}} wurde auf dem Computer, auf dem dieser Chat läuft, nicht gefunden. Installieren oder den Befehl unter Einstellungen → Agenten prüfen.",
@@ -24470,6 +24470,7 @@
         "startFailed": "{{distro}} konnte nicht gestartet werden. In den Einstellungen unter Entfernte Orca-Server prüfen.",
         "unverifiable": "Orca konnte nicht prüfen, ob {{distro}} läuft",
         "startToSend": "Starte {{distro}}, um zu senden.",
+        "startToLoad": "{{distro}} starten, um zu laden",
         "startDistro": "{{distro}} starten"
       },
       "interruptedContinue": {
@@ -26661,8 +26662,8 @@
         "credentials": {
           "dialog": {
             "createToken": "Token erstellen",
-            "environmentManagedLine": "Durch ORCA_BITBUCKET_*-Umgebungsvariablen festgelegt. Entferne sie, um hier eines zu speichern.",
-            "accessTokenNeeds": "Benötigt Lesezugriff auf Pull-Requests.",
+            "environmentManagedLine": "Durch ORCA_BITBUCKET_*-Umgebungsvariablen festgelegt. Entferne sie, um hier Zugangsdaten zu speichern.",
+            "accessTokenNeeds": "Benötigt Lesezugriff auf Pull Requests.",
             "atlassianEmail": "Atlassian-E-Mail",
             "requiredScopes": "Erforderliche Bereiche",
             "apiBaseUrl": "API-Basis-URL",
@@ -26776,7 +26777,7 @@
         "account": {
           "signedOutHeading": "Von Orca abgemeldet",
           "expiredHeading": "Anmeldung abgelaufen",
-          "signedOutDetail": "Für den direkten Smartphone-Zugriff erforderlich.",
+          "signedOutDetail": "Für den direkten Smartphone-Zugriff ist eine Anmeldung erforderlich.",
           "updateFirst": "Aktualisiere Orca, um dich für den direkten Smartphone-Zugriff anzumelden.",
           "cantSave": "Anmeldung kann nicht gespeichert werden: {{reason}}",
           "confirmCode": "Bestätige <userCode>{{code}}</userCode> in deinem Browser.",
@@ -26786,10 +26787,10 @@
           "mobileSignedOutShort": "Abgemeldet",
           "mobileExpiredShort": "Anmeldung abgelaufen",
           "mobileUpdateFirstShort": "Zuerst Orca aktualisieren",
-          "mobileSingleSignedOut": "ist nicht angemeldet – für den direkten Smartphone-Zugriff erforderlich.",
-          "mobileSingleExpired": "Anmeldung abgelaufen – für den direkten Smartphone-Zugriff erforderlich.",
+          "mobileSingleSignedOut": "ist nicht angemeldet. Für den direkten Smartphone-Zugriff ist eine Anmeldung erforderlich.",
+          "mobileSingleExpired": "braucht für den direkten Smartphone-Zugriff eine neue Anmeldung, weil die bisherige abgelaufen ist.",
           "mobileSingleUpdateFirst": "benötigt ein Orca-Update für den direkten Smartphone-Zugriff.",
-          "mobileSingleCantSave": "Anmeldung kann nicht gespeichert werden: {{reason}}"
+          "mobileSingleCantSave": "kann die Anmeldung nicht speichern: {{reason}}"
         }
       },
       "TerminalPredictiveEcho": {
@@ -28567,7 +28568,7 @@
       "terminalAccountFallbackDescription": "{{selected}} konnte nicht verwendet werden: {{reason}}",
       "errors": {
         "accountsLoadFailed": "Antigravity-Konten konnten nicht geladen werden.",
-        "missingGcpFields": "Gib ein Google Cloud-Projekt und einen Standort ein."
+        "missingGcpFields": "Gib ein Google-Cloud-Projekt und einen Standort ein."
       },
       "addAdc": "Dieser Host verwendet gcloud. Entferne AGY_ADC_AUTH, um ein Google-Konto hinzuzufügen.",
       "addCheck": "Verfügbarkeit der Antigravity-Anmeldung wird geprüft…",
@@ -30816,7 +30817,7 @@
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diesen Lauf übersprungen.",
       "earlierRunQueued": "Ein früherer geplanter Lauf wartete noch auf seinen Start, daher hat Orca diesen übersprungen.",
       "sessionBusy": "Sitzung beschäftigt",
-      "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
+      "precheckDidNotExit": "Die Vorabprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
       "chatDidNotTakeRun": "Der Chat des Agenten hat diesen Lauf nicht innerhalb von {{seconds}} s angenommen.",
       "terminalDidNotStart": "Das Terminal des Agenten ist nicht innerhalb von {{seconds}} s gestartet.",
@@ -32838,7 +32839,7 @@
           "deploy": "Deployment",
           "email": "E-Mail",
           "event": "Ereignis",
-          "githubActionsBuild": "GitHub Actions-Build",
+          "githubActionsBuild": "GitHub-Actions-Build",
           "githubEvent": "GitHub-Ereignis",
           "githubIssue": "GitHub-Issue",
           "githubReply": "GitHub-Antwort",
