@@ -461,3 +461,59 @@ it.skipIf(process.platform === 'win32').each(['attached', 'gone'] as const)(
     }
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  "one chat's unfinished reattach never holds the next ask for its daemon start's other chats",
+  async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const OTHER = 'other-chat'
+    let listing: ProviderRelayInfo[] | 'busy' = 'busy'
+    const relays = await fresh([daemon(INSTANCE, () => listing)])
+    const run = relayed(process.pid, process.pid)
+    const records = new Map([
+      [SESSION, chat(run)],
+      [OTHER, { ...chat({ ...run, relayId: 'r-2' }), sessionId: OTHER }]
+    ])
+    const { StructuredAgentSessionKeptOpens } =
+      await import('../../delivery/structured-agent-session-kept-open-reconciler')
+    const openChat = () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only child and journal.cursor
+      ({ child: null, journal: { cursor: () => ({ epoch: 'e', sequence: 5 }) } }) as never
+    const sessions = new Map([
+      [SESSION, openChat()],
+      [OTHER, openChat()]
+    ])
+    const asked = new Map([...records.keys()].map((id) => [id, Promise.withResolvers<void>()]))
+    const settled = Promise.withResolvers<string>()
+    const opens = new StructuredAgentSessionKeptOpens({
+      sessions,
+      serialize: (_id, task) => task(),
+      trackStart: (start) => start,
+      record: (id) => records.get(id) ?? null,
+      fence: () => 4,
+      settle: async (id) => settled.resolve(id),
+      reattachKept: async (id) => {
+        asked.get(id)?.resolve()
+        return id === SESSION ? new Promise(() => {}) : 'unresolved'
+      },
+      logger: { warn: () => {} }
+    })
+    try {
+      for (const [id, record] of records) {
+        expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
+        opens.adopted(id, sessions.get(id)!)
+      }
+      const other = { ...relay('r-2'), chatKey: OTHER }
+      listing = [relay('r-1'), other]
+      await vi.advanceTimersByTimeAsync(2_000)
+      await Promise.all([...asked.values()].map(({ promise }) => promise))
+
+      listing = [relay('r-1'), { ...other, exit: { code: 0, signal: null } }]
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(await settled.promise).toBe(OTHER)
+    } finally {
+      opens.dispose()
+      vi.useRealTimers()
+    }
+  }
+)
