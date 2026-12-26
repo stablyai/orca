@@ -28892,6 +28892,18 @@
       "openBrowser": "開啟瀏覽器",
       "approveAccess": "授權後，Orca 會自動新增此帳戶。",
       "googleCode": "輸入 Google 提供的代碼"
+    },
+    "moveSessions": {
+      "title_one": "將 {{count}} 個工作階段移至 {{account}}？",
+      "title_other": "將 {{count}} 個工作階段移至 {{account}}？",
+      "keep": "保持不變",
+      "move_one": "移動 {{count}} 個工作階段",
+      "move_other": "全部移動（{{count}}）",
+      "unsentLost": "終端機中未傳送的文字將會遺失。",
+      "interruptedUnsentLost_one": "正在執行的工作階段將被中斷，終端機中未傳送的文字將會遺失。",
+      "interruptedUnsentLost_other": "正在執行的工作階段將被中斷，終端機中未傳送的文字將會遺失。",
+      "interrupted_one": "正在執行的工作階段將被中斷。",
+      "interrupted_other": "正在執行的工作階段將被中斷。"
     }
   },
   "fileSearch": {

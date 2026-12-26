@@ -28844,6 +28844,18 @@
     },
     "switchSessions": {
       "notChecked": "Laufende {{agent}}-Sitzungen konnten nicht geprüft werden. Noch laufende Sitzungen bleiben beim vorherigen Konto, bis du sie neu startest."
+    },
+    "moveSessions": {
+      "title_one": "{{count}} Sitzung zu {{account}} verschieben?",
+      "title_other": "{{count}} Sitzungen zu {{account}} verschieben?",
+      "keep": "Dort lassen",
+      "move_one": "{{count}} Sitzung verschieben",
+      "move_other": "Alle {{count}} verschieben",
+      "unsentLost": "Nicht gesendeter Text in Terminals geht verloren.",
+      "interruptedUnsentLost_one": "Die laufende Sitzung wird unterbrochen, und nicht gesendeter Text in Terminals geht verloren.",
+      "interruptedUnsentLost_other": "Laufende Sitzungen werden unterbrochen, und nicht gesendeter Text in Terminals geht verloren.",
+      "interrupted_one": "Die laufende Sitzung wird unterbrochen.",
+      "interrupted_other": "Laufende Sitzungen werden unterbrochen."
     }
   },
   "fileSearch": {

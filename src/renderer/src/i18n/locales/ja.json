@@ -28581,6 +28581,18 @@
     },
     "switchSessions": {
       "notChecked": "実行中の {{agent}} セッションを確認できませんでした。まだ実行中のセッションは、再起動するまで以前のアカウントのままになります。"
+    },
+    "moveSessions": {
+      "title_one": "{{count}} 件のセッションを {{account}} に移動しますか？",
+      "title_other": "{{count}} 件のセッションを {{account}} に移動しますか？",
+      "keep": "そのままにする",
+      "move_one": "{{count}} 件のセッションを移動",
+      "move_other": "{{count}} 件すべてを移動",
+      "unsentLost": "ターミナルの未送信テキストは失われます。",
+      "interruptedUnsentLost_one": "実行中のセッションは中断され、ターミナルの未送信テキストは失われます。",
+      "interruptedUnsentLost_other": "実行中のセッションは中断され、ターミナルの未送信テキストは失われます。",
+      "interrupted_one": "実行中のセッションは中断されます。",
+      "interrupted_other": "実行中のセッションは中断されます。"
     }
   },
   "osDocumentOpen": {
