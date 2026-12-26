@@ -1,7 +1,7 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { SleepingAgentWakeRequest } from '../../../shared/workspace/lifecycle/workspace-sleep'
-import type { SleepingMailChange } from '../../../shared/workspace/lifecycle/sleeping-mail-change'
+import type { SleepingAgentWakeRequest } from '#shared/workspace/lifecycle/workspace-sleep'
+import type { SleepingMailChange } from '#shared/workspace/lifecycle/sleeping-mail-change'
 
 export type SleepingMailUiApi = {
   onOpenMobilePairing?: (callback: (payload: { environmentId?: string }) => void) => () => void

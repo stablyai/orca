@@ -52,8 +52,6 @@ Desktop and the addons must not contain it. Use it in shared files only behind `
 builds replace with `false`; the build fails if any of it remains.
 
 - Keep edits to upstream's files to one line where possible and put the logic in `src/common/fast/`.
-- Only browser builds print plain text through `_printPlain` or leave bulk output unpacked for a moment. Either one made
-  Node hold more memory after a burst.
 - With the switch off, each function called from those files must leave the work to xterm's own loop.
 - `test` runs the core tests a second time with the fast path on.
 - Bun AOT speed depends on types. Pass typed arrays and integers (`x | 0`) to loops, and use xterm's own types rather
