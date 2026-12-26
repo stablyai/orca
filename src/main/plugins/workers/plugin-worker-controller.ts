@@ -1,3 +1,4 @@
+import { PluginUsageResidencyDeferred } from './worker-admission/plugin-resident-worker'
 import type { PluginCapabilityKind } from '../../../shared/plugins/capabilities/plugin-capabilities'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { resolveContainedPluginArtifact } from '../artifacts/plugin-contained-artifact'
@@ -68,7 +69,7 @@ export class PluginWorkerController {
     return this.activationErrors.get(pluginKey) ?? null
   }
 
-  async ensure(plugin: ValidDiscoveredPlugin): Promise<PluginWorkerHandle> {
+  async ensure(plugin: ValidDiscoveredPlugin, intent?: 'warm'): Promise<PluginWorkerHandle> {
     if (!plugin.manifest.main) {
       throw new Error(`plugin ${plugin.pluginKey} has no worker entry`)
     }
@@ -86,19 +87,23 @@ export class PluginWorkerController {
       this.assertCurrentApproved(spec)
       // Why per spawn and uncached: an integrity check (not a sandbox) that bytes didn't change
       // between a crash and its restart; an already running worker is reused without hashing.
-      const handle = await this.manager.ensureActive(spec, {
-        assertApproved: () => {
-          if (!(this.options.isApprovalKept ?? this.options.isCurrentApproved)(spec)) {
-            throw new Error(`plugin ${spec.pluginKey} changed or is no longer approved`)
-          }
+      const handle = await this.manager.ensureActive(
+        spec,
+        {
+          assertApproved: () => {
+            if (!(this.options.isApprovalKept ?? this.options.isCurrentApproved)(spec)) {
+              throw new Error(`plugin ${spec.pluginKey} changed or is no longer approved`)
+            }
+          },
+          verifyBeforeSpawn: () =>
+            this.options.contentVerifier.verifyNow({
+              pluginKey: plugin.pluginKey,
+              rootDir: plugin.rootDir,
+              contentHash: spec.reviewedContentHash ?? null
+            })
         },
-        verifyBeforeSpawn: () =>
-          this.options.contentVerifier.verifyNow({
-            pluginKey: plugin.pluginKey,
-            rootDir: plugin.rootDir,
-            contentHash: spec.reviewedContentHash ?? null
-          })
-      })
+        intent
+      )
       if (!this.options.isCurrentApproved(spec)) {
         await this.manager.deactivate(plugin.pluginKey)
         throw new Error(`plugin ${plugin.pluginKey} changed or was disabled during activation`)
@@ -118,6 +123,9 @@ export class PluginWorkerController {
       this.activationErrors.delete(plugin.pluginKey)
       return handle
     } catch (error) {
+      if (error instanceof PluginUsageResidencyDeferred) {
+        throw error
+      }
       // Why: a deactivate or spec change cancelled this activation; its error must not outlive the clear.
       if (this.stopTokens.get(plugin.pluginKey) === stopToken) {
         this.activationErrors.set(plugin.pluginKey, errorMessage(error))
@@ -161,7 +169,7 @@ export class PluginWorkerController {
     if (generation !== this.reconcileGeneration) {
       return
     }
-    await Promise.all(restarts.map((plugin) => this.ensure(plugin).catch(() => undefined)))
+    await Promise.all(restarts.map((plugin) => this.ensure(plugin, 'warm').catch(() => undefined)))
   }
 
   async deactivate(pluginKey: string): Promise<void> {

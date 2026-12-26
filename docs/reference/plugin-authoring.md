@@ -260,8 +260,9 @@ workers count toward the limit. Hooks and status bar items already keep a worker
 so adding quotas to those plugins uses no extra process or quota slot. On-demand workers
 have a separate pool.
 
-At capacity, the Plugins page shows an activation error immediately. Disable another
-quota-only plugin and retry the blocked plugin. Hiding a meter only changes visibility
+At capacity, background reporting waits for a slot. Commands and events can still start
+the plugin on demand. The host retries background activation when capacity returns,
+after any temporary worker goes idle. Hiding a meter only changes visibility
 on that client. The host keeps publishing readings for other clients.
 
 ```ts

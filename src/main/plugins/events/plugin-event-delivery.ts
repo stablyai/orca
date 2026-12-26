@@ -27,7 +27,7 @@ export function pluginWorkersWantEvent(
 
 export type PluginEventDeliveryContext = {
   plugins: () => readonly DiscoveredPlugin[]
-  ensureWorker: (plugin: ValidDiscoveredPlugin) => Promise<PluginWorkerHandle>
+  ensureWorker: (plugin: ValidDiscoveredPlugin, intent?: 'warm') => Promise<PluginWorkerHandle>
   isRuntimeApproved: (plugin: ValidDiscoveredPlugin) => boolean
   grantedCapabilities: (pluginKey: string) => readonly PluginCapabilityKind[] | null
   logWarning: (pluginKey: string) => (line: string) => void

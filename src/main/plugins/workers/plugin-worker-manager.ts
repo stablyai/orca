@@ -1,3 +1,4 @@
+import { PluginUsageResidencyDeferred } from './worker-admission/plugin-resident-worker'
 import {
   PLUGIN_WORKER_IDLE_REAP_MS,
   PLUGIN_WORKER_MAX_ACTIVE_DEFAULT
@@ -86,7 +87,8 @@ export class PluginWorkerManager {
 
   async ensureActive(
     spec: PluginWorkerSpawnSpec,
-    admission: Omit<PluginWorkerAdmission, 'spec'> = { assertApproved: () => undefined }
+    admission: Omit<PluginWorkerAdmission, 'spec'> = { assertApproved: () => undefined },
+    intent?: 'warm'
   ): Promise<PluginWorkerHandle> {
     if (this.disposed) {
       throw new Error('plugin workers are shut down')
@@ -104,6 +106,10 @@ export class PluginWorkerManager {
         break
       }
       if (pluginWorkerSpawnSpecsEqual(activeSpec, spec) && !pending?.controller.signal.aborted) {
+        // Let an on-demand worker finish before retrying residency after idle reap.
+        if (intent === 'warm' && spec.usageResident && !activeSpec.usageResident) {
+          throw new PluginUsageResidencyDeferred()
+        }
         return existing?.handle ?? pending!.task
       }
       // Refresh may replace a dev manifest mid-activation, and an aborted activation must not be joined; cancel and recheck.
@@ -112,9 +118,7 @@ export class PluginWorkerManager {
         throw new Error('plugin workers are shut down')
       }
     }
-    if (spec.usageResident) {
-      this.slots.assertUsageCapacity(this.known.values(), this.supervisor)
-    }
+    spec = this.slots.admit(spec, this.known.values(), this.supervisor, intent)
     const generation = this.nextGeneration(spec.pluginKey)
     this.known.set(spec.pluginKey, { ...admission, spec })
     this.supervisor.markRunning(spec.pluginKey, { resetRestarts: true })

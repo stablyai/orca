@@ -302,7 +302,7 @@ export class PluginService {
   /** The real event path; `orca plugin dev emit` reuses it for one development plugin. */
   readonly eventDelivery: PluginEventDeliveryContext = {
     plugins: () => this.installed.discovered,
-    ensureWorker: (plugin) => this.workerController.ensure(plugin),
+    ensureWorker: (plugin, intent) => this.workerController.ensure(plugin, intent),
     isRuntimeApproved: (plugin) => this.isApprovedPlugin(plugin),
     grantedCapabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
     logWarning: (pluginKey) => this.installed.captureLog(pluginKey, 'warn')

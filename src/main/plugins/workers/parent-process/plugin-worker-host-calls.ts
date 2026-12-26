@@ -26,3 +26,8 @@ export class PluginWorkerHostCalls {
     this.calls.clear()
   }
 }
+
+/** Periodic quota reports must not keep an on-demand command worker alive. */
+export function hostCallActivityAt(method: string, previous: number): number {
+  return method === 'usageProvider.update' ? previous : Date.now()
+}

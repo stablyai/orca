@@ -52,11 +52,11 @@ export class LazyPluginWorkerController {
     return this.controller?.activationError(pluginKey) ?? null
   }
 
-  async ensure(plugin: ValidDiscoveredPlugin): Promise<PluginWorkerHandle> {
+  async ensure(plugin: ValidDiscoveredPlugin, intent?: 'warm'): Promise<PluginWorkerHandle> {
     if (this.disposed) {
       throw new Error('plugin workers are shut down')
     }
-    return (await this.load()).ensure(plugin)
+    return (await this.load()).ensure(plugin, intent)
   }
 
   async reconcile(

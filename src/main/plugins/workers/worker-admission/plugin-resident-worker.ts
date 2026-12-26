@@ -6,6 +6,8 @@ import {
 import type { PluginEventDeliveryContext } from '../../events/plugin-event-delivery'
 import type { PluginService } from '../../plugin-service'
 
+export class PluginUsageResidencyDeferred extends Error {}
+
 /** Hooks and status items already require a worker even without quota reporting. */
 export function pluginWorkerResidency(manifest: PluginManifest) {
   if (manifest.main === undefined) {
@@ -72,7 +74,15 @@ export function createPluginResidentWorkerWarmer(context: PluginResidentWorkerCo
       }
       warmed.set(plugin.pluginKey, revision)
       // Why swallow: ensure records the activation error the plugin page shows.
-      void context.ensureWorker(plugin).catch(() => undefined)
+      void context.ensureWorker(plugin, 'warm').catch((error) => {
+        // Capacity can return without a revision change. Real failures retain the restart policy.
+        if (
+          error instanceof PluginUsageResidencyDeferred &&
+          warmed.get(plugin.pluginKey) === revision
+        ) {
+          warmed.delete(plugin.pluginKey)
+        }
+      })
     }
   }
 }

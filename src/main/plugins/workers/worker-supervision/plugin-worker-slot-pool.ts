@@ -1,4 +1,5 @@
-import type { PluginWorkerAdmission } from './plugin-worker-startup'
+import { PluginUsageResidencyDeferred } from '../worker-admission/plugin-resident-worker'
+import type { PluginWorkerAdmission, PluginWorkerSpawnSpec } from './plugin-worker-startup'
 import type { PluginSupervisor } from './plugin-supervisor'
 import { PLUGIN_WORKER_MAX_KEEP_WARM_DEFAULT } from '../../../../shared/plugins/workers/plugin-host-protocol'
 
@@ -124,21 +125,39 @@ export class PluginWorkerSlots {
   }
 
   // Reserve through startup and restart backoff. Waiting for a permanent slot would block disable.
-  assertUsageCapacity(
+  admit(
+    spec: PluginWorkerSpawnSpec,
+    admissions: Iterable<PluginWorkerAdmission>,
+    supervisor: PluginSupervisor,
+    intent?: 'warm'
+  ): PluginWorkerSpawnSpec {
+    if (!spec.usageResident || this.hasUsageCapacity(admissions, supervisor)) {
+      return spec
+    }
+    if (intent === 'warm') {
+      throw new PluginUsageResidencyDeferred()
+    }
+    // Commands and events can use ordinary slots when background residency is full.
+    const temporary = { ...spec }
+    delete temporary.keepWarm
+    delete temporary.usageResident
+    return temporary
+  }
+
+  private hasUsageCapacity(
     admissions: Iterable<PluginWorkerAdmission>,
     supervisor: PluginSupervisor
-  ): void {
+  ): boolean {
     let count = 0
     for (const { spec } of admissions) {
       if (spec.usageResident && supervisor.getState(spec.pluginKey) !== 'errored') {
         count += 1
         if (count >= this.maxKeepWarm) {
-          throw new Error(
-            `The limit of ${this.maxKeepWarm} resident usage provider plugins has been reached. Disable a plugin kept running only for usage reporting, then retry.`
-          )
+          return false
         }
       }
     }
+    return true
   }
 
   for(spec: { keepWarm?: true }, log: (level: 'warn', line: string) => void): PluginWorkerSlotPool {
