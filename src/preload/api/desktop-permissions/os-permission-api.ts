@@ -1,3 +1,4 @@
+import type { ComputerBatchApprovedApp } from '../../../shared/computer/computer-batch-types'
 import type {
   ComputerUsePermissionId,
   ComputerUsePermissionResetResult,
@@ -76,4 +77,7 @@ export type ComputerUsePermissionsApi = {
   getStatus: () => Promise<ComputerUsePermissionStatusResult>
   openSetup: (args?: { id?: ComputerUsePermissionId }) => Promise<ComputerUsePermissionSetupResult>
   reset: () => Promise<ComputerUsePermissionResetResult>
+  /** Apps the user allowed step batches to control. There is no call that adds one. */
+  listBatchApprovedApps: () => Promise<ComputerBatchApprovedApp[]>
+  removeBatchApprovedApp: (bundleId: string) => Promise<ComputerBatchApprovedApp[]>
 }

@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { forkProcess, spawnProcess, runtime } = vi.hoisted(() => ({
+const { accessFile, forkProcess, spawnProcess, runtime } = vi.hoisted(() => ({
+  accessFile: vi.fn(async (): Promise<void> => undefined),
   forkProcess: vi.fn(),
   spawnProcess: vi.fn(),
   runtime: { path: '', isPackaged: true }
@@ -10,7 +11,7 @@ const { forkProcess, spawnProcess, runtime } = vi.hoisted(() => ({
 
 vi.mock('@orca/process-host', () => ({ spawnProcess }))
 vi.mock('@orca/process-host/fork-process', () => ({ forkProcess }))
-vi.mock('node:fs/promises', () => ({ access: vi.fn(async () => undefined) }))
+vi.mock('node:fs/promises', () => ({ access: accessFile }))
 vi.mock('../../../shared/runtime/desktop-bun-aot-runtime', () => ({
   desktopAppResourcesPathEnv: () => ({}),
   resolveDesktopBunAotRuntimePath: () => runtime.path,
@@ -28,6 +29,8 @@ vi.mock('../../../shared/runtime/bun-compiled-executable', () => ({
   isBunStandaloneRuntime: () => false
 }))
 
+import type { ComputerBatchResult } from '../../../shared/computer/computer-batch-types'
+import { runOverseenComputerBatch, stopComputerBatchRun } from '../batch/computer-batch-oversight'
 import { ComputerSidecarProcess } from './computer-sidecar-process'
 
 const ENTRY_PATH = '/app/out/main/computer-sidecar.js'
@@ -88,6 +91,66 @@ describe('ComputerSidecarProcess runtime selection', () => {
 
     expect(spawnProcess).not.toHaveBeenCalled()
     expect(forkProcess).toHaveBeenCalledWith(expect.objectContaining({ modulePath: ENTRY_PATH }))
+  })
+
+  it('does not send a batch that was stopped while the sidecar was starting', async () => {
+    setPlatform('linux')
+    runtime.path = ''
+    let finishStartup = (): void => {}
+    accessFile.mockImplementationOnce(() => new Promise((resolve) => (finishStartup = resolve)))
+    const started = new ComputerSidecarProcess(ENTRY_PATH)
+    sidecar = started
+    const sent: string[] = []
+
+    const running = runOverseenComputerBatch(
+      { runId: 'run-1', steps: [{ do: 'key', combo: 'Return' }] },
+      async (batch, admit) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake child answers null; only whether the batch was sent matters here.
+        const reply = (await started.call('runSteps', batch, {
+          beforeSend: admit
+        })) as ComputerBatchResult
+        sent.push('runSteps')
+        return reply
+      }
+    )
+    await vi.waitFor(() => expect(accessFile).toHaveBeenCalled())
+    // No child yet, so the helper cannot be told; the stop has to hold from the record alone.
+    const stopped = await stopComputerBatchRun('run-1', async () => started.callStop({}) !== null)
+    finishStartup()
+
+    expect(stopped).toBe(true)
+    expect((await running).interrupted).toBe('user_stop')
+    expect(sent).toEqual([])
+  })
+
+  it('does not send an action that its admission refuses after waiting', async () => {
+    setPlatform('darwin')
+    const sent: unknown[] = []
+    spawnProcess.mockImplementation(() => {
+      const child = answeringChild()
+      const answer = Reflect.get(child, 'send')
+      return Object.assign(child, {
+        send: (request: { id: number }, callback: (error: Error | null) => void) => {
+          sent.push(request)
+          return answer(request, callback)
+        }
+      })
+    })
+    sidecar = new ComputerSidecarProcess(ENTRY_PATH)
+
+    const refused = sidecar.call(
+      'click',
+      {},
+      {
+        admit: async () => {
+          await new Promise((resolve) => setImmediate(resolve))
+          throw new Error('asking the user')
+        }
+      }
+    )
+
+    await expect(refused).rejects.toThrow('asking the user')
+    expect(sent).toEqual([])
   })
 
   it('does not resend an action that failed for any other reason', async () => {

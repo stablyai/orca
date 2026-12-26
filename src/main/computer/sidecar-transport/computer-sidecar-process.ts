@@ -3,6 +3,8 @@ import { access } from 'node:fs/promises'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import type { HelperExit } from '../../runtime/bun-aot-helper-session-health'
 import { RuntimeClientError } from '../runtime-client-error'
+import { forwardComputerBatchStep } from '../batch/computer-batch-step-events'
+import { isSidecarResponse, type SidecarGates } from './computer-sidecar-response'
 import { isComputerSidecarDiagnostic, logComputerDiagnostic } from './computer-sidecar-diagnostics'
 import {
   isUnauthorizedPeerError,
@@ -27,16 +29,10 @@ export type ComputerSidecarMethod =
   | 'hotkey'
   | 'pasteText'
   | 'setValue'
+  | 'runSteps'
+  | 'cancelRun'
 
-type ComputerSidecarRequest = {
-  id: number
-  method: ComputerSidecarMethod
-  params: unknown
-}
-
-type ComputerSidecarResponse =
-  | { id: number; ok: true; result: unknown }
-  | { id: number; ok: false; error: { code: string; message: string } }
+type ComputerSidecarRequest = { id: number; method: ComputerSidecarMethod; params: unknown }
 
 type PendingRequest = {
   resolve: (value: unknown) => void
@@ -69,17 +65,18 @@ export class ComputerSidecarProcess {
 
   constructor(private readonly entryPath: string) {}
 
-  call(method: ComputerSidecarMethod, params: unknown): Promise<unknown> {
+  call(method: ComputerSidecarMethod, params: unknown, gates?: SidecarGates): Promise<unknown> {
     this.clearIdleTimer()
     const generation = this.queueGeneration
-    const run = () => {
+    const run = async () => {
+      await gates?.admit?.()
       if (generation !== this.queueGeneration) {
         throw new RuntimeClientError(
           'accessibility_error',
           'computer sidecar queue was invalidated; retry the computer-use request'
         )
       }
-      return this.sendWithElectronFallback(method, params)
+      return this.sendWithElectronFallback(method, params, gates?.beforeSend)
     }
     const result = this.queueTail ? this.queueTail.then(run, run) : run()
     const tail = result.then(
@@ -96,12 +93,18 @@ export class ComputerSidecarProcess {
     return result
   }
 
+  /** Skips the queue, which the batch being stopped holds. Null when no sidecar runs, so nothing can be running. */
+  callStop(params: unknown): Promise<unknown> | null {
+    return this.child && !this.child.killed ? this.send('cancelRun', params) : null
+  }
+
   private async sendWithElectronFallback(
     method: ComputerSidecarMethod,
-    params: unknown
+    params: unknown,
+    beforeSend?: () => void
   ): Promise<unknown> {
     try {
-      return await this.send(method, params)
+      return await this.send(method, params, beforeSend)
     } catch (error) {
       if (!this.unprovenBunChild || !isUnauthorizedPeerError(error)) {
         throw error
@@ -112,7 +115,7 @@ export class ComputerSidecarProcess {
       this.child = null
       this.recordSidecarFailure('peer_refused')
       refused?.kill('SIGTERM')
-      return await this.send(method, params)
+      return await this.send(method, params, beforeSend)
     }
   }
 
@@ -125,8 +128,14 @@ export class ComputerSidecarProcess {
     }
   }
 
-  private async send(method: ComputerSidecarMethod, params: unknown): Promise<unknown> {
+  private async send(
+    method: ComputerSidecarMethod,
+    params: unknown,
+    beforeSend?: () => void
+  ): Promise<unknown> {
     const child = await this.ensureStarted()
+    // Why after startup: a stop that came while no sidecar ran had nobody to tell, so only this check can honor it.
+    beforeSend?.()
     if (!child.send) {
       const error = new RuntimeClientError(
         'accessibility_error',
@@ -228,7 +237,7 @@ export class ComputerSidecarProcess {
       logComputerDiagnostic(message.message)
       return
     }
-    if (!isSidecarResponse(message)) {
+    if (forwardComputerBatchStep(message) || !isSidecarResponse(message)) {
       return
     }
     const pending = this.pending.get(message.id)
@@ -325,12 +334,4 @@ export class ComputerSidecarProcess {
     }, IDLE_SHUTDOWN_MS)
     this.idleTimer.unref()
   }
-}
-
-function isSidecarResponse(message: unknown): message is ComputerSidecarResponse {
-  if (!message || typeof message !== 'object') {
-    return false
-  }
-  const record = message as Record<string, unknown>
-  return typeof record.id === 'number' && typeof record.ok === 'boolean'
 }
