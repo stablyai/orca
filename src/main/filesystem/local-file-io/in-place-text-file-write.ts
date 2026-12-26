@@ -98,14 +98,13 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
       while (replaced < oldText.length) {
         replaced += await writeSomeAt(handle, bytes, replaced, oldText.length)
       }
-      // Until this, a power loss could keep the new bytes with the old length.
-      await flush(handle)
       if (size > bytes.length) {
-        // The old end goes only once the new text is on the disk.
+        // No flush before this: file watchers would read the new text with the old end.
         await handle.truncate(bytes.length)
         shortened = true
-        await flush(handle)
       }
+      // Until this, a power loss could keep the new bytes with the old length.
+      await flush(handle)
       inPlace = true
       return true
     } catch (error) {
