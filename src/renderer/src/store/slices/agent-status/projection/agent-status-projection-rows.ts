@@ -1,14 +1,14 @@
 import type { AppState } from '../../../types'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { orchestrationForStatusRows } from '@/runtime/agent-orchestration/remote-row-orchestration'
 import {
   parseAgentStatusPaneIdentity,
   resolveAgentStatusWorktreeId,
   mergeAgentStatusOrchestration
 } from '../../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
-import { liveEntryWorktreeId } from '@/components/sidebar/workspace-card/activity/worktree-agent-live-index-patch'
-import { buildExplicitWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
-import { tabFromWorktreeAttributedStatusEntry } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-fallback-tab'
+import { liveEntryWorktreeId } from '@/store/slices/agent-status/projection/worktree-agent-live-index-patch'
+import { buildExplicitWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-rows'
+import { tabFromWorktreeAttributedStatusEntry } from '@/store/slices/agent-status/projection/worktree-agent-row-fallback-tab'
 import { agentEntrySessionStartedAt } from '../../../../../../shared/agent-session/lifecycle/resume/agent-session-start-time'
 import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { applyAgentPaneActivityFlags } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
@@ -21,7 +21,7 @@ import {
   classifyPaneKeyLiveness
 } from '../live-status/agent-status-capacity-eviction'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { legacyStatusTitleRowKey } from '@/components/sidebar/workspace-card/activity/legacy-status-title-row-key'
+import { legacyStatusTitleRowKey } from '@/store/slices/agent-status/projection/legacy-status-title-row-key'
 import {
   FLAGS,
   emptySummary,
@@ -156,7 +156,9 @@ export function stageProjectionRows(
       if (!accepted) {
         flags.hasPermission = true
       } else if (!entry.restoredUnconfirmed && fresh) {
-        applyAgentPaneActivityFlags(flags, entry)
+        if (!entry.paneSleep) {
+          applyAgentPaneActivityFlags(flags, entry)
+        }
         const parent =
           entry.state === 'done' ? parseAgentStatusPaneIdentity(orchestration?.parentPaneKey) : null
         if (parent && ownerOf(parent.tabId) === summaryWorktreeId) {

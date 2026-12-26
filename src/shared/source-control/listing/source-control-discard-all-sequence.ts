@@ -75,11 +75,21 @@ export type DiscardStagedResult = {
 /** Hosts without staged discard ignore stagedPaths and return no receipt. */
 export type DiscardStagedReceipt = DiscardStagedResult & { discardedStaged: true }
 
+export type RefusedDiscard = { path: string; reason: string }
+
+export type BulkDiscardResult = {
+  /** Paths left untouched while the rest were discarded. */
+  refused: RefusedDiscard[]
+}
+
+/** Older hosts reply without `refused`. */
+export type BulkDiscardReply = Partial<DiscardStagedReceipt & BulkDiscardResult>
+
 export type DiscardAllDeps = {
   /** Unstage the paths and discard the staged-only ones; paths that also have unstaged changes are kept. */
   discardStaged: (paths: string[]) => Promise<DiscardStagedResult>
   /** Optional bulk IPC; omission retains per-file behavior for older surfaces/tests. */
-  discardMany?: (paths: string[]) => Promise<void>
+  discardMany?: (paths: string[]) => Promise<BulkDiscardResult>
   /** Discard a single path (restore from the index, or remove an untracked file). */
   discardOne: (path: string) => Promise<void>
   /** Report once per failure; callers must aggregate toasts instead of posting one per stuck file. */
@@ -87,9 +97,9 @@ export type DiscardAllDeps = {
 }
 
 export type DiscardAllResult = {
-  /** Paths whose `discardOne` call resolved successfully. */
+  /** Paths the host discarded. */
   discarded: string[]
-  /** Paths whose `discardOne` call rejected. Best-effort: the loop continues past these. */
+  /** Paths the host refused or could not discard. Best-effort: the others are still discarded. */
   failed: string[]
   /** Staged discard refused; never retry through ordinary discard. */
   aborted: boolean
@@ -124,8 +134,17 @@ export async function runDiscardAllForArea(
 
   if (deps.discardMany) {
     try {
-      await deps.discardMany([...paths])
-      return { discarded: [...paths], failed: [], aborted: false, kept: [] }
+      const { refused } = await deps.discardMany([...paths])
+      const refusedPaths = new Set(refused.map(({ path }) => path))
+      for (const { reason } of refused) {
+        deps.onError?.(new Error(reason))
+      }
+      return {
+        discarded: paths.filter((path) => !refusedPaths.has(path)),
+        failed: [...refusedPaths],
+        aborted: false,
+        kept: []
+      }
     } catch {
       // Older SSH relays may lack bulk discard; fall back to the established per-file calls.
     }

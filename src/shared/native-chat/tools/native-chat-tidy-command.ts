@@ -13,11 +13,39 @@ const CD_QUOTED = /"(?:[^"\\]|\\\\|\\"(?!\s*(?:&&|;))|\\(?!["\\]))*\\?"/.source
 // Windows `dir\` may end before a space, or right before `;`/`&&` and a space.
 const CD_PATH = /(?:[^\s;&|\\"']|"[^"]*"|'[^']*'|\\\S|\\ (?![\s;&|]))+(?:\\(?=\s|(?:;|&&)\s))?/
   .source
-const LEADING_CD = new RegExp(`^\\s*cd\\s+(?:${CD_QUOTED}|${CD_PATH})\\s*(?:&&|;)\\s*`)
+const LEADING_CD = new RegExp(`^\\s*cd[ \\t]+(?:${CD_QUOTED}|${CD_PATH})\\s*(?:&&|;|\\n)\\s*`)
 const ASSIGNMENT_NAME = /^\s*(?:export\s+)?[A-Za-z_]\w*=/
+// Joins lines continued with a backslash; a path's own trailing backslash has no space before it.
+export const LINE_CONTINUATION = /[ \t]\\\r?\n[ \t]*/g
 
-/** The command with one leading `NAME=value` dropped, the value read past quotes and nested `$(…)`,
- *  with any `;` or `&&` after it; unchanged when it doesn't start with one. */
+// A whole setup line only. Keep substitutions, redirects and other executable syntax in view.
+const PLAIN_ASSIGNMENT_LINE =
+  /^(?:export[ \t]+)?[A-Za-z_]\w*=(?:[\w./:$@%+~-]*|"[\w./:$@%+~ -]*"|'[^'\r\n]*')[ \t]*\r?\n\s*/
+
+// A comment, or `set` with nothing but plain options, on its way to the real command.
+const SETUP_LINE =
+  /^(?:#.*(?:\r?\n|$)|set(?:[ \t]+[-+]\w+(?:[ \t]+[a-z]+)?)+[ \t\r]*(?:&&|;|\n)|\\\r?\n)\s*/
+// Code a path can run: a substitution, a redirect, or a bare parenthesis (PowerShell, zsh).
+const RUNS_CODE = /[`<>]|\$\(|^(?:[^"']|"[^"]*"|'[^']*')*\(/
+
+/** A trimmed script without its leading plain `cd`s, comments, `set` and assignment lines; empty when it is only those. */
+export function withoutLeadingSetup(script: string): string {
+  let text = script
+  for (;;) {
+    const cd = LEADING_CD.exec(text)?.[0]
+    const skipped =
+      cd && !RUNS_CODE.test(cd)
+        ? cd
+        : (SETUP_LINE.exec(text) ?? PLAIN_ASSIGNMENT_LINE.exec(text))?.[0]
+    if (!skipped) {
+      return text
+    }
+    text = text.slice(skipped.length)
+  }
+}
+
+/** The command with one leading `NAME=value` dropped, the value read past quotes, backticks and
+ *  nested `$(…)`, with any `;` or `&&` after it; unchanged when it doesn't start with one. */
 function withoutLeadingAssignment(text: string): string {
   const name = ASSIGNMENT_NAME.exec(text)
   if (!name) {
@@ -32,7 +60,7 @@ function withoutLeadingAssignment(text: string): string {
       at++
     } else if (quote) {
       quote = char === quote ? null : quote
-    } else if (char === '"' || char === "'") {
+    } else if (char === '"' || char === "'" || char === '`') {
       quote = char
     } else if (char === '(') {
       depth++
@@ -48,9 +76,13 @@ function withoutLeadingAssignment(text: string): string {
 // Remainders with no runnable command word (blank, trailing clip ellipsis, bare operators, or comment only).
 const NO_COMMAND_WORD = /^(?:[…&;|\s]*(?:#.*)?)?$/
 
-/** A command cut to what it runs: no leading `cd … &&` or variable assignments, and its first line only. */
+/** A command cut to what it runs: no leading setup lines, `cd … &&` or variable assignments, and its first line only, continuations joined. */
 export function nativeChatTidyCommand(command: string): string {
-  const firstLine = (command.split('\n').find((line) => line.trim().length > 0) ?? command).trim()
+  const script = command.trim()
+  const firstLine = (withoutLeadingSetup(script) || script)
+    .replace(LINE_CONTINUATION, ' ')
+    .split('\n', 1)[0]!
+    .trim()
   let text = firstLine
   for (let previous = ''; previous !== text;) {
     previous = text

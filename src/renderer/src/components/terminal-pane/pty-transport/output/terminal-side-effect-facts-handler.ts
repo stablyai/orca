@@ -58,7 +58,7 @@ export function isMainTerminalSideEffectAuthorityForPty(args: {
   return readPersistedSideEffectAuthorityFlagSync() !== false
 }
 
-export type TerminalSideEffectFactConsumerCallbacks = {
+type TerminalSideEffectFactConsumerCallbacks = {
   onAgentStatus?: (payload: ParsedAgentStatusPayload) => void
   /** Main’s staleWorkingTitleClear facts clear title/cache only, never completion or unread attention. */
   onTitleChange?: (
@@ -247,10 +247,6 @@ export function dispatchTerminalSideEffectBatches(
   })
 }
 
-export function dispatchTerminalSideEffectBatch(batch: TerminalSideEffectBatch): void {
-  dispatchTerminalSideEffectBatches([batch])
-}
-
 const ipcBurstQueue = createTerminalSideEffectBurstQueue(dispatchTerminalSideEffectBatches)
 
 export function flushPendingTerminalSideEffectBatches(): void {
@@ -273,7 +269,7 @@ function ensureSideEffectChannelSubscription(): void {
   channelUnsubscribe = onSideEffect(enqueueTerminalSideEffectBatch)
 }
 
-export type TerminalSideEffectFactConsumerOptions = {
+type TerminalSideEffectFactConsumerOptions = {
   ptyId: string
   callbacks: TerminalSideEffectFactConsumerCallbacks
   /** Owner agent for provider-specific title classification (Pi/Grok/Hermes/jcode) during coalescing. */

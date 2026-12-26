@@ -2,7 +2,7 @@ import { Info } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { getKeepLocalMainUpToDateTitle } from '@/components/settings/source-control/keep-local-main-up-to-date-setting'
+import { getKeepLocalMainUpToDateTitle } from '@/store/slices/worktrees/create/keep-local-main-up-to-date-setting'
 import { translate } from '@/i18n/i18n'
 import {
   LocalBaseRefCardDetailText,
@@ -220,7 +220,7 @@ function runUnshallowInNewTerminalTab(
   // Why lazy: the terminal launchers import the store, which imports this slice.
   void Promise.all([
     import('@/lib/workspace/activation/worktree-activation'),
-    import('@/components/terminal/tab-lifecycle/terminal-tab-create')
+    import('@/lib/workspace/tabs/terminal-tab-create')
   ]).then(
     ([{ activateAndRevealWorktree }, { createNewTerminalTab }]) => {
       if (

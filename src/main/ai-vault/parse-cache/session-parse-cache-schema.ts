@@ -47,6 +47,7 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     `instr(rows.session, '"agent":"cursor"') > 0 AND instr(rows.session, '"title":"<') > 0`
   ],
   ['orca_journal_context_clear_rows_version', "rows.path GLOB '*#orca-journal:*'"],
+  ['orca_journal_task_folder_cwd_rows_version', "rows.path GLOB '*#orca-journal:*'"],
   [
     'opencode_cache_tokens_rows_version',
     `instr(rows.session, '"agent":"opencode"') > 0 OR instr(rows.session, '"agent":"opencode2"') > 0 OR instr(rows.session, '"agent":"zcode"') > 0`
@@ -87,6 +88,23 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'antigravity_invented_user_turn_rows_version',
     `instr(rows.session, '"agent":"antigravity"') > 0`
+  ],
+  // Antigravity subagent transcripts previously cached as untitled top-level sessions.
+  [
+    'antigravity_subagent_rows_version',
+    `instr(rows.session, '"agent":"antigravity"') > 0 AND instr(rows.session, '"title":"Antigravity ') > 0`
+  ],
+  // OpenCode rows whose previews held text OpenCode adds for the model only.
+  ['opencode_synthetic_text_rows_version', `instr(rows.session, '"agent":"opencode"') > 0`],
+  // Handed-off sessions titled with the opening of Orca's hand-off prompt.
+  [
+    'handed_off_title_rows_version',
+    `instr(rows.session, '"title":"Continue work from the prior Orca session') > 0 OR instr(rows.session, '"title":"The saved chat history below provides context') > 0`
+  ],
+  // Claude editor context and Codex `!` commands cached as titles or previews.
+  [
+    'injected_block_title_rows_version',
+    `(instr(rows.session, '"agent":"claude"') > 0 AND (instr(rows.session, '"<ide_') > 0 OR instr(rows.session, '"<terminal name=') > 0 OR instr(rows.session, '"<browser') > 0)) OR (instr(rows.session, '"agent":"codex"') > 0 AND instr(rows.session, '"<user_shell_command>') > 0)`
   ]
 ]
 

@@ -8,8 +8,10 @@ import {
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
-import { EMULATOR_SESSION_ENDED_EVENT } from './use-emulator-pane-session-events'
+import { EMULATOR_SESSION_ENDED_EVENT } from '@/lib/simulator/launch/use-emulator-pane-session-events'
 import { emulatorShutdownErrorText } from './emulator-pane-error-copy'
+
+const SHUTTING_DOWN_TAB_LABEL = 'Shutting down…'
 
 type UseEmulatorPaneShutdownArgs = {
   loading: boolean
@@ -37,8 +39,9 @@ export function useEmulatorPaneShutdown({
       }
       setLoading(true)
       setError(null)
+      const previousLabel = tabId && useAppStore.getState().getTab(tabId)?.label
       if (tabId) {
-        useAppStore.getState().setTabLabel(tabId, 'Shutting down…')
+        useAppStore.getState().setTabLabel(tabId, SHUTTING_DOWN_TAB_LABEL)
       }
       try {
         const target = emulatorRuntimeTarget(worktreeId)
@@ -64,6 +67,11 @@ export function useEmulatorPaneShutdown({
         void refreshDevices()
       } catch (e: unknown) {
         setError(emulatorShutdownErrorText(e))
+        const { getTab, setTabLabel } = useAppStore.getState()
+        // A session event may have relabeled the tab meanwhile.
+        if (tabId && previousLabel && getTab(tabId)?.label === SHUTTING_DOWN_TAB_LABEL) {
+          setTabLabel(tabId, previousLabel)
+        }
       } finally {
         if (mountedRef.current) {
           setLoading(false)

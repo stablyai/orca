@@ -3,13 +3,14 @@ import type { SidebarThread } from './thread-record'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { structuredTabPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { structuredTabPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { paneTitleForEntry } from '../../activity/threads/activity-thread-presentation'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import { terminalTabFromAgentSessionTab } from '../../activity/events/activity-event-builder-context'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { aiVaultTitleOfSession } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import {
@@ -60,6 +61,11 @@ export function sidebarThreads(
       : (storeData.repoMap.get(worktree.repoId) ?? null)
     keys.add(paneKey)
     const title = tab.customTitle || (storeData.generatedTitlesEnabled && tab.generatedTitle)
+    // A resumed session brings its own name; the tab's other names may describe an earlier one.
+    const resumedName =
+      paneEntry?.hasEarlierTurns &&
+      (tab.customTitle?.trim() ||
+        aiVaultTitleOfSession(tab.aiVaultTitle, agentType, paneEntry.providerSession?.id)?.title)
     threads.push({
       tab,
       paneKey,
@@ -68,8 +74,9 @@ export function sidebarThreads(
       agentType,
       paneEntry,
       paneTitle: paneEntry
-        ? paneTitleForEntry(paneEntry, tab, storeData.generatedTitlesEnabled)
+        ? resumedName || paneTitleForEntry(paneEntry, tab, storeData.generatedTitlesEnabled)
         : title || newTitle,
+      ...(paneEntry?.hasEarlierTurns && !resumedName && { standInTitle: true }),
       untitledChat: !paneEntry && !title && !!chatPaneKeySessionId(paneKey),
       currentAgentState: null,
       currentAgentEntry: null,
@@ -88,6 +95,13 @@ export function sidebarThreads(
       !entry.sessionBoundary &&
       (!entry.worktreeId || entry.worktreeId === workspace) &&
       entry.stateStartedAt <= cutoff
+      ? entry
+      : undefined
+  }
+  // Reopening or compacting a conversation records no Activity event.
+  function resumedEntry(paneKey: string, workspace: string) {
+    const entry = storeData.agentStatusByPaneKey.get(paneKey)
+    return entry?.hasEarlierTurns && (!entry.worktreeId || entry.worktreeId === workspace)
       ? entry
       : undefined
   }
@@ -123,7 +137,7 @@ export function sidebarThreads(
         if (keys.has(paneKey) || chatPaneKeySessionId(paneKey)) {
           continue
         }
-        const entry = clearedEntry(paneKey, worktreeId)
+        const entry = clearedEntry(paneKey, worktreeId) ?? resumedEntry(paneKey, worktreeId)
         if (entry) {
           represented.add(tab.id)
           add(
