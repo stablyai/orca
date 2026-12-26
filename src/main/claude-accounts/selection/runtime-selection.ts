@@ -1,4 +1,4 @@
-import { manualAccountMovesEnabled } from '../../runtime/agent-session/launch/structured-agent-account-route'
+import { manualAccountMovesEnabled } from '../../providers/accounts/manual-account-moves'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { resolveClaudeRuntimeSelection } from '../../../shared/claude-runtime-selection'
 import {
