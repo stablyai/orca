@@ -30,6 +30,7 @@ import {
 import { resolveSourceControlAiForOperation } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import { getRuntimeGitRepoDiscoveryHostKey } from '@/runtime/source-control/git/runtime-git-client-context'
 import { useTranslate } from '@/i18n/use-translate'
+import { countCommitsMissingFromReview } from '../../hosted-review/provider-actions/unpushed-commits-merge-confirmation'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function useChecksPanelReviewState({
@@ -151,6 +152,9 @@ export function useChecksPanelReviewState({
     gitStatusSnapshot?.contextKey === panelContextKey
       ? (gitStatusSnapshot.gitIdentity?.head ?? null)
       : null
+  const unpushedCount = activeReview
+    ? countCommitsMissingFromReview(activeReview, remoteStatus, eligibilityHeadOid)
+    : 0
   // Read HEAD through a ref to drop stale confirmation without retriggering the eligibility request.
   const eligibilityHeadOidRef = useRef(eligibilityHeadOid)
   eligibilityHeadOidRef.current = eligibilityHeadOid
@@ -317,6 +321,7 @@ export function useChecksPanelReviewState({
     gitStatusReadyForPanelContext,
     hasUncommittedChanges,
     remoteStatus,
+    unpushedCount,
     eligibilityHeadOidRef,
     publishActionHasUncommittedChanges,
     publishActionRemoteStatus,

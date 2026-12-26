@@ -17246,7 +17246,14 @@
             "reopenConfirm": "Reopen",
             "closeReviewFailed": "Failed to close {{review}}",
             "reopenReviewFailed": "Failed to reopen {{review}}",
-            "markReadyFailed": "Failed to mark {{review}} ready for review"
+            "markReadyFailed": "Failed to mark {{review}} ready for review",
+            "unpushedMergeTitle_one": "Merge without {{count}} unpushed commit?",
+            "unpushedMergeTitle_other": "Merge without {{count}} unpushed commits?",
+            "unpushedMergeDescription_one": "{{review}} does not contain this commit. To merge it too, cancel and push first.",
+            "unpushedMergeDescription_other": "{{review}} does not contain these commits. To merge them too, cancel and push first.",
+            "unpushedMergeConfirm": "Merge anyway",
+            "unpushedStackDescription_one": "{{description}} {{count}} unpushed commit will not be merged.",
+            "unpushedStackDescription_other": "{{description}} {{count}} unpushed commits will not be merged."
           },
           "PortsPanel": {
             "3ea4a02a8f": "Cancel",

@@ -506,6 +506,14 @@
             "selectedCount_one": "{{count}} selected",
             "selectedCount_other": "{{count}} selected"
           },
+          "HostedReviewActions": {
+            "unpushedMergeDescription_one": "{{review}} does not contain this commit. To merge it too, cancel and push first.",
+            "unpushedMergeDescription_other": "{{review}} does not contain these commits. To merge them too, cancel and push first.",
+            "unpushedMergeTitle_one": "Merge without {{count}} unpushed commit?",
+            "unpushedMergeTitle_other": "Merge without {{count}} unpushed commits?",
+            "unpushedStackDescription_one": "{{description}} {{count}} unpushed commit will not be merged.",
+            "unpushedStackDescription_other": "{{description}} {{count}} unpushed commits will not be merged."
+          },
           "SourceControl": {
             "branchFilesChangedVsBase_one": "{{count}} file changed vs {{ref}}",
             "branchFilesChangedVsBase_other": "{{count}} files changed vs {{ref}}",
