@@ -248,6 +248,16 @@ Declare each quota source in `contributes.usageProviders`, for example
 `[{ "id": "sample-quota", "label": "Sample quota" }]`. Orca keeps the worker running while the plugin is enabled.
 Usage shows the plugin's manifest `icon` when present.
 
+Each desktop or Electron host admits up to 16 plugins that need a resident worker solely
+for usage reporting. All providers in one plugin share its worker. Starting and restarting
+workers count toward the limit. Hooks and status bar items already keep a worker running,
+so adding quotas to those plugins uses no extra process or quota slot. On-demand workers
+have a separate pool.
+
+At capacity, the Plugins page shows an activation error immediately. Disable another
+quota-only plugin and retry the blocked plugin. Hiding a meter only changes visibility
+on that client. The host keeps publishing readings for other clients.
+
 ```ts
 await orca.host.call('usageProvider.update', {
   id: 'sample-quota',

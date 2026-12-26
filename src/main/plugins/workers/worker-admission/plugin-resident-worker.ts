@@ -6,15 +6,16 @@ import {
 import type { PluginEventDeliveryContext } from '../../events/plugin-event-delivery'
 import type { PluginService } from '../../plugin-service'
 
-/** A plugin whose worker runs for as long as the plugin is enabled: hooks must answer at once,
- *  and status bar items are kept current by a worker no event ever wakes. */
-export function pluginNeedsResidentWorker(manifest: PluginManifest): boolean {
-  return (
-    manifest.main !== undefined &&
-    (manifest.contributes.hooks.length > 0 ||
-      manifest.contributes.statusBarItems.length > 0 ||
-      manifest.contributes.usageProviders.length > 0)
-  )
+/** Hooks and status items already require a worker even without quota reporting. */
+export function pluginWorkerResidency(manifest: PluginManifest) {
+  if (manifest.main === undefined) {
+    return undefined
+  }
+  const { hooks, statusBarItems, usageProviders } = manifest.contributes
+  if (hooks.length || statusBarItems.length) {
+    return { keepWarm: true } as const
+  }
+  return usageProviders.length ? ({ keepWarm: true, usageResident: true } as const) : undefined
 }
 
 /** What makes a plugin the one the person approved: a change means a new revision. */
@@ -54,7 +55,7 @@ export function createPluginResidentWorkerWarmer(context: PluginResidentWorkerCo
           .filter(
             (plugin): plugin is ValidDiscoveredPlugin =>
               !isInvalidDiscoveredPlugin(plugin) &&
-              pluginNeedsResidentWorker(plugin.manifest) &&
+              pluginWorkerResidency(plugin.manifest) !== undefined &&
               context.isRuntimeApproved(plugin)
           )
       : []

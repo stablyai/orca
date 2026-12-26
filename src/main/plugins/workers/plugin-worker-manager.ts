@@ -112,6 +112,9 @@ export class PluginWorkerManager {
         throw new Error('plugin workers are shut down')
       }
     }
+    if (spec.usageResident) {
+      this.slots.assertUsageCapacity(this.known.values(), this.supervisor)
+    }
     const generation = this.nextGeneration(spec.pluginKey)
     this.known.set(spec.pluginKey, { ...admission, spec })
     this.supervisor.markRunning(spec.pluginKey, { resetRestarts: true })

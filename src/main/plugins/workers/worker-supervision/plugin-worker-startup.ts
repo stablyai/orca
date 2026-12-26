@@ -22,6 +22,8 @@ export type PluginWorkerSpawnSpec = {
   allowProposed?: true
   /** Not reaped when idle: Orca waits on it (hooks), so a cold start must not be on that path. */
   keepWarm?: true
+  /** Only quota publishing requires this worker to stay resident. */
+  usageResident?: true
 }
 
 /** A requested worker and the checks every spawn of it, including crash restarts, must pass. */
