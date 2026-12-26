@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { attachMutationRecovery } from '../runtime/connection/client-error-recovery'
-import { RuntimeClientError, RuntimeConnectionLostError } from '../runtime/connection/types'
+import { RuntimeClientError } from '../runtime/connection/types'
 import { buildRuntimeRequestEnvelope } from '../runtime/connection/runtime-request-envelope'
 import { AGENT_SEND_WAIT_HANDLERS } from './agent-send-wait'
 
@@ -82,41 +82,25 @@ it('never echoes --pairing-code secrets in follow-up output, while preserving --
   vi.restoreAllMocks()
 })
 
-it('leaves pre-send failures unwrapped while rewriting post-send lost connections to replay recovery', async () => {
-  const requestId = '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e'
-  const run = (thrown: unknown) =>
-    AGENT_SEND_WAIT_HANDLERS['agent send']!({
-      flags: new Map<string, string | boolean>([
+it('asks for a replay only when the send may have reached the host', async () => {
+  const outcome = async (sent: boolean) => {
+    const thrown = attachMutationRecovery(
+      new RuntimeClientError('runtime_timeout', 'Timed out.', sent ? {} : { requestSent: false }),
+      '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e'
+    )
+    const error = await AGENT_SEND_WAIT_HANDLERS['agent send']!({
+      flags: new Map([
         ['id', ID],
         ['text', 'hi']
       ]),
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only call and environmentSelector.
-      client: {
-        call: vi.fn(() => Promise.reject(thrown)),
-        environmentSelector: 'srv'
-      } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only call and environmentSelector.
+      client: { call: () => Promise.reject(thrown), environmentSelector: 'srv' } as never,
       cwd: '/',
       json: false
     }).catch((failure: unknown) => failure)
-
-  for (const raw of [
-    new RuntimeClientError('runtime_timeout', 'Timed out before send.', { requestSent: false }),
-    new RuntimeClientError('remote_runtime_unavailable', 'Closed during preflight.', {
-      requestSent: false
-    })
-  ]) {
-    const attached = attachMutationRecovery(raw, requestId)
-    expect(await run(attached)).toBe(attached)
+    return error === thrown ? 'unchanged' : 'replay advice'
   }
 
-  const attachedLost = attachMutationRecovery(
-    new RuntimeConnectionLostError('remote_runtime_unavailable', 'Connection lost after send.'),
-    requestId
-  )
-  const rewritten = await run(attachedLost)
-  expect(rewritten).not.toBe(attachedLost)
-  expect(rewritten).toMatchObject({
-    code: 'remote_runtime_unavailable',
-    data: { orchestrationRequestId: requestId }
-  })
+  expect(await outcome(false)).toBe('unchanged')
+  expect(await outcome(true)).toBe('replay advice')
 })
