@@ -14,6 +14,10 @@ import {
   writeFileDurableSync
 } from '../../filesystem/durable-file-write'
 import { rewriteWslMoveOrchestrationHistoryFile } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite'
+import { readTerminalHistoryMetaFromDir } from '../../daemon/history/storage/terminal-history-metadata'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { splitWorktreeId } from '../../../shared/worktree/id'
+import type { MovedFolders } from '../../../shared/wsl-move/moved-folder-path'
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
@@ -30,7 +34,11 @@ export type WslDriveUncConversionStorePaths = {
 export type WslDriveUncConversionStore = {
   id: string
   /** Durable when it returns. */
-  run: (worktreeIds: ReadonlyMap<string, string>) => void | Promise<void>
+  run: (
+    worktreeIds: ReadonlyMap<string, string>,
+    /** Only when the files went to another folder; a conversion only spells the same one anew. */
+    movedFolders?: MovedFolders
+  ) => void | Promise<void>
 }
 
 export const WSL_DRIVE_UNC_MAIN_STORE_IDS = [
@@ -47,7 +55,7 @@ export function wslDriveUncConversionStores(
   return [
     {
       id: 'terminal-history',
-      run: (ids) => renameTerminalSessions(paths.daemonHistoryDir, ids)
+      run: (ids, moved) => renameTerminalSessions(paths.daemonHistoryDir, ids, moved)
     },
     {
       id: 'shell-history',
@@ -71,7 +79,11 @@ export function wslDriveUncConversionStores(
 /** Each store not in the ledger yet; stops at the first that fails, for the next startup. */
 export async function runRekeyStores(
   deps: { stores: readonly WslDriveUncConversionStore[]; onProgress?: () => void },
-  record: { worktreeIds: readonly [string, string][]; rewrittenStores: readonly string[] },
+  record: {
+    worktreeIds: readonly [string, string][]
+    rewrittenStores: readonly string[]
+    movedFolders?: MovedFolders
+  },
   save: (rewrittenStores: string[]) => void
 ): Promise<{ store: string; detail: string } | null> {
   const worktreeIds = new Map(record.worktreeIds)
@@ -82,7 +94,7 @@ export async function runRekeyStores(
     }
     deps.onProgress?.()
     try {
-      await store.run(worktreeIds)
+      await store.run(worktreeIds, record.movedFolders)
     } catch (error) {
       return { store: store.id, detail: errorMessage(error) }
     }
@@ -97,7 +109,11 @@ export async function runRekeyStores(
  * its folder (checkpoint, output log) follows the id, so wake restores its scrollback and folder.
  * The folder holds no id of its own (meta.json is cwd, size and times).
  */
-function renameTerminalSessions(dir: string, ids: ReadonlyMap<string, string>): void {
+function renameTerminalSessions(
+  dir: string,
+  ids: ReadonlyMap<string, string>,
+  movedFolders: MovedFolders | undefined
+): void {
   if (!existsSync(dir)) {
     return
   }
@@ -112,6 +128,10 @@ function renameTerminalSessions(dir: string, ids: ReadonlyMap<string, string>): 
     const target = join(dir, getHistorySessionDirName(`${owner}${sessionId.slice(at)}`))
     // Already there: a resumed run, or a session the woken pane started since.
     if (!existsSync(target)) {
+      if (movedFolders) {
+        // Before the rename: a session under its new id is not looked at again.
+        noteMovedFolders(join(dir, name), sessionId.slice(0, at), movedFolders)
+      }
       renameSync(join(dir, name), target)
       renamed = true
     }
@@ -119,6 +139,21 @@ function renameTerminalSessions(dir: string, ids: ReadonlyMap<string, string>): 
   if (renamed) {
     syncDirectoryDurablySync(dir)
   }
+}
+
+/** Checkpoint, log and meta each name the shell's folder, so the reader maps whichever it takes. */
+function noteMovedFolders(dir: string, worktreeId: string, folders: MovedFolders): void {
+  const meta = readTerminalHistoryMetaFromDir(dir)
+  const share = parseWslUncPath(splitWorktreeId(worktreeId)?.worktreePath ?? '')
+  const moved = folders.moved.filter(({ from }) => from === share?.linuxPath)
+  if (!meta || moved.length === 0) {
+    return
+  }
+  // Only what this terminal needs: meta.json is unreadable above its size limit.
+  const stayed = folders.stayed.filter((path) => path.startsWith(`${moved[0].from}/`))
+  const path = join(dir, 'meta.json')
+  const payload = JSON.stringify({ ...meta, movedFolders: { ...folders, moved, stayed } })
+  writeFileDurableSync(durableWriteTempPath(path), path, payload, 0o600)
 }
 
 /** Bash and zsh history follows the hashed id; fish keeps its own file by session name. */

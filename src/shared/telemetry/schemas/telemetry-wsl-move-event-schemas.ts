@@ -23,6 +23,8 @@ export const WSL_MOVE_REFUSAL_VALUES = [
   'scope_changed',
   'cancelled',
   'finished_earlier_move',
+  'distro_replaced',
+  'distro_unverified',
   'other'
 ] as const
 

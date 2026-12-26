@@ -164,6 +164,8 @@ async function removeRecord(record: string): Promise<void> {
   for (const name of names.filter((each) => each !== 'gitdir' && each !== 'locked')) {
     await rm(join(record, name), { recursive: true, maxRetries: 3 })
   }
+  // Before `locked`: Git refuses the path again while a record without a lock still names it.
+  await rm(join(record, 'gitdir'), { force: true, maxRetries: 3 })
   await rm(record, { recursive: true, maxRetries: 3 })
 }
 

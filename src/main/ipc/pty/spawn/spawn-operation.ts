@@ -31,8 +31,8 @@ import {
   forgetRefusedResume,
   resumeSpawnRefusal,
   savedResumeResult
-} from '../host-env/saved-resume-admission'
-import { savedResumeRecord } from '../host-env/saved-resume-record'
+} from '../../../pty/host-env/saved-resume-admission'
+import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
 
 export function normalizePtySpawnSessionId(sessionId: string | undefined): string | undefined {
   return typeof sessionId === 'string' ? sessionId.trim() || undefined : undefined

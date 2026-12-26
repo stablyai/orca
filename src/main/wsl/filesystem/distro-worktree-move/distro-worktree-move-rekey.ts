@@ -81,14 +81,15 @@ function rekeyDistroWorktree(
   stayed: readonly string[]
 ): SavedStateRekey {
   const { repoIds, oldPath, targetPath } = worktree
-  const oldFolder = toWindowsWslUncPath(oldPath, distro)
+  // Git for Windows lists it as the record in the repo spells it, WSL Git's listing as a share path.
+  const oldFolders = [toWindowsWslUncPath(oldPath, distro), oldPath]
   // Out before the re-key, which would else hide the new folder in the old one's place.
-  const visible = withForgottenPaths(saved, repoIds, [oldFolder, targetPath], 'release')
+  const visible = withForgottenPaths(saved, repoIds, [...oldFolders, targetPath], 'release')
   const { state, worktreeIds } = rekeyMovedWorktrees(visible, {
     repoIds,
     folders: movedFoldersOf({ distro, worktrees: [worktree] }, stayed)
   })
-  return { state: withForgottenPaths(state, repoIds, [oldFolder], 'forget'), worktreeIds }
+  return { state: withForgottenPaths(state, repoIds, oldFolders, 'forget'), worktreeIds }
 }
 
 /** WSL Git can't follow the links Git for Windows wrote into the new folders. */
