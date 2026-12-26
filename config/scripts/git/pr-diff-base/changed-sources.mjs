@@ -17,7 +17,8 @@ function splitNullDelimited(output) {
   return output.split('\0').filter(Boolean)
 }
 
-function resolveBase(root, requestedBase) {
+/** The base ref a change is compared with; null in a clone that never fetched main. */
+export function findBaseRef(root, requestedBase) {
   for (const candidate of [
     requestedBase,
     process.env.ORCA_CODE_QUALITY_BASE,
@@ -35,7 +36,15 @@ function resolveBase(root, requestedBase) {
       return candidate
     }
   }
-  throw new Error('Pass the pull request base SHA or make origin/main available locally.')
+  return null
+}
+
+function resolveBase(root, requestedBase) {
+  const base = findBaseRef(root, requestedBase)
+  if (!base) {
+    throw new Error('Pass the pull request base SHA or make origin/main available locally.')
+  }
+  return base
 }
 
 /** The commit a change is judged against: a merge ref's first parent in CI, else the merge base. */
