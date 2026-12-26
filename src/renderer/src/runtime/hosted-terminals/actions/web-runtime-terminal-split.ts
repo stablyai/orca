@@ -1,3 +1,4 @@
+import { notePaneStartedOnServer } from '../../../store/terminals/tabs/creation/pane-start-owner'
 import { toast } from 'sonner'
 import type { TerminalPaneSplitSource } from '../../../../../shared/feature-education/feature-education-telemetry'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -71,6 +72,7 @@ export function splitWebRuntimeTerminal(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminal.split returns RuntimeTerminalSplit plus optional frameSeq from defineLayoutWriteMethod.
         response as RuntimeRpcResponse<{ split: RuntimeTerminalSplit; frameSeq?: number }>
       )
+      notePaneStartedOnServer(result?.split?.leafId)
       settleOwnSplit?.(result?.split?.leafId)
       await focusSplitWebRuntimeTerminalPane(
         intentOwner,

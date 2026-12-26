@@ -28378,6 +28378,7 @@
     },
     "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
     "typingBeforeStartNotSent": "Some keys typed while the terminal was starting were not sent.",
+    "earlyPasteNotSent": "The paste was not sent because the shell is not ready yet. Anything typed after it was cleared too. Paste again to send it as is.",
     "attentionDeprecated": {
       "badge": "Experimental",
       "title": "Terminal attention deprecated",

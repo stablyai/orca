@@ -89,19 +89,22 @@ export type MainPaneAttachSession = PaneAttachAttempt &
     | 'startFreshColdRestoreAgentResume'
   >
 
-export function attachMainStartedPane(session: MainPaneAttachSession): void {
-  void reattachMainStartedPane(session)
+export function attachMainStartedPane(session: MainPaneAttachSession, restarted = false): void {
+  void reattachMainStartedPane(session, restarted)
 }
 
 /** Resolves true once the pane is bound to main's terminal. */
-export function reattachMainStartedPane(session: MainPaneAttachSession): Promise<boolean> {
+export function reattachMainStartedPane(
+  session: MainPaneAttachSession,
+  restarted = false
+): Promise<boolean> {
   const generation = session.transportStreamGeneration
   return (async () => {
     if (!isAgentStatusStartupSnapshotReady()) {
       await awaitAgentStatusStartupSnapshot()
     }
     return !session.disposed && generation === session.transportStreamGeneration
-      ? connectMainStartedPane(session)
+      ? connectMainStartedPane(session, restarted)
       : false
   })().catch((error: unknown) => {
     if (!session.disposed) {
@@ -166,7 +169,7 @@ export function restartMainStartedPane(
             reattachRoutedPaneAfterStart(session, replaced)
             return
           }
-          attachMainStartedPane(session)
+          attachMainStartedPane(session, true)
         },
         asToday: today,
         refused: (code) => showPaneStartFailure(session, code)
@@ -177,7 +180,10 @@ export function restartMainStartedPane(
   }
 }
 
-async function connectMainStartedPane(session: MainPaneAttachSession): Promise<boolean> {
+async function connectMainStartedPane(
+  session: MainPaneAttachSession,
+  restarted: boolean
+): Promise<boolean> {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH MAIN-STARTED PANE`)
   session.allowInitialIdleCacheSeed = true
   // Main judged this terminal at its start: the reattach result never asks main to start it again.
@@ -251,7 +257,9 @@ async function connectMainStartedPane(session: MainPaneAttachSession): Promise<b
     if (ptyId && claimFreshPaneStart(session.cacheKey)) {
       // The start this window asked for, as its own spawn would be: an untouched exit keeps the tab.
       session.spawnedFreshPtyId = ptyId
+      restarted = true
     }
+    session.transport.earlyPaste?.shellStarted(ptyId, restarted)
     const accepted = await session.handleReattachResult(
       result,
       ptyId,
