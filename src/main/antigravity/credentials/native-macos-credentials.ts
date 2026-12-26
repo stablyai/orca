@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { runProcess } from '@orca/process-host'
+import { readMacOSKeychainLock as probeMacOSKeychainLock } from '../../macos-keychain/lock-state'
 import {
   decodeAntigravityKeychainValue,
   encodeAntigravityKeychainValue,
@@ -133,9 +134,6 @@ export type AntigravityKeychainRevision = {
 const CDAT = /"cdat"<timedate>=0x[0-9A-Fa-f]+\s+"(\d{14}Z)/
 const MDAT = /"mdat"<timedate>=0x[0-9A-Fa-f]+\s+"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z/
 const KEYCHAIN_PATH = /^keychain:\s+"(.+)"$/m
-// SecKeychainGetStatus reads kSecUnlockStateStatus (bit 0) without ever showing an unlock dialog.
-const KEYCHAIN_LOCK_CHECK_JXA =
-  'ObjC.import("Security");function run(a){var s=Ref(),e;if(a.length>0&&a[0]){var r=Ref();e=$.SecKeychainOpen(a[0],r);if(e!==0)return"error";e=$.SecKeychainGetStatus(r[0],s)}else{e=$.SecKeychainGetStatus(null,s)}if(e!==0)return"error";return(s[0]&1)?"unlocked":"locked"}'
 
 function modifiedAtMs(attributes: string): number | null {
   const match = MDAT.exec(attributes)
@@ -156,29 +154,12 @@ export async function readMacOSKeychainLock(
   keychainPath?: string,
   signal?: AbortSignal
 ): Promise<'unlocked' | 'locked' | 'timeout'> {
-  try {
-    const result = await (
-      strictProbeRunner.getStore() ? runProcessSpecOnPosixWorkerStrict : runProcess
-    )({
-      program: '/usr/bin/osascript',
-      args: [
-        '-l',
-        'JavaScript',
-        '-e',
-        KEYCHAIN_LOCK_CHECK_JXA,
-        ...(keychainPath ? ['--', keychainPath] : [])
-      ],
-      timeoutMs: ATTRIBUTE_READ_WAIT_MS,
-      maxOutputBytes: 4 * 1024,
-      signal
-    })
-    if (signal?.aborted || result.timedOut || result.signal) {
-      return 'timeout'
-    }
-    return result.code === 0 && result.stdout.trim() === 'unlocked' ? 'unlocked' : 'locked'
-  } catch {
-    return 'timeout'
-  }
+  const lock = await probeMacOSKeychainLock(
+    keychainPath,
+    signal,
+    strictProbeRunner.getStore() ? runProcessSpecOnPosixWorkerStrict : runProcess
+  )
+  return lock === 'unknown' ? 'locked' : lock
 }
 
 const attributeArgs = ({ service, account, keychainPath }: AntigravityMacOSCredentialTarget) => [

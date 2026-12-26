@@ -184,6 +184,10 @@ export function useSetupGuideProgress(
     providerRuntimeContextKey
   })
   const hasConnectedTaskSource = taskSourceStatus.trackerConnected
+  const taskSourceUnconfirmed =
+    preflightStatusCurrent &&
+    preflightStatus?.gh.authUnconfirmed === true &&
+    !taskSourceStatus.taskSourceNames.some((name) => name !== 'GitHub')
   const gitRepoCount = gitRepos.length
   const currentSetupScriptProbe = getCurrentSetupScriptProbeState(
     setupScriptProbe,
@@ -212,6 +216,7 @@ export function useSetupGuideProgress(
         settings,
         featureInteractions,
         hasConnectedTaskSource,
+        taskSourceUnconfirmed,
         browserUseBlocked,
         browserUseSkillInstalled: shouldRefreshCoreState
           ? detectedBrowserUseSkillInstalled
@@ -243,11 +248,18 @@ export function useSetupGuideProgress(
       featureInteractions,
       gitRepoCount,
       hasConnectedTaskSource,
+      taskSourceUnconfirmed,
       currentSetupScriptProbe.hasSetupScript,
       orchestrationSkillInstalled,
       settings,
       worktreesByRepo
     ]
   )
-  return useSetupGuideBrowserMilestoneProgress(rawProgress, preBrowserSetupComplete)
+  return useSetupGuideBrowserMilestoneProgress(
+    rawProgress,
+    preBrowserSetupComplete,
+    shouldRefreshCoreState && taskSourceUnconfirmed
+      ? { contextKey: expectedPreflightContextKey, retryAt: preflightStatus?.gh.authRetryAt }
+      : undefined
+  )
 }

@@ -100,7 +100,7 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
                 : t('auto.components.onboarding.IntegrationsStep.d6e5dba05a', 'Sign in')}
             </Button>
           ) : null}
-          {state !== 'connected' ? (
+          {state !== 'connected' || preflightStatus?.gh.authUnconfirmed ? (
             <Button
               variant="ghost"
               size="sm"

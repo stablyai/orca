@@ -61,16 +61,18 @@ export function useIntegrationProviderStatusRefresh(
     (pickedIdentity === null || !providerRuntimeContextKey.startsWith(`${pickedIdentity}#`))
 
   useEffect(() => {
-    // Reopening re-asks only while a CLI is not signed in or Gitea was read too early, so an outside sign-in shows up and a ready card never re-probes.
+    // Recheck a provisional gh login, a signed-out CLI or an early Gitea read on reopen.
     const status = useAppStore.getState().preflightStatus
     if (
       usesStorePreflight &&
       status &&
       (!status.gh.authenticated ||
+        status.gh.authUnconfirmed ||
+        status.gh.authRetryAt !== undefined ||
         (status.glab?.installed && !status.glab.authenticated) ||
         status.gitea?.loginShellPending)
     ) {
-      void refreshPreflightStatus()
+      void refreshPreflightStatus({ force: status.gh.authUnconfirmed === true })
     }
   }, [expectedPreflightContextKey, refreshPreflightStatus, usesStorePreflight])
 

@@ -24,7 +24,7 @@ export const BITBUCKET_METHODS = [
       const result = await connectBitbucket(params)
       if (result.ok) {
         // Refresh cached source-control preflight so the card shows connected without a restart.
-        _resetPreflightCache()
+        _resetPreflightCache('integrations')
       }
       return result
     }
@@ -38,7 +38,7 @@ export const BITBUCKET_METHODS = [
     handler: async (_, ctx) => {
       assertIntegrationCredentialCaller(ctx, CREDENTIAL_WRITE_REFUSAL)
       await disconnectBitbucket()
-      _resetPreflightCache()
+      _resetPreflightCache('integrations')
       return { ok: true as const }
     }
   }),
