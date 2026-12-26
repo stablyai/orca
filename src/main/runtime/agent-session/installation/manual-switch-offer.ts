@@ -32,6 +32,8 @@ type Receipt = {
   slots: PrioritySemaphore
   remove: () => void
   expires: number
+  /** Accepted, so its sessions are on their way. */
+  moving?: true
   timer: NodeJS.Timeout
 }
 const selections = new WeakMap<Runtime, Map<Provider, Receipt>>()
@@ -46,12 +48,8 @@ export function watchSelectionReceipts(
   selections.set(runtime, active)
   accounts.selectionCommits.set(store, (queue, accountId, repeat, result) => {
     const { provider } = queue
-    if (repeat && manualAccountMovesEnabled(provider)) {
-      const selection = runtime.requireStore().getSettings()[lane(provider)]
-      repeat = !selection?.hostPick?.keep
-    }
     const prior = active.get(provider)
-    if (repeat && prior?.pick.current()) {
+    if (repeat && prior?.moving && prior.pick.current()) {
       return
     }
     prior?.pick.controller.abort()
@@ -269,6 +267,7 @@ export async function manualSwitch(
   }
   clearTimeout(receipt.timer)
   receipt.expires = 0
+  receipt.moving = true
   const tracking = beginProgress(runtime, owner, params, offer.id, offer.keys.size)
   void Promise.resolve()
     .then(() => inspect(receipt, offer, tracking))

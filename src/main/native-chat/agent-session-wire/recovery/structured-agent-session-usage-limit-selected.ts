@@ -163,8 +163,11 @@ export class SelectedAccountChats {
         continue
       }
       const raw = await cold.readForSweep(id, !!discovery)
+      if (discovery && raw === 'unreadable') {
+        throw new Error('Cannot read the chat history')
+      }
       const read = raw !== 'unreadable' && activeCut(id, raw)
-      if (discovery && (read || raw === 'unreadable')) {
+      if (discovery && read) {
         discovery.reserved.add(id)
       }
       if (discovery?.auto || !read || !current()) {
