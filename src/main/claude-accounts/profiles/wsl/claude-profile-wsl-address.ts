@@ -106,7 +106,8 @@ export class WslAddressChecks {
       helperArgs: [home, distro, 'check:address', id],
       input: JSON.stringify(settings.agentDefaultEnv?.claude ?? {}),
       requireRunning,
-      timeoutMs: 15_000
+      timeoutMs: 15_000,
+      task: { name: 'claude-profile', answered: (code, output) => code === 0 && output !== '' }
     })
   }
 }

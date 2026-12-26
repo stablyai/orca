@@ -1343,26 +1343,26 @@
 2 src/main/runtime/rpc/dispatcher.ts
 2 src/main/runtime/rpc/methods/accounts/accounts.ts
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
-1 src/main/runtime/rpc/methods/bot-write-turn.ts
-2 src/main/runtime/rpc/methods/bots-chat-tree.ts
-1 src/main/runtime/rpc/methods/bots-delete-cleanup.ts
-1 src/main/runtime/rpc/methods/bots-items-add.ts
-1 src/main/runtime/rpc/methods/bots-items-owner-methods.ts
-3 src/main/runtime/rpc/methods/bots-items-write-methods.ts
-1 src/main/runtime/rpc/methods/bots-list-facts.ts
-1 src/main/runtime/rpc/methods/bots-list.ts
-1 src/main/runtime/rpc/methods/bots-request-outcome.ts
-1 src/main/runtime/rpc/methods/bots-tools-owned-sign-in.ts
-5 src/main/runtime/rpc/methods/bots-tools.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
 2 src/main/runtime/rpc/methods/bots-update.ts
 3 src/main/runtime/rpc/methods/bots.ts
+1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
+2 src/main/runtime/rpc/methods/bots/chats/chat-tree.ts
+1 src/main/runtime/rpc/methods/bots/items/items-add.ts
+1 src/main/runtime/rpc/methods/bots/items/owner-methods.ts
+3 src/main/runtime/rpc/methods/bots/items/write-methods.ts
+1 src/main/runtime/rpc/methods/bots/requests/request-outcome.ts
+1 src/main/runtime/rpc/methods/bots/roster/bots-list.ts
+1 src/main/runtime/rpc/methods/bots/roster/delete-cleanup.ts
+1 src/main/runtime/rpc/methods/bots/roster/list-facts.ts
+5 src/main/runtime/rpc/methods/bots/tools/bots-tools.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
+1 src/main/runtime/rpc/methods/bots/tools/owned-sign-in.ts
 1 src/main/runtime/rpc/methods/browser/browser-identity-rpc.ts
 15 src/main/runtime/rpc/methods/computer/computer.ts
-1 src/main/runtime/rpc/methods/connector-react.ts
+1 src/main/runtime/rpc/methods/connectors/connector-react.ts
 1 src/main/runtime/rpc/methods/connectors/connector.ts
-1 src/main/runtime/rpc/methods/google-files.ts
-1 src/main/runtime/rpc/methods/mcp-servers-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
-2 src/main/runtime/rpc/methods/mcp-servers.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
+1 src/main/runtime/rpc/methods/google/google-files.ts
+1 src/main/runtime/rpc/methods/mcp-servers/mcp-servers-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
+2 src/main/runtime/rpc/methods/mcp-servers/mcp-servers.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
 1 src/main/runtime/rpc/methods/orcad/orcad-migration.ts
 4 src/main/runtime/rpc/methods/orchestration/access/orchestration-method-access.ts
 4 src/main/runtime/rpc/methods/orchestration/access/peer-run-access.ts

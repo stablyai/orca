@@ -1,5 +1,6 @@
 // Real Git verifies deletion/refusal behavior.
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { existsSync } from 'node:fs'
 import {
   chmod,
@@ -137,6 +138,30 @@ describe('worktree removal against the real Git binary', () => {
         missingSpy.mockRestore()
       }
       expect(await isRegistered(worktreePath)).toBe(true)
+    }
+  )
+
+  it.runIf(process.platform === 'win32')(
+    'keeps the checkout intact while another process has it as its working directory',
+    async () => {
+      const holder = spawn('cmd.exe', ['/d'], { cwd: worktreePath, windowsHide: true })
+      try {
+        // cmd's banner proves it already holds the folder; 'spawn' can fire earlier.
+        await once(holder.stdout, 'data')
+        await expect(removeWorktree(repoPath, worktreePath, true)).rejects.toMatchObject({
+          code: 'EBUSY'
+        })
+        expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
+        expect(existsSync(join(worktreePath, '.git'))).toBe(true)
+        expect(await isRegistered(worktreePath)).toBe(true)
+      } finally {
+        const exited = once(holder, 'exit')
+        holder.kill()
+        await exited
+      }
+      await removeWorktree(repoPath, worktreePath, true)
+      expect(existsSync(worktreePath)).toBe(false)
+      expect(await isRegistered(worktreePath)).toBe(false)
     }
   )
 
