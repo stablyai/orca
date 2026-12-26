@@ -32885,6 +32885,7 @@
         "otherToBox": "按 Shift+Enter 改在评论框中回答，以便附加文件",
         "sendOther": "发送回答",
         "replaced": "智能体提出了新问题。请先阅读，再回复",
+        "newerBotComment": "查看机器人的后续评论",
         "replacedByNewer": "已由较新的问题取代",
         "skipped": "已跳过",
         "send": "发送",

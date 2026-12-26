@@ -33492,6 +33492,7 @@
         "notSentYet": "pas encore envoyée",
         "recommended": "Recommandé",
         "replaced": "L’agent a posé une nouvelle question. Lisez-la, puis répondez.",
+        "newerBotComment": "Voir le commentaire plus récent du bot",
         "replacedByNewer": "Remplacée par une question plus récente",
         "skipped": "Ignorées",
         "heldImagesLimit": "Vos réponses partent en un seul commentaire, qui accepte au plus {{max}} images. Envoyez d’abord les réponses gardées jusqu’ici, ou retirez-en quelques-unes.",

@@ -33070,6 +33070,7 @@
       "ask": {
         "notSentYet": "ainda não enviado",
         "replaced": "O agente fez uma nova pergunta. Leia e responda.",
+        "newerBotComment": "Ver comentário mais recente do bot",
         "replacedByNewer": "Substituída por uma pergunta mais recente",
         "skipped": "Ignoradas",
         "send": "Enviar",

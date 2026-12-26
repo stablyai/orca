@@ -31995,6 +31995,7 @@
         "answered": "Yanıtlandı",
         "answeredCount": "{{count}}/{{total}} yanıtlandı",
         "change": "Değiştir",
+        "newerBotComment": "Botun daha yeni yorumunu göster",
         "replacedByNewer": "Daha yeni bir soruyla değiştirildi",
         "skipped": "Atlandı",
         "send": "Gönder",

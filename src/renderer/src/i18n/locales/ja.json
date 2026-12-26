@@ -33197,6 +33197,7 @@
         "notSentYet": "まだ送信されていません",
         "recommended": "推奨",
         "replaced": "Agent が新たな質問をしました。確認してから返信してください。",
+        "newerBotComment": "ボットの新しいコメントを表示",
         "replacedByNewer": "新しい質問に置き換えられました",
         "skipped": "スキップ済み",
         "send": "送信",

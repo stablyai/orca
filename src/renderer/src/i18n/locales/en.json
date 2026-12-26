@@ -34805,6 +34805,7 @@
         "skipQuestion": "Skip this question",
         "change": "Change",
         "replaced": "The agent asked a new question. Read it, then reply.",
+        "newerBotComment": "View newer bot comment",
         "replacedByNewer": "Replaced by a newer question",
         "skipped": "Skipped",
         "send": "Send",
