@@ -17,10 +17,11 @@ import {
 const CATALOG_TREES_MAX_BYTES = 16 * 1024 * 1024
 export const CATALOG_COPY_IMAGES_MAX_BYTES = 64 * 1024 * 1024
 
-/** Each of `limits`' paths, null when absent or over its byte limit; null when the host refuses. */
+/** `files` has each of `limits`' paths, null when absent or over its byte limit; `blobBytes` counts
+ *  the oversized ones too. Null when the host refuses. */
 export type CatalogBlobsReader = (
   limits: ReadonlyMap<string, number>
-) => Promise<ReadonlyMap<string, Buffer | null> | null>
+) => Promise<{ files: ReadonlyMap<string, Buffer | null>; blobBytes: number } | null>
 
 /** Opens one catalog commit for as long as `use` reads from it; false when the catalog cannot serve
  *  single images (SSH, old Git, or a host refusing blob fetches). */
@@ -39,6 +40,7 @@ export async function openCatalogCommit(
   if (!(await pluginGitFetchesBlobsOnDemand(url))) {
     return false
   }
+  let treesFetched = false
   let fetched = false
   const opened = readPluginGitCommit(
     {
@@ -54,6 +56,7 @@ export async function openCatalogCommit(
       if (!blobFetcher) {
         return false
       }
+      treesFetched = true
       return use(async (limits) => {
         const objects = await listCatalogObjects(repository, resolved, [...limits.keys()])
         const wanted = [...objects.values()].filter((object) => object !== null)
@@ -76,7 +79,11 @@ export async function openCatalogCommit(
   return opened.then(
     ({ value }) => value,
     (error: unknown) => {
-      if (!fetched && error instanceof Error && error.message === PLUGIN_GIT_DOWNLOAD_TOO_LARGE) {
+      if (
+        !treesFetched &&
+        error instanceof Error &&
+        error.message === PLUGIN_GIT_DOWNLOAD_TOO_LARGE
+      ) {
         return false
       }
       throw error
@@ -88,10 +95,12 @@ async function readCatalogBlobs(
   repository: string,
   commit: string,
   limits: ReadonlyMap<string, number>
-): Promise<Map<string, Buffer | null>> {
+): Promise<{ files: Map<string, Buffer | null>; blobBytes: number }> {
   const paths = [...limits.keys()]
   const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
+  let blobBytes = 0
   for (const [path, blob] of await listCatalogBlobs(repository, commit, paths)) {
+    blobBytes += blob?.size ?? 0
     if (blob && blob.size <= limits.get(path)!) {
       reads.push({ kind: 'blob', path, ...blob, executable: false })
     }
@@ -102,5 +111,8 @@ async function readCatalogBlobs(
   if (failed.size > 0) {
     throw new Error('could not read catalog images from Git')
   }
-  return new Map(paths.map((path) => [path, files.get(path)?.bytes ?? null]))
+  return {
+    files: new Map(paths.map((path) => [path, files.get(path)?.bytes ?? null])),
+    blobBytes
+  }
 }

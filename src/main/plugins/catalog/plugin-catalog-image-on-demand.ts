@@ -48,10 +48,11 @@ function findCatalogImages(
         return
       }
       const known = index.get(image.sha256)
+      const slot = { image, kind }
       if (!known) {
-        index.set(image.sha256, [{ image, kind }])
-      } else if (!known.some((slot) => slot.kind === kind && slot.image.path === image.path)) {
-        known.push({ image, kind })
+        index.set(image.sha256, [slot])
+      } else if (!known.some((other) => slotKey(other) === slotKey(slot))) {
+        known.push(slot)
       }
     }
     for (const plugin of marketplace.plugins) {
@@ -70,7 +71,7 @@ function findCatalogImages(
 }
 
 function slotKey({ image, kind }: CatalogImageSlot): string {
-  return `${kind}\0${image.sha256}\0${image.path}`
+  return `${kind}\0${image.sha256}\0${image.width}x${image.height}\0${image.path}`
 }
 
 type CatalogReadsState = { commit: string; failedAt: number; missing: Set<string> }
@@ -211,13 +212,12 @@ export class CatalogImageLoader {
       if (sessionBytes + roundMaxBytes > CATALOG_COPY_IMAGES_MAX_BYTES) {
         return true
       }
-      const files = await read(limits)
-      if (!files) {
+      const loaded = await read(limits)
+      if (!loaded) {
         return false
       }
-      for (const bytes of files.values()) {
-        sessionBytes += bytes?.byteLength ?? 0
-      }
+      const { files, blobBytes } = loaded
+      sessionBytes += blobBytes
       const catalog = this.catalog(url, commit)
       catalog.failedAt = -Infinity
       const memo = createCatalogBufferMemo()
