@@ -16,6 +16,7 @@ import {
   GEMINI_SESSION_OPTION_CATALOG
 } from './catalog-providers/agent-session-option-catalog-gemini-cursor'
 import { GROK_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-grok'
+import { KIRO_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-kiro'
 import { MUSE_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-muse'
 import { OMP_SESSION_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-omp'
 import { PI_LAUNCH_OPTION_CATALOG } from './catalog-providers/agent-session-option-catalog-pi'
@@ -100,6 +101,9 @@ export function getAgentSessionOptionLaunchCatalog(
 ): AgentSessionOptionCatalog | null {
   if (agent === 'minimax-code' || agent === 'zcode') {
     return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
+  }
+  if (agent === 'kiro') {
+    return KIRO_LAUNCH_OPTION_CATALOG
   }
   return agent === 'copilot'
     ? COPILOT_LAUNCH_OPTION_CATALOG

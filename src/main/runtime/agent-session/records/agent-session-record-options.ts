@@ -100,9 +100,14 @@ export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
+  const options = { ...record.options, [key]: value }
+  // Kiro Auto has no effort control to clear a previous model's pick.
+  if (record.provider === 'kiro' && key === 'model' && value === 'auto') {
+    delete options.effort
+  }
   return replaceAgentSessionRecordOptions(record, {
     ...at,
-    options: { ...record.options, [key]: value },
+    options,
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
 }
