@@ -22,6 +22,7 @@ import {
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-emphasis-emit'
 import { spelledAngleHtml } from './markdown-spelled-angles'
 import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'
+import { rawHtmlEnd, type CommentCloseCursor } from './markdown-raw-html'
 
 /** Holds a workspace image's markdown path; the page resolves it, so the host loads `src` instead. */
 export const WORKSPACE_IMAGE_PATH_ATTRIBUTE = 'data-workspace-path'
@@ -95,7 +96,8 @@ const LARGE_INPUT_THRESHOLD = 4096
 
 // Single-pass O(n) inline tokenizer with online CommonMark emphasis resolution and linear-bounded image/link/URL scans.
 export function renderInline(text: string, allowLineBreaks = false, insideLink = false): string {
-  const pattern = /\\[\\*_[](?:\\[\\*_[])*|`+|https?:\/\/|<[bB][rR][ \t]*\/?>|\*+|_+|~~+|!\[|\[/g
+  const pattern =
+    /\\[\\*_[](?:\\[\\*_[])*|`+|https?:\/\/|<[bB][rR][ \t]*\/?>|<(?:[A-Za-z]|!--)|\*+|_+|~~+|!\[|\[/g
   const firstMatch = pattern.exec(text)
   if (firstMatch === null) {
     if (text.length > LARGE_INPUT_THRESHOLD) {
@@ -108,6 +110,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
   let failedCodeSpans: Set<number> | null = null
   let stream: InlineDelimiterStream | null = null
   const bracketCursor: SearchCursor = [-2, text.length]
+  const commentCursor: CommentCloseCursor = [-2]
   const closeParenFor = createParenCloseLookup(text)
   let output = ''
   let underscoreId = 0
@@ -147,7 +150,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       appendChunk(token)
       lastWasBreak = false
       lastIndex = end
-    } else if (code0 === 60 /* < */) {
+    } else if (code0 === 60 /* < */ && token.endsWith('>')) {
       if (!allowLineBreaks) {
         continue
       }
@@ -155,6 +158,18 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       appendChunk('<br />')
       lastWasBreak = true
       lastIndex = end
+    } else if (code0 === 60 /* < */) {
+      // A raw HTML tag or comment is text as written: no `_`, link or URL inside it is markup.
+      // One holding `*` or a backtick reads as before: the writer's star and code-span checks do not see raw HTML.
+      const htmlEnd = rawHtmlEnd(text, start, commentCursor)
+      const html = htmlEnd === -1 ? '' : text.slice(start, htmlEnd)
+      if (!html || /[*`]/.test(html)) {
+        // Rescan from the letter: `<https://...>` still opens a URL.
+        pattern.lastIndex = start + 1
+        continue
+      }
+      flushPlainUpTo(htmlEnd)
+      pattern.lastIndex = lastIndex = htmlEnd
     } else if (code0 === 96 /* ` */) {
       const spanEnd = getCodeSpans().findSpanEnd(start)
       if (spanEnd === null) {
