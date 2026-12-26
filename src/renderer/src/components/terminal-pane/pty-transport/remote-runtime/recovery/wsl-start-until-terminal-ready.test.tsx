@@ -72,14 +72,15 @@ function Panes({ panes }: { panes: ReturnType<typeof pane>[] }): React.JSX.Eleme
 }
 
 async function host(status: Pick<WslHostStatus, 'state' | 'startingForUser'>): Promise<void> {
-  await act(async () => {
+  act(() =>
     useAppStore
       .getState()
       .applyWslHostStatus({ environmentId: ENV, distro: 'Ubuntu', detail: null, ...status })
-    // The cards load lazily.
-    await import('../../recovery/wsl/WslHostStartingCard')
-    await import('../../recovery/wsl/WslHostStoppedCard')
-  })
+  )
+  if (status.state === 'distro-stopped') {
+    // Only this card loads lazily: the starting one must be there at once.
+    await act(async () => void (await import('../../recovery/wsl/WslHostStoppedCard')))
+  }
 }
 
 beforeEach(() => {
@@ -102,11 +103,10 @@ it("shows each pane as starting from a person's start until its own terminal tak
   expect(shown()).toEqual(['starting', 'starting'])
   await host({ state: 'ready' })
   expect(shown()).toEqual(['starting', 'starting'])
-  act(() => left.settle('backoff'))
-  expect(shown()).toEqual(['starting', 'starting'])
   act(() => left.settle('connected'))
   expect(shown()).toEqual(['nothing', 'starting'])
-  act(() => right.settle('disconnected'))
+  // Its Reconnect button belongs to the user from here on.
+  act(() => right.settle('backoff'))
   expect(shown()[1]).not.toBe('starting')
 })
 

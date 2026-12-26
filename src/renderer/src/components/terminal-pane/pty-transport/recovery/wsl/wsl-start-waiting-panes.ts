@@ -4,8 +4,7 @@ export const noWaitingPanes: ReadonlySet<number> = new Set()
 
 const OPENING_PHASES: ReadonlySet<PtyTransportRecoveryState['phase']> = new Set([
   'connecting',
-  'recovering',
-  'backoff'
+  'recovering'
 ])
 
 /** Still on its own way to a terminal that takes keys, with nothing for the user to do. */

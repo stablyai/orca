@@ -13,6 +13,7 @@ import {
 } from '../../recovery/server-outage/remote-server-notice-claims'
 import { useRelayedHostPairing } from '../../recovery/wsl/use-relayed-host-pairing'
 import { useRetryPanesWhenWslHostReturns } from '../../recovery/wsl/use-wsl-host-return-retry'
+import { WslHostStartingCard } from '../../recovery/wsl/WslHostStartingCard'
 import { useWslHostStartingPanes } from '../../recovery/wsl/use-wsl-host-starting-panes'
 import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
 import {
@@ -35,12 +36,6 @@ const RemoteServerOutageNotice = lazy(() =>
 const WslHostStoppedCard = lazy(() =>
   import('../../recovery/wsl/WslHostStoppedCard').then((module) => ({
     default: module.WslHostStoppedCard
-  }))
-)
-
-const WslHostStartingCard = lazy(() =>
-  import('../../recovery/wsl/WslHostStartingCard').then((module) => ({
-    default: module.WslHostStartingCard
   }))
 )
 
@@ -250,9 +245,8 @@ export function TerminalPaneRecoveryPortals({
           })
         ) {
           return createPortal(
-            <Suspense fallback={null}>
-              <WslHostStartingCard distro={ownerWslHost.distro} />
-            </Suspense>,
+            // Why not lazy: while its chunk loads, the pane would look ready.
+            <WslHostStartingCard distro={ownerWslHost.distro} />,
             pane.container,
             `wsl-host-starting-${pane.id}`
           )
