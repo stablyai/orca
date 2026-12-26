@@ -158,7 +158,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
   if (!current()) {
     return refuse('superseded')
   }
-  if (!(await terminal.paneStillMoves?.(candidate))) {
+  if ((await terminal.paneStillMoves?.(candidate)) !== true) {
     return refuse('foreground_unverified')
   }
   const changed = beforeStop()
@@ -227,7 +227,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
           }
           const check = Promise.resolve(terminal.paneStillMoves?.(candidate))
           const foreground = await awaitWithinDeadline(check, deadline, Date.now)
-          return foreground.ok && !!foreground.value
+          return foreground.ok && foreground.value === true
         }
       )
       try {
