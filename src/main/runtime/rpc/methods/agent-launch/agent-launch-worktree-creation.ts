@@ -5,7 +5,8 @@ import type { RuntimeTerminalCreate } from '../../../../../shared/terminal/runti
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/creation/cli-workspace-provenance'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
+import type { WorkspaceCreationsPart } from '../../../workspaces/creation/workspace-creations-part'
 import {
   finishAutomationWorkspaceProvenanceRequest,
   releaseAutomationWorkspaceProvenanceRequest,
@@ -89,7 +90,7 @@ export function agentLaunchWorkspaceFactory(
         })
       // Reserved before creation so a retry can recover; a failed attempt has to release it.
       try {
-        const result = await runtime.createManagedWorktree({
+        const result = await runtime.parts.workspaceCreation.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             startupTerminalCreation = terminal
           },
@@ -142,7 +143,7 @@ export function agentLaunchWorkspaceFactory(
           observeSetupCompletion: true
         })
         if (!startupAgent) {
-          await waitForStructuredSetup(runtime, result.setupReceipt)
+          await waitForStructuredSetup(runtime.parts.workspaceCreation, result.setupReceipt)
         }
         finishAutomationWorkspaceProvenanceRequest(params.automationProvenanceRequest)
         const warning =
@@ -186,8 +187,8 @@ function withoutHostActivation(params: WorktreeCreateParams): WorktreeCreatePara
 }
 
 export async function waitForStructuredSetup(
-  runtime: Pick<OrcaRuntimeService, 'waitForSetupTerminalCompletion'>,
-  receipt: Awaited<ReturnType<OrcaRuntimeService['createManagedWorktree']>>['setupReceipt']
+  workspaceCreation: Pick<WorkspaceCreationsPart, 'waitForSetupTerminalCompletion'>,
+  receipt: CreateWorktreeResult['setupReceipt']
 ): Promise<void> {
   if (
     !receipt ||
@@ -201,7 +202,7 @@ export async function waitForStructuredSetup(
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
-      runtime.waitForSetupTerminalCompletion(receipt.terminalHandle, abort.signal),
+      workspaceCreation.waitForSetupTerminalCompletion(receipt.terminalHandle, abort.signal),
       new Promise<void>((resolve) => {
         timer = setTimeout(() => {
           abort.abort(new Error('structured_setup_wait_timeout'))

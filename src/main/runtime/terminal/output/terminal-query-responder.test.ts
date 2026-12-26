@@ -121,20 +121,20 @@ describe('reply ownership matrix', () => {
     const releaseB = runtime.registerRemoteTerminalViewSubscriber('pty-r')
     expect(runtime.hasRemoteTerminalViewSubscriber('pty-r')).toBe(true)
 
-    runtime.onPtyData('pty-r', QUERY_BATCH, Date.now())
+    runtime.parts.ingestion.onPtyData('pty-r', QUERY_BATCH, Date.now())
     await settle(runtime, 'pty-r')
     expect(replies).toEqual([])
 
     releaseA()
     releaseA()
     expect(runtime.hasRemoteTerminalViewSubscriber('pty-r')).toBe(true)
-    runtime.onPtyData('pty-r', QUERY_BATCH, Date.now())
+    runtime.parts.ingestion.onPtyData('pty-r', QUERY_BATCH, Date.now())
     await settle(runtime, 'pty-r')
     expect(replies).toEqual([])
 
     releaseB()
     expect(runtime.hasRemoteTerminalViewSubscriber('pty-r')).toBe(false)
-    runtime.onPtyData('pty-r', QUERY_BATCH, Date.now())
+    runtime.parts.ingestion.onPtyData('pty-r', QUERY_BATCH, Date.now())
     await settle(runtime, 'pty-r')
     expect(replies.map((reply) => reply.data)).toEqual([
       '\x1b[?1;2c',
@@ -154,7 +154,7 @@ describe('main-side replay guard', () => {
     await settle(runtime, 'pty-seed')
     expect(replies).toEqual([])
 
-    runtime.onPtyData('pty-seed', QUERY_BATCH, Date.now())
+    runtime.parts.ingestion.onPtyData('pty-seed', QUERY_BATCH, Date.now())
     await settle(runtime, 'pty-seed')
     expect(replies.map((reply) => reply.data)).toEqual([
       '\x1b[?1;2c',
@@ -176,7 +176,7 @@ describe('kitty flag re-seed parity', () => {
     await settle(runtime, 'pty-kitty')
     expect(replies).toEqual([])
 
-    runtime.onPtyData('pty-kitty', '\x1b[?u', Date.now())
+    runtime.parts.ingestion.onPtyData('pty-kitty', '\x1b[?u', Date.now())
     await settle(runtime, 'pty-kitty')
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?5u'])
   })
@@ -191,9 +191,9 @@ describe('stale writeChain links after dispose', () => {
 
     // Daemon respawns reuse session ids: dispose with the flagged link still
     // queued, then re-create the same id before the link runs.
-    runtime.onPtyData('pty-reuse', DA1, Date.now())
+    runtime.parts.ingestion.onPtyData('pty-reuse', DA1, Date.now())
     runtime.onPtyExit('pty-reuse', 0)
-    runtime.onPtyData('pty-reuse', 'fresh shell banner', Date.now())
+    runtime.parts.ingestion.onPtyData('pty-reuse', 'fresh shell banner', Date.now())
     await settle(runtime, 'pty-reuse')
 
     expect(replies).toEqual([])
@@ -207,8 +207,12 @@ describe('per-PTY OSC color SET layering', () => {
     markHiddenRendererPty('pty-b')
     setTerminalViewAttributes(viewAttributes())
 
-    runtime.onPtyData('pty-a', '\x1b]4;1;rgb:00/ff/00\x07\x1b]4;1;?\x07', Date.now())
-    runtime.onPtyData('pty-b', '\x1b]4;1;?\x07', Date.now())
+    runtime.parts.ingestion.onPtyData(
+      'pty-a',
+      '\x1b]4;1;rgb:00/ff/00\x07\x1b]4;1;?\x07',
+      Date.now()
+    )
+    runtime.parts.ingestion.onPtyData('pty-b', '\x1b]4;1;?\x07', Date.now())
     await settle(runtime, 'pty-a')
     await settle(runtime, 'pty-b')
 
@@ -228,7 +232,7 @@ describe('per-PTY OSC color SET layering', () => {
     await settle(runtime, 'pty-seedset')
     expect(replies).toEqual([])
 
-    runtime.onPtyData('pty-seedset', '\x1b]4;1;?\x07', Date.now())
+    runtime.parts.ingestion.onPtyData('pty-seedset', '\x1b]4;1;?\x07', Date.now())
     await settle(runtime, 'pty-seedset')
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b]4;1;rgb:0000/ffff/0000\x1b\\'])
   })
@@ -238,12 +242,12 @@ describe('per-PTY OSC color SET layering', () => {
     markHiddenRendererPty('pty-clear')
     setTerminalViewAttributes(viewAttributes())
 
-    runtime.onPtyData('pty-clear', '\x1b]11;#ffffff\x07', Date.now())
+    runtime.parts.ingestion.onPtyData('pty-clear', '\x1b]11;#ffffff\x07', Date.now())
     await settle(runtime, 'pty-clear')
 
     // Changed theme pushes reset OSC SET overlays like visible xterm ThemeService._setTheme.
     setTerminalViewAttributes(viewAttributes({ background: [0x10, 0x20, 0x30] }))
-    runtime.onPtyData('pty-clear', '\x1b]11;?\x07', Date.now())
+    runtime.parts.ingestion.onPtyData('pty-clear', '\x1b]11;?\x07', Date.now())
     await settle(runtime, 'pty-clear')
 
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b]11;rgb:1010/2020/3030\x1b\\'])
@@ -257,12 +261,12 @@ describe('restore color state (#58726)', () => {
     const { runtime } = createResponderRuntime()
     markHiddenRendererPty('pty-restore')
     setTerminalViewAttributes(viewAttributes())
-    runtime.onPtyData(
+    runtime.parts.ingestion.onPtyData(
       'pty-restore',
       '\x1b]11;#204060\x07\x1b]4;1;#00ff00\x07\x1b]4;2;#0000ff\x07\x1b]12;#ffffff\x07',
       RESTORE_AT
     )
-    runtime.onPtyData(
+    runtime.parts.ingestion.onPtyData(
       'pty-restore',
       '\x1b]11;#406020\x07\x1b]104\x07\x1b]4;3;#123456\x07\x1b]112\x07',
       RESTORE_AT
@@ -289,10 +293,10 @@ describe('restore color state (#58726)', () => {
     const { runtime } = createResponderRuntime()
     markHiddenRendererPty('pty-lag')
     setTerminalViewAttributes(viewAttributes())
-    runtime.onPtyData('pty-lag', '\x1b]11;#204060\x07', RESTORE_AT)
+    runtime.parts.ingestion.onPtyData('pty-lag', '\x1b]11;#204060\x07', RESTORE_AT)
     await settle(runtime, 'pty-lag')
     // The pane may already show this newer color; replaying the older one would overwrite it.
-    runtime.onPtyData('pty-lag', '\x1b]11;#406020\x07', RESTORE_AT)
+    runtime.parts.ingestion.onPtyData('pty-lag', '\x1b]11;#406020\x07', RESTORE_AT)
 
     expect(
       runtime.readHeadlessTerminalColorState('pty-lag', runtime.getPtyOutputSequence('pty-lag'))

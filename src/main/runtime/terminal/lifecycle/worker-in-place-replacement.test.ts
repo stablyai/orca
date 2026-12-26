@@ -62,7 +62,7 @@ async function replacePaneWithNewProcess(
       }
     ]
   }
-  await runtime.syncWindowGraph(1, graph, { includeAgentSenders: false })
+  await runtime.parts.graph.syncWindowGraph(1, graph, { includeAgentSenders: false })
 }
 
 function reportResumedAgent(runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']): void {

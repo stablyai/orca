@@ -102,7 +102,7 @@ async function performLocalWorktreeCreate(
   // A task id in the note names the parent here, as it does for every other create path.
   const noteLineage =
     args.comment && !args.parentWorkspace && !args.crossStoreParent
-      ? await runtime
+      ? await runtime.parts.projects
           .resolveLineageForWorktreeCreate({ comment: args.comment }, repo)
           .catch(() => undefined)
       : undefined
