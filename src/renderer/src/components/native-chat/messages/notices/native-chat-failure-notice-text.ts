@@ -1,10 +1,14 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { AgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import {
+  AGENT_SESSION_FAILURE_COPY,
   agentCliInstallationFailureWords,
   sayAgentSessionFailureEnglish
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
-import { agentSessionFailureSentence } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
+import {
+  ANTIGRAVITY_RESTART as restart,
+  agentSessionFailureSentence
+} from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
@@ -29,6 +33,32 @@ const REWORDABLE_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = n
 
 const FAILURE_SURFACES = ['row', 'rejection'] as const
 
+function antigravityRestartText(text: string, t: Translate): string {
+  switch (text) {
+    case restart.platformOff:
+      return t('components.native-chat.failureWords.sessionPlatformOff', restart.platformOff)
+    case restart.keyOff:
+      return t('components.native-chat.failureWords.sessionKeyOff', restart.keyOff)
+    case restart.platformOn:
+      return t('components.native-chat.failureWords.sessionPlatformOn', restart.platformOn)
+    case restart.keyOn:
+      return t('components.native-chat.failureWords.sessionKeyOn', restart.keyOn)
+    case restart.platformToKey:
+      return t('components.native-chat.failureWords.sessionPlatformToKey', restart.platformToKey)
+    case restart.keyToPlatform:
+      return t('components.native-chat.failureWords.sessionKeyToPlatform', restart.keyToPlatform)
+    case restart.models:
+      return t('components.native-chat.failureWords.sessionModels', restart.models)
+    case restart.unreadable:
+      return t('components.native-chat.failureWords.sessionUnreadable', restart.unreadable)
+    case AGENT_SESSION_FAILURE_COPY.sessionBackendChanged:
+    case restart.unknown:
+      return t('components.native-chat.failureWords.sessionBackendChanged', restart.unknown)
+    default:
+      return text
+  }
+}
+
 export function nativeChatFailureNoticeText({
   text,
   failure,
@@ -48,6 +78,9 @@ export function nativeChatFailureNoticeText({
   wslDistro?: string | null
   t: Translate
 }): string {
+  if (failure?.kind === 'sessionBackendChanged') {
+    return antigravityRestartText(text, t)
+  }
   if (failure) {
     // Reword only text fully described by its fact; other host text may carry command advice.
     if (REWORDABLE_FAILURE_KINDS.has(failure.kind)) {
