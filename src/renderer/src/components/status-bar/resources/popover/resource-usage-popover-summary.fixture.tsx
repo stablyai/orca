@@ -29,7 +29,8 @@ const overRamOwnerSplit = {
 }
 
 const longLabelOverrides: Record<string, string> = {
-  'resourceManager.memory': 'Speicherauslastung',
+  'resourceManager.hostMemoryUsed': 'Belegter Host-Arbeitsspeicher',
+  'resourceManager.trackedMemory': 'Von Orca erfasster Arbeitsspeicher',
   'resourceManager.owner.orca': 'Orca-App',
   'resourceManager.owner.browser': 'Browser-Tabs',
   'resourceManager.owner.agents': 'KI-Agenten',
@@ -46,6 +47,7 @@ export const ownerBreakdown = defineFixture({
     renderResourceUsageSummary({
       ownerSplit: typicalOwnerSplit,
       hostTotalMemory: HOST_36_GB,
+      hostUsedMemory: 22 * GiB,
       commitBadgeLabel: null,
       commitToneClass: null
     })
@@ -57,6 +59,7 @@ export const lightUsage = defineFixture({
     renderResourceUsageSummary({
       ownerSplit: lightOwnerSplit,
       hostTotalMemory: HOST_36_GB,
+      hostUsedMemory: 4 * GiB,
       commitBadgeLabel: null,
       commitToneClass: null
     })
@@ -78,6 +81,7 @@ export const overRamUsage = defineFixture({
     renderResourceUsageSummary({
       ownerSplit: overRamOwnerSplit,
       hostTotalMemory: HOST_36_GB,
+      hostUsedMemory: 32 * GiB,
       commitBadgeLabel: '34.20 GB',
       commitToneClass: 'text-destructive'
     })
@@ -91,6 +95,7 @@ export const narrowLongLabels = defineFixture({
       {
         ownerSplit: typicalOwnerSplit,
         hostTotalMemory: HOST_36_GB,
+        hostUsedMemory: 22 * GiB,
         commitBadgeLabel: null,
         commitToneClass: null
       },

@@ -30045,8 +30045,6 @@
     "countUnavailable": "contagem de terminais indisponível",
     "openToObserve": "Abra Recursos para observar as sessões de terminal.",
     "ptys": "PTYs",
-    "memory": "Memória",
-    "trackedMemoryOfCapacity": "{{tracked}} contabilizados de um total de {{capacity}} de RAM física",
     "memoryUnavailable": "Memória indisponível",
     "terminalsNotMeasured_one": "{{count}} terminal não medido",
     "terminalsNotMeasured_other": "{{count}} terminais não medidos",

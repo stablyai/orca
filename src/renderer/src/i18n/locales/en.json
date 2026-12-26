@@ -30109,8 +30109,6 @@
     },
     "resources": "Resources",
     "ptys": "PTYs",
-    "memory": "Memory",
-    "trackedMemoryOfCapacity": "{{tracked}} tracked out of {{capacity}} physical RAM",
     "countUnavailable": "terminal count unavailable",
     "openToObserve": "Open Resources to observe terminal sessions.",
     "refresh": "Refresh",
@@ -30160,7 +30158,9 @@
     "cleanupLocalOnly": "Cleanup shows {{host}} only",
     "showMachine": "Show {{host}}",
     "killAllLocalSessionsMenu": "Kill all local sessions…",
-    "unknownValue": "Unknown"
+    "unknownValue": "Unknown",
+    "hostMemoryUsed": "Host memory used",
+    "trackedMemory": "Tracked by Orca"
   },
   "browserExtensions": {
     "permission": {
