@@ -54,6 +54,7 @@ import {
   noteWslMoveSleptPanesAnswerer,
   requestSleptPanes
 } from './wsl-move-orchestrator-slept-panes'
+import { checkUnopenedWslProjects } from './wsl-move-unopened-projects'
 import { withScheduledChatContinues } from './wsl-move-blocking-chats'
 import { wslHostRemovalPending, type WslMoveHostConnectMode } from './wsl-move-host-connect'
 import { isWslMoveHostReady, prepareWslMoveOrchestratorHost } from './wsl-move-orchestrator-host'
@@ -279,6 +280,9 @@ export function registerWslMoveOrchestrator(
       void created
         .recheckMovedDistros()
         .catch((error: unknown) => console.warn('[wsl-move] Could not check moved distros', error))
+      void checkUnopenedWslProjects(store, app.getPath('userData')).catch((error: unknown) =>
+        console.warn('[wsl-move] Could not check unopened projects', error)
+      )
       store.onSettingsChanged((updates) => {
         if ('experimentalWslHosts' in updates && wslMoveAutoStartsEnabled(store.getSettings())) {
           created.resumeWaits()
