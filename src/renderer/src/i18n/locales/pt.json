@@ -25341,6 +25341,8 @@
       "find": {
         "label": "Localizar no chat",
         "noResults": "Nenhum resultado",
+        "inView": "Na tela",
+        "inViewWithTotal": "Na tela · {{total}} no texto",
         "previousMatch": "Ocorrência anterior",
         "nextMatch": "Próxima ocorrência",
         "close": "Fechar",

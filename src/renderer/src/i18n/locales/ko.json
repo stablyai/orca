@@ -22699,6 +22699,8 @@
       "find": {
         "label": "채팅에서 찾기",
         "noResults": "결과 없음",
+        "inView": "현재 화면",
+        "inViewWithTotal": "현재 화면 · 본문 {{total}}개",
         "previousMatch": "이전 일치 항목",
         "nextMatch": "다음 일치 항목",
         "close": "닫기",

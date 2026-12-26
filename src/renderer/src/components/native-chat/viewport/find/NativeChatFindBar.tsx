@@ -22,7 +22,7 @@ export function NativeChatFindBar({
   const host = useContext(NativeChatHostFindContext)
   // Local Find keeps the reader in place when opened with a retained query.
   const [initialQuery] = useState(() => (host && find.isOpenedHere?.() ? null : searchQuery))
-  const { matchCount, activeIndex, step, incomplete } = useNativeChatHostFind({
+  const { matchCount, activeIndex, step, incomplete, drawnOnly } = useNativeChatHostFind({
     host,
     revealRow: find.revealRow,
     rootRef,
@@ -46,11 +46,19 @@ export function NativeChatFindBar({
     inputRef.current?.select()
   }, [inputRef, takeOpenFocus])
 
-  const status = incomplete
-    ? t('components.native-chat.find.incomplete', 'Chat search incomplete')
-    : searchQuery && matchCount === 0
-      ? t('components.native-chat.find.noResults', 'No results')
-      : `${activeIndex + 1}/${matchCount}`
+  const hasMatches = matchCount > 0 || drawnOnly
+  let status = `${activeIndex < 0 && matchCount > 0 ? '…' : activeIndex + 1}/${matchCount}`
+  if (incomplete) {
+    status = t('components.native-chat.find.incomplete', 'Chat search incomplete')
+  } else if (drawnOnly) {
+    status = matchCount
+      ? t('components.native-chat.find.inViewWithTotal', 'In view · {{total}} in messages', {
+          total: matchCount
+        })
+      : t('components.native-chat.find.inView', 'In view')
+  } else if (searchQuery && !hasMatches) {
+    status = t('components.native-chat.find.noResults', 'No results')
+  }
   const previousLabel = t('components.native-chat.find.previousMatch', 'Previous match')
   const nextLabel = t('components.native-chat.find.nextMatch', 'Next match')
   const closeLabel = t('components.native-chat.find.close', 'Close')
@@ -92,6 +100,9 @@ export function NativeChatFindBar({
         className="max-w-[55%] shrink-0 px-1 text-xs tabular-nums text-muted-foreground"
       >
         {status}
+        {drawnOnly && activeIndex >= 0 ? (
+          <span className="sr-only"> #{activeIndex + 1}</span>
+        ) : null}
       </span>
       <div className="mx-0.5 h-4 w-px bg-border" />
       <Button
@@ -99,7 +110,7 @@ export function NativeChatFindBar({
         variant="ghost"
         size="icon-xs"
         onClick={() => step(-1)}
-        disabled={matchCount === 0}
+        disabled={!hasMatches}
         className="shrink-0"
         title={previousLabel}
         aria-label={previousLabel}
@@ -111,7 +122,7 @@ export function NativeChatFindBar({
         variant="ghost"
         size="icon-xs"
         onClick={() => step(1)}
-        disabled={matchCount === 0}
+        disabled={!hasMatches}
         className="shrink-0"
         title={nextLabel}
         aria-label={nextLabel}

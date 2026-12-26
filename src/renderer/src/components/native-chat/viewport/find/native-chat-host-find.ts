@@ -162,11 +162,40 @@ function countAtMost(sorted: readonly number[], limit: (at: number) => boolean):
 }
 
 /** A host match's place in the merged order. */
-function nativeChatFindPlaceOf(merge: NativeChatFindMerge, host: number): number {
+export function nativeChatFindPlaceOf(merge: NativeChatFindMerge, host: number): number {
   return host + countAtMost(merge.extrasAt, (at) => merge.extrasAt[at] <= host)
 }
 
-/** The host index at a merged place that no drawn match holds. */
-export function nativeChatFindHostIndexAt(merge: NativeChatFindMerge, place: number): number {
+/** How many stored matches precede this place in the merged order. */
+function nativeChatFindHostIndexAt(merge: NativeChatFindMerge, place: number): number {
   return place - countAtMost(merge.extrasAt, (at) => merge.extrasAt[at] + at < place)
+}
+
+/** Only stored matches have a stable number across virtual windows. */
+export function nativeChatFindCounter(
+  merge: NativeChatFindMerge,
+  place: number,
+  matchCount: number
+) {
+  if (place < 0) {
+    return { activeIndex: -1, drawnOnly: matchCount === 0 && merge.total > 0, matchCount }
+  }
+  const hostIndex = nativeChatFindHostIndexAt(merge, place)
+  const extra = place - hostIndex
+  const drawnOnly = merge.extrasAt[extra] === hostIndex
+  return { activeIndex: drawnOnly ? extra : hostIndex, drawnOnly, matchCount }
+}
+
+export function nativeChatFindStep(
+  merge: NativeChatFindMerge,
+  place: number,
+  direction: 1 | -1
+): { drawnIndex: number } | { hostIndex: number } | null {
+  const { total, positions } = merge
+  if (total === 0) {
+    return null
+  }
+  const next = place < 0 ? (direction > 0 ? 0 : total - 1) : (place + direction + total) % total
+  const drawnIndex = positions.indexOf(next)
+  return drawnIndex === -1 ? { hostIndex: nativeChatFindHostIndexAt(merge, next) } : { drawnIndex }
 }

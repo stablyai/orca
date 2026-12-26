@@ -28,10 +28,12 @@ import {
 } from './use-native-chat-find-matches'
 import {
   mergeNativeChatFindMatches,
+  nativeChatFindCounter,
   nativeChatFindDrawnRange,
   nativeChatFindEntryOf,
-  nativeChatFindHostIndexAt,
+  nativeChatFindPlaceOf,
   nativeChatFindSettledKey,
+  nativeChatFindStep,
   type NativeChatHostFind
 } from './native-chat-host-find'
 
@@ -55,6 +57,7 @@ type SearchAnswer = {
   request: SearchRequest
   result: (NativeChatFindResult & { range: DrawnRange | undefined }) | null
 }
+type HostStep = { answer: SearchAnswer; index: number; landed?: string }
 
 /** Whole-chat Find: the host counts settled stored messages, the drawn transcript adds live, tool
  *  and reasoning text, and a hit outside the drawn rows is brought in before it is selected. */
@@ -69,6 +72,7 @@ export function useNativeChatHostFind({
   'matchCount' | 'activeIndex' | 'step'
 > & {
   incomplete: boolean
+  drawnOnly: boolean
 } {
   const { query, isVisible, rootRef, restoredQuery } = drawnArgs
   // A hidden window asks the host nothing, as a hidden pane doesn't.
@@ -84,7 +88,7 @@ export function useNativeChatHostFind({
     query.length > 0 &&
     !isTextSearchQueryTooLarge(query)
   const [answer, setAnswer] = useState<SearchAnswer | null>(null)
-  const [hostActive, setHostActive] = useState<{ answer: SearchAnswer; place: number } | null>(null)
+  const [hostActive, setHostActive] = useState<HostStep | null>(null)
   const [range, setRange] = useState<DrawnRange | undefined>()
   const [drawnMatches, setDrawnMatches] = useState<readonly Range[]>([])
   const landingRef = useRef<Landing | null>(null)
@@ -113,7 +117,8 @@ export function useNativeChatHostFind({
     const index = match ? matches.indexOf(match) : -1
     if (index !== -1) {
       dropLanding()
-      setHostActive(null)
+      // The new window can draw before the host has numbered its rows.
+      setHostActive((pending) => pending && { ...pending, landed: landing.itemId })
       drawn.select(index)
       return
     }
@@ -248,10 +253,14 @@ export function useNativeChatHostFind({
     () => (result ? mergeNativeChatFindMatches(drawnMatches, result, result.range, itemOf) : null),
     [drawnMatches, result, itemOf]
   )
-  const pendingPlace = hostActive?.answer === current ? hostActive.place : -1
   const drawnPlace =
     merge && drawn.activeIndex >= 0 ? (merge.positions[drawn.activeIndex] ?? -1) : -1
-  const activePlace = pendingPlace >= 0 ? pendingPlace : drawnPlace
+  const selected = drawnMatches[drawn.activeIndex]
+  const pending =
+    hostActive?.answer === current &&
+    (!hostActive.landed ||
+      (drawnPlace < 0 && selected && nativeChatFindEntryOf(selected) === hostActive.landed))
+  const activePlace = merge && pending ? nativeChatFindPlaceOf(merge, hostActive.index) : drawnPlace
 
   const step = useCallback(
     (direction: 1 | -1) => {
@@ -259,25 +268,18 @@ export function useNativeChatHostFind({
         drawn.step(direction)
         return
       }
-      const { total, positions } = merge
-      if (total === 0) {
+      const next = nativeChatFindStep(merge, activePlace, direction)
+      if (!next) {
         return
       }
-      const next =
-        activePlace < 0
-          ? direction > 0
-            ? 0
-            : total - 1
-          : (activePlace + direction + total) % total
-      const index = positions.indexOf(next)
       stepRef.current?.abort()
       dropLanding()
-      if (index !== -1) {
+      if ('drawnIndex' in next) {
         setHostActive(null)
-        drawn.select(index)
+        drawn.select(next.drawnIndex)
         return
       }
-      setHostActive({ answer: current, place: next })
+      setHostActive({ answer: current, index: next.hostIndex })
       const controller = new AbortController()
       stepRef.current = controller
       const incompleteStep = (): void => {
@@ -285,10 +287,7 @@ export function useNativeChatHostFind({
         setAnswer((latest) => (latest === current ? { request, result: null } : latest))
         setHostActive(null)
       }
-      void search(
-        { query, range, index: nativeChatFindHostIndexAt(merge, next) },
-        controller.signal
-      )
+      void search({ query, range, index: next.hostIndex }, controller.signal)
         .then((answer) => {
           if (!controller.signal.aborted) {
             if (!answer.complete) {
@@ -313,7 +312,8 @@ export function useNativeChatHostFind({
     [activePlace, current, drawn, merge, query, range, request, search]
   )
 
-  return merge
-    ? { matchCount: merge.total, activeIndex: activePlace, step, incomplete }
-    : { ...drawn, incomplete }
+  if (!merge || !result) {
+    return { ...drawn, incomplete, drawnOnly: false }
+  }
+  return { ...nativeChatFindCounter(merge, activePlace, result.totalMatches), step, incomplete }
 }

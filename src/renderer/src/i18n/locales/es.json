@@ -22961,6 +22961,8 @@
       "find": {
         "label": "Buscar en el chat",
         "noResults": "Sin resultados",
+        "inView": "En pantalla",
+        "inViewWithTotal": "En pantalla · {{total}} en el texto",
         "previousMatch": "Coincidencia anterior",
         "nextMatch": "Siguiente coincidencia",
         "close": "Cerrar",

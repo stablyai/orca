@@ -22581,6 +22581,8 @@
       "find": {
         "label": "在聊天中查找",
         "noResults": "没有结果",
+        "inView": "当前视图",
+        "inViewWithTotal": "当前视图 · 正文 {{total}} 处",
         "previousMatch": "上一个结果",
         "nextMatch": "下一个结果",
         "close": "关闭",

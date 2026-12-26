@@ -23956,6 +23956,8 @@
       "find": {
         "label": "Im Chat suchen",
         "noResults": "Keine Ergebnisse",
+        "inView": "Sichtbar",
+        "inViewWithTotal": "Sichtbar · {{total}} im Text",
         "previousMatch": "Vorherigen Treffer anzeigen",
         "nextMatch": "Nächsten Treffer anzeigen",
         "close": "Schließen",

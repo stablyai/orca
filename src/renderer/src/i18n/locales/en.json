@@ -23994,6 +23994,8 @@
       "find": {
         "label": "Find in chat",
         "noResults": "No results",
+        "inView": "In view",
+        "inViewWithTotal": "In view · {{total}} in messages",
         "incomplete": "Chat search incomplete",
         "previousMatch": "Previous match",
         "nextMatch": "Next match",

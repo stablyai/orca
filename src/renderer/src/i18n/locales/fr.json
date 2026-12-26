@@ -23618,6 +23618,8 @@
       "find": {
         "label": "Rechercher dans le chat",
         "noResults": "Aucun résultat",
+        "inView": "À l’écran",
+        "inViewWithTotal": "À l’écran · {{total}} dans le texte",
         "previousMatch": "Correspondance précédente",
         "nextMatch": "Correspondance suivante",
         "close": "Fermer",

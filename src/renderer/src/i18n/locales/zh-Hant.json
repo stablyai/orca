@@ -23949,6 +23949,8 @@
       "find": {
         "label": "在聊天中查詢",
         "noResults": "沒有結果",
+        "inView": "目前畫面",
+        "inViewWithTotal": "目前畫面 · 正文 {{total}} 處",
         "previousMatch": "上一個結果",
         "nextMatch": "下一個結果",
         "close": "關閉",

@@ -22691,6 +22691,8 @@
       "find": {
         "label": "チャット内を検索",
         "noResults": "結果はありません",
+        "inView": "表示中の範囲",
+        "inViewWithTotal": "表示中の範囲 · 本文に{{total}}件",
         "previousMatch": "前の一致",
         "nextMatch": "次の一致",
         "close": "閉じる",
