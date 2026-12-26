@@ -16,7 +16,7 @@ import {
   hasGitCompanion,
   resolveProjectPrimaryMembersForWorktree
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-members'
-import { taskFolderAnchorBases } from '../../../runtime/workspaces/task-folder/task-folder-git'
+import { taskFolderAnchorBases } from '../../../runtime/workspaces/task-folder/task-folder-remote-base'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
 import { resolveLocalWorktreeCreateBase } from '../local-worktree-create-base'
 import { fetchMissingCreateBase } from '../missing-create-base-fetch'
@@ -79,18 +79,17 @@ export async function chooseLocalCreateBase(create: LocalWorktreeCreate): Promis
       gitExecOptions.wslDistro
     )
   }
-  const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
-    anchorMemberPlan?.anchor,
-    args.memberBaseBranches
+  const chosenBasePromise = taskFolderAnchorBases(repo.path, anchorMemberPlan?.anchor, args).then(
+    ({ anchorOverrideBase, anchorDefaultBase }) =>
+      resolveLocalWorktreeCreateBase({
+        repoPath: repo.path,
+        requestedBaseBranch: anchorOverrideBase ?? args.baseBranch,
+        repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
+        resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
+        gitOptions: create.gitOptions,
+        probes: create.runtime.remoteFetches
+      })
   )
-  const chosenBasePromise = resolveLocalWorktreeCreateBase({
-    repoPath: repo.path,
-    requestedBaseBranch: anchorOverrideBase ?? args.baseBranch,
-    repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
-    resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
-    gitOptions: create.gitOptions,
-    probes: create.runtime.remoteFetches
-  })
   const [username, branchSettings, chosenBase] = await Promise.all([
     usernamePromise,
     branchSettingsPromise,
