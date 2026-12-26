@@ -69,13 +69,7 @@ export function mobileNativeChatChordHeadId(
   // Mid-turn in either follow-up mode where the chord offers a choice, or with no turn running (a paused queue after Stop).
   const steers = !steerHeld && (offersChoice || !agentWorking)
   const head =
-    cards && steers
-      ? headSendableQueuedMessageCard(
-          cards.filter((card) => !card.stuck),
-          agentWorking,
-          steerInterrupts
-        )
-      : null
+    cards && steers ? headSendableQueuedMessageCard(cards, agentWorking, steerInterrupts) : null
   return head && editor?.messageId !== head.messageId ? head.messageId : null
 }
 

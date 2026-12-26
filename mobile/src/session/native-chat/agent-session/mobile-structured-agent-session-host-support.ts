@@ -1,3 +1,4 @@
+import type { MobileSessionTab } from '../../tabs/mobile-session-tabs'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../src/shared/mcp-servers/mcp-servers'
 import {
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
@@ -249,4 +250,16 @@ export function structuredAgentSessionHostSupport(
       STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
     )
   }
+}
+
+/** Whether this terminal's host can say what became of the account its Claude keeps. */
+export function keepsClaudeAccounts(
+  support: StructuredAgentSessionHostSupport | null,
+  tab: MobileSessionTab | null
+): boolean {
+  return (
+    support?.keepsAccounts === true &&
+    tab?.type === 'terminal' &&
+    (tab.agentStatus?.agentType ?? tab.launchAgent) === 'claude'
+  )
 }

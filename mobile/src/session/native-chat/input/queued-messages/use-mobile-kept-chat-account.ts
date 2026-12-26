@@ -15,10 +15,8 @@ import {
 import { rowsBesideStreamedText } from '../../../../../../src/shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { KEPT_ACCOUNT_SETTINGS } from '../../../../../../src/shared/agent-accounts/kept-account-settings'
 import type { RpcSendParams } from '../../../../../../src/shared/rpc-contract/rpc-send-params'
-import { useHostProfile } from '../../../../host-catalog/use-host-profile'
-import { useHostDisplay } from '../../../../host-descriptors/use-host-display'
-import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
 import { subscribeSharedClientEvents } from '../../../../transport/connection/shared-client-events'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
@@ -26,6 +24,7 @@ import {
   defineRpcOperation
 } from '../../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../../transport/rpc/rpc-operation-result-reader'
+import { keepsClaudeAccounts } from '../../agent-session/mobile-structured-agent-session-host-support'
 import type { MobileSessionGroups } from '../../../mobile-session-groups'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
@@ -34,7 +33,7 @@ const { useKeptChat, useKeptFailureRows, useKeptPane, useKeptWaiting } = createK
   { useEffect, useMemo, useRef, useState }
 )
 
-export type MobileKeptPane = ReturnType<typeof useKeptPane> & { hostName: string | null }
+export type MobileKeptPane = ReturnType<typeof useKeptPane>
 
 const keptChat = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -66,12 +65,6 @@ const sendOnAccount = bindDeferredRpcOperation(
   })
 )
 
-const ACCOUNT_SETTINGS = new Set([
-  'claudeManagedAccounts',
-  'activeClaudeManagedAccountIdsByRuntime',
-  'managedAccountDisplayNames'
-])
-
 /** Counts what may have changed the computer's Claude accounts; an accounts stream would read usage. */
 function useClaudeAccountChanges(client: RpcClient | null, watching: boolean): number {
   const [changes, setChanges] = useState(0)
@@ -88,7 +81,8 @@ function useClaudeAccountChanges(client: RpcClient | null, watching: boolean): n
     const unsubscribe = subscribeSharedClientEvents(client, (event) => {
       if (
         (event.type === 'ready' && 'replayed' in event) ||
-        (event.type === 'settingsChanged' && event.keys.some((key) => ACCOUNT_SETTINGS.has(key)))
+        (event.type === 'settingsChanged' &&
+          KEPT_ACCOUNT_SETTINGS.some((key) => event.keys.includes(key)))
       ) {
         changed()
       }
@@ -123,43 +117,37 @@ export function useMobileKeptPaneAccount(
   const { client, connState } = controller.connection
   const { activeSessionTab: tab } = controller.selection
   const { worktreeId } = controller.route
-  const { isPendingTerminalRecoveryParked, pendingTerminalAnswered } = controller.bulkClose
-  const { agentStatus, launchAgent, parentTabId, leafId, terminal } =
-    tab?.type === 'terminal' ? tab : {}
+  const { isPendingTerminalRecoveryParked, pendingTerminalAnswer } = controller.bulkClose
+  const { agentStatus, parentTabId, leafId, terminal } = tab?.type === 'terminal' ? tab : {}
   const failed = agentStatus?.mainAgent
   // A start its computer refused has no terminal yet; a running Claude says that its login failed.
   const stuck = terminal
     ? !controller.nativeChat.showNativeChat &&
       failed?.outcome === 'failure' &&
       failed.failure?.error === 'authentication_failed'
-    : terminal === null && pendingTerminalAnswered
+    : terminal === null && pendingTerminalAnswer > 0
   const watched =
     stuck &&
     connState === 'connected' &&
-    controller.hostFeatures.agentSessionHostSupport?.keepsAccounts === true &&
-    (agentStatus?.agentType ?? launchAgent) === 'claude'
+    keepsClaudeAccounts(controller.hostFeatures.agentSessionHostSupport, tab)
   const pane = useMemo(
     () =>
       watched && parentTabId && leafId ? { worktreeId, paneKey: `${parentTabId}:${leafId}` } : null,
     [watched, worktreeId, parentTabId, leafId]
   )
   const changes = useClaudeAccountChanges(client, pane !== null)
-  const profile = useHostProfile(controller.route.hostId)
-  const { title } = useHostDisplay(profile)
-  // The phone lacks the name of another server that runs this workspace.
-  const hostName = useWorkspaceExecutionHost() === undefined && profile ? title : null
-  const kept = useKeptPane({
+  return useKeptPane({
     pane,
     asked: JSON.stringify([
       terminal,
       failed?.stateStartedAt,
       isPendingTerminalRecoveryParked,
+      pendingTerminalAnswer,
       changes
     ]),
     ...useKeptAccountCalls(client, KEPT_START_TIMEOUT_MS),
     onError: (error) => controller.feedback.showToast(errorMessage(error))
   })
-  return { ...kept, hostName }
 }
 
 /** The queue and transcript of a chat whose own account is gone or signed out, as desktop shows them. */
