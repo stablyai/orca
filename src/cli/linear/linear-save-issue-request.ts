@@ -12,7 +12,7 @@ import {
   getPriorityFlag,
   getRequiredNonNegativeIntegerFlag,
   readLinearBody,
-  rejectAllWorkspaceForWrite
+  getWriteWorkspaceId
 } from './linear-request-builders'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -21,7 +21,7 @@ export async function buildSaveIssueRequest(
   cwd: string,
   remote: boolean
 ): Promise<LinearSaveIssueRequest> {
-  rejectAllWorkspaceForWrite(flags)
+  const workspaceId = getWriteWorkspaceId(flags)
   // An empty --id must fail: save-issue reads a missing target as "create a new issue".
   const input = getPresentStringFlag(flags, 'id')
   const current = flags.get('current') === true
@@ -36,7 +36,7 @@ export async function buildSaveIssueRequest(
   return {
     input,
     current,
-    workspaceId: getOptionalStringFlag(flags, 'workspace'),
+    workspaceId,
     context: buildLinearCurrentContext(cwd, remote),
     team: getOptionalStringFlag(flags, 'team'),
     title: getOptionalStringFlag(flags, 'title'),
@@ -57,7 +57,7 @@ function getNullableStringFlag(
   flags: Map<string, string | boolean>,
   name: string
 ): string | null | undefined {
-  const value = getOptionalStringFlag(flags, name)
+  const value = getPresentStringFlag(flags, name)
   return value === 'null' ? null : value
 }
 

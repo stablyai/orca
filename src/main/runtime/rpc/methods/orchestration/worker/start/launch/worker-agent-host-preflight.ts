@@ -32,6 +32,7 @@ export async function preflightWorkerLaunchMode(
     resolvedWorktree?: { id: string; repoId: string }
     creationTarget?: { repoSelector: string }
     chat: OrcaSessionId | null
+    reopensTerminal?: true
     resolvedLaunch: {
       launch: {
         preferences: AgentLaunchPreferences | undefined
@@ -55,7 +56,7 @@ export async function preflightWorkerLaunchMode(
   )
   const settled = settleWorkerLaunchPreferencesForMode(
     args.agent,
-    mode.mode,
+    args.reopensTerminal ? 'terminal' : mode.mode,
     args.params.inheritedLaunchPreferences,
     args.resolvedLaunch.launch,
     args.resolvedLaunch.warning

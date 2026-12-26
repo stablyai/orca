@@ -57,7 +57,7 @@ export function getWorktreeDeleteErrorToShow(
 export function resolveWorktreeDeleteDialogError(args: {
   isMainWorktree: boolean
   isBatchDelete: boolean
-  detachError: string | null
+  detachError: { message: string; rawMessage: string } | null
   worktree: Pick<Worktree, 'removalError'> | null | undefined
   deleteState:
     | {
@@ -79,8 +79,7 @@ export function resolveWorktreeDeleteDialogError(args: {
   }
   if (args.detachError) {
     return {
-      message: args.detachError,
-      rawMessage: args.detachError,
+      ...args.detachError,
       canForceDelete: false,
       forceDeleteReason: null
     }

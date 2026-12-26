@@ -1,3 +1,4 @@
+import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import React, { useRef, useState } from 'react'
 import { ExternalLink, Github } from 'lucide-react'
 import { toast } from 'sonner'
@@ -12,7 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
-import { cn } from '@/lib/class-names'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GitHubViewer } from '../../../../../shared/github/pull-requests/pull-request-types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -25,8 +26,16 @@ import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import { SidebarFeedbackImageAttachments } from './SidebarFeedbackImageAttachments'
 import { useSidebarFeedbackEnvironmentPrefill } from './use-sidebar-feedback-environment-prefill'
 import { useSidebarFeedbackImages } from './use-sidebar-feedback-images'
+import { FeedbackUpdatePromptDialog } from './FeedbackUpdatePromptDialog'
+import {
+  getKnownNewerUpdate,
+  saveFeedbackTextForRestart,
+  takeFeedbackTextSavedForRestart,
+  useRestoreFeedbackTextAfterUpdate
+} from './feedback-update-prompt'
 import { openHelpLink } from '../chrome/help-link-open'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 const GITHUB_ISSUES_URL = 'https://github.com/stablyai/orca/issues/'
 const DISCORD_URL = 'https://discord.gg/fzjDKHxv8Q'
@@ -62,11 +71,14 @@ export function SidebarFeedbackDialog({
 }: SidebarFeedbackDialogProps): React.JSX.Element {
   const t = useTranslate()
   // Store drafts survive sidebar collapse, which unmounts this dialog.
-  const feedback = useAppStore((s) => s.feedbackDraft.feedback)
-  const submitAnonymously = useAppStore((s) => s.feedbackDraft.submitAnonymously)
-  const setFeedbackDraft = useAppStore((s) => s.setFeedbackDraft)
-  const clearFeedbackDraft = useAppStore((s) => s.clearFeedbackDraft)
+  const feedback = useAppStoreKey('feedbackDraft', (s) => s.feedback)
+  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const userText = stripClientEnvironmentFooter(feedback).trim()
+  const feedbackError = useFieldError(attempted && !userText)
+  const submitAnonymously = useAppStoreKey('feedbackDraft', (s) => s.submitAnonymously)
+  const { setFeedbackDraft, clearFeedbackDraft } = appStoreActions
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [updatePromptOpen, setUpdatePromptOpen] = useState(false)
   const [viewer, setViewer] = useState<GitHubViewer | null>(null)
   const [isViewerLoading, setIsViewerLoading] = useState(false)
   const mountedRef = useMountedRef()
@@ -91,6 +103,8 @@ export function SidebarFeedbackDialog({
     },
     [setFeedbackDraft]
   )
+
+  useRestoreFeedbackTextAfterUpdate(open)
 
   useSidebarFeedbackEnvironmentPrefill({
     open,
@@ -131,19 +145,23 @@ export function SidebarFeedbackDialog({
     }
   }, [open])
 
-  const handleSubmit = async (): Promise<void> => {
+  const handleSubmit = async (options?: { skipUpdatePrompt?: boolean }): Promise<void> => {
+    setUpdatePromptOpen(false)
+    takeFeedbackTextSavedForRestart()
     if (isSubmitting || hasPendingImageReads()) {
       return
     }
     const trimmed = feedback.trim()
-    const userText = stripClientEnvironmentFooter(feedback).trim()
     if (!trimmed || !userText) {
-      toast.warning(
-        t(
-          'auto.components.sidebar.SidebarFeedbackDialog.a2fd890d9e',
-          'Please enter feedback before submitting.'
-        )
-      )
+      setAttempted(true)
+      feedbackTextareaRef.current?.focus()
+      return
+    }
+    // Reuse the updater's last result; never block sending on a fresh network check.
+    if (!options?.skipUpdatePrompt && getKnownNewerUpdate(useAppStore.getState().updateStatus)) {
+      // Saved while asking: an automatic update can restart before the user answers.
+      saveFeedbackTextForRestart(userText)
+      setUpdatePromptOpen(true)
       return
     }
 
@@ -317,16 +335,22 @@ export function SidebarFeedbackDialog({
 
         <textarea
           ref={feedbackTextareaRef}
+          {...feedbackError.props}
           value={feedback}
           onChange={(event) => setFeedbackDraft({ feedback: event.target.value })}
           placeholder={t(
             'auto.components.sidebar.SidebarFeedbackDialog.d46ddd66fc',
             'What could we improve?'
           )}
+          aria-label={t(
+            'auto.components.sidebar.SidebarFeedbackDialog.0eb643f07f',
+            'Send Feedback'
+          )}
           rows={7}
-          className="min-h-32 w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="aria-invalid:border-destructive aria-invalid:ring-destructive/20 min-h-32 w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none ring-offset-background placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         />
 
+        {feedbackError.hint}
         <SidebarFeedbackImageAttachments
           images={images}
           pendingCount={pendingImageReadCount}
@@ -353,10 +377,7 @@ export function SidebarFeedbackDialog({
                   onChange={(event) =>
                     setFeedbackDraft({ submitAnonymously: event.target.checked })
                   }
-                  className={cn(
-                    'size-3.5 rounded border border-border bg-background align-middle',
-                    'accent-foreground'
-                  )}
+                  className="size-3.5 rounded border border-border bg-background align-middle accent-foreground"
                 />
                 {t(
                   'auto.components.sidebar.SidebarFeedbackDialog.5b120b9634',
@@ -386,11 +407,7 @@ export function SidebarFeedbackDialog({
           </Button>
           <Button
             onClick={() => void handleSubmit()}
-            disabled={
-              isSubmitting ||
-              pendingImageReadCount > 0 ||
-              stripClientEnvironmentFooter(feedback).trim() === ''
-            }
+            disabled={isSubmitting || pendingImageReadCount > 0}
           >
             {isSubmitting
               ? t('auto.components.sidebar.SidebarFeedbackDialog.69969ba364', 'Sending…')
@@ -398,6 +415,13 @@ export function SidebarFeedbackDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      {updatePromptOpen ? (
+        <FeedbackUpdatePromptDialog
+          hasImages={images.length > 0}
+          onSendAnyway={() => void handleSubmit({ skipUpdatePrompt: true })}
+          onClose={() => setUpdatePromptOpen(false)}
+        />
+      ) : null}
     </Dialog>
   )
 }

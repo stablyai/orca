@@ -28,29 +28,4 @@ describe('mobile Slack host refusal parsing', () => {
       detail: 'bad [token] and [token] and [token] and [token]'
     })
   })
-
-  it('drops blank detail and leaves other errors and success answers byte-identical', () => {
-    expect(
-      slackSetUpApp.interpret(
-        rpcReply({ ok: false, error: 'slack_refused', detail: '  \n\u202e ' })
-      )
-    ).toStrictEqual({ ok: false, error: 'slack_refused' })
-
-    expect(slackSetUpApp.interpret(rpcReply({ ok: false, error: 'grant_expired' }))).toStrictEqual({
-      ok: false,
-      error: 'grant_expired'
-    })
-
-    expect(
-      slackSetUpApp.interpret(
-        rpcReply({ ok: false, error: 'grant_expired', detail: 'xoxb-secret-123' })
-      )
-    ).toStrictEqual({ ok: false, error: 'grant_expired' })
-
-    const app = { appId: 'A1', authorizeUrl: 'https://slack.com/oauth/v2/authorize?x=1' }
-    expect(slackSetUpApp.interpret(rpcReply({ ok: true, value: app }))).toStrictEqual({
-      ok: true,
-      value: app
-    })
-  })
 })

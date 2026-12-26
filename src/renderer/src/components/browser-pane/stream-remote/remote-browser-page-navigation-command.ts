@@ -9,12 +9,13 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
 import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { isChromiumErrorPage } from '../describe-page/browser-page-url-display'
-import { deferBrowserPageNavigation } from '../navigate/browser-page-deferred-navigation'
+import { deferBrowserPageNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import {
   clearRemoteBrowserPendingInitialOpen,
   writeRemoteBrowserLocalLoading
-} from './remote-browser-initial-open'
+} from '@/lib/browser/navigation/remote-browser-initial-open'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import { translate } from '@/i18n/i18n'
 
 type RemoteBrowserNavigationCommandOptions = Pick<
   Parameters<typeof useRemoteBrowserPageNavigation>[0],
@@ -107,7 +108,13 @@ export async function runRemoteBrowserNavigationCommand(
       closeMissingRemotePage(pageId)
       return
     }
-    const message = error instanceof Error ? error.message : 'Remote browser command failed.'
+    const message =
+      error instanceof Error
+        ? error.message
+        : translate(
+            'auto.components.browser.pane.remoteCommandFailed',
+            'Remote browser command failed.'
+          )
     setPaneNotice({ kind: 'consequence', text: message })
     // Why: goto results carry no load error, but the rejection keeps Electron's "ERR_NAME (-code)" text.
     const netError = /\b(ERR_[A-Z0-9_]+) \((-\d+)\)/.exec(message)
@@ -139,12 +146,10 @@ export async function runRemoteBrowserNavigationCommand(
     let commandError: unknown
     let result: BrowserGotoResult | BrowserBackResult | BrowserReloadResult | undefined
     try {
-      result = await callRuntimeRpc<BrowserGotoResult | BrowserBackResult | BrowserReloadResult>(
-        target,
-        method,
-        params,
-        { timeoutMs: 30_000, suppressFeatureInteraction: true }
-      )
+      result = await callRuntimeRpc(target, method, params, {
+        timeoutMs: 30_000,
+        suppressFeatureInteraction: true
+      })
     } catch (error) {
       if (isRemoteBrowserPageMissingError(error)) {
         throw error
@@ -177,7 +182,10 @@ export async function runRemoteBrowserNavigationCommand(
             text:
               commandError instanceof Error
                 ? commandError.message
-                : 'Remote browser command failed.'
+                : translate(
+                    'auto.components.browser.pane.remoteCommandFailed',
+                    'Remote browser command failed.'
+                  )
           })
         }
       },

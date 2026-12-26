@@ -1,5 +1,6 @@
 import React from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
 import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
 
@@ -48,8 +49,8 @@ export type WorkspaceBoardMovedHint = {
 export function useWorkspaceBoardMovedHint(): WorkspaceBoardMovedHint {
   const [phase, setPhase] = React.useState<MovedHintPhase>('pending')
   const phaseRef = React.useRef(phase)
-  const persistedUIReady = useAppStore((state) => state.persistedUIReady)
-  const boardUsedBeforeLaunch = useAppStore((state) => state.workspaceBoardUsedBeforeLaunch)
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const boardUsedBeforeLaunch = useAppStoreKey('workspaceBoardUsedBeforeLaunch')
   const windowFocused = useOrcaWindowForegroundFocused(phase === 'idle')
   const listVisible = !useAppStore(selectRailPageHidesWorkspaceList)
 
@@ -115,12 +116,14 @@ export function useWorkspaceBoardMovedHint(): WorkspaceBoardMovedHint {
       return
     }
     const onStorage = (event: StorageEvent): void => {
-      if (event.key === WORKSPACE_BOARD_MOVED_HINT_STORAGE_KEY && event.newValue === 'true') {
-        // A local dismissal may already be fading out: keep that exit (and its label suppression) intact.
-        if (phaseRef.current === 'showing' || phaseRef.current === 'idle') {
-          phaseRef.current = phaseRef.current === 'showing' ? 'leaving' : 'done'
-          setPhase(phaseRef.current)
-        }
+      // A local dismissal may already be fading out: keep that exit (and its label suppression) intact.
+      if (
+        event.key === WORKSPACE_BOARD_MOVED_HINT_STORAGE_KEY &&
+        event.newValue === 'true' &&
+        (phaseRef.current === 'showing' || phaseRef.current === 'idle')
+      ) {
+        phaseRef.current = phaseRef.current === 'showing' ? 'leaving' : 'done'
+        setPhase(phaseRef.current)
       }
     }
     window.addEventListener('storage', onStorage)

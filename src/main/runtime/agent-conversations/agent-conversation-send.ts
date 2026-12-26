@@ -10,7 +10,10 @@ import {
 } from '../../../shared/agent-conversations/agent-send-receipt-schema'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { isBareStructuredAgentSessionCompactCommand } from '../../../shared/agent-session/view/structured-agent-session-composer'
+import {
+  isBareStructuredAgentSessionClearCommand,
+  isBareStructuredAgentSessionCompactCommand
+} from '../../../shared/agent-session/view/structured-agent-session-composer'
 import { structuredAgentSessionCompactBody } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import type { RpcContext } from '../rpc/core'
 import {
@@ -72,6 +75,7 @@ export async function sendToAgentConversation(
       expectedRuntimeFence: target.chat.fence,
       expectedEpoch: target.chat.epoch,
       delivery: request.now ? 'now' : 'queue',
+      ...(request.now ? { steerWithRunningTurnOptions: true } : {}),
       personsMessage: true
     }
   })
@@ -173,14 +177,21 @@ async function admitTarget(
     // As the chat's own send refuses: a group member speaks through its room, for its audience.
     throw new AgentConversationRefusal(
       CODES.unavailable,
-      `Agent ${orcaSessionId} belongs to a bot group. Send through the group's conversation instead. Nothing was sent.`
+      `Agent ${orcaSessionId} belongs to a bot group. The CLI can't send to bot group conversations. Open the group's conversation in Orca to send a message instead. Nothing was sent.`
     )
   }
   const host = await requireInstalledStructuredHost(ctx, sessionId)
+  const writable = host.deps.store.requireWritableRecord(sessionId)
+  if (isBareStructuredAgentSessionClearCommand(request.text, writable.provider)) {
+    const command = request.text.trimEnd().toLowerCase()
+    throw new AgentConversationRefusal(
+      CODES.unavailable,
+      `\`orca agent send\` can't run ${command} on a chat. Clear the conversation in Orca instead. Nothing was sent.`
+    )
+  }
   // Minted here on this host's clock: the chat admits only its own `<ms>-<hex>` operation shape.
   const operationId = mintAgentSessionOperationId(Date.now())
   const cursor = await (await host.journalReads(sessionId)).cursor()
-  const writable = host.deps.store.requireWritableRecord(sessionId)
   const body = agentSendBody(
     host.deps.agents.capabilities(writable.provider)?.compact === true,
     request

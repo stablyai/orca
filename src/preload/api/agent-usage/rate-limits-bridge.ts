@@ -1,12 +1,15 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type {
   AntigravityTargetUsageRead,
   ClaudeRateLimitResetResult,
   CodexRateLimitResetResult,
+  HeldTargetUsageLogins,
   RateLimitRuntimeTarget,
   RateLimitState,
   RuntimeTargetUsageProvider,
+  TargetUsageReadProvider,
   RuntimeTargetUsageRead,
   UseClaudeResetGrantRequest
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -46,10 +49,17 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:refreshAntigravity'),
   readUsageForRuntimeTarget: (
     target: RateLimitRuntimeTarget,
-    providers: RuntimeTargetUsageProvider[],
-    explicit?: boolean
+    providers: TargetUsageReadProvider[],
+    explicit?: boolean,
+    heldLogins?: HeldTargetUsageLogins
   ): Promise<RuntimeTargetUsageRead | null> =>
-    ipcRenderer.invoke('rateLimits:readUsageForRuntimeTarget', target, providers, explicit),
+    ipcRenderer.invoke(
+      'rateLimits:readUsageForRuntimeTarget',
+      target,
+      providers,
+      explicit,
+      heldLogins
+    ),
   readAntigravityUsageForTarget: (
     target: RateLimitRuntimeTarget,
     explicit?: boolean
@@ -57,13 +67,11 @@ export const rateLimitsApi = {
     ipcRenderer.invoke('rateLimits:readAntigravityUsageForTarget', target, explicit),
   onUpdate: (callback: (state: RateLimitState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: RateLimitState) => callback(state)
-    ipcRenderer.on('rateLimits:update', listener)
-    return () => ipcRenderer.removeListener('rateLimits:update', listener)
+    return subscribeToIpc('rateLimits:update', listener)
   },
   onUsageUpdate: (callback: (updates: AccountUsageUpdate[]) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, updates: AccountUsageUpdate[]) =>
       callback(updates)
-    ipcRenderer.on('rateLimits:usageUpdate', listener)
-    return () => ipcRenderer.removeListener('rateLimits:usageUpdate', listener)
+    return subscribeToIpc('rateLimits:usageUpdate', listener)
   }
 } satisfies PreloadApi['rateLimits']

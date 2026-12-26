@@ -39,10 +39,19 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
     'fontSize', 'fontWeight', 'lineHeight', 'textAlign', 'zIndex'
   ];
 
+  // Mirrors sliceAtCodeUnitLimit: guest scripts cannot import shared code.
+  function sliceCodeUnits(s, limit) {
+    if (limit <= 0) return '';
+    if (s.length <= limit) return s;
+    var code = s.charCodeAt(limit - 1);
+    var end = code >= 0xd800 && code <= 0xdbff ? limit - 1 : limit;
+    return s.slice(0, end);
+  }
+
   function clampStr(s, max) {
     if (!s || typeof s !== 'string') return '';
     if (s.length <= max) return s;
-    return s.slice(0, max) + ' (truncated)';
+    return sliceCodeUnits(s, max) + ' (truncated)';
   }
 
   function containsSecret(value) {
@@ -121,7 +130,7 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
         appendTextSeparator(acc);
         var remaining = max + 20 - acc.text.length - (acc.pendingSpace ? 1 : 0);
         if (remaining <= 0) break;
-        appendNormalizedText(acc, (node.nodeValue || '').slice(0, remaining), max);
+        appendNormalizedText(acc, sliceCodeUnits(node.nodeValue || '', remaining), max);
         node = walker.nextNode();
       }
       return finishAccumulatedText(acc, max);

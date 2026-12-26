@@ -20,7 +20,7 @@ const StartSchema = lazyZodSchema(() =>
 )
 
 const PollSchema = lazyZodSchema(() =>
-  z.union([
+  z.discriminatedUnion('status', [
     z.object({ status: z.literal('pending'), expiresAt: z.number().int().positive().optional() }),
     z.object({
       status: z.literal('ready'),

@@ -37,17 +37,6 @@ export function repoBelongsToAnyOrcadSource(repo: Repo, targetIds: ReadonlySet<s
   return repoMatchesOrcadTargets(repo, targetIds)
 }
 
-export function projectGroupBelongsToOrcadSource(
-  group: Pick<ProjectGroup, 'connectionId' | 'executionHostId'>,
-  targetId: string
-): boolean {
-  if (group.connectionId === targetId) {
-    return true
-  }
-  const host = parseExecutionHostId(group.executionHostId)
-  return host?.kind === 'ssh' && host.targetId === targetId
-}
-
 export function projectGroupBelongsToAnyOrcadSource(
   group: Pick<ProjectGroup, 'connectionId' | 'executionHostId'>,
   targetIds: ReadonlySet<string>

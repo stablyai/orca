@@ -11,7 +11,7 @@ const PIERRE_WASM_BYTES_FN_RE = /\bfunction wasmBytes\(\s*([A-Za-z_$][\w$]*)\s*\
 const WASM_MAGIC = Buffer.from([0x00, 0x61, 0x73, 0x6d])
 
 type InlinedWasmTarget = {
-  id: string
+  id: 'shiki-onig' | 'pierre-highlights' | 'pierre-highlights-emitter'
   moduleSuffix: string
   assetName: string
   devUrlPath: string
@@ -119,7 +119,8 @@ const INLINED_WASM_TARGETS: readonly InlinedWasmTarget[] = [
   {
     id: 'pierre-highlights',
     moduleSuffix: '/@pierre/highlights/dist/highlights.wasm.mjs',
-    assetName: 'pierre-highlights.wasm',
+    // Match Vite's ?url asset name for @pierre/highlights/highlights.wasm so renderer and worker builds share one emitted binary.
+    assetName: 'highlights.wasm',
     devUrlPath: '/@orca-pierre-highlights.wasm',
     resolvePath: () => resolvePierreHighlightsDistFile('highlights.wasm.mjs'),
     extract: (source) => extractBase64WasmExportBytes(source, 'pierre-highlights-wasm-asset'),
@@ -143,7 +144,10 @@ const TARGETS_BY_DEV_PATH = new Map(
 )
 
 // Emits inlined Shiki and @pierre/highlights WASM blobs as real .wasm assets instead of large base64 JS strings (avoids Defender ObfusScript.A!ml).
-export function createInlinedWasmAssetsPlugin(): Plugin {
+export function createInlinedWasmAssetsPlugin(
+  options: { keepInlined?: readonly InlinedWasmTarget['id'][] } = {}
+): Plugin {
+  const keepInlined = new Set(options.keepInlined ?? [])
   let command: 'build' | 'serve' = 'build'
   const cachedWasmBytes = new Map<string, Buffer>()
 
@@ -186,7 +190,7 @@ export function createInlinedWasmAssetsPlugin(): Plugin {
     load(id) {
       const normalizedId = normalizeModuleId(id)
       const target = INLINED_WASM_TARGETS.find((entry) => normalizedId.endsWith(entry.moduleSuffix))
-      if (!target) {
+      if (!target || keepInlined.has(target.id)) {
         return null
       }
       const filePath = stripQueryAndHash(id)

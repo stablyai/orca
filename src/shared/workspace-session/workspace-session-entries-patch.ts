@@ -4,6 +4,21 @@ import { structuralValuesEqual } from '../collections/structural-value-equality'
 
 type SessionField = keyof WorkspaceSessionState
 
+/** Optional record-shaped session fields that the renderer's full save materializes as `{}` when absent on disk. */
+export const EMPTY_WORKSPACE_SESSION_RECORD_FIELDS: readonly SessionField[] = [
+  'unifiedTabs',
+  'tabGroups',
+  'tabGroupLayouts',
+  'activeGroupIdByWorktree',
+  'activeTabIdByWorktree',
+  'lastVisitedAtByWorktreeId',
+  'localOnlyScrollbackByTabId',
+  'sleepingAgentSessionsByPaneKey',
+  'remoteSessionIdsByTabId',
+  'clientHostedBrowserCloseIntentsByEnvironment',
+  'pairedTerminalTabCloseIntentsByEnvironment'
+]
+
 /** The keys of one record field a window changed since main last acknowledged that field. */
 export type WorkspaceSessionFieldEntryChanges = {
   set: Record<string, unknown>

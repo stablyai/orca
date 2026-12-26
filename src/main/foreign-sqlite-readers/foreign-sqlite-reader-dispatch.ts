@@ -8,13 +8,16 @@ import { readOpenCodeBinderSessions } from './readers/opencode-binder-sessions'
 import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
 import { readOpenCodeGoStoredCredential } from './readers/opencode-go-credential'
 import { readCodexStateThreadInfo } from './readers/codex-state-thread-info'
+import { readCodexGoneRunRollout } from './readers/codex-gone-run-rollout'
+import { readCodexThreadGoalStatus } from './readers/codex-thread-goal-status'
 import { readCodexStateDbBackfillInWorker } from './readers/codex-state-db-backfill'
 import { readCodexStateDbIndexedThreads } from '../codex/history/index/codex-state-db'
+import { errorMessage } from '../../shared/errors/error-message'
 
 /** Structured-clone requests may carry unknown kinds despite the static type. */
 export function handleForeignSqliteReaderRequest(
   request: ForeignSqliteReaderRequest
-): ForeignSqliteReaderResponse {
+): ForeignSqliteReaderResponse | Promise<ForeignSqliteReaderResponse> {
   // Destructuring here preserves request narrowing through kind and exhaustiveness at never.
   const { id, kind } = request
   try {
@@ -41,6 +44,18 @@ export function handleForeignSqliteReaderRequest(
           ok: true,
           value: readCodexStateThreadInfo(request.dbPath, request.threadId)
         }
+      case 'codexGoneRunRollout':
+        return readCodexGoneRunRollout(request).then((value) => ({ id, ok: true, value }))
+      case 'codexThreadGoalStatus':
+        return {
+          id,
+          ok: true,
+          value: readCodexThreadGoalStatus(
+            request.codexHomePath,
+            request.sqliteHomeEnv,
+            request.threadId
+          )
+        }
       case 'codexStateDbBackfill':
         return {
           id,
@@ -57,6 +72,20 @@ export function handleForeignSqliteReaderRequest(
             request.threadIds
           )
         }
+      case 'browserSiteCookieSource':
+        // Lazy: keeps cookie-source detection and public-suffix data out of the worker's static closure.
+        return import('./readers/browser-site-cookie-source')
+          .then(({ readBrowserSiteCookieSource }) =>
+            readBrowserSiteCookieSource(request.site, request.nowMs)
+          )
+          .then(
+            (source): ForeignSqliteReaderResponse => ({ id, ok: true, value: { source } }),
+            (err: unknown): ForeignSqliteReaderResponse => ({
+              id,
+              ok: false,
+              error: errorMessage(err)
+            })
+          )
       case 'browserHistory':
         return {
           id,
@@ -69,7 +98,7 @@ export function handleForeignSqliteReaderRequest(
     return {
       id,
       ok: false,
-      error: err instanceof Error ? err.message : String(err)
+      error: errorMessage(err)
     }
   }
 }

@@ -22,10 +22,10 @@ import {
 } from './agent-session-write-failure'
 import {
   agentSessionPickUnavailablePart,
+  agentSessionRefusalAgentContext,
   agentSessionRefusalReasonWords,
   type AgentSessionRefusalHolder
 } from './agent-session-refusal-reason-words'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 import { expiredAttachmentsSentence } from './agent-session-attachment-failure-words'
 import { agentSessionExpiredAttachmentNames } from './agent-session-expired-attachments'
 
@@ -149,13 +149,11 @@ function reasonParts(
     if (!words.writes.includes(write)) {
       return undefined
     }
-    const agent =
-      failure.code === 'agent_session_operation_invalid' ? failure.details?.agent : undefined
     const said: AgentSessionWriteNoticePart[] = [
       {
         failure: { kind: words.fact },
         surface: 'row',
-        context: agent ? { ...context, agentName: TUI_AGENT_DISPLAY_NAMES[agent] } : context
+        context: agentSessionRefusalAgentContext(failure, context)
       }
     ]
     return context.retryControl && words.action === 'retry' ? said : [...said, words.step]
@@ -164,6 +162,10 @@ function reasonParts(
     if (write === 'answer' && words.fact === 'providerExited') {
       // Name the ended agent and unsent answer, then give the next step.
       return [{ failure: { kind: words.fact }, surface: 'answer', context }]
+    }
+    if (write === 'option' && words.fact === 'autoPermissionUnavailable') {
+      const refusalContext = agentSessionRefusalAgentContext(failure, context)
+      return [{ failure: { kind: words.fact }, surface: 'rejection', context: refusalContext }]
     }
     return write === 'send' || write === 'composer-send'
       ? [
@@ -175,6 +177,9 @@ function reasonParts(
               failure.code === 'agent_session_operation_invalid' &&
               failure.details?.account
                 ? { account: failure.details.account }
+                : {}),
+              ...(failure.code === 'agent_session_operation_invalid' && failure.details?.wslOffline
+                ? { wslOffline: failure.details.wslOffline }
                 : {})
             },
             surface: 'rejection',
@@ -273,19 +278,6 @@ export function agentSessionWriteNoticeParts(
   return [notDone]
 }
 
-/** A send nobody can confirm: the host's own reason first when it gave one, never "not sent". */
-export function agentSessionUnconfirmedSendParts(
-  thrownRefusal: AgentSessionWriteFailure | null | undefined
-): AgentSessionWriteNoticePart[] {
-  const cause = thrownRefusal
-    ? agentSessionWriteNoticeParts(thrownRefusal, 'composer-send').filter(
-        (part) =>
-          part !== 'notDoneSend' && part !== 'tryAgainComposerSend' && part !== 'outcomeUnknown'
-      )
-    : []
-  return [...cause, 'sendOutcomeLost']
-}
-
 /** A message over the host's size bound, caught before it is sent: what to do instead of resending. */
 export const AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS = [
   'notDoneSend',
@@ -318,11 +310,6 @@ export function agentSessionRefusalNotice(
   return agentSessionWriteNoticeEnglish(
     agentSessionWriteNoticeParts(agentSessionRefusalFailure(refusal), write, context)
   )
-}
-
-/** English, for a write whose request failed without a refusal. */
-export function agentSessionWriteFailureNotice(write: AgentSessionWriteKind): string {
-  return agentSessionWriteNoticeEnglish(agentSessionWriteNoticeParts({ kind: 'failed' }, write))
 }
 
 /** Word history-read refusals by code/details; unknown codes say only that history did not load. */

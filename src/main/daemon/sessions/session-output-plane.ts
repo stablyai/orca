@@ -171,14 +171,15 @@ export class SessionOutputPlane {
     this.record({ kind: 'resize', cols, rows })
   }
 
-  clearScrollback(subprocess: SubprocessHandle, isGatingWrites: boolean): void {
+  /** Returns whether PowerShell's Ctrl+L already asked the program to redraw. */
+  clearScrollback(subprocess: SubprocessHandle, isGatingWrites: boolean): boolean {
     if (this.disposed) {
-      return
+      return false
     }
     this.emulatorSlot.clearScrollback()
     this.record({ kind: 'clear' })
     subprocess.clear?.()
-    nudgePowerShellPromptRepaint({
+    return nudgePowerShellPromptRepaint({
       subprocess,
       isGatingWrites,
       isCursorOnEmptyPromptLine: () => this.isCursorOnEmptyPromptLine()
@@ -266,7 +267,7 @@ export class SessionOutputPlane {
       this._outputSequence += rawLength
     }
     if (data.length > 0) {
-      this.emulatorSlot.write(data)
+      this.emulatorSlot.writeFireAndForget(data)
       data = this.deviceAttributesQueryFilter?.accept(data) ?? data
     }
     if (data.length > 0) {

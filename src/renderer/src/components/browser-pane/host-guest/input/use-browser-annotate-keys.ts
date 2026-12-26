@@ -7,12 +7,12 @@ import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyb
 import { annotateLetterOwner } from '../../annotate/palette/annotate-esc-ownership'
 import { isEditableKeyboardTarget } from './browser-keyboard'
 import {
-  browserGuestToolKeyFromEvent,
   isBrowserGrabActionKey,
   isBrowserGuestToolKey,
   type BrowserAnnotateToolKey,
   type BrowserGrabActionKey
 } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import { layoutLetterFromKeyEvent } from '../../../../../../shared/keybindings/layout-letter'
 
 export function useBrowserAnnotateKeys({
   browserTabId,
@@ -53,7 +53,7 @@ export function useBrowserAnnotateKeys({
       if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.getModifierState?.('AltGraph')) {
         return
       }
-      const key = browserGuestToolKeyFromEvent(e)
+      const key = layoutLetterFromKeyEvent(e)
       if (!isBrowserGuestToolKey(key)) {
         return
       }

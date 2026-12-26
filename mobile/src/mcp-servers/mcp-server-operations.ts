@@ -28,6 +28,7 @@ export const McpServerSchema = z.looseObject({
   transport: z.enum(['http', 'command']).catch('http'),
   remote: z.boolean().catch(false),
   signIn: SignInStatusSchema.optional().catch(undefined),
+  keyMissing: z.literal(true).optional().catch(undefined),
   agentsOff: z.array(z.string()).catch([]),
   workspaces: z
     .looseObject({ later: z.boolean(), on: z.array(z.string()), off: z.array(z.string()) })
@@ -92,6 +93,10 @@ function operation<Method extends RpcMethodName, Variant extends string, Value>(
 export const mcpServersListRead = operation(
   'mcpServers.list',
   rpcResultVariant('mcp-servers', ListSchema)
+)
+export const mcpBotsEnabledRead = operation(
+  'bots.list',
+  rpcResultVariant('mcp-bots-enabled', z.looseObject({ botsEnabled: z.boolean() }))
 )
 // A paste naming several servers adds each; `server` is the first.
 export const mcpServerAdd = operation(

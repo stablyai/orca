@@ -143,18 +143,17 @@ export function SourceControlNotesShelf({
       {diffCommentsExpanded && (
         <DiffCommentsInlineList
           comments={diffCommentsForActive}
+          worktreeId={activeWorktreeId}
           onDelete={(id) => void (owner && deleteDiffComment(owner, id))}
           onOpen={(comment) => handleOpenComment(comment)}
-          onClearFile={(filePath) =>
+          onClearFile={(filePath, ids) =>
             owner &&
             setPendingDiffCommentsClear({
               kind: 'file',
               owner,
               worktreeId: activeWorktreeId,
               filePath,
-              ids: diffCommentsForActive
-                .filter((comment) => comment.filePath === filePath)
-                .map((comment) => comment.id)
+              ids
             })
           }
         />

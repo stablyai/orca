@@ -15,6 +15,7 @@ import { getPathDecoration } from '../../../../../shared/git/status/git-path-dec
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import type { DropIndicator } from '../strip/drop-indicator'
 import { reconcileTabOrder } from '../../../lib/workspace/tabs/order/reconcile-tab-order'
+import { pinnedFirst } from '@/lib/workspace/tabs/order/pinned-home-order'
 import { resolveTabIndicatorEdges } from '../../tab-group/drag/tab-insertion'
 import type { HoveredTabInsertion } from '../../tab-group/drag/tab-insertion'
 
@@ -187,7 +188,7 @@ export function buildOrderedTabItems({
       })
     }
   }
-  return items
+  return pinnedFirst(items, (item) => item.isPinned)
 }
 
 export function buildTabDropIndicators(

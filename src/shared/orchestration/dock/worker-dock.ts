@@ -57,7 +57,9 @@ export const WorkerDockEntry = lazyZodSchema(() =>
     settlement: z.string().nullable(),
     resultId: z.string().nullable(),
     stoppable: z.boolean(),
-    ownerActionsAvailable: z.boolean().default(true)
+    ownerActionsAvailable: z.boolean().default(true),
+    /** Where a live worker reports its status, so a client can follow it there. Absent from older hosts. */
+    paneKey: z.string().optional()
   })
 )
 export type WorkerDockEntry = z.infer<typeof WorkerDockEntry>
@@ -71,7 +73,8 @@ export const WorkerDockIdentity = lazyZodSchema(() =>
     settlement: true
   }).extend({ kind: WorkerDockEntry.shape.kind.optional(), hasModel: z.boolean().default(false) })
 )
-/** Work running in a chat this chat handed work to by mail: a read-only count per owning chat. */
+/** Work running in a chat this chat handed work to by mail, or started by another chat on a Run this
+ *  chat coordinates: a read-only count per owning chat. */
 export const WorkerDockElsewhereEntry = lazyZodSchema(() =>
   z.object({
     /** The owning chat's dock source (its /clear root). */
@@ -87,6 +90,8 @@ export type WorkerDockElsewhereEntry = z.infer<typeof WorkerDockElsewhereEntry>
 export const WorkerDockSnapshot = lazyZodSchema(() =>
   z.object({
     revision: z.number(),
+    /** The host's clock as it sent this, so a paired client can correct for skew. Absent from older hosts. */
+    hostNow: z.number().optional(),
     currentOnly: z.literal(true).optional(),
     nextExpiry: z.number().optional(),
     hasUnverifiedWorkers: z.boolean().optional(),

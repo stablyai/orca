@@ -25,14 +25,13 @@ import {
 export {
   EVAL_OWNER_GH_LOGIN,
   type EvalGithub,
-  type EvalGithubRepo,
   type EvalGithubThread
 } from './bot-automation-eval-gh-world'
 
 // Captured from gh 2.101.0, GH_CONFIG_DIR empty and GH_TOKEN/GITHUB_TOKEN unset.
-export const GH_SIGNED_OUT_STDERR =
+const GH_SIGNED_OUT_STDERR =
   'To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.\n'
-export const GH_SIGNED_OUT_CODE = 4
+const GH_SIGNED_OUT_CODE = 4
 const GH_STATUS_SIGNED_OUT =
   'You are not logged into any GitHub hosts. To log in, run: gh auth login\n'
 // gh's own text for `auth token` with no stored token (cli/cli pkg/cmd/auth/token).

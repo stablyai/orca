@@ -1,4 +1,4 @@
-// Treat --connect exit 42 as terminal version refusal: skip transport backoff and ask for manual reconnect. See docs/ssh-relay-versioned-install-dirs.md.
+// Treat --connect exit 42 as terminal version refusal: skip transport backoff and ask for manual reconnect.
 
 export class RelayVersionMismatchError extends Error {
   readonly name = 'RelayVersionMismatchError'

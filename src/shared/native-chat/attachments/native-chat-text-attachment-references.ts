@@ -152,8 +152,11 @@ export function nativeChatAttachmentSpans(
 }
 
 /** Carded attachment paths and the display text with their `@` tokens dropped (single scan). */
-export function nativeChatAttachmentDisplay(text: string): { text: string; paths: string[] } {
-  const parts = scanAttachmentParts(text)
+export function nativeChatAttachmentDisplay(
+  text: string,
+  acceptPath: (path: string) => boolean = isAttachmentCardPath
+): { text: string; paths: string[] } {
+  const parts = scanAttachmentParts(text, acceptPath)
   if (!parts) {
     return { text, paths: [] }
   }

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsCiResultLines } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { withoutPullRequestEventRows } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
@@ -12,7 +12,9 @@ export function useNativeChatShownRows(turnRows: NativeChatTurnRows): {
   turnKeys: readonly (string | undefined)[]
   structureMessages: readonly NativeChatMessage[] | undefined
 } {
-  const showCiResultLines = useAppStore((state) => nativeChatShowsCiResultLines(state.settings))
+  const showCiResultLines = useAppStoreKey('settings', (settings) =>
+    nativeChatShowsCiResultLines(settings)
+  )
   const shown = useMemo(
     () => (showCiResultLines ? turnRows : withoutPullRequestEventRows(turnRows)),
     [showCiResultLines, turnRows]

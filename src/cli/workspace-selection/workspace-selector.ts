@@ -5,7 +5,11 @@ import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { assertLocalCwdWorktreeSelector } from '../hosts/local-environment-selector'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { readEnclosingWorkspaceCatalog } from './enclosing-workspace-catalog'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
@@ -130,17 +134,16 @@ export async function getRequiredWorktreeSelector(
 export async function getBrowserWorktreeSelector(
   flags: Map<string, string | boolean>,
   cwd: string,
-  client: RuntimeClient,
-  purpose: WorkspaceSelectionPurpose = 'worktree'
+  client: RuntimeClient
 ): Promise<string | undefined> {
-  const value = getOptionalStringFlag(flags, 'worktree')
+  const value = getPresentStringFlag(flags, 'worktree')
   if (value === 'all') {
     return undefined
   }
   if (value) {
     if (value === 'active' || value === 'current') {
       assertLocalCwdWorktreeSelector(value, client)
-      return await resolveCurrentWorktreeSelector(cwd, client, purpose)
+      return await resolveCurrentWorktreeSelector(cwd, client)
     }
     return await normalizeWorktreeSelectorForCaller(value, cwd, client)
   }
@@ -150,7 +153,7 @@ export async function getBrowserWorktreeSelector(
   // The folder reads fall back on their own; a worktree-list failure surfaces rather than retargeting.
   const catalog = await readEnclosingWorkspaceCatalog(client, cwd)
   const hostId = getCallerExecutionHostId()
-  const enclosing = await selectCallerEnclosingWorktree(catalog, cwd, hostId, client, purpose)
+  const enclosing = await selectCallerEnclosingWorktree(catalog, cwd, hostId, client, 'worktree')
   if (enclosing || isLaunchedByAnotherRuntime(process.env, client.userDataPath)) {
     return enclosing?.selector
   }

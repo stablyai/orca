@@ -37,6 +37,13 @@ export function buildWorkspaceLayoutPaneCommands() {
     side: z.enum(['left', 'right', 'top', 'bottom'])
   })
 
+  const MovePaneToTabCommand = MovePaneCommand.extend({
+    type: z.literal('movePaneToTab'),
+    leafId: leafId.refine(isTerminalLeafId),
+    expectedPtyId: z.string().min(1).max(512),
+    targetTabId: tabId
+  })
+
   /** The pane a tab's chat view shows; null clears it. */
   const SetChatPaneCommand = z.object({
     type: z.literal('setChatPane'),
@@ -114,13 +121,23 @@ export function buildWorkspaceLayoutPaneCommands() {
     type: z.literal('openEditorTab'),
     ...onTab,
     fileId: z.string().min(1),
-    contentType: z.enum(['editor', 'diff', 'conflict-review', 'check-details', 'git-graph']),
+    contentType: z.enum([
+      'editor',
+      'diff',
+      'conflict-review',
+      'check-details',
+      'git-graph',
+      'pull-request'
+    ]),
     file: EditorFileRecord.optional(),
     view: EditorViewRecord.optional(),
     groupId: z.string().min(1).optional(),
     /** Where in the group a reopened tab goes back to. */
     index: z.number().int().nonnegative().optional(),
     preview: z.literal(true).optional(),
+    /** Editor tabs holding an unsaved draft: a preview among them is not replaced. An older main
+     *  strips the unknown key and replaces as before. */
+    dirtyTabIds: z.array(z.string().min(1)).max(256).optional(),
     createdAt: z.number().int().nonnegative().optional(),
     split: NewGroupSplit
   })
@@ -180,6 +197,7 @@ export function buildWorkspaceLayoutPaneCommands() {
     RenamePaneCommand,
     EqualizePanesCommand,
     MovePaneCommand,
+    MovePaneToTabCommand,
     SetChatPaneCommand,
     MoveTabCommand,
     MoveTabsCommand,

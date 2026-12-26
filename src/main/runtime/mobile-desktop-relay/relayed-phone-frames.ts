@@ -5,16 +5,24 @@ import {
   COMPRESSED_FRAMES_CLIENT_CAPABILITY,
   compressedFramesDisabled
 } from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../shared/agent-launch/installation/agent-cli-update'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import { IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import { RUNTIME_COMMIT_MESSAGE_HOST_KEY_PREFIX } from '../../../shared/source-control/ai/generation/commit-message-host-key'
 import {
   pickCommitMessageGenerationSettings,
   type CommitMessageGenerationSettings
 } from '../../../shared/source-control/ai/generation/commit-message-generation-settings'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export { RelayedPhoneReplies } from './relayed-phone-replies'
 
-const STRIPPED_ENVELOPE_FIELDS = new Set(['deviceToken', 'executionHost'])
+const STRIPPED_ENVELOPE_FIELDS = new Set([
+  'deviceToken',
+  'executionHost',
+  'expectedPeerFingerprint',
+  'personAsked'
+])
 
 // Swap every desktop-token occurrence, including composite subscription ids; field lists silently rot.
 export function rewriteRelayedPhoneRequest(
@@ -24,7 +32,7 @@ export function rewriteRelayedPhoneRequest(
   requestId?: string
 ): string {
   const parsed: unknown = JSON.parse(frame.split(phoneDesktopToken).join(phoneHostToken))
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     throw new Error('relayed_phone_frame_not_an_object')
   }
   // Socket authentication owns host identity; routing targets belong only to the desktop.
@@ -37,29 +45,56 @@ export function rewriteRelayedPhoneRequest(
 // Servers expose client-placed tabs only with this capability; mobile scope still cannot host them.
 // The passthrough socket inflates compressed v2 frames before rewriting, so the server->desktop hop stays compressed.
 // Strip rpc.staged-reply.v1: MobileDesktopRelay does not route rpc.readStagedReply back to execution servers.
+// Strip agent-cli-update.finish-event.v1: runtime.clientEvents.subscribe is desktop-local, so relayed phones
+// never receive a remote server's agentCliUpdateFinished events.
 // A relayed desktop/web client keeps exactly what it declares: the desktop app hosts client-placed
 // pages itself, and a browser tab cannot, so the relay never claims hosting on its behalf.
 export function relayedPhoneCapabilities(
   capabilities: readonly string[],
   addBrowserClientHost = true
 ): readonly string[] {
-  const withoutStagedReply = capabilities.filter(
-    (capability) => capability !== RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+  const withoutUnrouted = capabilities.filter(
+    (capability) =>
+      capability !== RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY &&
+      capability !== AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY
   )
   const withCompression = compressedFramesDisabled()
-    ? withoutStagedReply.filter((capability) => capability !== COMPRESSED_FRAMES_CLIENT_CAPABILITY)
-    : withoutStagedReply.includes(COMPRESSED_FRAMES_CLIENT_CAPABILITY)
-      ? withoutStagedReply
-      : [...withoutStagedReply, COMPRESSED_FRAMES_CLIENT_CAPABILITY]
+    ? withoutUnrouted.filter((capability) => capability !== COMPRESSED_FRAMES_CLIENT_CAPABILITY)
+    : withoutUnrouted.includes(COMPRESSED_FRAMES_CLIENT_CAPABILITY)
+      ? withoutUnrouted
+      : [...withoutUnrouted, COMPRESSED_FRAMES_CLIENT_CAPABILITY]
   return !addBrowserClientHost || withCompression.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY)
     ? withCompression
     : [...withCompression, BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY]
 }
 
-export function declareRelayedPhoneCapabilities(frame: string): string {
+/**
+ * The capabilities a relayed link declares to the host. A paired desktop/web client relayed to this
+ * desktop's WSL host is a control socket there, like the desktop's own: open, it doesn't hold the
+ * host's idle stop, and its streams (client events) don't either; only the person's own requests
+ * do. Otherwise a client that merely follows the host would keep its distro running for good.
+ */
+export function relayedLinkCapabilities(
+  capabilities: readonly string[],
+  delegatedScope: 'runtime' | undefined
+): readonly string[] {
+  if (delegatedScope !== 'runtime') {
+    return relayedPhoneCapabilities(capabilities)
+  }
+  const relayed = relayedPhoneCapabilities(capabilities, false)
+  return relayed.includes(IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY)
+    ? relayed
+    : [...relayed, IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY]
+}
+
+export function declareRelayedPhoneCapabilities(frame: string, delegatedScope?: 'runtime'): string {
   const parsed: unknown = JSON.parse(frame)
-  const params = isRecord(parsed) ? parsed.params : undefined
-  if (!isRecord(parsed) || !isRecord(params) || !Array.isArray(params.clientCapabilities)) {
+  const params = isPlainRecord(parsed) ? parsed.params : undefined
+  if (
+    !isPlainRecord(parsed) ||
+    !isPlainRecord(params) ||
+    !Array.isArray(params.clientCapabilities)
+  ) {
     return frame
   }
   const clientCapabilities = params.clientCapabilities.filter(
@@ -67,7 +102,10 @@ export function declareRelayedPhoneCapabilities(frame: string): string {
   )
   return JSON.stringify({
     ...parsed,
-    params: { ...params, clientCapabilities: relayedPhoneCapabilities(clientCapabilities) }
+    params: {
+      ...params,
+      clientCapabilities: relayedLinkCapabilities(clientCapabilities, delegatedScope)
+    }
   })
 }
 
@@ -83,7 +121,7 @@ export function withRelayedLaunchChatDefault(
     return frame
   }
   const parsed: unknown = JSON.parse(frame)
-  if (!isRecord(parsed) || !isRecord(parsed.params)) {
+  if (!isPlainRecord(parsed) || !isPlainRecord(parsed.params)) {
     return frame
   }
   const agent = typeof parsed.params.agent === 'string' ? parsed.params.agent : ''
@@ -121,7 +159,7 @@ export function withRelayedSourceControlAiSettings(
     return frame
   }
   const parsed: unknown = JSON.parse(frame)
-  if (!isRecord(parsed) || !isRecord(parsed.params)) {
+  if (!isPlainRecord(parsed) || !isPlainRecord(parsed.params)) {
     return frame
   }
   const stamped = {
@@ -143,10 +181,10 @@ export function withRelayedPhoneConnectionMode(
     return frame
   }
   const parsed: unknown = JSON.parse(frame)
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     return frame
   }
-  const params = isRecord(parsed.params) ? parsed.params : {}
+  const params = isPlainRecord(parsed.params) ? parsed.params : {}
   // Overwrites any mode the phone sent: a local-only phone must not mint a Relay pairing.
   return JSON.stringify({ ...parsed, params: { ...params, connectionMode: connectionMode() } })
 }
@@ -178,8 +216,4 @@ export function withRelayedDesktopDefaults(
     method,
     () => desktop.phoneConnectionMode(phoneDeviceId)
   )
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

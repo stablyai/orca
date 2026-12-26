@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { BrowserExpectedUrlMismatch } from './browser-expected-url'
 
 export const BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY = 'automation-v1' as const
@@ -159,7 +160,7 @@ export type BrowserClientAutomationResult = z.infer<typeof BrowserClientAutomati
 
 export function truncateBrowserClientAutomationErrorMessage(message: string): string | undefined {
   return message.length > 0
-    ? message.slice(0, BROWSER_CLIENT_AUTOMATION_ERROR_MESSAGE_MAX_LENGTH)
+    ? sliceAtCodeUnitLimit(message, BROWSER_CLIENT_AUTOMATION_ERROR_MESSAGE_MAX_LENGTH)
     : undefined
 }
 

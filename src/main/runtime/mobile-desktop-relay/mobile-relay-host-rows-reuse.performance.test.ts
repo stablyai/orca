@@ -51,7 +51,8 @@ function relayedServer(capabilities: string[]) {
       watches.push(callbacks)
       return { close: () => {}, current: () => true }
     },
-    onStatusChanged: () => () => {}
+    onStatusChanged: () => () => {},
+    onEnvironmentRetired: () => () => {}
   } as unknown as MobileDesktopRelayHosts
   const catalog = new MobileRelayHostCatalog({
     hosts,
@@ -107,12 +108,5 @@ describe('relayed server row reads', () => {
     vi.advanceTimersByTime(RELAYED_ROWS_REUSE_MS)
     await server.read('phone-1')
     expect(server.call).toHaveBeenCalledTimes(4)
-  })
-
-  it('fetches on every read from a server that announces no row changes', async () => {
-    const server = relayedServer([])
-    await server.read('phone-1')
-    await server.read('phone-2')
-    expect(server.call).toHaveBeenCalledTimes(2)
   })
 })

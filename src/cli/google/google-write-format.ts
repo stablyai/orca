@@ -9,7 +9,8 @@ import type {
   GmailSendView
 } from '../../shared/google/google-write-types'
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
-import { eventLine, formatNow, formatWhen } from './google-read-format'
+import { accountFlag, eventLine, formatNow, formatWhen } from './google-read-format'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 /** The mail's subject and people, as Google holds them, fenced. */
 function mailContent(view: {
@@ -33,14 +34,16 @@ function mailContent(view: {
   )
 }
 
-export function formatGmailDraft(view: GmailDraftView): string {
+export function formatGmailDraft(view: GmailDraftView, serverFlag?: string): string {
   const what =
     view.kind === 'reply' ? 'Reply draft' : view.kind === 'forward' ? 'Forward draft' : 'Draft'
+  const cli = resolveInvokedCliCommand()
+  const account = accountFlag(view.account, serverFlag)
   return [
     `${what} ${view.ref} ${view.updated ? 'updated' : 'saved'} for ${view.account} in ${view.threadRef}, not sent.`,
     mailContent(view),
     `Open: ${view.link}`,
-    `Send: orca gmail send ${view.ref}   Revise: orca gmail draft --draft ${view.ref} …`
+    `Send: ${cli} gmail send ${view.ref}${account}   Revise: ${cli} gmail draft --draft ${view.ref}${account} …`
   ].join('\n')
 }
 
@@ -92,7 +95,7 @@ export function formatCalendarWrite(view: CalendarWriteView): string {
   ].join('\n')
 }
 
-export function formatCalendarSuggest(view: CalendarSuggestView): string {
+export function formatCalendarSuggest(view: CalendarSuggestView, serverFlag?: string): string {
   const who = view.people.length > 0 ? `you and ${view.people.join(', ')}` : 'you'
   const unknown = view.unknown.map(
     (entry) => `Unknown: ${entry.email} (${inlineUntrusted(entry.reason)}); they may be busy.`
@@ -115,6 +118,6 @@ export function formatCalendarSuggest(view: CalendarSuggestView): string {
       return `${index + 1}. ${formatWhen(Date.parse(slot.start), view.timeZone)}–${end}`
     }),
     ...unknown,
-    'Book one: orca calendar create --title … --start <time> --duration … --with …'
+    `Book one: ${resolveInvokedCliCommand()} calendar create --title … --start <time> --duration ${view.durationMinutes}m${view.people.length ? ' --with …' : ''}${accountFlag(view.account, serverFlag)}`
   ].join('\n')
 }

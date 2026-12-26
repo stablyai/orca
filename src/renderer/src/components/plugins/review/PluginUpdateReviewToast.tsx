@@ -1,5 +1,5 @@
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 // @protected-copy
 import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
@@ -95,8 +95,8 @@ function ToastPlugin({
   loading: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const floatingWorkspaceInSettings = useAppStore((state) =>
-    isFloatingWorkspaceInSettings(state.settings)
+  const floatingWorkspaceInSettings = useAppStoreKey('settings', (settings) =>
+    isFloatingWorkspaceInSettings(settings)
   )
   const { lines, compared } = update
     ? pluginUpdateAdditions(

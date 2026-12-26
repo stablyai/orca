@@ -49,11 +49,14 @@ export class MobilePickedFileGoneError extends Error {
 export const MOBILE_PICKED_FILE_MAX_BYTES = CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
 
 export class MobileFileTooLargeError extends Error {
+  readonly fileName: string | null
+
   constructor(fileName: string | null) {
     super(
       `${fileName ?? 'That file'} is over ${Math.floor(MOBILE_PICKED_FILE_MAX_BYTES / (1024 * 1024))} MB`
     )
     this.name = 'MobileFileTooLargeError'
+    this.fileName = fileName
   }
 }
 

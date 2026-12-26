@@ -3,8 +3,10 @@ import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publ
 import { useAppStore } from '@/store/index'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { EditableMonacoProvider } from '../monaco/editable-monaco-context'
 import { EditorContent } from '../EditorContent'
 import { EditorPanelHeader } from './header/EditorPanelHeader'
+import { NotesViewTabContext } from '../review-note-delivery/notes-placement-workspace'
 import { UntitledFileRenameDialog } from './untitled-rename/UntitledFileRenameDialog'
 import type { getEditorPanelRenderModel } from './editor-panel-render-model'
 import type { DiffContent, FileContent } from '../loading/editor-panel-content-types'
@@ -100,7 +102,7 @@ export function EditorPanelShell({
   onRenameConfirm,
   markdownAnnotationsEnabled
 }: EditorPanelShellProps): JSX.Element {
-  return (
+  const panel = (
     <div ref={panelRef} className="flex flex-col flex-1 min-w-0 min-h-0">
       {shouldShowEditorPanelHeader(activeFile, model.isCombinedDiff) && (
         <EditorPanelHeader
@@ -127,6 +129,7 @@ export function EditorPanelShell({
           markdownFrontmatterVisible={markdownFrontmatterVisible}
           sideBySide={sideBySide}
           openFileState={model.openFileState}
+          executableBitChange={model.executableBitChange}
           onCopyPath={onCopyPath}
           onOpenDiffTargetFile={onOpenDiffTargetFile}
           onOpenPreview={onOpenPreview}
@@ -194,6 +197,11 @@ export function EditorPanelShell({
         onConfirm={onRenameConfirm}
       />
     </div>
+  )
+  return (
+    <NotesViewTabContext value={activeViewStateId}>
+      <EditableMonacoProvider>{panel}</EditableMonacoProvider>
+    </NotesViewTabContext>
   )
 }
 

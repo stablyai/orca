@@ -11,7 +11,10 @@ import {
   unlink
 } from '../../../filesystem/asar-transparent-fs'
 import { assertWindowsUsableEntryName } from '../../../filesystem/windows-entry-name'
+import { settleAllOrThrowFirst } from '../../../../shared/concurrency/map-with-concurrency'
 import { assertNotCopyIntoSelf } from '../../../../shared/copy-path'
+
+const COPY_BATCH_SIZE = 4
 
 export async function preScanForSymlinks(dirPath: string): Promise<boolean> {
   const entries = await readdirWithFileTypes(dirPath)
@@ -45,7 +48,25 @@ export async function recursiveCopyDir(srcDir: string, destDir: string): Promise
 
 async function copyDirectoryContents(srcDir: string, destDir: string): Promise<void> {
   const entries = await readdirWithFileTypes(srcDir)
+  // Finish every batch before descending or rolling back so nested folders share one limit.
+  const files: string[] = []
+  async function flushFiles(): Promise<void> {
+    await settleAllOrThrowFirst(
+      files.map((name) => copyLocalFileNoFollow(join(srcDir, name), join(destDir, name)))
+    )
+    files.length = 0
+  }
   for (const entry of entries) {
+    if (entry.isFile()) {
+      files.push(entry.name)
+      if (files.length === COPY_BATCH_SIZE) {
+        await flushFiles()
+      }
+      continue
+    }
+    if (files.length > 0) {
+      await flushFiles()
+    }
     const srcPath = join(srcDir, entry.name)
     const dstPath = join(destDir, entry.name)
     const statResult = await lstat(srcPath)
@@ -62,6 +83,9 @@ async function copyDirectoryContents(srcDir: string, destDir: string): Promise<v
       throw new Error(`Unsupported file type in '${entry.name}'`)
     }
     await copyLocalFileNoFollow(srcPath, dstPath, statResult)
+  }
+  if (files.length > 0) {
+    await flushFiles()
   }
 }
 

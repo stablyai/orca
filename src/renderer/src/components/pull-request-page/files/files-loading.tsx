@@ -1,5 +1,5 @@
 import { PanelLeftClose } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -32,7 +32,7 @@ const SECTIONS = [
 /** The Files tab while a cold read runs: toolbar, file tree and three diff sections at the loaded geometry. */
 export function PRFilesLoading(): React.JSX.Element {
   const t = useTranslate()
-  const storedTreeWidth = useAppStore((s) => s.combinedDiffFileTreeWidth)
+  const storedTreeWidth = useAppStoreKey('combinedDiffFileTreeWidth')
   const treeWidth = clampCombinedDiffFileTreeWidth(storedTreeWidth)
   return (
     <div

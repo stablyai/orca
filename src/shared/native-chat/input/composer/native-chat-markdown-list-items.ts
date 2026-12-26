@@ -75,7 +75,8 @@ function renumberFollowing(
   text: string,
   line: Line,
   item: ListItem | null,
-  next = (item?.ordered?.number ?? 0) + 2
+  next = (item?.ordered?.number ?? 0) + 2,
+  indentDelta = 0
 ): MarkdownTextChange[] {
   const delimiter = item?.ordered?.delimiter
   if (!item || !delimiter) {
@@ -90,14 +91,16 @@ function renumberFollowing(
     if (sibling?.ordered?.delimiter !== delimiter) {
       break
     }
-    const { digits } = sibling.ordered
-    const from = below.start + sibling.indent.length
-    const number = String(next++).padStart(digits, '0')
-    if (number !== text.slice(from, from + digits)) {
-      changes.push({ from, to: from + digits, text: number })
-      // 9 to 10 moves the item's text a column, and what is nested under it with it.
-      changes.push(...shiftChildren(text, below, sibling.width, number.length - digits))
+    const number = String(next++).padStart(sibling.ordered.digits, '0')
+    const shifted = indentDelta === 0 ? sibling.indent : shiftIndent(below, indentDelta).text
+    const { change, contentColumn } = rewriteMarker(below, sibling, shifted, number)
+    if (change.text !== text.slice(change.from, change.to)) {
+      changes.push(change)
     }
+    // 9 to 10 moves the item's text a column, and what is nested under it with it.
+    changes.push(
+      ...shiftChildren(text, below, sibling.width, contentColumn - sibling.contentColumn)
+    )
   }
   return changes
 }
@@ -114,12 +117,33 @@ function shiftChildren(
   }
   // An empty line in nested code has no indent to move.
   const moved = [...linesUnder(text, line, width)].filter(([below]) => below.text !== '')
-  return moved.map(([below]) => {
-    const space = leadingSpace(below.text)
-    // Spaces from here on, so a tab can't swallow or hide part of the step.
-    const kept = Math.max(columns(space) + delta, 0)
-    return { from: below.start, to: below.start + space.length, text: ' '.repeat(kept) }
-  })
+  return moved.map(([below]) => shiftIndent(below, delta))
+}
+
+type Rewrite = { change: MarkdownTextChange; contentColumn: number }
+
+/** Replaces `item`'s indent and number (an empty number keeps its own marker), and gives the column
+ *  its text then starts at. */
+function rewriteMarker(line: Line, item: ListItem, indent: string, number: string): Rewrite {
+  const replaced = line.text.slice(
+    0,
+    item.indent.length + (number ? (item.ordered?.digits ?? 0) : 0)
+  )
+  const head = indent + number
+  const rewritten = parseListItem(head + line.text.slice(replaced.length))
+  return {
+    change: { from: line.start, to: line.start + replaced.length, text: head },
+    // Outdented into a rule (`\t- - -` to `- - -`) it is no item, but its text still moves.
+    contentColumn:
+      rewritten?.contentColumn ?? item.contentColumn + columns(head) - columns(replaced)
+  }
+}
+
+function shiftIndent(line: Line, delta: number): MarkdownTextChange {
+  const space = leadingSpace(line.text)
+  // Spaces from here on, so a tab can't swallow or hide part of the step.
+  const kept = Math.max(columns(space) + delta, 0)
+  return { from: line.start, to: line.start + space.length, text: ' '.repeat(kept) }
 }
 
 /** Shift+Enter on a list item: the next item's marker, or an empty item ends its list. */
@@ -144,7 +168,7 @@ export function listLineBreak(text: string, caret: number): MarkdownTextChange[]
   ]
 }
 
-type Move = { indent: string; number: string; renumbered: MarkdownTextChange[] }
+type Move = { rewrite: Rewrite; renumbered: MarkdownTextChange[] }
 
 /** Tab nests the item holding the caret under the one above; Shift+Tab moves it out a level. */
 export function indentListItem(
@@ -158,19 +182,11 @@ export function indentListItem(
   if (!item || !move) {
     return null
   }
-  // An empty number keeps the item's own marker.
-  const replaced = item.indent.length + (move.number ? item.ordered!.digits : 0)
+  const { change, contentColumn } = move.rewrite
   return [
-    { from: line.start, to: line.start + replaced, text: move.indent + move.number },
+    change,
     // Nested lines follow the item's text, which a wider or narrower number also moves.
-    ...shiftChildren(
-      text,
-      line,
-      item.width,
-      columns(move.indent) -
-        item.width +
-        (move.number ? move.number.length - item.ordered!.digits : 0)
-    ),
+    ...shiftChildren(text, line, item.width, contentColumn - item.contentColumn),
     ...move.renumbered
   ]
 }
@@ -188,8 +204,12 @@ function indentItem(text: string, line: Line, item: ListItem): Move | null {
     // Nests under the sibling above, joining its sub-list when it has one.
     const continues = child?.ordered && child.ordered.delimiter === item.ordered?.delimiter
     return {
-      indent: child?.indent ?? above.indent + ' '.repeat(above.contentColumn - above.width),
-      number: item.ordered ? String(continues ? child!.ordered!.number + 1 : 1) : '',
+      rewrite: rewriteMarker(
+        line,
+        item,
+        child?.indent ?? above.indent + ' '.repeat(above.contentColumn - above.width),
+        item.ordered ? String(continues ? child!.ordered!.number + 1 : 1) : ''
+      ),
       renumbered: renumberFollowing(text, line, item, item.ordered?.number)
     }
   }
@@ -203,13 +223,15 @@ function outdentItem(text: string, line: Line, item: ListItem): Move | null {
   }
   const parent = parentItem(text, line, item.width)
   const continues = parent?.ordered && parent.ordered.delimiter === item.ordered?.delimiter
+  const indent = parent?.indent ?? item.indent.replace(/^(?:\t| {1,2})/, '')
+  const number = continues ? String(parent!.ordered!.number + 1) : ''
+  const rewrite = rewriteMarker(line, item, indent, number)
   return {
-    indent: parent?.indent ?? item.indent.replace(/^(?:\t| {1,2})/, ''),
-    number: continues ? String(parent!.ordered!.number + 1) : '',
+    rewrite,
     renumbered: [
       ...renumberFollowing(text, line, continues ? parent : null),
-      // The siblings left behind now start a sub-list, which must start at 1 to break a paragraph.
-      ...renumberFollowing(text, line, item, 1)
+      // The siblings left behind start a sub-list at 1, to break a paragraph, under the item's text.
+      ...renumberFollowing(text, line, item, 1, rewrite.contentColumn - item.width)
     ]
   }
 }

@@ -86,7 +86,9 @@ export function recordFatalMainProcessError(kind: FatalMainProcessErrorKind, err
     recordDurableCrashBreadcrumb(
       kind,
       suppressedSinceLast > 0 ? { ...details, suppressedSinceLast } : details,
-      kind
+      kind,
+      undefined,
+      kind === 'main_uncaught_exception' ? 'sync' : 'async'
     )
   } catch {
     // Diagnostic failure must not create a second fault.

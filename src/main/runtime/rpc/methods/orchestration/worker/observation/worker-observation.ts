@@ -14,7 +14,6 @@ import type {
   FederatedDispatchRow,
   WorkerDispatchRow
 } from '../../../../../orchestration/db/orchestration-records'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../../shared/workspace-layout/layout-owner-switch'
 import { exposeDispatchContext } from './dispatch-context-exposure'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 
@@ -36,9 +35,10 @@ export async function inspectWorkerTerminal(
   /** The durable or incarnation-reminted live handle; null means none resolved. */
   terminalHandle: string | null
 }> {
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   const terminalHandle =
-    worker?.agent_terminal_handle ?? db.getDispatchContextById(dispatchId)?.assignee_handle
+    worker?.agent_terminal_handle ??
+    db.dispatches.getDispatchContextById(dispatchId)?.assignee_handle
   if (!terminalHandle) {
     return { terminal: null, exact: false, status: 'unattached', terminalHandle: null }
   }
@@ -50,7 +50,7 @@ export async function inspectWorkerTerminal(
   let terminal = await runtime.showTerminal(effectiveHandle).catch(() => null)
   if (!terminal) {
     // Remint by exact incarnation after durable-handle loss so show/release reach the live process; workerList never performs this inspection.
-    const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+    const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
     const reminted = resource?.process_incarnation
       ? runtime.resolveTerminalHandleByProcessIncarnation(
           resource.process_incarnation,
@@ -69,12 +69,27 @@ export async function inspectWorkerTerminal(
     // The re-mint above failed, so no live handle resolved; report the durable handle unresolved.
     return { terminal: null, exact: false, status: 'missing', terminalHandle: null }
   }
-  const exact = db.isDispatchProcessCurrent({
+  const paneKey = runtime.getTerminalPaneKey(effectiveHandle)
+  const processIncarnation = runtime.getTerminalProcessIncarnation(effectiveHandle)
+  const exact = db.workerAuthority.isObservedWorkerProcessCurrent({
     dispatchId,
-    paneKey: runtime.getTerminalPaneKey(effectiveHandle),
-    processIncarnation: runtime.getTerminalProcessIncarnation(effectiveHandle)
+    paneKey,
+    processIncarnation
   })
   if (!exact) {
+    if (!paneKey && terminal.connected === false && processIncarnation) {
+      const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+      if (
+        resource?.process_incarnation === processIncarnation &&
+        // Lost contact looks the same here; only the host's own answer proves the process ended.
+        (await runtime.inspectTerminalProcessIncarnationLiveness(
+          processIncarnation,
+          resource.host_scope
+        )) === 'exited'
+      ) {
+        return { terminal: null, exact, status: 'missing', terminalHandle: null }
+      }
+    }
     return { terminal, exact, status: 'identity_changed', terminalHandle: effectiveHandle }
   }
   // Dropped relays clear connected without proving death; reuse showTerminal's host verdict and prompt scan.
@@ -95,8 +110,11 @@ export async function inspectWorkerTerminal(
     return { terminal, exact, status: 'live', agentWait, terminalHandle: effectiveHandle }
   }
   if (!verdict) {
-    const dispatch = db.getDispatchContextById?.(dispatchId)
-    const persistedHostScope = parseWorkerTerminalHostScope(dispatch?.host_scope ?? null)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+    const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+    const persistedHostScope = parseWorkerTerminalHostScope(
+      dispatch?.host_scope ?? resource?.host_scope ?? null
+    )
     const currentHostScope = runtime.getOrchestrationDispatchAuthority?.(effectiveHandle)?.hostScope
     if (persistedHostScope?.kind === 'ssh' || currentHostScope?.kind === 'ssh') {
       return {
@@ -108,8 +126,8 @@ export async function inspectWorkerTerminal(
         terminalHandle: effectiveHandle
       }
     }
-    // Switch point: main's rows carry the host's verdict; `connected` alone is the old word.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && terminal.verdict === 'unverifiable') {
+    // Main's rows carry the host's verdict; `connected` alone is the old word.
+    if (terminal.verdict === 'unverifiable') {
       return {
         terminal,
         exact,
@@ -122,12 +140,11 @@ export async function inspectWorkerTerminal(
     return {
       terminal,
       exact,
-      status:
-        ORCA_LAYOUT_OWNER_IS_MAIN && terminal.verdict
-          ? terminal.verdict
-          : terminal.connected === false
-            ? 'exited'
-            : 'live',
+      status: terminal.verdict
+        ? terminal.verdict
+        : terminal.connected === false
+          ? 'exited'
+          : 'live',
       agentWait,
       terminalHandle: effectiveHandle
     }
@@ -213,7 +230,10 @@ export function projectFleetWorkerPage(
   dispatchId: string,
   options?: { forShow?: true }
 ): ReturnType<typeof projectWorkerFleet> | null {
-  const rows = db.listWorkerTerminalResources({ dispatchIds: [dispatchId], limit: 1 })
+  const rows = db.terminalListing.listWorkerTerminalResources({
+    dispatchIds: [dispatchId],
+    limit: 1
+  })
   if (rows.length === 0) {
     return null
   }
@@ -221,7 +241,7 @@ export function projectFleetWorkerPage(
   const statuses = runtime.getOrchestrationFleetAgentStatusSnapshot()
   return projectWorkerFleet({
     rows,
-    attentionFacts: db.getWorkerAttentionFactsForDispatches([dispatchId], now),
+    attentionFacts: db.terminalListing.getWorkerAttentionFactsForDispatches([dispatchId], now),
     statuses,
     limit: 1,
     now,

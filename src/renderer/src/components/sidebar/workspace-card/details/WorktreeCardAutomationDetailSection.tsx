@@ -25,12 +25,10 @@ type AutomationProvenanceAvailability =
   | { status: 'automation-missing' }
   | { status: 'unavailable' }
 
-export function WorktreeCardAutomationDetailSection({
-  provenance,
-  onOpenAutomation,
-  onOpenAutomationRun
-}: WorktreeCardAutomationDetailSectionProps): React.JSX.Element {
-  const t = useTranslate()
+/** Whether the automation that made a workspace, and its run, can still be opened. */
+export function useAutomationProvenanceAvailability(
+  provenance: AutomationWorkspaceProvenance
+): AutomationProvenanceAvailability {
   const [availability, setAvailability] = React.useState<AutomationProvenanceAvailability>({
     status: 'checking'
   })
@@ -76,6 +74,16 @@ export function WorktreeCardAutomationDetailSection({
     }
   }, [provenance.automationId, provenance.automationRunId, provenance.hostId, provenance.origin])
 
+  return availability
+}
+
+export function WorktreeCardAutomationDetailSection({
+  provenance,
+  onOpenAutomation,
+  onOpenAutomationRun
+}: WorktreeCardAutomationDetailSectionProps): React.JSX.Element {
+  const t = useTranslate()
+  const availability = useAutomationProvenanceAvailability(provenance)
   const canOpenAutomation = availability.status === 'available'
   const canOpenAutomationRun = availability.status === 'available' && availability.runAvailable
 

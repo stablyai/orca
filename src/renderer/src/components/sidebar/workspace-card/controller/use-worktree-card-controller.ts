@@ -16,17 +16,20 @@ import { useAutoNameFailure } from '../identity/use-auto-name-failure'
 
 export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   const { worktree, repo, compactLine, renameRowKey } = props
+  const isWindowMarker = Boolean(props.windowMarkerOwnerKey || props.windowMarkerLabel)
+  const effectiveIsActive = isWindowMarker ? false : props.isActive
+  const effectiveIsActiveSurface = isWindowMarker ? false : props.isActiveSurface
   const foundation = useWorktreeCardFoundation({ worktree, repo, compactLine, renameRowKey })
   const review = useWorktreeCardReviewDetails({
     worktree,
     repo,
-    settings: foundation.settings,
     hasProjectGroups: foundation.hasProjectGroups,
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
   })
   const linked = useWorktreeCardLinkedDetails({
     worktree,
+    lineTask: props.lineTask,
     newCardStyle: foundation.newCardStyle,
     deleteState: foundation.deleteState,
     branch: review.branch,
@@ -59,7 +62,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     (open: boolean) => setOpenReferenceHovers((count) => Math.max(0, count + (open ? 1 : -1))),
     []
   )
-  const hoverDetailsOpen = detailsHoverControl.hoverOpen || openReferenceHovers > 0
+  const hoverDetailsOpen = detailsHoverControl.detailsWanted || openReferenceHovers > 0
   const { closeHover } = detailsHoverControl
   const { setTitleRenaming: setFoundationTitleRenaming } = foundation
   // The details hover stays mounted (held shut) while renaming; close it so it can't reopen when the rename ends.
@@ -116,8 +119,9 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     worktree,
     repo,
     affiliateListMode: props.affiliateListMode,
+    isWindowMarker,
     onSelectionGesture: props.onSelectionGesture,
-    isActive: props.isActive,
+    isActive: effectiveIsActive,
     activationRowKey: props.activationRowKey,
     onActivate: props.onActivate,
     onWorktreeCardClick: props.onWorktreeCardClick,
@@ -125,8 +129,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     isDeleting: linked.isDeleting,
     isSshDisconnected: foundation.isSshDisconnected,
     updateWorktreeMeta: foundation.updateWorktreeMeta,
-    setWorkspaceUnreadByUser: foundation.setWorkspaceUnreadByUser,
-    openModal: foundation.openModal
+    setWorkspaceUnreadByUser: foundation.setWorkspaceUnreadByUser
   })
 
   // Why: delete is destructive, so it only appears while holding Option/Alt, not in the ordinary hover chrome.
@@ -136,10 +139,13 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
       deleteModifierPressed: linked.deleteModifierPressed,
       isDeleting: linked.isDeleting,
       isMainWorktree: worktree.isMainWorktree,
-      isRuntimeUnreachable: foundation.isRuntimeDisconnected || foundation.isRuntimeKnownUnreachable
+      isRuntimeUnreachable:
+        foundation.isRuntimeDisconnected || foundation.isRuntimeKnownUnreachable,
+      isRenaming: foundation.titleRenaming
     })
   const workspaceActions = useWorktreeCardWorkspaceActions({
     worktree,
+    compactLine,
     lineageChildCount: props.lineageChildCount,
     lineageCollapsed: props.lineageCollapsed,
     onLineageToggle: props.onLineageToggle,
@@ -190,6 +196,8 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
 
   return {
     ...props,
+    isActive: effectiveIsActive,
+    isActiveSurface: effectiveIsActiveSurface,
     ...foundation,
     ...review,
     ...linked,

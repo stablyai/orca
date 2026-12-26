@@ -6,7 +6,7 @@
 
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { collectInnerSigningCacheKeys } from './windows-inner-signing-batch.mjs'
+import { collectInnerSigningCacheKeys, parseArchesArg } from './windows-inner-signing-batch.mjs'
 import {
   computeAttemptDeadlineMs,
   createSigV4Headers,
@@ -321,31 +321,39 @@ const isCliInvocation =
 function parseCliOptions(rawArgs) {
   const positional = []
   let summaryJsonPath = null
+  let archesArg
   for (let i = 0; i < rawArgs.length; i += 1) {
     if (rawArgs[i] === '--summary-json') {
       summaryJsonPath = rawArgs[i + 1] ?? null
       i += 1
       continue
     }
+    if (rawArgs[i] === '--arches') {
+      archesArg = rawArgs[i + 1] ?? ''
+      i += 1
+      continue
+    }
     positional.push(rawArgs[i])
   }
-  return { positional, summaryJsonPath }
+  return { positional, summaryJsonPath, archesArg }
 }
 
 if (isCliInvocation) {
   const [command, ...rawArgs] = process.argv.slice(2)
-  const { positional, summaryJsonPath } = parseCliOptions(rawArgs)
+  const { positional, summaryJsonPath, archesArg } = parseCliOptions(rawArgs)
   if (command === 'restore') {
     const [inputDir, cacheDir] = positional
     if (!inputDir || !cacheDir) {
       process.stderr.write(
-        'Usage: windows-signed-pe-r2-cache.mjs restore <inputDir> <cacheDir> [--summary-json <path>]\n'
+        'Usage: windows-signed-pe-r2-cache.mjs restore <inputDir> <cacheDir> [--arches x64,arm64] [--summary-json <path>]\n'
       )
       process.exit(2)
     }
+    const arches = parseArchesArg(archesArg)
     const summary = await restoreSignedPeCacheFromR2({
       inputDir: resolve(inputDir),
-      cacheDir: resolve(cacheDir)
+      cacheDir: resolve(cacheDir),
+      arches
     })
     if (summaryJsonPath) {
       writeFileSync(resolve(summaryJsonPath), `${JSON.stringify(summary, null, 2)}\n`, 'utf8')

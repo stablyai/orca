@@ -12,7 +12,6 @@ import {
   releaseSelectionPolicy,
   type TeamUpdatePolicy
 } from './updater-release-policy'
-export { validatePinnedInstallPolicy } from './updater-pinned-install-policy'
 import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import {
   getPlatformManifestStatus,
@@ -28,6 +27,8 @@ export type HostPinnedTargetResult =
   | { kind: 'not-ready'; channel: UpdateCheckVariant }
   | { kind: 'unavailable' }
   | { kind: 'daemon-protocol-held'; tag: string }
+
+export { validatePinnedInstallPolicy } from './updater-release-policy'
 
 /** Verifies an already-downloaded version still clears the active team release delay before install. */
 export async function isPinnedInstallAllowedByDelay(options: {
@@ -57,16 +58,38 @@ export async function isPinnedInstallAllowedByDelay(options: {
   if (selection.delayDays <= 0) {
     return true
   }
-  const tag = `v${normalizeTagToVersion(options.expectedVersion)}`
+  return isTagOldEnoughForDelay({
+    ...options,
+    tag: `v${normalizeTagToVersion(options.expectedVersion)}`,
+    delayDays: selection.delayDays,
+    includePrerelease: selection.includePrerelease,
+    minimumVersion: selection.minimumVersion
+  })
+}
+
+/** Whether `tag` clears a release delay; tags evicted from the feed fall back to REST history. */
+export async function isTagOldEnoughForDelay(options: {
+  currentVersion: string
+  tag: string
+  delayDays: number
+  includePrerelease: boolean
+  minimumVersion?: string
+  hostPlatform?: NodeJS.Platform
+  installMode?: RemoteServerUpdateInstallMode
+  fetchReleaseTags?: typeof fetchNewerReleaseTagsWithReadiness
+  now?: () => number
+  signal?: AbortSignal
+}): Promise<boolean> {
+  const { tag, minimumVersion } = options
   const now = (options.now ?? Date.now)()
-  const minReleaseAgeMs = updateDelayDaysToMs(selection.delayDays)
+  const minReleaseAgeMs = updateDelayDaysToMs(options.delayDays)
   const requiredAsset = isLinuxHeadlessServerTarget(options)
     ? ORCA_SERVER_SHA256SUMS_ASSET
     : undefined
   const fetchTags = options.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
   const result = await fetchTags(options.currentVersion, 1, {
-    includePrerelease: selection.includePrerelease,
-    ...(selection.minimumVersion ? { minimumVersion: selection.minimumVersion } : {}),
+    includePrerelease: options.includePrerelease,
+    ...(minimumVersion ? { minimumVersion } : {}),
     minReleaseAgeMs,
     now,
     probeManifestStatus: async () => ({ readiness: 'ready', daemonProtocolVersion: null }),
@@ -80,7 +103,7 @@ export async function isPinnedInstallAllowedByDelay(options: {
   }
   if (
     result.releaseDelay.isTagOldEnough(tag) ||
-    (selection.minimumVersion !== undefined && result.tags.includes(tag))
+    (minimumVersion !== undefined && result.tags.includes(tag))
   ) {
     return true
   }

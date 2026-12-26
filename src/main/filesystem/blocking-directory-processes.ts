@@ -3,6 +3,7 @@ import { basename, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 export type BlockingDirectoryProcess = { pid: number; name: string }
 
@@ -18,10 +19,7 @@ const PID_ENTRY_RE = /^[1-9]\d*$/
 
 const normalizePrefix = (path: string): string | null => path.replace(/\/+$/, '') || null
 const sanitizeName = (raw: string): string =>
-  raw
-    .replace(/[\r\n\t\0]+/g, ' ')
-    .trim()
-    .slice(0, 64) || 'process'
+  sliceAtCodeUnitLimit(raw.replace(/[\r\n\t\0]+/g, ' ').trim(), 64) || 'process'
 
 function isCwdInsidePrefixes(rawCwd: string, prefixes: readonly string[]): boolean {
   const normalized = normalizePrefix(rawCwd.replace(/ \(deleted\)$/, ''))

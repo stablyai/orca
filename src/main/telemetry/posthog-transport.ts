@@ -90,8 +90,11 @@ export function createPostHogClient(writeKey: string, consent: ConsentState): Po
   if (!sdk) {
     throw new Error('PostHog SDK is not loaded')
   }
+  const optOutAtInit = shouldOptOutSdkAtInit(consent)
   const client = new sdk.PostHog(writeKey, {
     host: 'https://us.i.posthog.com',
+    isServer: false,
+    defaultOptIn: !optOutAtInit,
     flushAt: POSTHOG_FLUSH_AT,
     flushInterval: POSTHOG_FLUSH_INTERVAL_MS,
     // Disable SDK GeoIP/IP enrichment to keep the wire inside the declared allow-list.
@@ -102,8 +105,11 @@ export function createPostHogClient(writeKey: string, consent: ConsentState): Po
     // Omit credentials so the desktop session never attaches its cookies to telemetry.
     fetch: (url, options) => getMainHttpClient().fetch(url, { ...options, credentials: 'omit' })
   })
+  client.on('error', (error: unknown) => {
+    console.warn('[telemetry] PostHog client error:', error)
+  })
 
-  if (shouldOptOutSdkAtInit(consent)) {
+  if (optOutAtInit) {
     client.optOut()
   }
   return client
@@ -116,6 +122,7 @@ export function observeTeamPolicyConsentSync(args: {
   getStore: () => Store | null
   isStartDeferred: () => boolean
   onTelemetryEnabled: () => void
+  onTelemetryDisabled?: () => void
 }): () => void {
   const readConsent = (): ConsentState | null => {
     const store = args.getStore()
@@ -132,6 +139,9 @@ export function observeTeamPolicyConsentSync(args: {
     const consent = resolveConsent(store.getSettings())
     const becameEnabled = consent.effective === 'enabled' && lastEffective !== 'enabled'
     lastEffective = consent.effective
+    if (consent.effective !== 'enabled') {
+      args.onTelemetryDisabled?.()
+    }
     const client = args.getClient()
     if (!client) {
       // Capabilities invalidate on every session refresh; only a real change re-admits listeners.

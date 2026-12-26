@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -12,6 +13,7 @@ import {
   showWslHostWindowsDriveFolderUpdateRequired,
   wslHostServesWindowsDriveFolders
 } from '@/lib/workspace/creation/wsl-host-windows-drive-folder'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 export type WslHostWindowsDriveFolderAdd = {
   distro: string
@@ -28,41 +30,62 @@ export function useWslHostWindowsDriveFolderAdd({
 }: {
   selectedHostId: ExecutionHostId | null
   onRefused: (refusal: WslHostWindowsDriveRefusal) => void
-  onAdded: () => void
+  onAdded: (repo: Repo) => void
 }): WslHostWindowsDriveFolderAdd | null {
   const parsed = parseExecutionHostId(selectedHostId)
   const environmentId = parsed?.kind === 'runtime' ? parsed.environmentId : null
-  const distro = useAppStore((s) => {
+  const distro = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
     const environment = environmentId
-      ? s.runtimeEnvironments.find((entry) => entry.id === environmentId)
+      ? runtimeEnvironments.find((entry) => entry.id === environmentId)
       : undefined
     return environment && isWslHostRuntimeEnvironment(environment)
       ? environment.orcadDeployment.distro
       : null
   })
   const [busy, setBusy] = useState(false)
+  const request = useRef(0)
+  const reset = useCallback(() => {
+    request.current++
+    setBusy(false)
+  }, [])
+  // A drive add can finish after the notice closes or switches hosts.
+  useLayoutEffect(() => (environmentId ? reset : undefined), [environmentId, reset])
+
   const add = useCallback(
     (windowsPath: string) => {
       const linuxPath = windowsDrivePathToLinux(windowsPath)
       if (!environmentId || !distro || !linuxPath) {
         return
       }
+      const id = ++request.current
       setBusy(true)
       void addWslHostWindowsDriveFolder(
-        { environmentId, distro, linuxPath, onWindowsDriveRefusal: onRefused },
+        {
+          environmentId,
+          distro,
+          linuxPath,
+          onWindowsDriveRefusal: (refusal) => {
+            if (id === request.current) {
+              onRefused(refusal)
+            }
+          }
+        },
         {
           servesWindowsDriveFolders: wslHostServesWindowsDriveFolders,
-          addRepoPath: (path, kind, options) =>
-            useAppStore.getState().addRepoPath(path, kind, options),
+          addRepoPath: appStoreActions.addRepoPath,
           onUpdateRequired: showWslHostWindowsDriveFolderUpdateRequired
         }
       )
         .then((repo) => {
-          if (repo) {
-            onAdded()
+          if (repo && id === request.current) {
+            onAdded(repo)
           }
         })
-        .finally(() => setBusy(false))
+        .finally(() => {
+          if (id === request.current) {
+            setBusy(false)
+          }
+        })
     },
     [distro, environmentId, onAdded, onRefused]
   )

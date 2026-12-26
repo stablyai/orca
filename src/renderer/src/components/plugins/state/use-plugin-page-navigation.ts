@@ -20,6 +20,31 @@ function belongsToFieldOrDialog(target: EventTarget | null): boolean {
   )
 }
 
+function rowNames(group: string | undefined): HTMLButtonElement[] {
+  const scope = group ? `[data-plugin-group="${group}"] ` : ''
+  return Array.from(document.querySelectorAll<HTMLButtonElement>(`${scope}[data-plugin-row-name]`))
+}
+
+function isVisible(element: HTMLElement): boolean {
+  return element.getClientRects().length > 0
+}
+
+function visibleRowNear(
+  group: string | undefined,
+  neighbors: readonly (string | undefined)[] = []
+): HTMLButtonElement | undefined {
+  const rows = rowNames(group)
+  for (const key of neighbors) {
+    const row =
+      key &&
+      rows.find((name) => name.closest<HTMLElement>('[data-plugin-key]')?.dataset.pluginKey === key)
+    if (row && isVisible(row)) {
+      return row
+    }
+  }
+  return rows.find(isVisible)
+}
+
 export type PluginPageNavigation = {
   openKey: string | null
   previousKey: string | null
@@ -40,16 +65,31 @@ export function usePluginPageNavigation(
   const [history, setHistory] = useState<string[]>([])
   const historyRef = useRef(history)
   const openKey = history.at(-1) ?? null
+  const originGroup = useRef<string | undefined>(undefined)
+  const neighbors = useRef<(string | undefined)[] | null>(null)
   const [returnKey, setReturnKey] = useState<string | null>(null)
 
   useEffect(() => {
     if (openKey || !returnKey) {
       return
     }
-    const name = document.querySelector<HTMLButtonElement>(
+    // A responsive highlight may hide the first copy of a visible catalog row.
+    const names = document.querySelectorAll<HTMLButtonElement>(
       `[data-plugin-key="${CSS.escape(returnKey)}"] [data-plugin-row-name]`
     )
-    name?.focus()
+    const visible = Array.from(names).filter(isVisible)
+    const original = visible.find(
+      (name) =>
+        name.closest<HTMLElement>('[data-plugin-group]')?.dataset.pluginGroup ===
+        originGroup.current
+    )
+    // Prefer a neighbor so installing a highlight never jumps to its copy far down All plugins.
+    const target =
+      original ??
+      (neighbors.current && visibleRowNear(originGroup.current, neighbors.current)) ??
+      visible.at(0) ??
+      visibleRowNear('browse')
+    target?.focus()
     setReturnKey(null)
   }, [openKey, returnKey])
 
@@ -57,6 +97,17 @@ export function usePluginPageNavigation(
     (pluginKey, options) => {
       if (historyRef.current.at(-1) === pluginKey) {
         return
+      }
+      if (historyRef.current.length === 0) {
+        originGroup.current =
+          document.activeElement?.closest<HTMLElement>('[data-plugin-group]')?.dataset.pluginGroup
+        const row = document.activeElement?.closest('[data-plugin-key]')
+        neighbors.current = row
+          ? [
+              row.nextElementSibling?.getAttribute('data-plugin-key') ?? undefined,
+              row.previousElementSibling?.getAttribute('data-plugin-key') ?? undefined
+            ]
+          : null
       }
       onNavigate?.(pluginKey)
       historyRef.current = [
@@ -114,6 +165,20 @@ export function usePluginPageNavigation(
   return { openKey, previousKey: history.at(-2) ?? null, open, back, toCatalog, leave }
 }
 
+// Share the running app's version across a held-update toast and its Details dialog.
+let versionRequest: Promise<string> | undefined
+
+export function readOrcaVersion(): Promise<string> {
+  versionRequest ??= window.api.updater
+    .getVersion()
+    .then(pluginHostVersion)
+    .catch((error: unknown) => {
+      versionRequest = undefined
+      throw error
+    })
+  return versionRequest
+}
+
 /** The version plugins are gated against, for "Needs Orca X" checks; null until known. Why not
  *  the raw app version: main gates on pluginHostVersion, and a development build's package version
  *  lags the fields it already reads, so the two must agree. */
@@ -121,11 +186,10 @@ export function useOrcaVersion(): string | null {
   const [version, setVersion] = useState<string | null>(null)
   useEffect(() => {
     let stale = false
-    void window.api.updater
-      .getVersion()
+    void readOrcaVersion()
       .then((value) => {
         if (!stale) {
-          setVersion(pluginHostVersion(value))
+          setVersion(value)
         }
       })
       .catch(() => undefined)

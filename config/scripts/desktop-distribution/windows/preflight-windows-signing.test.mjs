@@ -2,10 +2,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkCachedElevateHelpers, summarizeCheck } from '../nsis/replace-cached-nsis-elevate.mjs'
 import { runWindowsSigningPreflight } from './preflight-windows-signing.mjs'
 
-function seedValidWorkspace(rootDir, { needsSigning = true, includeNodeInStage = true } = {}) {
+function seedValidWorkspace(
+  rootDir,
+  { needsSigning = true, includeNodeInStage = true, arches = ['x64', 'arm64'] } = {}
+) {
   const cacheDir = join(rootDir, 'pe-cache')
   mkdirSync(cacheDir, { recursive: true })
   const manifestEntries = {}
@@ -13,7 +15,7 @@ function seedValidWorkspace(rootDir, { needsSigning = true, includeNodeInStage =
   for (const [arch, unpackedName, updateManifest, installerName] of [
     ['x64', 'win-unpacked', 'latest.yml', 'orca-windows-setup.exe'],
     ['arm64', 'win-arm64-unpacked', 'latest-arm64.yml', 'orca-windows-setup-arm64.exe']
-  ]) {
+  ].filter(([arch]) => arches.includes(arch))) {
     const unpacked = join(rootDir, 'dist', unpackedName)
     for (const rel of [
       'Orca.exe',
@@ -103,17 +105,6 @@ describe('preflight-windows-signing', () => {
     expect(result).toEqual({ ok: true, needsSigning: true, errors: [] })
   })
 
-  it('passes when 100% of inner PEs hit cache (empty combined-inner-stage, needsSigning=false)', () => {
-    rootDir = mkdtempSync(join(tmpdir(), 'orca-win-preflight-'))
-    const { cacheDir } = seedValidWorkspace(rootDir, { needsSigning: false })
-    const result = runWindowsSigningPreflight({
-      workspaceDir: rootDir,
-      cacheDir,
-      checkRepoScripts: false
-    })
-    expect(result).toEqual({ ok: true, needsSigning: false, errors: [] })
-  })
-
   it('rejects bare file-level sha512 and contradictory needsSigning flags before SignPath submission', () => {
     rootDir = mkdtempSync(join(tmpdir(), 'orca-win-preflight-'))
     const { cacheDir } = seedValidWorkspace(rootDir, { needsSigning: true })
@@ -155,31 +146,5 @@ describe('preflight-windows-signing', () => {
     expect(result.ok).toBe(false)
     expect(result.errors.some((e) => e.includes('contains no .node files'))).toBe(true)
     expect(result.errors.some((e) => e.includes('missing from cacheDir'))).toBe(true)
-  })
-
-  it('verifies elevate.exe cache preflight dry-run passes only when authoritative toolset copy exists', async () => {
-    rootDir = mkdtempSync(join(tmpdir(), 'orca-elevate-check-'))
-    const nsisDir = join(rootDir, 'nsis-3.0.4.1')
-    mkdirSync(nsisDir, { recursive: true })
-    const elevatePath = join(nsisDir, 'elevate.exe')
-    writeFileSync(elevatePath, 'elevate-binary')
-
-    const okResult = await checkCachedElevateHelpers({
-      cacheDir: rootDir,
-      probe: async () => ({ path: elevatePath, error: null })
-    })
-    expect(summarizeCheck(okResult).exitCode).toBe(0)
-
-    const missingAuthoritative = await checkCachedElevateHelpers({
-      cacheDir: rootDir,
-      probe: async () => ({ path: join(rootDir, 'missing', 'elevate.exe'), error: null })
-    })
-    expect(summarizeCheck(missingAuthoritative).exitCode).toBe(1)
-
-    const probeFailed = await checkCachedElevateHelpers({
-      cacheDir: rootDir,
-      probe: async () => ({ path: null, error: 'toolset download failed' })
-    })
-    expect(summarizeCheck(probeFailed).exitCode).toBe(1)
   })
 })

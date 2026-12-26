@@ -188,4 +188,134 @@ describe('folder-scan ProjectGroup migration to Multi-Repo Project', () => {
     expect(manualUpgrade.upgraded).toBe(true)
     expect(state.projectGroups?.map((g) => g.id)).toEqual(['grp-manual'])
   })
+
+  it('returns migrated worktree id pairs and preserves same-id remote host twins', () => {
+    const root = makeTempDir('orca-mig-twin-')
+    const workspaceUuid = '11111111-2222-4333-8444-555555555555'
+    const oldKey = `folder:${workspaceUuid}`
+    const state = buildBaseState({
+      projectGroups: [
+        {
+          id: 'grp-twin',
+          name: 'Remote Twin',
+          parentPath: '/remote/root',
+          parentGroupId: null,
+          connectionId: 'box',
+          executionHostId: 'ssh:box',
+          createdFrom: 'folder-scan',
+          tabOrder: 0,
+          isCollapsed: false,
+          color: null,
+          createdAt: 1,
+          updatedAt: 1
+        },
+        {
+          id: 'grp-twin',
+          name: 'Local Twin',
+          parentPath: root,
+          parentGroupId: null,
+          createdFrom: 'folder-scan',
+          tabOrder: 1,
+          isCollapsed: false,
+          color: null,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      repos: [
+        {
+          id: 'repo-local',
+          path: path.join(root, 'api'),
+          displayName: 'api',
+          badgeColor: '#6366f1',
+          addedAt: 1,
+          kind: 'git',
+          projectGroupId: 'grp-twin'
+        },
+        {
+          id: 'repo-remote',
+          path: '/remote/root/api',
+          displayName: 'api',
+          badgeColor: '#6366f1',
+          addedAt: 1,
+          kind: 'git',
+          connectionId: 'box',
+          executionHostId: 'ssh:box',
+          projectGroupId: 'grp-twin'
+        }
+      ],
+      folderWorkspaces: [
+        {
+          id: workspaceUuid,
+          projectGroupId: 'grp-twin',
+          name: 'Local chat',
+          folderPath: root,
+          executionHostId: 'local',
+          linkedTask: null,
+          comment: '',
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 1,
+          createdAt: 1,
+          updatedAt: 1
+        },
+        {
+          id: workspaceUuid,
+          projectGroupId: 'grp-twin',
+          name: 'Remote chat',
+          folderPath: '/remote/root',
+          connectionId: 'box',
+          executionHostId: 'ssh:box',
+          linkedTask: null,
+          comment: '',
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 1,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      workspaceSession: {
+        activeRepoId: null,
+        activeWorktreeId: oldKey,
+        activeWorkspaceKey: oldKey,
+        activeTabId: null,
+        tabsByWorktree: {},
+        terminalLayoutsByTabId: {}
+      },
+      workspaceSessionsByHostId: {
+        'ssh:box': {
+          activeRepoId: null,
+          activeWorktreeId: oldKey,
+          activeWorkspaceKey: oldKey,
+          activeTabId: null,
+          tabsByWorktree: {},
+          terminalLayoutsByTabId: {}
+        }
+      }
+    })
+
+    const result = upgradeFolderScanGroupToMultiRepoProject(state, 'grp-twin', {
+      allowCustomHooks: true
+    })
+    const expectedNewId = `${result.repoId}::${root}::workspace:${workspaceUuid}`
+
+    expect(result.upgraded).toBe(true)
+    expect(result.migratedWorktreeIds).toEqual([[oldKey, expectedNewId]])
+    expect(state.workspaceSession?.activeWorktreeId).toBe(expectedNewId)
+    expect(state.workspaceSession?.activeWorkspaceKey).toBe(`worktree:${expectedNewId}`)
+    expect(state.workspaceSessionsByHostId?.['ssh:box']?.activeWorktreeId).toBe(oldKey)
+    expect(state.workspaceSessionsByHostId?.['ssh:box']?.activeWorkspaceKey).toBe(oldKey)
+    expect(state.folderWorkspaces?.map((w) => [w.id, w.executionHostId])).toEqual([
+      [workspaceUuid, 'ssh:box']
+    ])
+    expect(state.projectGroups?.map((g) => [g.id, g.executionHostId])).toEqual([
+      ['grp-twin', 'ssh:box']
+    ])
+    expect(state.repos.find((r) => r.id === 'repo-remote')?.projectGroupId).toBe('grp-twin')
+  })
 })

@@ -14,6 +14,7 @@ export function isEditableMobileFilePreview(
       preview.kind !== 'image' &&
       preview.kind !== 'media' &&
       !preview.truncated &&
+      preview.readOnly !== true &&
       !preview.content.includes('�')) ||
     preview.status === 'empty'
   )

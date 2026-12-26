@@ -1,9 +1,9 @@
-import { isProviderRecord } from '../../../provider-process/provider-json-record'
 import type { CodexAppServerServerRequest } from '../codex-app-server-connection-types'
 import { readCodexSubagentAnnouncements } from '../../structured/background-work/codex-subagent-activity'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type CodexSharedServerFrame =
-  | { kind: 'notification'; method: string; params: unknown }
+  | { kind: 'notification'; method: string; params: unknown; replayed?: boolean }
   | { kind: 'request'; request: CodexAppServerServerRequest }
   /** A frame Codex sent that no handler could read; journaled by the chat it reaches. */
   | { kind: 'unhandled'; frameKind: string; payload: unknown }
@@ -11,7 +11,7 @@ export type CodexSharedServerFrame =
 export function field(value: unknown, ...path: readonly string[]): unknown {
   let current = value
   for (const key of path) {
-    if (!isProviderRecord(current)) {
+    if (!isPlainRecord(current)) {
       return undefined
     }
     current = current[key]
@@ -56,7 +56,7 @@ export function codexTurnId(params: unknown): string | null {
 }
 
 function threadItem(value: unknown): { type: string; id: string; [key: string]: unknown } | null {
-  return isProviderRecord(value) && typeof value.type === 'string'
+  return isPlainRecord(value) && typeof value.type === 'string'
     ? { ...value, type: value.type, id: typeof value.id === 'string' ? value.id : '' }
     : null
 }

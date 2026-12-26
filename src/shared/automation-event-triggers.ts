@@ -232,9 +232,12 @@ export function hasAutomationSchedule(automation: Pick<Automation, 'dtstart'>): 
 }
 
 /** Nothing but its webhook starts it, so the automation can't outlive the webhook. */
-export function webhookIsOnlyStart(automation: Pick<Automation, 'on' | 'dtstart'>): boolean {
+export function webhookIsOnlyStart(
+  automation: Pick<Automation, 'on' | 'dtstart' | 'once'>
+): boolean {
   return (
     !hasAutomationSchedule(automation) &&
+    automation.once?.by === undefined &&
     (automation.on ?? []).every((trigger) => isWebhookTrigger(trigger))
   )
 }

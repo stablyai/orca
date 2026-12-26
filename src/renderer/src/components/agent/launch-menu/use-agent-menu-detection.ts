@@ -9,7 +9,7 @@ import type {
 import { readDetectedAgentsForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 
 /**
- * Opening a picker never starts a stopped WSL distro (E9). Each open re-sends the background probe
+ * Opening a picker never starts a stopped WSL distro. Each open re-sends the background probe
  * for a list the gate refused: it is refused again while the distro is stopped, and lists the
  * agents once it runs, whichever workspace started it. While WSL says the distro is stopped and no
  * earlier list was kept, this returns why, so the picker doesn't claim no agents are installed.
@@ -66,6 +66,7 @@ export function useAgentMenuDetection(input: {
   unresolvedTarget: boolean
   open: boolean
   terminalOffered: boolean
+  revalidateStaleInventory?: boolean
 }): UseDetectedAgentsResult {
   const { acquired, detectionTarget, unresolvedTarget } = input
   // Closing the menu or leaving the workspace must not erase the known inventory.
@@ -77,6 +78,15 @@ export function useAgentMenuDetection(input: {
     input.open,
     input.terminalOffered
   )
+  const worktreeId = detectionTarget?.kind === 'local' ? detectionTarget.worktreeId : undefined
+  const local = detectionTarget?.kind === 'local'
+  const revalidateStale = input.revalidateStaleInventory !== false
+  useEffect(() => {
+    if (!input.open || !local || unresolvedTarget || !revalidateStale) {
+      return
+    }
+    void useAppStore.getState().refreshDetectedAgentsIfStale(worktreeId)
+  }, [input.open, local, unresolvedTarget, revalidateStale, worktreeId])
   return {
     ...acquired,
     detectedIds: unresolvedTarget ? [] : stoppedReason ? null : (acquired.detectedIds ?? storedIds),

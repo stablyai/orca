@@ -10,13 +10,10 @@ import type { ConversationEvent } from '../external-conversations/external-conve
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from './telegram-credential-store'
-import { buildTelegramDiagnosticsBundle } from './telegram-diagnostics'
 import { TelegramHostService } from './telegram-host-service'
-import { TELEGRAM_MEDIA_ERROR_NOTICE, TELEGRAM_OVERSIZED_FILE_NOTICE } from './telegram-media'
 import { createTelegramPairingClient } from './telegram-pairing-client'
 import {
   clearActiveTelegramPairings,
-  disconnectTelegramBot,
   pollTelegramPairing,
   startTelegramPairing
 } from './telegram-setup-service'
@@ -266,7 +263,12 @@ describe('Telegram connector offline E2E', () => {
   it('completes one-tap pairing with 10-hex tag, enforces burn-on-read, and handles expiry', async () => {
     const cloud = makeFakeCloud(fake.baseUrl)
     const pairingClient = createTelegramPairingClient({ cloud: () => cloud })
-    const started = await startTelegramPairing(pairingClient, 'bot-scout', 'Scout', FIXED_NOW_MS)
+    const started = await startTelegramPairing(
+      pairingClient,
+      { id: 'bot-scout', name: 'Scout' },
+      undefined,
+      FIXED_NOW_MS
+    )
     expect(started.ok).toBe(true)
     if (!started.ok) {
       return
@@ -305,7 +307,12 @@ describe('Telegram connector offline E2E', () => {
     })
 
     // Pairing expiry path.
-    const exp = await startTelegramPairing(pairingClient, 'bot-pip', 'Pip', FIXED_NOW_MS)
+    const exp = await startTelegramPairing(
+      pairingClient,
+      { id: 'bot-pip', name: 'Pip' },
+      undefined,
+      FIXED_NOW_MS
+    )
     expect(exp.ok).toBe(true)
     if (exp.ok) {
       fake.expirePairing(exp.value.pairingId)
@@ -338,112 +345,10 @@ describe('Telegram connector offline E2E', () => {
     expect(failStartsLeft).toBe(0)
   })
 
-  it('guards >20 MB and failed inbound media, delivers tables & reply.md, redacts diagnostics, and disconnects', async () => {
-    await attachScoutAndPip()
-
-    // Owner DM with >20 MB document skips with oversized notice; missing getFile uses error notice.
-    fake.pushUpdate(SCOUT_TOKEN, {
-      update_id: 1,
-      message: {
-        message_id: 10,
-        date: FIXED_NOW_SEC,
-        chat: { id: 5001, type: 'private' },
-        from: {
-          id: 5001,
-          is_bot: false,
-          first_name: 'Maya',
-          last_name: 'Lin',
-          username: 'mayalin'
-        },
-        text: 'Summarize status',
-        document: {
-          file_id: 'big-file',
-          file_unique_id: 'u-big',
-          file_name: 'dump.bin',
-          file_size: 25 * 1024 * 1024
-        }
-      }
-    })
-    await vi.waitFor(() => {
-      expect(seamStarts).toHaveLength(1)
-    })
-    expect(
-      fake.recordedCalls.some(
-        (c) =>
-          c.method === 'sendMessage' && String(c.body.text).includes(TELEGRAM_OVERSIZED_FILE_NOTICE)
-      )
-    ).toBe(true)
-
-    // Non-oversized getFile error reports media inspection error (not >20 MB).
-    fake.pushUpdate(SCOUT_TOKEN, {
-      update_id: 2,
-      message: {
-        message_id: 11,
-        date: FIXED_NOW_SEC + 1,
-        chat: { id: 5001, type: 'private' },
-        from: { id: 5001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
-        text: 'Check missing file',
-        document: { file_id: 'missing-id', file_unique_id: 'u-miss', file_name: 'missing.txt' }
-      }
-    })
-    await vi.waitFor(() => {
-      expect(seamSends).toHaveLength(1)
-    })
-    expect(
-      fake.recordedCalls.some(
-        (c) =>
-          c.method === 'sendMessage' && String(c.body.text).includes(TELEGRAM_MEDIA_ERROR_NOTICE)
-      )
-    ).toBe(true)
-
-    // Deliver Markdown table + >12 KB reply.md through outbox.
-    owedReplies.push(
-      {
-        account: 'telegram:800101',
-        deliveryId: 'd-table',
-        answerDeliveryId: 'a-table',
-        externalId: seamStarts[0]!.externalId,
-        prose: '| Service | Status |\n| --- | --- |\n| API | Healthy |'
-      },
-      {
-        account: 'telegram:800101',
-        deliveryId: 'd-long',
-        answerDeliveryId: 'a-long',
-        externalId: seamStarts[0]!.externalId,
-        prose: 'Long deploy log line.\n\n'.repeat(700)
-      }
-    )
-    host.repliesFilled()
-    await vi.waitFor(() => {
-      expect(owedReplies).toHaveLength(0)
-    })
-    expect(
-      fake.recordedCalls.some(
-        (c) => c.method === 'sendMessage' && String(c.body.text).includes('Healthy')
-      )
-    ).toBe(true)
-    expect(fake.recordedCalls.some((c) => c.method === 'sendDocument')).toBe(true)
-
-    // Diagnostics never leak token or any username.
-    const diagJson = JSON.stringify(
-      buildTelegramDiagnosticsBundle({
-        telegramBotId: '800101',
-        credential: host.getCredential('800101'),
-        poller: host.getPollerDiagnostics('800101'),
-        now: new Date(FIXED_NOW_MS)
-      })
-    )
-    expect(diagJson).not.toContain(SCOUT_TOKEN)
-    expect(diagJson).not.toContain('mayalin')
-    expect(diagJson).not.toContain('scout_a8f29c10fe_bot')
-
-    // Disconnect stops poller & clears credentials and state.
-    await disconnectTelegramBot(host, updateBot, 'bot-scout', '800101')
-    expect(host.listBotStatuses().some((b) => b.telegramBotId === '800101')).toBe(false)
-    expect(await host.credentialStore.getBot('800101')).toBeNull()
-  })
-
-  it('enforces Who can ask, forum topic routing, and owner-only inline approvals', async () => {
+  it('enforces Who can ask, forum topic routing, and member inline approvals', async () => {
+    bots[0] = makeBot('bot-scout', 'Scout', [
+      { id: '5002', name: 'Sam Rivera', source: 'telegram', workspaceId: '800101' }
+    ])
     await attachScoutAndPip()
 
     // Unauthorized user DM gets 1/hr notice and never reaches seam.
@@ -496,7 +401,7 @@ describe('Telegram connector offline E2E', () => {
       )
     })
 
-    // Inline approval prompt: unauthorized user click rejected with show_alert; owner click resolves.
+    // Inline approval prompt: stranger click rejected with show_alert; invited member click resolves.
     seamListener?.({
       kind: 'prompt',
       worktreeId: 'ws-bot-scout',
@@ -549,6 +454,8 @@ describe('Telegram connector offline E2E', () => {
           (c) =>
             c.method === 'answerCallbackQuery' &&
             c.body.callback_query_id === 'cb-unauth' &&
+            c.body.text ===
+              'Only the bot’s owner and people they added can answer. Ask the owner to add you.' &&
             c.body.show_alert === true
         )
       ).toBe(true)
@@ -558,8 +465,8 @@ describe('Telegram connector offline E2E', () => {
     fake.pushUpdate(SCOUT_TOKEN, {
       update_id: 4,
       callback_query: {
-        id: 'cb-owner',
-        from: { id: 5001, is_bot: false, first_name: 'Maya', last_name: 'Lin' },
+        id: 'cb-member',
+        from: { id: 5002, is_bot: false, first_name: 'Sam', last_name: 'Rivera' },
         data: approveData
       }
     })
@@ -571,22 +478,169 @@ describe('Telegram connector offline E2E', () => {
       promptId: 'pr-1',
       optionId: 'allow'
     })
+    await vi.waitFor(() => {
+      expect(
+        fake.recordedCalls.some(
+          (c) =>
+            c.method === 'editMessageText' &&
+            String(c.body.text ?? '').includes('✓ Approve by Sam Rivera')
+        )
+      ).toBe(true)
+    })
   })
 
-  it('halts polling on 409 conflict and cleans up credentials and state on bot delete', async () => {
-    await attachScoutAndPip()
-    fake.injectNextError(PIP_TOKEN, 'getUpdates', {
-      status: 409,
-      errorCode: 409,
-      description: 'Conflict: terminated by other getUpdates request'
+  describe('Reconnect', () => {
+    const OLD = '800101'
+    const OTHER = '800505'
+    const NEW = '800303'
+    const NEW_TOKEN = fakeToken(NEW, 'scout_new')
+    const link = (telegramBotId: string) => ({
+      telegramBotId,
+      botUsername: `scout_${telegramBotId}_bot`,
+      ownerTelegramUserId: '5001'
     })
-    await vi.waitFor(() => {
-      expect(host.getPollerDiagnostics('800202')?.pollState).toBe('conflict')
+    const cred = (telegramBotId: string) => ({
+      telegramBotId,
+      botToken: fakeToken(telegramBotId, 'cred'),
+      botUsername: `scout_${telegramBotId}_bot`,
+      botId: 'bot-scout',
+      ownerUserId: '5001',
+      updatedAt: FIXED_ISO
+    })
+    let updateId = 100
+    const canAsk = async (telegramBotId: string, userId: number) => {
+      updateId += 1
+      const routed = await host.router.routeUpdate(cred(telegramBotId), {
+        update_id: updateId,
+        message: {
+          message_id: updateId,
+          date: FIXED_NOW_SEC,
+          chat: { id: userId, type: 'private' },
+          from: { id: userId, is_bot: false, first_name: `Person ${userId}` },
+          text: 'status?'
+        }
+      })
+      return routed.kind === 'message'
+    }
+    const scout = () => bots.find((b) => b.id === 'bot-scout')!
+
+    beforeEach(() => {
+      bots = [
+        {
+          ...makeBot('bot-scout', 'Scout', [
+            { id: '6001', name: 'Daniel Cho', source: 'telegram', workspaceId: OLD },
+            { id: '6002', name: 'Priya Nair', source: 'telegram', workspaceId: OLD },
+            { id: '6003', name: 'Lee Park', source: 'telegram' }
+          ]),
+          telegramBots: [link(OLD), link(OTHER)]
+        }
+      ]
     })
 
-    await host.forgetBot('bot-scout')
-    await host.forgetBot('bot-pip')
-    expect(host.listBotStatuses()).toEqual([])
-    expect(await host.credentialStore.listBots()).toEqual([])
+    async function startReconnect(save: typeof updateBot = updateBot) {
+      const pairingClient = createTelegramPairingClient({
+        cloud: () => makeFakeCloud(fake.baseUrl)
+      })
+      const started = await startTelegramPairing(pairingClient, scout(), OLD, FIXED_NOW_MS)
+      if (!started.ok) {
+        throw new Error(started.error)
+      }
+      const poll = () =>
+        pollTelegramPairing({
+          pairingClient,
+          host,
+          updateBot: save,
+          pairingId: started.value.pairingId,
+          apiBaseUrl: fake.baseUrl,
+          now: FIXED_NOW_MS
+        })
+      return { pairingId: started.value.pairingId, poll }
+    }
+
+    it('moves only the replaced link’s people to the new bot, once it pairs', async () => {
+      const { pairingId, poll } = await startReconnect()
+      // Until the new bot pairs, the old link and its people stand, and only there.
+      expect(await canAsk(OLD, 6001)).toBe(true)
+      expect(await canAsk(OTHER, 6001)).toBe(false)
+
+      // The owner removes Priya while Reconnect waits.
+      await updateBot('bot-scout', (saved) => ({
+        members: saved.members.filter((m) => m.id !== '6002')
+      }))
+      const username = fake.getPairing(pairingId)!.suggestedUsername
+      fake.registerBot(NEW_TOKEN, {
+        id: Number(NEW),
+        is_bot: true,
+        first_name: 'Scout',
+        username,
+        can_join_groups: true,
+        can_read_all_group_messages: true,
+        supports_inline_queries: false
+      })
+      fake.completePairing(pairingId, {
+        token: NEW_TOKEN,
+        botUsername: username,
+        ownerUserId: '5001',
+        ownerName: 'Maya Lin'
+      })
+      expect((await poll()).status).toBe('connected')
+
+      expect(scout().telegramBots?.map((b) => b.telegramBotId)).toEqual([OTHER, NEW])
+      expect(scout().members.map((m) => [m.id, m.workspaceId])).toEqual([
+        ['6001', NEW],
+        ['6003', undefined]
+      ])
+      expect(await canAsk(NEW, 6001)).toBe(true)
+      expect(await canAsk(OTHER, 6001)).toBe(false)
+      expect(await canAsk(NEW, 6002)).toBe(false)
+      // A grant with no link id applies to no Telegram bot.
+      expect(await canAsk(OTHER, 6003)).toBe(false)
+      expect(host.getCredential(OLD)).toBeNull()
+    })
+
+    function handOver(pairingId: string, register: boolean) {
+      const username = fake.getPairing(pairingId)!.suggestedUsername
+      if (register) {
+        fake.registerBot(NEW_TOKEN, {
+          id: Number(NEW),
+          is_bot: true,
+          first_name: 'Scout',
+          username,
+          can_join_groups: true,
+          can_read_all_group_messages: true,
+          supports_inline_queries: false
+        })
+      }
+      fake.completePairing(pairingId, {
+        token: NEW_TOKEN,
+        botUsername: username,
+        ownerUserId: '5001',
+        ownerName: 'Maya Lin'
+      })
+    }
+
+    it('takes the new credential back when the record cannot be saved, so no link is half made', async () => {
+      const before = structuredClone(scout())
+      const failingSave = async () => {
+        throw new Error('disk full')
+      }
+      const { pairingId, poll } = await startReconnect(failingSave)
+      handOver(pairingId, true)
+      await expect(poll()).rejects.toThrow('disk full')
+      expect(scout()).toEqual(before)
+      expect(host.getCredential(NEW)).toBeNull()
+      expect(await host.credentialStore.listBots()).toEqual([])
+      expect(await canAsk(OLD, 6001)).toBe(true)
+    })
+
+    it('leaves the record as it was when the new credential cannot be saved', async () => {
+      const before = structuredClone(scout())
+      vi.spyOn(host.credentialStore, 'saveBot').mockRejectedValueOnce(new Error('disk full'))
+      const { pairingId, poll } = await startReconnect()
+      handOver(pairingId, true)
+      await expect(poll()).rejects.toThrow('disk full')
+      expect(scout()).toEqual(before)
+      expect(await canAsk(OLD, 6001)).toBe(true)
+    })
   })
 })

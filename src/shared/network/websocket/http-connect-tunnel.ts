@@ -1,9 +1,10 @@
 import { request as httpRequest, type ClientRequestArgs } from 'node:http'
 import { request as httpsRequest } from 'node:https'
-import { isIP } from 'node:net'
+import { isIP, type LookupFunction } from 'node:net'
 import { PassThrough, type Duplex } from 'node:stream'
 import { connect as tlsConnect, type ConnectionOptions as TlsConnectionOptions } from 'node:tls'
 import { unrefTimer } from '../../timers/unref-timer'
+import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 const DEFAULT_PROXY_CONNECT_TIMEOUT_MS = 15_000
 const TARGET_TLS_KEYS = ['ca', 'cert', 'key', 'passphrase', 'pfx', 'checkServerIdentity'] as const
@@ -25,6 +26,9 @@ export type HttpConnectTunnelParams = {
   targetHost: string
   targetPort: number
   options: ConnectRequestOptions
+  proxyCa?: TlsConnectionOptions['ca']
+  /** Resolves the proxy's hostname; Node's dns.lookup when unset. */
+  proxyLookup?: LookupFunction
   timeoutMs?: number
   signal?: AbortSignal
 }
@@ -67,19 +71,11 @@ export function isValidPort(port: number): boolean {
   return Number.isInteger(port) && port >= 1 && port <= 65535
 }
 
-function decodeCredential(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
-
 export function buildProxyAuthorizationHeader(proxyUrl: URL): string | null {
   if (!proxyUrl.username && !proxyUrl.password) {
     return null
   }
-  const credentials = `${decodeCredential(proxyUrl.username)}:${decodeCredential(proxyUrl.password)}`
+  const credentials = `${decodeURIComponentOrOriginal(proxyUrl.username)}:${decodeURIComponentOrOriginal(proxyUrl.password)}`
   return `Basic ${Buffer.from(credentials).toString('base64')}`
 }
 
@@ -113,11 +109,16 @@ export function openHttpConnectTunnel(
     method: 'CONNECT',
     path: authority,
     headers,
-    agent: false
+    agent: false,
+    lookup: params.proxyLookup
   }
   const proxyRequest =
     proxyUrl.protocol === 'https:'
-      ? httpsRequest({ ...requestOptions, servername: isIP(proxyHost) ? '' : proxyHost })
+      ? httpsRequest({
+          ...requestOptions,
+          servername: isIP(proxyHost) ? '' : proxyHost,
+          ...(params.proxyCa !== undefined ? { ca: params.proxyCa } : {})
+        })
       : httpRequest(requestOptions)
 
   let settled = false

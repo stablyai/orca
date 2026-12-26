@@ -1,11 +1,13 @@
 import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request-debounce'
 import { useEffect, useRef } from 'react'
 import { quickOpenRecentCandidateSet } from '../../../../../shared/quick-open/quick-open-recent-candidates'
+import { quickOpenCandidateMatcher } from '../../../../../shared/quick-open/quick-open-listing-path-filter'
 import {
   cancelRuntimeFileList,
   listRuntimeFiles
 } from '@/runtime/files/search/runtime-file-search-client'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 
@@ -47,7 +49,8 @@ export async function mergeQuickOpenRecentCandidates(args: {
     clearQuickOpenRecentCache(args.cache)
     const controller = new AbortController()
     const requestToken = createBrowserUuid()
-    const requested = new Set(candidates)
+    // The host decides which spellings name a requested file.
+    const isCandidate = quickOpenCandidateMatcher(candidates, { foldsUnicodeSpellings: true })
     let settled = false
     let started = false
     const load = debounceRuntimeFileRequest(200, controller.signal, () => {
@@ -60,14 +63,14 @@ export async function mergeQuickOpenRecentCandidates(args: {
         maxResults: candidates.length
       })
     })
-      .then((paths) => ({ paths: paths.filter((path) => requested.has(path)) }))
+      .then((paths) => ({ paths: paths.filter(isCandidate) }))
       .catch((error: unknown) => ({
         paths: [],
         error: translate(
           'quickOpen.recentValidationFailed',
           'Recent files could not be checked: {{error}}',
           {
-            error: error instanceof Error ? error.message : String(error)
+            error: errorMessage(error)
           }
         )
       }))
@@ -93,6 +96,7 @@ export async function mergeQuickOpenRecentCandidates(args: {
   if (args.cancelled() || args.cache.current !== request) {
     return
   }
+  // Exact on purpose: a host that only matches exact spellings must not drop a listed file.
   const requested = new Set(candidates)
   const allowed = new Set(eligible.paths)
   return {

@@ -39,9 +39,16 @@ export function slugifyForWorkspaceName(input: string): string {
   )
 }
 
-export function getLinkedWorkItemSuggestedName(item: { title: string }): string {
-  const seed = getLinkedWorkItemTitleSubject(item) || item.title.trim()
-  return slugifyForWorkspaceName(seed)
+type LinkedWorkItemTitle = {
+  title: string
+  number?: number
+  type?: WorkspaceIntentWorkItem['type']
+}
+
+export function getLinkedWorkItemSuggestedName(item: LinkedWorkItemTitle): string {
+  const subject = getLinkedWorkItemTitleSubject(item)
+  const seed = slugifyForWorkspaceName(subject)
+  return !seed && subject !== item.title ? slugifyForWorkspaceName(item.title) : seed
 }
 
 export type WorkspaceIntentWorkItem = {
@@ -85,14 +92,20 @@ const LEADING_WORK_ITEM_REFERENCE = new RegExp(
   'i'
 )
 
-function getLinkedWorkItemTitleSubject(item: { title: string }): string {
-  return item.title
+function getLinkedWorkItemTitleSubject(item: LinkedWorkItemTitle): string {
+  const title = item.title
     .trim()
     .replace(LEADING_WORK_ITEM_REFERENCE, '')
     .replace(/^#\d+\s*[:-]\s*/, '')
-    .replace(/\([#!]?\d+\)/g, '')
-    .replace(/\b#\d+\b/g, '')
-    .trim()
+  // GitLab merge requests use !N, so #N can refer to a separate issue.
+  const ownReference = item.number && item.type !== 'mr' ? `#${item.number}` : null
+  const ownParenthesized = item.number ? `(${item.number})` : null
+  const subject = title.replace(/\([#!]?\d+\)|(?<!\S)#\d+(?!\S)/g, (reference) =>
+    /^\([#!]/.test(reference) || reference === ownReference || reference === ownParenthesized
+      ? ''
+      : reference
+  )
+  return subject === title ? title : subject.replace(/\s+/g, ' ').trim()
 }
 
 // Hyphenated generated seeds such as issue-123-fix-title do not express a new fix request.
@@ -168,8 +181,9 @@ function compactWorkItemTitle(title: string, item: WorkspaceIntentWorkItem): str
     title
       .trim()
       .replace(LEADING_WORK_ITEM_REFERENCE, '')
-      .replace(/\([#!]?\d+\)/g, '')
-      .replace(/^[^:]{1,32}:\s*/, '')
+      .replace(/\([#!]\d+\)/g, '')
+      // Why: a URL scheme colon (https://) or a 16:9 / 09:30 colon is subject text, not a "Bug:" style prefix.
+      .replace(/^(?![^:]{0,31}\d:\d)[^:]{1,32}:(?!\/\/)\s*/, '')
       .trim() || title
   if (item.number > 0) {
     // Only references to this item are redundant; bare numbers are title content (Node 18.2, 2 users).
@@ -179,6 +193,7 @@ function compactWorkItemTitle(title: string, item: WorkspaceIntentWorkItem): str
         `^${ownNumber}\\s*[:-]\\s+`,
         `(?<![\\w-])${WORK_ITEM_REFERENCE_KEYWORDS}[\\s-]*[#!]?${ownNumber}[\\s.:,-]*`,
         `\\[[#!]?${ownNumber}\\]`,
+        `\\(${ownNumber}\\)`,
         `(?:[#!]|(?<![\\w-])gh-)${ownNumber}`
       ].join('|'),
       'gi'
@@ -215,7 +230,7 @@ function workItemIdentity(item: WorkspaceIntentWorkItem): string {
 export function getLinkedWorkItemWorkspaceName(
   item: WorkspaceIntentWorkItem,
   options: WorkspaceSeedNameOptions = {}
-): WorkspaceIntentName | null {
+): WorkspaceIntentName {
   const identifier = item.linearIdentifier ?? item.jiraIdentifier
   let subject = getLinkedWorkItemTitleSubject(item) || item.title.trim()
   if (identifier) {
@@ -231,10 +246,12 @@ export function getLinkedWorkItemWorkspaceName(
       : undefined,
     options.jiraIssueKeyCasing
   )
-  if (!seedName) {
-    return null
+  // Non-ASCII titles whose letters all drop out of the slug fall back to the item identity.
+  const lostLetters = !/[a-z]/i.test(seedName) && /\p{L}/u.test(displayName)
+  return {
+    displayName,
+    seedName: seedName && !lostLetters ? seedName : slugifyForWorkspaceName(workItemIdentity(item))
   }
-  return { displayName, seedName }
 }
 
 function defaultActionForWorkItem(item: WorkspaceIntentWorkItem): string | null {

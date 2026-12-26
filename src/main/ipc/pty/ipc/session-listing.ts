@@ -1,6 +1,7 @@
 import type { ResourceViewAdmission } from '../../../../shared/diagnostics/resource-view-admission'
 import { assertResourceViewVisible } from '../../../window/visibility/resource-view-admission'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyHostBindings, getPtyIpc } from '../pty-host-bindings'
+import { resolvePtyHolderWindow } from '../delivery/pty-window-holder-bridge'
 import {
   PtyProcessListAdmission,
   visitPtyProcessListingsInBatches
@@ -11,8 +12,12 @@ import {
   type PtySessionListScope
 } from '../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import { isTeammatePty } from '../../../runtime/terminal/records/pty-audience'
-import { ptyOwnership } from '../provider/ownership-state'
-import { getProvider, registeredPtyProviders, type ResolvedPtyHost } from '../provider/registry'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import {
+  getProvider,
+  registeredPtyProviders,
+  type ResolvedPtyHost
+} from '../../../providers/pty/registry'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -55,6 +60,10 @@ export function installPtySessionListingIpcHandler(deps: {
       const deduped = new Map<string, PtyListedSession>()
       const admission = new PtyProcessListAdmission()
       const diagnostic = scope?.includeUnrouted === true
+      // Only a full window can hold PTYs, so only it learns which ones another window holds.
+      const fullWindowSender = Boolean(
+        getPtyHostBindings().resolveFullTrustWindowOfSender?.(event.sender)
+      )
       await visitPtyProcessListingsInBatches(
         scope === undefined
           ? registeredPtyProviders()
@@ -95,6 +104,8 @@ export function installPtySessionListingIpcHandler(deps: {
               provider.supportsFencedTermination?.(session.id) === true
             // Rebuild routing for reconnect-discovered sessions; later kill requests carry only the PTY ID.
             ptyOwnership.set(session.id, hostId)
+            // The live holder, or live main by default: the same lookup pty:kill refuses other senders by.
+            const holder = fullWindowSender ? resolvePtyHolderWindow(session.id) : null
             deduped.set(diagnostic ? ptySessionIdentity(session) : session.id, {
               id: session.id,
               ...(session.inventorySourceId !== undefined
@@ -119,6 +130,9 @@ export function installPtySessionListingIpcHandler(deps: {
               ...(session.worktreeId !== undefined ? { worktreeId: session.worktreeId } : {}),
               ...(session.paneKey !== undefined ? { paneKey: session.paneKey } : {}),
               ...(session.exiting === true ? { exiting: true as const } : {}),
+              ...(holder && holder.webContents !== event.sender
+                ? { heldByOtherWindow: true as const }
+                : {}),
               // During restore, claims provide liveness evidence; only listing-capable providers can prove ownership absent (#8459).
               agentOwnership:
                 (session.agentSessionOwners?.length ?? 0) > 0

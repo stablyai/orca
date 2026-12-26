@@ -1,0 +1,317 @@
+import { ipcMain, type IpcMainEvent } from 'electron'
+import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { parseBotOpenTarget } from '../../../shared/window-ownership/bot-open-request'
+import * as claims from '../../../shared/window-ownership/window-claims'
+import {
+  OWNERSHIP_LAUNCH_AGENT_CHANNEL,
+  OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
+  parseOwnershipAgentLaunchAck,
+  parseOwnershipAgentLaunchRequest,
+  type OwnershipAgentLaunchResult,
+  type OwnershipReleaseRequest
+} from '../../../shared/window-ownership/window-ownership-contracts'
+import type { MainOwnershipReleaseResponse } from '../../runtime/window-ownership/window-ownership-ports'
+import {
+  parseOwnershipReleaseResponse,
+  settleAllHeldInput
+} from './ownership-release-response-parser'
+import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
+import { resolveWindowDropTarget } from './window-drop-target'
+import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
+import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
+import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
+import { safelyRevealWindow } from '../activation/focus-existing-window'
+import { isFolderReveal, openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
+
+const FOLLOW_UP_RELEASE_TTL_MS = 10_000
+
+type PendingRelease = {
+  readonly webContentsId: number
+  readonly workspaces: ReadonlySet<claims.WorkspaceIdentity>
+  readonly resolve: (response: MainOwnershipReleaseResponse | null) => void
+  readonly cleanup: () => void
+}
+
+type FollowUpRelease = {
+  readonly webContentsId: number
+  readonly workspaces: ReadonlySet<claims.WorkspaceIdentity>
+  readonly timer: ReturnType<typeof setTimeout>
+}
+
+export type DesktopWindowOwnershipIpcCore = Pick<
+  DesktopWindowOwnershipCore,
+  | 'ownerOf'
+  | 'isWindowClosing'
+  | 'waitForOwnershipSettled'
+  | 'waitUntilWindowReady'
+  | 'claimsSnapshot'
+  | 'listOtherWindowTabs'
+  | 'deliverLateHeldInput'
+>
+
+export function installDesktopWindowOwnershipIpc(deps: {
+  readonly core: DesktopWindowOwnershipIpcCore
+}): {
+  readonly requestWindowRelease: (
+    windowKey: string,
+    request: OwnershipReleaseRequest,
+    timeoutMs: number
+  ) => Promise<MainOwnershipReleaseResponse | null>
+  readonly dispose: () => void
+} {
+  const { core } = deps
+  const pendingReleases = new Map<string, PendingRelease>()
+  const followUpReleases = new Map<string, FollowUpRelease>()
+  const launchRouter = createWorkspaceAgentLaunchRouter({
+    ownerOf: (ws) => core.ownerOf(ws),
+    isWindowClosing: (windowKey) => core.isWindowClosing(windowKey),
+    waitForOwnershipSettled: () => core.waitForOwnershipSettled(),
+    resolveWindow: (windowKey) => {
+      const entry = appWindowByKey(windowKey)
+      if (!entry) {
+        return null
+      }
+      const win = entry.window
+      const contents = win.webContents
+      return {
+        webContentsId: entry.webContentsId,
+        isDestroyed: () => win.isDestroyed() || contents.isDestroyed(),
+        send: (channel, request) => {
+          if (request.payload.kind === 'foreground') {
+            safelyRevealWindow(win)
+          }
+          contents.send(channel, request)
+        },
+        onceGone: (listener) => {
+          win.once('closed', listener)
+          contents.once('destroyed', listener)
+          contents.once('render-process-gone', listener)
+          return () => {
+            win.off('closed', listener)
+            contents.off('destroyed', listener)
+            contents.off('render-process-gone', listener)
+          }
+        }
+      }
+    },
+    openMainWindow: () => openMainWindowIfAvailable(),
+    waitUntilWindowReady: (windowKey, timeoutMs) => core.waitUntilWindowReady(windowKey, timeoutMs)
+  })
+
+  const rememberFollowUpRelease = (
+    transferId: string,
+    webContentsId: number,
+    workspaces: ReadonlySet<claims.WorkspaceIdentity>
+  ): void => {
+    const existing = followUpReleases.get(transferId)
+    if (existing) {
+      clearTimeout(existing.timer)
+    }
+    const expiry = setTimeout(() => {
+      followUpReleases.delete(transferId)
+    }, FOLLOW_UP_RELEASE_TTL_MS)
+    expiry.unref?.()
+    followUpReleases.set(transferId, { webContentsId, workspaces, timer: expiry })
+  }
+
+  const requestWindowRelease = (
+    windowKey: string,
+    request: OwnershipReleaseRequest,
+    timeoutMs: number
+  ): Promise<MainOwnershipReleaseResponse | null> => {
+    const entry = appWindowByKey(windowKey)
+    if (!entry) {
+      return Promise.resolve(null)
+    }
+    const allowedWorkspaces = new Set<claims.WorkspaceIdentity>(request.workspaces)
+    return new Promise<MainOwnershipReleaseResponse | null>((resolve) => {
+      let settled = false
+      const win = entry.window
+      const contents = win.webContents
+      const cleanup = (): void => {
+        clearTimeout(timer)
+        pendingReleases.delete(request.transferId)
+        win.off('closed', onGone)
+        contents.off('destroyed', onGone)
+        contents.off('render-process-gone', onGone)
+      }
+      const settle = (response: MainOwnershipReleaseResponse | null): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        cleanup()
+        resolve(response)
+      }
+      const onGone = (): void => settle(null)
+      const timer = setTimeout(() => {
+        // Keep transferId briefly so late replies still deliver held keys to current owners.
+        rememberFollowUpRelease(request.transferId, entry.webContentsId, allowedWorkspaces)
+        settle(null)
+      }, timeoutMs)
+      timer.unref?.()
+      pendingReleases.set(request.transferId, {
+        webContentsId: entry.webContentsId,
+        workspaces: allowedWorkspaces,
+        resolve: settle,
+        cleanup
+      })
+      win.once('closed', onGone)
+      contents.once('destroyed', onGone)
+      contents.once('render-process-gone', onGone)
+      try {
+        contents.send('ownership:release', request)
+      } catch {
+        settle(null)
+      }
+    })
+  }
+
+  const registeredHandlers: string[] = []
+  const assertFullTrust = (channel: string, sender: Electron.WebContents): void => {
+    if (!isFullTrustWindowSender(sender)) {
+      throw new Error(`Unauthorized ${channel} sender`)
+    }
+  }
+  const bindHandler = <T extends Parameters<typeof ipcMain.handle>[1]>(
+    channel: string,
+    handler: T
+  ): void => {
+    registeredHandlers.push(channel)
+    ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, handler)
+  }
+
+  bindHandler('ownership:get', (event) => {
+    assertFullTrust('ownership:get', event.sender)
+    return core.claimsSnapshot()
+  })
+
+  bindHandler('ownership:dropTarget', (event, x: number, y: number) => {
+    assertFullTrust('ownership:dropTarget', event.sender)
+    return resolveWindowDropTarget(windowOfSender(event.sender), x, y)
+  })
+  bindHandler('ownership:listOtherWindowTabs', (event) => {
+    assertFullTrust('ownership:listOtherWindowTabs', event.sender)
+    const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? claims.MAIN_WINDOW_KEY
+    return core.listOtherWindowTabs(askingWindowKey)
+  })
+
+  bindHandler(
+    'ownership:select',
+    async (
+      event,
+      workspace: claims.WindowWorkspaceRef,
+      options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
+    ): Promise<{ ok: boolean }> => {
+      assertFullTrust('ownership:select', event.sender)
+      if (
+        !isPlainRecord(workspace) ||
+        typeof workspace.hostId !== 'string' ||
+        typeof workspace.workspaceKey !== 'string' ||
+        workspace.workspaceKey.length === 0
+      ) {
+        return { ok: false }
+      }
+      const portUrl = options?.portUrl
+      if (portUrl !== undefined) {
+        const host = parseRoutableExecutionHostId(workspace.hostId)
+        if (
+          !host ||
+          host.id !== workspace.hostId ||
+          host.kind === 'ssh' ||
+          options?.tabId !== undefined ||
+          !parseBotOpenTarget({ kind: 'web', url: portUrl, background: false })
+        ) {
+          return { ok: false }
+        }
+      }
+      const path = options?.revealFolderPath
+      if (path !== undefined && !isFolderReveal(workspace.hostId, options)) {
+        return { ok: false }
+      }
+      const identity = claims.workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
+      const tabId =
+        typeof options?.tabId === 'string' && options.tabId.length > 0 ? options.tabId : undefined
+      // Use the gated main-window opener registered by main-window-actions.
+      const ok = await selectWorkspace(identity, {
+        focus: options?.focus !== false,
+        ...(portUrl ? { portUrl } : {}),
+        ...(path ? { revealFolderPath: path } : {}),
+        ...(tabId ? { tabId } : {})
+      })
+      return { ok }
+    }
+  )
+
+  registerBotOpenRoutingIpc(bindHandler, assertFullTrust)
+
+  bindHandler(
+    OWNERSHIP_LAUNCH_AGENT_CHANNEL,
+    async (event, rawRequest: unknown): Promise<OwnershipAgentLaunchResult> => {
+      assertFullTrust(OWNERSHIP_LAUNCH_AGENT_CHANNEL, event.sender)
+      const parsed = parseOwnershipAgentLaunchRequest(rawRequest)
+      return parsed ? launchRouter.dispatch(parsed) : { ok: false, code: 'invalid_request' }
+    }
+  )
+
+  const onLaunchAgentResult = (event: IpcMainEvent, raw: unknown): void => {
+    const ack = parseOwnershipAgentLaunchAck(raw)
+    if (!ack) {
+      return
+    }
+    launchRouter.handleRendererReply(event.sender.id, ack)
+  }
+  ipcMain.removeAllListeners(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL)
+  ipcMain.on(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, onLaunchAgentResult)
+
+  const onReleased = (event: IpcMainEvent, raw: unknown): void => {
+    const response = parseOwnershipReleaseResponse(raw, event.sender)
+    if (!response) {
+      return
+    }
+    const pending = pendingReleases.get(response.transferId)
+    if (pending) {
+      if (pending.webContentsId === event.sender.id) {
+        // Keep transferId briefly so post-reply keys drained on detach/moved still deliver.
+        rememberFollowUpRelease(response.transferId, pending.webContentsId, pending.workspaces)
+        pending.resolve(response)
+      } else {
+        settleAllHeldInput(response.heldInput, false)
+      }
+      return
+    }
+    const followUp = followUpReleases.get(response.transferId)
+    if (followUp && followUp.webContentsId === event.sender.id) {
+      for (const [ptyId, segments] of Object.entries(response.heldInput)) {
+        core.deliverLateHeldInput(ptyId, segments, followUp.workspaces, followUp.webContentsId)
+      }
+      return
+    }
+    settleAllHeldInput(response.heldInput, false)
+  }
+  ipcMain.removeAllListeners('ownership:released')
+  ipcMain.on('ownership:released', onReleased)
+
+  return {
+    requestWindowRelease,
+    dispose: () => {
+      launchRouter.dispose()
+      resetBotOpenRoutingState()
+      for (const pending of pendingReleases.values()) {
+        pending.resolve(null)
+      }
+      pendingReleases.clear()
+      for (const entry of followUpReleases.values()) {
+        clearTimeout(entry.timer)
+      }
+      followUpReleases.clear()
+      for (const ch of registeredHandlers) {
+        ipcMain.removeHandler(ch)
+      }
+      ipcMain.removeListener(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, onLaunchAgentResult)
+      ipcMain.removeListener('ownership:released', onReleased)
+    }
+  }
+}

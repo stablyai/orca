@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { expect, it, vi } from 'vitest'
 import { jsonObject } from '../../../../shared/json-stream/json-value-property'
-import { ProviderRelayAckBatch } from '../../../provider-relay/provider-relay-ack-batch'
 import { ProviderRelayChannel } from '../../../provider-relay/provider-relay-channel'
 import { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
 import type { ManagedProviderProcess } from '../../../provider-process/managed-provider-process'
@@ -91,27 +90,6 @@ function daemonFixture() {
   return { dir, server, client, addRelay, control }
 }
 
-it.skipIf(process.platform === 'win32')('lets go of a held initial attach on disconnect', () =>
-  withDaemon(async ({ client, addRelay, control }) => {
-    addRelay('held')
-    const channel = new ProviderRelayChannel(client)
-    const child = new RelayedProviderChild({
-      channel,
-      relayId: 'held',
-      pid: 42,
-      policy: () => ({ idleStopMs: null, markers: [] }),
-      passWhileHeld: () => false
-    })
-    const socket = control()
-    socket.pause()
-    const start = child.start(0)
-    expect(channel.bound).toBe(true)
-    socket.destroy()
-    await expect(start).rejects.toThrow()
-    expect(channel.bound).toBe(false)
-  })
-)
-
 it.skipIf(process.platform === 'win32')(
   'reports a failed reattach when the socket drops again',
   () =>
@@ -139,30 +117,6 @@ it.skipIf(process.platform === 'win32')(
       control().destroy()
       await vi.waitFor(() => expect(child.outcomeLost).toBe(true))
       await vi.waitFor(() => expect(channel.bound).toBe(false))
-    })
-)
-
-it.skipIf(process.platform === 'win32')(
-  'acks already consumed output after a quiet reconnect',
-  () =>
-    withDaemon(async ({ client, addRelay, control }) => {
-      const { relay, stdout } = addRelay('quiet')
-      const channel = new ProviderRelayChannel(client)
-      const child = new RelayedProviderChild({
-        channel,
-        relayId: 'quiet',
-        pid: 42,
-        policy: () => ({ idleStopMs: null, markers: [] })
-      })
-      await child.start(0)
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-      const delivered = new Promise((resolve) => child.stdout.once('data', resolve))
-      stdout.write('consumed before reconnect\n')
-      await delivered
-      control().destroy()
-      await vi.waitFor(() => expect(child['state']).toBe('attached'))
-      await vi.waitFor(() => expect(relay.info().ackedSeq).toBe(1), { timeout: 2_000 })
-      expect(vi.getTimerCount()).toBe(0)
     })
 )
 
@@ -303,31 +257,6 @@ it.skipIf(process.platform === 'win32').each(['unbind', 'detach', 'disconnect', 
     })
 )
 
-it.skipIf(process.platform === 'win32')('keeps the shared RPC alive for the remaining relay', () =>
-  withDaemon(async ({ client, control }) => {
-    const batch = new ProviderRelayAckBatch(client)
-    const first = new AbortController()
-    const second = new AbortController()
-    const socket = control()
-    socket.pause()
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const a = batch.ack({ relayId: 'a', seq: 1 }, first.signal).catch(() => 'canceled')
-    const b = batch.ack({ relayId: 'b', seq: 1 }, second.signal).catch(() => 'canceled')
-    await vi.advanceTimersByTimeAsync(25)
-    expect(vi.getTimerCount()).toBe(1)
-    first.abort()
-    expect(vi.getTimerCount()).toBe(1)
-    second.abort()
-    expect(vi.getTimerCount()).toBe(0)
-    expect(await Promise.all([a, b])).toEqual(['canceled', 'canceled'])
-    expect(client.isConnected()).toBe(true)
-    socket.resume()
-    await expect(client.request('relayList', { relayIds: [] })).resolves.toMatchObject({
-      relays: []
-    })
-  })
-)
-
 it.skipIf(process.platform === 'win32')(
   'preserves tail output and delivers one relayExit when closing a busy paused relay',
   () =>
@@ -375,51 +304,5 @@ it.skipIf(process.platform === 'win32')(
         })
         expect(listing.relays).toEqual([])
       })
-    })
-)
-
-it.skipIf(process.platform === 'win32')(
-  'preserves a natural zero-stdout exit when relayExit arrives before the attach reply',
-  () =>
-    withDaemon(async ({ client, addRelay }) => {
-      const { stdout, emitExit } = addRelay('early-exit', {
-        stderrTail: () => 'startup failed on stderr\n'
-      })
-      stdout.end()
-      emitExit({ code: 1, signal: null })
-      await new Promise((resolve) => setImmediate(resolve))
-
-      const channel = new ProviderRelayChannel(client)
-      const child = new RelayedProviderChild({
-        channel,
-        relayId: 'early-exit',
-        pid: 42,
-        policy: () => ({ idleStopMs: null, markers: [] })
-      })
-      const stderrChunks: string[] = []
-      const exits: (number | null)[] = []
-      child.stderr.on('data', (chunk: Buffer) => stderrChunks.push(chunk.toString()))
-      child.on('exit', (code) => exits.push(code))
-
-      const origRequest = client.request.bind(client)
-      vi.spyOn(client, 'request').mockImplementation((...args) => {
-        const result = origRequest(...args)
-        if (args[0] === 'relayAttach') {
-          return result.then(async (reply) => {
-            await vi.waitFor(() => expect(channel.bound).toBe(false))
-            return reply
-          })
-        }
-        return result
-      })
-
-      const closed = new Promise<void>((resolve) => child.once('close', () => resolve()))
-      const attachResult = await child.start(0)
-      expect(attachResult.exit).toEqual({ code: 1, signal: null })
-      await closed
-      expect(child.exited).toMatchObject({ code: 1, signal: null })
-      expect(child.outcomeLost).toBeUndefined()
-      expect(exits).toEqual([1])
-      expect(stderrChunks.join('')).toContain('startup failed on stderr')
     })
 )

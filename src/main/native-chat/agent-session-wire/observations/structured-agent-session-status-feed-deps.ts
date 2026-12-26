@@ -1,12 +1,14 @@
 import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
+import type { AccountSwitchHold } from '../recovery/structured-agent-session-switch-verdicts'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
 } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
-import type { JournalObserverResult } from '../../agent-session-journal/journal-observer-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
+import type { JournalObserverResult } from '../../agent-session-journal/status/journal-observer-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   StructuredChatNamingFailure,
   StructuredAgentSessionEndedChild,
@@ -20,6 +22,7 @@ import type { StructuredAgentSessionStatusSink } from './structured-agent-sessio
 import { structuredSummaryConversationNaming } from './structured-agent-session-status-summary'
 
 export type StatusFeedSession = {
+  lastPlanWrite?: JournalWriterCommit['planWrite']
   journal: AgentSessionJournal | SqlAgentSessionJournal
   params: {
     location: AgentSessionConversationView['location']
@@ -37,6 +40,8 @@ export type StatusFeedSession = {
 export type StructuredAgentSessionStatusFeedDeps = {
   sessions: ReadonlyMap<string, StatusFeedSession>
   starting?: (sessionId: string) => boolean
+  /** The agent's live activity says it is compacting. */
+  compacting?: (sessionId: string) => boolean
   getConversation: (sessionId: string) => AgentSessionConversationView | null
   listConversations?: () => AgentSessionConversationView[]
   /** Reading a closed chat reopens it; true keeps its existing row updating but adds no new one. */
@@ -52,7 +57,8 @@ export type StructuredAgentSessionStatusFeedDeps = {
     cut: HostUsageLimitCut | null
   ) => AgentSessionStatusSummary['usageLimitContinue']
   /** True while automatic account switching holds a usage-limit end (pending or moved). */
-  switchHoldsEnd?: (id: string, cut: HostUsageLimitCut | null) => boolean | 'pending' | 'moved'
+  /** `quiet`: held like `pending`, with no switch to announce (moved already, or no other account). */
+  switchHoldsEnd?: (id: string, cut: HostUsageLimitCut | null) => AccountSwitchHold
   /** Absent: the running child applies the mode it launched with. */
   runningPermissionMode?: (sessionId: string) => string | undefined
   now: () => number
@@ -133,7 +139,7 @@ export function notifyStructuredStatusObservers(
     return
   }
   try {
-    deps.onStatusChanged?.(summary, observation)
+    deps.onStatusChanged?.(summary, { ...observation, previousStatus: previous?.status })
   } catch (error) {
     deps.logger.warn('status observer failed', {
       scope: 'status-observer',

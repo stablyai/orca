@@ -4,22 +4,35 @@ import { join } from 'node:path'
 import {
   AVATAR_IMAGE_AGENTS,
   type AvatarGenerationCapability,
-  type AvatarImageAgent
+  type AvatarImageAgent,
+  type AvatarImageAgentStatus
 } from '../../shared/avatar-generation/avatar-generation-contract'
 import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { spawnSourceControlAgent } from '../text-generation/execution/source-control-agent-launch'
+import { withCliCommandLookupPass } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import {
+  findSourceControlAgentBinary,
+  spawnSourceControlAgent
+} from '../text-generation/execution/source-control-agent-launch'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
-
 const PROBE_TIMEOUT_MS = 10_000
 
-type AgentProbe = 'ready' | 'signed-out' | 'unavailable'
+type AgentProbe = AvatarImageAgentStatus['status'] | 'unavailable'
 
 /** stdout of a quick, prompt-free CLI call, or null when it can't run or fails. */
-function quickOutput(
-  binary: string,
+async function quickOutput(
+  command: string,
   args: string[],
   env: NodeJS.ProcessEnv | undefined
 ): Promise<string | null> {
+  const binary = await findSourceControlAgentBinary({
+    binary: command,
+    env,
+    useCwdForNative: false
+  })
+  if (!binary) {
+    return null
+  }
   return new Promise((resolve) => {
     let child: ReturnType<typeof spawnSourceControlAgent>
     try {
@@ -71,10 +84,11 @@ async function probeGrok(env: NodeJS.ProcessEnv | undefined): Promise<AgentProbe
   if ((await quickOutput('grok', ['--version'], env)) === null) {
     return 'unavailable'
   }
-  if ((env ?? process.env).XAI_API_KEY) {
+  const launchEnv = env ?? process.env
+  if (readEnvironmentVariable(launchEnv, 'XAI_API_KEY')) {
     return 'ready'
   }
-  return access(join(resolveGrokHomeDir(env ?? process.env), 'auth.json')).then(
+  return access(join(resolveGrokHomeDir(launchEnv), 'auth.json')).then(
     () => 'ready',
     () => 'signed-out'
   )
@@ -85,9 +99,9 @@ export type AvatarAgentEnv = (
   agent: AvatarImageAgent
 ) => Promise<NodeJS.ProcessEnv | undefined | null>
 
-// agy has no sign-in status command; a signed-out run says so itself, and that shows as signed out.
+/** Only that agy runs: whether it is signed in is asked later, by `antigravityAvatarSignIn`. */
 async function probeAntigravity(env: NodeJS.ProcessEnv | undefined): Promise<AgentProbe> {
-  return (await quickOutput('agy', ['--version'], env)) === null ? 'unavailable' : 'ready'
+  return (await quickOutput('agy', ['--version'], env)) === null ? 'unavailable' : 'checking'
 }
 
 const AGENT_PROBES: Record<
@@ -98,14 +112,17 @@ const AGENT_PROBES: Record<
 export async function probeAvatarGenerationCapability(
   envFor: AvatarAgentEnv
 ): Promise<AvatarGenerationCapability> {
-  const probes = await Promise.all(
-    AVATAR_IMAGE_AGENTS.map(async (agent) => {
-      const env = await envFor(agent)
-      if (env === null) {
-        return { agent, probe: 'unavailable' as const }
-      }
-      return { agent, probe: await AGENT_PROBES[agent](env) }
-    })
+  // One pass, so Codex's second call reuses its first lookup.
+  const probes = await withCliCommandLookupPass(() =>
+    Promise.all(
+      AVATAR_IMAGE_AGENTS.map(async (agent) => {
+        const env = await envFor(agent)
+        if (env === null) {
+          return { agent, probe: 'unavailable' as const }
+        }
+        return { agent, probe: await AGENT_PROBES[agent](env) }
+      })
+    )
   )
   return {
     agents: probes.flatMap(({ agent, probe }) =>

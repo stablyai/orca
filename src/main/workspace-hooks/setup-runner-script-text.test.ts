@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { buildWindowsRunnerScript } from './setup-runner-script-text'
+import { spawnSync } from 'node:child_process'
+import { assert, describe, expect, it } from 'vitest'
+import { inspectCopilotSetupStepsConfig } from '../../shared/workspace-setup/setup-script-import-copilot-setup-steps'
+import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 const HEADER =
   '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n' +
@@ -14,7 +16,10 @@ const HEADER =
 const CHECK = 'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b'
 
 function runnerBody(script: string): string[] {
-  const runner = buildWindowsRunnerScript(script)
+  const escapeVariables = 'set ",orca_caret=^x"\r\nset ",orca_percent=%%"\r\n'
+  const text = buildWindowsRunnerScript(script)
+  const runner = text.replace(escapeVariables, '')
+  expect(text.includes(escapeVariables)).toBe(runner.includes('%%,orca_'))
   expect(runner.startsWith(HEADER)).toBe(true)
   return runner.slice(HEADER.length).split('\r\n').slice(0, -1)
 }
@@ -186,7 +191,7 @@ describe('buildWindowsRunnerScript', () => {
     [
       'a set with trailing blanks',
       'set NODE_ENV=production  \nnpm run build',
-      ['call set NODE_ENV=production', CHECK, 'call npm run build', CHECK]
+      ['set NODE_ENV=production', CHECK, 'call npm run build', CHECK]
     ],
     [
       'a || fallback opened with a same-line rem',
@@ -202,11 +207,11 @@ describe('buildWindowsRunnerScript', () => {
       'set, cd and goto :eof',
       'set FOO=bar\nif not defined BAZ set BAZ=qux\ncd ..\necho %FOO% %BAZ%\ngoto :eof\necho not-here',
       [
-        'call set FOO=bar',
+        'set FOO=bar',
         CHECK,
-        'if not defined BAZ call set BAZ=qux',
+        'if not defined BAZ set BAZ=qux',
         CHECK,
-        'call cd ..',
+        'cd ..',
         CHECK,
         'call echo %FOO% %BAZ%',
         CHECK,
@@ -220,7 +225,7 @@ describe('buildWindowsRunnerScript', () => {
     [
       'a ^ inside quotes',
       'echo "q ^\necho after',
-      ['call echo "q ^', CHECK, 'call echo after', CHECK]
+      ['call echo "q %%,orca_caret:x=%%', CHECK, 'call echo after', CHECK]
     ],
     [
       'a for set over several lines',
@@ -233,7 +238,7 @@ describe('buildWindowsRunnerScript', () => {
       [
         'for /f "delims=" %%v in (',
         "'echo v1'",
-        ') do call set VER=%%v',
+        ') do set VER=%%v',
         CHECK,
         'call echo ver=%VER%',
         CHECK
@@ -352,8 +357,92 @@ describe('buildWindowsRunnerScript', () => {
       ]
     ],
     ['@npm i\ncall npm ci', ['@call npm i', CHECK, 'call npm ci', CHECK]],
+    [
+      'pushd "100%% done" && set "BASE=%%home%%" && set/install.cmd',
+      ['pushd "100%% done" && set "BASE=%%home%%" && call set/install.cmd', CHECK]
+    ],
+    [
+      'CD /d "%TARGET%" && set /a X=13%%5 && cd/d',
+      ['CD /d "%TARGET%" && set /a X=13%%5 && call cd/d', CHECK]
+    ],
+    [
+      'set^foo.cmd && chdir"bar".cmd && pushd/test.cmd',
+      ['call set^foo.cmd && call chdir"bar".cmd && call pushd/test.cmd', CHECK]
+    ],
     ['iffy.exe "a b"', ['call iffy.exe "a b"', CHECK]],
     ['echo a ^^\necho b', ['call echo a ^^', CHECK, 'call echo b', CHECK]],
+    [
+      'npm i "a@^4.1" 100%% && for %%f in (b) do findstr "^K=" %%f',
+      [
+        'call npm i "a@%%,orca_caret:x=4.1%%" 100%%,orca_percent%% && for %%f in (b) do call findstr "%%,orca_caret:x=K=%%" %%f',
+        CHECK
+      ]
+    ],
+    [
+      'if 1==1 (\n  for %%f in (a) do echo %%f\n  echo 100%%\n)',
+      [
+        'if 1==1 (',
+        'for %%f in (a) do call echo %%f',
+        CHECK,
+        'call echo 100%%,orca_percent%%',
+        CHECK,
+        ')',
+        CHECK
+      ]
+    ],
+    [
+      'echo "^a" > "o^1%%.txt" "b^"\nsort <r%%s.txt',
+      [
+        'call echo "%%,orca_caret:x=a%%" > "o^1%%.txt" "b%%,orca_caret:x=%%"',
+        CHECK,
+        'call sort <r%%s.txt',
+        CHECK
+      ]
+    ],
+    [
+      'echo 50% & git log "HEAD^"\nif "%CI:~0,1%"=="t" git log "HEAD^"\nfor %%f in (a) do git log --format=%%H "%%f^"',
+      [
+        'call echo 50% & call git log "HEAD^"',
+        CHECK,
+        'if "%CI:~0,1%"=="t" call git log "HEAD^"',
+        CHECK,
+        'for %%f in (a) do call git log --format=%%H "%%f^"',
+        CHECK
+      ]
+    ],
+    [
+      'if (%M%)==() for %%f in (a) do (\n  mkdir pkg-%%f\n)\ngit log "HEAD^"',
+      [
+        'if (%M%)==() for %%f in (a) do (',
+        CHECK,
+        'call mkdir pkg-%%f',
+        CHECK,
+        ')',
+        CHECK,
+        'call git log "HEAD%%,orca_caret:x=%%"',
+        CHECK
+      ]
+    ],
+    [
+      'if (%M%)==(1) (echo a && echo "^b") else findstr "^K=" .env',
+      ['if (%M%)==(1) (echo a && call echo "%%,orca_caret:x=b%%") else findstr "^K=" .env', CHECK]
+    ],
+    [
+      'for %%f in (a) do (\n  if %%f==b (npm ci) 2>nul else (\n    npm i\n  )\n  mkdir %%f\n)',
+      [
+        'for %%f in (a) do (',
+        'if %%f==b (call npm ci) 2>nul else (',
+        CHECK,
+        'call npm i',
+        CHECK,
+        ')',
+        CHECK,
+        'call mkdir %%f',
+        CHECK,
+        ')',
+        CHECK
+      ]
+    ],
     ['(\n) else for x ) else for y', ['(', ') else for x ) else for y', CHECK]]
   ])('calls each command in %j', (script, expected) => {
     expect(runnerBody(script)).toEqual(expected)
@@ -381,7 +470,7 @@ describe('buildWindowsRunnerScript', () => {
         'for /f "tokens=2 delims=:." %%c in (\'chcp\') do set /a orca_code_page=%%c\r\n' +
         'if defined orca_code_page chcp 65001 >nul\r\n' +
         'call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n' +
-        ':orca_setup_script\r\ncall cd "C:\\Users\\J\u00f6rg"\r\n' +
+        ':orca_setup_script\r\ncd "C:\\Users\\J\u00f6rg"\r\n' +
         'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b\r\n'
     )
   })
@@ -390,5 +479,52 @@ describe('buildWindowsRunnerScript', () => {
     expect(buildWindowsRunnerScript('#!/bin/bash\nif true')).toMatch(
       /^@echo off\r\n.*\r\nexit \/b 1\r\n$/s
     )
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('buildPosixRunnerScript', () => {
+  it.each([
+    ['#!/bin/bash -n', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -o noexec', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -t', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -o onecmd', 'echo first\nexit 7 | cat\nexit 8', 8],
+    ['#!/bin/bash -eno pipefail', 'exit 7 | cat\nexit 8', 7],
+    ['#!/bin/bash -nu', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/bin/bash -euo noexec', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/bin/bash -uto onecmd', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 1],
+    ['#!/usr/bin/env python3 -u', 'echo "$ORCA_UNSET_SHEBANG_TEST_VAR"\nexit 0', 0],
+    ['#!/usr/bin/env -S DEBUG=3 bash -euo pipefail', 'bash -c \'exit "$DEBUG"\' | cat', 3],
+    ['#!/usr/bin/env -S A=${HOME};exit bash -u', '[ "$A" = "$HOME;exit" ] && exit 4', 4],
+    ["#!/usr/bin/env -S A='${HOME}' bash -u", '[ "$A" = "\\${HOME}" ] && exit 5', 5]
+  ])('replays safe shebang variables and options for %s', (shebang, body, expectedStatus) => {
+    const runner = buildPosixRunnerScript(`${shebang}\n${body}`)
+    expect(spawnSync('bash', ['-s'], { input: runner }).status).toBe(expectedStatus)
+  })
+
+  it('stops imported Copilot setup when a Bash step has a failed pipeline', async () => {
+    const candidate = await inspectCopilotSetupStepsConfig(
+      async () => `
+defaults:
+  run:
+    shell: bash
+jobs:
+  copilot-setup-steps:
+    steps:
+      - shell: sh
+        run: |
+          false | cat
+          echo sh-step-continued
+      - run: |
+          false | cat
+          echo bash-step-continued
+      - run: echo later-step-started
+`
+    )
+    assert(candidate)
+    const runner = buildPosixRunnerScript(candidate.setup)
+    const { status, stdout } = spawnSync('bash', ['-s'], { input: runner, encoding: 'utf8' })
+
+    expect(status).toBe(1)
+    expect(stdout).toBe('sh-step-continued\n')
   })
 })

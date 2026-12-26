@@ -54,6 +54,10 @@ export const CURSOR_CHAT_EFFORT_IDS: ReadonlyMap<string, string> = new Map([
   ['xhigh', 'extra-high']
 ])
 
+// Chat-server Grok generations whose suffixed variants `cursor-agent models` only lists as
+// `cursor-<id>-…`; the bare id stays unprefixed. Newer Grok 4.7 ids are never prefixed.
+const CURSOR_PREFIXED_CHAT_MODEL_IDS = new Set(['grok-4.5', 'grok-4.6'])
+
 /** Whether an id already names a `cursor-agent models` variant rather than a chat server model. */
 function isCursorCliVariant(modelId: string): boolean {
   return [...modelId].some(
@@ -147,7 +151,7 @@ export const CURSOR_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     }
     // The CLI spells the chat server's `extra-high` as `xhigh`.
     const effort =
-      typeof values.effort === 'string'
+      typeof values.effort === 'string' && values.effort
         ? `-${values.effort === 'extra-high' ? 'xhigh' : values.effort}`
         : ''
     const fast = values.fastMode === true ? '-fast' : ''
@@ -157,7 +161,9 @@ export const CURSOR_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
       (values.thinking === true || (values.thinking === undefined && (effort || fast)))
         ? '-thinking'
         : ''
-    return `${modelId}${thinking}${effort}${fast}`
+    const suffix = `${thinking}${effort}${fast}`
+    const prefix = suffix && CURSOR_PREFIXED_CHAT_MODEL_IDS.has(modelId) ? 'cursor-' : ''
+    return `${prefix}${modelId}${suffix}`
   },
   listModels: { command: 'cursor-agent models', parse: parseCursorCatalogModels }
 }

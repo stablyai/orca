@@ -18,6 +18,7 @@ import { ListStepMark } from '../../components/list/ListStepMark'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { hostRpcErrorText } from '../../transport/rpc/rpc-refusal-message'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
@@ -155,7 +156,7 @@ function PastedCodeSteps(props: {
     setRefusal(null)
     props
       .submitCode(trimmed)
-      .catch((error: unknown) => setRefusal(error instanceof Error ? error.message : String(error)))
+      .catch((error: unknown) => setRefusal(hostRpcErrorText(error, t)))
       .finally(() => setSending(false))
   }
   return (

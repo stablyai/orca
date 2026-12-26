@@ -13,15 +13,17 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { isBotMascotId } from '../../../../../shared/bot-avatar'
-import { botInitial } from '../../../../../shared/bots/bot-avatar-fallback'
-import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
-import { BOT_MASCOT_URLS } from '../bot-mascots'
-import { BotAvatarTile } from '../BotAvatar'
-import { useBotMascotLayers } from '../bot-mascot-look'
-import { wornBotOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
+import { botInitial } from '../../../../../shared/bots/avatars/bot-avatar-fallback'
+import type { BotShareReview } from '../../../../../shared/bots/sharing/bot-share-received'
+import { BotAvatarTile } from '../avatars/BotAvatar'
+import { DressedBotMascotTile } from '../avatars/BotMascotBitmapTile'
+import { wornBotOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import { botShareCheckSummary, botShareFlagLabel, botShareFlagPage } from './bot-share-flags'
-import type { BotShareFlagSpot } from '../../../../../shared/bots/bot-share-flag-spots'
-import { reviewFlagSpots, reviewPartFiles } from '../../../../../shared/bots/bot-share-review-files'
+import type { BotShareFlagSpot } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
+import {
+  reviewFlagSpots,
+  reviewPartFiles
+} from '../../../../../shared/bots/sharing/bot-share-review-files'
 import { reviewByline, reviewFlagPage, type BotShareReviewPage } from './bot-share-review-parts'
 import { BotShareFileList } from './BotSharePartView'
 import { BotShareBack } from './BotShareRows'
@@ -32,30 +34,24 @@ import {
   type BotShareReviewContext
 } from './BotShareReviewPages'
 
-/** The picture the review shows: the shared image, else its mascot. */
-export function reviewPictureSrc(review: BotShareReview): string | null {
-  const avatar = review.bot.avatar
-  if (review.avatarDataUrl) {
-    return review.avatarDataUrl
-  }
-  return avatar && 'mascot' in avatar && isBotMascotId(avatar.mascot)
-    ? BOT_MASCOT_URLS[avatar.mascot]
-    : null
-}
-
 // The shared mascot on its tile color, wearing its outfit, or the shared image.
 function ReviewPicture({ review }: { review: BotShareReview }): React.JSX.Element {
   const avatar = review.bot.avatar
   const shared = !review.avatarDataUrl && avatar && 'mascot' in avatar ? avatar : null
-  const look = useBotMascotLayers(
-    shared && isBotMascotId(shared.mascot) ? shared.mascot : null,
-    shared?.color,
-    wornBotOutfit(shared?.outfit)
-  )
+  const mascotId = shared && isBotMascotId(shared.mascot) ? shared.mascot : null
+  if (mascotId) {
+    return (
+      <DressedBotMascotTile
+        id={mascotId}
+        color={shared?.color}
+        outfit={wornBotOutfit(shared?.outfit)}
+        className="size-11 shrink-0 rounded-lg"
+      />
+    )
+  }
   return (
     <BotAvatarTile
-      src={look?.src ?? reviewPictureSrc(review)}
-      outfit={look?.outfit}
+      src={review.avatarDataUrl ?? null}
       fallback={botInitial(review.bot.name)}
       className="size-11 shrink-0 rounded-lg"
     />

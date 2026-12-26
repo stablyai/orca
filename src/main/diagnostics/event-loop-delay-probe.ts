@@ -3,6 +3,7 @@ import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
+import { createLayoutFallbackWindowTracker } from '../../shared/workspace-layout/layout-fallback-counters'
 import {
   getSystemPowerTimestamps,
   subscribeSystemPowerLifecycle,
@@ -11,7 +12,6 @@ import {
 import {
   createEventLoopStallSummary,
   type EventLoopIdleTicks,
-  type EventLoopPowerSource,
   type EventLoopStallSummaryOptions,
   type EventLoopStallWindow
 } from './event-loop-stall-summary'
@@ -22,15 +22,9 @@ import {
   resetSyncCalls
 } from './main-sync-calls'
 
-export {
-  createEventLoopStallSummary,
-  type EventLoopIdleTicks,
-  type EventLoopPowerSource,
-  type EventLoopStallSummaryOptions,
-  type EventLoopStallWindow
-}
+export { createEventLoopStallSummary }
 
-export const EVENT_LOOP_DELAY_PROBE_ENV = 'ORCA_EVENT_LOOP_DELAY_PROBE'
+const EVENT_LOOP_DELAY_PROBE_ENV = 'ORCA_EVENT_LOOP_DELAY_PROBE'
 /** Appended in the process's userData directory, one line per window. */
 export const EVENT_LOOP_DELAY_REPORT_FILE = 'event-loop-delay.ndjson'
 
@@ -69,7 +63,7 @@ export type EventLoopPowerContext = {
   onBatteryPower?: boolean
 }
 
-export function isEventLoopDelayProbeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+function isEventLoopDelayProbeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return Boolean(env.ORCA_E2E_USER_DATA_DIR) || env[EVENT_LOOP_DELAY_PROBE_ENV] === '1'
 }
 
@@ -80,7 +74,8 @@ function mainThreadCpuMs(): number {
 
 export function traceStallWindow(
   processKind: EventLoopDelayWindow['process'],
-  readPowerContext?: () => EventLoopPowerContext | null
+  readPowerContext?: () => EventLoopPowerContext | null,
+  readExtra?: () => object | undefined
 ): (window: EventLoopStallWindow) => void {
   return (window: EventLoopStallWindow): void => {
     const powerContext = readPowerContext?.() ?? null
@@ -124,6 +119,7 @@ export function traceStallWindow(
                 : { 'eventLoop.longGapSyncCallCpuMs': Math.round(window.longGapSyncCall.cpuMs) })
             }
           : {}),
+        ...readExtra?.(),
         ...(powerContext?.systemIdleState === undefined
           ? {}
           : { 'host.systemIdleState': powerContext.systemIdleState }),
@@ -189,6 +185,7 @@ export function startEventLoopDelayProbe(
   const delayReport = isEventLoopDelayProbeEnabled(env)
     ? createDelayReport(processKind, userDataPath, startedAt)
     : null
+  const fallbacks = processKind === 'main' ? createLayoutFallbackWindowTracker() : null
   const stallSummary =
     processKind === 'main'
       ? createEventLoopStallSummary(
@@ -197,12 +194,13 @@ export function startEventLoopDelayProbe(
             ...MAIN_STALL_SUMMARY,
             ...(delayReport ? {} : { idle: MAIN_IDLE_TICKS }),
             syncCalls: { longest: longestSyncCall, reset: resetSyncCalls },
+            onWindowReset: fallbacks?.reset,
             power: {
               suspendCount: systemSuspendCount,
               timestamps: getSystemPowerTimestamps
             }
           },
-          traceStallWindow(processKind, readPowerContext),
+          traceStallWindow(processKind, readPowerContext, fallbacks?.readSpanAttributes),
           startedWallAt
         )
       : null

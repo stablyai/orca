@@ -76,6 +76,7 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
     githubProjectTable,
     githubSourceErrors,
     githubSourceFallbacks,
+    listsGitHub,
     loading,
     mergeHostedReview,
     mergeMethodProjectRow,
@@ -94,6 +95,7 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
     setPendingHostedStateChange,
     setPendingProjectGitHubMerge,
     taskUiReady,
+    tasksView,
     toggleGitHubStatus,
     toggleGitLabStatus
   } = model
@@ -111,7 +113,7 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
             </View>
           ) : null}
 
-          {!error && provider === 'github' && githubMode === 'items'
+          {!error && tasksView !== 'board' && listsGitHub
             ? githubSourceFallbacks.map((fallback) => (
                 <View
                   key={`github-source-fallback:${fallback.repoId}`}
@@ -128,7 +130,7 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
               ))
             : null}
 
-          {!error && provider === 'github' && githubMode === 'items'
+          {!error && tasksView !== 'board' && listsGitHub
             ? githubSourceErrors.map((sourceError) => {
                 const isRetrying = retryingGithubSourceRepoPaths.has(sourceError.repoPath)
                 const sourceErrorParts = t(
@@ -343,17 +345,17 @@ export function MobileTasksLegacySurface({ model }: { model: ConnectionPresentat
           visible={taskUiReady && pendingHostedStateChange != null}
           title={
             pendingHostedStateChange
-              ? getHostedStateConfirmTitle(pendingHostedStateChange)
+              ? getHostedStateConfirmTitle(pendingHostedStateChange, t)
               : t('tasks.legacySurface.updateItemTitle', 'Update Item')
           }
           message={
             pendingHostedStateChange
-              ? getHostedStateConfirmMessage(pendingHostedStateChange)
+              ? getHostedStateConfirmMessage(pendingHostedStateChange, t)
               : undefined
           }
           confirmLabel={
             pendingHostedStateChange
-              ? getHostedStateConfirmLabel(pendingHostedStateChange)
+              ? getHostedStateConfirmLabel(pendingHostedStateChange, t)
               : t('common.confirm', 'Confirm')
           }
           destructive={pendingHostedStateChange?.nextState === 'closed'}

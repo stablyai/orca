@@ -181,7 +181,54 @@ function makeScaleWorktrees(count: number) {
   )
 }
 
-function scaleCase(partialStore: Partial<AppState>) {
+async function nextFrames(count: number): Promise<void> {
+  for (let frame = 0; frame < count; frame += 1) {
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  }
+}
+
+async function waitForElement<T extends Element>(find: () => T | null | undefined): Promise<T> {
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    const element = find()
+    if (element) {
+      return element
+    }
+    await nextFrames(1)
+  }
+  throw new Error('Fixture element did not appear')
+}
+
+/** Jump always opens unfiltered, so chip fixtures pick their projects in the Filter menu. */
+async function pickProjectFilters(frame: HTMLElement, labels: readonly string[] | 'all') {
+  const doc = frame.ownerDocument
+  const buttons = () => Array.from(doc.querySelectorAll<HTMLButtonElement>('button'))
+  const trigger = await waitForElement(() =>
+    doc.querySelector<HTMLButtonElement>('button[aria-label="Filter results"]')
+  )
+  trigger.click()
+  if (labels === 'all') {
+    const selectAll = await waitForElement(() =>
+      buttons().find((button) => button.textContent?.startsWith('Select all matching'))
+    )
+    selectAll.click()
+  } else {
+    for (const label of labels) {
+      const option = await waitForElement(() =>
+        buttons().find(
+          (button) =>
+            button.getAttribute('role') === 'option' && button.textContent?.includes(label)
+        )
+      )
+      option.click()
+      await nextFrames(1)
+    }
+  }
+  await nextFrames(1)
+  doc.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await nextFrames(4)
+}
+
+function scaleCase(partialStore: Partial<AppState>, filterLabels?: readonly string[] | 'all') {
   return defineFixture({
     width: 900,
     store: {
@@ -189,7 +236,8 @@ function scaleCase(partialStore: Partial<AppState>) {
       showSleepingWorkspaces: true,
       ...partialStore
     },
-    render: () => <WorktreeJumpPalette />
+    render: () => <WorktreeJumpPalette />,
+    interact: filterLabels ? (frame) => pickProjectFilters(frame, filterLabels) : undefined
   })
 }
 
@@ -206,23 +254,25 @@ export const noMatches = scaleCase({
   unifiedTabsByWorktree: {}
 })
 
-export const emptyFilterActive = scaleCase({
-  repos: [repo, secondRepo],
-  worktreesByRepo: {
-    'repo-1': [
-      makeWorktree('filter-wt-1', 'workspace-01', {
-        repoId: 'repo-1',
-        path: '/work/workspace-1',
-        branch: 'refs/heads/feat/item-1',
-        lastActivityAt: 1000
-      })
-    ]
+export const emptyFilterActive = scaleCase(
+  {
+    repos: [repo, secondRepo],
+    worktreesByRepo: {
+      'repo-1': [
+        makeWorktree('filter-wt-1', 'workspace-01', {
+          repoId: 'repo-1',
+          path: '/work/workspace-1',
+          branch: 'refs/heads/feat/item-1',
+          lastActivityAt: 1000
+        })
+      ]
+    },
+    openFiles: [],
+    tabsByWorktree: {},
+    unifiedTabsByWorktree: {}
   },
-  filterRepoIds: ['repo-2'],
-  openFiles: [],
-  tabsByWorktree: {},
-  unifiedTabsByWorktree: {}
-})
+  ['acme/docs']
+)
 
 export const emptyNoOtherWorktrees = scaleCase({
   repos: [repo],
@@ -285,29 +335,19 @@ const filterWorktreesByRepo = Object.fromEntries(
   ])
 )
 
-export const filterNone = scaleCase({
-  repos: filterRepos,
-  worktreesByRepo: filterWorktreesByRepo,
-  filterRepoIds: []
-})
+const filterStore = { repos: filterRepos, worktreesByRepo: filterWorktreesByRepo }
 
-export const filterOne = scaleCase({
-  repos: filterRepos,
-  worktreesByRepo: filterWorktreesByRepo,
-  filterRepoIds: ['filter-repo-1']
-})
+export const filterNone = scaleCase(filterStore)
 
-export const filterThree = scaleCase({
-  repos: filterRepos,
-  worktreesByRepo: filterWorktreesByRepo,
-  filterRepoIds: ['filter-repo-1', 'filter-repo-2', 'filter-repo-3']
-})
+export const filterOne = scaleCase(filterStore, ['acme/project-01'])
 
-export const filterMany = scaleCase({
-  repos: filterRepos,
-  worktreesByRepo: filterWorktreesByRepo,
-  filterRepoIds: filterRepos.map((filterRepo) => filterRepo.id)
-})
+export const filterThree = scaleCase(filterStore, [
+  'acme/project-01',
+  'acme/project-02',
+  'acme/project-03'
+])
+
+export const filterMany = scaleCase(filterStore, 'all')
 
 export const taskSelected = defineFixture({
   width: 900,

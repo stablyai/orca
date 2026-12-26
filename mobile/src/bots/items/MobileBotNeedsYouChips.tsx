@@ -97,11 +97,10 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
           <Text style={styles.detailsText}>
             {expanded ? t('common.hideDetails', 'Hide details') : t('common.details', 'Details')}
           </Text>
-          <ChevronDown
-            size={14}
-            color={colors.textSecondary}
-            style={expanded ? styles.chevronOpen : undefined}
-          />
+          {/* Rotate a View around the icon: a style on the icon turns its path out of its own box. */}
+          <View style={expanded ? styles.chevronOpen : undefined}>
+            <ChevronDown size={14} color={colors.textSecondary} />
+          </View>
         </Pressable>
       ) : null}
     </View>

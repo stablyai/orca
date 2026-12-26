@@ -1,11 +1,11 @@
-import { reportBrowserGuestVisibility } from '../browser-guest-activity'
+import { reportBrowserGuestVisibility } from '@/lib/browser/guest/browser-guest-activity'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
-import { refreshBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
-import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 import {
-  browserViewportPresetToOverride,
-  getBrowserViewportPreset
-} from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
+  readBrowserGuestId,
+  refreshBrowserGuestMetadata
+} from '@/lib/browser/guest/browser-guest-metadata-cache'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 import type {
   BrowserLoadError,
   BrowserViewportPresetId
@@ -17,23 +17,28 @@ import {
   BROWSER_GUEST_RECOVERY_ERROR_CODE,
   createBrowserPageGuestRecovery,
   type BrowserPageGuestRecovery
-} from '../recovery/browser-page-guest-recovery'
+} from '@/lib/browser/guest/browser-page-guest-recovery'
 import {
   isBrowserGuestDiscardPending,
   registeredWebContentsIds,
   webviewRegistry
-} from '../webview-registry'
-import { replacePersistentWebview } from '../browser-webview-disposal'
-import { browserPageExists } from '../../describe-page/browser-page-load-error'
+} from '@/lib/browser/guest/webview-registry'
+import { replacePersistentWebview } from '@/lib/browser/guest/browser-webview-disposal'
 import {
-  setBrowserPageAgentViewportSize,
-  setBrowserPageViewportPresetSize
-} from '../viewport/browser-page-viewport'
+  browserPageExists,
+  describeBrowserPageAttachFailure
+} from '../../describe-page/browser-page-load-error'
+import { reapplyBrowserPageViewportOnLoad } from '../viewport/browser-page-viewport-load-reapply'
 import type {
   BrowserPageRecoveryNavigationValidation,
   BrowserTabPageState
 } from '../../describe-page/browser-page-types'
-import { isBrowserPageAttachWaiting } from './browser-page-deferred-attach'
+import {
+  failedBrowserPageAttachments,
+  isBrowserPageAttachWaiting,
+  markBrowserPageExplicitAttachRetry,
+  observeBrowserPageAttachRecovery
+} from '@/lib/browser/guest/browser-page-deferred-attach'
 
 export type BrowserPageWebviewGuestSessionArgs = {
   webview: Electron.WebviewTag
@@ -87,19 +92,13 @@ export function createBrowserPageWebviewGuestSession({
     webContentsId: number
     promise: Promise<boolean | null>
   } | null = null
-  const readWebContentsId = (): number | null => {
-    try {
-      return webview.getWebContentsId()
-    } catch {
-      return null
-    }
-  }
+  let stopObservingAttach: (() => void) | undefined
   const ownsWebview = (): boolean =>
     !guestRecovery.isDisposed() &&
     webviewRef.current === webview &&
     webviewRegistry.get(browserTabId) === webview
   const ownsGuest = (webContentsId: number | null): boolean =>
-    webContentsId !== null && ownsWebview() && readWebContentsId() === webContentsId
+    webContentsId !== null && ownsWebview() && readBrowserGuestId(webview) === webContentsId
   const registerGuest = (webContentsId: number | null): Promise<boolean | null> => {
     if (webContentsId === null || !ownsGuest(webContentsId)) {
       return Promise.resolve(null)
@@ -139,7 +138,11 @@ export function createBrowserPageWebviewGuestSession({
   }
 
   const clearGuestRecoveryError = (): void => {
-    if (activeLoadFailureRef.current?.code !== BROWSER_GUEST_RECOVERY_ERROR_CODE) {
+    if (
+      activeLoadFailureRef.current?.code !== BROWSER_GUEST_RECOVERY_ERROR_CODE ||
+      failedBrowserPageAttachments.get(browserTabId)?.partition ===
+        webview.getAttribute('partition')
+    ) {
       return
     }
     activeLoadFailureRef.current = null
@@ -162,10 +165,8 @@ export function createBrowserPageWebviewGuestSession({
       if (!webview.isConnected) {
         return false
       }
-      let webContentsId: number
-      try {
-        webContentsId = webview.getWebContentsId()
-      } catch {
+      const webContentsId = readBrowserGuestId(webview)
+      if (webContentsId === null) {
         // Why: a reused webview can remount before dom-ready; only an identified guest can be declared missing.
         return null
       }
@@ -195,33 +196,50 @@ export function createBrowserPageWebviewGuestSession({
       return ownsGuest(webContentsId) ? repaired : null
     },
     replaceGuest: () => replacePersistentWebview(browserTabId),
+    onExplicitRetry: () => markBrowserPageExplicitAttachRetry(browserTabId, webview),
     onReplacementReady: () => setGuestRecoveryGeneration((generation) => generation + 1),
-    onRecoveryFailed: () => {
+    onRecoveryFailed: (reason) => {
+      const profile =
+        reason &&
+        useAppStore
+          .getState()
+          .browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]?.find(
+            (candidate) => candidate.partition === webview.getAttribute('partition')
+          )
       const loadError = {
         code: BROWSER_GUEST_RECOVERY_ERROR_CODE,
-        description: translate(
-          'browser.guestRecovery.failed',
-          'The browser page stopped unexpectedly. Retry to restore it.'
-        ),
+        description: reason
+          ? describeBrowserPageAttachFailure(reason, profile)
+          : translate(
+              'browser.guestRecovery.failed',
+              'The browser page stopped unexpectedly. Retry to restore it.'
+            ),
         validatedUrl: redactKagiSessionToken(
           browserTabUrlRef.current || addressBarValueRef.current || 'about:blank'
         )
       }
       activeLoadFailureRef.current = loadError
       onUpdatePageStateRef.current(browserTabId, { loading: false, loadError })
+      stopObservingAttach?.()
+      stopObservingAttach = observeBrowserPageAttachRecovery(browserTabId, webview, () => {
+        clearGuestRecoveryError()
+        // Rebind the same guest with a fresh recovery controller after failAttach required replacement.
+        setGuestRecoveryGeneration((generation) => generation + 1)
+      })
     },
     onRecoverySucceeded: clearGuestRecoveryError
   })
 
   const handleDidAttach = (): void => {
     // Why: register at attach since cert failures can precede dom-ready; the dom-ready path stays an idempotent fallback.
-    const webContentsId = readWebContentsId()
+    const webContentsId = readBrowserGuestId(webview)
     void registerGuest(webContentsId).then((registered) => {
       if (!ownsGuest(webContentsId)) {
         return
       }
       if (registered === true) {
         guestRecovery.confirmRegistration()
+        clearGuestRecoveryError()
       }
       syncBrowserAnnotationViewportBridge()
     })
@@ -233,12 +251,7 @@ export function createBrowserPageWebviewGuestSession({
     if (validateRecoveryAfterNavigation) {
       recoveryNavigationValidationRef.current = null
     }
-    let liveWebContentsId: number | null = null
-    try {
-      liveWebContentsId = webview.getWebContentsId()
-    } catch {
-      // Why: the guest can detach between dom-ready and registration.
-    }
+    const liveWebContentsId = readBrowserGuestId(webview)
     const queuedAnnotationViewportBridgeSync =
       liveWebContentsId === null || registeredWebContentsIds.get(browserTabId) !== liveWebContentsId
     if (queuedAnnotationViewportBridgeSync) {
@@ -269,20 +282,7 @@ export function createBrowserPageWebviewGuestSession({
     if (!queuedAnnotationViewportBridgeSync) {
       syncBrowserAnnotationViewportBridge()
     }
-    // Why: CDP viewport overrides are scoped to the debugger session and don't survive cross-origin nav, so reapply (idempotently) on dom-ready.
-    const presetId = viewportPresetIdRef.current
-    const preset = getBrowserViewportPreset(presetId)
-    // Why: reapply even null so CDP matches store state; setDeviceMetricsOverride persists across same-origin nav and would leave a stale viewport.
-    // The box resets with it, dropping an agent's viewport the reset clears.
-    setBrowserPageAgentViewportSize(browserTabId, null)
-    setBrowserPageViewportPresetSize(
-      browserTabId,
-      preset ? { width: preset.width, height: preset.height } : null
-    )
-    void window.api.browser.setViewportOverride({
-      browserPageId: browserTabId,
-      override: preset ? browserViewportPresetToOverride(preset) : null
-    })
+    reapplyBrowserPageViewportOnLoad(browserTabId, viewportPresetIdRef.current)
   }
 
   const handleGuestDestroyed = (): void => {
@@ -293,7 +293,13 @@ export function createBrowserPageWebviewGuestSession({
   }
 
   return {
-    guestRecovery,
+    guestRecovery: {
+      ...guestRecovery,
+      dispose: () => {
+        stopObservingAttach?.()
+        guestRecovery.dispose()
+      }
+    },
     handleDidAttach,
     handleDomReady,
     handleGuestDestroyed

@@ -5,8 +5,9 @@ import type { StructuredMailSendRow } from '../../db/messages/structured-mail-se
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
 import type { StructuredPointerTarget } from '../structured-pointer/structured-mailbox-pointer-delivery'
 import { structuredMailboxCustody } from '../routing/structured-session-mail-target'
+import { structuredTaskOwed } from './structured-task-owed'
 import { structuredMailWasDeliveredWhole } from './structured-mail-whole'
-import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import { reconcileLifecycleMessage } from '../../workers/lifecycle/lifecycle-reconciliation'
 import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import { sessionMailTaker } from '../../db/messages/mail-taker'
@@ -16,17 +17,18 @@ import {
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS,
-  AGENT_SESSION_OPERATION_FUTURE_SKEW_MS,
+  AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS,
   parseAgentSessionOperationTimestamp
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 /** A recorded send made again: under the same id when it was never admitted, or under a new one
  *  after a proven rejection and a later turn or /clear. */
-export type StructuredMailResend = { row: StructuredMailSendRow; renew: boolean }
+/** `probe`: a transient failure's due wave; only its oldest card is sent. */
+export type StructuredMailResend = { row: StructuredMailSendRow; renew: boolean; probe?: true }
 
 /** The host admits a new id only this young; past it a resend of a never-admitted send renews it. */
 const REUSABLE_OPERATION_AGE_MS =
-  AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS - AGENT_SESSION_OPERATION_FUTURE_SKEW_MS
+  AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS - AGENT_SESSION_OPERATION_TOMBSTONE_MARGIN_MS
 
 /** A mailbox nothing can own again: its Dispatch settled or is gone, or its Run is gone. */
 export function structuredMailboxEnded(
@@ -34,10 +36,12 @@ export function structuredMailboxEnded(
   db: OrchestrationDb | null | undefined
 ): boolean {
   if (mailboxHandle.startsWith('dispatch:')) {
-    const status = db?.getDispatchContextById?.(mailboxHandle.slice('dispatch:'.length))?.status
+    const status = db?.dispatches.getDispatchContextById(
+      mailboxHandle.slice('dispatch:'.length)
+    )?.status
     return status !== 'pending' && status !== 'dispatched'
   }
-  return mailboxHandle.startsWith('run:') && !db?.getRun?.(mailboxHandle.slice('run:'.length))
+  return mailboxHandle.startsWith('run:') && !db?.runs.getRun(mailboxHandle.slice('run:'.length))
 }
 
 /** The one authority every handover asks: whether this session may still be handed this mail now.
@@ -55,13 +59,13 @@ export function structuredMailOwed(input: {
 }): QueuedMessageOwed {
   const { db, mailboxHandle } = input
   try {
-    const delivery = db.getOutstandingMailboxDelivery?.(mailboxHandle)
+    const delivery = db.mailboxDeliveries.getOutstandingMailboxDelivery(mailboxHandle)
     const held = delivery?.id === input.claimedDeliveryId ? undefined : delivery?.messageIds
     // A card is owed only whole: one a check took part of goes back, and the rest is sent again.
     const here =
       input.messageIds.length > 0 &&
       input.messageIds.every(
-        (id) => !held?.includes(id) && db.areUnreadMessages(mailboxHandle, [id])
+        (id) => !held?.includes(id) && db.inbox.areUnreadMessages(mailboxHandle, [id])
       )
     if (!here || input.ended(mailboxHandle)) {
       return 'stale'
@@ -124,6 +128,9 @@ export class StructuredMailAuthority {
     db: OrchestrationDb | null,
     claimedDeliveryId?: string
   ): QueuedMessageOwed {
+    if (from.orchestration?.message === 'task') {
+      return structuredTaskOwed(from.orchestration.dispatchId, db)
+    }
     const mail = orchestrationMailNotice(from)
     if (!mail) {
       return 'owed'
@@ -185,7 +192,7 @@ function unreadAmong(db: OrchestrationDb | null, ids: readonly string[]): Set<st
 
 export function hasStructuredMailSends(db: OrchestrationDb | null, mailboxHandle: string): boolean {
   try {
-    return db?.hasStructuredMailSend(mailboxHandle) ?? false
+    return db?.structuredMailSends.hasStructuredMailSend(mailboxHandle) ?? false
   } catch {
     // A database closing under shutdown has nothing left to settle.
     return false
@@ -218,7 +225,7 @@ export function settleStructuredMailAttempt(
   retryRejected = false
 ) {
   const decision = { outstanding: false, released: false, resend: false, renew: false, wake: false }
-  const current = db.getStructuredMailSend(row.mailbox_handle, row.message_id)
+  const current = db.structuredMailSends.getStructuredMailSend(row.mailbox_handle, row.message_id)
   if (
     !current ||
     current.operation_id !== row.operation_id ||
@@ -231,12 +238,12 @@ export function settleStructuredMailAttempt(
   const taker = sessionMailTaker(row.session_id)
   // Taken whole, so read; or left unread, still with this chat when owed here, else with nobody.
   const retire = (consumed: boolean) =>
-    db.retireStructuredMailSend(
+    db.structuredMailSends.retireStructuredMailSend(
       row,
       consumed ? { read: true, taker } : { read: false, taker: owed === 'owed' ? taker : null }
     )
   const release = () => {
-    decision.released = db.releaseStructuredMailSend(row)
+    decision.released = db.structuredMailSends.releaseStructuredMailSend(row)
   }
   // A pointer or in-doubt send left the mail unread: hold it while custody is unreadable, and tell
   // its owner now when the chat lost the mailbox and can no longer `check` it.
@@ -247,17 +254,17 @@ export function settleStructuredMailAttempt(
     }
     retire(false)
     if (owed === 'stale') {
-      db.markAsUndelivered([row.message_id])
+      db.inbox.markAsUndelivered([row.message_id])
       decision.released = true
     }
   }
   switch (state.kind) {
     case 'accepted': {
-      const message = db.getMessageById(row.message_id)
+      const message = db.inbox.getMessageById(row.message_id)
       if (message) {
         reconcileLifecycleMessage(db, message)
       }
-      const corrected = db.getMessageById(row.message_id)
+      const corrected = db.inbox.getMessageById(row.message_id)
       if (
         corrected &&
         !corrected.read &&
@@ -276,10 +283,10 @@ export function settleStructuredMailAttempt(
       if (
         repoint &&
         owed === 'owed' &&
-        (db.getMessageById(row.message_id)?.whole_offer_operation_id === row.operation_id ||
+        (db.inbox.getMessageById(row.message_id)?.whole_offer_operation_id === row.operation_id ||
           repoint(row))
       ) {
-        decision.released = db.releaseStructuredMailSend(row, true)
+        decision.released = db.structuredMailSends.releaseStructuredMailSend(row, true)
         break
       }
       retireUnconsumed()
@@ -289,7 +296,7 @@ export function settleStructuredMailAttempt(
       break
     case 'rejected':
       if (state.cancelled) {
-        db.retireStructuredMailSend(row, { read: false, taker: null })
+        db.structuredMailSends.retireStructuredMailSend(row, { read: false, taker: null })
       } else if (owed === 'stale') {
         release()
       } else {
@@ -306,7 +313,7 @@ export function settleStructuredMailAttempt(
         release()
       } else if (observation.withdrawal === 'person' && owed === 'owed') {
         // The person removed it before the agent read it.
-        db.retireStructuredMailSend(row, {
+        db.structuredMailSends.retireStructuredMailSend(row, {
           read: true,
           taker: { kind: 'dropped', why: 'withdrawn' }
         })
@@ -327,9 +334,9 @@ export function settleStructuredMailAttempt(
       break
     case 'waiting':
     case 'unreadable': {
-      const unread = db.getMessageById(row.message_id)
+      const unread = db.inbox.getMessageById(row.message_id)
       if (unread && !unread.read && !unread.delivered_at) {
-        db.markAsDelivered([row.message_id], row.mailbox_handle)
+        db.inbox.markAsDelivered([row.message_id], row.mailbox_handle)
       }
       decision.outstanding = true
       decision.wake = owed === 'owed' && state.kind === 'waiting'

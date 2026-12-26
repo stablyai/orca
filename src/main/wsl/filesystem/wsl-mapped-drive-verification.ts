@@ -1,6 +1,6 @@
 /**
  * Keeps each drive letter's saved answer true without opening the drive: the classifier reads the
- * registry and the connection list, never the share, so a stopped distro stays stopped.
+ * registry and this logon's drive names, never the share, so a stopped distro stays stopped.
  */
 import { getCachedWslDistros } from '../discovery/distro-catalog'
 import {
@@ -10,10 +10,14 @@ import {
 } from '../discovery/wsl-installation'
 import { classifyDriveLetters, driveLetterClassifiedAt } from './drive-letter-kinds'
 import { wslMappedDriveLastKnownShare } from './wsl-mapped-drive-last-known'
+import {
+  isWslBackedPath,
+  isWslShare,
+  wslMappedDriveLetterForCheck
+} from './wsl-mapped-drive-last-known-read'
 
 // A drive remapped after this long is noticed by the next gate that reads a path on it.
 const REVERIFY_MAX_AGE_MS = 5 * 60_000
-const DRIVE_PATH = /^([A-Za-z]):(?:[\\/]|$)/
 const rechecking = new Set<string>()
 let dueLetters: string[] = []
 
@@ -31,27 +35,42 @@ export function noWslForMappedDrives(): boolean {
   return !mayHaveWsl(peekWslInstallation())
 }
 
+/** Verify the whole search path together. Even a stat on a WSL share can start its distro. */
+export async function windowsSearchPathMayReachWsl(paths: readonly string[]): Promise<boolean> {
+  if (paths.some(isWslBackedPath)) {
+    return true
+  }
+  const letters = paths.map(wslMappedDriveLetterForCheck).filter((letter) => letter !== null)
+  if (!letters.length || noWslForMappedDrives()) {
+    return false
+  }
+  const startedAt = Date.now()
+  await classifyDriveLetters(letters, undefined, REVERIFY_MAX_AGE_MS, startedAt)
+  return letters.some((letter) => {
+    if ((driveLetterClassifiedAt(letter) ?? -1) < startedAt) {
+      return true
+    }
+    const answer = wslMappedDriveLastKnownShare(letter, REVERIFY_MAX_AGE_MS)
+    return answer?.lookup !== 'read' || isWslShare(answer.share)
+  })
+}
+
 // An unreadable registry can't rule WSL out: an unanswered drive may map there.
 function mayHaveWsl(installation: ReturnType<typeof peekWslInstallation>): boolean {
   return installation === 'present' || (installation !== 'absent' && !wslServiceRegistryReadable())
 }
 
-function classifyLetters(letters: readonly string[]): Promise<void> {
+/** Re-reads where letters classified more than a few minutes ago map; never opens a drive. */
+export function reverifyWslMappedDriveLetters(letters: readonly string[]): Promise<void> {
   return classifyDriveLetters(letters, undefined, REVERIFY_MAX_AGE_MS).then(
     () => undefined,
     () => undefined
   )
 }
 
-/** The letter of a drive-letter path; null for C:, the system drive, which the classifier never asks. */
-function letterOf(path: string): string | null {
-  const letter = DRIVE_PATH.exec(path)?.[1]?.toUpperCase() ?? null
-  return letter === 'C' ? null : letter
-}
-
 /** Re-reads where `path`'s drive letter maps when its last classification is older than a few minutes. */
 export async function reverifyWslMappedDrive(path: string): Promise<void> {
-  const letter = process.platform === 'win32' ? letterOf(path) : null
+  const letter = process.platform === 'win32' ? wslMappedDriveLetterForCheck(path) : null
   if (letter) {
     await classifyDriveLetters([letter], undefined, REVERIFY_MAX_AGE_MS).catch(() => [])
   }
@@ -65,9 +84,9 @@ export async function reverifyWslMappedDrive(path: string): Promise<void> {
 export function recheckWslMappedDriveInBackground(
   path: string,
   now: number = Date.now(),
-  reverify: (letters: readonly string[]) => Promise<void> = classifyLetters
+  reverify: (letters: readonly string[]) => Promise<void> = reverifyWslMappedDriveLetters
 ): void {
-  const letter = process.platform === 'win32' ? letterOf(path) : null
+  const letter = process.platform === 'win32' ? wslMappedDriveLetterForCheck(path) : null
   const at = letter ? driveLetterClassifiedAt(letter) : undefined
   if (
     !letter ||
@@ -111,9 +130,19 @@ export async function classifyProjectDriveLetters(
   if (process.platform !== 'win32') {
     return
   }
-  const lettersOf = (paths: readonly string[]): string[] =>
-    paths.map(letterOf).filter((letter) => letter !== null)
-  const letters = [...new Set([...lettersOf(projectPaths), ...lettersOf(otherPaths)])]
+  const uniqueLetters = new Set<string>()
+  const addLetters = (paths: readonly string[]): void => {
+    for (const path of paths) {
+      const letter = wslMappedDriveLetterForCheck(path)
+      if (letter !== null) {
+        uniqueLetters.add(letter)
+      }
+    }
+  }
+  addLetters(projectPaths)
+  const projectLetters = [...uniqueLetters]
+  addLetters(otherPaths)
+  const letters = [...uniqueLetters]
   if (letters.length === 0) {
     return
   }
@@ -122,15 +151,15 @@ export async function classifyProjectDriveLetters(
     return !known || known.lookup === 'failed'
   }
   // An unreadable registry can't rule WSL out: ask the services, as an unanswered drive may map there.
-  if (mayHaveWsl(peekWslInstallation()) && lettersOf(projectPaths).some(unsettled)) {
+  if (mayHaveWsl(peekWslInstallation()) && projectLetters.some(unsettled)) {
     if (!noWslDistros(await readWslInstallation())) {
-      await classifyLetters(letters)
+      await reverifyWslMappedDriveLetters(letters)
     }
     return
   }
   // Every project letter is answered, or WSL isn't known here: nothing a read needs waits on this.
   void readWslInstallation().then(
-    (found) => (noWslDistros(found) ? undefined : classifyLetters(letters)),
+    (found) => (noWslDistros(found) ? undefined : reverifyWslMappedDriveLetters(letters)),
     () => undefined
   )
 }

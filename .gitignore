@@ -11,14 +11,22 @@ src/**/*.d.ts
 !src/renderer/src/env.d.ts
 !src/renderer/src/mermaid.d.ts
 !src/types/build-constants.d.ts
+!src/packages/xterm/typings/*.d.ts
+!src/packages/xterm/addons/*/typings/*.d.ts
+!src/packages/xterm/src/**/*.d.ts
+# Built from the vendored xterm source by `pnpm build:packages`.
+/src/packages/xterm/lib/
+/src/packages/xterm/headless/lib-headless/
+/src/packages/xterm/headless/source/
+/src/packages/xterm/headless/typings/
+/src/packages/xterm/addons/*/lib/
+/src/packages/xterm/.dist-build.lock
 
 node_modules/
 # Match symlinked installs too; the trailing-slash pattern only matches directories.
 node_modules
 
 dist/
-# The declarative sample ships its prebuilt bundle so it installs without a build step.
-!examples/plugins/hello-components/dist/
 dist-electron/
 out/
 /build/
@@ -31,6 +39,8 @@ native/windows-agent-hook/target/
 # node-gyp output for the Windows native addons; generated per host and ABI.
 native/windows-notifications/build/
 native/windows-notifications/bin/
+native/windows-power/build/
+native/windows-power/bin/
 native/windows-registry/build/
 native/windows-registry/bin/
 native/windows-security/build/
@@ -63,6 +73,7 @@ desktop.ini
 /.cache/vite/
 /.cache/vite.lock/
 /.cache/typecheck/
+/cloud/.cache/typecheck/
 /.cache/fixtures/
 /.cache/check-changed.json
 
@@ -101,12 +112,15 @@ docs/**
 !docs/bug-reproductions/
 !docs/bug-reproductions/**
 !docs/STYLEGUIDE.md
+!docs/ARCHITECTURE.md
 !docs/development.md
 !docs/styleguide/
 !docs/styleguide/**
 !docs/agents-md-refs/
 !docs/agents-md-refs/**
 !docs/mobile-terminal-shortcut-bar.md
+!docs/connectors/
+!docs/connectors/**
 
 .stably/*
 !.stably/docs/

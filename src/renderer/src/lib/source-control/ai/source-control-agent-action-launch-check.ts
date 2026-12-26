@@ -1,14 +1,24 @@
 import { buildAgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
-import { planAgentCliArgsSuffix } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
+import {
+  planAgentCliArgsSuffix,
+  resolveStartupShell,
+  type AgentStartupShell
+} from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { translate } from '@/i18n/i18n'
-import { resolveLocalWindowsAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
-import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 
 /** Validate user-fixable agent/arguments/input; the host’s agent.launch owns prompt delivery, never predictions here. */
 export type SourceControlLaunchCheckResult = { ok: true } | { ok: false; error: string }
+
+/** Where the agent runs, as the launch resolves it. */
+export type SourceControlLaunchHost = {
+  platform: NodeJS.Platform
+  // SSH installs the CLI shim as orca; never apply the local Linux orca-ide rename to remote launches.
+  isRemote: boolean
+  /** The execution host's startup shell; undefined means that platform's default. */
+  shell: AgentStartupShell | undefined
+}
 
 export function checkSourceControlAgentActionLaunch(args: {
   agent: TuiAgent | null
@@ -17,10 +27,8 @@ export function checkSourceControlAgentActionLaunch(args: {
   disabledAgents?: TuiAgent[]
   cmdOverrides?: Partial<Record<TuiAgent, string>>
   agentArgs?: string | null
-  platform?: NodeJS.Platform
-  terminalWindowsShell?: string | null
-  // SSH installs the CLI shim as orca; never apply the local Linux orca-ide rename to remote launches.
-  isRemote?: boolean
+  /** Null while the host's facts are withheld: its quoting is unknown, and the launch reports that host. */
+  launchHost: SourceControlLaunchHost | null
 }): SourceControlLaunchCheckResult {
   const agent = args.agent
   if (!agent) {
@@ -61,15 +69,11 @@ export function checkSourceControlAgentActionLaunch(args: {
     }
   }
 
-  const platform = args.platform ?? CLIENT_PLATFORM
-  const isRemote = args.isRemote ?? false
-  const shell =
-    resolveLocalWindowsAgentStartupShell({
-      platform,
-      isRemote,
-      terminalWindowsShell: args.terminalWindowsShell,
-      gitBashAvailable: isRemote ? undefined : readLocalGitBashAvailability()
-    }) ?? (platform === 'win32' ? 'powershell' : 'posix')
+  if (!args.launchHost) {
+    return { ok: true }
+  }
+  const { platform, isRemote } = args.launchHost
+  const shell = resolveStartupShell(platform, args.launchHost.shell)
   const plannedArgs = planAgentCliArgsSuffix(args.agentArgs, shell)
   if (!plannedArgs.ok) {
     return { ok: false, error: plannedArgs.error }

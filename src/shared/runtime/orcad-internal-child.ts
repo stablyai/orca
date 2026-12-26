@@ -2,6 +2,9 @@ import { basename } from 'node:path'
 
 export const ORCA_INTERNAL_CHILD_FLAG = '--orca-internal-child'
 
+/** First argument that makes any AOT program watch over one agent; every entry that can start one handles it. */
+export const PROVIDER_SUPERVISOR_ENTRY = 'provider-supervisor'
+
 export const ORCA_INTERNAL_CHILD_NAMES = [
   'cli',
   'daemon-entry',
@@ -9,10 +12,15 @@ export const ORCA_INTERNAL_CHILD_NAMES = [
   'session-scanner-service-entry',
   'computer-sidecar',
   'backend-entry',
+  'utility-worker-host-entry',
+  'plugin-host-entry',
+  'wsl-transcript-fs-process-entry',
   'run-script',
   'stdio-bridge',
   'read-readiness-pid',
-  'owner-admission'
+  'owner-admission',
+  'adopted-directory-probe',
+  'cross-ns-socket-probe'
 ] as const
 
 export type OrcaInternalChildName = (typeof ORCA_INTERNAL_CHILD_NAMES)[number]
@@ -34,7 +42,16 @@ const ENTRY_FILENAME_TO_CHILD_NAME: Readonly<Record<string, OrcaInternalChildNam
   'session-scanner-service-entry.ts': 'session-scanner-service-entry',
   'computer-sidecar.js': 'computer-sidecar',
   'computer-sidecar.cjs': 'computer-sidecar',
-  'computer-sidecar.ts': 'computer-sidecar'
+  'computer-sidecar.ts': 'computer-sidecar',
+  'utility-worker-host-entry.js': 'utility-worker-host-entry',
+  'utility-worker-host-entry.cjs': 'utility-worker-host-entry',
+  'utility-worker-host-entry.ts': 'utility-worker-host-entry',
+  'plugin-host-entry.js': 'plugin-host-entry',
+  'plugin-host-entry.cjs': 'plugin-host-entry',
+  'plugin-host-entry.ts': 'plugin-host-entry',
+  'wsl-transcript-fs-process-entry.js': 'wsl-transcript-fs-process-entry',
+  'wsl-transcript-fs-process-entry.cjs': 'wsl-transcript-fs-process-entry',
+  'wsl-transcript-fs-process-entry.ts': 'wsl-transcript-fs-process-entry'
 }
 
 export function isOrcaInternalChildName(value: string): value is OrcaInternalChildName {

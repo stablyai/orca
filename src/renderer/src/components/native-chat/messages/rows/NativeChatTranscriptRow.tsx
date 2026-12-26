@@ -1,4 +1,4 @@
-import type { BotChatIdentity } from '../../../bots/use-bot-chat-identity'
+import type { BotChatIdentity } from '../../../bots/chats/use-bot-chat-identity'
 import { memo, useCallback, useContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { cn } from '@/lib/class-names'
@@ -57,7 +57,6 @@ export type NativeChatTranscriptRowContext = {
   /** Opens a subagent's own view; absent where the transcript has none to open. */
   onOpenSubagent?: (agentId: string) => void
   onScrollMessageToTop: (element: HTMLElement) => void
-  readerAtEnd: () => boolean
   onRevealDiff: (target: NativeChatDiffTarget) => void
 }
 
@@ -137,8 +136,6 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   const marker = newRowsMarker ? (
     <NativeChatNewRowsMarker
       marker={newRowsMarker}
-      readerAtEnd={context.readerAtEnd}
-      onReveal={context.onScrollMessageToTop}
       className={newRowsMarkerSpacing(newRowsMarker.place, slot)}
     />
   ) : null

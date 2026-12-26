@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readStructuredAgentSessionItem } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
 import { structuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
@@ -12,7 +12,7 @@ import {
 import { nativeChatToolFullPayload } from '../../../../../../shared/native-chat/tools/native-chat-tool-output'
 import { nativeChatRowsInTranscriptOrder } from '../../subagents/native-chat-subagent-scope'
 import { NativeChatMarkdownImageOwnerContext } from '../../media/images/native-chat-markdown-image-owner'
-import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import type { NativeChatTurnRows } from '../../conversation/slots/use-native-chat-turn-membership'
 
 const NONE: NativeChatTurnOpenedPullRequests = {
@@ -51,7 +51,10 @@ export function useNativeChatTurnOpenedPullRequests(
   turns: NativeChatTurnRows | null,
   subagentRows: readonly NativeChatSubagentRow[]
 ): NativeChatTurnOpenedPullRequests {
-  const enabled = useAppStore((state) => state.settings?.nativeChatOpenedPullRequests !== false)
+  const enabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatOpenedPullRequests !== false
+  )
   const owner = useNativeChatVisualOwner()
   const [fullOutputs, setFullOutputs] = useState<{
     owner: typeof owner

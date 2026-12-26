@@ -9,7 +9,7 @@ type BotsRead = {
 }
 
 /** Whether this computer listens for asks from capable paired servers: some agent here can take one.
- *  With a server's switch off its first ask asks a person; with Not now its askers hear why. */
+ *  With a server's switch off its asks prompt a person. */
 export function listensForPairedServerAsks(runtime: BotsRead): boolean {
   return runtime.bots.enabled() && runtime.bots.list().some((bot) => !bot.paused)
 }

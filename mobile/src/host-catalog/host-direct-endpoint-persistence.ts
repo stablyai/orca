@@ -3,6 +3,7 @@ import {
   type HostDirectEndpointFields
 } from './host-direct-endpoint-refresh'
 import { mutateStoredHosts } from './host-list-mutation-queue'
+import { clearHostStaleRuntimeIds } from '../host-descriptors/direct-pairing-installations'
 import type { StoredHostProfile } from './host-profile'
 
 /** Mark the saved endpoint as the desktop's own when it lists it; resolves to the saved fields either way. */
@@ -16,14 +17,23 @@ export function markHostDirectEndpointListed(
 }
 
 /** Save an address the phone just authenticated to, only over the desktop-owned endpoint it replaces. */
-export function adoptHostDirectEndpoint(
+export async function adoptHostDirectEndpoint(
   hostId: string,
   replaced: string,
   endpoint: string
 ): Promise<HostDirectEndpointFields | null> {
-  return updateHostDirectEndpoint(hostId, (row) =>
-    row.directEndpointOrigin === 'host' && row.endpoint === replaced ? { ...row, endpoint } : row
-  )
+  let changedEndpoint = false
+  const saved = await updateHostDirectEndpoint(hostId, (row) => {
+    if (row.directEndpointOrigin === 'host' && row.endpoint === replaced) {
+      changedEndpoint = row.endpoint !== endpoint
+      return { ...row, endpoint }
+    }
+    return row
+  })
+  if (changedEndpoint) {
+    clearHostStaleRuntimeIds(hostId)
+  }
+  return saved
 }
 
 // Resolves to the saved fields afterwards, so a caller holding a stale copy converges; null once removed.

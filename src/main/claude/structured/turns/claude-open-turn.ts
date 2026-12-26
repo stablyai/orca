@@ -90,6 +90,10 @@ export class ClaudeOpenTurn {
     })
   }
 
+  get usageLimitAttempt(): object | undefined {
+    return this.current ?? undefined
+  }
+
   get id(): string | null {
     return this.current?.turnId ?? null
   }
@@ -213,8 +217,7 @@ export class ClaudeOpenTurn {
     if (this.current?.command && this.current.turnId === turnId) {
       this.usageLimitEvidence = null
       this.inputChoiceWorkObserved = false
-      this.current = null
-      this.cycleTurn = null
+      this.current = this.cycleTurn = null
     }
   }
 
@@ -252,9 +255,8 @@ export class ClaudeOpenTurn {
       stopped: stopped !== undefined && quotaEnd(stopped.end)
     }
     this.suppressReopenOnFailure(readings.ran || readings.stopped)
-    this.cycleWorkObserved = false
+    this.cycleWorkObserved = this.inputChoiceWorkObserved = false
     this.cycleTurn = null
-    this.inputChoiceWorkObserved = false
     this.usageLimitEvidence = null
     // End suppressed work even when no turn is open, at the real settle time.
     this.deps.endOpenWork(this.current?.sessionId ?? null, settled.completedAt, true)
@@ -269,8 +271,7 @@ export class ClaudeOpenTurn {
           quotaEnd: readings.stopped
         }
       )
-      this.current = null
-      this.cycleTurn = null
+      this.current = this.cycleTurn = null
     }
     this.deps.sink.setActivity?.(null)
   }

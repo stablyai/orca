@@ -2,10 +2,11 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
-  createMobileChatAttachmentReader,
-  TEXT_ATTACHMENT_HOST_UPDATE_ERROR
+  TEXT_ATTACHMENT_HOST_UPDATE_ERROR,
+  useMobileChatAttachmentReader,
+  useStableMobileChatAttachmentReader
 } from './mobile-chat-attachment-read'
-import { useMemo, useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
 import { NavBar } from '../../components/nav-bar/NavBar'
@@ -22,7 +23,7 @@ import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
 import { useThemedStyles } from '../../theme/themed-styles'
-import { recomputeOn } from '../../hooks/recompute-on'
+import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 
 const useAttachmentTextPreview = createAttachmentTextPreviewHook({
   useState,
@@ -38,15 +39,15 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
   const router = useWorkspaceRouteHandoff()
   const clipboard = useClipboardWriter()
   const path = params.absolutePath ?? ''
-  const connectedAt = client?.getLastConnectedAt()
-  const generation = client?.getGeneration?.()
-  const read = useMemo(
-    () =>
-      recomputeOn([connectedAt, generation, state], () => createMobileChatAttachmentReader(client)),
-    [client, connectedAt, generation, state]
-  )
+  const read = useMobileChatAttachmentReader(client, state)
+  const stableRead = useStableMobileChatAttachmentReader(read)
   const { source, revision, busy, error, setError, setBusy, demand, retry } =
-    useAttachmentTextPreview(path, read)
+    useAttachmentTextPreview(path, stableRead)
+  useRetryOnReadyResource(
+    client !== null && state === 'connected' ? read : null,
+    revision > 0 && error === '',
+    retry
+  )
   // Reserve envelope space, then validate actual JSON escaping before publishing to the phone clipboard.
   const smallCopy = source.size !== null && source.size + 4096 <= MOBILE_BRIDGE_MAX_FRAME_BYTES
   const copy = async () => {
@@ -57,10 +58,7 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
     setBusy(true)
     try {
       const text = await source.copyText()
-      if (
-        new TextEncoder().encode(JSON.stringify({ value: text })).length + 4096 >
-        MOBILE_BRIDGE_MAX_FRAME_BYTES
-      ) {
+      if (exceedsAttachmentClipboardFrame(text)) {
         throw new Error('Full Copy for this attachment needs the upcoming phone update.')
       }
       source.assertCurrent()
@@ -150,8 +148,19 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
   )
 }
 
+export function exceedsAttachmentClipboardFrame(text: string): boolean {
+  const budget = MOBILE_BRIDGE_MAX_FRAME_BYTES - 4096
+  // JSON escapes a UTF-16 unit to at most six bytes.
+  if (text.length * 6 + '{"value":""}'.length <= budget) {
+    return false
+  }
+  return new TextEncoder().encode(JSON.stringify({ value: text })).length > budget
+}
+
 export function formatAttachmentPreviewError(message: string, t: Translate): string {
   switch (message) {
+    case 'Attachment changed while it was loading.':
+      return t('chat.attachmentPreview.changed', 'Attachment changed while it was loading.')
     case 'Unreadable attachment reply. Try again.':
       return t(
         'chat.textAttachmentPreview.unreadableReply',

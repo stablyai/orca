@@ -1,6 +1,5 @@
 import { captureWorkspaceTerminalNoticeRemoval } from '../../../terminals/retirement/terminal-notice-removal'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { getTerminalActivationSpawnSuppression } from '../../../terminals/pty/terminal-activation-spawn-suppression'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
@@ -22,10 +21,11 @@ import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '../../../record-transitions/keyed-record-transitions'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createSetRenamingWorktreeId(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['setRenamingWorktreeId'] {
   return (request) => {
     set({
@@ -35,8 +35,8 @@ export function createSetRenamingWorktreeId(
 }
 
 export function createRemountTerminalTabForRecovery(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['remountTerminalTabForRecovery'] {
   return (tabId, request) => {
     const remountRequest: TerminalRecoveryRemountRequest = request ?? {
@@ -102,8 +102,8 @@ export function createRemountTerminalTabForRecovery(
 }
 
 export function createSettleTerminalTabRecovery(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['settleTerminalTabRecovery'] {
   return (tabId, generation, outcome) => {
     set((s) => {
@@ -124,22 +124,22 @@ export function createSettleTerminalTabRecovery(
 }
 
 export function createAllWorktrees(
-  _set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['allWorktrees'] {
   return () => Object.values(selectWorktreesByRepo(get())).flat()
 }
 
 export function createGetKnownWorktreeById(
-  _set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['getKnownWorktreeById'] {
   return (worktreeId, executionHostId) => findKnownWorktreeById(get(), worktreeId, executionHostId)
 }
 
 export function createPurgeWorktreeTerminalState(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['purgeWorktreeTerminalState'] {
   return (worktreeTargets) => {
     const purgeableWorktreeTargets = worktreeTargets.filter((target) => {

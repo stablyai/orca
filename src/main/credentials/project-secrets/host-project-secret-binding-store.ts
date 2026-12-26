@@ -11,16 +11,25 @@ import {
   type HostProjectSecretBinding,
   type HostSecretBindingValue,
   type ProjectSecretBindingSummary,
-  type ProjectSecretCheckEntry
+  type ProjectSecretCheckEntry,
+  type ProjectSecretReadinessResult
 } from '../../../shared/project/secrets/project-secret-types'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
+import { foldLegacyRemoteBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
 import {
   sealProjectSecretString,
   unsealProjectSecretString,
   writePrivateSecretStoreFile
 } from './project-secret-sealing'
+
+type ProjectSecretRead = {
+  projectId: string
+  declarations: readonly ProjectSecretDeclaration[]
+  connectors?: ProjectSecretConnectorsConfig
+  fresh?: boolean
+}
 
 type PersistedSecretBindingsFile = {
   version: 1
@@ -75,6 +84,7 @@ function emptyFile(): PersistedSecretBindingsFile {
  * All literal secrets are sealed via the host SecretStore and never cross IPC/RPC. */
 export class HostProjectSecretBindingStore {
   private readonly resolver: ProjectSecretResolver
+  private publishing: readonly string[] = []
   private writeQueue: Promise<void> = Promise.resolve()
 
   private runSerializedWrite<T>(task: () => Promise<T>): Promise<T> {
@@ -115,7 +125,7 @@ export class HostProjectSecretBindingStore {
         )
         return {
           version: 1,
-          bindings,
+          bindings: foldLegacyRemoteBindings(bindings),
           sealedBlobs:
             record.sealedBlobs && typeof record.sealedBlobs === 'object' ? record.sealedBlobs : {}
         }
@@ -126,8 +136,15 @@ export class HostProjectSecretBindingStore {
     return emptyFile()
   }
 
-  private async writeFile(data: PersistedSecretBindingsFile): Promise<void> {
-    await writePrivateSecretStoreFile(this.getFilePath(), JSON.stringify(data, null, 2))
+  private async writeFile(data: PersistedSecretBindingsFile, ...ids: string[]): Promise<void> {
+    // The rename can be visible while the serialized writer is still syncing the directory.
+    this.publishing = ids
+    try {
+      await writePrivateSecretStoreFile(this.getFilePath(), JSON.stringify(data, null, 2))
+    } finally {
+      this.publishing = []
+      ids.forEach((id) => this.resolver.invalidate(id))
+    }
   }
 
   async listSummaries(projectId: string): Promise<ProjectSecretBindingSummary[]> {
@@ -213,8 +230,7 @@ export class HostProjectSecretBindingStore {
         ),
         nextBinding
       ]
-      await this.writeFile(data)
-      this.resolver.invalidate(input.projectId)
+      await this.writeFile(data, input.projectId)
       return summarizeSecretBinding(nextBinding)
     })
   }
@@ -222,36 +238,29 @@ export class HostProjectSecretBindingStore {
   deleteBinding(projectId: string, name: string): Promise<boolean> {
     return this.runSerializedWrite(async () => {
       const data = await this.readFile()
-      const target = data.bindings.find(
-        (entry) => entry.projectId === projectId && entry.name === name
-      )
-      if (!target) {
+      const taken = takeBindingWithShadows(data.bindings, projectId, name)
+      if (taken.removed.length === 0) {
         return false
       }
-      if (target.value.kind === 'host-vault') {
-        delete data.sealedBlobs[target.value.sealedRef]
+      for (const target of taken.removed) {
+        if (target.value.kind === 'host-vault') {
+          delete data.sealedBlobs[target.value.sealedRef]
+        }
       }
-      data.bindings = data.bindings.filter(
-        (entry) => !(entry.projectId === projectId && entry.name === name)
-      )
-      await this.writeFile(data)
-      this.resolver.invalidate(projectId)
+      data.bindings = taken.kept
+      await this.writeFile(data, projectId, taken.foldedProjectId)
       return true
     })
   }
 
+  bindingGeneration(projectId: string): string | undefined {
+    return this.publishing.includes(projectId) ? undefined : this.resolver.generationFor(projectId)
+  }
+
   /** Resolve secret values on the executing host. Never send the returned env across IPC. */
-  async resolveEnv(args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    connectors?: ProjectSecretConnectorsConfig
-    stage?: 'build' | 'runtime' | 'all'
-    fresh?: boolean
-  }): Promise<{
-    ready: boolean
-    resolvedEnv: Record<string, string>
-    entries: ProjectSecretCheckEntry[]
-  }> {
+  async resolveEnv(
+    args: ProjectSecretRead & { stage?: 'build' | 'runtime' | 'all' }
+  ): Promise<ProjectSecretReadinessResult> {
     if (args.declarations.length === 0) {
       return { ready: true, resolvedEnv: {}, entries: [] }
     }
@@ -307,12 +316,7 @@ export class HostProjectSecretBindingStore {
   }
 
   /** Check secret readiness fail-closed; strips plaintext resolvedEnv before crossing IPC. */
-  async checkReadiness(args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    connectors?: ProjectSecretConnectorsConfig
-    fresh?: boolean
-  }): Promise<ProjectSecretsReadinessSummary> {
+  async checkReadiness(args: ProjectSecretRead): Promise<ProjectSecretsReadinessSummary> {
     const result = await this.resolveEnv({ ...args, stage: 'all' })
     const protectionGap = hasSecretStore()
       ? getSecretStore().describeProtectionGap()

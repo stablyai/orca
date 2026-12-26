@@ -4,8 +4,17 @@
 import type { FolderWorkspace } from './folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { Repo } from '../repository/repo-types'
+import {
+  buildProjectGroupChildIndex,
+  collectProjectGroupSubtreeIds
+} from '../project/groups/project-groups'
 import { isPathInsideOrEqual } from '../file-access/cross-platform-path'
-import { getProjectGroupSubtreeIds } from '../project/groups/project-groups'
+import {
+  type FolderHostGroupIndex,
+  type FolderHostGroup,
+  normalizeFolderHostGroups,
+  type CatalogGroups
+} from './folder-host-group-index'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -37,15 +46,8 @@ export type FolderHostWorkspace = Pick<FolderWorkspace, 'id' | 'projectGroupId'>
 }
 
 export type FolderHostCatalog<R extends FolderHostRepo = Repo> = {
-  folderWorkspaces: readonly (Pick<FolderWorkspace, 'id' | 'folderPath' | 'projectGroupId'> & {
-    connectionId?: string | null
-    executionHostId?: string | null
-  })[]
-  projectGroups: readonly (Pick<ProjectGroup, 'id'> & {
-    parentGroupId: string | null
-    connectionId?: string | null
-    executionHostId?: string | null
-  })[]
+  folderWorkspaces: readonly (FolderHostWorkspace & Pick<FolderWorkspace, 'folderPath'>)[]
+  projectGroups: readonly FolderHostGroup[]
   repos: readonly R[]
 }
 
@@ -64,29 +66,28 @@ function getRepoScopeConnectionId(repo: FolderHostRepo): string | null {
   return host?.kind === 'ssh' ? host.targetId : normalizeHostPart(repo.connectionId)
 }
 
-function getFolderScopeCandidateRepos<R extends FolderHostRepo>(args: {
-  folderPath?: string
-  projectGroupId: string
-  connectionId: string | null
-  projectGroups: FolderHostCatalog<R>['projectGroups']
-  repos: readonly R[]
-}): R[] {
-  const groupIds = getProjectGroupSubtreeIds(args.projectGroups, args.projectGroupId)
+function getFolderScopeCandidateRepos<R extends FolderHostRepo>(
+  state: FolderHostCatalog<R>,
+  { folderPath, projectGroupId }: FolderHostWorkspace,
+  connectionId: string | null,
+  children = buildProjectGroupChildIndex(state.projectGroups)
+): R[] {
+  const groupIds = collectProjectGroupSubtreeIds(children, projectGroupId)
   // Classify once rather than reading projectGroupId in two filters before the same path predicate.
   const groupRepos: R[] = []
   const pathRepos: R[] = []
-  for (const repo of args.repos) {
+  for (const repo of state.repos) {
     const projectGroupId = repo.projectGroupId
     if (typeof projectGroupId === 'string' && groupIds.has(projectGroupId)) {
       groupRepos.push(repo)
-    } else if (args.folderPath && repo.path && isPathInsideOrEqual(args.folderPath, repo.path)) {
+    } else if (folderPath && repo.path && isPathInsideOrEqual(folderPath, repo.path)) {
       pathRepos.push(repo)
     }
   }
-  if (args.connectionId) {
+  if (connectionId) {
     return [
       ...groupRepos,
-      ...pathRepos.filter((repo) => getRepoScopeConnectionId(repo) === args.connectionId)
+      ...pathRepos.filter((repo) => getRepoScopeConnectionId(repo) === connectionId)
     ]
   }
   if (groupRepos.length === 0) {
@@ -105,24 +106,22 @@ export function findFolderWorkspaceCandidateRepos<R extends FolderHostRepo>(
   folderWorkspaceId: string
 ): R[] {
   const rows = state.folderWorkspaces.filter((entry) => entry.id === folderWorkspaceId)
-  return rows.length === 1 ? candidateReposForFolder(state, rows[0]) : []
+  if (rows.length !== 1) {
+    return []
+  }
+  const groups = state.projectGroups.filter((group) => group.id === rows[0].projectGroupId)
+  return getFolderScopeCandidateRepos(state, rows[0], folderScopeConnectionId(rows[0], groups))
 }
 
-function candidateReposForFolder<R extends FolderHostRepo>(
-  state: FolderHostCatalog<R>,
-  workspace: FolderHostWorkspace
-): R[] {
-  const groups = state.projectGroups.filter((entry) => entry.id === workspace.projectGroupId)
+function folderScopeConnectionId(
+  workspace: FolderHostWorkspace,
+  groups: readonly FolderHostGroup[]
+): string | null {
   const connections = new Set(groups.map(getRepoScopeConnectionId))
-  return getFolderScopeCandidateRepos({
-    folderPath: workspace.folderPath,
-    projectGroupId: workspace.projectGroupId,
-    connectionId:
-      normalizeHostPart(workspace.connectionId) ??
-      (connections.size === 1 ? [...connections][0] : null),
-    projectGroups: state.projectGroups,
-    repos: state.repos
-  })
+  return (
+    normalizeHostPart(workspace.connectionId) ??
+    (connections.size === 1 ? [...connections][0] : null)
+  )
 }
 
 export function resolveFolderWorkspaceHost<R extends FolderHostRepo>(
@@ -137,26 +136,27 @@ export function resolveFolderWorkspaceHost<R extends FolderHostRepo>(
       : resolveFolderWorkspaceRowHost(state, rows[0])
 }
 
+function hasExplicitHost(row: FolderHostRepo): boolean {
+  return Boolean(parseExecutionHostId(row.executionHostId) || normalizeHostPart(row.connectionId))
+}
+
 export function resolveFolderWorkspaceRowHost<R extends FolderHostRepo>(
   state: FolderHostCatalog<R>,
-  workspace: FolderHostWorkspace
+  workspace: FolderHostWorkspace,
+  groups: readonly FolderHostGroup[] = state.projectGroups.filter(
+    (g) => g.id === workspace.projectGroupId
+  ),
+  children?: FolderHostGroupIndex['children']
 ): FolderWorkspaceHost {
-  const groups = state.projectGroups.filter((entry) => entry.id === workspace.projectGroupId)
   const groupHosts = new Set(groups.map(getRepoExecutionHostId))
   const explicitHost =
     parseExecutionHostId(workspace.executionHostId) ??
     (!normalizeHostPart(workspace.connectionId) &&
     groupHosts.size === 1 &&
-    groups.some(
-      (group) =>
-        parseExecutionHostId(group.executionHostId) || normalizeHostPart(group.connectionId)
-    )
+    groups.some(hasExplicitHost)
       ? parseExecutionHostId([...groupHosts][0])
       : null)
-  const scopeConnections = new Set(groups.map(getRepoScopeConnectionId))
-  const scopeConnectionId =
-    normalizeHostPart(workspace.connectionId) ??
-    (scopeConnections.size === 1 ? [...scopeConnections][0] : null)
+  const scopeConnectionId = folderScopeConnectionId(workspace, groups)
   switch (explicitHost?.kind) {
     case 'ssh':
       return { kind: 'ssh', targetId: explicitHost.targetId }
@@ -174,7 +174,7 @@ export function resolveFolderWorkspaceRowHost<R extends FolderHostRepo>(
   if (!normalizeHostPart(workspace.connectionId) && groupHosts.size > 1) {
     return { kind: 'ambiguous' }
   }
-  const candidateRepos = candidateReposForFolder(state, workspace)
+  const candidateRepos = getFolderScopeCandidateRepos(state, workspace, scopeConnectionId, children)
   let hasLocalRepo = false
   const connectionIds = new Set<string>()
   for (const repo of candidateRepos) {
@@ -204,8 +204,7 @@ export function resolveFolderWorkspaceRowHost<R extends FolderHostRepo>(
 
 export type QualifiedFolderHostState<W extends FolderHostWorkspace = FolderHostWorkspace> = {
   folderWorkspaces?: readonly W[]
-  projectGroups?: readonly (Pick<ProjectGroup, 'id' | 'connectionId' | 'executionHostId'> &
-    Partial<Pick<ProjectGroup, 'parentGroupId'>>)[]
+  projectGroups?: CatalogGroups
   repos?: readonly FolderHostRepo[]
 }
 
@@ -226,33 +225,31 @@ export type QualifiedFolderWorkspaceResult<W extends FolderHostWorkspace> =
 export function resolveQualifiedFolderWorkspaceResult<W extends FolderHostWorkspace>(
   state: QualifiedFolderHostState<W>,
   folderWorkspaceId: string,
-  requiredHostId?: ExecutionHostId
+  requiredHostId?: ExecutionHostId,
+  index?: FolderHostGroupIndex,
+  foldersById?: ReadonlyMap<string, readonly W[]>
 ): QualifiedFolderWorkspaceResult<W> {
-  const rows =
-    state.folderWorkspaces?.filter((workspace) => workspace.id === folderWorkspaceId) ?? []
+  const rows = foldersById
+    ? (foldersById.get(folderWorkspaceId) ?? [])
+    : (state.folderWorkspaces?.filter((workspace) => workspace.id === folderWorkspaceId) ?? [])
   let underivable = false
   const matches = rows.flatMap((workspace) => {
-    const groups = state.projectGroups?.filter((group) => group.id === workspace.projectGroupId)
-    const explicit =
-      parseExecutionHostId(workspace.executionHostId) ||
-      normalizeHostPart(workspace.connectionId) ||
-      groups?.some(
-        (group) =>
-          parseExecutionHostId(group.executionHostId) || normalizeHostPart(group.connectionId)
-      )
+    const direct = index && (index.byId.get(workspace.projectGroupId) ?? [])
+    const groups =
+      direct ?? state.projectGroups?.filter((group) => group.id === workspace.projectGroupId)
+    const explicit = hasExplicitHost(workspace) || groups?.some(hasExplicitHost)
     const incomplete = !explicit && (!state.projectGroups || !state.repos || !workspace.folderPath)
     const host = incomplete
       ? { kind: 'ambiguous' as const }
       : resolveFolderWorkspaceRowHost(
           {
             folderWorkspaces: [],
-            projectGroups: (state.projectGroups ?? []).map((group) => ({
-              ...group,
-              parentGroupId: group.parentGroupId ?? null
-            })),
+            projectGroups: index?.groups ?? normalizeFolderHostGroups(state.projectGroups ?? []),
             repos: state.repos ?? []
           },
-          workspace
+          workspace,
+          direct,
+          index?.children
         )
     const hostId: ExecutionHostId | null =
       host.kind === 'local'
@@ -307,9 +304,11 @@ export function findLocalFolderWorkspaceRuntimeRepo(
   folderWorkspaceId: string,
   selectedFolder?: FolderWorkspace
 ): Repo | undefined {
+  // Why named fields: renderer callers pass the whole store, too costly to spread per pane.
   const scoped = {
-    ...state,
-    folderWorkspaces: selectedFolder ? [selectedFolder] : state.folderWorkspaces
+    folderWorkspaces: selectedFolder ? [selectedFolder] : state.folderWorkspaces,
+    projectGroups: state.projectGroups,
+    repos: state.repos
   }
   const result = resolveQualifiedFolderWorkspaceResult(scoped, folderWorkspaceId)
   if (result.kind !== 'selected' || result.value.hostId !== LOCAL_EXECUTION_HOST_ID) {

@@ -1,4 +1,38 @@
 import { join } from 'node:path'
+import { getWindowsPackageManagerBinDirectories } from './windows-append-only-seed-dirs'
+
+export function getBaseVersionManagerDirectories(
+  platform: NodeJS.Platform,
+  homePath: string,
+  fnmDirectories: string[]
+): string[] {
+  const dirs = [
+    join(homePath, '.volta', 'bin'),
+    join(homePath, '.asdf', 'shims'),
+    ...fnmDirectories,
+    join(homePath, '.local', 'share', 'mise', 'shims'),
+    join(homePath, '.local', 'bin')
+  ]
+  if (platform === 'win32') {
+    // Official standalone Windows installers (Claude, Codex, Antigravity, Qwen) absent from GUI PATH until restart.
+    dirs.push(
+      join(homePath, 'AppData', 'Local', 'Programs', 'OpenAI', 'Codex', 'bin'),
+      join(homePath, 'AppData', 'Local', 'agy', 'bin'),
+      join(homePath, 'AppData', 'Local', 'qwen-code', 'bin'),
+      ...getWindowsPackageManagerBinDirectories(homePath)
+    )
+  } else {
+    // pnpm global bins vary by platform, unlike npm’s ~/.local/bin.
+    dirs.push(
+      platform === 'darwin'
+        ? join(homePath, 'Library', 'pnpm')
+        : join(homePath, '.local', 'share', 'pnpm'),
+      join(homePath, '.yarn', 'bin')
+    )
+  }
+  dirs.push(join(homePath, '.bun', 'bin'))
+  return dirs
+}
 
 /** Lookup-only fallback: prepending system dirs to inherited PATH would reorder the user’s binaries (#18234).
  * Keep system-block order aligned with patchPackagedProcessPath/POSIX_VERSION_MANAGER_BIN_DIRS; cross-block precedence differs

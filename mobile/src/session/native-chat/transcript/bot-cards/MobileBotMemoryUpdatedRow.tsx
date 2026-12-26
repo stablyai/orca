@@ -1,20 +1,28 @@
-import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ChevronRight } from 'lucide-react-native'
+import { Text } from 'react-native'
+import { Brain, PenLine, Plus, X } from 'lucide-react-native'
 import {
   BOT_MEMORY_UPDATED_COPY as COPY,
   botMemoryUpdatedRows,
   botMemoryUpdatedSummary,
   type BotMemoryUpdatedNote,
   type BotMemoryUpdatedRow
-} from '../../../../../../src/shared/bots/bot-memory-updated-note'
+} from '../../../../../../src/shared/bots/soul-memory/bot-memory-updated-note'
+import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
-import { useBotPanelOpener } from '../../../../bots/bot-item-open'
+import { useBotPanelOpener } from '../../../../bots/items/bot-item-open'
+import {
+  MobileNativeChatDetailsSheet,
+  MobileNativeChatSheetButton,
+  MobileNativeChatSheetGroups,
+  useMobileNativeChatDetailsSheet,
+  type MobileNativeChatSheetClose
+} from '../kit/MobileNativeChatDetailsSheet'
+import { NOTIFICATION_MARK } from '../kit/MobileNativeChatNotificationRow'
+import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
 
 function changeLabel(change: BotMemoryUpdatedRow['change'], t: Translate): string {
   switch (change) {
@@ -27,46 +35,35 @@ function changeLabel(change: BotMemoryUpdatedRow['change'], t: Translate): strin
   }
 }
 
-/** A quiet line that folds open to the bot's memory changes, and Open memory, as the desktop's. */
-export function MobileBotMemoryUpdatedRow({
+/** What a memory update added, changed and removed, and the way to the memory itself. */
+export function MobileBotMemoryChanges({
   note,
-  cardId,
-  fontScale
+  close
 }: {
   note: BotMemoryUpdatedNote
-  /** The transcript row carrying it, so its fold outlives the row. */
-  cardId: string
-  fontScale: number
+  close: MobileNativeChatSheetClose
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const [open, setOpen] = useMobileNativeChatDisclosure(`bot-memory:${cardId}`, false)
   const panel = useBotPanelOpener(note.botId)
-  const Chevron = open ? ChevronDown : ChevronRight
-  const meta = scaledType(typography.metaSize, fontScale)
+  const glyph = (change: BotMemoryUpdatedRow['change']) =>
+    change === 'added' ? (
+      <Plus size={16} strokeWidth={2.4} color={colors.statusGreen} />
+    ) : change === 'removed' ? (
+      <X size={16} strokeWidth={2.4} color={colors.statusRed} />
+    ) : (
+      <PenLine size={16} strokeWidth={2.2} color={colors.textSecondary} />
+    )
   return (
-    <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen(!open)}
-        hitSlop={8}
-        style={styles.line}
-      >
-        <Text style={[styles.summary, scaledType(typography.bodySize, fontScale)]}>
-          {botMemoryUpdatedSummary(note)}
-        </Text>
-        <Chevron size={14} color={colors.textMuted} />
-      </Pressable>
-      {open ? (
-        <View style={styles.changes}>
-          {botMemoryUpdatedRows(note).map((row) => (
-            <Text
-              key={`${row.change}:${row.key}`}
-              style={[styles.value, scaledType(typography.bodySize, fontScale)]}
-            >
-              <Text style={[styles.label, meta]}>{`${changeLabel(row.change, t)}  `}</Text>
+    <MobileNativeChatSheetGroups>
+      <ListGroup>
+        {botMemoryUpdatedRows(note).map((row) => (
+          <ListRow
+            key={`${row.change}:${row.key}`}
+            leading={glyph(row.change)}
+            title={row.text}
+            titleContent={
               <Text
                 style={[
                   row.change === 'removed' && styles.removed,
@@ -75,45 +72,64 @@ export function MobileBotMemoryUpdatedRow({
               >
                 {row.text}
               </Text>
-            </Text>
-          ))}
-          {note.otherChanges > 0 ? (
-            <Text style={[styles.value, scaledType(typography.bodySize, fontScale)]}>
-              {t('chat.botCards.memory.indexChanged', COPY.indexChanged)}
-            </Text>
-          ) : null}
-          {panel ? (
-            <Pressable
-              accessibilityRole="link"
-              onPress={() => panel.open({ settings: 'memory' })}
-              hitSlop={8}
-              style={styles.openMemory}
-            >
-              <Text style={[styles.openMemoryText, meta]}>
-                {t('chat.botCards.memory.openMemory', COPY.openMemory)}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
+            }
+            wrapTitle
+            accessible
+            accessibilityLabel={`${changeLabel(row.change, t)}: ${row.text}`}
+          />
+        ))}
+        {note.otherChanges > 0 ? (
+          <ListRow
+            key="index"
+            leading={glyph('noteChanged')}
+            title={t('chat.botCards.memory.indexChanged', COPY.indexChanged)}
+            wrapTitle
+          />
+        ) : null}
+      </ListGroup>
+      {panel ? (
+        <MobileNativeChatSheetButton
+          label={t('chat.botCards.memory.openMemory', COPY.openMemory)}
+          onPress={() => close(() => panel.open({ settings: 'memory' }))}
+        />
       ) : null}
-    </View>
+    </MobileNativeChatSheetGroups>
+  )
+}
+
+/** The bot's memory changes as one line; tapping it opens what changed in a sheet. */
+export function MobileBotMemoryUpdatedRow({
+  note,
+  cardId,
+  fontScale
+}: {
+  note: BotMemoryUpdatedNote
+  cardId: string
+  fontScale: number
+}): React.JSX.Element {
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const sheet = useMobileNativeChatDetailsSheet()
+  return (
+    <>
+      <MobileNativeChatSettledLine
+        icon={<Brain size={NOTIFICATION_MARK} strokeWidth={2} color={colors.textMuted} />}
+        label={botMemoryUpdatedSummary(note, t)}
+        onPress={sheet.show}
+        fontScale={fontScale}
+        testID={`bot-memory-updated:${cardId}`}
+      />
+      <MobileNativeChatDetailsSheet
+        sheet={sheet}
+        title={t('components.native-chat.memoryUpdated.title', 'Memory updated')}
+      >
+        <MobileBotMemoryChanges note={note} close={sheet.close} />
+      </MobileNativeChatDetailsSheet>
+    </>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start' },
-  summary: { color: colors.textMuted, flexShrink: 1 },
-  changes: {
-    marginTop: spacing.xs,
-    paddingLeft: spacing.md,
-    borderLeftWidth: 2,
-    borderLeftColor: colors.borderSubtle,
-    gap: spacing.xs
-  },
-  value: { color: colors.textPrimary },
-  label: { color: colors.textMuted },
-  removed: { textDecorationLine: 'line-through' },
-  mono: { fontFamily: typography.monoFamily, fontSize: typography.metaSize },
-  openMemory: { alignSelf: 'flex-start' },
-  openMemoryText: { color: colors.textMuted, textDecorationLine: 'underline' }
+  removed: { textDecorationLine: 'line-through', color: colors.textSecondary },
+  mono: { fontFamily: typography.monoFamily, fontSize: typography.metaSize }
 }))

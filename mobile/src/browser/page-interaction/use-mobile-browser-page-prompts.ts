@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AppState } from 'react-native'
 import { canOpenExternalLink, openExternalLink } from '../../platform/external-links/external-link'
+import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { translate } from '../../i18n/mobile-i18n'
+import { writeMobileStreamedClipboardText } from './mobile-browser-streamed-clipboard'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   BrowserPagePromptRequest,
@@ -20,10 +23,16 @@ type PageEvent = {
   type?: unknown
   request?: MobileBrowserPagePromptRequest
   requestId?: unknown
+  text?: unknown
   download?: { savePath?: unknown; claimLabel?: unknown; status?: unknown }
 }
 
-const PROMPT_KINDS: ReadonlySet<string> = new Set(['site-permission', 'http-auth', 'external-app'])
+const PROMPT_KINDS: ReadonlySet<string> = new Set([
+  'cookie-import',
+  'site-permission',
+  'http-auth',
+  'external-app'
+])
 
 /** A host page's link the phone may open; never the app's own `orca:` links. */
 function phoneCanOpen(url: string | undefined): url is string {
@@ -58,8 +67,13 @@ export function useMobileBrowserPagePrompts(args: {
 }) {
   const { client, onToast } = args
   const [prompt, setPrompt] = useState<MobileBrowserPagePromptState | null>(null)
+  const clipboard = useClipboardWriter()
   // Read at event time, so the stream that calls handlePageEvent never restarts for a new toast callback.
+  const clipboardRef = useRef(clipboard)
   const onToastRef = useRef(onToast)
+  useEffect(() => {
+    clipboardRef.current = clipboard
+  }, [clipboard])
   useEffect(() => {
     onToastRef.current = onToast
   }, [onToast])
@@ -80,6 +94,16 @@ export function useMobileBrowserPagePrompts(args: {
     }
     if (event.type === 'pagePromptClosed') {
       setPrompt((current) => (current?.request.requestId === event.requestId ? null : current))
+      return true
+    }
+    if (event.type === 'clipboardWrite') {
+      if (AppState.currentState === 'active') {
+        void writeMobileStreamedClipboardText(
+          { clipboardText: event.text },
+          clipboardRef.current,
+          onToastRef.current
+        )
+      }
       return true
     }
     // An ended stream no longer hears the close or may answer; the next stream gets it replayed.
@@ -122,7 +146,7 @@ export function useMobileBrowserPagePrompts(args: {
         answered = false
       }
       // A refused decline would trap the pane under the card; the host times it out anyway.
-      if (!answered && value !== null && value !== 'block') {
+      if (!answered && value !== null && value !== 'block' && value !== 'deny') {
         setPrompt((open) =>
           open?.request.requestId === request.requestId
             ? {

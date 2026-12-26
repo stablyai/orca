@@ -5,6 +5,7 @@ import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { useTranslate } from '@/i18n/use-translate'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 
@@ -51,7 +52,14 @@ export function TerminalFontSizeSetting({
         'auto.components.settings.TerminalFontSizeSetting.0f4c92e595',
         'Default terminal font size for new panes and live updates.'
       )}
-      keywords={['terminal', 'typography', 'text size']}
+      keywords={searchKeywords(
+        [
+          ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+          ['auto.components.settings.terminal.search.103cdb862f', 'typography'],
+          ['auto.components.settings.terminal.search.33031c1465', 'text size']
+        ],
+        t
+      )}
       forceVisible={forceVisible}
     >
       <SettingsRow

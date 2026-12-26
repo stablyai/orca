@@ -14,9 +14,11 @@ import {
 } from '../../../../src/shared/browser/certificate-trust/browser-certificate-failure-match'
 import type { MobileCertificateProceedFailure } from '../certificate/mobile-browser-certificate-proceed'
 import {
+  BROWSER_LOAD_FAILURE_COPY,
   describeBrowserLoadFailure,
   formatBrowserLoadFailureText,
-  isBrowserNetworkLoadFailure
+  isBrowserNetworkLoadFailure,
+  type BrowserLoadFailureCopyId
 } from '../../../../src/shared/browser/navigation/browser-load-failure'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -82,10 +84,12 @@ export function useMobileBrowserLoadFailure({
         description: certificateFailureDescription(
           t,
           presentationLoadError.code,
-          failure.host ?? 'this address'
+          failure.host ?? t('browser.loadFailure.thisAddress', 'this address')
         )
       }
-    : formatBrowserLoadFailureText(presentationLoadError, failure)
+    : formatBrowserLoadFailureText(presentationLoadError, failure, (id, { host }) =>
+        networkFailurePiece(t, id, host)
+      )
   const activeProceed =
     proceed?.challengeId === matchingCertificateFailure?.challengeId ? proceed : null
   const connecting = activeProceed?.state === 'submitting'
@@ -174,6 +178,60 @@ export function MobileBrowserLoadFailure({
 }
 
 type Translate = ReturnType<typeof useMobileTranslation>
+
+/** The desktop failure page's key and English for each piece the phone can show. */
+function networkFailurePiece(t: Translate, id: BrowserLoadFailureCopyId, host: string): string {
+  switch (id) {
+    case 'notRunningTitle':
+      return t('browser.loadFailure.notRunningTitle', 'Nothing is running on {{host}} yet', {
+        host
+      })
+    case 'notRunningDescription':
+      return t(
+        'browser.loadFailure.notRunningDescription',
+        'Start the dev server for this address.'
+      )
+    case 'refusedTitle':
+      return t('browser.loadFailure.refusedTitle', '{{host}} refused to connect', { host })
+    case 'refusedDescription':
+      return t(
+        'browser.loadFailure.refusedDescription',
+        'The site may be down, or the address may be wrong.'
+      )
+    case 'dnsTitle':
+      return t('browser.loadFailure.dnsTitle', "Couldn't find {{host}}", { host })
+    case 'dnsDescription':
+      return t('browser.loadFailure.dnsDescription', 'Check the address for typos.')
+    case 'offlineTitle':
+      return t('browser.loadFailure.offlineTitle', "You're offline")
+    case 'timeoutTitle':
+      return t('browser.loadFailure.timeoutTitle', '{{host}} took too long to respond', { host })
+    case 'resetTitle':
+      return t('browser.loadFailure.resetTitle', 'The connection to {{host}} was interrupted', {
+        host
+      })
+    case 'blockedTitle':
+      return t('browser.loadFailure.blockedTitle', '{{host}} is blocked', { host })
+    case 'blockedDescription':
+      return t(
+        'browser.loadFailure.blockedDescription',
+        'An extension blocked this page. To open it, allow this site in the extension, then retry.'
+      )
+    case 'otherTitle':
+      return t('browser.loadFailure.cantReachHost', "Can't reach {{value0}}", { value0: host })
+    case 'otherTitleWithoutHost':
+      return t('browser.loadFailure.cantLoadPage', "Can't load this page")
+    // Why: with no route the SSH host's pieces never come up, and the formatter never asks for the reload lines.
+    case 'notRunningSshDescription':
+    case 'routeDownTitle':
+    case 'routeDownDescription':
+    case 'waiting':
+    case 'waitingForServer':
+    case 'waitingForHost':
+    case 'waitingForNetwork':
+      return BROWSER_LOAD_FAILURE_COPY[id].replace('{{host}}', host)
+  }
+}
 
 function certificateFailureDescription(t: Translate, code: number, host: string): string {
   const reason = browserCertificateFailureReason(code)
