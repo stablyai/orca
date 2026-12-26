@@ -2,6 +2,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
+import { structuredAgentSessionTabId } from '../../shared/agent-session/view/chat-pane-address'
+import {
+  isStructuredAgentSessionHostTabId,
+  structuredAgentSessionHostTabId
+} from '../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '../../shared/window-ownership/window-claims'
 import type {
   ClaimRefusalCode,
@@ -22,10 +27,12 @@ import { printResult } from '../output/command-result-output'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { copiedTabValue } from '../tab-reference/copied-tab-reference'
+import { chatSessionForTabId, copiedTabValue } from '../tab-reference/copied-tab-reference'
 import { resolveWindowFocusKey } from './window-commands'
 
 type TabWorkspace = { readonly hostId: ExecutionHostId; readonly workspaceKey: string }
+
+type LocatedTab = { readonly workspace: TabWorkspace; readonly tabId: string }
 
 type TabMoveTarget =
   | { readonly kind: 'new-window' }
@@ -58,17 +65,47 @@ function workspaceOfWorktree(worktree: string): TabWorkspace {
   }
 }
 
+/** Copy Tab ID names a chat `structured-agent-session-<id>` while the inventory lists `agent-session:<id>`. */
+function chatTabLayoutId(
+  snapshot: RuntimeMobileSessionTabsSnapshot,
+  tabId: string,
+  sessionId: string
+): string | null {
+  const live = snapshot.tabs.find(
+    (tab) => tab.type === 'agent-session' && (tab.id === tabId || tab.sessionId === sessionId)
+  )
+  if (live) {
+    return isStructuredAgentSessionHostTabId(live.id)
+      ? structuredAgentSessionTabId(sessionId)
+      : live.id
+  }
+  if (snapshot.tabGroups?.some((group) => group.tabOrder.includes(tabId))) {
+    return tabId
+  }
+  return snapshot.tabGroups?.some((group) =>
+    group.tabOrder.includes(structuredAgentSessionHostTabId(sessionId))
+  )
+    ? structuredAgentSessionTabId(sessionId)
+    : null
+}
+
 /** The workspace whose layout lists this tab; every group is listed whichever window draws it. */
-async function findTabWorkspace(client: RuntimeClient, tabId: string): Promise<TabWorkspace> {
+async function findTabWorkspace(client: RuntimeClient, tabId: string): Promise<LocatedTab> {
   const inventory = (
     await client.call<{ snapshots: RuntimeMobileSessionTabsSnapshot[] }>(
       'session.tabs.listAll',
       null
     )
   ).result
+  const chatSession = chatSessionForTabId(tabId)
   for (const snapshot of inventory.snapshots ?? []) {
-    if (snapshot.tabGroups?.some((group) => group.tabOrder.includes(tabId))) {
-      return workspaceOfWorktree(snapshot.worktree)
+    const layoutTabId = chatSession
+      ? chatTabLayoutId(snapshot, tabId, chatSession)
+      : snapshot.tabGroups?.some((group) => group.tabOrder.includes(tabId))
+        ? tabId
+        : null
+    if (layoutTabId) {
+      return { workspace: workspaceOfWorktree(snapshot.worktree), tabId: layoutTabId }
     }
   }
   throw new RuntimeClientError(
@@ -138,9 +175,9 @@ export const TAB_WINDOW_MOVE_HANDLERS: Record<string, CommandHandler> = {
   'tab move': async ({ flags, client, json }) => {
     const tabId = copiedTabValue(getRequiredStringFlag(flags, 'tab'))
     const target = readMoveTarget(flags)
-    const workspace = await findTabWorkspace(client, tabId)
+    const located = await findTabWorkspace(client, tabId)
     const focus = flags.get('focus') === true
-    const response = await runTabMove(client, workspace, tabId, target, focus)
+    const response = await runTabMove(client, located.workspace, located.tabId, target, focus)
     const result = response.result
     if (!result.ok) {
       throw new RuntimeClientError(result.code, result.message ?? moveFailureMessage(result.code))
