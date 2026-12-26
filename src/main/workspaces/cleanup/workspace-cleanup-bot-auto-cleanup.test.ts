@@ -582,6 +582,10 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       change: 'an open item on the settled dispatch of a replacement checkout',
       outcome: 'kept'
     },
+    {
+      change: 'an open item on the settled dispatch of a checkout replaced while queued',
+      outcome: 'kept'
+    },
     { change: 'no change', outcome: 'removed' }
   ])('rechecks bot work before removal with $change', async ({ change, outcome }) => {
     const { repo, worktreeId, worktreePath } = createRealGitRepoAndWorktree()
@@ -601,6 +605,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       change === 'an open item on the settled dispatch of a replacement checkout'
     const replacementCheckout =
       change === 'an open item on the settled dispatch of a replacement checkout'
+    const replacedWhileQueued =
+      change === 'an open item on the settled dispatch of a checkout replaced while queued'
     if (!generalCandidate && !sameIdRemoteTwin) {
       seedSettledBotWorker(db, 'finished', worktreeId, !reusedCheckout || replacementCheckout)
     }
@@ -695,7 +701,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       workRuntime: {}
     } as BotItemsHostDeps)
     const remote = itemHost.store(false)
-    if (change === 'an open item on the finished dispatch' || followUp) {
+    if (change === 'an open item on the finished dispatch' || followUp || replacedWhileQueued) {
       items.add(itemInput('dispatch', 'finished'), itemActor)
     }
     const stop = new AbortController()
@@ -709,7 +715,14 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       listTerminals: async () => ({ terminals: [], truncated: false }),
       getLocalProvider: () => ({ listProcesses: async () => [] }),
       workspaceLifecycle: queue,
-      removeManagedWorktree: async () => {
+      removeManagedWorktree: async (
+        _selector: string,
+        options: { beforePtyStop?: () => Promise<void> }
+      ) => {
+        // Other rows leave the late check out so they still prove the earlier ones.
+        if (replacedWhileQueued) {
+          await options.beforePtyStop?.()
+        }
         git(repo.path, ['worktree', 'remove', worktreePath])
         return {}
       }
@@ -735,6 +748,7 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
       owedMail ||
       followUp ||
       reusedCheckout ||
+      replacedWhileQueued ||
       change === 'pending question while deletion waits for sleep'
         ? queue.submit(queueKey, { kind: 'sleep', run: () => releaseSleep.promise })
         : undefined
@@ -754,6 +768,8 @@ describe('dedicated bot worktree qualification and human-only fast path', () => 
                 itemWrite = items.add(itemInput('automation', 'local-automation'), itemActor)
               } else if (reusedCheckout) {
                 itemWrite = items.add(itemInput('dispatch', 'finished'), itemActor)
+              } else if (replacedWhileQueued) {
+                summary.createdAt = OLD_ACTIVITY - 10_000
               } else {
                 addQuestion()
               }

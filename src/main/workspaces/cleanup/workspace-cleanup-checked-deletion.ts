@@ -201,7 +201,16 @@ export async function deleteCheckedWorkspace(args: {
         throw new WorkspaceCleanupHold(evaluation.cause)
       }
       // An open dispatch can keep an idle terminal alive without changing its process evidence.
-      assertNoOrchestrationHold(readOrchestration(), worktreeId)
+      const latest = readOrchestration()
+      assertNoOrchestrationHold(latest, worktreeId)
+      // A checkout created at this path while removal was queued is a replacement, not the worker's.
+      const latestOrch = latest.status === 'ok' ? latest.byWorktreeId.get(worktreeId) : undefined
+      if (
+        items.status === 'ok' &&
+        isHeldByItemDispatch(items, latestOrch, evidence.summary.createdAt)
+      ) {
+        throw new WorkspaceCleanupHold('bot-work-active')
+      }
       if (runtime.botItems !== itemHost || itemHost?.itemWrites.value !== itemWrites) {
         throw new WorkspaceCleanupHold('bot-storage-unverified')
       }
