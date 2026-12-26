@@ -6,7 +6,10 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
-import { runTrackedTerminalAccountSwitch } from '../../../telemetry/automatic-account-switch-telemetry'
+import {
+  runTrackedTerminalAccountSwitch,
+  type trackAutomaticAccountSwitchAttempt
+} from '../../../telemetry/automatic-account-switch-telemetry'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
@@ -282,6 +285,7 @@ export async function moveLimitedTerminalPane(args: {
 }
 
 export async function runTerminalSwitch(args: {
+  reportAttempt: typeof trackAutomaticAccountSwitchAttempt
   paneKey: string
   pane: AutomaticSwitchTerminalPane
   row: AgentStatusIpcPayload
@@ -306,14 +310,17 @@ export async function runTerminalSwitch(args: {
     args.onward,
     args.onwardAccount
   )
-  const answer = await runTrackedTerminalAccountSwitch(args.adapter.provider, () =>
-    args.adapter.switch({
-      provider: args.adapter.provider,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      cuts: [cut],
-      isCurrent: args.isCurrent,
-      commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
-    })
+  const answer = await runTrackedTerminalAccountSwitch(
+    args.adapter.provider,
+    args.reportAttempt,
+    () =>
+      args.adapter.switch({
+        provider: args.adapter.provider,
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        cuts: [cut],
+        isCurrent: args.isCurrent,
+        commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
+      })
   )
   return answer && 'deferred' in answer && !answer.reasons.length ? undefined : answer
 }

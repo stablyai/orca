@@ -1,3 +1,4 @@
+import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
@@ -140,9 +141,16 @@ export function detectTerminalUsageLimit(
   return null
 }
 
+export function terminalLimitKey(row: AgentStatusIpcPayload, end: number): string {
+  const session =
+    row.agentType === 'claude'
+      ? (row.providerSession?.id ?? paneIdentityKey(row.paneKey))
+      : row.paneKey
+  return `terminal:${row.agentType}:${session}:${end}`
+}
+
 export function noteTerminalLimitReached(args: {
   deduper: AutomaticSwitchLimitReachedDeduper
-  paneKey: string
   row: AgentStatusIpcPayload
   provider: AutomaticSwitchProvider
   startedAt: number
@@ -155,7 +163,7 @@ export function noteTerminalLimitReached(args: {
     args.row.mainAgent?.stateStartedAt ??
     args.row.stateStartedAt
   if (args.isTurnEnd || turnEndedAt >= args.startedAt) {
-    args.deduper.emitOnce(`terminal:${args.paneKey}:${turnEndedAt}`, {
+    args.deduper.emitOnce(terminalLimitKey(args.row, turnEndedAt), {
       provider: args.provider,
       surface: 'terminal',
       runtime: args.isRemote ? 'remote' : 'local',
@@ -210,7 +218,6 @@ export function observeTerminalLimitGate(
 
 export function noteLocalTerminalLimit(
   deduper: AutomaticSwitchLimitReachedDeduper,
-  paneKey: string,
   row: AgentStatusIpcPayload | null,
   adapter: AutomaticSwitchAdapter | undefined,
   limit: AutomaticSwitchTerminalLimit | null,
@@ -220,7 +227,6 @@ export function noteLocalTerminalLimit(
   if (row && adapter && limit !== null && limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({
       deduper,
-      paneKey,
       row,
       provider: adapter.provider,
       startedAt,
@@ -233,7 +239,6 @@ export function noteLocalTerminalLimit(
 
 export function noteDisabledOrRemoteTerminalLimit(
   deduper: AutomaticSwitchLimitReachedDeduper,
-  paneKey: string,
   row: AgentStatusIpcPayload | null,
   now: number,
   startedAt: number,
@@ -245,7 +250,6 @@ export function noteDisabledOrRemoteTerminalLimit(
   if (row && detected && detected.limit.cause !== 'prediction-denied') {
     noteTerminalLimitReached({
       deduper,
-      paneKey,
       row,
       provider: detected.provider,
       startedAt,
