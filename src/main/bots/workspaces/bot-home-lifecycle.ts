@@ -2,7 +2,7 @@
 // new one that takes over its queued messages and its Home name.
 import { randomUUID } from 'node:crypto'
 import { isBotAgent, type Bot } from '../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import {
   botHome,
   botHomeKey,
@@ -10,13 +10,13 @@ import {
   botHomes,
   botHomeAgent,
   type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+} from '../../../shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { isAgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { BotHomeSave } from '../bot-controller-store'
+import type { BotHomeSave } from '../core/bot-controller-store'
 import type { MoveRunChat } from '../../automations/run-history/run-writer'
 import { carryQueuedMessages } from '../chats/bot-chat-queued-carry'
-import type { BotChatDependencies, BotChatHost } from '../bot-chat-session'
+import type { BotChatDependencies, BotChatHost } from '../chats/bot-chat-session'
 import { botHomeRootOf, nameNewHome } from './bot-home-chat-name'
 import type { BotHomePlace, BotHomePlaceHost } from './bot-home-place'
 import { markChatClosingOnItsOwnTurn } from '../runs/bot-run-chat-own-close'

@@ -12,7 +12,7 @@ import {
   readBotConversationActsFor,
   type BotConversationActsForSources
 } from '../access/bot-conversation-acts-for'
-import type { BotItemListQuery } from '../bot-items-reads'
+import type { BotItemListQuery } from './bot-items-reads'
 import { type BotTurnAudience, botTurnAudienceOf } from '../turns/bot-turn-audience'
 
 export type BotItemAccess =
@@ -97,7 +97,7 @@ export function botItemAccessOfCaller(
   }
   const dispatch = sources
     .getOrchestrationDb()
-    .getActiveDispatchForIdentity(identity.handle, identity.paneKey ?? undefined)
+    .dispatchLookup.getActiveDispatchForIdentity(identity.handle, identity.paneKey ?? undefined)
   if (!dispatch?.acts_for) {
     return BOT_ITEMS_EVERYONE
   }

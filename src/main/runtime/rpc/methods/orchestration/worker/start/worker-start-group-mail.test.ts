@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
 import { runtimeBotGroups } from '../../../../../../bots/groups/bot-group-runtime'
-import type { BotGroupTurn } from '../../../../../../../shared/bots/bot-group'
+import type { BotGroupTurn } from '../../../../../../../shared/bots/groups/bot-group'
 import type { AgentMessageSource } from '../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   groupPeerScope,
   narrowGroupMailBatch
-} from '../../../../../../bots/bot-group-peer-requests'
+} from '../../../../../../bots/groups/bot-group-peer-requests'
 import { readNewestBotActingTurn } from '../../../../../../bots/turns/bot-acting-turn-read'
 import {
   createQueuedMessageTestRig,
@@ -170,15 +170,15 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
   )
   expect(attached).toMatchObject({ ok: true })
   const coordinator = caller(COORD)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Pretty output',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: COORD
   })
-  const task = db.createTask({ spec: 'Implement pretty output', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'Implement pretty output', runId: run.id })
   const questions = () =>
-    db.getAllMessagesForHandle(`run:${run.id}`).filter((mail) => mail.type === 'question')
+    db.inbox.getAllMessagesForHandle(`run:${run.id}`).filter((mail) => mail.type === 'question')
   current.dispatch.mockResolvedValue({
     state: 'accepted',
     providerIdentity: {

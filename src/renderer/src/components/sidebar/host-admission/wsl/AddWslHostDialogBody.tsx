@@ -6,7 +6,7 @@ import { useWslHostServerFilesMissing } from '../../../../runtime/hosts/wsl/use-
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { wslHostAddProgressMessage } from './add-wsl-host-progress-text'
-import { addWslHostDistro } from './add-wsl-host-distro'
+import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import { WslHostSetAsideDialog } from '../../../wsl-host-set-aside/WslHostSetAsideDialog'
 import { runWithFinally } from '@/lib/run-with-finally'
 
