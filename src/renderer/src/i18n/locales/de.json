@@ -24316,7 +24316,7 @@
         "set": "Ziel",
         "paused": "Ziel pausiert",
         "blocked": "Ziel blockiert",
-        "limited": "Ziel eingeschränkt",
+        "limited": "Ziel: Limit erreicht",
         "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
         "checks_one": "{{count}} Prüfung",
         "checks_other": "{{count}} Prüfungen",
@@ -24446,7 +24446,7 @@
         "sendAll": "Alle senden",
         "switchesTo": "Wechselt zu {{agent}}"
       },
-      "thought": "Gedanke",
+      "thought": "Nachgedacht",
       "thoughtForDuration": "{{duration}} nachgedacht",
       "explicitChatWsl": "Chat ist in WSL nicht verfügbar. Den Agenten stattdessen in einem Terminal öffnen.",
       "explicitChatWslAddHost": "Chat ist in einem unter Windows geöffneten WSL-Ordner nicht verfügbar. Die Distribution als WSL-Host hinzufügen (Projekt hinzufügen → Remote-Host hinzufügen → WSL-Distribution hinzufügen), um dort zu chatten, oder den Agenten in einem Terminal öffnen.",
@@ -25209,7 +25209,7 @@
         "notConnected": "Nicht verbunden",
         "pairedComputer": "Gekoppelter Computer",
         "waitingForYou": "Wartet auf dich",
-        "waitingOn": "Wartet auf Genehmigung an {{computer}}"
+        "waitingOn": "Wartet auf Genehmigung ({{computer}})"
       },
       "dock": {
         "label": "Nachrichtenfeld und Abfragen"
@@ -25239,7 +25239,7 @@
         "stopping": "Wird gestoppt…",
         "clear": "Entfernen",
         "endedNoDetails": "Keine Fehlerdetails verfügbar.",
-        "endedSavingNoChat": "Speichert noch. Gleich erneut.",
+        "endedSavingNoChat": "Wird noch gespeichert. Versuche es gleich erneut.",
         "endedFinishedNoChat": "Lauf beendet; kein Chat da.",
         "showMore": "Mehr anzeigen",
         "showLess": "Weniger anzeigen",
