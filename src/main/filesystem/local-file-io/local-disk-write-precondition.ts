@@ -5,6 +5,7 @@ import {
 } from '../../../shared/file-write/disk-baseline-signature'
 import {
   compareDiskWritePrecondition,
+  FILE_WRITE_OK,
   FILE_WRITE_UNCHANGED,
   type FileWriteDiskComparison,
   type FileWriteDiskPrecondition,
@@ -17,7 +18,7 @@ import { serializedParentDirectoryKey } from '../destination-serialized-local-re
 import { ensureDirectory } from '../ensure-directory'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { fileStatSignature } from '../file-stat-signature'
-import { textWriteConflict, writeTextFile } from './in-place-text-file-write'
+import { textWriteConflict, writeTextFile, writeTextFileVersion } from './in-place-text-file-write'
 import {
   assertLocalWriteTargetIsRegularFile,
   FileTooLargeError,
@@ -171,9 +172,10 @@ export async function writeLocalTextFileWithDiskPrecondition(
   if (!precondition) {
     await assertLocalWriteTargetIsRegularFile(filePath)
     await beforeWrite?.(requestedPath)
-    return writeTextFile(filePath, content)
+    await writeTextFile(filePath, content)
+    return FILE_WRITE_OK
   }
-  const compareAndWrite = async (): Promise<FileWriteResult> => {
+  const compareAndWrite = async (retry = true, plain = false): Promise<FileWriteResult> => {
     let version: string | null = null
     const diskConflict = await checkLocalDiskWritePrecondition(
       filePath,
@@ -184,7 +186,8 @@ export async function writeLocalTextFileWithDiskPrecondition(
       }
     )
     if (diskConflict === 'identical') {
-      return (await textWriteConflict(filePath, version)) ?? FILE_WRITE_UNCHANGED
+      const conflict = await textWriteConflict(filePath, version)
+      return conflict && retry ? compareAndWrite(false, plain) : (conflict ?? FILE_WRITE_UNCHANGED)
     }
     if (diskConflict) {
       return { ok: false, diskConflict }
@@ -202,7 +205,15 @@ export async function writeLocalTextFileWithDiskPrecondition(
       Number.isInteger(createMode) &&
       createMode >= 0 &&
       createMode <= 0o777
-    return writeTextFile(filePath, content, isPermissionBits ? createMode : undefined, version)
+    const result = await writeTextFileVersion(filePath, content, version, {
+      createMode: isPermissionBits ? createMode : undefined,
+      plain
+    })
+    if (result === 'restored') {
+      return compareAndWrite(retry, true)
+    }
+    // Permissions, links and attributes also change the version; only a new compare tells if the text did.
+    return !result.ok && retry ? compareAndWrite(false, plain) : result
   }
   // Refuse symlink loops whose baseline and shared lock cannot be proven.
   return runSerializedLocalFileWrite(filePath, compareAndWrite, () => ({

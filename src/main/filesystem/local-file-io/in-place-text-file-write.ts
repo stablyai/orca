@@ -111,12 +111,12 @@ export async function textWriteConflict(
   }
 }
 
-/** Keeps links, owner and mode. Undefined when a plain write is needed. */
+/** Keeps links, owner and mode. Undefined when a plain write is needed, `restored` when it needs a new compare first. */
 async function replaceTextInPlace(
   filePath: string,
   bytes: Buffer,
   version?: string
-): Promise<FileWriteResult | undefined> {
+): Promise<FileWriteResult | 'restored' | undefined> {
   let handle: FileHandle
   try {
     handle = await open(filePath, constants.O_RDWR)
@@ -173,13 +173,13 @@ async function replaceTextInPlace(
       if (!intact || !NO_IN_PLACE_WRITES.has(errnoCodeOrUnknown(error))) {
         throw error
       }
-      // Recovery can change timestamps. The saved prefix alone cannot prove the untouched tail.
+      // Restoring moved the timestamps, and the saved prefix alone cannot prove the untouched tail.
       if (
         started &&
         version !== undefined &&
         fileStatSignature(await handle.stat({ bigint: true })) !== version
       ) {
-        throw error
+        return 'restored'
       }
       return undefined
     }
@@ -213,28 +213,35 @@ async function restoreOldText(
   }
 }
 
-/** Save without truncating first. A null version requires a missing target, undefined is unguarded. */
-export async function writeTextFile(
+/** Saves without emptying the file first, so a save that fails keeps the old text. */
+export async function writeTextFile(filePath: string, content: string): Promise<void> {
+  const bytes = Buffer.from(content, 'utf-8')
+  if (!(await replaceTextInPlace(filePath, bytes)) && !(await createTextFile(filePath, bytes))) {
+    await writeFile(filePath, bytes)
+  }
+}
+
+/** `writeTextFile` for the file `version` names, null for a missing one. After `restored`, compare again and pass `plain`. */
+export async function writeTextFileVersion(
   filePath: string,
   content: string,
-  createMode?: number,
-  version?: string | null
-): Promise<FileWriteResult> {
+  version: string | null,
+  { createMode, plain }: { createMode?: number; plain: boolean }
+): Promise<FileWriteResult | 'restored'> {
   const bytes = Buffer.from(content, 'utf-8')
-  if (version !== null) {
+  if (version === null) {
+    if (await createTextFile(filePath, bytes, createMode)) {
+      return FILE_WRITE_OK
+    }
+  } else if (!plain) {
     const result = await replaceTextInPlace(filePath, bytes, version)
     if (result) {
       return result
     }
   }
-  if (version == null && (await createTextFile(filePath, bytes, createMode))) {
-    return FILE_WRITE_OK
-  }
-  if (version !== undefined) {
-    const conflict = await textWriteConflict(filePath, version)
-    if (conflict) {
-      return conflict
-    }
+  const conflict = await textWriteConflict(filePath, version)
+  if (conflict) {
+    return conflict
   }
   await writeFile(filePath, bytes)
   return FILE_WRITE_OK
