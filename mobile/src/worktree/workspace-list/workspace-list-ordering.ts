@@ -29,7 +29,7 @@ function getManualSortRank(worktree: Worktree): number | null {
 // Folder workspaces belong to no repo, so Project order falls back to their names, as on desktop.
 const repoSortLabel = (w: Worktree): string => (isFolderWorkspace(w) ? '' : w.repo)
 
-function sortActivityAt(w: Worktree): number {
+export function sortActivityAt(w: Worktree): number {
   const lastActivityAt = finiteOr(w.lastActivityAt, 0)
   return isFolderWorkspace(w)
     ? folderWorkspaceActivityAt(lastActivityAt, w.createdAt)

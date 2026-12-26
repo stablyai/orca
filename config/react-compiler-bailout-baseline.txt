@@ -71,7 +71,7 @@
 1 src/renderer/src/components/dashboard/board/use-agent-kanban-lane-virtualizer.ts
 1 src/renderer/src/components/dashboard/snapshot/useLiveDashboardSnapshot.ts
 1 src/renderer/src/components/dictation/use-audio-capture.ts
-2 src/renderer/src/components/diff-comments/DiffCommentCard.tsx
+1 src/renderer/src/components/diff-comments/DiffCommentCard.tsx
 5 src/renderer/src/components/diff-comments/DiffCommentPopover.tsx
 1 src/renderer/src/components/diff-comments/diff-comment-draft-zone.ts
 1 src/renderer/src/components/diff-comments/useDiffCommentDecorator.tsx
@@ -156,8 +156,8 @@
 2 src/renderer/src/components/github/use-github-textarea-images.ts
 2 src/renderer/src/components/gitlab-item-dialog/use-gitlab-details-editing.ts
 3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-pipeline-actions.ts
-4 src/renderer/src/components/gitlab-item-dialog/use-gitlab-primary-actions.ts
-4 src/renderer/src/components/gitlab-item-dialog/use-gitlab-review-actions.ts
+3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-primary-actions.ts
+3 src/renderer/src/components/gitlab-item-dialog/use-gitlab-review-actions.ts
 1 src/renderer/src/components/gitlab/gitlab-rate-limit-display.tsx
 1 src/renderer/src/components/integrations/source-control/bitbucket-credentials-dialog.tsx
 1 src/renderer/src/components/integrations/source-control/bitbucket-integration-card.tsx
@@ -443,7 +443,6 @@
 1 src/renderer/src/components/task-page/jira/issue-workspace/JiraIssueWorkspace.tsx
 2 src/renderer/src/components/task-page/jira/issue-workspace/jira-issue-assignee-control.tsx
 1 src/renderer/src/components/task-page/jira/issue-workspace/jira-user-picker.tsx
-2 src/renderer/src/components/task-page/jira/issue-workspace/use-jira-issue-comment-submission.ts
 2 src/renderer/src/components/task-page/jira/issue-workspace/use-jira-issue-remote-details.ts
 1 src/renderer/src/components/task-page/jira/listing/use-task-page-jira-list-effects.ts
 1 src/renderer/src/components/task-page/linear/creation/use-task-page-linear-issue-creation.ts

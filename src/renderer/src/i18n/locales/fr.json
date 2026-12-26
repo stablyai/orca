@@ -37112,6 +37112,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Redémarrez Orca pour ouvrir une fenêtre. Si vous choisissez « Plus tard », Orca continuera de fonctionner sans fenêtre.",
     "title": "Orca a été mis à jour sur le disque",
     "message": "Orca a été mis à jour sur cet ordinateur pendant son exécution.",
     "detailWithVersions": "La version {{installedVersion}} est désormais installée, mais cette fenêtre exécute encore {{runningVersion}}. Tant qu’Orca ne redémarre pas, certains panneaux et fichiers peuvent ne pas s’ouvrir.",

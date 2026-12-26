@@ -1,17 +1,19 @@
-import { writeSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { symlinkSync, writeSync } from 'node:fs'
 import process from 'node:process'
-import {
-  POSIX_PROVIDER_SUPERVISOR_SCRIPT,
-  PROVIDER_SUPERVISOR_ENTRY
-} from '../../../../src/main/provider-process/provider-process-supervisor'
+import { isMainThread } from 'node:worker_threads'
+import { superviseProvider } from '../../../../src/main/provider-process/provider-supervisor-entry'
 import {
   GUEST_HELPER_NAMES,
+  GUEST_RUN_BEGAN_SUFFIX,
+  GUEST_RUN_CLAIM_ENV,
+  GUEST_RUN_REFUSED_EXIT_CODE,
   GUEST_TASK_NAMES,
   GUEST_TASK_RUNNING,
   guestHelpersIdentity,
   type GuestHelperName
 } from '../../../../src/shared/runtime/guest-program'
+import { collectGuestReaderByGrowth } from '../../../../src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-guest-collection'
+import { PROVIDER_SUPERVISOR_ENTRY } from '../../../../src/shared/runtime/orcad-internal-child'
 import { enableZodJitlessForBunAot } from '../../../../src/shared/schema/lazy-zod-schema'
 import { excludeReservedMemoryFromCoreDumps } from '../../desktop-build/orca-runtime-core-dump'
 
@@ -23,19 +25,41 @@ const HELPERS: Record<GuestHelperName, () => Promise<unknown>> = {
   'codex-config-sync': () =>
     import('../../../../src/main/codex/configuration/settings/codex-config-sync-wsl-entry'),
   'opencode-text-task': () =>
-    import('../../../../src/main/opencode/text-tasks/wsl/opencode-wsl-text-task-entry')
+    import('../../../../src/main/opencode/text-tasks/wsl/opencode-wsl-text-task-entry'),
+  'opencode-reader-check': () =>
+    import('../../../../src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-guest-check'),
+  'opencode-sqlite-reader': () =>
+    import('../../../../src/main/ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-process-entry'),
+  'codex-history': () =>
+    import('../../../../src/main/codex/history/shared-store/codex-account-history-wsl-entry'),
+  'claude-profile': () =>
+    import('../../../../src/main/claude-accounts/profiles/wsl/claude-profile-wsl-entry')
 }
 
 excludeReservedMemoryFromCoreDumps()
 enableZodJitlessForBunAot()
 
-/** The same script that Node takes with `-e`, which leaves only the arguments after `--` in argv. */
-function superviseProvider(): void {
-  process.argv.splice(1, 3)
-  new Function('require', POSIX_PROVIDER_SUPERVISOR_SCRIPT)(createRequire('/'))
+/** Tells the host, whose pipe may be gone, that this run may have changed something. */
+function markRunBegan(): void {
+  const claim = process.env[GUEST_RUN_CLAIM_ENV]
+  delete process.env[GUEST_RUN_CLAIM_ENV]
+  if (!claim) {
+    return
+  }
+  try {
+    symlinkSync('1', `${claim}${GUEST_RUN_BEGAN_SUFFIX}`)
+  } catch {
+    process.exit(GUEST_RUN_REFUSED_EXIT_CODE)
+  }
 }
 
 async function runHelper(): Promise<void> {
+  // The database reader is the only helper that starts this program as a worker.
+  if (!isMainThread) {
+    collectGuestReaderByGrowth()
+    await HELPERS['opencode-sqlite-reader']()
+    return
+  }
   const requested = process.argv[2]
   if (requested === '--identity') {
     process.stdout.write(`${guestHelpersIdentity(__ORCA_GUEST_HELPERS_VERSION__)}\n`)
@@ -55,6 +79,7 @@ async function runHelper(): Promise<void> {
   delete process.env.BUN_BE_BUN
   process.argv.splice(2, 1)
   if (GUEST_TASK_NAMES.some((task) => task === name)) {
+    markRunBegan()
     writeSync(1, `${GUEST_TASK_RUNNING}\n`)
   }
   await HELPERS[name]()

@@ -26,6 +26,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     name: 'orchestration.inbox',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: InboxParams,
     access: { kind: 'reads', targets: { terminal: 'party', run: 'run' }, collection: true },
     handler: async (params, { runtime, signal }) => {
@@ -87,6 +88,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     name: 'orchestration.taskCreate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TaskCreateParams,
     access: {
       kind: 'writes',
@@ -131,6 +133,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     name: 'orchestration.taskList',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TaskListParams,
     access: {
       kind: 'reads',
@@ -167,6 +170,7 @@ export const ORCHESTRATION_MESSAGE_METHODS = [
     name: 'orchestration.taskUpdate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: TaskUpdateParams,
     access: {
       kind: 'writes',

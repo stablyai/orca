@@ -18,6 +18,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     name: 'terminal.chatAgentState',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: TerminalChatAgentState,
     handler: async (params, { runtime }) => {
       if (params.cancelRestart) {
@@ -35,6 +36,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     name: 'terminal.restartAgent',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: TerminalRestartAgent,
     handler: async (params, { runtime }): Promise<{ restart: PaneAgentRestartResult }> => {
       const paneKey = runtime.getLiveTerminalPaneKey(params.terminal)

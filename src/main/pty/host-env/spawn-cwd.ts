@@ -142,10 +142,10 @@ export function assertWorkspaceAcceptsNewPty(
 }
 
 /** The cwd, a repo worktree's path, or a folder workspace's folder: a reattach may carry no cwd. */
-function wslBridgeOfflineSubjectOfPty(
-  store: Store | undefined,
+export function wslBridgeOfflineSubjectOfPty(
+  store: SpawnFolderStore | undefined,
   worktreeId: string | undefined,
-  cwd: string | undefined
+  cwd?: string
 ): WslBridgeOfflineSubject | null {
   const scope = worktreeId ? parseWorkspaceKey(worktreeId) : null
   const selected =
@@ -277,10 +277,13 @@ export function resolvePtySpawnStartupCwd(
   })
 }
 
-function resolveSpawnFolder(store: Store, id: string, connectionId?: string | null) {
+type SpawnFolderStore = Pick<Store, 'getProjectGroups' | 'getRepos'> &
+  Partial<Pick<Store, 'getFolderWorkspaces'>>
+
+function resolveSpawnFolder(store: SpawnFolderStore, id: string, connectionId?: string | null) {
   return resolveQualifiedFolderWorkspaceResult(
     {
-      folderWorkspaces: store.getFolderWorkspaces(),
+      folderWorkspaces: store.getFolderWorkspaces?.() ?? [],
       projectGroups: store.getProjectGroups(),
       repos: store.getRepos()
     },

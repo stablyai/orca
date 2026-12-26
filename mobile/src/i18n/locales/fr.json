@@ -4660,6 +4660,7 @@
     },
     "header": {
       "backToWorktrees": "Retour aux worktrees",
+      "backToChat": "Retour au chat",
       "moreActions": "Autres actions de la session",
       "reconnectToDesktop": "Se reconnecter à l'ordinateur",
       "showSidebar": "Afficher la barre latérale",

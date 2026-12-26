@@ -4540,6 +4540,7 @@
     },
     "header": {
       "backToWorktrees": "Zurück zu den Worktrees",
+      "backToChat": "Zurück zum Chat",
       "moreActions": "Weitere Sitzungsaktionen",
       "reconnectToDesktop": "Erneut mit dem Desktop verbinden",
       "showSidebar": "Seitenleiste anzeigen",

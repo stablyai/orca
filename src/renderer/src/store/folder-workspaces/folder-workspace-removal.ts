@@ -8,6 +8,7 @@ import type { FolderWorkspaceMutationBodies } from './folder-workspace-mutations
 import { forgetRemovedWorkspaceContent } from '../slices/worktrees/teardown/removed-workspace-kept-content'
 import {
   flushPurgedWorkspaceEdits,
+  holdConfirmedDiscards,
   noticeRemovedUnsavedFiles
 } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/worktree-purge-closed-files'
@@ -73,6 +74,7 @@ export function createFolderWorkspaceDeleteAction(
     const chatDraftKeys = chatDrafts.captureWorkspaceChatDraftKeys(state, [
       { workspaceId: workspaceKey, executionHostId: ownerHostId }
     ])
+    const releaseDiscards = holdConfirmedDiscards(options?.confirmedDiscards)
     try {
       // Why no Archive prompt for a bot: its host RPC owns the removal and runs no Archive script.
       const removalOutcome = options?.remove
@@ -184,6 +186,8 @@ export function createFolderWorkspaceDeleteAction(
         })
       }
       return false
+    } finally {
+      releaseDiscards()
     }
   }
 }
