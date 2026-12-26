@@ -8,7 +8,7 @@ import { isPlainRecord } from '../../../../shared/validation/plain-record'
 export function keepBotWorkspacesCleanupOffForExistingProfiles(
   state: PersistedState,
   savedProfile: unknown,
-  runtime: Pick<StoreRuntimeState, 'loadNeedsSave'>
+  runtime: Pick<StoreRuntimeState, 'load'>
 ): PersistedState {
   if (!isPlainRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
     return state
@@ -43,7 +43,7 @@ export function keepBotWorkspacesCleanupOffForExistingProfiles(
   if (!changed) {
     return state
   }
-  runtime.loadNeedsSave = true
+  runtime.load.requestSave()
   return {
     ...state,
     ...(repos !== undefined ? { repos } : {}),

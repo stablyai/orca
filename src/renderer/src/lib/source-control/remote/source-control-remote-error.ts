@@ -4,6 +4,8 @@ import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protoco
 import { extractPublishFailureDetail, truncateDetail } from './source-control-remote-error-detail'
 import {
   GIT_AUTHENTICATION_FAILED_MESSAGE,
+  GIT_NETWORK_ERROR_MESSAGE,
+  GIT_NO_UPSTREAM_MESSAGE,
   PUSH_TRACKING_FAILURE_PREFIX,
   formatSubmodulePushFailureDetail,
   stripCredentialsFromMessage
@@ -77,6 +79,23 @@ export function isSyncPushStageError(error: unknown): boolean {
   return (
     error instanceof Error && (error as SyncPushStageMarkedError)[SYNC_PUSH_STAGE_ERROR] === true
   )
+}
+
+function translateNormalizedRemoteError(message: string): string | null {
+  switch (message) {
+    case GIT_NETWORK_ERROR_MESSAGE:
+      return translate(
+        'sourceControl.remoteError.networkError',
+        'Network error. Check your connection.'
+      )
+    case GIT_NO_UPSTREAM_MESSAGE:
+      return translate(
+        'sourceControl.remoteError.noUpstream',
+        'Branch has no upstream. Publish the branch first.'
+      )
+    default:
+      return null
+  }
 }
 
 function unconcludedMergeMessage(operation: PullLikeOperation): string {
@@ -273,6 +292,11 @@ export function resolveRemoteOperationErrorMessage(
   // Prefer git fatal/remote detail over generic connection messages for auth/protected-branch failures.
   if (isPushLikeOperation(operation)) {
     return remoteAccessFailedMessage(operation, extractPublishFailureDetail(message))
+  }
+
+  const normalizedDetail = translateNormalizedRemoteError(message)
+  if (normalizedDetail) {
+    return operation ? operationFailedWithDetail(operation, normalizedDetail) : normalizedDetail
   }
 
   if (operation) {

@@ -21,11 +21,11 @@ import { mascotLookSignature, type MascotImageSlot } from './bot-mascot-look-sta
 import { useMascotTileLayers } from './bot-mascot-look-stage'
 import type { BotOutfitSprite } from './bot-outfit-art'
 import type { BotMascotId } from '../../../../../shared/bot-avatar'
-import type { BotAvatarOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
+import type { BotAvatarOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import {
   DEFAULT_BOT_AVATAR_COLOR,
   isDarkBotAvatarColor
-} from '../../../../../shared/bots/bot-avatar-color'
+} from '../../../../../shared/bots/avatars/bot-avatar-color'
 
 const BITMAPS = import.meta.glob<string>('../../../../../shared/bot-mascots/*.webp', {
   query: '?url',

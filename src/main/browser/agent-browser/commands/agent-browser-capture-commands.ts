@@ -77,7 +77,7 @@ export class AgentBrowserCaptureCommands {
         const wc = this.executor.requireTargetWebContents(target)
         try {
           return await captureFullPageScreenshot(wc, format === 'jpeg' ? 'jpeg' : 'png', () =>
-            this.executor.browserManager.holdPaintForScreenshot(target.webContentsId)
+            this.executor.browserManager.paintHolds.holdPaintForScreenshot(target.webContentsId)
           )
         } catch (error) {
           throw new BrowserError('browser_error', (error as Error).message)

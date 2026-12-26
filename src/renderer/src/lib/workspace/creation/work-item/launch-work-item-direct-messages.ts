@@ -9,6 +9,7 @@ import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui
 
 import { isGitLabIssueUrl } from '../../../../../../shared/new-workspace/workspace-source'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export type DirectLaunchIssueLike = {
   type: string
@@ -27,6 +28,10 @@ export const resolvePrHeadErrorMessage = (): string =>
     'auto.lib.launch.work.item.direct.8bc45efdbc',
     'Could not read the pull request. Check that you can open it, then try again.'
   )
+
+export const resolveMrBaseErrorMessage = (error: unknown): string =>
+  readIpcErrorDetail(error) ??
+  translate('auto.hooks.useComposerState.5f3d2c8a1b', 'Failed to resolve MR base.')
 
 export const unavailableAgentErrorMessage = (): string =>
   translate(

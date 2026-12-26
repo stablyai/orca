@@ -60,7 +60,7 @@ async function teammateHome<T = undefined>(before?: (r: Rig) => Promise<T>) {
     ownerPtyIds: [ownersTerminal.ptyId]
   })
   // A window that just attached is sent the whole held-mail set once, whatever happens next.
-  r.runtime['publishHeldWorktrees']()
+  r.runtime.parts.resume['sleptAgentControls'].sleepingMail.heldWorktrees.publish()
   await chatTabCommandsSettled()
   probe.relays.length = 0
   return { r, K, probe, openTerminal, ownersTerminal, opened }
@@ -74,7 +74,7 @@ it("brings a teammate's running terminal back into their own workspace after a h
   // As the spawn's commit saves its pane binding (this rig's daemon commits none).
   const saved = r.profile.getWorkspaceSession('team:homes')
   const layout = saved.terminalLayoutsByTabId[terminal.parentTabId]!
-  r.profile.setWorkspaceSession(
+  r.profile.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...saved,
       terminalLayoutsByTabId: {
@@ -97,8 +97,8 @@ it("brings a teammate's running terminal back into their own workspace after a h
   // The daemon kept both processes, running in the Home's folder; the restarted host finds them.
   const daemon = new Set([terminal.ptyId, ownersTerminal.ptyId])
   const kills: string[] = []
-  fresh.runtime['ptyController'] = {
-    ...fresh.runtime['ptyController']!,
+  fresh.runtime.parts.ptyHost.ptyController = {
+    ...fresh.runtime.parts.ptyHost.ptyController!,
     listProcesses: async () =>
       [...daemon].map((id) => ({ id, cwd: root, title: '', incarnationId: `inc-${id}` })),
     kill: (ptyId) => {
@@ -106,26 +106,26 @@ it("brings a teammate's running terminal back into their own workspace after a h
       return true
     }
   }
-  await fresh.runtime['refreshPtyWorktreeRecordsWithControllerInventory']([], null)
+  await fresh.runtime.parts.registry.refreshRecordsWithInventory([], null)
   await chatTabCommandsSettled()
 
-  expect(fresh.runtime['ptysById'].get(terminal.ptyId)?.worktreeId).toBe(K)
+  expect(fresh.runtime.parts.records.ptysById.get(terminal.ptyId)?.worktreeId).toBe(K)
   expect(tabIds(await fresh.list('mate-phone', `id:${fresh.home}`))).toEqual([terminal.id])
   expect(tabIds(await fresh.list('owner-desk', `id:${fresh.home}`))).toEqual([ownersTerminal.id])
-  expect(fresh.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toHaveLength(1)
+  expect(fresh.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)?.tabs).toHaveLength(1)
 
   // Their CLI, inside the terminal: it lists it alone, and a split of it is theirs too.
   const listed = Listed.parse(
     await fresh.call('mate-desk', 'terminal.list', { worktree: `id:${fresh.home}` })
   ).terminals
   expect(listed.map((row) => row.ptyId)).toEqual([terminal.ptyId])
-  expect(fresh.runtime['ptysById'].get(terminal.ptyId)?.worktreeId).toBe(K)
+  expect(fresh.runtime.parts.records.ptysById.get(terminal.ptyId)?.worktreeId).toBe(K)
   await fresh.call('mate-desk', 'terminal.split', {
     terminal: listed[0]!.handle,
     direction: 'vertical'
   })
   await chatTabCommandsSettled()
-  const split = [...fresh.runtime['ptysById'].values()].filter(
+  const split = [...fresh.runtime.parts.records.ptysById.values()].filter(
     (pty) => !daemon.has(pty.ptyId) && pty.connected
   )
   expect(split.map((pty) => [pty.worktreeId, pty.ptyId.startsWith(`${K}@@`)])).toEqual([[K, true]])
@@ -149,11 +149,11 @@ it("keeps a teammate's own workspace whole when the owner's window syncs the Hom
   )
   try {
     // The owner's window sends its frame of the Home, which never holds the teammate's workspace.
-    const home = r.runtime['mobileSessionTabsByWorktree'].get(r.home)!
-    r.runtime['syncMobileSessionTabs']([home])
+    const home = r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(r.home)!
+    r.runtime.parts.tabs.syncMobileSessionTabs([home])
     await chatTabCommandsSettled()
 
-    expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toMatchObject([
+    expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)?.tabs).toMatchObject([
       { type: 'markdown', relativePath: 'notes/plan.md' }
     ])
     expect(ownerHears.filter((worktree) => worktree.startsWith('person:'))).toEqual([])

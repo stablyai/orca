@@ -56,7 +56,9 @@ export class ApnsClient {
     device: { token: string; apnsEnvironment: ApnsEnvironment }
   ): Promise<PushProviderOutcome> {
     const expiration = Math.floor(delivery.expiresAt / 1000)
-    if (expiration * 1000 <= this.now()) return { status: 'error', reason: 'expired' }
+    if (expiration * 1000 <= this.now()) {
+      return { status: 'error', reason: 'expired' }
+    }
     let response
     try {
       response = await this.options.transport({
@@ -79,9 +81,13 @@ export class ApnsClient {
         retryable: true
       }
     }
-    if (response.status === 200) return { status: 'sent' }
+    if (response.status === 200) {
+      return { status: 'sent' }
+    }
     const reason = readReason(response.body)
-    if (response.status === 410) return { status: 'dead', reason }
+    if (response.status === 410) {
+      return { status: 'dead', reason }
+    }
     if (response.status === 400 && DEAD_TOKEN_REASONS.has(reason)) {
       return { status: 'dead', reason }
     }

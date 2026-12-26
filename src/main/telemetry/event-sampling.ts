@@ -54,7 +54,9 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
   'daemon_adopted',
   // Control group for the denied twin's rate; a tenth keeps rare folder classes readable.
   'daemon_pty_cwd_readable',
-  'native_chat_reset_continue'
+  'native_chat_reset_continue',
+  'terminal_agent_wake_outcome',
+  'wsl_hook_install'
 ])
 
 // Diagnostic repeats add nothing after the first per reason in a session.
@@ -70,6 +72,16 @@ function deletedChatsDiscardFailureKey(props: Readonly<Record<string, unknown>>)
   const reason = typeof props.failure_reason === 'string' ? props.failure_reason : ''
   return `${stage}:${reason}`
 }
+
+const BOT_CAPS = { bot_agent_switch: 4, slack_question_card: 8, bot_workspace_cleanup_run: 4 }
+export type BotOutcomeEvent = keyof typeof BOT_CAPS
+const [botCounts, sessionResets] = [new Map<BotOutcomeEvent, number>(), new Set<() => void>()]
+let sessionGeneration = 0
+export const registerEventSamplingSessionReset = (fn: () => void) => void sessionResets.add(fn)
+export const getEventSamplingSessionGeneration = () => sessionGeneration
+export const hasBotOutcomeSessionBudget = (n: BotOutcomeEvent) =>
+  (botCounts.get(n) ?? 0) < BOT_CAPS[n]
+const isBotOutcomeEvent = (n: EventName): n is BotOutcomeEvent => n in BOT_CAPS
 
 function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string | undefined {
   if (props === null || typeof props !== 'object') {
@@ -114,6 +126,9 @@ export function telemetryEventSampleRate(
   if (name === 'agent_hook_unattributed') {
     return unattributedHookReasonsSeen.has(stringProp(props, 'reason') ?? '') ? 0 : 1
   }
+  if (isBotOutcomeEvent(name)) {
+    return hasBotOutcomeSessionBudget(name) ? 1 : 0
+  }
   if (isWorkflowOutcomeEventName(name)) {
     if (!isWorkflowOutcomeSampledInstallId(savedTelemetry()?.installId)) {
       return 0
@@ -140,6 +155,10 @@ export function noteTelemetryEventQueued(
 ): void {
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
+    return
+  }
+  if (isBotOutcomeEvent(name)) {
+    botCounts.set(name, (botCounts.get(name) ?? 0) + 1)
     return
   }
   if (isWorkflowOutcomeEventName(name)) {
@@ -186,4 +205,7 @@ export function resetEventSamplingForSession(): void {
   unattributedHookReasonsSeen.clear()
   workflowOutcomeSlotsSeen.clear()
   deletedChatsDiscardFailuresSeen.clear()
+  botCounts.clear()
+  sessionGeneration += 1
+  sessionResets.forEach((fn) => fn())
 }

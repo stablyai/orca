@@ -1,4 +1,4 @@
-import type { BotAgentSetup } from './bots/bot-agent-setup'
+import type { BotAgentSetup } from './bots/settings/bot-agent-setup'
 
 /** 'new': a new conversation in the bot's folder each run; 'chat': continue the bot's Chat, or the
  *  chat the target names. */

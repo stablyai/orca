@@ -3,7 +3,7 @@ import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { botHomeFolder, botsRootFolder } from '../../../bots/bot-home'
+import { botHomeFolder, botsRootFolder } from '../../../bots/workspaces/bot-home'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 
 function comparableFolderPath(value: string): string {

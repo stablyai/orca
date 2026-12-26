@@ -1,8 +1,4 @@
-import type {
-  AgentJournalApprovalItem,
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionResumeMarker } from '../../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
@@ -12,26 +8,11 @@ import {
 } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export const SESSION = 'session-working-1'
-export const THREAD = 'thread-1'
+const THREAD = 'thread-1'
 const HANDLE_ROOT = `codex:${JSON.stringify(THREAD)}`
 export const NOW = 1_700_000_000_000
 /** Opaque teardown IDs do not encode ancestry. */
 const TEARDOWN_PREVIOUS = 'teardown-previous'
-
-export function turnItem(
-  turnId: string,
-  state: 'running' | 'completed' | 'interrupted' | 'unverifiable',
-  /** Link submission to its opening turn; absent models older hosts. */
-  userItemId?: string
-): AgentJournalRenderItem {
-  return {
-    itemId: `turn:${turnId}`,
-    revision: 1,
-    body: { kind: 'turn', turnId, state, ...(userItemId === undefined ? {} : { userItemId }) },
-    sequence: 1,
-    observedAt: NOW
-  }
-}
 
 export function record(overrides: { chain?: AgentSessionRecord['providerHandleChain'] } = {}) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a literal fixture standing in for a durable record; the code under test reads only lease, provider, location and providerHandleChain.
@@ -74,30 +55,6 @@ export function record(overrides: { chain?: AgentSessionRecord['providerHandleCh
     createdAt: NOW,
     updatedAt: NOW
   } as unknown as AgentSessionRecord
-}
-
-export function liveLeaseRecord(): AgentSessionRecord {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the base fixture is already record-shaped; only claimStatus is overridden.
-  return {
-    ...record(),
-    lease: { ...record().lease, claimStatus: 'live' }
-  } as AgentSessionRecord
-}
-
-export function pendingApproval(): AgentJournalRenderItem & { body: AgentJournalApprovalItem } {
-  return {
-    itemId: 'approval:1',
-    revision: 1,
-    body: {
-      kind: 'approval',
-      title: 'Run the command?',
-      detail: null,
-      options: [{ id: 'allow', label: 'Allow' }],
-      resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
-    },
-    sequence: 2,
-    observedAt: NOW
-  }
 }
 
 const CLAUDE_PROVIDER_SESSION = 'prov-session-1'
@@ -169,5 +126,3 @@ export function childRecord(
     ...child
   }
 }
-
-export const EPOCH = 'epoch-1'

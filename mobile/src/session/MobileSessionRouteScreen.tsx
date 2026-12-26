@@ -237,17 +237,17 @@ function MobileSessionRouteContent() {
   const controller = useMobileSessionController()
   // Readiness stays true on refocus so returning from Settings preserves mounted panes.
   if (
-    !controller.terminalPreferencesReady ||
-    !controller.accessoryPreferencesReady ||
-    !controller.nativeChatController.sessionViewReady
+    !controller.preferenceFocus.terminalPreferencesReady ||
+    !controller.lifecycle.accessoryPreferencesReady ||
+    !controller.nativeChat.nativeChatController.sessionViewReady
   ) {
-    return <OpeningSession itemOnly={controller.itemOnly} />
+    return <OpeningSession itemOnly={controller.route.itemOnly} />
   }
   return (
     <>
       <MobileSessionSurface controller={controller} />
       {/* Opened only for an item, the bot's chat stays under a loading screen until the item covers it. */}
-      {controller.coverBot ? (
+      {controller.bot.coverBot ? (
         <View style={[styles.container, StyleSheet.absoluteFill]}>
           <MobileStateView loading title={t('session.routeScreen.openingItem', 'Opening item')} />
         </View>

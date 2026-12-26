@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
-import { emitNativeChatMessageSent } from '@/components/native-chat/telemetry/native-chat-telemetry'
+import { emitNativeChatMessageSent } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import {
   captureRemotePtyOwner,
   type RemotePtyOwner
@@ -63,7 +63,7 @@ export function useNativeChatSessionOptionCommand(args: {
     }
   }, [])
 
-  const dispatch = useCallback(
+  const dispatch = useCallback<NativeChatSessionOptionDispatchCommand>(
     async (command, options) => {
       const target = resolveTarget()
       if (!target || disabled) {

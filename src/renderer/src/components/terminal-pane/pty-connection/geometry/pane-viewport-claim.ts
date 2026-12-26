@@ -6,6 +6,7 @@ import {
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
+import { lastKnownMode2031ByPtyId } from '../../emulation/terminal-mode-2031-replies'
 
 export type PaneViewportClaim = {
   pendingVisibleRemoteViewportClaim: boolean
@@ -82,6 +83,7 @@ export function installPaneViewportClaim(session: PaneViewportClaimSession): voi
     } else {
       // The holder may have reported its own appearance; re-send ours once on release.
       session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
+      lastKnownMode2031ByPtyId.delete(event.ptyId)
     }
     if (!isRemoteRuntimePtyId(event.ptyId)) {
       return

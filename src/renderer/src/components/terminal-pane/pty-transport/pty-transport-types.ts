@@ -161,6 +161,8 @@ export type PtyCallbacks = {
   onOutputPauseChanged?: (paused: boolean, supported: boolean, dropsReported?: boolean) => void
   onPausedOutputDropped?: () => void
   onOutputGapRecovered?: () => void
+  /** The host already knows this program follows light/dark switches (mode 2031). */
+  onMode2031Subscribed?: () => void
   /** The host kept this restore asleep; no process started and the resume handle is intact. */
   onSpawnDeferred?: (reason: SpawnDeferralReason) => void
 }
@@ -173,6 +175,8 @@ export type PtyTransportRecoveryState = {
   cause?: PtyRecoveryCause
   /** A retry is parked for an outside trigger; nothing retries on its own until then. */
   waiting?: true
+  /** Why the user's last try failed, or the pairing was refused, once the pane stops retrying. */
+  failure?: string
   /** Why a parked pane waits, when the reason has its own copy: the host's terminal has no process. */
   waitReason?: 'no-pty'
   phase:
@@ -267,9 +271,11 @@ export type PtyTransport = {
     }
   ) => boolean
   isConnected: () => boolean
+  /** False until the host's first word on who holds the grid; absent when no host reports it. */
+  isGridHoldKnown?: () => boolean
   getRecoveryState?: () => PtyTransportRecoveryState
   /** Starts a fresh connection epoch while preserving the authoritative remote PTY identity. */
-  retryRecovery?: () => boolean
+  retryRecovery?: (askedByUser?: boolean) => boolean
   /** A held pane's Retry; null when none is armed. */
   retryPaneOwner?: () => Promise<PaneOwnerRetryOutcome> | null
   /**
@@ -277,8 +283,8 @@ export type PtyTransport = {
    * refused and left it idle (no retry armed), the way it opened. False when there is none to reopen.
    */
   reopenAfterHostReturned?: () => boolean
-  /** The pane was shown: wake a terminal its host slept, as a key typed into it does. */
-  wakeForUse?: () => void
+  /** The pane was shown, or Reconnect clicked: wake a terminal its host slept, as a key typed into it does. */
+  wakeForUse?: (askedToReconnect?: boolean) => void
   /** True while the transport has a retry armed or parked; pane-level remounts must defer to it. */
   ownsRecovery?: () => boolean
   /** Typed input the host has not applied yet, which a remount would discard. */
@@ -336,6 +342,8 @@ export type IpcPtyTransportOptions = {
   releasePreconnectInput?: () => boolean
   /** Keys typed before a remote pane bound its terminal were dropped for safety, unsent. */
   onTypingDiscardedBeforeBind?: () => void
+  /** A bound remote pane moved to another terminal, so keys held or never confirmed were dropped. */
+  onTypingDiscardedAtReplacement?: () => void
   /** A bound remote pane moved to another terminal; the start of the current line stayed behind. */
   onTerminalReplaced?: () => void
   /** Seed a fresh transport with input handed off from a remounted deferred split. */

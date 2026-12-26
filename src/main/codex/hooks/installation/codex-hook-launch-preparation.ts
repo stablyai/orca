@@ -1,7 +1,7 @@
 import type { NamedCodexHomeGuard } from '../../trust/project-trust/codex-project-trust-worker-protocol'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import { getManagedScriptPath } from '../definitions/codex-hook-definition'
 import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex-hook-command-form'
 import { installCodexHooksExclusively } from './codex-hook-local-install'
@@ -227,6 +227,7 @@ export class CodexHookLaunchPreparation {
       config.complete()
       return result
     }
+    config?.complete()
     return skippedLaunchHooks()
   }
 
@@ -236,18 +237,11 @@ export class CodexHookLaunchPreparation {
     configPreparation?: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
     const homePath = runtimeHomePath
-    const key = `${launchPrepKey('refresh', homePath)}${configPreparation ? '\0config' : ''}`
-    if (
-      configPreparation &&
-      !configPreparation.check &&
-      readKnownCodexHookAnswer()?.kind !== 'hashes'
-    ) {
-      this.completedLaunchPrep.delete(key)
-      configPreparation.run()
-      const status = await this.refreshRuntimeUserHooksForLaunchPrep(homePath, getStatus)
-      configPreparation.complete()
-      return status
+    if (configPreparation && !configPreparation.check) {
+      await this.mirrorConfigForLaunchPrep(configPreparation)
+      return this.refreshRuntimeUserHooksForLaunchPrep(homePath, getStatus)
     }
+    const key = `${launchPrepKey('refresh', homePath)}${configPreparation ? '\0config' : ''}`
     const run = (): Promise<AgentHookInstallStatus> =>
       runExclusivelyForRuntimeAndSystemTrustConfig(homePath, async () => {
         if (configPreparation?.check) {

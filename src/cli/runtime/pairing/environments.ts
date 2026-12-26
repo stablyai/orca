@@ -25,6 +25,8 @@ export type EnvironmentAddResult = {
 
 export type EnvironmentRemoveResult = {
   removed: PublicKnownRuntimeEnvironment
+  /** Absent when Orca was not running or is too old to count them. */
+  discardedUnsavedFiles?: number
 }
 
 export async function addEnvironmentFromPairingCode(

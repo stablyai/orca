@@ -3,8 +3,7 @@ import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID as WORKTREE_A
 } from '../terminal/layout/orca-runtime-layout-owner-start-fixture'
-import { registerBoundPty } from '../terminal/layout/bind-first-pane.test-fixture'
-import { storeOf } from '../terminal/layout/profile-session-store.test-fixture'
+import { registerBoundPty, storeOf } from '../terminal/layout/bind-first-pane.test-fixture'
 
 const WORKTREE_B = 'repo-1::/workspace-b'
 const TAB_A = '11111111-1111-4111-8111-111111111111'
@@ -24,8 +23,8 @@ function setupTwoWorkspaces() {
   registerBoundPty(runtime, 'pty-b', WORKTREE_B, null, { tabId: TAB_B, leafId: LEAF_B })
   registerBoundPty(runtime, 'pty-b2', WORKTREE_B, null, { tabId: TAB_B2, leafId: LEAF_B2 })
   const store = storeOf(runtime)!
-  const session = store.getWorkspaceSession!('local')!
-  store.setWorkspaceSession!(
+  const session = store.getWorkspaceSession('local')
+  store.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...session,
       tabGroups: {
@@ -57,7 +56,9 @@ function readFirstPaneSize(
   runtime: ReturnType<typeof setupLayoutOwnerRuntime>['runtime'],
   pane: { workspaceId: string; groupId?: string }
 ) {
-  return runtime['firstPaneSize'](pane)
+  return runtime.parts.launches['terminalStarts'].mainPaneSplits['starts'].inputs.firstPaneSize(
+    pane
+  )
 }
 
 describe('multi-window graph merge', () => {
@@ -84,7 +85,7 @@ describe('multi-window graph merge', () => {
     })
 
     // Window 2 reloads: global graph stays ready for window 1, while window 2's old generation is fenced.
-    const fence = runtime.markRendererReloading(2)
+    const fence = runtime.graphLifecycle.markRendererReloading(2)
     expect(fence).not.toBeNull()
     expect(runtime.getStatus().graphStatus).toBe('ready')
     await expect(
@@ -106,7 +107,7 @@ describe('multi-window graph merge', () => {
     })
 
     // Window 2 closes: leaf B parks and group-b1 drops, while window 1 stays ready and mounted.
-    runtime.markGraphUnavailable(2)
+    runtime.graphLifecycle.markGraphUnavailable(2)
     expect(runtime.getStatus().graphStatus).toBe('ready')
     expect(runtime.getStatus().authoritativeWindowId).toBe(1)
     expect(readLeaf(runtime, TAB_A, LEAF_A)?.parked).toBeUndefined()

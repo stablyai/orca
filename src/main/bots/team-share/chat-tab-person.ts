@@ -2,8 +2,8 @@
 // worker's tab is its Run's starter's (`starter_person`, stamped once as the Run starts). Only a
 // shared agent's Home has more than one list; everywhere else a worker's tab is the host's.
 import type { Bot } from '../../../shared/bot-types'
-import { botShareUsable } from '../../../shared/bots/bot-team-shares'
-import { botHomeKey, botHomeOpenable, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { botShareUsable } from '../../../shared/bots/sharing/bot-team-shares'
+import { botHomeKey, botHomeOpenable, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { DispatchContextRow } from '../../runtime/orchestration/db/orchestration-records'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -57,7 +57,9 @@ export function chatPersonOf(
   // Tab writes and closes ask on every profile; with no database no chat has a Run or a record.
   const db = sources.getExistingOrchestrationDb()
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const run = worker ? db?.getLatestDispatchForTerminal(worker.handle, worker.paneKey) : undefined
+  const run = worker
+    ? db?.dispatchLookup.getLatestDispatchForTerminal(worker.handle, worker.paneKey)
+    : undefined
   if (worker && run) {
     const starter = runStarter(run)
     const agent = sharedHomeAgent(worker.worktreeId, bots)

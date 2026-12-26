@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
+import { resolveWorkerLineage } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { isEquivalentPaneKey } from '../../../../../orchestration/db/pane-key-match'
 import {
   listWorkerBoundTerminals,
@@ -26,13 +27,9 @@ export async function closeWorkerBoundTerminals(
     for (const bound of listWorkerBoundTerminals(db, originDispatchId)) {
       // Checked per row: earlier closes await, and Keep open or a setup failure may land meanwhile.
       const outlives = setupBindingOutlivesWorker(db, runtime, bound)
-      if (outlives === 'running') {
-        unbindWorkerTerminal(db, bound.terminal_handle)
+      if (outlives !== 'failed') {
+        await closeBound(runtime, db, bound, outlives === 'running')
       }
-      if (outlives) {
-        continue
-      }
-      await closeBound(runtime, db, bound)
     }
   } catch (error) {
     console.warn('[orchestration] bound terminal cleanup failed', originDispatchId, error)
@@ -50,23 +47,25 @@ export async function closeRetriedFailedSetup(
   let attempt: string | null = retryOfDispatchId
   while (attempt && !seen.has(attempt) && seen.size < 100) {
     seen.add(attempt)
-    const origin = db.getWorkerTerminalResourceByOwner(attempt)?.origin_dispatch_id ?? attempt
+    const origin =
+      db.workerTerminals.getWorkerTerminalResourceByOwner(attempt)?.origin_dispatch_id ?? attempt
     for (const bound of listWorkerBoundTerminals(db, origin)) {
       if (setupBindingOutlivesWorker(db, runtime, bound) === 'failed') {
         await closeBound(runtime, db, bound)
       }
     }
-    attempt = db.getDispatchContextById(attempt)?.retry_of_dispatch_id ?? null
+    attempt = db.dispatches.getDispatchContextById(attempt)?.retry_of_dispatch_id ?? null
   }
 }
 
 async function closeBound(
   runtime: BoundTerminalCloseRuntime,
   db: OrchestrationDb,
-  bound: WorkerBoundTerminalRow
+  bound: WorkerBoundTerminalRow,
+  keepRunning = false
 ): Promise<void> {
   // Resolved before the unbind, so a failed lookup leaves the row for the next release call.
-  const handle = liveHandle(runtime, bound)
+  const handle = keepRunning ? null : liveHandle(runtime, bound)
   if (!unbindWorkerTerminal(db, bound.terminal_handle) || !handle) {
     return
   }
@@ -90,7 +89,8 @@ function liveHandle(
   return handle && paneKey && isEquivalentPaneKey(paneKey, bound.pane_key) ? handle : null
 }
 
-/** After a stop settled: close what is bound to the stopped worker, found through its terminal's origin. */
+/** After a stop settled: close what is bound to the stopped worker, found through its terminal's origin.
+ *  A follow-up that continues the worker keeps it. */
 export async function closeStoppedWorkerTerminals(
   runtime: BoundTerminalCloseRuntime,
   db: OrchestrationDb,
@@ -98,7 +98,11 @@ export async function closeStoppedWorkerTerminals(
 ): Promise<void> {
   let origin: string | undefined
   try {
-    origin = db.getWorkerTerminalResourceByOwner(dispatchId)?.origin_dispatch_id
+    const latest = resolveWorkerLineage(db, dispatchId)?.latest
+    if (latest && latest.id !== dispatchId) {
+      return
+    }
+    origin = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.origin_dispatch_id
   } catch (error) {
     console.warn('[orchestration] bound terminal cleanup failed', dispatchId, error)
     return

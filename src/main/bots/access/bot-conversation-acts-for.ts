@@ -2,7 +2,7 @@
 // event run recorded before runs acted for their creator alone, when its automation proves that safe.
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { actsForOwner, type BotRequestAsker } from '../../../shared/bots/bot-acts-for'
+import { actsForOwner, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { Bot } from '../../../shared/bot-types'
@@ -12,7 +12,7 @@ import {
   botHomeOpenable,
   botHomePlaceholderAccount,
   type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+} from '../../../shared/bots/chats/bot-home-of'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatWorkPerson } from '../team-share/chat-work-person'
 
@@ -43,7 +43,8 @@ export function readBotConversationActsForMany(
   db = sources.getExistingOrchestrationDb()
 ): Map<string, BotConversationActsFor> {
   const recorded =
-    db?.listBotConversationActsFor(roots) ?? new Map<string, BotConversationActsFor>()
+    db?.botConversationActsFor.listBotConversationActsFor(roots) ??
+    new Map<string, BotConversationActsFor>()
   for (const [root, record] of recorded) {
     recorded.set(root, withoutLegacyRunUnknown(sources, root, record))
   }

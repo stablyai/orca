@@ -12,6 +12,7 @@ export const ARTIFACT_METHODS = [
     name: 'artifacts.mobileAvailability',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
     handler: (_params, { runtime }) => runtime.artifacts.availableOnMobile()
   }),
@@ -19,6 +20,8 @@ export const ARTIFACT_METHODS = [
     name: 'artifacts.mobileList',
     permission: 'workspace',
     share: 'not-shared',
+    // The paired desktop owns the cloud session. Phones may only read the library.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: MobileArtifactListParams,
     handler: async ({ cursor }, { runtime }) => {
       if (!runtime.artifacts.availableOnMobile()) {
@@ -53,6 +56,7 @@ export const ARTIFACT_METHODS = [
     name: 'artifacts.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ListOptions,
     handler: (params, { runtime }) => runtime.artifacts.list(params)
   }),
@@ -60,6 +64,7 @@ export const ARTIFACT_METHODS = [
     name: 'artifacts.getPublishedLink',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SourceRequest,
     handler: (params, { runtime }) => runtime.artifacts.getPublishedLink(params)
   }),
@@ -67,6 +72,7 @@ export const ARTIFACT_METHODS = [
     name: 'artifacts.share',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WriteRequest,
     handler: (params, { runtime }) => runtime.artifacts.share(params)
   }),
@@ -74,6 +80,7 @@ export const ARTIFACT_METHODS = [
     name: 'artifacts.publish',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WriteRequest,
     handler: (params, { runtime }) => runtime.artifacts.publish(params)
   }),
@@ -81,6 +88,7 @@ export const ARTIFACT_METHODS = [
     name: 'artifacts.update',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WriteRequest,
     handler: (params, { runtime }) => runtime.artifacts.update(params)
   }),
@@ -88,6 +96,7 @@ export const ARTIFACT_METHODS = [
     name: 'artifacts.unshare',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SourceRequest,
     handler: (params, { runtime }) => runtime.artifacts.unshare(params)
   }),
@@ -95,6 +104,7 @@ export const ARTIFACT_METHODS = [
     name: 'artifacts.delete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ArtifactsDeleteParams,
     handler: (params, { runtime }) => runtime.artifacts.delete(params.id, params)
   })

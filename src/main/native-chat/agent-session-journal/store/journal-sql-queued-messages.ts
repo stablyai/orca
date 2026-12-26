@@ -11,10 +11,7 @@ export type {
 } from '../queued-messages/journal-sql-queue-read'
 import type { JournalCurrentWorkAuthority } from '../status/journal-observer-read'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
-import {
-  orchestrationMailNotice,
-  type AgentMessageSource
-} from '../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from '../queued-messages/queued-message-consume-error'
 import type { JournalMailCustody } from '../writing/journal-writer-host-facts'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -60,6 +57,8 @@ export type JournalSqlQueueWrite =
         optionsAgent?: string
         targetSelection?: StructuredAgentSessionTargetSelection
         steerIntoTurnItemId?: string
+        steerWithRunningTurnOptions?: true
+        followsChatModel?: true
         deliveryMode?: 'queue' | 'steer'
         unattended?: boolean
       }
@@ -73,13 +72,17 @@ export type JournalSqlQueueWrite =
   /** Sends the card into the running turn once the agent can take it. */
   | { kind: 'queue-steer'; messageId: string; keepQueued?: true }
 
+type JournalSqlQueuePick =
+  | Omit<Extract<JournalSqlQueueRead, { kind: 'eligible-input-card' }>, 'facts'>
+  | Omit<Extract<JournalSqlQueueRead, { kind: 'next-input-card' }>, 'facts'>
+
 /**
  * The one ordered queue of a SQL journal: every read is a named procedure on a reader snapshot and
  * every change is the writer's queue command. Nothing about the cards is retained here.
  */
 export class SqlJournalQueuedMessages {
-  /** Read-only custody for each sender; the host installs its orchestration owner once. */
-  mailOwed: ((source: AgentMessageSource) => QueuedMessageOwed) | undefined
+  /** Read-only custody for each sender's mail or Task; the host installs its orchestration owner once. */
+  messageOwed: ((source: AgentMessageSource) => QueuedMessageOwed) | undefined
   mailRelease?: { turnItemId: string; current: () => boolean }
 
   get releasedMailTurn(): string | undefined {
@@ -115,19 +118,20 @@ export class SqlJournalQueuedMessages {
     }
   }
 
-  answerMail(cards: readonly QueuedMessageRow[]): JournalMailCustody {
-    const mail = new Map<string, QueuedMessageOwed>()
-    for (const card of cards) {
-      const source = card.body.from
-      if (card.state !== 'waiting' || !source || !orchestrationMailNotice(source)) {
-        continue
+  /** Runs a card pick, answering custody only for the cards it reaches: none while nothing can go. */
+  async pickWithCustody<T>(
+    pick: (facts: JournalSqlQueueFacts) => Promise<T>,
+    unanswered: (answer: T) => AgentMessageSource | undefined
+  ): Promise<T> {
+    const mail: [string, QueuedMessageOwed][] = []
+    for (;;) {
+      const answer = await pick(this.facts(mail))
+      const source = unanswered(answer)
+      if (!source) {
+        return answer
       }
-      const sender = journalMailSenderKey(source)
-      if (!mail.has(sender)) {
-        mail.set(sender, this.mailOwed?.(source) ?? 'owed')
-      }
+      mail.push([journalMailSenderKey(source), this.messageOwed?.(source) ?? 'owed'])
     }
-    return [...mail]
   }
 
   async failureHolds(): Promise<boolean> {
@@ -192,38 +196,26 @@ export class SqlJournalQueuedMessages {
 
   async eligibleInputCard(
     authority: JournalCurrentWorkAuthority,
-    allowSteer: boolean,
-    cards?: readonly QueuedMessageRow[]
+    allowSteer: boolean
   ): Promise<QueuedMessageRow | null> {
-    const result = await this.port.read({
-      kind: 'eligible-input-card',
-      authority,
-      allowSteer,
-      now: this.now(),
-      facts: this.facts(this.answerMail(cards ?? (await this.list())))
-    })
-    if (result.kind !== 'eligible-input-card') {
-      throw new Error('journal queue reader returned another selection')
-    }
-    return result.card
+    return this.pickCard({ kind: 'eligible-input-card', authority, allowSteer, now: this.now() })
   }
 
-  async nextInputCard(
-    automatic = true,
-    steer = false,
-    cards?: readonly QueuedMessageRow[]
-  ): Promise<QueuedMessageRow | null> {
-    const mail = this.answerMail(cards ?? (await this.list()))
-    const result = await this.port.read({
-      kind: 'next-input-card',
-      automatic,
-      steer,
-      now: this.now(),
-      facts: this.facts(mail)
-    })
-    if (result.kind !== 'next-input-card') {
-      throw new Error(`journal queue reader answered ${result.kind} for next-input-card`)
-    }
+  async nextInputCard(automatic = true, steer = false): Promise<QueuedMessageRow | null> {
+    return this.pickCard({ kind: 'next-input-card', automatic, steer, now: this.now() })
+  }
+
+  private async pickCard(operation: JournalSqlQueuePick): Promise<QueuedMessageRow | null> {
+    const result = await this.pickWithCustody(
+      async (facts) => {
+        const answer = await this.port.read({ ...operation, facts })
+        if (answer.kind !== 'eligible-input-card' && answer.kind !== 'next-input-card') {
+          throw new Error(`journal queue reader answered ${answer.kind} for ${operation.kind}`)
+        }
+        return answer
+      },
+      ({ custody }) => custody
+    )
     return result.card
   }
 

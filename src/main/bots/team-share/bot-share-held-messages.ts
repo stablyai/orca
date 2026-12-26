@@ -5,11 +5,11 @@
 import { reportAgentShareFailure } from '../../telemetry/agent-share-failure'
 import { z } from 'zod'
 import type { Bot } from '../../../shared/bot-types'
-import { botAccountShare } from '../../../shared/bots/bot-team-shares'
+import { botAccountShare } from '../../../shared/bots/sharing/bot-team-shares'
 import {
   openBotTeamShareHeldMessage,
   type BotTeamShareHeldMessage
-} from '../../../shared/bots/bot-team-share-seal'
+} from '../../../shared/bots/sharing/bot-team-share-seal'
 import type {
   ConnectorDelivery,
   ConnectorDeliveryResult

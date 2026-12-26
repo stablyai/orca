@@ -11,7 +11,7 @@ import {
   isWebPairingRefusedAtStartup
 } from './startup-web-pairing-refused'
 import { refreshTerminalProviderSnapshotCapabilities } from '../components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
-import { collectTerminalProviderSnapshotPtyIds } from '../components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory'
+import { collectTerminalProviderSnapshotPtyIds } from '@/store/terminals/pty/terminal-provider-snapshot-pty-inventory'
 import { probeTerminalProviderGoneSessions } from '../components/terminal/provider-snapshots/terminal-provider-gone-sessions'
 import { relaunchFromStartupNotice } from './startup-relaunch'
 

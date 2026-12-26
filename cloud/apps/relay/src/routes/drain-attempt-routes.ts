@@ -115,9 +115,7 @@ export function registerDrainAttemptRoutes(
       return context.json({ error: 'invalid_request' }, 400)
     }
     try {
-      const attempt = await operations.assignments.recordCellDrainApplicationReceipt(
-        body.data
-      )
+      const attempt = await operations.assignments.recordCellDrainApplicationReceipt(body.data)
       return context.json({ v: 1, attempt })
     } catch (error) {
       return rejectAdminOperation(context, error, 409)

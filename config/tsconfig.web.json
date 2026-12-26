@@ -12,6 +12,7 @@
     "../cloud/packages/connector-contract/src/connect-messages.ts"
   ],
   "compilerOptions": {
+    "noImplicitAny": true,
     "composite": true,
     "jsx": "react-jsx",
     "paths": {

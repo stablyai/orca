@@ -1,5 +1,6 @@
 import type { EditorDiscardGeneration } from '../../save/flush/editor-discard-epoch'
 import { handleRichMarkdownViewportReveal } from '../viewport/rich-markdown-viewport'
+import { restoreRichMarkdownSelection } from '../viewport/rich-markdown-selection-restore'
 import type { Editor, UseEditorOptions } from '@tiptap/react'
 import type { EditorView } from '@tiptap/pm/view'
 import { handleRichMarkdownCut } from '../clipboard/rich-markdown-cut-handler'
@@ -43,6 +44,7 @@ export type EditorConfigParams = {
   htmlSuperscriptLinkContext: RichMarkdownHtmlSuperscriptLinkContext
   content: string
   filePath: string
+  scrollCacheKey: string
   worktreeId: string
   worktreeRoot: string | null
   externalSshTargetId?: string
@@ -245,6 +247,7 @@ export function createRichMarkdownEditorConfig(
       // Seed raw/canonical reconciliation so the first edit preserves source style instead of canonicalizing the whole file.
       current.originalSourceRef.current = current.content
       current.baseCanonicalRef.current = nextEditor.getMarkdown()
+      restoreRichMarkdownSelection(nextEditor, current.scrollCacheKey)
       current.isInitializingRef.current = false
       current.cancelAutoFocusRef.current?.()
       current.cancelAutoFocusRef.current = autoFocusRichEditor(nextEditor, current.rootRef.current)
@@ -283,6 +286,10 @@ export function createRichMarkdownEditorConfig(
     },
     onSelectionUpdate: ({ editor: nextEditor }) => {
       const current = readParams()
+      // Restoring a caret after "/" or "[[" must not open a menu.
+      if (current.isInitializingRef.current) {
+        return
+      }
       syncSlashMenu(nextEditor, current.rootRef.current, current.setSlashMenu)
       syncDocLinkMenu(nextEditor, current.rootRef.current, current.setDocLinkMenu)
       current.syncAnnotationTarget(nextEditor)

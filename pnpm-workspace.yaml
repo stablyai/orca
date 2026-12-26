@@ -7,19 +7,10 @@ packages:
   - native/windows-registry
   - native/windows-security
   - src/packages/*
+  - src/packages/xterm/headless
+  - src/packages/xterm/addons/*
 
 minimumReleaseAge: 4320
-minimumReleaseAgeExclude:
-  - '@xterm/xterm@6.1.0-beta.340'
-  - '@xterm/headless@6.1.0-beta.338'
-  - '@xterm/addon-fit@0.12.0-beta.336'
-  - '@xterm/addon-image@0.10.0-beta.335'
-  - '@xterm/addon-ligatures@0.11.0-beta.334'
-  - '@xterm/addon-search@0.17.0-beta.334'
-  - '@xterm/addon-serialize@0.15.0-beta.334'
-  - '@xterm/addon-unicode11@0.10.0-beta.334'
-  - '@xterm/addon-web-links@0.13.0-beta.334'
-  - '@xterm/addon-webgl@0.20.0-beta.333'
 shamefullyHoist: true
 
 # Enables pnpm's global virtual store outside CI; under config/ because the repo root only admits
@@ -126,25 +117,21 @@ overrides:
   'node-gyp@12.4.0>tar': 8.0.2
   # GHSA-fchq-xxfc-3c5m is fixed in hono 4.13.26.
   'hono@<4.13.26': ^4.13.26
+  # Minifies the vendored xterm bundles; another version changes their bytes.
+  'terser-webpack-plugin>terser': 5.47.1
 
 patchedDependencies:
   '@vscode/tree-sitter-wasm@0.3.1': config/patches/@vscode__tree-sitter-wasm@0.3.1.patch
   '@radix-ui/react-collapsible@1.1.20': config/patches/@radix-ui__react-collapsible@1.1.20.patch
-  '@xterm/addon-image@0.10.0-beta.335': config/patches/@xterm__addon-image@0.10.0-beta.335.patch
   app-builder-lib@26.15.3: config/patches/app-builder-lib@26.15.3.patch
   node-pty@1.1.0: config/patches/node-pty@1.1.0.patch
-  '@xterm/addon-ligatures@0.11.0-beta.334': config/patches/@xterm__addon-ligatures@0.11.0-beta.334.patch
-  '@xterm/addon-webgl@0.20.0-beta.333': config/patches/@xterm__addon-webgl@0.20.0-beta.333.patch
-  '@xterm/addon-search@0.17.0-beta.334': config/patches/@xterm__addon-search@0.17.0-beta.334.patch
-  '@xterm/addon-serialize@0.15.0-beta.334': config/patches/@xterm__addon-serialize@0.15.0-beta.334.patch
-  '@xterm/xterm@6.1.0-beta.340': config/patches/@xterm__xterm@6.1.0-beta.340.patch
-  '@xterm/headless@6.1.0-beta.338': config/patches/@xterm__headless@6.1.0-beta.338.patch
   lint-staged@16.4.0: config/patches/lint-staged@16.4.0.patch
   '@vscode/windows-process-tree@0.8.0': config/patches/@vscode__windows-process-tree@0.8.0.patch
   i18next-cli@1.74.2: config/patches/i18next-cli@1.74.2.patch
   ws@8.23.2: config/patches/ws@8.23.2.patch
   monaco-editor@0.55.1: config/patches/monaco-editor@0.55.1.patch
   sprintf-js@1.1.3: config/patches/sprintf-js@1.1.3.patch
+  '@tiptap/core@3.31.3': config/patches/@tiptap__core@3.31.3.patch
   '@tiptap/extension-details@3.31.3': config/patches/@tiptap__extension-details@3.31.3.patch
   '@tiptap/extension-list@3.31.3': config/patches/@tiptap__extension-list@3.31.3.patch
   '@tiptap/markdown@3.31.3': config/patches/@tiptap__markdown@3.31.3.patch
@@ -159,7 +146,10 @@ patchedDependencies:
   electron-updater@6.8.12: config/patches/electron-updater@6.8.12.patch
   tar@8.0.2: config/patches/tar@8.0.2.patch
   marked@17.0.6: config/patches/marked@17.0.6.patch
+  micromark@4.0.2: config/patches/micromark@4.0.2.patch
   micromark-core-commonmark@2.0.3: config/patches/micromark-core-commonmark@2.0.3.patch
+  micromark-extension-gfm-footnote@2.1.0: config/patches/micromark-extension-gfm-footnote@2.1.0.patch
+  micromark-extension-gfm-autolink-literal@2.1.0: config/patches/micromark-extension-gfm-autolink-literal@2.1.0.patch
 permissions:
   agent-browser:
     skills: false

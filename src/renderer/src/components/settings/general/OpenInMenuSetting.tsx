@@ -41,7 +41,7 @@ function createOpenInApplication(): OpenInApplication {
   }
 }
 
-export function createPresetOpenInApplication(preset: OpenInAppPreset): OpenInApplication {
+function createPresetOpenInApplication(preset: OpenInAppPreset): OpenInApplication {
   return {
     id: preset.id,
     label: preset.label,
@@ -119,11 +119,6 @@ export function useOpenInMenuDraft(applications: OpenInApplication[] | undefined
   }
   const draft = resolvedDraftState.draft
   return { draft, setDraftState, editingIds, setEditingIds }
-}
-
-export function OpenInMenuSetting(props: OpenInMenuSettingProps): React.JSX.Element {
-  const draftOwner = useOpenInMenuDraft(props.applications)
-  return <OpenInMenuEditor {...props} draftOwner={draftOwner} />
 }
 
 export function OpenInMenuEditor({

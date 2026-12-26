@@ -32,12 +32,14 @@ describe('mail to a terminal working another Orca Task', () => {
       [LEGACY]: LEGACY_PANE,
       [PLAIN]: PLAIN_PANE
     }
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) => livePanes[handle] ?? null)
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation(
+      (handle) => livePanes[handle] ?? null
+    )
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
   }
 
   function attachLegacy(ready = true): void {
-    db.createRemoteDispatchAttachment({
+    db.remoteAttachments.createRemoteDispatchAttachment({
       runId: 'run-home',
       dispatchId: DISPATCH,
       taskId: 'task_home',
@@ -51,7 +53,7 @@ describe('mail to a terminal working another Orca Task', () => {
         payloadHash: 'attach_payload'
       }
     })
-    db.prepareRemoteAttachmentAuthority({
+    db.remoteAuthority.prepareRemoteAttachmentAuthority({
       dispatchId: DISPATCH,
       paneKey: LEGACY_PANE,
       processIncarnation: `runtime_test:${LEGACY}:1`,
@@ -63,7 +65,7 @@ describe('mail to a terminal working another Orca Task', () => {
       terminalOwnership: 'created'
     })
     if (ready) {
-      db.markRemoteAttachmentReady(DISPATCH)
+      db.remoteAuthority.markRemoteAttachmentReady(DISPATCH)
     }
   }
 
@@ -85,46 +87,60 @@ describe('mail to a terminal working another Orca Task', () => {
     expect(mailTo(LEGACY)).toEqual({ n: 0 })
 
     livePanes[LEGACY] = LEGACY_PANE
-    db.settleRemoteAttachmentInRelayTransaction(DISPATCH, 'succeeded')
+    db.relayItems.settleRemoteAttachmentInRelayTransaction(DISPATCH, 'succeeded')
     await expect(send(LEGACY)).resolves.toMatchObject({ message: { to_handle: LEGACY } })
   })
 
   /** Attach the worker once routing has resolved the reply's recipient, before the reply is stored. */
   function attachWhileReplyAwaits(alsoDispatchLocally = false): void {
     let resolved = false
-    const owners = db.getActiveDispatchMailboxOwners.bind(db)
-    vi.spyOn(db, 'getActiveDispatchMailboxOwners').mockImplementation((handle, paneKey) => {
-      resolved ||= handle === LEGACY
-      return owners(handle, paneKey)
-    })
-    const identity = db.getActiveDispatchForIdentity.bind(db)
-    vi.spyOn(db, 'getActiveDispatchForIdentity').mockImplementation((handle, paneKey) => {
-      if (resolved && !db.getRemoteDispatchAttachment(DISPATCH)) {
-        attachLegacy()
-        if (alsoDispatchLocally) {
-          createRootDispatch(db, db.createTask({ spec: 'local work' }).id, LEGACY, LEGACY_PANE)
-        }
+    const owners = db.dispatchLookup.getActiveDispatchMailboxOwners.bind(db.dispatchLookup)
+    vi.spyOn(db.dispatchLookup, 'getActiveDispatchMailboxOwners').mockImplementation(
+      (handle, paneKey) => {
+        resolved ||= handle === LEGACY
+        return owners(handle, paneKey)
       }
-      return identity(handle, paneKey)
-    })
+    )
+    const identity = db.dispatchLookup.getActiveDispatchForIdentity.bind(db.dispatchLookup)
+    vi.spyOn(db.dispatchLookup, 'getActiveDispatchForIdentity').mockImplementation(
+      (handle, paneKey) => {
+        if (resolved && !db.remoteAttachments.getRemoteDispatchAttachment(DISPATCH)) {
+          attachLegacy()
+          if (alsoDispatchLocally) {
+            createRootDispatch(
+              db,
+              db.tasks.createTask({ spec: 'local work' }).id,
+              LEGACY,
+              LEGACY_PANE
+            )
+          }
+        }
+        return identity(handle, paneKey)
+      }
+    )
   }
   const reply = (id: string) =>
     harness.call('orchestration.reply', { id, from: 'term_coord', body: 'answer' }, ctx)
 
   it("refuses a reply routed to the sender's former Run once it attached while the reply awaited", async () => {
     setup()
-    const former = db.createRun({
+    const former = db.runs.createRun({
       objective: 'Former Run',
       coordinatorHandle: LEGACY,
       coordinatorPaneKey: FORMER_PANE
     })
-    const question = db.insertMessage({ from: LEGACY, to: 'term_coord', subject: 'q', body: '?' })
+    const question = db.messages.insertMessage({
+      from: LEGACY,
+      to: 'term_coord',
+      subject: 'q',
+      body: '?'
+    })
     attachWhileReplyAwaits()
     await expect(reply(question.id)).rejects.toMatchObject({
       code: 'capability_unsupported',
       data: REFUSED
     })
     expect(mailTo(`run:${former.id}`)).toEqual({ n: 0 })
-    expect(db.getMessageById(question.id)?.read).toBeFalsy()
+    expect(db.inbox.getMessageById(question.id)?.read).toBeFalsy()
   })
 })

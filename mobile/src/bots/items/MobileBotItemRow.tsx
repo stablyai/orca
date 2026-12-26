@@ -9,9 +9,9 @@ import {
   formatBotItemNumber,
   isBotItemLive,
   type BotItem
-} from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
-import { botItemQuestionLine } from '../../../../src/shared/bots/bot-item-ask'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
+import { botItemQuestionLine } from '../../../../src/shared/bots/items/bot-item-ask'
 import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { ListRow } from '../../components/list/ListGroup'
 import { useTimeAgo } from '../../hooks/use-time-ago'

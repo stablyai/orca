@@ -7,7 +7,7 @@ import {
   answerBotOffer,
   BOT_OFFER_DISMISS_ANSWER,
   type BotOfferAnswer
-} from '../../../../../../src/shared/bots/bot-offer-answers'
+} from '../../../../../../src/shared/bots/requests/bot-offer-answers'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 import { botUpdate } from '../../../../bots/core/bot-sheet-operations'
 import { publishHostBot, useHostBotById } from '../../../../bots/core/host-bot-store'

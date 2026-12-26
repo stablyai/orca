@@ -19,7 +19,10 @@ import {
   getMonacoMarkdownSelectionAnnotationTarget,
   type MonacoMarkdownSelectionAnnotationTarget
 } from '../markdown-source-tools/monaco/monaco-markdown-selection-annotation'
-import { handleMonacoLargeTextPaste, MONACO_PASTE_MAX_BYTES } from './monaco-large-text-paste'
+import {
+  handleMonacoLargeTextPaste,
+  MONACO_PASTE_MAX_BYTES
+} from '@/lib/editor/monaco/monaco-large-text-paste'
 import type { MarkdownCommentPopoverState } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import type { MonacoEditorPropsRef } from './monaco-editor-mount-params'
 

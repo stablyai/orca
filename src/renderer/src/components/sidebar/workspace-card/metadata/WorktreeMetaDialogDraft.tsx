@@ -33,7 +33,7 @@ import { getWorkspaceAttachments } from '../../../../../../shared/workspace-atta
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { WorktreeDisplayNameField } from './WorktreeDisplayNameField'
 import { WorktreeLinkedItemsField } from './WorktreeLinkedItemsField'
-import { buildWorkspaceAttachmentEdits } from './worktree-attachment-editing'
+import { buildWorkspaceAttachmentEdits } from '@/lib/workspace/references/worktree-attachment-editing'
 import { resizeCommentTextarea } from './worktree-comment-textarea-sizing'
 import {
   isImeOwnedKeyboardEvent,

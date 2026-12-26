@@ -23,6 +23,8 @@ overrides:
   'domutils@>=2.8.0 <4.1.0': ^4.1.0
 
 patchedDependencies:
+  # Native Sitemap lacks a browser location and mounts outside the layout that hides the splash.
+  expo-router@58.1.0: patches/expo-router@58.1.0.patch
   sprintf-js@1.1.3: patches/sprintf-js@1.1.3.patch
   '@xterm/addon-webgl@0.20.0-beta.333': patches/@xterm__addon-webgl@0.20.0-beta.333.patch
   braces@3.0.3: patches/braces@3.0.3.patch

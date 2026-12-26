@@ -2,10 +2,11 @@
 
 import { groupedBy } from '../../collections/grouped-by'
 import type { AgentChildWorkView } from '../child-work/agent-status-child-work-view'
-import type {
-  AgentChildWorkWorkflow,
-  AgentChildWorkWorkflowAgent,
-  AgentChildWorkWorkflowCounts
+import {
+  isWorkflowAgentStoppedWithRun,
+  type AgentChildWorkWorkflow,
+  type AgentChildWorkWorkflowAgent,
+  type AgentChildWorkWorkflowCounts
 } from '../child-work/agent-status-child-work-workflow'
 
 export const WORKFLOW_RUN_PHASE_AGENT_LIMIT = 5
@@ -97,13 +98,8 @@ function runState(view: AgentChildWorkView): WorkflowRunState {
   }
 }
 
-/** Claude fails what was running when its run is stopped, and says so only in the error. */
 function stoppedWithRun(agent: AgentChildWorkWorkflowAgent, run: WorkflowRunState): boolean {
-  return (
-    run === 'stopped' &&
-    agent.state === 'failed' &&
-    agent.error?.startsWith('Stopped because the workflow was stopped') === true
-  )
+  return run === 'stopped' && isWorkflowAgentStoppedWithRun(agent)
 }
 
 /** Why a run failed, without the run's own name before it or the script's stack after it. */
@@ -266,10 +262,13 @@ export function workflowRunView(
         }
       })
       .sort((a, b) => AGENT_ORDER.indexOf(a.state) - AGENT_ORDER.indexOf(b.state))
+    // An older host counts no stops, so only the listed ones are known.
+    const stopped =
+      state === 'stopped'
+        ? (group.stopped ?? listed.filter(isWorkflowAgentStoppedWithRun).length)
+        : 0
     // The host counts every agent, so what was still running turns into failures by count.
-    const failed = ended
-      ? total - done - queued
-      : group.failed - listed.filter((agent) => stoppedWithRun(agent, state)).length
+    const failed = ended ? total - done - queued : group.failed - stopped
     const shown = agents.slice(0, WORKFLOW_RUN_PHASE_AGENT_LIMIT)
     return {
       index,

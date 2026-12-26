@@ -8,18 +8,18 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
-import { useBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
-import { useDesktopSidebarFeed } from '@/components/sidebar/sidebar-feed/desktop-sidebar-feed'
+import { useBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
+import { useDesktopSidebarFeed } from '@/store/workspaces/sidebar-feed/desktop-sidebar-feed'
 import {
   overlaySidebarPendingLayer,
   readSidebarPendingLayer,
   subscribeSidebarPendingLayer
-} from '@/components/sidebar/sidebar-feed/sidebar-pending-layer'
+} from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { useSidebarListSession } from '@/components/sidebar/sidebar-feed/sidebar-list-session'
 import {
   readEndedCreations,
   subscribeEndedCreations
-} from '@/components/sidebar/sidebar-feed/sidebar-ended-creations'
+} from '@/store/workspaces/sidebar-feed/sidebar-ended-creations'
 import {
   readHiddenVmCheckouts,
   subscribeHiddenVmCheckouts,
@@ -41,7 +41,7 @@ import {
   rankSidebarFeedWorktrees
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { mergeDraggedHostSectionOrder } from '../../../../../../shared/sidebar-list/hosts/host-section-order'
-import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
+import { sidebarWorkspaceRowFilters } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { withWindowCreations } from './window-worktree-creations'
 import { selectPendingWorktreeCreationKeys as creationKeys } from './pending-worktree-creation-keys'
@@ -49,7 +49,7 @@ import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useMainVisibleRepos } from './use-main-visible-repos'
 import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
-import { useReusedArrayIdentity } from './use-reused-array-identity'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import {
   indexFoldersByKey,
   useWindowSidebarFeedIndex,

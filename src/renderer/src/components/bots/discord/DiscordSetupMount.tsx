@@ -7,12 +7,7 @@ import { ConnectorSetupLoadingDialog } from '../connectors/ConnectorSetupLoading
 import { ConnectorSetupWorkspaceGuard } from '../connectors/connector-setup-mount'
 import { closeDiscordSetup, discordSetup, useDiscordSetupRequest } from './discord-setup-request'
 
-export {
-  closeDiscordSetup,
-  openDiscordSetup,
-  useOwnedDiscordSetup,
-  type DiscordBrowserHandoff
-} from './discord-setup-request'
+export { useOwnedDiscordSetup, type DiscordBrowserHandoff } from './discord-setup-request'
 
 const BotDiscordSetupDialog = lazyWithRetry(() =>
   import('./BotDiscordSetupDialog').then((m) => ({ default: m.BotDiscordSetupDialog }))

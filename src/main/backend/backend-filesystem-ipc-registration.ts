@@ -1,12 +1,15 @@
 import {
   BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
   FILE_WATCH_CHANNELS,
+  FILESYSTEM_DROP_CHANNELS,
   FILESYSTEM_WATCHER_CHANNELS
 } from '../../shared/backend/backend-filesystem-ipc-channels'
+import type { BackendRuntimeCoreIpcHostParams } from '../../shared/backend/backend-runtime-contract'
 import { createFilesystemHandlerContext } from '../ipc/filesystem/filesystem-handler-context'
+import { registerFilesystemWriteHandlersOn } from '../ipc/filesystem/mutations/filesystem-write-ipc-registration'
 import { registerFilesystemReadAndSearchHandlersOn } from '../ipc/filesystem/reads/filesystem-read-ipc-registration'
 import { registerFilesystemGitHandlersOn } from '../ipc/filesystem/source-control/filesystem-git-ipc-registration'
-import { disposeWatcherProcessAndWait } from '../ipc/filesystem/watcher-process/parcel-watcher-process'
+import { disposeWatcherProcessAndWait } from '../filesystem/watcher-process/parcel-watcher-process'
 import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem/watchers/filesystem-watcher'
 import {
   clearFilesystemChannels,
@@ -18,19 +21,27 @@ import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { setWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
-import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
+import { registerLazyBackendIpcGroup, resolveBackendSenderWindow } from './backend-core-ipc-host'
 
 export type RegisterBackendFilesystemIpcOptions = {
   registrar: FilesystemIpcRegistrar
   store: Store
-  runtime?: Pick<OrcaRuntimeService, 'getCommitMessageAgentEnvironmentResolvers'>
+  runtime?: Partial<
+    Pick<
+      OrcaRuntimeService,
+      | 'getCommitMessageAgentEnvironmentResolvers'
+      | 'beforeEditorSave'
+      | 'ensureStructuredAgentSessionHost'
+    >
+  >
+  callHost?: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
 }
 
-/** Registers backend-owned root/file watches, read/search/log-tail, and Git handlers plus shutdown cleanup. */
+/** Registers backend-owned root/file watches, read/search/log-tail, write/upload/drop, and Git handlers plus shutdown cleanup. */
 export function registerBackendFilesystemIpcHandlers(
   options: RegisterBackendFilesystemIpcOptions
 ): () => Promise<void> {
-  const { registrar, store, runtime } = options
+  const { registrar, store, runtime, callHost } = options
   let disposed = false
   let localLogTailLoaded = false
   let shutdown: Promise<void> | undefined
@@ -48,12 +59,24 @@ export function registerBackendFilesystemIpcHandlers(
     }
   })
 
-  const context = createFilesystemHandlerContext(
-    store,
-    runtime?.getCommitMessageAgentEnvironmentResolvers?.(),
-    createSenderScopedRequestCancellations(),
-    createSenderScopedRequestCancellations()
-  )
+  const context = {
+    ...createFilesystemHandlerContext(
+      store,
+      runtime?.getCommitMessageAgentEnvironmentResolvers?.(),
+      createSenderScopedRequestCancellations(),
+      createSenderScopedRequestCancellations()
+    ),
+    ...(runtime?.beforeEditorSave
+      ? { beforeEditorSave: (path: string) => runtime.beforeEditorSave!(path) }
+      : {}),
+    ...(callHost
+      ? {
+          trashItem: async (targetPath: string) => {
+            await callHost({ op: 'trash', path: targetPath })
+          }
+        }
+      : {})
+  }
   registerFilesystemReadAndSearchHandlersOn(
     context,
     registrar,
@@ -68,6 +91,45 @@ export function registerBackendFilesystemIpcHandlers(
       }),
     { onLocalLogTailLoaded: () => (localLogTailLoaded = true) }
   )
+  registerFilesystemWriteHandlersOn(context, registrar, (channels, load) =>
+    registerLazyBackendIpcGroup(registrar, channels, async (ipc) => {
+      await load(ipc)
+      if (disposed) {
+        throw new Error('Backend filesystem IPC handlers disposed while loading write handlers')
+      }
+    })
+  )
+  clearFilesystemChannels(registrar, FILESYSTEM_DROP_CHANNELS)
+  registerLazyBackendIpcGroup(registrar, FILESYSTEM_DROP_CHANNELS, async (ipc) => {
+    const { registerDroppedPathPreparationOn } =
+      await import('../window/file-drop/dropped-path-preparation-registration')
+    registerDroppedPathPreparationOn({
+      ipc,
+      getActive: () => ({
+        store,
+        load: async () => {
+          if (!runtime?.ensureStructuredAgentSessionHost) {
+            return null
+          }
+          const [
+            { ensureStructuredAgentSessionHostUnlessRefused },
+            { getAgentSessionAttachmentStore }
+          ] = await Promise.all([
+            import('../runtime/agent-session/installation/structured-agent-session-host-refusal'),
+            import('../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
+          ])
+          await ensureStructuredAgentSessionHostUnlessRefused(() =>
+            runtime.ensureStructuredAgentSessionHost!()
+          )
+          return getAgentSessionAttachmentStore()
+        }
+      }),
+      isFullTrustSender: (sender) => resolveBackendSenderWindow(sender) !== null
+    })
+    if (disposed) {
+      throw new Error('Backend filesystem IPC handlers disposed while loading drop handlers')
+    }
+  })
   registerFilesystemGitHandlersOn(context, registrar, (channels, load) =>
     registerLazyBackendIpcGroup(registrar, channels, async (ipc) => {
       await load(ipc)

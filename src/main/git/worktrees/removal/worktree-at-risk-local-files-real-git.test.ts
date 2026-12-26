@@ -85,4 +85,24 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
       complete: true
     })
   })
+
+  it('names tracked edits that git status hides, but not hidden files left unedited', async () => {
+    for (const name of ['skipped.json', 'assumed é.json', 'same.json', 'absent.json']) {
+      await writeFile(join(worktreePath, name), 'original\n')
+    }
+    git(['add', '.'], worktreePath)
+    git(['commit', '-qm', 'config'], worktreePath)
+    git(
+      ['update-index', '--skip-worktree', 'skipped.json', 'same.json', 'absent.json'],
+      worktreePath
+    )
+    git(['update-index', '--assume-unchanged', 'assumed é.json'], worktreePath)
+    await writeWorktreeFile('skipped.json')
+    await writeWorktreeFile('assumed é.json')
+    await rm(join(worktreePath, 'absent.json'))
+
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toMatchObject({ paths: ['assumed é.json', 'skipped.json'], complete: true })
+  })
 })

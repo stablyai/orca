@@ -14,7 +14,7 @@ import { errorMessage } from '../../../../../../../shared/errors/error-message'
 import {
   hasMoreNativeChatHistory,
   NATIVE_CHAT_INITIAL_LIMIT
-} from '../../../viewport/history/native-chat-pagination'
+} from '@/runtime/native-chat/session-read/native-chat-pagination'
 import type {
   NativeChatLiveSession,
   ReadState,

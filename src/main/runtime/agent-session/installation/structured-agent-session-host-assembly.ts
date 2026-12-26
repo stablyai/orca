@@ -34,6 +34,7 @@ import {
   createStructuredAgentSessionOwnerProbes
 } from '../ownership/structured-agent-session-owner-probe'
 import { installProviderRelayDurability } from '../../../provider-relay/app-provider-relays'
+import { readProviderDetachedJobs } from '../../../provider-process/provider-detached-jobs'
 import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
 import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registration-types'
 import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from './structured-agent-runtime-registrations'
@@ -130,9 +131,7 @@ export async function installOnJournal(
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
     ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
     ...(deps.onContextCleared ? { onContextCleared: deps.onContextCleared } : {}),
-    ...(deps.resolveDefaultTargetSelection
-      ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
-      : {}),
+    resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection,
     ...(deps.configuredPermissionMode
       ? { configuredPermissionMode: deps.configuredPermissionMode }
       : {}),
@@ -143,6 +142,7 @@ export async function installOnJournal(
     observeCommittedRows: observePRWatchCommittedRows,
     onSessionStatusChanged: structuredQuestionStatusObserver(deps, store),
     onSessionAtRest: deps.onSessionAtRest,
+    readDetachedJobs: readProviderDetachedJobs,
     bindWorkerRuntime: deps.bindWorkerRuntime,
     ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
     sessionMembershipCurrent: deps.sessionMembershipCurrent,
@@ -186,6 +186,7 @@ export async function installOnJournal(
     const delivery = deps.attentionDelivery
     installed.subscribeTurnCompletions({
       id: 'host-attention-delivery',
+      userNotifications: true,
       includePrompts: true,
       emit: (event) => {
         if (event.type === 'end') {
@@ -243,6 +244,7 @@ export async function installOnJournal(
       const onTurnAttention = turnAttention.onTurnAttention
       stopTurnAttention = installed.subscribeTurnCompletions({
         id: 'host-turn-attention',
+        routeWorkerPrompt: (event) => onTurnAttention(event, installed.readStatusSummary),
         includePrompts: true,
         emit: (event) => onTurnAttention(event, installed.readStatusSummary)
       })
@@ -262,7 +264,7 @@ export async function installOnJournal(
       listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
       listRecords: () => (store.readOnly ? null : store.listRecords()),
       getRecord: (sessionId) => store.getRecord(sessionId),
-      hasLiveChild: (sessionId) => installedHost.agentRunning(sessionId),
+      hasLiveChild: (sessionId) => installedHost.reads.agentRunning(sessionId),
       serialize: (sessionId, task) => installedHost.serialize(sessionId, task),
       reconcileRestartLeases: () => installedHost.reconcileRestartLeases(),
       deleteSessionCheckpoints: (sessionId) => installedHost.deleteSessionCheckpoints(sessionId),

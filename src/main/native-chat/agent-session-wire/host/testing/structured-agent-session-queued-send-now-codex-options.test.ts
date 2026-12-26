@@ -112,3 +112,58 @@ it('holds Send now while the queue opens a turn, then requeues a mismatched stee
   await finish()
   await expectSentWithEffort(current, 'mismatched', 'high')
 })
+
+/** A card queued with `carried` while a gpt-6.1-sol turn runs. */
+async function queueDuringTurn(carried: Record<string, string>) {
+  const running = { model: 'gpt-6.1-sol', effort: 'xhigh', interactionMode: 'default' } as const
+  const current = await createQueuedMessageTestRig({
+    reportsModel: running.model,
+    reportsEffort: running.effort,
+    reportsInteractionMode: running.interactionMode
+  })
+  rig = current
+  const finish = await openTurnFor(current, await current.workingSend({ carried: running }))
+  const queued = await current.send('queued', 'queue-if-active', {
+    carried: { ...running, ...carried }
+  }).result
+  const messageId = queued.ok && 'queued' in queued.value ? queued.value.queued.messageId : ''
+  await expectWaitingCard(current, messageId)
+  return { current, finish, messageId, dispatched: current.dispatch.mock.calls.length }
+}
+
+it('steers a card with another model into the running turn, free to open its own if that ended', async () => {
+  const { current, messageId, dispatched } = await queueDuringTurn({ model: 'gpt-6.3-astra' })
+
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(dispatched + 1))
+  const [input] = current.dispatch.mock.calls[dispatched]!
+  expect(input.executionOptions).toMatchObject({ model: 'gpt-6.3-astra' })
+  expect(input).not.toHaveProperty('liveTurnId')
+})
+
+it('never steers a card into a turn running on another approval mode than the chat', async () => {
+  const { current, messageId, dispatched } = await queueDuringTurn({ model: 'gpt-6.3-astra' })
+  current.adapter.runningPermissionMode = () => 'full-access'
+
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: false })
+  await expectWaitingCard(current, messageId)
+  expect(current.dispatch.mock.calls).toHaveLength(dispatched)
+})
+
+it('never steers a Plan card into a turn that acts', async () => {
+  const { current, finish, messageId, dispatched } = await queueDuringTurn({
+    model: 'gpt-6.3-astra',
+    interactionMode: 'plan'
+  })
+
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: false })
+  await expectWaitingCard(current, messageId)
+  expect(current.dispatch.mock.calls).toHaveLength(dispatched)
+
+  await finish()
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(dispatched + 1))
+  expect(current.dispatch.mock.calls[dispatched]![0].executionOptions).toMatchObject({
+    model: 'gpt-6.3-astra',
+    interactionMode: 'plan'
+  })
+})

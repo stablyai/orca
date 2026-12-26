@@ -7,6 +7,7 @@ import { OrchestrationDb } from '../orchestration-db'
 import { createRootDispatch } from '../root-dispatch-test-fixture'
 import { dropDerivedDeliverySchema } from './derived-delivery-test-fixture'
 import { resolveOrchestrationMigrationStartVersion } from './orchestration-schema-version-skew'
+import { hasColumn } from './schema-column-probes'
 
 // Main shipped v52 (progress) and v53 (brief); earlier sharing previews stamped v52/v53/v54 with acts_for/starter_person.
 const SHAPES: Record<
@@ -88,12 +89,12 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
     directories.push(directory)
     const path = join(directory, 'orchestration.db')
     const db = new OrchestrationDb(path)
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'live',
       coordinatorHandle: 'coord',
       coordinatorPaneKey: 'tab:11111111-1111-4111-8111-111111111111'
     })
-    const task = db.createTask({ runId: run.id, spec: 'live task' })
+    const task = db.tasks.createTask({ runId: run.id, spec: 'live task' })
     const dispatch = createRootDispatch(db, task.id, 'term_live')
     db.close()
     const raw = new Database(path)
@@ -146,8 +147,8 @@ describe('opening a v51-v55 database from main or an earlier sharing build', () 
       const db = new OrchestrationDb(path)
       try {
         expect(db.db.pragma('user_version', { simple: true })).toBe(58)
-        expect(db.hasColumn('coordinator_runs', 'starter_person')).toBe(true)
-        const row = db.getDispatchContextById(dispatchId)!
+        expect(hasColumn(db.db, 'coordinator_runs', 'starter_person')).toBe(true)
+        const row = db.dispatches.getDispatchContextById(dispatchId)!
         const kept = (column: string, value: unknown): unknown =>
           drop.includes(column) ? null : value
         expect(row).toMatchObject({

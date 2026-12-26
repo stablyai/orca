@@ -26,6 +26,9 @@ import {
   isSupervisedSettling,
   isWatchOrHolderExit,
   noteSupervisedExit,
+  noteSupervisedLive,
+  noteSupervisedReady,
+  noteSupervisedRefusal,
   supervisedEntryFor,
   noteSupervisedLaunchRefusal,
   retireStoppedSupervised,
@@ -65,7 +68,7 @@ export class WslOrcadLivenessSupervisor {
 
   /** User-initiated (unless `requireRunning`), so it may boot the distro. Resolves once armed. */
   async connect(distro: string, options: WslOrcadConnectIntent = {}): Promise<WslOrcadConnection> {
-    const entry = this.entryFor(distro)
+    const entry = supervisedEntryFor(this.supervised, distro, this.now(), this.deps.random)
     admitSupervisedConnect(entry, Boolean(options.background))
     // Clear prior failures even if the bridge offer is unchanged.
     const reportReady = entry.busy || (entry.state !== null && entry.state !== 'ready')
@@ -108,6 +111,17 @@ export class WslOrcadLivenessSupervisor {
     }
   }
 
+  /**
+   * The distro runs but orcad's port refused a desktop socket. A stop's own restart can hide the
+   * exit from the watch, and each short refused socket would put off the next heartbeat.
+   */
+  noteBridgeRefused(distro: string, openedAt: number): void {
+    const entry = this.supervised.get(wslDistroHolderKey(distro))
+    if (entry && noteSupervisedRefusal(entry, openedAt)) {
+      this.trigger(entry, { source: 'verify' })
+    }
+  }
+
   /** The refusal background work may not launch past (see admitSupervisedConnect). */
   heldLaunchRefusal(distro: string): Error | null {
     return this.supervised.get(wslDistroHolderKey(distro))?.launchRefusal ?? null
@@ -142,10 +156,6 @@ export class WslOrcadLivenessSupervisor {
     return isSupervisedSettling(this.supervised.get(wslDistroHolderKey(distro)), this.now())
   }
 
-  private entryFor(distro: string): Supervised {
-    return supervisedEntryFor(this.supervised, distro, this.now(), this.deps.random)
-  }
-
   private publish(entry: Supervised, status: WslOrcadConnectionStatus): void {
     entry.state = status.state
     this.deps.manager.publish(entry.distro, status)
@@ -166,19 +176,14 @@ export class WslOrcadLivenessSupervisor {
     if (!(await recheckSupervisedArm(entry, recheck, generation))) {
       return
     }
-    entry.expected = {
-      distroInstance: identity?.distroInstance ?? null,
-      orcad: identity?.orcad ?? null
-    }
+    entry.expected = identity ?? { distroInstance: null, orcad: null }
     const watched = Boolean(entry.watch) || (await this.attachWatch(entry, connection)) === 'ready'
     // The watch's probe may be what the terminate killed: then no watch, ready state, holder or
     // backoff reset.
     if (!(await recheckSupervisedArm(entry, recheck, generation))) {
       return
     }
-    entry.state = 'ready'
-    entry.verifyStreak = 0
-    entry.backoff.noteReady(this.now())
+    noteSupervisedReady(entry, this.now(), watched || entry.expected.orcad !== null)
     if (!watched) {
       return entry.generation === generation ? this.scheduleVerify(entry) : undefined
     }
@@ -280,8 +285,7 @@ export class WslOrcadLivenessSupervisor {
   private async act(entry: Supervised, verdict: WslLivenessVerdict): Promise<void> {
     switch (verdict.kind) {
       case 'live': {
-        entry.verifyStreak = 0
-        forgetRefusalOnceOrcadProven(entry)
+        noteSupervisedLive(entry)
         const connection = this.deps.manager.get(entry.distro)
         if (!entry.watch && connection) {
           await this.attachWatch(entry, connection)

@@ -53,10 +53,20 @@ export function findWslHostForDistro(
   return null
 }
 
-function localRepo(catalog: WslMoveCatalog, id: string): Repo | undefined {
+export function localRepo(catalog: Pick<WslMoveCatalog, 'repos'>, id: string): Repo | undefined {
   return catalog.repos.find(
     (repo) => repo.id === id && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
   )
+}
+
+/** Whether this computer still lists the project as its own. */
+export function wslMoveRowIsHere(
+  catalog: Pick<WslMoveCatalog, 'repos' | 'folders'>,
+  ref: WslMoveRowRef
+): boolean {
+  return ref.kind === 'repo'
+    ? localRepo(catalog, ref.id) !== undefined
+    : catalog.folders.some((folder) => folder.id === ref.id && isLocalFolder(folder))
 }
 
 export function wslMoveProjectRows(

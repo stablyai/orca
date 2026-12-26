@@ -8,10 +8,7 @@ export function registerReadinessRoutes(
   config: RelayConfig,
   operations: Pick<
     RelayAppOperations,
-    | 'ready'
-    | 'readinessDegradation'
-    | 'readinessLocal'
-    | 'localReadiness'
+    'ready' | 'readinessDegradation' | 'readinessLocal' | 'localReadiness'
   >
 ): void {
   // Google Front End reserves /healthz. Report drain cap before isolation so an unsupported pace refuses without touching the cell.

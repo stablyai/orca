@@ -27,7 +27,7 @@ async function admit(runtime: OrcaRuntimeService, row: PairedServerAskRow): Prom
   const parsed = ClientAskPayload.safeParse(safeJson(row.payload))
   // The pairing the ask came under, kept here: admitting needs no connection, and the answer goes
   // back when the server is reached again.
-  const pairing = db.getPeerMailConversation(row.conversation_id)?.peer_fingerprint
+  const pairing = db.peerMail.getPeerMailConversation(row.conversation_id)?.peer_fingerprint
   if (!parsed.success || !pairing) {
     declineHeldPairedServerAsk(runtime, row)
     return

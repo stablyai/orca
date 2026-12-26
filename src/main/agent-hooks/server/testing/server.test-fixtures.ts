@@ -1,18 +1,12 @@
 import './memory-agent-identity-store.test-fixture'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { createProgramStatusProjector } from '../../../../shared/program-status/agent-status-projector'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { createProgramStatusProjector } from '#shared/program-status/agent-status-projector'
 import type { AgentHookServer } from '../agent-hook-server'
 
-export const LEAF_1 = '11111111-1111-4111-8111-111111111111'
-export const LEAF_2 = '22222222-2222-4222-8222-222222222222'
-export const LEAF_3 = '33333333-3333-4333-8333-333333333333'
-export const LEAF_4 = '44444444-4444-4444-8444-444444444444'
-export const LEAF_5 = '55555555-5555-4555-8555-555555555555'
+const LEAF_1 = '11111111-1111-4111-8111-111111111111'
+const LEAF_2 = '22222222-2222-4222-8222-222222222222'
 export const PANE = makePaneKey('tab-1', LEAF_1)
 export const GOOD_PANE = makePaneKey('tab-good', LEAF_2)
-export const OLD_PANE = makePaneKey('tab-old', LEAF_3)
-export const FRESH_PANE = makePaneKey('tab-fresh', LEAF_4)
-export const RUNNING_SHELL = { id: 'shell-1', type: 'shell', status: 'running' }
 
 export type Body = {
   paneKey: string
@@ -60,7 +54,7 @@ export function recentTs(offsetMs = 0): number {
 }
 
 export async function postHookEvent(
-  server: AgentHookServer,
+  server: Pick<AgentHookServer, 'buildPtyEnv'>,
   body: Body,
   path: string = '/hook/claude',
   headers: Record<string, string> = {}

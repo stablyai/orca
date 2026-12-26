@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron'
-import type { OauthLoopbackApi } from '../../shared/oauth-loopback-ipc'
+import type { OauthLoopbackApi } from '#shared/oauth-loopback-ipc'
 
 export const oauthLoopbackApi = {
   open: (args) => ipcRenderer.invoke('oauthLoopback:open', args),

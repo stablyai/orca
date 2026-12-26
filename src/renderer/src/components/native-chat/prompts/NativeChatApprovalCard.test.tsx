@@ -4,7 +4,7 @@ import { act, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
-import { useNativeChatComposerMount } from '../composer/focus/native-chat-composer-mount'
+import { useNativeChatComposerMount } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
 
 let container: HTMLDivElement
@@ -71,4 +71,25 @@ it('ignores a held Enter on the focused default answer but takes a fresh press',
   expect(document.activeElement).toBe(allow())
   expect(press('keydown', 'Enter', true)).toBe(false)
   expect(press('keydown', 'Enter')).toBe(true)
+})
+
+// Enter typed for another field must not approve a request that arrives meanwhile.
+it('leaves focus in a field still in use but takes it from a hidden composer', () => {
+  const field = (hidden: boolean, card: boolean): React.JSX.Element => (
+    <>
+      <div hidden={hidden}>
+        <textarea autoFocus />
+      </div>
+      {card ? <Card /> : null}
+    </>
+  )
+  render(field(false, false))
+  const textarea = container.querySelector('textarea')
+  expect(document.activeElement).toBe(textarea)
+  render(field(false, true))
+  expect(document.activeElement).toBe(textarea)
+
+  render(field(false, false))
+  render(field(true, true))
+  expect(document.activeElement).toBe(allow())
 })

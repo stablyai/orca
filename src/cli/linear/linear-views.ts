@@ -1,12 +1,12 @@
-import type { LinearIssue } from '../../shared/linear/issue-types'
-import { LINEAR_ISSUE_LIST_MAX } from '../../shared/linear/issue-read-limits'
-import { linearPriorityLabel } from '../../shared/linear/priority-label'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import { LINEAR_ISSUE_LIST_MAX } from '#shared/linear/issue-read-limits'
+import { linearPriorityLabel } from '#shared/linear/priority-label'
 import type {
   LinearCustomViewModel,
   LinearCustomViewSummary,
   LinearProjectSummary
-} from '../../shared/linear/project-types'
-import type { LinearCollectionResult } from '../../shared/linear/workspace-types'
+} from '#shared/linear/project-types'
+import type { LinearCollectionResult } from '#shared/linear/workspace-types'
 import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'

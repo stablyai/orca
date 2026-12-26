@@ -2,7 +2,6 @@ import type { AgentSessionFastModeState } from '../../../../shared/agent-session
 import {
   currentModelIsDefaulted,
   listedModels,
-  record,
   seedModels,
   text
 } from './claude-structured-model-catalog'
@@ -13,6 +12,7 @@ import {
 } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import { wireClaudeModels } from './claude-structured-catalog-listing'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export function claudeObservedEffort(
   effort: string | null | undefined,
@@ -25,13 +25,13 @@ function claudeSettingsEffortFacts(settings: unknown): {
   raw: string | null | undefined
   observed: string | null | undefined
 } {
-  const root = record(settings)
-  const applied = record(root?.applied)
+  const root = asPlainRecord(settings)
+  const applied = asPlainRecord(root?.applied)
   const raw = applied?.effort === null ? null : (text(applied?.effort) ?? undefined)
   const legacy =
     root !== null &&
     (!Object.hasOwn(root, 'applied') || (applied !== null && !Object.hasOwn(applied, 'effort')))
-  const effort = legacy ? (text(record(root?.effective)?.effortLevel) ?? undefined) : raw
+  const effort = legacy ? (text(asPlainRecord(root?.effective)?.effortLevel) ?? undefined) : raw
   return {
     raw,
     observed: effort === undefined ? undefined : claudeObservedEffort(effort, applied?.ultracode)
@@ -67,7 +67,7 @@ export function observeClaudeSettingsEffort(
 export function readClaudeSettingsApplied(
   settings: unknown
 ): NonNullable<ClaudeSession['appliedOptions']> | null {
-  const applied = record(record(settings)?.applied)
+  const applied = asPlainRecord(asPlainRecord(settings)?.applied)
   if (!applied) {
     return null
   }
@@ -90,12 +90,12 @@ export function observeClaudeSettingsApplied(session: ClaudeSession, settings: u
 }
 
 export function readClaudeSettingsFastMode(settings: unknown): boolean | null {
-  const value = record(record(settings)?.effective)?.fastMode
+  const value = asPlainRecord(asPlainRecord(settings)?.effective)?.fastMode
   return typeof value === 'boolean' ? value : null
 }
 
 export function readClaudeSettingsFastModePerSessionOptIn(settings: unknown): boolean | null {
-  const value = record(record(settings)?.effective)?.fastModePerSessionOptIn
+  const value = asPlainRecord(asPlainRecord(settings)?.effective)?.fastModePerSessionOptIn
   return typeof value === 'boolean' ? value : null
 }
 
@@ -104,7 +104,7 @@ const FAST_MODE_STATES: readonly AgentSessionFastModeState[] = ['off', 'cooldown
 export function readClaudeFastModeFacts(value: unknown): {
   state?: AgentSessionFastModeState
 } {
-  const state = text(record(value)?.fast_mode_state)
+  const state = text(asPlainRecord(value)?.fast_mode_state)
   const matched = FAST_MODE_STATES.find((entry) => entry === state)
   return matched ? { state: matched } : {}
 }

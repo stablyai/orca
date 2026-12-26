@@ -19,6 +19,17 @@ export function collectTypedReplyDomains(root) {
   return new Set([...maps.matchAll(/^ {2}'(\w+)\./gm)].map(([, domain]) => domain))
 }
 
+const methodNames = (text) =>
+  [...text.matchAll(/'(\w+(?:\.\w+)+)'/g)]
+    .map(([, name]) => name)
+    .sort()
+    .join()
+
+/** `RpcResultByMethod['git.status']` on a `git.status` call: checked, unlike a hand-written type. */
+function takesReplyFromMap(type, method) {
+  return /^RpcResultByMethod\[[^\]]*\]$/.test(type) && methodNames(type) === methodNames(method)
+}
+
 /** Calls with a hand-written reply type; `<unknown>` claims nothing about the reply. */
 export function countHandTypedReplies(text, file, domains) {
   const kind = file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
@@ -33,7 +44,10 @@ export function countHandTypedReplies(text, file, domains) {
       node.typeArguments[0].kind !== ts.SyntaxKind.UnknownKeyword
     ) {
       const method = node.arguments[1]?.getText(source) ?? ''
-      if ([...method.matchAll(/['"`](\w+)\./g)].some(([, domain]) => domains.has(domain))) {
+      if (
+        !takesReplyFromMap(node.typeArguments[0].getText(source), method) &&
+        [...method.matchAll(/['"`](\w+)\./g)].some(([, domain]) => domains.has(domain))
+      ) {
         count += 1
       }
     }
@@ -68,7 +82,8 @@ export function main(root = process.cwd(), arg = undefined) {
       requireWhy: 'Say why the call cannot use RpcResultByMethod',
       fix: [
         'Nothing checks a hand-written reply type against the handler.',
-        "Drop it from the call, and list the method's reply in the domain's src/shared/rpc-contract/*/*-rpc-results.ts."
+        "Drop it from the call, and list the method's reply in the domain's src/shared/rpc-contract/**/*-rpc-results.ts.",
+        "When only the params fail to match the schema, write RpcResultByMethod['the.method'] instead."
       ],
       pruneCommand: 'pnpm check:ratchets hand-typed-rpc-reply --prune'
     },

@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useCallback, useMemo, useRef } from 'react'
 import type { ToastContent } from '../components/feedback/toast-content'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
@@ -14,17 +15,11 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import { openMobileStructuredSession } from './native-chat/agent-session/open-mobile-structured-session'
 import { openMobileAgentMessageTerminal } from './tabs/mobile-agent-message-terminal'
-import type { MobileSessionKeyboardStateModel } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
 
 export type MobileAgentMessageNavigationScope = Pick<
-  MobileSessionKeyboardStateModel,
-  | 'hostId'
-  | 'worktreeId'
-  | 'activeSessionTabIdRef'
-  | 'selectedSessionTabIdRef'
-  | 'sessionTabsRef'
-  | 'pendingSelectionRef'
+  MobileSessionGroups,
+  'route' | 'tabState' | 'selection'
 >
 
 export function useMobileAgentMessageNavigation(
@@ -33,12 +28,9 @@ export function useMobileAgentMessageNavigation(
   sourceKey: string,
   showToast: (toast: string | ToastContent, duration?: number) => void,
   {
-    hostId,
-    worktreeId,
-    activeSessionTabIdRef,
-    selectedSessionTabIdRef,
-    sessionTabsRef,
-    pendingSelectionRef
+    route: { hostId, worktreeId },
+    tabState: { activeSessionTabIdRef, selectedSessionTabIdRef, sessionTabsRef },
+    selection: { pendingSelectionRef }
   }: MobileAgentMessageNavigationScope
 ) {
   // A chat only a newer Orca on this computer reopens says so as the shared update line.

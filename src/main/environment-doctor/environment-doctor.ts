@@ -17,8 +17,7 @@ import { checkSetup } from './environment-doctor-setup'
 
 export type {
   EnvironmentDoctorCommandResult,
-  EnvironmentDoctorDeps,
-  EnvironmentDoctorOptions
+  EnvironmentDoctorDeps
 } from './environment-doctor-check'
 
 const GIB = 1024 ** 3

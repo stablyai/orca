@@ -20,7 +20,7 @@ import {
 } from './bot-dialog-layout'
 import type { Bot } from '#shared/bot-types'
 import type { BotAppsStep } from '../apps/BotAppsCatalog'
-import type { BotGroupMembersDialog } from '../BotGroupMembersDialog'
+import type { BotGroupMembersDialog } from '../groups/BotGroupMembersDialog'
 import type { AddConnectorDialogBody } from '../connectors/AddConnectorDialog'
 
 const NewBot = lazyWithPreload(
@@ -33,7 +33,7 @@ const ImportBot = lazyWithPreload(
 )
 const GroupMembers = lazyWithPreload(
   () =>
-    import('../BotGroupMembersDialog').then((module) => ({
+    import('../groups/BotGroupMembersDialog').then((module) => ({
       default: module.BotGroupMembersDialog
     })),
   { reloadKey: 'bot-group-members-dialog' }
@@ -144,13 +144,15 @@ export function LazyBotCreationDialog({
   onClose,
   onOpened,
   onCreated,
-  onImport
+  onImport,
+  onTemplates
 }: {
   mode: 'new' | 'import'
   onClose: () => void
   onOpened: () => void
   onCreated?: (bot: Bot) => void
   onImport: () => void
+  onTemplates?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const created = useRef(false)
@@ -204,6 +206,7 @@ export function LazyBotCreationDialog({
             }}
             onCreated={onOpened}
             onImport={onImport}
+            onTemplates={onTemplates}
           />
         )
       }

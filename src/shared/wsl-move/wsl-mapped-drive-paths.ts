@@ -58,6 +58,11 @@ export function wslMoveSourcePathToLinux(
   return wslUncPathToLinux(toWslDistroUncPath(path, mappedDrives), distro)
 }
 
+/** A UNC path the distro can't open: another share, or another distro's. */
+export function isShareOutsideWslDistro(path: string, distro: string): boolean {
+  return /^[\\/]{2}/.test(path) && wslUncPathToLinux(path, distro) === null
+}
+
 /** `file:///W:/x` -> `file:///<linux>/x`, keeping the URL's own encoding of the tail. */
 export function wslMappedDriveFileUrlToLinux(
   url: string,

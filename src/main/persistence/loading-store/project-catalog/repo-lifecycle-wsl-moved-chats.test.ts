@@ -137,7 +137,7 @@ it("keeps a row-less moved project's chats from a session write that never named
   // The renderer listed no moved project, so its hydration dropped the workspace.
   const written = { ...store.getWorkspaceSession(), unifiedTabs: {} }
 
-  store.setWorkspaceSession(written)
+  store.parts.sessionSnapshots.setWorkspaceSession(written)
 
   expect(store.getWorkspaceSession().unifiedTabs?.[MOVED_REPO_WORKTREE_ID]).toHaveLength(1)
 })

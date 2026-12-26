@@ -11,7 +11,7 @@ import {
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
 import { bindJiraIssueSourceContext } from './use-jira-url-source'
-import type { RowEntry } from '../name-field/smart-workspace-name-field-model'
+import type { RowEntry } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export type WorkItemSourceContexts = Record<
   'github' | 'gitlab' | 'linear' | 'jira',

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/bot-items'
+import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/items/bot-items'
 import { mobileBotQuestionState } from './mobile-bot-question-state'
 
 const event = (id: string, kind: 'bot' | 'owner', data: Record<string, unknown>): BotItemEvent => ({

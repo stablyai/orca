@@ -76,4 +76,8 @@ export type TelemetrySettings = {
     firstTerminalStartSeen?: true
     firstHookHeard?: true
   }
+  /** Last claimed UTC day index for daily orchestration outcomes; persisted before capture. */
+  orchestrationOutcomesDay?: number
+  /** Last claimed UTC day index for daily automation runs outcomes; persisted before capture. */
+  automationRunsOutcomesDay?: number
 }

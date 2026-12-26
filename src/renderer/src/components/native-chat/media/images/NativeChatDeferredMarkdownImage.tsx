@@ -1,14 +1,15 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { basename } from '@/lib/path'
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { NativeChatImageSpacer } from './NativeChatImageSpacer'
 import { NativeChatMarkdownImage } from './NativeChatMarkdownImage'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import {
   NativeChatMarkdownImageOwnerContext,
-  nativeChatImageFileLinkContext
+  nativeChatTranscriptFileLinkContext,
+  nativeChatTranscriptFilesContext
 } from './native-chat-markdown-image-owner'
 import {
-  imageReservationStyle,
   nativeChatImageReservable,
   nativeChatImageReservationKey,
   readImageReservation
@@ -27,8 +28,8 @@ export function NativeChatDeferredMarkdownImage(props: {
   const [near, setNear] = useState(false)
   const owner = useContext(NativeChatMarkdownImageOwnerContext)
   const sessionId = owner?.sessionId ?? null
-  const runtimeContext = owner?.runtimeContext ?? null
-  const pathBase = nativeChatImageFileLinkContext(owner)?.pathBase ?? ''
+  const runtimeContext = nativeChatTranscriptFilesContext(owner)
+  const pathBase = nativeChatTranscriptFileLinkContext(owner)?.pathBase ?? ''
   const key = useMemo(
     () => nativeChatImageReservationKey({ rawSrc: props.src, sessionId, runtimeContext, pathBase }),
     [props.src, sessionId, runtimeContext, pathBase]
@@ -66,8 +67,9 @@ export function NativeChatDeferredMarkdownImage(props: {
       role={label ? 'img' : undefined}
       aria-label={label || undefined}
       aria-hidden={label ? undefined : true}
-      className={snapshot?.dims ? 'my-3 block max-w-full' : 'my-3 block h-24'}
-      style={snapshot?.dims ? imageReservationStyle(snapshot.dims) : undefined}
-    />
+      className={snapshot?.dims ? 'my-3 block w-fit max-w-full' : 'my-3 block h-24'}
+    >
+      {snapshot?.dims ? <NativeChatImageSpacer {...snapshot.dims} /> : null}
+    </span>
   )
 }

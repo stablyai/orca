@@ -1,8 +1,8 @@
 import { launchTokenHash } from '../../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
-import { recordTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
+import { recordTerminalPaneAccount } from '../../../pty/pane/terminal-pane-account-registry'
 import { resolveLaunchedAgent } from '../../../runtime/terminal/launch/runtime-agent-launch-resolution'
 import type { PtySpawnCommitState } from './spawn-commit-assembly'
 

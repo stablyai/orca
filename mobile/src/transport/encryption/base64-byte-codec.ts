@@ -1,3 +1,5 @@
+import { pairedE2EENativeCodec } from './paired-e2ee-native-codec'
+
 // A multiple of three keeps padding confined to the final chunk.
 const BASE64_BINARY_CHUNK_BYTES = 8190
 
@@ -7,6 +9,10 @@ export function encodeBase64Bytes(bytes: Uint8Array): string {
   }
   if ('toBase64' in bytes && typeof bytes.toBase64 === 'function') {
     return bytes.toBase64()
+  }
+  const native = pairedE2EENativeCodec()
+  if (native) {
+    return native.encodeBase64(bytes)
   }
   const encoded: string[] = []
   for (let offset = 0; offset < bytes.byteLength; offset += BASE64_BINARY_CHUNK_BYTES) {
@@ -60,6 +66,10 @@ export function decodeCanonicalBase64Bytes(value: string): Uint8Array | null {
     }
     // Why: fromBase64 skips ASCII whitespace per spec; the length equation rejects any whitespace in O(1).
     return bytes.length === expectedLength ? bytes : null
+  }
+  const native = pairedE2EENativeCodec()
+  if (native) {
+    return native.decodeBase64(value)
   }
   let bytes: Uint8Array
   try {

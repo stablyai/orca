@@ -1,3 +1,4 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { GitHubPRRefreshCandidate } from '../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
@@ -92,6 +93,10 @@ export const createRefreshRoutingActions = (
     get().reviewVisibility.setState((s) =>
       sameIds(s.reported, worktreeIds) ? s : { reported: worktreeIds }
     )
+    // Web uses the reported IDs above, but only desktop sends candidates to the local coordinator.
+    if (isWebClientLocation()) {
+      return
+    }
     const state = get()
     const localCandidates: GitHubPRRefreshCandidate[] = []
     for (const { worktree, candidate } of getVisibleHostedReviewWorkspaces(state, {

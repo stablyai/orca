@@ -10,7 +10,10 @@ import { previewableWebUrl } from '@/components/native-chat/links/previews/nativ
 import { useUrlPeekBody } from '@/components/native-chat/links/previews/use-url-peek-body'
 import { CARD_OFFSET, WINDOW_MARGIN } from '@/components/native-chat/links/previews/link-peek-side'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
-import type { TerminalUrlPreview, TerminalUrlTarget } from './terminal-url-hover'
+import type {
+  TerminalUrlPreview,
+  TerminalUrlTarget
+} from '@/lib/pane-manager/terminal-links/terminal-url-hover'
 
 export default function TerminalUrlCard({
   preview,

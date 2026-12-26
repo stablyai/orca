@@ -5,6 +5,7 @@ import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-typ
 import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
 import { remoteTabFaviconUrl } from '../../../../shared/browser/browser-favicon-url'
 import type { MobileSessionWorktreeInputs } from './types'
+import { publishedBrowserPageServerId } from './browser-page-inventory'
 import { isUnifiedTabActiveInActiveGroup } from './mobile-session-surfaces'
 
 export function buildMobileBrowserTab(
@@ -14,6 +15,7 @@ export function buildMobileBrowserTab(
 ): RuntimeMobileSessionBrowserTab {
   const pages = inputs.pagesByBrowserWorkspaceId.get(workspace.id) ?? []
   const activePage = pages.find((page) => page.id === workspace.activePageId) ?? pages[0] ?? null
+  const serverEnvironmentId = publishedBrowserPageServerId(inputs, workspace, activePage)
   const title =
     activePage?.title || workspace.title || activePage?.url || workspace.url || 'Browser'
   const unifiedTabId = unifiedTab?.id
@@ -24,7 +26,7 @@ export function buildMobileBrowserTab(
     browserWorkspaceId: workspace.id,
     browserPageId: activePage?.id ?? workspace.activePageId ?? null,
     browserProfileId:
-      workspace.sessionProfileId === undefined || activePage?.browserRuntimeEnvironmentId
+      workspace.sessionProfileId === undefined || serverEnvironmentId
         ? undefined
         : (workspace.sessionProfileId ?? 'default'),
     url: activePage?.url ?? workspace.url ?? 'about:blank',
@@ -50,6 +52,6 @@ export function buildMobileBrowserTab(
       ? isUnifiedTabActiveInActiveGroup(inputs, unifiedTabId)
       : inputs.activeBrowserWorkspaceId === workspace.id,
     // A page on a paired server is that server's; served back to it, it takes over its own tab (#36386).
-    ...editorRowHost({ runtimeEnvironmentId: activePage?.browserRuntimeEnvironmentId })
+    ...editorRowHost({ runtimeEnvironmentId: serverEnvironmentId })
   })
 }

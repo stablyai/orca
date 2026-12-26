@@ -1,37 +1,9 @@
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
-import type {
-  AutomationWorkspaceProvenance,
-  CliWorkspaceProvenance
-} from '../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { NestedWorktreeRemovalApproval } from '../../../shared/worktree/removal/nested-removal'
 import type { ListDetectedWorktreesArgs } from '../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import { WorkspaceLinkedItemSchema } from '../../../shared/workspace-attachments/workspace-linked-item-schema'
 import { WorkspaceAttachmentsSchema } from '../../../shared/workspace-attachments/workspace-attachment-schema'
 import { TaskSourceContextSchema } from '../../../shared/work-items/task-source-context-schema'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-attachments/workspace-linked-item-source-context'
-
-export type CreateWorktreeArgsWithSystemProvenance = CreateWorktreeArgs & {
-  automationProvenance?: AutomationWorkspaceProvenance
-  cliProvenance?: CliWorkspaceProvenance
-}
-
-export type RemoveWorktreeArgs = {
-  worktreeId: string
-  hostId?: ExecutionHostId
-  force?: boolean
-  approvedNestedWorktrees?: NestedWorktreeRemovalApproval[]
-  expectedCheckout?: NestedWorktreeRemovalApproval
-  /** Explicit Force Delete only — `force` alone is set by the ordinary confirmation (#11960). */
-  allowUnverifiedPtyStop?: boolean
-  skipArchive?: boolean
-  /** Explicit failed-archive waiver; skipArchive bypasses execution, and force grants neither permission. */
-  allowFailedArchiveHook?: boolean
-  snapshotPruneBatchId?: string
-  /** Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. */
-  requireMissingCheckout?: boolean
-}
 
 export type DetectedWorktreeRequestArgs = { repoId: string } | ListDetectedWorktreesArgs
 

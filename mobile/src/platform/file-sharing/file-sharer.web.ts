@@ -8,6 +8,16 @@ import {
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { FileShareRefusedError, type FileSharer } from './file-sharer-contract'
 
+// Names the refusals retrying cannot fix; anything else stays as it came.
+function withRefusalCopy(error: unknown, tooLarge: string, hostOutdated: string): unknown {
+  const reason = error instanceof NativeVerbError ? error.reason : null
+  return reason === 'native_media_too_large'
+    ? new FileShareRefusedError(tooLarge)
+    : reason === 'native_file_host_outdated'
+      ? new FileShareRefusedError(hostOutdated)
+      : error
+}
+
 // Older shells lack the verb, so callers get null and offer no Share.
 export function useFileSharer(): FileSharer | null {
   const verbs = useNativeVerbs()
@@ -17,36 +27,49 @@ export function useFileSharer(): FileSharer | null {
     if (!verbs.canShareFiles) {
       return null
     }
+    const host = executionHost ? { executionHost } : {}
     return {
-      share: async ({ worktreeId, relativePath }) => {
+      share: async (file) => {
         try {
-          await verbs.shareFile({
-            worktreeId,
-            relativePath,
-            ...(executionHost ? { executionHost } : {})
-          })
+          await verbs.shareFile({ ...file, ...host })
         } catch (error) {
-          if (error instanceof NativeVerbError && error.reason === 'native_media_too_large') {
-            throw new FileShareRefusedError(
-              translate(
-                'files.fileExplorerRowActions.shareTooLarge',
-                'Files larger than 256 MB can’t be shared from the phone'
-              )
+          throw withRefusalCopy(
+            error,
+            translate(
+              'files.fileExplorerRowActions.shareTooLarge',
+              'Files larger than 256 MB can’t be shared from the phone'
+            ),
+            translate(
+              'files.fileExplorerRowActions.shareHostOutdated',
+              'Update Orca where this workspace runs to share files'
             )
-          }
-          if (error instanceof NativeVerbError && error.reason === 'native_file_host_outdated') {
-            throw new FileShareRefusedError(
-              translate(
-                'files.fileExplorerRowActions.shareHostOutdated',
-                'Update Orca where this workspace runs to share files'
-              )
-            )
-          }
-          throw error
+          )
         }
       },
       cancel: () => {
         void verbs.cancelFileShare().catch(() => {})
+      },
+      saveVideo: verbs.canSaveVideos
+        ? async (file) => {
+            try {
+              await verbs.saveVideo({ ...file, ...host })
+            } catch (error) {
+              throw withRefusalCopy(
+                error,
+                translate(
+                  'files.filePreviewShare.videoTooLarge',
+                  'Videos over 256 MB can’t be saved to the phone'
+                ),
+                translate(
+                  'files.filePreviewShare.videoHostOutdated',
+                  'Update Orca where this workspace runs to save videos'
+                )
+              )
+            }
+          }
+        : null,
+      cancelVideoSave: () => {
+        void verbs.cancelVideoSave().catch(() => {})
       }
     }
   }, [verbs, executionHost])

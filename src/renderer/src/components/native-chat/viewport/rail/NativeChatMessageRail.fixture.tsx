@@ -84,13 +84,33 @@ function sessionOf(rows: NativeChatMessage[]): NativeChatLiveSession {
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
-async function hoverRail(frame: HTMLElement): Promise<void> {
+async function railTicks(frame: HTMLElement): Promise<Element[]> {
   // Let the window measure and the rail mount before the pointer arrives.
   await pause(300)
-  const ticks = frame.querySelectorAll('[data-native-chat-rail-tick]')
-  const rail = ticks[Math.floor(ticks.length / 2)]
-  rail?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
-  await pause(350)
+  return Array.from(frame.querySelectorAll('[data-native-chat-rail-tick]'))
+}
+
+function pointer(tick: Element | undefined, type: 'pointermove' | 'pointerout'): void {
+  if (!tick) {
+    throw new Error('Rail tick did not render')
+  }
+  tick.dispatchEvent(
+    new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: document.body })
+  )
+}
+
+function expectPreview(frame: HTMLElement, open: boolean, when: string): void {
+  const shown = frame.querySelector('[data-native-chat-rail-preview]:not([inert])') !== null
+  if (shown !== open) {
+    throw new Error(`Rail preview is ${shown ? 'open' : 'closed'} ${when}`)
+  }
+}
+
+async function hoverRail(frame: HTMLElement, index?: number): Promise<void> {
+  const ticks = await railTicks(frame)
+  pointer(ticks[index ?? Math.floor(ticks.length / 2)], 'pointermove')
+  await pause(700)
+  expectPreview(frame, true, 'after resting on a tick')
 }
 
 async function openSearch(frame: HTMLElement): Promise<void> {
@@ -182,11 +202,35 @@ export const shortChatRest = defineFixture({
 export const shortChatPreview = defineFixture({
   width: 760,
   render: () => <Chat count={12} />,
+  interact: (frame) => hoverRail(frame, 5)
+})
+
+export const shortChatBriefCrossing = defineFixture({
+  width: 760,
+  render: () => <Chat count={12} />,
   interact: async (frame) => {
-    await pause(300)
-    const tick = frame.querySelectorAll('[data-native-chat-rail-tick]')[5]
-    tick?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
-    await pause(300)
+    const ticks = await railTicks(frame)
+    pointer(ticks[5], 'pointermove')
+    await pause(150)
+    expectPreview(frame, false, 'while crossing')
+    pointer(ticks[5], 'pointerout')
+    await pause(500)
+    expectPreview(frame, false, 'after leaving')
+  }
+})
+
+export const shortChatTickChange = defineFixture({
+  width: 760,
+  render: () => <Chat count={12} />,
+  interact: async (frame) => {
+    const ticks = await railTicks(frame)
+    pointer(ticks[5], 'pointermove')
+    await pause(200)
+    pointer(ticks[6], 'pointermove')
+    await pause(200)
+    expectPreview(frame, false, 'before resting on one tick')
+    await pause(500)
+    expectPreview(frame, true, 'after resting on the second tick')
   }
 })
 

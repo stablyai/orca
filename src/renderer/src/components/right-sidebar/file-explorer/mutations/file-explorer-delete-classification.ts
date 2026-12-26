@@ -1,11 +1,11 @@
-import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   getFileExplorerOperationRoute,
   getFileExplorerOwnerUnresolvedMessage
-} from '../navigation/file-explorer-operation-owner'
-import type { TreeNode } from '../tree/file-explorer-types'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export function needsRemoteDeleteConfirmation(node: TreeNode): boolean {
   const owner = node.operationOwner ?? { kind: 'unresolved' as const }

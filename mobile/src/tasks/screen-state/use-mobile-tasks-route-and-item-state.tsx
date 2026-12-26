@@ -72,7 +72,7 @@ export function useMobileTasksRouteAndItemState() {
     desktopClient,
     desktopClient && connState === 'connected'
       ? async () => {
-          const reply = await newTabRepoListRead.request(desktopClient)
+          const reply = await newTabRepoListRead.request(desktopClient, { deferInlineIcons: true })
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Preserve the established response shape at this boundary.
           return newTabRepoListRead.interpret(reply) as RepoSummary[]
         }

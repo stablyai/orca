@@ -1,4 +1,5 @@
 import React from 'react'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { getGitHubPRReviewerRows } from '../../../../../shared/github/pull-requests/pr-reviewer-display'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -18,9 +19,11 @@ export function ReviewersPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const copy = input.surface.copy(t)
-  const { inputRef, ...panel } = useReviewersPanel(input)
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
+  const { inputRef, ...panel } = useReviewersPanel({ ...input, announce })
   return (
     <section>
+      {statusRegion}
       <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
         <span>{copy.title}</span>
         <ReviewersPanelPicker

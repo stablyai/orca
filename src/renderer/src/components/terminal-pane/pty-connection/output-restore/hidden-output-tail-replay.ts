@@ -6,15 +6,17 @@ import { isXtermInstanceDisposed } from '@/lib/pane-manager/terminal-output/xter
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
 import { observeTerminalBracketedPasteModeOutput } from '../../input/paste/terminal-bracketed-paste'
-import { isPaneReplaying, waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
+import {
+  isPaneReplaying,
+  waitForTerminalReplayWritesParsed
+} from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from '../output/hidden-graphics-delivery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type {
   PaneSessionBase,
   PaneSnapshotReplay,
-  HiddenRestoreProgress,
-  RestoredSnapshotBaseline
+  HiddenRestoreProgress
 } from '../pane-session-field-groups'
 
 const SYNCHRONIZED_OUTPUT_MODE = '\x1b[?2026'
@@ -31,21 +33,17 @@ function isWellFormedTail(tail: PtyHiddenOutputTail): boolean {
 export type HiddenOutputTailReplaySession = PaneSessionBase &
   PaneSnapshotReplay &
   HiddenRestoreProgress &
-  RestoredSnapshotBaseline &
   Pick<
     ConnectPanePtySession,
     | 'hasReceivedPtyOutput'
     | 'transportStreamGeneration'
     | 'ackHiddenOutputRestoreApplied'
     | 'isHiddenDeliveryGateManagedPty'
-    | 'hiddenOutputRestoreScheduled'
-    | 'hiddenOutputRestoreRetryDeferred'
-    | 'hiddenOutputRestorePendingChunks'
-    | 'hiddenOutputRestorePendingOverflow'
+    | 'hiddenRestoreQueue'
     | 'isForegroundRestoreBackpressureContext'
     | 'hiddenRendererStateDirty'
     | 'hiddenStartupRendererQueryPending'
-    | 'deferredReattachLiveData'
+    | 'reattachDeferral'
     | 'pendingReplayData'
     | 'shouldProtectNativeWindowsSynchronizedOutput'
     | 'synchronizedForegroundOutputActive'
@@ -62,17 +60,16 @@ function canContinueFromHiddenTail(
     !session.isHiddenDeliveryGateManagedPty(ptyId) ||
     !shouldWritePtyOutputForeground(session.deps.isVisibleRef.current) ||
     // A restore owed or under way replaces the very buffer the tail would extend.
-    session.hiddenOutputRestoreNeeded ||
-    session.hiddenOutputRestoreInFlight !== null ||
-    session.hiddenOutputRestoreScheduled ||
-    session.hiddenOutputRestoreRetryDeferred ||
-    session.hiddenOutputRestorePendingChunks.length > 0 ||
-    session.hiddenOutputRestorePendingOverflow ||
+    session.hiddenRestore.needed ||
+    session.hiddenRestore.inFlight !== null ||
+    session.hiddenRestore.scheduled ||
+    session.hiddenRestore.retryDeferred ||
+    session.hiddenRestoreQueue.blocksOutput ||
     session.isForegroundRestoreBackpressureContext() ||
     session.hiddenRendererStateDirty ||
     session.hiddenStartupRendererQueryPending ||
     hasHiddenGraphicsOutputGap(session.transport, ptyId) ||
-    session.deferredReattachLiveData !== null ||
+    session.reattachDeferral.active ||
     session.pendingReplayData !== null ||
     isPaneReplaying(session.deps.replayingPanesRef, session.pane.id) ||
     isTerminalWritePipelineCertifiedDead(terminal) ||
@@ -130,14 +127,8 @@ export function replayHiddenOutputTail(
     recordTerminalOutput(terminal)
     session.recordRendererOrderedSeq({ seq: tail.endSeq })
     // Advance the continuity point so the next live chunk is not misread as following a gap.
-    if (
-      session.restoredSnapshotBaselinePtyId === ptyId &&
-      session.restoredSnapshotExpectedStartSeq !== null
-    ) {
-      session.restoredSnapshotExpectedStartSeq = Math.max(
-        session.restoredSnapshotExpectedStartSeq,
-        tail.endSeq
-      )
+    if (session.restoredSnapshot.belongsTo(ptyId)) {
+      session.restoredSnapshot.advanceTo(tail.endSeq)
     }
   }
   const streamGeneration = session.transportStreamGeneration

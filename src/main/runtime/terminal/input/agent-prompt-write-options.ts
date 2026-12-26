@@ -17,6 +17,8 @@ export type RuntimeAgentPromptWriteOptions = Omit<
   composerReady?: boolean
   /** See buildAgentPromptPasteBytes. */
   leadLine?: string
+  /** This prompt is a Dispatch's brief: a settled permission signal may release its Enter. */
+  workerBrief?: true
   /** Return an accepted receipt as soon as input lands, instead of waiting for the turn. */
   acceptQueued?: boolean
   observationTimeoutMs?: number

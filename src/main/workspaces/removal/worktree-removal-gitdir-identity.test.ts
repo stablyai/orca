@@ -9,7 +9,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { NESTED_WORKTREE_REMOVAL_PREFIX } from '../../../shared/worktree/removal/nested-removal'
 import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
-import { prepareRegisteredLocalWorktreeRemoval } from '../../ipc/worktrees/removal/registered-local-worktree-preflight'
+import { prepareRegisteredLocalWorktreeRemoval } from './registered-local-worktree-preflight'
 import {
   captureAcceptedCheckoutGuard,
   readCheckoutMarkerState
@@ -143,7 +143,7 @@ describe.skipIf(process.platform === 'win32')('checkout marker identity', () => 
     expect((await prepare())?.guard.gitdir).not.toContain('#symlink:')
   })
 
-  it('refuses a worktree that gains a nested checkout before deletion', async () => {
+  async function prepareOuterRemoval() {
     const worktreePath = await addWorktree('outer')
     const worktrees = await listWorktreesStrict(repoPath)
     const registeredWorktree = worktrees.find((worktree) => worktree.branch.endsWith('/outer'))
@@ -163,6 +163,21 @@ describe.skipIf(process.platform === 'win32')('checkout marker identity', () => 
     if (!prepared) {
       throw new Error('expected a prepared removal')
     }
+    return { worktreePath, prepared }
+  }
+
+  it('refuses to orphan a commit made on a newly detached HEAD after preflight', async () => {
+    const { worktreePath, prepared } = await prepareOuterRemoval()
+    await git(['checkout', '-q', '--detach'], worktreePath)
+    await writeFile(join(worktreePath, 'work.txt'), 'last edit\n')
+    await git(['add', 'work.txt'], worktreePath)
+    await git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'work'], worktreePath)
+
+    await expect(prepared.verifyBeforeDelete()).rejects.toThrow(CheckoutIdentityRefusal)
+  })
+
+  it('refuses a worktree that gains a nested checkout before deletion', async () => {
+    const { worktreePath, prepared } = await prepareOuterRemoval()
     await git(['worktree', 'add', '-q', join(worktreePath, 'inner'), '-b', 'inner'], repoPath)
 
     await expect(prepared.verifyBeforeDelete()).rejects.toThrow(CheckoutIdentityRefusal)

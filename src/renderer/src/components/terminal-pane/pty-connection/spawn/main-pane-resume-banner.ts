@@ -2,8 +2,8 @@ import {
   admitTerminalNoticeStart,
   getTerminalNoticeLifetime,
   isTerminalNoticeLifetimeCurrent
-} from '../../provider-notices/terminal-notice-lifetime'
-import type { TerminalNoticeStart } from '../../provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
+import type { TerminalNoticeStart } from '@/store/terminals/retirement/terminal-notice-lifetime'
 // Main owns agent resume; show its published restored/unavailable outcome once per terminal start.
 
 import { useAppStore } from '@/store/index'

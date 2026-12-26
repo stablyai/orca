@@ -102,7 +102,7 @@ function resolveAutomationOwnerRefusal(
   if (store.automationOwnerPrecondition(automation.id)?.selector.kind !== 'orphan') {
     return null
   }
-  const issue = store.automationCapturedHostIssue(automation)
+  const issue = store.parts.automations.automationCapturedHostIssue(automation)
   return issue ? CAPTURED_HOST_REFUSALS[issue]() : automationRunFailure('noRunnableHost')
 }
 
@@ -183,7 +183,7 @@ export function captureLegacyRunTarget(
     return automation
   }
   // Another run may have captured first, even if this write was refused.
-  store.stampLegacyAutomationRunContext(automation.id, runContext)
+  store.parts.automations.stampLegacyAutomationRunContext(automation.id, runContext)
   return store.listAutomations().find((entry) => entry.id === automation.id) ?? automation
 }
 
@@ -212,7 +212,7 @@ export function resolveAutomationRunTarget(
   }
 
   // Use the list’s host-generation verdict: matching IDs and paths can survive host replacement.
-  const hostIssue = store.automationCapturedHostIssue(automation)
+  const hostIssue = store.parts.automations.automationCapturedHostIssue(automation)
   if (hostIssue) {
     return { ok: false, ...CAPTURED_HOST_REFUSALS[hostIssue]() }
   }
