@@ -159,13 +159,13 @@ export function createAgentCliAutoUpdate(
       ) {
         return
       }
-      const permitted = () =>
-        !signal.aborted && automatic(fence) && store.getSettings() === settings && !busy(agent)
-      if (!permitted()) {
+      const current = () => !signal.aborted && automatic(fence) && store.getSettings() === settings
+      const permitted = () => current() && !busy(agent)
+      if (!current() || (agent === 'claude' && busy(agent))) {
         return
       }
       if (!row && agent === 'claude' && !cachedTarget()) {
-        await refreshClaude(permitted)
+        await refreshClaude(current)
         if (!permitted()) {
           return
         }
@@ -174,7 +174,7 @@ export function createAgentCliAutoUpdate(
         agent === 'claude'
           ? await agentCliAutoUpdateOffer(settings, !!row)
           : await directAutoOffer(agent, settings, permitted)
-      if (!eligible || !permitted() || (row && row.targetVersion !== eligible.targetVersion)) {
+      if (!eligible || !current() || (row && row.targetVersion !== eligible.targetVersion)) {
         return
       }
       const { cli, targetVersion } = eligible
@@ -220,9 +220,6 @@ export function createAgentCliAutoUpdate(
         targetVersion,
         signal,
         admit: async (current, installedVersion) => {
-          if (!valid()) {
-            return false
-          }
           const admitted =
             'admit' in eligible
               ? await eligible.admit(current, installedVersion)

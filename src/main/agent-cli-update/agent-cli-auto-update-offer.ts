@@ -66,12 +66,12 @@ export async function directAutoOffer(
   valid: () => boolean
 ) {
   const probe = await readWhenIdle(agent, async () => {
-    const install = await directAutoInstall(agent, settings, valid)
+    const install = await directAutoInstall(agent, settings, valid, true)
     if (!install || !valid() || !(await allowsDirectUpdate(agent, install.cli.env)) || !valid()) {
       return
     }
     const version = await installedVersion(agent, install.cli)
-    if (!version || !/^\d+\.\d+\.\d+$/.test(version) || !valid()) {
+    if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
       return
     }
     return { ...install, version }

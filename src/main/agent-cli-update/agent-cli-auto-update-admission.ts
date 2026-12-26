@@ -242,7 +242,8 @@ export async function allowsDirectUpdate(agent: 'omp' | 'copilot', env: Record<s
 export async function directAutoInstall(
   agent: 'omp' | 'copilot',
   settings: AgentCliUpdateSettings,
-  valid?: () => boolean
+  valid?: () => boolean,
+  initial = false
 ): Promise<{ cli: OwnAgentCli; stamp: string } | null> {
   if (
     !supportsAgentCliAutoUpdate() ||
@@ -261,7 +262,8 @@ export async function directAutoInstall(
       file.uid !== uid ||
       file.nlink !== 1 ||
       !(file.mode & 0o100) ||
-      file.mode & 0o6022
+      file.mode & 0o6022 ||
+      (initial && !valid?.())
     ) {
       return null
     }
