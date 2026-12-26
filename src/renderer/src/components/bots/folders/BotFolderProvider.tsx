@@ -37,8 +37,9 @@ function keepRowFocus(list: HTMLElement | null, ids: readonly (string | undefine
     if (document.querySelector('[role="menu"]') && performance.now() < until) {
       requestAnimationFrame(step)
     } else if (focusFellToNothing()) {
-      const places = ids.map((id) => `[data-bot-row="${CSS.escape(id ?? '')}"]`)
-      const place = [...places, '[data-bot-pins-header]'].find((each) => list?.querySelector(each))
+      const place = ids
+        .map((id) => `[data-bot-row="${CSS.escape(id ?? '')}"]`)
+        .find((each) => list?.querySelector(each))
       const stop = ':is([data-worktree-title-inline-rename],button,[tabindex="0"])'
       list?.querySelector<HTMLElement>(`${place} ${stop}`)?.focus({ preventScroll: true })
     }
@@ -138,7 +139,7 @@ export function BotFolderProvider({
       toggle: (id: string) => {
         const at = rows.findIndex((row) => row.id === id)
         const unpins = isBotPin(id)
-        if (toggleBotPin(id, !listed.length) && unpins) {
+        if (toggleBotPin(id) && unpins) {
           announce(t('bots.pins.removed', '{{name}} unpinned', { name: nameOf(id) }))
         }
         keepRowFocus(listRef.current, [id, (rows[at + 1] ?? rows[at - 1])?.id])

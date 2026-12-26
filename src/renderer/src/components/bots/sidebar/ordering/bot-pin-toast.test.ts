@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hydrateBotPins, toggleBotPin } from './bot-pins'
+import { arrangePins, hydrateBotPins, readBotPins, toggleBotPin } from './bot-pins'
 
 const KEY = 'orca.botSidebarPins.v1'
 
@@ -24,22 +24,30 @@ afterEach(() => {
   resetStorage()
 })
 
+it('lists pins first for someone who had folded the old Pinned heading', () => {
+  const row = (id: string) => ({ id, kind: 'bot' })
+  const rows = [row('local/ada'), row('local/bo'), row('local/crew')]
+  hydrateBotPins()
+  localStorage.setItem(KEY, JSON.stringify({ keys: ['local/crew'], folded: true }))
+  window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
+
+  const ids = arrangePins(rows, rows, readBotPins())?.rows.map(({ id }) => id)
+  expect(ids).toEqual(['local/crew', 'local/ada', 'local/bo'])
+})
+
 describe('toggleBotPin toast feedback', () => {
   it('pins and unpins bots, group chats and folders without a toast', () => {
     hydrateBotPins()
     localStorage.setItem(KEY, JSON.stringify({ keys: [], folded: true }))
     window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
 
-    expect(toggleBotPin('local/ada', true)).toBe(true)
-    toggleBotPin('local/crew', false)
-    toggleBotPin('folder:work', false)
-    expect(readPins()).toEqual({
-      keys: ['local/ada', 'local/crew', 'folder:work'],
-      folded: false
-    })
+    expect(toggleBotPin('local/ada')).toBe(true)
+    toggleBotPin('local/crew')
+    toggleBotPin('folder:work')
+    expect(readPins()).toEqual({ keys: ['local/ada', 'local/crew', 'folder:work'] })
 
-    expect(toggleBotPin('local/crew', false)).toBe(true)
-    expect(readPins()).toEqual({ keys: ['local/ada', 'folder:work'], folded: false })
+    expect(toggleBotPin('local/crew')).toBe(true)
+    expect(readPins()).toEqual({ keys: ['local/ada', 'folder:work'] })
     expect(mocks.toasts).toEqual([])
     expect(mocks.errors).toEqual([])
   })
@@ -55,8 +63,8 @@ describe('toggleBotPin toast feedback', () => {
       }
     })
 
-    expect(toggleBotPin('local/ada', false)).toBe(false)
-    expect(toggleBotPin('folder:work', false)).toBe(false)
+    expect(toggleBotPin('local/ada')).toBe(false)
+    expect(toggleBotPin('folder:work')).toBe(false)
     expect(mocks.errors).toEqual([
       'Could not save pins on this device.',
       'Could not save pins on this device.'

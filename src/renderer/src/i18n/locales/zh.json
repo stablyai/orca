@@ -35513,8 +35513,7 @@
       "saveFailed": "无法在此设备上保存置顶。",
       "removed": "已取消置顶 {{name}}",
       "position": "{{name}}，第 {{at}} 个，共 {{count}} 个",
-      "also": "其他置顶：",
-      "last": "最后一个待决定事项"
+      "also": "其他置顶："
     }
   },
   "speechModelUpdate": {

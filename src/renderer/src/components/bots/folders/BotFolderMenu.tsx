@@ -217,11 +217,11 @@ export const FolderMenuContext = createContext<{
   pins: PinMenu | null
 } | null>(null)
 
-/** Null where Pinned is not shown. */
+/** Null where rows can't be pinned. */
 type PinMenu = {
   listed: readonly string[]
   own: ReadonlySet<string> | undefined
-  /** The folder a separate pin is filed in, though it is drawn in Pinned. */
+  /** The folder a separate pin is filed in, though it is drawn on top. */
   filedIn: (id: string) => string | undefined
   toggle: (id: string) => void
   shift: (id: string, step: number) => void
@@ -238,6 +238,26 @@ export function PinItem({ id, Item }: { id: string; Item: React.ElementType }) {
         : t('auto.components.sidebar.WorktreeContextMenu.3baa7d6507', 'Pin')}
     </Item>
   ) : null
+}
+
+/** Right after a pinned row's name. */
+export function BotPinnedMark({ id }: { id: string }) {
+  const pinned = useContext(FolderMenuContext)?.pins?.own?.has(id)
+  const t = useTranslate()
+  if (!pinned) {
+    return null
+  }
+  const label = t('auto.components.sidebar.worktree.list.groups.4aeefc5996', 'Pinned')
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground opacity-70 forced-colors:opacity-100"
+    >
+      <Pin className="size-3" aria-hidden="true" />
+    </span>
+  )
 }
 
 /** Alt with an up or down arrow moves the pin, but only from its own name, the first in its row, or the box around one that can't be edited. */
