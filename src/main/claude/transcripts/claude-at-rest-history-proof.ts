@@ -133,6 +133,56 @@ function fitsPeerHistoryBudget(tail: ClaudeTranscriptTail, providerSessionId: st
   return true
 }
 
+function latestClaudeExchange(tail: ClaudeTranscriptTail) {
+  // A late flush or a correction to the saved reply is not a new exchange.
+  let rootPrompt: Record<string, unknown> | undefined
+  let peerAt: number | undefined
+  let reply: Record<string, unknown> | undefined
+  let failed = false
+  let text: Record<string, unknown> | undefined
+  for (let i = 0; i < tail.rows.length; i++) {
+    const row = tail.rows[i]!
+    const command = isLocalCommandCaveatRow(row) ? i + 1 : i
+    if (
+      tail.rows[command] &&
+      isCompletedClaudeLocalCommand(tail.rows[command]!, tail.rows[command + 1])
+    ) {
+      i = command + 1
+      continue
+    }
+    if (isClaudeTranscriptRootPrompt(row)) {
+      if (rootPrompt && !reply && !failed) {
+        return undefined
+      }
+      failed = false
+      peerAt = undefined
+      rootPrompt = isClaudeTaskNotificationTurnStart(row) ? undefined : row
+      text = undefined
+      reply = undefined
+    } else if (row.type === 'assistant') {
+      failed = isClaudeTranscriptErrorRow(row)
+      reply = isClaudeTranscriptFinalReply(row) ? row : undefined
+      text = reply ?? (isClaudeTranscriptFinalReply(row, true) ? row : undefined)
+    } else if (row.type === 'system' && row.subtype === 'turn_duration') {
+      reply = text
+      if (!reply) {
+        peerAt = undefined
+      }
+    } else if (row.type === 'user') {
+      // A delivery while a prompt is pending can share its reply. Keep checking that opener.
+      if (((!rootPrompt && peerAt === undefined) || reply || failed) && isPeerDelivery(row)) {
+        rootPrompt = undefined
+        peerAt = i
+      }
+      failed = false
+      text = undefined
+      reply = undefined
+    }
+  }
+  const prompt = peerAt === undefined ? rootPrompt : tail.rows[peerAt]
+  return { prompt, reply, peerAt }
+}
+
 export async function proveClaudeExternalHistoryAdvance(
   input: StructuredAgentSessionExternalHistoryAdvanceInput & {
     signal: AbortSignal
@@ -165,52 +215,11 @@ export async function proveClaudeExternalHistoryAdvance(
     return false
   }
 
-  // A late flush or a correction to the saved reply is not a new exchange.
-  let rootPrompt: Record<string, unknown> | undefined
-  let peerAt: number | undefined
-  let reply: Record<string, unknown> | undefined
-  let failed = false
-  let text: Record<string, unknown> | undefined
-  for (let i = 0; i < tail.rows.length; i++) {
-    const row = tail.rows[i]!
-    const command = isLocalCommandCaveatRow(row) ? i + 1 : i
-    if (
-      tail.rows[command] &&
-      isCompletedClaudeLocalCommand(tail.rows[command]!, tail.rows[command + 1])
-    ) {
-      i = command + 1
-      continue
-    }
-    if (isClaudeTranscriptRootPrompt(row)) {
-      if (rootPrompt && !reply && !failed) {
-        return false
-      }
-      failed = false
-      peerAt = undefined
-      rootPrompt = isClaudeTaskNotificationTurnStart(row) ? undefined : row
-      text = undefined
-      reply = undefined
-    } else if (row.type === 'assistant') {
-      failed = isClaudeTranscriptErrorRow(row)
-      reply = isClaudeTranscriptFinalReply(row) ? row : undefined
-      text = reply ?? (isClaudeTranscriptFinalReply(row, true) ? row : undefined)
-    } else if (row.type === 'system' && row.subtype === 'turn_duration') {
-      reply = text
-      if (!reply) {
-        peerAt = undefined
-      }
-    } else if (row.type === 'user') {
-      // A delivery while a prompt is pending can share its reply. Keep checking that opener.
-      if (((!rootPrompt && peerAt === undefined) || reply || failed) && isPeerDelivery(row)) {
-        rootPrompt = undefined
-        peerAt = i
-      }
-      failed = false
-      text = undefined
-      reply = undefined
-    }
+  const completed = latestClaudeExchange(tail)
+  if (!completed) {
+    return false
   }
-  const prompt = peerAt === undefined ? rootPrompt : tail.rows[peerAt]
+  const { prompt, reply, peerAt } = completed
   if (!prompt || !reply || typeof prompt.uuid !== 'string') {
     return false
   }
