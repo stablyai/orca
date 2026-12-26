@@ -48,20 +48,34 @@ async function parts(mode) {
       await q.shot(`${n}-${title}`.replace(/\W+/g, '-'))
     }
   }
-  await all('windows-only')
+  if (mode === 'small') {
+    log(`SETUP CLI in the host's terminal: ${user('p=$(command -v orca-ide || command -v orca); echo "$p"; readlink -f "$p"; ls -d ~/.orca/bin ~/.orca-server* 2>/dev/null; true')}`)
+    for (const [title, method, params] of [
+      ['worktree.create', 'worktree.create', { repo, name: `ws-${w}`, startupAgent: 'claude', startupPrompt: 'hi', activate: true }],
+      ['agent.launch, create-worktree', 'agent.launch', { agent: 'claude', surface: 'terminal', prompt: { text: 'hi', delivery: 'submit' }, target: { kind: 'create-worktree', create: { repo, name: `launch-${w}` } } }]
+    ]) { const was = await state(), answer = await step(title, () => rpc(method, params)); await sleep(10000); log(`RESULT ${title}: ${answer?.ok ? 'CREATED' : 'REFUSED ' + short(answer?.error ?? answer, 2000)}\n  before ${short(was)}\n  after  ${short(await state())}`) }
+  } else await all('windows-only')
   await js(`g().setActiveWorktree(A.id);await zz(4000);return 1`, { id: made.id }); await terminal()
   const before = await state(); await q.type(`$(command -v orca-ide || command -v orca) worktree create --name cli-${w} --agent claude --prompt hi`); await enter(); await sleep(20000)
   log(`RESULT windows-only, CLI: before ${short(before)} after ${short(await state())} screen ${short(await js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('').slice(-900)`))}`); await q.shot('windows-only-cli')
   // added by qa77188: the New Workspace window with real clicks, once for the project and once for the group
   const DLG = `[...document.querySelectorAll('[role=dialog]')].find(e=>e.getClientRects().length)`
   for (const [title, data] of [['project', { initialRepoId: repo }], ['group', { initialProjectGroupId: group.id }]]) {
-    const was = await state(); await js(`g().openModal('new-workspace-composer',{...A.d,telemetrySource:'sidebar'});await zz(5000);return 1`, { d: data }); const picker = `${DLG}?.querySelector('button[role=combobox][data-agent-combobox-root],[data-agent-combobox-root] [role=combobox]')||[...(${DLG}?.querySelectorAll('[role=combobox]')||[])].find(e=>/Claude|Agent|Terminal|Codex|None/i.test(e.innerText))`
-    log(`window, ${title}: ${short(await js(`return ${DLG}?.innerText.replace(/\\n+/g,' | ')??'NO WINDOW'`), 1200)}`); log('agent list ' + await q.click(q.rect(`(${picker})`))); await sleep(2000); await q.shot(`window-${title}-agents`); log('Claude ' + await q.click(q.rect(`[...document.querySelectorAll('[role=option],[cmdk-item]')].find(e=>e.getClientRects().length&&/^Claude( Code)?$/.test(e.innerText.trim().split('\\n')[0]))`))); await sleep(2000)
-    log('name ' + await q.click(q.rect(`${DLG}.querySelector('input[type=text],input:not([type]),textarea')`))); await q.type(`win-${title}-${w}`); await sleep(1500); await q.shot(`window-${title}-filled`); log('Create ' + await q.click(q.rect(`[...${DLG}.querySelectorAll('button')].find(b=>/^Create( |\\n|$)/.test(b.innerText.trim())&&!/more/i.test(b.innerText))`)))
+    const was = await state(); await js(`g().openModal('new-workspace-composer',{...A.d,telemetrySource:'sidebar'});await zz(6000);return 1`, { d: data })
+    const FIELD = `[...(${DLG}?.querySelectorAll('[data-contextual-tour-target=workspace-creation-agent] button')||[])].find(b=>b.innerText.trim())`, field = () => js(`return (${FIELD})?.innerText.replace(/\\n+/g,' | ')??'NO FIELD'`), POP = `[...document.querySelectorAll('[role=menu],[data-radix-popper-content-wrapper]')].filter(e=>e.getClientRects().length)`
+    log(`window, ${title}: ${short(await js(`return ${DLG}?.innerText.replace(/\\n+/g,' | ')??'NO WINDOW'`), 1200)}`); const NAME = `[...(${DLG}?.querySelectorAll('input')||[])].find(e=>e.getClientRects().length&&/name/i.test(e.placeholder))`
+    log('name ' + await q.click(q.rect(NAME))); await q.type(`win-${title}-${w}`); await sleep(1500)
+    log(`agent field "${await field()}" ` + await q.click(q.rect(FIELD))); await sleep(6000); await q.shot(`window-${title}-agents`); log('list ' + short(await js(`return ${POP}.map(e=>e.innerText.replace(/\\n+/g,' | ')+' // tabs '+[...e.querySelectorAll('[role=tab]')].map(x=>(x.getAttribute('aria-label')||x.title||x.innerText)+(x.getAttribute('aria-disabled')||'')).join(', '))`), 2500))
+    if (await js(`return document.activeElement?.tagName==='INPUT'&&${POP}.some(e=>e.contains(document.activeElement))`)) { await q.type('claude'); await sleep(2500); await q.shot(`window-${title}-search`); await enter(); await sleep(2000) }
+    for (const pick of [`${POP}.flatMap(e=>[...e.querySelectorAll('[role=tab],[role=menuitem],[role=menuitemradio]')]).find(e=>/^Claude/.test((e.getAttribute('aria-label')||e.innerText).trim()))`, `${POP}.flatMap(e=>[...e.querySelectorAll('[role=option],[cmdk-item]')]).find(e=>e.getClientRects().length)`]) if (!/Claude/.test(await field()) && await js(`return ${POP}.length>0`)) { log('pick ' + await q.click(q.rect(pick))); await sleep(2500) }
+    if (await js(`return ${POP}.length>0`)) { await q.esc(); await sleep(1000) }
+    const chosen = await field(); await q.shot(`window-${title}-filled`); log(`agent field now "${chosen}", name "${await js(`return (${NAME})?.value??null`)}"`)
+    if (!/Claude/.test(chosen)) { log(`RESULT New Workspace window, ${title}: NO RESULT, Claude could not be chosen`); await js(`g().closeModal();await zz(1000);return 1`); continue }
+    log('Create ' + await q.click(q.rect(`[...${DLG}.querySelectorAll('button')].find(b=>/^Create( |\\n|$)/.test(b.innerText.trim())&&!/more/i.test(b.innerText))`)))
     const said = new Set(); for (let i = 0; i < 40; i++) { for (const m of await js(`return [...document.querySelectorAll('[data-sonner-toast],[role=alert]')].filter(e=>e.getClientRects().length).map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,400))`).catch(() => [])) said.add(m); if (i === 12) await q.shot(`window-${title}-after`); await sleep(500) }
     log(`RESULT windows-only, New Workspace window, ${title}: messages ${short([...said], 1500)}\n  window now ${short(await js(`return ${DLG}?.innerText.replace(/\\n+/g,' | ')??'closed'`), 900)}\n  before ${short(was)}\n  after  ${short(await state())}`); await q.esc(); await sleep(1000); if (await js(`return !!${DLG}`)) await js(`g().closeModal();await zz(1000);return 1`)
   }
-  if (mode === 'part1') return
+  if (mode === 'part1' || mode === 'small') return
   linuxAgent()
   await all('in-the-distro')
   const started = await state()
