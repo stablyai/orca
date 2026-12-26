@@ -97,6 +97,7 @@ export async function createManagedOrcadEnvironment(
       throw new Error('The saved Orca server for this host has a stale SSH target generation.')
     }
     let environmentRegistered = false
+    let wslHold: Awaited<ReturnType<typeof holdWslForSshUpgrade>> = null
     try {
       const connection = await connectionManager.connect(claimed)
       let context = await resolveOrcadRemoteContext(claimed, connection, args.signal)
@@ -135,6 +136,10 @@ export async function createManagedOrcadEnvironment(
         // Wake may observe a peer's changed record; census admission must use that same record.
         context = { ...context, activationRecord: await readOrcadActivationRecord(slot) }
       }
+      if (!adopted) {
+        // Windows can idle out a loopback WSL distro mid-upload; keep it running until version GC ends.
+        wslHold = await holdWslForSshUpgrade(context, args.signal)
+      }
       const serving: DeployedOrcad | OrcadManagedDeferral =
         adopted ??
         (await deployOwnOrcad(context, { ...slot, conn: connection }, localOrcadDir, args))
@@ -170,6 +175,7 @@ export async function createManagedOrcadEnvironment(
         activeVersion: serving.version
       }
     } finally {
+      wslHold?.release()
       if (!environmentRegistered) {
         await closeOrcadManagedTunnel(environmentId).catch(() => undefined)
       }
@@ -184,21 +190,6 @@ type DeployedOrcad = OrcadRunningAdoption & {
 }
 
 async function deployOwnOrcad(
-  context: OrcadRemoteContext<SshTarget>,
-  slot: ReturnType<typeof managedOrcadSlot>,
-  localOrcadDir: string,
-  args: { force?: boolean; signal?: AbortSignal }
-): Promise<DeployedOrcad | OrcadManagedDeferral> {
-  // Windows can idle out a loopback WSL distro mid-upload; keep it running for this deploy.
-  const hold = await holdWslForSshUpgrade(context, args.signal)
-  try {
-    return await deployHeldOrcad(context, slot, localOrcadDir, args)
-  } finally {
-    hold?.release()
-  }
-}
-
-async function deployHeldOrcad(
   context: OrcadRemoteContext<SshTarget>,
   slot: ReturnType<typeof managedOrcadSlot>,
   localOrcadDir: string,
