@@ -4929,7 +4929,7 @@
           "5366d13eec": "Espaço de trabalho excluído, branch mantida",
           "2e17f825d4": "Worktree excluída, branch mantida",
           "runtimeScopeForbiddenTitle": "Esta conexão tem acesso limitado (mobile)",
-          "runtimeScopeForbiddenDescription": "Espaços de trabalho não estão disponíveis em um pareamento com escopo mobile. Reconecte usando o link de acesso do navegador em Configurações → Ambientes de Execução → Compartilhar este servidor Orca.",
+          "runtimeScopeForbiddenDescription": "Os espaços de trabalho não estão disponíveis com acesso móvel. No computador em que o Orca está em execução, acesse Configurações → Hosts remotos → Este computador e crie um link. Use esse link para se reconectar aqui.",
           "a17f4d2e93": "Não foi possível atualizar este espaço de trabalho.",
           "preservedBranchCleanupHostAmbiguous": "Há várias limpezas de branch preservada pendentes para \"{{value0}}\"; especifique o host.",
           "metadata": {

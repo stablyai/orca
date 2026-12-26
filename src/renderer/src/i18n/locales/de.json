@@ -3895,7 +3895,7 @@
           "5366d13eec": "Arbeitsbereich gelöscht, Branch beibehalten",
           "2e17f825d4": "Worktree gelöscht, Branch beibehalten",
           "runtimeScopeForbiddenTitle": "Diese Verbindung bietet eingeschränkten (mobilen) Zugriff",
-          "runtimeScopeForbiddenDescription": "Arbeitsbereiche sind bei einer Kopplung mit mobilem Zugriff nicht verfügbar. Über den Browser-Zugriffslink unter Einstellungen → Laufzeitumgebungen → Diesen Orca-Server freigeben erneut verbinden.",
+          "runtimeScopeForbiddenDescription": "Bei mobilem Zugriff sind Arbeitsbereiche nicht verfügbar. Gehe auf dem Computer, auf dem Orca läuft, zu „Einstellungen → Remote-Hosts → Dieser Computer“ und erstelle einen Link. Verbinde dich hier über diesen Link erneut.",
           "a17f4d2e93": "Dieser Arbeitsbereich konnte nicht aktualisiert werden.",
           "preservedBranchCleanupHostAmbiguous": "Für „{{value0}}“ stehen mehrere Bereinigungen beibehaltener Branches aus; den Host angeben.",
           "metadata": {

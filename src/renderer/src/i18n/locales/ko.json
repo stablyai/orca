@@ -2750,7 +2750,7 @@
           "5366d13eec": "워크스페이스가 삭제되었고 브랜치는 유지되었습니다",
           "2e17f825d4": "워크트리가 삭제되었고 브랜치는 유지되었습니다",
           "runtimeScopeForbiddenTitle": "이 연결은 제한된(모바일) 액세스입니다",
-          "runtimeScopeForbiddenDescription": "모바일 범위 페어링에서는 워크스페이스를 사용할 수 없습니다. 설정 → 원격 Orca 서버 → 이 Orca 서버 공유에서 브라우저 액세스 링크로 다시 연결하세요.",
+          "runtimeScopeForbiddenDescription": "모바일 액세스로는 워크스페이스를 사용할 수 없습니다. Orca가 실행 중인 컴퓨터에서 ‘설정 → 원격 호스트 → 이 컴퓨터’로 이동해 링크를 만드세요. 이 링크를 사용해 여기에서 다시 연결하세요.",
           "createdWithoutParentNesting": "\"{{value0}}\" 아래에 중첩하지 않고 생성했습니다",
           "createdWithoutParentNestingUnnamed": "선택한 상위 워크스페이스 아래에 중첩하지 않고 생성했습니다",
           "createdWithoutParentNestingDetail": "상위 워크스페이스를 더 이상 사용할 수 없습니다. 워크스페이스 메뉴에서 설정할 수 있습니다.",

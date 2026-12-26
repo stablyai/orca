@@ -3850,7 +3850,7 @@
           "5366d13eec": "Çalışma alanı silindi, branch korundu",
           "2e17f825d4": "Worktree silindi, branch korundu",
           "runtimeScopeForbiddenTitle": "Bu bağlantının sınırlı (mobil) erişimi var",
-          "runtimeScopeForbiddenDescription": "Mobil kapsamlı bir eşleştirmede çalışma alanları kullanılamaz. Ayarlar → Çalışma Zamanı Ortamları → Bu Orca Sunucusunu Paylaş üzerinden tarayıcı erişim bağlantısını kullanarak yeniden bağlanın.",
+          "runtimeScopeForbiddenDescription": "Mobil erişimde çalışma alanları kullanılamaz. Orca’nın çalıştığı bilgisayarda Ayarlar → Uzak ana makineler → Bu bilgisayar yolunu izleyin ve bir bağlantı oluşturun. Bu bağlantıyı kullanarak burada yeniden bağlanın.",
           "a17f4d2e93": "Bu çalışma alanı güncellenemedi.",
           "preservedBranchCleanupHostAmbiguous": "\"{{value0}}\" için birden fazla korunan branch temizliği bekliyor; sunucuyu belirtin.",
           "metadata": {
