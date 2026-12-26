@@ -140,13 +140,29 @@ export function workerDockActivitySource(
   }
 }
 
-/** When a new episode began; one dated no later than the look it replaces began when it was seen. */
-function episodeChangedAt(
-  since: number,
-  replaced: WorkerDockActivity | undefined,
+type DatedEpisode = Pick<WorkerDockActivity, 'episode' | 'changedAt' | 'startedAt'>
+
+/** What a fresh status shows, dated by the clocks the host keeps with it. */
+function statusEpisode(
+  status: AgentStatusIpcPayload,
+  incarnation: unknown,
+  state: WorkerDockEntry['state'],
+  kept: WorkerDockActivity | undefined,
   now: number
-): number {
-  return since > now || (replaced && since <= replaced.changedAt) ? now : since
+): DatedEpisode {
+  const wait = agentBackgroundWait(status)
+  const since = wait?.since ?? status.stateStartedAt
+  const episode = JSON.stringify([incarnation, since, state])
+  // A relayed agent dates its wait on its own computer's clock.
+  const datedHere = !wait || status.connectionId === null
+  // One dated no later than the look it replaces began when it was seen.
+  const usable = datedHere && since <= now && (!kept || since > kept.changedAt)
+  return {
+    episode,
+    changedAt: kept?.episode === episode ? kept.changedAt : usable ? since : now,
+    startedAt:
+      state === 'running' ? Math.min(status.turnStartedAt ?? status.stateStartedAt, now) : undefined
+  }
 }
 
 /** A ready worker's dispatch row: id, assignee_pane_key, assignee_handle, process_incarnation. */
@@ -228,12 +244,11 @@ export function deriveActivity(
       }
     }
     // A session the host proved exited (e.g. Orca quit mid-turn) stopped; it is not unavailable.
-    const backgroundWait = fresh ? agentBackgroundWait(status) : null
     const badge = fresh
       ? sessionWorkerActivityBadge({
           state: 'working',
           activity: status.state,
-          backgroundWait: backgroundWait ?? undefined
+          backgroundWait: agentBackgroundWait(status) ?? undefined
         })
       : null
     const evictedIdle = !fresh && session?.status === 'exited' && session.evictedIdle === true
@@ -248,27 +263,18 @@ export function deriveActivity(
         : (badge ??
           // Clients label both alike; only `waiting` means it asked its coordinator something.
           (db.questions.listPendingQuestionIdsForDispatch(id).length ? 'waiting' : 'coordinator'))
-    const since = fresh ? (backgroundWait?.since ?? status.stateStartedAt) : now
-    const episode = fresh ? JSON.stringify([row.process_incarnation, since, state]) : state
     const kept = previous?.get(id)
+    const { episode, changedAt, startedAt }: DatedEpisode = fresh
+      ? statusEpisode(status, row.process_incarnation, state, kept, now)
+      : { episode: state, changedAt: kept?.episode === state ? kept.changedAt : now }
     const paneKey = fresh && pane ? pane : undefined
-    const startedAt =
-      fresh && state === 'running'
-        ? Math.min(status.turnStartedAt ?? status.stateStartedAt, now)
-        : undefined
     if (kept?.episode === episode && kept.paneKey === paneKey && kept.startedAt === startedAt) {
       next.set(id, kept)
     } else {
       next.set(id, {
         episode,
         state,
-        changedAt:
-          kept?.episode === episode
-            ? kept.changedAt
-            : // A relayed agent dates its wait on its own computer's clock.
-              backgroundWait && status?.connectionId !== null
-              ? now
-              : episodeChangedAt(since, kept, now),
+        changedAt,
         ...(startedAt !== undefined ? { startedAt } : {}),
         ...(paneKey ? { paneKey } : {}),
         ...(evictedIdle ? { exited: true } : {})
