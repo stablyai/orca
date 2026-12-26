@@ -205,6 +205,15 @@ export class AcpStructuredOptions {
     ) {
       this.invalidateInput('model')
     }
+    if (this.dialect.requiresExactSelection) {
+      const current = this.currentValues()
+      for (const key of ['model', 'effort'] as const) {
+        const expected = this.appliedInput.get(key)
+        if (expected && current[key] !== expected) {
+          this.invalidateInput(key)
+        }
+      }
+    }
     const settled = this.writing === 0 && this.unsettled.size === 0
     const obs = (k: string, o: SelectOption | null) => {
       if (o && this.dialect.invalidOptionValue?.(k, o.currentValue)) {
@@ -349,7 +358,7 @@ export class AcpStructuredOptions {
   currentModel = (): string | undefined => this.currentValues().model
 
   // Only the running values, so config notifications don't project the whole catalog again.
-  private currentValues = (): Readonly<Record<string, string | undefined>> =>
+  currentValues = (): Readonly<Record<string, string | undefined>> =>
     menu.acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
 
   private effortOption = (): SelectOption | null => acpEffortOption(this.configOptions)

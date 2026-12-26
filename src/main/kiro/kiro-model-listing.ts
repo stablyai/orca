@@ -1,20 +1,14 @@
 import { z } from 'zod'
+import {
+  KIRO_AUTO_MODEL,
+  KIRO_UNCONFIRMED_EFFORTS
+} from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-kiro'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { labelFromModelId } from '../../shared/agent-session/options/model-catalog/model-id-label'
 
 // Lists the account's models without opening a session; V3's `acp` rejects `--model`/`--effort`.
 export const KIRO_MODEL_LISTING_ARGS = ['chat', '--list-models', '--format', 'json'] as const
-
-// Auto picks the model per prompt and reports no effort.
-const KIRO_AUTO_MODEL = 'auto'
-const KIRO_UNCONFIRMED_EFFORTS = [
-  { value: 'low', label: 'Low' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'high', label: 'High' },
-  { value: 'xhigh', label: 'Extra high' },
-  { value: 'max', label: 'Max' }
-]
 
 const listingSchema = lazyZodSchema(() =>
   z.looseObject({

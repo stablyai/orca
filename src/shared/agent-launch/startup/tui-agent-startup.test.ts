@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildAgentDraftLaunchPlan, buildAgentStartupPlan } from './tui-agent-startup'
+import { checkAgentLaunchModelPreferences } from '../choices/agent-launch-model-preferences'
 import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
 import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
 import { hasControlByte } from '../../shell/launch/startup-command-submission'
@@ -195,4 +196,25 @@ describe('quoted executable override head (#62791)', () => {
       expect(launch(shell, override)?.launchCommand).toBe(override)
     }
   })
+})
+
+it('passes an explicit Kiro launch pair once even with conflicting saved flags', () => {
+  const checked = checkAgentLaunchModelPreferences({
+    agent: 'kiro',
+    model: 'account-model',
+    effort: 'high'
+  })
+  const plan = buildAgentStartupPlan({
+    agent: 'kiro',
+    prompt: 'Reply OK',
+    cmdOverrides: {},
+    platform: 'linux',
+    agentArgs: '--model=auto --effort low',
+    sessionOptions: 'preferences' in checked ? checked.preferences : undefined,
+    sessionOptionsOverrideAgentArgs: true
+  })
+  expect(plan?.launchCommand).toBe(
+    "kiro-cli chat --tui '--model' 'account-model' '--effort' 'high'"
+  )
+  expect(plan?.sessionOptions).toEqual({ model: 'account-model', effort: 'high' })
 })

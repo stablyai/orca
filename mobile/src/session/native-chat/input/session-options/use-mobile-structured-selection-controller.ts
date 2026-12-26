@@ -25,7 +25,8 @@ export function useMobileStructuredSelectionController(args: {
               void persistMobileStructuredOptionPicks({ client, agent, picks, sessionId })
             }
           },
-          () => attached
+          () => attached,
+          { clearsEffortOnModelChange: agent === 'kiro' }
         )
         return {
           controller,

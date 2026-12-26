@@ -94,7 +94,7 @@ export async function prepareAcpMessageOptions(
   staleModel?: AcpStaleModelRecycle,
   /** Nobody picked options for a chat app's message, so an effort the model lacks is left out. */
   leavesOutRefusedEffort = false
-): Promise<{ applied: boolean; confirmedModel?: string }> {
+): Promise<{ applied: boolean; confirmedModel?: string; confirmedEffort?: string }> {
   if (session.turns?.steerCancel.is('recycling')) {
     return { applied: true }
   }
@@ -103,6 +103,7 @@ export async function prepareAcpMessageOptions(
     return { applied: true }
   }
   const options = withListedModel(session, requested)
+  let omittedRefusedEffort = false
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
@@ -113,6 +114,7 @@ export async function prepareAcpMessageOptions(
       session.options.refusesEffort(value)
     ) {
       if (leavesOutRefusedEffort) {
+        omittedRefusedEffort = true
         continue
       }
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
@@ -131,6 +133,13 @@ export async function prepareAcpMessageOptions(
             : session.options.matchesNativeRestoredOption(key, value) ||
               (key === 'effort' && !session.options.offersEffort(value))))
     ) {
+      omittedRefusedEffort = trackOmittedConnectorEffort(
+        omittedRefusedEffort,
+        session,
+        key,
+        value,
+        leavesOutRefusedEffort
+      )
       continue
     }
     const write = session.options.write(key, value)
@@ -214,8 +223,36 @@ export async function prepareAcpMessageOptions(
       }
     }
   }
-  assertAcpConfirmedModel(session, options.model)
-  return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
+  const confirmedEffort = omittedRefusedEffort ? undefined : offeredEffort(session, options.effort)
+  assertAcpConfirmedModel(session, options.model, confirmedEffort)
+  return preparedAcpSelection(options.model, confirmedEffort)
+}
+
+function trackOmittedConnectorEffort(
+  alreadyOmitted: boolean,
+  session: AcpStructuredSession,
+  key: string,
+  value: string | undefined,
+  leavesOutRefusedEffort: boolean
+): boolean {
+  return (
+    alreadyOmitted ||
+    (leavesOutRefusedEffort &&
+      key === 'effort' &&
+      value !== undefined &&
+      !session.options.offersEffort(value))
+  )
+}
+
+function preparedAcpSelection(
+  confirmedModel: string | undefined,
+  confirmedEffort: string | undefined
+): { applied: true; confirmedModel?: string; confirmedEffort?: string } {
+  return {
+    applied: true,
+    ...(confirmedModel ? { confirmedModel } : {}),
+    ...(confirmedEffort ? { confirmedEffort } : {})
+  }
 }
 
 /** Only a model Orca's fresh catalog lists may be missing from this process's own list. */

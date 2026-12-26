@@ -246,6 +246,8 @@ export type AcpDialect = AcpDialectBase & {
   pinInitialModel?: true
   /** The reported model can differ from execution until a native setter confirms it. */
   requiresModelWrite?: true
+  /** A prompt with an explicit model or effort needs that exact selection in the live options. */
+  requiresExactSelection?: true
   /** An open that lists no models cannot run a prompt. */
   needsModelList?: true
   /** User-facing detail when `needsModelList` rejects an open with no models. */
