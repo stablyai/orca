@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { makeTestBot } from '../../../../shared/bots/core/bot.test-fixture'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import {
@@ -12,7 +13,7 @@ import {
   testState,
   writeDataFile
 } from '../../persistence-test-harness'
-import { migrateBitbucketSshProjectIds } from './bitbucket-ssh-project-id-migration'
+import { migrateLegacyRemoteProjectIds } from './bitbucket-ssh-project-id-migration'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -27,7 +28,19 @@ function bitbucketRepo(id: string, canonicalKey: string) {
   })
 }
 
-describe('migrateBitbucketSshProjectIds', () => {
+function ipv6Repo(id: string, canonicalKey: string) {
+  return makeRepo({
+    id,
+    path: `/src/${id}`,
+    gitRemoteIdentity: {
+      canonicalKey,
+      remoteName: 'origin',
+      remoteUrl: 'git@[2001:db8::1]:team/repo.git'
+    }
+  })
+}
+
+describe('migrateLegacyRemoteProjectIds', () => {
   beforeEach(() => {
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-bitbucket-ssh-'))
   })
@@ -56,7 +69,7 @@ describe('migrateBitbucketSshProjectIds', () => {
       ] as PersistedState['bots']
     }
 
-    expect(migrateBitbucketSshProjectIds(state)).toBe(true)
+    expect(migrateLegacyRemoteProjectIds(state)).toBe(true)
     expect(state.repos.map((repo) => repo.gitRemoteIdentity?.canonicalKey)).toEqual([
       'bitbucket.org/ws/repo',
       'bitbucket.org/ws/other',
@@ -69,7 +82,7 @@ describe('migrateBitbucketSshProjectIds', () => {
     expect(state.botsNewerAgents?.map((bot) => bot.projectId)).toEqual([
       'git:bitbucket.org/ws/other'
     ])
-    expect(migrateBitbucketSshProjectIds(state)).toBe(false)
+    expect(migrateLegacyRemoteProjectIds(state)).toBe(false)
   })
 
   it('keeps settings from both projects when SSH and HTTPS clones had one each', () => {
@@ -113,5 +126,50 @@ describe('migrateBitbucketSshProjectIds', () => {
         { envVars: { FROM: 'web' }, instructionsPath: 'AGENTS.md' }
       ]
     ])
+  })
+
+  it('keeps settings and bots of two clones saved under the legacy bracketed IPv6 key', () => {
+    writeDataFile({
+      ...getDefaultPersistedState(testState.dir),
+      repos: [ipv6Repo('r1', '[2001/db8::1]:team/repo'), ipv6Repo('r2', '[2001/db8::1]:team/repo')],
+      projects: [
+        makeProject({
+          id: 'git:[2001/db8::1]:team/repo',
+          shortCode: 'SIX',
+          config: { envVars: { FROM: 'legacy' } },
+          sourceRepoIds: ['r1', 'r2']
+        })
+      ],
+      bots: [makeTestBot({ projectId: 'git:[2001/db8::1]:team/repo' })]
+    })
+
+    const store = createStore()
+
+    expect(
+      store.getProjects().map((project) => [project.id, project.shortCode, project.config])
+    ).toEqual([['git:[2001:db8::1]/team/repo', 'SIX', { envVars: { FROM: 'legacy' } }]])
+    expect(store.getBots().map((bot) => bot.projectId)).toEqual(['git:[2001:db8::1]/team/repo'])
+  })
+
+  it('merges a legacy bracketed IPv6 project into the current one saved next to it', () => {
+    writeDataFile({
+      ...getDefaultPersistedState(testState.dir),
+      repos: [ipv6Repo('r1', '[2001/db8::1]:team/repo'), ipv6Repo('r2', '[2001:db8::1]/team/repo')],
+      projects: [
+        makeProject({
+          id: 'git:[2001/db8::1]:team/repo',
+          shortCode: 'SIX',
+          config: { envVars: { FROM: 'legacy' } },
+          sourceRepoIds: ['r1']
+        }),
+        makeProject({ id: 'git:[2001:db8::1]/team/repo', sourceRepoIds: ['r2'] })
+      ]
+    })
+
+    expect(
+      createStore()
+        .getProjects()
+        .map((project) => [project.id, project.shortCode, project.config])
+    ).toEqual([['git:[2001:db8::1]/team/repo', 'SIX', { envVars: { FROM: 'legacy' } }]])
   })
 })
