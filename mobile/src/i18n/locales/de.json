@@ -66,7 +66,7 @@
       "hostNotFound": "Host nicht gefunden",
       "invalidSnapshot": "Ungültige Momentaufnahme der Konten vom Host",
       "loadingAccounts": "Konten werden geladen…",
-      "manageAccountsHint": "Konten auf dem Desktop unter Einstellungen → Konten hinzufügen oder erneut authentifizieren.",
+      "manageAccountsHint": "Konten auf dem Desktop unter Einstellungen → Konten bei KI-Anbietern hinzufügen oder erneut authentifizieren.",
       "mcpWindow": "MCP",
       "otherAgents": "Weitere Agenten",
       "refreshAccounts": "Konten aktualisieren",
@@ -247,7 +247,7 @@
       "pasteCodeMessage": "Den Code kopieren, der auf dem Computer unter dem QR-Code angezeigt wird.",
       "pasteCodePlaceholder": "orca://pair?code=... oder den Code einfügen",
       "pasteCodeTitle": "Kopplungscode einfügen",
-      "runtimeAccessLink": "Dieser Link ist für eine andere Orca-App. Den Code auf dem Computer unter Einstellungen → Mobil scannen oder orca pair --mobile auf dem Server ausführen.",
+      "runtimeAccessLink": "Dieser Link ist für eine andere Orca-App. Den Code auf dem Computer unter Einstellungen → Mobilgeräte scannen oder orca pair --mobile auf dem Server ausführen.",
       "couldNotPair": "Kopplung fehlgeschlagen",
       "pasteCode": "Code einfügen",
       "retry": "Erneut versuchen",
@@ -256,7 +256,7 @@
       "allowCamera": "Kamera zulassen",
       "pointAtCode": "Kamera auf den Code in Orca auf dem Computer richten",
       "scanCode": "Code scannen",
-      "downloadCodeScanned": "Das ist der Download-Code. Den Kopplungscode auf dem Computer unter Einstellungen → Mobil scannen."
+      "downloadCodeScanned": "Das ist der Download-Code. Den Kopplungscode auf dem Computer unter Einstellungen → Mobilgeräte scannen."
     },
     "terminalSettings": {
       "leaveAppHeading": "Beim Verlassen der App",
@@ -332,7 +332,7 @@
       "keepThisVersionNote": "Dir entgehen Sicherheitskorrekturen. Wir erinnern dich in einer Woche."
     },
     "pairTitle": "Mit dem Computer koppeln",
-    "pairDescription": "In Orca auf dem Computer Einstellungen → Mobil öffnen und den Code scannen.",
+    "pairDescription": "In Orca auf dem Computer Einstellungen → Mobilgeräte öffnen und den Code scannen.",
     "deleteTitle": "Diese App löschen",
     "deleteDescription": "Sobald die neue App deine Agenten zeigt. Bis dahin diese App weiter nutzen.",
     "dataKept": "Deine Agenten, Chats und Arbeitsbereiche sind auf deinem Computer gespeichert, du findest also alles in der neuen App wieder.",
@@ -1976,7 +1976,7 @@
       "repair": "Erneut koppeln"
     },
     "desktopLinkPairing": {
-      "message": "Dieses Telefon wurde über einen Link für eine andere Orca-App gekoppelt, daher sind seine Chats ausgeblendet. Mit dem Code auf dem Computer unter Einstellungen → Mobil erneut koppeln oder orca pair --mobile auf dem Server ausführen.",
+      "message": "Dieses Telefon wurde über einen Link für eine andere Orca-App gekoppelt, daher sind seine Chats ausgeblendet. Mit dem Code auf dem Computer unter Einstellungen → Mobilgeräte erneut koppeln oder orca pair --mobile auf dem Server ausführen.",
       "repair": "Erneut koppeln",
       "title": "Chats sind auf diesem Telefon ausgeblendet"
     },
@@ -2211,7 +2211,7 @@
       "connect": "Verbinden",
       "connecting": "Verbindung wird hergestellt…",
       "label": "SSH-Verbindung",
-      "serverRecovery": "Der Server muss vom Desktop aus wiederhergestellt werden: Einstellungen → SSH-Hosts → Server wiederherstellen."
+      "serverRecovery": "Der Server muss vom Desktop aus wiederhergestellt werden: Einstellungen → Remote-Hosts → SSH-Hosts → „Server wiederherstellen…“."
     },
     "newWorktreeAgentSelection": {
       "blankTerminal": "Leeres Terminal"
@@ -2259,7 +2259,7 @@
       "retryLoadingMr": "Merge Request erneut laden"
     },
     "protocolBlockScreen": {
-      "backToHosts": "Zurück zu Hosts",
+      "backToHosts": "Zurück zur Startseite",
       "getVersion": "Orca {{version}} herunterladen",
       "mobileTooOldAppStore": "Dieser Host benötigt eine neuere Version von Orca Mobile. Orca Mobile über den App Store aktualisieren und dann erneut mit diesem Host verbinden.",
       "mobileTooOldGooglePlay": "Dieser Host benötigt eine neuere Version von Orca Mobile. Orca Mobile über Google Play aktualisieren und dann erneut mit diesem Host verbinden.",
@@ -2272,7 +2272,7 @@
       "desktopUpdateFeature": "Dieses Smartphone benötigt eine neuere Orca-Version auf dem Computer. Orca dort öffnen und nach Updates suchen.",
       "refreshWorkspaceTitle": "Mobilen Arbeitsbereich aktualisieren",
       "updateMobileTitle": "Orca Mobile aktualisieren",
-      "updateRecoveryNote": "Bereits aktualisiert? Zu „Hosts“ zurückkehren und die Verbindung erneuern. Wenn diese Meldung weiterhin erscheint, diesen Host entfernen und erneut koppeln.",
+      "updateRecoveryNote": "Bereits aktualisiert? Zur Startseite zurückkehren und die Verbindung erneuern. Wenn diese Meldung weiterhin erscheint, diesen Host entfernen und erneut koppeln.",
       "workspaceNeedsUpdateAppStore": "Der mobile Arbeitsbereich dieses Hosts benötigt eine neuere Version von Orca Mobile. Orca Mobile über den App Store aktualisieren und dann erneut mit diesem Host verbinden.",
       "workspaceNeedsUpdateGooglePlay": "Der mobile Arbeitsbereich dieses Hosts benötigt eine neuere Version von Orca Mobile. Orca Mobile über Google Play aktualisieren und dann erneut mit diesem Host verbinden.",
       "workspaceNeedsUpdateGitHubReleases": "Der mobile Arbeitsbereich dieses Hosts benötigt eine neuere Version von Orca Mobile. Orca Mobile über GitHub Releases aktualisieren und dann erneut mit diesem Host verbinden."
@@ -3256,16 +3256,16 @@
     },
     "emptyState": {
       "connectComputer": "Computer verbinden",
-      "openSettingsMobile": "Orca auf dem Computer öffnen, dann Einstellungen → Mobil."
+      "openSettingsMobile": "Orca auf dem Computer öffnen, dann Einstellungen → Mobilgeräte."
     },
     "automationsTab": {
-      "connectDesktop": "{{desktop}} verbinden, um Automatisierungen anzuzeigen und auszuführen.",
+      "connectDesktop": "Verbinde dich mit {{desktop}}, um Automatisierungen anzuzeigen und auszuführen.",
       "emptyTitle": "Agentenarbeit planen",
       "newAutomation": "Neue Automatisierung",
       "scheduled": "Geplant",
       "showFor": "Automatisierungen anzeigen für",
       "toggleFailed": "{{name}} konnte nicht aktualisiert werden",
-      "pairComputer": "Einen Desktop koppeln, um Automatisierungen anzuzeigen und auszuführen.",
+      "pairComputer": "Kopple einen Computer, um Automatisierungen anzuzeigen und auszuführen.",
       "needsNewerOrca": "Automatisierungen erfordern eine neuere Version.",
       "loading": "Automatisierungen werden geladen…"
     },
@@ -3273,15 +3273,15 @@
       "openTasksOn": "Aufgaben auf Host öffnen"
     },
     "listHeader": {
-      "computersHeading": "Desktop-Computer"
+      "computersHeading": "Computer"
     },
     "screen": {
       "pairingCheckFailed": "Kopplung konnte nicht geprüft werden",
       "tryAgain": "Bitte erneut versuchen.",
-      "removeComputerFailed": "Host konnte nicht entfernt werden",
-      "removeComputerTitle": "Host entfernen",
+      "removeComputerFailed": "Computer konnte nicht entfernt werden",
+      "removeComputerTitle": "Computer entfernen",
       "removeComputerMessage": "„{{name}}“ entfernen? Eine erneute Kopplung ist später möglich.",
-      "sameNetworkOnly": "Verbindet sich nur im selben WLAN oder über Tailscale. Für Verbindungen von überall auf dem Desktop anmelden und erneut koppeln"
+      "sameNetworkOnly": "Verbindet sich im selben WLAN oder über Tailscale. Um von überall eine Verbindung herzustellen, auf dem Computer bei Orca anmelden und erneut koppeln."
     },
     "bottomBar": {
       "newWorkspace": "Neuer Arbeitsbereich"
@@ -3304,22 +3304,22 @@
       "usage": "Nutzung",
       "agents": "Agenten",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}, anderen Desktop auswählen",
+      "chooseComputer": "{{desktop}}, anderen Computer auswählen",
       "more": "Mehr",
       "activity": "Aktivität",
       "sessions": "Sitzungen"
     },
     "usage": {
       "active": "Aktiv",
-      "connectDesktop": "{{desktop}} verbinden, um die Nutzung der Agentenkonten zu sehen.",
+      "connectDesktop": "Verbinde dich mit {{desktop}}, um die Nutzung der Agentenkonten zu sehen.",
       "emptyTitle": "Noch keine Nutzung",
       "refresh": "Nutzung aktualisieren",
       "showUsageFor": "Nutzung anzeigen für",
       "updatedAgo": "Vor {{time}} aktualisiert",
       "updatedJustNow": "Gerade eben aktualisiert",
-      "pairComputer": "Einen Desktop koppeln, um die Nutzung der Agentenkonten zu sehen.",
-      "addAccountsOnComputer": "Konten auf dem Desktop unter Einstellungen → Konten hinzufügen.",
-      "openComputerAccountsHint": "Öffnet die Konten dieses Desktops"
+      "pairComputer": "Kopple einen Computer, um die Nutzung der Agentenkonten zu sehen.",
+      "addAccountsOnComputer": "Konten in Orca auf dem Computer unter Einstellungen → Konten bei KI-Anbietern hinzufügen.",
+      "openComputerAccountsHint": "Öffnet die Konten dieses Computers"
     },
     "bots": {
       "noBotsTitle": "Noch keine Bots",
@@ -3440,15 +3440,15 @@
       "updateStepsSourceCheckout": "Aus dem zugehörigen Quellcode-Checkout aktualisieren.",
       "updateStepsServer": "Orca auf dem Server aktualisieren und anschließend neu starten.",
       "orcaVersion": "Orca-Version",
-      "computerNotFound": "Dieser Host ist auf diesem Smartphone nicht vorhanden.",
+      "computerNotFound": "Dieser Computer ist auf diesem Smartphone nicht hinterlegt.",
       "goBack": "Zurück navigieren",
       "name": "Name",
-      "editComputer": "Host bearbeiten",
-      "computerRemoved": "Dieser Host wurde von diesem Smartphone entfernt.",
-      "couldNotLoad": "Host konnte nicht geladen werden.",
-      "couldNotSave": "Host konnte nicht gespeichert werden.",
+      "editComputer": "Computer bearbeiten",
+      "computerRemoved": "Dieser Computer wurde entfernt.",
+      "couldNotLoad": "Computer konnte nicht geladen werden.",
+      "couldNotSave": "Computer konnte nicht gespeichert werden.",
       "save": "Speichern",
-      "removeComputer": "Host entfernen",
+      "removeComputer": "Computer entfernen",
       "updateStepsDesktop": "Auf dem Computer Orca öffnen und nach Updates suchen.",
       "updateStepsServerOld": "Auf diesem Server läuft eine ältere Version, die keine geräteübergreifenden Updates unterstützt. Aktualisiere ihn einmal direkt auf dem Server, danach kannst du ihn von hier aus aktualisieren."
     },
@@ -3542,7 +3542,7 @@
       "disconnect": "Verbindung trennen",
       "networkDiagnostics": "Netzwerkdiagnose",
       "reconnect": "Erneut verbinden",
-      "editComputer": "Host bearbeiten"
+      "editComputer": "Computer bearbeiten"
     },
     "hostPendingCreationRow": {
       "creatingWorkspace": "Arbeitsbereich wird erstellt…"
@@ -3726,7 +3726,7 @@
       "workspace": "Arbeitsbereich",
       "automations": "Automatisierungen",
       "mcpServers": "MCP-Server",
-      "editComputer": "Host bearbeiten"
+      "editComputer": "Computer bearbeiten"
     }
   },
   "newWorkspace": {
@@ -4331,14 +4331,14 @@
       "agentCommandFailed": "Der Befehl für {{agent}} unter Einstellungen → Agenten hat {{agent}} nicht gestartet: {{detail}}. Den Befehl ändern oder zurücksetzen.",
       "antigravityAccountTypeUnsupported": "Antigravity unterstützt den ausgewählten Kontotyp nicht. Antigravity aktualisieren oder den Kontotyp in den Einstellungen ändern.",
       "antigravityCloudProjectMissing": "Google Agent Platform benötigt ein Google Cloud-Projekt. `gcloud config set project <id>` ausführen oder ein Projekt in den Einstellungen eingeben.",
-      "antigravityApiKeyUnreadable": "Der für Antigravity gespeicherte Gemini-API-Schlüssel kann auf diesem Computer nicht gelesen werden. Unter Einstellungen → Konten → Antigravity erneut speichern.",
-      "antigravityApiKeyMissing": "Für Antigravity ist kein Gemini-API-Schlüssel gespeichert und GEMINI_API_KEY ist nicht gesetzt. Unter Einstellungen → Konten → Antigravity einen Schlüssel hinzufügen.",
+      "antigravityApiKeyUnreadable": "Der für Antigravity gespeicherte Gemini-API-Schlüssel kann auf diesem Computer nicht gelesen werden. Unter Einstellungen → Konten bei KI-Anbietern → Antigravity erneut speichern.",
+      "antigravityApiKeyMissing": "Für Antigravity ist kein Gemini-API-Schlüssel gespeichert und GEMINI_API_KEY ist nicht gesetzt. Unter Einstellungen → Konten bei KI-Anbietern → Antigravity einen Schlüssel hinzufügen.",
       "agentCommandNotSignedIn": "Auf dem Computer, auf dem dieser Chat läuft, mit `{{loginCommand}}` bei {{agent}} anmelden.",
       "agentNotSignedIn": "Bei {{agent}} anmelden.",
       "agentStarting": "Der Agent wird noch gestartet.",
       "agentStillWorking": "Der Agent arbeitet noch.",
       "answerUnconfirmed": "Die Antwort wurde erfasst, aber vom Agenten nicht bestätigt.",
-      "antigravityNotSignedIn": "Antigravity ist nicht angemeldet. Unter Einstellungen → Konten → Antigravity anmelden. Anschließend die Nachricht erneut senden.",
+      "antigravityNotSignedIn": "Antigravity ist nicht angemeldet. Unter Einstellungen → Konten bei KI-Anbietern → Antigravity anmelden. Anschließend die Nachricht erneut senden.",
       "antigravitySystemNotSignedIn": "Antigravity ist nicht angemeldet. Zum Anmelden `agy` auf dem Computer ausführen, auf dem dieser Chat läuft, und die Nachricht dann erneut senden.",
       "argumentsMissingValue": "In den gespeicherten Argumenten fehlt ein Wert für {{option}}.",
       "argumentsMultipleValues": "Die gespeicherten Argumente weisen {{option}} mehr als einen Wert zu.",
