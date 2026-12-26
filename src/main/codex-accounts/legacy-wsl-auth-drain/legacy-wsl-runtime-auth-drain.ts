@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import { posix as pathPosix } from 'node:path'
 import { wslCodexRuntimeHomeForGuestHome } from '../../pty/shell-startup/codex-home-wsl-env'
 import { WSL_SESSION_BRIDGE_TIMEOUT_MS } from '../../codex/history/bridges/wsl-codex-session-bridge-script'
-import { isWslHostFailureExitCode } from '../../wsl/execution/wsl-process-failure'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import {
   assertSuccessfulDrainStep,
@@ -160,7 +159,7 @@ export async function drainLegacyWslRuntimeAuth(
     timeoutMs: 5_000,
     maxOutputBytes: 2 * 1024 * 1024
   })
-  if (!inspection.timedOut && !isWslHostFailureExitCode(inspection.code)) {
+  if (inspection.stdout.includes(INSPECT_STARTED_MARKER)) {
     noteWslAnswered(options.distro)
   }
   const note = (outcome: LegacyWslAuthDrainOutcome) =>

@@ -1,5 +1,5 @@
-// wsl.exe killed while its distro boots makes every call fail at once for 14+ s.
-const FAILS_FOR_MS = 20_000
+// wsl.exe killed while its distro boots makes every call fail at once for 14+ s, on a slow PC longer.
+const FAILS_FOR_MS = 60_000
 const MAX_DISTROS = 128
 const killedByDistro = new Map<string, { byWait: boolean; at: number }>()
 
