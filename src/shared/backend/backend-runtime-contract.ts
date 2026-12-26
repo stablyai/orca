@@ -26,12 +26,10 @@ import { BACKEND_SKILLS_IPC_INVOKE_CHANNELS } from './backend-skills-ipc-channel
 import { BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS } from './backend-window-graph-ipc-channels'
 import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
-  BACKEND_TERMINAL_NOTIFY_CHANNELS
-} from './backend-terminal-ipc-channels'
-import {
+  BACKEND_TERMINAL_NOTIFY_CHANNELS,
   BACKEND_TERMINAL_SERVICE_HOST_SEND_CHANNELS,
   BACKEND_TERMINAL_SERVICE_IPC_INVOKE_CHANNELS
-} from './backend-terminal-service-ipc-channels'
+} from './backend-terminal-ipc-channels'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   BackendWindowHostActionSchema
