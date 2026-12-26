@@ -12,7 +12,7 @@ export function UnreadFileSurface({
 }): React.JSX.Element {
   const t = useTranslate()
   const state = children ?? (
-    <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
+    <div className="flex items-center justify-center h-full py-3 text-muted-foreground text-sm">
       {t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
     </div>
   )
@@ -20,8 +20,8 @@ export function UnreadFileSurface({
     return <>{state}</>
   }
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="shrink-0 border-b border-border py-3">{state}</div>
+    <div className="flex h-full min-h-0 flex-col bg-editor-surface">
+      <div className="shrink-0 border-b border-border">{state}</div>
       <div className="shrink-0 px-4 pt-3 text-xs text-muted-foreground">
         {t('auto.components.Terminal.21295c6b8c', 'Unsaved Changes')}
       </div>
