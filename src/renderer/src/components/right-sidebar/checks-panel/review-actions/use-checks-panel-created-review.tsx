@@ -3,9 +3,37 @@ import { appStoreActions } from '@/store/actions'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
 import { forgetCreateReviewDraft } from '../../source-control/panel/worktree-operation-store'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
+
+type CreatedReviewRefreshReviewNumbers = Pick<
+  Parameters<typeof refreshHostedReviewCard>[1],
+  | 'linkedGitHubPR'
+  | 'fallbackGitHubPR'
+  | 'linkedGitLabMR'
+  | 'linkedBitbucketPR'
+  | 'linkedAzureDevOpsPR'
+  | 'linkedGiteaPR'
+>
+
+export function checksPanelCreatedReviewRefreshArgs(
+  repo: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>,
+  branch: string,
+  currentHeadOid: string | null,
+  linkedReviewNumbers: CreatedReviewRefreshReviewNumbers
+): Parameters<typeof refreshHostedReviewCard>[1] {
+  return {
+    repoPath: repo.path,
+    repoId: repo.id,
+    repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
+    branch,
+    currentHeadOid,
+    ...linkedReviewNumbers
+  }
+}
 
 export function useChecksPanelCreatedReview({
   workspace,
@@ -66,11 +94,12 @@ export function useChecksPanelCreatedReview({
         }
         if (result.provider === 'gitlab') {
           const refreshedReview = await refreshHostedReviewCard(fetchHostedReviewForBranch, {
-            repoPath: repo.path,
-            repoId: repo.id,
-            branch,
-            currentHeadOid,
-            ...linkedReviewNumbers
+            ...checksPanelCreatedReviewRefreshArgs(
+              repo,
+              branch,
+              currentHeadOid,
+              linkedReviewNumbers
+            )
           })
           if (!panelShowsReview) {
             return
@@ -87,11 +116,12 @@ export function useChecksPanelCreatedReview({
         }
         if (result.provider !== 'github') {
           await refreshHostedReviewCard(fetchHostedReviewForBranch, {
-            repoPath: repo.path,
-            repoId: repo.id,
-            branch,
-            currentHeadOid,
-            ...linkedReviewNumbers
+            ...checksPanelCreatedReviewRefreshArgs(
+              repo,
+              branch,
+              currentHeadOid,
+              linkedReviewNumbers
+            )
           })
           return
         }
