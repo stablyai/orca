@@ -2,7 +2,8 @@ import type { z } from 'zod'
 import {
   OrcadMigrationCatalogParams,
   OrcadMigrationCatalogReferenceParams,
-  OrcadMigrationCommitCatalogParams
+  OrcadMigrationCommitCatalogParams,
+  OrcadMigrationStayedTabsParams
 } from '../../../../../shared/rpc-contract/host-management/orcad-migration-params'
 import { parseOrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import { OrcadMigrationSnapshotChunkRequestSchema } from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
@@ -82,6 +83,19 @@ export const ORCAD_MIGRATION_METHODS = [
       return context.runtime.orcadMigration.abortCatalogByReference(params, {
         signal: context.signal
       })
+    }
+  }),
+  defineMethod({
+    name: 'orcad.migration.importStayedTabs',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: OrcadMigrationStayedTabsParams,
+    handler: async ({ migrationId, worktreeId, session }, context) => {
+      requireMigrationRuntimeClient(context)
+      return context.runtime.orcadMigration.importStayedTabs(
+        { migrationId, worktreeId, session },
+        { signal: context.signal }
+      )
     }
   }),
   defineMethod({

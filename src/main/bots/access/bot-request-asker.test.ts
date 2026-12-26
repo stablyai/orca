@@ -8,9 +8,9 @@ import {
   OWNER_ACTS_FOR,
   soleTeammateOfActsFor,
   type BotRequestAsker
-} from '../../../shared/bots/bot-acts-for'
+} from '../../../shared/bots/access/bot-acts-for'
 import { askedByLine } from './bot-owner-writes'
-import { journalSubmission } from '../bot-journal-submission.test-fixture'
+import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
 import { requestAskersOf } from './bot-request-askers-of'
 import { botRequestAskerLabel, botRequestView } from '../requests/bot-request-view'
 import { connectorAskerHeader } from '../../../shared/connector-asker-prompt'

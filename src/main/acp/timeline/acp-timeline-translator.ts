@@ -70,11 +70,11 @@ export class AcpTimelineTranslator {
     const { sessionId, agentName } = options
     const activeTurn = () => this.prompts.current?.turn ?? this.activeTurn
     this.failures = new AcpTurnFailures(sessionId, this.dialect, agentName, activeTurn)
-    const tools = this.ownership.tools
+    const { tools, messages } = this.ownership
     this.backgroundTasks = new AcpBackgroundTaskTimeline(tools, options.probeLocalPid)
     this.prompts = new AcpPromptTurns(sessionId, this.dialect, agentName)
     this.children = new AcpChildSessions(sessionId, this.dialect, this.subagents, tools)
-    this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks)
+    this.agentTurns = new AcpAgentTurns(this.dialect, tools, this.backgroundTasks, messages)
     this.updateContext = {
       ownership: this.ownership,
       running: () => this.prompts.current?.turn,
@@ -212,25 +212,23 @@ export class AcpTimelineTranslator {
     if (extension?.disposition === 'ignore' || (method !== 'session/update' && !extension)) {
       return []
     }
-    const { standard, update, isHistory, opens } = decodeAcpRootNotification(
+    const decoded = decodeAcpRootNotification(
       method,
       params,
       extension,
       this.dialect,
-      loading
+      loading,
+      this.ownership.messages
     )
-    if (isHistory) {
-      return this.context.history(update, extension?.usage, at, { thread: this.options.sessionId })
+    if (decoded.isHistory) {
+      return this.context.history(decoded.historyUpdate, extension?.usage, at, {
+        thread: this.options.sessionId
+      })
     }
-    this.beforeUpdate?.(this.ownership.messages.ownedBySettledTurn(update) ? undefined : update)
-    const offered = extension?.turn ?? open() ?? this.agentTurns.mint(opens, at, update)
-    const resolved = resolveAcpTurnOwnership(
-      this.options,
-      this.ownership,
-      this.prompts,
-      offered,
-      update
-    )
+    const { standard, update, newOutput, opens, wakes } = decoded
+    this.beforeUpdate?.(newOutput)
+    const offered = extension?.turn ?? open() ?? this.agentTurns.mint(wakes, at, update)
+    const resolved = resolveAcpTurnOwnership(this.options, this.ownership, this.prompts, offered, update, extension)
     if (!resolved) {
       return []
     }
@@ -263,11 +261,8 @@ export class AcpTimelineTranslator {
   }
 
   request(method: string, params: unknown, id: string | number) {
-    const options = {
-      sessionId: this.options.sessionId,
-      dialect: this.dialect,
-      tools: this.ownership.tools
-    }
+    const { sessionId } = this.options
+    const options = { sessionId, dialect: this.dialect, tools: this.ownership.tools }
     const translated = translateAcpRequest(method, params, id, options)
     // A card the session's own agent opens live, never on load, before the card joins a turn.
     const read = this.beforeRequest && acpSteerReadRequest(method, params, translated, options)

@@ -1,15 +1,15 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import type { NativeChatComposerImageAttachment } from './native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { restoredImageKey } from '../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { restoredImageKey } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { useRestoredNativeChatComposerDraftImageCheck } from '../../drafts/native-chat-composer-draft-image-check'
 import {
   nativeChatImageRow,
   useNativeChatPendingAttachments
-} from './native-chat-pending-attachment-cache'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { useNativeChatComposerAttachmentPreviews } from './use-native-chat-composer-attachment-previews'
 
 /** Interleave saved/pending images by attachment order with this composer’s own clipboard previews. */

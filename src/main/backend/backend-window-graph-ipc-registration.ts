@@ -80,7 +80,9 @@ export function registerBackendWindowGraphIpcHandlers({
       if (ev.isMain) {
         runtime.agentList.withhold()
       }
-      const fence = runtime.hasHeadlessAuthority ? null : runtime.markRendererReloading(ev.windowId)
+      const fence = runtime.graphAuthority.isHeadless
+        ? null
+        : runtime.graphLifecycle.markRendererReloading(ev.windowId)
       activeReloadFences.set(ev.windowId, { reloadToken: ev.reloadToken, fence })
       return
     }
@@ -91,7 +93,7 @@ export function registerBackendWindowGraphIpcHandlers({
       }
       activeReloadFences.delete(ev.windowId)
       if (active.fence) {
-        runtime.markRendererReloadCancelled(ev.windowId, active.fence)
+        runtime.graphLifecycle.markRendererReloadCancelled(ev.windowId, active.fence)
       }
       if (ev.isMain) {
         runtime.agentList.restore()
@@ -100,7 +102,7 @@ export function registerBackendWindowGraphIpcHandlers({
     }
     if (ev.op === 'rendererFailed') {
       activeReloadFences.delete(ev.windowId)
-      runtime.markGraphReloadFailed(ev.windowId, ev.reason)
+      runtime.graphLifecycle.markGraphReloadFailed(ev.windowId, ev.reason)
       if (ev.isMain) {
         runtime.agentList.set(null)
       }
@@ -112,7 +114,7 @@ export function registerBackendWindowGraphIpcHandlers({
     if (ev.isMain) {
       runtime.agentList.set(null)
     }
-    runtime.markGraphUnavailable(ev.windowId)
+    runtime.graphLifecycle.markGraphUnavailable(ev.windowId)
   }
 
   registrar.on('window:visibility', onVisibility)
@@ -134,7 +136,7 @@ export function registerBackendWindowGraphIpcHandlers({
       }
       assertUniqueRuntimeGraphTabIds(graph.tabs)
       assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
-      runtime.releaseEndedHeadlessPromotion()
+      runtime.graphAuthority.releaseEndedHeadlessPromotion()
       windows.set(windowId, 'attached')
       runtime.attachWindow(windowId)
       const activeReload = activeReloadFences.get(windowId)
@@ -169,7 +171,7 @@ export function registerBackendWindowGraphIpcHandlers({
     if (!senderWindow || typeof windowId !== 'number' || windowId <= 0) {
       return { accepted: false, reason: 'superseded' }
     }
-    return runtime.syncRendererAgentStatus(windowId, batch)
+    return runtime.rendererStatusBatches.apply(windowId, batch)
   })
 
   registrar.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {

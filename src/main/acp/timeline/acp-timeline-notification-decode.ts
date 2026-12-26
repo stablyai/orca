@@ -12,34 +12,50 @@ import type { PendingAcpFailureNotice } from './acp-provisional-failure-notices'
 import type { AcpPromptTurns } from './acp-prompt-turns'
 import { isAcpSubstantiveUpdate } from './acp-session-update'
 import type { AcpTimelineOwnership } from './acp-timeline-ownership'
+import { isSettledCompactionTurn } from '../turns/acp-compaction-turn'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import type { AcpTextDrop } from './acp-turn-messages'
 
-export type DecodedAcpRootNotification = {
-  standard: SessionNotification | undefined
-  update: SessionUpdate | undefined
-  isHistory: boolean
-  opens: boolean
-}
+type DecodedAcpRootNotification =
+  | { isHistory: true; historyUpdate: SessionUpdate | undefined }
+  | {
+      isHistory: false
+      standard: SessionNotification | undefined
+      update: SessionUpdate | undefined
+      newOutput: SessionUpdate | undefined
+      opens: boolean
+      wakes: boolean
+    }
 
 export function decodeAcpRootNotification(
   method: string,
   params: unknown,
   extension: Extract<AcpDialectNotification, { disposition: 'map' }> | undefined,
   dialect: AcpDialect,
-  loading: boolean
+  loading: boolean,
+  messages: AcpTimelineOwnership['messages']
 ): DecodedAcpRootNotification {
   const envelope = acpNotificationEnvelopeSchema.safeParse(params)
-  const standard = method === 'session/update' ? acpRowNotification(params, dialect) : undefined
-  const update = standard?.update
+  const reported = method === 'session/update' ? acpRowNotification(params, dialect) : undefined
   const markedReplay =
     (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true
-  const isHistory = markedReplay || (extension?.replay === undefined && loading)
+  if (markedReplay || (extension?.replay === undefined && loading)) {
+    return { isHistory: true, historyUpdate: reported?.update }
+  }
+  const standard = reported && messages.continued(reported)
+  const update = standard?.update
   const opens =
     (update !== undefined && isAcpSubstantiveUpdate(update, dialect)) ||
     extension?.end !== undefined ||
     extension?.started === true
-  return { standard, update, isHistory, opens }
+  return {
+    isHistory: false,
+    standard,
+    update,
+    newOutput: messages.newOutput(reported, standard),
+    opens,
+    wakes: opens && extension?.opensWakeTurn !== false
+  }
 }
 
 export function resolveAcpTurnOwnership(
@@ -47,7 +63,8 @@ export function resolveAcpTurnOwnership(
   ownership: AcpTimelineOwnership,
   prompts: AcpPromptTurns,
   offeredTurn: string | undefined,
-  update: SessionUpdate | undefined
+  update: SessionUpdate | undefined,
+  extension: Extract<AcpDialectNotification, { disposition: 'map' }> | undefined
 ) {
   const { sessionId, onTextDropped } = options
   const operation = ownership.operation()
@@ -55,8 +72,8 @@ export function resolveAcpTurnOwnership(
     ? ownership.messages.owner(offeredTurn, update, operation.settled)
     : { turn: offeredTurn }
   // Host command IDs cannot join provider-keyed turns, even when their late frames outlive `last`.
-  const settledCommand =
-    owner.turn?.startsWith('compact:') === true && prompts.current?.turn !== owner.turn
+  const command = owner.turn ?? (extension?.compactionReport && prompts.last?.turn)
+  const settledCommand = isSettledCompactionTurn(command, prompts.current?.turn)
   const compacting = prompts.compacting(owner.turn)
   const turn = compacting || settledCommand ? undefined : owner.turn
   const drop = ownership.messages.rejection(update, owner, sessionId, turn)
