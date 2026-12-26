@@ -5,6 +5,7 @@ import {
   type CloudChatAgent
 } from '../../../../../../../../shared/agent-launch/cloud/cloud-chat-agent'
 import type { AgentLaunchModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { CloudWorkerErrorCode } from '../../../../../../../../shared/orchestration/workers/cloud-worker-error-codes'
 import { hostRunsCloudChats } from '../../../../../../../cloud-chat/launch/cloud-chat-bridge-launch'
 import { getStructuredAgentSessionHost } from '../../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -17,7 +18,10 @@ import { cloudWorkerStartBlock } from '../../../../../../orchestration/workers/c
 import { otherVendorBlock } from '../../../../../../orchestration/workers/cloud/cloud-worker-vendor-consent'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 
-export function refuseCloudWorker(code: string, message: string): never {
+export function refuseCloudWorker(
+  code: CloudWorkerErrorCode | 'invalid_argument',
+  message: string
+): never {
   throw new OrchestrationError(code, `${message} No effects were applied.`, {
     effectsApplied: false
   })

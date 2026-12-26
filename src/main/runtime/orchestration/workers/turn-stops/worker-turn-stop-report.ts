@@ -1,3 +1,4 @@
+import { isCloudWorkerDispatch } from '../cloud/cloud-worker'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
@@ -275,6 +276,7 @@ function mailWorkerReport(
           dispatchId: dispatch.id,
           chatCoordinator: deps.isChatMailbox?.(dispatchReportMailbox(db, dispatch)) === true,
           taskReady: db.tasks.getTask(dispatch.task_id)?.status === 'ready',
+          cloud: isCloudWorkerDispatch(db, dispatch.id),
           coordinatorApprovals: deps.coordinatorApprovals?.() === true
         })
       }),

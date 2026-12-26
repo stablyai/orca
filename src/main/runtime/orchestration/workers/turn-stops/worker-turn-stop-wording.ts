@@ -71,6 +71,8 @@ export type StopContext = {
   dispatchId: string
   chatCoordinator?: boolean
   taskReady?: boolean
+  /** It runs in a vendor's cloud, where a retry on another agent is refused. */
+  cloud?: boolean
   /** The user lets the coordinator allow this machine's workers' prompts. */
   coordinatorApprovals?: boolean
 }
@@ -86,7 +88,10 @@ function describeUsageLimitNextStep(
   context: StopContext
 ): string[] {
   const at = (ms: number) => new Date(ms).toISOString()
-  const move = `stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and retry the task on another agent with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>\``
+  const retry = context.cloud
+    ? `do the task yourself here`
+    : `retry the task on another agent with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>\``
+  const move = `stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and ${retry}`
   if (limit?.stalledSince !== undefined) {
     const expected =
       limit.promisedAt !== undefined

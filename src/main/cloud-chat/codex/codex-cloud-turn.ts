@@ -57,7 +57,7 @@ export function codexCloudFailureKind(message: string): CloudChatTurnErrorKind {
   if (/\balready has an active turn\b/i.test(message)) {
     return 'busy'
   }
-  if (/\bnot logged in\b|\bcodex login\b|\b401\b/i.test(message)) {
+  if (/\bnot logged in\b|\bsign in with\b|\bcodex login\b|\b401\b/i.test(message)) {
     return 'signed-out'
   }
   return saysUsageLimit(message) ? 'usage-limit' : 'failed'

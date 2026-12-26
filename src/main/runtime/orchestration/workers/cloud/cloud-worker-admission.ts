@@ -1,11 +1,12 @@
 import { isCloudChatAgent } from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import type { CloudWorkerErrorCode } from '../../../../../shared/orchestration/workers/cloud-worker-error-codes'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { chatWorkerDispatches } from '../turn-stops/chat-worker-error-escalation'
 import { CLOUD_WORKERS_PER_CHAT, cloudWorkerSlotsUsed } from './cloud-worker-slots'
 
-export type CloudWorkerBlock = { code: string; message: string }
+export type CloudWorkerBlock = { code: CloudWorkerErrorCode; message: string }
 
 /** Why this chat's agent may not start cloud workers at all, whatever the task; null when it may.
  *  The chat's own switch wins over the host's setting in both directions. */
