@@ -143,7 +143,7 @@ export function useAgentPaneThreads(args: {
   allThreads: AgentPaneThread[]
   selectedPaneKeyIsLive: boolean
   effectiveSelectedPaneKey: string | null
-  /** Active view filters apply here, except the selected row stays exempt from the unread filter; destructive Clear completed acts only on the rows returned here. */
+  /** Active view filters apply here, except the selected row stays exempt from the unread filter; destructive Clear completed acts only on these rows and the finished children folded under them. */
   visibleThreads: AgentPaneThread[]
   /** Filter-matching children hidden solely by child folding, cascaded when their cleared visible ancestor disappears. */
   hiddenChildClearScope: HiddenChildClearScope | undefined
