@@ -118,6 +118,7 @@ export const ORCHESTRATION_RUN_METHODS = [
         coordinatorHandle: caller.terminalHandle,
         coordinatorPaneKey: caller.paneKey,
         coordinatorOrcaSessionId: caller.orcaSessionId,
+        expectedConsumerGeneration: params.expectedConsumerGeneration,
         takeoverLegacy: params.takeoverLegacy,
         legacyCoordinatorAuthority
       })

@@ -20,6 +20,7 @@ export class RunBindingStore extends OrchestrationStore {
     coordinatorPaneKey: string | null
     /** The coordinator's bare Orca session id when it is a structured session; see orca-session-address. */
     coordinatorOrcaSessionId?: OrcaSessionId | null
+    expectedConsumerGeneration?: number
     takeoverLegacy?: boolean
     legacyCoordinatorAuthority?: {
       runId: string
@@ -146,6 +147,18 @@ export class RunBindingStore extends OrchestrationStore {
           'Legacy takeover is only available for the automatically adopted Run.'
         )
       }
+      const expected = params.expectedConsumerGeneration
+      if (expected !== undefined && run.consumer_generation !== expected) {
+        throw new OrchestrationError(
+          'consumer_fenced',
+          `Run ${run.id} is at consumer generation ${run.consumer_generation}, expected ${expected}. No bindings changed. Inspect the Run again before taking it over.`,
+          {
+            effectsApplied: false,
+            expectedConsumerGeneration: expected,
+            consumerGeneration: run.consumer_generation
+          }
+        )
+      }
       // Only live legacy work requires takeover attestation; settled work has no competing authority.
       if (
         activeLegacyAssignment &&
@@ -160,12 +173,13 @@ export class RunBindingStore extends OrchestrationStore {
             { effectsApplied: false }
           )
         }
+        const condition = expected === undefined ? '' : ` --expect-generation ${expected}`
         throw new OrchestrationError(
           'consumer_fenced',
           'This adopted Run still has live legacy work. Its attested coordinator may rebind it, or a current coordinator may explicitly use run-use --takeover-legacy.',
           {
             effectsApplied: false,
-            recoveryCommand: `orca orchestration run-use --id ${params.runId} --takeover-legacy`
+            recoveryCommand: `orca orchestration run-use --id ${params.runId} --takeover-legacy${condition}`
           }
         )
       }

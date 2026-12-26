@@ -34,12 +34,20 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Resume coordinating a Run (workers never use this)'
     },
     usage:
-      'orca orchestration run-use --id <run_id> [--from <handle>] [--takeover-legacy] [--retry-request <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'from', 'takeover-legacy', 'retry-request'],
+      'orca orchestration run-use --id <run_id> [--from <handle>] [--expect-generation <n>] [--takeover-legacy] [--retry-request <id>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'id',
+      'from',
+      'expect-generation',
+      'takeover-legacy',
+      'retry-request'
+    ],
     identityFlagRoles: { from: 'caller' },
     notes: [
       'This binds the selected Run to you and unbinds you from every other Run you coordinate. To inspect a Run without changing its coordinator, use run-show --id <run_id>.',
-      'If another terminal or chat held the Run, previousCoordinator names it with its liveness: live, exited, or unverifiable (its state is unknown). The Run moves to you in every case.',
+      'For --expect-generation, use result.run.consumer_generation from run-show --id <run_id> --full --json. A mismatch returns consumer_fenced and leaves all bindings unchanged.',
+      'If another terminal or chat held the Run, previousCoordinator names it with its liveness: live, exited, or unverifiable (its state is unknown). Liveness alone never blocks a handoff.',
       'A worker cannot bind its own or ancestor Run or use --takeover-legacy. --takeover-legacy must run in the live coordinator agent terminal it binds; it preserves existing worker assignments.'
     ]
   },

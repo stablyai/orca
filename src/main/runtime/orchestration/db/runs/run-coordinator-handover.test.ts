@@ -17,6 +17,36 @@ let db: OrchestrationDb
 afterEach(() => db.close())
 
 describe('handing a closed chat’s Runs over', () => {
+  it('rejects a run-use based on the old generation without unbinding the caller’s own Run', () => {
+    db = new OrchestrationDb(':memory:')
+    const caller = { coordinatorHandle: 'term_next', coordinatorPaneKey: 'tab:next' }
+    const own = db.runs.createRun({ objective: 'own work', ...caller })
+    const room = db.runs.createRun({
+      objective: 'room work',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: CLOSED
+    })
+
+    const bind = (expectedConsumerGeneration: number) =>
+      db.runBindings.bindRun({ runId: room.id, ...caller, expectedConsumerGeneration })
+
+    handOverCoordinatorChatRuns(db, CLOSED, HOME)
+
+    expect(() => bind(1)).toThrow(
+      expect.objectContaining({
+        code: 'consumer_fenced',
+        data: expect.objectContaining({ effectsApplied: false })
+      })
+    )
+    expect(currentRunCoordinatorOrcaSessionId(db.runs.getRun(room.id)!)).toBe(HOME)
+    expect(db.runs.getRun(own.id)).toMatchObject({
+      coordinator_handle: 'term_next',
+      consumer_generation: 1
+    })
+    expect(bind(2)).toMatchObject({ coordinator_handle: 'term_next', consumer_generation: 3 })
+  })
+
   it('sends its workers’ reports, already pointed or still to come, to the chat that reads now', () => {
     db = new OrchestrationDb(':memory:')
     const own = db.runs.createRun({

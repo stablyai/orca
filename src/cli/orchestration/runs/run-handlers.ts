@@ -3,6 +3,10 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
 import { getPresentStringFlag, getRequiredStringFlag } from '../../arguments/flags'
+import { RuntimeClientError } from '../../runtime/connection/types'
+import type { RuntimeRequestSelection } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { isRecord } from '../../../shared/validation/record'
+import { ORCHESTRATION_RUN_USE_GENERATION_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orchestration-run-pagination'
 import type { RunRemovedWork } from '../../../shared/orchestration/orchestration-removed-work'
@@ -45,15 +49,33 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration run-use': async ({ flags, client, cwd, json }) => {
+    const generation = getPresentStringFlag(flags, 'expect-generation')
+    if (
+      generation !== undefined &&
+      (!/^\d+$/.test(generation) || !Number.isSafeInteger(Number(generation)))
+    ) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--expect-generation requires a non-negative safe integer.'
+      )
+    }
     const from = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+    const params = {
+      id: getRequiredStringFlag(flags, 'id'),
+      from,
+      ...(generation !== undefined ? { expectedConsumerGeneration: Number(generation) } : {}),
+      ...(flags.has('takeover-legacy') ? { takeoverLegacy: true } : {})
+    }
     const result = await callOrchestrationMutation<{
       run: { id: string; objective: string; consumer_generation: number }
       previousCoordinator?: DisplacedCoordinator
-    }>(client, flags, 'orchestration.runUse', {
-      id: getRequiredStringFlag(flags, 'id'),
-      from,
-      ...(flags.has('takeover-legacy') ? { takeoverLegacy: true } : {})
-    })
+    }>(
+      client,
+      flags,
+      'orchestration.runUse',
+      params,
+      generation === undefined ? undefined : { requestSelection: conditionalRunUse(params) }
+    )
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (r) => ({
@@ -163,6 +185,28 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
           `consumer generation ${r.run.consumer_generation}; created ${r.run.created_at}` +
           `${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
     )
+  }
+}
+
+// Older hosts silently drop the condition, so check the connection that will carry the bind.
+function conditionalRunUse(params: unknown): RuntimeRequestSelection {
+  return {
+    separateSocketRefusal:
+      "A paired machine's relay cannot verify --expect-generation. Run the command inside the WSL host.",
+    paramsForStatus: (status) => {
+      if (
+        !isRecord(status) ||
+        !Array.isArray(status.capabilities) ||
+        !status.capabilities.includes(ORCHESTRATION_RUN_USE_GENERATION_RUNTIME_CAPABILITY)
+      ) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'This Orca host cannot check --expect-generation. No binding was requested. Update Orca on that host.',
+          { requestSent: false, effectsApplied: false }
+        )
+      }
+      return params
+    }
   }
 }
 
