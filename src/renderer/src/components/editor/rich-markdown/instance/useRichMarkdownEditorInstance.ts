@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useEditor, type Editor } from '@tiptap/react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { RichMarkdownColorSwatches } from '@/components/editor/rich-markdown/schema/rich-markdown-color-swatches'
 import { encodeLoadedMarkdownForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import {
@@ -24,7 +25,7 @@ export function useRichMarkdownEditorInstance(params: EditorConfigParams): Edito
         hidesIndentation: true,
         htmlSuperscriptLinks: true,
         htmlSuperscriptLinkContext: params.htmlSuperscriptLinkContext
-      }),
+      }).concat(RichMarkdownColorSwatches),
     [params.codec, params.htmlSuperscriptLinkContext]
   )
   const {
