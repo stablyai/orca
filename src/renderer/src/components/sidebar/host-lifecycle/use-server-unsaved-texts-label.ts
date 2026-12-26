@@ -11,14 +11,24 @@ export function useServerUnsavedTextsLabel(environmentId: string | undefined): s
     if (!environmentId) {
       return
     }
-    let current = true
-    void listServerUnsavedFiles(environmentId).then((files) => {
-      if (current) {
-        setCount(files.size)
+    let newestRead = 0
+    let known = 0
+    const read = async (): Promise<void> => {
+      newestRead += 1
+      const thisRead = newestRead
+      const { files, isComplete } = await listServerUnsavedFiles(environmentId)
+      if (thisRead === newestRead) {
+        known = isComplete ? files.size : Math.max(known, files.size)
+        setCount(known)
       }
-    })
+    }
+    // Another window can save or edit these files while the confirmation is open.
+    const refresh = (): void => void read()
+    refresh()
+    window.addEventListener('focus', refresh)
     return () => {
-      current = false
+      newestRead = 0
+      window.removeEventListener('focus', refresh)
     }
   }, [environmentId])
 
