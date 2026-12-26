@@ -23,6 +23,12 @@ export function speechModelDescription(
         'Fast. {{languages}} European languages.',
         { languages }
       )
+    case 'parakeet-ultra':
+      return t(
+        'components.settings.voice.models.about.parakeetUltra',
+        'Fine-tuned by Moondream. {{languages}} European languages.',
+        { languages }
+      )
     case 'parakeet-tdt-0.6b-v2-int8':
       return t(
         'components.settings.voice.models.about.parakeetV2',
