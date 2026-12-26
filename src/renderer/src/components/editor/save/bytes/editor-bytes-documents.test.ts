@@ -69,6 +69,7 @@ const load = (id: string, bytes: Uint8Array<ArrayBuffer>, editsAtRead = editorBy
   loadEditorBytes(id, { bytes, fileType: 'xlsx' }, hex(bytes), editsAtRead)
 
 beforeEach(async () => {
+  vi.unstubAllGlobals()
   writeRuntimeFileBytes.mockReset()
   state.openFiles[0].isDirty = false
   state.openFiles[0].externalMutation = undefined
@@ -92,6 +93,20 @@ describe('binary custom editor saves', () => {
     )
     expect(state.openFiles[0].isDirty).toBe(false)
     // The next edit is guarded by what was just written.
+    setEditorBytesDraft('book', { bytes: new Uint8Array([3]), fileType: 'xlsx' })
+    await save()
+    expect(writeRuntimeFileBytes.mock.calls[1][4]).toEqual({
+      expectedSha256: hex(edited.bytes),
+      allowMissing: true
+    })
+  })
+
+  it('saves and guards the next save on a plain-HTTP page, which has no crypto.subtle', async () => {
+    vi.stubGlobal('crypto', {})
+    setEditorBytesDraft('book', edited)
+    writeRuntimeFileBytes.mockResolvedValue({ ok: true })
+    await expect(save()).resolves.toBe('written')
+    expect(state.openFiles[0].isDirty).toBe(false)
     setEditorBytesDraft('book', { bytes: new Uint8Array([3]), fileType: 'xlsx' })
     await save()
     expect(writeRuntimeFileBytes.mock.calls[1][4]).toEqual({

@@ -16,6 +16,8 @@ import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { bytesDocumentBoxes, type BytesDocumentBox } from './editor-bytes-document-boxes'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { bytesToHex } from '#shared/hashing/orca-hook-content-hash'
+import { sha256 } from '#shared/hashing/sha256'
 
 const listeners = createListenerSet()
 // Per tab id: the mounted view holding edits it has not yet serialized into the draft.
@@ -75,8 +77,11 @@ function dropSettledDrafts(state: AppState, previous: AppState): void {
 }
 
 export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  // Why the fallback: a page on plain HTTP, such as Orca Web on a LAN address, has no crypto.subtle.
+  const digest = crypto.subtle
+    ? new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+    : sha256(bytes)
+  return bytesToHex(digest)
 }
 
 export const subscribeEditorBytes = listeners.subscribe
