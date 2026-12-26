@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Toggle } from '../ui/toggle'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { useIntlLocale } from '@/i18n/use-translate'
 import { formatTokens } from './usage-formatters'
 
@@ -9,8 +10,9 @@ type UsageDailyTokenSeries<T> = {
   label: string
   className: string
   value: (entry: T) => number
-  // Defaults to `value`; lets a segment drawn as a part still report its provider total.
   tooltipValue?: (entry: T) => number
+  // Match by series key even when the included segment is hidden in the legend.
+  tooltipIncludes?: string
 }
 
 type UsageDailyTokenChartProps<T extends { day: string }> = {
@@ -26,6 +28,54 @@ type UsageDailyTokenChartProps<T extends { day: string }> = {
   total: (entry: T) => number
 }
 
+function TokenSegmentTooltip<T extends { day: string }>({
+  entry,
+  item,
+  series,
+  value,
+  tokensLabel
+}: {
+  entry: T
+  item: UsageDailyTokenSeries<T>
+  series: UsageDailyTokenSeries<T>[]
+  value: number
+  tokensLabel: string
+}) {
+  const locale = useIntlLocale()
+  const total = item.tooltipValue?.(entry) ?? value
+  const included =
+    total > value && item.tooltipIncludes
+      ? series.find((segment) => segment.key === item.tooltipIncludes)
+      : undefined
+
+  return (
+    <div className="grid max-w-[min(18rem,calc(100vw-3rem))] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1.5 text-xs tabular-nums text-popover-foreground">
+      <span className="text-muted-foreground">{entry.day}</span>
+      <span className="text-right text-muted-foreground">{tokensLabel}</span>
+      <span className="flex items-center gap-2 wrap-anywhere">
+        <span className={`size-2 shrink-0 rounded-full ${item.className}`} />
+        {included ? `${item.label} − ${included.label}` : item.label}
+      </span>
+      <span className="text-right font-medium">
+        {(included ? value : total).toLocaleString(locale)}
+      </span>
+      {included ? (
+        <>
+          <span className="flex items-center gap-2 wrap-anywhere">
+            <span className={`size-2 shrink-0 rounded-full ${included.className}`} />
+            {included.label}
+          </span>
+          <span className="text-right">{(total - value).toLocaleString(locale)}</span>
+          <div className="col-span-2 flex justify-between gap-3 border-t border-border pt-1.5 font-medium">
+            <span>{item.label}</span>
+            <span>{total.toLocaleString(locale)}</span>
+          </div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 export function UsageDailyTokenChart<T extends { day: string }>({
   title,
   description,
@@ -36,6 +86,7 @@ export function UsageDailyTokenChart<T extends { day: string }>({
   total
 }: UsageDailyTokenChartProps<T>): React.JSX.Element {
   const intlLocale = useIntlLocale()
+  const compact = useMediaQuery('(max-width: 40rem)')
   const [hiddenKeys, setHiddenKeys] = useState<ReadonlySet<string>>(() => new Set())
   const visibleSeries = series.filter((item) => !hiddenKeys.has(item.key))
   const getStackHeight = (entry: T): number =>
@@ -75,27 +126,32 @@ export function UsageDailyTokenChart<T extends { day: string }>({
                 >
                   {visibleSeries.map((item) => {
                     const value = item.value(entry)
-                    const tooltipValue = item.tooltipValue?.(entry) ?? value
                     return value > 0 ? (
-                      <TooltipProvider key={item.key}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <div
-                              className={item.className}
-                              style={{ height: `${(value / maxDailyTotal) * 100}%` }}
-                            />
-                          </TooltipTrigger>
-                          <TooltipContent side="top" sideOffset={8}>
-                            <div className="text-xs">
-                              <div>{entry.day}</div>
-                              <div>
-                                {item.label}: {tooltipValue.toLocaleString(intlLocale)}{' '}
-                                {tokensLabel}
-                              </div>
-                            </div>
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
+                      <Tooltip key={item.key}>
+                        <TooltipTrigger asChild>
+                          <div
+                            className={item.className}
+                            style={{ height: `${(value / maxDailyTotal) * 100}%` }}
+                          />
+                        </TooltipTrigger>
+                        <TooltipContent
+                          side={compact ? 'top' : 'right'}
+                          align={!compact && visibleSeries.length === 1 ? 'end' : 'center'}
+                          sideOffset={8}
+                          collisionPadding={8}
+                          variant="tab-preview"
+                          showArrow={false}
+                          className="w-auto"
+                        >
+                          <TokenSegmentTooltip
+                            entry={entry}
+                            item={item}
+                            series={series}
+                            value={value}
+                            tokensLabel={tokensLabel}
+                          />
+                        </TooltipContent>
+                      </Tooltip>
                     ) : null
                   })}
                 </div>
