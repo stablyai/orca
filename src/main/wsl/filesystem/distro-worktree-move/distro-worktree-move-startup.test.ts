@@ -25,6 +25,10 @@ import {
   writeDistroWorktreeMove,
   type DistroWorktreeMove
 } from './distro-worktree-move-journal'
+import {
+  dismissDistroWorktreeMoveNotice,
+  listDistroWorktreeMoveNotices
+} from './distro-worktree-move-notices'
 import { finishDistroWorktreeMoves } from './distro-worktree-move-startup'
 import { foldersLeftBehind } from './distro-worktree-saved-state'
 import {
@@ -244,6 +248,23 @@ it('shows the new folder also after a crash right behind the commit', async () =
   await nextStart((_id, ids) => ran.push(ids.get(oldId)))
   expect(ran).toEqual([newId, newId, newId, newId])
   expect(saved().repos[0]?.forgottenWorktreePaths).toEqual([OLD_SHARE])
+})
+
+it('tells what a finished move left behind until it is dismissed, also after the next store', async () => {
+  const owner = { profileId: 'p1', projectId: 'p' }
+  writeDistroWorktreeMove(userDataPath, move)
+  expect(listDistroWorktreeMoveNotices(userDataPath, owner)).toEqual([])
+  await nextStart()
+  expect(listDistroWorktreeMoveNotices(userDataPath, { ...owner, projectId: 'q' })).toEqual([])
+  expect(listDistroWorktreeMoveNotices(userDataPath, owner)).toMatchObject([
+    {
+      migrationId: 'm1',
+      worktrees: [{ path: '/home/dev/feat', targetPath: TARGET, onlyInOldFolder: { total: 1 } }]
+    }
+  ])
+  dismissDistroWorktreeMoveNotice(userDataPath, 'm1')
+  recordDistroWorktreeWindowStore(userDataPath, { migrationId: 'm1', storeId: WINDOW_STORES[0]! })
+  expect(listDistroWorktreeMoveNotices(userDataPath, owner)).toEqual([])
 })
 
 it('goes on with the store that failed at the next start', async () => {

@@ -1,6 +1,6 @@
 /**
  * A C:\ project's worktrees that WSL Git put inside the distro, and whether each could be made
- * again on the Windows drive by Git for Windows. Checked only; nothing is moved. Desktop-only IPC.
+ * again on the Windows drive by Git for Windows; and their move there. Desktop-only IPC.
  */
 
 import type { WslDriveProjectBlocker } from './wsl-drive-project-types'
@@ -86,6 +86,18 @@ export type DistroWorktreeMovePlan =
   | { outcome: 'records-unreadable' }
   /** Not a WSL-runtime project with its repos on a Windows drive. */
   | { outcome: 'not-applicable' }
+
+/** A finished move the user hasn't dismissed yet. */
+export type DistroWorktreeMoveNotice = {
+  migrationId: string
+  distro: string
+  worktrees: {
+    /** The old folder as the distro names it. */
+    path: string
+    targetPath: string
+    onlyInOldFolder: { names: string[]; total: number }
+  }[]
+}
 
 /** What the user confirmed, as the check reported it. */
 export type DistroWorktreeMoveRequest = {

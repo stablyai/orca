@@ -50,6 +50,8 @@ export type DistroWorktreeMove = {
   /** Stores outside the profile that already follow. */
   rewrittenStores: string[]
   createdAt: string
+  /** The user has read what the move left in the old folders. */
+  noticeDismissed?: true
 }
 
 const changeListeners = new Set<(userDataPath: string) => void>()
@@ -117,7 +119,8 @@ function parseMove(value: unknown): DistroWorktreeMove {
     phase,
     worktreeIds: value.worktreeIds,
     rewrittenStores: value.rewrittenStores,
-    createdAt: value.createdAt
+    createdAt: value.createdAt,
+    ...(value.noticeDismissed === true ? { noticeDismissed: true } : {})
   }
 }
 

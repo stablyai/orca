@@ -30,7 +30,7 @@ import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/w
 import { readWorktreeRecordsInUse } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-kept-records'
 import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
 import { registerDistroWorktreeMoveHandler } from './distro-worktree-move-handler'
-import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
+import { distroWorktreeMovePlanDeps, startProjectDistro } from './distro-worktree-move-wiring'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
 
 export function registerWslDriveProjectHandlers(
@@ -80,12 +80,16 @@ function registerWindowsTargetHandlers(
   runtime: OrcaRuntimeService,
   ipc: IpcHandleRegistrar
 ): void {
-  // Reads only; no window calls it yet.
   ipc.handle('wslDriveProject:checkWorktreeMoves', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
+    const projectId = requireId('projectId' in request ? request.projectId : undefined)
+    const deps = gatedDeps(store, 'windows-git')
+    if ('startDistro' in request && request.startDistro === true) {
+      await startProjectDistro(deps, projectId)
+    }
     return planDistroWorktreeMoves(
       {
-        ...distroWorktreeMovePlanDeps(store, gatedDeps(store, 'windows-git')),
+        ...distroWorktreeMovePlanDeps(store, deps),
         listChats: () => runtime.workspaceChatRecords.listContinuable(),
         readSavedState: () => {
           const workspaceSession = store.getWorkspaceSession()
@@ -96,7 +100,7 @@ function registerWindowsTargetHandlers(
           }
         }
       },
-      requireId('projectId' in request ? request.projectId : undefined)
+      projectId
     )
   })
   ipc.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>

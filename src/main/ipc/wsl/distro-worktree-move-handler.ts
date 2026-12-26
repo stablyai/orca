@@ -1,4 +1,4 @@
-/** The user's confirmed move of a C:\ project's worktrees out of its distro. No window calls it yet. */
+/** The user's confirmed move of a C:\ project's worktrees out of its distro. */
 import { app } from 'electron'
 import { windowsDrivePathToLinux } from '../../../shared/file-access/wsl-paths'
 import type {
@@ -13,6 +13,10 @@ import type { Store } from '../../persistence/loading-store/store'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
 import { wslMoveResumeWhen } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-run-end'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import {
+  dismissDistroWorktreeMoveNotice,
+  listDistroWorktreeMoveNotices
+} from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-notices'
 import { startDistroWorktreeMove } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-start'
 import {
   DEFAULT_WSL_AUTOMOUNT_ROOT,
@@ -35,6 +39,19 @@ export function registerDistroWorktreeMoveHandler(
   /** Throws where the move isn't offered. */
   projectDeps: () => WslDriveProjectDeps
 ): void {
+  ipc.handle('wslDriveProject:worktreeMoveNotices', (_event, projectId: unknown) =>
+    isText(projectId)
+      ? listDistroWorktreeMoveNotices(app.getPath('userData'), {
+          profileId: getOrcaProfileListState().activeProfileId,
+          projectId
+        })
+      : []
+  )
+  ipc.handle('wslDriveProject:dismissWorktreeMoveNotice', (_event, migrationId: unknown) => {
+    if (isText(migrationId)) {
+      dismissDistroWorktreeMoveNotice(app.getPath('userData'), migrationId)
+    }
+  })
   ipc.handle(
     'wslDriveProject:moveWorktrees',
     async (event, args: unknown): Promise<DistroWorktreeMoveResult> => {

@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useWslMoveTargetForRepo } from '../../../wsl-move/wsl-move-entry'
 import { WslMoveRuntimeRow } from '../../../wsl-move/WslMoveRuntimeRow'
 import { WslDriveProjectGitRow } from '../../../wsl-drive-project/WslDriveProjectGitRow'
+import { WslDriveWorktreeMoveNotices } from '../../../wsl-drive-project/WslDriveWorktreeMoveNotice'
 import { WslDriveUncConversionRow } from '../../../wsl-drive-project/WslDriveUncConversionRow'
 import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { resolveProjectExecutionRuntime } from '../../../../../../shared/execution-host/project-execution-runtime'
@@ -119,6 +120,7 @@ export function RepositoryWindowsRuntimeSection({
           updateProject={updateProject}
         />
       ) : null}
+      <WslDriveWorktreeMoveNotices key={project.id} projectId={project.id} />
       {d1cAvailable && repo ? <WslDriveUncConversionRow repo={repo} /> : null}
     </SearchableSetting>
   )
