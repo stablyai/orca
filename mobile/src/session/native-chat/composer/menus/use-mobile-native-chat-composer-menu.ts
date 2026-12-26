@@ -105,8 +105,7 @@ export function useMobileNativeChatComposerMenu(input: {
   }
   const onFieldChange = (typed: string): void => {
     // Phones have no paste event, so every field edit is read for what it put in.
-    const shown = input.stripFieldEdit?.(field.display.text, typed) ?? typed
-    const edit = field.edit(shown)
+    const edit = field.edit(input.stripFieldEdit?.(field.display.text, typed) ?? typed)
     // Return continues a list or keeps a code line's indent, as Shift+Enter does on desktop.
     const markdown = markdownReturnEdit(value, edit.draft, cursor)
     if (markdown) {
@@ -138,7 +137,8 @@ export function useMobileNativeChatComposerMenu(input: {
         null,
         catalog.sessionSkills,
         commandAvailable,
-        fileOnlyActive ? undefined : botMenu.nameMatches
+        fileOnlyActive ? undefined : botMenu.nameMatches,
+        !input.skillsOnly && catalog.profile?.skillsOnlyAtStart === true
       ),
     [beforeCaret, catalog, commandAvailable, input.skillsOnly, fileOnlyActive, botMenu.nameMatches]
   )

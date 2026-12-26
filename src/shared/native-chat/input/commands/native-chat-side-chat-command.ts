@@ -91,6 +91,20 @@ export function isNativeChatCommandPosition(draft: string, offset: number): bool
   return scan.cmdStart === offset && matchSideCommandTokenAt(draft, scan.cmdStart) !== -1
 }
 
+/** Whether a skill at `offset` leads the prompt its agent gets: first in the draft, or first after an
+ *  unquoted `/btw` or `/side`, whose question opens the fork. */
+export function isNativeChatLeadingSkillPosition(draft: string, offset: number): boolean {
+  if (offset <= skipLeadingWhitespace(draft).index) {
+    return true
+  }
+  const command = matchSideChatCommand(draft)
+  return (
+    command?.quoteStart === -1 &&
+    command.tokenEnd < offset &&
+    draft.slice(command.tokenEnd, offset).trim() === ''
+  )
+}
+
 /** True while a picked skill token still occupies the command position (leading, or below quotes across separator edits). */
 export function isNativeChatPickedSkillDraft(
   skillOrigin: string | null | undefined,

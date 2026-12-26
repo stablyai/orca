@@ -1,11 +1,11 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { getNativeChatAgentProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { applyPickerSuggestion } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-triggers'
 import {
   isNativeChatCommandPosition,
+  isNativeChatLeadingSkillPosition,
   isNativeChatPickedSkillDraft
 } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
 import { emitNativeChatPickerItemAccepted } from '@/lib/agent-session/telemetry/native-chat-telemetry'
@@ -65,6 +65,7 @@ export function useNativeChatPickerCompletion(args: {
   onSkillOriginChange?: (skillOrigin: string | null) => void
   textareaRef: RefObject<NativeChatComposerInput | null>
   isComposing: () => boolean
+  skillsOnlyAtStart: boolean
   mentionNameMatches?: (query: string) => boolean
   setDraft: (value: string) => void
   setCaret: Dispatch<SetStateAction<number>>
@@ -85,6 +86,7 @@ export function useNativeChatPickerCompletion(args: {
     onSkillOriginChange,
     textareaRef,
     isComposing,
+    skillsOnlyAtStart,
     mentionNameMatches,
     setDraft,
     setCaret,
@@ -107,8 +109,8 @@ export function useNativeChatPickerCompletion(args: {
       // The live caret can move after a leading suggestion rendered.
       if (
         item.kind === 'skill' &&
-        getNativeChatAgentProfile(agent)?.skillsOnlyAtStart &&
-        (from !== 0 || !result.insertedToken)
+        skillsOnlyAtStart &&
+        (!result.insertedToken || !isNativeChatLeadingSkillPosition(result.draft, from))
       ) {
         return
       }
@@ -149,6 +151,7 @@ export function useNativeChatPickerCompletion(args: {
       setCaret,
       setDraft,
       skillOriginRef,
+      skillsOnlyAtStart,
       onSkillOriginChange,
       textareaRef
     ]
