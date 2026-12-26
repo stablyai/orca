@@ -1,0 +1,1513 @@
+diff --git a/config/main-blocking-helper-baseline.txt b/config/main-blocking-helper-baseline.txt
+index 9b43134d5d0ae920345e0cadcf4f09286b6022e8..c26001bfaac7ddd265c171382c4dc8cc3fef430b 100644
+--- a/config/main-blocking-helper-baseline.txt
++++ b/config/main-blocking-helper-baseline.txt
+@@ -624,7 +624,7 @@
+ 1 src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts
+ 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
+ 1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
+-4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
++3 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
+ 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
+ 8 src/main/ipc/wsl/wsl-host-handlers.ts
+ 1 src/main/ipc/wsl/wsl-legacy-auth-look-wiring.ts # calls the look above once per distro and launch, 30 s after its host connects
+@@ -1712,7 +1712,6 @@
+ 1 src/main/wsl/filesystem/wsl-drive-unc-conversion-journal.ts
+ 5 src/main/wsl/filesystem/wsl-drive-unc-conversion-startup.ts
+ 7 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts
+-2 src/main/wsl/filesystem/wsl-drive-unc-mounts.ts
+ 1 src/main/wsl/filesystem/wsl-guest-drive-path.ts
+ 8 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts
+ 1 src/main/wsl/filesystem/wsl-unc-delete.ts
+diff --git a/src/main/ipc/agent-attachments/agent-session-attachment-upload.ts b/src/main/ipc/agent-attachments/agent-session-attachment-upload.ts
+index 8aeca37cb03995b514dcb4eccff3d7067d8c96c5..1adec3191cdbd4126f51dcde6d5b10e17157b94d 100644
+--- a/src/main/ipc/agent-attachments/agent-session-attachment-upload.ts
++++ b/src/main/ipc/agent-attachments/agent-session-attachment-upload.ts
+@@ -221,7 +221,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
+       context.signal?.throwIfAborted()
+       // Reject folders before staging walks and opens their contents.
+       if (await isDirectory(sourcePath)) {
+-        return () => result.skipped.push({ sourcePath, reason: 'unsupported', sourceIndex })
++        return () => result.skipped.push({ sourcePath, reason: 'folder', sourceIndex })
+       }
+       const staged = await stageOneSourceForRuntimeUpload(sourcePath, 0, {
+         nameExtensionlessImages: true
+diff --git a/src/main/ipc/native-app-handlers.ts b/src/main/ipc/native-app-handlers.ts
+index 7a4c6bf539f73746228e81fa14e472a95fb4c62c..6b93b40055538e99ef61192b2bd32e6b33569c64 100644
+--- a/src/main/ipc/native-app-handlers.ts
++++ b/src/main/ipc/native-app-handlers.ts
+@@ -24,7 +24,7 @@ import { registerMacKeyboardLayoutChangeNotifications } from './keyboard/macos-k
+ import { registerMacSymbolicHotkeysProbeHandler } from './keyboard/macos-symbolic-hotkeys-probe'
+ import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
+ import { isOrcaAppWindowRenderer } from './renderer-requests/app-restart-request'
+-import { isFullTrustUIRenderer } from './ui'
++import { isFullTrustUIRenderer, isFullTrustUIRendererMainFrame } from './ui'
+ 
+ export type NativeAppSettingsSource = Pick<NativeSettingsProjection, 'getSettings'>
+ 
+@@ -43,6 +43,7 @@ const NATIVE_APP_IPC_CHANNELS = [
+   'app:getLocalHostname',
+   'app:getIdentity',
+   'wsl:resolveMappedDrivePath',
++  'wsl:resolveDriveMountPaths',
+   'app:getKeyboardInputSourceId',
+   'app:getKeyboardLayoutSnapshot',
+   'app:setWindowMaterialSuppressed',
+@@ -149,6 +150,14 @@ export function registerNativeAppHandlers(
+         { userAct: true }
+       )
+   )
++  ipcMain.handle('wsl:resolveDriveMountPaths', async (event, distro: unknown, paths: unknown) =>
++    process.platform === 'win32' && isFullTrustUIRendererMainFrame(event)
++      ? (await import('../wsl/filesystem/wsl-drive-unc-mounts')).resolveWslDriveMountPaths(
++          distro,
++          paths
++        )
++      : {}
++  )
+ 
+   // The selected IME identity must win over its US-shaped backing keyboard layout.
+   ipcMain.handle('app:getKeyboardInputSourceId', async (): Promise<string | null> => {
+diff --git a/src/main/wsl/filesystem/wsl-drive-unc-mounts.ts b/src/main/wsl/filesystem/wsl-drive-unc-mounts.ts
+index 556a46e962a6a0e4cfdcb485b2ed18c624084644..d662ae1a2dbc04021a1e642e0844f29925a44b60 100644
+--- a/src/main/wsl/filesystem/wsl-drive-unc-mounts.ts
++++ b/src/main/wsl/filesystem/wsl-drive-unc-mounts.ts
+@@ -3,36 +3,63 @@
+  * there, so a UNC path converts only when the distro's own mountinfo shows that same drive folder.
+  */
+ import { posix } from 'node:path'
++import { setImmediate } from 'node:timers/promises'
+ import { runProcess } from '@orca/process-host'
+ import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
+ import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+ import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
+-import { toWindowsWslNameChars, wslUncPathToLinux } from '../../../shared/file-access/wsl-paths'
+ import {
++  NATIVE_FILE_DROP_MAX_PATHS,
++  validateNativeFileDropPaths
++} from '#shared/file-import/native-file-drop'
++import { WslDistroNameSchema } from '#shared/remote-runtime/host-catalog/wsl-host-deployment-link'
++import { isWslDistroRunningForBackgroundWork } from '../discovery/wsl-background-distro-gate'
++import {
++  toWindowsWslDrivePath,
++  toWindowsWslNameChars,
++  wslUncPathToLinux
++} from '../../../shared/file-access/wsl-paths'
++import {
++  decodeMountInfoField,
+   parseWindowsDriveMountInfoWithNested,
+   type WindowsDriveMount
+ } from './wsl-guest-drive-mountinfo'
+-import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
+-import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
++import { resolveWslInteropSpawnCwdAsync } from '../execution/wsl-interop-spawn-directory'
++import { resolveWslExecutablePathAsync } from '../execution/wsl-executable-path'
+ import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
+ 
+ const READ_TIMEOUT_MS = 10_000
+ 
+ /** Read inside the distro: WSL denies Windows the UNC spelling of its drive folders. Null when unreadable. */
+-export async function readWslDistroDriveMounts(
+-  distro: string
+-): Promise<WindowsDriveMount[] | null> {
++async function readMountInfo(distro: string, deadline?: number): Promise<string | null> {
+   const fence = buildPosixStdoutFence('cat /proc/self/mountinfo', 'WSL')
++  const [program, cwd] = await Promise.all([
++    resolveWslExecutablePathAsync(),
++    resolveWslInteropSpawnCwdAsync()
++  ])
++  const timeoutMs =
++    deadline === undefined ? READ_TIMEOUT_MS : Math.ceil(deadline - performance.now())
++  if (timeoutMs <= 0) {
++    return null
++  }
+   const result = await runProcess({
+-    program: resolveWslExecutablePath(),
++    program,
+     args: buildWslExecArgs(distro, ['sh', '-c', fence.command]),
+     env: { ...process.env, WSL_UTF8: '1' },
+-    cwd: resolveWslInteropSpawnCwd(),
+-    timeoutMs: READ_TIMEOUT_MS,
++    cwd,
++    timeoutMs,
+     maxOutputBytes: 1_048_576
+   })
+   signalWslDistroLaunched(distro)
+-  const mountInfo = result.timedOut || result.code !== 0 ? null : fence.readStdout(result.stdout)
++  return result.timedOut || result.stdoutTruncated || result.code !== 0
++    ? null
++    : fence.readStdout(result.stdout)
++}
++
++export async function readWslDistroDriveMounts(
++  distro: string
++): Promise<WindowsDriveMount[] | null> {
++  const mountInfo = await readMountInfo(distro)
+   return mountInfo === null ? null : parseWindowsDriveMountInfoWithNested(mountInfo)
+ }
+ 
+@@ -72,3 +99,69 @@ export function linuxPathIsWindowsDriveFolder(
+     normalizeRuntimePathForComparison(windowsPath)
+   )
+ }
++
++const pendingMounts = new Map<string, Promise<string | null>>()
++
++// Keep every ancestor, including overmounts, but skip unrelated container mounts before parsing.
++async function mountsCoveringPaths(info: string, paths: string[]): Promise<WindowsDriveMount[]> {
++  const lines: string[] = []
++  let start = performance.now()
++  for (const line of info.split('\n')) {
++    if (performance.now() - start > 4) {
++      await setImmediate()
++      start = performance.now()
++    }
++    if (!line.includes(' /mnt')) {
++      continue
++    }
++    const point = decodeMountInfoField(line.split(/ +/, 5)[4] ?? '')
++    const prefix = `${point}/`
++    if (point && paths.some((path) => path === point || path.startsWith(prefix))) {
++      lines.push(line)
++    }
++  }
++  return parseWindowsDriveMountInfoWithNested(lines.join('\n'))
++}
++
++/** A drop needs one fresh mount table, never a wsl.exe per file or a cached answer after remount. */
++export async function resolveWslDriveMountPaths(
++  distro: unknown,
++  paths: unknown
++): Promise<Record<string, string>> {
++  const result: Record<string, string> = {}
++  const name = WslDistroNameSchema.safeParse(distro)
++  if (
++    process.platform !== 'win32' ||
++    !name.success ||
++    !Array.isArray(paths) ||
++    !paths.length ||
++    paths.length > NATIVE_FILE_DROP_MAX_PATHS ||
++    !paths.every((path): path is string => typeof path === 'string') ||
++    validateNativeFileDropPaths(paths).status !== 'accepted'
++  ) {
++    return result
++  }
++  const key = name.data.toLowerCase()
++  let reading = pendingMounts.get(key)
++  if (!reading) {
++    if (pendingMounts.size >= 2) {
++      return result
++    }
++    const deadline = performance.now() + READ_TIMEOUT_MS
++    reading = isWslDistroRunningForBackgroundWork(name.data)
++      .then((running) => (running ? readMountInfo(name.data, deadline) : null))
++      .finally(() => pendingMounts.delete(key))
++    pendingMounts.set(key, reading)
++  }
++  const info = await reading
++  if (info) {
++    const mounts = await mountsCoveringPaths(info, paths)
++    for (const path of paths) {
++      const drive = toWindowsWslDrivePath(path)
++      if (drive && linuxPathIsWindowsDriveFolder(path, drive, mounts)) {
++        result[path] = drive
++      }
++    }
++  }
++  return result
++}
+diff --git a/src/main/wsl/filesystem/wsl-guest-drive-mountinfo.test.ts b/src/main/wsl/filesystem/wsl-guest-drive-mountinfo.test.ts
+index 566545b7a2897f098dd33db64e9239c8a7eb9b42..a609b384952ac07dc727c25c8f2ac643f2abb451 100644
+--- a/src/main/wsl/filesystem/wsl-guest-drive-mountinfo.test.ts
++++ b/src/main/wsl/filesystem/wsl-guest-drive-mountinfo.test.ts
+@@ -15,7 +15,7 @@ it('keeps only the drive mounts, and mounts inside them, that a path can still r
+       disk(90, 80, '/mnt/c/before-remount'),
+       drive(100, 80, '/mnt/c'),
+       disk(110, 100, '/mnt/c/nested'),
+-      disk(120, 110, '/mnt/c/nested/inner'),
++      disk(120, 110, '/mnt/c/nested/inner\u00a0folder'),
+       disk(130, 100, '/mnt/c/nested-sibling'),
+       drive(140, 60, '/srv/data/c'),
+       disk(150, 140, '/srv/data/c/inner'),
+@@ -26,7 +26,7 @@ it('keeps only the drive mounts, and mounts inside them, that a path can still r
+   expect(mounts).toEqual([
+     { mountPoint: '/mnt/c', windowsRoot: 'C:\\' },
+     { mountPoint: '/mnt/c/nested', windowsRoot: null },
+-    { mountPoint: '/mnt/c/nested/inner', windowsRoot: null },
++    { mountPoint: '/mnt/c/nested/inner\u00a0folder', windowsRoot: null },
+     { mountPoint: '/mnt/c/nested-sibling', windowsRoot: null }
+   ])
+ })
+diff --git a/src/main/wsl/filesystem/wsl-guest-drive-mountinfo.ts b/src/main/wsl/filesystem/wsl-guest-drive-mountinfo.ts
+index 470ccb2cbf98d9303275aa2207d5df1d0ffbf8c9..42715b9289cee6a32617a538a58fefe352aff227 100644
+--- a/src/main/wsl/filesystem/wsl-guest-drive-mountinfo.ts
++++ b/src/main/wsl/filesystem/wsl-guest-drive-mountinfo.ts
+@@ -7,7 +7,7 @@ export type WindowsDriveMount = {
+ }
+ 
+ /** Decode mountinfo octal escapes, including whitespace and backslashes. */
+-function decodeField(field: string): string {
++export function decodeMountInfoField(field: string): string {
+   return field.replace(/\\([0-7]{3})/g, (_match, octal: string) =>
+     String.fromCharCode(Number.parseInt(octal, 8))
+   )
+@@ -26,14 +26,15 @@ type MountEntry = WindowsDriveMount & { id: string; parentId: string; windowsDri
+ function parseMountInfo(mountInfo: string): MountEntry[] {
+   const mounts: MountEntry[] = []
+   for (const line of mountInfo.split('\n')) {
+-    const fields = line.trim().split(/\s+/)
++    // Only ASCII spaces delimit fields. A nonbreaking space can belong to a Linux mount name.
++    const fields = line.trim().split(/ +/)
+     const separator = fields.indexOf('-')
+     if (separator < 5 || fields.length < separator + 3) {
+       continue
+     }
+-    const root = decodeField(fields[3])
+-    const mountPoint = decodeField(fields[4]).replace(/\/+$/, '')
+-    const [type, source, superOptions = ''] = fields.slice(separator + 1).map(decodeField)
++    const root = decodeMountInfoField(fields[3])
++    const mountPoint = decodeMountInfoField(fields[4]).replace(/\/+$/, '')
++    const [type, source, superOptions = ''] = fields.slice(separator + 1).map(decodeMountInfoField)
+     if (!mountPoint) {
+       continue
+     }
+diff --git a/src/preload/api/runtime/runtime-api.ts b/src/preload/api/runtime/runtime-api.ts
+index 0cb47514c83e268fa8cf429e56bc2d50088f6c80..e22dd5c39f0ec5a472f9906a6e31ecb801fbde01 100644
+--- a/src/preload/api/runtime/runtime-api.ts
++++ b/src/preload/api/runtime/runtime-api.ts
+@@ -221,5 +221,7 @@ export type RuntimeApi = {
+     confirmUnregisteredDistro: (distro: string) => Promise<boolean>
+     /** The `\\wsl.localhost\<distro>` spelling of a path on a drive mapped to a distro share; else null. */
+     resolveMappedDrivePath: (path: string) => Promise<string | null>
++    /** Only Linux paths verified against the distro's current Windows drive mounts. */
++    resolveDriveMountPaths: (distro: string, paths: string[]) => Promise<Record<string, string>>
+   }
+ }
+diff --git a/src/preload/api/wsl/wsl-bridge.ts b/src/preload/api/wsl/wsl-bridge.ts
+index cb2a9e19963c8792c6e732e8ef39af37a65fad64..0163b23c72e9a6d9ef5301acb42f7bc16ddc4e35 100644
+--- a/src/preload/api/wsl/wsl-bridge.ts
++++ b/src/preload/api/wsl/wsl-bridge.ts
+@@ -6,5 +6,7 @@ export const wslApi = {
+   confirmUnregisteredDistro: (distro: string): Promise<boolean> =>
+     ipcRenderer.invoke(WSL_CONFIRM_UNREGISTERED_DISTRO_CHANNEL, distro),
+   resolveMappedDrivePath: (path: string): Promise<string | null> =>
+-    ipcRenderer.invoke('wsl:resolveMappedDrivePath', path)
++    ipcRenderer.invoke('wsl:resolveMappedDrivePath', path),
++  resolveDriveMountPaths: (distro, paths): Promise<Record<string, string>> =>
++    ipcRenderer.invoke('wsl:resolveDriveMountPaths', distro, paths)
+ } satisfies PreloadApi['wsl']
+diff --git a/src/renderer/src/components/native-chat/attachments/intake/native-chat-image-conversion.ts b/src/renderer/src/components/native-chat/attachments/intake/native-chat-image-conversion.ts
+index 5ab0e014cf047e2f8d59aa4c7f4a8d26e75dcdac..521c678f4a4cf626eb63e8a8077cf706e59888ae 100644
+--- a/src/renderer/src/components/native-chat/attachments/intake/native-chat-image-conversion.ts
++++ b/src/renderer/src/components/native-chat/attachments/intake/native-chat-image-conversion.ts
+@@ -2,6 +2,7 @@ import { basename } from '@/lib/path'
+ import { translate } from '../../../../i18n/i18n'
+ import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
+ import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
++import type { WindowsPathAccess } from '#shared/file-access/windows-path-access'
+ import { readRuntimeFileBytes } from '@/runtime/files/reads/runtime-paged-file-read'
+ import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+ import {
+@@ -77,6 +78,8 @@ export async function attachConvertingImages(
+   picked: NativeChatReservedAttachment[],
+   args: {
+     destination: ConvertedImageDestination
++    wsl?: WindowsPathAccess
++    claimedPaths: ReadonlySet<string>
+     isAbandoned: () => boolean
+     attach: (
+       reserved: NativeChatReservedAttachment[],
+@@ -98,19 +101,26 @@ export async function attachConvertingImages(
+       converted.push(entry)
+       continue
+     }
++    const drive = entry.drive && (await entry.drive)
++    if (entry.drive && !drive) {
++      converted.push(entry)
++      continue
++    }
++    const hostPath = args.wsl?.fromWindows(entry.path)
++    const localPath = drive || (hostPath && args.wsl?.toWindows(hostPath)) || entry.path
+     // Checked again once the queue reaches it: a closed draft must not decode or write anything.
+     const run: Promise<string | null> = conversions.then(() =>
+-      args.isAbandoned() ? null : convertOne(entry.path, args.destination)
++      args.isAbandoned() ? null : convertOne(localPath, args.destination)
+     )
+     conversions = run.catch(() => {})
+     try {
+       const path = await run
+-      converted.push(path ? { ...entry, path } : entry)
++      converted.push(path ? { chipId: entry.chipId, path } : entry)
+       if (path && args.destination === 'temp') {
+         temporary.push(path)
+       }
+     } catch (error) {
+-      refused[error instanceof PagesRefused ? 'pages' : 'failed'].push(basename(entry.path))
++      refused[error instanceof PagesRefused ? 'pages' : 'failed'].push(drive ?? entry.path)
+       converted.push(entry)
+     }
+   }
+@@ -125,7 +135,12 @@ export async function attachConvertingImages(
+       void window.api.fs.discardConvertedImages(temporary)
+     }
+   }
+-  const { pages, failed } = refused
++  const attachedNames = (paths: string[]) =>
++    paths
++      .filter((path) => !args.wsl?.fromWindows(path) || args.claimedPaths.has(path))
++      .map((path) => basename(path))
++  const pages = attachedNames(refused.pages)
++  const failed = attachedNames(refused.failed)
+   const notice = [
+     pages.length
+       ? translate(
+diff --git a/src/renderer/src/components/native-chat/attachments/intake/native-chat-local-attachment-drop.ts b/src/renderer/src/components/native-chat/attachments/intake/native-chat-local-attachment-drop.ts
+index 9ceda46c2f5c4267cb20eb16265b798ea7eb6d3a..8537b38b397ec4d26ca4bd7d92b8a37cb81c9e32 100644
+--- a/src/renderer/src/components/native-chat/attachments/intake/native-chat-local-attachment-drop.ts
++++ b/src/renderer/src/components/native-chat/attachments/intake/native-chat-local-attachment-drop.ts
+@@ -1,3 +1,14 @@
++import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
++import {
++  readRuntimeFileChunk,
++  readRuntimeFileRange
++} from '@/runtime/files/reads/runtime-file-range-client'
++import {
++  detectImageFileSignature,
++  IMAGE_SIGNATURE_BYTES
++} from '#shared/file-content/image-file-signature'
++import { filePreviewExtension } from '#shared/file-preview/file-preview-kind'
++import type { WindowsPathAccess } from '#shared/file-access/windows-path-access'
+ import {
+   readBrowserAttachmentFile,
+   releaseBrowserAttachmentFiles
+@@ -22,11 +33,15 @@ import {
+ import {
+   BOT_GROUP_DRAFT_SCOPE_PREFIX,
+   BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
++  nativeChatDraftScopeSupportsStagedRemoteUploads,
+   structuredAgentSessionDraftScopeKey
+ } from '@/store/native-chat/drafts/native-chat-draft-scope'
+ import { DRAG_TEMP_COPY_TIMEOUT_MS } from '../../../../../../shared/file-import/native-file-drop-preparation'
+ import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+-import { nativeChatPendingAttachmentScope } from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
++import {
++  hasNativeChatPendingAttachment,
++  nativeChatPendingAttachmentScope
++} from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
+ import type {
+   NativeChatAttachmentFocusOptions,
+   NativeChatResolvedPathOptions
+@@ -34,7 +49,8 @@ import type {
+ import {
+   attachNativeChatSessionAttachmentPaths,
+   type NativeChatPendingAttachmentChips,
+-  type NativeChatReservedAttachment
++  type NativeChatReservedAttachment,
++  type NativeChatUploadNoticeHandler
+ } from './native-chat-session-attachment-drop'
+ import {
+   recordRemoteUploadOutcome,
+@@ -44,18 +60,89 @@ import {
+ // Matches libuv's default pool per batch; main queues concurrent batches beyond its 8 active slots.
+ const LOCAL_ATTACHMENT_INTAKE_CONCURRENCY = 4
+ 
++class AttachmentReadTimeout extends Error {}
++
++// A stalled UNC read shares the batch deadline. Preserve the original error for missing files.
++async function readBeforeDeadline<T>(
++  deadline: number | undefined,
++  read: () => Promise<T>
++): Promise<T> {
++  if (deadline === undefined) {
++    return read()
++  }
++  const remaining = deadline - performance.now()
++  const result =
++    remaining > 0
++      ? await withTimeout(
++          read().then(
++            (value) => ({ value }),
++            (error: unknown) => ({ error })
++          ),
++          remaining,
++          null
++        )
++      : null
++  if (!result) {
++    throw new AttachmentReadTimeout('WSL attachment read timed out')
++  }
++  if ('error' in result) {
++    throw result.error
++  }
++  return result.value
++}
++
++// Metadata can be visible even when opening the document is denied.
++async function isWslDocument(
++  filePath: string,
++  size: number,
++  deadline: number | undefined
++): Promise<boolean> {
++  const source = { target: { kind: 'local' as const }, filePath, access: userNamedFileAccess() }
++  if (!size || filePreviewExtension(filePath)) {
++    await readBeforeDeadline(deadline, () => readRuntimeFileChunk(source, null, 0, 1))
++    return true
++  }
++  // The uploader also recognizes images dropped without an extension.
++  const signature = new Uint8Array(Math.min(size, IMAGE_SIGNATURE_BYTES))
++  let offset = 0
++  while (offset < signature.length) {
++    const bytes = await readBeforeDeadline(deadline, () =>
++      readRuntimeFileRange(source, offset, signature.length - offset)
++    )
++    signature.set(bytes, offset)
++    offset += bytes.length
++  }
++  return detectImageFileSignature(signature) === null
++}
++
++type ReadableAttachment = NativeChatReservedAttachment & {
++  hostPath?: string
++  isDirectory?: boolean
++}
++
++type FileRefusal = Exclude<IntakeRefusalInput, { kind: 'old-host' }>
++
+ type LocalAttachmentEntryOutcome =
+-  | { kind: 'readable'; entry: NativeChatReservedAttachment }
++  | { kind: 'readable'; entry: ReadableAttachment }
++  | { kind: 'upload'; entry: NativeChatReservedAttachment }
+   | {
+       kind: 'refused'
+-      refusal: Exclude<IntakeRefusalInput, { kind: 'old-host' }>
++      refusal: FileRefusal
+       entry: NativeChatReservedAttachment
+     }
+   | { kind: 'failed'; name: string; entry: NativeChatReservedAttachment }
+ 
+-export async function attachNativeChatLocalAttachmentPaths(args: {
++function refusedEntry(
++  entry: NativeChatReservedAttachment,
++  kind: FileRefusal['kind']
++): LocalAttachmentEntryOutcome {
++  return { kind: 'refused', entry, refusal: { kind, name: basename(entry.path) } }
++}
++
++type LocalIntake = {
+   reserved: NativeChatReservedAttachment[]
+   owner: NativeChatAttachmentOwner
++  wsl?: WindowsPathAccess | null
+   draftScopeKey?: string
+   chips: NativeChatPendingAttachmentChips
+   options?: NativeChatAttachmentFocusOptions
+@@ -69,180 +156,315 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
+     options?: NativeChatResolvedPathOptions
+   ) => void
+   setNotice: (notice: string | null) => void
+-}): Promise<void> {
++  restoreUploadNotice?: (notice: string) => void
++}
++
++function uploadFiles(
++  args: LocalIntake,
++  pending: NativeChatReservedAttachment[],
++  setNotice: NativeChatUploadNoticeHandler
++) {
++  if (args.owner.kind !== 'runtime-session' || pending.length === 0) {
++    return
++  }
++  return attachNativeChatSessionAttachmentPaths({ ...args, pending, owner: args.owner, setNotice })
++}
++
++function readRefusalKind(error: unknown): FileRefusal['kind'] {
++  if (error instanceof AttachmentReadTimeout) {
++    return 'timed-out'
++  }
++  const message = error instanceof Error ? error.message : String(error ?? '')
++  return /\bENOENT\b|no such file/i.test(message) ? 'missing' : 'permission-denied'
++}
++
++async function checkPendingAttachments(
++  args: LocalIntake,
++  pending: readonly NativeChatReservedAttachment[],
++  eagerUpload: boolean
++) {
++  const { owner, wsl, alreadyStoredChatImagePaths, isAbandoned, ownerStillCurrent } = args
++  let imageDeadline: number | undefined
++  const deadline = wsl ? performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS : undefined
++  const outcomes = Array.from<LocalAttachmentEntryOutcome | undefined>({ length: pending.length })
++  // Keep one libuv worker available for other files if the WSL share stalls.
++  const hostPaths = wsl && pending.map(({ path }) => wsl.fromWindows(path))
++  const onDistro: number[] = []
++  const local: number[] = []
++  for (let i = pending.length - 1; i >= 0; i -= 1) {
++    const queue = hostPaths?.[i] ? onDistro : local
++    queue.push(i)
++  }
++  const workerCount = Math.min(LOCAL_ATTACHMENT_INTAKE_CONCURRENCY, pending.length)
++  const runWorker = async (localOnly: boolean): Promise<void> => {
++    while (local.length || (!localOnly && onDistro.length)) {
++      if (isAbandoned() || !ownerStillCurrent()) {
++        return
++      }
++      const index = (localOnly ? undefined : onDistro.pop()) ?? local.pop()
++      if (index === undefined) {
++        return
++      }
++      let entry = pending[index]
++      if (!entry) {
++        continue
++      }
++      if (entry.drive) {
++        const drive = await entry.drive
++        if (!drive) {
++          // Local stat can rewrite an unconfirmed UNC mount. Let the staged uploader check it.
++          outcomes[index] = { kind: 'readable', entry }
++          continue
++        }
++        entry = { ...entry, path: drive }
++      }
++      const browserFile = readBrowserAttachmentFile(entry.path)
++      const hostPath = !browserFile && !entry.drive && hostPaths?.[index]
++      const image = isAgentInlineImagePath(entry.path)
++      const localImage =
++        !browserFile && owner.kind === 'local' && Boolean(owner.structuredSessionId) && image
++      if (localImage) {
++        if (alreadyStoredChatImagePaths?.has(entry.path)) {
++          outcomes[index] = { kind: 'readable', entry }
++          continue
++        }
++        imageDeadline ??= performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS
++        const remainingMs = Math.ceil(imageDeadline - performance.now())
++        const result =
++          remainingMs > 0
++            ? await window.api.fs
++                .storeLocalChatImage(entry.path, remainingMs)
++                .catch(() => ({ ok: false as const, reason: 'failed' as const }))
++            : { ok: false as const, reason: 'failed' as const }
++        if (result.ok) {
++          outcomes[index] = { kind: 'readable', entry: { ...entry, path: result.path } }
++        } else if (result.reason === 'failed') {
++          outcomes[index] = { kind: 'failed', name: basename(entry.path), entry }
++        } else {
++          outcomes[index] = refusedEntry(entry, result.reason)
++        }
++        continue
++      }
++      try {
++        // Check the registered share, including when Explorer supplied a namespaced path.
++        const localPath = (hostPath && wsl?.toWindows(hostPath)) || entry.path
++        const stats = browserFile
++          ? { size: browserFile.size, isDirectory: false, mode: undefined }
++          : await readBeforeDeadline(deadline, () =>
++              window.api.fs.stat({ filePath: localPath, access: userNamedFileAccess() })
++            )
++        if (stats.mode !== undefined && !stats.isDirectory && (stats.mode & 0o444) === 0) {
++          outcomes[index] = refusedEntry(entry, 'permission-denied')
++          continue
++        }
++        // A folder named shots.png is still a reference, and has no bytes to upload.
++        if (
++          hostPath &&
++          (stats.isDirectory || (!image && (await isWslDocument(localPath, stats.size, deadline))))
++        ) {
++          outcomes[index] = {
++            kind: 'readable',
++            entry: { ...entry, hostPath, isDirectory: stats.isDirectory }
++          }
++          continue
++        }
++        if (eagerUpload) {
++          outcomes[index] = { kind: 'upload', entry }
++          continue
++        }
++        if (owner.kind === 'runtime-session' && stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
++          outcomes[index] = refusedEntry(entry, 'over-limit')
++          continue
++        }
++        outcomes[index] = { kind: 'readable', entry }
++      } catch (err) {
++        outcomes[index] = refusedEntry(entry, readRefusalKind(err))
++      }
++    }
++  }
++  await Promise.all(
++    Array.from({ length: workerCount }, (_, index) =>
++      runWorker(index === LOCAL_ATTACHMENT_INTAKE_CONCURRENCY - 1)
++    )
++  )
++  // A transient owner change can stop all workers before the final owner check.
++  return onDistro.length || local.length ? null : outcomes
++}
++
++function settleAttachmentOutcomes(
++  args: LocalIntake,
++  outcomes: readonly (LocalAttachmentEntryOutcome | undefined)[],
++  has: (chipId: string) => boolean
++) {
++  const { owner, chips, draftScopeKey, claimedPaths } = args
++  const readable: ReadableAttachment[] = []
++  const eager: NativeChatReservedAttachment[] = []
++  const refused: FileRefusal[] = []
++  const failedNames: string[] = []
++  for (const outcome of outcomes) {
++    if (!outcome || (args.wsl && !has(outcome.entry.chipId))) {
++      continue
++    }
++    if (outcome.kind === 'upload') {
++      eager.push(outcome.entry)
++    } else if (outcome.kind === 'readable') {
++      // Only files qualify for an image conversion fallback notice.
++      if (!outcome.entry.isDirectory) {
++        claimedPaths.add(outcome.entry.path)
++      }
++      readable.push(outcome.entry)
++    } else if (outcome.kind === 'refused') {
++      refused.push(outcome.refusal)
++      if (
++        chips.drop(outcome.entry.chipId) &&
++        owner.kind === 'runtime-session' &&
++        (outcome.refusal.kind === 'over-limit' ||
++          isAgentInlineImagePath(outcome.entry.path) ||
++          !args.wsl?.fromWindows(outcome.entry.path))
++      ) {
++        recordRemoteUploadOutcome(false, remoteUploadRefusalCategory(outcome.refusal.kind))
++      }
++      releaseBrowserAttachmentFiles([outcome.entry.path])
++    } else {
++      failedNames.push(outcome.name)
++      chips.drop(outcome.entry.chipId)
++    }
++  }
++  if (draftScopeKey) {
++    if (refused.length > 0) {
++      addIntakeRefusals(draftScopeKey, refused)
++    }
++  } else {
++    refused.forEach(({ name }) => failedNames.push(name))
++  }
++  return { readable, eager, failedNames }
++}
++
++export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): Promise<void> {
+   const {
+     reserved,
+     owner,
+     draftScopeKey,
+     chips,
+     options,
+-    claimedPaths,
+-    alreadyStoredChatImagePaths,
+     isAbandoned,
+     ownerStillCurrent,
+     attachResolvedPaths,
+     setNotice
+   } = args
+-  // Remote bot item comments and bot groups stage images in the background and keep non-image docs on eager upload.
+-  if (
++  const botDraft =
+     owner.kind === 'runtime-session' &&
+     (draftScopeKey?.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX) ||
+       draftScopeKey?.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX))
+-  ) {
+-    const fileReserved = reserved.filter(({ path }) => !isAgentInlineImagePath(path))
+-    if (fileReserved.length > 0) {
+-      const imageReserved = reserved.filter(({ path }) => isAgentInlineImagePath(path))
+-      await Promise.all([
+-        imageReserved.length > 0
+-          ? attachNativeChatLocalAttachmentPaths({ ...args, reserved: imageReserved })
+-          : undefined,
+-        attachNativeChatSessionAttachmentPaths({
+-          pending: fileReserved,
+-          owner,
+-          chips,
+-          options,
+-          isAbandoned,
+-          ownerStillCurrent,
+-          setNotice
+-        })
+-      ])
++  const eagerUpload =
++    owner.kind === 'runtime-session' &&
++    (!draftScopeKey || !nativeChatDraftScopeSupportsStagedRemoteUploads(draftScopeKey))
++  let uploadNotice: string | null = null
++  const reportUpload: NativeChatUploadNoticeHandler = (notice, source) => {
++    if (source === 'host' && notice === uploadNotice) {
+       return
+     }
++    uploadNotice = uploadNotice ? `${uploadNotice} ${notice}` : notice
++    setNotice(uploadNotice)
+   }
+-  const pending = [...reserved]
+-  try {
+-    if (pending.length === 0) {
++  const placement: NativeChatResolvedPathOptions = {
++    ...options,
++    destinationIsCurrent: ownerStillCurrent,
++    preserveUploadNotice: () => uploadNotice !== null
++  }
++  const has = chips.has ?? hasNativeChatPendingAttachment
++  const uploadIntake = args.wsl ? { ...args, options: placement } : args
++  let uploading: Promise<void> | undefined
++  // Run deferred batches in order to keep this drop within its upload slots.
++  const enqueueUploads = (entries: NativeChatReservedAttachment[]) => {
++    if (!entries.length) {
+       return
+     }
+-    const readable: typeof pending = []
+-    const refused: Exclude<IntakeRefusalInput, { kind: 'old-host' }>[] = []
+-    const failedNames: string[] = []
+-    let imageDeadline: number | undefined
+-    const outcomes = Array.from<LocalAttachmentEntryOutcome | undefined>({ length: pending.length })
+-    let nextIndex = 0
+-    const workerCount = Math.min(LOCAL_ATTACHMENT_INTAKE_CONCURRENCY, pending.length)
+-    const runWorker = async (): Promise<void> => {
+-      while (nextIndex < pending.length) {
+-        if (isAbandoned() || !ownerStillCurrent()) {
+-          return
+-        }
+-        const index = nextIndex
+-        nextIndex += 1
+-        const entry = pending[index]
+-        if (!entry) {
+-          continue
++    const next = async () => {
++      const paths = entries.some(({ drive }) => drive)
++        ? await Promise.all(
++            entries.map(async ({ chipId, path, drive }) => ({
++              chipId,
++              path: (await drive) ?? path
++            }))
++          )
++        : entries
++      const active = paths.filter(({ chipId }) => has(chipId))
++      const abandoned = isAbandoned()
++      if (abandoned || !ownerStillCurrent()) {
++        active.forEach(({ chipId }) => chips.drop(chipId))
++        if (!abandoned && active.length) {
++          reportUpload(nativeChatAttachmentOwnerChangedNotice(), 'host')
+         }
+-        const browserFile = readBrowserAttachmentFile(entry.path)
+-        const localImage =
+-          !browserFile &&
+-          owner.kind === 'local' &&
+-          Boolean(owner.structuredSessionId) &&
+-          isAgentInlineImagePath(entry.path)
+-        if (localImage) {
+-          if (alreadyStoredChatImagePaths?.has(entry.path)) {
+-            outcomes[index] = { kind: 'readable', entry }
+-            continue
+-          }
+-          imageDeadline ??= performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS
+-          const remainingMs = Math.ceil(imageDeadline - performance.now())
+-          const result =
+-            remainingMs > 0
+-              ? await window.api.fs
+-                  .storeLocalChatImage(entry.path, remainingMs)
+-                  .catch(() => ({ ok: false as const, reason: 'failed' as const }))
+-              : { ok: false as const, reason: 'failed' as const }
+-          if (result.ok) {
+-            outcomes[index] = { kind: 'readable', entry: { ...entry, path: result.path } }
+-          } else if (result.reason === 'failed') {
+-            outcomes[index] = { kind: 'failed', name: basename(entry.path), entry }
+-          } else {
+-            outcomes[index] = {
+-              kind: 'refused',
+-              refusal: { kind: result.reason, name: basename(entry.path) },
+-              entry
+-            }
+-          }
++        return
++      }
++      await uploadFiles(uploadIntake, active, reportUpload)
++      if (active.length && uploadNotice && !isAbandoned() && ownerStillCurrent()) {
++        args.restoreUploadNotice?.(uploadNotice)
++      }
++    }
++    uploading = uploading ? uploading.finally(next) : next()
++  }
++  let pending = reserved
++  try {
++    // Independent uploads must not wait for a stalled WSL check.
++    if (botDraft || eagerUpload) {
++      if (args.wsl && isAbandoned()) {
++        return
++      }
++      if (args.wsl && !ownerStillCurrent()) {
++        reportUpload(nativeChatAttachmentOwnerChangedNotice(), 'host')
++        return
++      }
++      const files: NativeChatReservedAttachment[] = []
++      const drives: NativeChatReservedAttachment[] = []
++      pending = []
++      for (const entry of reserved) {
++        if (args.wsl && !has(entry.chipId)) {
+           continue
+         }
+-        try {
+-          const stats = browserFile
+-            ? { size: browserFile.size, isDirectory: false, mode: undefined }
+-            : await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
+-          if (stats.mode !== undefined && !stats.isDirectory && (stats.mode & 0o444) === 0) {
+-            outcomes[index] = {
+-              kind: 'refused',
+-              refusal: { kind: 'permission-denied', name: basename(entry.path) },
+-              entry
+-            }
+-            continue
+-          }
+-          if (owner.kind === 'runtime-session' && stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+-            outcomes[index] = {
+-              kind: 'refused',
+-              refusal: { kind: 'over-limit', name: basename(entry.path) },
+-              entry
+-            }
+-            continue
+-          }
+-          outcomes[index] = { kind: 'readable', entry }
+-        } catch (err) {
+-          const msg = err instanceof Error ? err.message : String(err ?? '')
+-          const kind = /\bENOENT\b|no such file/i.test(msg) ? 'missing' : 'permission-denied'
+-          outcomes[index] = {
+-            kind: 'refused',
+-            refusal: { kind, name: basename(entry.path) },
+-            entry
+-          }
++        if (botDraft && isAgentInlineImagePath(entry.path)) {
++          pending.push(entry)
++        } else if (entry.drive) {
++          drives.push(entry)
++        } else if (args.wsl?.fromWindows(entry.path)) {
++          pending.push(entry)
++        } else {
++          files.push(entry)
+         }
+       }
++      uploading = uploadFiles(uploadIntake, files, reportUpload)
++      enqueueUploads(drives)
++      // Observe early rejections during WSL checks. The original promise is awaited below.
++      void uploading?.catch(() => {})
+     }
+-    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+-    if (isAbandoned()) {
++    if (pending.length === 0) {
+       return
+     }
+-    if (!ownerStillCurrent()) {
+-      setNotice(nativeChatAttachmentOwnerChangedNotice())
++    const outcomes = await checkPendingAttachments(args, pending, eagerUpload)
++    if (isAbandoned()) {
+       return
+     }
+-    for (const outcome of outcomes) {
+-      if (!outcome) {
+-        continue
+-      }
+-      if (outcome.kind === 'readable') {
+-        readable.push(outcome.entry)
+-      } else if (outcome.kind === 'refused') {
+-        refused.push(outcome.refusal)
+-        if (chips.drop(outcome.entry.chipId) && owner.kind === 'runtime-session') {
+-          recordRemoteUploadOutcome(false, remoteUploadRefusalCategory(outcome.refusal.kind))
+-        }
+-        releaseBrowserAttachmentFiles([outcome.entry.path])
+-      } else {
+-        failedNames.push(outcome.name)
+-        chips.drop(outcome.entry.chipId)
+-      }
+-    }
+-    if (draftScopeKey) {
+-      if (refused.length > 0) {
+-        addIntakeRefusals(draftScopeKey, refused)
+-      }
+-    } else {
+-      refused.forEach(({ name }) => failedNames.push(name))
++    if (!outcomes || !ownerStillCurrent()) {
++      reportUpload(nativeChatAttachmentOwnerChangedNotice(), 'host')
++      return
+     }
++    const { readable, eager, failedNames } = settleAttachmentOutcomes(args, outcomes, has)
++    enqueueUploads(eager)
++    // The eager uploads and the insertion now clean up only their own chips.
++    pending = []
+     if (readable.length === 0) {
+       if (failedNames.length > 0) {
+         setNotice(nativeChatAttachFailedNotice(failedNames))
+       }
+       return
+     }
+-    const prepared = pending.splice(0)
+     const retainedPaths = new Set<string>()
+-    readable.forEach(({ path }) => claimedPaths.add(path))
+     attachResolvedPaths(
+-      readable.map(({ path }) => path),
++      readable.map(({ path, hostPath }) => hostPath ?? path),
+       undefined,
+       {
+-        ...options,
+-        destinationIsCurrent: ownerStillCurrent,
++        ...placement,
+         operation: {
+           apply: (insertReferences) => {
+             const completion = { focus: false, insertReferences }
+@@ -254,13 +476,15 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
+                   ? (draftScopeKey ?? structuredAgentSessionDraftScopeKey(owner.sessionId))
+                   : undefined
+             const uploads = new Map<string, string[]>()
+-            for (const { path, chipId } of readable) {
+-              const scope = stagingScope
+-                ? nativeChatPendingAttachmentScope(stagingScope, chipId)
+-                : null
+-              const retained = isAgentInlineImagePath(path)
+-                ? chips.resolve(chipId, path, undefined, completion)
+-                : chips.attachReferences([{ id: chipId, path }], completion)
++            for (const { path, chipId, hostPath } of readable) {
++              const scope =
++                !hostPath && stagingScope
++                  ? nativeChatPendingAttachmentScope(stagingScope, chipId)
++                  : null
++              const retained =
++                !hostPath && (botDraft || isAgentInlineImagePath(path))
++                  ? chips.resolve(chipId, path, undefined, completion)
++                  : chips.attachReferences([{ id: chipId, path: hostPath ?? path }], completion)
+               if (retained && scope) {
+                 retainedPaths.add(path)
+                 stageNativeChatDraftFile(scope, path)
+@@ -275,13 +499,16 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
+             if (owner.kind === 'runtime-session') {
+               uploads.forEach((paths, s) => void startNativeChatStagedUploads(s, owner, paths))
+             }
+-            if (failedNames.length > 0) {
++            // Another drop can clear a sibling failure while the WSL read is pending.
++            if (attached && insertReferences && uploadNotice) {
++              args.restoreUploadNotice?.(uploadNotice)
++            } else if (!uploadNotice && failedNames.length) {
+               queueMicrotask(() => setNotice(nativeChatAttachFailedNotice(failedNames)))
+             }
+             return attached
+           },
+           cancel: () => {
+-            prepared.forEach(({ chipId }) => chips.drop(chipId))
++            readable.forEach(({ chipId }) => chips.drop(chipId))
+             releaseBrowserAttachmentFiles(
+               readable.filter(({ path }) => !retainedPaths.has(path)).map(({ path }) => path)
+             )
+@@ -295,5 +522,8 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
+     for (const { chipId } of pending) {
+       chips.drop(chipId)
+     }
++    if (uploading) {
++      await uploading
++    }
+   }
+ }
+diff --git a/src/renderer/src/components/native-chat/attachments/intake/native-chat-session-attachment-drop.ts b/src/renderer/src/components/native-chat/attachments/intake/native-chat-session-attachment-drop.ts
+index 641ec61a648cefa9e876bc68aae11df618ce3f6d..1f15835b749016aeced7479b4a1e03b20af5dacd 100644
+--- a/src/renderer/src/components/native-chat/attachments/intake/native-chat-session-attachment-drop.ts
++++ b/src/renderer/src/components/native-chat/attachments/intake/native-chat-session-attachment-drop.ts
+@@ -55,7 +55,12 @@ export type NativeChatPendingAttachmentChips = {
+   ) => boolean
+ }
+ 
+-export type NativeChatReservedAttachment = { path: string; chipId: string }
++export type NativeChatReservedAttachment = {
++  path: string
++  chipId: string
++  /** An unconfirmed mount must upload its original UNC spelling. */
++  drive?: Promise<string | undefined>
++}
+ 
+ /** One named pending chip per file; a path without one was refused and the composer said why. */
+ export function reserveNativeChatAttachmentChips(
+@@ -93,6 +98,8 @@ function pushQueuedOutcome(
+   }
+ }
+ 
++export type NativeChatUploadNoticeHandler = (notice: string, source: 'host' | 'file') => void
++
+ /** Upload paired-server files behind pending chips; Send waits, and removed chips must never attach. */
+ export function attachNativeChatSessionAttachmentPaths(args: {
+   pending: NativeChatReservedAttachment[]
+@@ -101,7 +108,7 @@ export function attachNativeChatSessionAttachmentPaths(args: {
+   options?: NativeChatAttachmentFocusOptions
+   isAbandoned: () => boolean
+   ownerStillCurrent: () => boolean
+-  setNotice: (notice: string | null) => void
++  setNotice: NativeChatUploadNoticeHandler
+ }): Promise<void> {
+   const { owner, ...rest } = args
+   let prepOk = false
+@@ -130,7 +137,7 @@ export function attachNativeChatStagedAgentPaths(args: {
+   options?: NativeChatAttachmentFocusOptions
+   isAbandoned: () => boolean
+   ownerStillCurrent: () => boolean
+-  setNotice: (notice: string | null) => void
++  setNotice: NativeChatUploadNoticeHandler
+ }): Promise<void> {
+   const { staging, ...rest } = args
+   return attachNativeChatUploadedPaths({
+@@ -165,7 +172,7 @@ async function attachNativeChatUploadedPaths(args: {
+   options?: NativeChatAttachmentFocusOptions
+   isAbandoned: () => boolean
+   ownerStillCurrent: () => boolean
+-  setNotice: (notice: string | null) => void
++  setNotice: NativeChatUploadNoticeHandler
+   onRemote?: (o: 'ok' | 'catch' | RemoteUploadFailureCategory) => void
+ }): Promise<void> {
+   const { pending } = args
+@@ -196,7 +203,7 @@ async function attachNativeChatUploadedPaths(args: {
+     const result = await args.upload(pending.map(({ path }) => path))
+     if (!result.ok) {
+       dropAll(Boolean(args.onRemote && !args.isAbandoned() && args.ownerStillCurrent()))
+-      args.setNotice(result.notice)
++      args.setNotice(result.notice, 'host')
+       return
+     }
+     for (const { sourcePath, path, sourceIndex } of result.uploaded) {
+@@ -224,7 +231,7 @@ async function attachNativeChatUploadedPaths(args: {
+   }
+   if (!args.ownerStillCurrent()) {
+     dropAll()
+-    args.setNotice(nativeChatAttachmentOwnerChangedNotice())
++    args.setNotice(nativeChatAttachmentOwnerChangedNotice(), 'host')
+     return
+   }
+   const notAttached: { name: string; reason: string }[] = []
+@@ -259,7 +266,8 @@ async function attachNativeChatUploadedPaths(args: {
+       nativeChatAttachFailedNotice(
+         notAttached.map(({ name }) => name),
+         shared
+-      )
++      ),
++      'file'
+     )
+   }
+ }
+diff --git a/src/renderer/src/components/native-chat/attachments/intake/use-native-chat-external-attachments.ts b/src/renderer/src/components/native-chat/attachments/intake/use-native-chat-external-attachments.ts
+index 78655b1a0ec6f4a4bc5407e745baab0ba6bc0066..28f1dd67f4873dd835ebd74a0b222e5907ff7586 100644
+--- a/src/renderer/src/components/native-chat/attachments/intake/use-native-chat-external-attachments.ts
++++ b/src/renderer/src/components/native-chat/attachments/intake/use-native-chat-external-attachments.ts
+@@ -1,5 +1,19 @@
++import { hasNativeChatPendingAttachment } from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
++import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
++import { getConnectionIdForWorktreeCopy } from '@/lib/workspace/ownership/connection-owner-resolution'
++import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
++import { isDrvfsLinuxPath } from '#shared/file-access/wsl-paths'
++import {
++  wslDistroWindowsPathAccess,
++  type WindowsPathAccess
++} from '#shared/file-access/windows-path-access'
++import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
++import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+ import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+-import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '@/store/native-chat/drafts/native-chat-draft-scope'
++import {
++  BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
++  nativeChatDraftScopeSupportsStagedRemoteUploads
++} from '@/store/native-chat/drafts/native-chat-draft-scope'
+ import { useCallback, useLayoutEffect, useRef } from 'react'
+ import { useAppStore } from '@/store/index'
+ import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
+@@ -57,7 +71,59 @@ export type UseNativeChatExternalAttachmentsArgs = {
+   ) => void
+   /** Chips shown while a file uploads, so Send waits for it. */
+   pendingChips: NativeChatPendingAttachmentChips
+-  setNotice: (notice: string | null) => void
++  setNotice: (notice: string | null, errorText?: string, mode?: 'if-empty') => void
++}
++
++function wslChatAccess(owner: NativeChatAttachmentOwner, worktreeId: string | null) {
++  if (owner.kind !== 'runtime-session' || !worktreeId || !isWindowsDesktopClient()) {
++    return null
++  }
++  const hostId = toRuntimeExecutionHostId(owner.environmentId)
++  // File checks and IME insertion can outlive the original workspace or distro.
++  const currentDistro = () => {
++    const state = useAppStore.getState()
++    const deployment = runtimeEnvironmentById(
++      state.runtimeEnvironments,
++      owner.environmentId
++    )?.orcadDeployment
++    return deployment?.kind === 'wsl' &&
++      getConnectionIdForWorktreeCopy(state, worktreeId, hostId) === null
++      ? deployment.distro.trim()
++      : null
++  }
++  const distro = currentDistro()
++  return distro
++    ? { access: wslDistroWindowsPathAccess(distro), isCurrent: () => currentDistro() === distro }
++    : null
++}
++
++function resolveDriveAttachments(
++  picked: NativeChatReservedAttachment[],
++  access: WindowsPathAccess,
++  chips: NativeChatPendingAttachmentChips
++): NativeChatReservedAttachment[] {
++  const candidates = new Map<string, string>()
++  for (const { path } of picked) {
++    const linux = access.fromWindows(path)
++    if (linux && isDrvfsLinuxPath(linux)) {
++      candidates.set(path, linux)
++    }
++  }
++  if (!candidates.size) {
++    return picked
++  }
++  const drives = withTimeout<Record<string, string>>(
++    window.api.wsl.resolveDriveMountPaths(access.wslDistro, [...candidates.values()]),
++    10_000,
++    {}
++  )
++  const has = chips.has ?? hasNativeChatPendingAttachment
++  return picked.map((entry) => {
++    const linux = candidates.get(entry.path)
++    return linux
++      ? { ...entry, drive: drives.then((paths) => (has(entry.chipId) ? paths[linux] : undefined)) }
++      : entry
++  })
+ }
+ 
+ /** Upload client-local files to the owning agent’s store or its worktree's .orca/drops before referencing them. */
+@@ -146,6 +212,11 @@ export function useNativeChatExternalAttachments({
+           workspaceRef.current.terminalTabId
+         )
+       const capturedWorktreeId = currentWorktreeId()
++      // Question answers (no draft) and item comments take stored attachments.
++      const distro =
++        draftScopeKey && !draftScopeKey.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX)
++          ? wslChatAccess(owner, capturedWorktreeId)
++          : null
+       const ownerStillCurrent = (): boolean =>
+         (destination ? destination.active : destinationIsCurrent()) &&
+         isSameComposerWorkspace(capturedWorkspace, workspaceRef.current) &&
+@@ -176,18 +247,30 @@ export function useNativeChatExternalAttachments({
+       const run = (
+         picked: NativeChatReservedAttachment[],
+         alreadyStoredChatImagePaths?: ReadonlySet<string>
+-      ): Promise<void> =>
+-        attachConvertingImages(picked, {
++      ): Promise<void> => {
++        const wsl =
++          distro && picked.some(({ path }) => distro.access.fromWindows(path)) ? distro : null
++        const current = wsl ? () => ownerStillCurrent() && wsl.isCurrent() : ownerStillCurrent
++        const sources = wsl ? resolveDriveAttachments(picked, wsl.access, chips) : picked
++        return attachConvertingImages(sources, {
++          claimedPaths,
++          wsl: wsl?.access,
+           destination:
+             owner.kind === 'remote' || (owner.kind === 'runtime-session' && !stagedRemote)
+               ? 'temp'
+               : localChat
+                 ? 'chat-store'
+                 : 'paste-folder',
+-          isAbandoned: abandoned,
+-          attach: (reserved, setNotice) => {
+-            const common = { chips, options, isAbandoned: abandoned, ownerStillCurrent, setNotice }
+-            if (owner.kind === 'runtime-session' && !stagedRemote) {
++          isAbandoned: sources === picked ? abandoned : () => abandoned() || !current(),
++          attach: (reserved, report) => {
++            const common = {
++              chips,
++              options,
++              isAbandoned: abandoned,
++              setNotice: report,
++              ownerStillCurrent: current
++            }
++            if (owner.kind === 'runtime-session' && !stagedRemote && !wsl) {
+               return attachNativeChatSessionAttachmentPaths({ pending: reserved, owner, ...common })
+             }
+             if (owner.kind === 'remote' && owner.staging) {
+@@ -201,14 +284,17 @@ export function useNativeChatExternalAttachments({
+               reserved,
+               owner,
+               draftScopeKey,
++              wsl: wsl?.access,
+               claimedPaths,
+               alreadyStoredChatImagePaths,
+               attachResolvedPaths,
++              restoreUploadNotice: (notice) => setNotice(notice, undefined, 'if-empty'),
+               ...common
+             })
+           },
+           setNotice
+         })
++      }
+       return {
+         chips,
+         abandoned,
+diff --git a/src/renderer/src/components/native-chat/attachments/intake/use-native-chat-resolved-path-attachments.ts b/src/renderer/src/components/native-chat/attachments/intake/use-native-chat-resolved-path-attachments.ts
+index 209ad10f9eb853e409711512ca310de71d15a3f2..e376e74fb97bc848953b68a59fd0481e1398eb5b 100644
+--- a/src/renderer/src/components/native-chat/attachments/intake/use-native-chat-resolved-path-attachments.ts
++++ b/src/renderer/src/components/native-chat/attachments/intake/use-native-chat-resolved-path-attachments.ts
+@@ -148,6 +148,9 @@ export function useNativeChatResolvedPathAttachments({
+           if (attachable.length === 0) {
+             continue
+           }
++          if (batch.paths[0]?.preserveUploadNotice?.()) {
++            preserveNotice = true
++          }
+           const filePaths: string[] = []
+           const placements: AttachmentInsertion[] = []
+           if (batch.operation) {
+diff --git a/src/renderer/src/components/native-chat/attachments/uploads/NativeChatUploadRefusals.fixture.tsx b/src/renderer/src/components/native-chat/attachments/uploads/NativeChatUploadRefusals.fixture.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..433b9a39775ef940f4f74c22bf742864bbfcfcf1
+--- /dev/null
++++ b/src/renderer/src/components/native-chat/attachments/uploads/NativeChatUploadRefusals.fixture.tsx
+@@ -0,0 +1,79 @@
++import { useRef, useSyncExternalStore } from 'react'
++import { defineFixture } from '../../../../component-fixtures/component-fixture'
++import { stageNativeChatDraftFile } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
++import {
++  readNativeChatComposerDraft,
++  subscribeToNativeChatComposerDraft,
++  updateNativeChatComposerDraft
++} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
++import {
++  failedState,
++  uploadResultFailureError
++} from '@/store/native-chat/drafts/native-chat-staged-upload-failure'
++import { setNativeChatStagedUploadState } from '@/store/native-chat/drafts/native-chat-staged-uploads'
++import { NativeChatComposerNotices } from '../../composer/controls/NativeChatComposerNotices'
++import { useUploadNotices } from './native-chat-upload-refusal-copy'
++
++const session = { sessionId: 'fixture-chat', runtimeEnvironmentId: 'fixture-host' }
++
++function Refusals({ scope }: { scope: string }) {
++  const input = useRef(null)
++  const draft = useSyncExternalStore(
++    (listener) => subscribeToNativeChatComposerDraft(scope, listener),
++    () => readNativeChatComposerDraft(scope).text
++  )
++  const { notices } = useUploadNotices(
++    scope,
++    draft,
++    { imageAttachments: [], removeImageAttachment: () => {} },
++    { notices: [] },
++    input,
++    session
++  )
++  return (
++    <div className="native-chat-appearance p-4">
++      <NativeChatComposerNotices notices={notices} />
++      <p className="text-sm">{draft}</p>
++    </div>
++  )
++}
++
++/** Drops `refused` with one good file, whose reference has to stay in the draft. */
++function mixedDrop(name: string, refused: Record<string, string>) {
++  const scope = `fixture:upload-refusals:${name}`
++  return defineFixture({
++    width: 720,
++    setup: () => {
++      const paths = ['/drop/notes.md', ...Object.keys(refused).map((file) => `/drop/${file}`)]
++      paths.forEach((path) => stageNativeChatDraftFile(scope, path))
++      updateNativeChatComposerDraft(
++        scope,
++        { text: paths.map((path) => `@${path} `).join('') },
++        'immediate'
++      )
++      const owner = {
++        kind: 'runtime-session' as const,
++        environmentId: session.runtimeEnvironmentId,
++        pairingRevision: 1,
++        sessionId: session.sessionId
++      }
++      for (const [file, reason] of Object.entries(refused)) {
++        const sourcePath = `/drop/${file}`
++        const error = uploadResultFailureError(
++          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one case is a reason this version doesn't know.
++          { uploaded: [], skipped: [{ sourcePath, reason: reason as 'folder' }], failed: [] },
++          sourcePath
++        )
++        setNativeChatStagedUploadState(sourcePath, failedState(error.message, scope, owner, error))
++      }
++    },
++    render: () => <Refusals scope={scope} />
++  })
++}
++
++export const folder = mixedDrop('folder', { reports: 'folder' })
++export const linkAndSpecialFile = mixedDrop('link', {
++  'latest-report': 'symlink',
++  'build.sock': 'unsupported'
++})
++export const unknownReason = mixedDrop('unknown', { archive: 'added-later' })
+diff --git a/src/renderer/src/components/native-chat/attachments/uploads/native-chat-resolved-path-ownership.ts b/src/renderer/src/components/native-chat/attachments/uploads/native-chat-resolved-path-ownership.ts
+index c8c09e063e455d43e0dfae498fc52f9a9f5e58d0..0ef944e7298cb639753561e2cdae48158a899042 100644
+--- a/src/renderer/src/components/native-chat/attachments/uploads/native-chat-resolved-path-ownership.ts
++++ b/src/renderer/src/components/native-chat/attachments/uploads/native-chat-resolved-path-ownership.ts
+@@ -17,6 +17,8 @@ export type NativeChatResolvedPathOperation = {
+ 
+ export type NativeChatResolvedPathOptions = NativeChatAttachmentFocusOptions & {
+   operation?: NativeChatResolvedPathOperation
++  /** A sibling upload may fail while this insertion waits for IME composition. */
++  preserveUploadNotice?: () => boolean
+   /** Revalidates the destination without granting workspace-file provenance. */
+   destinationIsCurrent?: () => boolean
+   /** Revalidates internal path ownership when an IME-delayed attachment is applied. */
+diff --git a/src/renderer/src/components/native-chat/attachments/uploads/native-chat-upload-refusal-copy.tsx b/src/renderer/src/components/native-chat/attachments/uploads/native-chat-upload-refusal-copy.tsx
+index f1b4327e17520dd07837eabbc0a2f27cf9895a6b..853d09d2a128c47744d6533f9b600e765653d7f7 100644
+--- a/src/renderer/src/components/native-chat/attachments/uploads/native-chat-upload-refusal-copy.tsx
++++ b/src/renderer/src/components/native-chat/attachments/uploads/native-chat-upload-refusal-copy.tsx
+@@ -5,10 +5,12 @@ import { nativeChatTextAttachmentParts } from '../../../../../../shared/native-c
+ import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+ import { translate } from '@/i18n/i18n'
+ import { useTranslate, type Translate } from '@/i18n/use-translate'
++import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
+ import { basename } from '@/lib/path'
+ import { useAppStore } from '@/store'
+ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+ import { NativeChatComposerHostOfflineContext } from '../../files/NativeChatFileCard'
++import { nativeChatAttachFailedNotice } from '../intake/native-chat-attachment-notices'
+ import * as Drafts from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+ import * as ComposerInput from '../../composer/editor/native-chat-composer-input'
+ import { isNativeChatStagedUploadPath } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+@@ -19,8 +21,9 @@ import type { StructuredAgentSessionUploadFailureReason } from '@/lib/agent-sess
+ export { NativeChatComposerHostOfflineContext }
+ type Failed = Extract<Staged.NativeChatStagedUploadState, { status: 'failed' }>
+ export type IntakeRefusalInput =
+-  | { kind: 'over-limit' | 'missing' | 'permission-denied'; name: string }
++  | { kind: 'over-limit' | 'missing' | 'permission-denied' | 'timed-out'; name: string }
+   | { kind: 'old-host'; environmentId: string }
++  | { kind: 'not-attached'; name: string; reason?: string }
+ export type IntakeRefusal = IntakeRefusalInput & { id: number }
+ const LIMIT = `${Math.max(1, Math.ceil(Att.AGENT_SESSION_ATTACHMENT_MAX_BYTES / (1024 * 1024)))} MB`
+ const EMPTY_REFUSALS: readonly IntakeRefusal[] = []
+@@ -162,9 +165,11 @@ function intakeRefusalNotice(
+         ? t('components.native-chat.composer.uploadMissing', "{{name}} can't be found", {
+             name: r.name
+           })
+-        : t('components.native-chat.composer.uploadUnreadable', "Can't read {{name}}", {
+-            name: r.name
+-          })
++        : r.kind === 'not-attached'
++          ? nativeChatAttachFailedNotice([r.name], describeDropSkipReason(r.reason ?? ''))
++          : t('components.native-chat.composer.uploadUnreadable', "Can't read {{name}}", {
++              name: r.name
++            })
+   return {
+     key: `upload-intake:${r.id}`,
+     kind: 'error',
+@@ -372,6 +377,8 @@ export function useUploadNotices(
+         items.push({ kind: 'old-host', environmentId: state.owner.environmentId })
+       } else if (state.refusalKind === 'missing' || state.refusalKind === 'permission-denied') {
+         items.push({ kind: state.refusalKind, name: basename(path) })
++      } else {
++        items.push({ kind: 'not-attached', name: basename(path), reason: state.refusalKind })
+       }
+     }
+     addIntakeRefusals(scopeKey, items)
+diff --git a/src/renderer/src/components/native-chat/composer/controls/use-native-chat-composer-notice.ts b/src/renderer/src/components/native-chat/composer/controls/use-native-chat-composer-notice.ts
+index 09c57f8e70647fda4116c6c0954ff6f17da0d107..703d3edbd83210598aacaf2105e722809cef5852 100644
+--- a/src/renderer/src/components/native-chat/composer/controls/use-native-chat-composer-notice.ts
++++ b/src/renderer/src/components/native-chat/composer/controls/use-native-chat-composer-notice.ts
+@@ -65,7 +65,7 @@ export function useNativeChatComposerNotice(
+   draft = ''
+ ): {
+   notices: readonly NativeChatComposerNotice[]
+-  setNotice: (text: string | null, errorText?: string) => void
++  setNotice: (text: string | null, errorText?: string, mode?: 'if-empty') => void
+ } {
+   const [noticeState, setNoticeState] = useState<{
+     scopeKey: string | undefined
+@@ -73,11 +73,15 @@ export function useNativeChatComposerNotice(
+   }>({ scopeKey, content: null })
+   const notice = noticeState.scopeKey === scopeKey ? noticeState.content : null
+   const setNotice = useCallback(
+-    (text: string | null, errorText?: string) =>
+-      setNoticeState({
+-        scopeKey,
+-        content: text === null ? null : { text, ...(errorText ? { errorText } : {}) }
+-      }),
++    (text: string | null, errorText?: string, mode?: 'if-empty') =>
++      setNoticeState((current) =>
++        mode === 'if-empty' && current.scopeKey === scopeKey && current.content
++          ? current
++          : {
++              scopeKey,
++              content: text === null ? null : { text, ...(errorText ? { errorText } : {}) }
++            }
++      ),
+     [scopeKey]
+   )
+   const notesNotice = useNativeChatNotesNotice(scopeKey)
+diff --git a/src/renderer/src/i18n/en-runtime-required.json b/src/renderer/src/i18n/en-runtime-required.json
+index ca5062f43406bb7c7b1ee256e59d4fe03a6a003e..0c70691992da4e312e22c53f01ecdff985c4fe64 100644
+--- a/src/renderer/src/i18n/en-runtime-required.json
++++ b/src/renderer/src/i18n/en-runtime-required.json
+@@ -1407,6 +1407,7 @@
+         "tooLarge": "Too large to upload to this host."
+       },
+       "dropSkipReason": {
++        "folder": "Folders cannot be uploaded. Attach the files in them instead.",
+         "missing": "No longer at its original path.",
+         "permissionDenied": "Permission denied.",
+         "symlink": "Symbolic links cannot be attached.",
+diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
+index 2c55afc33679a0bdc13843cd884f5adafffcb8c1..dbab62a7df43c18b237b34f172883eb778cee0dd 100644
+--- a/src/renderer/src/i18n/locales/en.json
++++ b/src/renderer/src/i18n/locales/en.json
+@@ -4567,6 +4567,7 @@
+         "unknownMany": "Couldn't upload these files."
+       },
+       "dropSkipReason": {
++        "folder": "Folders cannot be uploaded. Attach the files in them instead.",
+         "missing": "No longer at its original path.",
+         "symlink": "Symbolic links cannot be attached.",
+         "permissionDenied": "Permission denied.",
+diff --git a/src/renderer/src/lib/files/drop/drop-skip-reason-copy.ts b/src/renderer/src/lib/files/drop/drop-skip-reason-copy.ts
+index fee71954d1c73158ccf4a3b35f43e990be8efead..3d811c12476cbe7cf04ff79c45ebfb6c0819c3a4 100644
+--- a/src/renderer/src/lib/files/drop/drop-skip-reason-copy.ts
++++ b/src/renderer/src/lib/files/drop/drop-skip-reason-copy.ts
+@@ -4,7 +4,11 @@ import type { ImportSkipReason } from '../../../../../shared/file-import/filesys
+ type FailureCopy = { key: string; fallback: string }
+ type DropRejection = { status?: 'skipped' | 'failed'; reason?: string }
+ 
+-const SKIP_REASON_COPY: Record<ImportSkipReason, FailureCopy> = {
++const SKIP_REASON_COPY: Record<ImportSkipReason | 'folder', FailureCopy> = {
++  folder: {
++    key: 'auto.lib.dropSkipReason.folder',
++    fallback: 'Folders cannot be uploaded. Attach the files in them instead.'
++  },
+   missing: {
+     key: 'auto.lib.dropSkipReason.missing',
+     fallback: 'No longer at its original path.'
+@@ -35,7 +39,7 @@ export function describeDropSkipReason(reason: string): string | undefined {
+ // Why: string equality rejects long host prose by length; hashing it (hasOwn, Set) scans all of it.
+ const SKIP_REASONS: readonly string[] = Object.keys(SKIP_REASON_COPY)
+ 
+-function isImportSkipReason(reason: string): reason is ImportSkipReason {
++function isImportSkipReason(reason: string): reason is keyof typeof SKIP_REASON_COPY {
+   return SKIP_REASONS.includes(reason)
+ }
+ 
+diff --git a/src/renderer/src/web/web-preload-api.ts b/src/renderer/src/web/web-preload-api.ts
+index 7e6c9378be5724e2cd2ee7143c62c055109a6d54..6d9e689246c07e23147b2056db110b8156805f4a 100644
+--- a/src/renderer/src/web/web-preload-api.ts
++++ b/src/renderer/src/web/web-preload-api.ts
+@@ -182,7 +182,8 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
+       // A web client spawns no local wsl.exe, so it never sees the refusal.
+       confirmUnregisteredDistro: () => Promise.resolve(false),
+       // A web client picks no local Windows folders.
+-      resolveMappedDrivePath: () => Promise.resolve(null)
++      resolveMappedDrivePath: () => Promise.resolve(null),
++      resolveDriveMountPaths: () => Promise.resolve({})
+     },
+     // Desktop-only: a web client never owns a WSL move's desktop stores.
+     wslMove: {
+diff --git a/src/shared/agent-session/agent-session-attachments.ts b/src/shared/agent-session/agent-session-attachments.ts
+index 94d4b9fb089d0fdc6c77aa4b16a5bdfa97e574bf..a1339d794d550a0d3ea4610e8f9b48fa20666308 100644
+--- a/src/shared/agent-session/agent-session-attachments.ts
++++ b/src/shared/agent-session/agent-session-attachments.ts
+@@ -157,7 +157,7 @@ export function agentSessionAttachmentUploadDestination(
+ export type AgentSessionAttachmentPathUploadResult = {
+   /** Input order; `path` is where the server stored the file. */
+   uploaded: { sourcePath: string; path: string; sourceIndex?: number }[]
+-  skipped: { sourcePath: string; reason: ImportSkipReason; sourceIndex?: number }[]
++  skipped: { sourcePath: string; reason: ImportSkipReason | 'folder'; sourceIndex?: number }[]
+   failed: { sourcePath: string; reason: string; sourceIndex?: number }[]
+ }
+ 
