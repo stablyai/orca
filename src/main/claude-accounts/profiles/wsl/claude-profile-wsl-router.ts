@@ -1,5 +1,5 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { WslAddressChecks } from './claude-profile-wsl-address'
+import { requireRunningNow, WslAddressChecks } from './claude-profile-wsl-address'
 import { lstat, readFile } from 'node:fs/promises'
 import { posix } from 'node:path'
 import {
@@ -11,10 +11,7 @@ import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-acces
 import { getWslHomeAsync, listRunningWslDistrosAsync } from '../../../wsl/discovery/distro-catalog'
 import { runWslProcess, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
-import {
-  assertWslUncPathRunning,
-  blockedWslDistroForPath
-} from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
 import {
@@ -139,24 +136,29 @@ export class ClaudeWslProfileRouter {
   }
 
   private setUpInBackground(distro: string, home: string, accountId: string): void {
-    // Every step re-checks, past the lease: the user may stop the distro mid-setup, and a step would boot it.
-    const requireRunning = () => assertWslUncPathRunning('', distro, { fresh: true })
-    this.setUp(distro, home, accountId, requireRunning).catch((error: unknown) => {
+    this.setUp(distro, home, accountId, requireRunningNow(distro)).catch((error: unknown) => {
       console.warn('[claude-profile] WSL account setup failed:', error)
     })
   }
 
-  /** Wait for initial setup; later refreshes run in the background. */
+  /** Wait for initial setup; later refreshes run in the background. A push never starts the distro. */
   async prepareLaunch(
     distro: string,
     purpose: 'launch' | 'push' = 'launch'
   ): Promise<ClaudeRuntimeAuthPreparation> {
+    const requireRunning = purpose === 'push' ? requireRunningNow(distro) : undefined
+    await requireRunning?.()
     const { home, selected, profile } = await this.resolve(distro)
     const prepared = profile && (await hasMarker(distro, profile))
     const check =
       profile && purpose === 'launch' && this.checks.forLaunch(distro, home, profile.accountId)
     if (profile && !prepared) {
-      await this.setUpForUse(distro, home, profile.accountId).catch((error: unknown) => {
+      const setUp = requireRunning
+        ? this.setUp(distro, home, profile.accountId, requireRunning)
+        : this.setUpForUse(distro, home, profile.accountId)
+      await setUp.catch(async (error: unknown) => {
+        // A stopped distro is reported as that, so the push waits for it to run.
+        await requireRunning?.()
         console.warn('[claude-profile] WSL account setup failed:', error)
         throw claudeProfileSetupFailed()
       })
@@ -169,8 +171,9 @@ export class ClaudeWslProfileRouter {
     }
     // Re-read selection after setup so a concurrent switch cannot be overwritten by a stale pointer.
     if (this.accountIn(distro)) {
+      await requireRunning?.()
       const current = await this.routed(distro, home, this.selectedProfile(home, distro))
-      await writePointer(distro, this.pointerIn(home), current?.home ?? '')
+      await writePointer(distro, this.pointerIn(home), current?.home ?? '', requireRunning)
     }
     return this.preparationFor(distro, home, profile, selected?.accountId ?? null)
   }
@@ -299,7 +302,12 @@ async function hasMarker(distro: string, profile: ClaudeProfileDescriptor): Prom
 }
 
 /** Read over the share first to avoid a guest process when the pointer is unchanged. */
-async function writePointer(distro: string, pointer: string, home: string): Promise<void> {
+async function writePointer(
+  distro: string,
+  pointer: string,
+  home: string,
+  requireRunning?: () => Promise<void>
+): Promise<void> {
   // Bound share reads so startup publication can fall back to a guest write.
   const current = await Promise.race([
     readFile(toWindowsWslPath(pointer, distro), 'utf8').catch(() => null),
@@ -308,6 +316,7 @@ async function writePointer(distro: string, pointer: string, home: string): Prom
   if (current === home) {
     return
   }
+  await requireRunning?.()
   // wsl.exe --exec rejects an empty argument (E_INVALIDARG), and System default writes ''; pass content on stdin.
   await runGuest(distro, {
     // A selection and the push to the distro's host write at once: a shared temp name fails one.

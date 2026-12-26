@@ -21,6 +21,7 @@ import { listRunningWslDistrosAsync } from '../wsl/discovery/distro-catalog'
 import { noteWslDistroMayHaveStopped } from '../wsl/discovery/wsl-background-distro-gate'
 import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
 import type { WslSpec } from '../wsl/execution/wsl-runner'
+import { pushWslOrcadHostAccountEnv } from '../wsl/orcad/wsl-orcad-host-account-push'
 import { ClaudeRuntimeAuthService } from './runtime-auth-service'
 
 /** `running` null: `wsl --list --running` fails. */
@@ -184,6 +185,43 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     wsl.running = []
     nextStep.resolve()
     await vi.waitFor(() => expect(steps.mock.settledResults[0]?.type).toBe('rejected'), 10_000)
+  })
+
+  it('reaches its host once the distro runs again, and never starts it', async () => {
+    const nextStep = Promise.withResolvers<void>()
+    const setUpWhile = vi.fn()
+    wsl.helper.mockImplementation(async ({ helperArgs, requireRunning }) => {
+      if (helperArgs.at(-1) === 'b') {
+        await nextStep.promise
+        await requireRunning?.()
+        setUpWhile(wsl.running)
+      }
+      return ''
+    })
+    const call = vi.fn(async (_method: string, _params: unknown) => {
+      return { id: 'made-up', ok: true as const, result: null, _meta: { runtimeId: 'made-up' } }
+    })
+    selected = 'b'
+    const pushing = pushWslOrcadHostAccountEnv(
+      { environmentId: 'made-up', distro: wsl.distro, hostSupports: async () => 'supported', call },
+      {
+        prepareClaudeLaunch: (to, purpose) => service.prepareForClaudeLaunch(to, purpose),
+        claudeTerminalEnv: () => ({}),
+        prepareCodexHome: async () => null,
+        managedAccountSelected: () => true,
+        accountNotApplied: () => {}
+      }
+    )
+    await vi.waitFor(() => expect(wsl.helper.mock.lastCall?.[0].helperArgs).toContain('b'), 10_000)
+    wsl.running = []
+    nextStep.resolve()
+    await pushing
+    expect(setUpWhile).not.toHaveBeenCalled()
+
+    wsl.running = [wsl.distro]
+    openTerminal()
+    await vi.waitFor(() => expect(call).toHaveBeenCalled(), 10_000)
+    expect(call.mock.calls[0]?.[1]).toMatchObject({ claude: { CLAUDE_CONFIG_DIR: homeOf('b') } })
   })
 
   it('is written as a terminal starts the distro', async () => {

@@ -3,6 +3,12 @@ import type { HostAccountLaunchEnv } from '../../../shared/agent-launch/startup/
 import { HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
+import { outsideWslUserAct } from '../discovery/wsl-user-act-scope'
+import {
+  WslDistroStoppedError,
+  WslDistroUnverifiableError
+} from '../filesystem/wsl-unc-access-gate'
 import {
   distroTarget,
   getWslOrcadAccountEnvDependencies,
@@ -44,7 +50,7 @@ export async function prepareWslOrcadHostLaunchEnv(
   return {
     wslDistro: distro,
     claude: await prepareWslOrcadAccountEnv(distro, 'claude', dependencies, 'push'),
-    terminal: await prepareWslOrcadAccountEnv(distro, null, dependencies)
+    terminal: await prepareWslOrcadAccountEnv(distro, null, dependencies, 'push')
   }
 }
 
@@ -81,14 +87,26 @@ export function pushWslOrcadHostAccountEnv(
   if (!dependencies) {
     return Promise.resolve()
   }
-  return pushToWslOrcadHostWithRetry(
-    queue,
-    push.environmentId,
-    () => pushOnce(push, dependencies),
-    (error) => {
-      // Retain the last host account on failure; clearing it would launch under another account.
-      console.warn(`[wsl-hosts] Could not give ${push.distro} its selected accounts:`, error)
-    },
-    retryDelaysMs
+  // The act that started this must not let it boot the distro.
+  return outsideWslUserAct(() =>
+    pushToWslOrcadHostWithRetry(
+      queue,
+      push.environmentId,
+      () => pushOnce(push, dependencies),
+      (error) => {
+        // Retain the last host account on failure; clearing it would launch under another account.
+        console.warn(`[wsl-hosts] Could not give ${push.distro} its selected accounts:`, error)
+      },
+      retryDelaysMs,
+      (error, outOfRetries, retry) => {
+        const waits =
+          error instanceof WslDistroStoppedError ||
+          (outOfRetries && error instanceof WslDistroUnverifiableError)
+        if (waits) {
+          deferUntilWslDistroRunning(push.distro, 'wsl-host-accounts', retry)
+        }
+        return waits
+      }
+    )
   )
 }
