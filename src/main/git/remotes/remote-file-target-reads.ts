@@ -108,7 +108,8 @@ export type ExactRefRow = {
   objectName: string
 }
 
-const exactPattern = (ref: string) => `${ref.slice(0, -1)}[${ref.slice(-1)}]`
+// Git matches bytes, so the character class must hold an ASCII one: `[é]` matches nothing.
+const exactPattern = (ref: string) => ref.replace(/\w(?=\W*$)/, '[$&]')
 
 /** Adds the candidates that exist to `refs`. */
 export async function readExactRefs(
