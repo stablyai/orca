@@ -37,6 +37,7 @@ import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
+import { useMobileBotGroupFiles } from './use-mobile-bot-group-files'
 import { MobileBotGroupPost } from './MobileBotGroupPost'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ModelPill } from '../session/native-chat/input/session-options/MobileNativeChatSessionOptionRows'
@@ -128,10 +129,16 @@ export function MobileBotGroupRoom({
   const { data, group: anyRoomGroup, apply, bots, readers, loadEarlier, timeline } = transcript
   // Null until the paired desktop reports it, so the execution host applies its own.
   const followUps = useMobileBotQueueFollowUps(executionHost ? pairedHostClient : null, visible)
-  const botFolderById = useMemo(
-    () => new Map(bots.map((bot) => [bot.id, bot.folderWorkspaceId] as const)),
-    [bots]
-  )
+  const filesByBot = useMobileBotGroupFiles({
+    bots,
+    client,
+    place,
+    roomId,
+    active: visible && connected && !itemsOpen,
+    router,
+    t,
+    onError: setError
+  })
   const group = data?.group
   const { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
@@ -266,7 +273,7 @@ export function MobileBotGroupRoom({
                 client={client}
                 hostKey={hostBotsKey(hostId, executionHost)}
                 visible={visible && connected}
-                botFolderById={botFolderById}
+                filesByBot={filesByBot}
                 updates={updates}
                 fontScale={fontScale}
                 onStop={stopBot}

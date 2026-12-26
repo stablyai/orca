@@ -6,6 +6,7 @@ import { View } from 'react-native'
 import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { MobileNativeChatOpenFileContext } from '../session/native-chat/links/mobile-native-chat-open-file-context'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatMessageTime } from '../session/native-chat/transcript/messages/MobileNativeChatMessageTime'
 import { stylesSheet as messageStylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
@@ -16,11 +17,16 @@ import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
 import { MobileBotGroupTurn } from './MobileBotGroupTurns'
 import type { RoomSessionUpdates } from './MobileBotGroupReader'
+import type { BotGroupFiles } from './use-mobile-bot-group-files'
 
 function MobileBotGroupLiveTurn({
+  files,
   updates,
   ...props
-}: Omit<ComponentProps<typeof MobileBotGroupTurn>, 'session'> & { updates: RoomSessionUpdates }) {
+}: Omit<ComponentProps<typeof MobileBotGroupTurn>, 'session' | 'folderId'> & {
+  updates: RoomSessionUpdates
+  files?: BotGroupFiles
+}) {
   const id = props.turn.sessionId
   const subscribe = useCallback(
     (notify: () => void) => updates.subscribeKey(id, notify),
@@ -28,7 +34,11 @@ function MobileBotGroupLiveTurn({
   )
   const read = () => updates.read(id)
   const session = useSyncExternalStore(subscribe, read, read)
-  return <MobileBotGroupTurn {...props} session={session} />
+  return (
+    <MobileNativeChatOpenFileContext value={files?.openFile}>
+      <MobileBotGroupTurn {...props} session={session} folderId={files?.folderId} />
+    </MobileNativeChatOpenFileContext>
+  )
 }
 
 export function MobileBotGroupPost({
@@ -36,7 +46,7 @@ export function MobileBotGroupPost({
   client,
   hostKey,
   visible = true,
-  botFolderById,
+  filesByBot,
   updates,
   fontScale,
   onStop,
@@ -46,7 +56,7 @@ export function MobileBotGroupPost({
   client: RpcClient
   hostKey?: string
   visible?: boolean
-  botFolderById: ReadonlyMap<string, string | undefined>
+  filesByBot: ReadonlyMap<string, BotGroupFiles>
   updates: RoomSessionUpdates
   fontScale: number
   onStop: (botId: string) => void
@@ -96,7 +106,7 @@ export function MobileBotGroupPost({
           client={client}
           hostKey={hostKey}
           visible={visible}
-          folderId={botFolderById.get(turn.botId)}
+          files={filesByBot.get(turn.botId)}
           updates={updates}
           fontScale={fontScale}
           onStop={onStop}
