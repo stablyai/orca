@@ -47,7 +47,16 @@ export function MobileBotAgentPage(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot } = props
-  const choices = useNewBotAgentChoices(props.client)?.agents ?? null
+  const read = useNewBotAgentChoices(props.client)
+  const unavailable = read?.unavailable
+  // Only what the computer can run now, as the desktop's picker lists: the host's `agents` also
+  // carries install-first rows for New bot, and they can't start this bot. A host that doesn't say
+  // why agents can't run (older build, failed read) keeps every choice. The bot's own agent is
+  // re-added below when it dropped off.
+  const choices: readonly BotAgent[] | null =
+    read && unavailable
+      ? read.agents.filter((agent) => unavailable[agent] === undefined)
+      : (read?.agents ?? null)
   const [switching, setSwitching] = useState<BotAgent | null>(null)
   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
   const [legacyToggled, setLegacyToggled] = useState<boolean | null>(null)
