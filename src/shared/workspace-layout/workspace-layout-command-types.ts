@@ -336,6 +336,7 @@ export type LayoutCommandResult = {
   pageId?: string
   /** A window's drag-out: the terminal the moved pane shows, null when unbound. */
   ptyId?: string | null
+  keptOldAccount?: true
   tabClosed?: boolean
   alreadyClosed?: boolean
   closed?: string[]

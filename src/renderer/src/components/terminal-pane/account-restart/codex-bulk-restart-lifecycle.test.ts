@@ -500,50 +500,27 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.laneKey).toBe('host')
   })
 
-  it('reattaches mounted and preserves already-bound unmounted PTY on :kept refusal', () => {
-    vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')
+  it('preserves a refused main terminal already bound here or transferred to another window', () => {
+    vi.spyOn(toast, 'error').mockReturnValue('err-toast')
     const kill = vi.fn(async () => true)
-    vi.stubGlobal('window', { api: { pty: { kill }, codexAccounts: {} } })
-    useAppStore.setState({
-      tabsByWorktree: { 'wt-a': [makeTab('tab-1', 'wt-a', 'pty-kept')] },
-      ptyIdsByTabId: { 'tab-1': ['pty-kept'] },
-      terminalLayoutsByTabId: { 'tab-1': makeLayout(LEAF_1, 'pty-kept') },
-      codexRestartNoticeByPtyId: {
-        'pty-kept': {
-          previousAccountLabel: 'A',
-          nextAccountLabel: 'B',
-          previousAccountId: 'acct-a',
-          nextAccountId: 'acct-b',
-          restartRequested: true
-        }
-      }
-    })
-    const reattach = vi.fn()
-    const settle = (disposed: boolean) =>
+    vi.stubGlobal('window', { api: { pty: { kill } } })
+    const deps = {
+      worktreeId: 'wt-a',
+      tabId: 'tab-1',
+      consumeSuppressedPtyExit: () => true,
+      updateTabPtyId: () => {}
+    }
+    const settle = () =>
       settleKeptWindowsCodexRestartPty(
-        'pty-kept',
-        {
-          disposed,
-          transportStreamGeneration: 1,
-          pane: { leafId: LEAF_1 },
-          tabGeneration: 0,
-          deps: {
-            worktreeId: 'wt-a',
-            tabId: 'tab-1',
-            consumeSuppressedPtyExit: () => true,
-            updateTabPtyId: () => {}
-          }
-        },
+        'pty-1',
+        { disposed: true, pane: { leafId: LEAF_1 }, deps },
         1,
-        () => {},
-        reattach
+        null,
+        () => {}
       )
-    settle(false)
-    expect(reattach).toHaveBeenCalledTimes(1)
-    expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-kept']?.restartRequested).toBe(
-      undefined
-    )
-    expect(settle(true)).toBe('pty-kept')
+    expect(settle()).toBe('pty-1')
+    useAppStore.setState({ tabsByWorktree: {} })
+    expect(settle()).toBeNull()
     expect(kill).not.toHaveBeenCalled()
   })
 })

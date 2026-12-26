@@ -38,13 +38,11 @@ export class TerminalStopsPart implements TerminalStops {
   stopLayoutCommandTerminals(command: WindowLayoutCommand, ptyIds: readonly string[]): boolean {
     const { ptyHost, restoredPanes, restarts } = this.deps
     if (command.type === 'restartPane' || command.type === 'startPane') {
-      const pane = parsePaneKey(command.paneKey)
+      const pane = process.platform === 'win32' && parsePaneKey(command.paneKey)
+      const key = pane && paneStartKey({ worktreeId: command.workspace, ...pane })
       if (
         restoredPanes.paneStarter().replacement(command.workspace, command.paneKey) ||
-        (pane &&
-          restarts.paneRestartAdmission.restarting.has(
-            paneStartKey({ worktreeId: command.workspace, ...pane })
-          ))
+        (key && restarts.paneRestartAdmission.restarting.has(key))
       ) {
         return false
       }

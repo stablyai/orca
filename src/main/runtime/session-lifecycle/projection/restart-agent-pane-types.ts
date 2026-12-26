@@ -21,7 +21,7 @@ export type PaneRestartSession = {
   worker?: PaneRestartWorker
   alreadyAtRest?: boolean
   useSelectedAccount?: true
-  reportAccountPrepFailure?: true
+  windowsRestart?: true
   claudeResumeFolder?: ClaudeResumeFolder
 }
 

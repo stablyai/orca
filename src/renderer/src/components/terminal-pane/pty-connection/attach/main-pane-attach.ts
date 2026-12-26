@@ -19,9 +19,9 @@ import {
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
 import {
-  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
+  CODEX_WINDOWS_RESTART_UNAVAILABLE,
   notifyWindowsCodexRestartKeptOldAccount,
-  readWindowsCodexRestartRefusal,
+  handleWindowsCodexRestartError,
   settleKeptWindowsCodexRestartPty
 } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { reattachRoutedPaneAfterStart } from './routed-pane-restart-reattach'
@@ -174,33 +174,21 @@ export function restartMainStartedPane(
             return
           }
           void reattachMainStartedPane(session).then((attached) => {
-            if (attached && result.ptyId && !session.disposed) {
+            if (attached && result.keptOldAccount && result.ptyId && !session.disposed) {
               void notifyWindowsCodexRestartKeptOldAccount(result.ptyId, 'codex', replaced)
             }
           })
         },
         asToday: today,
         refused: (code) => {
-          if (code === CODEX_WINDOWS_RESTART_KEPT_RUNNING && replaced) {
-            settleKeptWindowsCodexRestartPty(
-              replaced,
-              session,
-              attemptGeneration,
-              () => {},
-              () => attachMainStartedPane(session)
-            )
-            return
+          if (!code.startsWith(CODEX_WINDOWS_RESTART_UNAVAILABLE)) {
+            return showPaneStartFailure(session, code)
           }
-          const refusal = readWindowsCodexRestartRefusal(code)
-          if (refusal) {
-            session.deps.releaseResumeInPlace?.()
-            if (!session.disposed) {
-              session.settlePaneAttachAttempt('failed')
-              session.reportError(refusal)
-            }
-            return
-          }
-          showPaneStartFailure(session, code)
+          session.deps.releaseResumeInPlace?.()
+          const attach = () => attachMainStartedPane(session)
+          handleWindowsCodexRestartError(code, replaced, session, (id) =>
+            settleKeptWindowsCodexRestartPty(id, session, attemptGeneration, null, attach)
+          )
         }
       }
     )

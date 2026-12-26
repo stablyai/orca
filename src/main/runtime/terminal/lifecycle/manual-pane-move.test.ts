@@ -204,7 +204,7 @@ it.each([
     }
     if (scenario === 'restarting') {
       const key = paneStartKey({ worktreeId: WORKTREE_ID, leafId: LEAF_ID })
-      runtime.parts.restarts.paneRestartAdmission.restarting.add(key)
+      runtime.parts.restarts.paneRestartAdmission.restarting.set(key, null)
     }
     const offer = await inspectManualPaneMove({
       runtime,

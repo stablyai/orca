@@ -192,7 +192,9 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             return oldHome
           }
         }
-        if (effectiveUseSelectedAccount && automaticSwitching) {
+        if (automaticSwitching && args.accountRestart?.pinDestination) {
+          requireEligibleAutomaticAccount = true
+        } else if (effectiveUseSelectedAccount && automaticSwitching) {
           const resolved = await resolveEligibleSelectedCodexTarget({
             sourceHome: sessionSource.homePath,
             transcriptPath: sessionSource.transcriptPath,

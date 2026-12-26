@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as AgentResumeRecordedOs from '#shared/agent-launch/startup/agent-resume-recorded-os'
+import * as recordedOs from '#shared/agent-launch/startup/agent-resume-recorded-os'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
 import {
@@ -31,7 +31,8 @@ import {
   prepareWindowsCodexAccountRestart,
   takeRuntimeCodexAccountRestart
 } from '../../../pty/host-env/codex-restart-runtime'
-import type * as CodexHomeWslEnv from '../../../pty/shell-startup/codex-home-wsl-env'
+import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
+import * as wslEnv from '../../../pty/shell-startup/codex-home-wsl-env'
 import { ptySpawnPaneFromIds } from '../../../pty/host-env/spawn-pane-env'
 import { ptyIncarnationById, setPtyOwnership } from '../../../providers/pty/ownership-state'
 import { prepareRuntimePtySpawn } from '../../../ipc/pty/runtime/spawn-preflight'
@@ -56,34 +57,6 @@ const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
 const THREAD_ID = '00000000-0000-4000-8000-000000000786'
 const OLD_PTY = 'pty-old'
 const realPlatform = process.platform
-
-const platformState = vi.hoisted(() => ({ fixtureRoot: '' }))
-const isWindowsFixturePath = (value: string | undefined): boolean =>
-  Boolean(value && platformState.fixtureRoot && value.startsWith(platformState.fixtureRoot))
-
-vi.mock(import('../../../pty/shell-startup/codex-home-wsl-env'), async (orig) => {
-  const actual = await orig<typeof CodexHomeWslEnv>()
-  return {
-    ...actual,
-    isWslCodexHomeForHost: (...a: Parameters<typeof actual.isWslCodexHomeForHost>) =>
-      isWindowsFixturePath(a[0]) ? false : actual.isWslCodexHomeForHost(...a)
-  }
-})
-
-vi.mock(import('#shared/agent-launch/startup/agent-resume-recorded-os'), async (orig) => {
-  const actual = await orig<typeof AgentResumeRecordedOs>()
-  return {
-    ...actual,
-    agentSessionRecordedOnAnotherOs: (
-      ...a: Parameters<typeof actual.agentSessionRecordedOnAnotherOs>
-    ) =>
-      isWindowsFixturePath(a[0].cwd) || isWindowsFixturePath(a[0].transcriptPath)
-        ? false
-        : actual.agentSessionRecordedOnAnotherOs(...a),
-    sessionPathUnopenableOnHost: (...a: Parameters<typeof actual.sessionPathUnopenableOnHost>) =>
-      isWindowsFixturePath(a[0]) ? false : actual.sessionPathUnopenableOnHost(...a)
-  }
-})
 
 // The selected home's index recovery reads its state DB on the foreign SQLite reader worker.
 vi.mock(
@@ -122,6 +95,7 @@ afterEach(async () => {
 })
 
 function codexSpawnDeps(settings: GlobalSettings, homeA: string, homeB: string) {
+  const selected = () => (settings.activeCodexManagedAccountId === 'acc-a' ? homeA : homeB)
   const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
     getSettings: () => settings,
     getRuntimeHome: () => ({
@@ -129,45 +103,19 @@ function codexSpawnDeps(settings: GlobalSettings, homeA: string, homeB: string) 
       getRetainedHostCodexHookHomePaths: () => [homeA],
       isHostSystemDefaultRealHomeSelected: () => false,
       prepareAccountHistoryForPinnedHome: async () => {},
-      resolveSelectedHostAccountCodexHomePathForResume: () => homeB
+      resolveSelectedHostAccountCodexHomePathForResume: selected
     })
   })
   return {
     ...makeRuntimePtySpawnTestDeps(),
     getSettings: () => settings,
-    getSelectedCodexHomePath: () => homeB,
+    getSelectedCodexHomePath: selected,
     prepareCodexResumeHome: (args: Parameters<typeof prepareCodexResumeHome>[1]) =>
       prepareCodexResumeHome(prepareCodexSessionResumeForLaunch, args),
     resolveCodexResumeLaunch,
     noCodexResumeLaunch,
     reconcileSharedRuntimeResumeHome
   }
-}
-
-function savedPaneIdentity(
-  paneKey: string,
-  saved:
-    | NonNullable<WorkspaceSessionState['sleepingAgentSessionsByPaneKey']>[string]
-    | null
-    | undefined
-) {
-  return saved
-    ? {
-        status: {
-          paneKey,
-          tabId: saved.tabId,
-          worktreeId: saved.worktreeId,
-          connectionId: saved.connectionId ?? null,
-          receivedAt: saved.updatedAt,
-          stateStartedAt: saved.updatedAt,
-          providerSession: saved.providerSession,
-          state: saved.state,
-          prompt: saved.prompt,
-          agentType: saved.agent
-        },
-        ended: false
-      }
-    : null
 }
 
 function codexSession(
@@ -282,24 +230,14 @@ async function runningCodexPane(
     ...(win && {
       activeCodexManagedAccountId: 'acc-b',
       activeCodexManagedAccountIdsByRuntime: { host: 'acc-b', wsl: {} },
-      codexManagedAccounts: [
-        {
-          id: 'acc-a',
-          email: 'a@example.test',
-          managedHomePath: homeA,
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 100
-        },
-        {
-          id: 'acc-b',
-          email: 'b@example.test',
-          managedHomePath: homeB,
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 100
-        }
-      ]
+      codexManagedAccounts: [homeA, homeB].map((managedHomePath, i) => ({
+        id: i ? 'acc-b' : 'acc-a',
+        email: i ? 'b@example.test' : 'a@example.test',
+        managedHomePath,
+        createdAt: 1,
+        updatedAt: 1,
+        lastAuthenticatedAt: 100
+      }))
     })
   }
   const hookRows = new Map<string, AgentStatusIpcPayload[]>()
@@ -362,25 +300,20 @@ async function runningCodexPane(
   )
   const spawnDeps = codexSpawnDeps(settings, homeA, homeB)
   const spawned: { codexHome?: string | null; command?: string; afterOldExit?: boolean } = {}
-  const spawns: {
-    id: string
-    codexHome?: string | null
-    command?: string
-    afterOldExit: boolean
-  }[] = []
-  /** false: the spawn launches no Codex, so it takes no armed account restart. */
-  const spawnLaunches = { codex: true }
+  let launches = 0
   const killed: string[] = []
   const stoppedAndWaited: string[] = []
   const exited = new Set<string>()
   const runtime = new LayoutCommandRunProbe(store, undefined, {
     getAgentProviderSessionRowsForPane: (paneKey) => hookRows.get(paneKey) ?? [],
-    getPaneAgentIdentity: (paneKey, saved) => {
-      const row = hookRows.get(paneKey)?.[0]
-      return row
-        ? { status: { ...row, state: 'done' as const }, ended: options?.endedHookRow === true }
-        : savedPaneIdentity(paneKey, saved)
-    },
+    getPaneAgentIdentity: (paneKey, saved) =>
+      paneAgentIdentity({
+        paneKey,
+        worktreeId,
+        row: hookRows.get(paneKey)?.[0],
+        savedRecord: saved ?? undefined,
+        ended: options?.endedHookRow
+      }),
     reconcileAgentStatusForEndedProcess: (paneKeys, sleep) => {
       if (sleep) {
         return
@@ -448,24 +381,18 @@ async function runningCodexPane(
       })
       await prepareRuntimePtySpawn(
         ctx,
-        spawnLaunches.codex
-          ? takeRuntimeCodexAccountRestart(ptySpawnPaneFromIds(spawnArgs)?.paneKey)
-          : undefined
+        takeRuntimeCodexAccountRestart(ptySpawnPaneFromIds(spawnArgs)?.paneKey)
       )
-      const id = win ? `pty-new-${spawns.length + 1}` : 'pty-new'
-      const entry = {
-        id,
-        codexHome: ctx.selectedCodexHomePath,
-        command: ctx.launchCommand,
-        afterOldExit: exited.has(OLD_PTY)
-      }
-      spawns.push(entry)
-      Object.assign(spawned, entry)
+      const id = 'pty-new'
+      launches++
+      spawned.codexHome = ctx.selectedCodexHomePath
+      spawned.command = ctx.launchCommand
+      spawned.afterOldExit = exited.has(OLD_PTY)
       bindPane(id)
       runtime.registerPty(id, worktreeId, null, {
         tabId: TAB_ID,
         leafId: LEAF_ID,
-        ...(win ? { incarnationId: `inc-new-${spawns.length}` } : {})
+        incarnationId: 'inc-new'
       })
       return { id }
     }
@@ -494,10 +421,14 @@ async function runningCodexPane(
     homeB,
     rolloutPathA,
     spawned,
-    spawns,
+    launches: () => launches,
     killed,
     stoppedAndWaited,
-    spawnLaunches,
+    selectA: () => {
+      settings.activeCodexManagedAccountId = 'acc-a'
+      settings.activeCodexManagedAccountIdsByRuntime = { host: 'acc-a', wsl: {} }
+    },
+    saved: () => session.sleepingAgentSessionsByPaneKey![PANE_KEY]!,
     pane,
     restartCommand,
     startCommand,
@@ -594,13 +525,15 @@ describe('main restarting a Codex pane after a manual account switch', () => {
 
 describe('Windows Codex account-switch Restart through layout.apply', () => {
   beforeEach(() => {
-    platformState.fixtureRoot = dataDir
+    vi.spyOn(recordedOs, 'agentSessionRecordedOnAnotherOs').mockReturnValue(false)
+    vi.spyOn(recordedOs, 'sessionPathUnopenableOnHost').mockReturnValue(false)
+    vi.spyOn(wslEnv, 'isWslCodexHomeForHost').mockReturnValue(false)
     paneAccountRegistryInternals.resetCache()
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
   })
 
   afterEach(() => {
-    platformState.fixtureRoot = ''
+    vi.useRealTimers()
     Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
     ptyIncarnationById.delete(OLD_PTY)
     paneAccountRegistryInternals.resetCache()
@@ -611,131 +544,155 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
     state: 'done' | 'working' = 'done'
   ) => runningCodexPane(true, 'codex', { windows: { automaticAccountSwitching, state } })
 
-  const stubHeldThenIdle = () =>
-    vi
-      .spyOn(writerLocks, 'startCodexThreadLockProbe')
-      .mockResolvedValueOnce({ answer: 'held' })
-      .mockResolvedValueOnce({ answer: 'idle' })
+  const moveAutomatically = (env: Awaited<ReturnType<typeof windowsCodexPane>>) =>
+    env.runtime.parts.restarts.restartAgentPaneInPlace(OLD_PTY, {
+      agent: 'codex',
+      providerSession: env.saved().providerSession,
+      alreadyAtRest: true,
+      useSelectedAccount: true
+    })
+
+  const kept = { ok: false, code: CODEX_WINDOWS_RESTART_KEPT_RUNNING }
+  const moved = { ok: true, result: { ptyId: 'pty-new' } }
+  const events = () => vi.spyOn(telemetryClient, 'track').mockReturnValue(true)
 
   it.each([false, true])(
-    'moves to the chosen account after exit and writer-lock proof with automatic switching %s',
-    async (automaticAccountSwitching) => {
-      const telemetry = vi.spyOn(telemetryClient, 'track').mockReturnValue(true)
-      const env = await windowsCodexPane(automaticAccountSwitching)
-      const probes: string[] = []
-      vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockImplementation(
-        async (_d, _h, _t, _s, _sw, o) => {
-          probes.push(String(o?.windowsWriterProbe))
-          return o?.windowsWriterProbe === 'check' ? { answer: 'held' } : { answer: 'idle' }
-        }
+    'shares one move after writer exit with automatic switching %s',
+    async (automatic) => {
+      const env = await windowsCodexPane(automatic, 'working')
+      const telemetry = events()
+      const { resume, stops, layout } = env.runtime.parts
+      const prior = resume.agentSessionResumeClaims.claim(
+        { agent: 'codex', providerSession: env.saved().providerSession },
+        PANE_KEY
       )
-      expect(await env.applyRestart()).toMatchObject({ ok: true, result: { ptyId: 'pty-new-1' } })
-      expect(probes).toEqual(['check', 'wait'])
-      expect(env.killed).toEqual([])
+      expect(prior).not.toBeNull()
+      prior?.bind(OLD_PTY)
+      const waiting = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
+        .mockResolvedValueOnce({ answer: 'held' })
+        .mockImplementationOnce(async () => {
+          waiting.resolve()
+          await release.promise
+          return { answer: 'idle' }
+        })
+      const first = env.applyRestart()
+      const second = env.applyRestart()
+      expect(stops.stopLayoutCommandTerminals(env.restartCommand, [OLD_PTY])).toBe(false)
+      await Promise.race([waiting.promise, first])
       expect(env.stoppedAndWaited).toEqual([OLD_PTY])
-      expect(env.spawns).toEqual([
-        {
-          id: 'pty-new-1',
-          codexHome: env.homeB,
-          command: expect.stringContaining(THREAD_ID),
-          afterOldExit: true
-        }
-      ])
+      expect(env.launches()).toBe(0)
+      const joined = env.applyRestart()
+      const record = { ...env.saved(), prompt: 'during restart', updatedAt: 20 }
+      expect(
+        await layout.splitWorkspaces.applyClient(
+          {
+            type: 'sleep',
+            tabId: TAB_ID,
+            workspace: env.worktreeId,
+            recordOnly: true,
+            records: [record]
+          },
+          undefined,
+          undefined
+        )
+      ).toMatchObject({ ok: true })
+      expect(env.saved().prompt).toBe('during restart')
+      env.selectA()
+      release.resolve()
+      expect(await Promise.all([first, second, joined])).toMatchObject([moved, moved, moved])
+      expect(env.launches()).toBe(1)
+      expect(env.boundPtyId()).toBe('pty-new')
+      expect(env.spawned).toMatchObject({
+        codexHome: env.homeB,
+        command: expect.stringContaining(THREAD_ID),
+        afterOldExit: true
+      })
+      expect(telemetry).toHaveBeenCalledTimes(1)
       expect(telemetry).toHaveBeenCalledWith('windows_codex_restart_result', { result: 'moved' })
     }
   )
 
-  it('refuses before stopping when lock is not proven, keeping the old terminal bound', async () => {
-    const telemetry = vi.spyOn(telemetryClient, 'track').mockReturnValue(true)
-    const env = await windowsCodexPane(false)
-    vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockResolvedValue({ answer: 'idle' })
-    expect(await env.applyRestart()).toMatchObject({
-      ok: false,
-      code: CODEX_WINDOWS_RESTART_KEPT_RUNNING
-    })
-    expect([env.stoppedAndWaited, env.killed, env.spawns]).toEqual([[], [], []])
-    expect(env.boundPtyId()).toBe(OLD_PTY)
-    expect(telemetry).toHaveBeenCalledWith('windows_codex_restart_result', {
-      result: 'account_preparation_failed'
-    })
-  })
-
-  it('moves while working and when a reopened pane still holds its prior resume claim', async () => {
-    const env = await windowsCodexPane(false, 'working')
-    const prior = env.runtime.parts.resume.agentSessionResumeClaims.claim(
-      {
-        agent: 'codex',
-        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutPathA }
-      },
-      PANE_KEY
-    )
-    expect(prior).not.toBeNull()
-    prior?.bind(OLD_PTY)
-    stubHeldThenIdle()
-    expect(await env.applyRestart()).toMatchObject({ ok: true, result: { ptyId: 'pty-new-1' } })
-    expect(env.stoppedAndWaited).toEqual([OLD_PTY])
-    expect(env.spawns.map((s) => s.codexHome)).toEqual([env.homeB])
-  })
-
-  it('double press awaits the first move without refusing, blocks competing stops and allows other writes', async () => {
-    const telemetry = vi.spyOn(telemetryClient, 'track').mockReturnValue(true)
-    const env = await windowsCodexPane(false)
-    const ownerGate = Promise.withResolvers<void>()
-    const realReadOwner = codexRestartRuntime.readCodexRestartOwner
-    vi.spyOn(codexRestartRuntime, 'readCodexRestartOwner').mockImplementation(async (ptyId) => {
-      await ownerGate.promise
-      return realReadOwner(ptyId)
-    })
-    const probeGate = Promise.withResolvers<void>()
-    const probeStarted = Promise.withResolvers<void>()
-    vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockImplementation(
-      async (_d, _h, _t, _s, _sw, o) => {
-        if (o?.windowsWriterProbe !== 'check') {
-          return { answer: 'idle' }
+  it.each(['stale', 'idle', 'automatic'])(
+    'keeps the terminal for both presses on %s refusal',
+    async (reason) => {
+      const env = await windowsCodexPane(false)
+      const telemetry = events()
+      vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockImplementation(async () => {
+        if (reason === 'stale') {
+          env.selectA()
+          return { answer: 'held' }
         }
-        probeStarted.resolve()
-        await probeGate.promise
-        return { answer: 'held' }
+        return { answer: 'idle' }
+      })
+      const automatic = reason === 'automatic' && moveAutomatically(env)
+      expect(await Promise.all([env.applyRestart(), env.applyRestart()])).toMatchObject([
+        kept,
+        kept
+      ])
+      expect(env.boundPtyId()).toBe(OLD_PTY)
+      expect([env.killed, env.stoppedAndWaited, env.launches()]).toEqual([[], [], 0])
+      if (automatic) {
+        expect(await automatic).toMatchObject({ ok: false })
+        expect(telemetry).not.toHaveBeenCalled()
+      } else {
+        expect(telemetry).toHaveBeenCalledTimes(1)
+        expect(telemetry).toHaveBeenCalledWith('windows_codex_restart_result', {
+          result: reason === 'stale' ? 'busy' : 'account_preparation_failed'
+        })
       }
-    )
+    }
+  )
 
-    const first = env.applyRestart()
-    const second = env.applyRestart()
-    let settled = false
-    void second.then(() => (settled = true))
-    await Promise.resolve()
-    // Second press waits on the first rather than refusing with :kept or rebinding the dying PTY.
-    expect(settled).toBe(false)
-    expect(env.runtime.parts.stops.stopLayoutCommandTerminals(env.restartCommand, [OLD_PTY])).toBe(
-      false
-    )
+  it.each([false, true])(
+    'reports the previous account after stop, joining automatic move %s',
+    async (joining) => {
+      const env = await windowsCodexPane(false)
+      const telemetry = events()
+      vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockResolvedValue({ answer: 'held' })
+      const move = joining && moveAutomatically(env)
+      expect(await env.applyRestart()).toMatchObject({
+        ok: true,
+        result: { keptOldAccount: true, ptyId: 'pty-new' }
+      })
+      expect(env.spawned.codexHome).toBe(env.homeA)
+      if (move) {
+        expect(await move).toMatchObject({ ok: true, keptOldAccount: true, ptyId: 'pty-new' })
+        expect(telemetry).not.toHaveBeenCalled()
+      } else {
+        expect(telemetry).toHaveBeenCalledWith('windows_codex_restart_result', {
+          result: 'kept_old_account'
+        })
+      }
+    }
+  )
 
-    ownerGate.resolve()
-    await probeStarted.promise
-    const third = env.applyRestart()
-    void third.then(() => (settled = true))
-    await Promise.resolve()
-    expect(settled).toBe(false)
-    expect(
-      await env.runtime.parts.layout.splitWorkspaces.applyClient(
-        { type: 'renameTab', workspace: env.worktreeId, tabId: TAB_ID, kind: 'custom', title: 'R' },
-        undefined,
-        undefined
-      )
-    ).toMatchObject({ ok: true })
-    expect(env.runtime.parts.stops.stopLayoutCommandTerminals(env.restartCommand, [OLD_PTY])).toBe(
-      false
-    )
-
-    probeGate.resolve()
-    const ok = { ok: true, result: { ptyId: 'pty-new-1' } }
-    expect(await Promise.all([first, second, third])).toMatchObject([ok, ok, ok])
-    expect([env.killed, env.stoppedAndWaited, env.spawns.map((s) => s.codexHome)]).toEqual([
-      [],
-      [OLD_PTY],
-      [env.homeB]
-    ])
-    expect(telemetry).toHaveBeenCalledTimes(1)
-    expect(telemetry).toHaveBeenCalledWith('windows_codex_restart_result', { result: 'moved' })
+  it('leaves the owner running when the account lookup stalls', async () => {
+    const env = await windowsCodexPane(false)
+    vi.useFakeTimers()
+    vi.spyOn(codexRestartRuntime, 'readCodexRestartOwner').mockReturnValue(new Promise(() => {}))
+    const reply = env.applyRestart()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(await reply).toMatchObject(kept)
+    expect(env.boundPtyId()).toBe(OLD_PTY)
   })
+
+  it.each(['linux', 'darwin'])(
+    'allows the usual layout stop during %s preflight',
+    async (platform) => {
+      const env = await windowsCodexPane(false)
+      Object.defineProperty(process, 'platform', { value: platform })
+      const move = env.runtime.parts.restarts.restartAgentPaneInPlace(
+        OLD_PTY,
+        { agent: 'codex', providerSession: env.saved().providerSession },
+        () => false
+      )
+      expect(
+        env.runtime.parts.stops.stopLayoutCommandTerminals(env.restartCommand, [OLD_PTY])
+      ).toBe(true)
+      expect(env.killed).toEqual([OLD_PTY])
+      await move
+    }
+  )
 })
