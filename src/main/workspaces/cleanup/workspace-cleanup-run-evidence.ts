@@ -11,8 +11,8 @@ import {
   pairedFolderChildrenOnce,
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
-import { createWorkspaceCleanupListing } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
-import { backfillWorkspaceCleanupPRCache } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
+import { createWorkspaceCleanupListing } from './scan/workspace-cleanup-worktree-listing'
+import { backfillWorkspaceCleanupPRCache } from './scan/workspace-cleanup-pr-backfill'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   hasEnabledGeneralWorkspaceCleanupRule,
@@ -34,8 +34,8 @@ import {
 import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
-} from './workspace-cleanup-bot-automation-index'
-import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+} from './scan/workspace-cleanup-bot-automation-index'
+import type { WorkspaceCleanupGitEvidencePass } from './scan/workspace-cleanup-git-evidence-reuse'
 import {
   cleanupInputWithoutGit,
   findBotCleanupPRBackfillIds,
@@ -126,7 +126,12 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     const readPairedFolderChildren =
       args.readPairedFolderChildren ?? pairedFolderChildrenOnce(runtime)
     const loadSummaries = async () => {
-      const ps = await runtime.getWorktreePs(WORKTREE_PS_LIMIT, true, false, scopedWorktreeId)
+      const ps = await runtime.parts.overview.getWorktreePs(
+        WORKTREE_PS_LIMIT,
+        true,
+        false,
+        scopedWorktreeId
+      )
       if (ps.truncated) {
         throw new Error('Could not list every workspace on this host.')
       }
