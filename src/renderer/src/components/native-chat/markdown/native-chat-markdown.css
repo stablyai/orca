@@ -96,6 +96,11 @@
   color: var(--chat-code-foreground);
 }
 
+/* Match diff line spacing in fenced chat blocks without altering shared text-chat-code consumers. */
+.native-chat-markdown pre[data-native-chat-code-content] {
+  line-height: 1.625;
+}
+
 /* Dark code colors are translucent. Keep the chat canvas behind them inside a colored bubble. */
 [data-native-chat-user-bubble]
   .native-chat-markdown
