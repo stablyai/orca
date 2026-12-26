@@ -114,6 +114,9 @@ export async function prepareRuntimePtySpawn(
   args.env = bound
     ? { ...args.env, ...bound.envPatch }
     : withClaudeProfileTerminalEnv(args.env, target.claudeSelectionTarget)
+  if (bound) {
+    args.envToDelete = [...(args.envToDelete ?? []), ...bound.envToDelete]
+  }
   if (bound && ctx.isClaudeLaunch) {
     // A refused setup fails this launch like the selection's would, never runs on shared history.
     await bound.ready

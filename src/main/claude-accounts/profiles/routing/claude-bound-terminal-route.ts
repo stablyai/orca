@@ -17,6 +17,8 @@ import { claudeAccountBindingUnavailable } from './claude-profile-launch-errors'
 export type ClaudeBoundTerminalRoute = {
   envPatch: ClaudeEnvPatch
   preparation: ClaudeRuntimeAuthPreparation
+  /** An inherited token outranks the account's login wherever `claude` bypasses the shell function. */
+  envToDelete: readonly string[]
   /** Settles when the account's folder is set up; a direct claude launch must wait for it, since
    *  a refused setup can leave the account on shared history. Rejects for a removed account. */
   ready: Promise<void>
@@ -62,6 +64,7 @@ export async function claudeBoundTerminalRoute(
   }
   return {
     envPatch,
+    envToDelete: ['CLAUDE_CODE_OAUTH_TOKEN'],
     preparation: {
       configDir: home,
       runtime: 'host',
