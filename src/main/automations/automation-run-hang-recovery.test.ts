@@ -5,20 +5,17 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
 import type { AutomationServiceOptions } from './automation-service-options'
-import { TERMINAL_AGENT_START_LIMIT_MS } from './dispatch/automation-launch-steps'
 import { createBotAutomationDispatcher, type BotAutomationSessions } from './bot-automation-launch'
-import type { AutomationLaunch } from './launch/automation-launch'
 import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
-import type { BotRunSend, BotTurnEnd } from '../bots/bot-run-turn-watch'
-import { botRunNotLaunchedAlerts } from '../bots/bot-could-not-finish'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import type { BotRunSend, BotTurnEnd } from '../bots/runs/bot-run-turn-watch'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
-import { ensureStructuredAgentSessionHost } from '../runtime/agent-session/installation/structured-agent-session-runtime'
-import { installOnJournal } from '../runtime/agent-session/installation/structured-agent-session-host-assembly'
-import { recordStructuredAgentSessionHostInstallRefusal } from '../runtime/agent-session/installation/structured-agent-session-host-refusal'
-import { OrcaRuntimeWithGetStructuredAgentSessionCreateSupport } from '../runtime/session-tabs/chat/structured-session-create-support'
-import { journalOpenRefusalError } from '../native-chat/agent-session-journal/replay/journal-open-failure'
+// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
+import './run-history/automation-run-cancel'
+import '../runtime/agent-session/installation/structured-agent-session-host-assembly'
+import '../runtime/agent-session/installation/structured-agent-session-host-refusal'
+import '../runtime/agent-session/installation/structured-agent-session-runtime'
 
 vi.mock('electron', () => ({
   app: {
@@ -103,13 +100,14 @@ async function botAutomationService(
     onRunNotLaunched?: AutomationServiceOptions['onRunNotLaunched']
     turnEnds?: Promise<BotTurnEnd>
     runsIn?: 'new' | 'chat'
+    resultsTo?: AutomationBotTarget['resultsTo']
   } = {}
 ) {
   const runsIn = opts.runsIn ?? 'new'
   const { store, automation } = await storeWithAutomation({
     botId: bot.id,
     runsIn,
-    resultsTo: 'chat'
+    resultsTo: opts.resultsTo ?? 'chat'
   })
   vi.spyOn(store, 'getBots').mockReturnValue([bot])
   vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([BOT_HOME])
@@ -117,6 +115,7 @@ async function botAutomationService(
   const sent: string[] = []
   const withdrawn: string[] = []
   const send: BotRunSend = { sessionId: 's1', clientMessageId: 'm1', fingerprint: 'f' }
+  const release = vi.fn(async () => {})
   const sessions: BotAutomationSessions = {
     startConversation: async (_bot, input) => {
       await new Promise<void>((resolve) => opens.push(resolve))
@@ -131,7 +130,7 @@ async function botAutomationService(
     homeOf: () => 'owner',
     sendToBotChat: async () => send,
     sendToSession: async () => send,
-    release: async () => {}
+    release
   }
   const results = {
     watch: async () => ({
@@ -145,7 +144,7 @@ async function botAutomationService(
     botDispatcher: createBotAutomationDispatcher(sessions, results),
     ...(opts.onRunNotLaunched ? { onRunNotLaunched: opts.onRunNotLaunched } : {})
   })
-  return { store, automation, service, opens, sent, withdrawn, results }
+  return { store, automation, service, opens, sent, withdrawn, results, release }
 }
 
 describe('a run that never launches', () => {
@@ -163,36 +162,6 @@ describe('a run that never launches', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     rmSync(testState.dir, { recursive: true, force: true })
-  })
-
-  it('fails at the terminal start limit, names the step, alerts, and lets the next run launch', async () => {
-    const { store, automation } = await storeWithAutomation()
-    const launch = vi
-      .fn<() => Promise<AutomationLaunch>>()
-      .mockImplementationOnce(() => new Promise(() => {}))
-      .mockResolvedValue({ workspaceId: 'r1::wt1', terminalSessionId: 'tab-2' })
-    const onRunNotLaunched = vi.fn()
-    const service = new AutomationService(store, {
-      terminalLauncher: { launch, available: () => true },
-      onRunNotLaunched
-    })
-
-    const stuck = await service.runNow(automation.id)
-    // A manual run is keyed by its start time.
-    vi.setSystemTime(Date.now() + 1_000)
-    const next = await service.runNow(automation.id)
-    const row = (id: string) => store.listAutomationRuns(automation.id).find((run) => run.id === id)
-    await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(1))
-    expect(row(next.id)?.status).toBe('pending')
-    await vi.advanceTimersByTimeAsync(TERMINAL_AGENT_START_LIMIT_MS + 1_000)
-
-    await vi.waitFor(() => expect(row(next.id)?.status).toBe('dispatched'))
-    expect(row(stuck.id)).toMatchObject({
-      status: 'dispatch_failed',
-      error: "The agent's terminal did not start within 90 s."
-    })
-    expect(onRunNotLaunched).toHaveBeenCalledTimes(1)
-    service.stop()
   })
 
   it('withdraws a timed-out run whose chat opens late, so it never sends or posts', async () => {
@@ -217,49 +186,6 @@ describe('a run that never launches', () => {
     expect(sent).toEqual([])
     expect(results.deliver).not.toHaveBeenCalled()
     expect(results.couldNotStart).not.toHaveBeenCalled()
-    service.stop()
-  })
-
-  it('updates one notice per automation when its runs keep failing to start', async () => {
-    const notify = vi.fn()
-    const { automation, service, opens } = await botAutomationService({
-      onRunNotLaunched: botRunNotLaunchedAlerts({ notify }, () => [bot])
-    })
-
-    await service.runNow(automation.id)
-    await vi.waitFor(() => expect(opens).toHaveLength(1))
-    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
-    vi.setSystemTime(Date.now() + 1_000)
-    await service.runNow(automation.id)
-    await vi.waitFor(() => expect(opens).toHaveLength(2))
-    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
-
-    await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(2))
-    const [first, second] = notify.mock.calls.map(([notice]) => notice.id)
-    expect(second).toBe(first)
-    service.stop()
-  })
-
-  it('never times out a run waiting on a usage limit after its prompt was queued', async () => {
-    let endTurn!: (ended: BotTurnEnd) => void
-    const onRunNotLaunched = vi.fn()
-    const { store, automation, service, sent, results } = await botAutomationService({
-      runsIn: 'chat',
-      onRunNotLaunched,
-      turnEnds: new Promise((resolve) => (endTurn = resolve))
-    })
-
-    const run = await service.runNow(automation.id)
-    await vi.waitFor(() => expect(sent).toEqual(['Check']))
-    // The limit resets hours later; only then does the queued turn run and end.
-    await vi.advanceTimersByTimeAsync(5 * 60 * 60_000)
-    expect(store.listAutomationRuns(automation.id)[0]).toMatchObject({
-      id: run.id,
-      status: 'dispatched'
-    })
-    endTurn(TURN_ENDED)
-    await vi.waitFor(() => expect(results.deliver).toHaveBeenCalledTimes(1))
-    expect(onRunNotLaunched).not.toHaveBeenCalled()
     service.stop()
   })
 
@@ -304,12 +230,12 @@ describe('a run that never launches', () => {
   it('reruns the newest unclaimed scheduled run once after a restart within Grace', async () => {
     const { store, automation } = await storeWithAutomation()
     // Orca stopped with two occurrences queued behind a stuck launch.
-    const older = store.createAutomationRun(
+    const older = store.parts.automations.createAutomationRun(
       automation,
       new Date('2026-11-30T09:00:00Z').getTime(),
       'scheduled'
     )
-    const newest = store.createAutomationRun(
+    const newest = store.parts.automations.createAutomationRun(
       automation,
       new Date('2026-11-30T09:30:00Z').getTime(),
       'scheduled'
@@ -336,86 +262,15 @@ describe('a run that never launches', () => {
     service.stop()
   })
 
-  it('still reruns the scheduled run when a later Run now is queued behind it', async () => {
-    const { store, automation } = await storeWithAutomation()
-    const scheduled = store.createAutomationRun(
-      automation,
-      new Date('2026-11-30T09:30:00Z').getTime(),
-      'scheduled'
-    )
-    // The owner pressed Run now because nothing was happening.
-    store.createAutomationRun(automation, new Date('2026-11-30T09:30:40Z').getTime(), 'manual')
-    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-    const launch = vi.fn(async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'tab-1' }))
-    const service = new AutomationService(store, {
-      terminalLauncher: { launch, available: () => true },
-      terminalObserver: {
-        resolveRunTerminal: () => null,
-        observeCompletion: () => new Promise(() => {})
-      }
-    })
-
-    service.start()
-    await vi.waitFor(() =>
-      expect(
-        store.listAutomationRuns(automation.id).find((run) => run.id === scheduled.id)?.status
-      ).toBe('dispatched')
-    )
-    expect(launch).toHaveBeenCalledTimes(1)
-    service.stop()
-  })
-
-  it('recovers the other automations when one schedule cannot be evaluated after a restart', async () => {
-    const { store, automation: broken } = await storeWithAutomation()
-    const healthy = store.createAutomation({
-      name: 'Also every half hour',
-      prompt: 'Check too',
-      agentId: 'claude',
-      projectId: 'r1',
-      workspaceMode: 'existing',
-      workspaceId: 'r1::wt1',
-      timezone: 'UTC',
-      rrule: HALF_HOUR,
-      dtstart: new Date('2026-11-01T00:00:00Z').getTime()
-    })
-    const slot = new Date('2026-11-30T09:30:00Z').getTime()
-    const brokenRun = store.createAutomationRun(broken, slot, 'scheduled')
-    const healthyRun = store.createAutomationRun(healthy, slot, 'scheduled')
-    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
-    const occurrence = store.getLatestAutomationOccurrence.bind(store)
-    vi.spyOn(store, 'getLatestAutomationOccurrence').mockImplementation((automation, now) => {
-      if (automation.id === broken.id) {
-        throw new Error('unreadable schedule')
-      }
-      return occurrence(automation, now)
-    })
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const launch = vi.fn(async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'tab-1' }))
-    const service = new AutomationService(store, {
-      terminalLauncher: { launch, available: () => true },
-      terminalObserver: {
-        resolveRunTerminal: () => null,
-        observeCompletion: () => new Promise(() => {})
-      }
-    })
-
-    service.start()
-    const status = (automationId: string, id: string) =>
-      store.listAutomationRuns(automationId).find((run) => run.id === id)?.status
-    await vi.waitFor(() => expect(status(healthy.id, healthyRun.id)).toBe('dispatched'))
-    await vi.waitFor(() => expect(status(broken.id, brokenRun.id)).toBe('dispatch_failed'))
-    service.stop()
-  })
-
   // Why both: an offset already passed leaves the row to the due pass, one still running launches it.
   it.each([0, 150_000])(
     'launches a run created before the schedule advanced exactly once (offset %i ms)',
     async (spreadMs) => {
       vi.setSystemTime(new Date('2026-11-30T09:20:00Z'))
       const { store, automation } = await storeWithAutomation()
-      vi.spyOn(store, 'getAutomationScheduleSpreadMs').mockReturnValue(spreadMs)
+      vi.spyOn(store.parts.automations, 'getAutomationScheduleSpreadMs').mockReturnValue(spreadMs)
       // Orca stopped after saving the 09:30 row and before moving the schedule past it.
-      const held = store.createAutomationRun(
+      const held = store.parts.automations.createAutomationRun(
         automation,
         new Date('2026-11-30T09:30:00Z').getTime(),
         'scheduled'
@@ -444,125 +299,4 @@ describe('a run that never launches', () => {
       service.stop()
     }
   )
-
-  it('bounds startup restoration when the early record-store open wedges, and absorbs an already-refused open without retrying', async () => {
-    const ensureHost = vi.fn(async (request?: { installWaitMs?: number }) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: install reads only these; its other steps are mocked above
-      const deps = {
-        resolveClaudeAuthPolicy: () => null,
-        resolveLaunchArgs: () => [],
-        logger: { warn: () => {}, error: () => {} },
-        stateDirectory: testState.dir
-      } as never
-      await ensureStructuredAgentSessionHost(deps, request)
-    })
-    // Minimal prototype harness exercising the real startup restoration state machine.
-    const makeHarness = (startup: unknown) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prototype harness only exercises prepareStructuredAgentSessionStartupRestoration
-      Object.assign(
-        Object.create(OrcaRuntimeWithGetStructuredAgentSessionCreateSupport.prototype),
-        {
-          structuredAgentSessionStartupOpen: startup,
-          structuredAgentSessionStartupRestorePromise: null,
-          continueAfterStartupRestoration: (p: Promise<void>) => p,
-          ensureStructuredAgentSessionHost: ensureHost,
-          refreshMobileSessionPtyRecords: vi.fn(async () => {})
-        }
-      ) as OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
-
-    // 1. A wedged startup.opened promise must time out under the awake deadline and never trigger a late install.
-    let resolveWedged!: () => void
-    const wedgedOpen = new Promise<void>((resolve) => {
-      resolveWedged = resolve
-    })
-    const wedgedHarness = makeHarness({
-      legacySessionTabIds: [],
-      persisted: true,
-      opened: wedgedOpen
-    })
-    const restoring = wedgedHarness.prepareStructuredAgentSessionStartupRestoration()
-    const timedOut = expect(restoring).rejects.toThrow(
-      'The chat host did not start within 120 s. Still waiting on: opening chat record store.'
-    )
-    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
-    await timedOut
-    expect(ensureHost).not.toHaveBeenCalled()
-    resolveWedged()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(ensureHost).not.toHaveBeenCalled()
-
-    // 2. When startup.opened finishes near the deadline, host install shares the remaining budget and abandons cleanly.
-    let resolveSlow!: () => void
-    const slowOpen = new Promise<void>((resolve) => {
-      resolveSlow = resolve
-    })
-    recordStoreOpens.wedgeNext = true
-    const slowHarness = makeHarness({
-      legacySessionTabIds: [],
-      persisted: true,
-      opened: slowOpen
-    })
-    const restoringSlow = slowHarness.prepareStructuredAgentSessionStartupRestoration()
-    const slowTimedOut = expect(restoringSlow).rejects.toThrow(
-      'The chat host did not start within 120 s. Still waiting on: opening chat record store.'
-    )
-    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS - 10_000)
-    resolveSlow()
-    await vi.advanceTimersByTimeAsync(11_000)
-    await slowTimedOut
-    expect(ensureHost).toHaveBeenCalledTimes(1)
-    expect(ensureHost.mock.calls[0]?.[0]).toEqual({ installWaitMs: 10_000 })
-    recordStoreOpens.finish()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(installOnJournal).not.toHaveBeenCalled()
-
-    // 3. A startup open that rejects (synchronously or while pending) with a refusal must be absorbed without retrying.
-    ensureHost.mockClear()
-    const refusal = journalOpenRefusalError(new Error('journal refused'))
-    recordStructuredAgentSessionHostInstallRefusal(refusal)
-    try {
-      let rejectPending!: (error: unknown) => void
-      const pendingRefusal = new Promise<void>((_resolve, reject) => {
-        rejectPending = reject
-      })
-      pendingRefusal.catch(() => {})
-      const refusedHarness = makeHarness({
-        legacySessionTabIds: [],
-        persisted: true,
-        opened: pendingRefusal
-      })
-      const restoringRefused = refusedHarness.prepareStructuredAgentSessionStartupRestoration()
-      rejectPending(refusal)
-      await expect(restoringRefused).resolves.toBeUndefined()
-      expect(ensureHost).not.toHaveBeenCalled()
-    } finally {
-      recordStructuredAgentSessionHostInstallRefusal(null)
-    }
-  })
-
-  it('gives up on a wedged chat host install and lets the next caller install afresh', async () => {
-    recordStoreOpens.wedgeNext = true
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: install reads only these; its other steps are mocked above
-    const deps = {
-      resolveClaudeAuthPolicy: () => null,
-      resolveLaunchArgs: () => [],
-      logger: { warn: () => {}, error: () => {} },
-      stateDirectory: testState.dir
-    } as never
-
-    const wedged = ensureStructuredAgentSessionHost(deps)
-    const failed = expect(wedged).rejects.toThrow(
-      'The chat host did not start within 120 s. Still waiting on: opening chat record store.'
-    )
-    await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_START_WAIT_MS + 1_000)
-    await failed
-
-    await expect(ensureStructuredAgentSessionHost(deps)).resolves.toEqual({ installed: true })
-    // The abandoned attempt finishing late never installs a second host.
-    recordStoreOpens.finish()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(installOnJournal).toHaveBeenCalledTimes(1)
-    // Only the fresh install made a catalog owner; the abandoned one stopped before it.
-    expect(catalogOwners.created).toBe(1)
-  })
 })

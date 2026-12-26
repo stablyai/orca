@@ -1,6 +1,12 @@
 import { lstat, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { doesLinkedWorktreeAdminMatchPath } from '../../../shared/git/worktrees/git-worktree-admin'
+import {
+  queryWslWorktreeAdmin,
+  type LocalWorktreeFilesystemOptions
+} from './local-worktree-filesystem'
+import { wslAdminIdentityScript } from './wsl-worktree-marker-script'
+import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
 
 // File identities end in `#<inode>`; symlink identities end in this tag plus the admin dir's dev:ino.
@@ -39,15 +45,22 @@ function isSymlinkMarkerIdentity(identity: string): boolean {
 export async function isSymlinkMarkerConversion(
   worktreePath: string,
   current: string,
-  accepted: string
+  accepted: string,
+  options: LocalWorktreeFilesystemOptions
 ): Promise<boolean> {
   if (isSymlinkMarkerIdentity(current) || !isSymlinkMarkerIdentity(accepted)) {
     return false
   }
   try {
-    const adminDir = await realpath(
-      resolve(worktreePath, current.slice(0, current.lastIndexOf('#')))
-    )
+    const gitdir = current.slice(0, current.lastIndexOf('#'))
+    const distro = wslDistroForCommand(worktreePath, options.wslDistro?.trim())
+    if (distro) {
+      const guest = await queryWslWorktreeAdmin(distro, [worktreePath], (target) =>
+        wslAdminIdentityScript(target, gitdir)
+      )
+      return guest === accepted
+    }
+    const adminDir = await realpath(resolve(worktreePath, gitdir))
     return (await adminDirIdentity(adminDir)) === accepted
   } catch {
     return false

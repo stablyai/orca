@@ -10,11 +10,11 @@ export function nativeChatThreadGoalStatusLabel(
 ): string | null {
   switch (agentSessionThreadGoalStatusLabel(status, working)) {
     case 'pursuing':
-      return t('components.native-chat.goal.pursuing', 'Pursuing goal')
+      return t('components.native-chat.goal.pursuing', 'Goal')
     case 'set':
-      return t('components.native-chat.goal.set', 'Goal set')
+      return t('components.native-chat.goal.set', 'Goal')
     case 'paused':
-      return t('components.native-chat.goal.paused', 'Paused goal')
+      return t('components.native-chat.goal.paused', 'Goal paused')
     case 'blocked':
       return t('components.native-chat.goal.blocked', 'Goal blocked')
     case 'limited':

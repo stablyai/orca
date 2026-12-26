@@ -7,6 +7,7 @@ import {
   pruneCountBaseline,
   totalCount
 } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { describeSourceText } from './event-loop-source-text.mjs'
 import { createGatedCallCollector } from './gated-call-use-collector.mjs'
 import { isMainBlockingSource } from './main-blocking-source-paths.mjs'
 import { isTestOnlySourcePath } from './test-only-source-path.mjs'
@@ -93,7 +94,10 @@ export function countSyncSpawnUses(sources) {
   const counts = new Map()
   const symbols = new Map()
   for (const [file, contents] of sources) {
-    if (!isRatchetedSourcePath(file)) {
+    if (
+      !isRatchetedSourcePath(file) ||
+      !collector.couldMatch(file, contents, describeSourceText(file, contents))
+    ) {
       continue
     }
     const uses = collectSyncLaunchUses(file, contents)

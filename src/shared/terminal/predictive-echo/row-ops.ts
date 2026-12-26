@@ -200,10 +200,8 @@ export function applyRowOp(state: RowSimState, op: PredictionOp, cols: number): 
     if (col < segStart || col >= cols - 1 || widths[col] !== 1 || segLimit <= col + 1) {
       return false
     }
-    if (state.segLastText >= col) {
-      if (!trimTrailingBlanksTo(state, col)) {
-        return false
-      }
+    if (state.segLastText >= col && !trimTrailingBlanksTo(state, col)) {
+      return false
     }
     if (state.segLastText >= col) {
       const maxShiftedCol = segLimit === cols ? cols - 2 : segLimit - 1
@@ -242,10 +240,8 @@ export function applyRowOp(state: RowSimState, op: PredictionOp, cols: number): 
     if (target < segStart || col >= segLimit || widths[target] !== 1) {
       return false
     }
-    if (state.segLastText >= col) {
-      if (!trimTrailingBlanksTo(state, col)) {
-        return false
-      }
+    if (state.segLastText >= col && !trimTrailingBlanksTo(state, col)) {
+      return false
     }
     if (state.segLastText >= col) {
       if (segRightmostWide >= col || state.segLastText - col > MAX_MIDLINE_SHIFT_COLS) {

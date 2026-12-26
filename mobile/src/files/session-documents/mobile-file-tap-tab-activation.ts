@@ -6,6 +6,7 @@ import {
 export type FileTapSessionTab = {
   id: string
   relativePath?: string
+  mode?: 'edit' | 'diff'
 }
 
 type OpenedWorktreeTabActivationOptions<T extends FileTapSessionTab> = {
@@ -30,7 +31,9 @@ export function scheduleOpenedWorktreeTabActivation<T extends FileTapSessionTab>
     if (!shouldActivateOpenedMobileSessionTab(options.getActivationState(activated))) {
       return
     }
-    const opened = options.getSessionTabs().find((tab) => tab.relativePath === openedPath)
+    const opened = options
+      .getSessionTabs()
+      .find((tab) => tab.relativePath === openedPath && tab.mode !== 'diff')
     if (!opened) {
       return
     }

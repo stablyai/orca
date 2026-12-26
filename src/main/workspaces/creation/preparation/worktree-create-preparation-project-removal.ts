@@ -9,7 +9,7 @@ import { discardRepoPreparations } from './worktree-create-preparation-pool'
 import { preparationPathKey } from './worktree-create-preparation-claim'
 import { preparationHostKey } from './worktree-preparation-discard-retry'
 import { startStalePreparationCleanup } from './worktree-create-preparation-stale-cleanup'
-import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { wouldPreparationWorkStartDistro } from './worktree-preparation-stopped-distro'
 
 /** Removal is the last point Orca knows this repo, so reclaim its armed and crash-left checkouts now. */
 export function releaseWorktreeCreatePreparationsForRepo(
@@ -29,8 +29,8 @@ export function releaseWorktreeCreatePreparationsForRepo(
     return
   }
   void worktreePreparationGit.run(async () => {
-    // Background reclaim must not boot a stopped WSL distro (E9).
-    if (await blockedWslDistroForPath(repo.path, options.wslDistro)) {
+    // Background reclaim must not boot a stopped WSL distro.
+    if (await wouldPreparationWorkStartDistro(repo.path, options)) {
       return
     }
     await startStalePreparationCleanup(

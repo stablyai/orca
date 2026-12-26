@@ -1,5 +1,8 @@
 import * as z from 'zod'
-import type { ExecutionHostHealth } from '../../execution-host/execution-host-health'
+import type {
+  ExecutionHostHealth,
+  ExecutionHostVmState
+} from '../../execution-host/execution-host-health'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 // Why: both are answered by the paired desktop itself; the phone lists servers the desktop shows.
@@ -29,6 +32,8 @@ export type MobileRelayHost = {
   rowChanges?: true
   /** This desktop runs the server over SSH, so its update is the desktop's managedServer.update. */
   managedOverSsh?: true
+  /** Recipe VM lifecycle when the server is not answering; older phones fall back to `health`. */
+  vmState?: ExecutionHostVmState
   /** This desktop's own WSL host, by its distro: the only kind a paired desktop/web client reaches. */
   wsl?: {
     distro: string

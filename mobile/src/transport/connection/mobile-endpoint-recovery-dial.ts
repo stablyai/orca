@@ -104,6 +104,7 @@ export async function executeRelayRecoveryDial(args: {
   getBundle: () => MobileRelayCredentialBundle | null
   forceReplacement: boolean
   ownsRecovery: boolean
+  endsWithSession: boolean
   extraAbort?: () => boolean
   logical: StableLogicalRpcClient
   relayReconnect: RelayReconnectController
@@ -150,8 +151,15 @@ export async function executeRelayRecoveryDial(args: {
     }
   }
   args.logical.setRecoveryPath('relay', args.relayReconnect.failureCount.current())
-  args.relayReconnect.failureCount.handoffs.beginDial()
-  const dialed = await args.sessionEstablisher.dialEligible(selection.credentials, args.extraAbort)
+  // A network spare leaves the handoff to the real recovery, whose waits stay as they are without a spare.
+  if (!args.endsWithSession) {
+    args.relayReconnect.failureCount.handoffs.beginDial()
+  }
+  const dialed = await args.sessionEstablisher.dialEligible(
+    selection.credentials,
+    args.extraAbort,
+    args.endsWithSession
+  )
   if (dialed.outcome === 'established') {
     return {
       clearPendingReplace: true,
@@ -160,7 +168,11 @@ export async function executeRelayRecoveryDial(args: {
       withdrewWithoutDial: false
     }
   }
-  if (dialed.outcome === 'aborted') {
+  // A network spare that failed as the session ended says nothing about the recovery that now follows.
+  if (
+    dialed.outcome === 'aborted' ||
+    (args.endsWithSession && args.logical.getState() !== 'connected')
+  ) {
     args.logical.setRecoveryPath(null)
     return {
       clearPendingReplace: false,

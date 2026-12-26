@@ -1,6 +1,7 @@
 // A poll client's wake channel: the hello answer's offer, and how long each poll holds.
 import type { ConnectorWakeOffer } from '../../../cloud/packages/connector-contract/src/wake-messages'
 import type { ConnectorPollClientOptions } from './connector-machine'
+import { waitWhileBackgroundSuspended } from './connector-poll-control'
 import { ConnectorWakeChannel } from './connector-wake-channel'
 
 /** A poll client's wake channel, made by the first hello answer offering one it can use. */
@@ -68,6 +69,10 @@ export class ConnectorWakePolls {
         return null
       }
       holdMs = turn?.holdMs
+    }
+    await waitWhileBackgroundSuspended(signal)
+    if (signal.aborted || currentRev() !== helloRev) {
+      return null
     }
     this.polledRev = helloRev
     channel?.polled()

@@ -3,6 +3,7 @@ import { isLinuxTrayHostRegistered } from './linux-tray-host'
 import { deferAppKitSceneMutation } from '../window/desktop-integration/appkit-scene-mutation'
 import { createAppIconImage } from '../window/desktop-integration/app-icon'
 import { translateMain } from '../i18n/main-i18n'
+import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
 import { buildTrayMenu, safeMenuAction } from './system-tray-menu'
 import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
 import { createMacMenuBarImage, stampMacDevBadge } from './mac-menu-bar-image'
@@ -217,6 +218,7 @@ function createSystemTrayForPlatform(opts: SystemTrayOptions): SystemTray | null
     tray.setToolTip(baseTooltip())
   } else {
     watchMacAppearance()
+    void pendingUpdaterSetupRegistration()?.then(rebuildSystemTrayMenu)
   }
   return tray
 }
@@ -300,6 +302,13 @@ export function setTrayAttention(active: boolean): void {
   // Set dedup state synchronously; defer only native scene writes or rapid show/hide races mis-dedupe.
   attentionActive = active
   scheduleTrayImage()
+}
+
+/** Linux only: elsewhere the dot means the main window is hidden, which focusing another window leaves true. */
+export function clearTrayAttentionOnFocus(): void {
+  if (process.platform === 'linux') {
+    setTrayAttention(false)
+  }
 }
 
 export function destroySystemTray(): Promise<void> {

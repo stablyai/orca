@@ -1,3 +1,4 @@
+import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -27,12 +28,14 @@ function UsageDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const closeModal = appStoreActions.closeModal
-  const usage = useNativeChatAccountUsage(request.sessionId, request.target)
+  const usage = useNativeChatAccountUsage(request.sessionId, request.target, request.provider)
   // Why: the slot has no trigger element for the dialog to hand focus back to.
   const [returnFocusTo] = useState(() =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null
   )
-  const title = t('components.native-chat.usage.title', 'Codex usage')
+  const title = t('components.native-chat.usage.title', '{{provider}} usage', {
+    provider: getProviderDisplayName(request.provider)
+  })
   // Sized to the card, capped at /resume's height. The top is pinned where /resume's top sits,
   // so title and Close stay put while the card grows from its loading layout to the loaded one.
   return (
@@ -65,6 +68,7 @@ function UsageDialog({
         </div>
         <div className="scrollbar-sleek min-h-0 overflow-y-auto">
           <NativeChatAccountUsageCard
+            provider={request.provider}
             result={usage.result}
             notice={usage.notice}
             target={request.target}

@@ -2,9 +2,16 @@ import { resolveTabDragLeadingIconSpec, TabLeadingIcon } from '../../tab-bar/str
 import type { TabDragItemData } from './tab-drag-data'
 
 // Fill DragOverlay’s source-sized wrapper so the portal ghost stays aligned with the cursor outside its strip.
-export default function TabDragPreview({ drag }: { drag: TabDragItemData }): React.JSX.Element {
+export default function TabDragPreview({
+  drag,
+  nodeRef
+}: {
+  drag: TabDragItemData
+  nodeRef: React.Ref<HTMLDivElement>
+}): React.JSX.Element {
   return (
     <div
+      ref={nodeRef}
       data-testid="tab-drag-preview"
       className="pointer-events-none flex h-full w-full items-center rounded-md border border-floating-border bg-popover px-2 text-xs text-foreground shadow-floating"
     >

@@ -30,7 +30,7 @@ export function AgentCacheTimerSection({
       title={t('auto.components.settings.AgentCacheTimerSection.915265188a', 'Prompt cache timer')}
       description={t(
         'auto.components.settings.AgentCacheTimerSection.fe590653c1',
-        'Claude caches your conversation to reduce costs. When idle too long the cache expires and the next message resends full context at higher cost. This shows a countdown so you know when to resume.'
+        'After Claude’s cache expires, your next message resends the full conversation and may cost more.'
       )}
     >
       <SearchableSetting
@@ -56,7 +56,7 @@ export function AgentCacheTimerSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.AgentCacheTimerSection.487b176240',
-              'Show a countdown in the sidebar after a Claude agent becomes idle.'
+              'Show a sidebar countdown when Claude goes idle.'
             )}
           </p>
         </div>
@@ -93,7 +93,7 @@ export function AgentCacheTimerSection({
             <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.AgentCacheTimerSection.8b9e202e0a',
-                "Match this to your provider's cache TTL. The default is 5 minutes."
+                'Match your provider’s cache duration. Defaults to 5 minutes.'
               )}
             </p>
           </div>

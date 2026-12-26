@@ -1,5 +1,5 @@
 import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
-import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
 import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
 import {
@@ -74,8 +74,6 @@ export function findCmdJTaskWorkspace(
 }
 
 export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = false): void {
-  const state = useAppStore.getState()
-  state.closeModal()
   const task = result.task
   if (createWorkspace) {
     const linkedWorkItem: LinkedWorkItemSummary =
@@ -96,7 +94,7 @@ export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = fal
           ? getJiraIssueWorkspaceSeed(task.issue)
           : getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName
     queueMicrotask(() =>
-      useAppStore.getState().openModal('new-workspace-composer', {
+      appStoreActions.openModal('new-workspace-composer', {
         linkedWorkItem,
         prefilledName,
         initialRepoId: result.initialRepoId,
@@ -110,7 +108,7 @@ export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = fal
     taskSource: task.provider,
     ...(result.initialRepoId ? { preselectedRepoId: result.initialRepoId } : {})
   }
-  state.openTaskPage(
+  appStoreActions.openTaskPage(
     task.provider === 'linear'
       ? { ...common, openLinearIssue: task.issue, openLinearSourceContext: result.sourceContext }
       : task.provider === 'jira'

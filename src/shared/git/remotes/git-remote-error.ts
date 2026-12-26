@@ -1,9 +1,11 @@
 import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import { isPushHookFailure } from '../../source-control/recovery/source-control-push-failure'
+import { findRemoteRejection } from './git-push-remote-rejection'
 import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
 } from '../../text/surrogate-safe-text-slice'
+import { iterateLinesFromEnd } from '../../text/line-iteration'
 
 // Why: strip `user:password@` on any scheme, but a lone `user@` only on HTTP(S) — SSH's git@host user-info is required, so stripping breaks the URL.
 const URL_USERPASS_PATTERN = /[^\s/@:?#]+:[^\s/?#]+@/y
@@ -190,27 +192,6 @@ function lastNonEmptyLine(message: string): string | null {
   return null
 }
 
-function* iterateLinesFromEnd(value: string): Generator<string> {
-  let lineEnd = value.length
-  let index = value.length - 1
-
-  while (index >= 0) {
-    const code = value.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      index--
-      continue
-    }
-
-    const delimiterStart =
-      code === 10 && index > 0 && value.charCodeAt(index - 1) === 13 ? index - 1 : index
-    yield value.slice(index + 1, lineEnd)
-    lineEnd = delimiterStart
-    index = delimiterStart - 1
-  }
-
-  yield value.slice(0, lineEnd)
-}
-
 // Why: Git 2.27+ refuses divergent pulls when no pull.rebase/pull.ff policy is set; detected so callers can retry as merge.
 export function isDivergentPullReconciliationError(error: unknown): boolean {
   if (!(error instanceof Error)) {
@@ -226,16 +207,15 @@ export function pullArgsSpecifyReconciliation(pullArgs: string[]): boolean {
 
 // Git 2.27+ divergent-pull refusal without repo policy can retry historical merge behavior.
 // This depends on repo config/branch state, not a stable host capability.
-export async function runPullWithDivergenceFallback(
+export async function runPullWithDivergenceFallback<T>(
   pullArgs: string[],
-  runPull: (effectiveArgs: string[]) => Promise<void>
-): Promise<void> {
+  runPull: (effectiveArgs: string[]) => Promise<T>
+): Promise<T> {
   try {
-    await runPull(pullArgs)
+    return await runPull(pullArgs)
   } catch (error) {
     if (!pullArgsSpecifyReconciliation(pullArgs) && isDivergentPullReconciliationError(error)) {
-      await runPull([...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs])
-      return
+      return runPull([...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs])
     }
     throw error
   }
@@ -252,8 +232,17 @@ export function isExecKilledError(error: unknown): boolean {
 
 export type GitRemoteOperation = 'push' | 'pull' | 'fetch' | 'upstream'
 
+// Why: Git's closing push summary; it names the remote, not the cause.
+export const PUSH_TRACKING_FAILURE_PREFIX = 'Pushed successfully, but could not set upstream.'
+
+export const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
+
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =
   'Authentication failed. Check your remote credentials.'
+
+export const GIT_NETWORK_ERROR_MESSAGE = 'Network error. Check your connection.'
+
+export const GIT_NO_UPSTREAM_MESSAGE = 'Branch has no upstream. Publish the branch first.'
 
 export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOperation): string {
   if (!(error instanceof Error)) {
@@ -291,11 +280,11 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
   }
 
   if (raw.includes('Could not resolve host') || raw.includes('Network is unreachable')) {
-    return 'Network error. Check your connection.'
+    return GIT_NETWORK_ERROR_MESSAGE
   }
 
   if (raw.includes('no tracking information') || raw.includes('no upstream')) {
-    return 'Branch has no upstream. Publish the branch first.'
+    return GIT_NO_UPSTREAM_MESSAGE
   }
 
   if (operation === 'pull' && DIVERGENT_PULL_RECONCILIATION_PATTERN.test(raw)) {
@@ -317,7 +306,19 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
     return 'Pull would overwrite untracked files. Move, remove, or add them before pulling.'
   }
 
-  return extractDiagnosticLine(raw)
+  const diagnostic = extractDiagnosticLine(raw)
+  // Why: Git's closing summary names the remote, not why the server refused the ref.
+  const rejection =
+    operation === 'push' && diagnostic.startsWith(PUSH_SUMMARY_ERROR_LINE_PREFIX)
+      ? findRemoteRejection(stderrTail(raw))
+      : null
+  if (!rejection) {
+    return diagnostic
+  }
+  const reason = extractDiagnosticLine(rejection.reason)
+  const refStatus = extractDiagnosticLine(rejection.refStatus)
+  // Why: the ref status keeps a server refusal out of local push-hook classification downstream.
+  return reason === refStatus ? reason : `${reason}\n${refStatus}`
 }
 
 // Why: require a `fatal:` prefix so wrapped command text or hook/progress output can't spuriously match and mask real failures.
@@ -331,4 +332,12 @@ export function isNoUpstreamError(error: unknown): boolean {
   }
   const message = error.message
   return FATAL_PREFIX_PATTERN.test(message) && NO_UPSTREAM_PHRASE_PATTERN.test(message)
+}
+
+/** The branch has an upstream, but no fetch rule of this clone covers it. */
+export function isUnmappedUpstreamError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /(^|\n)fatal: upstream branch .* not stored as a remote-tracking branch/i.test(error.message)
+  )
 }

@@ -9,13 +9,13 @@ import { getDefaultCompareBaseSearchEntry } from './git-search'
 type SourceControlCompareBasePolicy = 'repository-default' | 'branch-upstream'
 
 function getCompareAgainstUpstreamTitle(t: Translate = translate): string {
-  return t('auto.components.settings.GitPane.074f7aa0d6', 'Default compare base')
+  return t('auto.components.settings.GitPane.074f7aa0d6', 'Default comparison base')
 }
 
 function getCompareAgainstUpstreamDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.GitPane.compareAgainstUpstreamDescription',
-    "Choose which base Source Control uses by default for committed-change comparisons. Branch upstream follows the current branch automatically and falls back to the repository default branch when no upstream exists. You can still change the compare base per worktree from that worktree's Git panel. Pull Request and rebase targets don't change."
+    'Compare commits against the repository default or the branch’s upstream. If there’s no upstream, use the repository default. Override per worktree in Git. PR and rebase targets stay unchanged.'
   )
 }
 

@@ -4,11 +4,16 @@ export const SYSTEM_MESSAGE_PREAMBLE =
   'The following is a <SYSTEM_MESSAGE> not actually sent by the user. It is provided by the system as important information to pay attention to.'
 export const SYSTEM_MESSAGE_OPEN = '<SYSTEM_MESSAGE>'
 export const SYSTEM_MESSAGE_CLOSE = '</SYSTEM_MESSAGE>'
+export const REQUEST_OPEN = '<USER_REQUEST>'
+export const REQUEST_CLOSE = '</USER_REQUEST>'
+export const METADATA_OPEN = '<ADDITIONAL_METADATA>'
+export const METADATA_CLOSE = '</ADDITIONAL_METADATA>'
 export const MODEL_ROLE_LINE = /^ {0,3}model[ \t]*$/
+export const USER_ROLE_LINE = /^ {0,3}user[ \t]*$/
 export const INDENTED_CODE = /^(?: {4}| {0,3}\t)/
 const FENCE_MARKER = /^ {0,3}(`{3,}|~{3,})/
 const MESSAGE_HEADER =
-  /^\[Message\] (?:timestamp=\S+ )?sender=(\S+) (?:priority=\S+ )?content=(.+)$/
+  /^\[Message\] (?:timestamp=\S+ )?sender=(\S+) (?:priority=(\S+) )?content=(.+)$/
 const TASK_RESULT_HEAD =
   /^Task id "([^"\r\n]+)" (finished|was canceled|was cancelled|failed|timed out)(?: with (?:result|error):([^\r\n]*)|\.)?$/
 const TASK_SENDER = /^(?:[^\s/]+\/)?task-\d+$/
@@ -19,6 +24,8 @@ const DURATION_LINE = /^Duration:[ \t]*((?:\d+(?:\.\d+)?(?:ms|us|\u00b5s|ns|[hms
 const EXIT_CODE_LINE = /^Command exited with code (-?\d+)\.?[ \t]*$/
 const TIMED_OUT_LINE = /^Command timed out\b/
 const CANCELED_LINE = /^Tool execution was canceled\.?[ \t]*$/
+const SUBAGENT_IDLE_HEAD = /^Subagent\s+[A-Za-z0-9-]+\s+has gone idle\./i
+const SUBAGENT_SENDER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const LOG_LINE = /^Log:[ \t]*file:\/\//
 const COMMAND_OUTPUT_LINE = /^Command output:[ \t]*$/
 const OUTPUT_PREVIEW_PREFIX = "The tool's output was truncated due to being too long."
@@ -30,6 +37,7 @@ export type TaskNoticeHeader =
   | { kind: 'task-result'; verb: TaskVerb; inlineDetail: string }
   | { kind: 'still-running'; after: string }
   | { kind: 'tasks-stopped' }
+  | { kind: 'subagent-callback' }
 export function findNonBlank(lines: string[], from: number, bound: number, step: 1 | -1): number {
   for (let i = from; step > 0 ? i < bound : i >= bound; i += step) {
     if (lines[i]!.trim()) {
@@ -93,7 +101,7 @@ export function parseTaskNoticeHeader(line: string): TaskNoticeHeader | null {
   if (!envelope) {
     return null
   }
-  const [, sender, content] = envelope
+  const [, sender, priority, content] = envelope
   const taskResult = TASK_RESULT_HEAD.exec(content!)
   if (taskResult && taskResult[1] === sender) {
     const v = taskResult[2]!
@@ -111,7 +119,14 @@ export function parseTaskNoticeHeader(line: string): TaskNoticeHeader | null {
   if (stillRunning) {
     return { kind: 'still-running', after: stillRunning[1]! }
   }
-  return sender === 'system' && TASKS_STOPPED_HEAD.test(content!) ? { kind: 'tasks-stopped' } : null
+  if (sender === 'system') {
+    if (TASKS_STOPPED_HEAD.test(content!)) {
+      return { kind: 'tasks-stopped' }
+    }
+    return SUBAGENT_IDLE_HEAD.test(content!) ? { kind: 'subagent-callback' } : null
+  }
+  const subagentSender = priority !== undefined || SUBAGENT_SENDER.test(sender!)
+  return subagentSender && !TASK_SENDER.test(sender!) ? { kind: 'subagent-callback' } : null
 }
 const makeClose = (line: number, endedWithModel = false, truncated = false, bodyEnd = line) => ({
   line,
@@ -205,6 +220,9 @@ export function summarizeTaskNotice(
   bodyStart: number,
   bodyEnd: number
 ): string {
+  if (header.kind === 'subagent-callback') {
+    return ''
+  }
   if (header.kind !== 'task-result') {
     return header.kind === 'still-running'
       ? `Background command is still running after ${header.after}.`

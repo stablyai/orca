@@ -1,4 +1,8 @@
 import { TERMINAL_HTTP_URL_MAX_LENGTH } from './terminal-http-link-limits'
+import {
+  hasHttpUrlWordBoundary,
+  readUnderscoreEmphasisOpener
+} from './terminal-http-url-extraction'
 import { translateLineWithColumns, type WrappedLogicalLine } from './wrapped-terminal-link-ranges'
 import type { TerminalLinkBuffer, TerminalLinkBufferLine } from './terminal-link-buffer'
 
@@ -8,6 +12,7 @@ const HTTP_STATUS_ROW_PATTERN = /^HTTP\/\d(?:\.\d)?:\d{3}(?:\s|$)/i
 const VERTICAL_LAYOUT_FRAME_PATTERN = /[│┃║╎╏┆┇┊┋|]/
 const EMPTY_LABEL_ROW_PATTERN = /^[^\s:][^:]*:$/
 const LABEL_WITH_SPACING_ROW_PATTERN = /^[^\s:][^:]*:\s/
+const LIST_VALUE_URL_ROW_PATTERN = /^ *[^\s:][^:]*:\s+https?:\/\/[^\s/?#]+[/?#]\S*$/i
 const NON_BLANK_ROW_PATTERN = /\S/
 const SINGLE_TOKEN_ROW_PATTERN = /^ *\S+\s*$/
 
@@ -58,15 +63,6 @@ function firstCellWidth(row: TrimmedTranslatedLine, padding: number): number {
   return nextColumn === undefined ? 0 : nextColumn - firstColumn
 }
 
-function isAsciiWordCode(code: number): boolean {
-  return (
-    (code >= 48 && code <= 57) ||
-    (code >= 65 && code <= 90) ||
-    code === 95 ||
-    (code >= 97 && code <= 122)
-  )
-}
-
 function findHttpSchemeIndex(text: string): number {
   let searchStart = text.search(/\S+\s*$/)
   if (searchStart === -1) {
@@ -78,7 +74,7 @@ function findHttpSchemeIndex(text: string): number {
       return -1
     }
     const schemeIndex = searchStart + relativeIndex
-    if (schemeIndex === 0 || !isAsciiWordCode(text.charCodeAt(schemeIndex - 1))) {
+    if (hasHttpUrlWordBoundary(text, schemeIndex)) {
       return schemeIndex
     }
     searchStart = schemeIndex + 1
@@ -90,11 +86,9 @@ function rowsCanContinueAtTerminalEdge(
   row: TrimmedTranslatedLine,
   nextRow: TrimmedTranslatedLine,
   padding: number,
-  rightPadding: number
+  rightPadding: number,
+  listValueColumn: number | undefined
 ): boolean {
-  if (rightPadding > 0 && !row.hasWrittenRightPadding) {
-    return false
-  }
   // A cursor-positioned label is not continuation evidence even after an edge-ending URL.
   // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView (Chrome 74) has no Array#at
   const nextColumnAfterText: number | undefined = nextRow.columns[nextRow.columns.length - 1]
@@ -110,6 +104,17 @@ function rowsCanContinueAtTerminalEdge(
   }
   // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView (Chrome 74) has no Array#at
   const columnAfterText: number | undefined = row.columns[row.columns.length - 1]
+  // PowerShell lists never write the last column and align a wrapped value under its first character.
+  if (
+    padding === listValueColumn &&
+    columnAfterText === row.lineLength - 1 &&
+    SINGLE_TOKEN_ROW_PATTERN.test(nextRow.text)
+  ) {
+    return true
+  }
+  if (rightPadding > 0 && !row.hasWrittenRightPadding) {
+    return false
+  }
   const rightEdge = row.lineLength - rightPadding
   if (
     columnAfterText === undefined ||
@@ -184,6 +189,11 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
       continue
     }
 
+    const listValueColumn = LIST_VALUE_URL_ROW_PATTERN.test(start.text)
+      ? start.columns[schemeIndex]
+      : undefined
+    // Keep any leading `_` emphasis opener so the URL scanner trims the matching closer on the last row.
+    const openerLength = readUnderscoreEmphasisOpener(start.text, schemeIndex).length
     let text = ''
     let exceedsLengthLimit = false
     const rows: WrappedLogicalLine['rows'] = []
@@ -203,17 +213,18 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
           getTranslatedLine(rowY - 1)!,
           translated,
           continuationPadding,
-          rightPadding
+          rightPadding,
+          listValueColumn
         )
       ) {
         break
       }
       const fragmentStartIndex =
-        rowY === startY ? schemeIndex : line.isWrapped ? 0 : continuationPadding
+        rowY === startY ? schemeIndex - openerLength : line.isWrapped ? 0 : continuationPadding
       const fragment = translated.text.slice(fragmentStartIndex)
       const whitespaceIndex = fragment.search(/\s/)
       const possibleUrlFragmentLength = whitespaceIndex === -1 ? fragment.length : whitespaceIndex
-      if (text.length + possibleUrlFragmentLength > TERMINAL_HTTP_URL_MAX_LENGTH) {
+      if (text.length - openerLength + possibleUrlFragmentLength > TERMINAL_HTTP_URL_MAX_LENGTH) {
         exceedsLengthLimit = true
         break
       }

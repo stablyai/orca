@@ -49,7 +49,8 @@ export function syncGuestAnnotationViewportBridge({
       kind: 'annotation' as const,
       isFixed: item.target.isFixed === true,
       rectPage: item.target.rectPage,
-      rectViewport: item.target.rectViewport
+      rectViewport: item.target.rectViewport,
+      targetId: item.page.capturedAt
     }))
   })
   const selectionMarkers = selectedPayloads.map((item, index) => ({
@@ -59,7 +60,8 @@ export function syncGuestAnnotationViewportBridge({
     kind: 'selection' as const,
     isFixed: item.target.isFixed === true,
     rectPage: item.target.rectPage,
-    rectViewport: item.target.rectViewport
+    rectViewport: item.target.rectViewport,
+    targetId: item.page.capturedAt
   }))
   // One marker over the cap would reject the whole sync, pending card tracking included.
   const markers = [...selectionMarkers, ...annotationMarkers].slice(

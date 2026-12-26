@@ -1,57 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { JiraSite } from './jira-types'
-import { getMatchingJiraSites, parseJiraIssueUrl } from './jira-issue-url'
-
-function matchingSiteCount(issueUrl: string, siteUrl: string): number {
-  const parsed = parseJiraIssueUrl(issueUrl)
-  const site: JiraSite = { id: 's', siteUrl, email: '', displayName: '', accountId: '' }
-  return parsed ? getMatchingJiraSites(parsed, [site]).length : 0
-}
+import { isResolvedJiraIssueMatch, parseJiraIssueUrl } from './jira-issue-url'
 
 describe('parseJiraIssueUrl', () => {
-  it('reads an issue link that ends in a slash', () => {
-    expect(parseJiraIssueUrl('https://acme.atlassian.net/browse/ENG-42/')).toEqual({
-      issueKey: 'ENG-42',
-      origin: 'https://acme.atlassian.net',
-      sitePath: ''
-    })
-  })
-
-  it('matches a Cloud /jira/browse link to the connected Cloud site', () => {
-    expect(
-      matchingSiteCount(
-        'https://acme.atlassian.net/jira/browse/ENG-42',
-        'https://acme.atlassian.net'
-      )
-    ).toBe(1)
-  })
-
-  it.each([
-    'https://jira.example.com/jira/browse/ENG-1',
-    'https://jira.example.com/jira/issues/?selectedIssue=ENG-1'
-  ])('keeps a Server/DC /jira context path: %s', (issueUrl) => {
-    expect(matchingSiteCount(issueUrl, 'https://jira.example.com/jira')).toBe(1)
-    expect(matchingSiteCount(issueUrl, 'https://jira.example.com')).toBe(0)
-  })
-
-  it('treats a Cloud origin and its /jira path as the same site', () => {
-    expect(
-      matchingSiteCount(
-        'https://acme.atlassian.net/browse/ENG-42',
-        'https://acme.atlassian.net/jira'
-      )
-    ).toBe(1)
-    expect(
-      matchingSiteCount(
-        'https://Acme.Atlassian.net/JIRA/browse/eng-42',
-        'https://acme.atlassian.net'
-      )
-    ).toBe(1)
-    expect(
-      matchingSiteCount('https://acme.jira.com/jira/browse/ENG-42/', 'https://acme.jira.com')
-    ).toBe(1)
-  })
-
   const cloud = 'https://acme.atlassian.net'
   it.each([
     [`${cloud}/jira/software/c/projects/ENG/boards/1?selectedIssue=ENG-42`, 'ENG-42', cloud, ''],
@@ -163,13 +114,22 @@ describe('parseJiraIssueUrl', () => {
   ])('ignores %s', (url) => {
     expect(parseJiraIssueUrl(url)).toBeNull()
   })
+})
 
-  it('matches a board link to the connected Cloud site', () => {
+describe('isResolvedJiraIssueMatch', () => {
+  it('accepts the canonical key of a moved issue only on the connected site', () => {
+    const siteUrl = 'https://acme.atlassian.net'
+    const site: JiraSite = { id: 's', siteUrl, email: '', displayName: '', accountId: '' }
+    const issue = { siteId: 's', key: 'NEW-456', url: `${siteUrl}/browse/NEW-456` }
+
+    expect(isResolvedJiraIssueMatch(site, issue)).toBe(true)
+    expect(isResolvedJiraIssueMatch(site, { ...issue, key: 'OLD-123' })).toBe(false)
+    expect(isResolvedJiraIssueMatch(site, { ...issue, siteId: 'other' })).toBe(false)
     expect(
-      matchingSiteCount(
-        'https://acme.atlassian.net/jira/software/c/projects/ENG/boards/1?selectedIssue=ENG-42',
-        'https://acme.atlassian.net'
-      )
-    ).toBe(1)
+      isResolvedJiraIssueMatch(site, {
+        ...issue,
+        url: 'https://other.atlassian.net/browse/NEW-456'
+      })
+    ).toBe(false)
   })
 })

@@ -11,6 +11,7 @@ import {
   getVirtualRowKey,
   pruneStaleVirtualRowElementCache
 } from './virtual-rows'
+import { getVirtualRowAnchorRect } from './sticky-header-anchor'
 import { getRenderRowKey } from '../listing/render-row'
 import type { RenderRow } from '../listing/render-row'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
@@ -115,6 +116,7 @@ export function useVirtualRowMeasurementSync(args: {
   useVirtualizedScrollAnchor({
     anchorRef: scrollAnchorRef,
     getItemElementKey: getVirtualRowKey,
+    getItemElementRect: getVirtualRowAnchorRect,
     getRowKey: getRenderRowKey,
     itemElementSelector: '[data-worktree-virtual-row]',
     rows: renderRows,

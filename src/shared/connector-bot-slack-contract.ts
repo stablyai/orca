@@ -46,6 +46,31 @@ export const ConnectorBotSlackAppResponse = lazyZodSchema(() =>
 )
 export type ConnectorBotSlackAppResponse = z.infer<typeof ConnectorBotSlackAppResponse>
 
+// The answer to a setup sent with `viaOrca: true`; without a `state`, today's install link. allow:
+// Slack asks about Orca first, then the bot is added with nothing more to press. busy: another bot is
+// being added and this one wasn't started, so ask again shortly. `adminApproval`, only for a setup sent
+// with `adminRequest`: an admin has to approve this bot, and how far that is; one unknown here is as none.
+export const ConnectorBotSlackViaOrcaResponse = lazyZodSchema(() =>
+  z.union([
+    z.discriminatedUnion('state', [
+      z.object({
+        state: z.literal('allow'),
+        authorizeUrl: z.string().url(),
+        expiresAt: z.number().int().positive()
+      }),
+      z.object({ state: z.literal('adding') }),
+      z.object({ state: z.literal('busy') }),
+      z.object({ state: z.literal('installed') })
+    ]),
+    ConnectorBotSlackAppResponse.extend({
+      adminApproval: z.enum(['needed', 'requested', 'denied']).optional().catch(undefined)
+    })
+  ])
+)
+export type ConnectorBotSlackViaOrcaResponse = z.infer<typeof ConnectorBotSlackViaOrcaResponse>
+/** offer: say whether an admin has to approve the bot. send: ask them now, too. */
+export type SlackAdminRequest = 'offer' | 'send'
+
 // A paired computer's one-time code that lets another signed-in Orca account create its bot's app.
 export const ConnectorBotSlackHandOffResponse = lazyZodSchema(() =>
   z.object({
@@ -99,9 +124,24 @@ export const ConnectorBotSlackState = lazyZodSchema(() =>
 export type ConnectorBotSlackState = z.infer<typeof ConnectorBotSlackState>
 
 // GET `?team=`: that workspace's state, or with none the bot's first. `teams` lists every workspace's,
-// from a cloud with `slack.teams`.
+// from a cloud with `slack.teams`. `viaOrca`: workspaces where Orca is allowed once for all bots, and
+// how far this bot is there; one this desktop can't read is as none.
 export const ConnectorBotSlackStateResponse = lazyZodSchema(() =>
-  ConnectorBotSlackState.and(z.object({ teams: z.array(ConnectorBotSlackState).optional() }))
+  ConnectorBotSlackState.and(
+    z.object({
+      teams: z.array(ConnectorBotSlackState).optional(),
+      viaOrca: z
+        .array(
+          z.object({
+            teamId: z.string(),
+            teamName: z.string().optional(),
+            step: z.enum(['allow', 'waiting', 'adding', 'ready'])
+          })
+        )
+        .optional()
+        .catch(undefined)
+    })
+  )
 )
 export type ConnectorBotSlackStateResponse = z.infer<typeof ConnectorBotSlackStateResponse>
 
@@ -137,6 +177,10 @@ export const ConnectorBotSlackPostAsResponse = lazyZodSchema(() =>
 )
 export type ConnectorBotSlackPostAsResponse = z.infer<typeof ConnectorBotSlackPostAsResponse>
 
+// GET `…/slack/members` with this also lists the workspace's other Orca bots (never this one) as app
+// entries; the cloud ignores it before it knew the flag. Who can ask pickers leave it off.
+export const slackMembersIncludeBots = (on?: boolean): string => (on ? '&includeBots=1' : '')
+
 // complete is false when the workspace is too large to read whole, so someone may be missing.
 export const ConnectorBotSlackMembersResponse = lazyZodSchema(() =>
   z.object({
@@ -146,7 +190,8 @@ export const ConnectorBotSlackMembersResponse = lazyZodSchema(() =>
         name: z.string(),
         // Left out when they have none, or by a cloud that predates it.
         avatarUrl: optionalConnectorAvatarUrl,
-        // Another Slack app's bot user, not a person; its name already says "(app)".
+        // Another Slack app's bot user, not a person; its name already says "(app)". Another Orca bot
+        // only with includeBots.
         app: z.literal(true).optional().catch(undefined)
       })
     ),

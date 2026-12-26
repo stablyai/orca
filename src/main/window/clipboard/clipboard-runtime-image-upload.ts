@@ -16,13 +16,18 @@ function sendClipboardUploadCall(
   /** Cleanup nobody asked for: it must never wake a host Orca stopped idle. */
   background = false
 ): ReturnType<typeof callRuntimeEnvironment> {
+  // The paste itself; its later chunks only follow it.
+  const personAsked = !background && method === 'clipboard.startImageUpload'
   return (
     relayedWslHostCall(userDataPath, {
       selector: runtimeEnvironmentId,
       method,
       params,
       timeoutMs: CLIPBOARD_IMAGE_SAVE_TIMEOUT_MS,
-      background
+      background,
+      wake: !background,
+      personAsked,
+      wakeBudget: method === 'clipboard.startImageUpload' ? undefined : false
     }) ??
     callRuntimeEnvironment(
       userDataPath,
@@ -33,7 +38,7 @@ function sendClipboardUploadCall(
       undefined,
       undefined,
       // A paste is the user's own act: it may wake an idle-stopped WSL host (#46567).
-      background ? { background: true } : { wake: true }
+      background ? { background: true } : { wake: true, ...(personAsked ? { personAsked } : {}) }
     )
   )
 }

@@ -5,8 +5,7 @@ import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/ru
 import { findWslHostDeployment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { orcadMigrationDestinationFor } from '../../managed-server/lifecycle/orcad-runtime-conversion-wiring'
 import { ensureWslMoveDestinationBrowserLogins } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
-import { activeBrowserRoutePartitionOrcaProfileId } from '../../browser/routing/partitions/browser-route-partition-binding-runtime'
-import { wslHostBrowserRouteStorage } from '../../browser/routing/local-host-partitions/wsl-host-browser-route-partition'
+import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import type { WslMoveHost } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { commitRemoteOrcadMigrationCatalog } from '../../managed-server/migration/catalog/orcad-migration-catalog-client'
 import { listRemoteOrcadRepositories } from '../../managed-server/migration/linking/orcad-server-repositories'
@@ -32,7 +31,9 @@ export async function connectWslMoveHost(
   if (!service || !(await connectWslMoveHostService(service, userDataPath, distro, mode))) {
     return null
   }
-  const { environment, notCarried } = await ensureWslMoveDestinationBrowserLogins({
+  const { activeBrowserRoutePartitionOrcaProfileId, wslHostBrowserRouteStorage } =
+    await loadBrowserHub()
+  const { environment: saved, notCarried } = await ensureWslMoveDestinationBrowserLogins({
     resolveEnvironment: async () => await resolveEnvironment(userDataPath, environmentId),
     resaveConnection: () => service.resaveConnection(environmentId),
     orcaProfileId: activeBrowserRoutePartitionOrcaProfileId,
@@ -42,8 +43,10 @@ export async function connectWslMoveHost(
   if (!status.ok) {
     return null
   }
+  // A connect can start a new server; the saved id is still the last one's until this answer is stored.
+  const environment = { ...saved, runtimeId: status.result.runtimeId }
   const pairingCode = encodePairingOffer(getPreferredPairingOffer(environment))
-  const options = environment.runtimeId ? { expectedRuntimeId: environment.runtimeId } : {}
+  const options = { expectedRuntimeId: environment.runtimeId }
   const distroGuid =
     (await findWslHostDeployment(userDataPath, environmentId))?.distroId ?? undefined
   return {

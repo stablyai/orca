@@ -2,14 +2,46 @@
 // (threads.owner) is told, so the thread's next message starts a new chat.
 import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
-import type { ExternalConversationHost } from './external-conversation-host'
+import type { ExternalConversationHost, UnlinkedConversation } from './external-conversation-host'
 import {
   findLink,
+  findLinkForSession,
   removeLink,
   type ExternalConversationLinkStore,
   type LinkedConversation
 } from './external-conversation-links'
 import { refused, type ConversationKey, type Delivery } from './external-conversation-types'
+
+/** Builds an unlink notification payload for a dropped or reassigned conversation link. */
+export const unlinkedOf = (
+  key: ConversationKey,
+  bot?: { kind: string; botId: string }
+): UnlinkedConversation => ({
+  source: key.source,
+  externalId: key.externalId,
+  ...(bot?.kind === 'bot' ? { botId: bot.botId } : {})
+})
+
+/** Returns any bot conversation unlinked when `key` is relinked to `chat` (bot change or session steal). */
+export function unlinkedByRelink(
+  store: ExternalConversationLinkStore,
+  key: ConversationKey,
+  chat: Pick<LinkableChat, 'sessionId' | 'bot'>
+): UnlinkedConversation[] {
+  const out: UnlinkedConversation[] = []
+  const prior = findLink(store, key)?.link
+  if (prior?.bot?.kind === 'bot' && chat.bot?.botId !== prior.bot.botId) {
+    out.push(unlinkedOf(prior, prior.bot))
+  }
+  const evicted = findLinkForSession(store, chat.sessionId)?.link
+  if (
+    evicted?.bot?.kind === 'bot' &&
+    (evicted.source !== key.source || evicted.externalId !== key.externalId)
+  ) {
+    out.push(unlinkedOf(evicted, evicted.bot))
+  }
+  return out
+}
 
 export class GoneChats {
   constructor(
@@ -18,6 +50,7 @@ export class GoneChats {
       /** The cloud frees a thread whose chat is gone (its hello lists threads.owner). */
       freesGoneChats?: () => boolean
       released: (dropped: LinkedConversation) => void
+      onUnlinked?: (dropped: UnlinkedConversation) => void
     }
   ) {}
 
@@ -28,6 +61,8 @@ export class GoneChats {
       return delivered
     }
     if (!this.deps.freesGoneChats?.()) {
+      const linked = findLink(this.deps.store, key)?.link
+      this.deps.onUnlinked?.(unlinkedOf(key, linked?.bot))
       return refused('agent_not_reachable')
     }
     this.release(key)
@@ -39,6 +74,8 @@ export class GoneChats {
     const dropped = removeLink(this.deps.store, key)
     if (dropped) {
       this.deps.released(dropped)
+    } else {
+      this.deps.onUnlinked?.(unlinkedOf(key))
     }
   }
 

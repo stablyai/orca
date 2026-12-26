@@ -1,6 +1,6 @@
 // Electron-free: shared by the identity worker and its hook-server client.
 import type { AgentProviderKey } from './agent-provider-key'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type AgentIdentityWorkerRequest =
   | { id: number; kind: 'identify'; path: string; key: AgentProviderKey }
@@ -14,7 +14,7 @@ export const REVERSE_LOOKUP_UNAVAILABLE = { unavailable: 'reverse-index' } as co
 export type ReverseLookupUnavailable = typeof REVERSE_LOOKUP_UNAVAILABLE
 
 export function isReverseLookupUnavailable(value: unknown): value is ReverseLookupUnavailable {
-  return isRecord(value) && value.unavailable === 'reverse-index'
+  return isPlainRecord(value) && value.unavailable === 'reverse-index'
 }
 
 /** `identify` answers the committed id, or null for an unlinked key in a read-only file. */

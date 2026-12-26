@@ -10,7 +10,6 @@ import {
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { recordRuntimeEnvironmentUsage } from '../../../../shared/remote-runtime/host-store/runtime-environment-usage-record'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribeRemoteRuntimeTransport } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import type { RemoteRuntimeTransportSubscription } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hint'
@@ -23,15 +22,13 @@ import {
   runtimeEnvironmentRevisionFailure
 } from './runtime-environment-revision-guard'
 import { supportsSharedControl } from '../connections/runtime-environment-shared-control-support'
-import {
-  sendRemoteRuntimeRequestAbortable,
-  sendRemoteRuntimeSharedControlRequestAbortable
-} from './runtime-environment-abortable-requests'
+import { sendRemoteRuntimeSharedControlRequestAbortable } from './runtime-environment-abortable-requests'
 import {
   getRemoteRuntimeSharedControlDiagnostics,
   subscribeRemoteRuntimeSharedControlRequest
 } from '../connections/runtime-environment-request-connections'
 import { sendSupportRoutedCallOnRuntime } from './runtime-environment-runtime-pinned-send'
+import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
 
 type SupportRoute = {
   environment: KnownRuntimeEnvironment
@@ -115,18 +112,7 @@ export function executeSupportRoutedCall(
     unsupported: (route) =>
       args.expectedRuntimeId !== undefined
         ? sendSupportRoutedCallOnRuntime(route, args, args.expectedRuntimeId, 'one-shot')
-        : sendRemoteRuntimeRequestAbortable(
-            route.connection,
-            args.method,
-            args.params,
-            args.timeoutMs,
-            args.envelope,
-            args.signal,
-            ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
-            args.prepareRequest,
-            args.prepareGuard,
-            args.responseTimeoutMs
-          ),
+        : sendDesktopOneShotRequest(route.connection, args),
     markUsed: (environmentId, response) => {
       if (response.ok && args.recordUsage !== false) {
         const { runtimeId } = response._meta
@@ -145,8 +131,11 @@ export async function subscribeSupportRoutedRuntimeEnvironment(args: {
   callbacks: SubscriptionCallbacks
   isCurrent: () => boolean
   signal?: AbortSignal
+  /** Not the user's: neither the stream nor its cleanup is use, and it stamps no "last used". */
+  background?: boolean
 }): Promise<RemoteRuntimeTransportSubscription> {
-  let markedUsed = false
+  // A background stream is never use, so it is never "last used" either.
+  let markedUsed = args.background === true
   let supportOutcome: SupportRoute['outcome'] | null = null
   const callbacks = subscriptionCallbacks(args, () => {
     if (
@@ -174,7 +163,8 @@ export async function subscribeSupportRoutedRuntimeEnvironment(args: {
         args.params,
         args.timeoutMs,
         callbacks,
-        args.signal
+        args.signal,
+        args.background ? { idlePassive: true } : undefined
       )
     },
     unsupported: (route) => {
@@ -185,7 +175,11 @@ export async function subscribeSupportRoutedRuntimeEnvironment(args: {
         args.params,
         args.timeoutMs,
         callbacks,
-        { clientCapabilities: ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES, signal: args.signal }
+        {
+          clientCapabilities: ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+          signal: args.signal,
+          ...(args.background ? { idlePassive: true } : {})
+        }
       )
     }
   })

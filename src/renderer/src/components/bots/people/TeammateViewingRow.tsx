@@ -75,7 +75,10 @@ export function TeammateViewingRow({
         <TooltipContent>{t('bots.people.backTip', 'Back (Esc)')}</TooltipContent>
       </Tooltip>
       {rightSidebarOpen ? null : (
-        <div className="w-[calc(40px+var(--window-controls-width,0px))] shrink-0 [-webkit-app-region:no-drag]" />
+        <div
+          data-window-controls-inset=""
+          className="w-[calc(40px+var(--window-controls-width,0px))] shrink-0 [-webkit-app-region:no-drag]"
+        />
       )}
     </div>
   )

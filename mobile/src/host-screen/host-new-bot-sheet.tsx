@@ -1,8 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
-import { MobileNewBotSheet } from '../bots/MobileNewBotSheet'
-import { newBotComputers } from '../bots/new-bot-computers'
-import { useOpenBotHome } from '../bots/use-open-bot-home'
+import { MobileNewBotSheet } from '../bots/create/MobileNewBotSheet'
+import { newBotComputers } from '../bots/create/new-bot-computers'
+import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { newBotTargetClient } from './new-bot-target-client'
 import type { HostScreenController } from './use-host-screen-controller'
@@ -60,7 +60,7 @@ export function HostNewBotSheet({ controller }: { controller: HostScreenControll
         })
       }}
       onCreated={(bot, computer) => {
-        newBot.created()
+        newBot.created(computer.hostId)
         if (collapseEpochRef.current !== epoch) {
           return
         }

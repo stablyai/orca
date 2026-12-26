@@ -1,23 +1,43 @@
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
-/** Presentation actions use terminal entityId for backed tabs, unified ID for rowless structured chats. */
-export function findRenamableUnifiedTab(
+function findUnifiedTabForPresentation(
   unifiedTabsByWorktree: Record<string, Tab[]>,
-  tabId: string
+  tabId: string,
+  includeRoom: boolean
 ): Tab | undefined {
-  let agentSession: Tab | undefined
+  let fallback: Tab | undefined
   for (const tabs of Object.values(unifiedTabsByWorktree)) {
     for (const entry of tabs) {
       if (entry.contentType === 'terminal' && entry.entityId === tabId) {
         return entry
       }
-      if (!agentSession && entry.contentType === 'agent-session' && entry.id === tabId) {
-        agentSession = entry
+      if (
+        !fallback &&
+        entry.id === tabId &&
+        (entry.contentType === 'agent-session' || (includeRoom && entry.contentType === 'room'))
+      ) {
+        fallback = entry
       }
     }
   }
-  return agentSession
+  return fallback
+}
+
+/** Presentation actions use terminal entityId for backed tabs, unified ID for rowless structured chats. */
+export function findRenamableUnifiedTab(
+  unifiedTabsByWorktree: Record<string, Tab[]>,
+  tabId: string
+): Tab | undefined {
+  return findUnifiedTabForPresentation(unifiedTabsByWorktree, tabId, false)
+}
+
+/** Color actions also accept bot-group room tabs by unified ID; room names stay host-owned. */
+export function findColorableUnifiedTab(
+  unifiedTabsByWorktree: Record<string, Tab[]>,
+  tabId: string
+): Tab | undefined {
+  return findUnifiedTabForPresentation(unifiedTabsByWorktree, tabId, true)
 }
 
 /** Single-pass index matching `findRenamableUnifiedTab` precedence (first terminal entityId, else first agent-session id). */

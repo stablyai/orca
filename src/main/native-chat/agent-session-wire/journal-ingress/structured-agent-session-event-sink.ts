@@ -7,14 +7,10 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type {
-  AgentSessionPromptSuggestion,
-  AgentSessionTurnActivity
-} from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionPromptSuggestion } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import * as dispatch from './structured-agent-session-dispatch'
-export type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalTimelineItemResolution } from '../../agent-session-journal/writing/journal-timeline-resolution'
 import type { JournalStepOutcome } from '../../agent-session-journal/writing/journal-writer-step'
@@ -179,7 +175,7 @@ export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSi
 export type StructuredAgentSessionEventTarget = {
   journal: SqlAgentSessionJournal
   fence: number
-  publish: (activity?: AgentSessionTurnActivity | null, renewActivity?: boolean) => void
+  publish: dispatch.StructuredAgentSessionTargetPublish
   publishPromptSuggestion?: (suggestion: AgentSessionPromptSuggestion | null) => void
   publishContextUsage?: (contextUsage: AgentSessionContextUsage | null) => void
   /** Who is subscribed; `read` runs only when one of them can take what it reads. Null for nobody. */
@@ -187,6 +183,7 @@ export type StructuredAgentSessionEventTarget = {
   publishLiveText?: (read: LiveTextRead) => void
   /** Turn rows any writer's commit left terminal on this journal. */
   observeSettledTurns?: (listener: (turnItemIds: readonly string[]) => void) => () => void
+  onCompacted?: () => void
 }
 
 export type DeferredStructuredAgentSessionEventSink = {
@@ -237,6 +234,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
 }): DeferredStructuredAgentSessionEventSink {
   const exit = new exits.StructuredAgentSessionExitObservation()
   const rootExit = new exits.StructuredAgentSessionRootExitReceipt()
+  rootExit.listen(() => (exit.rootExited = true))
   const watermarks = { ...DEFAULT_WATERMARKS, ...deps.watermarks }
   const failed = (error: unknown): void => {
     deps.logger.error('writing provider events to the chat journal failed', {
@@ -247,7 +245,6 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
     deps.onFailed?.(error)
   }
   const queue = new StructuredAgentSessionSinkQueue({ ...deps, watermarks, onFailed: failed })
-  const resolvedAppend = createStructuredAgentSessionResolvedAppend(queue)
 
   const appendLifecycleBatch = (
     settlementId: string,
@@ -272,7 +269,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
     queue.submit({
       bytes: 1,
       publicationKey: dispatch.structuredPublishKey(o),
-      run: (bound) => bound.publish(undefined, o.activity !== false)
+      run: (bound) => bound.publish(undefined, o.queueOnly ? 'queue-only' : o.activity !== false)
     })
 
   const appendItem = createStructuredAgentSessionItemAppend(queue)
@@ -296,7 +293,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
       appendItem: (identity, body, options, onCommitted) =>
         void appendItem(identity, body, options, onCommitted),
       tryAppendItem: appendItem,
-      ...resolvedAppend,
+      ...createStructuredAgentSessionResolvedAppend(queue),
       ...createStructuredAgentSessionTransitionMembers(queue),
       journalEpoch: queue.journalEpoch,
       observeSettledTurns: queue.observeSettledTurns,

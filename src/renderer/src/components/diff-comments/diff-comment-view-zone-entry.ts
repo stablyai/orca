@@ -105,13 +105,11 @@ export function createDraftZoneDelegate(
       return
     }
     initialized = true
-    // Automatic reopens take focus and caret back only from a card that owned them at teardown.
-    if (restore && !(restore.focused && document.activeElement === document.body)) {
-      return
+    // Restoring the caret must not reclaim focus from another control or scroll the diff.
+    if (!restore || (restore.focused && document.activeElement === document.body)) {
+      textarea.focus(restore ? { preventScroll: true } : undefined)
     }
-    // An automatic reopen after an agent edit must not scroll the diff back to the draft.
-    textarea.focus(restore ? { preventScroll: true } : undefined)
-    if (restore?.selection) {
+    if (restore?.focused && restore.selection) {
       textarea.setSelectionRange(...restore.selection)
     }
   }

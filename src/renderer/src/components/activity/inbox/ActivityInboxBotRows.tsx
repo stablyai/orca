@@ -9,14 +9,13 @@ import {
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import { botRefKey } from '@/lib/bot-hosts'
 import { readBotItemsSeen } from '@/lib/bot-items-seen'
-import { useBotItems, type BotItemsRead } from '@/components/bots/items/use-bot-items'
-import { BotItemsReadFailed } from '@/components/bots/items/BotItemsReadFailed'
+import { useBotNeedsYouItems, type BotNeedsYouItemsRead } from './use-bot-needs-you-items'
+import { BotItemsReadFailed } from '@/components/bots/items/list/BotItemsReadFailed'
 import { useAppStore } from '@/store'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
-import { useBotItemsSeenMark } from '@/components/bots/items/use-bot-items-seen-mark'
+import { useBotItemsSeenMark } from '@/components/bots/items/list/use-bot-items-seen-mark'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotChangeKind } from '../../../../../shared/bots/bot-change-scope'
-import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
+import { parseBotItemEventId, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   readActivityInboxBots,
   subscribeToBotsAndSeen,
@@ -25,8 +24,6 @@ import {
 import { botItemsInNeedsYou } from './activity-inbox-bot-item-reads'
 import { useLiveAccessRequests } from './use-live-access-requests'
 
-// Inbox rows show Needs you items only, never worker badges, so worker notices do not need item re-reads.
-const INBOX_ITEMS_KINDS: readonly BotChangeKind[] = ['items']
 const MAX_TIMER_MS = 2 ** 31 - 1
 
 // A primitive key, so the external-store snapshot is stable between notifications.
@@ -74,12 +71,12 @@ export type BotItemsNeedingYou = {
    *  may drop marks. */
   current: boolean
   /** The list read `items` and `open` come from: `current` is checked against the store again before it decides. */
-  source: BotItemsRead | null
+  source: BotNeedsYouItemsRead | null
 }
 
 /**
- * Reads one bot's items while Activity is open, through the same shared read as its Items tab (one read per
- * bot, re-read on item notices only), and reports those in Needs you. A failed read offers Retry.
+ * Reads one bot's Needs you items while Activity is open, shared between ActivityInbox and the rail's mark
+ * pruner (one read per bot, re-read on item notices only). A failed read offers Retry.
  */
 export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotItemsReader({
   bot,
@@ -94,9 +91,8 @@ export const ActivityInboxBotItemsReader = React.memo(function ActivityInboxBotI
   /** Off for the rail's pruner: a list the open inbox holds is current, so only notices re-read it. */
   rereadHeld?: boolean
 }): React.JSX.Element | null {
-  const { read, state, refreshFailed, landed, pending, retry } = useBotItems(
+  const { read, state, refreshFailed, landed, pending, retry } = useBotNeedsYouItems(
     bot,
-    INBOX_ITEMS_KINDS,
     rereadHeld
   )
   const key = botRefKey(bot)

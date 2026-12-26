@@ -1,6 +1,5 @@
 import { createHash, type Hash } from 'node:crypto'
 import type Database from '../../../sqlite/sync-database'
-import { isRecord } from '../documents/profile-state-document-validation'
 import {
   AUTOMATION_RUNS_ARRAY,
   AUTOMATION_RUNS_DOMAIN,
@@ -11,6 +10,7 @@ import {
 import { compactAutomationRunsDocument } from './profile-state-automation-runs-storage'
 import { parseAutomationRunIdentity } from './profile-state-automation-runs-validation'
 import type { ValidatedAutomationRunPatchEntry } from './profile-state-automation-runs-patch-codec'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const LOOKUP_CHUNK_SIZE = 256
 const MIN_CHECKPOINT_STRIDE = 64
@@ -136,7 +136,7 @@ export function readAutomationRunsRowCount(db: Database.Database): number {
   const row = db
     .prepare(`SELECT COUNT(*) AS count FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}`)
     .get()
-  return isRecord(row) && typeof row.count === 'number' ? row.count : 0
+  return isPlainRecord(row) && typeof row.count === 'number' ? row.count : 0
 }
 
 /** O(log n) index-only bounds check using two scalar subqueries so SQLite searches, never scans. */
@@ -151,7 +151,7 @@ export function matchesCachedAutomationRunsOrdinalBounds(
         (SELECT MAX(ordinal) FROM ${PROFILE_STATE_AUTOMATION_RUNS_TABLE}) AS maxOrdinal`
     )
     .get()
-  if (!isRecord(row)) {
+  if (!isPlainRecord(row)) {
     return false
   }
   const minOrdinal = typeof row.minOrdinal === 'number' ? row.minOrdinal : null

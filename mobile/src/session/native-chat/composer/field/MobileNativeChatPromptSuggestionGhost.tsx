@@ -12,6 +12,10 @@ import { feedback, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
+import {
+  PromptSuggestionSwipeOverflow,
+  promptSuggestionSwipeStyle
+} from './PromptSuggestionSwipeOverflow'
 import { hitTarget } from '../../../../ui/theme/tokens'
 
 const EXPANDED_SUGGESTION_MAX_LINES = 3
@@ -69,7 +73,7 @@ export function MobileNativeChatPromptSuggestionGhost({
         </View>
       </View>
       {/* Outside the clipped overlay so the whole box takes taps over the field; RNW ignores hitSlop. */}
-      <View ref={keepsField} style={styles.accept}>
+      <View ref={keepsField} style={[styles.accept, promptSuggestionSwipeStyle]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('chat.composer.acceptPromptSuggestion', 'Accept suggestion')}
@@ -83,6 +87,7 @@ export function MobileNativeChatPromptSuggestionGhost({
             </Animated.View>
           </Animated.View>
         </Pressable>
+        <PromptSuggestionSwipeOverflow />
       </View>
     </>
   )

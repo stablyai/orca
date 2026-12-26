@@ -4,6 +4,7 @@ import { SettingsBackButton, SettingsSubpageHeading } from '../navigation/Settin
 import React, { useEffect, useRef, useState } from 'react'
 import { Ellipsis, Loader2, LogOut, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -12,10 +13,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
-import { botToolErrorMessage } from '@/components/bots/bot-tools-client'
+import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
+import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import type { BotToolProblem } from '../../../../../shared/bot-tools'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -212,6 +213,7 @@ export function McpServerPage({
   const [checkedConnection, setCheckedConnection] = useState(false)
   const [headerPromptCount, setHeaderPromptCount] = useState(0)
   const [removing, setRemoving] = useState(false)
+  const mounted = useMountedRef()
   const removingRef = useRef(false)
   const server = list?.servers.find((entry) => entry.id === serverId)
   const title = server ? mcpServerTitle(server.name) : null
@@ -231,14 +233,11 @@ export function McpServerPage({
     }
   }, [gone, onBack])
 
+  const backLabel = t('settings.mcpServers.backToList', 'Back to MCP servers')
   if (!server || !list) {
     return (
       <div className="space-y-3 px-1" role="status">
-        <SettingsSubpageHeading
-          title={fallbackTitle}
-          label={t('settings.mcpServers.backToList', 'Back to MCP servers')}
-          onBack={onBack}
-        />
+        <SettingsSubpageHeading title={fallbackTitle} label={backLabel} onBack={onBack} />
         {error ? (
           <>
             <p className="text-sm text-destructive">{error}</p>
@@ -281,7 +280,9 @@ export function McpServerPage({
           return
         }
         await removeMcpServer(target, server.id)
-        onBack()
+        if (mounted.current) {
+          onBack()
+        }
         void showMcpServerChangeToast(
           target,
           t('settings.mcpServers.toast.removed', '{{name}} removed', { name })
@@ -313,10 +314,7 @@ export function McpServerPage({
         </div>
       ) : null}
       <div className="flex items-center gap-4 pb-2">
-        <SettingsBackButton
-          label={t('settings.mcpServers.backToList', 'Back to MCP servers')}
-          onBack={onBack}
-        />
+        <SettingsBackButton label={backLabel} onBack={onBack} />
         <BotToolLogo name={server.name} detail={server.detail} size="lg" />
         <div className="min-w-0 space-y-1">
           <h2 className="truncate text-2xl leading-tight font-semibold" title={title ?? undefined}>

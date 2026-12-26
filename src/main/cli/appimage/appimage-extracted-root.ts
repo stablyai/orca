@@ -246,7 +246,7 @@ async function extractAppImageGeneration(
   descriptor: AppImageDescriptor
 ): Promise<boolean> {
   const namespacePath = dirname(root.rootPath)
-  await mkdir(namespacePath, { recursive: true })
+  await mkdir(namespacePath, { recursive: true, mode: 0o700 })
   const stagingPath = await mkdtemp(join(namespacePath, EXTRACTION_STAGING_PREFIX))
   const stopTracking = trackAppImageExtraction(stagingPath)
   try {

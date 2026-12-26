@@ -1,4 +1,5 @@
 import { posix, win32 } from 'node:path'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import type {
@@ -37,9 +38,10 @@ function createBaseWorktreeRow(repo: Repo, worktree: Worktree, scannedAt: number
     path: worktree.path,
     branch: worktree.branch,
     isMainWorktree: worktree.isMainWorktree,
+    ...(isFolderRepo(repo) ? { isFolder: true } : {}),
     isRemote: Boolean(repo.connectionId),
     isSparse: worktree.isSparse === true,
-    canDelete: !worktree.isMainWorktree,
+    canDelete: !worktree.isMainWorktree && !worktree.locked,
     lastActivityAt: worktree.lastActivityAt,
     scannedAt
   }
@@ -71,12 +73,13 @@ export function createScannedWorkspaceSpaceRow(
   scannedAt: number,
   scan: WorkspaceSpaceDirectoryScanResult
 ): WorkspaceSpaceWorktree {
+  const base = createBaseWorktreeRow(repo, worktree, scannedAt)
   return {
-    ...createBaseWorktreeRow(repo, worktree, scannedAt),
+    ...base,
     status: 'ok',
     error: null,
     sizeBytes: scan.sizeBytes,
-    reclaimableBytes: worktree.isMainWorktree ? 0 : scan.sizeBytes,
+    reclaimableBytes: base.canDelete ? scan.sizeBytes : 0,
     skippedEntryCount: scan.skippedEntryCount,
     topLevelItems: scan.topLevelItems,
     omittedTopLevelItemCount: scan.omittedTopLevelItemCount,

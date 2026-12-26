@@ -13,6 +13,11 @@ export function initializeBrowserClientHostId(profileDirectory: string): void {
   browserHostClientId = readOrCreateBrowserHostClientId(profileDirectory)
 }
 
+/** Read the resolved host identity without minting a process-local fallback before startup. */
+export function peekBrowserClientHostId(): string | null {
+  return browserHostClientId
+}
+
 /** Isolated so windows can read host identity without loading the client-host runtime graph. */
 export function getBrowserClientHostId(): string {
   // A process-local fallback permits hosting, but cannot preserve tabs across relaunch.

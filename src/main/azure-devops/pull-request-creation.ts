@@ -4,7 +4,6 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
-import { Buffer } from 'node:buffer'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult
@@ -13,6 +12,7 @@ import {
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
 } from '../../shared/source-control/hosted-review/hosted-review-refs'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   HostedReviewApiRequestError,
   requestHostedReviewJson
@@ -21,11 +21,14 @@ import { readHostedPullRequestTemplate } from '../source-control/pull-request-te
 import {
   AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS,
   azureDevOpsApiVersionForOrigin,
+  azureDevOpsAuthHeadersForUrl,
+  getAzureDevOpsAuthConfig,
   recordAzureDevOpsApiVersionRejection,
   resolveAzureDevOpsGitApiBaseUrl
 } from './azure-devops-api-request'
 import { getAzureDevOpsPullRequestForBranch } from './client'
 import { mapAzureDevOpsPullRequest, type RawAzureDevOpsPullRequest } from './pull-request-mappers'
+import { getRepository } from './repository-lookup'
 import { getAzureDevOpsRepoRef, type AzureDevOpsRepoRef } from './repository-ref'
 
 const CREATE_REQUEST_TIMEOUT_MS = 60_000
@@ -52,17 +55,6 @@ function getAuthConfig(): AzureDevOpsCreateAuthConfig {
 export function isAzureDevOpsReviewCreationAuthenticated(): boolean {
   const config = getAuthConfig()
   return Boolean(config.pat || config.accessToken)
-}
-
-function authHeaders(config: AzureDevOpsCreateAuthConfig): Record<string, string> {
-  if (config.accessToken) {
-    return { Authorization: `Bearer ${config.accessToken}` }
-  }
-  if (config.pat) {
-    const encoded = Buffer.from(`${config.username ?? ''}:${config.pat}`).toString('base64')
-    return { Authorization: `Basic ${encoded}` }
-  }
-  return {}
 }
 
 function apiUrl(repo: AzureDevOpsRepoRef, path: string): URL {
@@ -106,12 +98,8 @@ function azureBranchRef(branch: string): string {
   return `refs/heads/${branch.replace(/^refs\/heads\//, '')}`
 }
 
-function apiErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 function classifyCreateError(error: unknown): CreateHostedReviewResult {
-  const message = apiErrorMessage(error)
+  const message = errorMessage(error)
   if (message) {
     console.warn('createAzureDevOpsPullRequest failed:', message)
   }
@@ -128,7 +116,7 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
       ok: false,
       code: 'auth_required',
       error:
-        'Create PR failed: Azure DevOps is not authenticated. Next step: set ORCA_AZURE_DEVOPS_TOKEN in this environment.',
+        'Create PR failed: Azure DevOps is not authenticated. Next step: set ORCA_AZURE_DEVOPS_TOKEN in this environment (and ORCA_AZURE_DEVOPS_API_BASE_URL for self-hosted servers).',
       reason: 'auth_required'
     }
   }
@@ -255,12 +243,17 @@ export async function createAzureDevOpsPullRequest(
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',
-          ...authHeaders(getAuthConfig())
+          ...azureDevOpsAuthHeadersForUrl(
+            resolveAzureDevOpsGitApiBaseUrl(repo),
+            getAzureDevOpsAuthConfig()
+          )
         },
         body: JSON.stringify(requestBody)
       }
     )
-    const created = mapAzureDevOpsPullRequest(raw, 'neutral', repo.webBaseUrl)
+    // The API host may not serve web pages, so ask the server for the repository's own link.
+    const { webBaseUrl } = raw._links?.web?.href ? repo : await getRepository(repo)
+    const created = mapAzureDevOpsPullRequest(raw, 'neutral', webBaseUrl)
     if (created) {
       return { ok: true, number: created.number, url: created.url }
     }

@@ -5,14 +5,18 @@ import {
   resolveNativeChatAppearanceSettings
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { useAppStore } from '../../../store/index'
-import { chatFontSizeForAction, type ChatFontSizeAction } from './native-chat-font-size'
+import {
+  chatFontSizeForAction,
+  nativeChatOwnsFontZoom,
+  type ChatFontSizeAction
+} from './native-chat-font-size'
 import { writeNativeChatAppearance } from './native-chat-appearance-write'
 
 export function writeNativeChatFontSize(action: Exclude<ChatFontSizeAction, null>): Promise<void> {
   if (!isMainWindow()) {
     const state = useAppStore.getState()
     const appearance = state.settings?.nativeChatAppearance
-    if (appearance?.matchTerminalInterface) {
+    if (!nativeChatOwnsFontZoom(appearance)) {
       return Promise.resolve()
     }
     const current =

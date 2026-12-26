@@ -8,7 +8,7 @@ import {
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 /**
- * Resolves a PR start point unless its repo's WSL distro is stopped (E9): a background push-target
+ * Resolves a PR start point unless its repo's WSL distro is stopped: a background push-target
  * ensure gets a start-point failure instead of starting it. `wakeWslDistro` marks the user creating
  * or launching from the PR, which may start it.
  */
@@ -27,7 +27,7 @@ export async function resolvePrStartPointUnlessWslStopped<T>(
       // Uncoded: the English text is the refusal contract, and the push-target ensure only logs it.
       return { error: wslDistroStoppedMessage(error.distro, false) }
     }
-    // Offline (slice 10) keeps its own coded text: no "start it" for a distro nothing waits on.
+    // Offline keeps its own coded text: no "start it" for a distro nothing waits on.
     if (error instanceof WslDistroUnverifiableError || error instanceof WslBridgeOfflineError) {
       return { error: error.message }
     }

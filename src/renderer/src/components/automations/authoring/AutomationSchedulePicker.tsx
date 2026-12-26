@@ -69,11 +69,13 @@ const NO_SCHEDULE = 'none'
 const ON_EVENTS = 'events'
 
 export function AutomationSchedulePicker({
+  attempted = false,
   draft,
   validateAdvancedSchedule = isValidAutomationSchedule,
   onDraftChange,
   onSetUpEvents
 }: {
+  attempted?: boolean
   draft: AutomationDraft
   validateAdvancedSchedule?: (schedule: string) => boolean
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
@@ -94,7 +96,9 @@ export function AutomationSchedulePicker({
       validate: validateAdvancedSchedule
     })
   const customScheduleInvalid =
-    draft.preset === 'custom' && customSchedule.length > 0 && !acceptsSchedule(customSchedule)
+    draft.preset === 'custom' &&
+    (attempted || customSchedule.length > 0) &&
+    !acceptsSchedule(customSchedule)
 
   const setTime = (time: string): void => {
     onDraftChange((current) => ({

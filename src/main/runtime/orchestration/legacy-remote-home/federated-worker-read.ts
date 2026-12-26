@@ -21,7 +21,9 @@ export async function readFederatedWorkerOutput(args: {
   cursor: string | number | undefined
   limit: number | undefined
 }): Promise<unknown> {
-  const observationFence = args.db.captureFederatedDispatchObservationFence(args.dispatchId)
+  const observationFence = args.db.observationFences.captureFederatedDispatchObservationFence(
+    args.dispatchId
+  )
   if (!observationFence) {
     throw new OrchestrationError(
       'dispatch_not_found',
@@ -90,11 +92,13 @@ export async function readFederatedWorkerOutput(args: {
 
 function projectRemoteRuntimeEpoch(
   db: OrchestrationDb,
-  fence: NonNullable<ReturnType<OrchestrationDb['captureFederatedDispatchObservationFence']>>,
+  fence: NonNullable<
+    ReturnType<OrchestrationDb['observationFences']['captureFederatedDispatchObservationFence']>
+  >,
   runtimeEpoch: string
 ): void {
-  db.projectFederatedDispatchObservation(fence, () => {
-    db.updateFederatedDispatchRuntimeEpoch(fence.dispatch_id, runtimeEpoch)
+  db.observationFences.projectFederatedDispatchObservation(fence, () => {
+    db.federatedDispatches.updateFederatedDispatchRuntimeEpoch(fence.dispatch_id, runtimeEpoch)
   })
 }
 
@@ -103,7 +107,7 @@ function readLegacy(args: Parameters<typeof readFederatedWorkerOutput>[0]) {
     runtime: args.runtime,
     server: args.server,
     federated: args.federated,
-    workerState: args.db.getWorkerDispatch(args.dispatchId)?.state ?? 'unknown',
+    workerState: args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.state ?? 'unknown',
     dispatchId: args.dispatchId,
     source: args.source,
     cursor: args.cursor,

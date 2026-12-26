@@ -30,14 +30,34 @@ export function matchesBranch(raw: RawGiteaPullRequest, branchName: string): boo
   return label === branchName || label?.endsWith(`:${branchName}`) === true
 }
 
+type BranchPullRequests = {
+  current?: RawGiteaPullRequest
+  /** Replaces a merged `current` that belongs to an earlier use of the branch name. */
+  newerClosed?: RawGiteaPullRequest
+}
+
+/** An open PR wins, then the latest merge. PR numbers decide: a comment on an old PR reorders the listing. */
+function selectCurrent(owned: readonly RawGiteaPullRequest[]): BranchPullRequests {
+  const open = owned.find(isOpenOrDraft)
+  if (open) {
+    return { current: open }
+  }
+  const newestFirst = owned.toSorted((left, right) => (right.number ?? 0) - (left.number ?? 0))
+  const newest = newestFirst[0]
+  const merged = newestFirst.find((raw) => mapGiteaPullRequestState(raw) === 'merged')
+  return merged && merged !== newest
+    ? { current: merged, newerClosed: newest }
+    : { current: newest }
+}
+
 /** Gitea names a fork's head without its owner, so a branch name alone can match a stranger's PR. */
-export async function findOwnedBranchPullRequest(
+export async function findOwnedBranchPullRequests(
   pulls: readonly RawGiteaPullRequest[],
   args: BranchHeadOwnershipArgs
-): Promise<RawGiteaPullRequest | undefined> {
+): Promise<BranchPullRequests> {
   const matching = pulls.filter((raw) => matchesBranch(raw, args.branchName))
   if (matching.length === 0) {
-    return undefined
+    return {}
   }
   // The linked PR wins, as on GitHub and Bitbucket.
   const linked =
@@ -45,10 +65,10 @@ export async function findOwnedBranchPullRequest(
       ? matching.find((raw) => raw.number === args.linkedPRNumber)
       : undefined
   if (linked) {
-    return linked
+    return { current: linked }
   }
   if (matching.every((raw) => !isFromFork(raw))) {
-    return matching.find(isOpenOrDraft) ?? matching[0]
+    return selectCurrent(matching)
   }
   const pushesTo = await readReviewPushRepoNames(args, giteaFullName)
   if (pushesTo !== null) {
@@ -59,10 +79,12 @@ export async function findOwnedBranchPullRequest(
       const head = normalizedRepoFullName(raw.head?.repo)
       return head !== null && pushesTo.includes(head)
     })
-    return owned.find(isOpenOrDraft) ?? owned[0]
+    return selectCurrent(owned)
   }
   // An unreadable push source proves nothing; never promote an unverified fork PR over a newer one.
-  return matching.find((raw) => !isFromFork(raw) && isOpenOrDraft(raw)) ?? matching[0]
+  return {
+    current: matching.find((raw) => !isFromFork(raw) && isOpenOrDraft(raw)) ?? matching[0]
+  }
 }
 
 function giteaFullName(url: string): string | null {

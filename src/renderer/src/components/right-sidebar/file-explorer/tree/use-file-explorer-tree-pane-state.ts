@@ -1,24 +1,23 @@
 import type { RefObject } from 'react'
-import { useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useMemo } from 'react'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { useWorkspaceFileBrowserActionPredicate } from '@/lib/browser/documents/file-preview'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
-import type { TreeNode } from './file-explorer-types'
-import {
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import type {
   buildFolderStatusMap,
   buildStatusMap
 } from '../../../../../../shared/git/status/git-path-decoration'
+import { useWorktreeGitStatusMaps } from '@/lib/source-control/paths/use-worktree-git-status-maps'
 import { useFileDeletion } from '../mutations/useFileDeletion'
 import { useFileExplorerDragDrop } from '../mutations/useFileExplorerDragDrop'
 import { useFileExplorerHandlers } from '../mutations/useFileExplorerHandlers'
 import { useFileExplorerImport } from '../mutations/useFileExplorerImport'
-import { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
+import type { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
 import { useFileExplorerNodeCommands } from '../mutations/use-file-explorer-node-commands'
 import { useFileExplorerRowScrolling } from '../selection/use-file-explorer-row-scrolling'
 import { useFileExplorerLoadMore } from './use-file-explorer-load-more'
@@ -31,10 +30,9 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import { appStoreActions } from '@/store/actions'
 
-// Why: a stable reference keeps the selector from re-rendering the pane when the active worktree has no status.
-const NO_GIT_STATUS_ENTRIES: GitStatusEntry[] = []
-
 type UseFileExplorerTreePaneStateParams = {
+  scrollRef: RefObject<HTMLDivElement | null>
+  inlineInputState: ReturnType<typeof useFileExplorerInlineInput>
   onRevealOutsideRoot?: () => void
   activeWorktreeId: string | null
   activeRepo: Repo | null
@@ -60,9 +58,9 @@ type UseFileExplorerTreePaneStateParams = {
 }
 
 type UseFileExplorerTreePaneStateResult = {
+  inlineInputIndex: number
   scrollRef: RefObject<HTMLDivElement | null>
   runtimeDownloadContext: RuntimeFileOperationArgs | null
-  canOpenWorkspaceFileBrowserForPath: ReturnType<typeof useWorkspaceFileBrowserActionPredicate>
   statusByRelativePath: ReturnType<typeof buildStatusMap>
   folderStatusByRelativePath: ReturnType<typeof buildFolderStatusMap>
   deletion: ReturnType<typeof useFileDeletion>
@@ -76,6 +74,8 @@ type UseFileExplorerTreePaneStateResult = {
 
 /** Call above FileExplorer’s null-worktree return; losing reset/SSH refs for one render would discard the returning workspace’s directory cache. */
 export function useFileExplorerTreePaneState({
+  inlineInputState,
+  scrollRef,
   onRevealOutsideRoot,
   activeWorktreeId,
   activeRepo,
@@ -121,20 +121,16 @@ export function useFileExplorerTreePaneState({
     selectedPaths
   } = selection
 
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const canOpenWorkspaceFileBrowserForPath =
-    useWorkspaceFileBrowserActionPredicate(activeWorktreeId)
-  const ownerRuntimeEnvironmentId = useAppStore((s) =>
+  const ownerRuntimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
   )
   const toggleDir = appStoreActions.toggleDir
   const openFile = appStoreActions.openFile
   const makePreviewFilePermanent = appStoreActions.makePreviewFilePermanent
   const showGitDecorations = !activeRepo || !isFolderRepo(activeRepo)
-  const entries = useAppStoreKey('gitStatusByWorktree', (gitStatusByWorktree) =>
-    activeWorktreeId && showGitDecorations
-      ? (gitStatusByWorktree[activeWorktreeId] ?? NO_GIT_STATUS_ENTRIES)
-      : NO_GIT_STATUS_ENTRIES
+  const { statusByRelativePath, folderStatusByRelativePath } = useWorktreeGitStatusMaps(
+    activeWorktreeId,
+    showGitDecorations
   )
   const closeFile = appStoreActions.closeFile
 
@@ -151,9 +147,6 @@ export function useFileExplorerTreePaneState({
     [activeRepo?.connectionId, ownerRuntimeEnvironmentId, activeWorktreeId, worktreePath]
   )
   const isWindows = useMemo(() => navigator.userAgent.includes('Windows'), [])
-
-  const statusByRelativePath = useMemo(() => buildStatusMap(entries), [entries])
-  const folderStatusByRelativePath = useMemo(() => buildFolderStatusMap(entries), [entries])
 
   const deletion = useFileDeletion({
     activeWorktreeId,
@@ -179,27 +172,27 @@ export function useFileExplorerTreePaneState({
     visibleFilesWorktreePath,
     displayRootPath,
     expanded: effectiveExpanded,
+    savedExpanded: expanded,
     dirCache,
     loadingDirPaths,
     rootError:
       rootError ?? (displayRootPath ? tree.dirCache[displayRootPath]?.error : null) ?? null,
     isDirStale,
     loadDir,
+    refreshReopenedDirs: tree.refreshReopenedDirs,
     refreshTree,
     resetAndLoad,
     resetSelection,
     clearNameFilter
   })
 
-  const inlineInputState = useFileExplorerInlineInput({
-    activeWorktreeId,
-    displayRootPath,
-    worktreePath: visibleFilesWorktreePath,
-    expanded,
-    rowProjection,
-    scrollRef,
-    refreshDir
-  })
+  const { inlineInput } = inlineInputState
+  const inlineInputIndex = useMemo(() => {
+    if (!inlineInput || inlineInput.type === 'rename') {
+      return -1
+    }
+    return rowProjection.getCreateIndex(inlineInput.parentPath, displayRootPath)
+  }, [inlineInput, rowProjection, displayRootPath])
 
   useFileExplorerWatch({
     worktreePath: listeningFilesWorktreePath,
@@ -218,7 +211,7 @@ export function useFileExplorerTreePaneState({
     invalidateDirLoads: tree.invalidateDirLoads,
     isDirLoadOutstanding: tree.isDirLoadOutstanding,
     subscribeRestoreSettled: tree.subscribeRestoreSettled,
-    inlineInput: inlineInputState.inlineInput,
+    inlineInput,
     dragSourcePath: dragDrop.dragSourcePath,
     isNativeDragOver: dragDrop.isNativeDragOver,
     operationOwner: rootCache?.operationOwner
@@ -238,7 +231,8 @@ export function useFileExplorerTreePaneState({
     onRevealOutsideRoot,
     displayRootPath,
     visibleRowCount,
-    inlineInputIndex: inlineInputState.inlineInputIndex,
+    inlineInputIndex,
+    renamePath: inlineInput?.existingPath,
     rowProjection,
     scrollRef,
     activeWorktreeId,
@@ -272,8 +266,7 @@ export function useFileExplorerTreePaneState({
     loadDir,
     statPath,
     markPathAsDirectory,
-    setSelectedPath: setSingleSelectedPath,
-    scrollRef
+    setSelectedPath: setSingleSelectedPath
   })
 
   const nodeCommands = useFileExplorerNodeCommands({
@@ -287,7 +280,7 @@ export function useFileExplorerTreePaneState({
     selectedNode,
     selectRowWithModifiers,
     moveSelection,
-    inlineInput: inlineInputState.inlineInput,
+    inlineInput,
     startRename: inlineInputState.startRename,
     requestDelete: deletion.requestDelete,
     requestDeleteAll: deletion.requestDeleteAll,
@@ -302,12 +295,12 @@ export function useFileExplorerTreePaneState({
   return {
     scrollRef,
     runtimeDownloadContext,
-    canOpenWorkspaceFileBrowserForPath,
     statusByRelativePath,
     folderStatusByRelativePath,
     deletion,
     dragDrop,
     inlineInputState,
+    inlineInputIndex,
     rowScrolling,
     handlers,
     nodeCommands,

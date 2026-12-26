@@ -1,13 +1,15 @@
 import { useCallback, useRef } from 'react'
-import type { TerminalPaneStoreController } from '../controller/use-terminal-pane-store-bindings'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useTerminalLinkRoutingPreference({
-  requestLinkRoutingPreference,
-  updateSettings,
+  storeActions,
+  config,
   settingsRef
-}: Pick<TerminalPaneStoreController, 'requestLinkRoutingPreference' | 'updateSettings'> & {
-  settingsRef: React.RefObject<TerminalPaneStoreController['settings']>
+}: Pick<TerminalPaneGroups, 'storeActions' | 'config'> & {
+  settingsRef: React.RefObject<TerminalPaneGroups['config']['settings']>
 }) {
+  const { updateSettings } = storeActions
+  const { requestLinkRoutingPreference } = config
   const openLinksInAppPreferencePromiseRef = useRef<Promise<boolean> | null>(null)
   const requestOpenLinksInAppPreference = useCallback(
     (url: string): Promise<boolean> | null => {

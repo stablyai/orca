@@ -18,6 +18,10 @@ export function rendererStatusGraphAccepted(): void {
   sender?.graphAccepted()
 }
 
+export function rendererStatusBackendReady(): void {
+  sender?.changed(null)
+}
+
 export function startRendererStatusPublication(
   store: { getState(): AppState },
   requestGraphSync: () => void

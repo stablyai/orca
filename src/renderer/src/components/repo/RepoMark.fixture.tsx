@@ -17,6 +17,7 @@ function repo(id: string, addedAt: number, extra: Partial<Repo> = {}): Repo {
 
 const sameOrcaEmoji = { type: 'emoji', emoji: '🐳' } as const
 const REPOS: Repo[] = [
+  repo('~', 0, { path: '/Users/dev' }),
   repo('orca', 1, { repoIcon: sameOrcaEmoji }),
   repo('orca-internal', 2, { repoIcon: sameOrcaEmoji }),
   repo('dotfiles', 3),
@@ -47,9 +48,9 @@ export const clickEditor = defineFixture({
   store: { repos: REPOS },
   render: () => (
     <div className="p-3">
-      <ProjectPeekPopover repo={REPOS[1]}>
+      <ProjectPeekPopover repo={REPOS[2]}>
         <button type="button" data-testid="mark" className="inline-flex">
-          <RepoMark repo={REPOS[1]} />
+          <RepoMark repo={REPOS[2]} />
         </button>
       </ProjectPeekPopover>
     </div>

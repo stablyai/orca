@@ -1,3 +1,4 @@
+import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { memo, useCallback, useEffect, useMemo, useState } from 'react'
@@ -26,9 +27,7 @@ import {
 import { SourceControlHeaderOverflowMenu } from '../source-control/panel/header-overflow-menu'
 import { SourceControlHeaderActionsSlot } from '../source-control/panel/header-actions-slot'
 import { useWorktreeGitStatusObservation } from '../source-control/sync/use-worktree-git-status-observation'
-import { useSourceControlWatchConsumer } from '@/components/editor/external-changes/watching/source-control-watch-consumers'
 import { useSectionOnScreen } from '../source-control/panel/section-viewport-presence'
-import { sourceControlFileWatchRuntimeEnvironmentId } from '../source-control/sync/worktree-git-owner-target'
 import { FolderWorkspaceEmptyState } from './folder-workspace-empty-state'
 import { FolderWorkspaceNestedReposSection } from './FolderWorkspaceNestedReposSection'
 import {
@@ -54,13 +53,8 @@ const WorktreeSection = memo(
     )
     const remote = useAppStoreEntry('remoteStatusesByWorktree', id)
     const error = useAppStoreEntry('gitStatusReadErrorByWorktree', id)
-    const huge = useAppStoreEntry('gitStatusHugeByWorktree', id)
-    const connected = useAppStoreKey(
-      'sshConnectionStates',
-      (sshConnectionStates) =>
-        !owner.repo.connectionId ||
-        sshConnectionStates.get(owner.repo.connectionId)?.status === 'connected'
-    )
+    const ssh = useRepoSshGate(owner.repo)
+    const connected = !ssh.connectionId || ssh.status === 'connected'
     const [expanded, setExpanded] = useState<boolean | undefined>()
     const isExpanded = expanded ?? (statusKnown ? entries.length > 0 : true)
     // Decide once at the first result; later agent edits update badges without undoing a user's collapse.
@@ -99,21 +93,6 @@ const WorktreeSection = memo(
     if (bodyActive && !bodyMounted) {
       setBodyMounted(true)
     }
-    const watchRuntimeEnvironmentId = useAppStore((state) =>
-      sourceControlFileWatchRuntimeEnvironmentId(state, owner)
-    )
-    // Only local or served-runtime roots have the existing watch transport; huge repos keep their pause.
-    useSourceControlWatchConsumer(
-      attachedWorktreeOwnerKey(owner),
-      connected && !huge && !isFolderRepo(owner.repo) && watchRuntimeEnvironmentId !== undefined
-        ? {
-            worktreeId: id,
-            worktreePath: owner.worktree.path,
-            connectionId: owner.repo.connectionId ?? undefined,
-            runtimeEnvironmentId: watchRuntimeEnvironmentId
-          }
-        : null
-    )
     const panel = useMemo(() => <SourceControlPanel />, [])
     const [actionsSlot, setActionsSlot] = useState<HTMLDivElement | null>(null)
     const identity = getWorktreeGitIdentityDisplay(owner.worktree)

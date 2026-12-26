@@ -21,7 +21,7 @@ import {
 import { enableMovedOrcadAutomationsForTarget } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-moved-automations'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
 import { publishResolvedChangedHostStatus } from './runtime-environment-managed-tunnel'
-import { runTargetLifecycle } from '../../ssh/ssh-target-lifecycle-queue'
+import { runTargetLifecycle } from '../../../ssh/targets/ssh-target-lifecycle-queue'
 
 export function registerOrcadDeltaMoveHandlers(
   getUserDataPath: () => string,
@@ -71,7 +71,7 @@ export function registerOrcadDeltaMoveHandlers(
           orcadServerAutomationEnablerFor(paired ?? environment)
         ).catch((error: unknown) => {
           console.warn('[ssh] Could not re-enable moved automations:', error)
-          return 0
+          return []
         })
         publishResolvedChangedHostStatus(target, environment.id, automationsLeftDisabled)
       }

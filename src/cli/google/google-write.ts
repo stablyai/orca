@@ -22,6 +22,7 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import {
   formatCalendarSuggest,
   formatCalendarWrite,
@@ -154,7 +155,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const result = await callGoogle<GmailDraftView>(client, 'google.gmail.draft', params)
-    printResult(result, json, formatGmailDraft)
+    printResult(result, json, (view) => formatGmailDraft(view, followUpServerFlag(flags)))
   },
   'gmail send': async ({ flags, client, json }) => {
     const result = await callGoogle<GmailSendView>(client, 'google.gmail.send', {
@@ -215,6 +216,6 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       duration: getRequiredStringFlag(flags, 'duration'),
       ...optional(flags, ['hours', 'from', 'to'])
     })
-    printResult(result, json, formatCalendarSuggest)
+    printResult(result, json, (view) => formatCalendarSuggest(view, followUpServerFlag(flags)))
   }
 }
