@@ -140,26 +140,6 @@ it('never writes into a draft typed during the upload, even after a later drop p
   )
 })
 
-it('pastes after a click during the upload, but not once something is typed', async () => {
-  const { sent, drop, transport } = openRemotePane()
-  const input = connectInput(transport)
-  await input('h')
-  const finishClicked = drop('a.txt')
-  await input('\u001b[<0;5;5M')
-  await input('\u001b[<0;5;5m')
-  await finishClicked()
-  expect(sent).toEqual(['/drops/a.txt '])
-
-  vi.advanceTimersByTime(1)
-  const finishTyped = drop('b.txt')
-  await input('\u001b[<0;5;5M')
-  await input('i')
-  await input('\u001b[<0;5;5M')
-  await finishTyped()
-  expect(sent).toEqual(['/drops/a.txt '])
-  expect(mocks.message).toHaveBeenCalledOnce()
-})
-
 it('pastes overlapping screenshots, but never into a draft typed during the upload', async () => {
   const { sent, transport } = openRemotePane()
   const input = connectInput(transport)

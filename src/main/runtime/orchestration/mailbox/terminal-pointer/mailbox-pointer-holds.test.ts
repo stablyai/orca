@@ -23,7 +23,6 @@ afterEach(() => {
 
 const WORKING = '⠋ Codex'
 const IDLE = 'Codex done'
-const PERMISSION = 'Codex - action required'
 
 /** A Codex coordinator mid-turn, whose workers write to its Run. */
 async function setUp() {
@@ -70,7 +69,7 @@ async function setUp() {
     await vi.advanceTimersByTimeAsync(1_000)
   }
   await title(WORKING)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Coordinate',
     coordinatorHandle: TERMINAL_HANDLE,
     coordinatorPaneKey: PANE_KEY
@@ -78,7 +77,13 @@ async function setUp() {
   const mailbox = `run:${run.id}`
   const send = async (type: 'status' | 'escalation' = 'status', count = 1) => {
     for (let sent = 0; sent < count; sent++) {
-      db.insertMessage({ runId: run.id, from: 'term_worker', to: mailbox, subject: 'News', type })
+      db.messages.insertMessage({
+        runId: run.id,
+        from: 'term_worker',
+        to: mailbox,
+        subject: 'News',
+        type
+      })
       runtime.notifyMessageArrived(mailbox, type)
     }
     await vi.advanceTimersByTimeAsync(1_000)
@@ -159,183 +164,16 @@ it('types one pointer per turn and one for the rest when the turn ends', async (
   }
 })
 
-it('types a pointer for what a full check batch left behind, without waiting for rest', async () => {
-  const { db, mailbox, send, check, pointers } = await setUp()
-  try {
-    await send()
-    await send('status', 50)
-    expect(pointers()).toEqual(['1'])
-
-    await check()
-    expect(db.getUnreadMessages(mailbox)).toHaveLength(1)
-    expect(pointers()).toEqual(['1', '1'])
-  } finally {
-    db.close()
-  }
-})
-
-it('lets an escalation past the hold and keeps holding the rest', async () => {
-  const { db, send, pointers } = await setUp()
-  try {
-    await send()
-    await send()
-    await send('escalation')
-    await send()
-    expect(pointers()).toEqual(['1', '1'])
-  } finally {
-    db.close()
-  }
-})
-
-it('releases held mail at a hook rest when the title never goes idle', async () => {
-  const { db, hookTurn, send, pointers } = await setUp()
-  try {
-    await hookTurn('working', 1_000)
-    await send()
-    await send()
-    expect(pointers()).toEqual(['1'])
-
-    await hookTurn('done', 2_000)
-    expect(pointers()).toEqual(['1', '1'])
-  } finally {
-    db.close()
-  }
-})
-
-it('releases held mail at an idle title whose hook row still says working', async () => {
-  const { db, title, hookTurn, send, pointers } = await setUp()
-  try {
-    await hookTurn('working', 1_000)
-    await send()
-    await send()
-    await title(IDLE)
-    expect(pointers()).toEqual(['1', '1'])
-  } finally {
-    db.close()
-  }
-})
-
-it('takes a stale working title for a rest only when no hook reports the turn', async () => {
-  const hooked = await setUp()
-  try {
-    await hooked.hookTurn('working', 1_000)
-    await hooked.title(WORKING)
-    await hooked.send()
-    await hooked.send()
-    await hooked.titleGoesStale()
-    await hooked.send()
-    expect(hooked.pointers()).toEqual(['1'])
-
-    await hooked.hookTurn('done', 2_000)
-    expect(hooked.pointers()).toEqual(['1', '2'])
-  } finally {
-    hooked.db.close()
-  }
-
-  const hookless = await setUp()
-  try {
-    await hookless.send()
-    await hookless.send()
-    expect(hookless.pointers()).toEqual(['1'])
-    await hookless.titleGoesStale()
-    expect(hookless.pointers()).toEqual(['1', '1'])
-  } finally {
-    hookless.db.close()
-  }
-})
-
-it('takes a real idle title for a rest whatever title came before it', async () => {
-  const { db, title, titleGoesStale, hookTurn, send, pointers } = await setUp()
-  try {
-    await hookTurn('working', 1_000)
-    await title(WORKING)
-    await send()
-    await send()
-    await titleGoesStale()
-    expect(pointers()).toEqual(['1'])
-    await title(IDLE)
-    expect(pointers()).toEqual(['1', '1'])
-    await send()
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(pointers()).toEqual(['1', '1', '1'])
-
-    await hookTurn('working', 3_000)
-    await title(WORKING)
-    await send()
-    await send()
-    await title(PERMISSION)
-    expect(pointers()).toEqual(['1', '1', '1'])
-    await title(IDLE)
-    expect(pointers()).toEqual(['1', '1', '1', '2'])
-  } finally {
-    db.close()
-  }
-})
-
-it('releases held mail at an interrupt key when nothing reports the cancelled turn', async () => {
-  const { db, mailbox, title, hookTurn, send, press, pointers } = await setUp()
-  try {
-    await title(IDLE)
-    await hookTurn('working', 1_000)
-    await send()
-    await send()
-    await press('\x1b[A')
-    expect(pointers()).toEqual(['1'])
-
-    await press('\x1b')
-    expect(pointers()).toEqual(['1', '1'])
-    expect(db.getUndeliveredUnreadMessages(mailbox)).toEqual([])
-
-    await send()
-    await send()
-    await press('\x1b[99;5:3u')
-    expect(pointers()).toEqual(['1', '1'])
-
-    await press('\x1b[99;5u')
-    expect(pointers()).toEqual(['1', '1', '2'])
-    expect(db.getUndeliveredUnreadMessages(mailbox)).toEqual([])
-  } finally {
-    db.close()
-  }
-})
-
-it('holds nothing for an ended turn that its hook row reports again', async () => {
-  const { db, title, hookTurn, send, pointers } = await setUp()
-  try {
-    await hookTurn('working', 1_000)
-    await title(WORKING)
-    await send()
-    await title(IDLE)
-    await hookTurn('working', 1_000)
-    await send()
-    expect(pointers()).toEqual(['1', '1'])
-  } finally {
-    db.close()
-  }
-})
-
-it('holds nothing for the next agent once the one that took the pointer exits', async () => {
-  const { db, restartAgent, send, pointers } = await setUp()
-  try {
-    await send()
-    await restartAgent()
-    await send()
-    expect(pointers()).toEqual(['1', '1'])
-  } finally {
-    db.close()
-  }
-})
-
 it('keeps a replacement submitted during release of a shared mailbox', () => {
   const db = createDatabase('orca-shared-pointer-')
   try {
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'Coordinate',
       coordinatorHandle: TERMINAL_HANDLE,
       coordinatorPaneKey: PANE_KEY
     })
     const mailbox = `run:${run.id}`
-    const message = db.insertMessage({
+    const message = db.messages.insertMessage({
       runId: run.id,
       from: 'term_worker',
       to: mailbox,

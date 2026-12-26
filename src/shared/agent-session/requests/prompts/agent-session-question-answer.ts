@@ -14,6 +14,9 @@ const SINGLE_QUESTION_ID = 'q1'
 /** Longest option id a host takes, which also bounds an answer packed into one. */
 export const AGENT_SESSION_RESPONSE_OPTION_ID_MAX_LENGTH = 1024
 
+/** Maximum questions accepted in one multi-question card (matches Codex/Grok prompt cards). */
+export const AGENT_SESSION_QUESTION_MAX_QUESTIONS = 64
+
 /** Largest typed answer to one question, in UTF-8 bytes. */
 export const AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES = 64 * 1024
 
