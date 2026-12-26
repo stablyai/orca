@@ -32,6 +32,7 @@ import { clearTimerRef, useClearTimersOnFormUnmount } from './use-browser-addres
 import { splitUnfocusedBrowserAddress } from './browser-address-display'
 
 type BrowserAddressBarProps = {
+  disabled?: boolean
   /** The page this bar edits; its worktree's other open pages are offered as "Switch to tab". */
   pageId: string
   value: string
@@ -59,6 +60,7 @@ type BrowserAddressBarProps = {
 }
 
 export default function BrowserAddressBar({
+  disabled = false,
   pageId,
   value,
   committedValue,
@@ -346,6 +348,7 @@ export default function BrowserAddressBar({
               >
                 <Input
                   ref={inputRef}
+                  disabled={disabled}
                   value={value}
                   placeholder={addressBarLabel}
                   aria-label={addressBarLabel}

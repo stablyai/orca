@@ -39,7 +39,7 @@ export function setDriverForBrowserPage(
   browserPageId: string,
   driver: RuntimeTerminalDriverState
 ): void {
-  if (driver.kind === 'idle') {
+  if (driver.kind !== 'mobile') {
     driverByBrowserPageId.delete(browserPageId)
   } else {
     driverByBrowserPageId.set(browserPageId, driver)
@@ -87,7 +87,7 @@ export function hydrateBrowserDrivers(
 
   for (const { browserPageId, driver } of drivers) {
     affectedPageIds.add(browserPageId)
-    if (driver.kind !== 'idle') {
+    if (driver.kind === 'mobile') {
       driverByBrowserPageId.set(browserPageId, driver)
     }
   }
@@ -118,7 +118,7 @@ export function reconcileBrowserDriversForPages(
     }
   }
   for (const { browserPageId, driver } of drivers) {
-    if (!ownedPageIds.has(browserPageId) || driver.kind === 'idle') {
+    if (!ownedPageIds.has(browserPageId) || driver.kind !== 'mobile') {
       continue
     }
     driverByBrowserPageId.set(browserPageId, driver)
