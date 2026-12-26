@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useRef } from 'react'
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
@@ -41,6 +41,7 @@ export function RepositoryWorktreeDefaultsSection({
 }: RepositoryWorktreeDefaultsSectionProps): React.JSX.Element {
   const t = useTranslate()
   const selectId = useId()
+  const editedLocationRepoRef = useRef<string | null>(null)
   const {
     identity: [externalWorktreesSearch, baseSearch, locationSearch]
   } = getRepositoryGitWorktreeSearchMetadata(repo, t)
@@ -184,8 +185,14 @@ export function RepositoryWorktreeDefaultsSection({
           repoId={repo.id}
           storeValue={repo.worktreeBasePath ?? ''}
           placeholder={settings?.workspaceDir ?? ''}
-          onTextChange={() => {}}
+          onTextChange={() => {
+            editedLocationRepoRef.current = repo.id
+          }}
           onBlur={(e) => {
+            // Saving makes the host create the folder, so a visit without an edit saves nothing.
+            if (editedLocationRepoRef.current !== repo.id) {
+              return
+            }
             const typed = typedPathForHostOrRefuse(
               e.currentTarget.value.trim(),
               getRepoExecutionHostId(repo)
@@ -193,6 +200,7 @@ export function RepositoryWorktreeDefaultsSection({
             if (typed === null) {
               return
             }
+            editedLocationRepoRef.current = null
             const worktreeBasePath = typed || undefined
             // Skip unchanged paths because main still prepares the root and may touch the filesystem.
             if (worktreeBasePath === (repo.worktreeBasePath?.trim() || undefined)) {
