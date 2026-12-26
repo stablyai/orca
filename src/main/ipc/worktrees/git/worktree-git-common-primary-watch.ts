@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
+import { subscribeViaWatcherProcess } from '../../../filesystem/watcher-process/parcel-watcher-process'
 import type { WatcherProcessSubscription } from '../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import type {
   WorktreeBasePollEvent,
