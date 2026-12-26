@@ -40,7 +40,9 @@ export async function getBlame(
     return UNAVAILABLE
   }
   // Unshallowing keeps HEAD but changes blame, so shallowness is part of the baseline identity.
-  const committedBaseline = head.shallow ? `${head.oid}+shallow` : head.oid
+  const committedBaseline = head.shallow
+    ? `${head.oid}+shallow:${head.shallowBoundary ?? `unavailable:${randomUUID()}`}`
+    : head.oid
   const ignoreOptions = {
     ...options,
     wslDistro: wslDistroForCommand(fileDir, options.wslDistro) ?? undefined
@@ -95,6 +97,7 @@ async function resolveHead(
   commonDir: string
   prefix: string
   shallow: boolean
+  shallowBoundary: string | null
   root: string
 } | null> {
   try {
@@ -104,6 +107,8 @@ async function resolveHead(
         '--git-common-dir',
         '--show-prefix',
         '--is-shallow-repository',
+        '--git-path',
+        'shallow',
         '--show-toplevel',
         '--verify',
         '--quiet',
@@ -112,14 +117,14 @@ async function resolveHead(
       gitReadOptionsForWorktree(fileDir, options)
     )
     // The prefix line is empty at the repo root, so split without trimming inner lines.
-    const [commonDir, prefix, shallow, ...rootAndOid] = stdout
+    const [commonDir, prefix, shallow, shallowPath, ...rootAndOid] = stdout
       .replace(/\r/g, '')
       .replace(/\n$/, '')
       .split('\n')
     const oid = rootAndOid.pop()
     // A repository folder name can itself contain a newline.
     const root = rootAndOid.join('\n')
-    if (!commonDir || prefix === undefined || !root || !oid) {
+    if (!commonDir || prefix === undefined || shallowPath === undefined || !root || !oid) {
       return null
     }
     const isAbsolute = /^([a-zA-Z]:)?[\\/]/.test(commonDir)
@@ -128,11 +133,29 @@ async function resolveHead(
       prefix,
       root,
       commonDir: isAbsolute ? commonDir : `${fileDir}/${commonDir}`,
-      shallow: shallow === 'true'
+      shallow: shallow === 'true',
+      shallowBoundary:
+        shallow === 'true' ? await readShallowBoundary(fileDir, shallowPath, options) : null
     }
   } catch {
     // No commits yet, or not inside a repository.
     return null
+  }
+}
+
+async function readShallowBoundary(
+  fileDir: string,
+  shallowPath: string,
+  options: GitRuntimeOptions
+): Promise<string> {
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['hash-object', '--no-filters', '--', shallowPath],
+      gitReadOptionsForWorktree(fileDir, options)
+    )
+    return stdout.trim() || `unavailable:${randomUUID()}`
+  } catch {
+    return `unavailable:${randomUUID()}`
   }
 }
 

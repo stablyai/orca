@@ -121,3 +121,51 @@ it('reuses blame by commit, still ignoring revisions, where the host cannot see 
   expect(await getBlame(repo, 'code.js', {}, blame.headOid)).toEqual({ kind: 'unchanged' })
   expect(await getBlame(repo, 'code.js')).toBe(blame)
 })
+
+it('refreshes blame after a shallow clone fetches past its boundary', async () => {
+  const appendHistoryCommit = async (author: string, content: string) => {
+    await writeFile(join(repo, 'shallow-history.js'), content)
+    await git(repo, ['add', 'shallow-history.js'])
+    await git(repo, [
+      '-c',
+      `user.name=${author}`,
+      '-c',
+      'user.email=fixture@example.invalid',
+      '-c',
+      'commit.gpgsign=false',
+      '-c',
+      'core.hooksPath=.git/hooks',
+      'commit',
+      '-qm',
+      author
+    ])
+  }
+  await appendHistoryCommit('Ava', 'const value = 1\n')
+  await appendHistoryCommit('Ben', 'const value = 1\nconst ben = 2\n')
+  await appendHistoryCommit('Chen', 'const value = 1\nconst ben = 2\nconst chen = 3\n')
+  await appendHistoryCommit(
+    'Dana',
+    'const value = 1\nconst ben = 2\nconst chen = 3\nconst dana = 4\n'
+  )
+
+  const shallow = join(root, 'shallow')
+  await git(root, ['clone', '--depth=1', `file://${repo}`, shallow])
+
+  const before = await getBlame(shallow, 'shallow-history.js')
+  expect(before).toMatchObject({
+    kind: 'ready',
+    commits: [{ author: 'Dana' }]
+  })
+  if (before.kind !== 'ready') {
+    throw new Error('Expected a committed blame baseline')
+  }
+
+  await git(shallow, ['fetch', '--deepen=1', 'origin'])
+
+  const after = await getBlame(shallow, 'shallow-history.js', {}, before.headOid)
+  expect(after).toMatchObject({ kind: 'ready' })
+  if (after.kind !== 'ready') {
+    throw new Error('Expected a refreshed committed blame baseline')
+  }
+  expect(after.commits[after.ranges[2]]?.author).toBe('Chen')
+})
