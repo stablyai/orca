@@ -32,6 +32,7 @@ async function deliverRunBesideMessage(
     | 'steer after background'
     | 'repeated completion'
     | 'work during verification'
+    | 'work during cursor'
     | 'restated work'
     | 'work after clear'
     | 'cursor replay'
@@ -109,6 +110,10 @@ async function deliverRunBesideMessage(
     wentTo === 'work during verification' ||
     wentTo === 'restated work' ||
     wentTo === 'work after clear'
+  const cursorRace =
+    wentTo === 'cursor replay' ||
+    wentTo === 'steer during cursor' ||
+    wentTo === 'work during cursor'
   const activeWork = () =>
     wentTo === 'restated work'
       ? { count: 0, blocking: false, owedTo: new Set([runScope.turnItemId]) }
@@ -116,6 +121,16 @@ async function deliverRunBesideMessage(
   let startedWork = false
   let restarted = false
   let reportWork: LiveBackgroundWorkListener = () => {}
+  function startWork() {
+    restarted = startedWork
+    startedWork = true
+    background = true
+    reportWork(send.sessionId, activeWork())
+    setTimeout(() => {
+      background = false
+      reportWork(send.sessionId, { count: 0, blocking: false })
+    }, 50)
+  }
   let steered = false
   let reads = 0
   const host = {
@@ -165,12 +180,7 @@ async function deliverRunBesideMessage(
         notify()
       } else if (reads === 1 && wentTo === 'after read') {
         setTimeout(openOtherTurn, 0)
-      } else if (
-        workRace ||
-        wentTo === 'repeated completion' ||
-        wentTo === 'cursor replay' ||
-        wentTo === 'steer during cursor'
-      ) {
+      } else if (workRace || wentTo === 'repeated completion' || cursorRace) {
         if (reads === 1) {
           setTimeout(openOtherTurn, 75)
         } else if (!workRace || reads === 2) {
@@ -201,12 +211,16 @@ async function deliverRunBesideMessage(
       ...journal.reads,
       cursor: async () => {
         const head = await journal.reads.cursor()
-        if (firstCursor && (wentTo === 'cursor replay' || wentTo === 'steer during cursor')) {
+        if (firstCursor && cursorRace) {
           firstCursor = false
-          if (wentTo === 'steer during cursor') {
-            steerRun()
+          if (wentTo === 'work during cursor') {
+            startWork()
+          } else {
+            if (wentTo === 'steer during cursor') {
+              steerRun()
+            }
+            replay()
           }
-          replay()
         }
         return head
       }
@@ -216,16 +230,7 @@ async function deliverRunBesideMessage(
         const restart = wentTo === 'work after clear' && startedWork && !background && !restarted
         if ((workRace && reads === 3 && !startedWork) || (restart && reads === 6)) {
           // Start work after the empty sample, without advancing the journal.
-          queueMicrotask(() => {
-            restarted = startedWork
-            startedWork = true
-            background = true
-            reportWork(send.sessionId, activeWork())
-            setTimeout(() => {
-              background = false
-              reportWork(send.sessionId, { count: 0, blocking: false })
-            }, 50)
-          })
+          queueMicrotask(startWork)
         }
         return background ? activeWork() : undefined
       },
@@ -241,7 +246,7 @@ async function deliverRunBesideMessage(
   const end = watch.next(send).then((answer) => ({ answer, background, startedWork, restarted }))
   await vi.runAllTimersAsync()
   const settled = await end
-  if (workRace) {
+  if (workRace || wentTo === 'work during cursor') {
     expect(settled).toMatchObject({
       startedWork: true,
       background: false,
@@ -258,6 +263,7 @@ it.each([
   'after read',
   'repeated completion',
   'work during verification',
+  'work during cursor',
   'restated work',
   'work after clear',
   'question during recheck'

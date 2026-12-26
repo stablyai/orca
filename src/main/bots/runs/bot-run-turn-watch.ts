@@ -470,11 +470,11 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           return false
         }
         journalChanged.flush(send.sessionId)
-        return readAt !== seen()
+        // A cursor sample can cover completion hints, but only a full read covers live work.
+        return workAt !== changes || readAt !== seen()
       }
       const verifyAnswer = (answer: TurnRead, attempt: number) =>
         checks.sampleHead(attempt, async () => {
-          // Live work can change without a journal write. Only completion hints can use the cursor.
           if (workAt !== changes) {
             return read()
           }
@@ -499,13 +499,9 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           // Keep the original turn pinned through the last live-work read, even after a wait.
           if (!ended && raced(end)) {
             end = await checks.bounded(read)
-            const beforeHead = changes
             let attempt = 0
             while (!ended && success(end) && raced(end)) {
               end = await verifyAnswer(end, attempt++)
-              if (success(end) && changes !== beforeHead) {
-                end = unavailable('shared')
-              }
             }
           }
           if (ended) {
