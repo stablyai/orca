@@ -53,6 +53,8 @@ import {
 // Matches libuv's default pool per batch; main queues concurrent batches beyond its 8 active slots.
 const LOCAL_ATTACHMENT_INTAKE_CONCURRENCY = 4
 
+class AttachmentReadTimeout extends Error {}
+
 // A stalled UNC read shares the batch deadline. Preserve the original error for missing files.
 async function readBeforeDeadline<T>(
   deadline: number | undefined,
@@ -74,7 +76,7 @@ async function readBeforeDeadline<T>(
         )
       : null
   if (!result) {
-    throw new Error('WSL attachment read timed out')
+    throw new AttachmentReadTimeout('WSL attachment read timed out')
   }
   if ('error' in result) {
     throw result.error
@@ -295,6 +297,10 @@ export async function attachNativeChatLocalAttachmentPaths(args: LocalIntake): P
           }
           outcomes[index] = { kind: 'readable', entry }
         } catch (err) {
+          if (err instanceof AttachmentReadTimeout) {
+            outcomes[index] = refusedEntry(entry, 'timed-out')
+            continue
+          }
           const msg = err instanceof Error ? err.message : String(err ?? '')
           const kind = /\bENOENT\b|no such file/i.test(msg) ? 'missing' : 'permission-denied'
           outcomes[index] = refusedEntry(entry, kind)

@@ -19,7 +19,7 @@ import type { StructuredAgentSessionUploadFailureReason } from '@/lib/agent-sess
 export { NativeChatComposerHostOfflineContext }
 type Failed = Extract<Staged.NativeChatStagedUploadState, { status: 'failed' }>
 export type IntakeRefusalInput =
-  | { kind: 'over-limit' | 'missing' | 'permission-denied'; name: string }
+  | { kind: 'over-limit' | 'missing' | 'permission-denied' | 'timed-out'; name: string }
   | { kind: 'old-host'; environmentId: string }
 export type IntakeRefusal = IntakeRefusalInput & { id: number }
 const LIMIT = `${Math.max(1, Math.ceil(Att.AGENT_SESSION_ATTACHMENT_MAX_BYTES / (1024 * 1024)))} MB`
