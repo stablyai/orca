@@ -1,4 +1,5 @@
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
+import type { NativeChatClaudePin } from '../../claude-account/use-native-chat-claude-account'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
@@ -51,7 +52,8 @@ export function useNativeChatStructuredPaneNotices({
   sessionActive = false,
   hostSendGate,
   hostNotice,
-  kickoffSignIn
+  kickoffSignIn,
+  claudePin
 }: {
   props: Omit<NativeChatStructuredViewProps, 'mode'>
   ownerWorktreeId: string | null
@@ -71,6 +73,7 @@ export function useNativeChatStructuredPaneNotices({
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
   hostNotice: NativeChatComposerNotice | null
+  claudePin?: NativeChatClaudePin
 }) {
   const t = useTranslate()
   const launch = { ...provisionalLaunch, retry: submits.retryLaunch }
@@ -139,6 +142,7 @@ export function useNativeChatStructuredPaneNotices({
     ...props,
     worktreeId: ownerWorktreeId,
     account,
+    claudePin,
     hasSignInNotice,
     failure: provisionalLaunch.failure,
     startFailures,

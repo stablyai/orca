@@ -1,3 +1,5 @@
+import { withClaudeAccountIdArgs } from '../../accounts/claude-account-id-args'
+
 export function resolveOrchestrationCliExecutable(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform
@@ -10,6 +12,19 @@ export function resolveOrchestrationCliExecutable(
     return 'orca-dev'
   }
   return platform === 'linux' ? 'orca-ide' : 'orca'
+}
+
+/** A worker-start replays by the Claude account id it sent, not the label typed, which may name
+ *  another account or none by the time the replay runs. */
+function withSentAccountId(method: string, params: unknown, args: readonly string[]) {
+  const account =
+    method === 'orchestration.workerStart' &&
+    params !== null &&
+    typeof params === 'object' &&
+    'account' in params
+      ? params.account
+      : undefined
+  return typeof account === 'string' ? withClaudeAccountIdArgs(args, account) : args
 }
 
 export function buildOrchestrationRecoveryCommand(
@@ -39,7 +54,9 @@ export function buildOrchestrationRecoveryCommand(
       ? executableOrParams
       : resolveOrchestrationCliExecutable()
   if (originalArgs && originalArgs.length > 0) {
-    const recoverableArgs = recoverableOrchestrationArgs(originalArgs)
+    const recoverableArgs = recoverableOrchestrationArgs(
+      withSentAccountId(method, params, originalArgs)
+    )
     return recoverableArgs ? [executable, ...recoverableArgs] : undefined
   }
   const command =

@@ -45,6 +45,7 @@ export type AgentSessionPreSpawnReason = Extract<
   | 'historyInOtherAccount'
   | 'claudeAccountFolderMissing'
   | 'claudeAccountSetupFailed'
+  | 'claudeBotAccountUnavailable'
   | 'codexSystemHomeMissing'
   | 'agentCommandNotRunnable'
   | 'cliMissing'

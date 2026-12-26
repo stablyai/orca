@@ -53,6 +53,7 @@ import {
   type AccountSwitchSettings,
   type ManagedAccountLane
 } from './automatic-switch-reason'
+import { isPinnedClaudeChat } from '../../claude-accounts/profiles/routing/claude-account-pins'
 
 export { sameAutomaticSwitchSettings, type AccountSwitchSettings, type ManagedAccountLane }
 export type { AutomaticAccountSwitchCut }
@@ -83,10 +84,9 @@ type Deps = {
   now: () => number
 }
 
-export const automaticSwitchCutIdentity = (
-  id: string,
-  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
-): string => `${id}:${usageLimitContinueIdentity(cut)}`
+type CutKey = Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
+export const automaticSwitchCutIdentity = (id: string, cut: CutKey): string =>
+  `${id}:${usageLimitContinueIdentity(cut)}`
 
 export async function switchAccountAfterLimit(
   { provider, cuts, isCurrent, hasRoom, commitAtCut, stop }: AutomaticAccountSwitchRequest,
@@ -199,7 +199,9 @@ export async function switchAccountAfterLimit(
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const current = () =>
     sameAutomaticSwitchSettings(provider, settings, deps.settings(), deps.lane) &&
-    isCurrent(trigger)
+    isCurrent(trigger) &&
+    // A batched chat pinned to a bot's account since collection must not shape this switch.
+    !affected.some((c) => isPinnedClaudeChat(c.record))
   const preparing = () => deps.canPrepare() && current()
   const assertCurrent = () => {
     if (!preparing()) {

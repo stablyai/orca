@@ -26,6 +26,7 @@ import { supportsClaudeStructuredLocation } from '../../../claude/structured/lau
 import { supportsAcpStructuredLocation } from '../../../acp/session/acp-structured-location-support'
 import { PI_RPC_RUNTIME_METADATA } from '../../../pi/rpc-runtime-metadata'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { claudeAccountPinFor } from '../../../claude-accounts/profiles/routing/claude-account-pins'
 import {
   resolveStructuredClaudeAccountHomePath,
   resolveStructuredCodexAccountHomePath
@@ -225,13 +226,14 @@ export const STRUCTURED_AGENT_RUNTIME_CATALOG: readonly StructuredAgentRuntimeCa
       // With neither, a launch keeps the record's home (prepareClaudeLaunchAccount).
       launchFollowsSelection: (launchEnv) =>
         getClaudeProfileRouter() !== undefined || followsDesktopClaudeSelection(launchEnv),
-      resolveAccountHome: async ({ launchEnv, location, purpose }, services) =>
+      resolveAccountHome: async ({ launchEnv, location, purpose, sessionId }, services) =>
         agentSessionAccountHome(
           CLAUDE_STRUCTURED_AGENT,
           await resolveStructuredClaudeAccountHomePath({
             launchEnv,
             wslDistro: location?.wslDistro ?? null,
             ...(purpose === 'launch' || purpose === 'identity' ? { purpose: 'identity' } : {}),
+            pinnedAccountId: claudeAccountPinFor(location, sessionId),
             getClaudeConfigDirectory: services.getClaudeConfigDirectory
           })
         )

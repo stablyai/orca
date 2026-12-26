@@ -98,6 +98,9 @@ function keptInitialization(line: string | null): unknown {
   }
 }
 
+/** Answers instead of a new agent: only a kept one may run this launch. */
+type KeptOnly = { freshSpawnRefusal?: Error }
+
 /**
  * Opens a chat's Claude connection: the agent kept running while Orca was closed, else a new one
  * (under the terminal daemon where it can, so it outlives the next restart). A kept agent is always
@@ -110,8 +113,9 @@ export function claudeChatConnectionOpener(
   /** App-bound grants and ephemeral runs end with this app, outside the daemon. */
   {
     appBoundGrants,
-    options
-  }: { appBoundGrants?: true; options?: { persistSession?: boolean } } = {}
+    options,
+    freshSpawnRefusal
+  }: KeptOnly & { appBoundGrants?: true; options?: { persistSession?: boolean } } = {}
 ): (
   launch: ClaudeStreamJsonLaunch,
   handlers: ClaudeStreamJsonConnectionHandlers
@@ -126,6 +130,7 @@ export function claudeChatConnectionOpener(
   return async (launch, handlers) =>
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
     (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
+    (freshSpawnRefusal ? Promise.reject(freshSpawnRefusal) : null) ??
     (open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection)(
       appBound ? launch : { ...launch, relayChatKey: chatKey },
       handlers

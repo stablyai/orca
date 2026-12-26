@@ -1,7 +1,9 @@
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
+import { useNativeChatClaudeAccount } from '@/components/native-chat/claude-account/use-native-chat-claude-account'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { useMemo, type Dispatch, type SetStateAction } from 'react'
 import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
@@ -136,6 +138,15 @@ export function useNativeChatStructuredComposerTransport(args: {
     (props.target.kind === 'local' || remoteManagesMcp)
   const mcpTray = useNativeChatMcpTray(props.sessionId, props.isVisible)
   const { fork, sideChat } = forks
+  const { account: claudeAccount, pin: claudePin } = useNativeChatClaudeAccount({
+    sessionId: props.sessionId,
+    target: props.target,
+    mayBeBotChat: !worktreeId || parseWorkspaceKey(worktreeId)?.type === 'folder',
+    // A failed start offers sign-in too, so it asks as well.
+    enabled: props.agent === 'claude' && (transportEnabled || !starting),
+    isWorking: controller.isWorking,
+    epoch: controller.epoch
+  })
   // Turned off while one shows: the read restarts without asking, and this hides what it held.
   const showsPromptSuggestions = useAppStoreKey('settings', (settings) =>
     nativeChatShowsPromptSuggestions(settings)
@@ -166,6 +177,10 @@ export function useNativeChatStructuredComposerTransport(args: {
                 })
             }
           : undefined,
+      ...(props.agent === 'claude' ? { claudePin } : {}),
+      ...(transportEnabled && claudeAccount?.status === 'ok'
+        ? { claudeAccount: { account: claudeAccount, target: props.target } }
+        : {}),
       mcpPanel,
       fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
       capturePresentation: controller.capturePresentation,
@@ -268,6 +283,8 @@ export function useNativeChatStructuredComposerTransport(args: {
     }
   }, [
     acceptsImages,
+    claudeAccount,
+    claudePin,
     controller,
     managesMcp,
     mcpTray,

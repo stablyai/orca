@@ -17,6 +17,7 @@ import {
 } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isAgentSessionSetupFailureKind } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
+import type { NativeChatClaudePin } from '../claude-account/use-native-chat-claude-account'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -35,7 +36,8 @@ import { didLatestAutomaticSwitchMoveTo } from '../../../../../shared/agent-sess
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   activeManagedSignInAccountId,
-  activeSignInAccountLabel
+  activeSignInAccountLabel,
+  claudePinWithholdsSignIn
 } from './native-chat-sign-in-account'
 import { useNativeChatTerminalSignIn } from './native-chat-terminal-sign-in'
 import { useSavedAccountChat } from './use-native-chat-failed-turn-setup'
@@ -43,7 +45,8 @@ import { nativeChatSignInHostLabel } from '../pane/ownership/use-structured-agen
 
 const SIGN_IN_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'notSignedIn',
-  'claudeAccountFolderMissing'
+  'claudeAccountFolderMissing',
+  'claudeBotAccountUnavailable'
 ])
 
 export function isNativeChatSignInFailureKind(
@@ -90,6 +93,8 @@ type NativeChatInstall = {
 
 export type NativeChatHostSetup = {
   signIn: NativeChatSignIn | null
+  /** `signIn` signs in the account this Claude chat is pinned to, not the selected one. */
+  signsInPinnedAccount?: boolean
   install: NativeChatInstall | null
   /** The user's own CLI update on the chat's host; null for agents Orca can't update. */
   update?: AgentCliUpdateView | null
@@ -111,6 +116,7 @@ export type NativeChatHostSetup = {
     failureRows: number
     /** Signs in Claude's own login while `signIn` targets a saved account; null where no terminal can. */
     systemSignIn?: NativeChatSignIn | null
+    pinned?: boolean
   }
   /** True when this chat's latest automatic-switch note moved it to `signInAccountLabel`. */
   switchedToSignInAccount?: boolean
@@ -131,6 +137,7 @@ type NativeChatHostSetupInput = {
   worktreeId: string | null
   groupId?: string
   account: AgentSessionAccountKind | undefined
+  claudePin?: NativeChatClaudePin
   /** True only when a sign-in notice can render; skips switch-note scans during normal turns. */
   hasSignInNotice?: boolean
   failure: unknown
@@ -200,6 +207,9 @@ function useNativeChatSignIn(
   const command = agentSessionSignInCommand(input.agent, signInOptions)
   const displayCommand = agentSessionSignInDisplayCommand(input.agent, signInOptions)
   const viaTerminal = useNativeChatTerminalSignIn(input, terminal, command, displayCommand)
+  if (!accountId && claudePinWithholdsSignIn(input)) {
+    return { signIn: null }
+  }
   // A managed account owns sign-in: a terminal login after it succeeds would sign in another account.
   return accountId
     ? { signIn: managed, ...(input.agent === 'claude' ? { systemSignIn: viaTerminal } : {}) }
@@ -293,6 +303,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   ).length
   const signIns = useNativeChatSignIn(input, terminal, accountId, signInFailureRows)
   const { signIn } = signIns
+  const signsInPinnedAccount = Boolean(input.claudePin && accountId)
   const savedAccountChat = useSavedAccountChat(input, signInFailureRows, signIns.systemSignIn)
   // Antigravity vault labels only apply when agy's Google login serves this chat (`signIn !== null`).
   const signInAccountLabel =
@@ -308,6 +319,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
   return useMemo(
     () => ({
       signIn,
+      ...(signsInPinnedAccount ? { signsInPinnedAccount } : {}),
       install,
       update,
       host: input.target,
@@ -319,6 +331,7 @@ export function useNativeChatHostSetup(input: NativeChatHostSetupInput): NativeC
     }),
     [
       signIn,
+      signsInPinnedAccount,
       install,
       update,
       input.target,

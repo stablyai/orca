@@ -19,6 +19,7 @@ import { CodexUsageApiKeyAuthError } from '../../../../../rate-limits/providers/
 import { readClaudeAccountUsage } from './claude-session-account-usage'
 import { readAntigravityAccountUsage } from './antigravity-session-account-usage'
 import { defineMethod, type RpcContext } from '../../../core'
+import { STRUCTURED_AGENT_SESSION_CLAUDE_ACCOUNT_METHODS } from './structured-agent-session-claude-account'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 
@@ -174,5 +175,6 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
       }
       return readSessionAccountUsage({ record: saved, host, runtime: ctx.runtime })
     }
-  })
+  }),
+  ...STRUCTURED_AGENT_SESSION_CLAUDE_ACCOUNT_METHODS
 ]
