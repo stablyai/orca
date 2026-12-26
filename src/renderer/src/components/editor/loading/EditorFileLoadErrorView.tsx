@@ -2,6 +2,8 @@ import { AlertCircle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { sourceChangedLine } from '@/ssh/ssh-host-delta-move-status-copy'
+import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { formatFileLoadErrorMessage } from './file-load-error-copy'
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { isFileTooLargeCodeMessage } from '../../../../../shared/file-write/file-write-disk-precondition'
@@ -10,10 +12,11 @@ import {
   WORKTREE_OWNER_NOT_READY_ERROR,
   WORKTREE_OWNER_UNREACHABLE_ERROR
 } from './editor-panel-content-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { wslBridgeOfflineRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { useErrorBesideWslBridgeOfflineStrip } from '../../wsl-move/wsl-bridge-offline-strip-shown'
 import { useWslHostReadOutage } from '../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../wsl-host-stopped/WslHostStoppedNotice'
-import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
-import { useDropChatLinkAnchor } from '../markdown/navigation/useDropChatLinkAnchor'
 
 // Localize by machine code; stored English remains readable for logs without coupling upstream state checks to UI language.
 function localizeFileLoadError(
@@ -47,12 +50,23 @@ function localizeFileLoadError(
   return displayed
 }
 
+/** Nothing serves such a workspace before its project moves, so a retry cannot help. */
+function useIsOnHostWithUnmovedProjects(worktreeId: string | undefined): boolean {
+  const { targetId, environmentId } = useWorktreeHostConnection(worktreeId ?? null)
+  return useAppStoreKey(
+    'sshConnectionStates',
+    (states) =>
+      targetId !== null &&
+      environmentId === null &&
+      states.get(targetId)?.unmovedProjectsServerId !== undefined
+  )
+}
+
 // Leave close to the tab strip: this view also serves synthetic conflict rows and cannot enforce pin, shared-reference or unsaved-change rules.
 export function EditorFileLoadErrorView({
   message,
   code,
   worktreeId,
-  viewStateOwner,
   onRetry,
   onHostStarted
 }: {
@@ -60,16 +74,17 @@ export function EditorFileLoadErrorView({
   code?: string
   /** The file's workspace; a stopped or still-connecting WSL host there gets its notice instead of this error. */
   worktreeId?: string
-  /** The edit tab this stands in for, whose chat-link heading a click or key, Retry included, drops. */
-  viewStateOwner?: EditorTabViewStateOwner
   onRetry: () => void
   /** Reloads after Start without asking to wake again: the click already booted the host. */
   onHostStarted?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const wslHostOutage = useWslHostReadOutage(worktreeId)
-  // Not cleared on failure: an automatic retry should still land on the heading.
-  useDropChatLinkAnchor(viewStateOwner, worktreeId)
+  const isUntilMoved = useIsOnHostWithUnmovedProjects(worktreeId)
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
+  // An offline project's file can't be read here at all; its workspace's strip says what to do.
+  const offlineRefusal = bridgeOffline && wslBridgeOfflineRefusal(message) !== null
+  const shownMessage = useErrorBesideWslBridgeOfflineStrip(worktreeId, message)
   if (wslHostOutage) {
     return (
       <div className="flex h-full items-center justify-center bg-editor-surface p-6 text-sm">
@@ -91,13 +106,19 @@ export function EditorFileLoadErrorView({
           <div className="font-medium text-foreground">
             {t('auto.components.editor.EditorContent.39f018b052', 'Unable to load file')}
           </div>
-          <div className="mt-1 [overflow-wrap:anywhere]">
-            {formatFileLoadErrorMessage(localizeFileLoadError(message, code, t))}
-          </div>
-          <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>
-            <RefreshCw className="size-3.5" />
-            {t('auto.components.editor.EditorContent.2a512bb46a', 'Retry')}
-          </Button>
+          {isUntilMoved ? (
+            <div className="mt-1 [overflow-wrap:anywhere]">{sourceChangedLine(t).text}</div>
+          ) : shownMessage !== null ? (
+            <div className="mt-1 [overflow-wrap:anywhere]">
+              {formatFileLoadErrorMessage(localizeFileLoadError(shownMessage, code, t))}
+            </div>
+          ) : null}
+          {offlineRefusal || isUntilMoved ? null : (
+            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>
+              <RefreshCw className="size-3.5" />
+              {t('auto.components.editor.EditorContent.2a512bb46a', 'Retry')}
+            </Button>
+          )}
         </div>
       </div>
     </div>

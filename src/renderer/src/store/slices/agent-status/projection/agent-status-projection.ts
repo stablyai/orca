@@ -49,11 +49,16 @@ const UNCHANGED: PreparedAgentProjection = { changed: false, commit: () => {} }
 export class AgentStatusProjection {
   private data = new AgentStatusProjectionState()
   private changes = new KeyedChangeJournal()
+  private acceptedCursor = 0
   private worktreeJournal = new KeyedChangeJournal()
   /** Workspaces whose rows, arrangement or summary moved, by commit; null when any may have. */
   readonly worktreeChanges: Pick<KeyedChangeJournal, 'cursor' | 'since'> = this.worktreeJournal
   changeCursor(): number {
     return this.changes.cursor()
+  }
+  // Foreground agents and titles can advance the projection without changing any accepted row.
+  acceptedRowsChangedSince(cursor: number): boolean {
+    return this.acceptedCursor > cursor
   }
   changesSince(cursor: number): ReadonlySet<string> | null {
     return this.changes.since(cursor)
@@ -181,7 +186,19 @@ export class AgentStatusProjection {
     return readProjectionMobileSnapshots(this.data, statuses)
   }
   isLivePaneKey(key: string, layouts: AppState['terminalLayoutsByTabId']): boolean {
-    return classifyPaneKeyLiveness(layouts, this.data.represented)(key) === 'live'
+    return (
+      classifyPaneKeyLiveness(layouts, this.data.represented, this.data.tabWorktrees)(key) ===
+      'live'
+    )
+  }
+  noteForgotten(key: string, chat = false): void {
+    this.data.noteForgotten(key, chat)
+  }
+  clearForgotten(key: string): void {
+    this.data.clearForgotten(key)
+  }
+  forgotten(chat = false): Set<string> {
+    return (chat ? this.data.forgottenChats : this.data.forgotten).keys
   }
   evictionKeys(
     statuses: AppState['agentStatusByPaneKey'],
@@ -250,6 +267,10 @@ export class AgentStatusProjection {
         }
       }
       data.fullResync ||= fullResync
+      if (fullResync) {
+        data.forgotten.clear()
+        data.forgottenChats.clear()
+      }
       for (const key of refreshKeys) {
         data.notices.add(`status\0${key}`)
       }
@@ -273,6 +294,9 @@ export class AgentStatusProjection {
           ? null
           : changed
       )
+      if (fullResync || changes.length > 0) {
+        this.acceptedCursor = this.changes.cursor()
+      }
       // Cleared only once published, so a commit that threw part-way hands its workspaces to the next.
       if (fullResync || data.touchedWorktrees.size) {
         this.worktreeJournal.publish(fullResync ? null : new Set(data.touchedWorktrees))

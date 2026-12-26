@@ -69,3 +69,24 @@ it.each([
   await expect(decodeGitDiffUtf16Text(bytes, 'utf16le', true)).resolves.toBeUndefined()
   await expect(decodeGitDiffUtf16Text(bytes, 'utf16be', true)).resolves.toBeUndefined()
 })
+
+it.each([
+  ['Korean', 'bbe7bfebc0da20c0ccb8a7c0bb20c8aec0cec7d5b4cfb4d9', '사용자 이름을 확인합니다'],
+  // Its own sample scores as Central European.
+  ['French', '2f2f2056e97269666965206c65206e6f6d20e920e02063f474e9', '// Vérifie le nom é à côté']
+])('guesses the encoding of %s text that starts after 8 KB of ASCII', async (_name, hex, text) => {
+  const ascii = 'int x;\n'.repeat(1400)
+
+  await expect(
+    decodeLegacyGitDiffText(Buffer.concat([Buffer.from(ascii), Buffer.from(hex, 'hex')]), {})
+  ).resolves.toBe(ascii + text)
+})
+
+it('keeps UTF-8 text with one bad byte as UTF-8 when it starts after 8 KB of ASCII', async () => {
+  const bytes = Buffer.concat([
+    Buffer.from(`${'int x;\n'.repeat(1400)}// naïve café “quoted” – dash\n`),
+    Buffer.from([0xe9, 0x0a])
+  ])
+
+  await expect(decodeLegacyGitDiffText(bytes, {})).resolves.toBeUndefined()
+})

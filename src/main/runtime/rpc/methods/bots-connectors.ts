@@ -7,14 +7,14 @@ import {
   type BotConnectorWorkspace,
   type BotConnectorsView,
   type LocalChatConnectorState
-} from '../../../../shared/bots/bot-connectors-view'
+} from '../../../../shared/bots/connectors/bot-connectors-view'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
 import { BotConnectors } from '../../../../shared/rpc-contract/bots-look-around-params'
 import { readGhSignIn } from '../../../bots/connectors/bot-local-sign-ins'
 import { orcaSignInServer } from '../../../bots/hosts/orca-sign-in-server'
 import { resolveGoogleConnect } from '../../../google/google-connect-slot'
 import { readGoogleDefaultAccount } from '../../../google/google-credential-store'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { larkConnectorOn } from '../../../lark/lark-switch'
 import {
   listLocalChatActions,
@@ -180,6 +180,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
   name: 'bots.connectors',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotConnectors,
   handler: async ({ callerSessionId }, context): Promise<BotConnectorsView> => {
     const { runtime, pairedDeviceId } = context

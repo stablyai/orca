@@ -40,6 +40,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
     createTitle,
     createSource,
     createSources,
+    createTargetOptions,
     creatingTask,
     githubRepoSources,
     loadTasks,
@@ -64,6 +65,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
   const [pickingSource, setPickingSource] = useState(false)
   const bodyRef = useRef<TextInputInstance>(null)
   const repoProvider = createSource === 'github' || createSource === 'gitlab'
+  const chosenRepoGone = repoProvider && !selectedCreateRepo && createTargetOptions.length > 0
   const visible = taskUiReady && showCreateTask
   const effectiveCreateGitHubSources = useCreateRepoGitHubSources({
     visible,
@@ -114,7 +116,7 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
           trailing={{
             label: t('tasks.tasksCreateDrawers.create', 'Create'),
             onPress: () => void createTask(),
-            disabled: !taskUiReady || !createTitle.trim(),
+            disabled: !taskUiReady || !createTitle.trim() || chosenRepoGone,
             busy: creatingTask
           }}
         />
@@ -327,8 +329,8 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
       ) : (
         <SettingsNote>
           {t(
-            'tasks.tasksCreateDrawers.keySecurityHint',
-            'Your key is encrypted via the host OS keychain and stored locally.'
+            'tasks.tasksCreateDrawers.tasksComputerKeyHint',
+            'Your key is stored on the computer Orca uses for Tasks.'
           )}
         </SettingsNote>
       )}

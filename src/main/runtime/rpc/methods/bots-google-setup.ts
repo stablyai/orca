@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `bots.googleSetup.*`: a bot's Google setup run. The bot moves it from its chat; the owner's setup
 // cards read it and answer it. An answer reaches the bot as a hidden card-answer turn, never a bubble.
 import {
@@ -14,10 +14,10 @@ import {
 } from '../../../../shared/google/google-setup-run'
 import { googleSetupBlocker } from '../../../../shared/google/google-setup-blocker'
 import { googleBotAsk } from '../../../../shared/google/google-bot-connect-state'
-import { botTurns } from '../../../bots/bot-automation-sessions'
+import { botTurns } from '../../../bots/runs/bot-automation-sessions'
 import { hostGoogleBotState } from '../../../bots/connectors/bot-google-access'
 import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/access/bot-of-caller'
-import { botOfSession } from '../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import {
   recoverGoogleSetupCards,
@@ -223,6 +223,7 @@ export const GOOGLE_SETUP_METHODS = [
     name: 'bots.googleSetup.read',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSetupRead,
     handler: (params, context) => withBlocker(context, whose(params, context).botId)
   }),
@@ -230,6 +231,7 @@ export const GOOGLE_SETUP_METHODS = [
     name: 'bots.googleSetup.write',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSetupWrite,
     handler: async (params, context) => {
       const { botId, actor } = whose(params, context)
@@ -264,6 +266,7 @@ export const GOOGLE_SETUP_METHODS = [
     name: 'bots.googleSetup.answer',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSetupAnswer,
     handler: async ({ botId, card, values, runId, copy }, context) => {
       // Card buttons run in the owner's Orca; an agent's CLI never answers for them.
@@ -289,6 +292,7 @@ export const GOOGLE_SETUP_METHODS = [
     name: 'bots.googleSetup.start',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSetupStart,
     handler: async ({ botId, from, newApp }, context) => {
       // Set up Google is a button in the owner's Orca; a bot starts its own run with the CLI.

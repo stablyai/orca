@@ -60,3 +60,9 @@ it('carries a bounded heading for Markdown files and opens the file without any 
   const code = { ...file, path: '/notes.ts' }
   expect(parseBotOpenTarget({ ...code, markdownAnchor: 'budget' })).toEqual(code)
 })
+it('takes a group with no room named, but no malformed room', () => {
+  const named = { kind: 'groupRoom', roomId: 'thread-1' }
+  expect(parseBotOpenTarget(named)).toEqual(named)
+  expect(parseBotOpenTarget({ kind: 'groupRoom' })).toEqual({ kind: 'groupRoom' })
+  expect(parseBotOpenTarget({ kind: 'groupRoom', roomId: '' })).toBeNull()
+})

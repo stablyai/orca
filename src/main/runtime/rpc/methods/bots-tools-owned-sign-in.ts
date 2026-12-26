@@ -1,4 +1,4 @@
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // bots.tools.signIn.*: Orca's own sign-in to a bot's app, run on the bot's host for the device that
 // asks. The app returns to this host's listener (a routed page) or the device pastes the returned
 // query; only that device may wait on, finish or cancel it, and the bot itself never signs in.
@@ -9,7 +9,7 @@ import {
   BotToolSignInStart,
   BotToolSignInWait
 } from '../../../../shared/rpc-contract/bots-tools-params'
-import { botHomeFolder } from '../../../bots/bot-home'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { botOfCaller } from '../../../bots/access/bot-of-caller'
 import { BotToolSignInError } from '../../../bots/tool-oauth/bot-tool-oauth'
 import {
@@ -52,6 +52,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
     name: 'bots.tools.signIn.start',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolSignInStart,
     handler: async (params, context): Promise<BotToolSignInAttemptView> => {
       const owner = signInOwner(params.callerSessionId, context)
@@ -76,6 +77,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
     name: 'bots.tools.signIn.wait',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolSignInWait,
     handler: (params, context) =>
       waitBotToolSignInAttempt(
@@ -89,6 +91,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
     name: 'bots.tools.signIn.finish',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolSignInFinish,
     handler: (params, context) => {
       const owner = signInOwner(params.callerSessionId, context)
@@ -99,6 +102,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
     name: 'bots.tools.signIn.cancel',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolSignInFlow,
     handler: (params, context) =>
       cancelBotToolSignInAttempt(signInOwner(params.callerSessionId, context), params.flowId)
