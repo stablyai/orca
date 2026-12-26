@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../../command-runner/git-exec-file'
 import { gitFetch, gitPull, gitPush } from '../../remotes/remote'
+import { addWorktree } from '../../worktrees/creation/worktree-add'
 import { getStatus } from '../status/status-read'
 import { hasUsableHostedReviewPushTarget } from '../../../../shared/source-control/hosted-review/hosted-review-push-target'
 import { getUpstreamStatus } from './upstream'
@@ -248,16 +249,38 @@ it('tells a renamed branch from others that track the same pushed branch', async
   )
   expect(git(pusher, ['ls-remote', 'origin', 'feat'])).toContain(pushed)
 
-  git(pusher, ['push', '-q', 'origin', 'main:refs/heads/shared'])
+  const mainOid = git(pusher, ['rev-parse', 'main'])
+  for (const name of ['shared', 'by-ref', 'by-commit']) {
+    git(pusher, ['push', '-q', 'origin', `main:refs/heads/${name}`])
+  }
   git(work, ['fetch', '-q'])
   git(work, ['switch', '-q', 'shared'])
-  git(work, ['branch', '-m', 'mine'])
-  expect(await poll(work), 'checked out').toEqual({ ...tracked, upstreamName: 'origin/shared' })
-  await commitFile(work, 'mine.txt')
-  await expect(gitPush(work, false, { ...formerName, branchName: 'shared' })).rejects.toThrow(
-    'Refusing to push'
-  )
-  expect(git(pusher, ['ls-remote', 'origin', 'shared'])).toContain(
-    git(pusher, ['rev-parse', 'main'])
-  )
+  // Orca creates both from a commit id: a picked remote branch, and the head commit of a PR.
+  const byRef = join(root, 'by-ref')
+  await addWorktree(work, byRef, 'by-ref', 'origin/by-ref')
+  const byCommit = join(root, 'by-commit')
+  await addWorktree(work, byCommit, 'by-commit', mainOid)
+  git(byCommit, ['branch', '-q', '-u', 'origin/by-commit'])
+  for (const [cwd, name] of [
+    [work, 'shared'],
+    [byRef, 'by-ref'],
+    [byCommit, 'by-commit']
+  ]) {
+    git(cwd, ['branch', '-m', `${name}-mine`])
+    expect(await poll(cwd), name).toEqual({ ...tracked, upstreamName: `origin/${name}` })
+    await commitFile(cwd, 'mine.txt')
+    await expect(gitPush(cwd, false, { ...formerName, branchName: name })).rejects.toThrow(
+      'Refusing to push'
+    )
+    expect(git(pusher, ['ls-remote', 'origin', name]), name).toContain(mainOid)
+  }
+
+  const own = join(root, 'own')
+  await addWorktree(work, own, 'own', 'origin/main')
+  git(own, ['push', '-q', '-u', 'origin', 'own'])
+  git(own, ['branch', '-m', 'own-renamed'])
+  expect(await poll(own), 'own').toMatchObject({
+    upstreamName: 'origin/own',
+    upstreamIsFormerBranchName: true
+  })
 })

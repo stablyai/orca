@@ -1,6 +1,7 @@
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import {
   type EffectiveGitUpstream,
+  type GitCommandRunner,
   getGitUpstreamStatusForUpstreamName,
   resolveGitUpstreamStatus
 } from '#shared/git/remotes/git-effective-upstream'
@@ -161,6 +162,36 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
     }
   }
   return result
+}
+
+/** Reuses the answer cached by the status poll; a push must call tracksFormerBranchName instead. */
+export async function readTracksFormerBranchName(
+  runGit: GitCommandRunner,
+  worktreePath: string,
+  branchName: string,
+  upstream: EffectiveGitUpstream,
+  options: GitRuntimeOptions = {}
+): Promise<boolean> {
+  const cached = resolvedUpstreamNameCache.get(
+    getEffectiveUpstreamStatusCacheKey(
+      worktreePath,
+      branchName,
+      upstream.upstreamName,
+      false,
+      options
+    )
+  )
+  if (
+    !cached ||
+    cached.expiresAt <= Date.now() ||
+    cached.upstream.upstreamName !== upstream.upstreamName
+  ) {
+    return tracksFormerBranchName(runGit, branchName, upstream)
+  }
+  return (
+    cached.upstreamIsFormerBranchName === true &&
+    (await isOnlyBranchForFormerName(runGit, branchName, upstream.branchName))
+  )
 }
 
 async function probeEffectiveUpstreamStatus(

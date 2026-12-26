@@ -1,5 +1,12 @@
-import { isRemoteDefaultBranch } from '#shared/git/remotes/git-configured-branch-target'
+import {
+  getGitConfigValue,
+  isRemoteDefaultBranch
+} from '#shared/git/remotes/git-configured-branch-target'
 import type { GitCommandRunner } from '#shared/git/remotes/git-effective-upstream'
+import { gitRefTargetsBranchOnRemote } from '#shared/git/remotes/git-remote-branch-name'
+
+/** A creation source that does not name the branch it came from. */
+const COMMIT_START = /^(FETCH_HEAD|[0-9a-f]{4,64})$/i
 
 /** Whether no other local branch has the old name or tracks its upstream, as a backup of the branch does. */
 export async function isOnlyBranchForFormerName(
@@ -51,14 +58,23 @@ export async function tracksFormerBranchName(
     ])
     const entries = stdout.trim().split(/\r?\n/)
     const oldest = entries.at(-1) ?? ''
+    if (!entries[0].startsWith(rename) || !oldest.startsWith(creation)) {
+      return false
+    }
+    const source = oldest.slice(creation.length).replace(/\^\{commit\}$/, '')
+    // Orca starts branches at a commit id and records the ref it came from as the branch's base.
+    const start = COMMIT_START.test(source)
+      ? await getGitConfigValue(runGit, `branch.${branchName}.base`)
+      : source
     // A branch checked out from the remote may be shared, so its new name does not own the old one.
-    const startedHere =
-      oldest.startsWith(creation) &&
-      oldest.slice(creation.length).replace(/^(refs\/)?remotes\//, '') !==
-        `${remoteName}/${upstreamBranch}`
+    if (
+      !start ||
+      COMMIT_START.test(start) ||
+      gitRefTargetsBranchOnRemote(start, remoteName, upstreamBranch)
+    ) {
+      return false
+    }
     return (
-      startedHere &&
-      entries[0].startsWith(rename) &&
       (await isOnlyBranchForFormerName(runGit, branchName, upstreamBranch)) &&
       !(await isRemoteDefaultBranch(runGit, remoteName, upstreamBranch))
     )

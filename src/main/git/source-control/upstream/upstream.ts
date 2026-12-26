@@ -21,7 +21,7 @@ import { resolveGitUpstreamStatus } from '../../../../shared/git/remotes/git-eff
 import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publish-target-status'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
-import { tracksFormerBranchName } from './former-branch-name'
+import { readTracksFormerBranchName } from './effective-upstream-status-probe'
 import {
   hasCurrentCollisionFreeProbe,
   invalidateDivergedUpstreamProbes,
@@ -184,7 +184,7 @@ async function readUpstreamStatus(
     const isFormerName =
       upstream !== null &&
       currentBranchName !== null &&
-      (await tracksFormerBranchName(runGit, currentBranchName, upstream))
+      (await readTracksFormerBranchName(runGit, worktreePath, currentBranchName, upstream, options))
     return isFormerName ? { ...status, upstreamIsFormerBranchName: true } : status
   } catch (error) {
     // Suppress only proven no-upstream errors; auth, corruption and unavailable repos must surface.
