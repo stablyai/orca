@@ -1,19 +1,21 @@
-import { botGroupRoom } from '../../../src/shared/bots/bot-group'
+import { botGroupRoom } from '../../../src/shared/bots/groups/bot-group'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
-import { hostBotsKey } from './host-bots-read'
-import { botFailureMessage } from './bot-failure-message'
+import { hostBotsKey } from './core/host-bots-read'
+import { botFailureMessage } from './core/bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupTurns'
+import type { Translate } from '../i18n/mobile-i18n'
+import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupReader'
 import { useMemo, useState } from 'react'
 import { Keyboard, View } from 'react-native'
-import { ChevronLeft, Ellipsis, ListChecks } from 'lucide-react-native'
+import { ChevronLeft, Ellipsis } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { ItemsIcon } from '../components/icons/ItemsIcons'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import {
@@ -23,27 +25,29 @@ import {
 import { MobileBotGroupItems } from './MobileBotGroupItems'
 import { MobileBotGroupRepliesSheet } from './MobileBotGroupRepliesSheet'
 import { MobileBotGroupApprovalDock } from './MobileBotGroupApprovalDock'
-import { botGroupReplyDraft } from '../../../src/shared/bots/bot-group-mentions'
+import { botGroupReplyDraft } from '../../../src/shared/bots/groups/bot-group-mentions'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { botGroupMenuActions } from './bot-group-menu-actions'
-import { groupNewThread, groupSend, groupStop } from './bot-group-operations'
+import { useMobileBotQueueFollowUps } from '../session/native-chat/preferences/use-mobile-native-chat-queue-follow-ups'
+import { groupStop } from './bot-group-operations'
 import { MobileBotGroupRoomBar } from './MobileBotGroupRoomBar'
-import { useMobileBotGroupThreads } from './use-closed-bot-group-threads'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
+import { useMobileBotGroupThreads, useStartBotGroupThread } from './use-closed-bot-group-threads'
+import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
-import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotGroupPost } from './MobileBotGroupPost'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ModelPill } from '../session/native-chat/input/session-options/MobileNativeChatSessionOptionRows'
 import { MobileNativeChatComposer } from '../session/native-chat/composer/MobileNativeChatComposer'
+import { liveKeyboardBottomPadStyle } from '../session/native-chat/composer/use-chat-dismiss-zone'
 import { MobileNativeChatComposerMenuHost } from '../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
 import { structuredAgentSessionHostSupport } from '../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileNativeChatSendErrorBanner } from '../session/native-chat/status/MobileNativeChatSendErrorBanner'
 import { useMobileBotGroupDraft } from './use-mobile-bot-group-draft'
+import { useMobileBotGroupSend } from './use-mobile-bot-group-send'
 import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import {
@@ -54,6 +58,14 @@ import { useThemedStyles } from '../theme/themed-styles'
 
 /** The group's picture before its name, a chat avatar's 24pt slot. */
 const NAV_FACES = 24
+
+// Outside the room: a `?.` or `??` inside its try block makes React Compiler skip the whole room.
+function stopRefusalText(refused: { refusal?: { message: string } }, t: Translate): string {
+  return (
+    refused.refusal?.message ??
+    t('bots.groups.stopCouldNotBeConfirmed', 'Stop could not be confirmed.')
+  )
+}
 
 export function MobileBotGroupRoom({
   client,
@@ -96,11 +108,16 @@ export function MobileBotGroupRoom({
   const { text: draft, edit: setDraft } = composerDraft
   const [error, setError] = useState<string | null>(null)
   const [menu, setMenu] = useState<'actions' | 'members' | 'replies' | 'delete' | null>(null)
-  const [startingThread, setStartingThread] = useState(false)
+  const { startThread, startingThread } = useStartBotGroupThread(
+    client,
+    groupId,
+    threads.openRoom,
+    setError
+  )
   const [itemsOpen, setItemsOpen] = useState(false)
   const itemsOnPhone = useRouteCapability(BOTS_ITEMS_RUNTIME_CAPABILITY)
   const takesPhotos = useRouteCapability(BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY)
-  const { sessions, report } = useMobileBotGroupSessions()
+  const { working, prompts, report, updates } = useMobileBotGroupSessions()
   const transcript = useMobileBotGroupTranscript(
     client,
     place,
@@ -108,14 +125,27 @@ export function MobileBotGroupRoom({
     visible && connected,
     setError
   )
-  const { data, group: anyRoomGroup, apply, bots, readers } = transcript
+  const { data, group: anyRoomGroup, apply, bots, readers, loadEarlier, timeline } = transcript
+  // Null until the paired desktop reports it, so the execution host applies its own.
+  const followUps = useMobileBotQueueFollowUps(executionHost ? pairedHostClient : null, visible)
   const botFolderById = useMemo(
     () => new Map(bots.map((bot) => [bot.id, bot.folderWorkspaceId] as const)),
     [bots]
   )
   const group = data?.group
-  const { recipientId, roomMentions, faces, audience, photos, attachPhotos } =
+  const { recipientId, roomMentions, faces, audience, photos, attachPhotos, imageSource } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
+  const send = useMobileBotGroupSend({
+    client,
+    group,
+    threadId: threads.threadId,
+    followUps,
+    draft: composerDraft,
+    photos,
+    messages: data?.messages,
+    apply,
+    setError
+  })
   const dictation = useMobileBotGroupDictation({
     client,
     connected,
@@ -124,9 +154,14 @@ export function MobileBotGroupRoom({
     groupId,
     threadId: threads.threadId,
     title: anyRoomGroup?.name ?? '',
-    draft: composerDraft
+    draft: composerDraft,
+    deferSetupSheet: itemsOpen
   })
-  const dockComposer = { draftKey: composerDraft.key, photos, mic: dictation.mic }
+  const composer = {
+    draftKey: composerDraft.key,
+    photos: { images: photos.images, uploading: photos.uploading },
+    mic: dictation.mic
+  }
   const selectedMember = group?.members.find((member) => member.botId === recipientId)
   const stop = async (botId?: string) => {
     try {
@@ -135,36 +170,25 @@ export function MobileBotGroupRoom({
       )
       const refused = result.results.find((result) => !result.ok)
       if (refused) {
-        setError(
-          refused.refusal?.message ??
-            t('bots.groups.stopCouldNotBeConfirmed', 'Stop could not be confirmed.')
-        )
+        setError(stopRefusalText(refused, t))
       }
     } catch (error) {
       setError(botFailureMessage(error) ?? String(error))
     }
   }
-  const startThread = async () => {
-    if (startingThread) {
-      return
-    }
-    setStartingThread(true)
-    try {
-      const result = groupNewThread.interpret(await groupNewThread.request(client, { groupId }))
-      threads.openRoom(result.threadId)
-    } catch (error) {
-      setError(botFailureMessage(error) ?? String(error))
-    } finally {
-      setStartingThread(false)
+  const stopBot = (botId: string) => void stop(botId)
+  const replyToBot = (botId: string) => {
+    if (group) {
+      setDraft((current) => botGroupReplyDraft(botId, current, group, bots))
     }
   }
-  const workingCount =
-    group?.members.filter((member) => sessions.get(member.sessionId)?.isWorking).length ?? 0
+  const workingCount = group?.members.filter((member) => working.has(member.sessionId)).length ?? 0
+  const repliesLabel = t('bots.groups.repliesValue', 'Replies: {{value0}}', { value0: audience })
   return (
     <View
       style={[
         styles.screen,
-        { paddingTop: insets.top, paddingBottom: insets.bottom + keyboardLift }
+        liveKeyboardBottomPadStyle(insets.bottom + keyboardLift, insets.bottom, insets.top)
       ]}
     >
       {readers.map((turn) => (
@@ -204,7 +228,7 @@ export function MobileBotGroupRoom({
           <>
             {itemsOnPhone ? (
               <NavBarButton
-                icon={ListChecks}
+                icon={ItemsIcon}
                 active={itemsOpen}
                 accessibilityLabel={t('session.header.items', 'Items')}
                 onPress={() => setItemsOpen(true)}
@@ -232,28 +256,27 @@ export function MobileBotGroupRoom({
           roomId={roomId}
           data={data}
           members={faces}
-          onLoadEarlier={() => void transcript.loadEarlier()}
+          onLoadEarlier={() => void loadEarlier()}
         >
           {(fontScale) =>
-            transcript.timeline.map((message) => (
+            timeline.map((message) => (
               <MobileBotGroupPost
                 key={message.id}
                 message={message}
                 client={client}
+                hostKey={hostBotsKey(hostId, executionHost)}
                 visible={visible && connected}
                 botFolderById={botFolderById}
-                sessions={sessions}
+                updates={updates}
                 fontScale={fontScale}
-                onStop={(botId) => void stop(botId)}
-                onReply={(botId) =>
-                  group && setDraft(botGroupReplyDraft(botId, draft, group, bots))
-                }
+                onStop={stopBot}
+                onReply={replyToBot}
               />
             ))
           }
         </MobileBotGroupTranscript>
         {group ? (
-          <MobileBotGroupApprovalDock {...{ group, bots, sessions }} composer={dockComposer} />
+          <MobileBotGroupApprovalDock {...{ group, bots, sessions: prompts, composer }} />
         ) : null}
         <MobileNativeChatInputLockStatus
           lockReason="disconnected"
@@ -277,7 +300,7 @@ export function MobileBotGroupRoom({
             )}
             disabled={!connected}
             onAttachImage={attachPhotos}
-            attachments={[...photos.images]}
+            {...{ attachments: [...photos.images], imageSource }}
             onRemoveAttachment={photos.remove}
             isAttaching={photos.uploading}
             roomMentions={roomMentions}
@@ -285,13 +308,9 @@ export function MobileBotGroupRoom({
               // The row's free width, so a long name truncates on the +'s line instead of wrapping.
               <View style={styles.repliesSlot}>
                 <ModelPill
-                  primary={t('bots.groups.repliesValue', 'Replies: {{value0}}', {
-                    value0: audience
-                  })}
+                  primary={repliesLabel}
                   warning={false}
-                  accessibleName={t('bots.groups.repliesValue', 'Replies: {{value0}}', {
-                    value0: audience
-                  })}
+                  accessibleName={repliesLabel}
                   disabled={!group || !connected}
                   onPress={() => {
                     setMenu('replies')
@@ -302,34 +321,7 @@ export function MobileBotGroupRoom({
               </View>
             }
             stop={workingCount > 0 ? { held: false, onStop: () => void stop() } : null}
-            onSend={async (text) => {
-              if (!group) {
-                return false
-              }
-              composerDraft.clearForSend(text)
-              const sent = photos.images
-              photos.clearSent(sent.map((image) => image.id))
-              try {
-                const result = groupSend.interpret(
-                  await groupSend.request(client, {
-                    groupId,
-                    revision: group.revision,
-                    threadId: threads.threadId,
-                    messageId: randomV4Uuid(),
-                    text,
-                    ...(sent.length > 0 ? { images: sent.map((image) => image.path) } : {})
-                  })
-                )
-                apply({ kind: 'sent', message: result.message })
-                setError(null)
-                return true
-              } catch (error) {
-                composerDraft.restoreRefused(text)
-                photos.returnRefused(sent)
-                setError(botFailureMessage(error) ?? String(error))
-                return false
-              }
-            }}
+            onSend={send}
           />
         </MobileBotGroupDictationScope>
       </MobileNativeChatComposerMenuHost>
@@ -386,10 +378,12 @@ export function MobileBotGroupRoom({
           online={connected}
           hostName={hostName}
           onOpenRoom={threads.openRoom}
+          dictation={dictation}
         />
       ) : null}
       {menu === 'members' && group ? (
         <MobileBotGroupMembers
+          place={place}
           key={`${group.id}:${group.revision}`}
           group={group}
           bots={bots}

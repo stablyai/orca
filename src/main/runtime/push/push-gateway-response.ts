@@ -45,12 +45,9 @@ export async function readPushGatewayJson<TSchema extends z.ZodType>(
   const { response } = result
   if (!response.ok) {
     await cancelUnreadResponseBody(response)
-    // 5xx and 429 are worth another attempt later; anything else is the gateway
-    // refusing this request as written.
-    return {
-      ok: false,
-      reason: response.status >= 500 || response.status === 429 ? 'unreachable' : 'rejected'
-    }
+    // A proxy authentication failure (407) says nothing about gateway acceptance.
+    const retryable = response.status === 407 || response.status === 429 || response.status >= 500
+    return { ok: false, reason: retryable ? 'unreachable' : 'rejected' }
   }
   let payload: unknown
   try {

@@ -1,11 +1,11 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
+import { isAntigravityComposerRule } from '../../../../shared/terminal/input/antigravity-composer'
 
-// Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
-const COMPOSER_RULE_RE = new RegExp(String.raw`^\u2500{8,}$`)
 const ANTIGRAVITY_CARET_RE = /^>(?:\s|$)/
 const ANTIGRAVITY_CARET_TEXT_RE = /^>\s+\S/
 const ANTIGRAVITY_MODE_HINT_RE = /^>\s+[a-z][a-z-]*\s+mode:\s/i
+// Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
 const BRAILLE_SPINNER_RE = new RegExp(String.raw`^[\u2800-\u28ff]`)
 const ANTIGRAVITY_NON_IDLE_FOOTER_RE = new RegExp(
   String.raw`esc to cancel|\u2191\/\u2193|enter\s+(?:select|confirm)|tab\s+complete`,
@@ -19,7 +19,7 @@ export function hasAntigravityUnexpectedComposerText(lines: readonly string[]): 
   const start = Math.max(0, lines.length - (MAX_COMPOSER_LINES + MAX_FOOTER_ROWS + 4))
   const rules: number[] = []
   for (let index = start; index < lines.length; index += 1) {
-    if (COMPOSER_RULE_RE.test(lines[index])) {
+    if (isAntigravityComposerRule(lines[index])) {
       rules.push(index)
     }
   }

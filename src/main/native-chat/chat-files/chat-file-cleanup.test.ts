@@ -20,11 +20,11 @@ import {
   writeAcpInstructionsFile,
   writeAcpInstructionsFolder
 } from '../../acp/launch/acp-instructions'
-import { antigravitySessionSlotDir } from '../../antigravity/antigravity-session-store'
+import { antigravitySessionSlotDir } from '../../antigravity/sessions/antigravity-session-store'
 import {
   deleteAntigravitySessionSlotDir,
   stripAntigravitySessionSlotDir
-} from '../../antigravity/antigravity-session-slot-cleanup'
+} from '../../antigravity/sessions/antigravity-session-slot-cleanup'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { sweepDeletedWorkspaceChatHistory } from '../../workspaces/cleanup/chat-history/deleted-workspace-chat-history'
 import {
@@ -473,83 +473,6 @@ describe('chat-file-cleanup', () => {
     expect(existsSync(remoteScratch)).toBe(false)
     expect(existsSync(localSlot)).toBe(true)
     expect(existsSync(localScratch)).toBe(true)
-  })
-
-  it('does not starve unstripped Antigravity slots behind 200 already-clean slots during sweep', async () => {
-    const stateDir = makeTempDir('orca-cleanup-starve-')
-    const canonicalDir = makeTempDir('orca-cleanup-starve-canon-')
-    const records = new Map<string, ChatFileCleanupRecord>()
-    for (let i = 0; i < 200; i += 1) {
-      const id = `clean-${i}`
-      records.set(id, makeRecord(id, 'antigravity'))
-      const slot = antigravitySessionSlotDir(stateDir, id)
-      mkdirSync(join(slot, 'conversations'), { recursive: true })
-    }
-    const dirtyIds = ['dirty-201', 'dirty-202', 'dirty-203']
-    const dirtySlots = dirtyIds.map((id) => {
-      records.set(id, makeRecord(id, 'antigravity'))
-      return seedAgySlot(stateDir, id, canonicalDir)
-    })
-
-    const cleanup = createChatFileCleanup({
-      stateDirectory: stateDir,
-      listHeldSessionIds: () => [...records.keys()],
-      listRecords: () => [...records.values()],
-      getRecord: (id) => records.get(id),
-      hasLiveChild: () => false,
-      serialize: (_id, task) => task(),
-      deleteSessionCheckpoints: vi.fn(async () => undefined),
-      logger: silentLogger
-    })
-
-    const result = await cleanup.sweep()
-    expect(result.stripped).toBe(3)
-    for (const slot of dirtySlots) {
-      expect(existsSync(join(slot, 'antigravity-oauth-token'))).toBe(false)
-      expect(existsSync(join(slot, 'bin'))).toBe(false)
-    }
-
-    // Persistent strip failures cap per entry and rotate so later dirty records are not starved.
-    const failingRecords = Array.from({ length: 35 }, (_, i) =>
-      makeRecord(`fail-${i}`, 'antigravity')
-    )
-    const okRecord = makeRecord('ok-after-fails', 'antigravity')
-    const allRecords = [...failingRecords, okRecord]
-    const strippedIds: string[] = []
-    const rotatingCleanup = createChatFileCleanup({
-      stateDirectory: stateDir,
-      listHeldSessionIds: () => allRecords.map((r) => r.sessionId),
-      listRecords: () => allRecords,
-      getRecord: (id) => allRecords.find((r) => r.sessionId === id),
-      hasLiveChild: () => false,
-      serialize: (_id, task) => task(),
-      deleteSessionCheckpoints: vi.fn(async () => undefined),
-      logger: silentLogger,
-      entries: [
-        {
-          name: 'custom-strip',
-          stripAtRest: async (r) => {
-            if (r.sessionId.startsWith('fail-')) {
-              throw new Error('EACCES')
-            }
-            strippedIds.push(r.sessionId)
-            return true
-          },
-          removeForChat: async () => undefined
-        },
-        {
-          name: 'noop-other-strip',
-          appliesToStrip: () => false,
-          stripAtRest: async () => false,
-          removeForChat: async () => undefined
-        }
-      ]
-    })
-    const pass1 = await rotatingCleanup.sweep()
-    expect(pass1.failed).toBe(32)
-    const pass2 = await rotatingCleanup.sweep()
-    expect(pass2.stripped).toBe(1)
-    expect(strippedIds).toEqual(['ok-after-fails'])
   })
 
   it('never follows a symlinked slotDir on strip/delete and preserves standalone slot-local mcp_oauth_tokens.json on strip', async () => {

@@ -1,8 +1,8 @@
 /** Keep recursive macOS watches out of other apps' data stores, which macOS guards with a privacy prompt. */
 import { homedir, userInfo } from 'node:os'
 import { isAbsolute, join, relative, sep } from 'node:path'
-import { MACOS_FSEVENTS_EXCLUSION_PATH_LIMIT } from '../../watchers/filesystem-watcher-ignore'
-import type { WatcherProcessSubscribeOptions } from '../parcel-watcher-process-protocol'
+import { MACOS_FSEVENTS_EXCLUSION_PATH_LIMIT } from '../../../../filesystem/watcher-process/filesystem-watcher-ignore'
+import type { WatcherProcessSubscribeOptions } from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 
 type ProtectedExclusionDeps = {
   platform?: NodeJS.Platform
@@ -19,7 +19,7 @@ function isStrictAncestor(root: string, target: string): boolean {
   return fromRoot !== '' && !leavesRoot && !isAbsolute(fromRoot)
 }
 
-function hostHomes(): string[] {
+export function hostHomes(): string[] {
   // A host may run with HOME pointed at a separate profile; the account's own Library still holds other apps' data.
   const homes: string[] = []
   for (const read of [() => homedir(), () => userInfo().homedir]) {
@@ -69,7 +69,7 @@ export function withMacosProtectedWatchExclusions(
   opts: WatcherProcessSubscribeOptions,
   deps: ProtectedExclusionDeps
 ): WatcherProcessSubscribeOptions {
-  if (opts.mode === 'shallow') {
+  if (opts.mode === 'shallow' || opts.mode === 'file') {
     return opts
   }
   const protectedPaths = macosProtectedWatchExclusions(watchRoot, deps)

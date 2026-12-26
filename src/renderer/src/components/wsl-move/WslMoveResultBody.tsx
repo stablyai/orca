@@ -6,6 +6,7 @@ import { DialogFooter } from '@/components/ui/dialog'
 import type { WslMoveResult } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { LazyChunkRecoveryReloadOutcome } from '@/app-shell/startup/lazy-chunk-recovery-reload'
 import { wslMoveBrowserLoginsNotCopied, wslMoveRefusalMessage } from './wsl-move-copy'
+import { wslMoveResetReason } from './wsl-move-host-copy'
 import { WslMoveBlockerList, type WslMoveBlockerView } from './WslMoveBlockerList'
 
 export type WslMoveReloadState = 'idle' | 'reloading' | LazyChunkRecoveryReloadOutcome
@@ -131,9 +132,7 @@ export function WslMoveResultBody({
             </p>
             {result.detail ? (
               <p className="text-xs text-muted-foreground" data-testid="wsl-move-reset-reason">
-                {t('wslMove.result.resetReason', 'Why it stopped: {{detail}}', {
-                  detail: result.detail
-                })}
+                {wslMoveResetReason(result.detail, distro, t)}
               </p>
             ) : null}
           </>
@@ -151,7 +150,7 @@ export function WslMoveResultBody({
           <div className="space-y-1">
             <p>{wslMoveRefusalMessage(result, distro, undefined, t)}</p>
             {result.reasons?.length ? (
-              <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+              <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground wrap-anywhere">
                 {result.reasons.map((reason) => (
                   <li key={reason}>{reason}</li>
                 ))}

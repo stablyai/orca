@@ -19,6 +19,7 @@ import { GitGraphDetails } from './git-graph-details'
 import { useGitGraphWorkspaces } from './git-graph-ref-menu'
 import { GitGraphRow } from './git-graph-row'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
@@ -29,8 +30,8 @@ const PAGE_AHEAD_ROWS = 8
 export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: string }) {
   const t = useTranslate()
   // A folder workspace can show a child worktree's graph; its diffs belong next to it.
-  const placementWorkspaceId = useAppStore((state) =>
-    editorTabWorkspace(state.unifiedTabsByWorktree, tabId)
+  const placementWorkspaceId = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
+    editorTabWorkspace(unifiedTabsByWorktree, tabId)
   )
   const intlLocale = useIntlLocale()
   const history = useGitGraphHistory(worktreeId)
@@ -137,7 +138,9 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
         </Tooltip>
       </div>
       {history.error && (
-        <div className="shrink-0 px-3 py-2 text-xs text-destructive">{history.error}</div>
+        <div className="shrink-0 px-3 py-2 text-xs text-destructive [overflow-wrap:anywhere]">
+          {history.error}
+        </div>
       )}
       <div className="flex min-h-0 flex-1">
         <div

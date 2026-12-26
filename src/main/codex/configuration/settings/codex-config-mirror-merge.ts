@@ -20,19 +20,48 @@ import type { ResolvedCodexHome } from '../../trust/identity/codex-trust-identit
 
 export type CodexConfigMirrorHomes = { system: ResolvedCodexHome; runtime: ResolvedCodexHome }
 
+export type MirroredCodexConfig = {
+  content: string
+  /** Refusals in `content` that came only from ~/.codex, not the runtime's own. */
+  mirroredRefusals: ReadonlySet<string>
+}
+
+export function getRefusedProjectKeys(
+  projectSections: readonly TomlSection[]
+): ReadonlySet<string> {
+  return new Set(
+    projectSections
+      .filter((section) => getProjectTrustLevel(section.block) === 'untrusted')
+      .map((section) => getRevocationTomlSectionHeaderKey(section))
+  )
+}
+
+function refusesOneOf(section: TomlSection, projectKeys: ReadonlySet<string>): boolean {
+  return (
+    projectKeys.size > 0 &&
+    isRuntimeProjectTomlSection(section) &&
+    projectKeys.has(getRevocationTomlSectionHeaderKey(section)) &&
+    getProjectTrustLevel(section.block) === 'untrusted'
+  )
+}
+
 /** Ordinary settings and shared hook trust from ~/.codex plus the tables the managed home owns. */
 export function mergeSystemCodexConfigIntoRuntime(
   runtimeConfig: string,
   systemConfig: string,
   homes: CodexConfigMirrorHomes,
   mirroredMcpServerNames: ReadonlySet<string> = new Set(),
-  mirroredMcpServerRoot = false
-): string {
+  mirroredMcpServerRoot = false,
+  previouslyMirroredRefusals: ReadonlySet<string> = new Set()
+): MirroredCodexConfig {
   const systemSections = deduplicateProjectTomlSections(getTomlSections(systemConfig))
   // Another spelling in ~/.codex (a [tui] key or inline table) would define the table twice.
   const keepsTuiBookkeeping = definesCodexTuiBookkeepingOnlyAsTable(systemConfig)
   const runtimeSections = deduplicateProjectTomlSections(getTomlSections(runtimeConfig)).filter(
-    (section) => keepsTuiBookkeeping || !isCodexTuiBookkeepingTomlSection(section)
+    (section) =>
+      (keepsTuiBookkeeping || !isCodexTuiBookkeepingTomlSection(section)) &&
+      // ~/.codex lifts only the refusals copied from it; the runtime's own stay the user's decision.
+      !refusesOneOf(section, previouslyMirroredRefusals)
   )
   const runtimeOwnedHeaders = new Set(
     runtimeSections
@@ -45,11 +74,7 @@ export function mergeSystemCodexConfigIntoRuntime(
   const systemProjectSections = systemSections.filter((section) =>
     isRuntimeProjectTomlSection(section)
   )
-  const systemUntrustedProjectHeaders = new Set(
-    systemProjectSections
-      .filter((section) => getProjectTrustLevel(section.block) === 'untrusted')
-      .map((section) => getRevocationTomlSectionHeaderKey(section))
-  )
+  const systemUntrustedProjectHeaders = getRefusedProjectKeys(systemProjectSections)
   // Exact-cased re-grants must override legacy case-drifted revocations or each mirror reverts trust.
   const systemTrustedProjectHeaders = new Set(
     systemProjectSections
@@ -99,10 +124,17 @@ export function mergeSystemCodexConfigIntoRuntime(
       return section
     }
   )
-  return joinTomlBlocks([
+  const content = joinTomlBlocks([
     mirrored,
     ...carriedRuntimeSections
       .filter((section) => !placed.has(section))
       .map((section) => section.block)
   ])
+  const mirroredRefusals = new Set(systemUntrustedProjectHeaders)
+  for (const section of runtimeSections) {
+    if (refusesOneOf(section, systemUntrustedProjectHeaders)) {
+      mirroredRefusals.delete(getRevocationTomlSectionHeaderKey(section))
+    }
+  }
+  return { content, mirroredRefusals }
 }

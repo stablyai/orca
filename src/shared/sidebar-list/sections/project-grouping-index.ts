@@ -6,7 +6,7 @@ import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
 } from '../../file-access/cross-platform-path'
-import { isHostLocalProjectId } from '../../project/host-setup/project-host-setup-projection'
+import { isRepoKeyedProjectId } from '../../project/host-setup/project-host-setup-projection'
 import {
   getProjectSetupExecutionSurface,
   isProjectGroupingMode,
@@ -160,8 +160,8 @@ export function isCheckoutScopedProjectSetup(
   setup: ProjectSectionSetup,
   projectIndex: ProjectGroupingIndex
 ): boolean {
-  // Folder projects are already one group per checkout.
-  if (setup.kind === 'folder' || isHostLocalProjectId(setup.projectId)) {
+  // Explicit folder links stay together regardless of Git checkout grouping.
+  if (setup.kind === 'folder' || isRepoKeyedProjectId(setup.projectId)) {
     return false
   }
   const mode = resolveProjectGroupingMode(setup, projectIndex.groupingSettings)

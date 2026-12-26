@@ -1,9 +1,7 @@
+import { isPlainRecord } from '../../../../src/shared/validation/plain-record'
+
 // Pre-route web bundle targets iOS 15.1, which predates Object.hasOwn (iOS 15.4).
 const hasOwnKey = Object.prototype.hasOwnProperty
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 // Why: polls re-parse rows into fresh objects, so lists and rows compare by value to skip renders.
 // Avoid Object.entries/Map allocations per node so 2,000+ worktree polls don't trigger Hermes GC pauses.
@@ -25,7 +23,7 @@ export function areStructurallyEqual(a: unknown, b: unknown): boolean {
     }
     return true
   }
-  if (!isRecord(a) || !isRecord(b)) {
+  if (!isPlainRecord(a) || !isPlainRecord(b)) {
     return false
   }
   const leftKeys = Object.keys(a)

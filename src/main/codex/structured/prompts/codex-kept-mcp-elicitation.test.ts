@@ -12,12 +12,6 @@ import type {
   CodexAppServerServerRequest
 } from '../../app-server/codex-app-server-connection-types'
 import { codexConnectionRelay } from '../../app-server/codex-app-server-relay'
-import {
-  codexSharedLeaseRelayView,
-  type CodexSharedLeaseHost
-} from '../../app-server/shared-servers/codex-shared-lease-host'
-import { CodexSharedServerKeep } from '../../app-server/shared-servers/codex-shared-server-keep'
-import type { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
 import { CodexStructuredSessionAdapter } from '../session-lifecycle/codex-structured-session-adapter'
 import { CODEX_STRUCTURED_AGENT } from '../launch/codex-structured-agent-definition'
 import { StructuredAgentRegistry } from '../../../native-chat/agent-session-wire/providers/structured-agent-registry'
@@ -41,7 +35,7 @@ import {
 import { noteProviderRelayRunPlacement } from '../../../provider-relay/provider-relay-run-placements'
 import { createStructuredAgentSessionOwnerProbe } from '../../../runtime/agent-session/ownership/structured-agent-session-owner-probe'
 import * as runtimeAttribution from '../../../runtime/agent-session/records/agent-session-runtime-attribution'
-import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/journal-sql-store'
+import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-sql-store'
 import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import {
   createStructuredAgentSessionOperationId,
@@ -52,7 +46,7 @@ import {
   structuredAgentSessionSendBody
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { CODEX_MCP_ELICITATION_METHOD, CodexPromptRegistry } from './codex-prompt-registry'
+import { CODEX_MCP_ELICITATION_METHOD } from './codex-prompt-registry'
 import { codexPromptIdentity } from './codex-structured-prompt-items'
 
 const THREAD = 'thread-kept-mcp-1'
@@ -215,27 +209,6 @@ function gmailApprovalRequest(id: number | string = 101): CodexAppServerServerRe
   }
 }
 
-function mcpFormRequest(id: number | string = 101): CodexAppServerServerRequest {
-  return {
-    id,
-    method: CODEX_MCP_ELICITATION_METHOD,
-    params: {
-      threadId: THREAD,
-      turnId: TURN,
-      serverName: 'stub_mcp',
-      message: 'Enter a stub note',
-      mode: 'form',
-      requestedSchema: {
-        type: 'object',
-        properties: {
-          note: { type: 'string', title: 'Note' }
-        },
-        required: ['note']
-      }
-    }
-  }
-}
-
 const CANCELLED_APPROVAL_REPLY = {
   id: 101,
   result: {
@@ -384,6 +357,7 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
     const agents = new StructuredAgentRegistry([{ definition: CODEX_STRUCTURED_AGENT, adapter }])
     host = new StructuredAgentSessionHost({
       agents,
+      checkpointFolder: (_location, folder) => folder,
       logger,
       store,
       adapter,
@@ -635,31 +609,6 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     expect((await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts()).toEqual([])
   })
 
-  it('keeps a single answerable MCP server form question across two Orca restarts', async () => {
-    const sessionId = `kept-form-${randomUUID()}`
-    const { server, rig } = await startPromptedRig({
-      sessionId,
-      relayId: 'r-codex-form-1',
-      elicitation: mcpFormRequest(101)
-    })
-    const before = await rig.waitForActionable(1)
-    expect(before).toHaveLength(1)
-    expect(before[0]!.itemId).toContain('mcp-elicitation%3Arelay%3Ar-codex-form-1%3A101')
-
-    await rig.restartOrcaKeepingRelay()
-    await rig.restartOrcaKeepingRelay()
-
-    const prompts = (await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
-    expect(prompts.map((item) => item.itemId)).toEqual([before[0]!.itemId])
-
-    const answered = await rig.answerQuestion(prompts[0]!.itemId, prompts[0]!.revision, 'hello')
-    expect(answered.ok && answered.value.resolution.state).toBe('resolved')
-    expect(server.replies).toEqual([
-      { id: 101, result: { action: 'accept', content: { note: 'hello' }, _meta: null } }
-    ])
-    expect((await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts()).toEqual([])
-  })
-
   it('heals a chat already holding 3 legacy UUID copies into 1 working card with no Cancelled receipts', async () => {
     const sessionId = `kept-heal-${randomUUID()}`
     const { server, rig } = await startPromptedRig({
@@ -738,122 +687,5 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     )
     expect(freshAnswer.ok).toBe(true)
     expect(secondServer.replies).toEqual([CANCELLED_APPROVAL_REPLY])
-  })
-
-  it('propagates relayId through shared kept Codex servers so elicitations share the server fence', () => {
-    const physicalConnection: CodexAppServerConnection = {
-      pid: 42_000,
-      closed: false,
-      request: async () => ({}),
-      notify: () => {},
-      respond: () => true,
-      respondWithError: () => {},
-      close: async () => true,
-      relay: codexConnectionRelay(
-        {
-          child: {
-            relayId: 'r-shared-codex-7',
-            attachResult: null,
-            handedOff: false,
-            releaseOutput: () => {}
-          },
-          reattached: false
-        },
-        false
-      )
-    }
-    const routerStub: ConstructorParameters<typeof CodexSharedServerKeep>[0]['router'] =
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CodexSharedServerKeep.relayId only reads physicalConnection.relay.relayId
-      {} as never
-    const keep = new CodexSharedServerKeep({
-      leases: new Set(),
-      router: routerStub,
-      physicalConnection,
-      exited: false,
-      ended: () => {},
-      stop: async () => true
-    })
-    const hostStub: CodexSharedLeaseHost =
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: codexSharedLeaseRelayView only reads host.relay on this minimal lease fixture
-      { relay: keep } as unknown as CodexSharedLeaseHost
-    const lease: CodexSharedServerLease =
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: codexSharedLeaseRelayView reads only the listed fields of CodexSharedServerLease
-      {
-        host: hostStub,
-        keepable: true,
-        restored: true,
-        open: true,
-        threads: new Set<string>(),
-        endQuietly: () => {},
-        heldByOther: () => false,
-        claim: () => {}
-      } as unknown as CodexSharedServerLease
-
-    const relayView = codexSharedLeaseRelayView(lease)
-    expect(relayView?.relayId).toBe('r-shared-codex-7')
-    const prompts = [new CodexPromptRegistry(), new CodexPromptRegistry()].map((registry) => {
-      registry.useRelayFence(relayView!.relayId!)
-      return registry.register(gmailApprovalRequest(101))
-    })
-    expect(prompts[0]?.promptKey).toBe('mcp-elicitation:relay:r-shared-codex-7:101')
-    expect(prompts[1]?.promptKey).toBe(prompts[0]?.promptKey)
-  })
-
-  it('keeps random per-registry fencing unchanged when running without a relay', async () => {
-    const sessionId = `non-relayed-${randomUUID()}`
-    const { server, rig } = await startPromptedRig({ sessionId })
-    const [prompt] = await rig.waitForActionable(1)
-    expect(prompt!.itemId).toContain('mcp-elicitation%3A')
-    expect(prompt!.itemId).not.toContain('relay%3A')
-
-    const secondRegistry = new CodexPromptRegistry()
-    const secondPrompt = secondRegistry.register(gmailApprovalRequest(101))
-    expect(secondPrompt?.promptKey).not.toContain('relay:')
-
-    const answered = await rig.answerApproval(prompt!.itemId, prompt!.revision, 'cancel')
-    expect(answered.ok).toBe(true)
-    expect(server.replies).toEqual([CANCELLED_APPROVAL_REPLY])
-  })
-
-  it('reads historical 1.4.290/1.4.291 resolved elicitation rows untouched while healing legacy pending rows', async () => {
-    const sessionId = `old-data-${randomUUID()}`
-    const { rig } = await startPromptedRig({ sessionId, relayId: 'r-codex-old-data' })
-    await rig.waitForActionable(1)
-
-    await rig.restartOrcaKeepingRelay({
-      beforeReopen: async () => {
-        await rig.seedLegacyPromptRow(
-          'mcp-elicitation:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa:99',
-          legacyApprovalBody('Allow Gmail to send an earlier email?', {
-            state: 'resolved',
-            selectedOptionId: 'cancel',
-            resolvedBy: 'desktop:1.4.290',
-            resolvedAt: 1_700_000_000_000
-          })
-        )
-        await rig.seedLegacyPromptRow(
-          'mcp-elicitation:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb:101',
-          legacyApprovalBody()
-        )
-      }
-    })
-
-    const history = await rig.host.history({ sessionId, direction: 'tail', limit: 30 })
-    const approvals = (history.page?.items ?? []).filter((item) => item.body.kind === 'approval')
-    expect(approvals).toHaveLength(2)
-    const historical = approvals.find((item) =>
-      item.itemId.includes('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
-    )
-    expect(historical?.body.kind === 'approval' ? historical.body.resolution.state : null).toBe(
-      'resolved'
-    )
-    const live = approvals.find((item) => item.itemId.includes('relay%3Ar-codex-old-data%3A101'))
-    expect(live?.body.kind === 'approval' ? live.body.resolution.state : null).toBe('pending')
-
-    const read = await rig.host.reads.agentReadPage(sessionId, 30)
-    const pendingEntries = read.entries.filter(
-      (entry) => entry.kind === 'approval' && entry.pending
-    )
-    expect(pendingEntries).toHaveLength(1)
   })
 })

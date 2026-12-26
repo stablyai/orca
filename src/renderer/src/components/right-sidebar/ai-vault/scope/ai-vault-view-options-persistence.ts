@@ -16,7 +16,7 @@ import {
   DEFAULT_AI_VAULT_SESSION_LIMIT,
   normalizeAiVaultSessionLimit,
   type AiVaultSessionLimit
-} from '../session-list/ai-vault-session-limit'
+} from '@/lib/agent-session/history/ai-vault-session-limit'
 
 const MAX_COLLAPSED_GROUPS = 512
 
