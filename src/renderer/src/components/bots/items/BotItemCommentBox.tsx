@@ -348,7 +348,7 @@ function BotItemCommentField({
           BOT_ITEM_BOX_INSET,
           BOT_ITEM_BOX_PADDING,
           'mb-3 mt-2 flex shrink-0 cursor-text flex-col rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs',
-          reply.glowing && 'native-chat-composer-glow'
+          reply.boxClass
         )}
       >
         <NativeChatComposerMenus
