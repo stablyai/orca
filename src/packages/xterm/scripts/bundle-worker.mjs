@@ -2,7 +2,7 @@ import { join, resolve } from 'node:path'
 import { parentPort, workerData } from 'node:worker_threads'
 import webpack from 'webpack'
 
-const { stage, bundle } = workerData
+const { stage, bundle, define } = workerData
 const context = resolve(stage, bundle.context)
 
 // Mirrors upstream's webpack configs. Module numbers in the bundle hash the loader's path, so a
@@ -25,6 +25,7 @@ const config = {
       (bundle.aliases ?? []).map((name) => [name, join(stage, 'out', name)])
     )
   },
+  plugins: [new webpack.DefinePlugin(define)],
   output: {
     path: resolve(stage, bundle.output, '..'),
     filename: `${bundle.output.split('/').at(-1)}.js`,
