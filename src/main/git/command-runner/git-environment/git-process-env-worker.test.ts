@@ -27,6 +27,17 @@ describe('worker-composed Git env recipe', () => {
     await entry.dispose()
   })
 
+  it('keeps a Windows WSLENV override and its path flag in both Git launchers', () => {
+    const base = { WslEnv: 'BUILD_DIR/p:BUILD_DIR', GIT_SSH_COMMAND: 'ssh' }
+    for (const env of [
+      nonInteractiveGitEnv(base, 'win32'),
+      applyWorkerGitEnvRecipe({ nonInteractive: true }, base, 'win32')
+    ]) {
+      expect(env.WSLENV).toBe('BUILD_DIR/p:GIT_TERMINAL_PROMPT:GCM_INTERACTIVE')
+      expect(env).not.toHaveProperty('WslEnv')
+    }
+  })
+
   it('matches main-composed env for prompt guard, BatchMode SSH, locale pin, WSLENV, and optional locks', () => {
     const baseEnvs: NodeJS.ProcessEnv[] = [
       { PATH: '/usr/bin', LANG: 'fr_FR.UTF-8' },
