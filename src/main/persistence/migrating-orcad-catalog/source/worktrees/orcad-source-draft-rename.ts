@@ -62,6 +62,21 @@ export function collectOrcadMigrationSourceDrafts(
   return Object.fromEntries(drafts)
 }
 
+/** The drafts as files of the server, one record per file; their contents stay on this desktop. */
+export function orcadMigrationDraftsOnServer(
+  drafts: OrcadMigrationSourceDrafts,
+  destinationEnvironmentId: string
+): OrcadMigrationSourceDrafts {
+  return Object.fromEntries(
+    Object.entries(drafts).map(([key, files]) => [
+      key,
+      foldRepeatedEditorFiles(
+        files.map((file) => ({ ...file, runtimeEnvironmentId: destinationEnvironmentId }))
+      )
+    ])
+  )
+}
+
 /** Existing destination records win so discarded drafts cannot revive. */
 export function withRenamedOrcadMigrationDrafts(
   destination: WorkspaceSessionState,
@@ -70,15 +85,14 @@ export function withRenamedOrcadMigrationDrafts(
 ): WorkspaceSessionState | null {
   const openFilesByWorktree = { ...destination.openFilesByWorktree }
   let changed = false
-  for (const [key, files] of Object.entries(drafts)) {
+  for (const [key, files] of Object.entries(
+    orcadMigrationDraftsOnServer(drafts, destinationEnvironmentId)
+  )) {
     const held = openFilesByWorktree[key] ?? []
     const heldPaths = new Set(held.map((file) => file.filePath))
-    // Retarget reads and saves to the server without transferring draft contents.
-    const added = files
-      .filter((file) => !heldPaths.has(file.filePath))
-      .map((file) => ({ ...file, runtimeEnvironmentId: destinationEnvironmentId }))
+    const added = files.filter((file) => !heldPaths.has(file.filePath))
     if (added.length > 0) {
-      openFilesByWorktree[key] = [...held, ...foldRepeatedEditorFiles(added)]
+      openFilesByWorktree[key] = [...held, ...added]
       changed = true
     }
   }

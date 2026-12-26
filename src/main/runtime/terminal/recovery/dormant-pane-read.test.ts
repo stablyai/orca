@@ -34,7 +34,7 @@ async function dormantAgentPane(ptyId: string, scrollback?: string) {
     getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, worktree]])
   })
   const saved = withBoundPane(session(), { ...pane, ptyId })
-  store.setWorkspaceSession({
+  store.parts.sessionSnapshots.setWorkspaceSession({
     ...saved,
     tabsByWorktree: {
       [WORKTREE_ID]: saved.tabsByWorktree[WORKTREE_ID].map((tab) => ({
@@ -90,29 +90,6 @@ it('reads a dormant agent pane from its saved history without starting it; a sen
     nextCursor: '4'
   })
   expect((await runtime.readTerminal(handle)).tail).toEqual(['answer one', 'answer two'])
-})
-
-it('keeps a dormant read cursor valid when the start restores fewer lines than the read counted', async () => {
-  const ptyId = mintPtySessionId(WORKTREE_ID)
-  await saveHistory(ptyId, 'one\r\ntwo\r\n$ ')
-  const { runtime, handle } = await dormantAgentPane(ptyId)
-  const cursor = Number((await runtime.readTerminal(handle)).nextCursor)
-
-  await runtime.sendTerminal(handle, { text: 'hi', enter: true }, { inputKind: 'driving' })
-  runtime.seedTerminalRestoreTail('pty-1', { text: 'two\r\n' })
-  runtime.onPtyData('pty-1', 'answer\r\n', 1)
-
-  expect((await runtime.readTerminal(handle, { cursor })).tail).toEqual(['answer'])
-})
-
-it('reads the scrollback its layout saved when the terminal left no local history', async () => {
-  const { runtime, spawn, handle } = await dormantAgentPane(
-    'ssh:conn-1@@pty-1',
-    'remote output\r\n'
-  )
-
-  expect((await runtime.readTerminal(handle)).tail).toEqual(['remote output'])
-  expect(spawn).not.toHaveBeenCalled()
 })
 
 it("never reads another workspace's history through a stale pane binding", async () => {

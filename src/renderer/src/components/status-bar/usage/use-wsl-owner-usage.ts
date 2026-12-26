@@ -251,8 +251,11 @@ export function useWslOwnerUsage(
   ])
 
   const { claudeTarget, codexTarget } = local
-  // Why: the GLM chip shows this desktop's saved-plan reading; a disabled one stays unfetched.
+  // Why: these chips show this desktop's saved-key reading; a disabled one stays unfetched.
   const refreshGlm = local.zcodePlanApiKeyConfigured === true && isProviderConfigured(local.zcode)
+  const refreshDeepSeek =
+    local.deepseekApiKeyConfigured === true && isProviderConfigured(local.deepseek)
+  const refreshBf16 = local.bf16ApiKeyConfigured === true && isProviderConfigured(local.bf16)
   const { triggerRefresh: refreshAntigravity } = antigravity
   const refresh = useCallback(
     async (
@@ -289,6 +292,12 @@ export function useWslOwnerUsage(
         codexLive && showCodex ? window.api.rateLimits.refreshCodexForTarget(codexTarget) : null,
         (all || refreshProvider === 'zcode') && refreshGlm
           ? window.api.rateLimits.refreshZcode()
+          : null,
+        (all || refreshProvider === 'deepseek') && refreshDeepSeek
+          ? window.api.rateLimits.refreshDeepSeek()
+          : null,
+        (all || refreshProvider === 'bf16') && refreshBf16
+          ? window.api.rateLimits.refreshBf16()
           : null
       ])
     },
@@ -304,7 +313,9 @@ export function useWslOwnerUsage(
       claudeTarget,
       codexTarget,
       refreshAntigravity,
-      refreshGlm
+      refreshGlm,
+      refreshDeepSeek,
+      refreshBf16
     ]
   )
 

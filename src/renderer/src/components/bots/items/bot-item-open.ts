@@ -3,6 +3,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { openBotHome, readBots, refreshBotHost } from '@/lib/bot-catalog'
+import type { BotItemNumberOpen } from '@/lib/bot-link-open-feedback'
 import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
@@ -11,10 +12,10 @@ import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/rou
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
-import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
-import { findBotByWorkspace } from '../bot-workspace'
-import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { botItemPanel } from '../../../../../shared/bots/items/bot-item-number-panel'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 import type { BotItemShow } from './use-bot-items'
 import { seedBotItemView } from './use-bot-item-view'
@@ -44,10 +45,6 @@ export function openBotItemInHome(uid: string, ownerBotId?: string): void {
     openBotItem(home, uid, ownerBotId)
   }
 }
-
-/** How an item link's open ended: `unreachable` when its computer didn't answer, as opposed to
- *  answering that it has no such item; `cancelled` when a newer navigation took over meanwhile. */
-export type BotItemNumberOpen = 'opened' | 'missing' | 'unreachable' | 'cancelled'
 
 /** The chat an item link is in: a bot's, or a group's room. */
 export type BotItemLinkHome = { bot: BotRef; group: false } | { bot: BotGroup; group: true }

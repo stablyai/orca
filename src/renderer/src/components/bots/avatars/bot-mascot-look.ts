@@ -6,11 +6,11 @@ import { BOT_MASCOT_IDS, type BotMascotId } from '../../../../../shared/bot-avat
 import {
   DEFAULT_BOT_AVATAR_COLOR,
   isDarkBotAvatarColor
-} from '../../../../../shared/bots/bot-avatar-color'
+} from '../../../../../shared/bots/avatars/bot-avatar-color'
 import {
   BOT_AVATAR_OUTFITS,
   type BotAvatarOutfit
-} from '../../../../../shared/bots/bot-avatar-outfit'
+} from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import { BOT_MASCOT_URLS } from './bot-mascots'
 import {
   getBotOutfitSheetUrl,

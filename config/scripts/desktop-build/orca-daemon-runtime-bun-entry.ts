@@ -25,9 +25,8 @@ async function bootDaemon(): Promise<void> {
     process.stderr.write('orca-daemon-runtime only runs the terminal daemon\n')
     process.exit(1)
   }
-  // Bun read these before JS started; terminals must not inherit them.
+  // Bun read this before JS started; terminals must not inherit it.
   delete process.env.BUN_OPTIONS
-  delete process.env.BUN_JSC_forceRAMSize
   process.argv = [process.argv[0] ?? process.execPath, process.execPath, ...process.argv.slice(4)]
   await import('../../../src/main/daemon/daemon-entry')
 }

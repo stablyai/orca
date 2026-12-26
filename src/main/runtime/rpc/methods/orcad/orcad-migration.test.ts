@@ -31,6 +31,7 @@ const MIGRATION_METHOD_NAMES = [
   'orcad.migration.stageBlobChunk',
   'orcad.migration.abortCatalog',
   'orcad.migration.abortCatalogByReference',
+  'orcad.migration.importStayedTabs',
   'orcad.migration.catalogState'
 ] as const
 

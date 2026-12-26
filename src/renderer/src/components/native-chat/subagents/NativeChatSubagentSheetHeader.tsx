@@ -33,7 +33,7 @@ import { nativeChatSubagentSwitcherItems } from './native-chat-subagent-switcher
 import {
   NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE,
   type NativeChatSubagentSheetControls
-} from './native-chat-open-subagent'
+} from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
 const MAIN = ''
 
@@ -63,6 +63,12 @@ export function NativeChatSubagentSheetHeader({
   const labelOf = (id: string): string => items.find((item) => item.id === id)?.label ?? unnamed
   const agentId = chain.at(-1)!
   const parentId = chain.at(-2)
+  const back =
+    parentId !== undefined
+      ? { label: labelOf(parentId), to: parentId }
+      : controls.run
+        ? { label: controls.run, to: null }
+        : null
   const entry = entries.get(agentId)
   const state = entry ? normalizeSubagentState(entry.state) : null
   const role = subagentRoleLabel(entry?.agentType, t)
@@ -74,19 +80,19 @@ export function NativeChatSubagentSheetHeader({
       <div className="flex items-start gap-2 border-b border-border/60 py-2 pr-2 pl-4">
         <div className="min-w-0 flex-1">
           <div className="flex h-6 min-w-0 items-center gap-1.5 text-chat-foreground-strong">
-            {parentId !== undefined ? (
+            {back ? (
               <Button
                 type="button"
                 variant="muted-field-icon"
                 size="xs"
                 className="-ml-1.5 min-w-0 max-w-40 shrink"
                 aria-label={t('components.native-chat.subagents.backTo', 'Back to {{value0}}', {
-                  value0: labelOf(parentId)
+                  value0: back.label
                 })}
-                onClick={() => onOpen(parentId)}
+                onClick={() => onOpen(back.to)}
               >
                 <ChevronLeft aria-hidden />
-                <span className="truncate">{labelOf(parentId)}</span>
+                <span className="truncate">{back.label}</span>
               </Button>
             ) : null}
             {state ? <NativeChatSubagentStatusIcon state={state} still /> : null}

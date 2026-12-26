@@ -7,12 +7,12 @@ import {
   startBf16UsageFetch
 } from '../service-bf16-usage-fetch'
 import { settleSiblingProviderResult } from '../service-sibling-provider-result'
-import type { Bf16RateLimitConfig, Bf16ResolvedConfig, FullFetchOptions } from '../service-types'
+import type { Bf16ConfigResolver, Bf16ResolvedConfig, FullFetchOptions } from '../service-types'
 import { pendingOrDisabledSnapshot, type SiblingProviderHost } from './sibling-provider-host'
 import { UsageConfigGeneration } from './usage-config-generation'
 
 export class Bf16Usage {
-  configResolver: (() => Bf16RateLimitConfig | Promise<Bf16RateLimitConfig>) | null = null
+  configResolver: Bf16ConfigResolver | null = null
   readonly generation = new UsageConfigGeneration()
 
   constructor(

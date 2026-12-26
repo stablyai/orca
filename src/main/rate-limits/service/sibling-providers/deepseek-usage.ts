@@ -5,18 +5,18 @@ import {
   startDeepSeekUsageFetch
 } from '../service-deepseek-usage-fetch'
 import { settleSiblingProviderResult } from '../service-sibling-provider-result'
+import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type {
-  DeepSeekRateLimitConfig,
+  DeepSeekConfigResolver,
   DeepSeekResolvedConfig,
   FullFetchOptions
 } from '../service-types'
-import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { pendingOrDisabledSnapshot, type SiblingProviderHost } from './sibling-provider-host'
 import { UsageConfigGeneration } from './usage-config-generation'
 
 export class DeepSeekUsage {
-  configResolver: (() => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>) | null = null
+  configResolver: DeepSeekConfigResolver | null = null
   readonly generation = new UsageConfigGeneration()
 
   constructor(

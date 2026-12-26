@@ -14,11 +14,11 @@ import {
   distinctAskers,
   type AutomationTriggeredBy,
   type BotRequestAsker
-} from '../../../shared/bots/bot-acts-for'
-import { personSendsOf } from '../bot-typed-in-orca'
+} from '../../../shared/bots/access/bot-acts-for'
+import { personSendsOf } from '../turns/bot-typed-in-orca'
 import type { Bot } from '../../../shared/bot-types'
-import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../bot-turn-messages'
-import { readTurnWindow } from '../bot-turn-window'
+import { isRootTurnRecord, isRootUserMessage, turnMessages } from '../turns/bot-turn-messages'
+import { readTurnWindow } from '../turns/bot-turn-window'
 
 /** The conversation a request came in, as Orca Cloud names it. */
 export type BotRequestConversation = {
@@ -83,8 +83,8 @@ export type BotActingTurn = {
 }
 
 export type BotActingTurnLookups = {
-  /** Whether a message is a bot request Orca admitted. */
-  isBotRequest: (messageId: string) => boolean
+  /** The bot requests a mail stands for, by Orca's records (`requestIdsOfMail`); none for other mail. */
+  requestIdsOf: (messageId: string) => readonly string[]
   /** Whom an admitted bot request acts for, from Orca's record of it; null when unreadable. */
   botRequestActsFor: (messageId: string) => BotRequestActsFor | null
   /** Whom the conversation acts for, as Orca recorded it when the conversation started. */

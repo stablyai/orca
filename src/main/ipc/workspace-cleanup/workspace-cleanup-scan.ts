@@ -40,7 +40,7 @@ import {
 import {
   getTargetWorktreeIdsByRepo,
   hasTargetedWorkspaceCleanupScan
-} from './workspace-cleanup-scan-targets'
+} from '../../workspaces/cleanup/workspace-cleanup-scan-targets'
 import { runtimeVisibleRepos } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
 import {
   createWorkspaceCleanupReleasedWorkerLookup,

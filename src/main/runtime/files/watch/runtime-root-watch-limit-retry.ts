@@ -1,5 +1,5 @@
-import { isWatcherWatchLimitFailure } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
-import { crashFuseCooldownMs } from '../../../ipc/filesystem/watcher-process/supervision/parcel-watcher-crash-fuse'
+import { isWatcherWatchLimitFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
+import { crashFuseCooldownMs } from '../../../filesystem/watcher-process/parcel-watcher-crash-fuse'
 
 type WatchLimitRetryRoot = {
   rootPath: string
