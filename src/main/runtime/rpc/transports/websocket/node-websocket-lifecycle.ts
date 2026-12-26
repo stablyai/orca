@@ -77,7 +77,9 @@ export function attachNodeWebSocketLifecycle(args: {
   const preAuthTimer = setTimeout(() => {
     if (!args.clientIds.has(ws)) {
       // Silent auto-pong clients must not hold finite mobile slots without beginning E2EE.
-      ws.terminate()
+      // Finalize first: ws still delivers frames while closing, and a late auth must not succeed.
+      finalize()
+      closeThenTerminateNodeWebSocket(ws, 4002, 'E2EE handshake timeout')
     }
   }, args.preAuthTimeoutMs)
   preAuthTimer.unref?.()
@@ -151,10 +153,14 @@ export async function stopNodeWebSocketTransport(args: {
   }
 }
 
-// Terminate soon after 1013: half-open phones may never ACK and retain WS capacity; the error listener handles closing resets.
 export function rejectNodeWebSocketOverCapacity(ws: WebSocket): void {
+  closeThenTerminateNodeWebSocket(ws, 1013, 'Maximum connections reached')
+}
+
+// Half-open phones may never ACK the close and would retain WS capacity; the error listener handles closing resets.
+function closeThenTerminateNodeWebSocket(ws: WebSocket, code: number, reason: string): void {
   ws.on('error', () => {})
-  ws.close(1013, 'Maximum connections reached')
+  ws.close(code, reason)
   const terminateTimer = setTimeout(() => ws.terminate(), 1_000)
   terminateTimer.unref?.()
   ws.once('close', () => clearTimeout(terminateTimer))
