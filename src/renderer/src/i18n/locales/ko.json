@@ -8144,10 +8144,7 @@
           "0e0e6764af": "포함된 프로젝트",
           "55f75628c0": "디스크의 프로젝트 폴더는 삭제되지 않습니다.",
           "removeContainedProjects_one": "포함된 프로젝트 {{count}}개 제거",
-          "removeContainedProjects_other": "포함된 프로젝트 {{count}}개 제거",
-          "deleteGroupDescription": "<name>{{name}}</name> 그룹을 삭제합니다.",
-          "moreProjects_one": "+{{count}}개 더",
-          "moreProjects_other": "+{{count}}개 더"
+          "removeContainedProjects_other": "포함된 프로젝트 {{count}}개 제거"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "취소",
