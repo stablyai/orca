@@ -77,9 +77,10 @@ it.each(['failed child', 'refused project', 're-added project'])(
     if (refused) {
       await withProjectWorktreeCreate(repo, () => removal.remove())
     } else {
-      vi.spyOn(runtime, 'removeWorktreeMetadataAndHistory').mockRejectedValueOnce(
-        new Error('unavailable')
-      )
+      vi.spyOn(
+        runtime.parts.workspaceRemoval,
+        'removeWorktreeMetadataAndHistory'
+      ).mockRejectedValueOnce(new Error('unavailable'))
       await expect(removal.remove()).rejects.toThrow()
     }
     await closeTestStores()
@@ -123,8 +124,12 @@ function createCompletedAutomationRun(
     },
     { resolvedRepo: owner }
   )
-  const run = store.createAutomationRun(automation, 1_700_000_000_000, 'scheduled')
-  store.updateAutomationRun({
+  const run = store.parts.automations.createAutomationRun(
+    automation,
+    1_700_000_000_000,
+    'scheduled'
+  )
+  store.parts.automations.updateAutomationRun({
     runId: run.id,
     status: 'completed',
     workspaceId,

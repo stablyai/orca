@@ -68,8 +68,8 @@ export function RepositoryWindowsRuntimeSection({
     <SearchableSetting
       title={t('auto.components.settings.RepositoryPane.41ccd99b57', 'Project runtime')}
       description={t(
-        'auto.components.settings.RepositoryPane.projectRuntimeDescription',
-        'Choose whether this project runs on Windows or WSL.'
+        'settings.repository.projectRuntimeWhere',
+        'Choose where this project’s terminals and agents run.'
       )}
       keywords={searchKeywords(
         [

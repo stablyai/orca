@@ -114,8 +114,8 @@ function moved(options: {
   })
   expect(blockers).toEqual([])
   const host = storeWith({ external: 'hide' })
-  host.stageOrcadMigrationCatalog(manifest, { now })
-  host.commitStagedOrcadMigrationCatalog(manifest, { now })
+  host.parts.orcadCatalogImports.stageOrcadMigrationCatalog(manifest, { now })
+  host.parts.orcadCatalogImports.commitStagedOrcadMigrationCatalog(manifest, { now })
   const hostPath = `/home/dev/${worktree.replaceAll('\\', '/')}`
   return {
     here: isListed(desktop, path),
@@ -247,8 +247,8 @@ async function listedOnceItsDriveIsBack(options: {
     )
   )
   const host = storeWith({ external: 'hide' })
-  host.stageOrcadMigrationCatalog(manifest, { now })
-  host.commitStagedOrcadMigrationCatalog(manifest, { now })
+  host.parts.orcadCatalogImports.stageOrcadMigrationCatalog(manifest, { now })
+  host.parts.orcadCatalogImports.commitStagedOrcadMigrationCatalog(manifest, { now })
   return isListed(host, '/mnt/c/trees/fix')
 }
 

@@ -3,16 +3,17 @@ import {
   forgeCredentialTarget,
   forgeOwnerHostIdForWorkspace
 } from '@/runtime/source-control/forge/forge-credential-target'
-import type { ChecksPanelActiveContentModel } from '../presentation/active-content-props'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 /** Where images pasted into a new or edited comment upload; resolved on paste, since an owner mismatch throws. */
 export function prCommentImageUploadAddresses({
   pr,
   repo,
   worktree
-}: Pick<ChecksPanelActiveContentModel, 'pr' | 'repo'> & {
-  worktree: ChecksPanelActiveContentModel['activeWorktree']
-}): {
+}: Pick<ChecksPanelGroups['review'], 'pr'> &
+  Pick<ChecksPanelGroups['workspace'], 'repo'> & {
+    worktree: ChecksPanelGroups['workspace']['activeWorktree']
+  }): {
   imageUploadAddress: (() => GitHubImageUploadAddress) | undefined
   editImageUploadAddress: (() => GitHubImageUploadAddress) | undefined
 } {

@@ -29,12 +29,12 @@ async function dormantAgentPane(ptyId: string, scrollback?: string) {
     getWorktreeMeta: () => undefined,
     getAllWorktreeMeta: () => ({})
   })
-  Object.assign(runtime, {
+  Object.assign(runtime.parts.catalog, {
     resolveWorkspaceSelector: async () => worktree,
     getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, worktree]])
   })
   const saved = withBoundPane(session(), { ...pane, ptyId })
-  store.setWorkspaceSession({
+  store.parts.sessionSnapshots.setWorkspaceSession({
     ...saved,
     tabsByWorktree: {
       [WORKTREE_ID]: saved.tabsByWorktree[WORKTREE_ID].map((tab) => ({

@@ -1,10 +1,12 @@
+import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import type { Store } from '../../persistence/loading-store/store'
 import type { BackendBootstrap } from '../../../shared/backend/backend-service-contract'
 
 export const ONBOARDING_SETTLE_LAUNCHES = 2
 export const ONBOARDING_SETTLE_MS = 24 * 60 * 60 * 1000
 
-type OnboardingSettlementStore = Pick<Store, 'getOnboarding' | 'getOnboardingProgress' | 'updateUI'>
+type OnboardingSettlementStore = Pick<Store, 'updateUI'> &
+  StorePartsPick<{ preferences: 'getOnboarding' | 'getOnboardingProgress' }>
 
 /** Counts this launch toward settling; runs once per launch, before the renderer reads UI state. */
 export function advanceOnboardingSettlement(
@@ -12,7 +14,7 @@ export function advanceOnboardingSettlement(
   now = Date.now(),
   desktopLaunchId?: string
 ): void {
-  const ui = store.getOnboardingProgress()
+  const ui = store.parts.preferences.getOnboardingProgress()
   if (
     ui.onboardingSettled !== false ||
     (desktopLaunchId && ui.onboardingLastLaunchId === desktopLaunchId)
@@ -20,7 +22,7 @@ export function advanceOnboardingSettlement(
     return
   }
   const marker = desktopLaunchId ? { onboardingLastLaunchId: desktopLaunchId } : {}
-  const { closedAt } = store.getOnboarding()
+  const { closedAt } = store.parts.preferences.getOnboarding()
   if (closedAt === null) {
     // A restart after the wizard closes still belongs to this launch.
     if (desktopLaunchId) {

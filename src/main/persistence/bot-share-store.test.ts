@@ -9,7 +9,7 @@ import {
   testState,
   writeDataFile
 } from './persistence-test-harness'
-import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },

@@ -15,6 +15,7 @@ export const WORKTREE_ARCHIVE_METHODS = [
     name: 'worktree.archive',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeArchive,
     handler: async (params, { runtime }) => {
       const hostId = resolvePairedCallerHostId(
@@ -39,6 +40,7 @@ export const WORKTREE_ARCHIVE_METHODS = [
     name: 'worktree.restore',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeRestore,
     handler: async (params, { runtime }) => {
       const hostId = resolvePairedCallerHostId(

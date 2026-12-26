@@ -11,8 +11,12 @@ import {
   botToolCredentialsPath,
   readBotToolOAuth,
   useBotToolCredentialsRoot
-} from '../bot-tool-credentials'
-import { changeBotToolServers, readBotToolServers, writeBotToolServers } from '../bot-tools-file'
+} from '../tools/bot-tool-credentials'
+import {
+  changeBotToolServers,
+  readBotToolServers,
+  writeBotToolServers
+} from '../tools/bot-tools-file'
 import { adoptLostBotToolSignIn } from './bot-tool-lost-login'
 import { setBotToolOAuthDeps, type BotToolOAuthKey } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'

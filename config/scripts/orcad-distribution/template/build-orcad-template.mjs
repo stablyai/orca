@@ -181,7 +181,9 @@ function stageTarget(target, packageDir) {
   }
   const browserDestination = join(destination, browserName)
   copy(browserSource, browserDestination, true)
-  verifyNativeBinaryFormat(browserDestination, targetPlatform, targetArch, formatOptions)
+  // agent-browser has no win32-arm64 build; Windows ARM64 runs the x64 one.
+  const browserArch = targetPlatform === 'win32' ? 'x64' : targetArch
+  verifyNativeBinaryFormat(browserDestination, targetPlatform, browserArch, formatOptions)
   return { files, browserName, browserSha256: sha256(browserDestination) }
 }
 

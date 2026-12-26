@@ -1,4 +1,4 @@
-import { botGroupMentions, type BotGroupMention } from '../bot-group-mentions'
+import { botGroupMentions, type BotGroupMention } from './bot-group-mentions'
 
 export type BotGroupMentionSegment =
   | { text: string; mention: false }

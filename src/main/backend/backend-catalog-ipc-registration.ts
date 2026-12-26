@@ -5,9 +5,9 @@ import {
 } from '../../shared/execution-host/execution-host'
 import { registerWorktreeIpc } from '../ipc/worktrees'
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
-import { createWorktreeRemovalRegistry } from '../ipc/worktrees/worktree-ipc-context'
-import { registerSparseCheckoutCacheInvalidation } from '../ipc/worktrees/listing/register-sparse-checkout-cache-invalidation'
-import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
+import { createWorktreeRemovalRegistry } from '../workspaces/removal/execution/worktree-removal-coordinator'
+import { registerSparseCheckoutCacheInvalidation } from '../workspaces/catalog/register-sparse-checkout-cache-invalidation'
+import { setWorktreeCatalogRemoteClientNotifier } from '../workspaces/catalog/watched-worktree-catalog-notification'
 import { setWslStoppedWorktreeRescanNotifier } from '../ipc/worktrees/listing/wsl-stopped-worktree-listing'
 import { runWorktreeChangeInvalidators } from '../workspaces/catalog/worktree-change-invalidators'
 import { installFirstWorkAttemptNotifier } from '../agent-hooks/first-work/first-work-rename-attempts'
@@ -44,7 +44,7 @@ export async function installBackendWindowsGitEnvironment(
   isPackaged: boolean
 ): Promise<() => void> {
   const { createWindowsShellPathHydration } =
-    await import('../startup/shell-environment/windows-shell-path-hydration')
+    await import('../shell-environment/windows-shell-path-hydration')
   const hydration = createWindowsShellPathHydration()
   const apply = (settings: ReturnType<Store['getSettings']>): void => {
     const { terminalWindowsShell: shell, terminalWindowsPowerShellImplementation: ps } = settings
@@ -234,7 +234,10 @@ export function registerCatalogHandlers(
     ) => void runtime.repositories.forkBackfill.enqueue(repos),
     resolveRepositoryMetadata: (
       repo: Parameters<typeof runtime.repositories.forkBackfill.resolve>[0]
-    ) => runtime.repositories.forkBackfill.resolve(repo)
+    ) => runtime.repositories.forkBackfill.resolve(repo),
+    proveOriginIsNotFork: (
+      ...args: Parameters<typeof runtime.repositories.forkBackfill.proveOriginIsNotFork>
+    ) => runtime.repositories.forkBackfill.proveOriginIsNotFork(...args)
   }
   registerProjectGroupHandlers(mainWindow, store, runtime, registrar)
   registerFolderWorkspaceHandlers(mainWindow, store, runtime, registrar)

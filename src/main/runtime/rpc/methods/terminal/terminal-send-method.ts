@@ -46,6 +46,7 @@ export const TERMINAL_SEND_METHODS = [
     name: 'terminal.send',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalSend,
     handler: withTerminalInputSequence(
       async (

@@ -16,13 +16,16 @@ import {
   historyInvocationFields,
   STATUS_TRACKED_TOOL_TYPES
 } from './codex-history-source-facts'
+import { matchesViewedImageSource } from '../../structured/items/codex-viewed-image-source'
+import { newHelperInvocation } from './codex-history-helper-import'
 import { constrainToolResult } from './codex-history-saved-tool-result'
 
 /** Saved presentation supplies only the constraints and sparse payload it actually retains. */
 export function constrainSavedHistoryItem(
   saved: AgentJournalRenderItem | null,
   observed: CodexThreadItem,
-  turnId?: string
+  turnId?: string,
+  sessionId?: string
 ): CodexThreadItem | null {
   if (!saved?.body) {
     return observed
@@ -32,10 +35,14 @@ export function constrainSavedHistoryItem(
     return null
   }
   const item = { ...observed }
-  if (body.kind === 'message' && !constrainMessage(item, body)) {
+  if (body.kind === 'message' && !constrainMessage(item, body, sessionId)) {
     return null
   }
   if (body.kind === 'tool-call') {
+    const fresh = newHelperInvocation(saved, item, turnId)
+    if (fresh !== undefined) {
+      return fresh
+    }
     if (!constrainToolInvocation(item, body)) {
       return null
     }
@@ -80,7 +87,11 @@ function contradictsProducer(saved: AgentJournalRenderItem, observed: CodexThrea
 }
 
 /** Each constrain function fills the sparse item in place; false means it contradicts the saved row. */
-function constrainMessage(item: CodexThreadItem, body: AgentJournalMessageItem): boolean {
+function constrainMessage(
+  item: CodexThreadItem,
+  body: AgentJournalMessageItem,
+  sessionId?: string
+): boolean {
   if (item.type === 'userMessage') {
     return (
       !Object.hasOwn(item, 'content') || isDeepStrictEqual(body.blocks, codexMessageBlocks(item))
@@ -88,8 +99,15 @@ function constrainMessage(item: CodexThreadItem, body: AgentJournalMessageItem):
   }
   if (item.type === 'imageView') {
     const image = body.blocks.find((block) => block.type === 'image-ref')
-    if (image?.type === 'image-ref' && image.path !== undefined) {
-      if (item.path !== undefined && item.path !== image.path) {
+    if (image?.type !== 'image-ref') {
+      // The image could not be kept when it was viewed; its path may name another picture by now.
+      delete item.path
+    } else if (image.path !== undefined) {
+      if (
+        item.path !== undefined &&
+        item.path !== image.path &&
+        !matchesViewedImageSource(sessionId, image.path, item.path)
+      ) {
         return false
       }
       item.path = image.path
@@ -108,7 +126,10 @@ function constrainToolInvocation(item: CodexThreadItem, body: AgentJournalToolCa
       item[key] = fields[key]
     }
   }
-  if (item.type === 'mcpToolCall' || item.type === 'dynamicToolCall') {
+  if (
+    (item.type === 'mcpToolCall' || item.type === 'dynamicToolCall') &&
+    !(body.codexHelperSnapshot && body.input === undefined)
+  ) {
     if (Object.hasOwn(item, 'arguments') && !isDeepStrictEqual(body.input, item.arguments)) {
       return false
     }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { claudeAccountBindingForWorkspace } from '../../../../shared/agent-accounts/claude/claude-workspace-account-binding'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { mergeFolderWorkspace } from '../../../ipc/worktrees/folder-workspace-model'
+import { mergeFolderWorkspace } from '../../../workspaces/catalog/folder-workspace-model'
 import {
   migrateFolderWorkspaceToWorktreeMeta,
   type FolderWorkspaceMigrationState

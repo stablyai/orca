@@ -55,6 +55,8 @@ export type RuntimeRehydrationBarrierSnapshot = {
 export class RuntimeRehydrationBarrier {
   private pendingByWindow = new Map<string, Map<WorkspaceIdentity, number>>()
   private unhydratedByWindow = new Map<string, Set<WorkspaceIdentity>>()
+  /** By partition: stored workspaces no window is shown, so no save of theirs may drop one. */
+  private readonly hiddenByPartition = new Map<string, ReadonlySet<WorkspaceIdentity>>()
   private readonly ttlMs: number
   private readonly now: () => number
   private readonly onReleaseLog: (message: string) => void
@@ -160,6 +162,23 @@ export class RuntimeRehydrationBarrier {
       )
     }
     return true
+  }
+
+  setHiddenWorkspaces(hostId: string | null | undefined, workspaceIds: ReadonlySet<string>): void {
+    const partition = normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
+    this.hiddenByPartition.set(
+      partition,
+      new Set([...workspaceIds].map((id) => workspaceIdentityOf(partition, id)))
+    )
+  }
+
+  private isHidden(workspace: WorkspaceIdentity): boolean {
+    for (const hidden of this.hiddenByPartition.values()) {
+      if (hidden.has(workspace)) {
+        return true
+      }
+    }
+    return false
   }
 
   markPartitionHydrated(windowKey: string, hostId: string | null | undefined): void {
@@ -274,10 +293,18 @@ export class RuntimeRehydrationBarrier {
   }
 
   isWorkspaceUnhydrated(windowKey: string, workspace: WorkspaceIdentity): boolean {
-    return this.unhydratedByWindow.get(windowKey)?.has(workspace) === true
+    return (
+      this.unhydratedByWindow.get(windowKey)?.has(workspace) === true || this.isHidden(workspace)
+    )
   }
 
   hasUnhydratedWorkspaces(windowKey: string, hostId?: string | null): boolean {
+    const hidden = this.hiddenByPartition.get(
+      normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
+    )
+    if (hidden?.size) {
+      return true
+    }
     const unhydrated = this.unhydratedByWindow.get(windowKey)
     if (!unhydrated || unhydrated.size === 0) {
       return false

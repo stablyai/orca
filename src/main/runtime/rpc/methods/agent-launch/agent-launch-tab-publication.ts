@@ -259,7 +259,9 @@ function trackEarlyAgentLaunchTab(args: {
       }
       void published.then((answer) => {
         // Remove only this request's new empty tab, never a live pane restored by replay.
-        const nothingWillRunHere = !executing || ranHere === false
+        // `agent_unconfigured` is refused before any spawn, and its caller already has the full reason.
+        const nothingWillRunHere =
+          !executing || ranHere === false || failureCode === 'agent_unconfigured'
         const takeBack = answer?.created === true && nothingWillRunHere && !args.paneIsLive()
         // Every empty published pane needs a verdict: withdrawal, launch elsewhere, failure, or ordinary terminal.
         const live = args.paneIsLive()

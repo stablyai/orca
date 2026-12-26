@@ -12,7 +12,7 @@ import type {
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { DeferredPointerComposerState } from '../../../terminal/input/agent-composer-draft-reader'
-import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground-verdict'
 import type { TerminalRunFactsRegister } from '../../../terminal/lifecycle/terminal-run-facts'
 import type { DeferredReservedTypesByMailbox } from './mailbox-pointer-state'
 

@@ -124,7 +124,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
         await vi.advanceTimersByTimeAsync(10_000)
         expect(pointerCount(write)).toBe(1)
         expect(enterCount(write)).toBe(0)
-        expect(db.getMessageById(message.id)).toMatchObject({
+        expect(db.inbox.getMessageById(message.id)).toMatchObject({
           delivered_at: null,
           pointer_enter_pending: 0
         })
@@ -137,7 +137,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
 
         expect(pointerCount(write)).toBe(2)
         expect(enterCount(write)).toBe(1)
-        expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+        expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
       } finally {
         db.close()
         vi.clearAllTimers()

@@ -7,8 +7,8 @@ import { isWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { wslBridgeOfflineDistroOfPath } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS } from '../../../../shared/file-watch/runtime-file-watch-limits'
-import type { WatchedRoot } from './filesystem-watcher-wsl'
-import { WatcherChildCapacityError } from '../watcher-process/child-lifecycle/parcel-watcher-child-registry'
+import type { WatchedRoot } from '../../../filesystem/local-watchers/watched-root'
+import { WatcherChildCapacityError } from '../../../filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry'
 import {
   isWatcherCrashFuseFailure,
   isWatcherProcessFailure,
@@ -19,12 +19,12 @@ import {
 import type {
   LocalWatcherInstallResult,
   LocalWatcherInstallToken
-} from './filesystem-watcher-lifecycle-state'
+} from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 import {
   UNWATCHABLE_ROOT_CACHE_MAX,
   watcherLifecycleState
-} from './filesystem-watcher-lifecycle-state'
-import { isFilesystemDriveRoot } from './filesystem-watcher-paths'
+} from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
+import { isFilesystemDriveRoot } from '../../../filesystem/local-watchers/filesystem-watcher-paths'
 import { createLocalWatcher, scheduleLocalBatchFlush } from './filesystem-watcher-local-events'
 import {
   clearLocalSetupAttempts,
@@ -33,7 +33,7 @@ import {
   retainLocalWatcherPhysicalFailure,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
-import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+import { cancelLocalBatchFlush } from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import {
   waitForLocalWatcherCooldown,
   waitForWatcherCrashFuseCooldown,

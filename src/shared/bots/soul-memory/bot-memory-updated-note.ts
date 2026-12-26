@@ -7,7 +7,6 @@ import type {
 import { redactSecretLike } from '../../crash-reporting/crash-report-redaction'
 import { englishTranslate, type CopyTranslate } from '../../i18n/english-translate'
 
-export const BOT_MEMORY_UPDATED_NOTE = 'Memory updated'
 const PRESENTATION = 'bot-memory-updated'
 export const BotMemoryUpdatedNoteSchema = lazyZodSchema(() =>
   z.object({
@@ -21,7 +20,7 @@ export const BotMemoryUpdatedNoteSchema = lazyZodSchema(() =>
 export type BotMemoryUpdatedNote = z.infer<typeof BotMemoryUpdatedNoteSchema>
 
 /** Hide the whole value, including redactions retained by the memory history store. */
-export function botMemoryReceiptValue(value: string): string {
+function botMemoryReceiptValue(value: string): string {
   return redactSecretLike(value) !== value || /\[redacted[^\]]*\]/i.test(value)
     ? 'value hidden'
     : value

@@ -74,7 +74,7 @@ export async function replyOverPeerMail(args: {
         // Refuses a group room's second answer, before the original is marked read.
         ...botAnswerOf(db, original)
       })
-      db.markAsRead([original.id], { kind: 'reply' })
+      db.inbox.markAsRead([original.id], { kind: 'reply' })
     })
     return recordReceiptBeforeNudge(
       args.recordMutationReceipt,
@@ -110,7 +110,7 @@ export async function replyOverPeerMail(args: {
         sender: peerMailSender(runtime, replier)
       } satisfies z.infer<typeof ClientReplyPayload>
     })
-    db.markAsRead([original.id], { kind: 'reply' })
+    db.inbox.markAsRead([original.id], { kind: 'reply' })
     return recordReceiptBeforeNudge(
       args.recordMutationReceipt,
       { message: { id, subject }, to: original.from_handle },
@@ -136,7 +136,7 @@ export async function replyOverPeerMail(args: {
     replyTo: original.id,
     sender: peerMailSender(runtime, replier)
   })
-  db.markAsRead([original.id], { kind: 'reply' })
+  db.inbox.markAsRead([original.id], { kind: 'reply' })
   return recordReceiptBeforeNudge(
     args.recordMutationReceipt,
     {

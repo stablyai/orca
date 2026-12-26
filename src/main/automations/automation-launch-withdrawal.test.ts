@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
-import { botChatSessions, type BotChatHost } from '../bots/bot-chat-session'
+import { botChatSessions, type BotChatHost } from '../bots/chats/bot-chat-session'
 import { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 import { TERMINAL_AGENT_START_LIMIT_MS } from './dispatch/automation-launch-steps'
@@ -36,7 +36,7 @@ vi.mock('electron', () => ({
 }))
 
 // A group-room run reserves its turns before posting; the room here has none to reserve.
-vi.mock('../bots/bot-group-turn-reservation', () => ({
+vi.mock('../bots/groups/bot-group-turn-reservation', () => ({
   reserveGroupTurns: async () => ({ turns: [], contexts: [] })
 }))
 // The restart test runs the runtime wiring with its runtime-only parts stubbed.

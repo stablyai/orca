@@ -20,11 +20,11 @@ import {
   writeAcpInstructionsFile,
   writeAcpInstructionsFolder
 } from '../../acp/launch/acp-instructions'
-import { antigravitySessionSlotDir } from '../../antigravity/antigravity-session-store'
+import { antigravitySessionSlotDir } from '../../antigravity/sessions/antigravity-session-store'
 import {
   deleteAntigravitySessionSlotDir,
   stripAntigravitySessionSlotDir
-} from '../../antigravity/antigravity-session-slot-cleanup'
+} from '../../antigravity/sessions/antigravity-session-slot-cleanup'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { sweepDeletedWorkspaceChatHistory } from '../../workspaces/cleanup/chat-history/deleted-workspace-chat-history'
 import {

@@ -120,13 +120,13 @@ type AgentAttentionSource = Pick<
   Partial<Pick<AppState, 'ptyIdsByTabId' | 'runtimeAgentOrchestrationByPaneKey'>>
 
 /**
- * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotWorkspace` says
+ * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotRow` says
  * whether a row's workspace is a bot's: a bot's finished turns are not listed, so they don't light the dot.
  */
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotWorkspace: ((worktreeId: string) => boolean) | null = null
+  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration = source.runtimeAgentOrchestrationByPaneKey
@@ -157,7 +157,7 @@ export function hasActivityInboxAgentAttention(
     if (
       kind === 'ask' ||
       kind === 'failed' ||
-      (kind === 'outcome' && !isBotWorkspace?.(worktreeId))
+      (kind === 'outcome' && !isBotRow?.(worktreeId, entry))
     ) {
       return true
     }
@@ -219,6 +219,18 @@ export function isBotDroppedByLiveHost(hostId: string, botId: string, emptyDrops
   }
   const bots = readHostBots(host)
   return (emptyDrops || bots.length > 0) && !bots.some((bot) => bot.id === botId)
+}
+
+/** Whether none of the bot's items need you; false while its host is offline or unlisted, or the bot is paused. */
+export function isBotDoneNeedingYou({ hostId, id }: Pick<Bot, 'hostId' | 'id'>): boolean {
+  const bot = readHostBots(hostId).find((candidate) => candidate.id === id)
+  return (
+    bot !== undefined &&
+    !bot.paused &&
+    readBotHostState(hostId) === 'live' &&
+    readBotHostListed(hostId) &&
+    readBotItemsNeedingOwner(bot) === 0
+  )
 }
 
 /**

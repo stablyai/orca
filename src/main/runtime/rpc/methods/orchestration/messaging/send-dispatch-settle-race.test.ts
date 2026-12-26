@@ -3,8 +3,8 @@ import type { StructuredAgentSessionHost } from '../../../../../native-chat/agen
 import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { BotItemsStore } from '../../../../../bots/bot-items-store'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { getQuestionTaker } from '../../../../orchestration/db/messages/mail-taker'
 import {
@@ -101,7 +101,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     const paneKey = mintStructuredWorkerPaneKey(sessionId)
     const processIncarnation = structuredWorkerProcessIncarnation(sessionId)
     h.records.set(sessionId, sessionRecord(sessionId))
-    const { dispatch, task } = h.db.createStartingWorkerDispatch({
+    const { dispatch, task } = h.db.workerStarts.createStartingWorkerDispatch({
       taskSpec: 'Active worker task',
       taskRunId: runId,
       creator: { kind: 'session', orcaSessionId: SESSION_X },
@@ -110,7 +110,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
       runtimeEpoch: h.runtime.getRuntimeId(),
       ...(originRef ? { originRef } : {})
     })
-    h.db.prepareStartingWorkerAuthority({
+    h.db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle,
       paneKey,
@@ -124,7 +124,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     h.db.db
       .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
       .run(sessionId, dispatch.id)
-    h.db.markWorkerDispatchReady(dispatch.id)
+    h.db.workerDispatches.markWorkerDispatchReady(dispatch.id)
     visible.add(sessionId)
     return { dispatchId: dispatch.id, taskId: task.id, handle, sessionId }
   }
@@ -155,7 +155,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
       throw new Error(`Expected question admission, got ${admitted.kind}`)
     }
     if (take) {
-      h.db.markAsRead([admitted.message.id], { kind: 'session', sessionId: SESSION_X })
+      h.db.inbox.markAsRead([admitted.message.id], { kind: 'session', sessionId: SESSION_X })
     }
     return admitted.message.id
   }
@@ -206,11 +206,11 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     sendReceipt: Record<string, unknown>,
     forQuestion?: string
   ) {
-    const settled = h.db.getDispatchContextById(dispatchId)
+    const settled = h.db.dispatches.getDispatchContextById(dispatchId)
     expect(settled?.status).toBe('completed')
 
     // Never a success receipt for mail stranded unread in the closed mailbox.
-    expect(h.db.getUnreadMessages(`dispatch:${dispatchId}`)).toEqual([])
+    expect(h.db.inbox.getUnreadMessages(`dispatch:${dispatchId}`)).toEqual([])
 
     const followUp = getFollowUpDispatch(h.db, dispatchId)
     expect(followUp).toBeDefined()
@@ -228,9 +228,9 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
       // send won before settlement: mail was inserted synchronously into the active Dispatch,
       // then worker_done marked unread follow-up mail and carried it to the follow-up Dispatch.
       expect(sendReceipt.message).toMatchObject({ to_handle: `dispatch:${dispatchId}` })
-      expect(h.db.getUnreadMessages(`dispatch:${followUp!.id}`).map((m) => m.subject)).toContain(
-        'Urgent follow-up'
-      )
+      expect(
+        h.db.inbox.getUnreadMessages(`dispatch:${followUp!.id}`).map((m) => m.subject)
+      ).toContain('Urgent follow-up')
       if (forQuestion) {
         expect(sendReceipt.forQuestion).toEqual({ question: forQuestion, linked: true })
         expect(settled?.for_message_id).toBe(forQuestion)
@@ -257,17 +257,19 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
         chatSessionId: SESSION_X
       })
     ])
-    const surfaces: Pick<
-      StructuredAgentSessionHost,
-      'isSessionTabVisible' | 'revealSession' | 'send'
-    > = {
-      isSessionTabVisible: (sessionId) => visible.has(sessionId),
-      revealSession: async (sessionId) => ({
-        sessionId,
-        workspaceId: WORKSPACE_X,
-        agent: 'claude',
-        readable: true
-      }),
+    const surfaces: Pick<StructuredAgentSessionHost, 'send'> & {
+      tabs: Pick<StructuredAgentSessionHost['tabs'], 'isSessionTabVisible'>
+      reads: Pick<StructuredAgentSessionHost['reads'], 'revealSession'>
+    } = {
+      tabs: { isSessionTabVisible: (sessionId) => visible.has(sessionId) },
+      reads: {
+        revealSession: async (sessionId) => ({
+          sessionId,
+          workspaceId: WORKSPACE_X,
+          agent: 'claude',
+          readable: true
+        })
+      },
       send: async (_caller, request) => {
         const { clientOperationId } = request.envelope
         return {
@@ -291,15 +293,22 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
         }
       }
     }
-    Object.assign(hostRef.current!, { captureAgentStartDestination: () => null }, surfaces)
-    vi.spyOn(h.runtime, 'showManagedTerminalWorkspace').mockResolvedValue(worktree)
-    vi.spyOn(h.runtime, 'validateOrchestrationAgentLauncher').mockReturnValue()
-    vi.spyOn(h.runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
+    Object.assign(Reflect.get(hostRef.current!, 'reads'), surfaces.reads)
+    Object.assign(hostRef.current!, {
+      captureAgentStartDestination: () => null,
+      tabs: surfaces.tabs,
+      send: surfaces.send
+    })
+    vi.spyOn(h.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(worktree)
+    vi.spyOn(h.runtime.parts.workers, 'validateOrchestrationAgentLauncher').mockReturnValue()
+    vi.spyOn(h.runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
       supported: true
     })
-    vi.spyOn(h.runtime, 'publishStructuredAgentSessionTab').mockImplementation(async (input) => {
-      visible.add(input.sessionId)
-    })
+    vi.spyOn(h.runtime.parts.chats, 'publishStructuredAgentSessionTab').mockImplementation(
+      async (input) => {
+        visible.add(input.sessionId)
+      }
+    )
     runId = idOf(
       resultOf(
         await h.dispatch(
@@ -406,7 +415,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     expect(response).toMatchObject({ ok: false, error: { code: 'item_closed' } })
     await flushAsyncFollowThrough()
     expect(getFollowUpDispatch(h.db, worker.dispatchId)).toBeUndefined()
-    expect(h.db.getUnreadMessages(`dispatch:${worker.dispatchId}`)).toEqual([])
+    expect(h.db.inbox.getUnreadMessages(`dispatch:${worker.dispatchId}`)).toEqual([])
   })
 
   it('leaves no question link or take stamp when db.insertMessage throws', async () => {
@@ -417,7 +426,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     const edges: QuestionEdge[] = []
     const unlisten = listenForQuestionEdges((edge) => edges.push(edge))
     try {
-      vi.spyOn(h.db, 'insertMessage').mockImplementationOnce(() => {
+      vi.spyOn(h.db.messages, 'insertMessage').mockImplementationOnce(() => {
         throw new Error('simulated sqlite write failure')
       })
 
@@ -430,7 +439,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
 
       expect(response.ok).toBe(false)
       await Promise.resolve()
-      expect(h.db.getDispatchContextById(worker.dispatchId)?.for_message_id).toBeNull()
+      expect(h.db.dispatches.getDispatchContextById(worker.dispatchId)?.for_message_id).toBeNull()
       expect(getQuestionTaker(h.db, untakenQuestionId)).toBeNull()
       expect(edges).toEqual([])
     } finally {

@@ -17,4 +17,14 @@ describe('botChatPreviewText', () => {
   ])('drops the fence language from the saved reply of %j', (reply, preview) => {
     expect(botChatPreviewText(savedReply(reply))).toBe(preview)
   })
+
+  it.each([
+    ['| Check | Status |\n|---|---|\n| Build | Passed |', 'Check Status Build Passed'],
+    [
+      '| **Check** | [Logs](https://example.com) |\n|---|---|\n| `lint` | Passed |\n\nAll good.',
+      'Check Logs lint Passed All good.'
+    ]
+  ])('keeps plain text when the saved reply starts with a table: %j', (reply, preview) => {
+    expect(botChatPreviewText(savedReply(reply))).toBe(preview)
+  })
 })

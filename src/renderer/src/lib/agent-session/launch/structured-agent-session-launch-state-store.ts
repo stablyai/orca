@@ -45,15 +45,6 @@ onPendingLaunchClaudeAccountChange((sessionId) => {
 type StructuredLaunchListener = (sessionIds: readonly string[] | null) => void
 const structuredLaunchListeners = new Set<StructuredLaunchListener>()
 
-export function structuredLaunchSessionIds(): IterableIterator<string> {
-  return structuredLaunchesBySessionId.keys()
-}
-
-export function clearStructuredLaunchStateStoreForTests(): void {
-  structuredLaunchesBySessionId.clear()
-  structuredLaunchListeners.clear()
-}
-
 export function notifyStructuredLaunchListeners(sessionIds?: string | readonly string[]): void {
   function* changes(): Generator<readonly [string, StructuredAgentLaunchPersistedRecord | null]> {
     for (const state of structuredLaunchesBySessionId.values()) {

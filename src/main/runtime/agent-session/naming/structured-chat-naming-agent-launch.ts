@@ -2,7 +2,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
-import { acpLaunchSpecFor } from '../../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../../agent-acp/acp-launch-registry'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   claudeConfigDirEnvPatch,

@@ -54,11 +54,14 @@ let activeMailboxes: string[] = []
 
 class MailRuntime extends OrcaRuntimeService {
   passSettled(mailbox: string): Promise<void> {
-    return this.orchestrationStructuredMailboxPointerDelivery.afterPass(mailbox, async () => {})
+    return this.parts.mail.orchestrationStructuredMailboxPointerDelivery.afterPass(
+      mailbox,
+      async () => {}
+    )
   }
 
   stopMail(): void {
-    this.mailPointerRepointScheduler.clear()
+    this.parts.mail.mailPointerRepointScheduler.clear()
     this.stopRestoredMailRedrive()
   }
 }
@@ -86,13 +89,13 @@ async function startWorker(options?: { asleep?: boolean }) {
   await cleanup()
   const database = new OrchestrationDb(':memory:')
   db = database
-  const run = database.createRun({
+  const run = database.runs.createRun({
     objective: 'check build output',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
   })
-  const task = database.createTask({ spec: 'inspect a file', runId: run.id })
-  const { dispatch } = database.createStartingWorkerDispatch({
+  const task = database.tasks.createTask({ spec: 'inspect a file', runId: run.id })
+  const { dispatch } = database.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
@@ -100,7 +103,7 @@ async function startWorker(options?: { asleep?: boolean }) {
   })
   const mailbox = `dispatch:${dispatch.id}`
   activeMailboxes.push(mailbox)
-  database.prepareStartingWorkerAuthority({
+  database.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle: HANDLE,
     paneKey: mintStructuredWorkerPaneKey(SESSION),
@@ -111,7 +114,7 @@ async function startWorker(options?: { asleep?: boolean }) {
     effects: [],
     setupState: 'not_applicable'
   })
-  database.markWorkerDispatchReady(dispatch.id)
+  database.workerDispatches.markWorkerDispatchReady(dispatch.id)
   database.db
     .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
     .run(COORDINATOR_SESSION, dispatch.id)
@@ -198,8 +201,14 @@ async function startWorker(options?: { asleep?: boolean }) {
 
   const project = (includeResumeGuidance = false) => {
     const fleet = projectWorkerFleet({
-      rows: database.listWorkerTerminalResources({ dispatchIds: [dispatch.id], limit: 1 }),
-      attentionFacts: database.getWorkerAttentionFactsForDispatches([dispatch.id], NOW),
+      rows: database.terminalListing.listWorkerTerminalResources({
+        dispatchIds: [dispatch.id],
+        limit: 1
+      }),
+      attentionFacts: database.terminalListing.getWorkerAttentionFactsForDispatches(
+        [dispatch.id],
+        NOW
+      ),
       statuses: [],
       observeSession: createSessionWorkerLivenessReader(
         database,
@@ -248,7 +257,7 @@ async function startWorker(options?: { asleep?: boolean }) {
     })
 
   const insertMail = (body: string, to = mailbox) =>
-    database.insertMessage({
+    database.messages.insertMessage({
       from: 'term_coordinator',
       to,
       subject: 'Follow up',

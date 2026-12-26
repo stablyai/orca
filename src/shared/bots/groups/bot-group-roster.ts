@@ -5,7 +5,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../execution-host/execution-host'
-import type { BotGroup, BotGroupRemoteMember } from '../bot-group-schema'
+import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botHostKey } from '../hosts/bot-host-key'
 
 type ListedBotRef = { id: string; hostId?: string }

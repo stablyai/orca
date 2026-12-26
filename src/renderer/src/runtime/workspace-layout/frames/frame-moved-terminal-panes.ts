@@ -1,5 +1,5 @@
-import { moveNativeChatPaneDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
-import { load } from '@/components/native-chat/drafts/native-chat-composer-draft-memory'
+import { moveNativeChatPaneDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
+import { load } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   forgetPaneDraftMove,
   onPaneDraftsLoaded,
@@ -7,7 +7,7 @@ import {
   pendingPaneDraftRecoveries,
   preparePaneDraftMove,
   reservePreviousPaneDraft
-} from '@/components/native-chat/drafts/native-chat-pane-draft-moves'
+} from '@/store/native-chat/drafts/native-chat-pane-draft-moves'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'

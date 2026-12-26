@@ -21,7 +21,10 @@ import {
 } from '../../../workspaces/removal/worktree-removal-listing'
 import { listFolderRepoWorktrees } from './folder-workspace-catalog'
 import { buildDetectedCatalogWorktrees } from './ssh-worktree-fallback'
-import { findExactRepoOwner, hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
+import {
+  findExactRepoOwner,
+  hasConflictingStoredWorktreeOwner
+} from '../../../workspaces/catalog/worktree-host-ownership'
 
 /**
  * The visible rows of these local projects as last listed, without scanning or writing anything.

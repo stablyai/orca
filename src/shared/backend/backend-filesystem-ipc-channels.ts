@@ -9,6 +9,7 @@ export const FILESYSTEM_READ_CHANNELS = [
   'fs:readDir',
   'fs:readFile',
   'fs:readPreviewRange',
+  'fs:forgetPreviewRevision',
   'fs:grantRuntimeFilePreview',
   'fs:listMarkdownDocuments',
   'fs:stat',
@@ -51,6 +52,16 @@ export const FILESYSTEM_DROP_CHANNELS = [
   'fs:storeLocalChatImage'
 ] as const
 
+/** Filesystem download channels kept on Electron main in backend mode (native save dialog + user-chosen path only; avoids extra chunk copies). */
+export const FILESYSTEM_DOWNLOAD_CHANNELS = [
+  'fs:downloadFile',
+  'fs:saveDownloadedFile',
+  'fs:startDownloadedFile',
+  'fs:appendDownloadedFileChunk',
+  'fs:finishDownloadedFile',
+  'fs:cancelDownloadedFile'
+] as const
+
 /** File mutations that must run once to completion even if their issuing window closes or reloads. */
 export const BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS = [
   'fs:writeFile',
@@ -69,7 +80,7 @@ export const BACKEND_FILESYSTEM_WRITE_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_DROP_CHANNELS
 ] as const
 
-/** All 20 local/WSL read, search, media preview grant, and log tail invoke channels. */
+/** All 21 local/WSL read, search, media preview grant, and log tail invoke channels. */
 export const BACKEND_FILESYSTEM_READ_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_READ_CHANNELS,
   ...FILESYSTEM_SEARCH_CHANNELS,

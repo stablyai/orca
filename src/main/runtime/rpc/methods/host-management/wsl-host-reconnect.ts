@@ -10,6 +10,7 @@ export const WSL_HOST_RECONNECT_METHODS = [
     name: WSL_HOST_RECONNECT_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WslHostReconnectParams,
     handler: async ({ environmentId }) => {
       const gate = getWslHostPhoneGate()

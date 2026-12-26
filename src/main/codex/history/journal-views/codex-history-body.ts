@@ -10,17 +10,10 @@ export function codexHistoryBody(
   body: AgentJournalItemBody,
   saved: AgentJournalRenderItem | null,
   turnId: string | undefined,
-  order: ReadonlyMap<string, number> | undefined,
   adopt: Map<string, string>
 ) {
   const previous = saved?.body
   const owner = previous?.kind === 'tool-call' && previous.codexHelperTurnId
-  if (owner && turnId && owner !== turnId) {
-    const rank = order?.get(owner) ?? (previous.output ? Infinity : -1)
-    if (rank >= (order?.get(turnId) ?? 0)) {
-      return previous
-    }
-  }
   let result = cut.withSavedCutOutput(body, saved)
   if (result.kind !== 'tool-call' || result.state === 'running' || !turnId) {
     return result
@@ -30,14 +23,18 @@ export function codexHistoryBody(
     previous.state !== 'running' &&
     previous.output &&
     (previous.codexHelperPreview
-      ? (previous.exitCode === result.exitCode && previous.state === result.state) ||
-        (result.output && cut.matchesSavedPrefix(previous.output, result.output.head))
+      ? result.output
+        ? cut.matchesSavedPrefix(previous.output, result.output.head)
+        : previous.exitCode === result.exitCode && previous.state === result.state
       : previous.codexHelperSnapshot || cut.isCapCut(previous.output)) &&
     previous.output.digest !== result.output?.digest &&
     cut.lessOutput(previous.output, result.output) &&
     previous.codexHelperTurnId === turnId
   ) {
     result = { ...result, output: previous.output }
+    if (previous.incompletePrEvidence) {
+      result.incompletePrEvidence = true
+    }
     if (previous.codexHelperPreview) {
       result.codexHelperPreview = true
     }

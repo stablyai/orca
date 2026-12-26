@@ -17,6 +17,8 @@ import {
   doubleTildeStrikethrough
 } from '../../../../shared/markdown/comment-markdown-remark-plugins'
 import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
+import { remarkSpacedFileDestinations } from '../../../../shared/markdown/remark-spaced-file-destinations'
+import { remarkWindowsPaths } from '../../../../shared/markdown/remark-windows-paths'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
 import rehypeRaw from 'rehype-raw'
 import { remarkPlainParagraph } from './remark-plain-paragraph'
@@ -144,7 +146,7 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   extension?: CommentMarkdownExtension
   /** Show raw HTML that sanitize would strip as literal text instead of dropping its tags. */
   unknownHtmlAsText?: boolean
-  /** GitHub strikes ~single~ tildes; agent text turns this off so ranges like 1~2 stay literal. */
+  /** GitHub strikes ~single~ tildes and drops the `\` in `C:\app\.env`; agent text turns both off. */
   singleTildeStrikethrough?: boolean
 }
 
@@ -211,7 +213,12 @@ const CommentMarkdown = React.memo(
       const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
       const basePlugins = singleTildeStrikethrough
         ? htmlPlugins
-        : [...htmlPlugins, doubleTildeStrikethrough]
+        : [
+            ...htmlPlugins,
+            doubleTildeStrikethrough,
+            remarkSpacedFileDestinations,
+            remarkWindowsPaths
+          ]
       const plugins = fileLinkExists
         ? [
             ...basePlugins,

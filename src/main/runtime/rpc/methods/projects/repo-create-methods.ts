@@ -9,6 +9,8 @@ export const REPO_CREATE_METHODS = [
   defineMethod({
     name: 'repo.create',
     ...notShared('workspace'),
+    // Add project from the phone (mobile.project-admission.v1): the host's own create rules.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: RepoCreate,
     handler: async (params, context) =>
       projectRepoResultVisibilityForClient(
@@ -20,6 +22,7 @@ export const REPO_CREATE_METHODS = [
   defineMethod({
     name: 'repo.defaultCreateParent',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: (_params, { runtime }) => ({ parentPath: runtime.getDefaultCreateProjectParent() })
   }),
@@ -27,6 +30,7 @@ export const REPO_CREATE_METHODS = [
   defineMethod({
     name: 'repo.enclosingGitRepo',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RepoEnclosingGitRepo,
     handler: async (params, { runtime }) => ({
       rootPath: await runtime.findGitRepoRoot(params.parentPath)
@@ -35,6 +39,7 @@ export const REPO_CREATE_METHODS = [
   defineMethod({
     name: 'repo.gitAvailable',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: null,
     handler: async (_params, { runtime }) => ({ available: await runtime.isGitAvailable() })
   })

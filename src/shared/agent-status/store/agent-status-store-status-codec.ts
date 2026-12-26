@@ -10,6 +10,7 @@ import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text
 import { measureUtf8ByteLength } from '../../text/utf8-byte-limits'
 import { isPlainRecord } from '../../validation/plain-record'
 import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 const MAX_STATUS_BYTES = 256 * 1024
 const MAX_ID_LENGTH = 4_096
@@ -17,10 +18,6 @@ const STATUS_STRUCTURE_LIMITS = { structuralTokens: 16_384, nestingDepth: 24 } a
 
 function isTimestamp(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
-}
-
-function isRevision(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
 function isBoundedString(value: unknown): value is string {
@@ -73,8 +70,8 @@ function parseObservation(value: unknown): Record<string, unknown> | null {
       value.origin !== 'orchestration' &&
       value.origin !== 'structured') ||
     !isBoundedString(value.authorityId) ||
-    !isRevision(value.incarnation) ||
-    !isRevision(value.revision) ||
+    !isNonNegativeSafeInteger(value.incarnation) ||
+    !isNonNegativeSafeInteger(value.revision) ||
     !isTimestamp(value.observedAt) ||
     (value.boundary !== undefined && value.boundary !== true) ||
     (value.kind !== undefined &&

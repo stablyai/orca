@@ -9,7 +9,7 @@ import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { requireRunningStructuredWorker } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { botOfSession } from '../../../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../../../bots/chats/bot-session-tabs'
 import { startedForBot } from '../start/worker-keep-open-default'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionCloseWork } from '../../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
@@ -21,7 +21,7 @@ function followUpLineage(db: OrchestrationDb, dispatchId: string): Set<string> {
   for (
     let id: string | null | undefined = dispatchId;
     id && !lineage.has(id);
-    id = db.getDispatchContextById(id)?.follow_up_of_dispatch_id
+    id = db.dispatches.getDispatchContextById(id)?.follow_up_of_dispatch_id
   ) {
     lineage.add(id)
   }
