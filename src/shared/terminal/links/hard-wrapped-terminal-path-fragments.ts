@@ -10,11 +10,31 @@ export type HardWrappedPathFragmentRow = {
   lineLength: number
 }
 
-const HARD_WRAPPED_PATH_FRAGMENT_PATTERN = /^[\p{L}\p{N}\p{M}._~@%+=:,/\\()-]+$/u
+const HARD_WRAPPED_PATH_CHAR_SOURCE = String.raw`[\p{L}\p{N}\p{M}._~@%+=:,/\\()-]`
+// Why: `#` stays in `C#` folders like `LOCAL_PATH_FOLDER_MARK`, while anchors (`on.tsx#anchor`) still end a wrapped path.
+const HARD_WRAPPED_FOLDER_HASH_SOURCE = String.raw`(?<=[\\/][CFJQ])#(?=[\\/]|$)`
+const HARD_WRAPPED_PATH_FRAGMENT_PATTERN = new RegExp(
+  `^(?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})+$`,
+  'u'
+)
+const HARD_WRAPPED_PATH_START_PATTERN = new RegExp(
+  String.raw`(?:^|[\s•*>(-])(?:~|[A-Za-z]:|[\p{L}\p{N}\p{M}._-]+)?[\\/](?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})*$`,
+  'u'
+)
+const HARD_WRAPPED_PATH_CHAR_PATTERN = new RegExp(`^${HARD_WRAPPED_PATH_CHAR_SOURCE}$`, 'u')
 const TERMINAL_LINE_HASH_FRAGMENT_STICKY = new RegExp(TERMINAL_LINE_HASH_FRAGMENT, 'uy')
 
 export function isHardWrappedPathFragment(text: string): boolean {
   return HARD_WRAPPED_PATH_FRAGMENT_PATTERN.test(text) && /[\p{L}\p{N}]/u.test(text)
+}
+
+function isHardWrappedPathCharAt(text: string, start: number, end: number): boolean {
+  if (text.slice(start, end) !== '#') {
+    return HARD_WRAPPED_PATH_CHAR_PATTERN.test(text.slice(start, end))
+  }
+  return (
+    /[\\/][CFJQ]$/.test(text.slice(0, start)) && (end === text.length || /[\\/]/.test(text[end]))
+  )
 }
 
 export function isIncompleteHardWrappedPathStart(text: string): boolean {
@@ -50,9 +70,7 @@ export function canStartHardWrappedPath(text: string): boolean {
   if (isHardWrappedPathFragment(text)) {
     return true
   }
-  return /(?:^|[\s•*>(-])(?:~|[A-Za-z]:|[\p{L}\p{N}\p{M}._-]+)?[\\/][\p{L}\p{N}\p{M}._~@%+=:,/\\()-]*$/u.test(
-    text
-  )
+  return HARD_WRAPPED_PATH_START_PATTERN.test(text)
 }
 
 // A completed label (path) must not absorb the next row. Literal names like docs/notes(1) can continue.
@@ -96,7 +114,7 @@ export function getHardWrappedPathSuffix(
   let startIndex = row.text.length
   while (startIndex > 0) {
     const previous = startIndex - ((row.text.codePointAt(startIndex - 2) ?? 0) > 0xffff ? 2 : 1)
-    if (!HARD_WRAPPED_PATH_FRAGMENT_PATTERN.test(row.text.slice(previous, startIndex))) {
+    if (!isHardWrappedPathCharAt(row.text, previous, startIndex)) {
       break
     }
     startIndex = previous
@@ -110,7 +128,7 @@ export function getHardWrappedPathPrefix(
 ): HardWrappedPathFragmentRow | null {
   let endIndex = 0
   for (const character of row.text) {
-    if (!HARD_WRAPPED_PATH_FRAGMENT_PATTERN.test(character)) {
+    if (!isHardWrappedPathCharAt(row.text, endIndex, endIndex + character.length)) {
       break
     }
     endIndex += character.length
