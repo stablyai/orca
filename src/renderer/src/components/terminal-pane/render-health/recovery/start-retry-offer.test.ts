@@ -57,7 +57,20 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   useAppStore.setState({
-    tabsByWorktree: { w: [{ id: TAB, worktreeId: 'w', title: '', ptyId: null } as never] }
+    tabsByWorktree: {
+      w: [
+        {
+          id: TAB,
+          worktreeId: 'w',
+          title: '',
+          customTitle: null,
+          color: null,
+          ptyId: null,
+          sortOrder: 0,
+          createdAt: 0
+        }
+      ]
+    }
   })
   mount()
 })
