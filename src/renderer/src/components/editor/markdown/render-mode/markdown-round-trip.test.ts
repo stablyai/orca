@@ -325,6 +325,64 @@ describe('rich markdown heading closing sequence', () => {
   })
 })
 
+describe('rich markdown underlines', () => {
+  function underlinedText(editor: Editor): string {
+    let underlined = ''
+    editor.state.doc.descendants((node) => {
+      if (node.marks.some((mark) => mark.type.name === 'underline')) {
+        underlined += node.text ?? ''
+      }
+    })
+    return underlined
+  }
+
+  /** What an underline on `words` saves as, and what is underlined once that is reopened. */
+  function reopenedUnderline(line: string, words: string): string[] {
+    const from = line.indexOf(words) + 1
+    const editor = createTestEditor(line)
+    editor
+      .chain()
+      .setTextSelection({ from, to: from + words.length })
+      .toggleUnderline()
+      .run()
+    const saved = editor.getMarkdown()
+    const reopened = createTestEditor(saved)
+    try {
+      return [saved, underlinedText(reopened)]
+    } finally {
+      reopened.destroy()
+      editor.destroy()
+    }
+  }
+
+  it('reopens `++` as an underline only where the editor writes one', () => {
+    for (const line of [
+      'Supports C++14 and C++17 compilers.',
+      'Use g++ or clang++, C++/C++11 or `c++` and libstdc++ here.',
+      'for (i++, j++) and a[i]++, b[j]++ and the ++i and ++j operators',
+      'see ++x and `y++` in [C++ docs](http://localhost/)',
+      '支持C++14和C++17，C++和C++11'
+    ]) {
+      const editor = createTestEditor(line)
+      expect(underlinedText(editor)).toBe('')
+      expect(editor.getMarkdown()).toBe(line)
+      editor.destroy()
+    }
+    expect(reopenedUnderline('say brave words now', 'brave words')).toEqual([
+      'say ++brave words++ now',
+      'brave words'
+    ])
+    expect(reopenedUnderline('unbelievable', 'believ')).toEqual(['un++believ++able', 'believ'])
+    expect(reopenedUnderline('unbelievable luck', 'lievable luck')).toEqual([
+      'unbe++lievable luck++',
+      'lievable luck'
+    ])
+    expect(reopenedUnderline('say (yes), ok', '(yes)')).toEqual(['say ++(yes)++, ok', '(yes)'])
+    expect(reopenedUnderline('中文下划线中文', '下划线')).toEqual(['中文++下划线++中文', '下划线'])
+    expect(reopenedUnderline('grade A+ now', 'A+')).toEqual(['grade ++A+++ now', 'A+'])
+  })
+})
+
 describe('rich markdown table cell pipes', () => {
   const table = (cell: string): string => `| a | b |\n|---|---|\n| x | ${cell} |\n`
 
