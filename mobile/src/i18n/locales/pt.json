@@ -9,8 +9,8 @@
       "manualTitle": "Não conseguimos excluir esta conta automaticamente",
       "manualMessage": "Envie um e-mail para help@stably.ai e nós a excluiremos.",
       "unnamedTeam": "uma equipe",
-      "ownerTitle": "Você é dono de {{name}}",
-      "ownerMessage": "Torne outra pessoa dona e peça para ela remover você, ou exclua a equipe.",
+      "ownerTitle": "Você é o proprietário de {{name}}",
+      "ownerMessage": "Torne outra pessoa proprietária e peça que ela remova você, ou exclua a equipe.",
       "memberTitle": "Você está em {{name}}",
       "memberMessage": "Peça a um administrador da equipe para remover você da equipe e depois exclua sua conta.",
       "startedTitle": "A exclusão começou, mas encontrou um problema",
@@ -34,7 +34,7 @@
       "failed": "Não foi possível entrar. Tente novamente."
     },
     "noComputer": {
-      "message": "Entre lá como {{email}} e ela aparecerá aqui.",
+      "message": "Entre lá como {{email}} e ele aparecerá aqui.",
       "title": "Abra o Orca no\nseu computador",
       "scan": "Em vez disso, leia o código QR",
       "waiting": "Aguardando seu computador"
@@ -7765,7 +7765,7 @@
       "addAccess": "Adicionar acesso",
       "addMore": "Dê ao {{bot}} mais acesso ao {{service}}",
       "moreGitHub": "Mais repositórios ou organizações",
-      "moreWorkspaces": "Outro espaço de trabalho",
+      "moreWorkspaces": "Outro workspace",
       "connectedCapsule": "{{service}} conectado"
     },
     "groups": {
