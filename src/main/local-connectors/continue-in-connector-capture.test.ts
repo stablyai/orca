@@ -366,6 +366,9 @@ describe('continue-in-connector capture & Lark mirror edge invariants', () => {
       agent: 'claude',
       paneKey: chatPaneKey(SESSION_ID),
       bot: { kind: 'bot', botId: 'bot_refuse' },
+      opener: { role: 'owner', dm: true },
+      mirror: true,
+      mirrorChosen: true,
       createdAt: 1000
     }
     const outcome = await mirror.post(

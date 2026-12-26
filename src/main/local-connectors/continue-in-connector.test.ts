@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../shared/bot-types'
+import { isLarkOwnerDmMirrorLink } from '../../shared/connectors/conversation-mirror-presentation'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -330,7 +331,7 @@ describe('continueNativeChatInConnector (Feishu / Lark DM)', () => {
 
     const larkMirror = createLarkConversationMirror(larkHost)
     mirror = new SlackMirror({
-      accepts: (link) => link.source === 'lark' && link.bot?.kind === 'bot',
+      accepts: isLarkOwnerDmMirrorLink,
       transport: () => larkMirror,
       store,
       cloud: () => null,
