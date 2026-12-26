@@ -39,26 +39,23 @@ async function probeListingInputs(
   const observe = (
     resolved: AgentModelCatalogResolvedProbe | null | undefined,
     generation: number
-  ): void => {
-    if (!params.savedOnly || resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(fingerprint, resolved?.inputStamp, generation)
-    }
-  }
+  ): boolean =>
+    !params.savedOnly || resolved?.inputStamp !== undefined
+      ? deps.store.observeInputs(fingerprint, resolved?.inputStamp, generation)
+      : true
   let generation = deps.store.beginInputObservation()
   let resolved = await lookUp(params.savedOnly ? 'saved' : 'snapshot')?.catch(() => null)
-  if (!current()) {
+  if (!current() || !observe(resolved, generation)) {
     return null
   }
-  observe(resolved, generation)
   if (!params.savedOnly && (params.relistRequested() || deps.store.probeDue(fingerprint))) {
     params.onRecover()
     generation = deps.store.beginInputObservation()
     resolved = await lookUp('recover')?.catch(() => null)
   }
-  if (!current()) {
+  if (!current() || !observe(resolved, generation)) {
     return null
   }
-  observe(resolved, generation)
   return { resolved }
 }
 
@@ -151,8 +148,12 @@ export async function resolveAgentModelCatalogScope(
   if (!current()) {
     return null
   }
-  if (resolved && (!savedOnly() || resolved.inputStamp !== undefined)) {
-    deps.store.observeInputs(scopeKey(resolved), resolved.inputStamp, generation)
+  if (
+    resolved &&
+    (!savedOnly() || resolved.inputStamp !== undefined) &&
+    !deps.store.observeInputs(scopeKey(resolved), resolved.inputStamp, generation)
+  ) {
+    return null
   }
   // Rerun shells only for reads due to list or refresh; saved-only reads must remain passive.
   const recovering =
@@ -191,8 +192,12 @@ export async function resolveAgentModelCatalogScope(
       ? { base, fingerprint: refusedKey, exact: false, cwd: listIn, unavailable }
       : null
   }
-  if (resolved && (!savedOnly() || resolved.inputStamp !== undefined)) {
-    deps.store.observeInputs(scopeKey(resolved), resolved.inputStamp, generation)
+  if (
+    resolved &&
+    (!savedOnly() || resolved.inputStamp !== undefined) &&
+    !deps.store.observeInputs(scopeKey(resolved), resolved.inputStamp, generation)
+  ) {
+    return null
   }
   return {
     base,

@@ -200,7 +200,7 @@ export class AgentModelCatalogStore {
 
   beginInputObservation = (): number => this.inputs.beginObservation()
 
-  observeInputs = (fingerprint: string, stamp: string | undefined, generation?: number): void =>
+  observeInputs = (fingerprint: string, stamp: string | undefined, generation?: number): boolean =>
     this.inputs.observeInputs(fingerprint, stamp, generation)
 
   inputRevision = (): number => this.inputs.inputRevision()

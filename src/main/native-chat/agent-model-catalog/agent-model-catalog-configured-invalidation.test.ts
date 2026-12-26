@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -689,9 +689,9 @@ it('matches command-kind account-scoped ACP input stamps across prewarm and work
 it('clears a stale default after restart even when an unstamped discovery saved the row without inputStamp', async () => {
   const dir = await createTempStateDir()
   const fp = 'opencode-unstamped-restart'
-
+  const firstPersistence = createAgentModelCatalogFilePersistence(dir)
   const first = new AgentModelCatalogStore({ now: () => 1_000_000 })
-  await first.attachPersistence(openTestPersistence(dir))
+  await first.attachPersistence(firstPersistence)
   first.observeInputs(fp, 'config-v1')
   first.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
   const live = first.recordSuccess(
@@ -705,11 +705,16 @@ it('clears a stale default after restart even when an unstamped discovery saved 
   first.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
   expect(first.get(fp)?.inputStamp).toBeUndefined()
   expect(first.get(fp)?.configured?.inputStamp).toBe('config-v1')
-  await first.flushPersistence()
+  await firstPersistence.close()
+  const cloneSnapshot = async () => {
+    const copy = await createTempStateDir()
+    await cp(dir, copy, { recursive: true })
+    return copy
+  }
 
   // Restart 1: attach before observing B.
   const second = new AgentModelCatalogStore({ now: () => 1_001_000 })
-  await second.attachPersistence(openTestPersistence(dir))
+  await second.attachPersistence(openTestPersistence(await cloneSnapshot()))
   expect(second.get(fp)?.inputStamp).toBeUndefined()
   second.observeInputs(fp, 'config-v2')
   expect(second.get(fp)?.configured).toBeNull()
@@ -717,7 +722,7 @@ it('clears a stale default after restart even when an unstamped discovery saved 
 
   // Restart 2: observe B before attachPersistence hydrates the row.
   const third = new AgentModelCatalogStore({ now: () => 1_002_000 })
-  const basePersistence = openTestPersistence(dir)
+  const basePersistence = openTestPersistence(await cloneSnapshot())
   const save = vi.fn(basePersistence.save)
   third.observeInputs(fp, 'config-v2')
   await third.attachPersistence({
@@ -731,7 +736,7 @@ it('clears a stale default after restart even when an unstamped discovery saved 
 
   // Restart 3: unstamped discovery before observing a stamp must not falsely verify entry.inputStamp.
   const fourth = new AgentModelCatalogStore({ now: () => 1_003_000 })
-  await fourth.attachPersistence(openTestPersistence(dir))
+  await fourth.attachPersistence(openTestPersistence(await cloneSnapshot()))
   fourth.recordSuccess(fp, 'opencode', { origin: 'probe', models: models(['a', 'b']) }, 'discovery')
   expect(fourth.get(fp)?.inputStamp).toBeUndefined()
   expect(fourth.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
@@ -819,7 +824,7 @@ it('ignores a late resolveAgentModelCatalogScope observation after a newer looku
   store.recordConfiguredDefault(fp, { modelId: 'b', effort: 'high' }, live?.live)
 
   olderGate.resolve({ inputStamp: 'config-v1' })
-  await olderRead
+  expect(await olderRead).toBeNull()
 
   expect(store.get(fp)?.configured).toMatchObject({ modelId: 'b', effort: 'high' })
   expect(store.get(fp)?.inputStamp).toBe('config-v2')

@@ -53,23 +53,23 @@ export function hydratePersistedAgentModelCatalogEntries(
       continue
     }
     const observedStamp = state.inputStampFor(saved.fingerprint)
-    const savedStamp = saved.inputStamp ?? saved.configured?.inputStamp
-    const stampChanged =
-      observedStamp !== undefined &&
-      observedStamp !== null &&
-      savedStamp !== undefined &&
-      observedStamp !== savedStamp
-    let entry =
-      stampChanged && saved.configured !== null
-        ? withoutAgentModelCatalogConfiguredDefault(saved)
-        : saved
+    const hasObservedConcrete = observedStamp !== undefined && observedStamp !== null
+    const configuredStamp = saved.configured?.inputStamp ?? saved.inputStamp
+    const configuredChanged =
+      hasObservedConcrete &&
+      saved.configured !== null &&
+      configuredStamp !== undefined &&
+      observedStamp !== configuredStamp
+    const discoveryChanged =
+      hasObservedConcrete && saved.inputStamp !== undefined && observedStamp !== saved.inputStamp
+    let entry = configuredChanged ? withoutAgentModelCatalogConfiguredDefault(saved) : saved
     if (
       state.failures.get(saved.fingerprint)?.unavailable ||
-      (stampChanged && saved.configured !== null)
+      (discoveryChanged && saved.configured !== null)
     ) {
       entry = withAgentModelCatalogVerification(entry)
     }
-    if (stampChanged) {
+    if (configuredChanged || (discoveryChanged && saved.configured === null)) {
       state.noteInputChange?.(entry.fingerprint)
     }
     invalidated ||= entry !== saved
@@ -81,10 +81,15 @@ export function hydratePersistedAgentModelCatalogEntries(
       state.dueEntries.add(entry.fingerprint)
     }
     if (observedStamp === undefined || observedStamp === null) {
-      if (saved.inputStamp !== undefined) {
+      const configuredSeed = entry.configured?.inputStamp
+      if (configuredSeed !== undefined) {
+        hydratedStamps.push([
+          entry.fingerprint,
+          configuredSeed,
+          observedStamp === undefined && configuredSeed === saved.inputStamp
+        ])
+      } else if (saved.inputStamp !== undefined) {
         hydratedStamps.push([entry.fingerprint, saved.inputStamp, observedStamp === undefined])
-      } else if (entry.configured?.inputStamp !== undefined) {
-        hydratedStamps.push([entry.fingerprint, entry.configured.inputStamp, false])
       }
     }
   }

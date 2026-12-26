@@ -130,10 +130,10 @@ export class AgentModelCatalogInputs {
     }
   }
 
-  observeInputs(fingerprint: string, stamp: string | undefined, generation?: number): void {
+  observeInputs(fingerprint: string, stamp: string | undefined, generation?: number): boolean {
     const currentGeneration = this.observationGenerations.get(fingerprint) ?? 0
     if (generation !== undefined && generation < currentGeneration) {
-      return
+      return false
     }
     const appliedGeneration =
       generation !== undefined ? generation : ++this.nextObservationGeneration
@@ -143,9 +143,14 @@ export class AgentModelCatalogInputs {
     const previousStamp = this.inputStamps.get(fingerprint)
     const observed = stamp ?? null
     const entry = this.state.entries.get(fingerprint)
-    const priorStamp =
-      this.lastConcreteStamps.get(fingerprint) ?? entry?.inputStamp ?? entry?.configured?.inputStamp
+    const configuredStamp = entry?.configured?.inputStamp ?? entry?.inputStamp
+    const priorStamp = this.lastConcreteStamps.get(fingerprint) ?? configuredStamp
     const concreteChanged = observed !== null && priorStamp !== undefined && priorStamp !== observed
+    const configuredMismatch =
+      observed !== null &&
+      entry?.configured != null &&
+      configuredStamp !== undefined &&
+      configuredStamp !== observed
     const lastConcrete = observed ?? priorStamp
     this.setObservedStamp(fingerprint, observed)
     if (lastConcrete !== undefined) {
@@ -153,28 +158,26 @@ export class AgentModelCatalogInputs {
     }
     if (concreteChanged) {
       this.recordConcreteChange(fingerprint)
+    }
+    if (configuredMismatch) {
+      this.state.entries.set(fingerprint, withoutAgentModelCatalogConfiguredDefault(entry))
+      this.state.invalidateVerification(fingerprint, true)
     } else if (
       observed !== null &&
       entry?.configured &&
       entry.configured.inputStamp === undefined
     ) {
-      const stamped = {
-        ...entry,
-        configured: { ...entry.configured, inputStamp: observed }
-      }
+      const stamped = { ...entry, configured: { ...entry.configured, inputStamp: observed } }
       this.state.entries.set(fingerprint, stamped)
       this.state.saveEntry(stamped)
     }
     const stampChanged =
       previousStamp !== observed &&
       (previousStamp !== undefined || (entry !== undefined && entry.inputStamp !== observed))
-    if (stampChanged) {
-      if (concreteChanged && entry !== undefined && entry.configured !== null) {
-        this.state.entries.set(fingerprint, withoutAgentModelCatalogConfiguredDefault(entry))
-        this.state.invalidateVerification(fingerprint, true)
-      }
+    if (stampChanged || configuredMismatch) {
       this.expireScope(fingerprint)
     }
+    return true
   }
 
   recordConfiguredDefault(
