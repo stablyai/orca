@@ -140,7 +140,7 @@ export function NativeChatPaneHeader({
           onSplitRight={actions.onSplitRight}
           onSplitDown={actions.onSplitDown}
         />
-        <NativeChatSettingsButton />
+        <NativeChatSettingsButton botChat={onBotPage} />
       </div>
     </div>
   )

@@ -30,9 +30,10 @@ import {
 import { withWindowNativeChatFontSize } from './native-chat-appearance-style'
 import { writeNativeChatAppearance } from './native-chat-appearance-write'
 import { writeNativeChatFontSize } from './native-chat-font-size-write'
+import { NativeChatBotConversationViewItems } from '../conversation/filter/NativeChatBotConversationViewItems'
 
 // Mounted only while the menu is open so closed pane headers hold no settings subscriptions.
-function NativeChatSettingsMenuItems(): React.JSX.Element {
+function NativeChatSettingsMenuItems({ botChat }: { botChat: boolean }): React.JSX.Element {
   const t = useTranslate()
   const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize, keybindings } =
     useAppStoreFields(
@@ -117,11 +118,17 @@ function NativeChatSettingsMenuItems(): React.JSX.Element {
           </DropdownMenuRadioItem>
         ))}
       </DropdownMenuRadioGroup>
+      {botChat ? <NativeChatBotConversationViewItems /> : null}
     </>
   )
 }
 
-export function NativeChatSettingsButton(): React.JSX.Element {
+export function NativeChatSettingsButton({
+  botChat = false
+}: {
+  /** A bot's own chat: offers the All / My conversation view. */
+  botChat?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const label = t('components.native-chat.settings', 'Chat settings')
 
@@ -146,7 +153,7 @@ export function NativeChatSettingsButton(): React.JSX.Element {
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-        <NativeChatSettingsMenuItems />
+        <NativeChatSettingsMenuItems botChat={botChat} />
       </DropdownMenuContent>
     </DropdownMenu>
   )
