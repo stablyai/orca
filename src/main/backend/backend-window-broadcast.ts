@@ -11,6 +11,7 @@ export type BackendHostSend = (
 ) => Promise<void> | void
 
 const ALLOWED_HOST_SEND_CHANNELS = new Set<string>(BACKEND_CORE_IPC_HOST_SEND_CHANNELS)
+const warnedUnlistedHostPushChannels = new Set<string>()
 
 export function isBackendHostSendChannel(
   channel: string
@@ -18,7 +19,7 @@ export function isBackendHostSendChannel(
   return ALLOWED_HOST_SEND_CHANNELS.has(channel)
 }
 
-/** Sends a backend-to-renderer push when allow-listed, logging any unlisted channel instead of dropping it silently. */
+/** Sends a backend-to-renderer push when allow-listed, logging any unlisted channel once instead of dropping it silently. */
 export function sendBackendHostPush(
   hostSend: BackendHostSend,
   senderId: number | null,
@@ -26,7 +27,10 @@ export function sendBackendHostPush(
   args: unknown[]
 ): Promise<void> | void {
   if (!isBackendHostSendChannel(channel)) {
-    console.warn(`[backend-ipc] Dropped unlisted host push channel: ${channel}`)
+    if (!warnedUnlistedHostPushChannels.has(channel)) {
+      warnedUnlistedHostPushChannels.add(channel)
+      console.warn(`[backend-ipc] Dropped unlisted host push channel: ${channel}`)
+    }
     return
   }
   return hostSend(senderId, channel, args)
