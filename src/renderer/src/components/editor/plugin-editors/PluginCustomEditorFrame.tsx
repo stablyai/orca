@@ -241,12 +241,16 @@ export default function PluginCustomEditorFrame({
     if (fileId === undefined) {
       return
     }
-    return registerEditorFrameFlush(fileId, async () => {
-      const flushed = await host.flush()
-      setSaveBlocked(!flushed)
-      return flushed
-    })
-  }, [fileId, host, frameKey])
+    return registerEditorFrameFlush(
+      fileId,
+      async () => {
+        const flushed = await host.flush()
+        setSaveBlocked(!flushed)
+        return flushed
+      },
+      editor.key
+    )
+  }, [fileId, host, frameKey, editor.key])
 
   if (entry.status === 'loading') {
     return (

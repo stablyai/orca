@@ -9,10 +9,7 @@ import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import {
-  captureEditorViewFrames,
-  flushEditorFrames
-} from '@/store/slices/editor/buffers/editor-pending-flush'
+import { captureEditorViewSwitch } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import {
   collectActivePluginCustomEditors,
@@ -77,6 +74,13 @@ function editorTabId(worktreeId: string, fileId: string): string | undefined {
   return tabs?.find((tab) => tab.entityId === fileId)?.id
 }
 
+function customEditorsForTab(fileId: string) {
+  // Plugin list refresh may itself be waiting on this worker's activation.
+  const file = useAppStore.getState().openFiles.find((entry) => entry.id === fileId)
+  const editors = collectActivePluginCustomEditors(usePluginPanelsStore.getState().plugins)
+  return file ? customEditorsForFile(file.filePath, editors) : []
+}
+
 export async function openWorkspaceFile(
   request: Extract<PluginViewRequest, { kind: 'open-file' }>
 ): Promise<PluginViewReply> {
@@ -100,26 +104,22 @@ export async function openWorkspaceFile(
     return fail(requestId, 'editor_unavailable', 'The editor did not open.')
   }
   if (request.editorKey) {
-    const tabId = editorTabId(workspace.id, fileId)
     const mode = useAppStore.getState().editorViewMode[fileId]
     const choice = useCustomEditorViewStore.getState().choices[fileId]
-    const sameFrames = captureEditorViewFrames(fileId)
-    // A flush belongs to the original view, even if its replacement uses the same file id.
+    const tabId = editorTabId(workspace.id, fileId)
+    const view = captureEditorViewSwitch(useAppStore.getState(), fileId, request.editorKey)
     if (
       !tabId ||
-      !(await flushEditorFrames(useAppStore.getState(), fileId)) ||
-      !sameFrames() ||
+      !view ||
+      !(await view.flush()) ||
+      !view.isCurrent() ||
       editorTabId(workspace.id, fileId) !== tabId ||
       useAppStore.getState().editorViewMode[fileId] !== mode ||
       useCustomEditorViewStore.getState().choices[fileId] !== choice
     ) {
       return fail(requestId, 'editor_unavailable', 'The editor could not switch views.')
     }
-    // Plugin list refresh may itself be waiting on this worker's activation.
-    const editors = collectActivePluginCustomEditors(usePluginPanelsStore.getState().plugins)
-    if (
-      !customEditorsForFile(filePath, editors).some((editor) => editor.key === request.editorKey)
-    ) {
+    if (!customEditorsForTab(fileId).some((editor) => editor.key === request.editorKey)) {
       return fail(
         requestId,
         'editor_unavailable',
