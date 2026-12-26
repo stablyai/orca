@@ -8,12 +8,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import ProjectCombobox from '@/components/new-workspace/project-selection/ProjectCombobox'
 import { ProjectOptionMark } from '../project-selection/ProjectComboboxRow'
 import { COMBOBOX_FIELD_SHELL } from '../type-ahead/type-ahead-combobox-styles'
+import { NO_PROJECT_OPTION_ID, noProjectOption } from '../project-selection/no-project-option'
 import type { ProjectComboboxAddProjectMenu } from '../project-selection/ProjectComboboxAddProjectOption'
 import WorkspaceRunTargetCombobox from '../run-target/WorkspaceRunTargetCombobox'
 import {
   openManageHostsSettings,
   openManageProjectsSettings
 } from '../type-ahead/manage-settings-navigation'
+import type { StartPageComposerProps } from '@/components/start-page/start-page-composer-props'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getSelectedNewWorkspaceProjectOptionId } from '@/lib/workspace/creation/new-workspace-project-options'
@@ -47,6 +49,8 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   | 'onManageHosts'
 > & {
   disabled?: boolean
+  /** The start page's chips: its messages go under all of them, and "No project" joins the list. */
+  startPage?: Pick<StartPageComposerProps, 'noProject'>
   projectDescriptionId: string
   onAddProject: () => void
   onAddProjectEntryRequest?: (request: AddRepoDialogEntryRequest) => void
@@ -69,6 +73,7 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
 
 export function NewWorkspaceComposerProjectSection({
   disabled = false,
+  startPage,
   projectOptions = EMPTY_PROJECT_OPTIONS,
   selectedProjectId = null,
   onProjectChange,
@@ -137,6 +142,8 @@ export function NewWorkspaceComposerProjectSection({
         : undefined,
     [defaultAddProjectHostId, handleOpenRemoteHostDialog, onAddProjectEntryRequest]
   )
+  const noProject = startPage?.noProject
+  const lastOption = useMemo(() => (noProject ? noProjectOption(t) : undefined), [noProject, t])
   const selectedProjectOptionId = getSelectedNewWorkspaceProjectOptionId(
     projectOptions,
     selectedProjectId,
@@ -221,7 +228,8 @@ export function NewWorkspaceComposerProjectSection({
             ) : (
               <ProjectCombobox
                 options={projectOptions}
-                value={selectedProjectOptionId}
+                lastOption={lastOption}
+                value={noProject?.selected ? NO_PROJECT_OPTION_ID : selectedProjectOptionId}
                 onValueChange={onProjectChange}
                 onValueSelected={focusNameInput}
                 onAddProject={comboboxAddProjectMenu ? undefined : onAddProject}
@@ -242,7 +250,7 @@ export function NewWorkspaceComposerProjectSection({
                 describedBy={projectDescriptionId}
               />
             )}
-            {projectError ? (
+            {startPage ? null : projectError ? (
               <p id={projectDescriptionId} className="wrap-anywhere text-[11px] text-destructive">
                 {projectError}
               </p>
@@ -279,7 +287,7 @@ export function NewWorkspaceComposerProjectSection({
               onConnectHost={handleConnectRunTargetHost}
               onSetLocation={handleSetLocation}
             />
-            {ephemeralVmRecipeError ? (
+            {ephemeralVmRecipeError && !startPage ? (
               <p className="whitespace-pre-line text-[11px] text-destructive">
                 {ephemeralVmRecipeError}
               </p>
@@ -287,10 +295,10 @@ export function NewWorkspaceComposerProjectSection({
           </div>
         ) : null}
       </div>
-      {!shouldShowRunTargetPicker && ephemeralVmRecipeError ? (
+      {!shouldShowRunTargetPicker && ephemeralVmRecipeError && !startPage ? (
         <p className="whitespace-pre-line text-2xs text-destructive">{ephemeralVmRecipeError}</p>
       ) : null}
-      {selectedRepoRequiresConnection && selectedRepoConnectionId ? (
+      {selectedRepoRequiresConnection && selectedRepoConnectionId && !startPage ? (
         <div
           role="status"
           aria-live="polite"

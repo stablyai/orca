@@ -260,6 +260,7 @@ export function useComposerRuntimeTargetSelection(
     recipes: ephemeralVmRecipes,
     selectedRecipeId: selectedEphemeralVmRecipeId,
     setSelectedRecipeId: setSelectedEphemeralVmRecipeId,
+    unlistedRecipeId: unlistedEphemeralVmRecipeId,
     error: ephemeralVmRecipeError
   } = useEphemeralVmRecipeOptions({
     enabled: ephemeralVmsEnabled,
@@ -329,6 +330,7 @@ export function useComposerRuntimeTargetSelection(
     ephemeralVmsEnabled,
     ephemeralVmRecipes,
     selectedEphemeralVmRecipeId,
+    unlistedEphemeralVmRecipeId,
     setSelectedEphemeralVmRecipeId,
     ephemeralVmRecipeError,
     selectedRepoConnectionId,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, BellOff, Folder, SquareArrowOutUpRight, X } from 'lucide-react'
+import { Archive, Bell, BellOff, Folder, SquareArrowOutUpRight, X } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -10,6 +10,9 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { isThreadRunning } from '@/components/sidebar/threads/unified/thread-archive-rule'
+import { useUnifiedThreads } from '@/components/sidebar/threads/unified/unified-threads-store'
 import { useTranslate } from '@/i18n/use-translate'
 import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
@@ -102,6 +105,14 @@ function AgentRowMenuItems({
   )
   // Only rows that can show unread emphasis get the toggle; sub-agent and turnless rows never do.
   const markable = isAgentRowUnvisited(agent, 0)
+  const isThread = useUnifiedThreads((state) => state.threadPanes.has(agent.paneKey))
+  const archive = useUnifiedThreads((state) => state.actions?.archive)
+  const running = useAppStoreKeyWhen(
+    isThread,
+    'agentStatusByPaneKey',
+    (status) => isThreadRunning(status.projection, agent.paneKey),
+    false
+  )
   return (
     <>
       <DropdownMenuItem onSelect={() => target.open()}>
@@ -142,7 +153,15 @@ function AgentRowMenuItems({
           }}
         />
       ) : null}
-      {target.dismiss ? (
+      {isThread && archive ? (
+        <DropdownMenuItem disabled={running} onSelect={() => archive(agent.paneKey)}>
+          <Archive className="size-3.5" />
+          {t('threads.archive', 'Archive')}
+          {running ? (
+            <span className="ml-auto pl-4 text-xs">{t('threads.running', 'Running')}</span>
+          ) : null}
+        </DropdownMenuItem>
+      ) : target.dismiss ? (
         <DropdownMenuItem onSelect={target.dismiss}>
           <X className="size-3.5" />
           {t('auto.components.dashboard.DashboardAgentRow.b06e13fcf7', 'Dismiss agent')}

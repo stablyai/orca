@@ -66,6 +66,8 @@ const buttonVariants = cva(
           'text-muted-foreground hover:bg-accent hover:text-destructive dark:hover:bg-accent/50',
         // `ghost-muted` for a Details toggle that stays filled while its list is open.
         'ghost-muted-disclosure': `${mutedGhostButtonClasses} aria-expanded:bg-accent aria-expanded:text-accent-foreground`,
+        // `ghost-muted` at body weight for a choice under the start page's box, filled while its list is open.
+        'choice-chip': `${mutedGhostButtonClasses} font-normal aria-expanded:bg-accent aria-expanded:text-foreground`,
         // `outline` for a toggle that stays filled while its panel is open.
         'outline-disclosure': `${outlineButtonClasses} aria-expanded:bg-accent dark:aria-expanded:bg-accent`,
         // A row action over its hovered row's accent fill, where ghost's accent hover would not show.

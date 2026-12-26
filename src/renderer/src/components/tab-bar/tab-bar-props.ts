@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { BrowserWorkspace } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { ClientHostedBrowserRow } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
 import type {
@@ -12,6 +13,8 @@ import type { TabCreateEntryArgs } from './create-entry/tab-create-entry-action'
 export type TabBarProps = {
   tabs: (TerminalTab & { unifiedTabId?: string })[]
   activeTabId: string | null
+  /** Unified sidebar: the place of the start page's tab, after the others and before "+". */
+  draftTab?: ReactNode
   groupId?: string
   /** Reveals this group's selected tab when focus moves into a split. */
   isFocused?: boolean

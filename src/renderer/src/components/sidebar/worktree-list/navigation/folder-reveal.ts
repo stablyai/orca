@@ -5,6 +5,7 @@ import {
   folderWorkspaceToWorktree,
   getFolderWorkspaceHostIdentity
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { isThreadHomeRequestOrGroup } from '../../../../../../shared/folder-workspaces/thread-home'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
@@ -27,6 +28,7 @@ import type {
   WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/sidebar-list/hosts/folder-workspace-host-id'
+import { NO_PROJECT_GROUP_KEY } from '../listing/no-project-rows'
 import { getHostSectionCollapseKey } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 
 function findFolderWorkspaceByKey(
@@ -99,6 +101,8 @@ export function getFolderWorkspaceRevealGroupKeys(
     defaultHostId?: ExecutionHostId
     hostScopedGroups?: boolean
     executionHostId?: ExecutionHostId
+    /** Only the Unified sidebar lists threads without a project. */
+    unifiedSidebar?: boolean
   }
 ): string[] {
   const folderWorkspace = findFolderWorkspaceByKey(
@@ -108,6 +112,9 @@ export function getFolderWorkspaceRevealGroupKeys(
   )
   if (!folderWorkspace) {
     return []
+  }
+  if (options?.unifiedSidebar && isThreadHomeRequestOrGroup(folderWorkspace.projectGroupId)) {
+    return [NO_PROJECT_GROUP_KEY]
   }
 
   const groupsById = new Map(

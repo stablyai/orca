@@ -1,4 +1,4 @@
-import { useMemo, type Ref } from 'react'
+import { useMemo, useRef, type Ref } from 'react'
 import { useAppStore } from '@/store'
 import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
@@ -15,6 +15,8 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { getNativeChatAgentProfile } from '../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { NativeChatLaunchToolbar } from '../native-chat/composer/native-chat-composer-types'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 const NO_OPTIONS_SURFACE: SessionOptionsSurface = {
@@ -40,25 +42,37 @@ export function agentLaunchPromptScopeKey(entry: AgentPickerEntry): string {
   )
 }
 
-/** The chat composer as a launch's first prompt: sending it is the launch, so nothing reaches a session. */
-export function AgentLaunchPromptComposer({
-  entry,
-  composerRef,
-  disabled,
-  onLaunch
-}: {
-  entry: AgentPickerEntry
+type LaunchPromptProps = {
   composerRef: Ref<NativeChatComposerHandle>
   disabled?: boolean
   onLaunch: (prompt: string) => boolean | void | Promise<boolean>
+}
+
+/** The chat composer as a launch's first prompt: sending it is the launch, so nothing reaches a session. */
+export function LaunchPromptComposer({
+  scopeKey,
+  agent,
+  worktreeId,
+  placeholder,
+  toolbar,
+  composerRef,
+  disabled,
+  onLaunch
+}: LaunchPromptProps & {
+  scopeKey: string
+  agent: TuiAgent
+  /** Whose files and skills the prompt can name. */
+  worktreeId: string | undefined
+  placeholder: string
+  toolbar?: NativeChatLaunchToolbar
 }): React.JSX.Element {
-  const t = useTranslate()
-  const scopeKey = agentLaunchPromptScopeKey(entry)
-  const { worktreeId } = entry
   const runtimeEnvironmentId = useAppStore((state) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   )
   const { composerError, reportComposerError } = useNativeChatComposerError(NO_COMMAND_CAUSES)
+  // A page keeps its box and says itself what is missing, so the box adds no refusal of its own.
+  const keptByPage = useRef(false)
+  const onPage = toolbar !== undefined
   const transport = useMemo(
     (): NativeChatStructuredComposerTransport => ({
       capturePresentation: () => () => true,
@@ -73,6 +87,7 @@ export function AgentLaunchPromptComposer({
               .join('\n')}`
           : text
         const result = onLaunch(prompt)
+        keptByPage.current = onPage && result === false
         return result instanceof Promise ? result : result !== false
       },
       optionsSurface: NO_OPTIONS_SURFACE,
@@ -80,14 +95,20 @@ export function AgentLaunchPromptComposer({
       // A launch carries text: an attached image goes by its path, as for agents without image input.
       acceptsImages: false,
       ...(worktreeId ? { worktreeId } : {}),
-      onError: reportComposerError,
+      onError: (message, detail) => {
+        if (keptByPage.current) {
+          keptByPage.current = false
+          return
+        }
+        reportComposerError(message, detail)
+      },
       runtime: runtimeEnvironmentId ? 'remote' : 'local',
       sessionId: scopeKey,
       runtimeEnvironmentId,
       // A paired server holds no session for this prompt to upload a file into yet.
       ...(runtimeEnvironmentId ? { sessionPending: true } : {})
     }),
-    [onLaunch, reportComposerError, runtimeEnvironmentId, scopeKey, worktreeId]
+    [onLaunch, onPage, reportComposerError, runtimeEnvironmentId, scopeKey, worktreeId]
   )
   const notices = useMemo(
     (): NativeChatComposerNotice[] =>
@@ -102,19 +123,10 @@ export function AgentLaunchPromptComposer({
           clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
         }
       },
-      placeholder: getNativeChatAgentProfile(entry.agent)
-        ? t(
-            'agentPicker.launchPromptPlaceholder',
-            'What should {{agent}} do? / for skills, @ for files',
-            { agent: entry.label }
-          )
-        : t(
-            'agentPicker.launchPromptPlaceholderFilesOnly',
-            'What should {{agent}} do? @ for files',
-            { agent: entry.label }
-          )
+      placeholder,
+      ...(toolbar ? { toolbar } : {})
     }),
-    [entry.agent, entry.label, onLaunch, scopeKey, t]
+    [onLaunch, placeholder, scopeKey, toolbar]
   )
   return (
     <NativeChatComposer
@@ -123,11 +135,40 @@ export function AgentLaunchPromptComposer({
       paneKey={scopeKey}
       draftScopeKey={scopeKey}
       targetPtyId={null}
-      agent={entry.agent}
+      agent={agent}
       canSend={!disabled}
       structuredTransport={transport}
       notices={notices}
       launchPrompt={launchPrompt}
+    />
+  )
+}
+
+/** An agent's launch card's first prompt. */
+export function AgentLaunchPromptComposer({
+  entry,
+  ...props
+}: LaunchPromptProps & { entry: AgentPickerEntry }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <LaunchPromptComposer
+      {...props}
+      scopeKey={agentLaunchPromptScopeKey(entry)}
+      agent={entry.agent}
+      worktreeId={entry.worktreeId}
+      placeholder={
+        getNativeChatAgentProfile(entry.agent)
+          ? t(
+              'agentPicker.launchPromptPlaceholder',
+              'What should {{agent}} do? / for skills, @ for files',
+              { agent: entry.label }
+            )
+          : t(
+              'agentPicker.launchPromptPlaceholderFilesOnly',
+              'What should {{agent}} do? @ for files',
+              { agent: entry.label }
+            )
+      }
     />
   )
 }

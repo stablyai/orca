@@ -1,3 +1,4 @@
+import { showsThreadListOnly } from '../../../../../shared/settings/unified-sidebar-view'
 import React, { useId } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -95,12 +96,22 @@ const SidebarHeader = React.memo(function SidebarHeader({
     (collapsedGroups) => collapsible && collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
   )
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
+  const unified = useAppStoreKey(
+    'settings',
+    (settings) => !scopedWindow && settings?.experimentalUnifiedSidebar === true
+  )
+  const threadListOnly = useAppStoreKey(
+    'settings',
+    (settings) => !scopedWindow && showsThreadListOnly(settings)
+  )
   const inboxShowing = !scopedWindow && activityInbox && agentsViewActive
   const sidebarTitle = inboxShowing
     ? t('appRail.activity', 'Activity')
-    : scopedWindow && groupBy !== 'repo'
-      ? t('dashboard.sidebar.workspaces', 'Workspaces')
-      : t('dashboard.sidebar.projects', 'Projects')
+    : threadListOnly
+      ? t('threads.title', 'Threads')
+      : scopedWindow && groupBy !== 'repo'
+        ? t('dashboard.sidebar.workspaces', 'Workspaces')
+        : t('dashboard.sidebar.projects', 'Projects')
   const activityLabel = t(
     agentsViewActive ? 'dashboard.sidebar.closeActivity' : 'dashboard.sidebar.openActivity',
     agentsViewActive ? 'Turn off activity view' : 'View activity'
@@ -211,6 +222,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
           projectScoped={projectScoped}
           windowScoped={scopedWindow}
           activityBell={activityBell}
+          controlsInSearchRow={unified}
         />
       }
     />

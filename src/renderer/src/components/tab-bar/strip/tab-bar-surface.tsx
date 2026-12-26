@@ -161,7 +161,7 @@ export function renderTabBarSurface(
         renderStrip={(segments) => (
           <div
             // Why: tabs are the only drag source, so a narrow pane clips the "+" before the last tab sliver.
-            className={`group/tab-strip relative flex min-h-0 w-max max-w-full ${stripSizeClassName(strip)}`}
+            className={`group/tab-strip relative flex min-h-0 w-max max-w-full ${stripSizeClassName(strip, Boolean(props.draftTab))}`}
           >
             {/* Why an unscrolled pill-height box owns no-drag, not the pills: Chromium reports app-region boxes unclipped by overflow, so scrolled-out pills would cut holes in neighboring drag areas. */}
             <div
@@ -223,6 +223,19 @@ export function renderTabBarSurface(
           </TooltipContent>
         </Tooltip>
       ) : null}
+      {props.draftTab ? (
+        <div
+          className={`flex min-w-16 items-center pr-tab-strip-inset ${
+            !strip.stripHasTabs
+              ? 'pl-tab-strip-inset'
+              : tabStripOverflowState.hasOverflow
+                ? 'pl-0.5'
+                : ''
+          }`}
+        >
+          {props.draftTab}
+        </div>
+      ) : null}
       <DropdownMenu
         open={newTabMenuOpen}
         onOpenChange={setNewTabMenuOpen}
@@ -233,12 +246,14 @@ export function renderTabBarSurface(
           {/* Why: "+" hides whole rather than clip, so Tab never lands on it (rendered-tab-strip.ts). */}
           <button
             className={`my-auto flex h-pill w-pill shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-pill-hover-bg hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]! ${
-              !strip.stripHasTabs
-                ? 'ml-tab-strip-inset'
-                : tabStripOverflowState.hasOverflow
-                  ? 'ml-0.5'
-                  : ''
-            } ${newTabButtonHideClassName(strip)}`}
+              props.draftTab
+                ? ''
+                : !strip.stripHasTabs
+                  ? 'ml-tab-strip-inset'
+                  : tabStripOverflowState.hasOverflow
+                    ? 'ml-0.5'
+                    : ''
+            } ${newTabButtonHideClassName(strip, Boolean(props.draftTab))}`}
             style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
             title={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}
             aria-label={t('auto.components.tab.bar.TabBar.b1a132357f', 'New tab')}

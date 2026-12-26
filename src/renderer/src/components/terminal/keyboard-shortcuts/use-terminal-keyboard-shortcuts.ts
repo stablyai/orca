@@ -6,7 +6,11 @@ import type { TerminalActivationController } from '../tab-lifecycle/use-terminal
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { handleStartPageTabKeyDown } from '@/components/start-page/start-page-tab-shortcuts'
+import {
+  selectStartPageFocused,
+  selectWorktreeCreationSurfaceShown
+} from '@/lib/workspace/creation/worktree-creation-surface'
 import { isFloatingWorkspaceKeyTarget } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 
 const TAB_AND_EDITOR_ACTION_IDS = KEYBINDING_DEFINITIONS.filter(
@@ -46,11 +50,16 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
       if (canSkipPlainKeystroke(event, keybindings, NO_PLUGIN_COMMANDS)) {
         return
       }
-      // The workbench stays mounted behind other pages; do not act on tabs the user cannot see.
+      const inFloatingWorkspace = isFloatingWorkspaceKeyTarget(event.target)
       if (
-        isWorkspaceViewShown(useAppStore.getState()) ||
-        isFloatingWorkspaceKeyTarget(event.target)
+        !inFloatingWorkspace &&
+        selectStartPageFocused(useAppStore.getState()) &&
+        !handleStartPageTabKeyDown(event, shortcutPlatform, keybindings)
       ) {
+        return
+      }
+      // The workbench stays mounted behind other pages; do not act on tabs the user cannot see.
+      if (isWorkspaceViewShown(useAppStore.getState()) || inFloatingWorkspace) {
         handleTerminalWorkspaceKeyDown(event, controller, shortcutPlatform)
       }
     }

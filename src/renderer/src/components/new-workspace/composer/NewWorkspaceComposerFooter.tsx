@@ -5,6 +5,7 @@ import { SwitchIndicator } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { ButtonKeyHint } from '@/components/ui/ButtonKeyHint'
+import { ComposerSubmitNotice } from './ComposerSubmitNotice'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 
 type NewWorkspaceComposerFooterProps = Pick<
@@ -38,27 +39,11 @@ export function NewWorkspaceComposerFooter({
   const disabledReasonId = useId()
   return (
     <>
-      {createDisabledReason ? (
-        <p id={disabledReasonId} className="text-xs text-muted-foreground">
-          {createDisabledReason}
-        </p>
-      ) : null}
-      {createError ? (
-        <div
-          role="alert"
-          className="wrap-anywhere rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
-          {createError.help ? (
-            <div className="space-y-1">
-              <p className="font-medium">{createError.title}</p>
-              <p>{createError.message}</p>
-              <p className="text-destructive/85">{createError.help}</p>
-            </div>
-          ) : (
-            createError.message
-          )}
-        </div>
-      ) : null}
+      <ComposerSubmitNotice
+        disabledReason={createDisabledReason}
+        disabledReasonId={disabledReasonId}
+        createError={createError}
+      />
 
       <div
         className={cn(

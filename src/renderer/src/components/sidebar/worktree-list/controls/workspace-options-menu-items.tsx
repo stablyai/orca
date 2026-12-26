@@ -39,6 +39,8 @@ import {
   type WorkspaceViewSection
 } from '../../../../../../shared/workspace-view/workspace-view-options'
 import { useTranslate } from '@/i18n/use-translate'
+import { unifiedSidebarView } from '../../../../../../shared/settings/unified-sidebar-view'
+import { UnifiedSidebarOptionItems } from '../../threads/unified/UnifiedSidebarOptionItems'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
 import { HideBotCreatedFilterRow } from '@/components/bots/sidebar/HideBotCreatedFilterRow'
 import {
@@ -217,10 +219,12 @@ export function SectionHeading({ section }: { section: WorkspaceViewSection }): 
 
 export function WorkspaceOptionsMenuItems({
   preserveWorkspaceBoardOpen = false,
-  showClearProjectFilter
+  showClearProjectFilter,
+  workspaceFilterCount
 }: {
   preserveWorkspaceBoardOpen?: boolean
   showClearProjectFilter: boolean
+  workspaceFilterCount: number
 }): JSX.Element {
   const t = useTranslate()
   const repoCount = useUserManagedRepos().length
@@ -238,8 +242,11 @@ export function WorkspaceOptionsMenuItems({
   const runtimeEnvironmentCatalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
   const { hostOptions } = useSidebarHostScopeOptions()
   const projectScoped = isSecondaryAppWindow()
+  const settings = useAppStoreKey('settings')
+  const unifiedView = projectScoped ? null : unifiedSidebarView(settings)
+  const threadListOnly = unifiedView?.workspaces === false
   const sections = getShownWorkspaceViewSections({
-    groupBy,
+    groupBy: threadListOnly ? unifiedView.threadGroupBy : groupBy,
     hideSleepingWorkspaces: !showSleepingWorkspaces,
     hideWorkspacesFromOtherDevices,
     newCardStyle,
@@ -257,6 +264,56 @@ export function WorkspaceOptionsMenuItems({
     )
     .filter((entry) => entry.options.length > 0)
 
+  const optionItems = ({ section, options }: (typeof sections)[number]): JSX.Element => {
+    // Sorting, layout and card choices are the thread list's own.
+    const shown =
+      threadListOnly && section !== 'show'
+        ? options.filter((option) => option.key === 'projectOrderBy')
+        : options
+    const items = shown.map((option) => {
+      const OptionItem = OPTION_ITEMS[option.key]
+      return (
+        <Fragment key={option.key}>
+          {showCardStyle && (option.key === 'cardLayout' || option.key === 'cardDisplay') && (
+            <CardStyleOption
+              preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+              hostOptions={hostOptions}
+            />
+          )}
+          <OptionItem
+            preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+            hostOptions={hostOptions}
+          />
+        </Fragment>
+      )
+    })
+    return (
+      <>
+        {unifiedView ? (
+          <UnifiedSidebarOptionItems section={section} view={unifiedView}>
+            {items}
+          </UnifiedSidebarOptionItems>
+        ) : (
+          items
+        )}
+        {/* Desktop-only filters stay out of the shared mobile/desktop option list. */}
+        {section === 'filters' && (
+          <>
+            <HidePoppedOutWorkspacesFilterRow />
+            <HideBotCreatedFilterRow />
+          </>
+        )}
+      </>
+    )
+  }
+  const entryOf = (id: WorkspaceViewSection) => sections.find((entry) => entry.section === id)
+  // The Unified sidebar arranges first and narrows last: filters one level down, Projects, Hosts.
+  const filters = unifiedView?.workspaces ? entryOf('filters') : undefined
+  const pickers = unifiedView ? entryOf('show') : undefined
+  const shownSections = unifiedView
+    ? sections.filter(({ section }) => section === 'group' || section === 'arrange')
+    : sections
+
   return (
     <>
       {showClearProjectFilter && (
@@ -270,36 +327,37 @@ export function WorkspaceOptionsMenuItems({
           <DropdownMenuSeparator />
         </>
       )}
-      {sections.map(({ section, options }, index) => (
-        <Fragment key={section}>
+      {shownSections.map((entry, index) => (
+        <Fragment key={entry.section}>
           {index > 0 && <DropdownMenuSeparator />}
-          <SectionHeading section={section} />
-          {options.map((option) => {
-            const OptionItem = OPTION_ITEMS[option.key]
-            return (
-              <Fragment key={option.key}>
-                {showCardStyle && (option.key === 'cardLayout' || option.key === 'cardDisplay') && (
-                  <CardStyleOption
-                    preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-                    hostOptions={hostOptions}
-                  />
-                )}
-                <OptionItem
-                  preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-                  hostOptions={hostOptions}
-                />
-              </Fragment>
-            )
-          })}
-          {/* Desktop-only filters stay out of the shared mobile/desktop option list. */}
-          {section === 'filters' && (
-            <>
-              <HidePoppedOutWorkspacesFilterRow />
-              <HideBotCreatedFilterRow />
-            </>
-          )}
+          <SectionHeading section={entry.section} />
+          {optionItems(entry)}
         </Fragment>
       ))}
+      {filters || pickers ? <DropdownMenuSeparator /> : null}
+      {filters ? (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <span className="flex flex-1 items-center justify-between">
+              <span>
+                {t('auto.components.sidebar.SidebarWorkspaceFilterSection.82594419ba', 'Filters')}
+              </span>
+              {workspaceFilterCount > 0 ? (
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {workspaceFilterCount}
+                </span>
+              ) : null}
+            </span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent
+            className="w-64"
+            data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
+          >
+            {optionItems(filters)}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      ) : null}
+      {pickers ? optionItems({ ...pickers, options: pickers.options.toReversed() }) : null}
     </>
   )
 }

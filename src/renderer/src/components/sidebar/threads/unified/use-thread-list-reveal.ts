@@ -1,0 +1,190 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { revealRepoInProjectFilter } from '@/lib/workspace/sidebar-visibility/project-filter-reveal'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import type {
+  PendingSidebarRowReveal,
+  PendingSidebarWorktreeReveal
+} from '@/store/slices/ui/ui-slice-contract-core'
+import {
+  useAllWorktrees,
+  useWorktreeMap
+} from '@/store/slices/worktrees/listing/use-worktree-catalog'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { projectGroupIdFromRepoId } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { Worktree } from '../../../../../../shared/worktree/types'
+import { revealHostInHostFilter } from '../../worktree-list/controls/host-filter-reveal'
+import {
+  isPendingBotsReveal,
+  isPendingRevealOwnedOutsideProjects
+} from '../../worktree-list/navigation/pending-reveal-inputs'
+import { unfoldProjectsSectionForReveal } from '../../worktree-list/navigation/reveal-ancestors'
+import { useSidebarRevealHighlight } from '../../worktree-list/navigation/use-reveal-highlight'
+import { useSidebarRevealRequests } from '../../worktree-list/navigation/use-reveal-requests'
+import { revealElementInScrollContainer } from '../../worktree-list/navigation/worktree-sidebar-reveal'
+import { EVERY_HEADING_OPEN, type ThreadListRow } from './unified-thread-rows'
+import type { useListedThreads } from './use-listed-threads'
+
+type Request = PendingSidebarWorktreeReveal | PendingSidebarRowReveal
+
+const NO_ROWS: [] = []
+const SETTLING_FRAMES = 12
+
+function rowWorktree(row: ThreadListRow): Worktree | undefined {
+  return row.kind === 'thread'
+    ? row.thread.worktree
+    : row.kind === 'workspace'
+      ? row.worktree
+      : undefined
+}
+
+/** The thread in front, else the first row of the workspace; or the heading a project search names. */
+function findRow(
+  rows: readonly ThreadListRow[],
+  request: Request,
+  frontKey: string | undefined
+): number {
+  if (!('worktreeId' in request)) {
+    return rows.findIndex((row) => row.key === `threads:${request.rowKey}`)
+  }
+  const inWorkspace = (row: ThreadListRow): boolean => {
+    const worktree = rowWorktree(row)
+    const { executionHostId } = request
+    return (
+      worktree?.id === request.worktreeId &&
+      (!executionHostId || !worktree.hostId || worktree.hostId === executionHostId)
+    )
+  }
+  const front = rows.findIndex((row) => row.key === frontKey && inWorkspace(row))
+  return front === -1 ? rows.findIndex(inWorkspace) : front
+}
+
+function headingsAbove(rows: readonly ThreadListRow[], index: number): string[] {
+  const { kind, depth } = rows[index]
+  const keys: string[] = []
+  let below = kind === 'header' ? depth : depth + 1
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const row = rows[i]
+    if (row.kind === 'header' && row.depth < below) {
+      keys.push(row.key)
+      below = row.depth
+    }
+  }
+  return keys
+}
+
+/** A long list draws a far row late and learns heights as it draws, so its row is followed for a few frames. */
+function showRow(
+  scroller: HTMLElement,
+  key: string,
+  behavior: ScrollBehavior,
+  frames = SETTLING_FRAMES
+): void {
+  const row = scroller.querySelector(`[data-thread-list-row="${CSS.escape(key)}"]`)
+  const settled = row?.closest('[data-testid="virtualized-list"]') === null
+  if (row) {
+    revealElementInScrollContainer(scroller, row, settled ? behavior : 'instant')
+  }
+  if (!settled && frames > 0) {
+    requestAnimationFrame(() => showRow(scroller, key, behavior, frames - 1))
+  }
+}
+
+/** Answers "Reveal current" and the app's other reveals with the thread list's own rows. */
+export function useThreadListReveal({
+  build,
+  folded,
+  frontKey,
+  scroller,
+  list
+}: {
+  build: (folded: ReadonlySet<string>) => ThreadListRow[]
+  folded: ReadonlySet<string>
+  frontKey: string | undefined
+  scroller: HTMLElement | null
+  list: ReturnType<typeof useListedThreads>
+}): { revealedKey: string | null; mountedKey: string | undefined } {
+  const { active, workspaces, repoOf } = list
+  const revealFilteredWorkspace = useCallback(
+    (worktree: Worktree): void => {
+      const state = useAppStore.getState()
+      if (projectGroupIdFromRepoId(worktree.repoId) === null) {
+        revealRepoInProjectFilter(state, worktree.repoId)
+      } else {
+        // No project to add: the filter leaves out every folder.
+        state.setFilterRepoIds([])
+      }
+      revealHostInHostFilter(state, getWorktreeExecutionHostId(worktree, repoOf(worktree)))
+    },
+    [repoOf]
+  )
+  useSidebarRevealRequests({
+    groupBy: 'repo',
+    sectionRows: NO_ROWS,
+    visibleWorktrees: useMemo(
+      () => [...active.map((thread) => thread.worktree), ...workspaces],
+      [active, workspaces]
+    ),
+    visibleFolderWorkspaces: NO_ROWS,
+    currentSidebarWorktreeId: list.activeId,
+    currentSidebarExecutionHostId: list.activeHostId,
+    worktreeMap: useWorktreeMap(),
+    worktrees: useAllWorktrees(),
+    folderWorkspaces: useAppStoreFields(['folderWorkspaces'], selectFolderWorkspaces),
+    hasFilters: list.projectFilter || list.hostIds !== null,
+    revealWorkspaceFilters: revealFilteredWorkspace
+  })
+
+  const { highlightedRevealRowKey, flashRevealedRow } = useSidebarRevealHighlight()
+  // A long list mounts a far row once told it is the active one.
+  const [mounted, setMounted] = useState<{ key: string; frontKey: string | undefined }>()
+  const mountedKey = mounted && mounted.frontKey === frontKey ? mounted.key : undefined
+  const worktreeRequest = useAppStoreKey('pendingRevealWorktree')
+  const rowRequest = useAppStoreKey('pendingRevealSidebarRow')
+  useEffect(() => {
+    const request = worktreeRequest ?? rowRequest
+    if (!request || !scroller) {
+      return
+    }
+    const finish = (): void => {
+      appStoreActions.clearPendingRevealWorktreeId(worktreeRequest)
+      appStoreActions.clearPendingRevealSidebarRow(rowRequest)
+    }
+    if (worktreeRequest && isPendingRevealOwnedOutsideProjects(worktreeRequest)) {
+      if (!isPendingBotsReveal(worktreeRequest)) {
+        finish()
+      }
+      return
+    }
+    const rows = build(EVERY_HEADING_OPEN)
+    const index = findRow(rows, request, frontKey)
+    if (index === -1) {
+      finish()
+      return
+    }
+    if (!worktreeRequest?.keepFolds) {
+      const { toggleCollapsedGroup } = appStoreActions
+      const closed = headingsAbove(rows, index).filter(
+        (key) => folded.has(key) !== EVERY_HEADING_OPEN.has(key)
+      )
+      closed.forEach((key) => toggleCollapsedGroup(key))
+      const sectionFolded = unfoldProjectsSectionForReveal({
+        collapsedGroups: folded,
+        toggleGroup: toggleCollapsedGroup
+      })
+      if (closed.length > 0 || sectionFolded) {
+        return
+      }
+    }
+    const { key } = rows[index]
+    setMounted({ key, frontKey })
+    showRow(scroller, key, request.behavior)
+    if (request.highlight) {
+      flashRevealedRow(key)
+    }
+    finish()
+  }, [worktreeRequest, rowRequest, scroller, build, folded, frontKey, flashRevealedRow])
+  return { revealedKey: highlightedRevealRowKey, mountedKey }
+}

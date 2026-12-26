@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react'
-import { ChevronDown, Send, X } from 'lucide-react'
+import { Archive, ChevronDown, Send, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { DashboardAgentChildDisclosure } from './DashboardAgentChildDisclosure'
@@ -14,6 +14,7 @@ type DashboardAgentRowTrailingControlsProps = {
   hideExpand: boolean
   /** Subagents have no dismissible store entry; hide the otherwise inert control. */
   hideDismiss?: boolean
+  archives?: boolean
   sendTargetStatus?: 'eligible' | 'disabled' | 'sending'
   onDismiss: (paneKey: string) => void
   onToggleExpanded: () => void
@@ -29,6 +30,7 @@ export function DashboardAgentRowTrailingControls({
   expanded,
   hideExpand,
   hideDismiss = false,
+  archives = false,
   sendTargetStatus,
   onDismiss,
   onToggleExpanded,
@@ -70,6 +72,13 @@ export function DashboardAgentRowTrailingControls({
     [onSendTargetClick, paneKey, sendTargetStatus]
   )
 
+  const DismissIcon = archives ? Archive : X
+  const dismissLabel = archives
+    ? t('threads.archive', 'Archive')
+    : t('auto.components.dashboard.DashboardAgentRow.b06e13fcf7', 'Dismiss agent')
+  const dismissTitle = archives
+    ? t('threads.archive', 'Archive')
+    : t('auto.components.dashboard.DashboardAgentRow.5ae84475cc', 'Dismiss')
   const hasChildDisclosure = Boolean(childAgentCount && onToggleChildAgents)
   const hasSendTargetButton = sendTargetStatus === 'eligible' || sendTargetStatus === 'sending'
 
@@ -133,13 +142,10 @@ export function DashboardAgentRowTrailingControls({
               'can-hover:opacity-0 transition-opacity duration-150',
               'group-hover/agent-row:opacity-100 focus-visible:opacity-100'
             )}
-            aria-label={t(
-              'auto.components.dashboard.DashboardAgentRow.b06e13fcf7',
-              'Dismiss agent'
-            )}
-            title={t('auto.components.dashboard.DashboardAgentRow.5ae84475cc', 'Dismiss')}
+            aria-label={dismissLabel}
+            title={dismissTitle}
           >
-            <X className="size-3.5" />
+            <DismissIcon className="size-3.5" />
           </button>
         </span>
       )}
@@ -154,10 +160,10 @@ export function DashboardAgentRowTrailingControls({
             'can-hover:opacity-0 transition-opacity duration-150',
             'group-hover/agent-row:opacity-100 focus-visible:opacity-100'
           )}
-          aria-label={t('auto.components.dashboard.DashboardAgentRow.b06e13fcf7', 'Dismiss agent')}
-          title={t('auto.components.dashboard.DashboardAgentRow.5ae84475cc', 'Dismiss')}
+          aria-label={dismissLabel}
+          title={dismissTitle}
         >
-          <X className="size-3.5" />
+          <DismissIcon className="size-3.5" />
         </button>
       )}
       {hasChildDisclosure && (

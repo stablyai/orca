@@ -19,6 +19,7 @@ import {
   PROPERTY_OPTIONS
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { useTranslate } from '@/i18n/use-translate'
+import { PlainTerminalsProperty } from '../../threads/unified/UnifiedSidebarOptionItems'
 
 type CardMenuItemProps = {
   preserveWorkspaceBoardOpen: boolean
@@ -143,6 +144,7 @@ export function WorktreeCardPropertiesMenuItem({
           </DropdownMenuCheckboxItem>
         ))}
         <AgentModelProperty />
+        <PlainTerminalsProperty />
         <DropdownMenuSeparator />
         <DropdownMenuLabel>
           {t(

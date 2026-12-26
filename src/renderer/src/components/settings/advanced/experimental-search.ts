@@ -166,6 +166,21 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.shallowCloneRepack.kw.maintenance', 'maintenance'],
           ['settings.experimental.shallowCloneRepack.kw.disk', 'disk']
         ])
+      },
+      unifiedSidebar: {
+        title: translate('settings.experimental.unifiedSidebar.title', 'Unified sidebar'),
+        description: translate(
+          'settings.experimental.unifiedSidebar.description',
+          'Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Closed threads stay under their workspace, and Archive replaces Dismiss. Replaces the Threads section. Thread history stays on this computer.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.unifiedSidebar.kw.sidebar', 'sidebar'],
+          ['settings.experimental.unifiedSidebar.kw.threads', 'threads'],
+          ['settings.experimental.unifiedSidebar.kw.workspaces', 'workspaces'],
+          ['settings.experimental.unifiedSidebar.kw.projects', 'projects'],
+          ['settings.experimental.unifiedSidebar.kw.archive', 'archive']
+        ])
       }
     }) satisfies Record<string, SettingsSearchEntry>
 )

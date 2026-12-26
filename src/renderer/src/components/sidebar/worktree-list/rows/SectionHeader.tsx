@@ -104,7 +104,8 @@ export function renderWorktreeSectionHeaderRow(
   const collapseAffordance = showHeaderCollapseAffordance ? (
     <SectionHeaderCollapseAffordance
       collapsed={isHeaderCollapsed}
-      highlightOnRowHover={isPinnedHeader}
+      highlightOnRowHover={isPinnedHeader && !ctx.foldBesideTitle}
+      besideTitle={ctx.foldBesideTitle}
       onToggle={toggleHeader}
     />
   ) : null
@@ -215,9 +216,12 @@ export function renderWorktreeSectionHeaderRow(
               {...drag.handleAttributes}
               className={cn(
                 'flex min-w-0 flex-1 items-center gap-1.5 self-stretch',
-                // Reserve the actions' width only while they overlay the host label.
-                hostContext &&
-                  'can-hover:group-hover:pr-18 can-hover:group-has-[:focus-visible]:pr-18 can-hover:group-has-[button[aria-expanded=true]]:pr-18',
+                // Reserve the actions' width only while they overlay the host label or the fold arrow.
+                hostContext
+                  ? 'can-hover:group-hover:pr-18 can-hover:group-has-[:focus-visible]:pr-18 can-hover:group-has-[button[aria-expanded=true]]:pr-18'
+                  : ctx.foldBesideTitle &&
+                      (isRepoHeader || isProjectGroupHeader) &&
+                      'can-hover:group-hover:pr-12 can-hover:group-has-[:focus-visible]:pr-12 can-hover:group-has-[button[aria-expanded=true]]:pr-12',
                 drag.isDraggable && 'cursor-grab active:cursor-grabbing'
               )}
             >
@@ -247,6 +251,7 @@ export function renderWorktreeSectionHeaderRow(
                   {isRepoHeader ? (
                     <RepoScanUnavailableIndicator repo={row.repo!} headerHostId={row.hostId} />
                   ) : null}
+                  {ctx.foldBesideTitle && !isPinnedHeader ? collapseAffordance : null}
                 </div>
               </div>
             </div>
@@ -261,7 +266,7 @@ export function renderWorktreeSectionHeaderRow(
                 folderBackedProjectGroup={folderBackedProjectGroup}
                 folderPathStatus={projectGroupPathStatus}
               >
-                {collapseAffordance}
+                {ctx.foldBesideTitle ? null : collapseAffordance}
               </SectionHeaderActions>
             )}
           </div>

@@ -7,6 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { openSidebarSectionsSettings, useSidebarSectionControls } from '../sidebar-section-controls'
+import { isSidebarSectionOffered } from '../sidebar-section-visibility'
 
 const SidebarSectionsIntroCard = lazy(() =>
   import('./SidebarSectionsIntroCard').then((module) => ({
@@ -81,11 +82,14 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const controls = useSidebarSectionControls(settings, (patch) => {
     save({ ...patch, sidebarSectionsIntro: 'preview' })
   })
+  const unifiedView =
+    settings?.experimentalUnifiedSidebar === true ? (settings.unifiedSidebarView ?? {}) : null
   const offered =
     settings?.sidebarSectionsIntro === 'ready' &&
     settings.showProjectsSection === undefined &&
     settings.showBotsSection === undefined &&
-    settings.showThreadsSection === undefined
+    settings.showThreadsSection === undefined &&
+    unifiedView?.showProjectsSection === undefined
   if (blocked || (!preview && !offered)) {
     return null
   }
@@ -95,7 +99,7 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
     { id: 'projects', ...projects },
     // A description means Bots are turned off, so there is nothing to choose.
     ...(bots.description ? [] : [{ id: 'bots', ...bots }]),
-    { id: 'threads', ...threads }
+    ...(isSidebarSectionOffered(settings, 'threads') ? [{ id: 'threads', ...threads }] : [])
   ]
 
   return (
@@ -113,7 +117,13 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
         }}
         onGoBack={() =>
           save(
-            { sidebarSectionsIntro: bots.description ? 'restore-without-bots' : 'restore' },
+            {
+              sidebarSectionsIntro: bots.description ? 'restore-without-bots' : 'restore',
+              // The undo record holds today's choices only.
+              ...(unifiedView && {
+                unifiedSidebarView: { ...unifiedView, showProjectsSection: undefined }
+              })
+            },
             showLaterToast
           )
         }

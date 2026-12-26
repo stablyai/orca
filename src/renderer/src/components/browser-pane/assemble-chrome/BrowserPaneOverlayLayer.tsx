@@ -18,6 +18,7 @@ import {
 } from './DeferredBrowserContent'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import { tabGroupBodyAnchorName } from '../../tab-group/retained-pane/tab-group-body-anchor'
+import { useCoveredByStartPage } from '../../start-page/use-start-page-group'
 import { useTabGroupOverlayFrame } from '../../tab-group/retained-pane/use-tab-group-overlay-frame'
 import { PaneCard } from '../../tab-group/panel/PaneCard'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
@@ -86,6 +87,7 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
   )
   const anchorName = groupId !== undefined ? tabGroupBodyAnchorName(groupId) : undefined
   const isPaintable = useBrowserOverlayPaintable(browserTab, isActive)
+  const isUncovered = !useCoveredByStartPage(groupId) && isActive
   // Anchor changes move tabs without reparenting guests; unassigned orphans stay hidden.
   const style: React.CSSProperties = useMemo(
     () =>
@@ -98,8 +100,8 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
             width: `anchor-size(${anchorName} width)`,
             height: `anchor-size(${anchorName} height)`,
             display: isPaintable ? 'flex' : 'none',
-            pointerEvents: isActive ? 'auto' : 'none',
-            opacity: isActive ? 1 : 0
+            pointerEvents: isUncovered ? 'auto' : 'none',
+            opacity: isUncovered ? 1 : 0
           }
         : {
             position: 'absolute',
@@ -110,7 +112,7 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
             display: 'none',
             pointerEvents: 'none'
           },
-    [anchorName, isActive, isPaintable]
+    [anchorName, isUncovered, isPaintable]
   )
   // Portaled content still bubbles React focus here, so an inert hidden slot must not claim its group.
   const handleFocus = useCallback(() => {
@@ -127,8 +129,8 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
       data-browser-overlay-tab-id={browserTab.id}
       data-unfocused-split-group={unfocusedSplitGroup ? '' : undefined}
       {...paneFrame}
-      inert={!isActive}
-      aria-hidden={!isActive}
+      inert={!isUncovered}
+      aria-hidden={!isUncovered}
       onPointerDown={handleFocus}
       onFocusCapture={handleFocus}
     >
@@ -294,6 +296,7 @@ function ClientHostedBrowserRowOverlaySlot({
       ? selection
       : null
   const paneFrame = useTabGroupOverlayFrame(worktreeId)
+  const covered = useCoveredByStartPage(liveSelection?.groupId)
   const selectedRow = liveSelection
     ? rows.find((row) => row.browserPageId === liveSelection.browserPageId)
     : undefined
@@ -313,7 +316,7 @@ function ClientHostedBrowserRowOverlaySlot({
         : null,
     [anchorName]
   )
-  if (!selectedRow || !style || !isWorktreeActive) {
+  if (!selectedRow || !style || !isWorktreeActive || covered) {
     return null
   }
   return (

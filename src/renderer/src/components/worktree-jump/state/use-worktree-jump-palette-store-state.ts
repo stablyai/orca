@@ -22,6 +22,7 @@ import {
   selectPaletteIndexStatusSnapshot,
   selectPaletteStatusInputs
 } from './worktree-jump-palette-status-inputs'
+import { useNamedFolders } from '@/components/sidebar/worktree-list/listing/use-no-project-rows'
 import { selectWorktreePaletteCacheInputs } from '@/components/cmd-j/worktree-palette-cache-inputs'
 import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
 import {
@@ -84,7 +85,7 @@ export function useWorktreeJumpPaletteStoreState({
         : NO_WORKTREES_BY_REPO,
     [storedWorktreesByRepo, hiddenVmCheckouts, resultsReady]
   )
-  const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
+  const folderWorkspaces = useNamedFolders(useAppStore((state) => selectFolderWorkspaces(state)))
   const repos = useAppStoreKey('repos')
   const projectGroups = useAppStoreKey('projectGroups')
   const recordWorkspaces = useMemo(

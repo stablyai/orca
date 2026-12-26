@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
+import { StartPageTabSlot } from '../start-page/StartPageTabSlot'
+import { useCoveredByStartPage } from '../start-page/use-start-page-group'
 import { TabGroupHeaderStrip } from './panel/TabGroupHeaderStrip'
 import {
   ALL_OUTER_EDGES,
@@ -161,6 +163,8 @@ export default function TabGroupPanel({
     showsSplitLanding,
     groupIsEmpty
   } = useAppStore((state) => selectBodyState(state, worktreeId, groupId))
+  // The page is then this group's selected tab, and looks like a chat.
+  const covered = useCoveredByStartPage(groupId)
   // Every tab moved to tab windows: keep the new-tab landing and say where they went.
   const allTabsElsewhere = useAllTabsElsewhere(worktreeId, isVisible && groupIsEmpty)
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
@@ -225,8 +229,10 @@ export default function TabGroupPanel({
       data-unfocused-split-group={hasSplitGroups && !isFocused ? '' : undefined}
       data-split-group={hasSplitGroups ? '' : undefined}
       // Why: the strip paints the active pane's surface (main.css); chat and terminal panes don't use --background.
-      data-active-chat-surface={activeTabIsStructured ? '' : undefined}
-      data-active-terminal-surface={activeTabContentType === 'terminal' ? '' : undefined}
+      data-active-chat-surface={activeTabIsStructured || covered ? '' : undefined}
+      data-active-terminal-surface={
+        activeTabContentType === 'terminal' && !covered ? '' : undefined
+      }
       {...tabGroupPaneFrameAttributes(hasSplitGroups)}
       className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
       onPointerDown={(event) => {
@@ -252,6 +258,7 @@ export default function TabGroupPanel({
           reserveCollapsedSidebarHeaderSpace={reserveCollapsedSidebarHeaderSpace}
           leading={stripLeading}
           trailing={stripTrailing}
+          draftTab={covered ? <StartPageTabSlot /> : undefined}
           hoveredTabInsertion={hoveredTabInsertion}
         />
       ) : (
@@ -286,11 +293,13 @@ export default function TabGroupPanel({
             : undefined
         }
         data-worktree-id={worktreeId}
-        className="relative isolate flex-1 min-h-0 overflow-hidden"
+        inert={covered}
+        aria-hidden={covered || undefined}
+        className={`relative isolate flex-1 min-h-0 overflow-hidden${covered ? ' opacity-0' : ''}`}
         style={bodyAnchorStyle}
       >
         {/* Why: the empty anchor places the agent-sessions tip in terminal-area content. */}
-        {isFocused ? (
+        {isFocused && !covered ? (
           <div
             className="pointer-events-none absolute inset-x-0 top-1/4 h-px"
             data-contextual-tour-target="workspace-agent-terminal-tip"

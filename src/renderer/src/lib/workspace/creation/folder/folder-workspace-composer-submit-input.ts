@@ -25,6 +25,8 @@ export type SubmitFolderWorkspaceCreateParams = {
   linkedWorkItem: LinkedWorkItemSummary | null
   linkedTaskSourceContext?: TaskSourceContext | null
   note: string
+  /** `note` is a prompt typed for the agent: it is sent, and a linked item adds no unsent draft. */
+  noteIsPrompt?: boolean
   quickAgent: TuiAgent | null
   launchChoice?: AgentLaunchChoice
   legacyLaunchInputs?: AgentLaunchInputViews

@@ -39,7 +39,9 @@ export async function submitFolderWorkspaceCreate(
     lastAutoName: params.lastAutoName,
     linkedWorkItem
   })
-  const launch = await planFolderWorkspaceLaunch(params)
+  const launch = await planFolderWorkspaceLaunch(
+    params.noteIsPrompt ? { ...params, linkedWorkItem: null } : params
+  )
   const { agentArgs, sessionOptions } = launch
   // Show pending rename only when the submitted prompt can produce a naming message.
   const pendingFirstAgentMessageRename =
