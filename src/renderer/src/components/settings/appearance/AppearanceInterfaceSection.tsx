@@ -13,6 +13,7 @@ import { AppearanceLanguageSetting } from './AppearanceLanguageSetting'
 import { AppearanceThemeSlotSettings } from './AppearanceThemeSlotSettings'
 import { AppearanceZoomSetting } from './AppearanceZoomSetting'
 import { PluginIconThemeSetting } from './PluginIconThemeSetting'
+import { PluginMotionPresetSetting } from './PluginMotionPresetSetting'
 
 type AppearanceInterfaceSectionProps = {
   settings: GlobalSettings
@@ -69,6 +70,12 @@ export function AppearanceInterfaceSection({
 
       <PluginIconThemeSetting
         pluginIconTheme={settings.pluginIconTheme}
+        updateSettings={updateSettings}
+        forceVisible={forceVisiblePrimary}
+      />
+
+      <PluginMotionPresetSetting
+        settings={settings}
         updateSettings={updateSettings}
         forceVisible={forceVisiblePrimary}
       />

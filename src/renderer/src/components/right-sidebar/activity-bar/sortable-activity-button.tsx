@@ -1,5 +1,6 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
+import type { HostButtonMotionEffects } from '@/components/motion/use-host-button-motion'
 import { ActivityBarButton, type ActivityBarItem } from './activity-bar-buttons'
 
 export function SortableActivityButton({
@@ -8,7 +9,10 @@ export function SortableActivityButton({
   onClick,
   statusIndicator,
   layout,
-  compact
+  compact = false,
+  showIndicator,
+  motionEffects,
+  onDragStateChange
 }: {
   layout: 'top' | 'side'
   item: ActivityBarItem
@@ -16,10 +20,22 @@ export function SortableActivityButton({
   onClick: (fromKeyboard: boolean) => void
   statusIndicator?: 'success' | 'failure' | 'pending' | 'neutral' | 'cancelled' | null
   compact?: boolean
+  showIndicator?: boolean
+  motionEffects?: HostButtonMotionEffects
+  onDragStateChange?: (itemId: ActivityBarItem['id'], dragging: boolean) => void
 }): React.JSX.Element {
-  const { setNodeRef, setActivatorNodeRef, listeners, transform, transition } = useSortable({
-    id: item.id
-  })
+  const { setNodeRef, setActivatorNodeRef, listeners, transform, transition, isDragging } =
+    useSortable({
+      id: item.id
+    })
+  useEffect(() => {
+    onDragStateChange?.(item.id, isDragging)
+    return () => {
+      if (isDragging) {
+        onDragStateChange?.(item.id, false)
+      }
+    }
+  }, [isDragging, item.id, onDragStateChange])
   return (
     <ActivityBarButton
       item={item}
@@ -28,6 +44,9 @@ export function SortableActivityButton({
       layout={layout}
       statusIndicator={statusIndicator}
       compact={compact}
+      showIndicator={showIndicator}
+      motionEffects={motionEffects}
+      dragging={isDragging}
       buttonProps={{
         ...listeners,
         ref: (node) => {

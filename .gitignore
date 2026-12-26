@@ -121,6 +121,9 @@ docs/**
 !docs/mobile-terminal-shortcut-bar.md
 !docs/connectors/
 !docs/connectors/**
+# Plugin motion preset reference is durable authoring documentation; other docs/reference files stay tracked as-is and other docs/** stays local.
+!docs/reference/
+!docs/reference/plugin-motion-presets.md
 
 .stably/*
 !.stably/docs/

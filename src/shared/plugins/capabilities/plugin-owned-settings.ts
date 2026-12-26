@@ -11,10 +11,15 @@ import {
   normalizePluginUpdatePolicySettings,
   type PluginUpdatePolicySettingsInput
 } from '../catalog/plugin-update-policy'
+import {
+  normalizePluginMotionPresetSettings,
+  type PluginMotionPresetSettingsInput
+} from '../appearance/plugin-motion-settings'
 
 type PluginOwnedSettingsInput = PluginThemeSettingsInput &
   PluginFileTypeSuggestionSettingsInput &
-  PluginUpdatePolicySettingsInput
+  PluginUpdatePolicySettingsInput &
+  PluginMotionPresetSettingsInput
 
 /** Bounds every setting that plugins or plugin UI write; only keys present in `input` return. */
 export function normalizePluginOwnedSettings(
@@ -23,6 +28,7 @@ export function normalizePluginOwnedSettings(
   return {
     ...normalizePluginThemeSettings(input),
     ...normalizePluginFileTypeSuggestionSettings(input),
-    ...normalizePluginUpdatePolicySettings(input)
+    ...normalizePluginUpdatePolicySettings(input),
+    ...normalizePluginMotionPresetSettings(input)
   }
 }

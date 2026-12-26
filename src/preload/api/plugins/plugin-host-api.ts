@@ -11,6 +11,7 @@ import type {
   PluginIconThemeRegistration
 } from '../../../shared/plugins/artifacts/plugin-icon-theme-artifact'
 import type { PluginThemeRegistration } from '../../../shared/plugins/artifacts/plugin-theme-artifact'
+import type { PluginMotionPresetRegistration } from '../../../shared/plugins/artifacts/plugin-motion-preset-artifact'
 import type {
   PluginSyntaxMetadata,
   PluginSyntaxPayload
@@ -160,6 +161,7 @@ export type PluginsApi = {
   listThemes: () => Promise<PluginThemeRegistration[]>
   listTerminalThemes: () => Promise<PluginTerminalThemeRegistration[]>
   listIconThemes: () => Promise<PluginIconThemeMetadata[]>
+  listMotionPresets: () => Promise<PluginMotionPresetRegistration[]>
   /** One icon theme's images, read only once it is selected. */
   loadIconTheme: (id: string) => Promise<PluginIconThemeRegistration | null>
   listSyntaxes: () => Promise<PluginSyntaxMetadata[]>

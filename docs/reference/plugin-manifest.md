@@ -40,6 +40,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | `contributes.themes` | [ThemeContribution](#themecontribution)[] | no | 1.4.245 | App color themes. At most 64. |
 | `contributes.terminalThemes` | [ThemeContribution](#themecontribution)[] | no | 1.4.245 | Terminal ANSI palettes. At most 64. |
 | `contributes.iconThemes` | [ThemeContribution](#themecontribution)[] | no | 1.4.245 | File icon themes. At most 32. |
+| `contributes.motionPresets` | [MotionPresetContribution](#motionpresetcontribution)[] | no | 1.4.292 | Declarative button-row and segment motion presets. Each preset applies only after the user selects it. At most 16. |
 | `contributes.fonts` | [FontContribution](#fontcontribution)[] | no | 1.4.253 | Font families for the terminal, editor and interface font pickers. At most 8. |
 | `contributes.syntaxes` | [SyntaxContribution](#syntaxcontribution)[] | no | 1.4.245 | Syntax highlighting for editor languages. At most 16. |
 | `contributes.customEditors` | [CustomEditorContribution](#customeditorcontribution)[] | no | 1.4.245 | Editors that open files of given types in the editor tab. At most 16. |
@@ -138,6 +139,16 @@ A titled theme file.
 | `id` | string | yes | 1.4.245 | Theme id, unique within its family in this plugin. The reserved names `constructor` and `prototype` are refused. Example: `"dusk"` |
 | `title` | string | yes | 1.4.245 | Name shown in the theme picker. Example: `"Dusk"` |
 | `path` | string | yes | 1.4.245 | JSON theme file, at most 16 KiB. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"themes/dusk.json"` |
+
+## MotionPresetContribution
+
+A titled declarative motion preset file.
+
+| Field | Type | Required | Since | Description |
+| --- | --- | --- | --- | --- |
+| `id` | string | yes | 1.4.292 | Preset group id, unique among this plugin’s motion presets. The reserved names `constructor` and `prototype` are refused. Example: `"magnetic-slide"` |
+| `title` | string | yes | 1.4.292 | Name shown beside the motion preset. Example: `"Magnetic slide"` |
+| `path` | string | yes | 1.4.292 | JSON motion preset file, at most 16 KiB. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"motion/magnetic-slide.json"` |
 
 ## FontContribution
 

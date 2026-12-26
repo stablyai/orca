@@ -20,6 +20,7 @@ import {
   PenTool,
   Plug,
   Server,
+  Sparkles,
   SquareTerminal,
   Type
 } from 'lucide-react'
@@ -98,6 +99,7 @@ const CONTRIBUTION_ICON: Record<PluginContributionKind, React.ReactNode> = {
   themes: <Palette />,
   terminalThemes: <SquareTerminal />,
   iconThemes: <Blocks />,
+  motionPresets: <Sparkles />,
   fonts: <Type />,
   syntaxes: <Highlighter />,
   languagePacks: <Languages />,
@@ -271,6 +273,7 @@ function useContributionRowActions(
       }
       case 'themes':
       case 'terminalThemes':
+      case 'motionPresets':
       case 'fonts':
       case 'customEditors':
       case 'vmRecipes':

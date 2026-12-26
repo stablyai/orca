@@ -11,6 +11,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../plugin-service'
 import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
 import { verifyDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
+import { validatePluginMotionPresetContent } from '../artifacts/plugin-motion-preset-content-validation'
 import { isRequiredTeamPluginInstall } from '../installation/plugin-team-install-policy'
 import { isPluginErrored } from './plugin-activation-policy'
 
@@ -43,6 +44,10 @@ export async function applyPluginConsent(input: PluginConsentInput): Promise<voi
     // Why: IPC and serve callers can bypass the renderer dialog, so main must
     // prove every declarative byte is still reviewable before enabling it.
     await verifyDeclarativePluginContent(plugin)
+    const motionPresets = await validatePluginMotionPresetContent(plugin.rootDir, plugin.manifest)
+    if (!motionPresets.ok) {
+      throw new Error(`cannot enable ${pluginKey}: ${motionPresets.error}`)
+    }
   }
   const required = input.teamRequirementStillApplies
   if (required) {
@@ -139,6 +144,14 @@ export async function applyPluginEnablement(input: {
   const required = isRequiredTeamPluginInstall(plugin.teamPolicyInstall)
   if (!enabled && required) {
     throw new Error('This plugin is required by your team.')
+  }
+  if (enabled) {
+    // Why: reject the combined preset set the registry refuses instead of letting activation
+    // fail later and withdraw the plugin's other valid contributions.
+    const motionPresets = await validatePluginMotionPresetContent(plugin.rootDir, plugin.manifest)
+    if (!motionPresets.ok) {
+      throw new Error(`cannot enable ${pluginKey}: ${motionPresets.error}`)
+    }
   }
   if (enabled && required && pluginService.activationState(plugin) === 'approved') {
     if (isPluginErrored(pluginService, pluginKey)) {

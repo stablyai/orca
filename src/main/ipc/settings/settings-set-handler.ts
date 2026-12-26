@@ -9,6 +9,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { sanitizeRendererSettingsUpdate } from './renderer-settings-update'
+import { mergePluginMotionPresetTargets } from '#shared/plugins/appearance/plugin-motion-settings'
 import { sanitizeFloatingWorkspaceDirectorySetting } from '../../workspaces/paths/floating-workspace-directory'
 import { sanitizeNetworkSettings } from './network-settings-sanitization'
 import { normalizeAppIconId } from '../../../shared/app-lifecycle/identity/app-icon'
@@ -163,6 +164,14 @@ export async function handleSettingsSet(
   const pending = loadAgentHookEdit(store, sanitizedArgs, proof)
   const hooks = pending ? (await pending)?.prepareAgentHookEdit(store, sanitizedArgs) : undefined
   const initial = store.getSettings()
+  // Why: motion writers send only the targets they changed, so merge the patch into the
+  // authoritative map instead of letting a stale full map undo another target's selection.
+  if ('motionPresetByTarget' in sanitizedArgs) {
+    sanitizedArgs.motionPresetByTarget = mergePluginMotionPresetTargets(
+      initial.motionPresetByTarget,
+      sanitizedArgs.motionPresetByTarget
+    )
+  }
   const updateOptions = {
     deriveUpdates: hooks?.deriveUpdates,
     notifyListeners: true,

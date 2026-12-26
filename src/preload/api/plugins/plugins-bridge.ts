@@ -34,6 +34,7 @@ export const pluginsApi = {
   listThemes: () => ipcRenderer.invoke('plugins:listThemes'),
   listTerminalThemes: () => ipcRenderer.invoke('plugins:listTerminalThemes'),
   listIconThemes: () => ipcRenderer.invoke('plugins:listIconThemes'),
+  listMotionPresets: () => ipcRenderer.invoke('plugins:listMotionPresets'),
   loadIconTheme: (id) => ipcRenderer.invoke('plugins:loadIconTheme', id),
   listSyntaxes: () => ipcRenderer.invoke('plugins:listSyntaxes'),
   loadSyntax: (id) => ipcRenderer.invoke('plugins:loadSyntax', id),

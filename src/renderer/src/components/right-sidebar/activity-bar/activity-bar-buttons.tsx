@@ -15,6 +15,10 @@ import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { activityItemAriaLabel, activityItemTooltip } from './activity-bar-item-names'
+import {
+  useHostButtonMotion,
+  type HostButtonMotionEffects
+} from '@/components/motion/use-host-button-motion'
 
 const LazyTopActivityOverflowMenuContent = lazyWithRetry(
   () =>
@@ -200,6 +204,9 @@ export function ActivityBarButton({
   layout,
   statusIndicator,
   compact = false,
+  showIndicator = false,
+  motionEffects,
+  dragging = false,
   buttonProps
 }: {
   item: ActivityBarItem
@@ -209,9 +216,16 @@ export function ActivityBarButton({
   statusIndicator?: CheckStatus | null
   /** A labeled tab that isn't open shows its icon alone, for a bar too narrow for every title. */
   compact?: boolean
+  /** Painted selected pill is handled by the bar's sliding indicator instead. */
+  showIndicator?: boolean
+  /** Host-run press/hover feedback from the selected plugin motion preset. */
+  motionEffects?: HostButtonMotionEffects
+  /** dnd-kit is moving this button; its translate must not be replaced by press feedback. */
+  dragging?: boolean
   buttonProps?: React.ComponentPropsWithRef<'button'>
 }): React.JSX.Element {
   const t = useTranslate()
+  const motionHandlers = useHostButtonMotion(motionEffects, { dragging })
   const [tooltipOpen, setTooltipOpen] = React.useState(false)
   React.useEffect(() => {
     const close = (): void => setTooltipOpen(false)
@@ -223,6 +237,8 @@ export function ActivityBarButton({
   const effectiveStatus = item.statusIndicator ?? statusIndicator
   const isPill = isTop && item.labeledTab === true
   const showLabel = isPill && (active || !compact)
+  const hasIndicator = showIndicator && isTop
+  const indicatorTarget = active && hasIndicator
 
   const button = (
     <button
@@ -240,7 +256,10 @@ export function ActivityBarButton({
               'h-7 rounded-md text-xs font-medium focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]!',
               showLabel ? 'min-w-0 shrink gap-1.5 px-2' : 'w-7 shrink-0',
               active
-                ? 'bg-pill-active-bg text-tab-active-foreground forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
+                ? cn(
+                    !hasIndicator && 'bg-pill-active-bg',
+                    'text-tab-active-foreground forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
+                  )
                 : 'bg-pill-bg text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground'
             )
           : cn(
@@ -254,27 +273,58 @@ export function ActivityBarButton({
       )}
       // Enter and Space fire click with detail 0.
       onClick={(event) => onClick(event.detail === 0)}
+      onPointerDown={(event) => {
+        buttonProps?.onPointerDown?.(event)
+        motionHandlers.onPointerDown(event)
+      }}
+      onPointerUp={(event) => {
+        buttonProps?.onPointerUp?.(event)
+        motionHandlers.onPointerUp(event)
+      }}
+      onPointerCancel={(event) => {
+        buttonProps?.onPointerCancel?.(event)
+        motionHandlers.onPointerCancel(event)
+      }}
+      onPointerEnter={(event) => {
+        buttonProps?.onPointerEnter?.(event)
+        motionHandlers.onPointerEnter(event)
+      }}
+      onPointerLeave={(event) => {
+        buttonProps?.onPointerLeave?.(event)
+        motionHandlers.onPointerLeave(event)
+      }}
       {...keepPaneFocusPressProps}
       data-workspace-board-dismiss=""
       data-activity-plugin-key={item.pluginKey}
+      data-motion-anchor={showLabel && indicatorTarget ? '' : undefined}
       aria-label={activityItemAriaLabel(item, effectiveStatus, t)}
       aria-current={active ? 'page' : undefined}
       data-activity-item-id={item.id}
     >
       {showLabel ? (
-        <>
+        <span
+          data-motion-visual-layer=""
+          className="flex min-w-0 items-center justify-center gap-1.5"
+        >
           <Icon size={14} className="shrink-0" />
           <span className="min-w-0 truncate">{item.title}</span>
           {item.count ? <ActivityCount count={item.count} /> : null}
-        </>
+        </span>
       ) : isPill ? (
-        <Icon size={14} />
+        <span data-motion-visual-layer="" className="flex items-center justify-center">
+          <Icon size={14} />
+        </span>
       ) : (
         <span
+          data-motion-visual-layer=""
+          data-motion-anchor={indicatorTarget ? '' : undefined}
           className={cn(
             'flex size-7 items-center justify-center rounded-md border border-transparent transition-colors group-focus-visible:ring-1 group-focus-visible:ring-ring forced-colors:group-focus-visible:outline-solid! forced-colors:group-focus-visible:outline-2! forced-colors:group-focus-visible:outline-offset-1! forced-colors:group-focus-visible:outline-[Highlight]!',
             active
-              ? 'bg-pill-active-bg forced-colors:border-[Highlight] forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
+              ? cn(
+                  !hasIndicator && 'bg-pill-active-bg',
+                  'forced-colors:border-[Highlight] forced-colors:outline-solid forced-colors:outline-2 forced-colors:-outline-offset-2 forced-colors:outline-[Highlight]'
+                )
               : 'bg-pill-bg group-hover:bg-pill-hover-bg'
           )}
         >

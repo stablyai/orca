@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "presets": [
+    {
+      "id": "magnetic-slide",
+      "title": "Magnetic slide",
+      "targets": ["rightSidebar.activityBar", "chat.rightSidebarSegments"],
+      "events": {
+        "switch": {
+          "kind": "slide-magnetic",
+          "durationMs": 320,
+          "easing": "out-cubic",
+          "stretch": {
+            "min": 1.05,
+            "max": 1.09,
+            "midOffset": 0.62,
+            "midScale": 0.96
+          },
+          "indicator": {
+            "fill": "token:--color-pill-active-bg",
+            "radius": "md",
+            "glow": {
+              "color": "token:--color-pill-active-bg",
+              "spreadPx": 12,
+              "opacity": 0.35
+            },
+            "fade": { "fromOpacity": 0.55, "toOpacity": 1 }
+          },
+          "icon": {
+            "scale": { "from": 1, "to": 1 },
+            "opacity": { "from": 1, "to": 1 }
+          }
+        },
+        "press": {
+          "kind": "press-scale",
+          "scale": 0.97,
+          "durationMs": 90,
+          "easing": "out-cubic"
+        },
+        "hover": {
+          "kind": "glow",
+          "color": "token:--color-pill-active-bg",
+          "opacity": 0.22,
+          "durationMs": 120
+        }
+      }
+    }
+  ]
+}

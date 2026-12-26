@@ -285,6 +285,16 @@
             "$ref": "#/$defs/ThemeContribution"
           }
         },
+        "motionPresets": {
+          "default": [],
+          "description": "Declarative button-row and segment motion presets. Each preset applies only after the user selects it. At most 16.",
+          "x-orca-since": "1.4.292",
+          "maxItems": 16,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MotionPresetContribution"
+          }
+        },
         "fonts": {
           "default": [],
           "description": "Font families for the terminal, editor and interface font pickers. At most 8.",
@@ -1000,6 +1010,49 @@
       ],
       "additionalProperties": false,
       "description": "A titled theme file."
+    },
+    "MotionPresetContribution": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Preset group id, unique among this plugin’s motion presets. The reserved names `constructor` and `prototype` are refused.",
+          "x-orca-since": "1.4.292",
+          "examples": [
+            "magnetic-slide"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Name shown beside the motion preset.",
+          "x-orca-since": "1.4.292",
+          "examples": [
+            "Magnetic slide"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "pattern": "^[^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ](?:[\\\\/][^<>:\"|?*\\x00-\\x1f\\\\/]*[^<>:\"|?*\\x00-\\x1f\\\\/. ])*$",
+          "description": "JSON motion preset file, at most 16 KiB. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused.",
+          "x-orca-since": "1.4.292",
+          "examples": [
+            "motion/magnetic-slide.json"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "path"
+      ],
+      "additionalProperties": false,
+      "description": "A titled declarative motion preset file."
     },
     "FontContribution": {
       "type": "object",

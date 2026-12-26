@@ -82,3 +82,20 @@ export function vmRecipeContributionRows(
     tone: 'default'
   }))
 }
+
+export function motionPresetContributionRows(
+  presets: readonly { id: string; label: string }[],
+  t: Translate = translate
+): PluginContribution[] {
+  const detail = t(
+    'auto.components.settings.PluginDetailSections.typeMotionPreset',
+    'Button motion'
+  )
+  return presets.map((preset) => ({
+    key: `motionPresets:${preset.id}`,
+    kind: 'motionPresets',
+    title: preset.label,
+    detail,
+    tone: 'default'
+  }))
+}
