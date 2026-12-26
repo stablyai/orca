@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { z } from 'zod'
+import { committingSpawn } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import type { rig } from './teammate-tabs.test-support'
 
 export type Rig = Awaited<ReturnType<typeof rig>>
@@ -15,14 +16,14 @@ export type Rig = Awaited<ReturnType<typeof rig>>
  *  asked for, else one the daemon names in the workspace, recorded as it starts (before it
  *  registers); a kill its exit. */
 export function startTerminalsOnTheHost(r: Rig, onSpawn?: (shellOverride?: string) => void) {
-  r.runtime['graphStatus'] = 'ready'
+  r.runtime.graphAuthority.status = 'ready'
   r.runtime.setPtyController({
-    spawn: async ({ sessionId, worktreeId, shellOverride }) => {
+    spawn: committingSpawn(r.runtime, async ({ sessionId, worktreeId, shellOverride }) => {
       onSpawn?.(shellOverride)
       const id = sessionId ?? `${worktreeId}@@${randomUUID()}`
       r.runtime.vouchSpawnedTerminal(id)
       return { id }
-    },
+    }),
     write: () => true,
     kill: (ptyId) => {
       void r.runtime.onPtyExit(ptyId, 0)
@@ -59,7 +60,7 @@ export async function agentHooks(r: Rig) {
   const detach = r.runtime.attachAgentStatusStore(server)
   return {
     server,
-    report: (row: { paneKey: string; worktreeId: string; state: 'working' | 'done' }) =>
+    report: (row: { paneKey: string; worktreeId: string; state: 'working' | 'waiting' | 'done' }) =>
       server.ingestTerminalStatus({
         paneKey: row.paneKey,
         worktreeId: row.worktreeId,

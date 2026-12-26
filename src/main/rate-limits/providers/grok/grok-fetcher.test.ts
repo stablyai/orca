@@ -1,8 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { formatRateLimitUserFacingError } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
+import { expect, it, vi } from 'vitest'
 import { fetchGrokRateLimits } from './grok-fetcher'
 
 const fetchMock = vi.hoisted(() => vi.fn())
@@ -11,75 +7,78 @@ vi.mock('../../../network/http-client', () => ({
   getMainHttpClient: () => ({ fetch: fetchMock })
 }))
 
-let grokHome: string
-const originalGrokHome = process.env.GROK_HOME
-
-function writeAuth(entries: Record<string, unknown>): void {
-  writeFileSync(join(grokHome, 'auth.json'), JSON.stringify(entries))
+const weekStart = '2026-12-23T15:17:12.170144+00:00'
+const weekEnd = '2026-12-30T15:17:12.170144+00:00'
+const bareWeek = {
+  currentPeriod: { type: 'USAGE_PERIOD_TYPE_WEEKLY', start: weekStart, end: weekEnd },
+  billingPeriodStart: weekStart,
+  billingPeriodEnd: weekEnd
+}
+const resetWeek = {
+  ...bareWeek,
+  onDemandCap: { val: 0 },
+  onDemandUsed: { val: 0 },
+  isUnifiedBillingUser: true,
+  prepaidBalance: { val: 0 }
+}
+const month = {
+  monthlyLimit: { val: 0 },
+  used: { val: 5 },
+  onDemandCap: { val: 0 },
+  billingPeriodStart: '2026-12-01T00:00:00+00:00',
+  billingPeriodEnd: '2027-01-01T00:00:00+00:00'
 }
 
-const NOW = Date.UTC(2026, 11, 1, 12)
-const expiry = (offsetMs: number): string => new Date(NOW + offsetMs).toISOString()
-const cursorSession = {
-  key: 'cursor-token',
-  oidc_issuer: 'https://cursor.com',
-  expires_at: expiry(86_400_000)
+function fetchWithBilling(credits: object, defaultView: object) {
+  fetchMock.mockImplementation(async (url: string) =>
+    Response.json({ config: url.endsWith('?format=credits') ? credits : defaultView })
+  )
+  return fetchGrokRateLimits({
+    authReadResult: {
+      status: 'ok',
+      session: {
+        accessToken: 'token',
+        userId: null,
+        email: null,
+        teamId: null,
+        expiresAtMs: null,
+        oidcClientId: null
+      }
+    }
+  })
 }
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime(NOW)
-  grokHome = mkdtempSync(join(tmpdir(), 'orca-grok-auth-'))
-  process.env.GROK_HOME = grokHome
-  fetchMock.mockReset()
+it('reports weekly 0% after a reset when the only spend is from the older monthly period (#79194)', async () => {
+  const result = await fetchWithBilling(resetWeek, month)
+
+  expect(result.status).toBe('ok')
+  expect(result.weekly?.usedPercent).toBe(0)
+  expect(result.weekly?.resetsAt).toBe(Date.UTC(2026, 11, 30, 15, 17, 12, 170))
 })
 
-afterEach(() => {
-  vi.useRealTimers()
-  rmSync(grokHome, { recursive: true, force: true })
-  if (originalGrokHome === undefined) {
-    delete process.env.GROK_HOME
-  } else {
-    process.env.GROK_HOME = originalGrokHome
-  }
-})
+it.each([
+  ['a positive credits cap (#15740)', { ...resetWeek, onDemandCap: { val: 100 } }, month],
+  ['a positive default cap', bareWeek, { ...month, onDemandCap: { val: 100 } }],
+  [
+    'a positive default cap with zero spend',
+    bareWeek,
+    { ...month, onDemandCap: { val: 100 }, used: { val: 0 } }
+  ],
+  ['no cap in either view', bareWeek, { ...month, onDemandCap: undefined }],
+  [
+    'views that contradict each other (#44422)',
+    { ...resetWeek, used: { val: 0 } },
+    { ...month, used: { val: 37.5 } }
+  ],
+  [
+    'a monthly period that began this week',
+    resetWeek,
+    { ...month, billingPeriodStart: '2026-12-24T00:00:00+00:00' }
+  ],
+  ['an undated default view', resetWeek, { ...month, billingPeriodStart: undefined }]
+])('keeps unknown usage unavailable with %s', async (_case, credits, defaultView) => {
+  const result = await fetchWithBilling(credits, defaultView)
 
-it('reports a Cursor-only sign-in as unsupported without calling billing', async () => {
-  writeAuth({ 'cursor::session': cursorSession })
-
-  const result = await fetchGrokRateLimits()
-
-  expect(fetchMock).not.toHaveBeenCalled()
   expect(result.status).toBe('unavailable')
-  expect(formatRateLimitUserFacingError(result.error, (key) => key)).toBe(
-    'auto.lib.rateLimits.errors.grokBuild2UsageUnsupported'
-  )
-})
-
-it('reads a fresh alternate issuer listed after the Cursor session', async () => {
-  writeAuth({
-    'cursor::session': cursorSession,
-    'https://sso.example.test::client': { key: 'sso-token', expires_at: expiry(86_400_000) }
-  })
-  fetchMock.mockResolvedValue(
-    new Response(JSON.stringify({ creditUsagePercent: 25 }), { status: 200 })
-  )
-
-  const result = await fetchGrokRateLimits()
-
-  expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer sso-token')
-  expect(result.weekly?.usedPercent).toBe(25)
-})
-
-it('keeps the expired-sign-in guidance when an xAI entry sits beside the Cursor session', async () => {
-  writeAuth({
-    'https://auth.x.ai::client': { key: 'xai-token', expires_at: expiry(-60_000) },
-    'cursor::session': cursorSession
-  })
-
-  const result = await fetchGrokRateLimits()
-
-  expect(fetchMock).not.toHaveBeenCalled()
-  expect(result.status).toBe('error')
-  expect(result.usageMetadata?.failureKind).toBe('delegated-refresh-required')
+  expect(result.weekly).toBeNull()
 })

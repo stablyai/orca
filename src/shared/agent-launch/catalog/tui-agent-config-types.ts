@@ -15,8 +15,10 @@ export type DraftPasteMarkerSignal =
   | 'dsh-composer-prompt'
   | 'claude-composer-prompt'
   | 'zcode-composer-prompt'
+  | 'kimi-composer-prompt'
   | 'antigravity-composer-prompt'
   | 'copilot-composer-prompt'
+  | 'qoder-composer-prompt'
 
 /** Submit signals may also ask for a grace (`readyAfterMs`); only the paste waiters honour it. */
 export type DraftPasteReadySignal = DraftPasteMarkerSignal | 'opencode-agent-row'
@@ -38,6 +40,10 @@ export type TuiAgentConfig = {
   promptInjectionMode: AgentPromptInjectionMode
   /** Option terminator required before positional prompts that may look like CLI syntax. */
   argvPromptSeparator?: '--'
+  /** Add the separator only before a prompt that starts with `-`, for CLIs whose older releases read `--` as a flag. */
+  argvPromptSeparatorDashPromptsOnly?: true
+  /** Whole prompts the CLI would dispatch as subcommands even after the separator; a trailing space keeps them prompts. */
+  argvReservedPrompts?: readonly string[]
   /** Native CLI flag that seeds the input without submitting (e.g. Claude's `--prefill <text>`); preferred over the paste-after-ready path. */
   draftPromptFlag?: string
   /** Startup env var that seeds the input without submitting, for agents with no `--prefill`-style flag (e.g. pi); avoids the paste-after-ready race. */
@@ -68,7 +74,7 @@ export type TuiAgentConfig = {
   composerReadyCaptures?: readonly string[]
   /** Delay before one extra blind submit Enter, for agents that render their composer before Enter is live (codex); a no-op if the first Enter landed. */
   submitRetryDelayMs?: number
-  /** How long an agent-prompt send keeps re-pressing Enter at `submitRetryDelayMs` (else each second) while its composer holds the prompt, for TUIs that drop an early Enter (dsh, OpenCode, Copilot, Pi). */
+  /** How long an agent-prompt send keeps re-pressing Enter at `submitRetryDelayMs` (else each second) while its composer holds the prompt, for TUIs that drop an early Enter (dsh, OpenCode, Copilot, Cursor, Pi, OMP). */
   submitRetryBudgetMs?: number
   /** Extra ms per logical prompt line before Enter, for TUIs that expand multiline paste slowly (antigravity). */
   submitLineSettleMsPerLine?: number
@@ -78,6 +84,10 @@ export type TuiAgentConfig = {
   windowsInputRecordPasteNewline?: 'alt-enter' | 'csi-u'
   /** Ctrl+Enter encoding for agents that consume CSI-u without active kitty flags. */
   ctrlEnterEncoding?: 'csi-u'
+  /** Ctrl+Delete encoding for agents that misread xterm's CSI 3;5~; others keep it. */
+  ctrlDeleteEncoding?: 'esc-d'
+  /** Cmd+Left/Right encoding under kitty flags for agents that bind Home/End to app actions; others get Home/End. */
+  kittyCmdArrowEncoding?: 'ctrl-a-e'
   /** Agent paints early OSC 10/11 color replies as composer text (#12112, #51192). */
   suppressOscColorQueryReplies?: true
 }

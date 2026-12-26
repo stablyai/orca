@@ -12,6 +12,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 const NON_PAGE_FOCUS = [
   OVERLAY_LAYER_SELECTOR,
   '[inert]',
+  '[data-right-sidebar-open]',
   '[data-native-chat-root]',
   '[data-native-chat-rail-panel]',
   '[data-browser-page-pane-id]',
@@ -49,7 +50,7 @@ export type RailPageSearchShortcutContext = {
   webClient: boolean
 }
 
-/** Whether a matched ⌘F should focus this page's search (D1 R1 + R2). Pure so the rules are testable. */
+/** Whether a matched ⌘F should focus this page's search. Pure so the rules are testable. */
 export function shouldFocusRailPageSearch({
   target,
   root,

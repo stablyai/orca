@@ -5,11 +5,12 @@ import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { recordFreshLaunch } from './launch-evidence'
+import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import {
-  copySleepingAgentLaunchConfig,
   resolveLaunchCommandPaneAgent,
   resolveLaunchedAgent
 } from './runtime-agent-launch-resolution'
+import { copyLaunchConfig } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 
 type TerminalSpawnResult = Awaited<ReturnType<NonNullable<RuntimePtyController['spawn']>>>
 
@@ -78,7 +79,7 @@ export function recordTerminalLaunchMetadata(
   if (launch.adoptedStablePane) {
     // A lower owner can supply facts before this runtime has a launch record, unless its launch ended.
     if (!pty.launchConfig && result.launchConfig && pty.launchEvidence?.kind !== 'gone') {
-      pty.launchConfig = copySleepingAgentLaunchConfig(result.launchConfig)
+      pty.launchConfig = copyLaunchConfig(result.launchConfig)
     }
     const nextToken = pty.launchToken ?? result.launchToken ?? null
     const nextIncarnation =
@@ -87,7 +88,7 @@ export function recordTerminalLaunchMetadata(
     pty.launchAgent ??= result.launchAgent ?? null
     return null
   }
-  pty.launchConfig = launch.launchConfig ? copySleepingAgentLaunchConfig(launch.launchConfig) : null
+  pty.launchConfig = launch.launchConfig ? copyLaunchConfig(launch.launchConfig) : null
   const nextToken = launch.launchToken ?? null
   writeLaunchIdentity(pty, nextToken, nextToken ? pty.incarnationId : null)
   pty.launchAgent = launch.launchAgent ?? null
@@ -101,6 +102,7 @@ export function recordTerminalLaunchMetadata(
     pty.launchCommandAgent = null
     return null
   }
+  awaitTerminalLaunchPaint(pty, command)
   pty.launchCommandAgent = resolveLaunchCommandPaneAgent(command)
   return resolveLaunchedAgent(command, pty.launchAgent)
 }

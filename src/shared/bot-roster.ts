@@ -1,8 +1,22 @@
 // The bots on this computer as another bot sees them: what each is for, where it is linked, and the
 // address that mails it.
 import { AGENT_STATUS_RULE } from './orchestration/mailbox/agent-status-rule'
-import { botLinearWorkspaces, botSlackApps, type Bot, type BotAgent } from './bot-types'
+import {
+  botDiscordServers,
+  botLarkApps,
+  botLarkServiceName,
+  botLinearWorkspaces,
+  botSlackApps,
+  botTelegramBots,
+  botTelegramHandle,
+  type Bot,
+  type BotAgent
+} from './bot-types'
 import { soulDescription } from './bot-soul'
+import {
+  quotePosixDoubleQuotedUnlessPlain,
+  quotePosixShellUnlessPlainNoAt
+} from './shell/launch/shell-argument-quoting'
 
 /** `--to bot:<name>` or `--to bot:<id>` mails that bot. */
 export const BOT_ADDRESS_PREFIX = 'bot:'
@@ -29,14 +43,11 @@ export type BotRosterEntry = {
 /** A paired server as a roster names it; `on` is its name, or its id where two share the name. */
 export type BotRosterServer = { name: string; on: string }
 
-/** `--on <server>` as a shell argument. */
-export function botServerArgument(server: BotRosterServer): string {
-  return /^[\w.@-]+$/u.test(server.on) ? server.on : `'${server.on.replace(/'/g, `'\\''`)}'`
-}
-
 /** What sends to the bot: `--to bot:<name>`, after `--on <server>` for a bot on another computer. */
 export function botSendTarget(address: string, server?: BotRosterServer): string {
-  return server ? `--on ${botServerArgument(server)} --to ${address}` : `--to ${address}`
+  return server
+    ? `--on ${quotePosixShellUnlessPlainNoAt(server.on)} --to ${address}`
+    : `--to ${address}`
 }
 
 /** The name in `bot:<name>`, or null for any other address. */
@@ -61,10 +72,9 @@ export function botOfAddress<B extends Pick<Bot, 'id' | 'name'>>(
   )
 }
 
-/** `bot:<name>` as a shell argument: quoted when the name has anything but plain characters. */
+/** `bot:<name>` as a shell argument. */
 export function botAddressArgument(name: string): string {
-  const address = `${BOT_ADDRESS_PREFIX}${name}`
-  return /^[\w.@-]+$/u.test(name) ? address : `"${address.replace(/(["\\$`])/g, '\\$1')}"`
+  return quotePosixDoubleQuotedUnlessPlain(`${BOT_ADDRESS_PREFIX}${name}`)
 }
 
 /** What a bot is for, from SOUL.md: its first paragraph, cut at a word near the cap. */
@@ -93,6 +103,9 @@ export function botRosterFields(
     | 'linear'
     | 'linearWorkspaces'
     | 'github'
+    | 'discordServers'
+    | 'telegramBots'
+    | 'larkApps'
   >
 ): Omit<BotRosterEntry, 'specialty'> {
   return {
@@ -106,14 +119,29 @@ export function botRosterFields(
 
 /** Where a bot's connectors are linked, by the names Orca keeps for them. */
 export function botLinkedPlaces(
-  bot: Pick<Bot, 'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github'>
+  bot: Pick<
+    Bot,
+    | 'slack'
+    | 'slackApps'
+    | 'linear'
+    | 'linearWorkspaces'
+    | 'github'
+    | 'discordServers'
+    | 'telegramBots'
+    | 'larkApps'
+  >
 ): string[] {
   return [
     ...botSlackApps(bot).map((app) => `Slack workspace ${app.teamId}`),
     ...botLinearWorkspaces(bot).map(
       (linear) => `Linear ${linear.workspaceName || linear.workspaceId}`
     ),
-    ...(bot.github ? ['GitHub'] : [])
+    ...(bot.github ? ['GitHub'] : []),
+    ...botDiscordServers(bot).map((server) => `Discord ${server.guildName || server.guildId}`),
+    ...botTelegramBots(bot).map((tg) => `Telegram ${botTelegramHandle(tg)}`),
+    ...botLarkApps(bot).map(
+      (app) => `${botLarkServiceName(app)} ${app.tenantName || app.botName || app.appId}`
+    )
   ]
 }
 
@@ -125,7 +153,9 @@ function chatsLine(entry: BotRosterEntry): string | null {
   if (chats.count === 0) {
     return '  Chats: none yet'
   }
-  const list = entry.self ? 'orca bot chats' : `orca bot chats --bot ${JSON.stringify(entry.name)}`
+  const list = entry.self
+    ? 'orca bot chats'
+    : `orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(entry.name)}`
   const others = chats.count - (chats.home ? 1 : 0)
   const current = chats.current
   const where = entry.self
@@ -173,7 +203,7 @@ export type BotRosterClient = {
  *  Orca ask, and how its owner makes another one askable. Its name and its bots' names are its own
  *  words, quoted as data. */
 export function formatPairedClient(client: BotRosterClient): string {
-  const on = `--on-client ${botServerArgument({ name: client.name, on: client.onClient })}`
+  const on = `--on-client ${quotePosixShellUnlessPlainNoAt(client.onClient)}`
   const listed = client.bots
     .map((bot) => `${JSON.stringify(bot.name)} (${BOT_ADDRESS_PREFIX}${bot.id})`)
     .join(', ')
@@ -187,7 +217,7 @@ export function formatPairedClient(client: BotRosterClient): string {
     ...(client.bots.length > 0
       ? []
       : [
-          "  None listed: that computer's owner hasn't let agents here message its bots. Its owner turns it on in Settings → Bots → Messages from other computers; an @-mention only names a bot."
+          '  None listed: that computer has no active bots or always-allow is off (Settings → Bots → Messages from other computers); you can still send and the owner is asked. Paired computers appear only while connected.'
         ])
   ].join('\n')
 }

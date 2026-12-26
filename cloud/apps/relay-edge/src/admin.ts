@@ -7,6 +7,9 @@
 //   POST /__admin/verify  { relayHostId, kind, tokenHash }  read-only: is this phone credential valid
 //                         here? (devices paired or rotated on the edge are not in Postgres)
 //   POST /__admin/drain   { relayHostId }  sends the host's live control back to the director
+//   POST /__admin/inspect { relayHostId, userId }  read-only: does this object hold the host's
+//                         assignment row (epoch, same user, this cell, frozen)? The census before
+//                         the edge-native director answers /v1/assign (inspect.ts)
 // Erasure index (user-hosts.ts; one object per user, so their jti is enforced by that object):
 //   POST /__admin/list-hosts        { userId }               -> { relayHostIds }
 //   POST /__admin/index-host        { userId, relayHostId }  the backfill: adds one host
@@ -27,9 +30,20 @@ import type { AdminReplayGuard } from './admin-jti'
 
 export const ADMIN_AUDIENCE = 'orca-relay-edge-admin'
 export const ADMIN_PURPOSE = 'edge-admin'
-export type AdminOp = 'assign' | 'export' | 'erase' | 'drain' | 'verify' | UserIndexAdminOp
+export type AdminOp =
+  | 'assign'
+  | 'export'
+  | 'erase'
+  | 'drain'
+  | 'verify'
+  | 'inspect'
+  | UserIndexAdminOp
 export type UserIndexAdminOp = 'list-hosts' | 'index-host' | 'erase-user-index'
-export const USER_INDEX_ADMIN_OPS: readonly string[] = ['list-hosts', 'index-host', 'erase-user-index'] satisfies UserIndexAdminOp[]
+export const USER_INDEX_ADMIN_OPS: readonly string[] = [
+  'list-hosts',
+  'index-host',
+  'erase-user-index'
+] satisfies UserIndexAdminOp[]
 // Ops the erasure job's key may sign (besides the director's): erase and reading/erasing the index.
 const ERASER_OPS: readonly AdminOp[] = ['erase', 'list-hosts', 'erase-user-index']
 
@@ -64,12 +78,18 @@ export const AssignBodySchema = z
     // the host moves away.
     devices: z.array(DeviceRowSchema).max(64).optional(),
     // Where to create the host's object on its first push (objects never move). Ignored afterwards.
-    locationHint: z.enum(['wnam', 'enam', 'sam', 'weur', 'eeur', 'apac', 'oc', 'afr', 'me']).optional()
+    locationHint: z
+      .enum(['wnam', 'enam', 'sam', 'weur', 'eeur', 'apac', 'oc', 'afr', 'me'])
+      .optional()
   })
   .strict()
-  .refine((b) => (b.devices ?? []).every((d) => d.user_id === b.userId && d.relay_host_id === b.relayHostId), {
-    message: 'device rows must belong to the assigned host'
-  })
+  .refine(
+    (b) =>
+      (b.devices ?? []).every((d) => d.user_id === b.userId && d.relay_host_id === b.relayHostId),
+    {
+      message: 'device rows must belong to the assigned host'
+    }
+  )
 export type AssignBody = z.infer<typeof AssignBodySchema>
 
 export const ExportBodySchema = z.object({ relayHostId: z.string().regex(HOST_ID) }).strict()
@@ -88,14 +108,35 @@ export type VerifyResult =
   | { outcome: 'none' }
   | { outcome: 'not_here' }
 
-export const EraseBodySchema = z.object({ userId: z.string().min(1), relayHostId: z.string().regex(HOST_ID) }).strict()
+// The user the caller expects the row to name: the answer says only whether it does.
+export const InspectBodySchema = z
+  .object({ relayHostId: z.string().regex(HOST_ID), userId: z.string().min(1).max(256) })
+  .strict()
+export type InspectBody = z.infer<typeof InspectBodySchema>
+export type InspectResult =
+  | { outcome: 'none' }
+  | {
+      outcome: 'assigned'
+      sameUser: boolean
+      onThisCell: boolean
+      frozen: boolean
+      assignmentEpoch: number
+    }
+
+export const EraseBodySchema = z
+  .object({ userId: z.string().min(1), relayHostId: z.string().regex(HOST_ID) })
+  .strict()
 export const UserBodySchema = z.object({ userId: z.string().min(1).max(256) }).strict()
-export const IndexHostBodySchema = z.object({ userId: z.string().min(1).max(256), relayHostId: z.string().regex(HOST_ID) }).strict()
+export const IndexHostBodySchema = z
+  .object({ userId: z.string().min(1).max(256), relayHostId: z.string().regex(HOST_ID) })
+  .strict()
 
 async function sha256B64url(bytes: ArrayBuffer): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
   let binary = ''
-  for (const byte of digest) { binary += String.fromCharCode(byte) }
+  for (const byte of digest) {
+    binary += String.fromCharCode(byte)
+  }
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
@@ -111,27 +152,49 @@ function signingKeys(...keys: (string | undefined)[]): string[] {
 }
 
 // Verifies the bearer token for `op` over `body`; returns the parsed body or null (401).
-export async function verifyAdminRequest(env: Env, request: Request, op: AdminOp): Promise<VerifiedAdmin | null> {
+export async function verifyAdminRequest(
+  env: Env,
+  request: Request,
+  op: AdminOp
+): Promise<VerifiedAdmin | null> {
   const adminIssuer = env.ADMIN_ISSUER
-  if (!env.ADMIN_SIGNING_KEY || !adminIssuer) { return null }
+  if (!env.ADMIN_SIGNING_KEY || !adminIssuer) {
+    return null
+  }
   const auth = request.headers.get('authorization') ?? ''
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : ''
-  if (!token) { return null }
+  if (!token) {
+    return null
+  }
   const declared = Number(request.headers.get('content-length') ?? Number.NaN)
-  if (!(declared >= 0 && declared <= ADMIN_BODY_MAX)) { return null }
+  if (!(declared >= 0 && declared <= ADMIN_BODY_MAX)) {
+    return null
+  }
   const raw = await request.arrayBuffer()
-  if (raw.byteLength > ADMIN_BODY_MAX) { return null }
+  if (raw.byteLength > ADMIN_BODY_MAX) {
+    return null
+  }
   // The director signs every op; the erasure job, with its own key and issuer, only `erase` and
   // the index reads and erase (ERASER_OPS).
-  const signers = signingKeys(env.ADMIN_SIGNING_KEY, env.ADMIN_SIGNING_KEY_NEXT).map((key) => ({ key, issuer: adminIssuer }))
+  const signers = signingKeys(env.ADMIN_SIGNING_KEY, env.ADMIN_SIGNING_KEY_NEXT).map((key) => ({
+    key,
+    issuer: adminIssuer
+  }))
   if (ERASER_OPS.includes(op) && env.ERASE_ISSUER) {
     const issuer = env.ERASE_ISSUER
-    signers.push(...signingKeys(env.ERASE_SIGNING_KEY, env.ERASE_SIGNING_KEY_NEXT).map((key) => ({ key, issuer })))
+    signers.push(
+      ...signingKeys(env.ERASE_SIGNING_KEY, env.ERASE_SIGNING_KEY_NEXT).map((key) => ({
+        key,
+        issuer
+      }))
+    )
   }
   const requireJti = env.ADMIN_REQUIRE_JTI === '1'
   for (const signer of signers) {
     const verified = await verifyWith(token, signer.key, signer.issuer, op, raw, requireJti)
-    if (verified) { return verified }
+    if (verified) {
+      return verified
+    }
   }
   return null
 }
@@ -151,13 +214,27 @@ export async function verifyWith(
       issuer,
       maxTokenAge: ADMIN_TOKEN_MAX_AGE_S
     })
-    if (payload.purpose !== ADMIN_PURPOSE || payload.op !== op) { return null }
-    if (payload.bodySha256 !== (await sha256B64url(raw))) { return null }
+    if (payload.purpose !== ADMIN_PURPOSE || payload.op !== op) {
+      return null
+    }
+    if (payload.bodySha256 !== (await sha256B64url(raw))) {
+      return null
+    }
     const { jti } = payload
-    if (jti === undefined && requireJti) { return null }
-    if (jti !== undefined && (typeof jti !== 'string' || jti.length < JTI_MIN || jti.length > JTI_MAX)) { return null }
+    if (jti === undefined && requireJti) {
+      return null
+    }
+    if (
+      jti !== undefined &&
+      (typeof jti !== 'string' || jti.length < JTI_MIN || jti.length > JTI_MAX)
+    ) {
+      return null
+    }
     // maxTokenAge makes iat mandatory; the token stops verifying at exp or iat + max age.
-    const lastValidS = Math.min(payload.exp ?? Number.POSITIVE_INFINITY, (payload.iat ?? 0) + ADMIN_TOKEN_MAX_AGE_S)
+    const lastValidS = Math.min(
+      payload.exp ?? Number.POSITIVE_INFINITY,
+      (payload.iat ?? 0) + ADMIN_TOKEN_MAX_AGE_S
+    )
     const replay = jti === undefined ? null : { jti, expiresAt: lastValidS * 1000 }
     return { body: JSON.parse(new TextDecoder().decode(raw)), replay }
   } catch {

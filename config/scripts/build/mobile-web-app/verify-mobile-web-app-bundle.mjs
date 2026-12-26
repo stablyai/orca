@@ -35,9 +35,10 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount, catalogChunk
 
 // UI-language catalogs have their own allowance, like the font: one chunk per non-English locale,
 // fetched only for the active language, never before the first route. Code keeps its own fence.
-// 4 MiB covers the 10 translated locale chunks (~3.19 MiB as of 2026-11-26).
+// 4.5 MiB covers the 10 translated locale chunks: ~4.11 MiB as of 2026-12-11, ~3.73 MiB once each was
+// scoped to the keys the page's own modules name (mobile-web-locale-catalog-scope.mjs).
 export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_CHUNKS = 10
-export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 4 * 1024 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 4.5 * 1024 * 1024
 // A budget, not a frame limit: the host sends a catalog as plain JSON in one reply (gzipped when the phone
 // reads compressed frames) under the 4 MiB REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES. This keeps the first-paint
 // read short and the page's gzipped stored copy under DEVICE_STORE_MAX_VALUE_LENGTH.
@@ -136,26 +137,26 @@ export function mobileWebAppBundleBudgetBytes(manifest) {
 export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./_layout.tsx', 4],
   ['./h/[hostId]/[...page].tsx', 6],
-  ['./h/[hostId]/accounts.tsx', 7],
-  ['./h/[hostId]/agent-history/[worktreeId].tsx', 9],
-  ['./h/[hostId]/automations.tsx', 12],
-  ['./h/[hostId]/edit.tsx', 13],
-  ['./h/[hostId]/files/[worktreeId].tsx', 16],
-  ['./h/[hostId]/files/preview/[worktreeId].tsx', 22],
-  ['./h/[hostId]/group/[groupId].tsx', 30],
-  ['./h/[hostId]/history/[worktreeId].tsx', 31],
-  ['./h/[hostId]/index.tsx', 39],
-  ['./h/[hostId]/items/[worktreeId].tsx', 44],
-  ['./h/[hostId]/mcp.tsx', 45],
-  ['./h/[hostId]/new-workspace.tsx', 51],
-  ['./h/[hostId]/pr/[worktreeId].tsx', 52],
-  ['./h/[hostId]/review/[worktreeId].tsx', 61],
-  ['./h/[hostId]/session/[worktreeId].tsx', 82],
-  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 92],
-  ['./h/[hostId]/shared/[environmentId]/index.tsx', 90],
-  ['./h/[hostId]/source-control/[worktreeId].tsx', 92],
-  ['./h/[hostId]/tasks.tsx', 95],
-  ['./h/_layout.tsx', 98]
+  ['./h/[hostId]/accounts.tsx', 8],
+  ['./h/[hostId]/agent-history/[worktreeId].tsx', 11],
+  ['./h/[hostId]/automations.tsx', 14],
+  ['./h/[hostId]/edit.tsx', 16],
+  ['./h/[hostId]/files/[worktreeId].tsx', 26],
+  ['./h/[hostId]/files/preview/[worktreeId].tsx', 35],
+  ['./h/[hostId]/group/[groupId].tsx', 44],
+  ['./h/[hostId]/history/[worktreeId].tsx', 45],
+  ['./h/[hostId]/index.tsx', 57],
+  ['./h/[hostId]/items/[worktreeId].tsx', 58],
+  ['./h/[hostId]/mcp.tsx', 64],
+  ['./h/[hostId]/new-workspace.tsx', 68],
+  ['./h/[hostId]/pr/[worktreeId].tsx', 68],
+  ['./h/[hostId]/review/[worktreeId].tsx', 81],
+  ['./h/[hostId]/session/[worktreeId].tsx', 75],
+  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 83],
+  ['./h/[hostId]/shared/[environmentId]/index.tsx', 89],
+  ['./h/[hostId]/source-control/[worktreeId].tsx', 91],
+  ['./h/[hostId]/tasks.tsx', 98],
+  ['./h/_layout.tsx', 101]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)
@@ -169,7 +170,7 @@ export const MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD = sweptScripts
 export const MOBILE_WEB_APP_BUNDLE_SCRIPT_MARGIN = 4
 
 // Ceiling is swept maximum+margin, flat below sweep length, growing by worst measured route beyond it; test both excess and unused headroom.
-// Route count remains sole term: deferred engine must be one artifact, not admit mermaid’s 103 diagram chunks through a new allowance. Entry closure budget below catches collapsed splitting.
+// Route count remains sole term: a deferred engine must be one artifact, not admit a library's per-type chunks through a new allowance. Entry closure budget below catches collapsed splitting.
 export function mobileWebAppBundleMaxChunks(routeCount) {
   const beyondTheSweep = Math.max(0, routeCount - MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.length)
   return (
@@ -274,35 +275,32 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
 
   const manifest = assertMobileWebBundleBuilt(bundleDir)
 
-  const first = await buildIntoScratch()
-  const second = await buildIntoScratch()
-  if (first.manifest.buildId !== second.manifest.buildId) {
-    fail(`buildId is not reproducible: ${first.manifest.buildId} then ${second.manifest.buildId}`)
-  }
-  if (first.manifest.buildId !== manifest.buildId) {
+  // The shipped tree is the other build of the pair, so one rebuild also proves the output is reproducible.
+  const fresh = await buildIntoScratch()
+  if (fresh.manifest.buildId !== manifest.buildId) {
     fail(
-      `${bundleDir} is stale: it carries buildId ${manifest.buildId}, a fresh build produces ${first.manifest.buildId}`
+      `${bundleDir} is stale or the build is not reproducible: it carries buildId ${manifest.buildId}, ` +
+        `a fresh build produces ${fresh.manifest.buildId}. If rebuilding does not fix it, the build is not reproducible`
     )
   }
   // After the buildId check, so the fresh build's entry closure names these very bytes.
-  await assertWithinIosMinimum(bundleDir, manifest, first.entryStaticAssets)
+  await assertWithinIosMinimum(bundleDir, manifest, fresh.entryStaticAssets)
   if (
-    first.catalogChunkCount > MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_CHUNKS ||
-    first.catalogBytes > MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES
+    fresh.catalogChunkCount > MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_CHUNKS ||
+    fresh.catalogBytes > MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES
   ) {
     fail(
-      `${String(first.catalogChunkCount)} locale catalog chunk(s) of ${String(first.catalogBytes)} bytes exceed ` +
+      `${String(fresh.catalogChunkCount)} locale catalog chunk(s) of ${String(fresh.catalogBytes)} bytes exceed ` +
         `the catalog allowance of ${String(MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_CHUNKS)} chunks and ` +
         `${String(MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES)} bytes`
     )
   }
   // buildId leaves the host's JSON catalogs out, so a stale copy shows only here.
   const hostCatalogsOf = (built) => JSON.stringify(built.catalogs ?? [])
-  if (hostCatalogsOf(first.manifest) !== hostCatalogsOf(second.manifest)) {
-    fail('host language catalogs are not reproducible')
-  }
-  if (hostCatalogsOf(first.manifest) !== hostCatalogsOf(manifest)) {
-    fail(`${bundleDir} is stale: its host language catalogs differ from a fresh build's`)
+  if (hostCatalogsOf(fresh.manifest) !== hostCatalogsOf(manifest)) {
+    fail(
+      `${bundleDir} is stale or the build is not reproducible: its host language catalogs differ from a fresh build's`
+    )
   }
   const oversized = (manifest.catalogs ?? []).find(
     (catalog) => catalog.byteLength > MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES
@@ -314,7 +312,7 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
     )
   }
   const onDemandBytes = assertOnDemandFits(await outfitSheetsOnDemand(manifest, bundleDir))
-  const eagerBytes = mobileWebAppBundleBudgetBytes(manifest) - first.catalogBytes - onDemandBytes
+  const eagerBytes = mobileWebAppBundleBudgetBytes(manifest) - fresh.catalogBytes - onDemandBytes
   if (eagerBytes > MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES) {
     fail(
       `bundle excluding the approved fonts, locale catalogs and on-demand files is ${String(eagerBytes)} bytes, ` +
@@ -323,33 +321,33 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
   }
   // Read chunk/entry bounds and image count from fresh verified build: they are not manifest fields, while buildId binds on-disk bytes.
   const maxAssets = assertAssetCeilingFitsShell(
-    first.routeKeys.length,
-    first.imageCount,
+    fresh.routeKeys.length,
+    fresh.imageCount,
     await readMobileWebBundleMaxAssets(),
-    first.catalogChunkCount
+    fresh.catalogChunkCount
   )
   if (manifest.assets.length > maxAssets) {
     fail(
       `bundle has ${String(manifest.assets.length)} assets, over the Phase C budget of ` +
-        `${String(maxAssets)} for ${String(first.routeKeys.length)} route(s) and ` +
-        `${String(first.imageCount)} image(s)`
+        `${String(maxAssets)} for ${String(fresh.routeKeys.length)} route(s) and ` +
+        `${String(fresh.imageCount)} image(s)`
     )
   }
-  const maxChunks = mobileWebAppBundleMaxChunks(first.routeKeys.length)
-  if (first.chunkCount > maxChunks) {
+  const maxChunks = mobileWebAppBundleMaxChunks(fresh.routeKeys.length)
+  if (fresh.chunkCount > maxChunks) {
     fail(
-      `bundle is cut into ${String(first.chunkCount)} chunks, over the Phase C budget of ` +
-        `${String(maxChunks)} for ${String(first.routeKeys.length)} route(s); ` +
+      `bundle is cut into ${String(fresh.chunkCount)} chunks, over the Phase C budget of ` +
+        `${String(maxChunks)} for ${String(fresh.routeKeys.length)} route(s); ` +
         'measure-mobile-web-app-chunk-sweep.mjs re-measures MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP'
     )
   }
-  if (first.entryStaticBytes > MOBILE_WEB_APP_BUNDLE_MAX_ENTRY_BYTES) {
+  if (fresh.entryStaticBytes > MOBILE_WEB_APP_BUNDLE_MAX_ENTRY_BYTES) {
     fail(
-      `${String(first.entryStaticBytes)} bytes load before the first route, over the Phase C ` +
+      `${String(fresh.entryStaticBytes)} bytes load before the first route, over the Phase C ` +
         `budget of ${String(MOBILE_WEB_APP_BUNDLE_MAX_ENTRY_BYTES)}`
     )
   }
-  return { ...manifest, catalogBytes: first.catalogBytes, eagerBytes, onDemandBytes }
+  return { ...manifest, catalogBytes: fresh.catalogBytes, eagerBytes, onDemandBytes }
 }
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {

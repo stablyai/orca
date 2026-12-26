@@ -16,6 +16,10 @@ function canonicalUserDataPath(path: string, platform: NodeJS.Platform): string 
   return platformPathKey(canonical, platform)
 }
 
+function platformPathKey(path: string, platform: NodeJS.Platform): string {
+  return platform === 'win32' ? path.toLowerCase() : path
+}
+
 export function isSameUserDataPath(
   left: string,
   right: string,
@@ -24,11 +28,7 @@ export function isSameUserDataPath(
   return canonicalUserDataPath(left, platform) === canonicalUserDataPath(right, platform)
 }
 
-function platformPathKey(path: string, platform: NodeJS.Platform): string {
-  return platform === 'win32' ? path.toLowerCase() : path
-}
-
-/** Canonical profile comparison for event handlers that cannot block on the filesystem. */
+/** isSameUserDataPath for event handlers that must not block on the filesystem. */
 export async function isSameUserDataPathAsync(
   left: string,
   right: string,

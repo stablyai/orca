@@ -6,14 +6,16 @@ import {
   type AutomationRunEvent
 } from '../../shared/automation-event-triggers'
 import { onceRunEnding } from '../../shared/automation-once'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   botAutomationFacts,
   type BotAutomationFactsSource
-} from '../../shared/bots/bot-automation-rows'
+} from '../../shared/bots/automations/bot-automation-rows'
 import type {
   AutomationRunMessage,
   AutomationRunMessageEvent
 } from '../../shared/automations/automation-run-message'
+import { isBotGroupMemberSession } from '../../shared/bots/groups/bot-group'
 import type { AutomationEventAsker } from './automation-event-prompt'
 
 function runEvent(
@@ -32,7 +34,7 @@ function runEvent(
     // Run now replays the latest event; it never comes by itself.
     ...(run.trigger === 'manual' ? { replayed: true as const } : {}),
     // As automationRunPrompt quotes it.
-    ...(text ? { text: text.slice(0, MAX_AUTOMATION_EVENT_TEXT_LENGTH) } : {}),
+    ...(text ? { text: sliceAtCodeUnitLimit(text, MAX_AUTOMATION_EVENT_TEXT_LENGTH) } : {}),
     ...(text && text.length > MAX_AUTOMATION_EVENT_TEXT_LENGTH
       ? { textShortened: true as const }
       : {}),
@@ -50,11 +52,21 @@ function runEvent(
   }
 }
 
+/** A result posted anywhere else (a group room's reply included) is read from the run's own turn. */
+function answersOnlyInItsChat(bot: Automation['bot']): boolean {
+  return (
+    bot?.runsIn === 'chat' &&
+    (bot.resultsTo === 'chat' || bot.resultsTo === 'none') &&
+    !bot.chat?.toConversation &&
+    !isBotGroupMemberSession(bot.chat?.sessionId)
+  )
+}
+
 /** Undefined when the sent text doesn't start with the saved prompt, so the chat can't show the
  *  instructions apart from the event; it then draws the message as it always has. */
 export function captureAutomationRunMessage(
   automation: BotAutomationFactsSource & Pick<Automation, 'prompt'>,
-  run: Pick<AutomationRun, 'id' | 'trigger' | 'scheduledFor' | 'event'>,
+  run: Pick<AutomationRun, 'id' | 'trigger' | 'scheduledFor' | 'event' | 'rerun'>,
   text: string,
   asker: AutomationEventAsker | null
 ): AutomationRunMessage | undefined {
@@ -67,9 +79,10 @@ export function captureAutomationRunMessage(
     automation: botAutomationFacts(automation),
     trigger: run.trigger,
     ...(automation.bot?.home ? { home: automation.bot.home } : {}),
-    ...(run.trigger === 'scheduled' ? { scheduledFor: run.scheduledFor } : {}),
+    ...(run.trigger === 'scheduled' || run.rerun ? { scheduledFor: run.scheduledFor } : {}),
     ...(wait ? { wait } : {}),
     ...(automation.bot?.chat?.toConversation ? { toConversation: true as const } : {}),
+    ...(answersOnlyInItsChat(automation.bot) ? { sharesTurn: true as const } : {}),
     ...(run.event ? { event: runEvent(run.event, run, asker) } : {}),
     instructionsLength: automation.prompt.length
   }

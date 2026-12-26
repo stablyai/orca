@@ -8,7 +8,7 @@ import {
   getTextSearchTooLongMessage
 } from '../content-search/useFileSearchRunner'
 import { buildSearchRows } from '../content-search/search-rows'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { CombinedSearchResults } from './CombinedSearchResults'
 import { CombinedSearchStrip } from './CombinedSearchStrip'
 import {
@@ -18,11 +18,17 @@ import {
   getCombinedSearchOptionId,
   type CombinedSearchRow
 } from './combined-search-rows'
-import { findNameMatches, NAME_MATCH_PREVIEW_LIMIT, type NameMatch } from './name-match-results'
+import {
+  findNameMatches,
+  NAME_MATCH_PREVIEW_LIMIT,
+  prepareNameMatchCandidates,
+  type NameMatch
+} from './name-match-results'
 import { useCombinedSearchNavigation } from './use-combined-search-navigation'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 
 const noop = (): void => {}
+const CANDIDATES = prepareNameMatchCandidates(PATHS, ROOT)
 const ROW_ACTIONS: NameMatchRowActions = {
   open: noop,
   copyPaths: noop,
@@ -31,7 +37,6 @@ const ROW_ACTIONS: NameMatchRowActions = {
   duplicate: noop,
   requestDelete: noop,
   dragStart: noop,
-  canOpenInOrcaBrowser: () => false,
   deleteShortcutLabel: '⌘⌫',
   connectionId: null,
   runtimeDownloadContext: null
@@ -111,7 +116,7 @@ export function CombinedSearchHarness({
     () =>
       hasQuery
         ? findNameMatches({
-            relativePaths: PATHS,
+            candidates: CANDIDATES,
             query,
             worktreePath: ROOT,
             displayRootPath: scopeLabel ? `${ROOT}/${scopeLabel}` : ROOT,
@@ -322,6 +327,7 @@ export function CombinedSearchHarness({
           <div className="absolute inset-0 flex min-h-0 flex-col bg-sidebar">
             <CombinedSearchResults
               query={query}
+              nameQuery={query}
               scopeLabel={scopeLabel}
               model={model}
               activeIndex={activeIndex}
@@ -333,7 +339,7 @@ export function CombinedSearchHarness({
               rowActions={ROW_ACTIONS}
               toNode={toNode}
               workspaceId={null}
-              onMenuClosed={() => inputRef.current?.focus()}
+              onFocusLost={() => inputRef.current?.focus()}
             />
           </div>
         ) : null}

@@ -24,14 +24,15 @@ export type AgentWorkspaceSet = {
 export function collectAgentWorkspaceSet(
   store: RuntimeStore | null,
   worktrees: readonly Worktree[],
-  botId: string
+  botId: string,
+  ownInstallationId?: string
 ): AgentWorkspaceSet | null {
   const bot = store?.getBots?.().find((entry) => entry.id === botId)
   if (!bot) {
     return null
   }
   const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
-  const homeOf = botHomeLookup(store, worktrees)
+  const homeOf = botHomeLookup(store, worktrees, ownInstallationId)
   const keys = new Set<WorkspaceKey>([homeKey])
   const repoIds = new Set<string>()
   const groupIds = new Set<string>()
@@ -50,10 +51,8 @@ export function collectAgentWorkspaceSet(
     }
   }
   for (const repo of store?.getRepos() ?? []) {
-    if (repoIds.has(repo.id)) {
-      if (repo.projectGroupId) {
-        groupIds.add(repo.projectGroupId)
-      }
+    if (repoIds.has(repo.id) && repo.projectGroupId) {
+      groupIds.add(repo.projectGroupId)
     }
   }
   return { homeKey, keys, repoIds, groupIds }
@@ -95,7 +94,7 @@ export function collectAgentWorkerWorkspaces(
     const home = homeOf(key, row)
     const botId = home && home !== key ? botByHome.get(home) : undefined
     if (botId) {
-      const taskId = lineage[key]?.taskId
+      const taskId = lineage[key]?.taskId ?? row.orchestrationProvenance?.taskId
       byBot.set(botId, [...(byBot.get(botId) ?? []), { key, ...(taskId ? { taskId } : {}) }])
     }
   }

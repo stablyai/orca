@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   resolveConflict,
@@ -12,12 +11,14 @@ import {
   discardChanges,
   bulkDiscardChanges
 } from '../../../git/source-control/mutations/discard-changes'
+import { discardStagedChanges } from '../../../git/source-control/mutations/discard-staged-changes'
+import type { BulkDiscardReply } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
 import {
   getLocalGitOptionsForRegisteredWorktree,
   getLocalRepoForRegisteredWorktree
 } from '../../worktrees/local-worktree-runtime-options'
-import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { getInteractiveSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { validateGitRelativeFilePath } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { parseGitStageWorktreeScope } from '../../../../shared/git/paths/git-stage-worktree-scope'
@@ -30,7 +31,7 @@ import {
 
 export function registerFilesystemGitIndexHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
   ipc.handle(
@@ -120,20 +121,45 @@ export function registerFilesystemGitIndexHandlers(
     'git:bulkDiscard',
     async (
       _event,
-      args: { worktreePath: string; filePaths: string[]; connectionId?: string }
-    ): Promise<void> => {
+      args: {
+        worktreePath: string
+        filePaths: string[]
+        connectionId?: string
+        stagedPaths?: string[]
+      }
+    ): Promise<BulkDiscardReply> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const filePaths = args.filePaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
         worktreePath
       )
-      await bulkDiscardChanges(worktreePath, filePaths, {
+      const { stagedPaths } = args
+      const requestedPaths = stagedPaths ?? args.filePaths
+      const validatedPaths = requestedPaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
+      if (stagedPaths) {
+        const { keptWorktreePaths } = await discardStagedChanges(worktreePath, validatedPaths, {
+          ...gitOptions,
+          admissionTier: 'interactive'
+        })
+        // Validated paths use native separators; report the renderer's own paths back.
+        const kept = new Set(keptWorktreePaths)
+        return {
+          keptWorktreePaths: stagedPaths.filter((_, index) => kept.has(validatedPaths[index])),
+          discardedStaged: true
+        }
+      }
+      const { refused } = await bulkDiscardChanges(worktreePath, validatedPaths, {
         ...gitOptions,
         admissionTier: 'interactive'
       })
+      return {
+        refused: refused.map(({ path, reason }) => ({
+          path: requestedPaths[validatedPaths.indexOf(path)],
+          reason
+        }))
+      }
     }
   )
 
@@ -157,7 +183,7 @@ export function registerFilesystemGitIndexHandlers(
         await stageWorktreeChanges(worktreePath, scope, {
           ...gitOptions,
           admissionTier: 'interactive',
-          sharedLinkPaths: repo ? getWorktreeSharedLinkPaths(repo) : []
+          sharedLinkPaths: scope === 'all' && repo ? await getInteractiveSharedLinkPaths(repo) : []
         })
         return
       }

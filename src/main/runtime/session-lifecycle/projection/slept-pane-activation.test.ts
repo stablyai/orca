@@ -1,18 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { WorkspaceSleepNotice } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID
 } from '../../terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { committingSpawn } from '../../terminal/layout/bind-first-pane.test-fixture'
-import { sleptPaneAwaitsWake } from './slept-workspace-wake'
-
-const layoutOwner = vi.hoisted(() => ({ isMain: true }))
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  get ORCA_LAYOUT_OWNER_IS_MAIN() {
-    return layoutOwner.isMain
-  }
-}))
 
 /** A headless server with one live shell pane; its provider's stops wait on `releaseStops`. */
 async function headlessServerWithOnePane() {
@@ -21,12 +14,12 @@ async function headlessServerWithOnePane() {
   const live = new Set<string>()
   const resolved = { id: WORKTREE_ID, repoId: 'repo-1', path: '/workspace', connectionId: null }
   Object.assign(store, { getAllWorktreeMeta: () => ({}), getWorktreeMeta: () => undefined })
-  Object.assign(runtime, {
+  Object.assign(runtime.parts.catalog, {
     resolveWorkspaceSelector: async () => resolved,
-    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]]),
-    // The provider inventory: every terminal spawned and not yet stopped is live.
-    refreshPtyWorktreeRecordsFromController: async () => new Set(live)
+    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]])
   })
+  // The provider inventory: every terminal spawned and not yet stopped is live.
+  runtime.parts.registry.refreshPtyWorktreeRecordsFromController = async () => new Set(live)
   let minted = 0
   // As spawn-commit-binding.ts does: a new terminal's pane binding is saved with it.
   const spawn = vi.fn(async ({ tabId, leafId }: { tabId?: string; leafId?: string }) => {
@@ -35,7 +28,7 @@ async function headlessServerWithOnePane() {
     const session = sessions.getWorkspaceSession()
     const layout = tabId ? session.terminalLayoutsByTabId[tabId] : undefined
     if (tabId && leafId && layout) {
-      sessions.setWorkspaceSession({
+      sessions.parts.sessionSnapshots.setWorkspaceSession({
         ...session,
         terminalLayoutsByTabId: {
           ...session.terminalLayoutsByTabId,
@@ -86,11 +79,7 @@ async function headlessServerWithOnePane() {
   return { runtime, sessions, spawn, stops, created, activate, paneState }
 }
 
-describe('opening a pane while its server is putting it to sleep (switch on)', () => {
-  beforeEach(() => {
-    layoutOwner.isMain = true
-  })
-
+describe('opening a pane while its server is putting it to sleep', () => {
   // Old clients send no intent; the host treats that as the user's open.
   it.each(['user', undefined] as const)(
     'with intent %s waits the sleep out, then wakes the pane into a new terminal',
@@ -113,18 +102,6 @@ describe('opening a pane while its server is putting it to sleep (switch on)', (
     }
   )
 
-  it('as an automatic probe neither waits nor wakes it', async () => {
-    const server = await headlessServerWithOnePane()
-    server.stops.held = true
-    const sleep = server.runtime.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
-    await vi.waitFor(() => expect(server.stops.requested).toBe(1))
-    await server.activate('automatic')
-    server.stops.release()
-    await sleep
-    expect(server.spawn).toHaveBeenCalledTimes(1)
-    expect(await server.paneState()).toEqual({ status: 'pending-handle', ptyId: 'pty-1' })
-  })
-
   it('does not restart a live pane that still carries a sleep record', async () => {
     const server = await headlessServerWithOnePane()
     const { paneKey, tabId } = server.created
@@ -141,7 +118,7 @@ describe('opening a pane while its server is putting it to sleep (switch on)', (
       updatedAt: 1
     }
     const session = server.sessions.getWorkspaceSession()
-    server.sessions.setWorkspaceSession({
+    server.sessions.parts.sessionSnapshots.setWorkspaceSession({
       ...session,
       sleepingAgentSessionsByPaneKey: { [paneKey]: record }
     })
@@ -152,84 +129,26 @@ describe('opening a pane while its server is putting it to sleep (switch on)', (
   })
 })
 
-describe('tab activation with layout-owner switch off restores 1.4.287 behaviour (STA-22536)', () => {
-  beforeEach(() => {
-    layoutOwner.isMain = false
-  })
-
-  it.each(['user', undefined] as const)(
-    'with intent %s does not await settleWorktreeTerminalSleep or wake a ready tab during sleep',
-    async (intent) => {
-      const server = await headlessServerWithOnePane()
-      server.stops.held = true
-      const sleep = server.runtime.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
-      await vi.waitFor(() => expect(server.stops.requested).toBe(1))
-
-      // Switch off: ready tab activation must resolve immediately without waiting for sleep to finish.
-      await server.activate(intent)
-      expect(server.spawn).toHaveBeenCalledTimes(1)
-
-      server.stops.release()
-      await sleep
-      expect(server.spawn).toHaveBeenCalledTimes(1)
-      expect(await server.paneState()).toEqual({ status: 'pending-handle', ptyId: 'pty-1' })
-    }
-  )
-
-  it('does not block or resurrect a ready tab while closeAll holds the worktree lock', async () => {
-    const server = await headlessServerWithOnePane()
-    server.runtime.closeHostWindow()
-    const origCloseTab = server.runtime.closeMobileSessionTab.bind(server.runtime)
-    let releaseCloseTab!: () => void
-    let enteredCloseTab!: () => void
-    const closeTabStarted = new Promise<void>((resolve) => {
-      enteredCloseTab = resolve
+describe('releasing a chat worker by sleeping its workspace', () => {
+  it('leaves a terminal opened after the release checked the workspace running and awake', async () => {
+    const { runtime, stops, paneState } = await headlessServerWithOnePane()
+    const suspendVm = vi.fn(async () => {})
+    const ended: unknown[] = []
+    Object.assign(runtime.parts.workspaces, {
+      workspaceSleepPlatform: { ownsVm: () => true, suspendVm },
+      notifyWorkspaceSleep: (notice: WorkspaceSleepNotice) =>
+        notice.phase === 'ended' && ended.push(notice.slept)
     })
-    server.runtime.closeMobileSessionTab = async (...args) => {
-      enteredCloseTab()
-      await new Promise<void>((resolve) => {
-        releaseCloseTab = resolve
-      })
-      return origCloseTab(...args)
-    }
 
-    const closeAll = server.runtime.closeTerminalsForWorktree(`id:${WORKTREE_ID}`)
-    await closeTabStarted
+    const [outcome] = await runtime.sleepWorkspaces({
+      targets: [{ worktreeId: WORKTREE_ID, terminalHost: { kind: 'self' }, chatHosts: [] }],
+      workerRelease: { stopped: false }
+    })
 
-    // Switch off: ready-tab activation does not queue on the lock or resurrect the closed tab.
-    await server.activate('user')
-    releaseCloseTab()
-    const closeResult = await closeAll
-
-    expect(closeResult.closed).toBe(1)
-    expect(server.spawn).toHaveBeenCalledTimes(1)
-    expect((await server.runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)).tabs).toHaveLength(0)
-  })
-
-  it('gates sleptPaneAwaitsWake behind ORCA_LAYOUT_OWNER_IS_MAIN', async () => {
-    const server = await headlessServerWithOnePane()
-    const { paneKey, tabId } = server.created
-    const leafId = paneKey.slice(tabId.length + 1)
-    const record: SleepingAgentSessionRecord = {
-      paneKey,
-      tabId,
-      worktreeId: WORKTREE_ID,
-      agent: 'codex',
-      providerSession: { key: 'session_id', id: 'conversation' },
-      prompt: 'resume',
-      state: 'done',
-      origin: 'worktree-sleep',
-      capturedAt: 1,
-      updatedAt: 1
-    }
-    const session = {
-      ...server.sessions.getWorkspaceSession(),
-      sleepingAgentSessionsByPaneKey: { [paneKey]: record }
-    }
-    const pane = { worktreeId: WORKTREE_ID, tabId, leafId }
-
-    expect(sleptPaneAwaitsWake(session, pane, new Map())).toBe(false)
-    layoutOwner.isMain = true
-    expect(sleptPaneAwaitsWake(session, pane, new Map())).toBe(true)
+    expect(outcome.failure).toBeDefined()
+    expect(stops.requested).toBe(0)
+    expect(await paneState()).toEqual({ status: 'ready', ptyId: 'pty-1' })
+    expect(ended).toEqual([false])
+    expect(suspendVm).not.toHaveBeenCalled()
   })
 })

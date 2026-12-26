@@ -1,4 +1,5 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import React, { useCallback, useEffect, useRef } from 'react'
@@ -6,103 +7,63 @@ import { ENTRY_REFRESH_GRACE_MS, shouldEntryRefresh } from './checks-entry-refre
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { toast } from 'sonner'
 
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
-import type { ChecksPanelPollingState } from './use-checks-panel-polling'
-import type { ChecksPanelReviewDataState } from '../review-data/use-checks-panel-review-data'
 import { translate } from '@/i18n/i18n'
+import { updateGitHubHostedReviewTitle } from '../../hosted-review/provider-actions/hosted-review-github-actions'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-type ChecksPanelEntryRefreshAndTitleActionsInput = Pick<
-  ChecksPanelContextState,
-  | 'activeGitLabReview'
-  | 'activeReview'
-  | 'clearTitleInputFocusTimer'
-  | 'fallbackGitHubPRNumber'
-  | 'hostedReviewCacheKey'
-  | 'isFolder'
-  | 'isGitLabReviewContext'
-  | 'linkedAzureDevOpsPR'
-  | 'linkedBitbucketPR'
-  | 'linkedGiteaPR'
-  | 'linkedGitLabMR'
-  | 'linkedPR'
-  | 'pr'
-  | 'prCacheKey'
-  | 'prNumber'
-> &
-  Pick<
-    ChecksPanelControllerState,
-    | 'activeWorktree'
-    | 'activeWorktreeId'
-    | 'branch'
-    | 'enqueueGitHubPRRefresh'
-    | 'fetchHostedReviewForBranch'
-    | 'fetchPRForBranch'
-    | 'isPanelVisible'
-    | 'mountedRef'
-    | 'panelContextKey'
-    | 'panelContextKeyRef'
-    | 'pollIntervalRef'
-    | 'prevChecksRef'
-    | 'repo'
-    | 'setEditingTitle'
-    | 'setTitleDraft'
-    | 'setTitleSaving'
-    | 'titleDraft'
-    | 'titleInputFocusTimerRef'
-    | 'titleInputRef'
-  > &
-  Pick<ChecksPanelReviewState, 'checksFetchedAt' | 'commentsFetchedAt' | 'prFetchedAt'> &
-  Pick<ChecksPanelPollingState, 'fetchChecks' | 'fetchGitLabDetails'> &
-  Pick<ChecksPanelReviewDataState, 'fetchComments'>
-
-export function useChecksPanelEntryRefreshAndTitleActions(
-  model: ChecksPanelEntryRefreshAndTitleActionsInput
-) {
+export function useChecksPanelEntryRefreshAndTitleActions({
+  workspace,
+  panel,
+  readTracking,
+  title,
+  review,
+  eligibility,
+  polling,
+  reviewData
+}: Pick<
+  ChecksPanelGroups,
+  | 'workspace'
+  | 'panel'
+  | 'readTracking'
+  | 'title'
+  | 'review'
+  | 'eligibility'
+  | 'polling'
+  | 'reviewData'
+>) {
+  const { activeWorktree, activeWorktreeId, branch, repo } = workspace
+  const { isPanelVisible, mountedRef, panelContextKey, panelContextKeyRef } = panel
+  const { pollIntervalRef, prevChecksRef } = readTracking
   const {
-    activeGitLabReview,
-    activeReview,
-    activeWorktree,
-    activeWorktreeId,
-    branch,
-    checksFetchedAt,
-    clearTitleInputFocusTimer,
-    commentsFetchedAt,
-    enqueueGitHubPRRefresh,
-    fallbackGitHubPRNumber,
-    fetchChecks,
-    fetchComments,
-    fetchGitLabDetails,
-    fetchHostedReviewForBranch,
-    fetchPRForBranch,
-    hostedReviewCacheKey,
-    isFolder,
-    isGitLabReviewContext,
-    isPanelVisible,
-    linkedAzureDevOpsPR,
-    linkedBitbucketPR,
-    linkedGiteaPR,
-    linkedGitLabMR,
-    linkedPR,
-    mountedRef,
-    panelContextKey,
-    panelContextKeyRef,
-    pollIntervalRef,
-    pr,
-    prCacheKey,
-    prFetchedAt,
-    prNumber,
-    prevChecksRef,
-    repo,
     setEditingTitle,
     setTitleDraft,
     setTitleSaving,
     titleDraft,
     titleInputFocusTimerRef,
     titleInputRef
-  } = model
+  } = title
+  const { enqueueGitHubPRRefresh, fetchHostedReviewForBranch, fetchPRForBranch } = appStoreActions
+  const {
+    activeGitLabReview,
+    activeReview,
+    clearTitleInputFocusTimer,
+    fallbackGitHubPRNumber,
+    hostedReviewCacheKey,
+    isFolder,
+    isGitLabReviewContext,
+    linkedAzureDevOpsPR,
+    linkedBitbucketPR,
+    linkedGiteaPR,
+    linkedGitLabMR,
+    linkedPR,
+    pr,
+    prCacheKey,
+    prNumber
+  } = review
+  const { checksFetchedAt, commentsFetchedAt, prFetchedAt } = eligibility
+  const { fetchChecks, fetchGitLabDetails } = polling
+  const { fetchComments } = reviewData
   const handleEntryRefresh = useCallback(
     (options: { refreshChecks: boolean; refreshComments: boolean }) => {
       if (!repo || !branch || !activeWorktreeId) {
@@ -122,15 +83,15 @@ export function useChecksPanelEntryRefreshAndTitleActions(
           linkedAzureDevOpsPR,
           linkedGiteaPR
         })
-        // Entering the tab is a user act: it may start a stopped WSL distro (E9).
+        // Tab entry is automatic, so it never starts a stopped WSL distro; Refresh does.
         if (activeGitLabReview) {
-          void fetchGitLabDetails()
+          void fetchGitLabDetails({ background: true })
         }
         return
       }
       enqueueGitHubPRRefresh(activeWorktreeId, 'active', 80)
       if (options.refreshChecks) {
-        void fetchChecks({ force: true, wakeWslDistro: true })
+        void fetchChecks({ force: true })
       }
       if (options.refreshComments) {
         void fetchComments({ force: true })
@@ -157,7 +118,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     ]
   )
 
-  // Check freshness on tab entry to catch external changes before TTL expiry; see docs/refresh-on-checks-tab.md.
+  // Check freshness on tab entry to catch external changes before TTL expiry.
   const entryKey =
     isPanelVisible && repo && !isFolder && branch
       ? `${activeWorktreeId ?? ''}::${activeGitLabReview ? hostedReviewCacheKey : prCacheKey}`
@@ -221,6 +182,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
         repoId: repo.id,
         repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
         branch,
+        currentHeadOid: activeWorktree?.head ?? null,
         userRefresh: true,
         linkedGitHubPR: linkedPR,
         fallbackGitHubPR: fallbackGitHubPRNumber,
@@ -257,6 +219,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       repoId: repo.id,
       repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
       branch,
+      currentHeadOid: activeWorktree?.head ?? null,
       userRefresh: true,
       linkedGitHubPR: linkedPR,
       fallbackGitHubPR: refreshedPR?.number ?? fallbackGitHubPRNumber,
@@ -268,6 +231,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
   }, [
     activeGitLabReview,
     activeReview?.provider,
+    activeWorktree?.head,
     activeWorktreeId,
     branch,
     fallbackGitHubPRNumber,
@@ -301,7 +265,7 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     setEditingTitle,
     titleInputFocusTimerRef,
     setTitleDraft,
-    titleInputRef.current
+    titleInputRef
   ])
 
   const handleCancelEdit = useCallback(() => {
@@ -344,9 +308,8 @@ export function useChecksPanelEntryRefreshAndTitleActions(
       } else {
         saved =
           pr !== null &&
-          (await window.api.gh.updatePRTitle({
-            repoPath: repo.path,
-            repoId: repo.id,
+          (await updateGitHubHostedReviewTitle({
+            repo,
             prNumber: pr.number,
             title: nextTitle,
             prRepo: pr.prRepo ?? null

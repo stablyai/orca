@@ -6,10 +6,18 @@ import { isXtermInstanceDisposed } from '@/lib/pane-manager/terminal-output/xter
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
 import { observeTerminalBracketedPasteModeOutput } from '../../input/paste/terminal-bracketed-paste'
-import { isPaneReplaying, waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
+import {
+  isPaneReplaying,
+  waitForTerminalReplayWritesParsed
+} from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { hasHiddenGraphicsOutputGap } from '../output/hidden-graphics-delivery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type {
+  PaneSessionBase,
+  PaneSnapshotReplay,
+  HiddenRestoreProgress
+} from '../pane-session-field-groups'
 
 const SYNCHRONIZED_OUTPUT_MODE = '\x1b[?2026'
 
@@ -22,8 +30,27 @@ function isWellFormedTail(tail: PtyHiddenOutputTail): boolean {
   )
 }
 
+export type HiddenOutputTailReplaySession = PaneSessionBase &
+  PaneSnapshotReplay &
+  HiddenRestoreProgress &
+  Pick<
+    ConnectPanePtySession,
+    | 'hasReceivedPtyOutput'
+    | 'transportStreamGeneration'
+    | 'ackHiddenOutputRestoreApplied'
+    | 'isHiddenDeliveryGateManagedPty'
+    | 'hiddenRestoreQueue'
+    | 'isForegroundRestoreBackpressureContext'
+    | 'hiddenRendererStateDirty'
+    | 'hiddenStartupRendererQueryPending'
+    | 'deferredReattachLiveData'
+    | 'pendingReplayData'
+    | 'shouldProtectNativeWindowsSynchronizedOutput'
+    | 'synchronizedForegroundOutputActive'
+  >
+
 function canContinueFromHiddenTail(
-  session: ConnectPanePtySession,
+  session: HiddenOutputTailReplaySession,
   ptyId: string,
   tail: PtyHiddenOutputTail
 ): boolean {
@@ -33,12 +60,11 @@ function canContinueFromHiddenTail(
     !session.isHiddenDeliveryGateManagedPty(ptyId) ||
     !shouldWritePtyOutputForeground(session.deps.isVisibleRef.current) ||
     // A restore owed or under way replaces the very buffer the tail would extend.
-    session.hiddenOutputRestoreNeeded ||
-    session.hiddenOutputRestoreInFlight !== null ||
-    session.hiddenOutputRestoreScheduled ||
-    session.hiddenOutputRestoreRetryDeferred ||
-    session.hiddenOutputRestorePendingChunks.length > 0 ||
-    session.hiddenOutputRestorePendingOverflow ||
+    session.hiddenRestore.needed ||
+    session.hiddenRestore.inFlight !== null ||
+    session.hiddenRestore.scheduled ||
+    session.hiddenRestore.retryDeferred ||
+    session.hiddenRestoreQueue.blocksOutput ||
     session.isForegroundRestoreBackpressureContext() ||
     session.hiddenRendererStateDirty ||
     session.hiddenStartupRendererQueryPending ||
@@ -52,7 +78,7 @@ function canContinueFromHiddenTail(
     queuedByTerminal.has(terminal) ||
     terminal.cols !== tail.cols ||
     terminal.rows !== tail.rows ||
-    !session.streamPosition.continuesExactlyAt(ptyId, tail.startSeq)
+    !session.streamPosition.followsWithoutGap(ptyId, tail.startSeq)
   ) {
     return false
   }
@@ -68,7 +94,7 @@ function canContinueFromHiddenTail(
 
 /** True when the tail was written and the episode needs no snapshot; its ACK follows the parse. */
 export function replayHiddenOutputTail(
-  session: ConnectPanePtySession,
+  session: HiddenOutputTailReplaySession,
   ptyId: string,
   hiddenDropEpisode: number,
   tail: PtyHiddenOutputTail
@@ -76,27 +102,33 @@ export function replayHiddenOutputTail(
   if (!canContinueFromHiddenTail(session, ptyId, tail)) {
     return false
   }
+  // The withheld live deliveries, admitted as they would have been: a stream's first bytes ground xterm first.
+  const data =
+    tail.data &&
+    session.streamPosition.admit(ptyId, tail.data, {
+      startSeq: tail.startSeq,
+      endSeq: tail.endSeq,
+      startsAtGround: true,
+      boundaryUnknown: false
+    })
+  if (data === null) {
+    return false
+  }
   const terminal = session.pane.terminal
   // The transport never saw these bytes, so its cross-chunk carry cannot span them.
   session.transport.resetCrossChunkParserState?.()
-  if (tail.data) {
+  if (data) {
     session.hasReceivedPtyOutput = true
     session.kittyKeyboardModes.scan(tail.data)
     observeTerminalBracketedPasteModeOutput(terminal, tail.data)
-    // Why the replay guard: main already answered the tail's queries at ingestion.
-    session.writeReplayData(tail.data)
+    // Why the replay guard: main already answered the tail's queries at ingestion. xterm holds the write's parse
+    // callback until async APC handlers settle, so Kitty image replies are suppressed too.
+    session.writeReplayData(data)
     recordTerminalOutput(terminal)
-    session.streamPosition.anchor(ptyId, tail.endSeq)
     session.recordRendererOrderedSeq({ seq: tail.endSeq })
     // Advance the continuity point so the next live chunk is not misread as following a gap.
-    if (
-      session.restoredSnapshotBaselinePtyId === ptyId &&
-      session.restoredSnapshotExpectedStartSeq !== null
-    ) {
-      session.restoredSnapshotExpectedStartSeq = Math.max(
-        session.restoredSnapshotExpectedStartSeq,
-        tail.endSeq
-      )
+    if (session.restoredSnapshot.belongsTo(ptyId)) {
+      session.restoredSnapshot.advanceTo(tail.endSeq)
     }
   }
   const streamGeneration = session.transportStreamGeneration

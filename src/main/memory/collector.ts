@@ -6,7 +6,7 @@ import type {
   WorktreeMemory
 } from '../../shared/diagnostics/process-stats-types'
 import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
-import { partitionRegisteredPtys } from './pty-registry'
+import { countPtysWithoutPid, partitionRegisteredPtys, type PtyRegistration } from './pty-registry'
 import { TeammateUsage } from './teammate-resource-usage'
 import { collectHostMemory } from './host-memory'
 import { readElectronAppMetrics } from './electron-app-metrics'
@@ -40,9 +40,6 @@ import {
   optionalCommitField,
   snapshotCommitFields
 } from './memory-snapshot-values'
-
-export type { MemorySnapshotStore } from './memory-snapshot-buckets'
-export { collectSubtree, parsePsOutput } from './process-index'
 
 let inflight: Promise<MemorySnapshot> | null = null
 
@@ -101,9 +98,13 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
     browser: browserProcesses,
     hasBrowserProcesses
   } = readElectronAppMetrics(getAppEnvironment(), processIndex)
-  const claimed = new Set<number>()
+  // Orca started from one of its own terminals is already counted as the app.
+  const claimed = new Set<number>([process.pid])
   const registered = partitionRegisteredPtys()
-  const ptyTrees = claimPtyProcessTrees(processIndex, registered.owner, claimed)
+  // Registered PTYs whose process already exited are dropped from rows and intentionally not counted as unmeasured.
+  const measured = ({ pty, rows }: { pty: PtyRegistration; rows: ProcRow[] }): boolean =>
+    rows.length > 0 || (pty.pid !== null && claimed.has(pty.pid))
+  const ptyTrees = claimPtyProcessTrees(processIndex, registered.owner, claimed).filter(measured)
   const agentTrees = listAgentProcessRoots(agentMark).map((root) => ({
     ...root,
     // An agent's tree outlives its starting process, so a reused parent PID is ruled out by start order.
@@ -111,7 +112,8 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   }))
   // Claimed last, so a process the owner's terminals or agents also reach stays theirs.
   const teammates = new TeammateUsage(hasPrivateMemory)
-  for (const { pty, rows } of claimPtyProcessTrees(processIndex, registered.teammates, claimed)) {
+  const teammateTrees = claimPtyProcessTrees(processIndex, registered.teammates, claimed)
+  for (const { pty, rows } of teammateTrees.filter(measured)) {
     teammates.addTerminal(pty, sumRows(rows))
   }
 
@@ -251,6 +253,7 @@ async function runSnapshot(store: MemorySnapshotStore): Promise<MemorySnapshot> 
   const snapshot: MemorySnapshot = {
     app: { ...appBuckets, history: readAppMemoryHistory() },
     worktrees,
+    unattributedTerminalCount: countPtysWithoutPid(),
     ...(asPaired ? {} : { agentProcesses }),
     ...(teammateRows ? { teammates: teammateRows } : {}),
     ...(hasBrowserProcesses ? { browserProcesses } : {}),

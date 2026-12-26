@@ -3,19 +3,27 @@
 // seen cursor on its host also advances once every listed item of that bot is read.
 import { useAppStore } from '@/store'
 import { botRefKey } from '@/lib/bot-hosts'
-import { markBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
+import {
+  markBotItemsSeen,
+  readBotItemsCleared,
+  readBotItemsSeen,
+  resendBotItemsCleared
+} from '@/lib/bot-items-seen'
 import { queueBotItemMarkPrunes } from '@/lib/bot-item-mark-host-sync'
-import { isBotItemsReadCurrent } from '@/components/bots/items/use-bot-items'
-import { botHostTakes } from '@/components/bots/bot-host-capability'
+import { isBotNeedsYouItemsReadCurrent } from './use-bot-needs-you-items'
+import { botHostTakes } from '@/components/bots/hosts/bot-host-capability'
 import { BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
-import { botItemEventId, type BotItem } from '../../../../../shared/bots/bot-items'
-import { botItemGroupOf } from '../../../../../shared/bots/bot-item-groups'
+import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
+import {
+  botItemEventId,
+  isBotItemSnoozed,
+  type BotItem
+} from '../../../../../shared/bots/items/bot-items'
 import {
   botItemMarkKeysByBot,
   type BotItemActivityMark
-} from '../../../../../shared/bots/bot-item-activity-marks'
+} from '../../../../../shared/bots/items/bot-item-activity-marks'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 import {
@@ -34,48 +42,82 @@ import { isBotDroppedByLiveHost } from './activity-inbox'
 export type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
 export type BotItemsByBot = ReadonlyMap<string, BotItemsNeedingYou>
 
-/** `previous` with one bot's reported items; the same map when nothing a reader uses changed. */
+/** Each frame has one final report per bot. Copy the previous map only on the first change. */
 export function withBotItemsNeedingYou(
   previous: BotItemsByBot,
-  key: string,
-  value: BotItemsNeedingYou | undefined
+  reports: ReadonlyMap<string, BotItemsNeedingYou | undefined>
 ): BotItemsByBot {
-  const current = previous.get(key)
-  if (
-    current === value ||
-    (current !== undefined &&
-      value !== undefined &&
-      current.items === value.items &&
-      current.open === value.open &&
-      current.seen === value.seen &&
-      current.landed === value.landed &&
-      current.current === value.current &&
-      current.source === value.source)
-  ) {
-    return previous
+  let next: Map<string, BotItemsNeedingYou> | undefined
+  for (const [key, value] of reports) {
+    const current = previous.get(key)
+    if (
+      current === value ||
+      (current !== undefined &&
+        value !== undefined &&
+        current.items === value.items &&
+        current.open === value.open &&
+        current.seen === value.seen &&
+        current.landed === value.landed &&
+        current.current === value.current &&
+        current.source === value.source)
+    ) {
+      continue
+    }
+    next ??= new Map(previous)
+    if (value) {
+      next.set(key, value)
+    } else {
+      next.delete(key)
+    }
   }
-  const next = new Map(previous)
-  if (value) {
-    next.set(key, value)
-  } else {
-    next.delete(key)
-  }
-  return next
+  return next ?? previous
 }
 
 /**
- * A bot's read list as the inbox takes it: `items`, its Needs you group (what its Home counts: not snoozed, not
- * stale), which the inbox lists; `open`, every item still in Needs you, whose marks are kept.
+ * `items` is the visible Needs you group. `open` includes snoozed items for mark pruning.
  */
 export function botItemsInNeedsYou(
   read: readonly BotItem[],
-  staleDays: number | null,
   now: number
-): { items: BotItem[]; open: BotItem[] } {
-  return {
-    items: read.filter((item) => botItemGroupOf(item, staleDays, now) === 'needs_you'),
-    open: read.filter((item) => item.status === 'needs_you')
+): { items: BotItem[]; open: BotItem[]; deadline: number | null } {
+  const items: BotItem[] = []
+  const open: BotItem[] = []
+  let nextWake = Infinity
+  for (const item of read) {
+    if (item.status !== 'needs_you') {
+      continue
+    }
+    open.push(item)
+    if (item.snoozedUntil !== null && item.snoozedUntil > now) {
+      nextWake = Math.min(nextWake, item.snoozedUntil)
+    } else {
+      items.push(item)
+    }
   }
+  return { items, open, deadline: nextWake < Infinity ? nextWake : null }
+}
+
+/**
+ * Whether a fresh read of the bot's items, from a host live now, shows the item out of Needs you: not listed,
+ * another status, or snoozed. A kept, behind or failed read, or an offline host's last one (it may have changed
+ * since), shows nothing, so a kept row keeps its question.
+ */
+export function botItemLeftNeedsYou(
+  list: {
+    read: { items: readonly BotItem[] } | null
+    landed: boolean
+    pending: boolean
+    refreshFailed: boolean
+  },
+  uid: string,
+  now: number,
+  hostLive: boolean
+): boolean {
+  if (!hostLive || !list.read || !list.landed || list.pending || list.refreshFailed) {
+    return false
+  }
+  const item = list.read.items.find((candidate) => candidate.uid === uid)
+  return !item || item.status !== 'needs_you' || isBotItemSnoozed(item, now)
 }
 
 export const itemEntryKey = (bot: Bot, item: BotItem): string =>
@@ -96,10 +138,12 @@ export function buildBotItemEntries(
     }
     // An older host keeps no mark the inbox can read: its items are to-dos, listed until answered.
     const todo = seen === null
+    const botCleared = readBotItemsCleared(bot)
     for (const item of items ?? []) {
       const key = itemEntryKey(bot, item)
       const mark = readBotItemMark(marks, bot, item)
-      if (!todo && isBotItemCleared(mark, item) && openedKey !== key) {
+      const cleared = !todo && isBotItemCleared(mark, item, botCleared)
+      if (cleared && openedKey !== key) {
         continue
       }
       entries.push({
@@ -109,6 +153,7 @@ export function buildBotItemEntries(
         bot,
         item,
         read: !isBotItemUnread(item, seen, mark),
+        ...(cleared ? { openedOnly: true as const } : {}),
         ...(todo ? { todo: true as const } : {})
       })
     }
@@ -117,13 +162,13 @@ export function buildBotItemEntries(
 }
 
 /** The bot's report, when its list is current as of now: only such a list may move shared state. */
-function currentBotItems(
+export function currentBotItems(
   itemsByBot: BotItemsByBot,
   bot: Bot
 ): (BotItemsNeedingYou & { items: BotItem[]; open: BotItem[] }) | null {
   const state = itemsByBot.get(botRefKey(bot))
   const { items, open, source } = state ?? {}
-  return state?.current && items && open && source && isBotItemsReadCurrent(bot, source)
+  return state?.current && items && open && source && isBotNeedsYouItemsReadCurrent(bot, source)
     ? { ...state, items, open }
     : null
 }
@@ -139,13 +184,16 @@ export function advanceBotItemCursors(
   marks: BotItemActivityMarks
 ): void {
   for (const bot of bots) {
+    // A clear a failed or offline send left out goes again once the bot list shows its host without it.
+    resendBotItemsCleared(bot)
     const state = currentBotItems(itemsByBot, bot)
     if (!state?.items.length || state.seen === null) {
       continue
     }
+    const botCleared = readBotItemsCleared(bot)
     const done = state.items.every((item) => {
       const mark = readBotItemMark(marks, bot, item)
-      return isBotItemCleared(mark, item) || !isBotItemUnread(item, state.seen, mark)
+      return isBotItemCleared(mark, item, botCleared) || !isBotItemUnread(item, state.seen, mark)
     })
     if (!done) {
       continue

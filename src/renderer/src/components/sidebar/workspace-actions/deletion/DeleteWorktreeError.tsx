@@ -5,11 +5,10 @@ import {
   classifyWorktreeForceDeleteReason,
   getLockedWorktreeRemovalReason,
   isLockedWorktreeRemovalError,
+  isStructuredSessionForceDeleteReason,
   isSubmoduleWorktreeRemovalRefusal,
   type WorktreeForceDeleteReason
 } from '../../../../../../shared/worktree/removal/removal'
-
-const DETACH_FAILED_EN_PREFIX = 'Could not detach all child workspaces. The parent was not deleted.'
 
 function getForceDeleteSummary(
   reason: WorktreeForceDeleteReason | null,
@@ -25,10 +24,15 @@ function getForceDeleteSummary(
         'worktree.delete.forceExplanation',
         "Git couldn't delete it because it has uncommitted changes."
       )
-    case 'running-agent-session':
+    case 'running-agent-session-live':
       return t(
         'worktree.delete.forceReason.runningAgentSession',
         "Couldn't delete because an agent session is still running."
+      )
+    case 'running-agent-session':
+      return t(
+        'worktree.delete.forceReason.runningAgentSessionUnconfirmed',
+        "Couldn't confirm all agent sessions have closed."
       )
     case 'unstopped-pty':
       return t(
@@ -53,23 +57,6 @@ function getForceDeleteSummary(
         'Worktree is no longer registered with Git.'
       )
   }
-}
-
-function stripDetachPrefix(message: string, t: Translate): string | null {
-  const translatedPrefix = t(
-    'worktree.delete.detachFailed',
-    `${DETACH_FAILED_EN_PREFIX} {{error}}`,
-    {
-      error: ''
-    }
-  ).trim()
-  for (const prefix of [translatedPrefix, DETACH_FAILED_EN_PREFIX]) {
-    if (prefix && message.startsWith(prefix)) {
-      const cause = message.slice(prefix.length).trim()
-      return cause || null
-    }
-  }
-  return null
 }
 
 function getLockedSummary(rawError: string, t: Translate): string | null {
@@ -103,17 +90,25 @@ export function DeleteWorktreeError({
 }): React.JSX.Element {
   const t = useTranslate()
   const authoritativeError = rawMessage ?? message
+  // A stored session reason came from proof, so it outranks every cause re-derived from the text.
+  const sessionReason = isStructuredSessionForceDeleteReason(forceDeleteReason)
+    ? forceDeleteReason
+    : null
   const isSubmodule =
-    isSubmoduleWorktreeRemovalRefusal(authoritativeError) || forceDeleteReason === 'submodules'
+    !sessionReason &&
+    (isSubmoduleWorktreeRemovalRefusal(authoritativeError) || forceDeleteReason === 'submodules')
   const resolvedReason = isSubmodule
     ? 'submodules'
     : canForceDelete
-      ? (classifyWorktreeForceDeleteReason(authoritativeError) ?? forceDeleteReason ?? null)
+      ? (sessionReason ??
+        classifyWorktreeForceDeleteReason(authoritativeError) ??
+        forceDeleteReason ??
+        null)
       : null
   const reasonSummary = getForceDeleteSummary(resolvedReason, canForceDelete, t)
-  const lockedSummary = reasonSummary ? null : getLockedSummary(authoritativeError, t)
-  const detachCause = reasonSummary || lockedSummary ? null : stripDetachPrefix(message, t)
-  const summary = reasonSummary ?? lockedSummary ?? detachCause ?? message
+  const lockedSummary =
+    reasonSummary || sessionReason ? null : getLockedSummary(authoritativeError, t)
+  const summary = reasonSummary ?? lockedSummary ?? message
   const detailsText = authoritativeError
   const showDetails = summary !== detailsText
 

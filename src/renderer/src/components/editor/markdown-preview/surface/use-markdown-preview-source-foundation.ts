@@ -1,3 +1,5 @@
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { computeEditorFontSize } from '../../../../../../shared/editor/editor-font-zoom'
@@ -5,6 +7,7 @@ import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-rou
 import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import { useDocumentImageRuntimeContext } from './use-document-image-runtime-context'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
 import { prewarmMarkdownPreviewLocalImages } from '../links/markdown-preview-local-images'
 import type { MarkdownPreviewSearchInstance } from '../search/markdown-preview-search'
@@ -17,6 +20,17 @@ import {
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { usePreserveSectionDuringExternalEdit } from '../viewport/usePreserveSectionDuringExternalEdit'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
+import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 
 export function useMarkdownPreviewSourceFoundation({
   content,
@@ -46,6 +60,7 @@ export function useMarkdownPreviewSourceFoundation({
     input.select()
   }, [])
   const matchesRef = useRef<Range[]>([])
+  const [scrollMarks] = useState(createProgrammaticScrollMarks)
   const searchInstanceRef = useRef<MarkdownPreviewSearchInstance>({})
   const lastAppliedInitialAnchorRef = useRef<string | null>(null)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
@@ -54,19 +69,19 @@ export function useMarkdownPreviewSourceFoundation({
   const [searchRevision, setSearchRevision] = useState(0)
   const [activeMatchIndex, setActiveMatchIndex] = useState(-1)
   const isMac = navigator.userAgent.includes('Mac')
-  const openFile = useAppStore((s) => s.openFile)
-  const activateMarkdownLink = useAppStore((s) => s.activateMarkdownLink)
-  const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
-  const setMarkdownViewMode = useAppStore((s) => s.setMarkdownViewMode)
-  const frontmatterVisibleByFile = useAppStore((s) => s.markdownFrontmatterVisible)
-  const addDiffComment = useAppStore((s) => s.addDiffComment)
-  const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
-  const updateDiffComment = useAppStore((s) => s.updateDiffComment)
-  const clearDeliveredDiffComments = useAppStore((s) => s.clearDeliveredDiffComments)
-  const keybindings = useAppStore((s) => s.keybindings)
+  const openFile = appStoreActions.openFile
+  const activateMarkdownLink = appStoreActions.activateMarkdownLink
+  const openMarkdownPreview = appStoreActions.openMarkdownPreview
+  const setMarkdownViewMode = appStoreActions.setMarkdownViewMode
+  const frontmatterVisibleByFile = useAppStoreKey('markdownFrontmatterVisible')
+  const addDiffComment = appStoreActions.addDiffComment
+  const deleteDiffComment = appStoreActions.deleteDiffComment
+  const updateDiffComment = appStoreActions.updateDiffComment
+  const clearDeliveredDiffComments = appStoreActions.clearDeliveredDiffComments
+  const keybindings = useAppStoreKey('keybindings')
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-  const sourceOpenFile = useAppStore((s) =>
-    findMarkdownPreviewSourceOpenFile(s.openFiles, {
+  const sourceOpenFile = useAppStoreKey('openFiles', (openFiles) =>
+    findMarkdownPreviewSourceOpenFile(openFiles, {
       sourceFileId,
       filePath,
       sourceWorktreeId,
@@ -91,9 +106,34 @@ export function useMarkdownPreviewSourceFoundation({
   )
   const sourceRoutingWorktreeId = sourceWorktree?.id ?? resolvedSourceWorktreeId
   const runtimeOwnerId = resolvedSourceRuntimeEnvironmentId?.trim()
+  const folderWorkspaceRoot = useAppStore((s) => {
+    if (!sourceRoutingWorktreeId) {
+      return null
+    }
+    const scope = parseWorkspaceKey(sourceRoutingWorktreeId)
+    if (scope?.type !== 'folder') {
+      return null
+    }
+    const hostId = runtimeOwnerId
+      ? toRuntimeExecutionHostId(runtimeOwnerId)
+      : sourceOpenFile?.externalSshTargetId
+        ? toSshExecutionHostId(sourceOpenFile.externalSshTargetId)
+        : (sourceOpenFile?.operationProvenance?.generation.route.executionHostId ??
+          getResolvedExecutionHostIdForWorktree(s, sourceRoutingWorktreeId))
+    if (!hostId) {
+      return null
+    }
+    const resolved = resolveQualifiedIndexedFolderWorkspace(s, scope.folderWorkspaceId, hostId)
+    return resolved.kind === 'selected' ? resolved.value.workspace.folderPath : null
+  })
+  const hasOutsideWorkspaceAuthority = Boolean(
+    sourceOpenFile?.terminalArtifactGrantId ||
+    (sourceOpenFile?.externalSshTargetId && sourceOpenFile.relativePath === filePath)
+  )
   const worktreeRoot =
     sourceWorktree?.path ??
-    (sourceRoutingWorktreeId
+    folderWorkspaceRoot ??
+    (sourceRoutingWorktreeId && !hasOutsideWorkspaceAuthority
       ? deriveMarkdownPreviewSourceRoot(filePath, sourceOpenFile?.relativePath)
       : null)
   const { connectionId: sourceConnectionId, runtimeContext: imageRuntimeContext } =
@@ -104,16 +144,41 @@ export function useMarkdownPreviewSourceFoundation({
       runtimeEnvironmentId: resolvedSourceRuntimeEnvironmentId,
       externalSshTargetId: sourceOpenFile?.externalSshTargetId
     })
+  const sourceGeneration = sourceOpenFile?.operationProvenance?.generation
+  const sourceAuthority = sourceGeneration?.authority
+  const sourceRoute = sourceGeneration?.route
+  const parsedSourceRouteHost =
+    runtimeOwnerId && sourceRoute?.runtimeEnvironmentId?.trim() === runtimeOwnerId
+      ? parseExecutionHostId(sourceRoute.executionHostId)
+      : null
+  const sourceRuntimeExecutionHostId: ExecutionHostId | undefined =
+    runtimeOwnerId &&
+    sourceAuthority?.endpoint.kind === 'environment' &&
+    sourceAuthority.endpoint.environmentId === runtimeOwnerId &&
+    sourceAuthority.at !== 'local'
+      ? sourceAuthority.at
+      : parsedSourceRouteHost?.kind === 'ssh'
+        ? parsedSourceRouteHost.id
+        : parsedSourceRouteHost?.kind === 'runtime' &&
+            parsedSourceRouteHost.environmentId === runtimeOwnerId
+          ? toRuntimeExecutionHostId(runtimeOwnerId)
+          : undefined
   const sourceOwner = useMemo<HttpLinkSourceOwner>(
     () =>
       runtimeOwnerId
-        ? { kind: 'runtime', runtimeEnvironmentId: runtimeOwnerId }
+        ? {
+            kind: 'runtime',
+            runtimeEnvironmentId: runtimeOwnerId,
+            ...(sourceRuntimeExecutionHostId
+              ? { executionHostId: sourceRuntimeExecutionHostId }
+              : {})
+          }
         : sourceConnectionId === undefined
           ? { kind: 'unknown' }
           : sourceConnectionId === null
             ? { kind: 'local' }
             : { kind: 'ssh', connectionId: sourceConnectionId },
-    [runtimeOwnerId, sourceConnectionId]
+    [runtimeOwnerId, sourceConnectionId, sourceRuntimeExecutionHostId]
   )
   const sourceRelativePath = useMemo(() => {
     if (!sourceWorktree) {
@@ -121,18 +186,27 @@ export function useMarkdownPreviewSourceFoundation({
     }
     return getMarkdownPreviewSourceRelativePath(filePath, sourceWorktree.path)
   }, [filePath, sourceWorktree])
-  const markdownComments = useMemo(
-    () =>
-      (allDiffComments ?? []).filter(
-        (comment) => comment.filePath === sourceRelativePath && isMarkdownComment(comment)
-      ),
-    [allDiffComments, sourceRelativePath]
-  )
-  const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
+  const markdownComments = useMemo(() => {
+    if (sourceRelativePath === null) {
+      return []
+    }
+    const matchesPath = pathSpellingMatcher(
+      sourceRelativePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(sourceRoutingWorktreeId)
+    )
+    return (allDiffComments ?? []).filter(
+      (comment) => isMarkdownComment(comment) && matchesPath(comment.filePath)
+    )
+  }, [allDiffComments, sourceRelativePath, sourceRoutingWorktreeId])
+  const editorFontZoomLevel = useAppStoreKey('editorFontZoomLevel')
   const editorFontSize = computeEditorFontSize(14, editorFontZoomLevel)
   const isDark = useDocumentDarkTheme()
 
-  const renderedContent = usePreserveSectionDuringExternalEdit(content, bodyRef)
+  const { renderedContent, readingPositionRef } = usePreserveSectionDuringExternalEdit(
+    content,
+    bodyRef,
+    rootRef
+  )
 
   useEffect(() => {
     if (!prewarmImages || exceedsMarkdownRichModeSizeLimit(renderedContent)) {
@@ -150,6 +224,7 @@ export function useMarkdownPreviewSourceFoundation({
     inputRef,
     setSearchInputElement,
     matchesRef,
+    scrollMarks,
     searchInstanceRef,
     lastAppliedInitialAnchorRef,
     isSearchOpen,
@@ -187,8 +262,7 @@ export function useMarkdownPreviewSourceFoundation({
     editorFontSize,
     isDark,
     renderedContent,
+    readingPositionRef,
     resolvedSourceRuntimeEnvironmentId
   }
 }
-
-export type MarkdownPreviewSourceFoundation = ReturnType<typeof useMarkdownPreviewSourceFoundation>

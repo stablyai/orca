@@ -1,5 +1,5 @@
 import type { BundledSkillPlan } from '../../../../../shared/skills/bundled/bundled-skill-plan'
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { OrchestrationSkillPromptDialog } from './OrchestrationSkillPromptDialog'
 import { buildSkillCommandForRuntime } from '../../../lib/skills/runtime/skill-runtime-command'
 import { ORCHESTRATION_SKILL_INSTALL_COMMAND } from '@/lib/skills/installation/agent-feature-install-commands'
@@ -12,9 +12,12 @@ import {
   useInstalledAgentSkill
 } from '@/hooks/skills/discovery/useInstalledAgentSkills'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
+import { useBundledSkillRegistration } from '@/hooks/skills/runtime/use-bundled-skill-registration'
+import { recomputeOn } from '@/lib/recompute-on'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getOrchestrationPaneSearchEntries } from './orchestration-search'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { OrchestrationSkillAgentCoverage } from './OrchestrationSkillAgentCoverage'
@@ -23,8 +26,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { OrchestrationHostWorkerSettings } from './OrchestrationHostWorkerSettings'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
-import { OrchestrationCoordinatorApprovalsSetting } from './OrchestrationCoordinatorApprovalsSetting'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 const EXAMPLE_ICONS = {
@@ -52,22 +54,34 @@ export function OrchestrationPane({
 }: OrchestrationPaneProps): React.JSX.Element {
   const t = useTranslate()
   const [skillPromptOpen, setSkillPromptOpen] = useState(false)
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showLocalRuntimeSettings = !isPairedWebClientWindow()
   const searchEntries = getOrchestrationPaneSearchEntries({
     includeLocalRuntimeSettings: showLocalRuntimeSettings
   })
   const showOrchestration = matchesSettingsSearch(searchQuery, searchEntries)
   const activeSkillRuntime = useActiveProjectSkillRuntime()
+  const { bundledSkillTarget, discoveryRuntimeTarget } = activeSkillRuntime
+  const registration = useBundledSkillRegistration(bundledSkillTarget)
+  // Re-pairing resets discovery with the plan; a null target never settles, so an unserved SSH host keeps the default scan.
+  const runtimeTarget = useMemo(
+    () =>
+      recomputeOn([registration], () =>
+        discoveryRuntimeTarget ? { ...discoveryRuntimeTarget } : undefined
+      ),
+    [discoveryRuntimeTarget, registration]
+  )
 
   const {
     installed: orchestrationSkillDetected,
     loading: orchestrationSkillLoading,
+    scanFailed,
     error: orchestrationSkillError,
     skills: discoveredSkills,
     sources: discoveredSkillSources,
     refresh: refreshOrchestrationSkill
   } = useInstalledAgentSkill(ORCHESTRATION_SKILL_NAME, {
+    runtimeTarget,
     discoveryTarget: activeSkillRuntime.discoveryTarget,
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   })
@@ -81,13 +95,15 @@ export function OrchestrationPane({
           skills={discoveredSkills}
           sources={discoveredSkillSources}
           loading={orchestrationSkillLoading}
+          scanFailed={scanFailed}
         />
       ) : null,
     [
       activeSkillRuntime.agentRuntime,
       discoveredSkills,
       discoveredSkillSources,
-      orchestrationSkillLoading
+      orchestrationSkillLoading,
+      scanFailed
     ]
   )
 
@@ -104,7 +120,7 @@ export function OrchestrationPane({
       )}
       keywords={searchEntries[0].keywords}
       forceVisible
-      className="space-y-8"
+      className="space-y-10"
     >
       <SettingsGroup>
         <div className="py-4">
@@ -119,6 +135,8 @@ export function OrchestrationPane({
               'Enables agents to hand off context and coordinate work through Orca.'
             )}
             skillNames={[ORCHESTRATION_SKILL_NAME]}
+            target={bundledSkillTarget}
+            terminalRuntime={activeSkillRuntime.agentRuntime}
             installed={orchestrationSkillDetected}
             loading={orchestrationSkillLoading}
             error={activeSkillRuntime.installDisabledReason ?? orchestrationSkillError}
@@ -156,12 +174,6 @@ export function OrchestrationPane({
             updateSettings={updateSettings}
           />
         ) : null}
-        {showLocalRuntimeSettings ? (
-          <OrchestrationCoordinatorApprovalsSetting
-            settings={settings}
-            updateSettings={updateSettings}
-          />
-        ) : null}
       </SettingsGroup>
 
       {/* COMPAT(wsl-bridge): removed when WSL runs as an orcad host. */}
@@ -179,7 +191,7 @@ export function OrchestrationPane({
         heading={t('auto.components.settings.OrchestrationPane.ae79504732', 'How to use it')}
         description={t(
           'auto.components.settings.OrchestrationPane.52e0634e2c',
-          'Ask a coordinator agent to use orchestration for handoffs, worktree handovers, and sequential or parallel child agents.'
+          'Ask a coordinator to hand off worktrees or assign agents in sequence or in parallel.'
         )}
         examples={getOrchestrationUsageExamples()}
         resolveIcon={resolveOrchestrationExampleIcon}

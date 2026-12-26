@@ -3,7 +3,11 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { toast } from 'sonner'
-import type { AccountDeletionPreview } from '../../../../../../shared/orca-profiles/account-deletion'
+import {
+  typedEmailMatchesAccount,
+  type AccountDeletionPreview
+} from '../../../../../../shared/orca-profiles/account-deletion'
+import type { OrcaProfileAuthStatus } from '../../../../../../shared/orca-profiles/orca-profiles'
 import { openCloudConsoleHome } from '@/components/settings/accounts/orca/OrcaConsoleRow'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,7 +23,7 @@ import { Input } from '@/components/ui/input'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   AccountDeletionBlockersBox,
   AccountDeletionCheckingBox
@@ -30,18 +34,13 @@ import {
   type AccountDeletionPreviewErrorReason,
   type AccountDeletionSubmitFailure
 } from './DeleteAccountErrorNotices'
+import { appStoreActions } from '@/store/actions'
 
 type PreviewPhase =
   | { kind: 'loading' }
   | { kind: 'blocked'; preview: AccountDeletionPreview }
   | { kind: 'ready'; preview: AccountDeletionPreview }
   | { kind: 'preview-error'; reason: AccountDeletionPreviewErrorReason }
-
-function emailsMatch(typed: string, accountEmail: string): boolean {
-  const normalizedTyped = typed.trim().toLowerCase()
-  const normalizedAccount = accountEmail.trim().toLowerCase()
-  return normalizedAccount.length > 0 && normalizedTyped === normalizedAccount
-}
 
 function previewAnnouncementText(phase: PreviewPhase, t: Translate): string {
   if (phase.kind === 'loading') {
@@ -67,12 +66,30 @@ function previewAnnouncementText(phase: PreviewPhase, t: Translate): string {
   return ''
 }
 
+function signOutOutcomeText(
+  auth: OrcaProfileAuthStatus | undefined,
+  deletedUserId: string,
+  t: Translate
+): string | undefined {
+  if (auth && auth.state !== 'connected') {
+    return t('settings.deleteAccount.toast.description', 'You’re signed out.')
+  }
+  // Another account has taken its place and stays signed in.
+  if (auth?.cloud && auth.cloud.userId !== deletedUserId) {
+    return undefined
+  }
+  return t(
+    'settings.deleteAccount.toast.descriptionSignOutFailed',
+    'Sign out manually to clear this device.'
+  )
+}
+
 function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React.JSX.Element {
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const emailInputId = useId()
-  const authStatus = useAppStore((state) => state.orcaProfileAuthStatus)
-  const signOutCurrentOrcaProfile = useAppStore((state) => state.signOutCurrentOrcaProfile)
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
+  const signOutCurrentOrcaProfile = appStoreActions.signOutCurrentOrcaProfile
   const fallbackEmail = authStatus?.cloud?.email ?? ''
   const consoleOrigin = authStatus?.capabilities?.consoleOrigin
 
@@ -83,14 +100,15 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
   const [openingTeam, setOpeningTeam] = useState(false)
   const previewRequestIdRef = useRef(0)
   // After a post-freeze failure, keep the dialog open to read, then sign out on dismiss/unmount.
-  const signOutOnDismissRef = useRef(false)
+  const signOutOnDismissRef = useRef<string | null>(null)
 
   const finishPendingSignOut = useCallback((): void => {
-    if (!signOutOnDismissRef.current) {
+    const expectedUserId = signOutOnDismissRef.current
+    if (!expectedUserId) {
       return
     }
-    signOutOnDismissRef.current = false
-    void signOutCurrentOrcaProfile({ suppressSuccessToast: true })
+    signOutOnDismissRef.current = null
+    void signOutCurrentOrcaProfile({ suppressSuccessToast: true, expectedUserId })
   }, [signOutCurrentOrcaProfile])
 
   useEffect(() => () => finishPendingSignOut(), [finishPendingSignOut])
@@ -161,14 +179,13 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
     phase.kind === 'ready' &&
     !submitting &&
     !deleteLocked &&
-    emailsMatch(typedEmail, phase.preview.email)
+    typedEmailMatchesAccount(typedEmail, phase.preview.email)
 
   const handleConfirmDelete = async (): Promise<void> => {
     if (phase.kind !== 'ready' || submitting || deleteLocked) {
       return
     }
-    const confirmedEmail = phase.preview.email
-    if (!emailsMatch(typedEmail, confirmedEmail)) {
+    if (!typedEmailMatchesAccount(typedEmail, phase.preview.email)) {
       return
     }
     setSubmitting(true)
@@ -179,19 +196,16 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
       })
       // Handle terminal outcomes even if the dialog unmounted mid-POST (e.g. session invalidation).
       if (result.status === 'deleting') {
-        const signOutResult = await signOutCurrentOrcaProfile({ suppressSuccessToast: true })
+        const signOutResult = await signOutCurrentOrcaProfile({
+          suppressSuccessToast: true,
+          expectedUserId: result.userId
+        })
         if (mountedRef.current) {
           setSubmitting(false)
           onClose()
         }
-        const signedOut = Boolean(signOutResult && signOutResult.auth.state !== 'connected')
         toast.success(t('settings.deleteAccount.toast.title', 'Deleting your Orca account'), {
-          description: signedOut
-            ? t('settings.deleteAccount.toast.description', 'You’re signed out.')
-            : t(
-                'settings.deleteAccount.toast.descriptionSignOutFailed',
-                'Sign out manually to clear this device.'
-              )
+          description: signOutOutcomeText(signOutResult?.auth, result.userId, t)
         })
         return
       }
@@ -199,9 +213,12 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
         if (mountedRef.current) {
           setSubmitting(false)
           setSubmitFailure('after-freeze')
-          signOutOnDismissRef.current = true
+          signOutOnDismissRef.current = result.userId
         } else {
-          void signOutCurrentOrcaProfile({ suppressSuccessToast: true })
+          void signOutCurrentOrcaProfile({
+            suppressSuccessToast: true,
+            expectedUserId: result.userId
+          })
           toast.error(
             t(
               'settings.deleteAccount.error.afterFreezeTitle',
@@ -221,9 +238,6 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
         return
       }
       setSubmitting(false)
-      if (result.status === 'cancelled') {
-        return
-      }
       if (result.status === 'blocked') {
         void loadPreview()
         return

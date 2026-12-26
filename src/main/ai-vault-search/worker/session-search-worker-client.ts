@@ -10,7 +10,7 @@ import {
 import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
 import type { SearchWorkerCommand, SearchWorkerResponse } from './session-search-worker-protocol'
 
-export function sessionSearchWorkerFactory() {
+export function sessionSearchWorkerFactory(options: { reader?: boolean } = {}) {
   const path = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     'session-search-worker-entry.js'
@@ -20,7 +20,10 @@ export function sessionSearchWorkerFactory() {
   }
   return spawnWorkerThread(path, {
     name: 'orca-session-search',
-    resourceLimits: { maxOldGenerationSizeMb: 256 }
+    resourceLimits: {
+      maxYoungGenerationSizeMb: 2,
+      maxOldGenerationSizeMb: options.reader ? 64 : 192
+    }
   })
 }
 
@@ -44,12 +47,13 @@ export class SessionSearchWorkerClient {
 
   constructor(
     private readonly onChange: (value: SearchWorkerResponse) => void = () => undefined,
-    factory: WorkerThreadFactory = sessionSearchWorkerFactory,
+    factory?: WorkerThreadFactory,
     private readonly holdWhenFull = false,
-    private readonly idleTeardownMs = 0
+    private readonly idleTeardownMs = 0,
+    reader = false
   ) {
     this.host = new LazyWorkerThreadHost({
-      factory,
+      factory: factory ?? (() => sessionSearchWorkerFactory({ reader })),
       idleTeardownMs: 0,
       awaitRetirement: true,
       isIdle: () => this.pending.size === 0 && this.held.length === 0,

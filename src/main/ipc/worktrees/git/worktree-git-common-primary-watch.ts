@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
-import type { WatcherProcessSubscription } from '../../filesystem/watcher-process/parcel-watcher-process-subscription'
+import type { WatcherProcessSubscription } from '../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import type {
   WorktreeBasePollEvent,
   WorktreeBaseSubscription,
@@ -209,6 +209,8 @@ export async function startGitCommonPrimaryWatch(
   }
 
   return {
+    isNativeLive: () =>
+      !disposed && watcher !== null && fallback === null && !fallbackFlight.pending(),
     unsubscribe: async () => {
       disposed = true
       unsubscribeBindingChanges()

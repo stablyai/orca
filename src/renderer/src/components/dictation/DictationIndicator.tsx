@@ -6,7 +6,7 @@ import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ArrowUp, Check, CornerDownLeft, Loader2 } from 'lucide-react'
 import { isDictationPillShown } from './dictation-session-machine'
 import { dictationSeparators } from '../../../../shared/speech/dictation/dictation-transcript-spacing'
@@ -57,7 +57,7 @@ export function DictationIndicator({
   onSetupClose,
   ...props
 }: DictationIndicatorProps & DictationSetupProps) {
-  const dictationState = useAppStore((state) => state.dictationState)
+  const dictationState = useAppStoreKey('dictationState')
   if (isDictationPillShown(dictationState)) {
     return <DictationPill {...props} />
   }
@@ -84,7 +84,7 @@ export function DictationPillElapsed({
       aria-hidden
       className={cn(
         'w-9 shrink-0 text-right text-xs tabular-nums text-muted-foreground',
-        warning && 'text-status-warning'
+        warning && 'text-status-warning-text'
       )}
     >
       {formatElapsed(seconds)}
@@ -115,7 +115,7 @@ function useElapsedSeconds(running: boolean): number {
 
 // The paired web client has no catalog; its host caps itself.
 function useIsCloudModel(): boolean {
-  const modelId = useAppStore((state) => state.settings?.voice?.sttModel)
+  const modelId = useAppStoreKey('settings', (settings) => settings?.voice?.sttModel)
   const [cloud, setCloud] = useState(false)
   useEffect(() => {
     let current = true
@@ -248,9 +248,12 @@ export function DictationPillFinishButton({
 
 function DictationPill({ captureLive, anchor, failure, queued, cleanup }: DictationIndicatorProps) {
   const t = useTranslate()
-  const dictationState = useAppStore((state) => state.dictationState)
-  const liveText = useAppStore((state) => state.liveText)
-  const isHoldMode = useAppStore((state) => state.settings?.voice?.dictationMode === 'hold')
+  const dictationState = useAppStoreKey('dictationState')
+  const liveText = useAppStoreKey('liveText')
+  const isHoldMode = useAppStoreKey(
+    'settings',
+    (settings) => settings?.voice?.dictationMode === 'hold'
+  )
   const cloudModel = useIsCloudModel()
 
   const finishing = dictationState === 'stopping'
@@ -297,7 +300,7 @@ function DictationPill({ captureLive, anchor, failure, queued, cleanup }: Dictat
       className={cn(failedKind && 'border-destructive/40')}
     >
       {failedKind ? (
-        <DictationPillFailure kind={failedKind} />
+        <DictationPillFailure kind={failedKind} anchor={anchor} />
       ) : (
         <>
           <DictationPillCloseButton label={cancelLabel} />

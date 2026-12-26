@@ -1,29 +1,12 @@
 import { app } from 'electron'
 import { dirname, resolve } from 'node:path'
-import { isSameUserDataPathAsync } from '../../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
-import { macCoordinationRoot } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { spawnProcess } from '@orca/process-host'
-import { applyBackgroundActivationPolicy } from './foreground-activation-policy'
+import {
+  applyBackgroundActivationPolicy,
+  isOrcadSidecarLaunch
+} from './foreground-activation-policy'
 
-export async function shouldHandOffServeDesktopActivation(options: {
-  isServeMode: boolean
-  isPackaged: boolean
-  userDataPath: string
-  platform?: NodeJS.Platform
-}): Promise<boolean> {
-  return (
-    (options.platform ?? process.platform) === 'darwin' &&
-    options.isPackaged &&
-    options.isServeMode &&
-    !(await isSameUserDataPathAsync(
-      options.userDataPath,
-      macCoordinationRoot(app.getPath('home')),
-      'darwin'
-    ))
-  )
-}
-
-/** LaunchServices can route desktop opens to a background bundle instance; hand them to the desktop profile. */
+/** macOS 27 LaunchServices routes opens to the first registered bundle instance, even an SSH-started sidecar or a server on its own profile. Hand them to a fresh desktop instance instead of revealing that profile. */
 export function handOffToDesktopApp(
   args: readonly string[],
   options: {
@@ -31,17 +14,16 @@ export function handOffToDesktopApp(
     executablePath?: string
     reapplyActivationPolicy?: () => void
     env?: Readonly<Record<string, string | undefined>>
-    userRequested?: true
   } = {}
 ): void {
   if ((options.platform ?? process.platform) !== 'darwin') {
     return
   }
-  // Only an explicit OS open can override a production host’s background launch; E2E remains isolated.
-  if (!isAutomatedLaunch(options.env ?? process.env, options.userRequested === true)) {
-    launchDesktopInstance(args, options.executablePath, macCoordinationRoot(app.getPath('home')))
+  // Empty launch environments drop automation flags and would start the user's real profile; suppress that launch.
+  if (!isAutomatedLaunch(options.env ?? process.env)) {
+    launchDesktopInstance(args, options.executablePath)
   }
-  // Handling an open can promote the background host into the Dock.
+  // Handling an open promotes this process into the Dock; restore its background policy afterward.
   if (options.reapplyActivationPolicy) {
     options.reapplyActivationPolicy()
   } else {
@@ -49,15 +31,11 @@ export function handOffToDesktopApp(
   }
 }
 
-function launchDesktopInstance(
-  args: readonly string[],
-  executablePath: string | undefined,
-  userDataPath: string
-): void {
+function launchDesktopInstance(args: readonly string[], executablePath: string | undefined): void {
   const bundlePath = resolve(dirname(executablePath ?? app.getPath('exe')), '..', '..')
   const child = spawnProcess({
     program: '/usr/bin/open',
-    args: ['-n', bundlePath, '--args', `--user-data-dir=${userDataPath}`, ...args],
+    args: ['-n', bundlePath, ...(args.length > 0 ? ['--args', ...args] : [])],
     // open inherits this environment into the app; empty matches a Dock launch.
     env: {},
     detached: true,
@@ -69,46 +47,37 @@ function launchDesktopInstance(
   child.unref()
 }
 
-function isAutomatedLaunch(
-  env: Readonly<Record<string, string | undefined>>,
-  userRequested: boolean
-): boolean {
+function isAutomatedLaunch(env: Readonly<Record<string, string | undefined>>): boolean {
+  // `orca serve` runs with ORCA_BACKGROUND_LAUNCH=1 in production too, and hands off only user opens.
   return (
-    (env.ORCA_BACKGROUND_LAUNCH === '1' && !userRequested) ||
+    (env.ORCA_BACKGROUND_LAUNCH === '1' && isOrcadSidecarLaunch(env)) ||
     Object.keys(env).some((key) => key.startsWith('ORCA_E2E_') && Boolean(env[key]))
   )
 }
 
-type DesktopHandoffRequest = { userRequested?: true }
-
-/** Batch AppKit open-file events into one desktop launch. */
+/** Batch AppKit open-file events into one desktop launch; one launch per file would create duplicate processes. */
 export function createDesktopHandoff(options: {
+  canHandOff: () => boolean
   drainArguments: () => string[]
-  canHandOff?: () => boolean
-  handOff?: (args: readonly string[], request: DesktopHandoffRequest) => void
-}): (request?: DesktopHandoffRequest) => void {
+  handOff?: (args: readonly string[]) => void
+}): () => void {
   const handOff = options.handOff ?? handOffToDesktopApp
   let scheduled = false
-  let userRequested = false
-  return (request = {}) => {
-    userRequested ||= request.userRequested === true
+  return () => {
     if (scheduled) {
       return
     }
     scheduled = true
     setImmediate(() => {
       scheduled = false
-      const request: DesktopHandoffRequest = userRequested ? { userRequested: true } : {}
-      userRequested = false
-      if (options.canHandOff?.() === false) {
-        return
+      if (options.canHandOff()) {
+        handOff(options.drainArguments())
       }
-      handOff(options.drainArguments(), request)
     })
   }
 }
 
-/** Drains the background host’s buffered open into the desktop app’s launch arguments. */
+/** Drains what this process buffered from an open into the desktop app's launch arguments. */
 export function desktopHandoffArguments(pending: {
   deepLinks: { drainArguments: () => string[] }
   pluginInstallLinks: { consume: () => string | null }

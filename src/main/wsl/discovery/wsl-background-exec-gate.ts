@@ -12,6 +12,7 @@ import {
   UNRESOLVED_WSL_DEFAULT,
   type WslDefaultDistro
 } from './wsl-default-distro'
+import { noteWslDefaultDistroWoken } from './wsl-default-distro-woken'
 
 // A user act for a default distro Orca couldn't name; its gated runs pass, nothing else's do.
 const UNRESOLVED_DEFAULT_DISTRO = '\u0000unresolved-default'
@@ -27,10 +28,12 @@ async function resolveWslExecDistro(distro: string | null | undefined): Promise<
 
 /**
  * Why a background `wsl.exe` run in `distro` (null: the default) must not start now, or null when
- * it may. Any `-d`/`--exec` boots a stopped distro (E9); a user act for that distro passes.
+ * it may. Any `-d`/`--exec` boots a stopped distro; a user act for that distro passes.
  */
 export async function blockedWslDistroForExec(
-  distro: string | null | undefined
+  distro: string | null | undefined,
+  /** `fresh`: only a running list read from now on counts, for a later step of the same work. */
+  options: { fresh?: boolean } = {}
 ): Promise<BlockedWslDistro | null> {
   const target = await resolveWslExecDistro(distro)
   if (target === UNRESOLVED_WSL_DEFAULT) {
@@ -39,7 +42,9 @@ export async function blockedWslDistroForExec(
       ? null
       : { distro: DEFAULT_DISTRO_LABEL, state: 'unverifiable' }
   }
-  return target ? blockedWslDistroForPath('', target) : null
+  return target
+    ? blockedWslDistroForPath('', target, options.fresh ? { leaseMs: 0, fresh: true } : {})
+    : null
 }
 
 /** Throws WslDistroStoppedError/WslDistroUnverifiableError when `blockedWslDistroForExec` refuses. */
@@ -60,7 +65,7 @@ export async function assertWslDistroRunningForExec(
 
 /**
  * A terminal launch someone asked for runs as a user act on its distro (null: the default); a
- * passive restore (#35813) or a non-WSL launch runs as-is, so the E9 gates apply to it.
+ * passive restore (#35813) or a non-WSL launch runs as-is, so the background gates apply to it.
  */
 export function runAsWslLaunchUserAct<T>(
   launch: { isWsl: boolean; passiveRestore: boolean; distro: string | null | undefined },
@@ -79,7 +84,10 @@ export async function runAsWslExecUserAct<T>(
   const target = await resolveWslExecDistro(distro)
   const run = (): Promise<T> =>
     target === UNRESOLVED_WSL_DEFAULT
-      ? runScopedWslUserAct(UNRESOLVED_DEFAULT_DISTRO, act)
+      ? // A held "stopped" for the default's own name must end once the act may have started it.
+        runScopedWslUserAct(UNRESOLVED_DEFAULT_DISTRO, act).finally(
+          () => void noteWslDefaultDistroWoken().catch(() => {})
+        )
       : runAsWslUserAct(target, act)
   // An unnamed act pins its default, so gates and the hook relay inside it name the same distro.
   return distro?.trim() ? run() : runWithWslDefaultDistro(target, run)
