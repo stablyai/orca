@@ -47,51 +47,16 @@ function Events({ hostId, client }: { hostId: string; client: RpcClient }) {
   return null
 }
 
-function Board({ catalog }: { catalog: RearCatalog }) {
-  const t = useMobileTranslation()
-  const { sources, usage } = catalog
-  const ids = useMemo(() => sources.map((source) => source.hostId), [sources])
-  const hosts = useMemo(() => ids.map((id) => ({ id })), [ids])
-  const clients = useAllHostClients(ids, { closeUnusedOnRelease: true })
-  const hostStates = useMemo(
-    () => Object.fromEntries(clients.map((host) => [host.hostId, host.state])),
-    [clients]
-  )
-  const isLive = useCallback(
-    (id: string, at: number) => {
-      const since = clients.find((host) => host.hostId === id)?.client.getLastConnectedAt()
-      return since != null && at >= since
-    },
-    [clients]
-  )
-  const worktreeInfo = useHomeWorktreeInfo(clients, isLive, true, hostStates)
-  const now = useNow(15000)
-  const status = useMemo(
-    () => rearStatus({ hosts, hostStates, worktreeInfo, now }),
-    [hosts, hostStates, worktreeInfo, now]
-  )
-  const [showTasks, setShowTasks] = useState(false)
-  const [selected, setSelected] = useState(0)
-  useEffect(() => {
-    if (selected === 0) {
-      return
-    }
-    const timer = setTimeout(() => setSelected(0), 12000)
-    return () => clearTimeout(timer)
-  }, [selected])
-  const [landscape, setLandscape] = useState(true)
-  const usageHost = clients.find((client) => client.hostId === usage?.hostId)
-  const rejected = useMemo(
-    () =>
-      new Set(
-        clients
-          .filter((host) => host.pairingRejected || host.state === 'auth-failed')
-          .map((host) => host.hostId)
-      ),
-    [clients]
-  )
-  const usageRejected = usage !== undefined && rejected.has(usage.hostId)
-  const { rows, live, total } = status
+type TaskStatus = ReturnType<typeof rearStatus>
+
+// Save counts even while the quota tab is showing.
+function useTaskCounts(
+  sources: RearCatalog['sources'],
+  status: TaskStatus,
+  rejected: ReadonlySet<string>,
+  now: number
+) {
+  const { rows, live } = status
   const { last, remember } = useRearReadings(sources, 'tasks', now)
   useEffect(() => {
     for (const source of sources) {
@@ -119,25 +84,29 @@ function Board({ catalog }: { catalog: RearCatalog }) {
   const done = status.done + prior.reduce((sum, entry) => sum + entry.done, 0)
   const count = rows.length + prior.reduce((sum, entry) => sum + entry.total, 0)
   const hasCounts = live > 0 || cachedAt !== null
+  return { running, waiting, done, count, hasCounts, cachedAt }
+}
+
+function TaskFocus({
+  rows,
+  cachedAt,
+  empty
+}: {
+  rows: TaskStatus['rows']
+  cachedAt: number | null
+  empty: string
+}) {
+  const t = useMobileTranslation()
+  const [selected, setSelected] = useState(0)
+  useEffect(() => {
+    if (selected === 0) {
+      return
+    }
+    const timer = setTimeout(() => setSelected(0), 12000)
+    return () => clearTimeout(timer)
+  }, [selected])
   const index = selected < rows.length ? selected : 0
   const row = rows[index]
-  const connecting = clients.some(
-    ({ state }) => state === 'connecting' || state === 'handshaking' || state === 'reconnecting'
-  )
-  const pending = clients.some(
-    ({ state, hostId }) => state === 'connected' && !worktreeInfo[hostId]
-  )
-  const empty = !catalog.paired
-    ? t('rear.pair', 'Pair in Orca Rear')
-    : !total
-      ? t('rear.offline', 'Offline')
-      : rejected.size > 0
-        ? t('rear.repair', 'Pair again')
-        : live
-          ? t('rear.idle', 'No agents')
-          : pending || connecting
-            ? t('rear.connecting', 'Connecting…')
-            : t('rear.offline', 'Offline')
   const title = !row
     ? cachedAt !== null
       ? t('rear.cached', 'Cached {{time}}', { time: readingTime(cachedAt) })
@@ -160,6 +129,96 @@ function Board({ catalog }: { catalog: RearCatalog }) {
             ? colors.agentQuestionText
             : colors.textSecondary
   return (
+    <Pressable
+      style={styles.hero}
+      onPress={() => setSelected((index + 1) % Math.max(1, rows.length))}
+      disabled={rows.length < 2}
+    >
+      {row && (
+        <View style={styles.line}>
+          <Text numberOfLines={1} style={styles.agent} maxFontSizeMultiplier={1.15}>
+            {row.name}
+          </Text>
+          {rows.length > 1 && (
+            <Text style={styles.meta} maxFontSizeMultiplier={1.15}>
+              {index + 1} / {rows.length} ›
+            </Text>
+          )}
+        </View>
+      )}
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        maxFontSizeMultiplier={1.15}
+        style={[styles.title, { color: ink }]}
+      >
+        {title}
+      </Text>
+    </Pressable>
+  )
+}
+
+function Board({ catalog }: { catalog: RearCatalog }) {
+  const t = useMobileTranslation()
+  const { sources, usage } = catalog
+  const ids = useMemo(() => sources.map((source) => source.hostId), [sources])
+  const hosts = useMemo(() => ids.map((id) => ({ id })), [ids])
+  const clients = useAllHostClients(ids, { closeUnusedOnRelease: true })
+  const hostStates = useMemo(
+    () => Object.fromEntries(clients.map((host) => [host.hostId, host.state])),
+    [clients]
+  )
+  const isLive = useCallback(
+    (id: string, at: number) => {
+      const since = clients.find((host) => host.hostId === id)?.client.getLastConnectedAt()
+      return since != null && at >= since
+    },
+    [clients]
+  )
+  const worktreeInfo = useHomeWorktreeInfo(clients, isLive, true, hostStates)
+  const now = useNow(15000)
+  const status = useMemo(
+    () => rearStatus({ hosts, hostStates, worktreeInfo, now }),
+    [hosts, hostStates, worktreeInfo, now]
+  )
+  const [showTasks, setShowTasks] = useState(false)
+  const [landscape, setLandscape] = useState(true)
+  const usageHost = clients.find((client) => client.hostId === usage?.hostId)
+  const rejected = useMemo(
+    () =>
+      new Set(
+        clients
+          .filter((host) => host.pairingRejected || host.state === 'auth-failed')
+          .map((host) => host.hostId)
+      ),
+    [clients]
+  )
+  const usageRejected = usage !== undefined && rejected.has(usage.hostId)
+  const { rows, live, total } = status
+  const { running, waiting, done, count, hasCounts, cachedAt } = useTaskCounts(
+    sources,
+    status,
+    rejected,
+    now
+  )
+  const connecting = clients.some(
+    ({ state }) => state === 'connecting' || state === 'handshaking' || state === 'reconnecting'
+  )
+  const pending = clients.some(
+    ({ state, hostId }) => state === 'connected' && !worktreeInfo[hostId]
+  )
+  const empty = !catalog.paired
+    ? t('rear.pair', 'Pair in Orca Rear')
+    : !total
+      ? t('rear.offline', 'Offline')
+      : rejected.size > 0
+        ? t('rear.repair', 'Pair again')
+        : live
+          ? t('rear.idle', 'No agents')
+          : pending || connecting
+            ? t('rear.connecting', 'Connecting…')
+            : t('rear.offline', 'Offline')
+  return (
     <View
       style={styles.root}
       onLayout={({ nativeEvent: { layout } }) => setLandscape(layout.width > layout.height)}
@@ -174,7 +233,7 @@ function Board({ catalog }: { catalog: RearCatalog }) {
           visible={!showTasks}
           source={usage}
           rejected={usageRejected}
-          host={usageHost?.state === 'connected' ? usageHost : undefined}
+          host={usageRejected ? undefined : usageHost}
           now={now}
           unavailable={
             !catalog.paired
@@ -241,32 +300,7 @@ function Board({ catalog }: { catalog: RearCatalog }) {
                   </Text>
                 </Pressable>
               </View>
-              <Pressable
-                style={styles.hero}
-                onPress={() => setSelected((index + 1) % Math.max(1, rows.length))}
-                disabled={rows.length < 2}
-              >
-                {row && (
-                  <View style={styles.line}>
-                    <Text numberOfLines={1} style={styles.agent} maxFontSizeMultiplier={1.15}>
-                      {row.name}
-                    </Text>
-                    {rows.length > 1 && (
-                      <Text style={styles.meta} maxFontSizeMultiplier={1.15}>
-                        {index + 1} / {rows.length} ›
-                      </Text>
-                    )}
-                  </View>
-                )}
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  maxFontSizeMultiplier={1.15}
-                  style={[styles.title, { color: ink }]}
-                >
-                  {title}
-                </Text>
-              </Pressable>
+              <TaskFocus rows={rows} cachedAt={cachedAt} empty={empty} />
               {hasCounts ? (
                 <View style={styles.line}>
                   <Text style={styles.meta} maxFontSizeMultiplier={1.1}>

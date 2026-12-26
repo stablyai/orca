@@ -9,10 +9,11 @@ import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { paletteForScheme, radii, spacing, type } from '../theme/mobile-theme'
+import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { PinButton, RearPanel } from './RearPanel'
 import { cachedGroups, readingTime } from './rear-cache'
-import type { RearSource } from './rear-storage'
+import { rearSession, type RearSource } from './rear-storage'
 import { useRearReadings } from './use-rear-readings'
 import {
   rearUsage,
@@ -251,19 +252,20 @@ export function RearUsageCard({
   visible: boolean
   source: RearSource | undefined
   rejected: boolean
-  host: { hostId: string; client: RpcClient } | undefined
+  host: { state: ConnectionState; client: RpcClient } | undefined
   now: number
   unavailable: string
   onTasks: () => void
   waiting: number
 }) {
   const t = useMobileTranslation()
+  const connected = host?.state === 'connected'
   const { snapshot, live, readAt, refreshing, refreshUsage, invalidSnapshot, error } =
     useMobileAccountsSnapshot({
       hostId: source?.hostId ?? '',
-      client: host?.client ?? null,
-      connState: host ? 'connected' : 'disconnected',
-      lastConnectedAt: host?.client.getLastConnectedAt() ?? null
+      client: connected ? host.client : null,
+      connState: host?.state ?? 'disconnected',
+      lastConnectedAt: connected ? host.client.getLastConnectedAt() : null
     })
   const [period, setPeriod] = useState<number | null>(null)
   const sources = useMemo(() => (source ? [source] : []), [source])
@@ -283,6 +285,19 @@ export function RearUsageCard({
   if (!visible) {
     return null
   }
+  function refresh() {
+    if (!source || !host || rejected || rearSession(source.hostId) !== source.session) {
+      return
+    }
+    if (host.state === 'reconnecting') {
+      // Retry the existing connection early. A successful reconnect resubscribes to usage.
+      host.client.notifyForeground('focus')
+    } else if (connected) {
+      void refreshUsage()
+    }
+  }
+  const busy = refreshing || host?.state === 'connecting' || host?.state === 'handshaking'
+  const canRefresh = !busy && (connected || host?.state === 'reconnecting')
   const cached = !invalid && !current && source ? last(source) : null
   const groups = invalid ? [] : (current ?? cachedGroups(cached?.data, now))
   const codex = groups.find((group) => group.provider === 'codex')?.meters ?? []
@@ -331,17 +346,17 @@ export function RearUsageCard({
           </Text>
         </Pressable>
         <Pressable
-          disabled={!host || refreshing}
+          disabled={!canRefresh}
           accessibilityRole="button"
           accessibilityLabel={t('rear.refresh', 'Refresh')}
           hitSlop={spacing.xs}
           style={styles.refresh}
-          onPress={() => void refreshUsage()}
+          onPress={refresh}
         >
-          {refreshing ? (
+          {busy ? (
             <ActivityIndicator color={colors.textSecondary} size={15} />
           ) : (
-            <RefreshCw size={15} color={colors.textSecondary} />
+            <RefreshCw size={15} color={canRefresh ? colors.textSecondary : colors.textMuted} />
           )}
         </Pressable>
       </View>
@@ -364,7 +379,7 @@ export function RearUsageCard({
       ) : (
         <View style={styles.empty}>
           <Text style={styles.emptyText} maxFontSizeMultiplier={1.1}>
-            {!host
+            {!connected
               ? unavailable
               : error || invalid
                 ? t('rear.unavailable', 'Unavailable')
