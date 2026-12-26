@@ -29,6 +29,7 @@ import type {
   TerminalTurnStopTarget,
   TerminalTurnStops
 } from '../stop/terminal-turn-stops'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { TerminalViews } from '../view/terminal-views-contract'
 import type { TerminalInputHolds } from '../wait/terminal-input-holds'
 import type { WaitBlockedChecks } from '../wait/wait-blocked-checks'
@@ -120,6 +121,7 @@ export type TerminalInput = {
 }
 
 export type TerminalInputDeps = {
+  mainSurfaces: MainSurfaces
   host: RuntimeHost
   orchestration: RuntimeOrchestration
   records: TerminalRecords
@@ -152,7 +154,6 @@ export type TerminalInputDeps = {
 /** What the runtime service offers its callers from here. */
 export const TERMINAL_INPUT_API = [
   'assertTerminalPromptBinding',
-  'composerHoldsUnsentText',
   'evaluateLaunchDraftPluginHook',
   'forgetTerminalAgentPromptRequest',
   'getTerminalInteractiveWait',
@@ -161,7 +162,6 @@ export const TERMINAL_INPUT_API = [
   'observeTerminalAgentPrompt',
   'readOpenCodeStartupPromptOwner',
   'readTerminalPersonHold',
-  'readUnsentText',
   'registerCarriedLaunchPromptDelivery',
   'sendTerminal',
   'sendTerminalAgentPrompt',

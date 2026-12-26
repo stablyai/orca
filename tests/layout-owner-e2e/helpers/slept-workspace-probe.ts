@@ -1,9 +1,9 @@
 // Require deliberately slept workspaces to stay cold in both renderer PTYs and host state (#10205).
 import type { Locator, Page } from '@stablyai/playwright-test'
 import { expect } from '@stablyai/playwright-test'
-import { ensureTerminalVisible } from './store'
+import { ensureTerminalVisible } from '../../e2e/desktop/renderer-probes/store'
 import { waitForActivePanePtyId, waitForActiveTerminalManager } from './terminal'
-import { dismissSetupScriptPrompts } from './sidebar-setup-prompt'
+import { dismissSetupScriptPrompts } from '../../e2e/workspaces/sidebar/sidebar-setup-prompt'
 
 export type WorkspaceSample = {
   livePtyCount: number
