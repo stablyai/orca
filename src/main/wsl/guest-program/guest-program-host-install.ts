@@ -7,8 +7,8 @@ import { dfAvailableKb } from '../../managed-server/host-state/remote-filesystem
 import { halfSpeed, HALF_SPEED_CHUNK_BYTES } from '../../managed-server/install/half-speed-read'
 import { isGlibcBelow } from '../../managed-server/install/pinned-runtime-host-target'
 import { probeLinuxLibc, UnidentifiedHostLibcError } from '../../node-runtime/linux-libc-probe'
-import { BunAotDownloadError } from '../../runtime/bun-aot-runtime-stream'
-import { guestHelpersSelection } from '../../runtime/linux-server-selection'
+import { BunAotDownloadError } from '../../bun-runtime/bun-aot-runtime-stream'
+import { guestHelpersFileSelection } from '../../bun-runtime/linux-server-selection'
 import {
   downloadGuestHelpers,
   findGuestHelpers,
@@ -33,6 +33,12 @@ const HOST_RESERVE_KB = 1024 * 1024
 const running = new Set<string>()
 /** One install try per host and app start; what failed once would likely fail again. */
 const settled = new Set<string>()
+/** Hosts seen with the program during this app start. */
+const installed = new Set<string>()
+
+export function hasGuestHelpers(host: GuestHelpersHost): boolean {
+  return installed.has(host.key)
+}
 
 export function prepareGuestHelpersInBackground(host: GuestHelpersHost): void {
   if (running.has(host.key) || settled.has(host.key)) {
@@ -55,7 +61,7 @@ async function prepare(host: GuestHelpersHost): Promise<GuestHelperSkipReason | 
   if (typeof found === 'string' || !found) {
     return found
   }
-  if (guestHelpersSelection() !== 'on' || !(await host.mayRun())) {
+  if (guestHelpersFileSelection() !== 'on' || !(await host.mayRun())) {
     return null
   }
   const probe = await runOnHost(host, guestHelpersProbeScript(host.homeDir, found))
@@ -65,6 +71,7 @@ async function prepare(host: GuestHelpersHost): Promise<GuestHelperSkipReason | 
   const [kernel, cpu, presence, df] = probe.stdout.trim().split('\n')
   if (presence === 'present') {
     settled.add(host.key)
+    installed.add(host.key)
     return null
   }
   const refusal =
@@ -153,6 +160,7 @@ async function install(
     }
     return reason
   }
+  installed.add(host.key)
   trackGuestHelperOnce(host.key, {
     phase: 'installed',
     host: host.kind,
@@ -163,7 +171,7 @@ async function install(
 }
 
 /** `code` is null when the command did not end by itself. */
-async function runOnHost(
+export async function runOnHost(
   host: GuestHelpersHost,
   script: string,
   stdinPath?: string

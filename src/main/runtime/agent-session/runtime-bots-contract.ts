@@ -130,7 +130,6 @@ export const RUNTIME_BOTS_API = [
   'botCloudAuth',
   'botItems',
   'botLinkedSkillsFolderOfHome',
-  'botSessions',
   'botShares',
   'botWork',
   'bots',

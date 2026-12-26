@@ -5,7 +5,10 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { loadXtermHeadless, loadXtermSerialize } from './headless-xterm-lazy'
 import { activateOrcaTerminalUnicodeProvider } from '../../../shared/terminal/appearance/terminal-unicode-provider'
 import { advancePreScannedPartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
-import { CONPTY_DA1_RESPONSE } from '../../../shared/terminal/protocol/queries/conpty-device-attributes'
+import {
+  CONPTY_DA1_RESPONSE,
+  CONPTY_DA1_RESPONSE_WITHOUT_SIXEL
+} from '../../../shared/terminal/protocol/queries/conpty-device-attributes'
 import { resizeLikeOwnPty } from './conpty-reflow-viewport'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
@@ -120,14 +123,15 @@ export class HeadlessEmulator {
   }
 
   /** ConPTY 1.22+ blocks at spawn awaiting a DA1 reply. */
-  installConptyPrimaryDeviceAttributesOverride(): void {
+  installConptyPrimaryDeviceAttributesOverride(rendersInlineImages: () => boolean): void {
     if (this.conptyDa1OverrideInstalled) {
       return
     }
     this.conptyDa1OverrideInstalled = true
     installDeviceAttributesResponder({
       parser: this.terminal.parser,
-      response: CONPTY_DA1_RESPONSE,
+      response: () =>
+        rendersInlineImages() ? CONPTY_DA1_RESPONSE : CONPTY_DA1_RESPONSE_WITHOUT_SIXEL,
       reply: (data) => this.emitQueryReply(data)
     })
   }

@@ -14,6 +14,7 @@ import {
 } from '../../persistence/persistence-test-harness'
 import {
   claudeAcct,
+  finishCodexHistoryPasses,
   makeClaude,
   makeCodex,
   seedCodex,
@@ -46,6 +47,7 @@ describe('host account pick provenance', () => {
   })
 
   afterEach(async () => {
+    await finishCodexHistoryPasses()
     await closeTestStores()
     if (previousUserDataPath === undefined) {
       delete process.env.ORCA_USER_DATA_PATH
@@ -160,6 +162,7 @@ describe('host account pick provenance', () => {
 
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     await codex.selectAccount('a')
+    await runtimeHome.prepareAccountHistory(homeA)
     rmSync(homeA, { recursive: true, force: true })
     runtimeHome.syncForCurrentSelection()
     expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({

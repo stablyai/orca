@@ -96,13 +96,16 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-function submitReview(base: string): ReturnType<typeof createHostedReview> {
+function submitReview(
+  base: string,
+  head = 'refs/heads/Feature'
+): ReturnType<typeof createHostedReview> {
   return createHostedReview(
     repoPath,
     {
       provider: 'gitea',
       base,
-      head: 'refs/heads/Feature',
+      head,
       title: 'Review refs'
     },
     'local'
@@ -128,6 +131,26 @@ it.each([
 ])('rejects %s without submitting a review', async (base, reason) => {
   expect(await submitReview(base)).toMatchObject({ ok: false, reason })
   expect(submissions).toEqual([])
+})
+
+it('submits the name on the server for a branch renamed after its push', async () => {
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repoPath, stdio: 'pipe' })
+  git('switch', '-c', 'pushed')
+  git('update-ref', 'refs/remotes/origin/pushed', 'HEAD')
+  git('branch', '--set-upstream-to=origin/pushed')
+  git('branch', '-m', 'renamed')
+  onTestFinished(() => {
+    git('switch', 'Feature')
+  })
+
+  expect(await submitReview('main', 'refs/heads/renamed')).toMatchObject({ ok: true })
+  expect(submissions).toEqual([expect.objectContaining({ base: 'main', head: 'pushed' })])
+
+  submissions = []
+  git('branch', '-c', 'renamed', 'copy')
+  git('switch', 'copy')
+  expect(await submitReview('main', 'refs/heads/copy')).toMatchObject({ ok: true })
+  expect(submissions).toEqual([expect.objectContaining({ base: 'main', head: 'copy' })])
 })
 
 it('recovers a just-merged PR against the submitted HEAD if the checkout moves', async () => {

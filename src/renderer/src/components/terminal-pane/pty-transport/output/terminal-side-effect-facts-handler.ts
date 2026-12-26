@@ -83,6 +83,8 @@ type TerminalSideEffectFactConsumerCallbacks = {
   /** DECSET 2031 withdrawal observed by main's tracker. Clears the pane's
    *  subscription registry so later theme flips stop pushing CSI 997. */
   onMode2031Unsubscribe?: () => void
+  /** The replay on register names a subscription made before this consumer. */
+  onMode2031Restored?: () => void
   /** The host saw the tracked foreground agent exit, which may print nothing. */
   onForegroundChanged?: () => void
   onRuntimeInput?: () => void
@@ -93,6 +95,8 @@ type ConsumerEntry = {
   getOwnerAgentType?: () => AgentType | undefined
   /** Last applied live-title sequence; snapshots at/before it cannot regress title state. */
   lastLiveTitleSeq: number | null
+  /** A replay at/before a live withdrawal cannot revive the subscription. */
+  lastMode2031EndSeq: number | null
 }
 
 const consumersByPtyId = new Map<string, ConsumerEntry>()
@@ -190,7 +194,13 @@ function applyBatches(
         continue
       }
       if (batch.replay) {
-        // Replay restores only titles, never historical attention; reject titles older than the latest live sequence.
+        if (
+          (entry.lastMode2031EndSeq === null || batch.seq > entry.lastMode2031EndSeq) &&
+          batch.facts.some((fact) => fact.kind === '2031-subscribe')
+        ) {
+          entry.callbacks.onMode2031Restored?.()
+        }
+        // Otherwise replay restores only titles, never historical attention; reject titles older than the latest live sequence.
         if (entry.lastLiveTitleSeq !== null && batch.seq <= entry.lastLiveTitleSeq) {
           continue
         }
@@ -212,6 +222,9 @@ function applyBatches(
           flushConsumerTitle(entry)
         }
         flushBatchedRuntimePaneTitleWrites()
+        if (fact.kind === '2031-unsubscribe') {
+          entry.lastMode2031EndSeq = batch.seq
+        }
         applyLiveNonTitleFact(entry, fact)
       }
     }
@@ -288,7 +301,8 @@ export function registerTerminalSideEffectFactConsumer(
   const entry: ConsumerEntry = {
     callbacks: options.callbacks,
     getOwnerAgentType: options.getOwnerAgentType,
-    lastLiveTitleSeq: null
+    lastLiveTitleSeq: null,
+    lastMode2031EndSeq: null
   }
   consumersByPtyId.set(options.ptyId, entry)
   // Why before the snapshot request: draining live facts sets lastLiveTitleSeq, so the async title replay is correctly dropped as stale.

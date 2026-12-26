@@ -63,6 +63,5 @@ export const RUNTIME_PROJECTS_API = [
   'repositories',
   'resolveCallerParentForAnotherStore',
   'resolveLineageForWorktreeCreate',
-  'searchRepoRefs',
-  'stopTerminalsForProject'
+  'searchRepoRefs'
 ] as const

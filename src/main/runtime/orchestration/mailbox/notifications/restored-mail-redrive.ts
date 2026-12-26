@@ -306,7 +306,7 @@ export function createRuntimeRestoredMailRedrive(deps: {
       if (sessionId === undefined) {
         return 'none'
       }
-      if (host.agentRunning(sessionId)) {
+      if (host.reads.agentRunning(sessionId)) {
         return 'running'
       }
       if (canResumeEvictedIdleChat(host, sessionId, handle)) {

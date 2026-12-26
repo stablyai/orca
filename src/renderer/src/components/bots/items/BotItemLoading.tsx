@@ -8,7 +8,7 @@ import {
   BOT_ITEM_RAIL_OVER,
   BOT_ITEM_RAIL_ROW,
   BOT_ITEM_RAIL_UNDER
-} from './bot-item-activity-rail'
+} from './activity/bot-item-activity-rail'
 
 const BAR =
   'block max-w-full animate-pulse rounded bg-muted-foreground/15 motion-reduce:animate-none'

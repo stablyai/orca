@@ -212,6 +212,8 @@ function writeLanded(comments: readonly PRComment[], write: PrCommentWrite): boo
 }
 
 type CommentsRead = { comments: PRComment[] | null; order: number }
+/** `commentId`: the comment the write created; absent for other writes. */
+type CommentWriteResult = CommentsRead & { commentId?: number }
 
 // Re-reads issued per details entry, and the latest one accepted: two writes' re-reads can land out of order.
 const commentReads = new Map<string, { issued: number; accepted: number }>()
@@ -249,7 +251,7 @@ function acceptCommentsRead(queryClient: QueryClient, key: QueryKey, read: Comme
 // A comment write re-reads only the comments: one host GitHub call instead of the whole PR.
 export const prCommentWrite = defineHostMutation({
   offline: 'draft',
-  send: async (client: RpcClient, vars: PrCommentWriteVars): Promise<CommentsRead> => {
+  send: async (client: RpcClient, vars: PrCommentWriteVars): Promise<CommentWriteResult> => {
     // The settle helpers report a dropped reply as a failure; keep its identity so a write the host may have
     // applied is settled by `confirm` instead of being rolled back as refused.
     let lost: Error | null = null
@@ -271,11 +273,12 @@ export const prCommentWrite = defineHostMutation({
     if (!outcome.ok) {
       throw lost ?? new Error(outcome.error)
     }
-    return readComments(client, vars).catch(() => ({ comments: null, order: 0 }))
+    const read = await readComments(client, vars).catch(() => ({ comments: null, order: 0 }))
+    return { ...read, commentId: outcome.commentId }
   },
   // A lost reply is settled by what the host's comments show, never by sending again. Resolve, edit and delete
   // leave a mark that can be checked; a new comment has no id yet, so its outcome stays unknown and the text stays.
-  confirm: async (client: RpcClient, vars: PrCommentWriteVars): Promise<CommentsRead> => {
+  confirm: async (client: RpcClient, vars: PrCommentWriteVars): Promise<CommentWriteResult> => {
     const read = await readComments(client, vars).catch(() => null)
     const landed = read?.comments ? writeLanded(read.comments, vars.write) : undefined
     if (landed === false) {

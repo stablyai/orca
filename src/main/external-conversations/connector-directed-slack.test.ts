@@ -15,7 +15,7 @@ import { postConnectorReply, type ConnectorReplyBody } from '../connector-cloud/
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { CONNECTOR_METHODS } from '../runtime/rpc/methods/connectors/connector'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { actAsBot } from '../runtime/rpc/methods/connector-act'
+import { actAsBot } from '../runtime/rpc/methods/connectors/connector-act'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { connectorReplyTurnStamps } from '../../shared/agent-session/journal/journal-connector-reply-turn'

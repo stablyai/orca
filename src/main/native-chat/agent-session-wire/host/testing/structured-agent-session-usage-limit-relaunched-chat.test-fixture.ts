@@ -254,10 +254,10 @@ export function queueActions({
       })
       return messageId
     },
-    stop: () => host.cancel(QUEUED_RIG_CALLER, { envelope: envelope('cancel') }),
+    stop: () => host.mutations.cancel(QUEUED_RIG_CALLER, { envelope: envelope('cancel') }),
     send: (messageId: string) =>
       outcome(
-        host.queuedMessageSend(QUEUED_RIG_CALLER, {
+        host.queued.queuedMessageSend(QUEUED_RIG_CALLER, {
           envelope: envelope('queuedMessageSend', { messageId }),
           messageId
         })
@@ -267,7 +267,7 @@ export function queueActions({
       const messageIds = olderCards.map(({ messageId }) => messageId)
       const batch = { revision: older[0]!.batchRevision!, messageIds }
       return outcome(
-        host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+        host.queued.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
           envelope: envelope('queuedMessagesSendAll', { batch }),
           batch
         })
@@ -275,7 +275,9 @@ export function queueActions({
     },
     resume: () =>
       outcome(
-        host.queuedMessagesResume(QUEUED_RIG_CALLER, { envelope: envelope('queuedMessagesResume') })
+        host.queued.queuedMessagesResume(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessagesResume')
+        })
       )
   }
 }

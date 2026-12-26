@@ -7,6 +7,7 @@ import { durableWriteTempPath, writeTempFileDurable } from '../../filesystem/dur
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import { readAllWorktreeMetaForRepo } from '../../persistence/host-qualified-worktree-meta'
+import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { createSessionWorktreeLookup } from './session-worktree-ids-for-repo'
 import { rekeyStoredWindowsSeparatorWorktreeIds } from './windows-separator-worktree-meta'
 
@@ -33,8 +34,13 @@ export async function rekeyWindowsSeparatorWorktreesAtStartup(
     console.error('[worktrees] startup re-key failed:', error)
     return new Map()
   }
-  const histories = [...moved, ...renamedDistroRepoHistories(store)]
-  if (histories.length === 0) {
+  // One pass per old id: `moved` names it too, and a distro repo's `C:/…` id.
+  const histories = new Map([
+    ...earlierRekeyedHistories(store),
+    ...moved,
+    ...renamedDistroRepoHistories(store)
+  ])
+  if (histories.size === 0) {
     return moved
   }
   for (const root of await shellHistoryRoots()) {
@@ -48,6 +54,19 @@ export async function rekeyWindowsSeparatorWorktreesAtStartup(
     }
   }
   return moved
+}
+
+/** Ids an earlier start re-keyed: a crash, a locked file or a surviving shell can leave history behind. */
+function earlierRekeyedHistories(store: Store): [string, string][] {
+  const all = store.getAllWorktreeMeta()
+  return Object.entries(all).flatMap(([id, { priorWorktreeIds = [] }]) =>
+    priorWorktreeIds
+      .filter(
+        (prior) =>
+          !(prior in all) && windowsDriveSeparatorKey(prior) === windowsDriveSeparatorKey(id)
+      )
+      .map((prior): [string, string] => [prior, id])
+  )
 }
 
 /** Earlier versions renamed a distro repo's `C:\…` history to the `C:/…` hash, whose id no listing uses. */
@@ -79,6 +98,12 @@ async function moveShellHistory(root: string, oldId: string, newId: string): Pro
     await prependShellHistory(from, to)
     return
   }
+  // The merged folder is gone: what a crash left taken belongs back in front of its own file.
+  for (const name of HISTORY_FILES) {
+    if (!(await prependTakenHistory(takenPath(join(from, name)), join(from, name)))) {
+      return
+    }
+  }
   await rename(from, to)
   // The history sweep keeps a folder whose meta names a live worktree.
   const metaPath = join(to, 'meta.json')
@@ -88,38 +113,55 @@ async function moveShellHistory(root: string, oldId: string, newId: string): Pro
   }
 }
 
+const HISTORY_FILES = ['bash_history', 'zsh_history']
+const takenPath = (source: string): string => `${source}.merging`
+
 /** The old folder stays: a terminal that outlived the last run still writes its history there. */
 async function prependShellHistory(from: string, to: string): Promise<void> {
-  for (const name of ['bash_history', 'zsh_history']) {
+  for (const name of HISTORY_FILES) {
     const [source, target] = [join(from, name), join(to, name)]
-    if (!(await exists(source))) {
+    const taken = takenPath(source)
+    // What an unfinished merge took goes first; taking more now would overwrite it.
+    if (!(await prependTakenHistory(taken, target)) || !(await exists(source))) {
       continue
     }
-    if (!(await exists(target))) {
-      await rename(source, target)
-      continue
-    }
-    const older = await readFile(source)
-    const before = await stat(target)
-    const newer = await readFile(target)
-    // A crash before the removal below leaves the older lines already in front.
-    if (!newer.subarray(0, older.length).equals(older)) {
-      const newline = older.length > 0 && older.at(-1) !== 0x0a ? '\n' : ''
-      const temp = durableWriteTempPath(target)
-      try {
-        await writeTempFileDurable(temp, Buffer.concat([older, Buffer.from(newline), newer]), 0o600)
-        const now = await stat(target)
-        if (now.size !== before.size || now.mtimeMs !== before.mtimeMs) {
-          // A live shell wrote meanwhile; the next start tries again.
-          continue
-        }
-        await rename(temp, target)
-      } finally {
-        await rm(temp, { force: true }).catch(() => {})
-      }
-    }
-    await rm(source, { force: true })
+    // Taken before it is read: a line written from here on starts a new file, merged at the next start.
+    await rename(source, taken)
+    await prependTakenHistory(taken, target)
   }
+}
+
+/** False when `taken` has to wait for the next start. */
+async function prependTakenHistory(taken: string, target: string): Promise<boolean> {
+  if (!(await exists(taken))) {
+    return true
+  }
+  if (!(await exists(target))) {
+    await rename(taken, target)
+    return true
+  }
+  const lines = await readFile(taken)
+  const older =
+    lines.length > 0 && lines.at(-1) !== 0x0a ? Buffer.concat([lines, Buffer.from('\n')]) : lines
+  const before = await stat(target)
+  const newer = await readFile(target)
+  // A crash before the removal below leaves the older lines already in front.
+  if (!newer.subarray(0, older.length).equals(older)) {
+    const temp = durableWriteTempPath(target)
+    try {
+      await writeTempFileDurable(temp, Buffer.concat([older, newer]), 0o600)
+      const now = await stat(target)
+      if (now.size !== before.size || now.mtimeMs !== before.mtimeMs) {
+        // A live shell wrote meanwhile; the next start tries again.
+        return false
+      }
+      await rename(temp, target)
+    } finally {
+      await rm(temp, { force: true }).catch(() => {})
+    }
+  }
+  await rm(taken, { force: true })
+  return true
 }
 
 /** Only the authoritative desktop store on Windows re-keys; a runtime or orcad store never writes. */

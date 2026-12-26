@@ -1,4 +1,5 @@
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { paneKeyOf } from '#shared/workspace-layout/workspace-layout-model'
 import { recordingLayoutClose } from '../session-tabs/reopen/closed-tab-reopen'
 import { rekeyMovedPaneOwners } from '../terminal/identity/moved-pane-owner-rekey'
@@ -10,6 +11,7 @@ import {
   type WindowLayoutCommand,
   type WindowLayoutCommandFollowUps
 } from '../terminal/layout/runtime-layout-apply'
+import { wslBridgeOfflineSubjectOfPty } from '../../pty/host-env/spawn-cwd'
 import type { WorkspaceLayouts, WorkspaceLayoutsDeps } from './workspace-layouts-contract'
 
 /** Writes a layout command to the partitions that hold its tab, and does what the change brings with it. */
@@ -69,10 +71,11 @@ export class LayoutCommandWrites {
   }
 
   private apply(
-    command: WindowLayoutCommand,
+    requested: WindowLayoutCommand,
     run: RuntimeLayoutApplyRun | undefined
   ): Promise<LayoutApplyReply> {
-    const { host, orchestration, records, sessions } = this.deps
+    const { host, orchestration, sessions, restarts } = this.deps
+    const command = this.keepingOfflineBinding(requested)
     return applyWindowLayoutCommand(
       host.requireStore(),
       (worktreeId, tabId) =>
@@ -82,17 +85,22 @@ export class LayoutCommandWrites {
       command,
       {
         ...this.followUps,
-        onPaneMoved: (move) =>
-          rekeyMovedPaneOwners(
-            {
-              getExistingOrchestrationDb: () => orchestration.getExistingOrchestrationDb(),
-              movePaneLaunchFacts: (...pane) => records.paneStarts.moveLaunchFacts(...pane)
-            },
-            move
-          )
+        onPaneMoved: (move) => rekeyMovedPaneOwners({ orchestration, restarts: restarts() }, move)
       },
       { ...this.runs.runFor(command), ...run }
     )
+  }
+
+  /** A Restart drops the pane's binding before its start, which an offline project always refuses. */
+  private keepingOfflineBinding(command: WindowLayoutCommand): WindowLayoutCommand {
+    if (command.type !== 'restartPane') {
+      return command
+    }
+    const { workspace, paneKey } = command
+    const pane = parsePaneKey(paneKey)
+    return pane && wslBridgeOfflineSubjectOfPty(this.deps.host.requireStore(), workspace)
+      ? { type: 'startPane', workspace, tabId: pane.tabId, paneKey }
+      : command
   }
 }
 

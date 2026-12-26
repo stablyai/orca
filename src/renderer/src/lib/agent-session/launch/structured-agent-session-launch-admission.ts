@@ -211,7 +211,7 @@ export function beginHostAdmittedStructuredLaunch(args: {
         resolveDelivery(NOT_DELIVERED)
         return { kind: 'cancelled', sessionId: null }
       }
-      if (asked.kind === 'refused') {
+      if (asked.kind === 'refused' && plan.resumeFrom) {
         const { code } = asked.refusal
         // Nothing opened, so the caller's report of this failure is its one notice.
         return failBeforeSurface(
@@ -221,12 +221,15 @@ export function beginHostAdmittedStructuredLaunch(args: {
         )
       }
       // Unresolvable servers keep terminal fallback; local unable-to-answer can safely defer reporting to chat create.
+      // A new chat opens even where it is refused: its own create says why, and keeps the message.
       const admission: StructuredLaunchAdmission =
-        asked.kind !== 'workspace-unresolved'
-          ? asked
-          : paired
-            ? { kind: 'declined' }
-            : { kind: 'unreachable' }
+        asked.kind === 'refused'
+          ? { kind: 'admitted' }
+          : asked.kind !== 'workspace-unresolved'
+            ? asked
+            : paired
+              ? { kind: 'declined' }
+              : { kind: 'unreachable' }
       if (admission.kind === 'unreachable' && paired) {
         notifyHostUnreachable(plan.agent, args.executionHostId)
         resolveDelivery({ delivered: false, failureNotified: true })

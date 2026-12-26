@@ -19,6 +19,14 @@ on:
       - 'config/scripts/remote-host-build/guest-program/**'
       - 'src/shared/runtime/guest-program.ts'
       - 'src/wsl-guest/**'
+      - 'src/main/codex/configuration/settings/codex-config-sync-wsl-*.ts'
+      - 'src/main/opencode/text-tasks/**'
+      - 'src/main/provider-process/provider-process-supervisor.ts'
+      - 'src/main/ai-vault/scanners/opencode/reader-transport/**'
+      - 'src/main/sqlite/**'
+      - 'src/main/codex/history/shared-store/**'
+      - 'src/main/claude-accounts/profiles/**'
+      - 'src/main/filesystem/**'
 
 permissions: {}
 
@@ -68,7 +76,7 @@ jobs:
           TAG: ${{ github.event_name != 'pull_request' && matrix.tag || '' }}
         run: node config/scripts/remote-host-build/guest-program/build-guest-program.mjs ${TAG:+--app-version "${TAG#v}"}
       # Bare images without Node; AlmaLinux 8 has the oldest glibc of the three.
-      - name: Start both relays on minimal images
+      - name: Run every helper on minimal images
         run: |
           set -euo pipefail
           for image in ubuntu:24.04 debian:12-slim almalinux:8; do
@@ -77,6 +85,22 @@ jobs:
               /program/orca-guest-helpers --identity
               /program/orca-guest-helpers browser-relay </dev/null | grep "^ORCA-BROWSER-NETWORK-RELAY v"
               (sleep 5) | ORCA_AGENT_HOOK_PORT=41999 ORCA_AGENT_HOOK_TOKEN=check /program/orca-guest-helpers hook-relay | grep -a "READY"
+              mkdir -p "$HOME/.codex" "$HOME/account" && echo "short answers" > "$HOME/.codex/AGENTS.md"
+              /program/orca-guest-helpers codex-config-sync sync --system-home "$HOME/.codex" --runtime-home "$HOME/account" --protocol 1
+              grep -x "short answers" "$HOME/account/AGENTS.md"
+              # The task supervises OpenCode with the program itself; this stand-in only records its calls.
+              printf "#!/bin/sh\necho \$1 >> /tmp/calls\n[ \$1 = --version ] && echo opencode v2.6.6\nexit 0\n" > /tmp/opencode
+              chmod 755 /tmp/opencode
+              request="{\"nonce\":\"$(printf %032d 0)\",\"binary\":\"/tmp/opencode\",\"prefixArgs\":[],\"prompt\":\"hi\",\"runArgs\":[],\"timeoutMs\":10000}"
+              (echo "$request"; sleep 5) | SHELL=/bin/sh /program/orca-guest-helpers opencode-text-task
+              [ "$(tail -n 1 /tmp/calls)" = serve ]
+              /program/orca-guest-helpers opencode-reader-check | grep -x "/program/orca-guest-helpers"
+              (echo "{\"id\":1,\"kind\":\"list\",\"dbPaths\":[],\"limit\":1}"; sleep 2) | /program/orca-guest-helpers opencode-sqlite-reader | grep "\"ok\":true"
+              mkdir -p "$HOME/moved/sessions" "$HOME/.claude" && echo "{}" > "$HOME/moved/sessions/rollout-a.jsonl"
+              /program/orca-guest-helpers codex-history share "$HOME/moved" "$HOME/.codex" | grep "\"result\":\"shared\""
+              grep -x "{}" "$HOME/.codex/sessions/rollout-a.jsonl"
+              /program/orca-guest-helpers claude-profile "$HOME" Check acc1
+              [ "$(readlink "$HOME/.local/share/orca/claude-profiles/acc1/home/projects")" = "$HOME/.claude/projects" ]
             '
             echo '::endgroup::'
           done

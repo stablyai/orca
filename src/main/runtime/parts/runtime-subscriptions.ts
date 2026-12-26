@@ -15,7 +15,7 @@ import { publishWorkspaceViewChanges } from '../client/settings/runtime-workspac
 import * as BotHosts from '../construction/lazy-bot-runtime-hosts'
 import { installRuntimeTerminalViewAttributes } from '../construction/runtime-terminal-view-attributes'
 import { watchPairedServerAskListening } from '../orchestration/federation/paired-server-asks/paired-server-ask-listening'
-import { botChatTakingMail } from '../rpc/methods/bots-chat-reach'
+import { botChatTakingMail } from '../rpc/methods/bots/chats/chat-reach'
 import { registerConptyDa1OverrideInstaller } from '../terminal/output/terminal-model-query-authority'
 import { connectWindowOwnership } from '../window-ownership/connect-window-ownership'
 import { createBotHomeTabGuard } from '../window-ownership/window-bot-home-tab-lock'
@@ -54,7 +54,7 @@ function connectHost({
   host.machineName.start()
   // Host start: drop what a crashed run's staged saves left in the staging folder.
   commands.files.stagedSaves.sweepOrphans()
-  tabs.wireSessionTabLists(store?.parts?.mobileTabSelections?.getMobileClientTabSelections?.())
+  tabs.wireSessionTabLists(store?.parts.mobileTabSelections?.getMobileClientTabSelections?.())
   subscribeAgentStatusRowChanges((paneKey) => agents.onAgentStatusRowChanged(paneKey))
   // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL/folder AiVault sources.
   configureRuntimeAiVaultSessionSources(store, getAdditionalAiVaultCodexHomePaths ?? undefined)

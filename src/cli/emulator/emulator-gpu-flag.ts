@@ -6,8 +6,8 @@ import {
   ANDROID_GPU_MODES,
   isAndroidGpuMode,
   type AndroidGpuMode
-} from '../../shared/emulator/emulator-boot-settings'
-import { EMULATOR_ANDROID_GPU_CAPABILITY } from '../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+} from '#shared/emulator/emulator-boot-settings'
+import { EMULATOR_ANDROID_GPU_CAPABILITY } from '#shared/remote-runtime/protocol/emulator-runtime-capabilities'
 
 export async function readAndroidGpuFlag(
   flags: Map<string, string | boolean>,

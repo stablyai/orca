@@ -134,6 +134,15 @@ function comparableLines(text: string): string[] {
   return comparable === '' ? [] : comparable.split('\n')
 }
 
+/** comparableLines cut the spaces after a side's last line; a line that was already there keeps its own. */
+function withTrailingSpaces(from: string[], edit: LineEdit): LineEdit {
+  const lastLine = edit.lines.at(-1)
+  const original =
+    edit.end === from.length &&
+    from.slice(edit.start, edit.end).find((line) => line.trimEnd() === lastLine)
+  return original ? { ...edit, lines: [...edit.lines.slice(0, -1), original] } : edit
+}
+
 /** Applies the edit from `base` to `mine` on top of what others wrote; on the same lines `mine` wins.
  *  Null when a side has too many changes to compare. */
 async function mergeEdit(base: string, mine: string, current: string): Promise<string | null> {
@@ -153,7 +162,9 @@ async function mergeEdit(base: string, mine: string, current: string): Promise<s
       theirEdits.filter(isReplaced)
     ),
     ...ourEdits
-  ].sort((a, b) => a.start - b.start || a.end - b.end)
+  ]
+    .map((edit) => withTrailingSpaces(from, edit))
+    .sort((a, b) => a.start - b.start || a.end - b.end)
   const merged: string[] = []
   let at = 0
   for (const edit of edits) {

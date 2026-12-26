@@ -10,6 +10,8 @@ it.each([
   ['\\\\wsl$\\ubuntu\\home\\d\\wt', '/home/d/wt'],
   ['"\\\\wsl.localhost\\Ubuntu\\home\\d\\my wt"', '/home/d/my wt'],
   ['\\\\wsl$\\Ubuntu\\mnt\\c\\wt', '/mnt/c/wt'],
+  [' \\\\wsl.localhost\\Ubuntu\\home\\d ', '/home/d'],
+  [' wt', ' wt'],
   ['/mnt/c/wt', '/mnt/c/wt'],
   ['~/wt', '~/wt'],
   ['C:', 'C:'],

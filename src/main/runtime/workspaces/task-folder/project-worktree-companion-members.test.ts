@@ -11,6 +11,7 @@ import {
   resolveProjectPrimaryMembersForWorktree,
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
+import { taskFolderAnchorBases } from './task-folder-remote-base'
 
 const tempDirs: string[] = []
 
@@ -216,6 +217,65 @@ describe('materializeCompanionMembersForWorktree', () => {
 
     expect(git(webPath, 'branch', '--list', '--format=%(refname:short)', 'feat/x')).toBe('feat/x')
   }, 30_000)
+
+  it.each([
+    [undefined, 'develop'],
+    ['release/1', 'release/1']
+  ])(
+    'starts every repo from its chosen remote without a recorded default (base %s)',
+    async (defaultBaseBranch, startsFrom) => {
+      const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+      tempDirs.push(root)
+      const upstreamPath = path.join(root, 'upstream')
+      const webPath = path.join(root, 'web')
+      await initRepo(upstreamPath, {})
+      git(root, 'clone', upstreamPath, webPath)
+      for (const branch of ['release/1', 'develop']) {
+        git(upstreamPath, 'checkout', '-b', branch)
+        git(upstreamPath, 'commit', '--allow-empty', '-m', branch)
+      }
+      git(webPath, 'remote', 'add', 'upstream', upstreamPath)
+      git(webPath, 'fetch', 'upstream')
+      // Git 2.48 and later record it on fetch.
+      git(webPath, 'update-ref', '--no-deref', '-d', 'refs/remotes/upstream/HEAD')
+      const web = { ...member('web', webPath), defaultRemote: 'upstream', defaultBaseBranch }
+      const expected = git(upstreamPath, 'rev-parse', startsFrom)
+
+      const { anchorDefaultBase } = await taskFolderAnchorBases(webPath, web, {}, {})
+      expect(git(webPath, 'rev-parse', `${anchorDefaultBase}`)).toBe(expected)
+
+      const checkouts = path.join(root, 'task')
+      await fs.mkdir(checkouts)
+      await materializeCompanionMembersForWorktree({
+        plan: { projectId: 'proj', anchor: member('api', upstreamPath), companions: [web] },
+        taskRootPath: checkouts,
+        anchorCheckoutPath: upstreamPath,
+        branchName: 'feat/x'
+      })
+      expect(git(path.join(checkouts, 'web'), 'rev-parse', 'HEAD')).toBe(expected)
+    }
+  )
+
+  it('keeps a typed base that the chosen remote does not have', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+    tempDirs.push(root)
+    const upstreamPath = path.join(root, 'upstream')
+    const webPath = path.join(root, 'web')
+    await initRepo(upstreamPath, {})
+    git(root, 'clone', upstreamPath, webPath)
+    git(webPath, 'remote', 'add', 'upstream', upstreamPath)
+    git(webPath, 'update-ref', 'refs/remotes/origin/feature/x', 'HEAD')
+    const web = { ...member('web', webPath), defaultRemote: 'upstream' }
+
+    expect(
+      await taskFolderAnchorBases(
+        webPath,
+        web,
+        { memberBaseBranches: { [web.memberId]: 'feature/x' } },
+        {}
+      )
+    ).toEqual({ anchorOverrideBase: 'feature/x' })
+  })
 })
 
 describe('cleanupCompanionMembersForWorktree', () => {

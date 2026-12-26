@@ -69,7 +69,7 @@ export async function finishWorkerMove(
       const latest = store.getRecord(id)
       const gone =
         latest &&
-        !host.agentRunning(id) &&
+        !host.reads.agentRunning(id) &&
         ((released &&
           isDeepStrictEqual(latest.lease, released.lease) &&
           isDeepStrictEqual(latest.lastRunPlacement, released.lastRunPlacement)) ||
@@ -78,7 +78,7 @@ export async function finishWorkerMove(
       if (cancelled() || !isDeepStrictEqual(latest?.lease, store.getRecord(id)?.lease)) {
         return
       }
-      if (gone && !host.agentRunning(id)) {
+      if (gone && !host.reads.agentRunning(id)) {
         worker.finish(result, 'lost')
       } else if (submission?.dispatchState === 'rejected') {
         worker.finish(result, 'refused')

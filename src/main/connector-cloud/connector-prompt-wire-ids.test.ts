@@ -63,7 +63,7 @@ describe('prompt ids longer than the cloud takes', () => {
       deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
       publishedWork: () => published,
       currentWork: async () => ({ actionablePrompts: () => [item] }),
-      respondToPrompt
+      mutations: { respondToPrompt }
     } as unknown as ConversationChat
     const pending = pendingChatPrompt(chat, link)
     const wire = pending && toConnectorEvent(promptEvent(pending), new Set())

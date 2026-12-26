@@ -1,7 +1,11 @@
+import { onHostShutdown } from '../../../host/host-shutdown-state'
+import { stopJournalLockRetries } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
 import { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import { journalOpenRefusalError } from '../../../native-chat/agent-session-journal/replay/journal-open-failure'
 import { recordStructuredAgentSessionHostInstallRefusal } from './structured-agent-session-host-refusal'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+
+onHostShutdown(stopJournalLockRetries)
 
 // Repeated requests retry journal open; log each distinct failure once, including its stack.
 let lastLoggedOpenFailure: string | null = null
