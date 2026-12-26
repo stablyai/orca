@@ -10,11 +10,11 @@ import {
   nativeChatImageRow,
   nativeChatPendingAttachmentSnapshot,
   takeNativeChatPendingAttachment
-} from '../../attachments/chips/native-chat-pending-attachment-cache'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import {
   nativeChatPendingAttachmentScope,
   pendingClipboardImages
-} from '../../attachments/chips/native-chat-pending-attachment-scopes'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import {
   imageReferenceInsertion,
   imageReferenceToken,
