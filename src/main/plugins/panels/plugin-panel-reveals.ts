@@ -1,4 +1,4 @@
-import type { PluginPanelPush } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginPanelPush } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 
 /** How long a chat link's reveal waits for its panel to open. */

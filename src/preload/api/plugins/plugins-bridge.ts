@@ -1,5 +1,5 @@
 import { ipcRenderer } from 'electron'
-import type { PluginChatLinkRequest } from '../../../shared/plugins/contributions/plugin-chat-link-contribution'
+import type { PluginChatLinkRequest } from '#shared/plugins/contributions/plugin-chat-link-contribution'
 import { subscribePluginPanelPush } from './plugin-panel-push-bridge'
 import type {
   PluginFrameEntry,

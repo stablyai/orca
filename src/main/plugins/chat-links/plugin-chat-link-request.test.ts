@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import {
-  pluginManifestSchema,
-  type PluginManifest
-} from '../../../shared/plugins/manifest/plugin-manifest'
-import type { PluginPanelPush } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import type { PluginPanelPush } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { PluginPanelBridge } from '../panels/plugin-panel-bridge'
 import { pluginRevealRevision } from '../panels/plugin-panel-reveals'

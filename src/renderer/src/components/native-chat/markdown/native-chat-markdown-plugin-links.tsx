@@ -7,7 +7,7 @@ import {
   markPluginChatLinks,
   PLUGIN_CHAT_LINK_PROPERTY,
   type PluginChatLinkMatcher
-} from '../../../../../shared/plugins/contributions/plugin-chat-link-matcher'
+} from '#shared/plugins/contributions/plugin-chat-link-matcher'
 import { NativeChatPluginLink } from '../links/plugin-links/NativeChatPluginLink'
 import { usePluginChatLinkMatchers } from '../links/plugin-links/plugin-chat-link-store'
 

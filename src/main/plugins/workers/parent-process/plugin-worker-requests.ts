@@ -5,7 +5,7 @@ import {
   type PluginErrorCode
 } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginWorkerHandle, PluginWorkerRequestError } from './plugin-host-process-types'
-import { WORKER_METHODS } from '../../../../shared/plugins/workers/plugin-host-protocol'
+import { WORKER_METHODS } from '#shared/plugins/workers/plugin-host-protocol'
 
 export type PendingCall = {
   resolve: (value: unknown) => void

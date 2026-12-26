@@ -11,12 +11,6 @@ export type PluginChatLinkMatcher = {
   regex: RegExp
 }
 
-export type PluginChatLinkHit = {
-  pluginKey: string
-  linkId: string
-  text: string
-}
-
 type MarkdownNode = {
   type: string
   value?: string

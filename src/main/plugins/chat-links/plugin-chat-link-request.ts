@@ -6,11 +6,11 @@ import {
   PLUGIN_CHAT_LINK_RESOLVE_LIMIT,
   type PluginChatLinkAnswer,
   type PluginChatLinkRequestKind
-} from '../../../shared/plugins/contributions/plugin-chat-link-contribution'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { normalizePluginErrorCode } from '../../../shared/plugins/frames/plugin-protocol'
-import { measureStructuredCloneMessage } from '../../../shared/plugins/frames/plugin-panel-message-budget'
-import { PLUGIN_PANEL_POST_MAX_BYTES } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+} from '#shared/plugins/contributions/plugin-chat-link-contribution'
+import { errorMessage } from '#shared/errors/error-message'
+import { normalizePluginErrorCode } from '#shared/plugins/frames/plugin-protocol'
+import { measureStructuredCloneMessage } from '#shared/plugins/frames/plugin-panel-message-budget'
+import { PLUGIN_PANEL_POST_MAX_BYTES } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { pluginRevealRevision, type PluginPanelRevealTarget } from '../panels/plugin-panel-reveals'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'

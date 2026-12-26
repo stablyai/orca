@@ -8,12 +8,12 @@ import {
   PLUGIN_CHAT_LINK_RESOLVE_LIMIT,
   type PluginChatLinkAnswer,
   type PluginChatLinkRequest
-} from '../../../../../../shared/plugins/contributions/plugin-chat-link-contribution'
+} from '#shared/plugins/contributions/plugin-chat-link-contribution'
 import {
   compilePluginChatLink,
   type PluginChatLinkMatcher
-} from '../../../../../../shared/plugins/contributions/plugin-chat-link-matcher'
-import type { PluginHostListEntry } from '../../../../../../shared/plugins/plugin-list-entry'
+} from '#shared/plugins/contributions/plugin-chat-link-matcher'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 
 const NO_MATCHERS: readonly PluginChatLinkMatcher[] = []
 

@@ -10,9 +10,9 @@ import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contributio
 import type {
   PluginChatLinkAction,
   PluginChatLinkCard
-} from '../../../../../../shared/plugins/contributions/plugin-chat-link-contribution'
-import { filesystemPathToFileUri } from '../../../../../../shared/file-links/file-uri-path'
-import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+} from '#shared/plugins/contributions/plugin-chat-link-contribution'
+import { filesystemPathToFileUri } from '#shared/file-links/file-uri-path'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatLinkClick } from '../actions/native-chat-link-click-context'
 import { CARD_OFFSET, WINDOW_MARGIN } from '../previews/link-peek-side'
 import { requestPluginChatLink, usePluginChatLinkKnown } from './plugin-chat-link-store'

@@ -2,7 +2,7 @@ import type { PluginBlockNotice } from '../../../shared/plugins/catalog/plugin-k
 import type {
   PluginChatLinkAnswer,
   PluginChatLinkRequest
-} from '../../../shared/plugins/contributions/plugin-chat-link-contribution'
+} from '#shared/plugins/contributions/plugin-chat-link-contribution'
 import type { PluginHostImages } from '../../../shared/plugins/images/plugin-image-url'
 import type { EditorSaveHookDecision } from '../../../shared/plugins/events/plugin-editor-save-hook'
 import type { PluginUpdateAccessGrowth } from '../../../shared/plugins/approval/plugin-update-access-growth'

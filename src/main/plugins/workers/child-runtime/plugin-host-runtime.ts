@@ -37,7 +37,7 @@ import {
   createPluginWorkerOrcaApi,
   type PluginWorkerOrcaApi
 } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
-import { runPluginChatLinkHandler } from '../../../../shared/plugins/workers/plugin-worker-chat-links'
+import { runPluginChatLinkHandler } from '#shared/plugins/workers/plugin-worker-chat-links'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { createPluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 
