@@ -39,9 +39,11 @@ function hasUnsavedDraft(
   store: NonNullable<ReturnType<RuntimeProjectGroupDependencies['getStore']>>,
   ownerKey: string
 ): boolean {
-  return (store.getWorkspaceSessionHostIds?.() ?? []).some((hostId) =>
-    store.getWorkspaceSession?.(hostId)?.openFilesByWorktree?.[ownerKey]?.some(holdsUnsavedText)
-  )
+  return store
+    .getWorkspaceSessionHostIds()
+    .some((hostId) =>
+      store.getWorkspaceSession(hostId).openFilesByWorktree?.[ownerKey]?.some(holdsUnsavedText)
+    )
 }
 
 /** For the bot delete, before it starts: refuses when its listed home's session holds unsaved editor text. */

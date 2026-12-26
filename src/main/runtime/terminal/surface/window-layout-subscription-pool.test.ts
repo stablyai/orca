@@ -72,6 +72,7 @@ function harness(options?: { isQuitting?: () => boolean }) {
     store: () => ({
       getWorkspaceSession: () => session,
       getWorkspaceSessionHostIds: () => [HOST],
+      getAllWorkspaceSessionPartitionIds: () => [HOST],
       onWorkspaceSessionWritten: (listener) => {
         written = listener
         return () => {}

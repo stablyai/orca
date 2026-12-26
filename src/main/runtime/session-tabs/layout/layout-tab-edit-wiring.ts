@@ -57,7 +57,7 @@ export function createLayoutTabEdits(
     getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
     setWorkspaceSessionForWorktree: (worktreeId, session) =>
       sessions.setWorkspaceSessionForWorktree(worktreeId, session),
-    canSave: () => Boolean(host.store?.parts?.sessionSnapshots?.setWorkspaceSession)
+    canSave: () => host.store !== null
   })
 
   const queueChatTabChanges = createRuntimeChatTabLayoutQueue({
