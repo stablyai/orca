@@ -138,7 +138,11 @@ describe('open-timing renderer rules', () => {
     })
     setVisibility('visible')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests only exercise the telemetryCountOpen preload method.
-    window.api = { telemetryCountOpen: (count) => sent.push(count) } as unknown as Window['api']
+    window.api = {
+      telemetryCountOpen: (
+        count: Parameters<NonNullable<Window['api']['telemetryCountOpen']>>[0]
+      ) => sent.push(count)
+    } as unknown as Window['api']
   })
 
   afterEach(() => {

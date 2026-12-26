@@ -226,4 +226,7 @@ export type TerminalPaneController = Pick<
     TerminalPaneGroups['paneProcess'],
     'ptyRecoveryStatesByPaneId' | 'wslStartWaitingPaneIds' | 'setWslStartWaitingPaneIds'
   > &
-  Pick<TerminalPaneGroups['activeView'], 'managedPanes' | 'showSshReconnectOverlay'>
+  Pick<TerminalPaneGroups['activeView'], 'managedPanes' | 'showSshReconnectOverlay'> & {
+    /** False on a hidden tab or workspace, under the chat view, or behind an expanded pane. */
+    isPaneInView: (paneId: number) => boolean
+  }

@@ -6172,6 +6172,7 @@
       "moreFields_other": "+{{count}} Felder",
       "loading": "Projekt wird geladen…",
       "noMatches": "Keine passenden Projekteinträge.",
+      "noField": "Ohne {{field}}",
       "noItems": "Keine Projekteinträge",
       "pullRequestSubtitle": "Pull Request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} weitere"

@@ -87,8 +87,7 @@
       "appearance": "外観",
       "notifications": "通知",
       "keyboardShortcuts": "キーボードショートカット",
-      "privacySecurity": "プライバシーとセキュリティ",
-      "usageAccounts": "使用状況とアカウント"
+      "privacySecurity": "プライバシーとセキュリティ"
     },
     "chat": {
       "launch": {
@@ -2057,7 +2056,11 @@
       "hostReadFailed": "{{host}} からスキル公開設定を読み込めませんでした。",
       "hostUnsupported": "{{host}} でスキルを共有するには、新しい Orca が必要です。{{host}} の Orca を更新してください。"
     },
+    "orcaAccount": {
+      "optional": "（任意）"
+    },
     "linkedAccounts": {
+      "description": "共有されたボットが、各サービス上であなたを識別できるようになります。",
       "unlink": "連携を解除",
       "linkAccount": "アカウントを連携",
       "anotherAccount": "別のアカウント",
@@ -4455,6 +4458,7 @@
         "createWorkspace": "ワークスペースを作成"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "PR がマージキューに追加されました",
         "closeTitle": "PR #{{number}} を閉じますか？",
         "mergeLabel": "マージコミットを作成",
         "mergeTitle": "マージコミットを作成して PR #{{number}} をマージしますか？",
@@ -10734,7 +10738,6 @@
           "hostSetupCheckingCapability": "ホスト機能を確認中",
           "cloneFromUrl": "URL からクローン",
           "existingFolder": "既存のフォルダー",
-          "projectRuntimeDescription": "このプロジェクトを Windows と WSL のどちらで実行するかを選択します。",
           "nestedHostLabel": "{{value1}} 経由の {{value0}}",
           "externalWorktrees": "外部ワークツリー",
           "externalWorktreesDescription": "このプロジェクトで Orca 外のワークツリーを表示するかどうかを上書きします。",
@@ -11714,7 +11717,6 @@
             "8a17fd6026": "安定",
             "a79d266f71": "セッション",
             "afbf35be68": "安定したセッション",
-            "agentRuntimeDescription": "Agent の検出・起動先を Windows または WSL から選択します。",
             "runtime": "ランタイム",
             "agentLocation": "Agent の場所",
             "installedAgentsWsl": "WSL に Agent をインストール",
@@ -12926,7 +12928,6 @@
             "883aad2801": "サイドバーとタブのプロジェクト固有の表示詳細。",
             "keepForkUpToDate": "フォークを最新に保つ",
             "keepForkUpToDateDescription": "このフォークを upstream から安全に fast-forward します。",
-            "projectRuntimeDescription": "このプロジェクトを Windows と WSL のどちらで実行するかを選択します。",
             "githubAccountDescription": "このプロジェクトの GitHub API 呼び出し用のキーリング gh ログインをバインドします。",
             "githubAccountKeyword": "GitHub アカウント",
             "ghAccount": "gh アカウント",
@@ -14561,11 +14562,11 @@
           "reportingDisclosure": "「デバイス」ビューには、Orca のバージョン、リリースチャンネル、デバイス名、プラットフォーム、アップデートの状態、Orca がインストールできなかった必須プラグイン、デバイスが最後にレポートした日時が表示されます。",
           "benefitsTitle": "アカウントに含まれています",
           "artifactsTitle": "アーティファクトの共有",
-          "artifactsDescription": "HTML ファイルと Markdown ファイルを公開し、すべての共有リンクを Orca から管理します。",
+          "artifactsDescription": "HTML ファイルと Markdown ファイルを、誰でも開けるリンクとして公開します。",
           "relayTitle": "Orca Relay",
-          "relayDescription": "モバイル回線または任意の Wi-Fi 経由で Orca Mobile をこのデスクトップに接続します。",
+          "relayDescription": "どのネットワークからでも、スマートフォンでこのデスクトップに接続できます。",
           "skillsTitle": "スキルの共有",
-          "skillsDescription": "一覧に載らないリンクでスキルを共有し、他のデバイスにインストールします。",
+          "skillsDescription": "スキルをリンクで送り、他のデバイスにインストールします。",
           "keywordAccount": "アカウント",
           "keywordLogin": "ログイン",
           "keywordLogout": "ログアウト",
@@ -27259,6 +27260,15 @@
     "workspaceChangeNotSaved": "変更を保存できませんでした。もう一度お試しください。"
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "{{workspace}} の未保存のテキストを復元しました",
+      "openedIn": "{{target}} で開きました: {{files}}",
+      "show": "表示",
+      "waitingTitle": "{{project}} の未保存のテキストが {{host}} を待っています",
+      "opensWhenBack": "{{host}} が復帰すると自動的に開きます。",
+      "openHere": "ここで開く",
+      "openHereFailed": "一部のファイルをここで開けませんでした。テキストは保持されています。"
+    },
     "richMarkdown": {
       "tooLarge": "ファイルがリッチ編集の上限（{{limit}}）を超えています。代わりにソースモードを表示します。",
       "openAnyway": "このまま開く"
@@ -29941,7 +29951,6 @@
     "global": {
       "title": "Windows ドライブ上の新規プロジェクトを Windows で実行する",
       "why": "Windows ドライブ（C:\\ など）に追加する新規プロジェクトは、既定で WSL で実行されます。Orca はこのサポートを終了するため、「Windows を使う」を選ぶと Windows ドライブ上の新規プロジェクトは Windows で実行されます。Windows では Agent の再サインインが必要になる場合があります。",
-      "unaffected": "既存のプロジェクトは現在のランタイムのままです。WSL 内（\\\\wsl.localhost）のプロジェクトには影響しません。",
       "useWindows": "Windows を使う",
       "dontAskAgain": "今後表示しない",
       "movedWorkspace": "{{from}} にある {{name}} のワークスペースの Agent は {{to}} の設定で起動します。ターミナルは引き続き {{from}} で起動します。",
@@ -30605,7 +30614,6 @@
       "moveToHost": "ホストへ移動",
       "removeHost": "ホストを削除…",
       "distroGone": "{{distro}} はもうインストールされていないため、そのホストに移動したプロジェクトは開けません。ホストを削除して Orca から取り除くか、{{distro}} を再インストールして新しいホストへ移動してください。",
-      "distroReplaced": "プロジェクトの移動後に {{distro}} が置き換えられたか復元されました。プロジェクトをそのホストへ移動するか、Orca からホストを削除してください。ディストリビューション内のものは削除されません。",
       "distroReplacedConnectFailed": "{{distro}} のホストに接続できませんでした: {{error}}",
       "distroReplacedUnreachable": "{{distro}} に接続できませんでした。起動してから、もう一度「ホストへ移動」を選んでください。",
       "notFoundOne": "新しい {{distro}} で 1 件のプロジェクトが見つかりませんでした: {{names}}",
