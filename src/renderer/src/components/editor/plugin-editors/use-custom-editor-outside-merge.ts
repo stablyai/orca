@@ -16,7 +16,7 @@ import type { CustomEditorHost } from './plugin-custom-editor-host-types'
 import {
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail
-} from '../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 
 /**
  * A write to the file on disk while a custom editor tab holds unsaved edits, merged by the editor
