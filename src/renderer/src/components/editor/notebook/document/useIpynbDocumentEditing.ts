@@ -20,6 +20,7 @@ import {
   restoreIpynbCell,
   updateIpynbCellKind,
   updateIpynbCellSources,
+  type DeletedIpynbCell,
   type NotebookSource
 } from './ipynb-cell-mutations'
 import { useIpynbDeletedCellUndo } from './useIpynbDeletedCellUndo'
@@ -272,12 +273,17 @@ export function useIpynbDocumentEditing({
   const moveCell = (index: number, direction: -1 | 1): void => {
     applyStructuralChange((latestContent) => moveIpynbCell(latestContent, index, direction))
   }
-  const offerDeletedCellUndo = useIpynbDeletedCellUndo(rootRef, (cell) =>
-    applyStructuralChange((latestContent) => restoreIpynbCell(latestContent, cell))
+  const restoreCell = useCallback(
+    (cell: DeletedIpynbCell): void => {
+      // Why: read in the frame, or a second undo before it would overwrite the first restored cell.
+      applyStructuralChange(() => restoreIpynbCell(latestNotebook() ?? contentRef.current, cell))
+    },
+    [applyStructuralChange, latestNotebook]
   )
+  const rememberDeletedCell = useIpynbDeletedCellUndo(rootRef, restoreCell)
   const deleteCell = (index: number): void => {
     applyStructuralChange((latestContent) =>
-      deleteIpynbCell(latestContent, index, offerDeletedCellUndo)
+      deleteIpynbCell(latestContent, index, rememberDeletedCell)
     )
   }
 
