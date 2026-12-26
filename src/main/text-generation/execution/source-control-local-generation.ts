@@ -11,6 +11,7 @@ import {
   localGenerationLaneKey,
   setLocalGenerationCancelToken
 } from './source-control-generation-lanes'
+import { mayStartLastingProcess } from './lasting-agent-process'
 import { runLocalSourceControlPlan } from './source-control-local-process'
 import { prepareSourceControlReadOnlyPlan } from '../policies/source-control-read-only-policy'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from './source-control-generation-limits'
@@ -57,6 +58,7 @@ export function runLocalPlanForAgent(input: {
       laneId: input.target.laneId,
       wslDistro,
       spawnAgent: input.spawnAgent,
+      mayStartLastingProcess: mayStartLastingProcess(input.agentId, 'prompt'),
       timeoutMs: timeoutMs ?? input.timeoutMs
     })
   const prepare = (): LocalProcessExecution<InternalTextGenerationResult> => {

@@ -63,12 +63,11 @@
 1 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
 5 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
-1 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 26 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
 4 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
 1 src/main/claude-accounts/profiles/setup/claude-profile-settings.ts
 3 src/main/claude-accounts/profiles/setup/claude-profile-setup.ts # Only the setup worker checks for both the marker and home before resuming deferred hooks.
-12 src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts
+11 src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts
 3 src/main/claude-accounts/sign-in/claude-account-folder.ts
 3 src/main/claude/agent-view/agent-view-install.ts
 1 src/main/claude/hook-service.ts
@@ -226,7 +225,6 @@
 18 src/main/managed-data-accounts/profile-removal.ts
 10 src/main/managed-data-accounts/service.ts
 1 src/main/managed-server/activation/orcad-held-fence-tokens.ts
-1 src/main/managed-server/install/orcad-deployment-target.ts
 12 src/main/mimo/hook-service.ts
 1 src/main/muse/hook-config-json.ts
 4 src/main/muse/hook-service.ts
@@ -386,7 +384,7 @@
 1 src/main/runtime/orchestration/db/orchestration-database.ts
 3 src/main/runtime/orchestration/db/orchestration-db-file.ts # one-shot set-aside of a corrupt database at open: copy while the failed connection is open (its close checkpoints the WAL away), remove after close
 2 src/main/runtime/push/push-unregister-outbox.ts
-1 src/main/runtime/rpc/methods/bots-tools.ts
+1 src/main/runtime/rpc/methods/bots/tools/bots-tools.ts
 1 src/main/runtime/rpc/server/network-source-policy-store.ts
 1 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # one read at pairing-identity load (startup), beside the device registry; writes are async
 2 src/main/runtime/rpc/server/pairing/device-registry-corruption.ts
@@ -407,7 +405,7 @@
 2 src/main/sqlite/harden-database-files.ts
 1 src/main/sqlite/row-cache/keyed-json-row-cache.ts
 2 src/main/sqlite/row-cache/legacy-json-source.ts
-2 src/main/sqlite/sync-database.ts # +1: Bun-only, once per read-only open whose WAL -shm is missing
+1 src/main/sqlite/sync-database.ts
 2 src/main/sqlite/versioned-cache-database.ts
 1 src/main/ssh/authentication/ssh-auth-resolution.ts
 2 src/main/ssh/config/ssh-config-alias-claim.ts
@@ -419,7 +417,7 @@
 3 src/main/startup/cli-launch/cli-launch-redirect.ts
 2 src/main/startup/configure-process.ts
 1 src/main/startup/desktop-core-owner-store.ts # one-shot pre-Store startup read of desktop-core-owner.json
-1 src/main/startup/diagnostics/startup-diagnostics.ts
+1 src/main/diagnostics/startup-diagnostics.ts
 4 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
 2 src/main/startup/linux-display/abandoned-xauth-files.ts # one-shot procfs reads when a headless serve names its Xvfb auth file
 2 src/main/startup/linux-display/single-i915-gpu.ts # one-shot sysfs probe before Wayland GPU startup
@@ -427,7 +425,7 @@
 9 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts
-1 src/main/startup/linux-runtime/linux-rttime-limit.ts
+1 src/main/system/linux-rttime-limit.ts
 2 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 5 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
 2 src/main/startup/profile-startup/profile-state-recovery-preflight.ts

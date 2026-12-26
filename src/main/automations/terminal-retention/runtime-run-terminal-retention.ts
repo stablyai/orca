@@ -33,7 +33,7 @@ export function createRuntimeRunTerminalRetention(
   runtime: OrcaRuntimeService
 ): RunTerminalRetention {
   const terminalClientUse: RunTerminalRetentionDeps['terminalClientUse'] = (run) => {
-    if (runTabWasFocused(runtime, run)) {
+    if (runTabWasFocused(runtime.parts.sessions, run)) {
       return 'used'
     }
     return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
@@ -48,7 +48,7 @@ export function createRuntimeRunTerminalRetention(
     listRuns: (automationId) => store.listAutomationRuns(automationId),
     terminalClientUse,
     runTerminalAlive: (run) => runOwnHandle(runtime, run) !== null,
-    runPaneKept: (run) => runPaneKeepsRunPty(runtime, run),
+    runPaneKept: (run) => runPaneKeepsRunPty(runtime.parts.sessions, run),
     runPaneHoldsLiveWork,
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId

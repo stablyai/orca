@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
+import type { GuestHelperLaunch } from '../../../wsl/guest-program/guest-program-launch'
 import { relayBundleCandidates } from '../../../wsl/execution/relay-bundle-paths'
 import { withWslGuestLauncherRevision } from '../../../wsl/execution/wsl-guest-launcher-revision'
 import {
@@ -35,6 +36,8 @@ export type BrowserNetworkRelayHost = {
   /** The relay's versioned directories live here, relative to the host's $HOME. */
   homeDir: string
   run(command: string): Promise<BrowserNetworkRelayChild>
+  /** Null, without a wait, unless this install runs its helpers on Bun. */
+  startGuestHelper?: () => Promise<GuestHelperLaunch> | null
 }
 
 type BrowserNetworkRelayBundle = { jsPath: string; version: string }
@@ -119,11 +122,19 @@ export async function launchBrowserNetworkRelay(
   if (!bundle || signal.aborted) {
     throw new Error('browser_tunnel_execution_host_unavailable')
   }
+  const pendingHelper = host.startGuestHelper?.()
+  const helper = pendingHelper ? await pendingHelper : null
   let installTried = false
   for (;;) {
-    const attempt = await startRelay(host, bundle.version, signal)
+    const attempt = await startRelay(host, bundle.version, signal, helper)
     if (attempt.child) {
       return attempt.child
+    }
+    if (!signal.aborted && helper?.fellBack(attempt.code ?? null)) {
+      continue
+    }
+    if (attempt.code === WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE) {
+      helper?.noNode()
     }
     if (signal.aborted || attempt.code === WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE) {
       throw new Error('browser_tunnel_execution_host_unavailable')
@@ -149,12 +160,15 @@ export async function launchBrowserNetworkRelay(
 async function startRelay(
   host: BrowserNetworkRelayHost,
   version: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  helper: GuestHelperLaunch | null
 ): Promise<{ child?: BrowserNetworkRelayChild; code?: number | null }> {
-  const child = await runOnHost(host, `exec sh "${relayDir(host.homeDir, version)}/launch.sh"`)
+  const command = `exec sh "${relayDir(host.homeDir, version)}/launch.sh"`
+  const child = await runOnHost(host, helper?.command(command) ?? command)
   if (!child) {
     return { code: null }
   }
+  helper?.watch(child)
   return new Promise((resolve) => {
     let settled = false
     let prelude = Buffer.alloc(0)
@@ -167,6 +181,7 @@ async function startRelay(
       signal.removeEventListener('abort', abort)
       child.stdout.off('data', onStdout)
       if (result.child) {
+        helper?.ready()
         child.stdout.pause()
       } else {
         // ssh2 holds a channel's close until its stdout is read to the end.

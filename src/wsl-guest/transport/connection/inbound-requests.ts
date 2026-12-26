@@ -1,10 +1,10 @@
 import {
   SKILL_INSTALL_RPC_ERROR_CODE,
   SkillInstallFailureSchema
-} from '../../../shared/skills/installation/skill-install-failure'
-import { TerminalUnavailableCauseSchema } from '../../../shared/terminal/runtime-policy/terminal-unavailable-cause'
-import { TERMINAL_UNAVAILABLE_ERROR_CODE } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/skills/installation/skill-install-failure'
+import { TerminalUnavailableCauseSchema } from '#shared/terminal/runtime-policy/terminal-unavailable-cause'
+import { TERMINAL_UNAVAILABLE_ERROR_CODE } from '#shared/remote-runtime/protocol/runtime-capability-degradation'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   RelayErrorCode,
   prepareJsonRpcPayload,

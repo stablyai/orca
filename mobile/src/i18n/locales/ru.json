@@ -4585,6 +4585,7 @@
       "interactiveAgentNotSignedIn": "Войдите в {{agent}}: запустите `{{loginCommand}}` и выполните `{{slashCommand}}` на компьютере с этим чатом.",
       "launchFolderMissing": "Папка, в которой работал этот чат, больше не существует. Восстановите её, чтобы продолжить чат.",
       "launchPreparationFailed": "Orca не удалось подготовить запуск {{agent}} на компьютере, на котором работает этот чат.",
+      "wslDriveWorkspaceOffline": "Это рабочее пространство находится в {{distro}}, которую Orca больше не открывает из Windows. На компьютере удалите его из Orca (файлы останутся в {{distro}}) или откройте из терминала WSL.",
       "managedAccountEnvOverride": "При этом запуске Claude используются собственные переменные окружения для входа в Anthropic. Удалите их, чтобы использовать управляемую учётную запись Claude.",
       "managedAccountUnsupported": "Хотя учётная запись Claude добавлена в WSL, для чатов Claude нужна учётная запись Claude в Windows.",
       "modelUnavailable": "{{agent}} не смог использовать {{detail}}. Выберите другую модель и отправьте сообщение снова.",
@@ -4694,6 +4695,7 @@
     },
     "header": {
       "backToWorktrees": "Вернуться к рабочим деревьям",
+      "backToChat": "Вернуться в чат",
       "moreActions": "Другие действия с сессией",
       "reconnectToDesktop": "Переподключиться к компьютеру",
       "showSidebar": "Показать боковую панель",

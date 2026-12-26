@@ -2,6 +2,7 @@ import { removeWorktree } from '../../../git/worktrees/removal/worktree-removal'
 import { invalidateSparseCheckoutState } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { cleanupStoredWorktreeCompanions } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
+import { canFinishDeleteWithoutRow } from '../../../runtime/workspaces/removal/removed-local-worktree-proof'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -95,7 +96,16 @@ export async function removeUnregisteredWorktree(
     return { replacementCheckoutAtPath: true }
   }
   if (pathMissing) {
-    if (!args.force && !removedMeta) {
+    if (
+      !args.force &&
+      !removedMeta &&
+      !(await canFinishDeleteWithoutRow(
+        context.store,
+        args.worktreeId,
+        removalHostId,
+        registeredWorktrees
+      ))
+    ) {
       // Without persisted ownership, require renderer recovery approval before deleting unregistered state.
       throw new Error(UNREGISTERED_MISSING_WORKTREE_MESSAGE)
     }

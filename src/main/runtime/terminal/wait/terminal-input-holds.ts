@@ -73,6 +73,13 @@ export class TerminalInputHolds {
     return this.mailGuard.readDeliveryScreenHold(ptyId, agent)
   }
 
+  /** What Pi's own extension said of its input box. It reports each change, so a live row's age does not matter. */
+  readReportedDraft(ptyId: string, agent: TerminalAgent | null): boolean | undefined {
+    const join = agent === 'pi' ? this.hookRows.read(ptyId) : null
+    const row = join && selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true })
+    return row?.agentType === 'pi' ? row.composerDraft : undefined
+  }
+
   blocksMail(ptyId: string): boolean {
     return this.readForDelivery(ptyId, this.host.getRecipientAgent(ptyId)) !== null
   }

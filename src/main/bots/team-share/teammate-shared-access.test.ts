@@ -199,7 +199,7 @@ describe('teammate share removal', () => {
     const page = await openPage(r, 'mate-desk')
     await chatTabCommandsSettled()
     const saved = () =>
-      r.runtime.parts.host.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+      r.runtime.parts.host.store?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     // Live and saved before: the removal has something to end.
     expect(r.runtime.parts.records.ptysById.get(terminal.ptyId)?.connected).toBe(true)
     expect(pages.getPage(page)?.workspaceId).toBe(K)
@@ -254,7 +254,7 @@ describe('teammate share removal', () => {
     // The share is gone with no teardown, as when it was removed from another of the owner's computers.
     await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
     const saved = () =>
-      r.runtime.parts.host.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+      r.runtime.parts.host.store?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     expect(saved()?.unifiedTabs?.[K]).toHaveLength(1)
 
     r.runtime.finishInterruptedWorktreeRemovals()
@@ -286,7 +286,7 @@ describe('teammate share removal', () => {
       kill: (ptyId) => (killed.push(ptyId), controller.kill(ptyId))
     })
 
-    await r.runtime.teammateWorkspaceEnding.endUnshared({ inventory: true })
+    await r.runtime.parts.workspaceRemoval.teammateWorkspaceEnding.endUnshared({ inventory: true })
 
     expect(killed).toEqual([])
     expect(r.runtime.parts.records.ptysById.get(terminal.ptyId)?.connected).toBe(true)
@@ -817,7 +817,7 @@ describe('worker starter refusal', () => {
     expect(stampedDispatch(r, creator).starter_person).toBe(`account:${TEAMMATE.accountId}`)
     const worker = await startWorker(r, creator, r.home)
     expect(await hostChatsOf(r, r.home)).not.toContain(worker.sessionId)
-    expect(r.host.isSessionTabVisible(worker.sessionId)).toBe(false)
+    expect(r.host.tabs.isSessionTabVisible(worker.sessionId)).toBe(false)
     await expect(startTerminalWorker(r, creator, r.home)).rejects.toMatchObject({
       code: 'worker_starter_unknown'
     })

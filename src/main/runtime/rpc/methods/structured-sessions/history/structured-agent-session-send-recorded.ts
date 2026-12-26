@@ -32,12 +32,14 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
     name: 'agentSession.sendRecorded',
     permission: 'workspace',
     share: 'not-shared',
+    // Whether the host recorded a send, for one the phone lost track of; gated on agent-session.send-recorded.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: SendRecordedParams,
     handler: async (params, ctx): Promise<SendRecordedResult> => {
       const { sessionId, clientMessageId } = params
       const host = await requireInstalledStructuredHost(ctx, sessionId)
       if (!params.closeIfAbsent) {
-        return { recorded: sendRecorded(await host.sendAnswer(sessionId, clientMessageId)) }
+        return { recorded: sendRecorded(await host.reads.sendAnswer(sessionId, clientMessageId)) }
       }
       const answer = await host.closeLostSend(sessionId, clientMessageId)
       return answer.kind === 'absent' || answer.kind === 'refused'
@@ -49,6 +51,8 @@ export const STRUCTURED_AGENT_SESSION_SEND_RECORDED_METHODS = [
     name: 'agentSession.earlierOperations',
     permission: 'workspace',
     share: SHARE_BY_SESSION,
+    // Indexed lookup for accepted operations older than the currently loaded history window.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: EarlierOperationsParams,
     handler: async (params, ctx): Promise<EarlierOperationsResult> => {
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)

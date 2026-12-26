@@ -1,18 +1,18 @@
 import { shell } from 'electron'
 import type { ShellOpenLocalPathResult } from '../../../shared/shell/opening/shell-open-types'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { wslMountedDriveEntryPath } from '../../wsl/filesystem/wsl-mounted-drive-path'
+import type { ShellCorePort } from './shell-core-port'
 import { resolveOwnedPathTarget } from './shell-owned-path-target'
 
 export async function openInFileManager(
-  store: RuntimeStore,
+  core: Pick<ShellCorePort, 'permitNetworkPaths'>,
   pathValue: string,
   ownerHostId: unknown
 ): Promise<ShellOpenLocalPathResult> {
   const target = await resolveOwnedPathTarget(
     pathValue,
     ownerHostId,
-    store,
+    core,
     wslMountedDriveEntryPath
   )
   if (!target.ok) {

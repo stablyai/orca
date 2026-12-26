@@ -208,7 +208,6 @@ export class MockUnicodeService implements IUnicodeService {
   public register(provider: IUnicodeVersionProvider): void {
     throw new Error('Method not implemented.');
   }
-  public readonly hasPlainAscii = true;
   public versions: string[] = [];
   public activeVersion: string = '';
   public onChange: IEvent<string> = new Emitter<string>().event;

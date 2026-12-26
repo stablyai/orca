@@ -333,6 +333,8 @@ export async function activateBackendRuntime(
       (await runtime.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false,
     registerCleanup
   })
-  host.exposeRuntime?.(runtime, profileStore, { stats, automations, getAdditionalCodexHomePaths })
+  const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
+  const extra = { stats, automations, getAdditionalCodexHomePaths }
+  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome })
   return { readiness }
 }

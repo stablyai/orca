@@ -16,13 +16,37 @@ import {
 } from '../../structured/items/codex-thread-item-identity'
 import { readCodexJournalRecord } from '../../structured/journal/codex-structured-journal-translation-values'
 
+type CodexHistorySource = {
+  sessionId: string
+  threadId: string
+  unfinishedImport?: string
+}
+
+export function historyTurnIdentity(input: CodexHistorySource, turnId: string) {
+  return codexTurnLifecycleIdentity(
+    input.unfinishedImport === turnId ? input.threadId : input.sessionId,
+    turnId
+  )
+}
+
+/** Rollout import keyed messages by the provider's item id within its source segment. */
+export function importedMessageIdentity(
+  threadId: string,
+  itemId: string
+): AgentJournalItemIdentity {
+  return {
+    provider: 'legacy',
+    agent: 'codex',
+    sessionId: threadId,
+    recordId: `${threadId}:${itemId}`
+  }
+}
+
 /** The source group names every saved identity its projection can consult. */
 export async function readCodexHistoryItems(
-  input: {
+  input: CodexHistorySource & {
     signal?: AbortSignal
     reads: Pick<JournalSqlReads, 'historyItems' | 'codexReplies'>
-    sessionId: string
-    threadId: string
     helper?: CodexHistoryHelper
     check: () => void
   },
@@ -31,7 +55,7 @@ export async function readCodexHistoryItems(
 ) {
   const turnId = String(turn.id)
   const keys = new Set([
-    agentJournalItemKey(codexTurnLifecycleIdentity(input.sessionId, turnId)),
+    agentJournalItemKey(historyTurnIdentity(input, turnId)),
     agentJournalItemKey({
       provider: 'legacy',
       agent: 'codex',
@@ -57,6 +81,12 @@ export async function readCodexHistoryItems(
       ordinal++
     }
     if (!item) {
+      continue
+    }
+    if (input.unfinishedImport === turnId) {
+      if (item.type === 'agentMessage') {
+        keys.add(agentJournalItemKey(importedMessageIdentity(input.threadId, item.id)))
+      }
       continue
     }
     keys.add(

@@ -2,6 +2,13 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { nativeChatComposerDraftWritesSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GitHistoryResult } from '../../../../../../shared/git/history/git-history-types'
 import type {
@@ -223,4 +230,23 @@ it.each([
 
   await landStatus(worktreeId, 'local', 'c3', [], 0)
   expect(notices(panel.result)).toEqual([null, undefined])
+})
+
+it('brings a typed commit message back on the next run, also when the saved text loads late', async () => {
+  const disk = createMemoryNativeChatComposerDraftStorage()
+  setNativeChatComposerDraftStorageForTests(disk)
+  await hydrateNativeChatComposerDrafts()
+  selectHost('restart', SERVER)
+  const { result } = mountPanel('restart')
+  act(() => result.current.updateCommitDraft('fix: half typed'))
+  window.dispatchEvent(new Event('beforeunload'))
+  await nativeChatComposerDraftWritesSettled()
+
+  // A new run starts with empty memory and the same disk.
+  clearNativeChatComposerDraftsForTests()
+  setNativeChatComposerDraftStorageForTests(disk)
+  act(() => result.current.operationStore.setState({ draft: '' }))
+  await act(() => hydrateNativeChatComposerDrafts())
+  expect(result.current.operationStore.getState().draft).toBe('fix: half typed')
+  clearNativeChatComposerDraftsForTests()
 })

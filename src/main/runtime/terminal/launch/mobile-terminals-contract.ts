@@ -14,6 +14,7 @@ import type { PtyRegistry } from '../lifecycle/pty-registry-contract'
 import type { TerminalRecords } from '../records/terminal-records-contract'
 import type { TerminalQueries } from '../query/terminal-queries-contract'
 import type { MainSurfaces } from '../surface/main-surfaces-contract'
+import type { WorkspaceAgentSessionResume } from '../../session-lifecycle/projection/resume-agent-session-in-workspace'
 import type { MobileTerminalCreates } from './mobile-terminal-creates'
 import type { OwnedMobileTerminals } from './owned-mobile-terminals'
 import type { TerminalLaunches } from './terminal-launches-contract'
@@ -22,6 +23,7 @@ import type { TerminalLaunches } from './terminal-launches-contract'
 export type MobileTerminals = {
   createMobileSessionTerminal: MobileTerminalCreates['create']
   createRuntimeOwnedMobileSessionTerminal: OwnedMobileTerminals['create']
+  resumeAgentSessionInWorkspace: WorkspaceAgentSessionResume['resume']
   ensureSurfaceForWindowTab(
     worktreeId: string,
     tabId: string
@@ -46,10 +48,3 @@ export type MobileTerminalsDeps = {
   registry: Late<PtyRegistry, 'registerPty'>
   queries: Late<TerminalQueries, 'renameTerminal'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const MOBILE_TERMINALS_API = [
-  'createMobileSessionTerminal',
-  'resumeAgentSessionInWorkspace',
-  'settledPaneForAttach'
-] as const

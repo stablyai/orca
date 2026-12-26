@@ -82,7 +82,7 @@ async function readRemoteUrls(
   }
 }
 
-async function readLiveRemoteDefaultBranch(
+export async function readLiveRemoteDefaultBranch(
   runGit: GitCommandRunner,
   repository: string
 ): Promise<string | null> {
