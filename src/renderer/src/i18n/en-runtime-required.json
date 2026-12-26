@@ -3201,6 +3201,14 @@
       }
     },
     "settings": {
+      "voice": {
+        "vocabulary": {
+          "importButton_one": "Add {{count}} word",
+          "importButton_other": "Add {{count}} words",
+          "importCount_one": "{{count}} word to add",
+          "importCount_other": "{{count}} words to add"
+        }
+      },
       "workspaceCleanup": {
         "activity": {
           "chatsDeletedCount_one": "1 chat deleted",

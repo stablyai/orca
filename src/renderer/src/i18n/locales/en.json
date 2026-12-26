@@ -26357,7 +26357,21 @@
           "add": "Add",
           "repoNameHint": "Use the repo name as a hint",
           "repoNameHintDescription": "Helps recognize the repo's name.",
-          "repoSaveFailed": "Couldn't save the repo's terms. The host running this repo may need an Orca update."
+          "personalSaveFailed": "Couldn't save your terms. Try again.",
+          "repoSaveFailed": "Couldn't save the repo's terms. The host running this repo may need an Orca update.",
+          "importTitle": "Import word list",
+          "importDescription": "Paste one word per line, or a CSV with a misspelling and its correction on each row.",
+          "importWisprFlow": "From Wispr Flow: open Dictionary, scroll to the end of the list, click in it, press {{selectAll}} and {{copy}}, then paste here.",
+          "importPlaceholder": "Orca\nWispr Flow\nWhisper → Wispr",
+          "importText": "Word list",
+          "importCount_one": "{{count}} word to add",
+          "importCount_other": "{{count}} words to add",
+          "importSkipped": "Skipped: {{duplicates}} duplicate, {{invalid}} invalid",
+          "importOverCapacity": "{{skipped}} more left out: a vocabulary holds up to {{max}} entries.",
+          "removeImport": "Remove {{term}}",
+          "importButton_one": "Add {{count}} word",
+          "importButton_other": "Add {{count}} words",
+          "importButtonLabel": "Import list"
         },
         "micTest": {
           "test": "Test",
