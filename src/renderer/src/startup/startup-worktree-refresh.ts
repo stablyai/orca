@@ -61,7 +61,15 @@ export async function refreshStartupWorktrees(
       timeRendererStartupStep('remote-catalog-refresh', () =>
         actions.fetchReposForAllHosts({
           // Each catalog installs its host's visibility policy before this callback.
-          onHostLoaded: (hostId) => (hostId === 'local' ? localRefresh : refreshHost(hostId))
+          onHostLoaded: (hostId) => {
+            if (hostId !== 'local') {
+              return refreshHost(hostId)
+            }
+            if (!isCancelled()) {
+              useAppStore.setState({ startupLocalProjectsRead: true })
+            }
+            return localRefresh
+          }
         })
       ),
       timeRendererStartupStep('workspace-catalog-refresh', () =>
