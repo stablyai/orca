@@ -392,7 +392,7 @@ export class SearchEngine {
       const startColOffset = resultIndex - offsets[startRowOffset];
       const endColOffset = resultIndex + term.length - offsets[endRowOffset];
       const startColIndex = this._stringLengthToBufferSize(row + startRowOffset, startColOffset);
-      const endColIndex = this._stringLengthToBufferSize(row + endRowOffset, endColOffset);
+      const endColIndex = this._stringLengthToBufferSize(row + endRowOffset, endColOffset, true);
       const size = endColIndex - startColIndex + this._terminal.cols * (endRowOffset - startRowOffset);
 
       return {
@@ -404,7 +404,7 @@ export class SearchEngine {
     }
   }
 
-  private _stringLengthToBufferSize(row: number, offset: number): number {
+  private _stringLengthToBufferSize(row: number, offset: number, roundUp: boolean = false): number {
     const line = this._terminal.buffer.active.getLine(row);
     if (!line) {
       return 0;
@@ -417,6 +417,12 @@ export class SearchEngine {
       // Adjust the searchIndex to normalize emoji into single chars
       const char = cell.getChars();
       if (char.length > 1) {
+        // Orca: a match can stop partway through a cell that holds several code units, such as
+        // "cafe" before a combining accent. A cell is highlighted whole or not at all; without this
+        // the match came back one cell short, or empty, and an empty match ended the highlight scan.
+        if (offset - i < char.length) {
+          return roundUp ? i + Math.max(cell.getWidth(), 1) : i;
+        }
         offset -= char.length - 1;
       }
       // Adjust the searchIndex for empty characters following wide unicode
