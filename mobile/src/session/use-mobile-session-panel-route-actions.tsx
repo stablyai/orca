@@ -97,6 +97,9 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
 
   const handleSessionContentRowLayout = useCallback((event: LayoutChangeEvent) => {
     const width = Math.round(event.nativeEvent.layout.width)
+    if (width <= 0) {
+      return
+    }
     setSessionContentRowWidth((prev) => (prev === width ? prev : width))
   }, [])
 
