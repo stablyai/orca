@@ -27,18 +27,11 @@ export function BotSharedSpecialtySection({
   const controlsOff = useContext(SettingsControlsOffContext)
   const inputId = useId()
   const saved = bot.sharedSpecialty ?? ''
-  const [draft, setDraft] = useState(saved)
-  const [savedSnapshot, setSavedSnapshot] = useState(bot.sharedSpecialty)
+  const [edit, setEdit] = useState<string | null>(null)
+  const draft = edit ?? saved
   const [saving, setSaving] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
   const pendingRef = useRef(false)
-
-  if (bot.sharedSpecialty !== savedSnapshot) {
-    setSavedSnapshot(bot.sharedSpecialty)
-    if (draft === (savedSnapshot ?? '') && !saving) {
-      setDraft(saved)
-    }
-  }
 
   const save = async (value: string): Promise<void> => {
     if (pendingRef.current) {
@@ -46,15 +39,18 @@ export function BotSharedSpecialtySection({
     }
     setValidationError(null)
     if (value === saved) {
-      setDraft(saved)
+      setEdit(null)
       return
     }
     pendingRef.current = true
+    setEdit(value)
     setSaving(true)
-    const updated = await update({ sharedSpecialty: value || null })
-    pendingRef.current = false
-    setSaving(false)
-    setDraft(updated ? (updated.sharedSpecialty ?? '') : saved)
+    await update({ sharedSpecialty: value || null }).finally(() => {
+      // The saved prop may have changed in another window during this request.
+      setEdit(null)
+      pendingRef.current = false
+      setSaving(false)
+    })
   }
 
   const commitDraft = async (): Promise<void> => {
@@ -91,12 +87,18 @@ export function BotSharedSpecialtySection({
         <label htmlFor={inputId} className="text-[13px] font-medium leading-[18px] text-foreground">
           {t('bots.settingsView.sharedSpecialty.label', 'Shared specialty')}
         </label>
-        <div className="flex min-w-0 items-center gap-1.5">
+        <div
+          className="flex min-w-0 items-center gap-1.5"
+          onBlur={(event) => {
+            if (!saving && edit !== null && !event.currentTarget.contains(event.relatedTarget)) {
+              void commitDraft()
+            }
+          }}
+        >
           <Input
             id={inputId}
             density="compact"
             value={draft}
-            maxLength={BOT_SHARED_SPECIALTY_MAX_LENGTH}
             disabled={controlsOff || saving}
             spellCheck={false}
             autoComplete="off"
@@ -108,10 +110,9 @@ export function BotSharedSpecialtySection({
             )}
             className="min-w-0 flex-1"
             onChange={(event) => {
-              setDraft(event.target.value)
+              setEdit(event.target.value)
               setValidationError(null)
             }}
-            onBlur={() => void commitDraft()}
             onKeyDown={(event) => {
               if (isImeCompositionKeyDown(event)) {
                 return
@@ -122,7 +123,7 @@ export function BotSharedSpecialtySection({
               } else if (event.key === 'Escape') {
                 event.preventDefault()
                 event.stopPropagation()
-                setDraft(saved)
+                setEdit(null)
                 setValidationError(null)
               }
             }}
