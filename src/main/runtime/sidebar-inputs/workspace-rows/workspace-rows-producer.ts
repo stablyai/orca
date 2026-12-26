@@ -31,7 +31,7 @@ const VISIBILITY_SETTINGS = [
 const SCAN_SETTINGS = ['localWindowsRuntimeDefault'] as const
 
 function settingsKey(store: RuntimeStore, keys: readonly (keyof GlobalSettings)[]): string {
-  const settings = store.getSettings()
+  const settings: Partial<Record<keyof GlobalSettings, unknown>> = store.getSettings()
   return JSON.stringify(keys.map((key) => settings[key] ?? null))
 }
 

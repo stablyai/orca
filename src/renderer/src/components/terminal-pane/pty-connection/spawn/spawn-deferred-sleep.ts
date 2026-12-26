@@ -4,6 +4,7 @@ import {
   sweptRecordInPane
 } from '../startup/pane-resume-record'
 import { retireSleepRecordInMain } from '@/lib/agent-session/resume/sleep-record-retirement'
+import { recordPaneSleepThroughLayoutOwner } from '@/store/terminals/sleep/terminal-sleep-layout-owner'
 import type { RetainedWake } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { releaseDeferredCwdFence, runRequestedPaneWake } from './deferred-spawn-release'
 import { skipPaneResumeOwnedElsewhere } from '../startup/pane-resume-owned-elsewhere'
@@ -69,7 +70,7 @@ export type SpawnDeferredSleep = {
   requestedPaneWake: RetainedWake | null
   pendingSpawnDeferral: SpawnDeferralReason | null
   deferredSpawn: DeferredSpawn | null
-  keepPaneResumeHandle: (startupOverride: PendingStartupCommand | null | undefined) => void
+  keepUnrunResumeHandle: (startupOverride: PendingStartupCommand | null | undefined) => void
   enterSpawnDeferredSleep: (
     reason: SpawnDeferralReason,
     startupOverride: PendingStartupCommand | null | undefined,
@@ -85,10 +86,7 @@ export type SpawnDeferredSleep = {
 type SpawnDeferredSleepSession = MainPaneStartThenAttachSession &
   SpawnDeferredSleep &
   HiddenAgentResumeDeferral &
-  Pick<
-    ConnectPanePtySession,
-    'spawnColdRestoreAgentResume' | 'tabGeneration' | 'worktreeConnectionId'
-  >
+  Pick<ConnectPanePtySession, 'spawnColdRestoreAgentResume' | 'tabGeneration'>
 
 /** A restore the host kept asleep: the pane shows a sleeping overlay and retries when opened. */
 export function installSpawnDeferredSleep(session: SpawnDeferredSleepSession): void {
@@ -97,21 +95,31 @@ export function installSpawnDeferredSleep(session: SpawnDeferredSleepSession): v
   session.pendingSpawnDeferral = null
   session.deferredSpawn = null
 
-  /** Saves this pane's resume handle while main has no other copy, so a later restore can use it. */
-  session.keepPaneResumeHandle = (
+  /** Keeps the resume handle of a restore the host did not run, so a later restore tries again. */
+  session.keepUnrunResumeHandle = (
     startupOverride: PendingStartupCommand | null | undefined
   ): void => {
     const captured = startupOverride?.resumeSource?.record
     const swept = captured ? undefined : session.paneStartup?.resumeSource?.record
-    const record =
-      captured ??
-      (swept ? sweptRecordInPane(session, swept) : paneResumeRecord(session, startupOverride))
+    const moved = swept && sweptRecordInPane(session, swept)
+    const record = captured ?? moved ?? paneResumeRecord(session, startupOverride)
     if (record && !useAppStore.getState().sleepingAgentSessionsByPaneKey[record.paneKey]) {
       // Why left after a later resume: the next quit capture replaces it, and a pane with a live PTY owns it.
       useAppStore.getState().rememberSleepingAgentSession(record)
     }
-    if (swept) {
-      retireSleepRecordInMain(swept)
+    if (swept && moved) {
+      // Main drops the old copy only once it holds the one under this pane.
+      recordPaneSleepThroughLayoutOwner(
+        useAppStore.getState(),
+        moved.worktreeId,
+        { [moved.paneKey]: moved },
+        true,
+        (result) => {
+          if (result.slept?.includes(moved.paneKey)) {
+            retireSleepRecordInMain(swept)
+          }
+        }
+      )
     }
   }
 
@@ -123,7 +131,7 @@ export function installSpawnDeferredSleep(session: SpawnDeferredSleepSession): v
     retry?: () => Promise<string | null>
   ): void => {
     releaseDeferredCwdFence(session)
-    session.keepPaneResumeHandle(startupOverride)
+    session.keepUnrunResumeHandle(startupOverride)
     session.deferredSpawn?.request?.release()
     session.deferredSpawn = {
       reason,

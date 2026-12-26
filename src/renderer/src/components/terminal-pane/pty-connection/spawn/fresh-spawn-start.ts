@@ -27,7 +27,7 @@ import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/c
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { settleKeptCodexRestartPty } from './kept-codex-restart-settle'
-import { settleStartedSweptRecord } from './swept-record-start-settlement'
+import { retireSleepRecordInMain } from '@/lib/agent-session/resume/sleep-record-retirement'
 
 export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
   const startFreshSpawn = (
@@ -197,9 +197,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           } else if (typeof gen === 'number') {
             void window.api.pty.clearPendingPaneSerializer(session.cacheKey, gen).catch(() => {})
           }
-          if (accepted) {
-            settleStartedSweptRecord(session, sweptRecord, connectResult)
-          } else {
+          if (!accepted) {
             // A rejected reattach ends this spawn; nothing later clears the fence.
             starts.releaseDeferredCwdFence(session)
           }
@@ -218,13 +216,16 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           connectResult?.agentResumeRefused === 'unverifiable' &&
           !activeStartup?.resumeSource?.record
         ) {
-          session.keepPaneResumeHandle(startupOverride)
+          session.keepUnrunResumeHandle(startupOverride)
         }
         if (!resolvedPtyId) {
           cleanupUnbound()
           return null
         }
-        settleStartedSweptRecord(session, sweptRecord, connectResult)
+        // Not after a reattach above: it ran no launch command, so it proves no resume.
+        if (sweptRecord && connectResult?.agentResumeRefused !== 'unverifiable') {
+          retireSleepRecordInMain(sweptRecord)
+        }
         if (connectResult?.startupCwdFallback?.kind === 'worktree') {
           writeTerminalOutput(session.pane.terminal, STARTUP_CWD_FALLBACK_NOTICE, {
             foreground: shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)

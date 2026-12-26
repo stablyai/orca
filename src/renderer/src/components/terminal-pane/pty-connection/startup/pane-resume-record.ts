@@ -52,14 +52,13 @@ export function paneResumeRecord(
 
 /** Main holds records only for panes it lists, so a swept record moves to its fresh tab's pane. */
 export function sweptRecordInPane(
-  session: PaneSessionBase & Pick<ConnectPanePtySession, 'worktreeConnectionId'>,
+  session: PaneSessionBase,
   swept: SleepingAgentSessionRecord
 ): SleepingAgentSessionRecord {
   return {
     ...swept,
     paneKey: session.cacheKey,
     tabId: session.deps.tabId,
-    ...(session.worktreeConnectionId ? { connectionId: session.worktreeConnectionId } : {}),
     origin: 'quit',
     restoreOnTabOpenOnly: true
   }

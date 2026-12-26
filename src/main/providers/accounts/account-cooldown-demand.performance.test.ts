@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { encodeAccountCooldownKey as enc } from '../../../shared/agent-accounts/account-cooldown-codec'
-import { agyCooldownUntil } from '../../antigravity/agy-quota-group'
+import { agyCooldownUntil } from '../../antigravity/accounts/agy-quota-group'
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 import type { ClaudeManagedAccount as A } from '../../../shared/agent-accounts/managed-account-types'

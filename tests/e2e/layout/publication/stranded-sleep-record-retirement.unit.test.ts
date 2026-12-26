@@ -37,6 +37,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) =>
 const NOW = 1_750_000_000_000
 const LISTED = `${TAB_ID}:${LEAF_A}`
 const LISTED_LEGACY = `${TAB_ID}:7`
+const LISTED_DRIFTED = `${TAB_ID}:8`
 const LIVE = `33333333-3333-4333-8333-333333333333:${LEAF_A}`
 const QUIT = `44444444-4444-4444-8444-444444444444:${LEAF_B}`
 
@@ -58,32 +59,14 @@ function working(
   }
 }
 
-async function openWorkspaceWith(
-  records: SleepingAgentSessionRecord[],
-  worktreeConnectionId?: string
-) {
+async function openWorkspaceWith(records: SleepingAgentSessionRecord[]) {
   vi.spyOn(Date, 'now').mockReturnValue(NOW)
   const main = await setupMainOwnedWorkspace()
   const saved = Object.fromEntries(records.map((record) => [record.paneKey, record]))
   main.setSession({ ...main.session(), sleepingAgentSessionsByPaneKey: saved })
   useAppStore.setState({
-    repos: [worktreeConnectionId ? { ...REPO, connectionId: worktreeConnectionId } : REPO],
+    repos: [REPO],
     groupsByWorktree: { [WORKTREE_ID]: [] },
-    sshConnectionStates: new Map(
-      worktreeConnectionId
-        ? [
-            [
-              worktreeConnectionId,
-              {
-                targetId: worktreeConnectionId,
-                status: 'connected',
-                error: null,
-                reconnectAttempt: 0
-              }
-            ]
-          ]
-        : []
-    ),
     sleepingAgentSessionsByPaneKey: saved
   })
   const sync = openWorkspaceLayoutFrameSync(useAppStore)
@@ -119,8 +102,7 @@ async function openWorkspaceWith(
 /** A fresh tab's pane with the real start, refusal and deferral code; only the host's answer is supplied. */
 function freshPane(
   tabId: string,
-  connect: (pane: ConnectPanePtySession) => Promise<unknown>,
-  worktreeConnectionId: string | null = null
+  connect: (pane: ConnectPanePtySession) => Promise<unknown>
 ): ConnectPanePtySession {
   const { pendingStartupByTabId, terminalLayoutsByTabId, automaticAgentResumeClaimsByTabId } =
     useAppStore.getState()
@@ -134,7 +116,7 @@ function freshPane(
     tabGeneration: 0,
     transportStreamGeneration: 0,
     runtimeEnvironmentId: null,
-    worktreeConnectionId,
+    worktreeConnectionId: null,
     executionHostId: 'local',
     waitTeardowns: [],
     deps: { tabId, worktreeId: WORKTREE_ID, isVisibleRef: { current: true } },
@@ -254,6 +236,16 @@ it('keeps the record when its resume cannot be judged, even after the shell tab 
   expect(useAppStore.getState().sleepingAgentSessionsByPaneKey).toEqual({ [LIVE]: record })
 })
 
+it('keeps the record when the fresh pane only reattached to a terminal', async () => {
+  const main = await openWorkspaceWith([working(LIVE, 'live')])
+  const [tabId = ''] = reopenInFreshTabs()
+
+  await freshPane(tabId, async () => ({ id: 'pty-shell', isReattach: true })).startFreshSpawn()
+  await settled(main.edits)
+
+  expect(main.savedKeys()).toEqual([LIVE])
+})
+
 it('drops the record when a chat already continues its conversation', async () => {
   const main = await openWorkspaceWith([working(LIVE, 'live')])
   const [tabId = ''] = reopenInFreshTabs()
@@ -303,12 +295,15 @@ it('keeps saved records whose tab main still lists or that name another workspac
   const main = await openWorkspaceWith([
     working(LISTED, 'live'),
     working(LISTED_LEGACY, 'live'),
-    working(LIVE, 'live', 'repo-1::/other')
+    working(LIVE, 'live', 'repo-1::/other'),
+    { ...working(QUIT, 'quit'), tabId: TAB_ID },
+    { ...working(LISTED_DRIFTED, 'live'), tabId: 'gone-tab' }
   ])
+  const saved = [LISTED, LISTED_LEGACY, LIVE, QUIT, LISTED_DRIFTED]
 
-  await main.runtime.retireStrandedSleepRecords(WORKTREE_ID, [LISTED, LISTED_LEGACY, LIVE])
+  await main.runtime.retireStrandedSleepRecords(WORKTREE_ID, saved)
 
-  expect(main.savedKeys().toSorted()).toEqual([LISTED, LISTED_LEGACY, LIVE].toSorted())
+  expect(main.savedKeys().toSorted()).toEqual(saved.toSorted())
 })
 
 it('saves the record under the fresh tab when the host defers its start', async () => {
@@ -331,35 +326,17 @@ it('saves the record under the fresh tab when the host defers its start', async 
   })
 })
 
-it.each([{ isReattach: false }, { isReattach: true }])(
-  'holds a started SSH agent under its fresh pane until that tab closes ($isReattach)',
-  async ({ isReattach }) => {
-    const main = await openWorkspaceWith([working(LIVE, 'live')], 'ssh-1')
-    const [tabId = ''] = reopenInFreshTabs()
-    const id = 'ssh:ssh-1@@pty-1'
-    const pane = freshPane(tabId, async () => ({ id, isReattach }), 'ssh-1')
-    await pane.startFreshSpawn()
-    await settled(main.edits)
-    await deliverTabAndRecordToMain(main, tabId)
+it('keeps the old record when main refuses the one under the deferred tab', async () => {
+  const main = await openWorkspaceWith([working(LIVE, 'live')])
+  const [tabId = ''] = reopenInFreshTabs()
+  await settled(main.edits)
+  layoutApplyTestTransport.answerWith({ refuse: 'tab_not_found' })
+  const pane = freshPane(tabId, async (starting) => {
+    starting.pendingSpawnDeferral = 'paused'
+  })
+  await pane.startFreshSpawn()
+  onTestFinished(() => pane.disposeSpawnDeferral())
+  await settled(main.edits)
 
-    expect(main.savedKeys()).toEqual([pane.cacheKey])
-    expect(main.session().sleepingAgentSessionsByPaneKey?.[pane.cacheKey]).toMatchObject({
-      providerSession: { key: 'session_id', id: `conversation-${LIVE}` },
-      connectionId: 'ssh-1'
-    })
-
-    useAppStore.getState().consumeTabStartupCommand(tabId)
-    useAppStore.getState().updateTabPtyId(tabId, id)
-    expect(reopenInFreshTabs()).toEqual([])
-    await settled(main.edits)
-    expect(layoutApplyTestTransport.sentOfType('wake')).toEqual([])
-
-    await main.runtime.applyLayoutCommand({
-      type: 'closeTabs',
-      workspace: WORKTREE_ID,
-      tabIds: [tabId],
-      recordClose: 'user'
-    })
-    expect(main.savedKeys()).toEqual([])
-  }
-)
+  expect(main.savedKeys()).toEqual([LIVE])
+})

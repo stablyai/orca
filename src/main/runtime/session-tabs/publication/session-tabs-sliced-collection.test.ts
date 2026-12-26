@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '../../../../shared/remote-runtime/protocol/protocol-version'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import * as eventLoopYield from '../../../../shared/concurrency/event-loop-yield'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import {
   listSessionTabsInventory,
@@ -12,13 +11,18 @@ import {
 class SlicedCollectionRuntime extends OrcaRuntimeService {
   projectedCount = 0
 
-  protected override toMobileSessionTabsResult(snapshot: RuntimeMobileSessionTabsSnapshot) {
-    this.projectedCount += 1
-    return super.toMobileSessionTabsResult(snapshot)
+  constructor() {
+    super()
+    const { projection } = this.parts.tabs['wired']
+    const toResult = projection.toResult.bind(projection)
+    projection.toResult = (...rows) => {
+      this.projectedCount += 1
+      return toResult(...rows)
+    }
   }
 
   protected readonly ptyInventory = vi
-    .spyOn(this.sessionPtyRecordsRefresh, 'refresh')
+    .spyOn(this.parts.tabs['wired'].ptyRecords, 'refresh')
     .mockResolvedValue({
       livePtyIds: new Set(),
       allLivePtyIds: new Set(),
@@ -50,25 +54,25 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
 
   updateWorktreeNow(worktreeId: string, title: string, version: number): void {
     this.seedWorktree(worktreeId, title, version)
-    this.notifyMobileSessionTabsChangedNow(worktreeId, ++this.mobileSessionTabsChangeSequence)
+    this.parts.tabs.sessionTabsPublication.publishNow(worktreeId)
   }
 
   oweStatusBump(worktreeId: string): void {
     this.mobileSessionTabsByWorktree.oweVersion(worktreeId)
-    this.scheduleMobileSessionTabsChanged(worktreeId)
+    this.parts.tabs.sessionTabsPublication.schedule(worktreeId)
   }
 
   oweAndPayUnpublishedStatusBump(worktreeId: string): void {
     this.mobileSessionTabsByWorktree.oweUnpublishedVersion(worktreeId)
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     if (snapshot) {
-      this.settleOwedMobileSessionSnapshotVersion(snapshot)
+      this.parts.tabs['lists'].settleOwedVersion(snapshot)
     }
   }
 
   removeWorktree(worktreeId: string): void {
     this.mobileSessionTabsByWorktree.delete(worktreeId)
-    this.notifyMobileSessionTabsRemoved(worktreeId)
+    this.parts.tabs.notifyMobileSessionTabsRemoved(worktreeId)
   }
 
   stallSenderPublicationQueue(): () => void {
@@ -76,12 +80,13 @@ class SlicedCollectionRuntime extends OrcaRuntimeService {
     const blocker = new Promise<void>((resolve) => {
       release = resolve
     })
-    vi.spyOn(this.agentProjections.senders, 'withPreparedPublication').mockImplementationOnce(
-      async (consume) => {
-        await blocker
-        return consume()
-      }
-    )
+    vi.spyOn(
+      this.parts.agents.agentProjections.senders,
+      'withPreparedPublication'
+    ).mockImplementationOnce(async (consume) => {
+      await blocker
+      return consume()
+    })
     return release
   }
 }
@@ -285,12 +290,13 @@ describe('sliced session-tabs frame collection', () => {
       },
       (event) => {
         const parsed = toStreamEvent(event)
+        const title = firstTabTitle(parsed.tabs)
         if (
           parsed.type === 'updated' &&
           typeof parsed.worktree === 'string' &&
-          typeof parsed.tabs?.[0]?.title === 'string'
+          typeof title === 'string'
         ) {
-          receivedUpdates.set(parsed.worktree, parsed.tabs[0].title)
+          receivedUpdates.set(parsed.worktree, title)
         }
       }
     )

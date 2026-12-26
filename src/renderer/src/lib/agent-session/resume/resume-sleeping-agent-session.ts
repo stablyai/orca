@@ -6,20 +6,23 @@ import {
 } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import {
   isStrandedWorkspaceSleepRecord,
   recordPaneIsOwnedByPreservedPane,
+  sleepingRecordTabIsGone,
   stablePaneHasLivePty
 } from './sleeping-agent-pane-ownership'
 import { isPaneSpawnDeferred } from './pane-spawn-deferral-registry'
-import { settleSweptRecord, sweepTreatsAsFinished } from './swept-sleep-record-settlement'
+import {
+  isInvalidWorktreeActivationRecord,
+  settleSweptRecord,
+  sweepTreatsAsFinished
+} from './swept-sleep-record-settlement'
 import { recordTabWasClosed } from './sleeping-agent-wake-requests'
 import { launchSleepingAgentSession } from './sleeping-agent-session-launch'
 import type { ResumeSleepingAgentSessionsOptions } from './sleeping-agent-session-launch'
-import { isStructuredAgentSyntheticSleepingRecord } from './structured-agent-synthetic-sleeping-record'
 import {
   findUnhydratedHostMirrorForPane,
   isHostMirroredSleepingRecord
@@ -136,12 +139,8 @@ function activeOrQueuedResumeClaimsProviderSession(
     }
   }
 
-  // An SSH pane's own record is the only copy of its session until its first hook.
-  const ownTabId =
-    samePaneOwnsRecovery && record.connectionId ? parsePaneKey(record.paneKey)?.tabId : undefined
   for (const [tabId, claim] of Object.entries(state.automaticAgentResumeClaimsByTabId)) {
     if (
-      tabId !== ownTabId &&
       worktreeTabIds.has(tabId) &&
       claim.worktreeId === record.worktreeId &&
       claim.launchAgent === record.agent &&
@@ -169,19 +168,6 @@ function providerSessionOwnedElsewhere(
       sleepingRecordHostAllowsSessionClaim(other, record, state) &&
       agentProviderSessionsEqual(record.agent, other.providerSession, record.providerSession) &&
       recordPaneIsOwnedByPreservedPane(other, state)
-  )
-}
-
-// Interrupted turns remain resumable at the prompt; discarding their records strands wake/restart recovery.
-function isInvalidWorktreeActivationRecord(record: SleepingAgentSessionRecord): boolean {
-  if (isStructuredAgentSyntheticSleepingRecord(record)) {
-    return true
-  }
-  if (!record.origin && record.state === 'done') {
-    return true
-  }
-  return (
-    record.state !== 'done' && record.capturedAt - record.updatedAt > AGENT_STATUS_STALE_AFTER_MS
   )
 }
 
@@ -262,7 +248,11 @@ export function resumeSleepingAgentSessionsForWorktree(
     }
     const claimKey = getProviderSessionClaimKey(record)
     // An in-place hibernation wake owns its record until spawn succeeds; launching or clearing here would duplicate resume.
-    if (options?.skipClaimKeys?.has(claimKey)) {
+    // Why the tab check: a claim is per conversation, so a live sibling also kept a lost tab's stale record (#23391).
+    if (
+      options?.skipClaimKeys?.has(claimKey) &&
+      !(isInvalidWorktreeActivationRecord(record) && sleepingRecordTabIsGone(record, currentState))
+    ) {
       continue
     }
     // Host-deferred panes own queued startup without PTYs; retain their records for opening instead of clearing as duplicates.

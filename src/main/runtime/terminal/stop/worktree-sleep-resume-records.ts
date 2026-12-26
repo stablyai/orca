@@ -1,4 +1,4 @@
-import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
+import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession,
@@ -36,6 +36,17 @@ export type WorktreeSleepResumeRecorder = {
     capture: WorktreeSleepResumeCapture,
     stoppedPtyIds: string[]
   ): Promise<void>
+}
+
+/** What resumes a pane's agent after its terminal stops; null when nothing would. */
+export function paneSleepResumeTarget(identity: ReturnType<typeof paneAgentIdentity>) {
+  if (!identity || identity.ended || identity.executionHost === 'shared') {
+    return null
+  }
+  const row = identity.status
+  const agent = row.agentType
+  const providerSession = normalizeAgentProviderSession(row.providerSession)
+  return isResumableTuiAgent(agent) && providerSession ? { row, agent, providerSession } : null
 }
 
 /** Capture resume records on the host: paired-renderer saves never reach the host that later reopens the tab, leaving a plain shell without them. */
@@ -82,24 +93,15 @@ export async function captureWorktreeSleepResumeRecords(args: {
             worktreeId: args.worktreeId,
             ended: presence === 'exited'
           })
-      if (
-        identity?.ended ||
-        identity?.executionHost === 'shared' ||
-        (presence === 'exited' && !identity?.status.paneSleep)
-      ) {
-        retiredPaneKeys.push(paneKey)
+      const exited = presence === 'exited' && !identity?.status.paneSleep
+      const target = exited ? null : paneSleepResumeTarget(identity)
+      if (!target) {
+        if (identity || exited) {
+          retiredPaneKeys.push(paneKey)
+        }
         continue
       }
-      const row = identity?.status
-      const agent = row?.agentType
-      const providerSession = normalizeAgentProviderSession(row?.providerSession)
-      if (!row) {
-        continue
-      }
-      if (!isResumableTuiAgent(agent) || !providerSession) {
-        retiredPaneKeys.push(paneKey)
-        continue
-      }
+      const { row, agent, providerSession } = target
       const statement = launchStatement(launch, agent)
       launchUnknown ||= statement === undefined
       const launchConfig = statement ?? undefined
@@ -234,8 +236,9 @@ export function dropStrandedSleepRecords(
   for (const paneKey of paneKeys) {
     const record = kept[paneKey]
     const pane = parsePaneKey(paneKey) ?? parseLegacyNumericPaneKey(paneKey)
-    const tabId = record?.tabId ?? pane?.tabId
-    if (record?.worktreeId !== worktreeId || (tabId && listedTabIds.has(tabId))) {
+    // The two tab ids can drift apart, so neither may still be listed.
+    const tabListed = [record?.tabId, pane?.tabId].some((id) => id && listedTabIds.has(id))
+    if (record?.worktreeId !== worktreeId || tabListed) {
       continue
     }
     delete kept[paneKey]
