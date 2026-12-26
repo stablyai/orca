@@ -33,7 +33,7 @@ export class OscLinkService implements IOscLinkService {
 
     // Links with no id will only ever be registered a single time
     if (data.id === undefined) {
-      const marker = buffer.addMarker(buffer.ybase + buffer.y);
+      const marker = buffer.addMarker(buffer.ybase + buffer.y, true);
       const entry: IOscLinkEntryNoId = {
         data,
         id: this._nextId++,
@@ -54,7 +54,7 @@ export class OscLinkService implements IOscLinkService {
     }
 
     // Create the link
-    const marker = buffer.addMarker(buffer.ybase + buffer.y);
+    const marker = buffer.addMarker(buffer.ybase + buffer.y, true);
     const entry: IOscLinkEntryWithId = {
       id: this._nextId++,
       key: this._getEntryIdKey(castData),
@@ -73,13 +73,10 @@ export class OscLinkService implements IOscLinkService {
       return;
     }
     if (entry.lines.every(e => e.line !== y)) {
-      this._addMarkerToLink(entry, this._bufferService.buffer.addMarker(y));
+      const marker = this._bufferService.buffer.addMarker(y, true);
+      entry.lines.push(marker);
+      marker.onDispose(() => this._removeMarkerFromLink(entry, marker));
     }
-  }
-
-  private _addMarkerToLink(entry: IOscLinkEntryNoId | IOscLinkEntryWithId, marker: IMarker): void {
-    entry.lines.push(marker);
-    marker.onDispose(() => this._removeMarkerFromLink(entry, marker));
   }
 
   public getLinkData(linkId: number): IOscLinkData | undefined {
@@ -96,11 +93,6 @@ export class OscLinkService implements IOscLinkService {
       return;
     }
     entry.lines.splice(index, 1);
-    // Orca: widening merges wrapped rows, and the link's cells are now on the row above.
-    if (marker.reflowedTo !== undefined) {
-      this._addMarkerToLink(entry, this._bufferService.buffers.normal.addMarker(marker.reflowedTo));
-      return;
-    }
     if (entry.lines.length === 0) {
       if (entry.data.id !== undefined) {
         this._entriesWithId.delete((entry as IOscLinkEntryWithId).key);
