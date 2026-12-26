@@ -8,11 +8,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceTabPaletteItem } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
 import {
+  HighlightedText,
   PaletteHostBadgeChip,
   PaletteLocationChip,
   PaletteOpenTabPrimaryLine,
   PaletteRowShortcutBadge
 } from './worktree-jump-palette-row-content'
+import { usePaletteBotChat } from './use-palette-bot-chat'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { formatPaletteSessionAge } from '@/components/cmd-j/palette-session-age'
 import { resolvePaletteRepoForWorktree } from '@/lib/workspace/search/palette-repo-resolution'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
@@ -57,7 +60,12 @@ export function WorktreeJumpPaletteWorkspaceTabRow({
       ? result.ownerWindowKey
       : null) ?? getWorkspaceMarkerWindowKey(result.worktreeId, tabExecutionHostId, ownershipIndex)
   const recentRow = controller.recentTabRowByItem.get(entry) ?? null
-  const fallback = result.occupantAgent ? (
+  // A bot's own chat leads with the bot, whose name is also its home workspace's.
+  const bot = usePaletteBotChat(result)
+  const botNameRanges = bot && result.worktreeName === bot.name ? result.worktreeRanges : []
+  const fallback = bot ? (
+    <BotAvatar bot={bot} className="size-4 rounded text-[9px]" />
+  ) : result.occupantAgent ? (
     <span className="inline-flex" data-agent-icon={result.occupantAgent} aria-hidden="true">
       <AgentIcon agent={result.occupantAgent} size={14} />
     </span>
@@ -87,8 +95,24 @@ export function WorktreeJumpPaletteWorkspaceTabRow({
         <div className="flex items-center justify-between gap-2.5">
           <div className="min-w-0 flex-1 overflow-hidden">
             <PaletteOpenTabPrimaryLine
-              title={result.title}
-              titleRanges={result.titleRanges}
+              title={bot ? bot.name : result.title}
+              titleRanges={bot ? botNameRanges : result.titleRanges}
+              secondary={
+                bot ? (
+                  <>
+                    <HighlightedText text={result.title} matchRanges={result.titleRanges} />
+                    {result.secondaryText ? (
+                      <>
+                        {' · '}
+                        <HighlightedText
+                          text={result.secondaryText}
+                          matchRanges={result.secondaryRanges}
+                        />
+                      </>
+                    ) : null}
+                  </>
+                ) : undefined
+              }
               secondaryText={result.secondaryText}
               secondaryRanges={result.secondaryRanges}
               secondaryMatches={result.secondaryMatches}
@@ -119,10 +143,10 @@ export function WorktreeJumpPaletteWorkspaceTabRow({
             {markerWindowKey ? <WindowMarkerBadge windowKey={markerWindowKey} /> : null}
             <PaletteHostBadgeChip badge={workspaceTabHostBadge} />
             <PaletteLocationChip
-              repoName={workspaceTabRepoName}
+              repoName={bot && workspaceTabRepoName === bot.name ? '' : workspaceTabRepoName}
               repoRanges={result.repoRanges}
               repoColor={workspaceTabRepo?.badgeColor}
-              worktreeName={result.worktreeName}
+              worktreeName={bot && result.worktreeName === bot.name ? '' : result.worktreeName}
               worktreeRanges={result.worktreeRanges}
             />
             <PaletteRowShortcutBadge
