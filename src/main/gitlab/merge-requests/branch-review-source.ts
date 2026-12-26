@@ -53,7 +53,7 @@ export async function resolveReviewSourceProject(args: {
       }
     }
     if (!isTargetHost(host)) {
-      if (!http && isUnresolvedSshHostAlias(host)) {
+      if (!http && [candidate.host, host].every(isUnresolvedSshHostAlias)) {
         throw new Error('Review source alias is unresolved')
       }
       continue
