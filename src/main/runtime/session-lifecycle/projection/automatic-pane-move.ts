@@ -108,6 +108,7 @@ export class AutomaticPaneMover {
     options?: MoveOptions
   ): Promise<AutomaticPaneMoveResult> {
     const deadline = options?.deadline
+    const { incarnationId, launchToken } = pane.pty
     const inputRevision = this.deps.readTypedInputRevision?.(pane.pty.ptyId)
     try {
       const target = options?.target !== undefined ? options.target : terminal.hostAccount()
@@ -157,7 +158,6 @@ export class AutomaticPaneMover {
       const revision = terminal.accountRevision?.()
       const sameAccount = () =>
         terminal.accountRevision?.() === revision && terminal.hostAccount() === target
-      const { incarnationId, launchToken } = pane.pty
       const sameLaunch = (current: RuntimePtyWorktreeRecord) =>
         current.incarnationId === incarnationId && current.launchToken === launchToken
       const canMoveNow = () =>

@@ -1,10 +1,10 @@
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import { GOOD_PANE, PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -53,7 +53,7 @@ const { capturedTelemetry } = vi.hoisted(() => {
   return { capturedTelemetry: captured }
 })
 
-vi.mock('../../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({
     getVersion: () => '1.5.0',
     isPackaged: () => false,

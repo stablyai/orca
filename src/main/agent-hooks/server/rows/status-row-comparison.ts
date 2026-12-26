@@ -20,7 +20,7 @@ export function toMutationIdentity(
 }
 
 // Field-wise comparison matching toAgentStatusIpcPayload minus transient clocks/tokens
-// (receivedAt, evidenceObservedAt, observation, launchToken, promptInteractionKey) without allocating.
+// (receivedAt, evidenceObservedAt, observation, promptInteractionKey) without allocating.
 export function semanticRowsEqual(
   before: EnrichedAgentHookEventPayload | null | undefined,
   after: EnrichedAgentHookEventPayload | null | undefined
@@ -29,6 +29,15 @@ export function semanticRowsEqual(
     return true
   }
   if (!before || !after) {
+    return false
+  }
+  // An identical stop from the resumed launch must reach recovery after a foreign stop.
+  if (
+    after.payload.agentType === 'claude' &&
+    (after.hookEventName === 'Stop' || after.hookEventName === 'StopFailure') &&
+    after.launchToken &&
+    after.launchToken !== before.launchToken
+  ) {
     return false
   }
   return (

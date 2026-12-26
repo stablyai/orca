@@ -1,5 +1,5 @@
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { classifyClaudeTerminalAuthFailure } from '../../../claude/structured/journal/claude-auth-error-classification'
 import type { PendingTerminalOnward } from './terminal-usage-limit-onward'
 import type { TerminalOutcomeEntry } from './terminal-outcome-tracking'
@@ -81,20 +81,25 @@ export function isPendingClaudeResume(pending: PendingTerminalOnward, row: Agent
   )
 }
 
+export function matchesClaudeOpening(pending: PendingTerminalOnward, row: AgentStatusIpcPayload) {
+  return Boolean(
+    isLiveClaude(row) &&
+    pending.launchToken &&
+    pending.sessionId &&
+    pending.opening?.launchToken === pending.launchToken &&
+    pending.opening.sessionId === pending.sessionId &&
+    row.launchToken === pending.launchToken &&
+    row.providerSession?.id === pending.sessionId &&
+    row.turnStartedAt === pending.opening.turnStartedAt &&
+    row.prompt === CONTINUE_PROMPT
+  )
+}
+
 export function takeClaudeTerminalOnward(
   pending: PendingTerminalOnward,
   row: AgentStatusIpcPayload
 ) {
-  if (
-    row.prompt !== CONTINUE_PROMPT ||
-    !pending.launchToken ||
-    pending.opening?.launchToken !== pending.launchToken ||
-    row.launchToken !== pending.opening.launchToken ||
-    row.turnStartedAt !== pending.opening.turnStartedAt ||
-    !pending.sessionId ||
-    pending.opening.sessionId !== pending.sessionId ||
-    row.providerSession?.id !== pending.sessionId
-  ) {
+  if (!pending.opening) {
     return null
   }
   const auth = classifyClaudeTerminalAuthFailure(

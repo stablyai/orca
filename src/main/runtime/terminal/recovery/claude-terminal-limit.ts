@@ -1,5 +1,5 @@
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AutomaticSwitchTerminalLimit } from '../../../providers/accounts/automatic-switch-adapter'
 import { claudeStopFailureFact } from '../../../claude/structured/journal/claude-usage-limits'
 

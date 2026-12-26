@@ -1,4 +1,4 @@
-import type { AgentTurnFailure } from '../../../../shared/agent-status/lifecycle/main-agent-status'
+import type { AgentTurnFailure } from '#shared/agent-status/lifecycle/main-agent-status'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 
 const CLAUDE_API_ERROR_STATUS_PATTERNS = [

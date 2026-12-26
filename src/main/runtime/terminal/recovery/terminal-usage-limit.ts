@@ -1,3 +1,4 @@
+import { matchesClaudeOpening } from './claude-terminal-onward-gate'
 import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -80,7 +81,15 @@ export class TerminalUsageLimit {
       )
     }
 
-    const { isTurnEnd, isRestored } = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
+    const gate = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
+    const { isRestored } = gate
+    // A foreign stop can put the pane at idle before the opened turn's own end arrives.
+    const isTurnEnd =
+      gate.isTurnEnd ||
+      (change.kind === 'observed' &&
+        change.phase === 'done' &&
+        this.pendingOnwardByPane.size > 0 &&
+        this.isPendingTurnEnd(change.paneKey))
     const switchingEnabled = this.deps.isSwitchingEnabled()
     const disabled = !switchingEnabled && this.sawEnabled
     this.sawEnabled = switchingEnabled
@@ -185,6 +194,21 @@ export class TerminalUsageLimit {
         true
       )
     }
+  }
+
+  private isPendingTurnEnd(paneKey: string): boolean {
+    const pending = this.pendingOnwardByPane.get(paneIdentityKey(paneKey))
+    if (!pending?.opening || this.deps.phaseOf(paneKey) !== 'done') {
+      return false
+    }
+    const row = this.deps.readHookRow(paneKey)
+    return (
+      !!row &&
+      row.observation?.origin === 'hook' &&
+      row.observation.kind === 'transition' &&
+      row.turnEndedAt !== undefined &&
+      matchesClaudeOpening(pending, row)
+    )
   }
 
   reconcileHydratedPane(paneKey: string): void {
