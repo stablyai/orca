@@ -536,6 +536,12 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      # The signed bundles, after builder signed and notarized them.
+      - name: Verify Electron fuses
+        # Tags cut before the fuse policy ship stock fuses.
+        if: hashFiles('config/scripts/desktop-distribution/electron-fuses/verify-electron-fuses.mjs') != ''
+        run: node config/scripts/desktop-distribution/electron-fuses/verify-electron-fuses.mjs dist/mac*/Orca.app
+
       - name: Upload qualification artifacts
         if: inputs.qualification_only
         uses: actions/upload-artifact@v7
