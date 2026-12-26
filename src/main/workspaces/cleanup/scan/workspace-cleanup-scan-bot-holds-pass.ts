@@ -6,7 +6,7 @@ import type { Worktree } from '#shared/worktree/types'
 import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { OrchestrationDb } from '../../../runtime/orchestration/db/orchestration-db'
-import { buildBotAutomationIndex, type BotAutomationIndex } from '../workspace-cleanup-bot-holds'
+import { buildBotAutomationIndex, type BotAutomationIndex } from './workspace-cleanup-bot-holds'
 import {
   collectManualScanBotHoldsSnapshot,
   readManualScanBotHomeKeys,

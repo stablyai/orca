@@ -1,19 +1,16 @@
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { PRCacheView } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { BotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
 import {
   collectWorktreePrItemRefs,
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
-import type { BotItemsRemote } from '../../bots/items/bot-items-ops'
+import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
 import type { BotItemsCleanupHolds } from './workspace-cleanup-bot-holds'
 
 /** Queries bot-items active holds strictly from `active_item_links`; fails closed on error or missing table. */

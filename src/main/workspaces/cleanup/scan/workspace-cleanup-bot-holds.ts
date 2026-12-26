@@ -1,19 +1,19 @@
 // Fail-closed bot workspace provenance, safety holds, and lossless qualification.
-import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
+import { isFinalAutomationRunStatus } from '#shared/automations/history/automation-run'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { PRCacheView } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
   getWorkspaceCleanupMergeReasons,
   isWorkspaceCleanupHeadLanded,
   type WorkspaceCleanupBlocker,
   type WorkspaceCleanupMergeEvidence
-} from '../../../shared/workspace-cleanup/workspace-cleanup'
-import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { knownHostInstallationId } from '../../runtime/hosts/platform-probe/host-descriptor'
-import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupEvaluationInput } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { knownHostInstallationId } from '../../../runtime/hosts/platform-probe/host-descriptor'
+import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
+import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
   hasManualNonBotParent,
   isHandedOverWorkspace,

@@ -36,11 +36,11 @@ import {
   readWorkspaceCleanupPRVerifiedAt
 } from './scan/workspace-cleanup-pr-backfill'
 import type { BotCleanupPreGitContext } from './workspace-cleanup-bot-evidence-collection'
-import { readLocalWorktreeMeta } from './workspace-cleanup-bot-ownership'
+import { readLocalWorktreeMeta } from './scan/workspace-cleanup-bot-ownership'
 import {
   hasStaleUnlinkedClosedPR,
   toWorktreeReviewView
-} from './workspace-cleanup-bot-review-holds'
+} from './scan/workspace-cleanup-bot-review-holds'
 
 export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-rules-state'
 

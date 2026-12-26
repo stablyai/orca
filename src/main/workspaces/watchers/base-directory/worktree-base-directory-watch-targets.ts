@@ -20,7 +20,7 @@ import {
   getWorktreePathSettings,
   workspaceRootMirrorsIntoWsl
 } from '../../paths/worktree-logic'
-import { shouldEmitBoundedWarning } from '../../catalog/bounded-warning-dedupe'
+import { shouldEmitBoundedWarning } from '../../../diagnostics/bounded-warning-dedupe'
 import { resolveWorktreeCommonGitDirectory } from '../git-directory/worktree-common-git-directory'
 import type {
   WorktreeBaseRepoWatchConfig,

@@ -14,7 +14,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceCleanupGitEvidencePass } from './scan/workspace-cleanup-git-evidence-reuse'
 import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import type { BotAutomationIndex } from './workspace-cleanup-bot-automation-index'
+import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-automation-index'
 import { cleanupInputWithoutGit } from './workspace-cleanup-host-evidence'
 
 /** Git evidence for these worktrees, and the repos refused because their distro is stopped. */

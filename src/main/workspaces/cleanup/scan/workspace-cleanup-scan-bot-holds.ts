@@ -30,16 +30,16 @@ import {
   buildHeldFileWorktreeIds,
   evaluateBotWorkspaceEvidence,
   type BotAutomationIndex
-} from '../workspace-cleanup-bot-holds'
+} from './workspace-cleanup-bot-holds'
 import {
   collectWorktreeBotItemsCleanupQuery,
   readBotItemsCleanupHolds
-} from '../workspace-cleanup-bot-item-holds'
-import { readBotOrchestrationSnapshotOffThread } from '../workspace-cleanup-bot-orchestration'
+} from './workspace-cleanup-bot-item-holds'
+import { readBotOrchestrationSnapshotOffThread } from './workspace-cleanup-bot-orchestration'
 import {
   collectWorktreePrItemRefs,
   toWorktreeReviewView
-} from '../workspace-cleanup-bot-review-holds'
+} from './workspace-cleanup-bot-review-holds'
 import {
   readWorkspaceCleanupPRVerifiedAt,
   type WorkspaceCleanupPRBackfillRuntime

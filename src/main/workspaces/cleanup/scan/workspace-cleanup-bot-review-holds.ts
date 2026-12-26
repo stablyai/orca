@@ -1,27 +1,27 @@
 // Cross-repo review attachment holds and cross-platform file-link path containment for bot cleanup.
-import { botItemPrRefOfUrl } from '../../../shared/bots/items/bot-items'
+import { botItemPrRefOfUrl } from '#shared/bots/items/bot-items'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId
-} from '../../../shared/execution-host/execution-host'
-import { getGitHubPRCacheKeyCandidates } from '../../../shared/github/cache/github-cache-key'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import { getGitHubPRCacheKeyCandidates } from '#shared/github/cache/github-cache-key'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   readWorkspaceReviewPR,
   type PRCacheView
-} from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import { getReadonlyWorkspaceAttachments } from '../../../shared/workspace-attachments/workspace-attachments'
-import { isGitHubPRSuppressed } from '../../../shared/worktree/hosted-review/github-pr-suppression'
-import type { WorkspaceAttachment, Worktree } from '../../../shared/worktree/types'
-import { HOST_PR_BACKFILL_TTL_MS } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
-import { cachedGitHubPRUrl } from '../../github/pull-requests/refresh/host-pr-cache-read'
+} from '#shared/sidebar-list/feed-facts/workspace-review-facts'
+import { getReadonlyWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
+import { HOST_PR_BACKFILL_TTL_MS } from '../../../github/pull-requests/refresh/host-pr-cache-backfill'
+import { cachedGitHubPRUrl } from '../../../github/pull-requests/refresh/host-pr-cache-read'
 import {
   buildHeldFileAncestorKeySet,
   normalizePathForContainment
-} from '../../bots/items/bot-item-file-path-containment'
+} from '../../../bots/items/bot-item-file-path-containment'
 
-export { normalizePathForContainment } from '../../bots/items/bot-item-file-path-containment'
+export { normalizePathForContainment } from '../../../bots/items/bot-item-file-path-containment'
 
 export type WorktreeReviewView = Pick<
   Worktree,

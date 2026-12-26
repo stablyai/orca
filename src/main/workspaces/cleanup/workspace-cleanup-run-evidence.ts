@@ -34,7 +34,7 @@ import {
 import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
-} from './workspace-cleanup-bot-automation-index'
+} from './scan/workspace-cleanup-bot-automation-index'
 import type { WorkspaceCleanupGitEvidencePass } from './scan/workspace-cleanup-git-evidence-reuse'
 import {
   cleanupInputWithoutGit,

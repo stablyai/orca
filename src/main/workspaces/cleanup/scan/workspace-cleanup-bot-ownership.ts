@@ -1,10 +1,10 @@
 // Host-scoped bot ownership, bot-home lineage, hand-over, and manual-reparent predicates for cleanup.
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
 
 export function readLocalWorktreeMeta(
   store: RuntimeStore,

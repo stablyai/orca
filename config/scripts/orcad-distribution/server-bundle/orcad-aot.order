@@ -2851,7 +2851,7 @@ M 1289 src/main/runtime/orchestration/db/connector-workers/connector-worker-cand
 F 1289 0 b0 - 1:1
 M 1290 src/main/runtime/orchestration/db/worker-dispatch/worker-created-worktrees.ts
 F 1290 0 b0 - 1:1
-M 1291 src/main/workspaces/cleanup/workspace-cleanup-bot-orchestration-queries.ts
+M 1291 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries.ts
 F 1291 0 b0 - 1:1
 M 1292 src/main/runtime/orchestration/db/dispatch-context/worker-follow-up-plan.ts
 F 1292 0 b0 - 1:1
@@ -4434,7 +4434,7 @@ M 2040 src/main/workspaces/cleanup/scan/workspace-cleanup-worktree-listing.ts
 F 2040 0 b0 - 1:1
 M 2041 src/main/workspaces/cleanup/scan/workspace-cleanup-progress-emitter.ts
 F 2041 0 b0 - 1:1
-M 2042 src/main/workspaces/cleanup/workspace-cleanup-bot-holds.ts
+M 2042 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-holds.ts
 F 2042 0 b0 - 1:1
 M 2043 src/main/workspaces/cleanup/workspace-cleanup-run-evidence.ts
 F 2043 0 b0 - 1:1

@@ -2,27 +2,27 @@
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
-import type { Bot } from '../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { readWorkerTerminalHostScope } from '../../../shared/orchestration/workers/worker-terminal-host-scope'
+} from '#shared/agent-session/identity/orca-session-address'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { readWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
 import {
   SETTLED_DISPATCH_CONTEXT_STATUSES,
   WORKER_SETTLED_STATE_SET
-} from '../../runtime/orchestration/terminal-authority/release/worker-terminal-ownership'
-import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { dispatchCompletionEpoch } from '../../runtime/orchestration/db/dispatch-context/dispatch-completion-epoch'
-import { parseWorkerTerminalPriorOwnerIds } from '../../runtime/orchestration/db/pane-key-match'
+} from '../../../runtime/orchestration/terminal-authority/release/worker-terminal-ownership'
+import type { OrchestrationDb } from '../../../runtime/orchestration/db/orchestration-db'
+import { dispatchCompletionEpoch } from '../../../runtime/orchestration/db/dispatch-context/dispatch-completion-epoch'
+import { parseWorkerTerminalPriorOwnerIds } from '../../../runtime/orchestration/db/pane-key-match'
 import {
   readCreatedWorktreeEffect,
   resolveCreatedWorkerStartedAt
-} from '../../runtime/orchestration/terminal-authority/release/terminal-less-worker-release'
-import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
-import { throwIfWorkspaceCleanupScanAborted } from './scan/workspace-cleanup-scan-primitives'
+} from '../../../runtime/orchestration/terminal-authority/release/terminal-less-worker-release'
+import { orchestrationReader } from '../../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { throwIfWorkspaceCleanupScanAborted } from './workspace-cleanup-scan-primitives'
 import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
-} from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+} from '../../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { releasedChatPanesOf } from './workspace-cleanup-bot-open-agents'
 import {
   queryBotOrchestrationRows,

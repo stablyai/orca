@@ -1,8 +1,8 @@
 // Which agents in a bot workspace are still open to their user.
-import { chatPaneKey } from '../../../shared/agent-session/view/chat-pane-address'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { dispatchCompletionEpoch } from '../../runtime/orchestration/db/dispatch-context/dispatch-completion-epoch'
-import { sessionIdFromStructuredWorkerIncarnation } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { dispatchCompletionEpoch } from '../../../runtime/orchestration/db/dispatch-context/dispatch-completion-epoch'
+import { sessionIdFromStructuredWorkerIncarnation } from '../../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
 import type { BotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
 import type { BotOrchestrationRawRows } from './workspace-cleanup-bot-orchestration-queries'
 
