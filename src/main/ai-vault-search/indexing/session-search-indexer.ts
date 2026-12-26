@@ -17,7 +17,7 @@ import type { SessionSearchStateCounts } from '../storage/session-search-store-t
 import { SessionSearchWorkerStore } from '../worker/session-search-worker-store'
 import type { SessionSearchDegradedRoot } from '../discovery/session-search-degraded-roots'
 import { SessionSearchWorkLoop } from './session-search-work-loop'
-import { AntigravityWorkspaceSearchCache } from './session-search-antigravity-cwd-backfill'
+import { AntigravityWorkspaceSearchCache } from './session-search-antigravity-workspace-cache'
 import { SessionDiscoveryStatCache } from '../../ai-vault/discovery/session-discovery-stat-cache'
 
 // Files untouched this long reuse their indexed stat until a scheduled sweep or a directory change.
@@ -25,8 +25,6 @@ const SESSION_SEARCH_QUIET_FILE_MS = 24 * 60 * 60_000
 
 // Duplicate indexers would register competing consumers and fence each other’s writes.
 const liveIndexerPaths = new Set<string>()
-
-export type { SessionSearchIndexPhase, SessionSearchIndexStatus }
 
 /** Reconfigure by closing and constructing anew; persisted file rows determine which reads are owed. */
 export class SessionSearchIndexer {

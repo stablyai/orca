@@ -1,4 +1,4 @@
-/** D2: each accepted loopback socket owns a pinned-Node wsl.exe stdio bridge. Avoid WSL localhost forwarding, whose startup refusal window and network-mode dependence make it unreliable. */
+/** Each accepted loopback socket owns a pinned-Node wsl.exe stdio bridge. Avoid WSL localhost forwarding, whose startup refusal window and network-mode dependence make it unreliable. */
 import {
   noteWslOrcadBridgeKilledUnasked,
   observeWslOrcadBridgeChannel,
@@ -11,17 +11,24 @@ import {
   type OrcadStdioBridgeDependencies
 } from '../../managed-server/lifecycle/orcad-stdio-bridge-provider'
 import type { StartedPortForward } from '../../ssh/port-forwarding/ssh-port-forward-provider'
-import { wasWslDistroLastSeenRunningSettled } from '../discovery/wsl-background-distro-gate'
+import {
+  wasWslDistroLastSeenRunningSettled,
+  wasWslDistroMayHaveStoppedSince
+} from '../discovery/wsl-background-distro-gate'
 import { settleQueuedWslExits } from '../execution/wsl-running-witness'
 import { WSL_UNC_RUNNING_LEASE_MS } from '../filesystem/wsl-path-blocked-distro'
-import { assertWslUncPathRunning } from '../filesystem/wsl-unc-access-gate'
+import {
+  assertWslUncPathRunning,
+  WslDistroUnverifiableError
+} from '../filesystem/wsl-unc-access-gate'
 
 // One wsl.exe per socket and no SSH MaxSessions to share; this only bounds a leaky client's spawns.
 const WSL_ORCAD_STDIO_BRIDGE_MAX_CHANNELS = 64
+const MAX_RUNNING_READS_PER_DIAL = 3
 
 export type WslOrcadStdioBridgeOptions = {
   environmentId: string
-  /** The distro each bridge child runs in; a dial is refused while it is stopped (E9). */
+  /** The distro each bridge child runs in; a dial is refused while it is stopped. */
   distro: string
   /** orcad's loopback port inside the distro. */
   remotePort: number
@@ -55,14 +62,17 @@ export function listenWslOrcadStdioBridge(
         // Without a live bridge, an external stop can go unnoticed and the next spawn would boot WSL.
         const bridgeProvesRunning = (): boolean =>
           events?.proving() === true &&
-          wasWslDistroLastSeenRunningSettled(distro, { maxAgeMs: WSL_UNC_RUNNING_LEASE_MS })
+          // A sibling still open proves nothing once one dropped: a stop ends them one by one.
+          wasWslDistroLastSeenRunningSettled(distro, {
+            maxAgeMs: Math.min(WSL_UNC_RUNNING_LEASE_MS, performance.now() - events.lastDropAt())
+          })
         let trusted = bridgeProvesRunning()
         if (trusted) {
           await settleQueuedWslExits()
           trusted = bridgeProvesRunning()
         }
         if (!trusted) {
-          await assertWslUncPathRunning('', distro, { fresh: true })
+          await assertRunningSinceLastDrop(distro, events)
         }
         const channel = noteWslOrcadBridgeKilledUnasked(
           await dependencies.openChannel(conn, bridge),
@@ -73,6 +83,23 @@ export function listenWslOrcadStdioBridge(
     },
     WSL_ORCAD_STDIO_BRIDGE_MAX_CHANNELS
   )
+}
+
+/** Reads the running list until one that began after the last sign of a stop names the distro. */
+async function assertRunningSinceLastDrop(
+  distro: string,
+  events: WslOrcadBridgeChannelEvents | undefined
+): Promise<void> {
+  for (let reads = 0; reads < MAX_RUNNING_READS_PER_DIAL; reads += 1) {
+    const startedAt = performance.now()
+    await assertWslUncPathRunning('', distro, { fresh: true })
+    await settleQueuedWslExits()
+    const dropped = events !== undefined && events.lastDropAt() >= startedAt
+    if (!dropped && !wasWslDistroMayHaveStoppedSince(distro, startedAt)) {
+      return
+    }
+  }
+  throw new WslDistroUnverifiableError(distro)
 }
 
 type WslOrcadStdioBridgeListen = (

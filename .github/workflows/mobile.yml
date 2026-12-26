@@ -78,8 +78,6 @@ on:
       - 'src/main/ai-vault/parsing/session-scanner-token-values.ts'
       - 'src/main/ai-vault/prompts/session-scanner-first-user-prompt-capture.ts'
       - 'src/main/ai-vault/prompts/session-scanner-first-user-prompt.ts'
-      - 'src/main/ai-vault/scanner-fixtures/session-scanner-incremental-fixtures.ts'
-      - 'src/main/ai-vault/scanner-fixtures/session-scanner-prime-agent-fixtures.ts'
       - 'src/main/ai-vault/scanner-fixtures/session-scanner-test-fixtures.ts'
       - 'src/main/ai-vault/scanners/copilot/session-scanner-copilot-parser.ts'
       - 'src/main/ai-vault/scanners/opencode/session-scanner-opencode-parser.ts'
@@ -93,7 +91,7 @@ on:
       - 'src/main/ai-vault/scan-lifecycle/ai-vault-scan-cancellation.ts'
       - 'src/main/ai-vault/scan-service/session-scanner-service-env.ts'
       - 'src/main/ai-vault/scanners/grok/session-scanner-grok-user-text.ts'
-      - 'src/main/provider-process/provider-json-record.ts'
+      - 'src/shared/validation/plain-record.ts'
       - 'src/main/providers/ssh-host-not-served-error.ts'
       - 'src/main/wsl/discovery/**'
       - 'src/main/wsl/execution/wsl-exe-process.ts'
@@ -118,7 +116,6 @@ on:
       - 'config/scripts/mobile-web/check-entry/mobile-release-check-scope*'
       - 'config/scripts/mobile-web/check-entry/mobile-test-change-scope*'
       - 'config/scripts/workflow/source-routing/pr-code-change-scope.mjs'
-      - 'config/scripts/workflow/source-routing/pr-xterm-patch-prefixes.mjs'
       - 'config/scripts/workflow/source-routing/pr-added-package-imports.mjs'
       - 'config/scripts/workflow/source-routing/pr-package-test-paths.mjs'
       # Desktop suites do not feed mobile; keep fixtures and test/toolchain config inputs.
@@ -202,8 +199,6 @@ on:
       - 'src/main/ai-vault/parsing/session-scanner-token-values.ts'
       - 'src/main/ai-vault/prompts/session-scanner-first-user-prompt-capture.ts'
       - 'src/main/ai-vault/prompts/session-scanner-first-user-prompt.ts'
-      - 'src/main/ai-vault/scanner-fixtures/session-scanner-incremental-fixtures.ts'
-      - 'src/main/ai-vault/scanner-fixtures/session-scanner-prime-agent-fixtures.ts'
       - 'src/main/ai-vault/scanner-fixtures/session-scanner-test-fixtures.ts'
       - 'src/main/ai-vault/scanners/copilot/session-scanner-copilot-parser.ts'
       - 'src/main/ai-vault/scanners/opencode/session-scanner-opencode-parser.ts'
@@ -217,7 +212,7 @@ on:
       - 'src/main/ai-vault/scan-lifecycle/ai-vault-scan-cancellation.ts'
       - 'src/main/ai-vault/scan-service/session-scanner-service-env.ts'
       - 'src/main/ai-vault/scanners/grok/session-scanner-grok-user-text.ts'
-      - 'src/main/provider-process/provider-json-record.ts'
+      - 'src/shared/validation/plain-record.ts'
       - 'src/main/providers/ssh-host-not-served-error.ts'
       - 'src/main/wsl/discovery/**'
       - 'src/main/wsl/execution/wsl-exe-process.ts'
@@ -253,10 +248,19 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  ORCA_MOBILE_INSTALL_PATHS: |
+    .github/actions
+    config
+    mobile
+    native
+    src/packages
+    src/shared
+
 jobs:
   verify:
     name: Mobile verify
-    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    if: &mobile_pr github.event_name == 'pull_request' && github.event.pull_request.draft != true
     # Use ARM for pure Vitest; no x86 native toolchain is needed and Gemfile.lock’s ruby platform supports frozen install.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
@@ -266,17 +270,29 @@ jobs:
       BUNDLE_FROZEN: 'true'
       ORCA_MOBILE_TYPECHECK_COMPILER: 'bun'
 
-    defaults:
+    defaults: &mobile_defaults
       run:
         working-directory: mobile
 
     steps:
-      - name: Checkout
+      - &mobile_pr_checkout
+        name: Checkout
         uses: actions/checkout@v6
         with:
           fetch-depth: 2
+          persist-credentials: false
+          sparse-checkout: ${{ !github.event.repository.private && env.ORCA_MOBILE_INSTALL_PATHS || '' }}
 
-      - uses: ./.github/actions/install-node-dependencies
+      - &mobile_pr_full_source
+        name: Complete checkout during dependency setup
+        id: full-source
+        if: '!github.event.repository.private'
+        background: true
+        working-directory: .
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh 2
+
+      - &mobile_root_dependencies
+        uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           cache-dependency-path: |
@@ -304,10 +320,11 @@ jobs:
           ruby-version: '3.3'
           working-directory: mobile
 
-      - name: Install dependencies
+      - &mobile_dependencies
+        name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - wait: ruby-setup
+      - wait: [full-source, ruby-setup]
 
       # ruby/setup-ruby's bundler-cache saves on every miss; the platform warmup saves this key on main.
       - name: Resolve fastlane bundle cache
@@ -336,22 +353,11 @@ jobs:
           bundle config set --local deployment true
           bundle install --jobs 4
 
-      # Start typechecks immediately so lint and format overlap them in the foreground.
       # Call installed tools so pnpm's dependency refresh cannot race between checks.
       - name: Typecheck
         id: production-types
         background: true
         run: node ../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --compiler=bun --bun-threads=2 --project=mobile/tsconfig.json
-
-      # Why a ratchet and not the raw typecheck: mobile/tsconfig.json excludes test files, so until
-      # tsconfig.test.json existed nothing checked them, and at introduction 127 of the 632 had
-      # drifted. This fails when a test file that checks today stops checking, when a test leaves
-      # the program, and on @ts-nocheck; the baseline may only shrink. It then emits phone and host
-      # declarations and strictly checks the phone/host contract tests against them.
-      - name: Typecheck tests (ratchet)
-        id: test-types
-        background: true
-        run: node scripts/check-tests-typecheck-ratchet.mjs
 
       # Check mobile import cycles after Expo deps install; pre-install pr.yml cannot load its tsconfig.
       - name: Lint mobile imports with mobile dependencies installed
@@ -394,8 +400,7 @@ jobs:
           bun-version-file: config/.bun-version
           no-cache: true
 
-      # Compiler work (including the ratchet's declaration emission) finishes before Vitest workers start.
-      - wait: [production-types, test-types]
+      - wait: production-types
 
       - name: Test
         if: steps.test-scope.outputs.should_run != 'false'
@@ -424,6 +429,25 @@ jobs:
         if: steps.ruby-scope.outputs.should_run != 'false'
         run: bundle exec pod --version
 
+  # Phone and host declaration builds compete with Vitest for memory on one runner.
+  test-types:
+    name: Mobile test typecheck
+    if: *mobile_pr
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    env:
+      ORCA_MOBILE_TYPECHECK_COMPILER: 'bun'
+    defaults: *mobile_defaults
+    steps:
+      - *mobile_pr_checkout
+      - *mobile_pr_full_source
+      - *mobile_root_dependencies
+      - *mobile_dependencies
+      - wait: full-source
+      # The app tsconfig excludes tests, including the strict phone and host contracts.
+      - name: Typecheck tests (ratchet)
+        run: node scripts/check-tests-typecheck-ratchet.mjs
+
   main-tests:
     name: Mobile tests on main
     env:
@@ -442,6 +466,14 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: ${{ !github.event.repository.private && env.ORCA_MOBILE_INSTALL_PATHS || '' }}
+
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: '!github.event.repository.private'
+        background: true
+        working-directory: .
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
 
       # Restoring the 650 MB store took longer than downloading these packages.
       - uses: ./.github/actions/install-node-dependencies
@@ -453,6 +485,8 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - wait: full-source
 
       - name: Typecheck
         id: production-types

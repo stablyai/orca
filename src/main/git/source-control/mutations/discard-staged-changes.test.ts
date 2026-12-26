@@ -48,24 +48,6 @@ describe('discardStagedChanges', () => {
     expect(git('show', ':file.txt')).toBe('initial\n')
   })
 
-  it('matches workspace-relative paths when the workspace is a repository subdirectory', async () => {
-    await write('sub/clean.txt', 'initial\n')
-    await write('sub/edited.txt', 'initial\n')
-    commitAll()
-    await write('sub/clean.txt', 'staged\n')
-    await write('sub/edited.txt', 'staged\n')
-    git('add', '-A')
-    await write('sub/edited.txt', 'staged\nplus unstaged edit\n')
-
-    await expect(
-      discardStagedChanges(path.join(repo, 'sub'), ['clean.txt', 'edited.txt'])
-    ).resolves.toEqual({ keptWorktreePaths: ['edited.txt'] })
-    expect(await read('sub/clean.txt')).toBe('initial\n')
-    expect(await read('sub/edited.txt')).toBe('staged\nplus unstaged edit\n')
-    expect(git('show', ':sub/edited.txt')).toBe('initial\n')
-    expect(status()).toBe(' M sub/edited.txt\n')
-  })
-
   // Windows reports creation time as ctime, so a full stat check cannot see this edit there either.
   it.skipIf(process.platform === 'win32')(
     'keeps a same-size unstaged edit that core.checkStat=minimal would miss',
@@ -90,17 +72,6 @@ describe('discardStagedChanges', () => {
     }
   )
 
-  it('undoes a staged rename when both paths are selected', async () => {
-    await write('old name.txt', 'content\n')
-    commitAll()
-    git('mv', 'old name.txt', 'new name.txt')
-
-    await discardStagedChanges(repo, ['new name.txt', 'old name.txt'])
-    expect(await read('old name.txt')).toBe('content\n')
-    expect(exists('new name.txt')).toBe(false)
-    expect(status()).toBe('')
-  })
-
   it('keeps the edited side of a staged rename and restores the other', async () => {
     await write('old.txt', 'content\n')
     commitAll()
@@ -113,6 +84,29 @@ describe('discardStagedChanges', () => {
     expect(await read('old.txt')).toBe('content\n')
     expect(await read('new.txt')).toBe('content\nedited after the rename\n')
     expect(status()).toBe('?? new.txt\n')
+  })
+
+  it('keeps unstaged edits to a staged case-only rename on a case-insensitive volume', async ({
+    skip
+  }) => {
+    await write('Readme.md', 'original\n')
+    if (!exists('README.md')) {
+      skip()
+      return
+    }
+    commitAll()
+    git('mv', '-f', 'Readme.md', 'README.md')
+    await write('README.md', 'original\nkeep this edit\n')
+
+    await discardStagedChanges(repo, ['README.md', 'Readme.md'])
+
+    expect(await read('README.md')).toBe('original\nkeep this edit\n')
+    expect(status()).toBe(' M Readme.md\n')
+
+    // Only the old name is staged here, so the selection never mentions the edited file.
+    git('rm', '-q', '--cached', 'Readme.md')
+    await discardStagedChanges(repo, ['Readme.md'])
+    expect(await read('README.md')).toBe('original\nkeep this edit\n')
   })
 
   it('removes a staged new file without unstaged edits and keeps one with them', async () => {

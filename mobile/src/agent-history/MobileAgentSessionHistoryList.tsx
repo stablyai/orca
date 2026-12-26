@@ -1,38 +1,35 @@
-import { useCallback } from 'react'
+import { memo, useCallback } from 'react'
 import { RefreshControl, SectionList, View } from 'react-native'
+import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import { spacing } from '../theme/mobile-theme'
 import { useMobileColorScheme, useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SectionHeader } from '../components/list/ListGroup'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import type { MobileAgentHistorySection } from './agent-history-sections'
-import type {
-  MobileAgentHistoryCard,
-  MobileAgentHistoryResumeActionState
-} from './agent-history-session-card'
 import { AgentHistorySessionRow } from './AgentHistorySessionRow'
 import { stylesSheet } from './agent-history-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 
 type Props = {
   sections: MobileAgentHistorySection[]
-  sessionsById: ReadonlyMap<string, AiVaultSession>
+  activeWorktreePath: string | null
   refreshing: boolean
   showCurrentWorktreeBadges: boolean
-  resumeActionStateBySessionId?: ReadonlyMap<string, MobileAgentHistoryResumeActionState>
+  resumingSessionId: string | null
   onResume?: (session: AiVaultSession) => void | Promise<void>
   primaryAction?: 'resume' | 'handoff'
   onLongPress?: (session: AiVaultSession) => void
-  onRefresh: () => void
+  onRefresh: () => Promise<void>
   /** Clears the bottom search bar floating over the list. */
   bottomPadding?: number
 }
 
-export function MobileAgentSessionHistoryList({
+function SessionHistoryList({
   sections,
-  sessionsById,
+  activeWorktreePath,
   refreshing,
   showCurrentWorktreeBadges,
-  resumeActionStateBySessionId,
+  resumingSessionId,
   onResume,
   primaryAction,
   onLongPress,
@@ -43,12 +40,12 @@ export function MobileAgentSessionHistoryList({
   const colorScheme = useMobileColorScheme()
 
   const renderItem = useCallback(
-    ({ item }: { item: MobileAgentHistoryCard }) => (
+    ({ item }: { item: AiVaultSession }) => (
       <AgentHistorySessionRow
-        card={item}
-        session={sessionsById.get(item.id) ?? null}
+        session={item}
+        activeWorktreePath={activeWorktreePath}
         showCurrentWorktreeBadge={showCurrentWorktreeBadges}
-        resumeActionState={resumeActionStateBySessionId?.get(item.id)}
+        resumingSessionId={resumingSessionId}
         onResume={onResume}
         primaryAction={primaryAction}
         onLongPress={onLongPress}
@@ -58,8 +55,8 @@ export function MobileAgentSessionHistoryList({
       onLongPress,
       primaryAction,
       onResume,
-      resumeActionStateBySessionId,
-      sessionsById,
+      resumingSessionId,
+      activeWorktreePath,
       showCurrentWorktreeBadges
     ]
   )
@@ -68,13 +65,13 @@ export function MobileAgentSessionHistoryList({
     <SectionList
       sections={sections}
       extraData={colorScheme}
-      keyExtractor={(card) => card.id}
+      keyExtractor={(session) => session.id}
       stickySectionHeadersEnabled={false}
       contentContainerStyle={{ paddingBottom: spacing.xl + bottomPadding }}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={onRefresh}
+          onRefresh={() => void onRefresh()}
           tintColor={colors.textSecondary}
         />
       }
@@ -93,7 +90,34 @@ export function MobileAgentSessionHistoryList({
   )
 }
 
+function sameListProps(
+  { sections: before, ...prev }: Props,
+  { sections, ...next }: Props
+): boolean {
+  if (!areStructurallyEqual(prev, next)) {
+    return false
+  }
+  // A narrower query can match the same rows. Keep full session identity for resume and handoff.
+  if (before === sections) {
+    return true
+  }
+  return (
+    before.length === sections.length &&
+    before.every((group, i) => {
+      const after = sections[i]
+      return (
+        group.key === after?.key &&
+        group.label === after.label &&
+        group.data.length === after.data.length &&
+        group.data.every((session, index) => session === after.data[index])
+      )
+    })
+  )
+}
+
 function RowSeparator() {
   const styles = useThemedStyles(stylesSheet)
   return <View style={styles.separator} />
 }
+
+export const MobileAgentSessionHistoryList = memo(SessionHistoryList, sameListProps)

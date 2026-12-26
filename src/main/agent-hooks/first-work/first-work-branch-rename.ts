@@ -13,7 +13,8 @@ import { getCommitMessageModelDiscoveryHostKey } from '../../../shared/source-co
 import {
   computeBranchName,
   getConfiguredBranchPrefix
-} from '../../ipc/worktrees/creation/worktree-branch-name'
+} from '../../workspaces/creation/worktree-branch-name'
+import { withStoredBranchPrefixCase } from '../../workspaces/creation/stored-branch-prefix'
 import { resolveLocalGitUsername } from '../../git/repositories/git-username'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -94,7 +95,8 @@ export async function maybeAutoRenameBranchOnFirstWork(
     worktreeId,
     incarnation,
     (attempt) => runFirstWorkRename(worktreeId, source, deps, attempt),
-    deps
+    deps,
+    event.agentType
   ).promise
 }
 
@@ -181,7 +183,13 @@ async function runAutoRename(
     generateBranchNameFromContext,
     resolveCommitMessageSettings: resolveTextGenerationParams
   } = await import('../../text-generation/commit-message-text-generation')
-  const resolvedParams = resolveTextGenerationParams(settings, hostKey, 'branchName', repo)
+  const resolvedParams = resolveTextGenerationParams(
+    settings,
+    hostKey,
+    'branchName',
+    repo,
+    attempt.workspaceAgent
+  )
   if (!resolvedParams.ok) {
     deps.setRenameError(worktreeId, resolvedParams.error)
     return failed(`no generation agent: ${resolvedParams.error}`, true)
@@ -226,11 +234,16 @@ async function runAutoRename(
   const renamed = await withCheckoutLock(
     worktreePath,
     async (): Promise<FirstWorkRenameVerdict | string> => {
-      const username = (await resolveLocalGitUsername(repo.path)) || null
+      const username = (await resolveLocalGitUsername(repo)) || null
+      // Companions take this name too, and each repo may store the prefix in its own case.
+      const branchSettings =
+        companions.length > 0
+          ? settings
+          : await withStoredBranchPrefixCase(worktreePath, {}, settings, username)
       // Models may echo the configured prefix; strip it before capping words and adding the prefix ourselves.
       const slug = sanitizeBranchSlug(
         generated.rawOutput,
-        getConfiguredBranchPrefix(settings, username)
+        getConfiguredBranchPrefix(branchSettings, username)
       )
       if (!slug) {
         return stop('no-distinct-name', 'model produced only the configured prefix', true)
@@ -239,7 +252,7 @@ async function runAutoRename(
         [exec, ...companions.map((member) => checkoutGitExec(member.checkoutPath))],
         slug,
         // Use the nonthrowing builder so invalid prefixes follow this background task's stop/retry policy.
-        (slugLeaf) => computeBranchName(slugLeaf, settings, username),
+        (slugLeaf) => computeBranchName(slugLeaf, branchSettings, username),
         currentBranch
       )
       if (!newBranch || newBranch === currentBranch) {
