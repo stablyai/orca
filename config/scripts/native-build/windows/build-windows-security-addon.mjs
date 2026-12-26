@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url'
 import { runProcessSync } from '@orca/process-host'
 import { NODE_RUNTIME_ASSETS } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { sha256Of } from '../../orcad-distribution/prebuilds/orcad-prebuild-slot-contents.mjs'
+import { withPinnedNodeDir } from '../../orcad-distribution/prebuilds/pinned-node-downloads.mjs'
 import { ORCAD_WINDOWS_SECURITY_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 
 const { PE_MACHINE, describePeMachine, readPeMachine } = createRequire(import.meta.url)(
@@ -102,11 +103,7 @@ export function reusePreparedWindowsSecurityAddon(
   return true
 }
 
-export function buildWindowsSecurityAddon(
-  arch,
-  output = windowsSecurityAddonOutput(ROOT, arch),
-  { root = ROOT, run = runProcessSync, ...options } = {}
-) {
+function assertBuildableTarget(arch) {
   if (!SUPPORTED_ARCHES.includes(arch)) {
     throw new Error(`--arch must be one of ${SUPPORTED_ARCHES.join(', ')}; got ${arch}`)
   }
@@ -115,6 +112,14 @@ export function buildWindowsSecurityAddon(
       `The Windows security addon only builds on Windows; running on ${process.platform}.`
     )
   }
+}
+
+export function buildWindowsSecurityAddon(
+  arch,
+  output = windowsSecurityAddonOutput(ROOT, arch),
+  { root = ROOT, run = runProcessSync, nodeDir, ...options } = {}
+) {
+  assertBuildableTarget(arch)
   if (reusePreparedWindowsSecurityAddon(arch, output, { ...options, root, run })) {
     return output
   }
@@ -129,7 +134,8 @@ export function buildWindowsSecurityAddon(
     args: [
       join(root, 'node_modules', 'node-gyp', 'bin', 'node-gyp.js'),
       'rebuild',
-      `--arch=${arch}`
+      `--arch=${arch}`,
+      ...(nodeDir ? [`--nodedir=${nodeDir}`] : [])
     ],
     cwd: workDir,
     stdio: 'inherit',
@@ -157,12 +163,19 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   try {
     const arch =
       process.argv.find((arg) => arg.startsWith('--arch='))?.slice('--arch='.length) ?? process.arch
-    buildWindowsSecurityAddon(arch, undefined, {
+    assertBuildableTarget(arch)
+    const output = windowsSecurityAddonOutput(ROOT, arch)
+    const reused = reusePreparedWindowsSecurityAddon(arch, output, {
       enabled: process.argv.includes('--reuse-prepared-runtime'),
       runtimePath: process.argv
         .find((arg) => arg.startsWith('--node-runtime='))
         ?.slice('--node-runtime='.length)
     })
+    if (!reused) {
+      await withPinnedNodeDir(`win32-${arch}`, (nodeDir) =>
+        buildWindowsSecurityAddon(arch, output, { nodeDir })
+      )
+    }
   } catch (error) {
     console.error(`[windows-security] ${error instanceof Error ? error.message : String(error)}`)
     process.exit(1)
