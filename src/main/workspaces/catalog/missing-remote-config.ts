@@ -3,10 +3,12 @@ import { join } from 'node:path'
 import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
 import { resolveGitCommonDirectory } from '#shared/git/metadata/git-common-directory'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import type { Repo } from '#shared/repository/repo-types'
 import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import { hasLiveFullWindowOrFallback } from '../../host/full-window-broadcast-port'
 import {
+  BACKGROUND_WORKTREE_FS_CONCURRENCY,
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../../lib/worktree-background-fs-semaphore'
@@ -31,13 +33,22 @@ async function readStamp(path: string): Promise<RemoteConfigStamp> {
   return { path, signature: fileStatSignature(info) }
 }
 
-function configSlot(repo: Repo, signal: AbortSignal) {
-  return {
-    priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
+// Leave the shared queue's early stall release available to unrelated worktree scans.
+const configReads = new PrioritySemaphore(BACKGROUND_WORKTREE_FS_CONCURRENCY)
+
+async function withConfigSlot<T>(
+  read: () => Promise<T>,
+  repo: Repo,
+  signal: AbortSignal
+): Promise<T> {
+  const priority = BACKGROUND_WORKTREE_FS_PRIORITY.background
+  const release = await configReads.acquire(priority, signal)
+  return withBackgroundWorktreeFsSlot(read, {
+    priority,
     scopeKey: repo.path,
     boundStallReleases: true,
     signal
-  }
+  }).finally(release)
 }
 
 export function needsRemoteConfigStamp(repo: Repo): boolean {
@@ -54,7 +65,7 @@ export function readConfigBeforeProbe(
   signal: AbortSignal
 ): Promise<RemoteConfigStamp | undefined> {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(2_000)])
-  const read = withBackgroundWorktreeFsSlot(
+  const read = withConfigSlot(
     async () => {
       const distro = wslDistroForPath(repo.path)
       if (distro && (await blockedWslDistroForPath(repo.path))) {
@@ -79,7 +90,8 @@ export function readConfigBeforeProbe(
       beforeTouch(config)
       return readStamp(config)
     },
-    configSlot(repo, deadline)
+    repo,
+    deadline
   )
   // Stop waiting at the deadline, but keep any native read charged to its slot until it settles.
   return waitForPromiseWithSignal(read, deadline).catch(() => undefined)
@@ -151,10 +163,7 @@ export function pollMissingRemoteConfigs(
       nextWslCheck = start + WSL_UNC_RUNNING_LEASE_MS
     }
     checking.add(key)
-    void withBackgroundWorktreeFsSlot(
-      () => configChanged(repo, previous, signal, start),
-      configSlot(repo, signal)
-    )
+    void withConfigSlot(() => configChanged(repo, previous, signal, start), repo, signal)
       .then((changed) => {
         if (changed && !signal.aborted && missingRemoteConfigs.get(key) === previous) {
           recheck(repo.id)
