@@ -112,7 +112,12 @@ type SavedSessionOptions = {
 
 // Keep interactive picks separate from dormant model and effort records left by older releases.
 export type PersistedNativeChatSessionOptions = Partial<
-  Record<string, SavedSessionOptions & { interactive?: SavedSessionOptions }>
+  Record<
+    string,
+    SavedSessionOptions & {
+      interactive?: SavedSessionOptions & { serviceTier?: string; fastMode?: boolean }
+    }
+  >
 >
 
 export type NativeChatSessionOptionSettingsMutation =
@@ -147,6 +152,15 @@ export type SessionOptionsCliUpdate = {
   openFailure: () => void
 }
 
+/** Model defaults can apply to this chat without replacing a saved preference. */
+export type SessionOptionWriteOptions = { sessionOnly?: boolean }
+
+export type SessionOptionPickerWrite = (
+  descriptor: SessionOptionDescriptor,
+  value: SessionOptionValue,
+  options?: SessionOptionWriteOptions
+) => void
+
 export type SessionOptionsSurface = {
   demandModelCatalog?: () => void
   /** Asks the host whether the chat's own agent CLI is behind; a picker showing another agent asks for that one. */
@@ -157,7 +171,11 @@ export type SessionOptionsSurface = {
   admits?: (id: string, value: SessionOptionValue) => boolean
   getSnapshot(): SessionOptionDescriptor[]
   /** Apply an absolute target; known flip-only options use their tracked baseline. */
-  setOption(id: string, value: SessionOptionValue): Promise<SessionOptionSetResult>
+  setOption(
+    id: string,
+    value: SessionOptionValue,
+    options?: SessionOptionWriteOptions
+  ): Promise<SessionOptionSetResult>
   /** Invoke the value-less action exposed by the current descriptor. */
   invokeAction(id: string): Promise<SessionOptionSetResult>
   subscribe(listener: (snapshot: SessionOptionDescriptor[]) => void): () => void

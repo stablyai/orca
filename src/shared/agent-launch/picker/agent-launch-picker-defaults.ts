@@ -23,11 +23,18 @@ export function agentPickerChoiceSeeds(
   agent: TuiAgent,
   settings: AgentPickerDefaultSettings | null | undefined,
   source: 'configured' | 'chat' = 'configured'
-): Pick<AgentPickerEntry, 'terminal' | 'structured' | 'arguments'> {
+): Pick<AgentPickerEntry, 'terminal' | 'structured' | 'arguments' | 'inheritsChatSpeed'> {
   const profile = projectAgentLaunchProfile(agent, settings, { target: 'structured' })
   const { model, permissionMode, ...options } =
     structuredLaunchSeedOptions(settings, agent, source) ?? {}
+  const configured = settings?.agentLaunchChoices?.codex?.options
+  const inheritsChatSpeed =
+    source === 'chat' &&
+    agent === 'codex' &&
+    configured?.serviceTier === undefined &&
+    configured?.fastMode === undefined
   return {
+    ...(inheritsChatSpeed ? { inheritsChatSpeed } : {}),
     terminal: profile.choices,
     structured: {
       ...(model ? { model } : {}),

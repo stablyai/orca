@@ -2,6 +2,12 @@ import type {
   SelectionOperation,
   SelectionOutcome
 } from '../../../../../shared/agent-session/options/selection/structured-agent-session-selection-operations'
+import { firstFrameOptionState } from '../options/structured-agent-session-option-first-frame'
+import { structuredAgentSessionDescribedModel } from '../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
+import {
+  codexChatSpeed,
+  codexLaunchOptions
+} from '../../../../../shared/native-chat/input/session-options/codex-chat-speed'
 import type { AgentSessionWriteFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import {
   STRUCTURED_LAUNCH_OPTION_IDS,
@@ -26,7 +32,6 @@ export function createLegacyPrerequisites(
 ): LegacyPrerequisites {
   const result = Promise.withResolvers<AgentSessionWriteFailure | undefined>()
   const active: LegacyPrerequisites = { intent: state.intent, decision: result.promise }
-  const explicit = state.selection.explicit
   const context = new Map<string, SelectionOperation>()
   const direct = new Set<string>()
   const enrolled = new Set<SelectionOperation>()
@@ -53,6 +58,23 @@ export function createLegacyPrerequisites(
   const perform = (key: string, value: string) => {
     if (state.cancelled) {
       throw new StructuredAgentSessionLaunchCancelledError()
+    }
+    if (key === 'fastMode' && state.intent.agent === 'codex') {
+      // The legacy setOption validator accepts only the tier id.
+      const { intent, selection } = state
+      const model =
+        context.get('model')?.value ?? selection.explicit?.model ?? selection.seed?.model
+      const catalog =
+        model && value === 'true'
+          ? firstFrameOptionState('codex', intent.target, {
+              newLaunch: !intent.params.resumeFrom,
+              worktree: intent.params.worktree,
+              seedsModel: intent.seedOptions?.model !== undefined
+            })
+          : undefined
+      const row =
+        catalog && model ? structuredAgentSessionDescribedModel(catalog, model) : undefined
+      return send('serviceTier', codexLaunchOptions('codex', { fastMode: value }, row).serviceTier)
     }
     return send(key, value)
   }
@@ -107,15 +129,32 @@ export function createLegacyPrerequisites(
       }
     }
     const held = Object.fromEntries([...context].map(([key, operation]) => [key, operation.value]))
-    const requested = structuredLaunchRequestedOptions({ explicit, held })
-    const compatible = requested && structuredLaunchCompatibleOptions(state.intent.agent, requested)
+    const { agent } = state.intent
+    const { explicit, seed } = state.selection
+    // Legacy model picks already keep the host's seed. Only a named launch must clear it.
+    let requested = structuredLaunchRequestedOptions({ agent, explicit, held })
+    if (
+      agent === 'codex' &&
+      explicit?.model &&
+      codexChatSpeed(seed) &&
+      requested &&
+      !codexChatSpeed(requested)
+    ) {
+      requested = { ...requested, serviceTier: 'default' }
+    }
+    const compatible = requested && structuredLaunchCompatibleOptions(agent, requested)
     for (const key of STRUCTURED_LAUNCH_OPTION_IDS) {
       const operation = context.get(key)
       if (operation && !operation.outcome && !enrolled.has(operation)) {
         enroll(key, operation.value, requested?.[key] !== undefined, operation)
       }
       const value = compatible?.[key]
-      if (value !== undefined && !context.has(key) && !direct.has(key) && key !== 'fastMode') {
+      if (
+        value !== undefined &&
+        !context.has(key) &&
+        !direct.has(key) &&
+        (key !== 'fastMode' || (agent === 'codex' && !compatible?.serviceTier))
+      ) {
         if (!pending) {
           direct.add(key)
           enroll(key, value, requested?.[key] !== undefined)

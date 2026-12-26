@@ -10,29 +10,25 @@ import {
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
 } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { StructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   SessionOptionDescriptor,
-  SessionOptionValue
+  SessionOptionValue,
+  SessionOptionWriteOptions
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
-  nativeChatSessionChoiceShortLabel,
   type NativeChatSessionOptionSay
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { codexPickerOffersEffort } from './native-chat-harness-switcher-effort'
+import {
+  codexPickerOffersEffort,
+  type NativeChatComposerPickedSwitch
+} from './native-chat-harness-switcher-effort'
 
-/** Composer-side summary of a picked target agent before the next send commits the switch. */
-export type NativeChatComposerPickedSwitch = {
-  agent: StructuredAgentId
-  model?: string
-  effort?: string
-  fastMode?: string
-  serviceTier?: string
-}
+export { harnessSwitchOptionsLabel } from './native-chat-harness-switcher-effort'
+export type { NativeChatComposerPickedSwitch }
 
 export function switchOptionsFromChoices(
   choices: AgentDedicatedChoices
@@ -56,7 +52,6 @@ export function switchModelLabel(
   return entry.catalog.models.find((item) => item.id === choices.model)?.label
 }
 
-// What a pick carries; other live rows (permission, mode) keep their own controls.
 const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
@@ -70,12 +65,17 @@ export function harnessSwitcherValue(
   activeAgent: string,
   live: readonly SessionOptionDescriptor[]
 ): AgentPickerDraft | undefined {
+  // A display default belongs to this model only and must never become a pick.
+  const speed =
+    !picked && activeAgent === 'codex'
+      ? live.find((row) => row.id === 'serviceTier' && row.valueSource === 'default')
+      : undefined
   const { model, ...options } = picked
     ? (picked.options ?? {})
     : Object.fromEntries(
         live.flatMap((row) => {
           const value = descriptorValue(row)
-          return value && PICKED_IDS.has(row.id) && row.valueSource !== 'unknown'
+          return value && PICKED_IDS.has(row.id) && row.valueSource !== 'unknown' && row !== speed
             ? [[row.id, value]]
             : []
         })
@@ -84,7 +84,14 @@ export function harnessSwitcherValue(
   if (!isTuiAgent(agent)) {
     return undefined
   }
-  return { agent, surface: 'chat', choices: { ...(model ? { model } : {}), options } }
+  return {
+    agent,
+    surface: 'chat',
+    choices: { ...(model ? { model } : {}), options },
+    ...(!picked && agent === 'codex' && options.serviceTier === undefined
+      ? { liveSpeed: { model, tier: speed && descriptorValue(speed) } }
+      : {})
+  }
 }
 
 /** Apply the running agent's picks model first so its levels apply to it. */
@@ -92,22 +99,30 @@ export function liveHarnessPick(
   picked: Record<string, string> | undefined,
   live: readonly SessionOptionDescriptor[],
   entry: AgentPickerEntry | undefined,
-  modelPicked = false
-): [SessionOptionDescriptor, SessionOptionValue][] {
+  modelPicked = false,
+  speedPicked = false
+): [SessionOptionDescriptor, SessionOptionValue, SessionOptionWriteOptions?][] {
   return Object.entries(picked ?? {})
     .filter(([id]) => PICKED_IDS.has(id))
     .sort(([a], [b]) => Number(b === 'model') - Number(a === 'model'))
     .flatMap(([id, value]) => {
       const row = live.find((candidate) => candidate.id === id)
-      // Why: a picked model passes even when shown; the popover's set writes it only if default or unknown.
-      const repick = modelPicked && id === 'model'
+      const speed = entry?.agent === 'codex' && (id === 'serviceTier' || id === 'fastMode')
+      const unpicked = row?.valueSource === 'default' || row?.valueSource === 'unknown'
+      // Omission would inherit workspace Fast. Keep a synthesized Standard local to this chat.
+      const fallback = speed && !speedPicked && modelPicked && value === 'default' && unpicked
+      if (speed && !speedPicked && !fallback) {
+        return []
+      }
+      const repick = (modelPicked && id === 'model') || (speed && unpicked && speedPicked)
       if (!row || row.action || (descriptorValue(row) === value && !repick)) {
         return []
       }
       if (!row.settable && !codexPickerOffersEffort(entry, live, picked, row)) {
         return []
       }
-      return [[row, row.kind.type === 'boolean' ? value === 'true' : value]]
+      const next = row.kind.type === 'boolean' ? value === 'true' : value
+      return [[row, next, fallback ? { sessionOnly: true } : undefined]]
     })
 }
 
@@ -244,24 +259,6 @@ export function buildHarnessSwitcherChatEntries(
       structured: options ? { ...structured, options } : structured
     }
   })
-}
-
-/** The pill's options label; space-joined without dots, skipping a CLI-default pending effort. */
-export function harnessSwitchOptionsLabel(
-  pendingSwitch: NativeChatComposerPickedSwitch | null,
-  liveOptionsLabel: string,
-  say: NativeChatSessionOptionSay
-): string {
-  if (!pendingSwitch) {
-    return liveOptionsLabel.replaceAll(' · ', ' ')
-  }
-  return pendingSwitch.effort && pendingSwitch.effort !== 'default'
-    ? nativeChatSessionChoiceShortLabel(
-        { value: pendingSwitch.effort, label: pendingSwitch.effort },
-        say,
-        'effort'
-      )
-    : ''
 }
 
 // Keep visible value text inside the accessible name for voice control (WCAG 2.5.3).

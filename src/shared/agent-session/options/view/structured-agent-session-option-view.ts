@@ -18,6 +18,7 @@ import {
 } from '../reconciliation/structured-agent-session-option-state'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { antigravityCarriedLevel } from '../catalog-providers/agent-session-option-catalog-antigravity'
+import { listedOptionDefault } from '../model-catalog/structured-agent-session-discovered-model'
 import { catalogEffortLevels } from '../reconciliation/structured-agent-session-effective-effort'
 
 /** Query base or immutable launch seed, with finite controller operations above it.
@@ -32,7 +33,14 @@ export function structuredAgentSessionOptionView(
     seed = undefined
     explicit = undefined
   }
-  const requested = structuredLaunchRequestedOptions({ explicit, seed, held })
+  const requested =
+    explicit &&
+    structuredLaunchRequestedOptions({
+      agent: state.record.agent,
+      explicit,
+      seed,
+      held
+    })
   // Only a requested model replaces the shown selection; other requested choices overlay it.
   if (requested?.model !== undefined) {
     return withCarriedEffort(
@@ -118,8 +126,28 @@ export function structuredAgentSessionShownSnapshot(
 ): SessionOptionDescriptor[] {
   const view = structuredAgentSessionOptionView(state, undefined, {})
   const snapshot = structuredAgentSessionOptionSnapshot(view)
-  const modelOption = snapshot.find((descriptor) => descriptor.id === 'model')
-  const model = modelOption?.kind.currentValue
+  const model = snapshot.find((descriptor) => descriptor.id === 'model')?.kind.currentValue
+  if (typeof model !== 'string') {
+    return snapshot
+  }
+  const fastMode = view.record.values.fastMode?.value
+  const speed =
+    view.record.agent === 'codex' &&
+    notStarted(view) &&
+    (view.catalogNamesConfiguredModel || fastMode !== undefined) &&
+    !view.record.values.serviceTier
+      ? snapshot.find((entry) => entry.id === 'serviceTier')
+      : undefined
+  const described = speed && structuredAgentSessionDescribedModel(view, model)
+  // Show the speed the workspace would run without making it a pick.
+  if (speed?.kind.type === 'select') {
+    const option = described?.options.find((entry) => entry.id === 'serviceTier')
+    const tier = option && listedOptionDefault(option, fastMode)
+    if (tier) {
+      speed.kind.currentValue = tier
+      speed.valueSource = 'default'
+    }
+  }
   const descriptor = snapshot.find((entry) => entry.id === 'effort')
   if (
     view.record.values.effort !== undefined ||
@@ -128,14 +156,13 @@ export function structuredAgentSessionShownSnapshot(
     (view.record.agent === 'antigravity' &&
       notStarted(view) &&
       descriptor?.valueSource === 'default') ||
-    typeof model !== 'string' ||
     descriptor?.kind.type !== 'select'
   ) {
     return snapshot
   }
-  const described = structuredAgentSessionDescribedModel(view, model)
-  const effort = described?.options.find((option) => option.id === 'effort')?.kind
-  const declaration = described?.declaredDefaultEffort
+  const listed = described ?? structuredAgentSessionDescribedModel(view, model)
+  const effort = listed?.options.find((option) => option.id === 'effort')?.kind
+  const declaration = listed?.declaredDefaultEffort
   const fallback =
     declaration !== undefined
       ? declaration

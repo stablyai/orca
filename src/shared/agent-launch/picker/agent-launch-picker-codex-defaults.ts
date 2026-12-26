@@ -103,6 +103,8 @@ export function codexChatPickDefaults(
   if (!ownedByArgs('serviceTier') && !ownedByArgs('fastMode')) {
     if (effective?.serviceTier !== undefined) {
       defaults.serviceTier = effective.serviceTier
+    } else if (entry.inheritsChatSpeed && effective?.fastMode !== undefined) {
+      defaults.fastMode = effective.fastMode
     } else if (
       effective?.fastMode === undefined &&
       listed?.serviceTiers?.length &&

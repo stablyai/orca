@@ -1,3 +1,4 @@
+import { codexChatSpeed } from '../../native-chat/input/session-options/codex-chat-speed'
 import { analyzeAgentChoiceArgs } from '../choices/agent-choice-args'
 import { reconcileAgentChoiceArgsDetailed } from '../choices/agent-choice-reconciliation'
 import { projectAgentLaunchProfile } from '../choices/agent-launch-profile'
@@ -217,11 +218,20 @@ export function applyAgentPickerEdit(
       catalog?.unknownModelOptions ??
       [])
     : []
+  const tier = codexChatSpeed(draft.choices.options)
+  const keepSpeed =
+    entry.agent === 'codex' &&
+    draft.surface === 'chat' &&
+    !entry.keptSetup &&
+    picked.model &&
+    tier &&
+    picked.options?.serviceTier === undefined &&
+    picked.options?.fastMode === undefined
   const patch = withComposedParts(
     agentPickerModels(entry, draft.surface).find((row) => row.id === visible.choices.model),
     visible.choices,
     modelOptions,
-    picked
+    keepSpeed ? { ...picked, options: { ...tier, ...picked.options } } : picked
   )
   const keys = new Set(patchKeys(patch))
   const dependency = modelOptions.some(
@@ -243,11 +253,13 @@ export function applyAgentPickerEdit(
   if ([...keys].some((key) => analysis.opaqueKeys.has(key))) {
     return draft
   }
+  const speedPicked =
+    edit.kind === 'speed' ||
+    (edit.kind === 'remove-chip' && (edit.key === 'serviceTier' || edit.key === 'fastMode'))
   const domain =
     patch.permissionMode && patch.permissionMode !== 'default'
       ? editAgentPickerPermission(entry, draft, patch.permissionMode)
-      : edit.kind === 'speed' ||
-          (edit.kind === 'remove-chip' && (edit.key === 'fastMode' || edit.key === 'serviceTier'))
+      : speedPicked
         ? (edit.kind === 'remove-chip' ? removeAgentPickerSpeed : editAgentPickerSpeed)(
             entry,
             { ...draft, choices: { ...draft.choices, options: composedChoices(draft, patch) } },
@@ -258,7 +270,7 @@ export function applyAgentPickerEdit(
         : undefined
   return publishAccepted(
     entry,
-    draft,
+    speedPicked ? { ...draft, speedPicked: true } : draft,
     result,
     result.effects,
     false,

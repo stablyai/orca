@@ -25,7 +25,7 @@ import { agentPickerEffectiveChoices } from '../../../../../../../shared/agent-l
 import type {
   SessionOptionDescriptor,
   SessionOptionsCliUpdate,
-  SessionOptionValue
+  SessionOptionPickerWrite
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   sessionOptionsCliUpdateFromView,
@@ -94,7 +94,7 @@ type NativeChatHarnessSwitcherPopoverProps = {
   pendingIds: ReadonlySet<string>
   cliUpdate?: SessionOptionsCliUpdate
   onActiveCliUpdated?: () => void
-  onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
+  onSetOption: SessionOptionPickerWrite
   onClose: () => void
   onNotePick: () => void
 }
@@ -290,8 +290,8 @@ function HarnessSwitcherBody({
     const picked = choices
       ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
       : undefined
-    const writes = liveHarnessPick(picked, live, entry, modelPicked)
-    const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
+    const writes = liveHarnessPick(picked, live, entry, modelPicked, chat?.speedPicked)
+    const apply = () => writes.forEach(([row, next, options]) => onSetOption(row, next, options))
     const switched = harnessSwitch.switchTo(agent)
     // Nothing staged: apply now so the picker never shows a gap; the host clear still runs.
     if (harnessSwitch.targetSelection && !harnessSwitch.pickedTargetSelection) {

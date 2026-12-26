@@ -23,6 +23,7 @@ export function sameAgentPickerSetupSource(before?: AgentPickerDraft, after?: Ag
     !b &&
     before.arguments === after.arguments &&
     before.choices.model === after.choices.model &&
+    shallow(before.liveSpeed, after.liveSpeed) &&
     before.choices.permissionMode === after.choices.permissionMode &&
     shallow(before.choices.options, after.choices.options) &&
     shallow(before.delegated, after.delegated)
