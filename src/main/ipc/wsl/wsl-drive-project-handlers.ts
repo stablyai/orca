@@ -87,11 +87,14 @@ function registerWindowsTargetHandlers(
       {
         ...distroWorktreeMovePlanDeps(store, gatedDeps(store, 'windows-git')),
         listChats: () => runtime.workspaceChatRecords.listContinuable(),
-        readSavedState: () => ({
-          repos: store.getRepos(),
-          worktreeMeta: store.getAllWorktreeMeta(),
-          workspaceSession: store.getWorkspaceSession()
-        })
+        readSavedState: () => {
+          const workspaceSession = store.getWorkspaceSession()
+          return {
+            repos: store.getRepos(),
+            worktreeMeta: store.getAllWorktreeMeta(),
+            workspaceSession
+          }
+        }
       },
       requireId('projectId' in request ? request.projectId : undefined)
     )
