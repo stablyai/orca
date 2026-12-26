@@ -6864,6 +6864,7 @@
             "e4aa243f8c": "Arka plan sürecini yeniden başlat",
             "retry": "Yeniden dene",
             "retrying": "Yeniden deneniyor…",
+            "wslStartRetryHint": "WSL'nin yanıt vermesi çok uzun sürdü. WSL hazır olduğunda, Yeniden dene bu terminali yeniden başlatır ve hâlâ bekleyen komutu çalıştırır.",
             "retryUnavailable": "Yeniden deneme henüz bağlanamadı. Kısa süre sonra tekrar deneyin.",
             "ownerUnaskedDaemon": "Eski bir terminal hizmeti bu terminali hâlâ çalıştırıyor olabilir, bu yüzden Orca ikinci bir kopya başlatmadı. Yeniden bağlanmayı denemek için Orca'dan çıkıp yeniden açın.",
             "retryStillHeld": "Hâlâ bekletiliyor. Orca'dan çıkıp yeniden açın.",
@@ -6892,7 +6893,8 @@
             "failedTitle": "Terminal sonlandı",
             "endedDetail": "Terminal artık çalışmıyor.",
             "close": "Kapat",
-            "restart": "Yeniden Başlat"
+            "restart": "Yeniden Başlat",
+            "inputClosedRestart": "Yeniden Başlat"
           },
           "TerminalPane": {
             "ac112e9036": "Başlığı kaldır",

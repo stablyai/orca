@@ -5899,6 +5899,7 @@
             "hostTerminalCap": "El host ya está ejecutando tantas terminales como permite Orca. Cierra una terminal que ya no necesites y vuelve a intentarlo.",
             "retry": "Reintentar",
             "retrying": "Reintentando…",
+            "wslStartRetryHint": "WSL tardó demasiado en responder. Cuando WSL esté listo, Reintentar vuelve a iniciar este terminal y ejecuta cualquier comando que siga pendiente.",
             "retryUnavailable": "Reintentar no pudo volver a conectarse todavía. Vuelve a intentarlo en breve.",
             "ownerUnaskedDaemon": "Es posible que un servicio de terminal anterior siga ejecutando esta terminal, así que Orca no inició una segunda copia. Salga de Orca y vuelva a abrirlo para intentar reconectarla.",
             "retryStillHeld": "Sigue retenida. Salga de Orca y vuelva a abrirlo.",
@@ -5923,7 +5924,8 @@
             "inputClosedDetail": "Puede que su programa siga ejecutándose, pero lo que escribes ya no le llega. Al reiniciar, ese programa se cierra y se abre una nueva terminal aquí.",
             "dismiss": "Descartar",
             "close": "Cerrar",
-            "restart": "Reiniciar"
+            "restart": "Reiniciar",
+            "inputClosedRestart": "Reiniciar"
           },
           "TerminalPane": {
             "ac112e9036": "Quitar título",
@@ -29787,6 +29789,9 @@
     "copyCommitId": "Copiar ID de commit"
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "No se pudo buscar en {{value0}}."
+    },
     "branchChoice": {
       "title": "Rama para este árbol de trabajo",
       "existing": "Rama existente",
@@ -37310,6 +37315,9 @@
     "noticeSettingsLink": "Ajustes › Agentes",
     "turnOff": "Desactivar",
     "gotIt": "Entendido"
+  },
+  "links": {
+    "openRequestFailed": "Orca no pudo abrirlo. Inténtalo de nuevo."
   },
   "repoClone": {
     "guidance": {

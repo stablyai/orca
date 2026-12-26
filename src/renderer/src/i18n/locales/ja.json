@@ -5794,6 +5794,7 @@
             "remoteTerminalClosed": "リモートターミナルが閉じられました。",
             "retry": "再試行",
             "retrying": "再試行中…",
+            "wslStartRetryHint": "WSL の応答に時間がかかりすぎました。WSL の準備ができたら、「再試行」でこのターミナルをもう一度起動し、待機中のコマンドがあれば実行します。",
             "retryUnavailable": "再試行してもまだ再接続できませんでした。しばらくしてからもう一度お試しください。",
             "ownerUnaskedDaemon": "古いターミナルサービスがまだこのターミナルを実行している可能性があるため、Orca は 2 つ目のインスタンスを起動しませんでした。再接続を試すには、Orca を終了してから再度開いてください。",
             "retryStillHeld": "まだ占有されています。Orca を終了してから再度開いてください。",
@@ -5821,7 +5822,8 @@
             "inputClosedDetail": "プログラムはまだ実行中の可能性がありますが、入力はもう届きません。再起動するとそのプログラムが終了し、ここに新しいターミナルが開きます。",
             "dismiss": "閉じる",
             "close": "閉じる",
-            "restart": "再起動"
+            "restart": "再起動",
+            "inputClosedRestart": "再起動"
           },
           "TerminalPane": {
             "ac112e9036": "タイトルを削除",
@@ -29106,6 +29108,9 @@
     "copyCommitId": "コミット ID をコピー"
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "{{value0}} を検索できませんでした。"
+    },
     "branchChoice": {
       "title": "このワークツリーのブランチ",
       "existing": "既存のブランチ",
@@ -36632,6 +36637,9 @@
     "noticeSettingsLink": "設定 › Agent",
     "turnOff": "オフにする",
     "gotIt": "了解"
+  },
+  "links": {
+    "openRequestFailed": "Orca で開けませんでした。もう一度お試しください。"
   },
   "repoClone": {
     "guidance": {

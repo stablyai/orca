@@ -27,6 +27,8 @@ async function streamDirtyStatusEntries(input: {
   lfsFilters: readonly string[]
   env: NodeJS.ProcessEnv
   includeUntracked: boolean
+  /** Save the stats of files found unchanged in the scratch index, so staging does not hash them again. */
+  refreshIndex?: boolean
 }): Promise<DirtyStatusEntry[]> {
   const wslDistro = checkpointWslDistro(input.target.cwd, input.target.wslDistro)
   const entries: DirtyStatusEntry[] = []
@@ -73,7 +75,9 @@ async function streamDirtyStatusEntries(input: {
       ...(input.target.signal ? { signal: input.target.signal } : {}),
       ...(input.target.timeoutMs !== undefined ? { timeoutMs: input.target.timeoutMs } : {}),
       env: input.env,
-      admissionTier: 'interactive',
+      admissionTier: input.target.admissionTier ?? 'interactive',
+      terminationBarrier: input.target.terminationBarrier,
+      ...(input.refreshIndex ? { optionalLocksDisabled: false } : {}),
       onStdout: (chunk) => {
         buffer += chunk
         let nul = buffer.indexOf('\0')
@@ -92,18 +96,20 @@ async function streamDirtyStatusEntries(input: {
   return entries
 }
 
-function isUnmatchedPathspecError(error: unknown): boolean {
+function isVanishedFileError(error: unknown): boolean {
   const stderr =
     typeof error === 'object' && error !== null && 'stderr' in error ? String(error.stderr) : ''
   const message = error instanceof Error ? `${error.message} ${stderr}` : String(error)
-  return /pathspec .+ did not match any files/i.test(message)
+  return /pathspec .+ did not match any files|(?:unable to stat '.+'|(?:open|readlink)\(".+"\)): No such file or directory/i.test(
+    message
+  )
 }
 
 /**
  * Stage workspace files without running LFS clean filters or writing `.git/lfs/objects`.
  * Applies `.gitattributes` updates/deletions to the scratch index first so classification matches
  * `--cached` restore, removes dir-replaced file entries via `update-index --force-remove` without
- * recursing into LFS children, and retries once if an untracked file disappears mid-capture.
+ * recursing into LFS children, and retries once if a file disappears mid-capture.
  */
 export async function stageCheckpointFilesLfsSafe(input: {
   target: CheckpointGitTarget
@@ -116,6 +122,8 @@ export async function stageCheckpointFilesLfsSafe(input: {
   lfsFilters: readonly string[]
   env: NodeJS.ProcessEnv
   terminationBarrier?: boolean
+  /** Gets the files about to be hashed, relative to `topLevel`; throwing stages nothing. */
+  beforeHashing?: (paths: readonly string[]) => Promise<void>
 }): Promise<void> {
   const opts = {
     env: input.env,
@@ -139,11 +147,26 @@ export async function stageCheckpointFilesLfsSafe(input: {
       input.exclusions.length === 0
         ? [...baseArgs, '--', '.']
         : [...baseArgs, '--pathspec-from-file=-', '--pathspec-file-nul']
-    await runCheckpointGit(input.target, args, {
-      ...opts,
-      ...(input.exclusions.length > 0
-        ? { stdin: `${['.', ...input.exclusions].join('\0')}\0` }
-        : {})
+    if (input.beforeHashing) {
+      const dirty = await streamDirtyStatusEntries({
+        ...input,
+        includeUntracked: !input.updateOnly,
+        refreshIndex: true
+      })
+      await input.beforeHashing(dirty.map((entry) => entry.relFromTop))
+    }
+    const add = () =>
+      runCheckpointGit(input.target, args, {
+        ...opts,
+        ...(input.exclusions.length > 0
+          ? { stdin: `${['.', ...input.exclusions].join('\0')}\0` }
+          : {})
+      })
+    await add().catch((error: unknown) => {
+      if (!isVanishedFileError(error)) {
+        throw error
+      }
+      return add()
     })
     return
   }
@@ -205,7 +228,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
           { ...opts, stdin: `${liveAttrs.map((p) => `:(top,literal)${p}`).join('\0')}\0` }
         )
       } catch (error) {
-        if (attempt === 0 && isUnmatchedPathspecError(error)) {
+        if (attempt === 0 && isVanishedFileError(error)) {
           continue
         }
         throw error
@@ -259,6 +282,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
     if (stagePaths.length === 0) {
       return
     }
+    await input.beforeHashing?.(stagePaths)
     try {
       const pathspecs = [...stagePaths.map((p) => `:(top,literal)${p}`), ...input.exclusions]
       await runCheckpointGit(
@@ -268,7 +292,7 @@ export async function stageCheckpointFilesLfsSafe(input: {
       )
       return
     } catch (error) {
-      if (attempt === 0 && isUnmatchedPathspecError(error)) {
+      if (attempt === 0 && isVanishedFileError(error)) {
         continue
       }
       throw error
