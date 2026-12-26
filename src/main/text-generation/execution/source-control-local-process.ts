@@ -1,7 +1,7 @@
 import { StringDecoder } from 'node:string_decoder'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
 import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
-import { isMissingProviderExecutable } from '../../provider-process/provider-executable-missing'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { prepareWslPrompt, stageLocalPromptFiles } from '../prompts/source-control-prompt-files'
@@ -99,7 +99,7 @@ export function runLocalSourceControlPlan(
         resolve({ success: false, ...userFacingUnsafeWindowsBatchArgs(plan.label) })
         return
       }
-      if (isMissingProviderExecutable(error, plan.binary)) {
+      if (errnoCodeOrUnknown(error) === 'ENOENT') {
         resolve({
           success: false,
           ...textGenerationFailure('agentBinaryNotFound', {
