@@ -15,7 +15,7 @@ const [AGY_LEG, AGY_PFX] = [['gemini', '3p', 'all'] as const, 'auth:oauth-busine
 type Dyn = WeakMap<object, ProviderCooldownIndex>
 const DYN: Partial<Record<P, Dyn>> = { codex: new WeakMap(), antigravity: new WeakMap() }
 type Cut = Pick<UsageLimit, 'resetsAt' | 'blockers'> & { turnEndedAt: number }
-type Updates = { explicit: Record<string, number>; guessed: Record<string, number> }
+export type CooldownUpdates = Record<'explicit' | 'guessed' | 'refusedAt', Record<string, number>>
 export type CooldownMap = Readonly<Record<string, number>>
 export type CooldownPayer = { kind: 'system' } | { kind: 'managed'; id: string }
 export type CooldownBucket = string
@@ -80,16 +80,24 @@ export const effectiveCutCooldownResetAt = (cut: Cut, now: number, bs = cut.bloc
   const at = (r?: number) => (fin(r) ? r : Math.min(cut.turnEndedAt, now) + DAY_MS)
   return bs?.length ? Math.max(...bs.map((b) => at(b.resetsAt))) : at(cut.resetsAt)
 }
-export const mergeCooldownUpdates = (dst: Updates, src: Updates) =>
-  (['explicit', 'guessed'] as const).forEach((f) =>
+export const emptyCooldownUpdates = (): CooldownUpdates => ({
+  explicit: {},
+  guessed: {},
+  refusedAt: {}
+})
+export const mergeCooldownUpdates = (dst: CooldownUpdates, src: CooldownUpdates) =>
+  (['explicit', 'guessed', 'refusedAt'] as const).forEach((f) =>
     Object.entries(src[f]).forEach(([k, u]) => (dst[f][k] = Math.max(dst[f][k] ?? 0, u)))
   )
 export function cooldownUpdatesFromCut(p: P, x: CooldownPayer, cut: Cut, now: number, fbB = 'all') {
   const fb = Math.min(cut.turnEndedAt, now) + DAY_MS
-  const out: Updates = { explicit: {}, guessed: {} }
+  const out = emptyCooldownUpdates()
   const put = (has: boolean, k: string | undefined, u: number) => {
     const m = has ? out.explicit : out.guessed
-    return k && u > now ? (m[k] = Math.max(m[k] ?? 0, u)) : 0
+    if (k && u > now) {
+      m[k] = Math.max(m[k] ?? 0, u)
+      out.refusedAt[k] = cut.turnEndedAt
+    }
   }
   const mapped = cut.blockers?.map((b) => {
     const cx =

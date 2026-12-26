@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { paneRestartMover } from './terminal-usage-limit-restart-cases.test-fixture'
+import { offHostLimitRecorder, type CooldownStore } from './terminal-usage-limit-cooldown'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 import { makePty, makeRow, movedToDone, NOW } from './terminal-usage-limit.test-fixture'
 
@@ -77,3 +78,21 @@ it.each([
     expect(standing.mock.calls.length).toBeLessThanOrEqual(calls)
   }
 )
+
+// PR #84963: each terminal reporting the same Antigravity limit saved settings again.
+it('saves one Antigravity cooldown for 300 terminals on the same limit', () => {
+  let saves = 0
+  const settings = {}
+  const store: CooldownStore = {
+    getSettings: () => settings,
+    updateSettings: (patch) => {
+      saves++
+      Object.assign(settings, patch)
+    }
+  }
+  const record = offHostLimitRecorder(() => store, 'antigravity')
+  for (let i = 0; i < 300; i++) {
+    record('b', NOW + 3600_000, NOW + i, 'gemini')
+  }
+  expect(saves).toBe(1)
+})

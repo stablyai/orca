@@ -130,7 +130,8 @@ it.each([
   'reports once why a stopped %s chat found every account cooling down',
   async (provider, room) => {
     const t = await start(provider, ['a', 'b'], 'a', { 'v1:m:b:all': UNTIL })
-    t.readInactive('b', 8, UNTIL)
+    t.updateSettings({ accountFallbackCooldowns: { [provider]: { 'v1:m:b:all': NOW + 5 * HOUR } } })
+    t.readInactive('b', 8, UNTIL, NOW - 1)
     t.setClock(NOW + 3000)
     await t.stop(SESSION, UNTIL, NOW + 2000)
     t.enable()
@@ -349,30 +350,36 @@ it('picks the first account in saved order that an early reset freed', async () 
 })
 
 it.each([
-  ['no named mark', 0, 8],
-  ['a different date', UNTIL - 600_001, 8],
-  ['a full week', UNTIL, 100],
-  ['a matching week', UNTIL - 600_000, 8]
-] as const)('checks an unnamed mark with %s', async (_, date, used) => {
+  ['no named mark', [], UNTIL, 8],
+  ['eleven minutes between dates', [10080], UNTIL - 11 * 60_000, 8],
+  ['a full week', [10080], UNTIL, 100],
+  ['unchanged dates after a credit', [10080], UNTIL, 0],
+  ['rounded session and week', [299, 10079], UNTIL, 8]
+] as const)('checks an unnamed mark with %s', async (_, windows, date, used) => {
   const week = 'v1:m:a:x.w.10080'
-  const cooldowns = { a: UNTIL, ...(date && { [week]: date }) }
+  const named = Object.fromEntries(windows.map((m) => [`v1:m:a:x.w.${m}`, date]))
+  const cooldowns = { a: UNTIL, ...named }
   const t = await start('codex', ['b', 'a'], 'b', cooldowns)
-  t.readInactive('a', used, RENEWED_UNTIL)
+  if (windows.length === 2) {
+    t.readWindows('a', used, used)
+  } else {
+    t.readInactive('a', used, used === 0 ? UNTIL : RENEWED_UNTIL)
+  }
   const settings = t.settings()
   const next = earliestOtherCoolingDownAccountResetAt('codex', settings, NOW, t.rateLimits)
   const observations = t.rateLimits.cachedAccountUsage('codex', true)
   const pick = codexPicker(settings.codexManagedAccounts)
   const result = await pick({ observations, cooldowns, active: 'b' })
-  const blocked = date !== UNTIL - 600_000
-  const expected = used === 100 ? RENEWED_UNTIL : blocked ? UNTIL : undefined
+  const blocked = used === 100
+  const expected = blocked ? RENEWED_UNTIL : undefined
   expect([t.targetHold('a', undefined, NOW), next]).toEqual([expected, expected])
   expect(fbCd.activeCooldownKeys(settings, 'codex', t.rateLimits, NOW)).toEqual(
-    used === 100 ? ['a', week] : blocked ? ['a'] : []
+    blocked ? ['a', week] : []
   )
   expect(result).toMatchObject(
     blocked
-      ? { reason: 'all-cooling-down', cooldownRoom: used === 100 ? 'other' : 'unnamed_mark' }
-      : { candidate: { id: 'a' }, renewed: ['a', week] }
+      ? { reason: 'all-cooling-down', cooldownRoom: 'other' }
+      : { candidate: { id: 'a' }, renewed: Object.keys(cooldowns) }
   )
 })
 
@@ -387,22 +394,37 @@ describe('provider-dated marks after an early reset', () => {
   const claude = { ...fresh, provider: 'claude' as const }
   const live = { ...fresh.usageMetadata, source: 'live-session' as const }
   const full = reading(100)
-  type Case = [string, string, number, ProviderRateLimits, boolean?]
+  const paid: ProviderRateLimits = {
+    ...claude,
+    extraUsage: {
+      unit: 'currency',
+      currencyCode: 'USD',
+      enabled: true,
+      disabledReason: null,
+      balance: null,
+      spent: 1,
+      spendLimit: 100,
+      spentPercent: 10,
+      resetsAt: null
+    }
+  }
+  type Case = [string, string, number, ProviderRateLimits, number?]
   const kept: Case[] = [
-    ['an unnamed Claude mark', all, NOW + 5 * DAY, claude],
-    ['a reset only 10 minutes later', week, d2, reading(98, d2 + 10 * MIN)],
+    ['a Claude refusal as recent as the reading', all, NOW + 5 * DAY, claude, NOW + 5 * HOUR],
+    ['a later reset read before refusal', week, d2, reading(98, d2 + 10 * MIN), NOW + 5 * HOUR + 1],
     ['a Claude model without a meter', 'v1:m:a:c.ordinaryWeekly', d2, claude],
     ['a full Fable week', 'v1:m:a:c.fableWeekly', d2, { ...claude, fableWeekly: full.weekly }],
+    ['a Claude model without a meter beside paid usage', 'v1:m:a:c.ordinaryWeekly', d2, paid],
     ['a credit limit', 'v1:m:a:x.credits', d2, fresh],
     ['a failed reading', week, d2, { ...fresh, status: 'error', error: 'network' }],
     ['a live-session reading', week, d2, { ...fresh, usageMetadata: live }],
-    ['a guess newer than the reading', week, t4, { ...fresh, updatedAt: NOW - 2 * HOUR }, true]
+    ['a guess newer than the reading', week, t4, { ...fresh, updatedAt: NOW - 2 * HOUR }, t4]
   ]
-  it.each(kept)('keeps blocking for %s', (_, key, until, limits, guess) => {
+  it.each(kept)('keeps blocking for %s', (_, key, until, limits, stamp) => {
     const provider = limits.provider === 'claude' ? 'claude' : 'codex'
     const obs = indexAccountUsageObservations(limits, [])
     const accountCooldowns = { [provider]: { [key]: until } }
-    const fallback = guess && { accountFallbackCooldowns: accountCooldowns }
+    const fallback = stamp && { accountFallbackCooldowns: { [provider]: { [key]: stamp } } }
     const settings = { accountCooldowns, ...fallback }
     expect(fbCd.activeCooldownKeys(settings, provider, obs, NOW)).toEqual([key])
   })
@@ -471,7 +493,7 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
   } else {
     const stale = scenario === 'both refuse' || scenario === 'b signs out'
     const reset = scenario === 'new period' ? RENEWED_UNTIL : stale ? UNTIL : end
-    t.readInactive('a', used, reset, stale ? NOW : t.now())
+    t.readInactive('a', used, reset, scenario === 'both refuse' ? NOW : t.now())
   }
   await t.sweep()
   if (batch) {
@@ -480,7 +502,8 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
     await eventually(() => expect(t.sends()).toBe(2))
     return
   }
-  if (scenario === 'both refuse' || unnamed?.blocked) {
+  const stillHigh = scenario === 'new period' && used > 50
+  if (scenario === 'both refuse' || stillHigh || unnamed?.blocked) {
     expect(t.moves).toEqual(['b'])
     expect(t.sends()).toBe(1)
     if (unnamed) {
@@ -567,16 +590,17 @@ it.each([
             ? null
             : { usedPercent, windowMinutes, resetsAt: UNTIL, resetDescription: null }
         const obs = indexAccountUsageObservations(reading, [])
-        const excluded = standingRefusals(
-          [cut],
-          NOW,
-          provider,
-          { automaticAccountSwitching: true },
-          obs
-        )
-        expect(excluded.has('b'), JSON.stringify({ name, resetsAt, usedPercent })).toBe(
+        const excluded = (history: (typeof cut)[]) =>
+          standingRefusals(history, NOW, provider, { automaticAccountSwitching: true }, obs).has(
+            'b'
+          )
+        expect(excluded([cut]), JSON.stringify({ name, resetsAt, usedPercent })).toBe(
           !releases || usedPercent === undefined || usedPercent === 99
         )
+        expect(excluded([cut, { ...cut, turnEndedAt: NOW - 2 }])).toBe(true)
+        // An earlier refusal that had already ended does not use up the early return.
+        const ended = { id: 'b', turnEndedAt: NOW - DAY, resetsAt: NOW - HOUR }
+        expect(excluded([cut, ended])).toBe(excluded([cut]))
       }
     }
   }

@@ -13,6 +13,8 @@ import type {
   RateLimitState,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import { nextManagedSwitchState } from '../../providers/accounts/automatic-switch-source-recording'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexRuntimeHomeService } from '../runtime-home-service'
@@ -218,6 +220,19 @@ export class CodexResetCreditCoordinator {
           rateLimits: state
         }
         await this.ledger.markSettled(idempotencyKey, attempt, outcome)
+        if (outcome === 'reset' && expectedScope.target.runtime === 'host') {
+          const { store } = this.dependencies
+          const settings = store.getSettings()
+          const marks = codec.indexProviderCooldowns('codex', settings.accountCooldowns?.codex)
+          const payer = codec.cooldownPayerMapKey({ kind: 'managed', id: expectedScope.accountId })
+          const keys = marks.get(payer)?.map((m) => m.key)
+          if (keys?.length) {
+            const empty = codec.emptyCooldownUpdates()
+            store.updateSettings(
+              nextManagedSwitchState(settings, 'codex', empty, [], Date.now(), keys)
+            )
+          }
+        }
         return result
       }
     )

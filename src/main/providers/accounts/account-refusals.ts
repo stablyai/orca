@@ -2,7 +2,7 @@ import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-acc
 import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
-import { cooldownBucketWindow, isRenewed } from '#shared/settings/account-fallback-cooldowns'
+import { cooldownBucketWindow } from '#shared/settings/account-fallback-cooldowns'
 import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
 import { stoppingWindowRecovered } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-verdict'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
@@ -23,10 +23,21 @@ export function standingRefusals(
   const result = new Set<string | null>()
   const after = automaticAccountSwitchAfter(s, p)
   const receipts = s.automaticAccountSwitchHandledCuts?.[p] ?? []
-  for (const cut of refused ?? []) {
+  const history = refused ?? []
+  for (const cut of history) {
     const { id, turnEndedAt } = cut
     const resetsAt = codec.effectiveCutCooldownResetAt(cut, now)
     if (turnEndedAt <= after || resetsAt <= now) {
+      continue
+    }
+    // One early return per message: a second refusal inside the first one's block stands.
+    const again = (o: (typeof history)[number]) =>
+      o.id === id &&
+      o.turnEndedAt > after &&
+      o.turnEndedAt < turnEndedAt &&
+      codec.effectiveCutCooldownResetAt(o, now) > turnEndedAt
+    if (history.some(again)) {
+      result.add(id)
       continue
     }
     const slot = { accountId: id, runtime: 'host' as const, wslDistro: null }
@@ -47,9 +58,7 @@ export function standingRefusals(
       const bucket = codec.decodeAccountCooldownKey(p, key)?.bucket
       return current && bucket && (cooldownBucketWindow(current, bucket)?.usedPercent ?? 100) <= 50
     }
-    const renewed = ([key, end]: [string, number]) =>
-      recovered(key) || (fresh && isRenewed(s, p, key, end, r, now))
-    if (!Object.keys(guessed).every(recovered) || !Object.entries(explicit).every(renewed)) {
+    if (!Object.keys(guessed).every(recovered) || !Object.keys(explicit).every(recovered)) {
       result.add(id)
     }
   }

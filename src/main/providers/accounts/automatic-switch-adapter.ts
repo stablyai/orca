@@ -81,8 +81,11 @@ export function cutMarks(
   const updates = codec.cooldownUpdatesFromCut(p, payer, cut, now)
   for (const id of renewed) {
     const [, at, key, until] = /^renewed:(\d+):(v1:.+):(\d+)$/.exec(id) ?? []
-    if (cut.turnEndedAt < Number(at) && updates.explicit[key] <= Number(until)) {
+    const end = updates.explicit[key] ?? updates.guessed[key]
+    if (cut.turnEndedAt < Number(at) && end <= Number(until)) {
       delete updates.explicit[key]
+      delete updates.guessed[key]
+      delete updates.refusedAt[key]
     }
   }
   return updates
@@ -99,9 +102,9 @@ export function provenManagedSwitchCooldown(
     rateLimits?: Pick<RateLimitService, 'cachedAccountUsage'> | null
     hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   }
-): { explicit: Record<string, number>; guessed: Record<string, number>; resetAt: number } {
+): codec.CooldownUpdates & { resetAt: number } {
   if (onward) {
-    return { explicit: {}, guessed: {}, resetAt: 0 }
+    return { ...codec.emptyCooldownUpdates(), resetAt: 0 }
   }
   const proven = affected.filter(isProvenChargeCut)
   const resetSource = proven.length > 0 ? proven : affected
@@ -109,7 +112,7 @@ export function provenManagedSwitchCooldown(
     e.cut.resetsAt !== undefined || Boolean(e.cut.blockers?.some((b) => b.resetsAt !== undefined))
   const ex = resetSource.filter(hasEx)
   const ds = ex.length > 0 ? ex : resetSource
-  const acc: Record<'explicit' | 'guessed', Record<string, number>> = { explicit: {}, guessed: {} }
+  const acc = codec.emptyCooldownUpdates()
   const renewed = renewals(handled)
   const fallback = proven.length ? sourcePayer() : undefined
   for (const entry of proven) {

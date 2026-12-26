@@ -242,7 +242,7 @@ export async function createRenewalRig(
         })
       ),
     /** A usage reading of another account. */
-    readInactive: (id: string, usedPercent: number, resetsAt: number, updatedAt = NOW) =>
+    readInactive: (id: string, usedPercent: number, resetsAt: number, updatedAt = clock) =>
       void cache.set(id, makeReading(provider, id, { weekly: [usedPercent, resetsAt], updatedAt })),
     /** A usage reading of the selected account. */
     readLive: (usedPercent: number, resetsAt: number) =>
