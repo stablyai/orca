@@ -43,7 +43,7 @@ export class AcpStructuredChildren {
   readonly retiringCompactions = new AcpRetiringCompactions()
   readonly cliFreshness: ReturnType<typeof createAcpCliFreshnessHooks>
   constructor(private readonly deps: AcpStructuredSessionAdapterDeps) {
-    this.cliFreshness = createAcpCliFreshnessHooks(deps.spec, this.sessions, () => this.now())
+    this.cliFreshness = createAcpCliFreshnessHooks(deps, this.sessions, () => this.now())
   }
   drainPendingWrites = () =>
     resumeCursor.drainAcpPendingWrites(this.pendingBackgroundWrites, this.sessions)

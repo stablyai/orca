@@ -35,14 +35,14 @@ import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-a
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AcpSharedServerPool } from '../shared-server/acp-shared-server-pool'
-import type { AcpLaunchFreshnessInput, AcpLaunchedCli } from '../launch/acp-launched-cli-freshness'
+import type { AcpCaptureCliFreshness } from '../launch/acp-launched-cli-freshness'
 
 export async function acquireAcpStructuredSession(input: {
   acquire: StructuredAgentSessionAcquireInput
   deps: AcpStructuredSessionAdapterDeps
   generation: string
   sharedServers?: AcpSharedServerPool
-  captureCliFreshness?: (launch: AcpLaunchFreshnessInput) => Promise<AcpLaunchedCli | undefined>
+  captureCliFreshness?: AcpCaptureCliFreshness
   /** Checked until spawn; afterward `track` gives cancellation the connection. */
   abandoned: () => boolean
   track: Parameters<typeof spawnAcpStructuredConnection>[0]['track']

@@ -28,7 +28,7 @@ import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-
 import { acpRunRequests } from '../acp-tool-free-run'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
-import type * as cliFreshness from '../../launch/acp-launched-cli-freshness'
+import * as cli from '../../launch/acp-launched-cli-freshness'
 
 type SpawnSlot = Pick<AcpSessionLaneSlot, 'lane' | 'reattaching' | 'history'> &
   Partial<Pick<AcpSessionLaneSlot, 'disposeChildObserver'>>
@@ -58,9 +58,7 @@ export async function spawnAcpStructuredConnection(input: {
     keptAccountKey?: string
   ) => void
   sharedServers?: AcpSharedServerPool
-  captureCliFreshness?: (
-    launch: cliFreshness.AcpLaunchFreshnessInput
-  ) => Promise<cliFreshness.AcpLaunchedCli | undefined>
+  captureCliFreshness?: cli.AcpCaptureCliFreshness
 }) {
   const { deps, acquire, run, launch, sessionId, now, slot, whenLane } = input
   const assertRestart = restartSpawnGuard(acquire, launch)
@@ -170,7 +168,7 @@ export async function spawnAcpStructuredConnection(input: {
           }
         }
         let spawnedLaunch = launch
-        let launchedCli: cliFreshness.AcpLaunchedCli | undefined
+        let launchedCli: cli.AcpLaunchedCli | undefined
         const connection = await shared.beforeSpawn(
           connectAcpWithSpawnAdmission(relayed ? undefined : admit, launch.release, async () => {
             const cwd = processCwd ?? (await resolveProcessCwd())
@@ -263,11 +261,11 @@ export async function spawnAcpStructuredConnection(input: {
                 opened.onExit(() => void releaseFiles().catch(() => undefined))
               }
             } else {
+              if (!relayed) {
+                launchedCli = await cli.capturePreSpawn(input, spawning, cwd, closedBeforeSpawn)
+              }
               const connect =
                 preflighted ?? (await acpLaunchConnect(deps, spawning, closedBeforeSpawn))
-              if (!relayed && spawning.spec.restartOnCliUpgrade && input.captureCliFreshness) {
-                launchedCli = await input.captureCliFreshness({ ...spawning, cwd })
-              }
               opened = shared.connecting(connect)(
                 { ...processLaunch, args: spawning.args, cwd },
                 connectionOptions

@@ -15,6 +15,7 @@ import { AcpScriptedAgent, deferred } from '../process/testing/acp-scripted-agen
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { acpStructuredAgentDefinition } from '../session/acp-structured-agent-definitions'
 import { AcpStructuredSessionAdapter } from '../session/acp-structured-session-adapter'
+import { AcpLaunchGate } from './acp-launch-gate'
 import { AcpCliFreshnessTracker, type AcpLaunchFreshnessInput } from './acp-launched-cli-freshness'
 import { acpLaunchSpecFor } from './acp-launch-registry'
 
@@ -265,14 +266,13 @@ describe('AcpStructuredSessionAdapter CLI upgrade retirement', () => {
       envToDelete: []
     }
     const stalledSendRead = deferred<string | null>()
-    const slowSpawnRead = deferred<string | null>()
     let calls = 0
     const tracker = new AcpCliFreshnessTracker('antigravity', {
       readTimeoutMs: 250,
       readStamp: () => {
         calls += 1
         if (calls === 1) {
-          return slowSpawnRead.promise
+          return Promise.resolve('stamp-v1')
         }
         if (calls === 2) {
           return stalledSendRead.promise
@@ -283,16 +283,10 @@ describe('AcpStructuredSessionAdapter CLI upgrade retirement', () => {
     })
     cleanups.push(async () => tracker.dispose())
 
-    // Pre-spawn capture is not bounded by the send-path timeout.
-    let captureSettled = false
-    const capturePromise = tracker.captureLaunched(launch).finally(() => {
-      captureSettled = true
-    })
-    await vi.advanceTimersByTimeAsync(1_000)
-    expect(captureSettled).toBe(false)
-    slowSpawnRead.resolve('stamp-v1')
-    const chat = await capturePromise
+    const chat = await tracker.captureLaunched(launch)
     expect(chat.initialStamp).toBe('stamp-v1')
+    expect(chat.baselineStatus).toBe('captured')
+    expect(vi.getTimerCount()).toBe(0)
 
     // Send-path read times out -> treated as not outdated, null is not cached, inFlight is cleared.
     const timedOutCheck = tracker.isOutdated(chat)
@@ -310,6 +304,374 @@ describe('AcpStructuredSessionAdapter CLI upgrade retirement', () => {
     expect(chat.confirmedOutdated).toBe(true)
     expect(vi.getTimerCount()).toBe(0)
     expect(calls).toBe(3)
+  })
+
+  it('bounds stalled pre-spawn capture with a timeout, logs unknown baseline, and does not falsely restart', async () => {
+    vi.useFakeTimers()
+    cleanups.push(async () => {
+      vi.useRealTimers()
+    })
+    const spec = acpLaunchSpecFor('antigravity')!
+    const launch: AcpLaunchFreshnessInput = {
+      spec,
+      command: join(tmpdir(), EXE_NAME),
+      prefixArgs: [],
+      cwd: tmpdir(),
+      env: {},
+      envToDelete: []
+    }
+    const stalledSpawnRead = deferred<string | null>()
+    const warnings: { message: string; fields: Record<string, unknown> }[] = []
+    let calls = 0
+    const tracker = new AcpCliFreshnessTracker('antigravity', {
+      captureTimeoutMs: 250,
+      readStamp: () => {
+        calls += 1
+        return calls === 1 ? stalledSpawnRead.promise : Promise.resolve('stamp-v2')
+      },
+      logger: {
+        warn: (message, fields) => warnings.push({ message, fields }),
+        error: vi.fn()
+      },
+      subscribeUpdates: () => () => undefined
+    })
+    cleanups.push(async () => tracker.dispose())
+
+    const capturePromise = tracker.captureLaunched(launch)
+    await vi.advanceTimersByTimeAsync(250)
+    const chat = await capturePromise
+    expect(chat.initialStamp).toBeNull()
+    expect(chat.baselineStatus).toBe('unknown')
+    expect(vi.getTimerCount()).toBe(0)
+    expect(calls).toBe(1)
+    expect(warnings).toEqual([
+      {
+        message: 'Could not capture ACP CLI baseline stamp before spawn',
+        fields: {
+          scope: 'acp-cli-freshness',
+          agent: 'antigravity',
+          command: launch.command,
+          reason: 'timeout',
+          attempts: 1
+        }
+      }
+    ])
+
+    // Late resolution must not break anything, and unknown baseline never falsely triggers restart.
+    stalledSpawnRead.resolve('stamp-v1')
+    await Promise.resolve()
+    tracker.noteCliUpdateFinished()
+    expect(await tracker.isOutdated(chat)).toBe(false)
+    expect(chat.confirmedOutdated).toBe(false)
+    expect(calls).toBe(1)
+  })
+
+  it('aborts pre-spawn capture immediately on signal cancellation during reads and retry backoff', async () => {
+    vi.useFakeTimers()
+    cleanups.push(async () => {
+      vi.useRealTimers()
+    })
+    const spec = acpLaunchSpecFor('antigravity')!
+    const launch: AcpLaunchFreshnessInput = {
+      spec,
+      command: join(tmpdir(), EXE_NAME),
+      prefixArgs: [],
+      cwd: tmpdir(),
+      env: {},
+      envToDelete: []
+    }
+    const stalled = deferred<string | null>()
+    const warnings: unknown[] = []
+    let calls = 0
+    const tracker = new AcpCliFreshnessTracker('antigravity', {
+      captureTimeoutMs: 1_000,
+      captureRetryDelayMs: 50,
+      readStamp: () => {
+        calls += 1
+        return calls === 1 ? stalled.promise : Promise.resolve(null)
+      },
+      logger: {
+        warn: (message, fields) => warnings.push({ message, fields }),
+        error: vi.fn()
+      },
+      subscribeUpdates: () => () => undefined
+    })
+    cleanups.push(async () => tracker.dispose())
+
+    // 1) Already aborted signal never calls readStamp.
+    const preAborted = new AbortController()
+    preAborted.abort(new Error('already cancelled'))
+    await expect(tracker.captureLaunched(launch, preAborted.signal)).rejects.toThrow(
+      'already cancelled'
+    )
+    expect(calls).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
+
+    // 2) Abort while read is stalled unwinds immediately and cleans up timers.
+    const duringRead = new AbortController()
+    const stalledCapture = tracker.captureLaunched(launch, duringRead.signal)
+    await Promise.resolve()
+    expect(calls).toBe(1)
+    duringRead.abort(new Error('cancelled mid-read'))
+    await expect(stalledCapture).rejects.toThrow('cancelled mid-read')
+    expect(vi.getTimerCount()).toBe(0)
+    stalled.resolve('stamp-v1')
+    await Promise.resolve()
+
+    // 3) Abort during retry backoff unwinds immediately without a second attempt.
+    const duringBackoff = new AbortController()
+    const retryCapture = tracker.captureLaunched(launch, duringBackoff.signal)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(calls).toBe(2)
+    duringBackoff.abort(new Error('cancelled during backoff'))
+    await expect(retryCapture).rejects.toThrow('cancelled during backoff')
+    expect(vi.getTimerCount()).toBe(0)
+    expect(calls).toBe(2)
+    expect(warnings).toEqual([])
+  })
+
+  it('retries transient pre-spawn stamp read failures and detects later upgrades once captured', async () => {
+    vi.useFakeTimers()
+    cleanups.push(async () => {
+      vi.useRealTimers()
+    })
+    const spec = acpLaunchSpecFor('antigravity')!
+    const launch: AcpLaunchFreshnessInput = {
+      spec,
+      command: join(tmpdir(), EXE_NAME),
+      prefixArgs: [],
+      cwd: tmpdir(),
+      env: {},
+      envToDelete: []
+    }
+    const warnings: unknown[] = []
+    let calls = 0
+    const tracker = new AcpCliFreshnessTracker('antigravity', {
+      captureMaxAttempts: 3,
+      captureRetryDelayMs: 20,
+      readStamp: () => {
+        calls += 1
+        if (calls === 1) {
+          return Promise.reject(new Error('EBUSY'))
+        }
+        if (calls === 2) {
+          return Promise.resolve(null)
+        }
+        if (calls === 3) {
+          return Promise.resolve('stamp-v1')
+        }
+        return Promise.resolve('stamp-v2')
+      },
+      logger: {
+        warn: (message, fields) => warnings.push({ message, fields }),
+        error: vi.fn()
+      },
+      subscribeUpdates: () => () => undefined
+    })
+    cleanups.push(async () => tracker.dispose())
+
+    const capturePromise = tracker.captureLaunched(launch)
+    await vi.advanceTimersByTimeAsync(40)
+    const chat = await capturePromise
+    expect(chat.initialStamp).toBe('stamp-v1')
+    expect(chat.baselineStatus).toBe('captured')
+    expect(calls).toBe(3)
+    expect(warnings).toEqual([])
+    expect(vi.getTimerCount()).toBe(0)
+
+    expect(await tracker.isOutdated(chat)).toBe(true)
+    expect(chat.confirmedOutdated).toBe(true)
+  })
+
+  it('records explicit unknown baseline and logs a warning when pre-spawn retries are exhausted', async () => {
+    vi.useFakeTimers()
+    cleanups.push(async () => {
+      vi.useRealTimers()
+    })
+    const spec = acpLaunchSpecFor('antigravity')!
+    const launch: AcpLaunchFreshnessInput = {
+      spec,
+      command: join(tmpdir(), EXE_NAME),
+      prefixArgs: [],
+      cwd: tmpdir(),
+      env: {},
+      envToDelete: []
+    }
+    const warnings: { message: string; fields: Record<string, unknown> }[] = []
+    let calls = 0
+    const tracker = new AcpCliFreshnessTracker('antigravity', {
+      captureMaxAttempts: 3,
+      captureRetryDelayMs: 20,
+      readStamp: () => {
+        calls += 1
+        return calls === 2 ? Promise.resolve(null) : Promise.reject(new Error('ENOENT'))
+      },
+      logger: {
+        warn: (message, fields) => warnings.push({ message, fields }),
+        error: vi.fn()
+      },
+      subscribeUpdates: () => () => undefined
+    })
+    cleanups.push(async () => tracker.dispose())
+
+    const capturePromise = tracker.captureLaunched(launch)
+    await vi.advanceTimersByTimeAsync(40)
+    const chat = await capturePromise
+    expect(chat.initialStamp).toBeNull()
+    expect(chat.baselineStatus).toBe('unknown')
+    expect(calls).toBe(3)
+    expect(vi.getTimerCount()).toBe(0)
+    expect(warnings).toEqual([
+      {
+        message: 'Could not capture ACP CLI baseline stamp before spawn',
+        fields: {
+          scope: 'acp-cli-freshness',
+          agent: 'antigravity',
+          command: launch.command,
+          reason: 'read-failed',
+          attempts: 3
+        }
+      }
+    ])
+
+    tracker.noteCliUpdateFinished()
+    expect(await tracker.isOutdated(chat)).toBe(false)
+    expect(chat.confirmedOutdated).toBe(false)
+    expect(calls).toBe(3)
+  })
+
+  it('releases Antigravity launchGate and spawn window without spawning when aborted during pre-spawn capture', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-acp-gate-abort-'))
+    cleanups.push(() => rm(root, { recursive: true, force: true }))
+    const launchGate = new AcpLaunchGate('Antigravity')
+    const baseSpec = acpLaunchSpecFor('antigravity')!
+    const spec = {
+      ...baseSpec,
+      launchGate,
+      privateTempDirectory: undefined,
+      launchAccount: undefined,
+      account: {
+        ...baseSpec.account,
+        prepare: async () => ({ key: 'acct-a', target: 'acct-a' })
+      }
+    }
+    const stalledRead = deferred<string | null>()
+    const readStarted = deferred<void>()
+    let readCalls = 0
+    const tracker = new AcpCliFreshnessTracker('antigravity', {
+      captureTimeoutMs: 60_000,
+      readStamp: () => {
+        readCalls += 1
+        if (readCalls === 1) {
+          readStarted.resolve()
+          return stalledRead.promise
+        }
+        return Promise.resolve('stamp-v1')
+      },
+      subscribeUpdates: () => () => undefined
+    })
+
+    const released: number[] = []
+    let launchCount = 0
+    const connectSpy = vi.fn((input, options) => {
+      const next = new AcpScriptedAgent()
+      next.on('initialize', (req) =>
+        next.reply(req, {
+          protocolVersion: 1,
+          agentInfo: { name: 'agy', version: '1.0.0' },
+          agentCapabilities: { sessionCapabilities: { resume: {} } }
+        })
+      )
+      next.on('session/new', (frame) => next.reply(frame, { sessionId: 'agy-session-1' }))
+      cleanups.push(async () => next.close())
+      return new FakeAcpChild(input, options, next)
+    })
+    const makeLaunch = async () => {
+      const id = ++launchCount
+      return {
+        spec,
+        command: join(root, EXE_NAME),
+        prefixArgs: [],
+        args: [],
+        cwd: root,
+        env: {},
+        envToDelete: [],
+        fullAccess: false,
+        resume: null,
+        release: async () => {
+          released.push(id)
+        }
+      }
+    }
+    const adapter = new AcpStructuredSessionAdapter({
+      spec,
+      resolveLaunch: makeLaunch,
+      readLaunch: makeLaunch,
+      dataDirectory: root,
+      readProcessStartTime: async () => 1,
+      stopGraceMs: 1_000,
+      cliFreshnessTracker: tracker,
+      connect: connectSpy
+    })
+    cleanups.push(async () => {
+      await adapter.closeAll()
+    })
+
+    const accountHome = { variable: 'GEMINI_HOME', path: join(root, 'account') }
+    const acquireInput = (sessionId: string) => ({
+      identity: {
+        sessionId,
+        workspaceId: 'ws-1',
+        hostId: 'local',
+        provider: 'antigravity',
+        agent: 'antigravity',
+        cwd: root,
+        providerHandle: null
+      },
+      fence: 1,
+      spawnToken: `spawn-${sessionId}`,
+      launch: {
+        location: {
+          executionHostId: 'local' as const,
+          wslDistro: null,
+          workspaceId: 'ws-1',
+          workspaceKind: 'folder' as const
+        },
+        accountHome
+      },
+      events: {
+        publish: () => undefined,
+        appendItem: () => Promise.resolve(),
+        appendTombstone: () => Promise.resolve(),
+        tryAppendTransition: () => ({ accepted: true as const })
+      }
+    })
+
+    const firstAcquire = adapter.acquire(acquireInput('session-1'))
+    const firstResult = firstAcquire.catch((error: unknown) => error)
+    await readStarted.promise
+    expect(connectSpy).not.toHaveBeenCalled()
+
+    // Simulates auth-settings update running under Antigravity's launchGate.run().
+    const gateResult = await launchGate.run(
+      async () => {},
+      async () => 'auth-updated'
+    )
+    expect(gateResult).toBe('auth-updated')
+    const abortError = await firstResult
+    expect(abortError).toBeInstanceOf(Error)
+    if (abortError instanceof Error) {
+      expect(abortError.message).toMatch(/closed while starting/i)
+    }
+    expect(connectSpy).not.toHaveBeenCalled()
+    expect(released).toEqual([1])
+
+    // Unblock late read and verify a subsequent acquire on the same account home succeeds cleanly.
+    stalledRead.resolve('stamp-late')
+    const secondAcquire = await adapter.acquire(acquireInput('session-2'))
+    expect(secondAcquire.process.pid).toBeGreaterThan(0)
+    expect(connectSpy).toHaveBeenCalledTimes(1)
   })
 
   it('revokes both non-bypass and bypass in-flight stamp reads even after >128 other key invalidations', async () => {

@@ -2,6 +2,7 @@ import type {
   AgentSessionIdleConfirmation,
   StructuredAgentSessionAdapter
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { AcpCliFreshnessTracker } from '../launch/acp-launched-cli-freshness'
 import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-markers'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
@@ -243,14 +244,20 @@ export function acpCliUpgradeRestart(
 }
 
 export function createAcpCliFreshnessHooks(
-  spec: Pick<AcpStructuredChild['spec'], 'agent' | 'restartOnCliUpgrade'>,
+  deps: {
+    spec: Pick<AcpStructuredChild['spec'], 'agent' | 'restartOnCliUpgrade'>
+    logger?: StructuredAgentSessionLogger
+    cliFreshnessTracker?: AcpCliFreshnessTracker
+  },
   sessions: ReadonlyMap<string, AcpStructuredChild>,
   now: () => number
 ) {
-  if (!spec.restartOnCliUpgrade) {
+  if (!deps.spec.restartOnCliUpgrade) {
     return undefined
   }
-  const tracker = new AcpCliFreshnessTracker(spec.agent, { now })
+  const tracker =
+    deps.cliFreshnessTracker ??
+    new AcpCliFreshnessTracker(deps.spec.agent, { now, logger: deps.logger })
   return {
     tracker,
     requiresCliUpgradeRestart: acpCliUpgradeRestart(sessions, tracker, now),

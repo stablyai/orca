@@ -1,76 +1,57 @@
-import { homedir } from 'node:os'
-import { isAbsolute, resolve } from 'node:path'
 import { BoundedMap } from '#shared/collections/bounded-map'
+import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 import { onAgentCliUpdateFinished } from '../../agent-cli-update/agent-cli-update-events'
 import { agentExecutableStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
-import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
-import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
-import { acpSearchPath } from './acp-launch-command'
-import type { AcpStructuredLaunch } from './acp-launch-invocation'
+import {
+  neverThrowingStructuredAgentSessionLogger,
+  type StructuredAgentSessionLogger
+} from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import {
+  acpFreshnessTarget,
+  acpStampCacheKey,
+  captureExecutableStampWithRetry,
+  readExecutableStampOnce,
+  type AcpFreshnessTarget,
+  type AcpLaunchFreshnessInput
+} from './acp-launched-cli-stamp-probe'
+
+export type { AcpLaunchFreshnessInput } from './acp-launched-cli-stamp-probe'
 
 const STAMP_CACHE_TTL_MS = 500
 const STAMP_READ_TIMEOUT_MS = 2_000
+const CAPTURE_MAX_ATTEMPTS = 3
+const CAPTURE_RETRY_DELAY_MS = 25
 
-export type AcpLaunchedCli = {
-  readonly command: string
-  readonly prefixArgs: readonly string[]
-  readonly cwd: string
-  readonly env: NodeJS.ProcessEnv
-  readonly scopeKey: string
+export type AcpLaunchedCli = AcpFreshnessTarget & {
   readonly initialStamp: string | null
+  readonly baselineStatus: 'captured' | 'unknown'
   confirmedOutdated: boolean
   updateEpoch: number
 }
 
-export type AcpLaunchFreshnessInput = Pick<
-  AcpStructuredLaunch,
-  'spec' | 'command' | 'prefixArgs' | 'cwd' | 'env' | 'envToDelete'
->
+export type AcpCaptureCliFreshness = (
+  launch: AcpLaunchFreshnessInput,
+  signal?: AbortSignal
+) => Promise<AcpLaunchedCli | undefined>
 
-const resolveAcpCommandPath = (command: string, cwd: string): string =>
-  command && /[\\/]/.test(command) ? resolve(cwd, command) : command
-
-function acpFreshnessScopeKey(command: string, prefixArgs: readonly string[], cwd: string): string {
-  const normalized = resolveAcpCommandPath(command, cwd)
-  return JSON.stringify([
-    process.platform === 'win32' ? normalized.toLowerCase() : normalized,
-    prefixArgs
-  ])
-}
-
-function acpFreshnessProbeEnv(
-  launch: Pick<AcpLaunchFreshnessInput, 'spec' | 'env' | 'envToDelete'>
-): NodeJS.ProcessEnv {
-  const childEnv = resolveProviderChildEnv(launch, process.env)
-  const homePath = childEnv.HOME ?? childEnv.USERPROFILE ?? homedir()
-  const searchEnv = Object.fromEntries(
-    Object.entries(childEnv).filter((entry): entry is [string, string] => entry[1] !== undefined)
-  )
-  inheritWindowsDiscoveryPath(launch.env, searchEnv)
-  const searchPath = acpSearchPath(launch.spec, searchEnv, homePath)
-  return searchPath ? { ...childEnv, PATH: searchPath } : childEnv
-}
-
-function acpFreshnessTarget(
-  launch: AcpLaunchFreshnessInput
-): Pick<AcpLaunchedCli, 'command' | 'prefixArgs' | 'cwd' | 'env' | 'scopeKey'> {
-  const command = launch.command ?? ''
-  const prefixArgs = launch.prefixArgs ? [...launch.prefixArgs] : []
-  const env = acpFreshnessProbeEnv(launch)
-  const scopeKey = acpFreshnessScopeKey(command, prefixArgs, launch.cwd)
-  return { command, prefixArgs, cwd: launch.cwd, env, scopeKey }
-}
-
-function acpStampCacheKey(
-  target: Pick<AcpLaunchedCli, 'command' | 'prefixArgs' | 'cwd' | 'env' | 'scopeKey'>
-): string {
-  const bare = !/[\\/]/.test(target.command)
-  const cwdKey =
-    bare || !isAbsolute(target.command) || target.prefixArgs.some((arg) => !isAbsolute(arg))
-      ? target.cwd
-      : ''
-  const pathKey = bare ? (target.env.PATH ?? target.env.Path ?? '') : ''
-  return JSON.stringify([target.scopeKey, cwdKey, pathKey])
+/** Captures a pre-spawn CLI baseline and releases launch resources if aborted before spawn. */
+export async function capturePreSpawn(
+  input: { captureCliFreshness?: AcpCaptureCliFreshness; acquire: { signal?: AbortSignal } },
+  spawning: AcpLaunchFreshnessInput & { release?: () => Promise<void> },
+  cwd: string,
+  closedBeforeSpawn: () => void
+): Promise<AcpLaunchedCli | undefined> {
+  if (!spawning.spec.restartOnCliUpgrade || !input.captureCliFreshness) {
+    return undefined
+  }
+  try {
+    const captured = await input.captureCliFreshness({ ...spawning, cwd }, input.acquire.signal)
+    closedBeforeSpawn()
+    return captured
+  } catch (error) {
+    await spawning.release?.().catch(() => undefined)
+    throw error
+  }
 }
 
 /** Tracks launched ACP binary stamps without spawning CLI version subprocesses. */
@@ -84,6 +65,10 @@ export class AcpCliFreshnessTracker {
   private readonly now: () => number
   private readonly readExecutableStamp: typeof agentExecutableStamp
   private readonly readTimeoutMs: number
+  private readonly captureTimeoutMs: number
+  private readonly captureMaxAttempts: number
+  private readonly captureRetryDelayMs: number
+  private readonly logger?: StructuredAgentSessionLogger
   private unsubscribeUpdates: (() => void) | null = null
   private epoch = 0
   private cacheGeneration = 0
@@ -95,12 +80,22 @@ export class AcpCliFreshnessTracker {
       now?: () => number
       readStamp?: typeof agentExecutableStamp
       readTimeoutMs?: number
+      captureTimeoutMs?: number
+      captureMaxAttempts?: number
+      captureRetryDelayMs?: number
+      logger?: StructuredAgentSessionLogger
       subscribeUpdates?: typeof onAgentCliUpdateFinished
     } = {}
   ) {
     this.now = options.now ?? Date.now
     this.readExecutableStamp = options.readStamp ?? agentExecutableStamp
     this.readTimeoutMs = options.readTimeoutMs ?? STAMP_READ_TIMEOUT_MS
+    this.captureTimeoutMs = options.captureTimeoutMs ?? this.readTimeoutMs
+    this.captureMaxAttempts = Math.max(1, options.captureMaxAttempts ?? CAPTURE_MAX_ATTEMPTS)
+    this.captureRetryDelayMs = Math.max(0, options.captureRetryDelayMs ?? CAPTURE_RETRY_DELAY_MS)
+    this.logger = options.logger
+      ? neverThrowingStructuredAgentSessionLogger(options.logger)
+      : undefined
     const subscribe = options.subscribeUpdates ?? onAgentCliUpdateFinished
     this.unsubscribeUpdates = subscribe((updatedAgent) => {
       if (updatedAgent === this.agent) {
@@ -121,18 +116,32 @@ export class AcpCliFreshnessTracker {
   }
 
   /** Samples the on-disk executable stamp right before spawn without populating the read cache. */
-  async captureLaunched(launch: AcpLaunchFreshnessInput): Promise<AcpLaunchedCli> {
+  async captureLaunched(
+    launch: AcpLaunchFreshnessInput,
+    signal?: AbortSignal
+  ): Promise<AcpLaunchedCli> {
+    throwIfSignalAborted(signal)
     const updateEpoch = this.epoch
     const target = acpFreshnessTarget(launch)
-    const initialStamp = target.command
-      ? await this.readExecutableStamp(target).catch(() => null)
-      : null
+    let initialStamp: string | null = null
     if (target.command) {
+      initialStamp = await captureExecutableStampWithRetry({
+        agent: this.agent,
+        target,
+        readExecutableStamp: this.readExecutableStamp,
+        now: this.now,
+        timeoutMs: this.captureTimeoutMs,
+        maxAttempts: this.captureMaxAttempts,
+        retryDelayMs: this.captureRetryDelayMs,
+        logger: this.logger,
+        signal
+      })
       this.invalidateCacheKey(acpStampCacheKey(target))
     }
     return {
       ...target,
       initialStamp,
+      baselineStatus: initialStamp === null ? 'unknown' : 'captured',
       confirmedOutdated: false,
       updateEpoch
     }
@@ -142,7 +151,7 @@ export class AcpCliFreshnessTracker {
     if (launched.confirmedOutdated) {
       return true
     }
-    if (launched.initialStamp === null) {
+    if (launched.baselineStatus === 'unknown' || launched.initialStamp === null) {
       launched.updateEpoch = this.epoch
       return false
     }
@@ -174,32 +183,13 @@ export class AcpCliFreshnessTracker {
     this.activeBypassTokens.delete(cacheKey)
   }
 
-  private readExecutableStampBounded(
-    target: Pick<AcpLaunchedCli, 'command' | 'prefixArgs' | 'cwd' | 'env' | 'scopeKey'>
-  ): Promise<string | null> {
-    let rawRead: Promise<string | null>
-    try {
-      rawRead = this.readExecutableStamp(target).catch(() => null)
-    } catch {
-      return Promise.resolve(null)
-    }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const timeout = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), this.readTimeoutMs)
-      timer.unref?.()
-    })
-    return Promise.race([rawRead, timeout]).finally(() => {
-      if (timer !== undefined) {
-        clearTimeout(timer)
-        timer = undefined
-      }
-    })
+  private readExecutableStampBounded(target: AcpFreshnessTarget): Promise<string | null> {
+    return readExecutableStampOnce(this.readExecutableStamp, target, this.readTimeoutMs).then(
+      (outcome) => (outcome.kind === 'stamp' ? outcome.value : null)
+    )
   }
 
-  private readStamp(
-    target: Pick<AcpLaunchedCli, 'command' | 'prefixArgs' | 'cwd' | 'env' | 'scopeKey'>,
-    bypass = false
-  ): Promise<string | null> {
+  private readStamp(target: AcpFreshnessTarget, bypass = false): Promise<string | null> {
     if (!target.command) {
       return Promise.resolve(null)
     }

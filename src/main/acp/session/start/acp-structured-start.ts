@@ -60,8 +60,15 @@ export async function startAcpStructuredSession(
       ...(sharedServers ? { sharedServers } : {}),
       ...(children.cliFreshness
         ? {
-            captureCliFreshness: (launch) =>
-              children.cliFreshness!.tracker.captureLaunched(launch).catch(() => undefined)
+            captureCliFreshness: (launch, signal) =>
+              children
+                .cliFreshness!.tracker.captureLaunched(launch, signal)
+                .catch((error: unknown) => {
+                  if (signal?.aborted || attempt.signal.aborted) {
+                    throw error
+                  }
+                  return undefined
+                })
           }
         : {}),
       abandoned: () => attempt.signal.aborted,

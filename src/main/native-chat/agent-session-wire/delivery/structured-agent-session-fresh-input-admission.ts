@@ -194,6 +194,7 @@ export async function acquireInputContinuationClaim(input: {
     if (step.kind === 'claim') {
       return step
     }
+    // Intentionally cumulative across the handover (reset only on rebind) to bound ready <-> due oscillation.
     input.vetoes.count += 1
     if (input.vetoes.count >= MAX_TOOLS_STOP_VETOES) {
       return { kind: 'failed' }
