@@ -386,7 +386,7 @@
 1 src/main/runtime/orchestration/db/orchestration-database.ts
 3 src/main/runtime/orchestration/db/orchestration-db-file.ts # one-shot set-aside of a corrupt database at open: copy while the failed connection is open (its close checkpoints the WAL away), remove after close
 2 src/main/runtime/push/push-unregister-outbox.ts
-1 src/main/runtime/rpc/methods/bots-tools.ts
+1 src/main/runtime/rpc/methods/bots/tools/bots-tools.ts
 1 src/main/runtime/rpc/server/network-source-policy-store.ts
 1 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # one read at pairing-identity load (startup), beside the device registry; writes are async
 2 src/main/runtime/rpc/server/pairing/device-registry-corruption.ts

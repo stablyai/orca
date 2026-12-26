@@ -14,7 +14,7 @@ import {
 } from './teammate-rules'
 import { botLinearWorkspaces, botSlackApps } from '../../../shared/bot-types'
 import { botOfSession } from '../chats/bot-session-tabs'
-import { webhookAgentOf } from '../../runtime/rpc/methods/bots-composio-ingress'
+import { webhookAgentOf } from '../../runtime/rpc/methods/bots/composio/composio-ingress'
 import {
   admitBotShareCall,
   type BotShareRefusal
