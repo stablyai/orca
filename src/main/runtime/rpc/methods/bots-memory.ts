@@ -55,6 +55,17 @@ function unnamedAuthor({ caller }: Pick<RpcContext, 'caller'>): BotMemoryAuthor 
   return isAgentRpcCaller(caller) ? { kind: 'owner', via: 'cli' } : { kind: 'owner' }
 }
 
+async function readMemoryForStatus(
+  bot: Parameters<typeof botHomeFolder>[0]
+): Promise<string | null> {
+  const path = join(botHomeFolder(bot), 'MEMORY.md')
+  const memory = await localBotHomeFilesystem.readText(path)
+  if (memory === null && !(await localBotHomeFilesystem.fileMissing(path))) {
+    throw new InvalidArgumentError("Orca couldn't read this bot's MEMORY.md.")
+  }
+  return memory
+}
+
 export const BOT_MEMORY_METHODS = [
   defineMethod({
     name: 'bots.memory.status',
@@ -64,7 +75,7 @@ export const BOT_MEMORY_METHODS = [
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
       const { bot } = namedOrCallerBot(params, context)
-      const memory = await localBotHomeFilesystem.readText(join(botHomeFolder(bot), 'MEMORY.md'))
+      const memory = await readMemoryForStatus(bot)
       return botMemoryStatusOf(bot, memory)
     }
   }),
@@ -83,6 +94,7 @@ export const BOT_MEMORY_METHODS = [
       ) {
         throw new InvalidArgumentError('Background memory upkeep cannot change the memory budget.')
       }
+      const memory = await readMemoryForStatus(bot)
       let changed = false
       const updated =
         params.bytes === undefined
@@ -94,9 +106,6 @@ export const BOT_MEMORY_METHODS = [
               changed = true
               return { memoryBudgetBytes: params.bytes }
             })
-      const memory = await localBotHomeFilesystem.readText(
-        join(botHomeFolder(updated), 'MEMORY.md')
-      )
       return { ...botMemoryStatusOf(updated, memory), changed }
     }
   }),

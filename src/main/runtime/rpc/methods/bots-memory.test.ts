@@ -1,5 +1,6 @@
 // Catches disk UTF-8 counting drift, unintended MEMORY.md edits on budget changes, and background
 // look-around/tidy-up privilege escalation in bots.memory.status and bots.memory.budget.
+import { assertLookAroundMayCall } from '../look-around-rpc-guard'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -120,8 +121,33 @@ describe('bots.memory.status and bots.memory.budget RPC', () => {
         return handler(parsedParams, context)
       }
 
+      const look = { orchestrationCompatibilityEvidence: { agentSessionId: LOOK_SESSION } }
+      expect(() =>
+        assertLookAroundMayCall(
+          context.runtime,
+          { ...look, method: 'bots.memory.status' },
+          undefined
+        )
+      ).not.toThrow()
+      expect(() =>
+        assertLookAroundMayCall(
+          context.runtime,
+          { ...look, method: 'bots.memory.budget' },
+          undefined,
+          { botId: bot.id, bytes: 160 }
+        )
+      ).toThrow()
       const botDir = join(tempHome, bot.folder)
       await mkdir(botDir, { recursive: true })
+      const unreadable = join(botDir, 'MEMORY.md')
+      await mkdir(unreadable)
+      await expect(invoke('bots.memory.status', { botId: bot.id })).rejects.toThrow('MEMORY.md')
+      await expect(invoke('bots.memory.budget', { botId: bot.id, bytes: 160 })).rejects.toThrow(
+        'MEMORY.md'
+      )
+      expect(bot.memoryBudgetBytes).toBeUndefined()
+      await rm(unreadable, { recursive: true })
+      expect(await invoke('bots.memory.status', { botId: bot.id })).toMatchObject({ bytes: 0 })
       const memoryPath = join(botDir, 'MEMORY.md')
 
       expect(await invoke('bots.memory.status', { botId: 'bot-1' })).toEqual({

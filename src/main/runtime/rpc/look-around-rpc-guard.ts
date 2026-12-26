@@ -44,6 +44,7 @@ export function assertLookAroundMayCall(
 
 function writes(method: string): boolean {
   return (
+    method === 'bots.memory.budget' ||
     CONNECTOR_POSTS_REFUSED_HERE.has(method) ||
     (method.startsWith('orchestration.') && !lookAroundOrchestrationAllowed(method))
   )
