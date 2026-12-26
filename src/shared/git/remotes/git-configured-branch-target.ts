@@ -306,10 +306,11 @@ export async function getConfiguredBranchRemoteUpstream(
   }
 }
 
-export async function hasConfiguredBranchPushTarget(
+/** Null when Push has no configured target; the name is set only when Push returns to the tracked remote. */
+export async function resolveConfiguredBranchPushTarget(
   runGit: GitCommandRunner,
   currentBranchName: string
-): Promise<boolean> {
+): Promise<{ upstreamName: string | null } | null> {
   const [pushRemote, mergeRef, baseRef] = await Promise.all([
     resolveConfiguredPushRemote(runGit, currentBranchName),
     getGitConfigValue(runGit, `branch.${currentBranchName}.merge`),
@@ -318,12 +319,13 @@ export async function hasConfiguredBranchPushTarget(
   const remote = pushRemote?.remote
   const branchName = mergeRef?.replace(/^refs\/heads\//, '') ?? ''
   if (!pushRemote || !remote || remote === '.' || !branchName || branchName === mergeRef) {
-    return false
+    return null
   }
-  return canPushConfiguredMergeBranchTarget(runGit, {
-    branch: currentBranchName,
-    pushRemote,
-    branchRef: branchName,
-    baseRef
-  })
+  const target = { branch: currentBranchName, pushRemote, branchRef: branchName, baseRef }
+  if (!(await canPushConfiguredMergeBranchTarget(runGit, target))) {
+    return null
+  }
+  // A push to another remote must not name the tracked branch, or a linked review would match it.
+  const pushesToTrackedRemote = remote === pushRemote.branchRemote && !isUrlValuedRemote(remote)
+  return { upstreamName: pushesToTrackedRemote ? `${remote}/${branchName}` : null }
 }

@@ -42,7 +42,6 @@ import { importPickKey, ImportBotSourceTitle } from './ImportBotSourceTitle'
 import { NewBotPictureButton } from '../avatars/NewBotPictureButton'
 import { useBotAgentMenu } from '../settings-view/use-bot-agent-choices'
 import { useBotCreateHost } from './bot-create-hosts'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useBotAgentSetup } from '../settings-view/use-bot-agent-setup'
 import { useNewBotHostLooks, useNewBotPicture } from '../avatars/use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from '../avatars/use-new-bot-generate-face'
@@ -113,7 +112,7 @@ export function ImportBotDialog({
 
   // The export's folder is picked on this computer, which a server can't read.
   const notOnServer =
-    exporting && hostId !== LOCAL_EXECUTION_HOST_ID
+    exporting && !hostChoice.host.own
       ? t(
           'bots.import.exportNotOnServer',
           'Export folders on this computer can’t go to {{host}} yet. Copy the folder to {{host}}, or create the bot here.',
