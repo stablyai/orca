@@ -23,6 +23,6 @@ afterEach(() => {
 
 it('does not look at a drive that may lead into a distro until Windows names it', async () => {
   expect(await distroKeptStopped('X:/worktrees/topic')).toBe(true)
-  lastKnownWslMappedDrives.set('X', { share: null, at: Date.now(), lookup: 'read' })
+  lastKnownWslMappedDrives.set('X', { share: null, at: 0, lookup: 'read' })
   expect(await distroKeptStopped('X:/worktrees/topic')).toBeNull()
 })

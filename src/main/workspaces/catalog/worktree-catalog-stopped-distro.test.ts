@@ -3,10 +3,10 @@ import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import type * as WorktreeRecords from '../../git/worktrees/catalog/worktree-list-from-records'
 import { listRegisteredWorktreeCatalog } from './worktree-catalog-scan-availability'
 
-const { fromRecords, gitCommands } = vi.hoisted(() => ({
-  fromRecords: vi.fn<() => Promise<GitWorktreeInfo[] | null>>(),
-  gitCommands: [] as string[]
-}))
+const { fromRecords, gitCommands } = vi.hoisted(() => {
+  const gitCommands: string[] = []
+  return { fromRecords: vi.fn<() => Promise<GitWorktreeInfo[] | null>>(), gitCommands }
+})
 vi.mock('../../git/worktrees/catalog/worktree-list-from-records', async (importOriginal) => ({
   ...(await importOriginal<typeof WorktreeRecords>()),
   listWorktreesFromRecordsWhileDistroStopped: fromRecords
