@@ -25187,6 +25187,8 @@
         "promptSuggestionsPredictorCopy": "Elige qué agente habilitado genera sugerencias mediante una solicitud adicional cuando está disponible. Los chats de Claude y Codex siempre usan sus propias sugerencias.",
         "promptSuggestionsPredictorAuto": "Automático (el más rápido disponible)",
         "promptSuggestionsPredictorDisabled": "{{agent}} (deshabilitado)",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} está deshabilitado. Las sugerencias mediante solicitudes adicionales están en pausa hasta que vuelvas a habilitarlo o elijas otro agente de sugerencias.",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} está deshabilitado en {{host}}. Las sugerencias mediante solicitudes adicionales están en pausa hasta que vuelvas a habilitarlo o elijas otro agente de sugerencias.",
         "promptSuggestionsSearchNext": "siguiente prompt",
         "promptSuggestionsSearchGhost": "texto fantasma",
         "linkPreviewsToggleLabel": "Activar o desactivar las vistas previas de enlaces",
