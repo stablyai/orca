@@ -226,13 +226,15 @@ export function useSourceControlFileProjection({
     t
   ])
 
-  const branchTreeRoots = useMemo(
-    () =>
-      sourceControlViewMode === 'tree'
-        ? compactSourceControlTree(buildSourceControlTree('branch', filteredBranchEntries))
-        : EMPTY_BRANCH_TREE_NODES,
-    [filteredBranchEntries, sourceControlViewMode]
-  )
+  const branchTreeRoots = useMemo(() => {
+    if (sourceControlViewMode !== 'tree') {
+      return EMPTY_BRANCH_TREE_NODES
+    }
+    const roots = compactSourceControlTree(buildSourceControlTree('branch', filteredBranchEntries))
+    return changeScopeKind === 'commit'
+      ? namespaceSourceControlTreeDirectoryKeys(roots, 'commit')
+      : roots
+  }, [changeScopeKind, filteredBranchEntries, sourceControlViewMode])
   const visibleBranchTreeRows = useMemo(
     () =>
       sourceControlViewMode === 'tree'
