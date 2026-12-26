@@ -47,7 +47,7 @@ export type WorktreeCardProperty =
   | 'cli'
   | 'comment'
   | 'ports'
-  // Inline agent-activity list rendered in each workspace card; on by default (see DEFAULT_WORKTREE_CARD_PROPERTIES in shared/constants.ts).
+  // Inline agent-activity list rendered in each workspace card; on by default (see DEFAULT_WORKTREE_CARD_PROPERTIES in src/shared/worktree/row-display/card-properties.ts).
   | 'inline-agents'
   // Execution-host pill, shown only when the visible workspaces span more than one host; on by default.
   | 'host'
@@ -66,11 +66,15 @@ export type StatusBarItem =
   | 'minimax'
   | 'grok'
   | 'cursor'
+  | 'copilot'
   | 'zcode'
   | 'muse'
+  | 'deepseek'
+  | 'mistral-vibe'
   | 'ssh'
   | 'resource-usage'
   | 'ports'
+  | 'git-blame'
 export type FloatingTerminalTriggerLocation = 'floating-button' | 'status-bar'
 
 export type TaskResumeState = {
@@ -91,15 +95,24 @@ export type TaskResumeState = {
   jiraQuery?: string
 }
 
+export const STATIC_RIGHT_SIDEBAR_TABS = [
+  'explorer',
+  'search',
+  'vault',
+  'workspaces',
+  'pr-checks',
+  'source-control',
+  'checks',
+  'ports',
+  'bot-activity',
+  'bot-automations',
+  'bot-connectors',
+  'bot-chats',
+  'bot-people'
+] as const
+export type StaticRightSidebarTab = (typeof STATIC_RIGHT_SIDEBAR_TABS)[number]
 export type RightSidebarTab =
-  | 'explorer'
-  | 'search'
-  | 'vault'
-  | 'workspaces'
-  | 'pr-checks'
-  | 'source-control'
-  | 'checks'
-  | 'ports'
+  | StaticRightSidebarTab
   // Plugin IDs encode their dynamic panel namespace without opening the static tab union.
   | `plugin:${string}`
 export type ActiveRightSidebarTab = Exclude<RightSidebarTab, 'search'>
@@ -124,5 +137,6 @@ export type TopLevelView =
   | 'automations'
   | 'space'
   | 'skills'
+  | 'plugins'
   | 'artifacts'
   | 'mobile'

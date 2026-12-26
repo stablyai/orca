@@ -1,8 +1,8 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
-import { ShortcutKeyCombo } from '@/components/ShortcutKeyCombo'
-import { formatShortcutKeyComboDetails } from '@/hooks/useShortcutLabel'
-import { useAppStore } from '@/store/index'
+import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
+import { formatShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { TabStripScrollIndicator } from '../strip/TabStripScrollIndicator'
 import { getTabStripScrollMaskClassName } from '../strip/tab-strip-scroll-metrics'
@@ -10,6 +10,7 @@ import type { useCreateRowScroller } from './use-create-row-scroller'
 
 type CreateRowScroller = ReturnType<typeof useCreateRowScroller>
 import type { TabBarCreateRowItem } from './tab-bar-create-row-item'
+import { isPressedPointer } from './use-create-row-hover-tooltip'
 
 export const CREATE_ROW_HIGHLIGHT_CLASS = 'bg-black/8 text-foreground dark:bg-white/14'
 
@@ -17,24 +18,28 @@ export const CREATE_ROW_HIGHLIGHT_CLASS = 'bg-black/8 text-foreground dark:bg-wh
 export function TabBarCreateRowIcons({
   items,
   highlightedIndex,
+  tooltipIndex,
   overflow,
   scrollerRef,
   attachScroller,
   onEscape,
   onHover,
+  onPress,
   onRun
 }: {
   items: readonly TabBarCreateRowItem[]
   highlightedIndex: number | null
+  tooltipIndex: number | null
   overflow: CreateRowScroller['overflow']
   scrollerRef: CreateRowScroller['scrollerRef']
   attachScroller: CreateRowScroller['attachScroller']
   /** Controlled tooltips sit above the menu and take Escape first; it must still close the menu. */
   onEscape: () => void
-  onHover: (index: number | null) => void
+  onHover: (index: number | null, pressed?: boolean) => void
+  onPress: () => void
   onRun: (item: TabBarCreateRowItem) => void
 }): React.JSX.Element {
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   return (
     <div
       // Why: only the gear opens the customizer; the strip (icons, gaps, scroll rail) never does.
@@ -59,19 +64,21 @@ export function TabBarCreateRowIcons({
             ? formatShortcutKeyComboDetails(item.actionId, keybindings)
             : []
           return (
-            <Tooltip key={item.id} open={highlighted}>
+            <Tooltip key={item.id} open={index === tooltipIndex}>
               <TooltipTrigger asChild>
                 <button
                   type="button"
                   tabIndex={-1}
                   aria-label={item.label}
+                  data-create-row-item={item.id}
                   className={cn(
                     'flex h-7 w-9 shrink-0 items-center justify-center rounded-[7px] text-muted-foreground outline-hidden',
                     highlighted && CREATE_ROW_HIGHLIGHT_CLASS
                   )}
                   // Why move, not enter: scrolling slides icons under a resting cursor without a real hover.
-                  onPointerMove={() => onHover(index)}
+                  onPointerMove={(event) => onHover(index, isPressedPointer(event))}
                   onPointerLeave={() => onHover(null)}
+                  onPointerDown={onPress}
                   onClick={() => onRun(item)}
                 >
                   {item.icon}

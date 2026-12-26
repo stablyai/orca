@@ -18,7 +18,11 @@ import type { WslMoveTerminalScope } from '../execution/wsl-move-driver-ports'
 import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
 import { WSL_MOVE_LIVE_WORKER_STATES } from '../desktop-state/wsl-move-orchestration-history-rewrite'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
-import type { WslMoveGateInputs, WslMovePaneFacts } from './wsl-move-terminal-gate'
+import type {
+  WslMoveChatFacts,
+  WslMoveGateInputs,
+  WslMovePaneFacts
+} from './wsl-move-terminal-gate'
 
 export type WslMoveLiveTerminal = {
   ptyId: string
@@ -28,7 +32,13 @@ export type WslMoveLiveTerminal = {
   foregroundAgent: string | null
 }
 
-export type WslMoveDispatchRow = { dispatchId: string; worktreeId: string | null; state: string }
+export type WslMoveDispatchRow = {
+  dispatchId: string
+  worktreeId: string | null
+  state: string
+  /** Whether a chat worker's agent runs here or will continue by itself; null for a terminal worker. */
+  chatAgent: 'running' | 'stopped' | null
+}
 
 export type WslMoveGateFactSources = {
   listTerminals: (workspaceIds: readonly string[]) => readonly WslMoveLiveTerminal[]
@@ -42,8 +52,10 @@ export type WslMoveGateFactSources = {
   agentRows: (paneKey: string) => readonly AgentStatusIpcPayload[]
   /** The pane's saved scrollback in bytes; 0 when none. */
   scrollbackBytes: (tabId: string, leafId: string) => Promise<number>
+  /** The workspaces' native chats a move must wait for; idle ones are left out. */
+  chats: (workspaceIds: readonly string[]) => Promise<readonly WslMoveChatFacts[]>
   automationRuns: () => readonly AutomationRun[]
-  dispatches: () => readonly WslMoveDispatchRow[]
+  dispatches: () => Promise<readonly WslMoveDispatchRow[]>
   /**
    * Bridge WSL panes read inside their distro: on Windows the host sees only `wsl.exe`, which
    * every live pane has. Absent off Windows. Never rejects into an idle verdict.
@@ -58,6 +70,12 @@ export type WslMoveGateFactSources = {
 const PROBE_TIMEOUT_MS = 3_000
 
 const LIVE_WORKER_STATES: ReadonlySet<string> = new Set(WSL_MOVE_LIVE_WORKER_STATES)
+// A crash or restart leaves a chat worker in these for good; `chats` tells whether it still runs.
+const UNDECIDED_WORKER_STATES: ReadonlySet<string> = new Set([
+  'start_unknown',
+  'stopping',
+  'stop_unknown'
+])
 
 export async function collectWslMoveGateInputs(
   sources: WslMoveGateFactSources,
@@ -119,15 +137,26 @@ export async function collectWslMoveGateInputs(
   const inScope = workspaceMatcher(scope)
   return {
     panes,
+    chats: await sources.chats(scope.workspaceIds),
     runningAutomationRunIds: sources
       .automationRuns()
       .filter((run) => !isFinalAutomationRunStatus(run.status) && inScope(run.workspaceId))
       .map((run) => run.id),
-    activeDispatchIds: sources
-      .dispatches()
-      .filter((row) => LIVE_WORKER_STATES.has(row.state) && inScope(row.worktreeId))
+    activeDispatchIds: (await sources.dispatches())
+      .filter(
+        (row) =>
+          LIVE_WORKER_STATES.has(row.state) && inScope(row.worktreeId) && !isLostChatWorker(row)
+      )
       .map((row) => row.dispatchId)
   }
+}
+
+/** Nothing settles such a row after a restart, and an agent left over is the pause's to find. */
+function isLostChatWorker({ state, chatAgent }: WslMoveDispatchRow): boolean {
+  return (
+    chatAgent !== null &&
+    (UNDECIDED_WORKER_STATES.has(state) || (state === 'ready' && chatAgent === 'stopped'))
+  )
 }
 
 async function readGuestForegrounds(

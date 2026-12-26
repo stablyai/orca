@@ -17,8 +17,7 @@ export function useBrowserNewTabLinkedItems(
   const review = useWorktreeCardReviewDetails({
     worktree,
     repo,
-    settings: foundation.settings,
-    projectGroups: foundation.projectGroups,
+    hasProjectGroups: foundation.hasProjectGroups,
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
   })

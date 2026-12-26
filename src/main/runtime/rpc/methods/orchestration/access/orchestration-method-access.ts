@@ -8,6 +8,8 @@ import {
   refusePeerAddressClaim,
   refuseServerCallFromPeerRun
 } from './peer-run-access'
+import { restartResumedCallerHandle } from './restart-resumed-caller'
+import { isRecord } from '#shared/validation/record'
 
 type ParsedParams<TSchema extends ZodType | null> = TSchema extends ZodType
   ? TSchema['_output']
@@ -87,7 +89,7 @@ export function checkOrchestrationAccess<P, G>(
   const scoped =
     caller?.kind === 'peer'
       ? checkPeerAccess(access, params, ctx.runtime.getOrchestrationDb(), caller)
-      : params
+      : withRestartResumedCaller(access.caller, params, ctx)
   if (access.server && fieldValue(access.server, scoped) !== undefined) {
     refuseServerCallFromPeerRun(ctx, declaredCaller(access.caller, scoped))
   }
@@ -111,15 +113,25 @@ export function checkDeclaredOrchestrationAccess(
   checkOrchestrationAccess(access as OrchestrationMethodAccess<unknown, unknown>, params, ctx)
 }
 
+/** A worker resumed after a restart reports as the terminal it runs in now, whatever its brief named. */
+function withRestartResumedCaller<P>(
+  field: Extract<FieldOf<P>, OrchestrationCallerField> | undefined,
+  params: P,
+  ctx: RpcContext
+): P {
+  const from = declaredCaller(field, params)
+  const resumed =
+    field && from
+      ? restartResumedCallerHandle(ctx.runtime, from, ctx.orchestrationCompatibilityEvidence)
+      : null
+  return resumed && field ? { ...params, [field]: resumed } : params
+}
+
 function declaredCaller<P>(
   field: Extract<FieldOf<P>, OrchestrationCallerField> | undefined,
   params: P
 ): string | undefined {
   return field === undefined ? undefined : fieldValue(field, params)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function fieldValue(field: string, params: unknown): string | undefined {

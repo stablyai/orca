@@ -7,9 +7,21 @@
  * only 'electron', so importing shared code would emit a chunk the context cannot load.
  */
 
+import type {
+  BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL,
+  BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+  BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE
+} from '../../../../shared/browser/extensions/browser-extension-channels'
+
 export const PRELOAD_BROWSER_EXTENSION_INVOKE_CHANNEL = 'browserExtension:invoke'
 export const PRELOAD_BROWSER_EXTENSION_EVENT_CHANNEL = 'browserExtension:event'
 export const PRELOAD_BROWSER_EXTENSION_FRAME_LIFETIME_CHANNEL = 'browserExtension:frameLifetime'
+export const PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL: typeof BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL =
+  'browserExtension:activeTabs'
+export const PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE: typeof BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE =
+  'orcaActiveTabs'
+export const PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_EVENT: typeof BROWSER_EXTENSION_ACTIVE_TABS_EVENT =
+  'onChanged'
 
 export type BrowserExtensionSurfaceMethod = {
   /**
@@ -153,7 +165,8 @@ export const BROWSER_EXTENSION_API_SURFACE: BrowserExtensionSurface = {
   },
   // Why Orca's events: Electron never fires these, and a native one would double-fire if it starts.
   runtime: {
-    methods: { openOptionsPage: {} },
+    // getContexts: Electron's answer plus the side panels Orca hosts, which Electron never sees.
+    methods: { openOptionsPage: {}, getContexts: { native: {} } },
     events: ['onInstalled', 'onStartup']
   },
   extension: {
@@ -245,6 +258,19 @@ export const BROWSER_EXTENSION_API_SURFACE: BrowserExtensionSurface = {
       MAX_NUMBER_OF_STATIC_RULESETS: 100,
       MAX_NUMBER_OF_ENABLED_STATIC_RULESETS: 50
     }
+  },
+  sidePanel: {
+    permission: 'sidePanel',
+    methods: {
+      setOptions: {},
+      getOptions: {},
+      setPanelBehavior: {},
+      getPanelBehavior: {},
+      open: {},
+      close: {},
+      getLayout: {}
+    },
+    events: ['onOpened', 'onClosed']
   },
   // Added beside Electron's native getSelf/uninstallSelf.
   management: {

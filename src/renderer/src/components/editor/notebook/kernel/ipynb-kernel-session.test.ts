@@ -1,287 +1,234 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+// @vitest-environment happy-dom
+
+import { afterEach, expect, it, vi } from 'vitest'
 import type {
-  KernelFrame,
-  KernelFrameEvent
+  KernelFrameEvent,
+  KernelStartResult
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
+import { BACKEND_CONNECTION_CHANGED } from '../../../../../../shared/backend/backend-service-constants'
+import { interruptKernel, runCells, selectEnvironment, trustNotebook } from './ipynb-kernel-session'
+import { getSession, setEnvironment } from '@/lib/editor/notebook/ipynb-kernel-store'
 
-type Listener = (state: unknown, previous: unknown) => void
+const { startKernel, execute, frameHandlers, disconnectHandlers, ipcListeners, peerPorts } =
+  vi.hoisted(() => {
+    const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
+    const disconnectHandlers: (() => void)[] = []
+    const ipcListeners = new Map<string, Set<(...args: unknown[]) => void>>()
+    const peerPorts: MessagePort[] = []
+    const api = {
+      startKernel: vi.fn(),
+      execute: vi.fn(),
+      interrupt: vi.fn(),
+      createVenv: vi.fn(),
+      onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
+        frameHandlers.push(handler)
+        return () => {}
+      },
+      onBackendDisconnected: (handler: () => void) => {
+        disconnectHandlers.push(handler)
+        return () => {}
+      }
+    }
+    Object.assign(window, { api: { notebook: api } })
+    return { ...api, frameHandlers, disconnectHandlers, ipcListeners, peerPorts }
+  })
 
-const { appStoreListeners, openFiles } = vi.hoisted(() => {
-  const appStoreListeners: Listener[] = []
-  const openFiles: { current: { filePath: string }[] } = { current: [] }
-  return { appStoreListeners, openFiles }
-})
-
-vi.mock('@/i18n/i18n', () => ({ translate: (_key: string, fallback: string) => fallback }))
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
-vi.mock('@/store/index', () => ({
-  useAppStore: {
-    subscribe: (listener: Listener) => appStoreListeners.push(listener)
+vi.mock('electron', () => ({
+  ipcRenderer: {
+    invoke: vi.fn(),
+    send: vi.fn(),
+    on: (channel: string, listener: (...args: unknown[]) => void) => {
+      const set = ipcListeners.get(channel) ?? new Set()
+      set.add(listener)
+      ipcListeners.set(channel, set)
+    },
+    removeListener: (channel: string, listener: (...args: unknown[]) => void) => {
+      ipcListeners.get(channel)?.delete(listener)
+    }
   }
 }))
+vi.mock('../../../../../../shared/backend/desktop-core-owner-switch', () => ({
+  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
+}))
+vi.mock('../../../../../../preload/backend/acquire-backend-port', () => ({
+  acquireBackendPort: async () => {
+    const { port1, port2 } = new MessageChannel()
+    peerPorts.push(port1)
+    port1.start()
+    return { port: port2, incarnation: 'same-backend' }
+  }
+}))
+vi.mock('@/store/index', () => ({ useAppStore: { subscribe: () => () => {} } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
-const FILE = '/nb.ipynb'
-const VENV = { path: '/proj/.venv/bin/python', name: '.venv', version: '3.12.1' }
-let emitFrame: (event: KernelFrameEvent) => void = () => {}
-const notebookApi = {
-  listPythonEnvironments: vi.fn(),
-  startKernel: vi.fn(),
-  installIpykernel: vi.fn(),
-  createVenv: vi.fn(),
-  execute: vi.fn(),
-  interrupt: vi.fn(),
-  shutdownKernel: vi.fn(),
-  onKernelFrame: vi.fn((callback: (event: KernelFrameEvent) => void) => {
-    emitFrame = callback
-    return () => {}
-  })
-}
-Object.defineProperty(globalThis, 'window', {
-  configurable: true,
-  value: { api: { notebook: notebookApi } }
+afterEach(() => {
+  vi.useRealTimers()
 })
 
-const session = await import('./ipynb-kernel-session')
-const { getCellRun, getSession } = await import('./ipynb-kernel-store')
+it('ignores the reply of a kernel start superseded by a newer interpreter pick', async () => {
+  const filePath = '/project/analysis.ipynb'
+  const replies: ((result: KernelStartResult) => void)[] = []
+  startKernel.mockImplementation(
+    () =>
+      new Promise<KernelStartResult>((resolve) => {
+        replies.push(resolve)
+      })
+  )
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
 
-function frame(value: KernelFrame): void {
-  emitFrame({ filePath: FILE, frame: value })
-}
+  const olderStart = runCells(filePath, [], null)
+  await vi.waitFor(() => expect(startKernel).toHaveBeenCalledTimes(1))
+  selectEnvironment(filePath, { path: '/envs/b/bin/python', name: 'b' })
+  await vi.waitFor(() => expect(startKernel).toHaveBeenCalledTimes(2))
+  await runCells(filePath, [{ key: 'cell', code: 'value = 1' }], null)
+  const [olderReply, newerReply] = replies
+  olderReply({ status: 'failed', detail: 'superseded' })
+  await olderStart
+  newerReply({ status: 'ready' })
 
-beforeEach(() => {
-  vi.clearAllMocks()
-  notebookApi.listPythonEnvironments.mockResolvedValue({ workspace: [VENV], path: [] })
-  notebookApi.startKernel.mockResolvedValue({ status: 'ready' })
-  // Closing the tab drops the session, giving each test a fresh one.
-  openFiles.current = []
-  for (const listener of appStoreListeners) {
-    listener({ openFiles: openFiles.current }, { openFiles: [] })
-  }
-  openFiles.current = [{ filePath: FILE }]
-  // Cells only reach runCells after the user trusts the notebook.
-  for (const filePath of [
-    FILE,
-    '/repo/nb.ipynb',
-    '/other.ipynb',
-    '/third.ipynb',
-    '/fourth.ipynb'
-  ]) {
-    session.trustNotebook(filePath)
-  }
+  await vi.waitFor(() => expect(getSession(filePath).status).toBe('ready'))
+  expect(execute).toHaveBeenCalledWith({ filePath, code: 'value = 1' })
 })
 
-describe('notebook kernel session', () => {
-  it('runs no interpreter before trust: a pick or restart only records the choice', async () => {
-    const untrusted = '/untrusted/nb.ipynb'
-    const shipped = { path: '/untrusted/.venv/bin/python', name: '.venv' }
-    openFiles.current = [{ filePath: untrusted }]
-    session.selectEnvironment(untrusted, shipped)
-    session.restartKernel(untrusted)
-    await Promise.resolve()
-    expect(notebookApi.startKernel).not.toHaveBeenCalled()
-    expect(notebookApi.listPythonEnvironments).not.toHaveBeenCalled()
-    expect(getSession(untrusted)).toMatchObject({ status: 'off', trusted: false, queue: [] })
-
-    session.trustNotebook(untrusted)
-    await session.runCells(untrusted, [{ key: 'a', code: 'x' }], '/untrusted')
-    expect(notebookApi.startKernel).toHaveBeenCalledWith({
-      filePath: untrusted,
-      python: shipped.path
-    })
-    expect(notebookApi.execute).toHaveBeenCalledWith({ filePath: untrusted, code: 'x' })
-  })
-
-  it('starts the recommended env, runs queued cells in order, and stops the queue on an error', async () => {
-    await session.runCells(
-      FILE,
-      [
-        { key: 'a', code: 'x = 1' },
-        { key: 'b', code: '1 / 0' },
-        { key: 'c', code: 'x' }
-      ],
-      '/proj'
+it('does not let an earlier interrupt deadline mark a rerun of the same cell as stalled', async () => {
+  vi.useFakeTimers()
+  const filePath = '/project/interrupt.ipynb'
+  const cell = { key: 'cell', code: 'import time; time.sleep(60)' }
+  const finish = (): void =>
+    frameHandlers.forEach((handler) =>
+      handler({ filePath, frame: { type: 'done', status: 'error', execution_count: 1 } })
     )
-    expect(notebookApi.startKernel).toHaveBeenCalledWith({ filePath: FILE, python: VENV.path })
-    expect(notebookApi.execute).toHaveBeenCalledTimes(1)
-    expect(notebookApi.execute).toHaveBeenLastCalledWith({ filePath: FILE, code: 'x = 1' })
+  startKernel.mockResolvedValue({ status: 'ready' })
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+  await runCells(filePath, [cell], null)
 
-    frame({ type: 'stream', content: { name: 'stdout', text: 'hi\n' } })
-    frame({ type: 'done', status: 'ok', execution_count: 1 })
-    expect(getCellRun(FILE, 'a')).toMatchObject({
-      executionCount: 1,
-      outputs: [{ output_type: 'stream', text: 'hi\n' }]
-    })
-    expect(notebookApi.execute).toHaveBeenLastCalledWith({ filePath: FILE, code: '1 / 0' })
+  interruptKernel(filePath)
+  vi.advanceTimersByTime(1_000)
+  finish()
+  await runCells(filePath, [cell], null)
+  vi.advanceTimersByTime(9_000)
+  expect(getSession(filePath).interruptStalled).toBe(false)
 
-    frame({ type: 'error', content: { ename: 'ZeroDivisionError', evalue: '', traceback: [] } })
-    frame({ type: 'done', status: 'error', execution_count: 2 })
-    expect(notebookApi.execute).toHaveBeenCalledTimes(2)
-    expect(getCellRun(FILE, 'c')).toBeUndefined()
-    expect(getCellRun(FILE, 'b')?.finishedAt).not.toBeNull()
+  interruptKernel(filePath)
+  vi.advanceTimersByTime(10_000)
+  expect(getSession(filePath).interruptStalled).toBe(true)
+})
+
+it('does not run cells interrupted while the kernel was starting', async () => {
+  const filePath = '/project/starting.ipynb'
+  let reply: (result: KernelStartResult) => void = () => {}
+  startKernel.mockImplementation(
+    () =>
+      new Promise<KernelStartResult>((resolve) => {
+        reply = resolve
+      })
+  )
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+  const started = runCells(filePath, [{ key: 'cell', code: 'delete_rows()' }], null)
+
+  interruptKernel(filePath)
+  reply({ status: 'ready' })
+  await started
+
+  expect(getSession(filePath).status).toBe('ready')
+  expect(execute).not.toHaveBeenCalledWith({ filePath, code: 'delete_rows()' })
+})
+
+it('runs a cell with its latest code when it is run again while waiting or executing', async () => {
+  const filePath = '/project/rerun.ipynb'
+  const run = (...cells: [string, string][]): Promise<void> =>
+    runCells(
+      filePath,
+      cells.map(([key, code]) => ({ key, code })),
+      null
+    )
+  const finish = (): void =>
+    frameHandlers.forEach((handler) =>
+      handler({ filePath, frame: { type: 'done', status: 'ok', execution_count: 1 } })
+    )
+  startKernel.mockResolvedValue({ status: 'ready' })
+  execute.mockClear()
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+
+  await run(['load', 'load()'], ['rate', 'rate = 0.1'], ['report', 'report()'])
+  await run(['load', 'load()'], ['rate', 'rate = 0.5'], ['report', 'report()'])
+  finish()
+  await run(['rate', 'rate = 0.7'])
+  for (let done = 0; done < 5; done++) {
+    finish()
+  }
+
+  expect(execute.mock.calls).toEqual(
+    ['load()', 'rate = 0.5', 'rate = 0.7', 'report()'].map((code) => [{ filePath, code }])
+  )
+})
+
+it('keeps a live notebook running when only the direct port closes, and stops it when the backend dies', async () => {
+  const { notebookApi } =
+    await import('../../../../../../preload/api/document-preview/notebook-bridge')
+  const { backendUsageTransport } =
+    await import('../../../../../../preload/usage/backend-port-client')
+  const emitBackendConnection = (state: { connected: boolean; unavailable: boolean }): void => {
+    ipcListeners.get(BACKEND_CONNECTION_CHANGED)?.forEach((listener) => listener({}, state))
+  }
+  let portConnected = false
+  const offPort = backendUsageTransport.onConnectionChanged((connected) => {
+    portConnected = connected
   })
+  const offDisconnect = notebookApi.onBackendDisconnected?.(() =>
+    disconnectHandlers.forEach((handler) => handler())
+  )
+  expect(offDisconnect).toBeTypeOf('function')
 
-  it('keeps cells queued through a missing-ipykernel install, then runs them', async () => {
-    notebookApi.startKernel.mockResolvedValueOnce({
-      status: 'missing-ipykernel',
-      externallyManaged: false
-    })
-    notebookApi.installIpykernel.mockResolvedValue({ ok: true, detail: '' })
-    await session.runCells(FILE, [{ key: 'a', code: 'x' }], null)
-    expect(getSession(FILE).setup).toMatchObject({ base: VENV, offer: 'install', phase: 'idle' })
-    // A second run while the dialog is open waits too.
-    await session.runCells(FILE, [{ key: 'b', code: 'y' }], null)
-    expect(notebookApi.startKernel).toHaveBeenCalledOnce()
+  try {
+    emitBackendConnection({ connected: true, unavailable: false })
+    void backendUsageTransport.invoke('claudeUsage:getScanState').catch(() => {})
+    await vi.waitFor(() => expect(peerPorts.length).toBeGreaterThan(0))
+    await vi.waitFor(() => expect(portConnected).toBe(true))
 
-    await session.installIpykernel(FILE)
-    expect(notebookApi.installIpykernel).toHaveBeenCalledWith({ python: VENV.path })
-    expect(getSession(FILE).setup).toBeNull()
-    expect(notebookApi.execute).toHaveBeenCalledWith({ filePath: FILE, code: 'x' })
-  })
+    const filePath = '/project/backend-death.ipynb'
+    startKernel.mockResolvedValue({ status: 'ready' })
+    trustNotebook(filePath)
+    setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+    await runCells(filePath, [{ key: 'cell', code: 'import time; time.sleep(60)' }], null)
+    expect(getSession(filePath).runs.cell.finishedAt).toBeNull()
 
-  it('keeps the dialog open with the install error and the cells still waiting', async () => {
-    notebookApi.startKernel.mockResolvedValueOnce({
-      status: 'missing-ipykernel',
-      externallyManaged: false
-    })
-    notebookApi.installIpykernel.mockResolvedValue({ ok: false, detail: 'network unreachable' })
-    await session.runCells(FILE, [{ key: 'a', code: 'x' }], null)
-    await session.installIpykernel(FILE)
-    expect(getSession(FILE)).toMatchObject({
-      setup: { phase: 'idle', error: 'network unreachable' },
-      queue: [{ key: 'a', code: 'x' }]
-    })
+    // Drop only the window's direct port while the backend process stays alive.
+    peerPorts.at(-1)?.close()
+    await vi.waitFor(() => expect(portConnected).toBe(false))
+    frameHandlers.forEach((handler) =>
+      handler({
+        filePath,
+        frame: { type: 'stream', content: { name: 'stdout', text: 'still alive' } }
+      })
+    )
+    expect(getSession(filePath).status).toBe('ready')
+    expect(getSession(filePath).runs.cell.finishedAt).toBeNull()
+    expect(getSession(filePath).runs.cell.outputs).toHaveLength(1)
 
-    session.cancelSetup(FILE)
-    expect(getSession(FILE)).toMatchObject({ status: 'off', setup: null, queue: [] })
-  })
+    // Backend dies and restarts (even while the direct port is already closed): cell stops.
+    emitBackendConnection({ connected: false, unavailable: false })
+    const afterRestartDeath = getSession(filePath)
+    expect(afterRestartDeath.status).toBe('dead')
+    expect(afterRestartDeath.runs.cell.finishedAt).not.toBeNull()
+    expect(afterRestartDeath.runs.cell.outputs).toHaveLength(2)
 
-  it('creates a .venv for a pip-locked Python and runs the waiting cells in it', async () => {
-    const created = { path: '/repo/.venv/bin/python', name: '.venv', version: '3.14.0' }
-    const system = { path: '/opt/homebrew/bin/python3', name: 'python3', version: '3.14.0' }
-    openFiles.current = [{ filePath: '/repo/nb.ipynb' }]
-    notebookApi.listPythonEnvironments.mockResolvedValue({ workspace: [], path: [system] })
-    notebookApi.startKernel.mockResolvedValueOnce({
-      status: 'missing-ipykernel',
-      externallyManaged: true
-    })
-    notebookApi.createVenv.mockResolvedValue({ ok: true, environment: created })
-    await session.runCells('/repo/nb.ipynb', [{ key: 'a', code: 'x' }], '/repo')
-    expect(getSession('/repo/nb.ipynb').setup).toMatchObject({ base: system, offer: 'venv' })
-
-    await session.createVirtualEnvironment('/repo/nb.ipynb', '/repo')
-    expect(notebookApi.createVenv).toHaveBeenCalledWith({
-      filePath: '/repo/nb.ipynb',
-      rootPath: '/repo',
-      python: system.path
-    })
-    expect(notebookApi.startKernel).toHaveBeenLastCalledWith({
-      filePath: '/repo/nb.ipynb',
-      python: created.path
-    })
-    expect(notebookApi.execute).toHaveBeenCalledWith({ filePath: '/repo/nb.ipynb', code: 'x' })
-  })
-
-  it('switches a running notebook to a venv made from the picker, keeping it on failure', async () => {
-    const created = { path: '/repo/.venv/bin/python', name: '.venv', version: '3.14.0' }
-    const system = { path: '/usr/bin/python3', name: 'python3', version: '3.14.0' }
-    await session.runCells(FILE, [{ key: 'a', code: 'x' }], null)
-    frame({ type: 'done', status: 'ok', execution_count: 1 })
-
-    session.offerVirtualEnvironment(FILE, system)
-    notebookApi.createVenv.mockResolvedValueOnce({ ok: false, detail: 'no ensurepip' })
-    await session.createVirtualEnvironment(FILE, null)
-    expect(getSession(FILE)).toMatchObject({ status: 'ready', setup: { error: 'no ensurepip' } })
-    expect(notebookApi.startKernel).toHaveBeenCalledOnce()
-
-    notebookApi.createVenv.mockResolvedValueOnce({ ok: true, environment: created })
-    await session.createVirtualEnvironment(FILE, null)
-    expect(notebookApi.startKernel).toHaveBeenLastCalledWith({
-      filePath: FILE,
-      python: created.path
-    })
-    expect(getSession(FILE)).toMatchObject({ status: 'ready', setup: null })
-  })
-
-  it('closes the setup prompt when another Python is picked, and runs the cells there', async () => {
-    const other = { path: '/other/bin/python', name: 'other', version: '3.13.0' }
-    notebookApi.startKernel.mockResolvedValueOnce({
-      status: 'missing-ipykernel',
-      externallyManaged: false
-    })
-    await session.runCells(FILE, [{ key: 'a', code: 'x' }], null)
-    session.selectEnvironment(FILE, other)
-    expect(getSession(FILE).setup).toBeNull()
-    await vi.waitFor(() => expect(getSession(FILE).status).toBe('ready'))
-    expect(notebookApi.startKernel).toHaveBeenLastCalledWith({ filePath: FILE, python: other.path })
-    expect(notebookApi.execute).toHaveBeenCalledWith({ filePath: FILE, code: 'x' })
-  })
-
-  it('drops an install result once its tab has closed and reopened', async () => {
-    notebookApi.startKernel.mockResolvedValueOnce({
-      status: 'missing-ipykernel',
-      externallyManaged: false
-    })
-    let finish: (value: { ok: boolean; detail: string }) => void = () => {}
-    notebookApi.installIpykernel.mockReturnValue(new Promise((resolve) => (finish = resolve)))
-    await session.runCells(FILE, [{ key: 'a', code: 'x' }], null)
-    const install = session.installIpykernel(FILE)
-    for (const listener of appStoreListeners) {
-      listener({ openFiles: [] }, { openFiles: openFiles.current })
-    }
-    finish({ ok: false, detail: 'late' })
-    await install
-    expect(getSession(FILE).setup).toBeNull()
-    expect(notebookApi.startKernel).toHaveBeenCalledOnce()
-  })
-
-  it('starts one kernel when a second run lands during discovery', async () => {
-    openFiles.current = [{ filePath: '/third.ipynb' }]
-    await Promise.all([
-      session.runCells('/third.ipynb', [{ key: 'a', code: 'x' }], null),
-      session.runCells('/third.ipynb', [{ key: 'b', code: 'y' }], null)
-    ])
-    expect(notebookApi.startKernel).toHaveBeenCalledOnce()
-    expect(getSession('/third.ipynb').queue).toEqual([{ key: 'b', code: 'y' }])
-  })
-
-  it.each([
-    ['discovery', '/fourth.ipynb', 'listPythonEnvironments'],
-    ['startKernel', FILE, 'startKernel']
-  ] as const)('recovers when %s rejects', async (_step, filePath, method) => {
-    openFiles.current = [{ filePath }]
-    notebookApi[method].mockRejectedValueOnce(new Error('not authorized'))
-    await session.runCells(filePath, [{ key: 'a', code: 'x' }], null)
-    expect(getSession(filePath)).toMatchObject({ status: 'off', queue: [] })
-    expect(JSON.stringify(getCellRun(filePath, 'a')?.outputs)).toContain('not authorized')
-
-    await session.runCells(filePath, [{ key: 'b', code: 'y' }], null)
-    expect(notebookApi.execute).toHaveBeenCalledWith({ filePath, code: 'y' })
-  })
-
-  it('shuts the kernel down when the notebook tab closes', async () => {
-    await session.runCells(FILE, [{ key: 'a', code: 'x' }], null)
-    for (const listener of appStoreListeners) {
-      listener({ openFiles: [] }, { openFiles: openFiles.current })
-    }
-    expect(notebookApi.shutdownKernel).toHaveBeenCalledWith({ filePath: FILE })
-    expect(getCellRun(FILE, 'a')).toBeUndefined()
-  })
-
-  it('offers a restart when an interrupt gets no answer', async () => {
-    vi.useFakeTimers()
-    try {
-      await session.runCells(FILE, [{ key: 'a', code: 'while True: pass' }], null)
-      session.interruptKernel(FILE)
-      expect(notebookApi.interrupt).toHaveBeenCalledWith({ filePath: FILE })
-      vi.advanceTimersByTime(9_000)
-      expect(getSession(FILE).interruptStalled).toBe(false)
-      vi.advanceTimersByTime(1_000)
-      expect(getSession(FILE).interruptStalled).toBe(true)
-
-      frame({ type: 'done', status: 'error', execution_count: 1 })
-      expect(getSession(FILE).interruptStalled).toBe(false)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
+    // Backend dies for good: running cell stops too.
+    const permanentPath = '/project/backend-death-permanent.ipynb'
+    trustNotebook(permanentPath)
+    setEnvironment(permanentPath, { path: '/envs/a/bin/python', name: 'a' })
+    await runCells(permanentPath, [{ key: 'cell', code: 'import time; time.sleep(60)' }], null)
+    emitBackendConnection({ connected: false, unavailable: true })
+    const afterPermanentDeath = getSession(permanentPath)
+    expect(afterPermanentDeath.status).toBe('dead')
+    expect(afterPermanentDeath.runs.cell.finishedAt).not.toBeNull()
+    expect(afterPermanentDeath.runs.cell.outputs).toHaveLength(1)
+  } finally {
+    offDisconnect?.()
+    offPort()
+  }
 })

@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { useNativeChatFindQuery } from '../../viewport/find/native-chat-find-query'
 import { nativeChatUserMessageFolds } from '../../../../../../shared/native-chat/transcript/folding/native-chat-user-message-fold'
 import {
   NATIVE_CHAT_UNKERNED_CSS,
@@ -24,7 +25,8 @@ export function NativeChatUserMessageFold({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const disclosure = useNativeChatDisclosure(`user-message:${messageId}`, false)
+  const { open, setOpen } = useNativeChatDisclosure(`user-message:${messageId}`, false)
+  const finding = useNativeChatFindQuery().length > 0
   const longText = useMemo(() => nativeChatUserMessageFolds(markdown), [markdown])
   // A fold clips but still lays out the whole text, so it needs the composer's long-run rule.
   const unkerned = useMemo(() => nativeChatTextHasUnkernedRun(markdown), [markdown])
@@ -32,10 +34,19 @@ export function NativeChatUserMessageFold({
   const [measured, setMeasured] = useState({ markdown, fits: false })
   const fits = measured.markdown === markdown && measured.fits
   const folds = longText && !fits
-  const folded = folds && !disclosure.open
+  const folded = folds && !open
   const clipRef = useRef<HTMLDivElement | null>(null)
   const clipId = useId()
   const toggledRef = useRef(false)
+  useLayoutEffect(() => {
+    const clip = clipRef.current
+    if (!clip || !finding || !folded) {
+      return
+    }
+    const reveal = (): void => setOpen(true)
+    clip.addEventListener('beforematch', reveal)
+    return () => clip.removeEventListener('beforematch', reveal)
+  }, [finding, folded, setOpen])
   useLayoutEffect(() => {
     const clip = clipRef.current
     if (folded && clip) {
@@ -62,6 +73,8 @@ export function NativeChatUserMessageFold({
         data-native-chat-user-message-folded={folded ? '' : undefined}
         className={cn(
           className,
+          // A static clip is not the containing block, so an absolute .sr-only stretches the transcript.
+          folded && 'relative',
           folded && 'max-h-44 overflow-hidden mask-b-from-[calc(100%-1.75rem)]'
         )}
         style={unkerned ? NATIVE_CHAT_UNKERNED_CSS : undefined}
@@ -80,14 +93,15 @@ export function NativeChatUserMessageFold({
             type="button"
             variant="ghost"
             size="xs"
-            aria-expanded={disclosure.open}
+            className="h-auto min-h-6 max-w-full whitespace-normal wrap-anywhere"
+            aria-expanded={open}
             aria-controls={clipId}
             onClick={() => {
               toggledRef.current = true
-              disclosure.setOpen(!disclosure.open)
+              setOpen(!open)
             }}
           >
-            {disclosure.open
+            {open
               ? t('components.native-chat.userMessage.showLess', 'Show less')
               : t('components.native-chat.userMessage.showFull', 'Show full message')}
           </Button>

@@ -1,7 +1,4 @@
-import {
-  AGENT_SESSION_FOUNDING_FENCE,
-  agentSessionNeverStarted
-} from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { AGENT_SESSION_FOUNDING_FENCE } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   AGENT_SESSION_RECORD_SCHEMA_VERSION,
@@ -20,6 +17,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'launchDirectory'
   | 'forkedFrom'
   | 'conversationName'
+  | 'conversationNameSource'
 >
 
 export function agentSessionRecordIdentityFields(
@@ -43,13 +41,13 @@ export function agentSessionRecordIdentityFields(
     // /clear retains its tab and launch directory.
     ...(identity.launchDirectory ? { launchDirectory: identity.launchDirectory } : {}),
     ...(conversationName ? { conversationName } : {}),
+    ...(conversationName && identity.conversationNameSource
+      ? { conversationNameSource: identity.conversationNameSource }
+      : {}),
     createdAt: now,
     updatedAt: now
   }
 }
-
-/** No reservation, owner or provider handle means no agent ever started. */
-export const structuredSessionNeverStarted = agentSessionNeverStarted
 
 /** An empty handle chain starts a fresh conversation on first send rather than resuming one. */
 export function foundAgentSessionRecord(

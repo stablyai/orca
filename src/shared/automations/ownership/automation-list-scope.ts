@@ -36,9 +36,6 @@ export type AutomationListResult = {
   orphanCount?: number
 }
 
-/** What a host with no scoped list support returns, and all an old client reads. */
-export type LegacyAutomationListResult = { automations: Automation[] }
-
 export const AUTOMATION_ORPHAN_ISSUES = {
   targetMissing: 'Its SSH host is no longer registered.',
   targetReplaced: 'Its SSH host was removed and re-added, so it must be re-adopted.',
@@ -148,6 +145,10 @@ export function projectAutomationSelector(
   // A pinned workspace is where the run actually goes, so the row belongs to that host, not Self.
   if (workspaceHost.kind === 'ssh') {
     return workspacePinSelector(automation, workspaceHost.targetId, context)
+  }
+  // A bot automation has no project; its bot lives on this computer.
+  if (automation.bot) {
+    return { kind: 'self' }
   }
   const connectionId = context.repoConnectionId(getAutomationRunRepoId(automation), automation)
   if (connectionId === undefined) {

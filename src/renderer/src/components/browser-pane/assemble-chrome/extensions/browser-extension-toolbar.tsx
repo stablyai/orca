@@ -13,11 +13,11 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store/index'
 import type {
   BrowserExtensionToolbarAction,
   BrowserExtensionToolbarState
 } from '../../../../../../shared/browser/extensions/browser-extension-toolbar-types'
+import { sliceAtGraphemeCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { trackBrowserExtensionsWebStoreOpened } from '@/diagnostics/telemetry/browser-extensions-telemetry'
 import { CHROME_WEB_STORE_HOME_URL } from '../../../../../../shared/browser/extensions/browser-extension-webstore'
 import {
@@ -25,6 +25,7 @@ import {
   BrowserExtensionDropdownEntries,
   useBrowserExtensionActionMenuEntries
 } from './browser-extension-action-menu'
+import { appStoreActions } from '@/store/actions'
 
 /** Chrome shows at most four badge characters. */
 const MAX_BADGE_CHARACTERS = 4
@@ -73,7 +74,7 @@ function ExtensionIcon({ action }: { action: BrowserExtensionToolbarAction }): R
       className={cn('size-4 shrink-0', !action.enabled && 'opacity-40 grayscale')}
     />
   ) : (
-    <Puzzle className="size-4 shrink-0 text-muted-foreground" />
+    <Puzzle className="size-3.5 shrink-0 text-muted-foreground" />
   )
 }
 
@@ -107,16 +108,16 @@ function PinnedActionButton({
   profileId,
   action
 }: ActionMenuProps): React.JSX.Element {
-  const badge = action.badgeText.slice(0, MAX_BADGE_CHARACTERS)
+  const badge = sliceAtGraphemeCodeUnitLimit(action.badgeText, MAX_BADGE_CHARACTERS)
   return (
     <ContextMenu>
       <Tooltip>
         <ContextMenuTrigger asChild>
           <TooltipTrigger asChild>
             <Button
-              size="icon"
-              variant="ghost"
-              className="relative h-7 w-7"
+              size="icon-xs"
+              variant="muted-field-icon"
+              className="relative"
               aria-label={action.title}
               aria-disabled={!action.enabled}
               data-browser-extension-pinned={pinnedButtonKey(browserPageId, action.extensionId)}
@@ -241,10 +242,10 @@ export function BrowserExtensionsMenuSub({
   deferUntilClose: (action: () => void) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const openBrowserProfileTab = useAppStore((s) => s.openBrowserProfileTabInActiveWorkspace)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openBrowserProfileTab = appStoreActions.openBrowserProfileTabInActiveWorkspace
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   return (
     <DropdownMenuSub
@@ -255,7 +256,7 @@ export function BrowserExtensionsMenuSub({
       }}
     >
       <DropdownMenuSubTrigger>
-        <Puzzle className="mr-2 size-3.5" />
+        <Puzzle className="size-3.5" />
         {t('browser.extensions.menu', 'Extensions')}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-64" data-browser-page-menu-id={browserPageId}>
@@ -287,7 +288,7 @@ export function BrowserExtensionsMenuSub({
         <DropdownMenuItem
           // Why this profile: an install from the store page lands where the store was opened.
           onSelect={() =>
-            void openBrowserProfileTab(CHROME_WEB_STORE_HOME_URL, state.profileId).then(
+            void openBrowserProfileTab(CHROME_WEB_STORE_HOME_URL, state.browserProfileId).then(
               (opened) => {
                 if (opened) {
                   trackBrowserExtensionsWebStoreOpened('toolbar_menu')

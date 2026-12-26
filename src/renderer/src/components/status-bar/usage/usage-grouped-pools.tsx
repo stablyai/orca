@@ -2,33 +2,21 @@ import React from 'react'
 import type { RateLimitBucket } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
+  createPoolGroupLabelIndex,
   formatPoolGroupLabel,
-  formatPoolWindowLabel,
   type GroupedUsagePool
-} from './usage-pool-label'
+} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { compareUsageWindows } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { formatPoolWindowLabel } from './usage-pool-label'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { useTranslate } from '../../../i18n/use-translate'
-
-// Shortest window first; an unknown window (0) sorts last. Stable, so ties keep agy's order.
-function compareWindows(a: RateLimitBucket, b: RateLimitBucket): number {
-  if (a.windowMinutes === b.windowMinutes) {
-    return 0
-  }
-  if (a.windowMinutes === 0) {
-    return 1
-  }
-  if (b.windowMinutes === 0) {
-    return -1
-  }
-  return a.windowMinutes - b.windowMinutes
-}
 
 // Why not `name`: it repeats when agy omits bucket names, so key by length and its occurrence count.
 function keyedWindows(
   buckets: readonly RateLimitBucket[]
 ): { bucket: RateLimitBucket; key: string }[] {
   const seen = new Map<number, number>()
-  return [...buckets].sort(compareWindows).map((bucket) => {
+  return [...buckets].sort(compareUsageWindows).map((bucket) => {
     const occurrence = seen.get(bucket.windowMinutes) ?? 0
     seen.set(bucket.windowMinutes, occurrence + 1)
     return { bucket, key: `${bucket.windowMinutes}:${occurrence}` }
@@ -45,9 +33,10 @@ export function GroupedPoolUsage({
   visibleBuckets: readonly GroupedUsagePool[]
   allBuckets: readonly RateLimitBucket[]
   display: UsagePercentageDisplay
-  now: number
+  now?: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const poolLabels = createPoolGroupLabelIndex(allBuckets)
   const groups = new Map<string, RateLimitBucket[]>()
   for (const bucket of visibleBuckets) {
     const buckets = groups.get(bucket.group) ?? []
@@ -64,11 +53,11 @@ export function GroupedPoolUsage({
               <span aria-hidden="true" className="h-3 w-px shrink-0 bg-border" />
             ) : null}
             <span className="max-w-[120px] truncate" title={group}>
-              {formatPoolGroupLabel(group, allBuckets)}
+              {formatPoolGroupLabel(group, poolLabels)}
             </span>
             {windows.map(({ bucket, key }, index) => {
               const percentage = formatBareUsagePercentage(bucket.usedPercent, display, t)
-              const window = formatPoolWindowLabel(bucket, now, t)
+              const window = formatPoolWindowLabel(bucket, t, now)
               return (
                 <React.Fragment key={key}>
                   {index > 0 ? <span className="text-muted-foreground">·</span> : null}

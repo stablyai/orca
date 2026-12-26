@@ -13,7 +13,7 @@ import { readCodexAutoSandbox } from '../launch/codex-structured-auto-sandbox'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
 
-type PermissionHost = {
+type PermissionHost = Pick<CodexSession, 'readOnly'> & {
   connection: Pick<CodexSession['connection'], 'request'>
   permissions?: CodexSession['permissions']
 }
@@ -60,7 +60,7 @@ export function codexTurnPermission(
     return {}
   }
   const state = session.permissions
-  const { approvalPolicy, approvalsReviewer, sandbox } = codexStructuredPermissionPolicy(mode)
+  const { sandbox, ...approval } = codexStructuredPermissionPolicy(mode)
   const sandboxPolicy: CodexSandboxPolicy | undefined =
     sandbox === 'read-only'
       ? { type: 'readOnly' }
@@ -73,7 +73,7 @@ export function codexTurnPermission(
   if (state && sandboxPolicy && mode !== state.acquiredMode) {
     state.launchSandboxIntact = false
   }
-  return { approvalPolicy, approvalsReviewer, ...(sandboxPolicy ? { sandboxPolicy } : {}) }
+  return { ...approval, ...(sandboxPolicy ? { sandboxPolicy } : {}) }
 }
 
 /** Preparation is frame-local; only the final host callback decides and synchronously writes. */
@@ -89,10 +89,12 @@ export async function admitCodexTurnPermission(
 ): Promise<unknown> {
   let prepared = false
   const enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (
-    mode,
+    chosen,
     _inheritRunning,
     body
   ) => {
+    // A read-only thread's approvals are answered by Orca's allow-list, which sees them only under Ask.
+    const mode = session.readOnly ? 'ask' : chosen
     if (mode === 'auto' && !prepared) {
       return { kind: 'prepare' }
     }
@@ -124,12 +126,23 @@ export async function admitCodexTurnPermission(
   }
 }
 
+/** Codex applies a pick when its next turn starts. */
+export function codexRunningPermissionMode(
+  sessions: ReadonlyMap<string, CodexSession>
+): NonNullable<StructuredAgentSessionAdapter['runningPermissionMode']> {
+  return (sessionId) => {
+    const state = sessions.get(sessionId)?.permissions
+    return state && (state.appliedMode ?? state.acquiredMode)
+  }
+}
+
 export function codexNativeResumeRequirement(
   sessions: ReadonlyMap<string, CodexSession>
 ): NonNullable<StructuredAgentSessionAdapter['permissionModeRequiresAcquisition']> {
+  const running = codexRunningPermissionMode(sessions)
   return (sessionId, mode) => {
-    const state = sessions.get(sessionId)?.permissions
-    return mode === 'own' && !!state && (state.appliedMode ?? state.acquiredMode) !== 'own'
+    const current = running(sessionId)
+    return mode === 'own' && current !== undefined && current !== 'own'
   }
 }
 

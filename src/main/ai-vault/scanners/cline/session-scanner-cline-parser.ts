@@ -14,8 +14,9 @@ import {
 import { addSessionContent } from '../../parsing/session-scanner-messages'
 import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
-import { arrayValue, asRecord } from '../../parsing/session-record-fields'
+import { asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
+import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import {
   extractContentText,
   normalizeTitleText
@@ -59,42 +60,6 @@ function clineMetadataCwd(metadata: Record<string, unknown>): string | null {
   return extractString(metadata.cwd) ?? extractString(metadata.workspace_root)
 }
 
-export function parseClineSessionContent(
-  file: FileWithMtime,
-  metadataContent: string,
-  messagesContent: string | null,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {},
-  messageSink?: TranscriptMessageSink
-): AiVaultSession | null {
-  const metadata = parseJsonRecord(metadataContent)
-  if (!metadata) {
-    return null
-  }
-  const pathSegments = file.path.replace(/\\/g, '/').split('/').filter(Boolean)
-  const sessionId = extractString(metadata.session_id) ?? pathSegments.at(-2) ?? ''
-  const accumulator = createAccumulator({
-    agent: 'cline',
-    file,
-    sessionId,
-    messages: messageSink
-  })
-  accumulator.cwd = clineMetadataCwd(metadata)
-  accumulator.model = extractString(metadata.model)
-  updateTimeline(accumulator, metadata.started_at)
-
-  const messages = messagesContent ? parseJsonRecord(messagesContent) : null
-  if (messages) {
-    updateTimeline(accumulator, messages.updated_at)
-    for (const value of arrayValue(messages.messages)) {
-      consumeClineSessionMessage(accumulator, value)
-    }
-  }
-  accumulator.fallbackTitle ??= normalizeTitleText(extractString(metadata.prompt) ?? '')
-
-  return finalizeSession(accumulator, platform, options)
-}
-
 function parseJsonRecord(content: string): Record<string, unknown> | null {
   try {
     return asRecord(JSON.parse(content) as unknown)
@@ -116,7 +81,8 @@ function consumeClineSessionMessage(accumulator: SessionAccumulator, value: unkn
     accumulator.fallbackTitle = normalizeTitleText(extractContentText(content) ?? '')
   }
   if (role === 'assistant' && !accumulator.model) {
-    accumulator.model = extractString(asRecord(message.modelInfo)?.id)
+    const model = extractString(asRecord(message.modelInfo)?.id)
+    accumulator.model = model && ownRetainedString(model)
   }
   addSessionContent(accumulator, role, content, message.ts)
 }

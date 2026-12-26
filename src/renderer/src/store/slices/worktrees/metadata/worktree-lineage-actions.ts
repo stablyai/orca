@@ -1,5 +1,5 @@
+import { settleAllOrThrowFirst } from '../../../../../../shared/concurrency/map-with-concurrency'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -19,13 +19,18 @@ import {
 import { hostRouteForWorktreeOwner } from '../listing/worktree-owner-target'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
-import { buildCrossStoreParentRef } from './cross-store-parent-ref'
+import { buildCrossStoreParentRef, isBotHomeParent } from './cross-store-parent-ref'
+import {
+  runtimeStatusSubscriptionsFor,
+  type RuntimeStatusStore
+} from '../../runtime-status/views/runtime-status-subscriptions'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 // Why: this runs inside a catch, so letting the refresh reject would replace the failure it recovers from.
 async function refreshWorktreeLineageBestEffort(
   ownerTarget: RuntimeClientTarget,
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Promise<void> {
   try {
     await refreshWorktreeLineageForTarget(ownerTarget, set, get)
@@ -39,8 +44,8 @@ async function refreshWorktreeLineageBestEffort(
 function requestOtherStoresCrossStoreLineage(
   focusedTarget: RuntimeClientTarget,
   hostIds: Iterable<ExecutionHostId>,
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): void {
   const focusedStoreKey = lineageStoreKeyOfTarget(focusedTarget)
   const otherStores = new Map<string, RuntimeClientTarget>()
@@ -58,8 +63,8 @@ function requestOtherStoresCrossStoreLineage(
 }
 
 export function createFetchWorktreeLineage(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['fetchWorktreeLineage'] {
   return async (options) => {
     try {
@@ -86,8 +91,8 @@ export function createFetchWorktreeLineage(
 }
 
 export function createUpdateWorktreeLineage(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['updateWorktreeLineage'] {
   return async (worktreeId, { executionHostId, ...args }) => {
     // User-initiated unresolved routes must reject so both callers can toast, rather than silently skip.
@@ -107,8 +112,8 @@ export function createUpdateWorktreeLineage(
 }
 
 export function createAssignWorktreeParent(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['assignWorktreeParent'] {
   return async (worktreeId, { executionHostId, ...args }) => {
     const ownerRoute = hostRouteForWorktreeOwner(get(), worktreeId, executionHostId)
@@ -130,10 +135,11 @@ export function createAssignWorktreeParent(
 /** Set Parent to a workspace on another machine: each child's store saves a ref built from verified
  * ids. Every ref is built first, so a refusal (an older Orca, an unconfirmed parent) writes nothing. */
 export function createAssignCrossStoreWorktreeParent(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet,
+  store: RuntimeStatusStore
 ): WorktreeSlice['assignCrossStoreWorktreeParent'] {
-  return async (children, parent) => {
+  return async (children, parent, options) => {
     const routes = children.map((child) => ({
       child,
       target: hostRouteForWorktreeOwner(get(), child.id, child.hostId).target
@@ -142,15 +148,27 @@ export function createAssignCrossStoreWorktreeParent(
       const prepared = await Promise.all(
         routes.map(async (route) => ({
           ...route,
-          crossStoreParent: await buildCrossStoreParentRef(get(), route.target, parent)
+          crossStoreParent: await buildCrossStoreParentRef(
+            get(),
+            runtimeStatusSubscriptionsFor(store).readStatuses(),
+            route.target,
+            parent
+          )
         }))
       )
-      await Promise.all(
+      await settleAllOrThrowFirst(
         prepared.map(({ child, target, crossStoreParent }) =>
           callRuntimeRpc(
             target,
             'worktree.set',
-            { worktree: toRuntimeWorktreeSelector(child.id), crossStoreParent },
+            {
+              worktree: toRuntimeWorktreeSelector(child.id),
+              crossStoreParent,
+              ...(isBotHomeParent(get(), parent) ? { crossStoreParentIsBotHome: true } : {}),
+              ...(options?.ifParentWorkspace !== undefined
+                ? { ifParentWorkspace: options.ifParentWorkspace }
+                : {})
+            },
             { timeoutMs: 15_000 }
           )
         )

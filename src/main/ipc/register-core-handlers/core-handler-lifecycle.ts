@@ -1,8 +1,12 @@
+import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
+import type { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
+import type { PluginService } from '../../plugins/plugin-service'
 import { settleWithinMs } from '../../startup/quit/quit-teardown-deadline'
 
 const RELAUNCH_DISMISSAL_CLOSE_TIMEOUT_MS = 2_000
@@ -23,11 +27,18 @@ export type CoreHandlerLifecycleOptions = {
   deferHostInitialization?: boolean
   hostInitialization?: Promise<void>
   onBeforeRelaunch?: () => void | Promise<void>
-  onOrcaProfileAuthMutation?: () => void
-  onBeforeOrcaProfileSignOut?: () => void
-  onAfterOrcaProfileSignOut?: () => void
+  onRelaunchCommitted?: () => void
+  onQuit?: () => void
+  orcaAccount?: OrcaAccountService
+  rendererCheckpoint?: RendererShutdownCheckpointService
   getAdditionalAiVaultCodexHomePaths?: () => readonly string[]
   prepareAiVaultSessionResume?: (
     args: AiVaultPrepareSessionResumeArgs
   ) => Promise<AiVaultPrepareSessionResumeResult>
+  /** Null until the pairing server has loaded its devices. */
+  getPairedDevices?: () => DeviceRegistry | null
+  getPluginService?: () => PluginService | null | undefined
+  isPluginInitializationInFlight?: () => boolean
+  ensurePluginsInitialized?: () => Promise<PluginService | null>
+  onPluginsInitialized?: (listener: () => void) => void
 }

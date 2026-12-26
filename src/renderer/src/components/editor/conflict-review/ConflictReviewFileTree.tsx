@@ -1,7 +1,7 @@
 import React from 'react'
 import { ChevronDown, PanelLeftClose } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { FileTypeIcon, FolderIcon } from '@/components/FileTypeIcon'
+import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
 import { cn } from '@/lib/class-names'
 import {
   buildSourceControlTree,
@@ -9,7 +9,7 @@ import {
   flattenSourceControlTree,
   type SourceControlTreeNode
 } from '../../../../../shared/source-control/listing/source-control-tree'
-import { VirtualizedList } from '@/components/virtualized-list'
+import { VirtualizedList } from '@/components/ui/virtualized-list'
 import type { ConflictReviewEntry } from '../../../../../shared/editor/views/editor-tab-view-types'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,6 +25,8 @@ const CONFLICT_REVIEW_DIRECTORY_PADDING_PX = 8
 const CONFLICT_REVIEW_FILE_PADDING_PX = 20
 // Status badges need one extra pixel beyond the directory rows’ 24px height.
 export const CONFLICT_REVIEW_ROW_HEIGHT_PX = 25
+
+const getConflictRowKey = (node: ConflictReviewTreeNode): string => node.key
 
 function buildConflictReviewRows(
   entries: readonly ConflictReviewTreeEntry[],
@@ -108,7 +110,7 @@ export function ConflictReviewFileTree({
             rows={rows}
             scrollElement={listScrollElement}
             estimateRowHeightPx={CONFLICT_REVIEW_ROW_HEIGHT_PX}
-            getRowKey={(node) => node.key}
+            getRowKey={getConflictRowKey}
             renderRow={(node) => (
               <ConflictReviewFileTreeRow
                 key={node.key}

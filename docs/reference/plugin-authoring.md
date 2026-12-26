@@ -9,16 +9,21 @@ live in the generated references: [manifest](plugin-manifest.md), [catalog](plug
 ## 1. Write
 
 A plugin is a folder (in practice its own Git repository) with `orca-plugin.json` at the root.
-Start from one of these, or scaffold one with `orca plugin create` (see [Validate](#3-validate)).
-Add the `$schema` line from `orca-gleam-syntax` to your manifest for editor completion.
+Scaffold one with `orca plugin create <dir> --template <name>` (see [Validate](#3-validate)):
 
-| Example                               | Execution        | Shows                                                                                                                     |
-| ------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `examples/plugins/orca-gleam-syntax`  | `data`           | A syntax, no code                                                                                                         |
-| `examples/plugins/hello-tsx`          | `sandboxed-ui`   | A [components](plugin-declarative-ui.md) TSX panel with no build step                                                     |
-| `examples/plugins/hello-worker-panel` | `trusted-worker` | A TSX panel with its own worker, storage atom, settings and events ([Panels, workers and data](#panels-workers-and-data)) |
-| `examples/plugins/hello-components`   | `sandboxed-ui`   | The same kind of [components](plugin-declarative-ui.md) panel, bundled first                                              |
-| `examples/plugins/hello-orca`         | `trusted-worker` | A panel, a worker command and events                                                                                      |
+| Template       | Execution        | Shows                                                                                              |
+| -------------- | ---------------- | -------------------------------------------------------------------------------------------------- |
+| `syntax`       | `data`           | A syntax, no code                                                                                  |
+| `components`   | `sandboxed-ui`   | A [components](plugin-declarative-ui.md) TSX panel with no build step                              |
+| `worker-panel` | `trusted-worker` | A TSX panel with its own worker and storage ([Panels, workers and data](#panels-workers-and-data)) |
+
+`orca plugin create --help` lists the rest. Add the `$schema` line from the
+[manifest reference](plugin-manifest.md) to your manifest for editor completion.
+
+[stablyai/orca-plugins](https://github.com/stablyai/orca-plugins) has
+[example plugins](https://github.com/stablyai/orca-plugins/tree/main/examples) to copy from,
+including commands, events and every component, and the source of
+[Orca's official plugins](https://github.com/stablyai/orca-plugins/tree/main/plugins).
 
 Leave `publisher` out. Orca names the publisher after where the plugin comes from, the way a
 [Go module path](https://go.dev/ref/mod#module-path) is its repository path: the owner of the
@@ -39,7 +44,7 @@ to the repository owner; `validate:plugin` warns about it either way. An install
 1.4.246 keeps its key, approvals and data. A local or development folder that still declares
 `publisher` keeps using it until you remove it.
 
-When copying the Gleam example, also drop its `stablyai` publisher and `orca-` id prefix: both are
+When copying one of those, also drop any `stablyai` publisher and `orca-` id prefix: both are
 reserved for Orca's own plugins, as are owners named `official`, `anthropic`, `openai`, `github`
 or starting with `orca`.
 
@@ -109,6 +114,22 @@ Aborting the `signal` rejects the call with `cancelled`. Treat an error `code` y
 `action_failed`. Params are strict: a field the running Orca does not know is refused with
 `invalid_params`, so check `orca.host.has` or `orca.api.minor` before using a newer one.
 
+#### When a panel is hidden
+
+An html panel's page closes when another sidebar tab is picked or the sidebar is closed, and loads
+again when the panel is shown, so keep anything that must outlast it in storage or the worker. To
+keep the page running instead (a long form, a view that is slow to rebuild), set
+`"whenHidden": "keep"` on the panel (needs `engines.orca` `>=1.4.291`; older releases refuse the
+manifest, and a strict manifest has no fallback). A `components` panel ignores `"keep"`, with a
+warning. It is a hint, not a promise: Orca keeps only a few hidden pages and still closes one to make
+room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or
+its page crashes.
+
+A closed page gets no notice, so save as you go. Do not rely on `document.visibilityState`,
+`visibilitychange` or slowed timers to learn that your panel is hidden: a kept page may see none of
+them and keep running at full speed. Keep its polling, animation and other background work light. It
+also holds its memory the whole time it is hidden.
+
 #### Files and assets
 
 In the desktop app each plugin's frames run in their own isolated process, storage and origin,
@@ -136,9 +157,13 @@ for images and fonts, and do not rely on storage, workers or WASM loaded by URL 
 A worker's `main` module's **default export** is `activate(orca)`, which Orca calls once when the
 worker starts; it may be `async`. A named `export function activate` is not called: the worker
 fails to start with an error saying so.
-An optional `export function deactivate()` runs (and is awaited) before the worker stops, for
-flushing state; the worker may also stop when it has been idle for a while, and starts again on
-its next command, event or panel request.
+An optional `export function deactivate()` runs (and is awaited, for up to 2 seconds) before the
+worker stops, for flushing state. If Orca's main process crashes or is force-quit, every pending
+or new `orca` call rejects with code `unavailable`, and `deactivate` still runs within the same
+2 seconds (but not if this happens while `activate` is still running). Catch those rejections: an
+unhandled one, even in background code, ends the worker before `deactivate` finishes. The worker
+may also stop when it has been idle for a while, and starts again on its next command, event or
+panel request.
 
 ```ts
 import type { OrcaWorkerApi } from 'orca/worker'
@@ -198,6 +223,30 @@ Everything else, such as `node:` builtins, resolves exactly as Node resolves it 
 worker. `orca/worker` holds only types, so import it with `import type`; a value import fails when
 the worker starts.
 
+A worker does not inherit Orca's full environment: tokens, shell-rc variables and display variables
+(`DISPLAY`, `WAYLAND_DISPLAY`) are withheld. It keeps `PATH`, `HOME`, the login name (`USER`,
+`LOGNAME`, `USERNAME`), locale and temp-dir variables, plus `XDG_RUNTIME_DIR`,
+`DBUS_SESSION_BUS_ADDRESS` and `SSH_AUTH_SOCK` from Orca's launch
+environment, so `git` credential helpers (such as libsecret) and ssh-agent can reach the session
+Orca started in. `ORCA_USER_DATA_PATH` names the profile Orca runs from, and on Windows the
+worker also keeps `APPDATA` and `LOCALAPPDATA`, so the `orca` CLI reaches the running app. That CLI's
+folder is first on `PATH`, and in an installed Orca `ORCA_CLI_COMMAND` is its full path.
+`GIT_TERMINAL_PROMPT=0` is set, so `git` fails instead of asking for a password. TLS trust settings (`NODE_EXTRA_CA_CERTS`, `NODE_USE_SYSTEM_CA`, `SSL_CERT_FILE`,
+`SSL_CERT_DIR`, `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`) pass
+through when Orca's launch environment sets them.
+This filter only keeps secrets held in Orca's environment out of plugins; it is not a sandbox. A
+worker runs as you and can read your files, saved logins and SSH keys like any other program.
+
+The worker always runs on the desktop machine, even when the agent does not: a workspace on an SSH
+host or a `runtime:<environment>` host (a WSL distro, a paired machine), a workspace whose path is
+inside WSL, or a project on a Windows drive whose runtime is set to WSL. An agent there cannot run
+scripts by their desktop paths or reach a socket the worker opens. Before an `agent.launch.before`
+hook adds such paths to a command, look the workspace up in `workspace.list` and leave the launch
+unchanged unless `hostId` is `local` or null (this machine) and `path` does not start with
+`\\wsl.localhost\`, `\\wsl$\` or `//wsl.localhost/` (compared case-insensitively). Also leave it
+unchanged when `workspaceId` is null or the lookup finds no workspace. A Windows-drive project
+running in WSL still reports `local` with a `C:\` path, so a hook cannot tell it apart yet.
+
 ### Panels, workers and data
 
 A plugin's panels, custom editors and worker are one program. A panel asks its own worker, the
@@ -244,8 +293,11 @@ plugin.on('todos.changed', ({ count }) => {})
   (default 30 s, at most 120 s; the handler's `signal` aborts then, and when the panel closes),
   `unavailable` when the worker cannot start, or the `code` the handler threw (`invalid_params`,
   `conflict` and the other host error codes; anything else is `action_failed`).
-- Inputs and answers are JSON: an input up to 64 KiB, an answer up to 1 MiB. Posts are fire and
-  forget, up to 256 KiB each and 200 per 10 seconds per plugin.
+- JSON inputs can be up to 64 KiB and answers up to 1 MiB. A plugin can post up to 200 messages
+  per 10 seconds, each up to 256 KiB. Answers and posts may contain up to 10,000 objects (including
+  arrays) and 100 levels of nesting.
+- `orca.panels.post` is fire and forget. If Orca drops a post for exceeding a limit, check
+  `orca plugin logs <plugin-key>` for the reason.
 - Only the same plugin's panels and worker can reach each other.
 
 Storage, settings and secrets are the plugin's own, shared by every surface:
@@ -280,26 +332,27 @@ Panels hear workspace and agent events the same way workers do, with the same ca
 `on('agent.status.changed', handler)` needs `agent:read`, the workspace events `workspace:read`.
 A panel needs no `contributes.events` entry for that; it subscribes while it is open.
 
-To show the workspace's agents, list them once with `agents.list` (`agent:read`), then follow
-`agent.status.changed`. Both name each agent's terminal with `terminalId`, the id
-`workspace.readContext` lists (with each terminal's `title`) and `terminal.sendText` takes; an
-event's `paneKey` is Orca's own pane id. `workspace.changed` (`workspace:read`) carries the new
-`workspace.readContext` answer whenever focus moves to another workspace or its terminals open,
-close or are renamed, and once right when a panel or worker subscribes, so a panel never polls
-and never starts out stale.
+To show the workspace's agents, call `agents.list` (`agent:read`) again on each
+`agent.status.changed`. Don't merge events into the list: they come from every workspace, and a
+native chat has no terminal, so its `terminalId` is `null` in the list and missing from the event.
+Otherwise `terminalId` is the id `workspace.readContext` lists (with each terminal's `title`) and
+`terminal.sendText` takes; an event's `paneKey` is Orca's own pane id. `workspace.changed`
+(`workspace:read`) carries the new `workspace.readContext` answer whenever focus moves to another
+workspace or its terminals open, close or are renamed, and once right when a panel or worker
+subscribes, so a panel never polls and never starts out stale.
 
 ```ts
-import { atom, host, on, read, set, update } from 'orca'
+import { atom, host, on, set } from 'orca'
 const agents = atom<{ terminalId: string | null; title: string | null; state: string }[]>([])
-export async function setup() {
-  set(agents, (await host.call('agents.list')).agents)
-  on('agent.status.changed', ({ terminalId, title, state }) =>
-    update(agents, (list) => [
-      { terminalId: terminalId ?? null, title: title ?? null, state },
-      ...list.filter((agent) => agent.terminalId !== terminalId)
-    ])
-  )
-  on('workspace.changed', async () => set(agents, (await host.call('agents.list')).agents))
+let latest = 0
+async function refresh() {
+  const current = ++latest
+  const result = await host.call('agents.list')
+  if (current === latest) set(agents, result.agents) // a newer refresh replaces this one
+}
+export function setup() {
+  on('agent.status.changed', refresh)
+  on('workspace.changed', refresh)
 }
 ```
 
@@ -351,6 +404,15 @@ orca.document` to support older Orca.
 
 Orca keeps no undo history for a custom editor: Cmd/Ctrl+Z reaches the frame, and the editor owns
 undo.
+
+Switching tabs unloads the editor's frame at once. To reopen where the person left off, call
+`orca.document.setViewState(view)` (scroll, zoom; never document content) whenever the view changes,
+skipping unchanged views, and start from `orca.document.getViewState()`, which is in once the
+first document is (null on a first open). Don't debounce it: a pending timer dies with the frame.
+Posting every frame of a pan is fine: views do not spend the frame's message budget, and Orca
+coalesces a burst to its newest view, which is never dropped. It keeps that one per tab and pane, in
+memory while it runs. Values must be JSON of at most 16,384 characters (JavaScript string length,
+not bytes); a longer value or a non-finite number throws, and the view kept before stays. Check `'setViewState' in orca.document` to support older Orca.
 
 The lower-level calls, for an editor that does its own sync:
 
@@ -412,6 +474,31 @@ test('keeps an agent write', async () => {
   host.dispose()
 })
 ```
+
+### MCP servers
+
+`contributes.mcpServers` gives the agents Orca launches on a host your MCP servers, next to the
+ones the user added themselves. Each one has a `name` and either a `url` (a remote server) or a
+`command` with optional `args` and `env` (a local stdio server):
+
+```json
+"execution": "declarative",
+"contributes": {
+  "mcpServers": [
+    { "name": "acme", "url": "https://mcp.acme.dev/mcp" },
+    { "name": "acme-local", "command": "npx", "args": ["-y", "@acme/mcp-server"] }
+  ]
+}
+```
+
+- They appear in Settings → MCP servers under **From plugins**, on each host where the plugin is
+  installed and enabled. The user picks the agents and workspaces each one is on for; the address
+  and command stay yours.
+- A server that asks for a sign-in gets Orca's own sign-in, which every agent then uses. Don't put
+  keys or tokens in the manifest: it is public, and `headers` aren't accepted.
+- The servers are bound to the reviewed manifest, so changing one asks the user to approve the
+  update again. Disabling or uninstalling the plugin removes them and signs them out.
+- When a name is already taken on that host, Orca gives yours a free one (`acme-2`).
 
 ## 2. Load it while you work
 
@@ -583,9 +670,11 @@ panels and custom editors, and `import type { OrcaWorkerApi } from 'orca/worker'
 `orca.host.call` checks each method's params and result, and only offers the methods your
 surface may call; `orca.events.on` types each [event payload](plugin-host-api.md#events).
 Development folders skip every `.orca/`, `.git/` and `node_modules/`, at any depth (such as a
-nested `build/node_modules/`): they never count toward the size limits below, and editing them
-never re-reviews the plugin or remounts its frames. An install still hashes every file it copies
-except the root `.git/`, so do not commit them.
+nested `build/node_modules/`), and every linked Git worktree (such as `.claude/worktrees/<name>`)
+unless it holds a file the manifest names. They never count toward the size limits below, and
+editing them never re-reviews the plugin or remounts its frames. Submodules and clones are plugin
+content like any other folder. An install still hashes every file it copies except the root
+`.git/`, so do not commit them.
 
 A plugin folder holds at most 2,000 files and 50 MiB in total. A panel or custom editor `entry`
 is at most 10 MiB, and each `.ts`, `.tsx`, `.mts` or `.jsx` file Orca transpiles at most 1 MiB;
@@ -721,12 +810,10 @@ arbitrary plugin UI:
 - `connections`: account providers with a host-run sign-in.
 - `agentHarnesses`: new coding-agent harnesses described as data.
 - `sidebarCards`: declarative left-sidebar cards whose values a worker updates.
-- `mcpServers`: MCP server definitions offered to the agents Orca launches.
 - `skills`: agent skills shipped as files.
 - `hooks`: agent lifecycle hooks for the agents Orca launches.
 
-`skills`, `mcpServers` and `hooks` will mean what they mean in agent-plugin formats such as
-Claude Code's. Orca does not reserve `agents`, because those formats use it for subagent files.
+`skills` and `hooks` will mean what they mean in agent-plugin formats such as Claude Code's. Orca does not reserve `agents`, because those formats use it for subagent files.
 
 See [the manifest reference](plugin-manifest.md#planned-contribution-points) for details.
 

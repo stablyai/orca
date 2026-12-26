@@ -1,7 +1,8 @@
-import { useAppViewExternalStore, useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
+import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback } from 'react'
 import type { AgentSessionRegisteredAgent } from '../../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
-import { isAgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionCapabilities } from '../../../../../shared/agent-session/capabilities/agent-session-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
@@ -13,17 +14,12 @@ import {
 } from './host-structured-agents'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-/** Whether a chat may carry images: what its session's options report said, else what its host
- *  registered for the agent, else what every build has always sent the agents it ships. An unlisted
- *  agent claims nothing. */
-export function structuredAgentAcceptsImages(
+/** Whether a mid-turn send cancels the running turn: live session report first, else host's registered capability. */
+export function structuredAgentSteerInterrupts(
   record: AgentSessionRegisteredAgent | undefined,
-  agent: string,
-  reported?: boolean
+  reported?: AgentSessionCapabilities['steering']
 ): boolean {
-  return (
-    reported ?? (record ? record.capabilities.imagePrompts : isAgentSessionHandleProvider(agent))
-  )
+  return (reported ?? record?.capabilities.steering) === 'queue'
 }
 
 /** The agent's record as the chat's host listed it; undefined until (or unless) it has. */
@@ -32,10 +28,8 @@ export function useHostStructuredAgent(
   agent: string
 ): AgentSessionRegisteredAgent | undefined {
   const environmentId = target.kind === 'environment' ? target.environmentId : null
-  const runtimeId = useAppStateValue((state) =>
-    environmentId === null
-      ? null
-      : lastVerifiedRuntimeStatus(state.runtimeStatusByEnvironmentId.get(environmentId))?.runtimeId
+  const runtimeId = useRuntimeHostStatusViewSelector(environmentId, (entry) =>
+    environmentId === null ? null : lastVerifiedRuntimeStatus(entry)?.runtimeId
   )
   const executionHostId =
     environmentId === null ? LOCAL_EXECUTION_HOST_ID : toRuntimeExecutionHostId(environmentId)

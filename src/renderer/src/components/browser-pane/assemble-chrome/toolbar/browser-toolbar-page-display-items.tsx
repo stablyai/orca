@@ -1,4 +1,4 @@
-import { Minus, Plus, RotateCcw, SunMoon, ZoomIn } from 'lucide-react'
+import { Check, Minus, MoveHorizontal, Plus, RotateCcw, SunMoon, ZoomIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenuItem,
@@ -57,7 +57,7 @@ export function BrowserToolbarZoomRow({
         }
       }}
     >
-      <ZoomIn className="mr-2 size-3.5" />
+      <ZoomIn className="size-3.5" />
       {t('auto.components.browser.pane.BrowserToolbarMenu.zoom', 'Zoom')}
       <span className="ml-auto flex items-center">
         <Button
@@ -104,6 +104,31 @@ export function BrowserToolbarZoomRow({
   )
 }
 
+export function BrowserToolbarFitWidthItem({
+  display,
+  onSetFitWidth
+}: {
+  display: BrowserPageSiteDisplay | null
+  onSetFitWidth: (fitWidth: boolean) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const checked = display?.fitWidth === true
+  return (
+    <DropdownMenuItem
+      role="menuitemcheckbox"
+      aria-checked={checked}
+      disabled={!display?.site}
+      onSelect={() => onSetFitWidth(!checked)}
+    >
+      <MoveHorizontal className="size-3.5" />
+      <span className="min-w-0 flex-1 truncate">
+        {t('auto.components.browser.pane.BrowserToolbarMenu.fitWidth', 'Fit to Width')}
+      </span>
+      {checked ? <Check className="size-3.5 text-muted-foreground" aria-hidden /> : null}
+    </DropdownMenuItem>
+  )
+}
+
 const MATCH_ORCA_VALUE = 'orca'
 
 export function BrowserToolbarAppearanceSub({
@@ -119,7 +144,7 @@ export function BrowserToolbarAppearanceSub({
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger disabled={!display?.site}>
-        <SunMoon className="mr-2 size-3.5" />
+        <SunMoon className="size-3.5" />
         {t('auto.components.browser.pane.BrowserToolbarMenu.appearance', 'Appearance')}
       </DropdownMenuSubTrigger>
       <DropdownMenuPortal>

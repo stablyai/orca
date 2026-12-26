@@ -2,7 +2,7 @@ import {
   textGenerationFailure,
   textGenerationFailureCodeFields
 } from '../../../../shared/text-generation/text-generation-failure-copy'
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ResolvedSourceControlAiGenerationParams } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import {
@@ -13,9 +13,9 @@ import {
 import type { GenerateCommitMessageResult } from '../../../text-generation/source-control-text-generation-types'
 import { getCommitMessageModelDiscoveryHostKey } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
 import { getStagedCommitContext } from '../../../git/source-control/mutations/staged-commit-context'
-import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../../providers/ssh-host-not-served-error'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../local-worktree-runtime-options'
+import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { withLinkedIssueDraftContext } from '../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import { resolveSourceControlAiLinkedIssue } from '../../source-control/source-control-ai-linked-issue'
 import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
@@ -31,10 +31,11 @@ import {
 } from './filesystem-source-control-ai-targets'
 
 export function registerFilesystemGitCommitGenerationHandlers(
-  context: FilesystemHandlerContext
+  context: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, commitMessageAgentEnv } = context
-  ipcMain.handle(
+  ipc.handle(
     'git:generateCommitMessage',
     async (
       _event,
@@ -74,7 +75,7 @@ export function registerFilesystemGitCommitGenerationHandlers(
         }
       }
       if (args.connectionId) {
-        return { success: false, error: SSH_HOST_NOT_SERVED_MESSAGE }
+        return { success: false, error: sshHostNotServedMessage(args.connectionId) }
       }
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -112,7 +113,11 @@ export function registerFilesystemGitCommitGenerationHandlers(
             getLocalAgentRuntimeTarget(gitOptions)
           )
           if (!localEnv.ok) {
-            return { success: false, error: localEnv.error }
+            return {
+              success: false,
+              error: localEnv.error,
+              ...textGenerationFailureCodeFields(localEnv)
+            }
           }
           if (isCanceled()) {
             return CANCELED_GENERATION_RESULT
@@ -127,7 +132,7 @@ export function registerFilesystemGitCommitGenerationHandlers(
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'git:cancelGenerateCommitMessage',
     async (_event, args: { worktreePath: string; connectionId?: string }): Promise<void> => {
       if (args.connectionId) {

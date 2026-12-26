@@ -1,3 +1,4 @@
+import type { GenerationArgument } from '../../shared/source-control/ai/generation/generation-argument'
 import type { ProviderChild } from '../provider-process/provider-child'
 import type { ChildProcess } from 'node:child_process'
 import type { EventEmitter } from 'node:events'
@@ -52,7 +53,9 @@ export type TextGenerationOperation =
   | 'branch-name'
   | 'jira-issue-summary'
   | 'conversation-name'
+  | 'bot-suggestions'
   | 'dictation-cleanup'
+  | 'prompt-suggestion'
 
 export type CommitMessageGenerationTarget =
   | { kind: 'local'; cwd: string; env?: NodeJS.ProcessEnv; wslDistro?: string; laneId?: string }
@@ -77,19 +80,20 @@ export type InternalTextGenerationResult =
     } & TextGenerationFailureFields)
 
 export type GenerateBranchNameResult =
-  | { success: true; slug: string; agentLabel?: string }
-  | {
+  | { success: true; slug: string; rawOutput: string; agentLabel?: string }
+  | ({
       success: false
-      error: string
       canceled?: boolean
       failureOutput?: AgentGenerationFailureOutput
-    }
+    } & TextGenerationFailureFields)
 
 export type GenerateConversationNameResult =
   | { success: true; name: string; agentLabel?: string }
   | {
       success: false
       error: string
+      /** A chat-naming or text-generation code; `error` stays English for older clients. */
+      errorCode?: string
       canceled?: boolean
       failureOutput?: AgentGenerationFailureOutput
     }
@@ -121,6 +125,7 @@ export type SourceControlAgentSpawnInput = {
   // WSL applies these in the guest; native callers already merge them into env.
   commandEnv?: Record<string, string>
   preparation?: { script: string; args: string[] }
+  literalArgIndices?: number[]
   stdinMode: 'ignore' | 'pipe'
   useCwdForNative: boolean
 }
@@ -130,12 +135,13 @@ export type SpawnSourceControlAgent = (
 ) => SpawnedSourceControlAgentProcess
 
 export type LocalSourceControlPlanInput = {
-  plan: CommitMessagePlan
+  plan: CommitMessagePlan<GenerationArgument>
   cwd: string
   env: NodeJS.ProcessEnv | undefined
   operation: TextGenerationOperation
   laneId?: string
   wslDistro?: string
   spawnAgent: SpawnSourceControlAgent
+  /** How long the agent may run; the source-control default when absent. */
   timeoutMs?: number
 }

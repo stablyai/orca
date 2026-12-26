@@ -1,134 +1,72 @@
-import { useSyncExternalStore } from 'react'
+import { useRef, useSyncExternalStore } from 'react'
 import { recomputeOn } from '@/lib/recompute-on'
 import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-
-const driverByBrowserPageId = new Map<string, RuntimeTerminalDriverState>()
-
-// Why: a shared instance keeps getDriverForBrowserPage referentially stable for useSyncExternalStore snapshots.
-export const IDLE_BROWSER_DRIVER: RuntimeTerminalDriverState = { kind: 'idle' }
-
-type BrowserDriverChangeEvent = {
-  browserPageId: string
-  driver: RuntimeTerminalDriverState
-}
-
-type BrowserDriverChangeListener = (event: BrowserDriverChangeEvent) => void
-const changeListeners = new Set<BrowserDriverChangeListener>()
-const snapshotListeners = new Set<() => void>()
-let version = 0
-
-export function onBrowserDriverChange(listener: BrowserDriverChangeListener): () => void {
-  changeListeners.add(listener)
-  return () => changeListeners.delete(listener)
-}
-
-function subscribe(listener: () => void): () => void {
-  snapshotListeners.add(listener)
-  return () => {
-    snapshotListeners.delete(listener)
-  }
-}
-
-function getSnapshot(): number {
-  return version
-}
+import {
+  getBrowserDriverSnapshot,
+  getBrowserMobileDrivenPageIds,
+  getDriverForBrowserPage,
+  hasMobileDriverForAnyBrowserPage,
+  IDLE_BROWSER_DRIVER,
+  subscribeBrowserDriverSnapshot
+} from './browser-mobile-driver-store'
 
 function getServerSnapshot(): number {
   return 0
 }
 
-function notifyChange(event: BrowserDriverChangeEvent): void {
-  version += 1
-  for (const listener of changeListeners) {
-    listener(event)
-  }
-  for (const listener of snapshotListeners) {
-    listener()
-  }
+function getBooleanServerSnapshot(): boolean {
+  return false
 }
 
-export function setDriverForBrowserPage(
-  browserPageId: string,
-  driver: RuntimeTerminalDriverState
-): void {
-  if (driver.kind === 'idle') {
-    driverByBrowserPageId.delete(browserPageId)
-  } else {
-    driverByBrowserPageId.set(browserPageId, driver)
-  }
-  notifyChange({ browserPageId, driver })
-}
-
-export function getDriverForBrowserPage(browserPageId: string): RuntimeTerminalDriverState {
-  return driverByBrowserPageId.get(browserPageId) ?? IDLE_BROWSER_DRIVER
-}
+const noopSubscribe = (): (() => void) => () => {}
 
 export function useBrowserDriverForPage(
   browserPageId: string | null | undefined
 ): RuntimeTerminalDriverState {
-  const storeVersion = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  const storeVersion = useSyncExternalStore(
+    subscribeBrowserDriverSnapshot,
+    getBrowserDriverSnapshot,
+    getServerSnapshot
+  )
   return recomputeOn([storeVersion], () =>
     browserPageId ? getDriverForBrowserPage(browserPageId) : IDLE_BROWSER_DRIVER
   )
 }
 
-export function isBrowserPageMobileDriven(browserPageId: string): boolean {
-  return driverByBrowserPageId.get(browserPageId)?.kind === 'mobile'
-}
-
-export function getAllMobileDrivenBrowserPageIds(): string[] {
-  return [...driverByBrowserPageId]
-    .filter(([, driver]) => driver.kind === 'mobile')
-    .map(([browserPageId]) => browserPageId)
-}
-
-export function hasMobileDriverForAnyBrowserPage(
-  browserPageIds: readonly (string | null | undefined)[]
-): boolean {
-  return browserPageIds.some((pageId) => Boolean(pageId && isBrowserPageMobileDriven(pageId)))
-}
-
-export function getBrowserMobileDrivenPageIds(
-  browserPageIds: readonly (string | null | undefined)[]
-): Set<string> {
-  const mobileDrivenPageIds = new Set<string>()
-  for (const pageId of browserPageIds) {
-    if (pageId && isBrowserPageMobileDriven(pageId)) {
-      mobileDrivenPageIds.add(pageId)
-    }
-  }
-  return mobileDrivenPageIds
-}
-
 export function useBrowserMobileDriverForAny(
   browserPageIds: readonly (string | null | undefined)[]
 ): boolean {
-  const storeVersion = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
-  return recomputeOn([storeVersion], () => hasMobileDriverForAnyBrowserPage(browserPageIds))
+  const cacheRef = useRef<{
+    version: number
+    ids: readonly (string | null | undefined)[]
+    value: boolean
+  } | null>(null)
+  return useSyncExternalStore(
+    browserPageIds.length > 0 ? subscribeBrowserDriverSnapshot : noopSubscribe,
+    () => {
+      if (browserPageIds.length === 0) {
+        return false
+      }
+      const version = getBrowserDriverSnapshot()
+      const cached = cacheRef.current
+      if (cached && cached.version === version && cached.ids === browserPageIds) {
+        return cached.value
+      }
+      const value = hasMobileDriverForAnyBrowserPage(browserPageIds)
+      cacheRef.current = { version, ids: browserPageIds, value }
+      return value
+    },
+    getBooleanServerSnapshot
+  )
 }
 
 export function useBrowserMobileDrivenPageIds(
   browserPageIds: readonly (string | null | undefined)[]
 ): Set<string> {
-  const storeVersion = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  const storeVersion = useSyncExternalStore(
+    subscribeBrowserDriverSnapshot,
+    getBrowserDriverSnapshot,
+    getServerSnapshot
+  )
   return recomputeOn([storeVersion], () => getBrowserMobileDrivenPageIds(browserPageIds))
-}
-
-export function hydrateBrowserDrivers(
-  drivers: { browserPageId: string; driver: RuntimeTerminalDriverState }[]
-): void {
-  const affectedPageIds = new Set(driverByBrowserPageId.keys())
-  driverByBrowserPageId.clear()
-
-  for (const { browserPageId, driver } of drivers) {
-    affectedPageIds.add(browserPageId)
-    if (driver.kind !== 'idle') {
-      driverByBrowserPageId.set(browserPageId, driver)
-    }
-  }
-
-  // Notify every known page after late hydration so mounted panes cannot retain stale desktop input ownership.
-  for (const browserPageId of affectedPageIds) {
-    notifyChange({ browserPageId, driver: getDriverForBrowserPage(browserPageId) })
-  }
 }

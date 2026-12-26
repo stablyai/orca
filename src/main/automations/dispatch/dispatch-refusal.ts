@@ -1,6 +1,8 @@
 // Skip coalescing requires a fixed, byte-identical sentence for each refusal reason.
+import { wslSetVersion2Command } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Automation } from '../../../shared/automations/automation-definition'
+import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import {
   resolveAutomationRunTarget,
   type AutomationRunTargetResult
@@ -8,7 +10,9 @@ import {
 import type { AutomationRunWriter } from '../run-history/run-writer'
 import { wslMoveRepoBackoff } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { isOrcadFencedAutomation } from '../ownership/orcad-fenced-automation'
+import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { wslBridgeOfflineSubjectOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
@@ -16,15 +20,21 @@ import {
   type AutomationRunFailure
 } from '../../../shared/automations/history/automation-run-failure-copy'
 
-export const NO_DISPATCH_HOST = AUTOMATION_RUN_FAILURE_COPY.noDispatchHost
-export const WSL_MOVE_IN_PROGRESS = AUTOMATION_RUN_FAILURE_COPY.wslMoveInProgress
-export const WSL_MOVE_OWNED_BY_HOST = AUTOMATION_RUN_FAILURE_COPY.wslMoveOwnedByHost
+export const MISSED_RUN = AUTOMATION_RUN_FAILURE_COPY.missedGraceWindow
 
 function targetFailure({
   ok: _ok,
   ...failure
 }: Extract<AutomationRunTargetResult, { ok: false }>): AutomationRunFailure {
   return failure
+}
+
+/** Bot runs launch in main; other runs need a window or the headless dispatcher. */
+export function canDispatchTo(
+  launchers: { repo: boolean; bot: boolean },
+  target: AutomationRunTargetResult
+): boolean {
+  return target.ok && 'bot' in target ? launchers.bot : launchers.repo
 }
 
 /** Decide refusals before creating rows so repeated skips can coalesce. */
@@ -35,7 +45,7 @@ export function describeScheduledRefusal(input: {
   if (!input.target.ok) {
     return targetFailure(input.target)
   }
-  const backoff = wslMoveRepoBackoff(input.target.repo)
+  const backoff = 'repo' in input.target ? wslMoveRepoBackoff(input.target.repo) : null
   if (backoff) {
     return automationRunFailure(backoff === 'moving' ? 'wslMoveInProgress' : 'wslMoveOwnedByHost')
   }
@@ -43,7 +53,7 @@ export function describeScheduledRefusal(input: {
 }
 
 /**
- * E9: a scheduled run never starts a stopped (or unverifiable) WSL distro; Run now is the user's
+ * A scheduled run never starts a stopped (or unverifiable) WSL distro; Run now is the user's
  * act. A host-path project whose Git runs in WSL names its distro through the project runtime.
  */
 export async function describeStoppedWslDistroRefusal(
@@ -52,12 +62,33 @@ export async function describeStoppedWslDistroRefusal(
 ): Promise<AutomationRunFailure | null> {
   let wslDistro: string | undefined
   try {
-    wslDistro = getLocalProjectWorktreeGitOptions(store, target.repo).wslDistro
+    // A bot target has no project runtime; its folder path alone names a UNC distro.
+    wslDistro =
+      'repo' in target ? getLocalProjectWorktreeGitOptions(store, target.repo).wslDistro : undefined
   } catch {
     // A runtime needing repair fails its own dispatch; the path alone still names a UNC distro.
   }
   const blocked = await blockedWslDistroForPath(target.cwd, wslDistro)
+  if (blocked?.state === 'offline') {
+    return wslBridgeOfflineFailure(blocked)
+  }
   return blocked ? automationRunFailure('wslDistroStopped', { distro: blocked.distro }) : null
+}
+
+/** No start lifts an offline bridge project, so the copy names Move or Remove. */
+function wslBridgeOfflineFailure(at: { distro: string; drive?: boolean }): AutomationRunFailure {
+  const { distro, drive } = at
+  return drive
+    ? automationRunFailure('wslBridgeOfflineDrive', { distro })
+    : automationRunFailure('wslBridgeOffline', { distro, command: wslSetVersion2Command(distro) })
+}
+
+/** Run now may start a stopped distro, but nothing opens an offline bridge project. */
+export function describeOfflineWslRefusal(
+  target: Extract<AutomationRunTargetResult, { ok: true }>
+): AutomationRunFailure | null {
+  const offline = wslBridgeOfflineSubjectOfPath(target.cwd)
+  return offline ? wslBridgeOfflineFailure(offline) : null
 }
 
 /** A tick's refusal: the synchronous reasons, then a stopped WSL distro (an async read). */
@@ -98,17 +129,18 @@ export async function recordRefusedAutomationRun(input: {
 export async function recordUnevaluableAutomation(input: {
   runs: AutomationRunWriter
   automation: Automation
+  scheduledFor: number
   error: unknown
 }): Promise<void> {
-  const { automation } = input
+  const { automation, scheduledFor } = input
   const failure = automationRunFailure('unevaluableSchedule')
   try {
     // Keep nextRunAt for automatic retry after repair; fold repeated failures to avoid row churn.
-    if (await input.runs.repeatSkip(automation.id, failure.error, automation.nextRunAt)) {
+    if (await input.runs.repeatSkip(automation.id, failure.error, scheduledFor)) {
       return
     }
     console.error('[automations] failed to evaluate automation:', automation.id, input.error)
-    const run = await input.runs.createRun(automation, automation.nextRunAt)
+    const run = await input.runs.createRun(automation, scheduledFor)
     if (run.status !== 'pending') {
       return
     }
@@ -128,33 +160,50 @@ export async function recordUnevaluableAutomation(input: {
   }
 }
 
-/** Allow tick jitter beyond downtime grace; elapsed time still catches system sleep.
- * Short outages inside the tolerance are accepted; long inline dispatches may still exceed it. */
+/** How late past grace a run may start: one 60 s tick to reach it and one for jitter. */
+const LATE_START_TOLERANCE_MS = 2 * 60 * 1000
+
+/** Whether a run starting now is past grace plus tolerance; the wake gate's own wait never counts. */
 export function missedBeyondGrace(input: {
   automation: Automation
   scheduledFor: number
   now: number
-  tickMs: number
+  wakeGateDelayMs: number
+  /** A scheduled run's spread after its occurrence, which is not lateness. */
+  spreadMs?: number
 }): boolean {
   const graceMs = input.automation.missedRunGraceMinutes * 60 * 1000
-  // Allow one interval for the next tick and another for jitter.
-  const jitterMs = input.tickMs * 2
-  return input.now - input.scheduledFor > graceMs + jitterMs
+  const lateMs = input.now - input.wakeGateDelayMs - input.scheduledFor - (input.spreadMs ?? 0)
+  return lateMs > graceMs + LATE_START_TOLERANCE_MS
 }
 
+/** A missed event folds into the previous missed row, so events missed while Orca was off read as one. */
 export async function recordMissedRun(input: {
   runs: AutomationRunWriter
   automation: Automation
   scheduledFor: number
-}): Promise<void> {
-  const missed = await input.runs.createRun(input.automation, input.scheduledFor)
-  if (missed.status !== 'pending') {
-    return
+  event?: AutomationRunEvent
+}): Promise<AutomationRun> {
+  const { runs, automation, scheduledFor, event } = input
+  const repeated = event
+    ? await runs.repeatSkip(automation.id, MISSED_RUN, scheduledFor, event)
+    : null
+  if (repeated) {
+    return repeated
   }
-  await input.runs.updateRun({
+  const missed = await runs.createRun(
+    automation,
+    scheduledFor,
+    event ? 'event' : 'scheduled',
+    event
+  )
+  if (missed.status !== 'pending') {
+    return missed
+  }
+  return runs.updateRun({
     runId: missed.id,
     status: 'skipped_missed',
-    workspaceId: input.automation.workspaceId,
+    workspaceId: automation.workspaceId,
     ...automationRunFailure('missedGraceWindow')
   })
 }
