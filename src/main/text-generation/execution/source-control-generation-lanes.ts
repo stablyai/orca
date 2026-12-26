@@ -24,6 +24,11 @@ export function cancelLocalGeneration(
   cancelTokensByLane.get(localGenerationLaneKey(operation, cwd, laneId))?.()
 }
 
+export function cancelLocalNaming(cwd: string): void {
+  cancelLocalGeneration('branch-name', cwd)
+  cancelLocalGeneration('conversation-name', cwd)
+}
+
 export function setLocalGenerationCancelToken(laneKey: string, cancel: () => void): void {
   cancelTokensByLane.set(laneKey, cancel)
 }

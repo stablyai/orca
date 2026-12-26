@@ -9,6 +9,8 @@ import {
 } from '../../../../shared/worktree/removal/removal'
 import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { settleBeforeDeadline } from './settle-before-deadline'
+import { cancelLocalNaming } from '../../../text-generation/execution/source-control-generation-lanes'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { sweepNotebookKernelsForWorktree } from './notebook-kernel-worktree-teardown'
 import {
   clearStoppedPtyState,
@@ -91,6 +93,11 @@ export async function killAllProcessesForWorktree(
       : undefined
   await deps.beforeStops?.()
   const deadline = Date.now() + sweepBudgetMs
+  const checkoutPath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+  if (deps.requirePhysicalStop && checkoutPath) {
+    // Windows can't delete a folder that a naming agent still runs in.
+    cancelLocalNaming(checkoutPath)
+  }
   const sweeps = createWorktreeSweepTracker()
   // Start structured closure before PTYs so intentional stops are recorded; await alongside them so serial provider round trips cannot consume their budget. Structured refusal still precedes PTY verdict.
   const structuredSweep = sweepStructuredSessions(worktreeId, deps, deadline, sweeps)
