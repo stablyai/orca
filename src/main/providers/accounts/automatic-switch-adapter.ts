@@ -234,6 +234,11 @@ export type AutomaticSwitchTerminalAdapter = {
   warm?(): Promise<boolean>
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
+  resumePaneAccount?(
+    pane: Pick<AutomaticSwitchTerminalPane, 'paneKey' | 'session'> & {
+      pty: Pick<RuntimePtyWorktreeRecord, 'ptyId' | 'incarnationId'>
+    }
+  ): string | null | undefined
   accountRevision?(): number
   hostAccount(): string | null
   noteOffHostLimit?(

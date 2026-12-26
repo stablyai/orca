@@ -1,3 +1,4 @@
+import { manualAccountMovesEnabled } from '../../agent-session/launch/structured-agent-account-route'
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -112,7 +113,12 @@ export class ClaudeRunningPaneMoves {
     const { fromAccountId, movesHost } = claudeHostAccountSwitch(change)
     // The switching client's choice wins: this host's own setting is one no paired desktop edits.
     const policy = change.runningSessions ?? settings?.claudeAccountSwitchRunningSessions ?? 'ask'
-    if (!movesHost || policy === 'keep') {
+    const keep = settings?.activeClaudeManagedAccountIdsByRuntime?.hostPick?.keep
+    if (
+      !movesHost ||
+      policy === 'keep' ||
+      (!change.runningSessions && keep && manualAccountMovesEnabled('claude'))
+    ) {
       return undefined
     }
     const keepsUnsentText = !onlyPtyIds

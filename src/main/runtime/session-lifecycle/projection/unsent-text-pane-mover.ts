@@ -14,9 +14,9 @@ export function createUnsentTextPaneMover(
 ): AutomaticPaneMover {
   return new AutomaticPaneMover({
     ...deps,
-    restartRefusalBeforeStop: (pty) =>
+    restartRefusalBeforeStop: (pty, discard) =>
       deps.restartRefusalBeforeStop(pty) ??
-      (composers.composerHoldsUnsentText(pty.ptyId) ? UNSENT_INPUT : null),
+      (!discard && composers.composerHoldsUnsentText(pty.ptyId) ? UNSENT_INPUT : null),
     readUnsentText: (ptyId) => composers.readUnsentText(ptyId),
     onHeldForUnsentText: (agent, { pty }) =>
       notifier()?.agentHeldForUnsentText?.(pty.ptyId, { agent, worktreeId: pty.worktreeId })

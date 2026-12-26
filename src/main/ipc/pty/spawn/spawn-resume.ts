@@ -1,3 +1,4 @@
+import { prepareColdClaudeShell } from './claude-kept-resume'
 import {
   buildConfiguredProxyEnv,
   buildLaunchProxyEnv
@@ -60,6 +61,9 @@ export async function prepareSavedPtyResume(
         // A restart is the user's own resume, even of a conversation open twice.
         args.replacesPtyId === undefined ? (facts.savedResumePaneKey ?? null) : null
       ))
+    if (!ctx.resumeAdmission && args.sessionId) {
+      await prepareColdClaudeShell(ctx, facts.savedResumePaneKey)
+    }
     if (captured && ctx.resumeAdmission) {
       ctx.resumeAdmission = {
         ...ctx.resumeAdmission,

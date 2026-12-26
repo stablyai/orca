@@ -102,6 +102,15 @@ export async function admitColdRestoreReattach(
   if (!runtime || !result.coldRestore || result.isReattach || !paneKey || wslDistro !== null) {
     return null
   }
+  const first = coldRestoreSource(runtime, paneKey, saved)
+  return first ? judgeResumes(runtime, [first], paneKey) : null
+}
+
+export function coldRestoreSource(
+  runtime: { getAgentProviderSessionRows(): AgentStatusIpcPayload[] },
+  paneKey: string,
+  saved?: SleepingAgentSessionRecord
+) {
   const resumes = [
     ...runtime
       .getAgentProviderSessionRows()
@@ -119,8 +128,7 @@ export async function admitColdRestoreReattach(
       ? [{ agent: saved.agent, providerSession: saved.providerSession }]
       : [])
   ]
-  const [first] = resumes
-  return first ? judgeResumes(runtime, [first], paneKey) : null
+  return resumes[0]
 }
 
 async function judgeResumes(

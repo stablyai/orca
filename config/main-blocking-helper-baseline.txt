@@ -1028,7 +1028,6 @@
 1 src/main/runtime/agent-session/bots/bot-records.ts
 1 src/main/runtime/agent-session/bots/bot-removal.ts
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
-3 src/main/runtime/agent-session/installation/manual-switch-limited-agents.ts
 7 src/main/runtime/agent-session/installation/runtime-structured-agent-session-bootstrap.ts
 1 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
@@ -1333,7 +1332,6 @@
 3 src/main/runtime/orchestration/workers/turn-stops/worker-turn-stop-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
 4 src/main/runtime/orchestration/workers/turn-stops/worker-working-observation.ts
 1 src/main/runtime/orchestration/workers/worker-recovery-controls.ts
-1 src/main/runtime/parts/runtime-subscriptions.ts
 2 src/main/runtime/push/push-unregister-outbox.ts
 2 src/main/runtime/repositories/runtime-nested-repo-import.ts
 1 src/main/runtime/repositories/runtime-project-host-setup-controller.ts
@@ -1341,7 +1339,6 @@
 2 src/main/runtime/repositories/runtime-repository-registration-controller.ts
 1 src/main/runtime/repositories/runtime-repository-settings-controller.ts
 2 src/main/runtime/rpc/dispatcher.ts
-2 src/main/runtime/rpc/methods/accounts/accounts.ts
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
 1 src/main/runtime/rpc/methods/bot-write-turn.ts
 2 src/main/runtime/rpc/methods/bots-chat-tree.ts

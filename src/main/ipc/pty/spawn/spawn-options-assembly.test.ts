@@ -1,3 +1,20 @@
+import { pinClaudeResume } from './claude-kept-resume'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
+import { checkProfile, checkRows } from './claude-resume-profile.test-fixture'
+import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { prepareSavedPtyResume } from './spawn-resume'
+import { createDaemonPtyEnvironment } from '../../../daemon/pty-subprocess/spawn-environment'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
+import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { createClaudeAccountRouting } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-claude-account-routing.test-fixture'
+import * as routes from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-deps-fixture'
+import { createRuntimePtySpawnState } from '../runtime/spawn-state'
+import { prepareRuntimePtySpawn } from '../runtime/spawn-preflight'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitBash from '../../../pty/shell-startup/git-bash'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
@@ -94,4 +111,280 @@ describe('a team that blocks full access', () => {
     })
     expect(spawnOptions.envToDelete?.includes('GOOSE_MODE')).toBe(dropped)
   })
+})
+
+it('keeps a saved Claude resume on the proven account across shell quoting and refuses a lost login before dispatch', async () => {
+  for (const key of Object.keys(process.env)) {
+    if (/^(ANTHROPIC_|CLAUDE_)/.test(key)) {
+      vi.stubEnv(key, undefined)
+    }
+  }
+  const root = mkdtempSync(join(tmpdir(), 'orca kept & quoted-'))
+  const accounts = createClaudeAccountRouting().install(root, () => {
+    throw new Error('no chat')
+  })
+  try {
+    const router = getClaudeProfileRouter()!
+    const home = accounts.homeA.path
+    const id = '00000000-0000-4000-8000-000000000786'
+    const providerSession = {
+      key: 'session_id' as const,
+      id,
+      transcriptPath: join(home, 'projects', 'workspace', `${id}.jsonl`)
+    }
+    for (const account of ['a', 'b']) {
+      const folder = router.accountHome(account)
+      mkdirSync(folder, { recursive: true })
+      writeFileSync(
+        claudeStateFile(folder),
+        JSON.stringify({ oauthAccount: { emailAddress: `${account}@example.test` } })
+      )
+    }
+    const pick = (by: 'person' | 'automatic', keep = false) => {
+      accounts.settings.activeClaudeManagedAccountIdsByRuntime = {
+        host: 'b',
+        wsl: {},
+        hostPick: { id: 'b', by, ...(keep ? { keep: true as const } : {}) }
+      }
+    }
+    const resume = async (
+      shell: 'cmd' | 'powershell' | 'posix' = 'posix',
+      platform: NodeJS.Platform = 'linux',
+      forkParentSessionId?: string
+    ) => {
+      const plan = buildAgentResumeStartupPlan({
+        agent: 'claude',
+        providerSession,
+        cmdOverrides: {},
+        platform,
+        agentHostPlatform: originalPlatform,
+        shell
+      })!
+      const shellOverride =
+        platform === 'linux' ? '/bin/bash' : shell === 'posix' ? 'git-bash' : `${shell}.exe`
+      const deps = makeRuntimePtySpawnTestDeps(shellOverride)
+      deps.prepareClaudeAuth = async () => router.prepareLaunch()
+      const ctx = createRuntimePtySpawnState(deps, {
+        cols: 80,
+        rows: 24,
+        launchAgent: 'claude',
+        command: plan.launchCommand,
+        launchConfig: { ...plan.launchConfig, forkParentSessionId },
+        env: plan.env,
+        resumeProviderSession: providerSession,
+        resumeOrigin: 'saved',
+        shellOverride
+      })
+      await prepareRuntimePtySpawn(ctx)
+      stubPlatform(platform)
+      try {
+        const result = await assemble({
+          args: ctx.args,
+          launchCommand: ctx.launchCommand,
+          env: ctx.env,
+          claudeAuth: ctx.claudeAuth,
+          shellOverride,
+          gitBashAvailable: true
+        })
+        result.applyTeamRules(result.spawnOptions)
+        return result
+      } finally {
+        stubPlatform(originalPlatform)
+      }
+    }
+    pick('person', true)
+    expect((await resume()).spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
+    vi.spyOn(routes, 'manualAccountMovesEnabled').mockImplementation(
+      (provider) => provider === 'claude'
+    )
+    for (const shell of ['cmd', 'powershell', 'posix'] as const) {
+      const { spawnOptions } = await resume(shell, 'win32')
+      expect(spawnOptions.command).toContain(id)
+      stubPlatform('win32')
+      const child = createDaemonPtyEnvironment({ ...spawnOptions, sessionId: 'test' })
+      stubPlatform(originalPlatform)
+      expect(child.ORCA_CLAUDE_RESUME_HOME).toBe(home)
+      expect(child.ORCA_CLAUDE_PROFILE_POINTER).toBe(router.pointerPath)
+      expect(spawnOptions.command).toContain('ORCA_CLAUDE_RESUME_HOME')
+      if (shell === 'cmd') {
+        expect(spawnOptions.command).toContain('cmd.exe /d')
+      }
+      if (shell === 'powershell') {
+        expect(spawnOptions.command).toContain('finally')
+      }
+      expect(spawnOptions.command).not.toContain(home)
+    }
+    if (originalPlatform === 'linux') {
+      const { spawnOptions } = await resume()
+      checkProfile(root, spawnOptions, home, accounts.homeB.path)
+      const parent = id.replace('786', '781')
+      const fork = await resume('posix', 'linux', parent)
+      expect(fork.spawnOptions.command).toContain(parent)
+      checkProfile(root, fork.spawnOptions, home, accounts.homeB.path)
+      checkProfile(
+        root,
+        { ...spawnOptions, command: spawnOptions.command!.replace(id, parent) },
+        home,
+        accounts.homeB.path
+      )
+    }
+    const auth = {
+      configDir: home,
+      envPatch: {},
+      provenance: 'profile:a',
+      validateResume: () => home
+    }
+    const cmd = {
+      launchAgent: 'claude' as const,
+      cols: 80,
+      rows: 24,
+      command:
+        'claude --model "claude-opus-5-6[1m]" "C:\\Program Files (x86)\\José, R&D" "a^b" "a!b!" "say ""q"" & echo unexpected"'
+    }
+    pinClaudeResume(cmd, auth, 'cmd')
+    expect(cmd.command).toContain(
+      'claude "--model" "claude-opus-5-6[1m]" "C:\\Program Files (x86)\\José, R&D" "a^b" "a!b!" "say ""q"" & echo unexpected"'
+    )
+    for (const arg of ['say "q" & a | b > c', 'line\nbreak', '%PATH%', 'a\\"b']) {
+      expect(() =>
+        pinClaudeResume(
+          { launchAgent: 'claude', cols: 80, rows: 24, command: `claude "${arg}"` },
+          auth,
+          'cmd'
+        )
+      ).toThrow('cannot_check')
+    }
+    stubPlatform('linux')
+    for (const shellOverride of ['tcsh', 'csh', 'unknown']) {
+      expect(() =>
+        pinClaudeResume(
+          { launchAgent: 'claude', cols: 80, rows: 24, command: 'claude', shellOverride },
+          auth,
+          'posix'
+        )
+      ).toThrow('cannot_check')
+    }
+    stubPlatform('win32')
+    const sequenced = { [sequence]: 'claude --resume fork' }
+    pinClaudeResume({ cols: 80, rows: 24, launchAgent: 'claude', env: sequenced }, auth, 'cmd')
+    expect(sequenced[sequence]).toContain('Remove-Item -LiteralPath')
+    stubPlatform(originalPlatform)
+    if (originalPlatform === 'linux') {
+      const child = await resume()
+      const env = { ...child.spawnOptions.env, [sequence]: 'claude --resume fork' }
+      const opts = {
+        ...child.spawnOptions,
+        env,
+        shellOverride: '/bin/fish',
+        command: 'claude --resume fork'
+      }
+      pinClaudeResume(opts, auth, 'posix')
+      checkProfile(root, { ...opts, command: env[sequence] }, home, accounts.homeB.path)
+      const fish = {
+        ...child.spawnOptions,
+        shellOverride: '/bin/fish',
+        command: 'claude --resume fork'
+      }
+      pinClaudeResume(fish, auth, 'posix')
+      expect(fish.command).toContain('set -e ORCA_CLAUDE_RESUME_HOME')
+    }
+    await checkRows(providerSession, home, router.systemDefaultHome())
+    const original = providerSession.transcriptPath
+    providerSession.transcriptPath = join(
+      router.systemDefaultHome(),
+      'projects',
+      'test',
+      `${id}.jsonl`
+    )
+    if (originalPlatform === 'linux') {
+      checkProfile(root, (await resume()).spawnOptions, '', accounts.homeB.path)
+    }
+    providerSession.transcriptPath = original
+    const cold = async () => {
+      const paneKey = 'tab:leaf'
+      const deps = makeRuntimePtySpawnTestDeps('/bin/bash')
+      deps.runtime = new OrcaRuntimeService(undefined, undefined, {
+        getAgentProviderSessionSnapshot: () => [
+          {
+            state: 'working',
+            agentType: 'claude',
+            providerSession,
+            paneKey,
+            connectionId: null,
+            receivedAt: 1,
+            stateStartedAt: 1,
+            prompt: ''
+          }
+        ]
+      })
+      const ctx = createRuntimePtySpawnState(deps, { cols: 80, rows: 24, sessionId: 'gone' })
+      const launch = await assemble({
+        args: ctx.args,
+        launchCommand: undefined,
+        env: { CLAUDE_CONFIG_DIR: accounts.homeB.path }
+      })
+      ctx.spawnOptions = launch.spawnOptions
+      ctx.applyTeamRules = launch.applyTeamRules
+      const choose = await prepareSavedPtyResume(ctx, {
+        sessionId: 'gone',
+        paneKey,
+        savedResumePaneKey: paneKey
+      })
+      await choose()
+      ctx.applyTeamRules(ctx.spawnOptions)
+      return ctx.spawnOptions.env?.CLAUDE_CONFIG_DIR
+    }
+    await expect(cold()).rejects.toMatchObject({ reason: 'cannot_check' })
+    const second = accounts.savedAccount('b')!
+    second.signedOutAt = 2
+    providerSession.transcriptPath = original.replace(home, accounts.homeB.path)
+    expect((await resume()).spawnOptions.env?.ORCA_CLAUDE_RESUME_HOME).toBeUndefined()
+    providerSession.transcriptPath = original
+    delete second.signedOutAt
+    const previous = second.managedAuthPath
+    second.managedAuthPath = home
+    expect((await resume()).spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
+    second.managedAuthPath = previous
+    const prepare = router.prepareAccount.bind(router)
+    const midPick = vi.spyOn(router, 'prepareAccount').mockImplementationOnce(async (...args) => {
+      accounts.settings.activeClaudeManagedAccountIdsByRuntime = {
+        host: 'a',
+        wsl: {},
+        hostPick: { id: 'a', by: 'person', keep: true }
+      }
+      return prepare(...args)
+    })
+    expect((await resume()).spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(home)
+    midPick.mockRestore()
+    pick('person', true)
+    const start = await resume()
+    pick('automatic')
+    start.applyTeamRules(start.spawnOptions)
+    expect(start.spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
+    expect((await resume()).spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
+    pick('person')
+    expect((await resume()).spawnOptions.env?.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
+    pick('person', true)
+    const saved = accounts.savedAccount('a')!
+    saved.signedOutAt = 1
+    await expect(resume()).rejects.toMatchObject({ reason: 'signed_out' })
+    delete saved.signedOutAt
+    writeFileSync(claudeStateFile(home), 'invalid')
+    vi.stubEnv('ANTHROPIC_API_KEY', 'fixture')
+    expect((await resume()).spawnOptions.env?.ORCA_CLAUDE_RESUME_HOME).toBeUndefined()
+    vi.stubEnv('ANTHROPIC_API_KEY', undefined)
+    await expect(resume()).rejects.toMatchObject({ reason: 'cannot_check' })
+    writeFileSync(
+      join(home, 'settings.json'),
+      JSON.stringify({ env: { ANTHROPIC_API_KEY: 'test' } })
+    )
+    expect((await resume()).spawnOptions.env?.ORCA_CLAUDE_RESUME_HOME).toBeUndefined()
+    rmSync(join(home, 'settings.json'))
+    accounts.removeAccount('a')
+    await expect(cold()).rejects.toMatchObject({ reason: 'removed' })
+    await expect(resume()).rejects.toMatchObject({ reason: 'removed' })
+  } finally {
+    accounts.uninstall()
+    rmSync(root, { force: true, recursive: true })
+  }
 })

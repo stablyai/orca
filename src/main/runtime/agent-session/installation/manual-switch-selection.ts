@@ -86,6 +86,7 @@ export function capturePick(
     provider,
     accountId,
     repeat,
+    route,
     get auto() {
       return store.getSettings().automaticAccountSwitching === true
     },
@@ -112,9 +113,11 @@ export function capturePick(
 }
 
 type Row = { key: string; live: boolean; run?: () => Promise<unknown>; wait?: () => Promise<void> }
-type Inspect = () => Promise<Row | undefined>
+type Inspect = (starting?: boolean) => Promise<Row | undefined>
 export type Batch = {
   rows: Map<string, Inspect>
   running?: (keys: Map<string, string>) => boolean
+  prepare?: (id: string) => Promise<unknown> | undefined
+  counts?: (keys: Map<string, string>) => Record<string, number>
   release?: () => void
 }
