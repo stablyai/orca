@@ -287,9 +287,7 @@ it('holds mail, briefs and queued sends while the picked account has no usage, t
   await j.queuedMessages.insert({ messageId: 'draft', body: hostTestMessage('my draft') })
   const mailCard = await queueAgent('check the build', mailNotice())
   const briefCard = await queueAgent('follow up', taskBrief())
-  const actions = queueActions({ current, fence, host, journal: j } as Parameters<
-    typeof queueActions
-  >[0])
+  const actions = queueActions({ current, fence, host, journal: j })
 
   await pickB(1_000)
   expect(await pass(1_000, reading(100, NOW + 1_000, NOW + 7_200_000))).toEqual([])
