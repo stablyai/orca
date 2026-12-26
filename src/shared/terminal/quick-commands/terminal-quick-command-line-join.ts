@@ -3,7 +3,11 @@ const QUOTED_TEXT_OR_COMMENT_LINE_RE =
   /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|^[^\S\n]*(#)(?!>).*$/gm
 // After a command, `#` needs a blank: `#word` is an argument in default zsh, and `|#` can be part of a pattern.
 const HASH_COMMENT_START_RE = /#(?:(?<=^\s*#)(?!>)|(?<=(?<!\\)(?:\\\\)*[ \t;&]#)(?=[ \t#]|$))/y
+// On Windows, PowerShell escapes with a backtick rather than `\`, so paths like `C:\` do not escape the blank.
+const WINDOWS_HASH_COMMENT_START_RE = /#(?:(?<=^\s*#)(?!>)|(?<=(?<!`)(?:``)*[ \t;&]#)(?=[ \t#]|$))/y
+const WINDOWS_BLOCK_COMMENT_START_RE = /<#(?<=(?:^|(?<!`)(?:``)*[ \t;|&({)}])<#)/y
 const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
+const ENDS_WITH_BACKTICK_ESCAPE_RE = /(?<!`)(?:``)*`$/
 const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
@@ -25,8 +29,9 @@ const FUNCTION_BODY_ON_NEXT_LINE_RE =
 const BEFORE_ARRAY_RE =
   /(?:^|[;&|(){])\s*(?:(?:then|do|else)\s+)?(?:(?:declare|typeset|local|readonly)\s(?:[^;&|()]*\s)?)?[A-Za-z_]\w*\+?=(?=\()/g
 const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
+const WINDOWS_QUOTED_TEXT_RE = /<#[\s\S]*?(?:#>|$)|`[\s\S]|'[^']*'|"(?:`[\s\S]|[^"`])*"/g
 
-const QUOTES = new Set<string | undefined>(['"', "'", "$'"])
+const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 
 /**
  * The innermost quote, array, `case` or bracket still open at the end of each line.
@@ -96,21 +101,109 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
   })
 }
 
+/**
+ * Windows counterpart to `findOpenSyntax`: PowerShell escapes with `` ` `` rather than `\`, so a
+ * trailing backslash in `"C:\"` closes the string instead of escaping `"`, and `<# ... #>` opens a
+ * block comment.
+ */
+function findWindowsOpenSyntax(lines: string[], commentStarts?: number[]): (string | undefined)[] {
+  const open: string[] = []
+  return lines.map((line, lineIndex) => {
+    const arrayStarts = new Set(
+      Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
+    )
+    const caseWords = new Map(
+      Array.from(line.matchAll(CASE_OR_ESAC_RE), (match) => [
+        match.index + match[0].length - 4,
+        match[1]
+      ])
+    )
+    for (let index = 0; index < line.length; index += 1) {
+      const char = line[index]
+      const inside = open.at(-1)
+      if (inside === '<#') {
+        if (char === '#' && line[index + 1] === '>') {
+          open.pop()
+          index += 1
+        }
+      } else if (inside === "'") {
+        if (char === "'") {
+          open.pop()
+        }
+      } else if (char === '`') {
+        index += 1
+      } else if (char === '"') {
+        if (inside === '"') {
+          open.pop()
+        } else {
+          open.push('"')
+        }
+      } else if (char === '$' && (line[index + 1] === '(' || line[index + 1] === '{')) {
+        index += 1
+        open.push(line[index])
+      } else if (inside === '"') {
+        continue
+      } else if (startsWindowsBlockComment(line, index)) {
+        open.push('<#')
+        index += 1
+      } else if (char === "'") {
+        open.push("'")
+      } else if (inside === '{') {
+        if (char === '}') {
+          open.pop()
+        }
+      } else if (commentStarts && startsWindowsHashComment(line, index)) {
+        commentStarts[lineIndex] = index
+        break
+      } else if (caseWords.get(index) === 'case' && inside !== 'array') {
+        open.push('case')
+      } else if (caseWords.get(index) === 'esac' && inside === 'case') {
+        open.pop()
+      } else if (char === '(') {
+        open.push(arrayStarts.has(index) ? 'array' : '(')
+      } else if (char === ')' && inside !== 'case') {
+        open.pop()
+      }
+    }
+    return open.at(-1)
+  })
+}
+
 function startsHashComment(line: string, index: number): boolean {
   HASH_COMMENT_START_RE.lastIndex = index
   return HASH_COMMENT_START_RE.test(line)
 }
 
-function stripHashComments(lines: string[]): string[] {
+function startsWindowsHashComment(line: string, index: number): boolean {
+  if (line[index] !== '#') {
+    return false
+  }
+  WINDOWS_HASH_COMMENT_START_RE.lastIndex = index
+  return WINDOWS_HASH_COMMENT_START_RE.test(line)
+}
+
+function startsWindowsBlockComment(line: string, index: number): boolean {
+  if (line[index] !== '<' || line[index + 1] !== '#') {
+    return false
+  }
+  WINDOWS_BLOCK_COMMENT_START_RE.lastIndex = index
+  return WINDOWS_BLOCK_COMMENT_START_RE.test(line)
+}
+
+function stripHashComments(lines: string[], isWindowsHost: boolean): string[] {
   const commentStarts: number[] = []
-  findOpenSyntax(lines, commentStarts)
+  if (isWindowsHost) {
+    findWindowsOpenSyntax(lines, commentStarts)
+  } else {
+    findOpenSyntax(lines, commentStarts)
+  }
   return lines.map((line, index) => line.slice(0, commentStarts[index]))
 }
 
-/** Trims a line but keeps a blank escaped at its end, or the backslash would escape the joining `;`. */
-function trimPosixLine(line: string): string {
+/** Trims a line but keeps a blank escaped at its end, or the escape char would escape the joining `;`. */
+function trimEscapedLine(line: string, escapePattern: RegExp): string {
   const trimmed = line.trim()
-  return ENDS_WITH_ESCAPE_RE.test(trimmed) ? line.trimStart().slice(0, trimmed.length + 1) : trimmed
+  return escapePattern.test(trimmed) ? line.trimStart().slice(0, trimmed.length + 1) : trimmed
 }
 
 /** Whether each line is only a `case` pattern, such as `a|b)`. */
@@ -128,22 +221,35 @@ export function joinShellLines(
   rawLines: string[],
   hostPlatform: NodeJS.Platform | undefined
 ): string {
-  // On Windows a trailing backslash ends a path such as `cd C:\`, and cmd has no `#` comments.
-  const isPosixHost = hostPlatform !== undefined && hostPlatform !== 'win32'
-  const script = (isPosixHost ? stripHashComments(rawLines) : rawLines)
-    .join('\n')
-    .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) => (comment ? '' : match))
+  // On Windows a trailing backslash ends a path such as `cd C:\`, and PowerShell escapes with `` ` ``.
+  const isWindowsHost = hostPlatform === 'win32'
+  const isPosixHost = hostPlatform !== undefined && !isWindowsHost
+  const script = isWindowsHost
+    ? stripHashComments(rawLines, true).join('\n')
+    : (isPosixHost ? stripHashComments(rawLines, false) : rawLines)
+        .join('\n')
+        .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) =>
+          comment ? '' : match
+        )
   const lines = (isPosixHost ? script.replace(LINE_CONTINUATION_RE, '$1') : script)
     .split('\n')
-    .map((line) => (isPosixHost ? trimPosixLine(line) : line.trim()))
+    .map((line) => {
+      if (isPosixHost) {
+        return trimEscapedLine(line, ENDS_WITH_ESCAPE_RE)
+      }
+      return isWindowsHost ? trimEscapedLine(line, ENDS_WITH_BACKTICK_ESCAPE_RE) : line.trim()
+    })
     .filter((line) => line.length > 0)
-  const unquotedScript = script.replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, '')
+  const unquotedScript = script.replace(
+    isWindowsHost ? WINDOWS_QUOTED_TEXT_RE : QUOTED_TEXT_OR_COMMENT_LINE_RE,
+    ''
+  )
   // Fish has no `then`, and reads `else if` as one branch where `else; if` nests.
   const hasThen = THEN_KEYWORD_RE.test(unquotedScript)
   // In fish, `case x in` and `function f` are complete commands.
   const isFish = FISH_END_RE.test(unquotedScript) && !ESAC_RE.test(unquotedScript)
   const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
-  const openSyntax = findOpenSyntax(lines)
+  const openSyntax = isWindowsHost ? findWindowsOpenSyntax(lines) : findOpenSyntax(lines)
   const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {

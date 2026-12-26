@@ -81,6 +81,58 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   ],
   ['PowerShell block comment', 'win32', ['<#', 'note', '#>', 'dir'], '<#; note; #>; dir'],
   [
+    'Windows trailing comments and backslash before closing quote',
+    'win32',
+    [
+      'cd "C:\\"',
+      'echo "a # b"',
+      'cd "C:\\" # go to root',
+      '# whole-line note',
+      'cd C:\\ # unquoted path',
+      'npm i;# deps',
+      'npm test # run suite'
+    ],
+    'cd "C:\\"; echo "a # b"; cd "C:\\"; cd C:\\; npm i; npm test'
+  ],
+  [
+    'Windows backtick escapes, doubled quotes and non-comment hashes',
+    'win32',
+    [
+      'echo "say `"a # b`"" # note',
+      'echo "ends with ``" # note',
+      'echo "a"" # b" # note',
+      "echo 'it''s # literal' # note",
+      'echo "a`n# b" # note',
+      'echo "x $(echo "a # b")" # note',
+      'echo a `# literal # note',
+      'echo a` # kept',
+      'echo a`  # note',
+      'echo $# ${#x} a#b',
+      'echo view #123',
+      'dir # list'
+    ],
+    'echo "say `"a # b`""; echo "ends with ``"; echo "a"" # b"; echo \'it\'\'s # literal\'; echo "a`n# b"; echo "x $(echo "a # b")"; echo a `# literal; echo a` # kept; echo a` ; echo $# ${#x} a#b; echo view #123; dir'
+  ],
+  [
+    'PowerShell block comments with quotes and trailing comments',
+    'win32',
+    [
+      '<#',
+      "don't # break",
+      '#>',
+      'echo a <# "inline" #> b # trailing',
+      'echo a<#notblock # trailing',
+      'dir'
+    ],
+    '<#; don\'t # break; #>; echo a <# "inline" #> b; echo a<#notblock; dir'
+  ],
+  [
+    'Windows multi-line string with backtick-escaped quote and heading line',
+    'win32',
+    ['claude "say `"hi', '# Tests', 'bye`""', '# note', 'dir'],
+    'claude "say `"hi; # Tests; bye`""; dir'
+  ],
+  [
     'heading inside quotes',
     'linux',
     ['claude "don\'t', '# Tests', 'skip"', '# note', 'ls'],
@@ -191,12 +243,13 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   expect(command).toBe(expected)
 })
 
-it('strips a trailing `#` comment only for a POSIX host, since cmd has none', () => {
-  const run = (hostPlatform: NodeJS.Platform) =>
+it('strips a trailing `#` comment on known hosts and keeps it when the host platform is unknown', () => {
+  const run = (hostPlatform: NodeJS.Platform | undefined) =>
     flattenTerminalQuickCommand(
       { id: 'id', label: 'Label', command: 'echo a # b\ndir', appendEnter: true },
       hostPlatform
     ).command
-  expect(run('win32')).toBe('echo a # b; dir')
+  expect(run(undefined)).toBe('echo a # b; dir')
+  expect(run('win32')).toBe('echo a; dir')
   expect(run('linux')).toBe('echo a; dir')
 })
