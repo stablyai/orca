@@ -24,43 +24,26 @@ import {
 } from '../../external-editors/external-editor-launch'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
-import { openPathInDefaultApp } from '../../external-editors/default-app-location-open'
+import {
+  openInDefaultCodeEditor,
+  openPathInDefaultApp
+} from '../../external-editors/default-app-location-open'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
+import { safeMailtoUrl } from './safe-mailto-url'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   isEditorSshHostForOwner,
   listAppRuntimeEnvironments,
   type ListRuntimeEnvironments
 } from './shell-editor-ssh-host'
-import {
-  isLocallyOwned,
-  localFileUriPath,
-  resolveOwnedPathTarget,
-  validateLocalPathTarget
-} from './shell-owned-path-target'
+import { localFileUriPath, resolveOwnedPathTarget } from './shell-owned-path-target'
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
+import { openInFileManager } from './shell-file-manager-open'
 import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-handler'
 
 const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
   '.png': 'image/png'
-}
-
-async function openInFileManager(
-  store: ShellHandlerStore,
-  pathValue: string,
-  ownerHostId: unknown
-): Promise<ShellOpenLocalPathResult> {
-  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
-  if (!target.ok) {
-    return target
-  }
-  try {
-    shell.showItemInFolder(target.path)
-    return { ok: true }
-  } catch {
-    return { ok: false, reason: 'launch-failed' }
-  }
 }
 
 type ShellHandlerStore = Pick<Store, 'getSshTarget' | 'getSettings'> &
@@ -110,7 +93,8 @@ async function openInExternalEditor(
   }
   try {
     // VS Code and Cursor derive --remote wsl+<distro> from UNC paths.
-    await launchExternalEditor(resolveExternalEditorLaunchSpec(command, target.path))
+    const { path, sharePath: wslSharePath } = target
+    await launchExternalEditor(resolveExternalEditorLaunchSpec(command, path, { wslSharePath }))
     return { ok: true }
   } catch {
     return { ok: false, reason: 'launch-failed' }
@@ -119,8 +103,9 @@ async function openInExternalEditor(
 
 /**
  * Open a linked file with the OS default app unless that would run it. Launchable binaries and
- * bundles are revealed; launchable text (scripts) is revealed too, or with `textInEditor` left to
- * the caller to show in Orca. Main decides; the renderer only learns the outcome.
+ * bundles are revealed; launchable text (scripts) opens only in a known editor and is
+ * otherwise revealed, or with `textInEditor` left to the caller to show in Orca. Main decides; the
+ * renderer only learns the outcome.
  */
 async function openWithSystemDefault(
   store: ShellHandlerStore,
@@ -129,21 +114,23 @@ async function openWithSystemDefault(
   textInEditor: boolean,
   location?: RuntimeFileOpenPosition
 ): Promise<ShellOpenFileResult> {
-  if (!isLocallyOwned(ownerHostId)) {
-    return 'failed'
-  }
-  const target = await validateLocalPathTarget(pathValue, undefined, store)
+  // Why owned resolution: a WSL host's file opens in place, through its share or its Windows drive.
+  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
   if (!target.ok) {
     return 'failed'
   }
   try {
     const action = await inspectLinkedFile(target.path)
-    if (action === 'view-as-text' && textInEditor) {
-      return 'open-in-editor'
+    if (action === 'view-as-text') {
+      if (textInEditor) {
+        return 'open-in-editor'
+      }
+      if (await openInDefaultCodeEditor(target.path, location)) {
+        return 'opened'
+      }
     }
     if (action !== 'open') {
-      shell.showItemInFolder(target.path)
-      return 'revealed'
+      return (await openInFileManager(store, pathValue, ownerHostId)).ok ? 'revealed' : 'failed'
     }
     const errorMessage = await openPathInDefaultApp(target.path, location)
     return errorMessage.length === 0 ? 'opened' : 'failed'
@@ -192,6 +179,11 @@ export function registerShellHandlers(
     }
 
     return shell.openExternal(parsed.toString())
+  })
+
+  ipc.handle('shell:openMailto', (_event, rawUrl: string) => {
+    const url = safeMailtoUrl(rawUrl)
+    return url ? shell.openExternal(url) : undefined
   })
 
   ipc.handle(

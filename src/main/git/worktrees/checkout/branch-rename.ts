@@ -6,10 +6,11 @@ import {
   resolveEffectiveGitUpstream,
   type GitCommandRunner
 } from '../../../../shared/git/remotes/git-effective-upstream'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type GitExec = GitCommandRunner
 
-export type BranchUpstreamProbe =
+type BranchUpstreamProbe =
   | { outcome: 'has-upstream' }
   | { outcome: 'no-upstream' }
   | { outcome: 'probe-failed'; message: string }
@@ -26,44 +27,70 @@ export async function probeBranchUpstream(exec: GitExec): Promise<BranchUpstream
     // Probe failures prove neither presence nor absence; keep renaming retryable and scrub UI diagnostics.
     return {
       outcome: 'probe-failed',
-      message: stripCredentialsFromMessage(error instanceof Error ? error.message : String(error))
+      message: stripCredentialsFromMessage(errorMessage(error))
     }
   }
 }
 
-async function localBranchExists(exec: GitExec, branch: string): Promise<boolean> {
+function sharedPrefix(a: string, b: string): string {
+  const limit = Math.min(a.length, b.length)
+  let index = 0
+  while (index < limit && a[index] === b[index]) {
+    index += 1
+  }
+  return a.slice(0, index)
+}
+
+async function listLocalBranchNames(exec: GitExec, pattern: string): Promise<Set<string>> {
   try {
-    await exec(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])
-    return true
+    const { stdout } = await exec(['for-each-ref', '--format=%(refname)', pattern])
+    return new Set(
+      stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.startsWith('refs/heads/'))
+        .map((line) => line.slice('refs/heads/'.length))
+        .filter(Boolean)
+    )
   } catch {
-    return false
+    return new Set()
   }
 }
 
-/** Apply compute to suffixed leaves (-2, -3, …), excluding currentBranch from collisions. */
+/** Apply compute to suffixed leaves (-2, -3, …) until free in every repo, excluding currentBranch. */
 export async function resolveUniqueBranchName(
-  exec: GitExec,
+  execs: readonly GitExec[],
   leaf: string,
   compute: (leaf: string) => string,
   currentBranch: string,
   maxAttempts = 100
 ): Promise<string | null> {
-  const isAvailable = async (candidate: string): Promise<boolean> =>
-    candidate === currentBranch || !(await localBranchExists(exec, candidate))
-
   const first = compute(leaf)
-  if (await isAvailable(first)) {
+  if (first === currentBranch) {
+    return first
+  }
+  const caseInsensitive = process.platform === 'darwin' || process.platform === 'win32'
+  const normalize = (name: string): string => (caseInsensitive ? name.toLowerCase() : name)
+  const second = compute(`${leaf}-2`)
+  const prefix = sharedPrefix(first, second)
+  const pattern =
+    !caseInsensitive && prefix && !/[*?[\]\\]/.test(prefix)
+      ? `refs/heads/${prefix}*`
+      : 'refs/heads/'
+  const existing = new Set<string>()
+  for (const names of await Promise.all(execs.map((exec) => listLocalBranchNames(exec, pattern)))) {
+    for (const name of names) {
+      existing.add(normalize(name))
+    }
+  }
+  if (!existing.has(normalize(first))) {
     return first
   }
   for (let suffix = 2; suffix <= maxAttempts; suffix += 1) {
     const candidate = compute(`${leaf}-${suffix}`)
-    if (await isAvailable(candidate)) {
+    if (candidate === currentBranch || !existing.has(normalize(candidate))) {
       return candidate
     }
   }
   return null
-}
-
-export async function renameCurrentBranch(exec: GitExec, newBranch: string): Promise<void> {
-  await exec(['branch', '-m', newBranch])
 }

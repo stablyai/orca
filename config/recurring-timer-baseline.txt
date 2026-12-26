@@ -6,11 +6,11 @@
 1 src/cli/orchestration/messages/check-keepalive.ts
 1 src/cli/runtime/serve/supervision/serve-supervised-service.ts
 1 src/cli/runtime/serve/updates/mac-app-update-bundle.ts
-1 src/main/agent-hooks/server/server-opencode-binder.ts
+1 src/main/agent-hooks/server/ingest/opencode-session-binding-loop.ts
 1 src/main/automations/automation-service.ts
 1 src/main/automations/observation/retained-run-reconciliation.ts
 1 src/main/backend/backend-desktop-owner-watch.ts # why: Linux backend polls main's pid every 2 s and stops once main is gone; Node exposes no exit event for a non-child pid
-1 src/main/bots/bot-access-request-watch.ts
+1 src/main/bots/access/bot-access-request-watch.ts
 1 src/main/browser/extensions/native-messaging/browser-extension-native-ports.ts
 1 src/main/browser/extensions/web-store/browser-extension-webstore-updater.ts
 1 src/main/cli/appimage/appimage-serve-preparation.ts
@@ -53,6 +53,7 @@
 1 src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/check-run.ts
 1 src/main/runtime/rpc/mobile/mobile-socket-wiring.ts
+1 src/main/runtime/rpc/server/pairing/account-phone-sessions.ts # why: closes a signed-in phone once its pass runs out, by the wall clock, which a single timer misses across sleep; runs only while such a phone is connected
 1 src/main/runtime/rpc/server/runtime-metadata-ownership-watch.ts
 1 src/main/runtime/rpc/transports/unix-socket-transport.ts
 1 src/main/runtime/rpc/transports/websocket/remote-runtime-server-heartbeat.ts
@@ -63,19 +64,19 @@
 1 src/main/ssh/legacy-relay/bridge/legacy-relay-daily-activity.ts
 1 src/main/ssh/legacy-relay/cli/legacy-relay-cli-call-limits.ts
 1 src/main/ssh/port-forwarding/ssh-tcp-forwarding-probe.ts
-1 src/main/ssh/protocol/ssh-channel-multiplexer.ts
+1 src/main/ssh/protocol/ssh-channel-multiplexer-core.ts
 1 src/main/startup/configure-process.ts
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 1 src/main/startup/main-window/synthetic-title-runtime.ts
 1 src/main/telemetry/wsl-usage-reporter.ts
 1 src/main/webhooks/webhook-recovery-sweep.ts
+1 src/main/window/ownership/floating-drag-row-window.ts
 1 src/main/wsl/orcad/wsl-orcad-connect-stop-fence.ts
 1 src/renderer/src/app-shell/storage/use-app-session-persistence.ts
 1 src/renderer/src/components/bots/google/google-account-readiness.ts
 1 src/renderer/src/components/browser-pane/host-guest/viewport/browser-client-page-position-driver.ts
 1 src/renderer/src/components/contextual-tours/use-contextual-tour.ts
 1 src/renderer/src/components/feature-tips/FeatureTipRotatingSlot.tsx
-1 src/renderer/src/components/maintenance/terminal-daemon/SeveredTerminalDaemonBanner.tsx
 1 src/renderer/src/components/maintenance/terminal-daemon/StalledTerminalDaemonBanner.tsx
 1 src/renderer/src/components/right-sidebar/plugin-panels/health/plugin-panel-watchdog.ts
 1 src/renderer/src/components/sidebar/workspace-card/activity/prompt-cache-countdown-clock.ts
@@ -84,12 +85,11 @@
 1 src/renderer/src/components/tab-bar/strip/tab-strip-drag-scroll.ts
 1 src/renderer/src/components/terminal-pane/pty-transport/delivery/terminal-delivery-watchdog.ts
 1 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/RemoteRuntimeRecoveryCard.tsx
-1 src/renderer/src/components/terminal-pane/render-health/terminal-render-desync-sentinel.ts
+1 src/renderer/src/lib/pane-manager/render-health/terminal-render-desync-sentinel.ts
 1 src/renderer/src/diagnostics/crash-reporting/crash-diagnostics.ts
-1 src/renderer/src/lib/agent-session/hibernation/agent-hibernation-coordinator.ts
+1 src/renderer/src/lib/agent-session/hibernation/agent-hibernation-schedule.ts
 1 src/renderer/src/lib/window-activity/use-now.ts
 1 src/renderer/src/lib/window-activity/window-visibility-interval.ts
-1 src/renderer/src/runtime/agent-orchestration/worker-auto-close.ts
 1 src/renderer/src/runtime/hosts/wsl/wsl-refused-read-watch.ts
 1 src/shared/agent-hook-listener/presence/tmux-agent-hook-owner.ts
 1 src/shared/remote-runtime/control/remote-runtime-shared-control-app-heartbeat.ts

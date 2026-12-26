@@ -1,12 +1,13 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
-import { canAutoSaveOpenFile } from './editor-autosave'
+import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 import {
   flushEditorViewsForSave,
   flushPendingEditorBuffer,
   hasPendingEditorBufferChange
-} from '../save/flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { getDuplicateDirtySavePaths, restartSaveTargets } from './editor-autosave-state-projections'
 import type { AppStoreApi, EditorSaveQueue } from '../save/queue/editor-save-queue-contract'
 import type {
@@ -122,6 +123,12 @@ export function createEditorRestartSaveHandlers({
         if (state.editorDrafts[file.id] === undefined) {
           throw new Error(`Missing editor buffer for ${file.relativePath}`)
         }
+      }
+
+      if (dirtyFiles.length > 0 && isWebClientLocation()) {
+        // The browser's saved session holds no open files, so a reload would lose the text.
+        detail.reject('Unsaved editor changes cannot be backed up in the browser.')
+        return
       }
 
       if (dirtyFiles.length > 0 && !shouldPersistWorkspaceSession(state)) {

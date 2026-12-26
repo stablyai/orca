@@ -1,15 +1,17 @@
-import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import {
   getProcessOutputFields,
   iterateProcessOutputLines
 } from '../../process-observation/process-output-field-scanner'
+import { fetchDespiteSubmoduleFailure } from '../fetch/git-fetch-submodule-failure'
 import { normalizeGitHubRemoteHost } from './git-remote-host-alias'
+import { parseGitRemoteFetchUrls } from './git-remote-url-index'
 import {
   normalizeGitRemoteUrl,
   splitGitRemoteKey,
   type GitRemoteKeyParts
 } from './git-remote-identity'
 import { getPublicForgeProviderForHost } from './public-forge-host'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export type ForkSyncMode = 'ask' | 'safe-auto' | 'off'
 
@@ -87,7 +89,7 @@ export function validateGitForkSyncExpectedUpstream(
     }
     return null
   }
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error('Invalid expected upstream.')
   }
   const owner = typeof value.owner === 'string' ? value.owner.trim() : ''
@@ -112,17 +114,12 @@ function expectedForkRemoteKey({
   return forkRemoteKey(`${host?.trim() || 'github.com'}/${owner.trim()}/${repo.trim()}`)
 }
 
-async function readForkRemote(
-  runGit: GitForkSyncRunner,
-  remote: string
-): Promise<ForkRemote | null> {
-  try {
-    const url = (await runGit(['remote', 'get-url', remote])).stdout.trim()
-    const key = forkRemoteKey(normalizeGitRemoteUrl(url))
-    return key ? { ...key, url } : null
-  } catch {
+function parseForkRemote(url: string | undefined): ForkRemote | null {
+  if (!url) {
     return null
   }
+  const key = forkRemoteKey(normalizeGitRemoteUrl(url))
+  return key ? { ...key, url } : null
 }
 
 async function fetchRemoteBranch(
@@ -131,13 +128,17 @@ async function fetchRemoteBranch(
   branchName: string
 ): Promise<boolean> {
   try {
-    await runGit([
-      'fetch',
-      '--no-tags',
-      '--prune',
-      remote,
-      `+refs/heads/${branchName}:refs/remotes/${remote}/${branchName}`
-    ])
+    await fetchDespiteSubmoduleFailure(
+      [
+        'fetch',
+        '--no-tags',
+        '--prune',
+        '--end-of-options',
+        remote,
+        `+refs/heads/${branchName}:refs/remotes/${remote}/${branchName}`
+      ],
+      runGit
+    )
     return true
   } catch {
     return false
@@ -157,7 +158,7 @@ async function resolveRemoteDefaultBranch(
   remote: string
 ): Promise<string | null> {
   try {
-    const { stdout } = await runGit(['ls-remote', '--symref', remote, 'HEAD'])
+    const { stdout } = await runGit(['ls-remote', '--symref', '--end-of-options', remote, 'HEAD'])
     const branchName = parseRemoteHeadBranch(stdout)
     if (branchName) {
       return branchName
@@ -177,31 +178,18 @@ async function resolveRemoteDefaultBranch(
   return null
 }
 
-async function isAncestor(
-  runGit: GitForkSyncRunner,
-  ancestorOid: string,
-  descendantOid: string
-): Promise<boolean> {
-  try {
-    await runGit(['merge-base', '--is-ancestor', ancestorOid, descendantOid])
-    return true
-  } catch {
-    return false
-  }
-}
-
 /**
  * The saved host is advisory when origin and upstream share a server: a stale or missing host
  * falls back to origin's host, so a repo that moved servers still matches by owner/repo.
  */
 async function isExpectedForkUpstream(
-  runGit: GitForkSyncRunner,
+  remoteUrls: ReadonlyMap<string, string>,
   remotes: { originRemote: string; upstreamRemote: string },
   saved: GitForkSyncExpectedUpstream,
   { resolveForkParent, resolveSshHost }: ForkSyncMatchOptions
 ): Promise<boolean> {
   const expected = expectedForkRemoteKey(saved)
-  const upstream = await readForkRemote(runGit, remotes.upstreamRemote)
+  const upstream = parseForkRemote(remoteUrls.get(remotes.upstreamRemote))
   if (!expected || !upstream) {
     return false
   }
@@ -224,7 +212,7 @@ async function isExpectedForkUpstream(
   if (await upstreamMatches(expected)) {
     return true
   }
-  const origin = await readForkRemote(runGit, remotes.originRemote)
+  const origin = parseForkRemote(remoteUrls.get(remotes.originRemote))
   if (!origin) {
     return false
   }
@@ -261,10 +249,16 @@ export async function syncForkDefaultBranch(
   const upstreamRemote = options.upstreamRemote ?? DEFAULT_UPSTREAM_REMOTE
   const expectedUpstream = validateGitForkSyncExpectedUpstream(options.expectedUpstream)
   const baseResult = { originRemote, upstreamRemote, ahead: 0, behind: 0 }
-  const { stdout: remoteStdout } = await runGit(['remote'])
-  const remotes = new Set(
-    Array.from(iterateProcessOutputLines(remoteStdout), (line) => line.trim())
-  )
+  const { stdout: remoteStdout } = await runGit(['remote', '-v'])
+  const remoteUrls = parseGitRemoteFetchUrls(remoteStdout)
+  const remotes = new Set<string>(remoteUrls.keys())
+  for (const line of iterateProcessOutputLines(remoteStdout)) {
+    const tabIndex = line.indexOf('\t')
+    const name = (tabIndex > 0 ? line.slice(0, tabIndex) : line).trim()
+    if (name) {
+      remotes.add(name)
+    }
+  }
   if (!remotes.has(originRemote)) {
     return { ...baseResult, status: 'blocked', reason: 'missing-origin' }
   }
@@ -274,7 +268,7 @@ export async function syncForkDefaultBranch(
   if (
     expectedUpstream &&
     !(await isExpectedForkUpstream(
-      runGit,
+      remoteUrls,
       { originRemote, upstreamRemote },
       expectedUpstream,
       options
@@ -317,14 +311,20 @@ export async function syncForkDefaultBranch(
             .stdout
         )
 
-  if (counts.ahead > 0 || !(await isAncestor(runGit, originOid, upstreamOid))) {
+  // For valid commits, rev-list --left-right --count reports ahead === 0 iff originOid is an ancestor of upstreamOid.
+  if (counts.ahead > 0) {
     return { ...resultWithBranch, ...counts, status: 'blocked', reason: 'diverged' }
   }
   if (counts.behind === 0) {
     return { ...resultWithBranch, ...counts, status: 'up-to-date' }
   }
 
-  await runGit(['push', originRemote, `${upstreamOid}:refs/heads/${branchName}`])
+  await runGit([
+    'push',
+    '--end-of-options',
+    originRemote,
+    `${upstreamOid}:refs/heads/${branchName}`
+  ])
   await fetchRemoteBranch(runGit, originRemote, branchName)
   return { ...resultWithBranch, ...counts, status: 'synced' }
 }

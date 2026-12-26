@@ -11,7 +11,9 @@ export class ProcessQueuedByteBudget {
   private queued = 0
 
   reserve(bytes: number): boolean {
-    if (this.queued + bytes > RELAY_ADMISSION_BUDGETS.maxProcessQueuedBytes) return false
+    if (this.queued + bytes > RELAY_ADMISSION_BUDGETS.maxProcessQueuedBytes) {
+      return false
+    }
     this.queued += bytes
     return true
   }
@@ -26,8 +28,12 @@ export class ProcessQueuedByteBudget {
 }
 
 function frameBytes(data: RawData): number {
-  if (typeof data === 'string') return Buffer.byteLength(data)
-  if (Array.isArray(data)) return data.reduce((total, part) => total + part.byteLength, 0)
+  if (typeof data === 'string') {
+    return Buffer.byteLength(data)
+  }
+  if (Array.isArray(data)) {
+    return data.reduce((total, part) => total + part.byteLength, 0)
+  }
   return data.byteLength
 }
 
@@ -62,18 +68,24 @@ export function wireSplice(input: {
 }): (code?: number, reason?: string) => void {
   let closed = false
   const timers = new Set<ReturnType<typeof setTimeout>>()
-  const cleanups: Array<() => void> = []
+  const cleanups: (() => void)[] = []
 
   const close = (
     code: number = RELAY_CLOSE_CODE.PEER_DROPPED,
     reason = 'peer connection dropped',
     trigger = 'external'
   ): void => {
-    if (closed) return
+    if (closed) {
+      return
+    }
     closed = true
-    for (const timer of timers) clearTimeout(timer)
+    for (const timer of timers) {
+      clearTimeout(timer)
+    }
     timers.clear()
-    for (const cleanup of cleanups) cleanup()
+    for (const cleanup of cleanups) {
+      cleanup()
+    }
     closeRelayWebSocket(input.client, code, reason)
     closeRelayWebSocket(input.host, code, reason)
     input.onClosed?.({ code, reason, trigger })
@@ -124,7 +136,9 @@ export function wireSplice(input: {
 
     const flush = (): void => {
       clearPendingFlush()
-      if (closed) return
+      if (closed) {
+        return
+      }
       if (target.readyState !== target.OPEN || source.readyState !== source.OPEN) {
         close(undefined, undefined, 'peer-gone')
         return
@@ -195,7 +209,9 @@ export function wireSplice(input: {
     }
 
     source.on('message', (data, binary) => {
-      if (closed) return
+      if (closed) {
+        return
+      }
       if (isClientSource && dropLeadingClientFrame) {
         const shouldDrop = dropLeadingClientFrame
         dropLeadingClientFrame = undefined

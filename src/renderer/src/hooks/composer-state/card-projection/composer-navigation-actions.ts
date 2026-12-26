@@ -1,48 +1,41 @@
-import type { ComposerModel } from '../composer-model'
-
-type ComposerNavigationActionsInput = Pick<
-  ComposerModel,
-  | 'closeModal'
-  | 'creating'
-  | 'folderPathStatusBlocksCreate'
-  | 'folderTargetRequiresConnection'
-  | 'openSettingsPage'
-  | 'openSettingsTarget'
-  | 'selectedProjectGroup'
-  | 'setActiveRuntimeEnvironmentPreference'
-  | 'smartNameJiraSourceContext'
-  | 'sourceIntentBlocksCreate'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import { getTaskSourceRuntimeSettings } from '../../../../../shared/work-items/task-source-context'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-source-relayed-wsl-host'
 
-export function useComposerNavigationActions(input: ComposerNavigationActionsInput) {
+function getSourceEnvironmentId(source: TaskSourceContext | null): string | null {
+  const host = parseExecutionHostId(source?.hostId)
+  return host?.kind === 'runtime' ? host.environmentId : null
+}
+
+export function useComposerNavigationActions(
+  groups: Pick<
+    ComposerGroups,
+    | 'composerTargetStore'
+    | 'initialTargetState'
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+  >
+) {
   const {
     closeModal,
-    creating,
-    folderPathStatusBlocksCreate,
-    folderTargetRequiresConnection,
     openSettingsPage,
     openSettingsTarget,
-    selectedProjectGroup,
-    setActiveRuntimeEnvironmentPreference,
-    smartNameJiraSourceContext,
-    sourceIntentBlocksCreate
-  } = input
-
-  const handleOpenAgentSettings = useCallback((): void => {
-    openSettingsTarget({ pane: 'agents', repoId: null })
-    openSettingsPage()
-    closeModal()
-  }, [closeModal, openSettingsPage, openSettingsTarget])
+    setActiveRuntimeEnvironmentPreference
+  } = groups.composerTargetStore
+  const { selectedProjectGroup } = groups.initialTargetState
+  const { folderPathStatusBlocksCreate, folderTargetRequiresConnection } =
+    groups.runtimeTargetSelection
+  const { smartNameJiraSourceContext } = groups.sourceContextState
+  const { sourceIntentBlocksCreate } = groups.workspaceIdentityState
+  const { creating } = groups.asyncComposerState
 
   const handleOpenJiraSettings = useCallback((): void => {
-    const runtimeEnvironmentId = getTaskSourceRuntimeSettings(
-      smartNameJiraSourceContext
-    ).activeRuntimeEnvironmentId
-    const targetRuntimeEnvironmentId = runtimeEnvironmentId ?? null
-    void setActiveRuntimeEnvironmentPreference(targetRuntimeEnvironmentId).then((selected) => {
+    const sourceEnvironmentId = getSourceEnvironmentId(smartNameJiraSourceContext)
+    void setActiveRuntimeEnvironmentPreference(sourceEnvironmentId).then((selected) => {
       if (!selected) {
         return
       }
@@ -65,9 +58,12 @@ export function useComposerNavigationActions(input: ComposerNavigationActionsInp
     folderPathStatusBlocksCreate ||
     folderTargetRequiresConnection
 
+  // Why: a relayed WSL host's Jira connection lives on that host, which Settings here cannot show,
+  // and switching servers to it fails. No link; the status says where to connect instead.
+  const jiraSourceIsRelayedWslHost = taskSourceRelayedWslHost(smartNameJiraSourceContext) !== null
+
   return {
-    handleOpenAgentSettings,
-    handleOpenJiraSettings,
+    handleOpenJiraSettings: jiraSourceIsRelayedWslHost ? undefined : handleOpenJiraSettings,
     folderCreateDisabled
   }
 }

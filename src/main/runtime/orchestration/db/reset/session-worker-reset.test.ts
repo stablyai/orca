@@ -8,14 +8,14 @@ it('only a committed reset invalidates removed worker links for each creator', a
   try {
     const parent = createOrcaSessionId(randomUUID)
     const child = createOrcaSessionId(randomUUID)
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'reset fixture',
       coordinatorHandle: 'coord',
       coordinatorPaneKey: null
     })
     const create = (label: string) => {
-      const task = db.createTask({ runId: run.id, spec: label })
-      return db.createDispatchContext({
+      const task = db.tasks.createTask({ runId: run.id, spec: label })
+      return db.dispatches.createDispatchContext({
         taskId: task.id,
         assigneeHandle: label,
         creator: { kind: 'terminal', handle: 'coord', orcaSessionId: parent },
@@ -33,7 +33,7 @@ it('only a committed reset invalidates removed worker links for each creator', a
     db.db
       .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id IN (?, ?)')
       .run(child, assigned.id, launched.id)
-    expect(db.listSessionWorkerCandidates(parent, 2)).toEqual([
+    expect(db.dispatches.listSessionWorkerCandidates(parent, 2)).toEqual([
       { child, effects: null },
       { child, effects }
     ])
@@ -41,14 +41,21 @@ it('only a committed reset invalidates removed worker links for each creator', a
     const notices: string[] = []
     db.sessionWorkersListener = (id) => notices.push(id)
     expect(() =>
-      db.runResetTransaction('DELETE FROM missing_reset_fixture', { removesDispatches: true })
+      db.resets.runResetTransaction(
+        'DELETE FROM dispatch_contexts; DELETE FROM missing_reset_fixture',
+        { removesDispatches: true }
+      )
     ).toThrow()
     await Promise.resolve()
     expect(notices).toEqual([])
-    db.resetTasks()
+    expect(db.dispatches.listDispatchIdsCreatedBySession(parent, 2)).toEqual([
+      assigned.id,
+      launched.id
+    ])
+    db.resets.resetTasks()
     await Promise.resolve()
     expect(notices).toEqual([parent])
-    expect(db.listSessionWorkerCandidates(parent, 2)).toEqual([])
+    expect(db.dispatches.listSessionWorkerCandidates(parent, 2)).toEqual([])
   } finally {
     db.close()
   }

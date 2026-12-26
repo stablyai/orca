@@ -1,19 +1,31 @@
 import { isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path'
 import type { Stats } from 'node:fs'
-import { lstat, mkdir, rm, stat } from 'node:fs/promises'
+import { lstat, mkdir, rm } from 'node:fs/promises'
 import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
   normalizeRuntimePathSeparators
 } from '../../../../shared/file-access/cross-platform-path'
 import { resolveCreatePathAlias } from '../../../workspaces/creation/worktree-create-in-flight'
+import { withoutWin32Namespace } from '../../../runtime/repositories/win32-namespaced-project-path'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 export type ClaimedCloneTarget = {
   canCleanup: boolean
   ownedDirectoryIdentity: CloneDirectoryIdentity | null
 }
 
-type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino' | 'birthtimeMs'>
+type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino'>
+
+// A github.com repository is exactly owner/name, so anything after that belongs to a web page.
+// Git resolves dot segments itself, so an address holding one is left alone.
+const GITHUB_PAGE_URL =
+  /^(?!\S*\/\.\.?(?:[/?#]|$))(https?:\/\/(?:www\.)?github\.com\/[^/?#\s]+\/[^/?#\s]+)(?:\/+[^/?#]|\/*[?#])/i
+
+/** The repository address for a pasted github.com page (pull request, branch, tab); other URLs are unchanged. */
+export function cloneUrlFromGitHubPage(url: string): string {
+  return GITHUB_PAGE_URL.exec(url)?.[1] ?? url
+}
 
 /** Path part of a clone source: scp-style host prefixes removed, URL schemes kept. */
 function cloneSourcePath(url: string): { path: string; windows: boolean } {
@@ -59,10 +71,11 @@ export function deriveValidatedClonePath(args: {
   destination: string
   folderName?: string
 }): string {
+  const destination = withoutWin32Namespace(args.destination)
   if (
-    !args.destination ||
-    !isAbsolute(args.destination) ||
-    (process.platform !== 'win32' && isWindowsAbsolutePathLike(args.destination))
+    !destination ||
+    !isAbsolute(destination) ||
+    (process.platform !== 'win32' && isWindowsAbsolutePathLike(destination))
   ) {
     throw new Error('Clone destination must be an absolute path')
   }
@@ -72,8 +85,8 @@ export function deriveValidatedClonePath(args: {
     ? assertCloneFolderName(requestedFolderName, 'Invalid clone folder name')
     : deriveCloneRepoNameFromUrl(args.url)
 
-  const clonePath = join(args.destination, repoName)
-  const resolvedDestination = resolve(args.destination)
+  const clonePath = join(destination, repoName)
+  const resolvedDestination = resolve(destination)
   const resolvedClonePath = resolve(clonePath)
   const pathFromDestination = relative(resolvedDestination, resolvedClonePath)
   if (
@@ -96,7 +109,9 @@ export async function getSavedProjectPathKeys(path: string): Promise<string[]> {
   return [...new Set([getClonePathComparisonKey(path), getClonePathComparisonKey(resolved)])]
 }
 
-export function getClonePathComparisonKey(clonePath: string): string {
+export function getClonePathComparisonKey(rawClonePath: string): string {
+  // A project saved namespaced before create/clone canonicalisation still matches its plain spelling.
+  const clonePath = withoutWin32Namespace(rawClonePath)
   const resolvedClonePath = isWindowsAbsolutePathLike(clonePath) ? clonePath : resolve(clonePath)
   const normalized = normalizeRuntimePathSeparators(resolvedClonePath)
   const wslUncMatch = normalized.match(/^\/\/(?:wsl\.localhost|wsl\$)\/([^/]+)(\/.*)?$/i)
@@ -108,18 +123,6 @@ export function getClonePathComparisonKey(clonePath: string): string {
   return normalizeRuntimePathForComparison(resolvedClonePath)
 }
 
-/** Creates the parent folder for a clone or new project; fresh installs may lack it. */
-export async function ensureCloneDestination(destination: string): Promise<void> {
-  try {
-    await mkdir(destination, { recursive: true })
-  } catch (error) {
-    // Windows reports EPERM for an existing drive root such as R:\.
-    if (!(await stat(destination).catch(() => null))?.isDirectory()) {
-      throw error
-    }
-  }
-}
-
 export async function claimCloneTarget(clonePath: string): Promise<ClaimedCloneTarget> {
   try {
     await mkdir(clonePath, { recursive: false })
@@ -128,7 +131,7 @@ export async function claimCloneTarget(clonePath: string): Promise<ClaimedCloneT
       ownedDirectoryIdentity: cloneDirectoryIdentity(await lstat(clonePath))
     }
   } catch (error) {
-    if (isErrnoCode(error, 'EEXIST')) {
+    if (hasErrorCode(error, 'EEXIST')) {
       return { canCleanup: false, ownedDirectoryIdentity: null }
     }
     throw error
@@ -158,7 +161,7 @@ export async function cleanupClaimedCloneTarget(
       return
     }
   } catch (error) {
-    if (strict && !isErrnoCode(error, 'ENOENT')) {
+    if (strict && !isFileMissing(error)) {
       throw error
     }
     return
@@ -173,17 +176,13 @@ export async function cleanupClaimedCloneTarget(
 }
 
 function cloneDirectoryIdentity(stats: Stats): CloneDirectoryIdentity {
-  // Birthtime distinguishes replacements when rapid remove/create cycles reuse an inode.
-  return { dev: stats.dev, ino: stats.ino, birthtimeMs: stats.birthtimeMs }
+  // No birthtime: over \\wsl.localhost it changes when Git writes into the folder.
+  return { dev: stats.dev, ino: stats.ino }
 }
 
 function isSameCloneDirectoryIdentity(
   a: CloneDirectoryIdentity,
   b: CloneDirectoryIdentity
 ): boolean {
-  return a.dev === b.dev && a.ino === b.ino && a.birthtimeMs === b.birthtimeMs
-}
-
-function isErrnoCode(error: unknown, code: string): boolean {
-  return error instanceof Error && (error as NodeJS.ErrnoException).code === code
+  return a.dev === b.dev && a.ino === b.ino
 }

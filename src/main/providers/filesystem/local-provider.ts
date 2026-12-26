@@ -18,11 +18,7 @@ import {
 } from '../../filesystem/local-file-io/filesystem-create-path'
 import { assertWindowsUsableEntryName } from '../../filesystem/windows-entry-name'
 import { classifyFilesystemDirectoryEntries } from '../../filesystem/local-file-io/filesystem-symlink-directory-entries'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../ipc/worktrees/local-worktree-runtime-options'
-import { listMarkdownDocuments } from '../../ipc/filesystem/search/markdown-documents'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import { runBundledRipgrepTextSearch } from '../../ripgrep/bundled-ripgrep-text-search'
-import { resolveBundledRipgrepWslRouting } from '../../ripgrep/bundled-ripgrep-wsl-routing'
 import type { IFilesystemProvider } from './provider-contract'
 import type {
   FileWriteDiskPrecondition,
@@ -59,10 +55,12 @@ export type LocalFilesystemProvider = Required<
     | 'copy'
     | 'search'
   > & {
+    /** `beforeWrite` runs with the authorized path just before the write, under a guarded save's lock. */
     writeFileWithDiskPrecondition(
       filePath: string,
       content: string,
-      precondition: FileWriteDiskPrecondition | undefined
+      precondition: FileWriteDiskPrecondition | undefined,
+      beforeWrite?: (authorizedPath: string) => Promise<void>
     ): Promise<FileWriteResult>
   }
 
@@ -79,7 +77,12 @@ export function createLocalFilesystemProvider(
     windowsFsPath(
       await resolveAuthorizedPath(path, options.requireStore(), { preserveSymlink: true })
     )
-  const writeBase64 = async (filePath: string, contentBase64: string, append: boolean) => {
+  const writeBase64 = async (
+    filePath: string,
+    contentBase64: string,
+    append: boolean,
+    createMode?: number
+  ) => {
     const content = Buffer.from(contentBase64, 'base64')
     const authorizedPath = await authorize(filePath)
     await mkdir(dirname(authorizedPath), { recursive: true })
@@ -88,7 +91,8 @@ export function createLocalFilesystemProvider(
       return
     }
     // An exclusive-open failure leaves the existing file alone; only a partial this call created is removed.
-    const handle = await open(authorizedPath, 'wx')
+    const mode = createMode === undefined ? undefined : (createMode | 0o200) & 0o777
+    const handle = await open(authorizedPath, 'wx', mode)
     try {
       await handle.writeFile(content)
       await handle.close()
@@ -101,7 +105,8 @@ export function createLocalFilesystemProvider(
   const writeTextFile = async (
     filePath: string,
     content: string,
-    precondition: FileWriteDiskPrecondition | undefined
+    precondition: FileWriteDiskPrecondition | undefined,
+    beforeWrite?: (authorizedPath: string) => Promise<void>
   ): Promise<FileWriteResult> => {
     const authorizedPath = await authorize(filePath)
     try {
@@ -113,7 +118,12 @@ export function createLocalFilesystemProvider(
         throw error
       }
     }
-    return writeLocalTextFileWithDiskPrecondition(authorizedPath, content, precondition)
+    return writeLocalTextFileWithDiskPrecondition(
+      authorizedPath,
+      content,
+      precondition,
+      beforeWrite
+    )
   }
   return {
     readDir: async (dirPath, readOptions = {}) => {
@@ -169,6 +179,18 @@ export function createLocalFilesystemProvider(
     search: async (searchOptions, { signal } = {}) => {
       throwIfSignalAborted(signal)
       const store = options.requireStore()
+      const [
+        { assertBundledRipgrepRootDistroRunning },
+        { resolveBundledRipgrepWslRouting },
+        { runBundledRipgrepTextSearch },
+        { getLocalGitOptionsForRegisteredWorktree }
+      ] = await Promise.all([
+        import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
+        import('../../ripgrep/bundled-ripgrep-wsl-routing'),
+        import('../../ripgrep/bundled-ripgrep-text-search'),
+        import('../../ipc/worktrees/local-worktree-runtime-options')
+      ])
+      await assertBundledRipgrepRootDistroRunning(searchOptions.rootPath, store)
       const rootPath = await waitForPromiseWithSignal(
         resolveAuthorizedPath(searchOptions.rootPath, store),
         signal
@@ -189,10 +211,22 @@ export function createLocalFilesystemProvider(
         onSpawn: () => () => undefined
       })
     },
-    listMarkdownDocuments: (rootPath) =>
-      listMarkdownDocuments(
+    listMarkdownDocuments: async (rootPath) => {
+      const store = options.requireStore()
+      const [
+        { assertBundledRipgrepRootDistroRunning },
+        { listMarkdownDocuments },
+        { getLocalGitOptionsForRegisteredWorktree }
+      ] = await Promise.all([
+        import('../../ripgrep/bundled-ripgrep-wsl-distro-gate'),
+        import('../../ipc/filesystem/search/markdown-documents'),
+        import('../../ipc/worktrees/local-worktree-runtime-options')
+      ])
+      await assertBundledRipgrepRootDistroRunning(rootPath, store)
+      return listMarkdownDocuments(
         rootPath,
-        getLocalGitOptionsForRegisteredWorktree(options.requireStore(), rootPath, rootPath)
+        getLocalGitOptionsForRegisteredWorktree(store, rootPath, rootPath)
       )
+    }
   }
 }

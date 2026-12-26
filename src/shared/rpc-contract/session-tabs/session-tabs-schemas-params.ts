@@ -1,4 +1,4 @@
-import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
+import { BotLinkOpenTargetSchema } from '../../bots/links/bot-link-open-target'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SessionTabListPerson } from './session-tab-list-person-params'
@@ -8,6 +8,7 @@ import { OptionalBoolean } from '../rpc-param-primitives'
 import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspace-session-sleeping-agents'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
+import { SessionTabResumeHint } from './session-tab-resume-hint-params'
 import { LEGACY_MAX_QUICK_COMMAND_AGENT_PROMPT_LENGTH } from '../../terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   ResumeProviderSessionParam,
@@ -33,7 +34,7 @@ export const SessionTabsUnsubscribe = lazyZodSchema(() =>
   })
 )
 
-export const ActivateTab = lazyZodSchema(() =>
+const ActivateTab = lazyZodSchema(() =>
   WorktreeTabSelector.extend({
     tabId: z
       .unknown()
@@ -50,7 +51,10 @@ export const ActivateTab = lazyZodSchema(() =>
 export const BotLinkActivateTab = lazyZodSchema(() =>
   ActivateTab.extend({
     botLinkTarget: BotLinkOpenTargetSchema.optional(),
-    person: SessionTabListPerson.optional()
+    person: SessionTabListPerson.optional(),
+    // Sent ungated: older hosts' non-strict schema strips it.
+    // A malformed hint is dropped, never the open.
+    resumeHint: SessionTabResumeHint.optional().catch(undefined)
   })
 )
 
@@ -59,6 +63,8 @@ export const CloseTab = lazyZodSchema(() =>
     // Absent preserves legacy user closes; lifecycle intent uses the evidence-bearing method.
     // Send replay only with SESSION_TAB_CLOSE_REPLAY_REASON_RUNTIME_CAPABILITY after reconnect.
     reason: z.enum(['user', 'replay']).optional(),
+    // A retry for a retired tab requires an explicit provider shutdown receipt.
+    retiredChatSessionId: z.string().min(1).optional(),
     // Confirmed pinned-tab close; gate on SESSION_TAB_CLOSE_FORCE_RUNTIME_CAPABILITY because old hosts strip and refuse.
     force: z.literal(true).optional(),
     // Closes the tab in the list a viewer watches (another person's); absent, the caller's own.
@@ -78,13 +84,7 @@ export const CloseLifecycleTab = lazyZodSchema(() =>
 )
 
 import { TerminalPaneLayoutNodeSchema } from './terminal-pane-layout-node-params'
-export {
-  MAX_PANE_LAYOUT_DEPTH,
-  MAX_PANE_LAYOUT_NODES,
-  parseTerminalPaneLayoutNode,
-  TerminalPaneLayoutNodeSchema,
-  type TerminalPaneLayoutNodeInput
-} from './terminal-pane-layout-node-params'
+export { TerminalPaneLayoutNodeSchema } from './terminal-pane-layout-node-params'
 
 export const UpdatePaneLayout = lazyZodSchema(() =>
   WorktreeTabSelector.extend({
@@ -245,7 +245,7 @@ const requiredString = (message: string) =>
     .transform((v) => (typeof v === 'string' ? v : ''))
     .pipe(z.string().min(1, message))
 
-export const MoveTabBase = {
+const MoveTabBase = {
   worktree: WorktreeTabSelector.shape.worktree,
   tabId: requiredString('Missing tab id'),
   targetGroupId: requiredString('Missing target group id'),

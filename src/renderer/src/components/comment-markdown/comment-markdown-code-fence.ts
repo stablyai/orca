@@ -14,7 +14,7 @@ const closingFenceTokens: Extension = {
     codeFencedFenceSequence() {
       // While reading the closing fence, the code body is still buffered in a fragment.
       const node = this.stack.at(-1)?.type === 'fragment' ? this.stack.at(-2) : undefined
-      if (node?.type === 'code' && node.lang && /^html(?:\s|$)/i.test(node.lang)) {
+      if (node?.type === 'code' && node.lang) {
         node.data ??= {}
         node.data.hProperties = { [MARKDOWN_CLOSING_FENCE]: 'true' }
       }

@@ -19,7 +19,7 @@ import {
   type AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   adoptsCliConversations,
@@ -41,7 +41,6 @@ import { useAiVaultSessionAccount } from '../accounts/ai-vault-session-account'
 import { SessionAccountSection } from '../accounts/AiVaultSessionAccount'
 import { SessionReceiptSection } from './AiVaultSessionReceiptSection'
 import { ResumeInNewChatButton } from './AiVaultResumeInNewChatButton'
-import './ai-vault-session-worktree'
 import {
   aiVaultResumeInSessionWorkspaceLabel,
   aiVaultSessionWorkspaceHeading,
@@ -49,7 +48,7 @@ import {
   aiVaultWorktreeStatusLabel,
   shouldShowAiVaultWorktreeStatusBadge,
   shouldShowAiVaultSessionWorktreeLine
-} from './ai-vault-session-worktree-affordances'
+} from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 import {
   aiVaultWorktreeCompactPath,
   type AiVaultSessionWorktreeInfo
@@ -105,14 +104,14 @@ export function SessionInlineDetails({
   const detailTurns = sessionDetailConversationTurns(session, 3)
   const accountLabel = useAiVaultSessionAccount(session)
   // Chat first where chat is the default for a chat that can take the row over; buttons keep their surface.
+  const adopters = adoptsCliConversations(session.agent)
+    ? CLI_CONVERSATION_ADOPTING_AGENTS[session.agent]
+    : []
   const chatFirst =
-    useAppStore(
-      (state) =>
-        adoptsCliConversations(session.agent) &&
-        CLI_CONVERSATION_ADOPTING_AGENTS[session.agent].some((agent) =>
-          nativeChatPreferenceFor(state.settings, agent)
-        )
+    useAppStoreKey('settings', (settings) =>
+      adopters.some((agent) => nativeChatPreferenceFor(settings, agent))
     ) && onResumeInNewChat !== undefined
+  const worktreeKindId = worktreeInfo?.worktreeId ?? worktreeInfo?.tiedWorktreeIds?.[0]
   const resumeInNewChatButton = onResumeInNewChat ? (
     <ResumeInNewChatButton primary={chatFirst} onResume={onResumeInNewChat} />
   ) : null
@@ -219,7 +218,7 @@ export function SessionInlineDetails({
               className="h-7 shrink-0 px-2.5 text-[11px]"
             >
               <MessageSquarePlus className="size-3.5" />
-              {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand off to agent')}
+              {t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand Off to Agent')}
             </Button>
           ) : null}
           {onOpenLog ? (
@@ -287,13 +286,13 @@ export function SessionInlineDetails({
         {shouldShowAiVaultSessionWorktreeLine(worktreeInfo, { vaultScope }) ? (
           <SessionReceiptSection
             icon={
-              isAiVaultFolderWorkspaceId(worktreeInfo.worktreeId) ? (
+              isAiVaultFolderWorkspaceId(worktreeKindId) ? (
                 <Folder className="size-3" />
               ) : (
                 <FolderGit2 className="size-3" />
               )
             }
-            label={aiVaultSessionWorkspaceHeading(worktreeInfo.worktreeId, t)}
+            label={aiVaultSessionWorkspaceHeading(worktreeKindId, t)}
           >
             <WorktreeMetadataLines worktreeInfo={worktreeInfo} vaultScope={vaultScope} />
           </SessionReceiptSection>

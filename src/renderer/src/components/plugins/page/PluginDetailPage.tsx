@@ -1,17 +1,16 @@
-import { pluginBlockCopy } from '../presentation/plugin-block-copy'
+import { SettingsBackButton } from '@/components/settings/navigation/SettingsBackButton'
 import { pluginDisplayText } from '../../../../../shared/plugins/plugin-display-text'
 import { Fragment, useEffect, useMemo, useRef } from 'react'
-import { BadgeCheck, ChevronLeft } from 'lucide-react'
+import { BadgeCheck } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { pluginOfficialLabel } from '../presentation/plugin-official-label'
-import { Button } from '../../ui/button'
 import {
   needsNewerOrca,
   pluginEntryManagingTeams,
   type PluginListEntry
 } from '../list/plugin-list-entries'
-import { PluginDetailAlert as Alert } from './PluginDetailAlert'
+import { PluginDetailStatusAlert } from './PluginDetailStatusAlert'
 import { usePluginPageAction } from './PluginPageAction'
 import { PluginPageHero, PluginScreenshots } from './PluginPageHero'
 import { usePluginArtPalettes } from '../state/use-plugin-art-palettes'
@@ -25,7 +24,7 @@ import { installedPluginControls, type InstalledRowHandlers } from '../list/Plug
 import { PluginChips } from '../list/PluginChips'
 import type { PluginPagePreview } from '../state/use-plugin-catalog'
 import type { PluginLogsState } from '../state/use-plugin-logs'
-import { pluginPublisherNotice } from '../presentation/plugin-publisher-trust'
+import { pluginPublisherNotice } from '@/store/plugins/installation/plugin-publisher-trust'
 import { PluginNotOfficialWarning } from '../review/PluginNotOfficialWarning'
 import {
   pluginAuthor,
@@ -106,7 +105,7 @@ export function PluginDetailPage({
     refreshing,
     reloadCatalog
   })
-  const { entry, plugin, listing, preview, stale } = model
+  const { entry, plugin, listing, preview } = model
   const palettes = usePluginArtPalettes(entry.pluginKey, listing?.release?.themePreview)
   const tooNew = needsNewerOrca(entry.minimumOrca, orcaVersion) !== null
   // Why: a fetched manifest names the plugin exactly; older catalogs only give its key.
@@ -159,114 +158,23 @@ export function PluginDetailPage({
     t
   )
 
-  let alert: React.ReactNode = null
-  if (plugin?.blockedByKillList) {
-    alert = (
-      <Alert
-        tone="destructive"
-        title={t('auto.components.settings.PluginStatus.blocked', 'Blocked')}
-        body={pluginBlockCopy(plugin.blockedByKillList, t, true)}
-      />
-    )
-  } else if (controls?.kind === 'error') {
-    alert = (
-      <Alert
-        tone="destructive"
-        title={t(
-          'auto.components.settings.PluginDetailPage.stoppedTitle',
-          'Stopped after an error'
-        )}
-        body={
-          // Why: a content-only plugin has no code to crash; its files failed to load.
-          plugin?.execution === 'data'
-            ? t(
-                'auto.components.settings.PluginDetailPage.stoppedDataBody',
-                'Couldn’t load its files. Restart to try again.'
-              )
-            : t(
-                'auto.components.settings.PluginDetailPage.stoppedBody',
-                'It kept crashing. Restart to try again.'
-              )
-        }
-      />
-    )
-  } else if (controls?.kind === 'invalid') {
-    alert = (
-      <Alert
-        tone="destructive"
-        title={t(
-          'auto.components.settings.PluginDetailPage.invalidTitle',
-          'Orca can’t load this plugin'
-        )}
-        body={typeof controls.description === 'string' ? controls.description : ''}
-      />
-    )
-  } else if (!plugin && listing?.blockedByKillList) {
-    alert = (
-      <Alert
-        tone="destructive"
-        title={t('auto.components.settings.PluginStatus.blocked', 'Blocked')}
-        body={pluginBlockCopy(listing.blockedByKillList, t)}
-      />
-    )
-  } else if (stale) {
-    alert = (
-      <Alert
-        tone="info"
-        title={t('auto.components.settings.PluginDetailPage.newerTitle', 'Newer version available')}
-        body={
-          model.rereadFailed
-            ? t(
-                'auto.components.settings.PluginMarketplaceBrowser.refreshFailed',
-                "Couldn't refresh catalogs. Try again."
-              )
-            : t(
-                'auto.components.settings.PluginDetailPage.newerBody',
-                'The catalog changed while you were here.'
-              )
-        }
-        action={
-          <Button variant="outline" size="xs" disabled={model.rereading} onClick={model.showNewer}>
-            {t('auto.components.settings.PluginDetailPage.showNewer', 'Show newer')}
-          </Button>
-        }
-      />
-    )
-  } else if (!plugin && tooNew) {
-    alert = (
-      <Alert
-        tone="warning"
-        title={t(
-          'auto.components.settings.PluginDetailPage.needsOrcaTitle',
-          'Needs Orca {{value0}} or later',
-          {
-            value0: entry.minimumOrca ?? ''
-          }
-        )}
-        body={t(
-          'auto.components.settings.PluginDetailPage.needsOrcaBody',
-          'You have Orca {{value0}}.',
-          {
-            value0: orcaVersion ?? ''
-          }
-        )}
-      />
-    )
-  }
-
   // Why a max width: the 16:10 hero scales with the column, so on wide windows it filled the screen.
   return (
     <article
       aria-labelledby="plugin-detail-heading"
       className="@container/plugin-detail mx-auto w-full max-w-5xl"
     >
-      <Button variant="ghost" size="xs" className="-ml-2" onClick={onBack}>
-        <ChevronLeft />
-        {hasPreviousPage
-          ? t('auto.components.settings.PluginDetailPage.backToPlugin', 'Back')
-          : t('auto.components.settings.PluginDetailPage.back', 'Plugins')}
-      </Button>
-      <div className="mt-4 flex flex-wrap items-start gap-x-4 gap-y-3">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+        <SettingsBackButton
+          onBack={onBack}
+          label={
+            hasPreviousPage
+              ? t('auto.components.settings.PluginDetailPage.backToPlugin', 'Back')
+              : t('settings.breadcrumb.back', 'Back to {{label}}', {
+                  label: t('auto.components.settings.PluginDetailPage.back', 'Plugins')
+                })
+          }
+        />
         <PluginPageIcon entry={entry} icon={model.images?.icon} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -345,7 +253,12 @@ export function PluginDetailPage({
         </div>
       ) : null}
       {action.body}
-      {alert}
+      <PluginDetailStatusAlert
+        model={model}
+        controls={controls}
+        tooNew={tooNew}
+        orcaVersion={orcaVersion}
+      />
       <div className="mt-6 grid grid-cols-[minmax(0,1fr)_14.5rem] gap-7 @max-2xl/plugin-detail:grid-cols-1 @max-2xl/plugin-detail:gap-0">
         <div className="min-w-0">
           {/* Why after the decision: the picture must never push Install or Enable below the fold. */}

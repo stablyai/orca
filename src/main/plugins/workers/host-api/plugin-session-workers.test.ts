@@ -84,8 +84,26 @@ it('the registered public handler requires the dedicated explicit grant and neve
     surface: 'worker' as const,
     params: { sessionId: 'home_actual' },
     services: {
-      listSessionWorkers: () => ({ workers: [], truncated: false })
-    } as unknown as PluginHostServices
+      listSessionWorkers: () => ({ workers: [], truncated: false }),
+      resolveActiveWorktreeContext: async () => null,
+      listWorktreeTerminals: async () => [],
+      listAgentStatuses: () => [],
+      sendTerminalText: async () => ({ accepted: false }),
+      dispatchPluginNotification: async () => ({ delivered: false }),
+      storage: {
+        get: () => undefined,
+        set: () => ({ ok: true }),
+        delete: () => {},
+        keys: () => []
+      },
+      secrets: {
+        get: () => ({ ok: true, value: null }),
+        set: () => ({ ok: true }),
+        delete: () => {},
+        protection: () => 'unavailable'
+      },
+      settings: { getAll: () => ({}), set: () => ({ ok: true }) }
+    } satisfies PluginHostServices
   }
   expect(
     await executePluginHostCall({ ...call, grantedCapabilities: ['agent:read'] })

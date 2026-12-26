@@ -1,10 +1,10 @@
-import type { PluginHostResult } from '../../../../shared/plugins/workers/plugin-host-api'
 import { z } from 'zod'
 import {
   isPluginHostMethodName,
   PLUGIN_HOST_API,
   PLUGIN_HOST_METHOD_NAMES,
   type PluginHostMethodName,
+  type PluginHostResult,
   type PluginJsonValue
 } from '../../../../shared/plugins/workers/plugin-host-api'
 import {

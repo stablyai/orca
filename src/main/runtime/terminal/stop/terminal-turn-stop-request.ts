@@ -1,7 +1,4 @@
-import {
-  OrcaRuntimeWithResolveExitWaiters,
-  type DeliveryRefusal
-} from '../wait/terminal-wait-settlements'
+import { OrcaRuntimeWithResolveExitWaiters } from '../wait/terminal-wait-settlements'
 import {
   TerminalTurnStops,
   type TerminalTurnStopLease,
@@ -17,12 +14,7 @@ import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { readExactAgentForeground } from '../wait/launched-agent-foreground'
 import { writeOrchestrationPointerWithSettlement } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-pty-write'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
-import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
-import { ptyTuiIdleEvidence } from '../wait/tui-idle-evidence-source'
-import {
-  refusesAntigravityTurnStopScreen,
-  selectTurnStopHookStart
-} from './terminal-turn-stop-antigravity'
+import { selectTurnStopHookStart } from './terminal-turn-stop-antigravity'
 import type { DeferredReservedTypesByMailbox } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 
 /** The interrupted send: the Dispatch the sender named, and the mailbox routing stored the mail in. */
@@ -54,55 +46,21 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
   ): boolean | 'stopping' {
     const refusal = this.deliveryRefusal(ptyId, deliveryTakesOver)
     if (refusal === null) {
-      this.clearDeliveryRecheck(ptyId)
+      this.deliveryRecheck.clear(ptyId)
       return true
     }
     // A Stop's hold redelivers when it ends; a recheck meanwhile would only refuse again.
     if (refusal === 'no-terminal' || refusal.kind !== 'stopping') {
-      this.armDeliveryRecheck(ptyId, reserved)
+      this.deliveryRecheck.arm(ptyId, reserved)
       return false
     }
     return 'stopping'
   }
 
-  protected override deliveryRefusal(ptyId: string, deliveryTakesOver = false): DeliveryRefusal {
-    // Why first: Orca pressed this agent's Stop key, and its own typing waits for that turn to end.
-    return this.ptysById.has(ptyId) &&
-      this.terminalTurnStops.holds(ptyId, deliveryTakesOver && this.ptysById.get(ptyId)?.connected)
-      ? { kind: 'stopping' }
-      : super.deliveryRefusal(ptyId)
-  }
-
-  private isHookOnlyAntigravity(ptyId: string): boolean {
+  protected isHookOnlyAntigravity(ptyId: string): boolean {
     return (
       this.getPaneTerminalAgent(ptyId) === 'antigravity' &&
       (this.ptyTitleTrackersByPtyId.get(ptyId)?.programActivity ?? null) === null
-    )
-  }
-
-  // Esc would answer a prompt that ordinary mail can skip.
-  private refusesTurnStop(ptyId: string, requireCaughtUpScreen = true): boolean {
-    const pty = this.ptysById.get(ptyId)
-    if (!pty) {
-      return true
-    }
-    const refusal = super.deliveryRefusal(ptyId)
-    const blocked =
-      this.getPaneTerminalAgent(ptyId) === 'antigravity'
-        ? refusesAntigravityTurnStopScreen({
-            refusalKind: refusal && refusal !== 'no-terminal' ? refusal.kind : refusal,
-            caughtUpLines: this.readCurrentTrustedScreen(ptyId)?.lines ?? null,
-            readRuledLines: () => this.readRuledScreen(ptyId)?.lines ?? null,
-            isSynchronizedOutput: !!this.readWholeScreenModel(ptyId)?.emulator.isSynchronizedOutput,
-            hookOnly: this.isHookOnlyAntigravity(ptyId),
-            requireCaughtUpScreen
-          })
-        : refusal !== null
-    return (
-      blocked ||
-      ptyTuiIdleEvidence(this.tuiIdleEvidenceSource, pty, () =>
-        readTerminalWaitText(pty)
-      ).readTailBlockedReason() !== null
     )
   }
 
@@ -139,6 +97,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
 
   /** The PTY exited or was pruned: its hold ends and its mail is retried through the current owner. */
   protected retireTerminalTurnStop(ptyId: string): void {
+    this.terminalInputHolds.endWorkerStop(ptyId)
     this.terminalTurnStops.retire(ptyId)
   }
 
@@ -168,7 +127,9 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
   private resolveTurnStopTarget(route: TurnStopRoute): TerminalTurnStopTarget | null {
     const { addressed, mailbox } = route
     const dispatchId = addressed.startsWith('dispatch:') ? addressed.slice('dispatch:'.length) : ''
-    const dispatch = dispatchId ? this._orchestrationDb?.getDispatchContextById(dispatchId) : null
+    const dispatch = dispatchId
+      ? this._orchestrationDb?.dispatches.getDispatchContextById(dispatchId)
+      : null
     const handle = dispatch?.assignee_handle
     const paneKey = dispatch?.assignee_pane_key
     const ptyId = handle ? this.getTerminalPtyIdForHandle(handle) : null
@@ -203,7 +164,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
 
   /** The PTY reads the mailbox the mail was stored in (a nested Run's, when routing moved it there). */
   private ownsTurnStopMailbox(target: TerminalTurnStopTarget): boolean {
-    const terminal = this.getOrchestrationMailboxTerminal(target.ptyId)
+    const terminal = this.mailboxTerminals.forPty(target.ptyId)
     const owner = this.orchestrationMailboxOwner
     return (
       !!terminal &&
@@ -260,8 +221,8 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     }
     return [
       pty.incarnationId,
-      this.getPtyLifecycleGeneration(target.ptyId),
-      this.agentPromptLifecycleByPtyId.get(target.ptyId)?.workingSequence ?? 0,
+      this.ptyGenerations.of(target.ptyId),
+      this.agentPromptLifecycles.get(target.ptyId)?.workingSequence ?? 0,
       turnStartedAt
     ].join('|')
   }
@@ -284,9 +245,7 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
       (hookOnlyAgy || !pty.lastAgentStatusEndedTurn) &&
       agentTurnStopWrite(this.getPaneTerminalAgent(target.ptyId)) !== null &&
       startedAt !== null &&
-      (lastInputAt === null || lastInputAt < startedAt) &&
-      !this.orchestrationMailboxPointerDelivery.hasFlight(target.ptyId) &&
-      this._orchestrationDb?.hasPendingMailboxPointerForPty(target.ptyId) === false &&
+      this.workerStopInput.isEmpty(target.ptyId, startedAt, lastInputAt) &&
       !this.refusesTurnStop(target.ptyId, requireCaughtUpScreen)
     )
   }
@@ -304,9 +263,9 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
     if (
       foreground === 'agent' &&
       agent === 'antigravity' &&
-      !this.readCurrentTrustedScreen(target.ptyId)
+      !this.trustedScreens.read(target.ptyId)
     ) {
-      await this.catchUpTrustedScreen(target.ptyId)
+      await this.trustedScreens.catchUp(target.ptyId)
       foreground = await readExactAgentForeground(this, this.ptyController, target.ptyId, agent)
     }
     // Every binding is read again: the Dispatch, its mailbox or the turn may have moved meanwhile.
@@ -325,6 +284,8 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
       lease.release(agent === 'antigravity')
       return
     }
+    // A stopped turn drops the check its pointer queued.
+    this.orchestrationMailboxPointerDelivery.holds.forgetPty(target.ptyId)
     let settlement: WriteSettlement
     try {
       settlement = await writeOrchestrationPointerWithSettlement({

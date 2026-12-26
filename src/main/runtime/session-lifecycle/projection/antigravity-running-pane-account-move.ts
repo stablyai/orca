@@ -1,14 +1,23 @@
-import { OrcaRuntimeWithClaudeRunningPaneAccountMove } from './claude-running-pane-account-move'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { detectAntigravityTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
+import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
+import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import { readAgentPaneForeground } from './agent-pane-foreground-read'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import type {
+  AgyTerminal,
+  AgyTerminalNote,
+  AntigravityHostSwitch,
+  AntigravityUnheldTerminalsMove
+} from './antigravity-running-pane-move-types'
+import { LimitedAgyTerminalMove, limitedAgyTerminals } from './antigravity-limited-terminal-move'
+import { continueAgyTerminalNote } from './antigravity-terminal-note'
+import { agyTerminalIsForeign } from '../../../antigravity/credentials/agy-terminal-authority'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
 import type {
@@ -20,71 +29,57 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 /** No saved account was selected as the terminal started, so agy ran on the login it held. */
 const NO_ACCOUNT = ''
 
-type AgyTerminal = {
-  pty: RuntimePtyWorktreeRecord
-  /** Null when no hook or record named its conversation: a restart starts a new one. */
-  session: AgentProviderSessionMetadata | null
-  /** The saved account it runs on. */
-  account: string
-}
-
-/** The account one agy invocation runs on, and the conversation that invocation reported. */
-type AgyTerminalNote = { account: string; conversationId: string | null; exit: () => void }
-
-export type AntigravityHostSwitch = {
-  from: string | null
-  /** Null preserves terminal ownership while a native write is still unverified. */
-  to: string | null
-  /** The window that switched restarts the terminals it shows; the host only lists them. */
-  movesRunningSessions?: true
-  /** The switching client's choice; absent, this host's setting decides. */
-  runningSessions?: ClaudeAccountSwitchRunningSessions
-  keepRunning?: true
-  /** True when repairing drift on the already-selected account; unnoted terminals stay on `to` when `from` is a saved account. */
-  repair?: true
-}
-
-export type AntigravityUnheldTerminalsMove = {
-  previousAccountId: string | null
-  accountId: string
-  /** Terminals the window listed but shows no pane for. */
-  ptyIds: readonly string[]
-  runningSessions: ClaudeAccountSwitchRunningSessions
+export type AntigravityRunningPaneMovesHost = {
+  getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
+  hasNoWindow(): boolean
+  tellWindow(change: AntigravityAccountSelectionChange): void
+  /** False while a worker in the pane must not be interrupted. */
+  mayRestartWorker(pane: AutomaticSwitchTerminalPane): boolean
 }
 
 /** agy keeps one login per host, so a switch leaves every agy already running in a terminal on the
  *  previous account until it restarts. A window restarts the ones it shows; the host restarts the
  *  rest, and all of them when it has no window. */
-export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends OrcaRuntimeWithClaudeRunningPaneAccountMove {
+export class AntigravityRunningPaneMoves {
   /** The account each live agy terminal runs on, noted at every switch its invocation outlived. */
-  protected readonly agyTerminalNotes = new Map<string, AgyTerminalNote>()
-  protected agyPanePlans: Promise<unknown> = Promise.resolve()
-  private agyPaneRestarts: Promise<unknown> = Promise.resolve()
+  readonly terminalNotes = new Map<string, AgyTerminalNote>()
+  plans: Promise<unknown> = Promise.resolve()
+  private restartQueue: Promise<unknown> = Promise.resolve()
   /** The last switch that left terminals here running under Ask, for its answer. */
-  private askedAgyMove: { from: string; to: string; ptyIds?: ReadonlySet<string> } | undefined
+  private askedMove: { from: string; to: string; ptyIds?: ReadonlySet<string> } | undefined
+  private readonly limitedMove = new LimitedAgyTerminalMove({
+    canRestart: (terminal, pane) => this.canRestart(terminal) && this.host.mayRestartWorker(pane),
+    isStillRunning: (ptyId) =>
+      this.terminalNotes.has(ptyId) && this.panes.ptys.get(ptyId)?.connected === true,
+    restart: (terminals, wanted) =>
+      this.plan(async () => this.restartTerminals(terminals(), wanted, true), undefined)
+  })
 
-  /** After agy's login switched to `to`: what happens to the host's terminals still running agy. */
-  onAntigravityAccountSwitched(
+  constructor(
+    private readonly panes: RunningAgentPanes,
+    private readonly restarts: AgentPaneRestarts,
+    private readonly host: AntigravityRunningPaneMovesHost
+  ) {}
+
+  move(
     change: AntigravityHostSwitch
   ): Promise<Pick<AntigravityAccountSelectResult, 'runningTerminals' | 'runningSessions'>> {
-    return this.planAgy(() => this.planAgyPaneMove(change), {})
+    return this.plan(() => this.planMove(change), {})
   }
 
   /** The window's switch left these terminals, which it shows no pane for, to the host. */
-  moveUnheldAntigravityTerminals(
+  moveUnheld(
     move: AntigravityUnheldTerminalsMove
   ): Promise<ClaudeHostRunningSessionsMove | undefined> {
-    return this.planAgy(async () => {
-      // A later switch replaced this one: its own listing covers these terminals.
+    return this.plan(async () => {
       if (AGY_HOST_SELECTION.current() !== move.accountId) {
         return undefined
       }
       const ptyIds = new Set(move.ptyIds)
-      // A terminal started since the switch launched on the account selected now.
-      const off = (await this.listAgyTerminals(move.accountId)).filter(
-        (terminal) => ptyIds.has(terminal.pty.ptyId) && terminal.account !== move.accountId
+      const off = (await this.listTerminals(move.accountId)).filter(
+        (t) => ptyIds.has(t.pty.ptyId) && t.account !== move.accountId
       )
-      return this.moveAgyTerminals(off, {
+      return this.moveTerminals(off, {
         from: move.previousAccountId ?? NO_ACCOUNT,
         to: move.accountId,
         policy: move.runningSessions,
@@ -94,54 +89,60 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
   }
 
   /** Answers the Ask a switch to `accountId` left open, unless a later switch replaced it. */
-  answerAntigravityAsk(accountId: string): Promise<ClaudeHostRunningSessionsMove | undefined> {
-    return this.planAgy(async () => {
-      const asked = this.askedAgyMove
+  answerAsk(accountId: string): Promise<ClaudeHostRunningSessionsMove | undefined> {
+    return this.plan(async () => {
+      const asked = this.askedMove
       if (!asked || asked.to !== accountId || AGY_HOST_SELECTION.current() !== accountId) {
         return undefined
       }
-      this.askedAgyMove = undefined
-      const left = (await this.listAgyTerminals(accountId)).filter(
-        (terminal) =>
-          AGY_HOST_SELECTION.matchesMoveFrom(terminal.account, asked.from) &&
-          (!asked.ptyIds || asked.ptyIds.has(terminal.pty.ptyId))
+      this.askedMove = undefined
+      return this.restartTerminals(
+        (await this.listTerminals(accountId)).filter(
+          (t) =>
+            AGY_HOST_SELECTION.matchesMoveFrom(t.account, asked.from) &&
+            (!asked.ptyIds || asked.ptyIds.has(t.pty.ptyId))
+        )
       )
-      return this.restartAgyTerminals(left)
     }, undefined)
   }
 
-  /** The terminal's command finished or the terminal exited: a later agy there launches on the
-   *  account selected then. */
-  protected forgetAgyInvocation(ptyId: string): void {
-    const noted = this.agyTerminalNotes.get(ptyId)
+  /** Records the saved account a freshly spawned agy terminal launched on. */
+  noteLaunched(ptyId: string, account: string, conversationId: string | null = null): void {
+    this.forget(ptyId)
+    this.terminalNotes.set(ptyId, {
+      account,
+      conversationId,
+      exit: AGY_HOST_SELECTION.track(account, { markDrifting: false })
+    })
+  }
+
+  forget(ptyId: string): void {
+    const noted = this.terminalNotes.get(ptyId)
     if (noted) {
-      this.agyTerminalNotes.delete(ptyId)
+      this.terminalNotes.delete(ptyId)
       noted.exit()
     }
   }
 
   /** One plan at a time, in switch order; a failed plan never fails the switch, already saved. */
-  private planAgy<T>(plan: () => Promise<T>, fallback: T): Promise<T> {
-    const planned = this.agyPanePlans.then(plan).catch((error: unknown) => {
+  private plan<T>(plan: () => Promise<T>, fallback: T): Promise<T> {
+    return (this.plans = this.plans.then(plan).catch((error: unknown) => {
       console.warn('[runtime] could not plan moving running agy terminals', error)
       return fallback
-    })
-    this.agyPanePlans = planned
-    return planned
+    }))
   }
 
-  private async planAgyPaneMove(change: AntigravityHostSwitch) {
-    if (change.to !== null) {
-      this.askedAgyMove = undefined
-    }
+  private async planMove(change: AntigravityHostSwitch) {
+    this.askedMove = change.to !== null ? undefined : this.askedMove
     const from = change.from ?? NO_ACCOUNT
     const unnoted = change.repair && change.from !== null && change.to !== null ? change.to : from
-    const terminals = await this.listAgyTerminals(unnoted, change.keepRunning)
+    const terminals = await this.listTerminals(unnoted, change.keepRunning)
     if (change.to === null) {
       return {}
     }
+    // An automatic switch leaves what a person's earlier Restart still owes.
+    const carried = change.keepRunning ? undefined : this.limitedMove.supersede()
     const off = terminals.filter(({ account }) => account !== change.to)
-    // Sent even when empty: a window's open question about an earlier switch is answered by this one.
     const runningTerminals: AntigravityAccountSelectionChange = {
       previousAccountId: change.from,
       accountId: change.to,
@@ -155,61 +156,63 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     if (change.movesRunningSessions) {
       return { runningTerminals }
     }
-    if (this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID) {
-      this.notifier?.accountSelectedElsewhere?.('antigravity', runningTerminals)
+    if (!this.host.hasNoWindow()) {
+      this.host.tellWindow(runningTerminals)
       return {}
     }
-    // The switching client's choice wins: this host's own setting is one no paired desktop edits.
     const policy =
       (change.keepRunning ? 'keep' : change.runningSessions) ??
-      this.store?.getSettings().antigravityAccountSwitchRunningSessions ??
+      this.host.getSettings()?.antigravityAccountSwitchRunningSessions ??
       'ask'
-    const runningSessions = this.moveAgyTerminals(off, { from, to: change.to, policy })
+    const recovery = policy === 'restart' ? change.recoverLimited : undefined
+    const limited = recovery && (await limitedAgyTerminals(recovery, off, change.to))
+    const ordinary = limited ? off.filter((terminal) => !limited.has(terminal)) : off
+    const moved = this.moveTerminals(ordinary, { from, to: change.to, policy }, carried)
+    const owed = [...(limited ?? [])].filter(
+      (t) => AGY_HOST_SELECTION.matchesMoveFrom(t.account, from) || carried?.has(t.pty.ptyId)
+    )
+    const runningSessions = recovery ? this.limitedMove.leaveTo(recovery, owed, moved) : moved
     return runningSessions ? { runningSessions } : {}
   }
 
-  /** As in a window, only the terminals on the account just left move; others were kept on theirs. */
-  private moveAgyTerminals(
+  private moveTerminals(
     terminals: readonly AgyTerminal[],
-    move: {
-      from: string
-      to: string
-      policy: ClaudeAccountSwitchRunningSessions
-      ptyIds?: ReadonlySet<string>
-    }
+    move: NonNullable<typeof this.askedMove> & { policy: ClaudeAccountSwitchRunningSessions },
+    carried?: ReadonlySet<string>
   ): ClaudeHostRunningSessionsMove | undefined {
-    const onPrevious = terminals.filter((terminal) =>
-      AGY_HOST_SELECTION.matchesMoveFrom(terminal.account, move.from)
+    const onPrevious = terminals.filter(
+      (t) =>
+        AGY_HOST_SELECTION.matchesMoveFrom(t.account, move.from) ||
+        (move.policy === 'restart' && carried?.has(t.pty.ptyId))
     )
     if (move.policy === 'keep' || onPrevious.length === 0) {
       return undefined
     }
     if (move.policy === 'restart') {
-      return this.restartAgyTerminals(onPrevious)
+      return this.restartTerminals(onPrevious)
     }
-    // Nobody here can answer Ask, and a restart stops a turn mid-work: only an explicit choice does that.
-    const canRestart = onPrevious.filter(this.canRestartAgy).length
-    const { from, to, ptyIds } = move
-    if (canRestart > 0) {
-      this.askedAgyMove = { from, to, ...(ptyIds ? { ptyIds } : {}) }
-    }
-    return {
-      restarting: 0,
-      notMoved: onPrevious.length,
-      ...(canRestart > 0 ? { canRestart } : {})
-    }
+    const canRestart = onPrevious.filter(this.canRestart).length
+    this.askedMove =
+      canRestart > 0
+        ? { from: move.from, to: move.to, ...(move.ptyIds ? { ptyIds: move.ptyIds } : {}) }
+        : this.askedMove
+    return { restarting: 0, notMoved: onPrevious.length, ...(canRestart > 0 ? { canRestart } : {}) }
   }
 
   /** Restarts each terminal one at a time, resuming its conversation or starting a new one when
    *  none is known; says what it did. */
-  private restartAgyTerminals(terminals: readonly AgyTerminal[]): ClaudeHostRunningSessionsMove {
-    const restart = terminals.filter(this.canRestartAgy)
+  private restartTerminals(
+    terminals: readonly AgyTerminal[],
+    wanted = () => true,
+    keepsUnsentText = false
+  ): ClaudeHostRunningSessionsMove {
+    const restart = terminals.filter(this.canRestart)
     const fresh = restart.filter((terminal) => terminal.session === null).length
     // Why not awaited by the switch: each stop can take seconds, past the client's timeout.
-    this.agyPaneRestarts = this.agyPaneRestarts
+    this.restartQueue = this.restartQueue
       .then(async () => {
         for (const { pty, session } of restart) {
-          await this.restartAgyTerminal(pty.ptyId, session)
+          await this.restartTerminal(pty.ptyId, session, wanted, keepsUnsentText)
         }
       })
       .catch((error: unknown) =>
@@ -222,134 +225,111 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     }
   }
 
-  private canRestartAgy = ({ pty }: AgyTerminal) => this.restartRefusalBeforeStop(pty) === null
+  private canRestart = ({ pty }: AgyTerminal) => this.restarts.refusalBeforeStop(pty) === null
 
-  private async restartAgyTerminal(ptyId: string, session: AgentProviderSessionMetadata | null) {
+  private async restartTerminal(
+    ptyId: string,
+    session: AgentProviderSessionMetadata | null,
+    wanted = () => true,
+    keepsUnsentText = false
+  ) {
     try {
-      const result = await this.restartAgentPaneInPlace(
+      const r = await this.restarts.restart(
         ptyId,
         { agent: 'antigravity', providerSession: session },
-        () => this.agyTerminalStillMoves(ptyId, session)
+        async () =>
+          (await this.stillMoves(ptyId, session)) &&
+          !(keepsUnsentText && (await this.restarts.readUnsentText(ptyId)) === true),
+        () => wanted() && !(keepsUnsentText && this.restarts.composerHoldsUnsentText(ptyId))
       )
-      if (result.ok) {
-        this.forgetAgyInvocation(ptyId)
-      } else {
-        console.warn('[runtime] an agy terminal did not move to the selected account', {
-          ptyId,
-          reason: result.reason
-        })
+      if (r.ok) {
+        this.forget(ptyId)
+        return
       }
+      console.warn('[runtime] an agy terminal did not move to the selected account', {
+        ptyId,
+        reason: r.reason
+      })
     } catch (error) {
       console.warn('[runtime] could not move a running agy terminal', { ptyId, error })
     }
   }
 
-  /** Last before the stop: earlier restarts take seconds, in which the pane can leave agy, start
-   *  another conversation, or a later switch can bring the host back to its account. */
-  private async agyTerminalStillMoves(
-    ptyId: string,
-    session: AgentProviderSessionMetadata | null
-  ): Promise<boolean> {
-    const pty = this.ptysById.get(ptyId)
-    const terminal = pty?.connected ? this.agyTerminalOf(pty) : null
+  private async stillMoves(ptyId: string, session: AgentProviderSessionMetadata | null) {
+    const pty = this.panes.ptys.get(ptyId)
+    const terminal = pty?.connected ? this.terminalOf(pty) : null
     const selected = AGY_HOST_SELECTION.current()
-    const noted = this.agyTerminalNotes.get(ptyId)
-    if (
-      !terminal ||
-      (terminal.session?.id ?? null) !== (session?.id ?? null) ||
-      selected === null ||
-      !noted ||
-      noted.account === selected
-    ) {
-      return false
-    }
-    const paneKey = this.paneOfPty(terminal.pty).paneKey
-    return (
-      !(paneKey && (await agyTerminalIsForeign(paneKey))) && (await this.agyInFront(ptyId)) === true
+    const noted = this.terminalNotes.get(ptyId)
+    const paneKey = terminal ? this.panes.paneKeyOf(terminal.pty) : null
+    return Boolean(
+      terminal &&
+      (terminal.session?.id ?? null) === (session?.id ?? null) &&
+      selected &&
+      noted &&
+      noted.account !== selected &&
+      !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
+      (await this.isInFront(ptyId)) === true
     )
   }
 
   /** The host's own terminals with agy in front, each with the account it runs on: the one noted at
    *  an earlier switch its invocation outlived, else `unnoted` (the account selected as it started).
    *  Read one at a time, since a fresh foreground read can scan the whole process table. */
-  private async listAgyTerminals(unnoted: string, keepRunning?: true): Promise<AgyTerminal[]> {
-    for (const ptyId of this.agyTerminalNotes.keys()) {
-      if (!this.ptysById.get(ptyId)?.connected) {
-        this.forgetAgyInvocation(ptyId)
-      }
-    }
+  private async listTerminals(unnoted: string, keepRunning?: true): Promise<AgyTerminal[]> {
+    this.terminalNotes.forEach((_, id) => !this.panes.ptys.get(id)?.connected && this.forget(id))
     const listed: AgyTerminal[] = []
-    // A snapshot: the reads below await, while terminals come and go.
-    for (const pty of this.snapshotAgyHostPtys()) {
-      const terminal = pty.connected ? this.agyTerminalOf(pty) : null
-      const paneKey = terminal ? this.paneOfPty(pty).paneKey : null
-      // A terminal whose agy reads another home's or store's login keeps it across every switch.
+    for (const pty of this.snapshotHostPtys()) {
+      const terminal = pty.connected ? this.terminalOf(pty) : null
+      const paneKey = terminal ? this.panes.paneKeyOf(pty) : null
       const running =
         terminal &&
         !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
         (keepRunning
           ? (pty.launchAgent ?? pty.foregroundAgent) === 'antigravity' || 'unchecked'
-          : await this.agyInFront(pty.ptyId))
+          : await this.isInFront(pty.ptyId))
       if (running === false) {
-        this.forgetAgyInvocation(pty.ptyId)
+        this.forget(pty.ptyId)
       }
-      // An unreadable foreground keeps its note for the next switch, but nothing moves blind.
       if (!terminal || running !== true) {
         continue
       }
-      const conversationId = terminal.session?.id ?? null
-      const noted = this.agyTerminalNotes.get(pty.ptyId)
-      // Another conversation is a later invocation, which launched on the account selected then.
-      const sameInvocation =
-        noted !== undefined &&
-        (noted.conversationId === null ||
-          conversationId === null ||
-          noted.conversationId === conversationId)
-      const account = sameInvocation ? noted.account : unnoted
-      if (!sameInvocation) {
-        noted?.exit()
-      }
-      this.agyTerminalNotes.set(pty.ptyId, {
-        account,
-        conversationId: conversationId ?? noted?.conversationId ?? null,
-        exit: sameInvocation && noted ? noted.exit : AGY_HOST_SELECTION.track(account)
-      })
-      listed.push({ ...terminal, account })
+      const noted = this.terminalNotes.get(pty.ptyId)
+      const note = continueAgyTerminalNote(noted, terminal.session?.id ?? null, unnoted)
+      this.terminalNotes.set(pty.ptyId, note)
+      listed.push({ ...terminal, account: note.account })
     }
     return listed
   }
 
-  /** Whether agy is in front: a shell there (from the cached name) needs no fresh process scan. */
-  protected async agyInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'> {
-    const name = await this.ptyController?.getForegroundProcess(ptyId).catch(() => null)
+  async isInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'> {
+    const name = await this.panes.foregroundName(ptyId)
     return name && isShellProcess(name.replace(/^-/, ''))
       ? false
-      : readAgentPaneForeground(this.ptyController, ptyId, 'antigravity')
+      : this.panes.readForeground(ptyId, 'antigravity')
   }
 
-  protected snapshotAgyHostPtys(): RuntimePtyWorktreeRecord[] {
-    return Array.from(this.ptysById.values())
-  }
+  snapshotHostPtys = () => Array.from(this.panes.ptys.values())
 
-  protected agyTerminalOf(pty: RuntimePtyWorktreeRecord): Omit<AgyTerminal, 'account'> | null {
-    const recorded = this.paneOfPty(pty).paneKey
+  terminalOf(pty: RuntimePtyWorktreeRecord): Omit<AgyTerminal, 'account'> | null {
+    const recorded = this.panes.paneKeyOf(pty)
     // SSH relay, other servers' and WSL terminals keep their own agy logins.
     if (pty.connectionId !== null || isRemoteRuntimePtyId(pty.ptyId) || pty.isWsl || !recorded) {
       return null
     }
-    const row = this.getAgentStatusRowsForPane(recorded).find((c) => c.agentType === 'antigravity')
+    const row = this.panes.statusRowsOf(recorded).find((c) => c.agentType === 'antigravity')
     if (row?.structuredHost) {
       return null
     }
-    const record = this.getWorkspaceSessionForWorktree(pty.worktreeId)
-      ?.sleepingAgentSessionsByPaneKey?.[recorded]
+    const rec = this.panes.savedSessionOf(pty, recorded)
     const session =
       normalizeAgentProviderSession(row?.providerSession) ??
       normalizeAgentProviderSession(
-        record?.agent === 'antigravity' ? record.providerSession : undefined
-      )
-    const isAgy =
-      row || session || pty.launchAgent === 'antigravity' || pty.foregroundAgent === 'antigravity'
-    return isAgy ? { pty, session: session ?? null } : null
+        rec?.agent === 'antigravity' ? rec.providerSession : undefined
+      ) ??
+      null
+    const limit = session && row && detectAntigravityTerminalUsageLimit(row, Date.now())
+    const running = row || session || [pty.launchAgent, pty.foregroundAgent].includes('antigravity')
+    const limitedPaneKey = limit && !limit.cause ? recorded : undefined
+    return running ? { pty, session, limitedPaneKey } : null
   }
 }

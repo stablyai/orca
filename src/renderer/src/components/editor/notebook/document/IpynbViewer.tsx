@@ -4,6 +4,7 @@ import { AlertCircle, Save } from 'lucide-react'
 import { computeEditorFontSize } from '../../../../../../shared/editor/editor-font-zoom'
 import { NEW_IPYNB_CONTENT } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -21,10 +22,12 @@ import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-run
 import { IpynbCellToolbar, IpynbToolbarButton } from '../cells/IpynbCellToolbar'
 import { IpynbCellSource } from '../cells/IpynbCellEditor'
 import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun'
+import { cellsPastOutputDrawBudget } from '../outputs/ipynb-output-draw-budget'
 import { IpynbKernelToolbar } from '../kernel/IpynbKernelToolbar'
-import { parseIpynb } from './ipynb-parse'
+import { parseIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import { hasIpynbSourceDraft, useIpynbDocumentEditing } from './useIpynbDocumentEditing'
 import { getIpynbCellKey } from './ipynb-source-drafts'
+import { retainedIpynbEditingCell, useIpynbEditingCellRetention } from './useIpynbEditingCell'
 import { useIpynbCellExecution } from '../kernel/useIpynbCellExecution'
 import { resolveNotebookExecutionHost } from '../kernel/ipynb-execution-host'
 import { useIpynbScrollRestoration } from './useIpynbScrollRestoration'
@@ -56,12 +59,14 @@ export default function IpynbViewer({
 }: IpynbViewerProps): React.JSX.Element {
   const content = fileContent === '' ? NEW_IPYNB_CONTENT : fileContent
   const t = useTranslate()
-  const editorFontZoomLevel = useAppStore((s) => s.editorFontZoomLevel)
+  const editorFontZoomLevel = useAppStoreKey('editorFontZoomLevel')
   const rootPath = useAppStore(
     (s) => findFirstIndexedWorktree(selectWorktreesByRepo(s), worktreeId)?.path ?? null
   )
   const executionHost = useAppStore((s) => resolveNotebookExecutionHost(s, worktreeId))
-  const openFile = useAppStore((s) => s.openFiles.find((file) => file.id === fileId))
+  const openFile = useAppStoreKey('openFiles', (openFiles) =>
+    openFiles.find((file) => file.id === fileId)
+  )
   // Markdown cell images resolve against the notebook like a .md preview's do, on the same host.
   const { runtimeContext: documentRuntimeContext } = useDocumentImageRuntimeContext({
     filePath,
@@ -83,19 +88,24 @@ export default function IpynbViewer({
     () => ({ imageContext: { filePath, runtimeContext: imageRuntimeContext } }),
     [filePath, imageRuntimeContext]
   )
-  const [editingCellKey, setEditingCellKey] = useState<string | null>(null)
   const parsed = useMemo(() => {
     try {
-      return { notebook: parseIpynb(content), error: null as string | null }
+      const notebook = parseIpynb(content)
+      const hiddenOutputs = cellsPastOutputDrawBudget(content.length, notebook.cells)
+      return { notebook, hiddenOutputs, error: null as string | null }
     } catch (error) {
       return {
         notebook: null,
+        hiddenOutputs: null,
         // Translated at render so the fallback follows the UI language without reparsing.
         error: error instanceof Error ? error.message : null
       }
     }
   }, [content])
-  const deactivateEditor = useCallback((): void => setEditingCellKey(null), [])
+  const [editing, setEditing] = useState(() =>
+    retainedIpynbEditingCell(parsed.notebook, scrollCacheKey)
+  )
+  const deactivateEditor = useCallback((): void => setEditing(null), [])
   const {
     rootRef,
     setRootRef,
@@ -116,7 +126,15 @@ export default function IpynbViewer({
     onDirtyStateHint,
     onDeactivateEditor: deactivateEditor
   })
+  const { cellEditorRef, rememberCellOnFocusLeave } = useIpynbEditingCellRetention({
+    editing,
+    notebook: parsed.notebook,
+    sourceDrafts,
+    cacheKey: scrollCacheKey
+  })
   const execution = useIpynbCellExecution({
+    fileId,
+    notebook: parsed.notebook,
     filePath,
     worktreeId,
     rootPath,
@@ -196,7 +214,10 @@ export default function IpynbViewer({
       className="h-full min-h-0 overflow-auto bg-editor-surface scrollbar-editor"
       style={{ fontSize }}
       onKeyDownCapture={handleNotebookKeyDownCapture}
-      onBlur={flushOnFocusLeave}
+      onBlur={(event) => {
+        rememberCellOnFocusLeave(event)
+        flushOnFocusLeave(event)
+      }}
     >
       <div
         data-ipynb-header
@@ -264,17 +285,25 @@ export default function IpynbViewer({
                       }
                       cell={cell}
                       source={source}
-                      active={editingCellKey === cellKey}
-                      onActivate={() => setEditingCellKey(cellKey)}
+                      editing={editing?.key === cellKey ? editing : null}
+                      editorRef={cellEditorRef}
+                      onActivate={() => setEditing({ key: cellKey })}
                       onDeactivate={() =>
-                        setEditingCellKey((current) => (current === cellKey ? null : current))
+                        setEditing((current) => (current?.key === cellKey ? null : current))
                       }
                       onChange={(nextSource) => updateCellSource(index, nextSource)}
                     />
-                    <IpynbCellRunOutputs filePath={filePath} cellKey={cellKey} cell={cell} />
+                    <IpynbCellRunOutputs
+                      filePath={filePath}
+                      cellKey={cellKey}
+                      cell={cell}
+                      outputsHidden={parsed.hiddenOutputs?.has(cell) === true}
+                    />
                   </div>
                   <IpynbCellToolbar
                     kind={cell.kind}
+                    canEdit={cell.editable}
+                    canDelete={cell.deletable}
                     canMoveUp={index > 0}
                     canMoveDown={index < notebook.cells.length - 1}
                     onKindChange={(kind) => updateCellKind(index, kind)}
