@@ -9,6 +9,7 @@ import {
   testState
 } from '../../../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import type { Repo } from '../../../../shared/repository/repo-types'
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -41,7 +42,7 @@ it.each([
   vi.spyOn(store, 'getRepos').mockImplementation(() => {
     const repos = getRepos()
     const filter = repos.filter.bind(repos)
-    repos.filter = (matches) =>
+    repos.filter = (matches: (repo: Repo, index: number, rows: Repo[]) => unknown) =>
       filter((repo, index, rows) => {
         comparisons++
         return matches(repo, index, rows)
