@@ -344,12 +344,17 @@ function selectHandoffTail(
   add(user, userAllowance, true)
   add(assistant, remaining, true)
   // Older tool rows give way to messages; the few the hand-over text shows are shortened.
-  const waiting = new Set(
-    earlier.length > 0
-      ? [...earlier, ...tail.filter(({ role, item }) => role && !selected.has(item.itemId))]
-      : []
-  )
-  let reserved = [...waiting].reduce((sum, { bytes }) => sum + bytes, 0)
+  const reservedFor = new Map<Candidate, number>()
+  let reserved = 0
+  if (earlier.length > 0) {
+    const reserve = Math.min(EARLIER_MESSAGES_BYTES, Math.floor(remaining / 2))
+    const waiting = tail.filter(({ role, item }) => role && !selected.has(item.itemId))
+    for (const message of [...waiting, ...earlier]) {
+      const share = Math.min(message.bytes, OLDER_MESSAGE_BYTES, reserve - reserved)
+      reservedFor.set(message, share)
+      reserved += share
+    }
+  }
   let shownTools = earlier.length > 0 ? SHOWN_TOOL_ROWS : 0
   let taskListDropped = false
   for (let index = 0; index < tail.length; index++) {
@@ -361,7 +366,7 @@ function selectHandoffTail(
       continue
     }
     const before = selected.size
-    reserved -= waiting.has(row) ? row.bytes : 0
+    reserved -= reservedFor.get(row) ?? 0
     const { kind } = row.item.body
     const shown = shownTools > 0 && (kind === 'tool-call' || kind === 'diff')
     if (row.role || isTaskListCandidate(row)) {

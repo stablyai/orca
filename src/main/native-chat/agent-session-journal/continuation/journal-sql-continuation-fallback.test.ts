@@ -243,4 +243,20 @@ it('keeps an agreement made before a long run of tool calls, when the hand-over 
     const { items } = read(db, { ...boundary, excludeStatus: true, fillEarlierMessages: true })
     expect(items.some(({ itemId }) => itemId === 'decision')).toBe(true)
   })
+  // Nor may the replies between the tool calls push out the newest results.
+  const turns = toolTail(0, 240, 300).flatMap((tool, index) => {
+    const turn = Math.floor(index / 3)
+    const start = 5 * turn + 1
+    const row = { ...tool, sequence: start + 1 + (index % 3) }
+    if (index % 3 === 0) {
+      return [message(`ask-${turn}`, start, 'user', [{ type: 'text', text: 'Go on.' }]), row]
+    }
+    const answer = [{ type: 'text' as const, text: 'a'.repeat(4096) }]
+    return index % 3 === 1 ? [row] : [row, message(`reply-${turn}`, start + 4, 'assistant', answer)]
+  })
+  withJournal(turns, (db) => {
+    const { items } = read(db, { ...boundary, excludeStatus: true, fillEarlierMessages: true })
+    const newestTools = Array.from({ length: 20 }, (_, index) => `tool-${220 + index}`)
+    expect(items.map(({ itemId }) => itemId)).toEqual(expect.arrayContaining(newestTools))
+  })
 })
