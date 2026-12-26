@@ -64,7 +64,7 @@ export async function run(when = 'late') {
 }
 
 /** #83688: does Orca say that a workspace was left alone because its distro is stopped: the cleanup list, then the activity list after an unattended run. Orca's clock is put three days ahead by script so that the inactive rule matches */
-export async function runNote() {
+export async function runNote(only) {
   app(); const tag = 'note', O = 'C:\\qakept-origin.git', IN = '/home/u/inproj', D = 'qarun', flat = `.innerText.replace(/\\s*\\n+\\s*/g,' | ')`, note = /qarun isn't running, so its Git state wasn't checked/g, count = (x, re) => (String(x).match(re) ?? []).length
   try {
     mkdirSync(R, { recursive: true }); q.hold(D); log(sh('git', ['config', '--global', '--add', 'safe.directory', '*'])); log(git(R, 'init', '-q', '-b', 'main')); writeFileSync(join(R, 'a.txt'), 'base\n'); git(R, 'add', '-A'); git(R, 'commit', '-qm', 'base')
@@ -76,9 +76,12 @@ export async function runNote() {
       const ups = [], texts = []; for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(400)) { const u = up(); if (ups.at(-1)?.[1] !== u) ups.push([Date.now() - t0, u]); const x = await js(`return [...document.querySelectorAll('[role=dialog]')].map(e=>e${flat}).join(' ## ')`).catch(() => null); if (x && x !== texts.at(-1)?.[1]) texts.push([Date.now() - t0, x]) }
       await q.shot('note-' + t.replace(/\W+/g, '-')); const end = texts.at(-1)?.[1] ?? ''; log(`${t}: list over time\n` + texts.slice(-8).map(([a, x]) => `  ${a} ms ${x.slice(0, 1300)}`).join('\n')); log(`RESULT ${t}: distro [ms, running] ${short(ups)}; the sentence "qarun isn't running, so its Git state wasn't checked" shown ${count(end, note)} times, the old sentence ${count(end, /while its WSL distro is unavailable/g)} times; list ${short(end, 2000)}`); return end
     }
+    const lists = async () => {
     if (!await stop('1')) throw new Error('SETUP: the distro does not stay stopped'); await sleep(20000); await list('1, distro stopped, list opened', 'open')
     q.hold(D); await sleep(5000); await list('2, distro started, refreshed', 'refresh')
     await js(`g().closeModal();return 1`); log('project in the distro added ' + short(await js(`const r=await g().addRepoPath(A.p,'git');await zz(5000);return r&&[r.path,(g().worktreesByRepo[r.id]||[]).map(w=>w.path)]`, { p: `\\\\wsl.localhost\\qarun\\home\\u\\inproj` }))); log('back to the C: project ' + short(await openIt(R))); await sleep(5000); await list('3, distro running, its own project scanned', 'open'); if (!await stop('3')) throw new Error('SETUP: the distro does not stay stopped'); await sleep(15000); await list('3, distro stopped again, refreshed', 'refresh'); await js(`g().closeModal();return 1`)
+    }
+    if (only !== 'control') await lists(); else log('project in the distro added ' + short(await js(`const r=await g().addRepoPath(A.p,'git');await zz(5000);return r&&[r.path,(g().worktreesByRepo[r.id]||[]).map(w=>w.path)]`, { p: `\\\\wsl.localhost\\qarun\\home\\u\\inproj` }))), await openIt(R), await sleep(5000)
     const history = () => q.stateFiles(tag).filter((f) => /orca-workspace-cleanup-runs/.test(f)).flatMap((f) => { try { return JSON.parse(readFileSync(f, 'utf8')).runs } catch (e) { return [] } }), rules = (days) => js(`const off={enabled:false};await g().updateSettings({workspaceCleanupPolicy:{botWorkspaces:off,merged:off,unchanged:{enabled:false,afterDays:1},inactive:{enabled:true,afterDays:A.d,action:'delete'},automationRuns:off,orchestrationWorkers:off,keepWhen:'uncommitted'}});return g().settings.workspaceCleanupPolicy`, { d: days })
     const scheduled = async (t, days) => {
       const n0 = new Set(history().map((r) => r.id)), ups = [], t0 = Date.now(); log(`${t}: rule set by script, no "Run now" ` + short(await rules(days))); let run = null; for (; Date.now() - t0 < 240000; await sleep(500)) { const u = up(); if (ups.at(-1)?.[1] !== u) ups.push([Date.now() - t0, u]); run ??= history().find((r) => !n0.has(r.id)) ?? null; if (run && Date.now() - t0 > 60000) break }
@@ -87,6 +90,6 @@ export async function runNote() {
       log(`RESULT ${t}: ${run ? `run "${run.trigger}", counts ${short(run.counts)}, rows ${short(run.rows.map((r) => [r.path ?? r.worktreeId?.split('::').pop(), r.outcome, r.reason ?? null, r.keepCause ?? null]))}` : 'NO RUN within 240 s'}; on disk ${short(there)}; distro [ms, running] ${short(ups)}; "WSL distro isn't running" shown ${count(text, /WSL distro isn't running/g)} times, "Couldn't read Git status" ${count(text, /Couldn't read Git status/g)} times; page ${short(text.slice(text.search(/Activity/)), 2000)}`)
     }
     if (!await stop('4')) throw new Error('SETUP: the distro does not stay stopped'); log('clock ' + await q.mainJs(`const now=Date.now.bind(Date);Date.now=()=>now()+3*86400000;return new Date(Date.now()).toISOString()`)); await scheduled('4, distro stopped, unattended run', 1)
-    q.hold(D); await sleep(8000); await scheduled('5, control, distro running, unattended run', 2)
+    q.hold(D); const on = Date.now(); await sleep(only === 'control' ? 3000 : 8000); if (!up()) throw new Error('SETUP: the distro does not run'); log(`the run is asked for ${Date.now() - on} ms after the distro was started from outside`); await scheduled('5, control, distro running, unattended run', 2)
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { await q.killApp().catch(() => ''); process.exit(0) }
 }
