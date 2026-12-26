@@ -1,6 +1,7 @@
 import { pluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
+  PLUGIN_VIEW_NOT_FOCUSED_CODE,
   PLUGIN_VIEW_NOT_SHOWN_CODE,
   type PluginViewCapture,
   type PluginViewReply,
@@ -25,12 +26,14 @@ import {
 } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import {
+  focusPluginPanelGuest,
   measurePluginPanelGuest,
   measurePluginPanelSurface,
   nextPaintedFrames,
   waitForColorScheme,
   waitForPluginPanelDraw
 } from './plugin-view-panel-settle'
+import type { PluginPanelFocusTicket } from './plugin-view-focus-ticket'
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
 import { pluginPanelNotShownReason } from './plugin-view-shown'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
@@ -88,8 +91,11 @@ function showWorkspace(requestId: string, leaveSettings: boolean): Failure | nul
   return null
 }
 
+type OpenPanelRequest = Extract<PluginViewRequest, { kind: 'open-panel' }>
+
 async function openPanel(
-  request: Extract<PluginViewRequest, { kind: 'open-panel' }>
+  request: OpenPanelRequest,
+  ticket: PluginPanelFocusTicket | null
 ): Promise<PluginViewReply> {
   const { requestId, pluginKey, panelId, capture } = request
   // Why fetch first: a folder `dev load` just added is not in this window's list yet.
@@ -118,10 +124,27 @@ async function openPanel(
   const state = useAppStore.getState()
   state.setRightSidebarTab(tabKey)
   state.setRightSidebarOpen(true)
+  if (ticket) {
+    return focused(request, tabKey, ticket)
+  }
   if (!capture) {
     return { requestId, ok: true }
   }
   return capturePanel(requestId, tabKey, capture)
+}
+
+async function focused(
+  { requestId }: OpenPanelRequest,
+  tabKey: string,
+  ticket: PluginPanelFocusTicket
+): Promise<PluginViewReply> {
+  return (await focusPluginPanelGuest(tabKey, ticket))
+    ? { requestId, ok: true }
+    : fail(
+        requestId,
+        PLUGIN_VIEW_NOT_FOCUSED_CODE,
+        'The panel is shown, but Orca could not give it the keyboard: it has no frame of its own, or you moved on first.'
+      )
 }
 
 async function capturePanel(
@@ -232,12 +255,13 @@ async function openEditor(
 }
 
 export async function handlePluginViewRequest(
-  request: PluginViewRequest
+  request: PluginViewRequest,
+  ticket: PluginPanelFocusTicket | null
 ): Promise<PluginViewReply> {
   try {
     switch (request.kind) {
       case 'open-panel':
-        return await openPanel(request)
+        return await openPanel(request, ticket)
       case 'open-editor':
         return await openEditor(request)
       case 'replay-panel':

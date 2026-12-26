@@ -144,10 +144,15 @@ export const PluginOpenParams = lazyZodSchema(() =>
       pluginKey: pluginKeyParam,
       panelId: contributionIdParam.optional(),
       /** Absolute path on the host. */
-      filePath: devFolderPathParam.optional()
+      filePath: devFolderPathParam.optional(),
+      /** The panel's frame takes the keyboard. Older hosts strip it: check PLUGIN_OPEN_FOCUS_RUNTIME_CAPABILITY. */
+      focus: z.boolean().optional()
     })
     .refine((params) => params.panelId === undefined || params.filePath === undefined, {
       message: 'pass at most one of panelId or filePath'
+    })
+    .refine((params) => !params.focus || params.filePath === undefined, {
+      message: 'focus is for a panel, not a file'
     })
 )
 
