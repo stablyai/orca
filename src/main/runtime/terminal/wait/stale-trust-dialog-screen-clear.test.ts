@@ -143,7 +143,7 @@ describe.each(AGENT_SCREENS)(
     const clears = (lines: string[]) =>
       liveTextClearingBlockedTail(agent, { lines, alternateScreen: false }, QUOTE)
     const holdOn = (lines: string[], composerDraft?: string) =>
-      readPastedPromptSubmitHold({ lines, composerDraft }, PASTED, 'none', true)
+      readPastedPromptSubmitHold(agent, { lines, composerDraft }, PASTED, 'none', true)
 
     it('clears the block only while the composer is live below it', () => {
       expect(clears([QUOTE, ...composer('')])).not.toMatch(/do you trust/i)
@@ -158,6 +158,8 @@ describe.each(AGENT_SCREENS)(
       expect(holdOn([QUOTE, ...shown], draft)).toBeNull()
       expect(holdOn([QUOTE, ...composer('my own words')])).toBe('agent-trust-workspace')
       expect(holdOn([QUOTE, ...dialog])).not.toBeNull()
+      const looseBorder = ['─ notes', ...composer(held).slice(1)]
+      expect(holdOn([QUOTE, ...looseBorder])).toBe('agent-trust-workspace')
     })
   }
 )
