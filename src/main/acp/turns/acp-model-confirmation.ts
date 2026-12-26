@@ -33,37 +33,69 @@ export function withRequiredAcpModel(
   return current ? { ...requested, model: current } : requested
 }
 
-function unconfirmedModelRejection(
+function unconfirmedSelectionDetail(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  expectedModel: string | undefined
-): SubmissionRejectionFact | null {
-  if (!session.spec.dialect.requiresModelWrite || session.turns?.steerCancel.is('recycling')) {
+  expectedModel: string | undefined,
+  expectedEffort?: string
+): string | null {
+  if (session.turns?.steerCancel.is('recycling')) {
     return null
   }
-  const target = expectedModel ?? session.options.currentModel()
-  return target && session.options.appliedInput.get('model') !== target
+  if (session.spec.dialect.requiresExactSelection) {
+    const current = session.options.currentValues()
+    for (const [key, value] of [
+      ['model', expectedModel],
+      ['effort', expectedEffort]
+    ] as const) {
+      if (value !== undefined && current[key] !== value) {
+        session.options.invalidateInput(key)
+        return `the chat could not confirm ${key} ${value}. Choose another ${key} and send again`
+      }
+    }
+  }
+  if (session.spec.dialect.requiresModelWrite) {
+    const target = expectedModel ?? session.options.currentModel()
+    if (target && session.options.appliedInput.get('model') !== target) {
+      return MODEL_CHANGED_DETAIL
+    }
+  }
+  return null
+}
+
+function unconfirmedModelRejection(
+  session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
+  expectedModel: string | undefined,
+  expectedEffort?: string
+): SubmissionRejectionFact | null {
+  const detail = unconfirmedSelectionDetail(session, expectedModel, expectedEffort)
+  return detail
     ? agentSessionFailureFact('providerRejected', {
-        detail: providerDiagnostic(MODEL_CHANGED_DETAIL, 'person')
+        detail: providerDiagnostic(detail, 'person')
       })
     : null
 }
 
-/** Verifies native model confirmation still holds right before dispatching a prompt. */
+/** Verifies native selection confirmation still holds right before dispatching a prompt. */
 export function assertAcpConfirmedModel(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  expectedModel: string | undefined
+  expectedModel: string | undefined,
+  expectedEffort?: string
 ): void {
-  if (unconfirmedModelRejection(session, expectedModel)) {
-    throw modelConfirmationRejected(MODEL_CHANGED_DETAIL)
+  const detail = unconfirmedSelectionDetail(session, expectedModel, expectedEffort)
+  if (detail) {
+    throw modelConfirmationRejected(detail)
   }
 }
 
-/** Guard attached to queued steers so release rechecks model confirmation after an active turn ends. */
+/** Guard attached to queued steers so release rechecks selection confirmation after an active turn ends. */
 export function acpTurnModelGuard(
   session: Pick<AcpStructuredSession, 'spec' | 'options' | 'turns'>,
-  expectedModel: string | undefined
+  expectedModel: string | undefined,
+  expectedEffort?: string
 ): { rejectBeforeStart?: () => SubmissionRejectionFact | null } {
-  return session.spec.dialect.requiresModelWrite
-    ? { rejectBeforeStart: () => unconfirmedModelRejection(session, expectedModel) }
+  return session.spec.dialect.requiresModelWrite || session.spec.dialect.requiresExactSelection
+    ? {
+        rejectBeforeStart: () => unconfirmedModelRejection(session, expectedModel, expectedEffort)
+      }
     : {}
 }

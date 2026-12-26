@@ -95,7 +95,7 @@ export async function prepareAcpMessageOptions(
   staleModel?: AcpStaleModelRecycle,
   /** Nobody picked options for a chat app's message, so an effort the model lacks is left out. */
   leavesOutRefusedEffort = false
-): Promise<{ applied: boolean; confirmedModel?: string }> {
+): Promise<{ applied: boolean; confirmedModel?: string; confirmedEffort?: string }> {
   if (session.turns?.steerCancel.is('recycling')) {
     return { applied: true }
   }
@@ -107,6 +107,7 @@ export async function prepareAcpMessageOptions(
     return { applied: true }
   }
   const options = withListedModel(session, requested)
+  let confirmedEffort: string | undefined
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of session.options.modes ? modeLast : modeFirst) {
     const variant = key === 'effort' ? currentVariant(session, options.model) : undefined
@@ -126,15 +127,13 @@ export async function prepareAcpMessageOptions(
       throw unavailableEffort(value)
     }
     if (
-      value === undefined ||
-      (key === 'interactionMode'
-        ? !needsAcpInteractionMode(session.options, value)
-        : session.options.appliedInput.get(key) === value ||
-          (key === 'fastMode' || key === 'thinking'
-            ? !session.options.write(key, value)
-            : session.options.matchesNativeRestoredOption(key, value) ||
-              (key === 'effort' && !variant && !session.options.offersEffort(value))))
+      key === 'effort' &&
+      value !== undefined &&
+      (!leavesOutRefusedEffort || session.options.offersEffort(value))
     ) {
+      confirmedEffort = value
+    }
+    if (value === undefined || !needsOptionWrite(session, key, value, variant)) {
       continue
     }
     const write = session.options.write(key, value)
@@ -231,11 +230,30 @@ export async function prepareAcpMessageOptions(
       session.options.adoptOwnWrite('model', variant.selected, variant.base)
     }
   }
-  if (session.spec.dialect.requiresExactSelection) {
-    assertExactSelection(session, options, leavesOutRefusedEffort)
+  assertAcpConfirmedModel(session, options.model, confirmedEffort)
+  return preparedAcpSelection(options.model, confirmedEffort)
+}
+
+function needsOptionWrite(
+  session: AcpStructuredSession,
+  key: (typeof modeFirst)[number],
+  value: string,
+  variant: ReturnType<typeof currentVariant>
+): boolean {
+  const { options } = session
+  if (key === 'interactionMode') {
+    return needsAcpInteractionMode(options, value)
   }
-  assertAcpConfirmedModel(session, options.model)
-  return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
+  if (options.appliedInput.get(key) === value) {
+    return false
+  }
+  if (key === 'fastMode' || key === 'thinking') {
+    return Boolean(options.write(key, value))
+  }
+  if (options.matchesNativeRestoredOption(key, value)) {
+    return false
+  }
+  return key !== 'effort' || variant !== undefined || options.offersEffort(value)
 }
 
 function currentVariant(session: AcpStructuredSession, selected: string | undefined) {
@@ -251,23 +269,14 @@ function currentVariant(session: AcpStructuredSession, selected: string | undefi
   return effort ? { base, selected, effort, current: menu.currentValue } : undefined
 }
 
-function assertExactSelection(
-  session: AcpStructuredSession,
-  requested: AgentSessionExecutionOptions,
-  leavesOutRefusedEffort: boolean
-): void {
-  const current = session.options.currentValues()
-  for (const key of ['model', 'effort'] as const) {
-    const value = requested[key]
-    if (value === undefined || (key === 'effort' && leavesOutRefusedEffort)) {
-      continue
-    }
-    if (current[key] !== value) {
-      session.options.invalidateInput(key)
-      throw modelConfirmationRejected(
-        `the chat could not confirm ${key} ${value}. Choose another ${key} and send again`
-      )
-    }
+function preparedAcpSelection(
+  confirmedModel: string | undefined,
+  confirmedEffort: string | undefined
+): { applied: true; confirmedModel?: string; confirmedEffort?: string } {
+  return {
+    applied: true,
+    ...(confirmedModel ? { confirmedModel } : {}),
+    ...(confirmedEffort ? { confirmedEffort } : {})
   }
 }
 

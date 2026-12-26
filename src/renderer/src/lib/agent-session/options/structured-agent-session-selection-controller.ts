@@ -105,16 +105,20 @@ export function structuredSessionSelectionController(
     target.kind === 'environment' ? getRuntimeEnvironmentRevision(target.environmentId) : undefined
   const isCurrent = () => controllers.get(key)?.controller === controller
   const controller: SessionSelectionController = {
-    ...createStructuredSessionSelectionController((picks) => {
-      void controller
-        .request((options) => {
-          const mutation = { type: 'apply-picks', agent, picks, sessionId } as const
-          return options.expectedEnvironmentPairingRevision === undefined
-            ? enqueueSessionOptionSettingsWrite(target, mutation)
-            : enqueueSessionOptionSettingsWrite(target, mutation, options)
-        })
-        .catch(() => undefined)
-    }, isCurrent),
+    ...createStructuredSessionSelectionController(
+      (picks) => {
+        void controller
+          .request((options) => {
+            const mutation = { type: 'apply-picks', agent, picks, sessionId } as const
+            return options.expectedEnvironmentPairingRevision === undefined
+              ? enqueueSessionOptionSettingsWrite(target, mutation)
+              : enqueueSessionOptionSettingsWrite(target, mutation, options)
+          })
+          .catch(() => undefined)
+      },
+      isCurrent,
+      { clearsEffortOnModelChange: agent === 'kiro' }
+    ),
     isCurrent,
     async request(perform) {
       if (!isCurrent()) {

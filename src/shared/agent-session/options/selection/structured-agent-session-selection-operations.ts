@@ -34,14 +34,83 @@ export type SelectionOperation = {
   nextPending?: SelectionOperation
 }
 
+function shouldSupersedeSettledEffort(
+  clearsEffortOnModelChange: boolean,
+  operation: SelectionOperation,
+  clearedEffortBefore: number,
+  outcome: SelectionOutcome
+): boolean {
+  return (
+    clearsEffortOnModelChange &&
+    operation.key === 'effort' &&
+    operation.identity < clearedEffortBefore &&
+    (outcome.kind === 'accepted' || outcome.kind === 'unknown')
+  )
+}
+
+function pruneOlderEffortOnModelAccept(
+  operation: SelectionOperation,
+  outcome: Extract<SelectionOutcome, { kind: 'accepted' }>,
+  operations: Map<number, SelectionOperation>,
+  terminal: Set<number>,
+  latest: Map<string, number>
+): number {
+  if (operation.key !== 'model' || outcome.options.effort !== undefined) {
+    return 0
+  }
+  const effortId = latest.get('effort')
+  const olderEffort = effortId !== undefined ? operations.get(effortId) : undefined
+  if (olderEffort?.outcome && olderEffort.identity < operation.identity) {
+    operations.delete(olderEffort.identity)
+    terminal.delete(olderEffort.identity)
+    latest.delete('effort')
+  }
+  return operation.identity
+}
+
+function shouldSupersedePendingPick(
+  previous: SelectionOperation,
+  key: string,
+  clearsEffortOnModelChange: boolean,
+  offers?: (key: string, value: string) => boolean
+): boolean {
+  return (
+    !previous.transmitted &&
+    !previous.outcome &&
+    (previous.key === key ||
+      (key === 'model' &&
+        ((clearsEffortOnModelChange && previous.key === 'effort') ||
+          (offers !== undefined && !offers(previous.key, previous.value)))))
+  )
+}
+
+function buildSelectionOverlay(
+  currentOperations: readonly SelectionOperation[],
+  modelOp: SelectionOperation | undefined,
+  clearedEffortBefore: number
+): Record<string, string> {
+  const cutoff = Math.max(modelOp?.identity ?? 0, clearedEffortBefore)
+  return Object.fromEntries(
+    currentOperations
+      .filter((op) => !(cutoff > 0 && op.key === 'effort' && op.identity < cutoff))
+      .map((op) => [
+        op.key,
+        op.outcome?.kind === 'accepted' ? (op.outcome.options[op.key] ?? op.value) : op.value
+      ])
+  )
+}
+
 /** Finite operation precedence above a queried host answer; no mutation reply installs a base. */
 export function createStructuredSessionSelectionController(
   remember: (picks: RememberedPicks) => void,
-  isCurrent: () => boolean = () => true
+  isCurrent: () => boolean = () => true,
+  options?: { clearsEffortOnModelChange?: boolean }
 ) {
+  const clearsEffortOnModelChange = options?.clearsEffortOnModelChange === true
   let sequence = 0
   let revision = 0
   let adopted = 0
+  let acceptedModelClearedEffortAt = 0
   const inFlight = new Set<Promise<SelectionOutcome>>()
   const operations = new Map<number, SelectionOperation>()
   const latest = new Map<string, number>()
@@ -63,7 +132,15 @@ export function createStructuredSessionSelectionController(
     if (operation.outcome) {
       return
     }
-    if (!isCurrent()) {
+    if (
+      !isCurrent() ||
+      shouldSupersedeSettledEffort(
+        clearsEffortOnModelChange,
+        operation,
+        acceptedModelClearedEffortAt,
+        outcome
+      )
+    ) {
       outcome = { kind: 'superseded' }
     }
     operation.outcome = outcome
@@ -86,6 +163,12 @@ export function createStructuredSessionSelectionController(
       terminalRevision = revision + 1
     }
     if (outcome.kind === 'accepted') {
+      if (clearsEffortOnModelChange) {
+        acceptedModelClearedEffortAt = Math.max(
+          acceptedModelClearedEffortAt,
+          pruneOlderEffortOnModelAccept(operation, outcome, operations, terminal, latest)
+        )
+      }
       const model =
         operation.key === 'model' ? (outcome.options.model ?? operation.model) : operation.model
       const value = decodeStructuredAgentSessionOptionValue(
@@ -172,12 +255,7 @@ export function createStructuredSessionSelectionController(
         }
       }
       for (const previous of currentOperations()) {
-        if (
-          !previous.transmitted &&
-          !previous.outcome &&
-          (previous.key === key ||
-            (key === 'model' && offers && !offers(previous.key, previous.value)))
-        ) {
+        if (shouldSupersedePendingPick(previous, key, clearsEffortOnModelChange, offers)) {
           settle(previous, { kind: 'superseded' })
         }
       }
@@ -209,11 +287,13 @@ export function createStructuredSessionSelectionController(
       return operation
     },
     overlay(): Record<string, string> {
-      return Object.fromEntries(
-        currentOperations().map((op) => [
-          op.key,
-          op.outcome?.kind === 'accepted' ? (op.outcome.options[op.key] ?? op.value) : op.value
-        ])
+      const modelOp = clearsEffortOnModelChange
+        ? operations.get(latest.get('model') ?? -1)
+        : undefined
+      return buildSelectionOverlay(
+        currentOperations(),
+        modelOp,
+        clearsEffortOnModelChange ? acceptedModelClearedEffortAt : 0
       )
     },
     current: (key: string) => operations.get(latest.get(key) ?? -1),
@@ -286,6 +366,7 @@ export function createStructuredSessionSelectionController(
       remembered.clear()
       terminal.clear()
       pendingCounts.clear()
+      acceptedModelClearedEffortAt = 0
       notify()
     }
   }
