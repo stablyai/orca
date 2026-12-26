@@ -52,18 +52,19 @@ export function foldStructuredAgentSubagentRoster(
       }
     }
   }
-  for (const item of items) {
-    const named = rosterAgentIds(item)
-    if (named === null) {
-      continue
-    }
-    for (const [agentId, held] of draft.next ?? roster) {
-      if (
-        held.rosterItemId === item.itemId &&
-        item.revision > held.rosterRevision &&
-        !named.has(agentId)
-      ) {
-        writable().delete(agentId)
+  if ((draft.next ?? roster).size > 0) {
+    for (const item of items) {
+      if (!isRootAgentJournalItem(item)) {
+        continue
+      }
+      let named: ReadonlySet<string> | undefined
+      for (const [agentId, held] of draft.next ?? roster) {
+        if (held.rosterItemId === item.itemId && item.revision > held.rosterRevision) {
+          named ??= rosterAgentIds(item)
+          if (!named.has(agentId)) {
+            writable().delete(agentId)
+          }
+        }
       }
     }
   }
@@ -114,12 +115,14 @@ export function foldStructuredAgentSubagentRoster(
   return next
 }
 
-function rosterAgentIds(item: AgentJournalRenderItem): ReadonlySet<string> | null {
+const EMPTY_ROSTER_AGENT_IDS: ReadonlySet<string> = new Set()
+
+function rosterAgentIds(item: AgentJournalRenderItem): ReadonlySet<string> {
   if (!isRootAgentJournalItem(item) || item.body.kind !== 'message') {
-    return null
+    return EMPTY_ROSTER_AGENT_IDS
   }
   const named = item.body.blocks.flatMap(namedSubagents)
-  return named.length === 0 ? null : new Set(named.map((agent) => agent.id))
+  return named.length === 0 ? EMPTY_ROSTER_AGENT_IDS : new Set(named.map((agent) => agent.id))
 }
 
 export function foldStructuredAgentSubagentRosterPage(
