@@ -27,13 +27,16 @@ import {
   type MarkdownPreviewDocumentMatch
 } from './markdown-preview-document-types'
 
+function hasMermaidLabel(classes: string): boolean {
+  return classes.includes('language-mermaid') || /^language-mermaid(?:,|$)/i.test(classes)
+}
+
 function collectTextNodes(node: Root | Root['children'][number], values: string[]): void {
   if (
     node.type === 'element' &&
     (node.tagName === 'math' ||
       node.tagName === 'svg' ||
-      (node.tagName === 'code' &&
-        node.properties.className?.toString().includes('language-mermaid')))
+      (node.tagName === 'code' && hasMermaidLabel(node.properties.className?.toString() ?? '')))
   ) {
     return
   }

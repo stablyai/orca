@@ -4,18 +4,13 @@ import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-sc
 import { settingsFileStatusSchema } from './schemas/telemetry-settings-file-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
 import { codexHistoryCopiesCleanupSchema } from './schemas/telemetry-codex-history-copies-event-schemas'
-import {
-  onboardingLanguagePickerOpenedSchema,
-  onboardingLanguageChangedSchema,
-  onboardingLanguageRequestedSchema
-} from './schemas/telemetry-onboarding-language-schemas'
+import * as onboardingLanguage from './schemas/telemetry-onboarding-language-schemas'
 import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usage-schema'
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
 import { legacyJournalRetirementTelemetrySchema } from './schemas/telemetry-legacy-journal-retirement-schema'
-import {
-  chatHistoryCleanupRunSchema,
-  deletedChatsDiscardSchema
-} from './schemas/telemetry-deleted-chats-event-schemas'
+import { botOutcomeEventSchemas } from './schemas/telemetry-bot-outcome-schemas'
+import { gitPackRepackSchema } from './schemas/telemetry-git-repack-event-schema'
+import * as deletedChats from './schemas/telemetry-deleted-chats-event-schemas'
 import {
   agentDashboardActiveSchema,
   agentDashboardEnabledSchema,
@@ -25,8 +20,9 @@ import {
   agentErrorSchema,
   agentPromptSentSchema,
   agentStartedSchema,
+  terminalAgentWakeOutcomeSchema,
   activityBarPositionChangedSchema,
-  appLaunchEventSchemas,
+  appEventSchemas,
   appStarredOrcaSchema,
   featureInteractionUsageBucketReachedSchema,
   repoAddedSchema,
@@ -63,15 +59,15 @@ import {
 import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
-  editorExternalChangeConflictActionSchema,
-  editorExternalChangeConflictShownSchema,
   setupGuideClosedSchema,
   setupGuideOpenedSchema,
   setupGuideStepCompletedSchema,
   terminalPaneSplitSchema,
   toastActionOverModalSchema
 } from './schemas/telemetry-feature-education-event-schemas'
+import { workflowOutcomeEventSchemas } from './schemas/telemetry-workflow-outcome-schemas'
 import {
+  botItemRestoreOutcomeSchema,
   chatUiFeatureTipActionSchema,
   chatUiFeatureTipExposureSchema,
   agentDefaultSurfaceChangedSchema,
@@ -147,13 +143,15 @@ import {
   wslMoveOrchestratorSchema,
   wslMoveSchema
 } from './schemas/telemetry-wsl-move-event-schemas'
+import { agentHookEventSchemas as agentHookControlsEventSchemas } from './schemas/telemetry-agent-hook-controls-event-schemas'
+import { orchestrationOutcomeEventSchemas } from './schemas/telemetry-orchestration-outcome-event-schemas'
 
 // Breaking payload changes require a new event name to keep historical rows distinguishable; optional additions are safe.
 export const eventSchemas = {
   agent_dashboard_active: agentDashboardActiveSchema,
   agent_dashboard_enabled: agentDashboardEnabledSchema,
   agent_dashboard_opened: agentDashboardOpenedSchema,
-  ...appLaunchEventSchemas,
+  ...appEventSchemas,
   activity_bar_position_changed: activityBarPositionChangedSchema,
   app_starred_orca: appStarredOrcaSchema,
   star_nag_outcome: starNagOutcomeEventSchema,
@@ -178,7 +176,9 @@ export const eventSchemas = {
   agent_started: agentStartedSchema,
   agent_prompt_sent: agentPromptSentSchema,
   agent_error: agentErrorSchema,
+  terminal_agent_wake_outcome: terminalAgentWakeOutcomeSchema,
   ...agentHookEventSchemas,
+  ...agentHookControlsEventSchemas,
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
@@ -209,6 +209,7 @@ export const eventSchemas = {
   app_rail_intro_action: appRailSchemas.appRailIntroActionSchema,
 
   ...nativeChatEventSchemas,
+  bot_item_restore_outcome: botItemRestoreOutcomeSchema,
   mobile_session_opened: mobileSessionOpenedSchema,
 
   telemetry_opted_in: telemetryOptedInSchema,
@@ -232,9 +233,9 @@ export const eventSchemas = {
   feature_wall_feature_selected: featureWallFeatureSelectedSchema,
   feature_wall_docs_clicked: featureWallDocsClickedSchema,
 
-  onboarding_language_picker_opened: onboardingLanguagePickerOpenedSchema,
-  onboarding_language_changed: onboardingLanguageChangedSchema,
-  onboarding_language_requested: onboardingLanguageRequestedSchema,
+  onboarding_language_picker_opened: onboardingLanguage.onboardingLanguagePickerOpenedSchema,
+  onboarding_language_changed: onboardingLanguage.onboardingLanguageChangedSchema,
+  onboarding_language_requested: onboardingLanguage.onboardingLanguageRequestedSchema,
   onboarding_started: onboardingStartedSchema,
   onboarding_step_viewed: onboardingStepViewedSchema,
   onboarding_step_completed: onboardingStepCompletedSchema,
@@ -264,13 +265,13 @@ export const eventSchemas = {
   terminal_pane_split: terminalPaneSplitSchema,
   toast_action_over_modal: toastActionOverModalSchema,
 
-  editor_external_change_conflict_shown: editorExternalChangeConflictShownSchema,
-  editor_external_change_conflict_action: editorExternalChangeConflictActionSchema,
+  ...workflowOutcomeEventSchemas,
 
   ssh_remote_runtime_resolved: sshRemoteRuntimeResolvedSchema,
   ssh_host_server_decided: sshHostServer.sshHostServerDecidedSchema,
   ssh_host_server_conversion: sshHostServer.sshHostServerConversionSchema,
   ssh_host_server_deploy_failed: sshHostServer.sshHostServerDeployFailedSchema,
+  ssh_host_server_runtime: sshHostServer.sshHostServerRuntimeSchema,
   ...remoteOutcomesEventSchemas,
   agent_share_failed: agentShareFailedSchema,
   ssh_host_server_legacy_relay_bridge: sshHostServer.sshHostServerLegacyRelayBridgeSchema,
@@ -283,8 +284,10 @@ export const eventSchemas = {
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
   legacy_journal_retirement: legacyJournalRetirementTelemetrySchema,
-  chat_history_cleanup_run: chatHistoryCleanupRunSchema,
-  deleted_chats_discard: deletedChatsDiscardSchema,
+  chat_history_cleanup_run: deletedChats.chatHistoryCleanupRunSchema,
+  deleted_chats_discard: deletedChats.deletedChatsDiscardSchema,
+
+  git_pack_repack: gitPackRepackSchema,
 
   plugin_installed: pluginInstalledSchema,
 
@@ -293,6 +296,8 @@ export const eventSchemas = {
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
 
   ...automaticAccountSwitchEventSchemas,
+  ...botOutcomeEventSchemas,
   ...browserExtensionsEventSchemas,
-  ...agentHookLifecycleEventSchemas
+  ...agentHookLifecycleEventSchemas,
+  ...orchestrationOutcomeEventSchemas
 } as const

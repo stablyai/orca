@@ -16,7 +16,7 @@ import {
   isWindowsExtensionlessPath
 } from './executable-names'
 
-export { getExecutableNames, isSpawnableCommand, isWindowsExtensionlessPath }
+export { cliInstallDirectories, getExecutableNames, isSpawnableCommand, isWindowsExtensionlessPath }
 
 export type ResolveCommandOptions = {
   pathEnv?: string | null
@@ -38,7 +38,7 @@ export function normalizePathEntry(platform: NodeJS.Platform, entry: string): st
   return platform === 'win32' ? stripWindowsPathQuotes(entry.trim()).trim() : entry
 }
 
-function splitPath(
+export function splitPath(
   pathEnv: string | null | undefined,
   platform: NodeJS.Platform,
   pathDelimiter: string = platform === 'win32' ? ';' : ':'
@@ -106,7 +106,7 @@ export function envWithPathRelativeTo<T extends Record<string, string | undefine
   return key ? { ...env, [key]: pathEnvRelativeTo(env[key], cwd) } : env
 }
 
-function* firstRunnable(
+export function* firstRunnable(
   platform: NodeJS.Platform,
   directories: string[],
   executableNames: string[]
@@ -247,7 +247,7 @@ export function expandHomeArgs(args: readonly string[], homePath?: string): stri
   )
 }
 
-/** `resolveCliCommands`' walk: each command's path, or its name when none is found. Run with
+/** Each command's path, or its name when none is found. Run with
  *  cli-fs-reads. */
 export function* cliCommandsLookup(
   commandNames: readonly string[],
@@ -281,21 +281,6 @@ export function* cliCommandsLookup(
   }
 
   return resolved
-}
-
-export function resolveCliCommands(
-  commandNames: readonly string[],
-  options: ResolveCommandOptions = {}
-): Map<string, string> {
-  return runCliFsReadsSync(cliCommandsLookup(commandNames, options))
-}
-
-export function resolveCodexCommand(options: ResolveCommandOptions = {}): string {
-  return resolveCliCommand('codex', options)
-}
-
-export function resolveClaudeCommand(options: ResolveCommandOptions = {}): string {
-  return resolveCliCommand('claude', options)
 }
 
 /** Pair resolved script CLIs with sibling Node on PATH to preserve their installed native-module ABI (#10932).

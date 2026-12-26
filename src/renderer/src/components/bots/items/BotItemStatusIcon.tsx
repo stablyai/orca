@@ -4,7 +4,7 @@
 // Canceled a slashed circle.
 import { CircleCheck, CircleSlash } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { BotItemStatus } from '../../../../../shared/bots/bot-items'
+import type { BotItemStatus } from '../../../../../shared/bots/items/bot-items'
 
 // Every default glyph shares one 10 px box and 2 px stroke; the header picker menu uses 12 px and a
 // unified 1.5 px stroke (3 SVG units in viewBox 24, via inline style so it beats [&_svg]:stroke-[1.5]).

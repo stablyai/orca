@@ -30,9 +30,10 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import type { UsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import type { UISliceCore } from './ui-slice-contract-core'
-import type { BotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
-import type { BotChatFold } from '../../../../../shared/bots/bot-chat-tree'
-import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
+import type { BotSidebarView } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
+import type { BotChatFold } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
+import type { BotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope'
+import type { BotItemActivityMark } from '../../../../../shared/bots/items/bot-item-activity-marks'
 
 export type UISlicePreferences = {
   gitGraphFiltersByWorktree?: PersistedUIState['gitGraphFiltersByWorktree']
@@ -77,6 +78,9 @@ export type UISlicePreferences = {
   botChatFold: (hostId: string, botId: string, chatId: string) => BotChatFold | undefined
   /** Null clears the manual choice, so the chat folds by its default again. */
   setBotChatFold: (hostId: string, botId: string, chatId: string, fold: BotChatFold | null) => void
+  /** Groups whose Items tab was left on Everywhere, by `botRefKey`; the rest show their own work. */
+  botGroupItemsEverywhere: readonly string[]
+  setBotGroupItemsScope: (groupKey: string, scope: BotGroupItemsScope) => void
   /** Activity's marks on bots' Needs you items, keyed by `botItemActivityMarkKey`. */
   botItemActivityMarks: Record<string, BotItemActivityMark>
   /** Null deletes a mark; the rest replace theirs whole. */
@@ -120,9 +124,12 @@ export type UISlicePreferences = {
   agentsShowSearch: boolean
   setAgentsShowSearch: (v: boolean) => void
   agentsReadFilter: ThreadReadFilter
+  agentsReadFilterStartupState: 'pending' | 'overridden' | 'settled'
   setAgentsReadFilter: (v: ThreadReadFilter) => void
   agentsGroupBy: ActivityGroupBy
   setAgentsGroupBy: (v: ActivityGroupBy) => void
+  agentsCollapsedGroups: ReadonlySet<string>
+  toggleAgentsCollapsedGroup: (key: string) => void
   /** Activity inbox status filter; kept while Activity is closed so reopening it shows the same filter. */
   activityInboxStatusFilter: ActivityInboxStatusFilter
   setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void
@@ -160,6 +167,9 @@ export type UISlicePreferences = {
   /** Transient: the in-window Agent Dashboard companion drawer is open. Not persisted. */
   agentDashboardDrawerOpen: boolean
   setAgentDashboardDrawerOpen: (open: boolean) => void
+  /** Transient: workspace of the agent open in the drawer's dialog, or null. */
+  agentDashboardDialogWorktreeId: string | null
+  setAgentDashboardDialogWorktreeId: (worktreeId: string | null) => void
   statusBarItems: StatusBarItem[]
   toggleStatusBarItem: (item: StatusBarItem) => void
   statusBarVisible: boolean

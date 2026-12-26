@@ -52,12 +52,14 @@ export function resolveCommitMessageSettings(
   settings: Parameters<typeof resolveSourceControlAiForOperation>[0]['settings'],
   discoveryHostKey = LOCAL_COMMIT_MESSAGE_HOST_KEY,
   operation: AiTextOperation = 'commitMessage',
-  repo?: Pick<Repo, 'sourceControlAi'> | null
+  repo?: Pick<Repo, 'sourceControlAi'> | null,
+  workspaceAgent?: string
 ): ResolveCommitMessageSettingsResult {
   const resolved = resolveSourceControlAiForOperation({
     settings,
     repo,
     operation,
+    workspaceAgent,
     discoveryHostKey
   })
   return resolved.ok ? { ok: true, params: resolved.value.params } : resolved
@@ -76,7 +78,7 @@ export async function discoverCommitMessageModelsLocal(
     backslash: commandBackslashMode({ kind: 'local', cwd: cwd ?? '', wslDistro }),
     spawnAgent: spawnSourceControlAgent
   }
-  // Pickers list models on open, which is not a start: a stopped distro keeps its seed list (E9).
+  // Pickers list models on open, which is not a start: a stopped distro keeps its seed list.
   const refusal = async () => (wslDistro ? wslDiscoveryRefusal(wslDistro) : null)
   const readsOmpScope = agentId === 'omp' && cwd !== undefined && !(await refusal())
   const listing = discoverModelsWithHostCache(

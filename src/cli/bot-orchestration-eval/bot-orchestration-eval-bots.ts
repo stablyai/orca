@@ -9,7 +9,7 @@ import {
   soulSpecialty,
   type BotRosterEntry
 } from '../../shared/bot-roster'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import { errorMessage } from '../../shared/errors/error-message'
 import {
   BOT_REQUEST_TYPE_REFUSAL,
@@ -17,14 +17,14 @@ import {
   botRequestRefusal,
   isBotRequestPurpose,
   type BotRequestPurpose
-} from '../../main/bots/bot-request-policy'
+} from '../../main/bots/requests/bot-request-policy'
 import {
   botAnswerView,
   botRequestSentNext,
   botRequestUnansweredText,
   botRequestView,
   type BotRequestRecord
-} from '../../main/bots/bot-request-view'
+} from '../../main/bots/requests/bot-request-view'
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 import { OWNER_SLACK_ID } from '../bot-automation-eval/bot-automation-eval-slack'
 import type { StandInIo } from './bot-orchestration-eval-orca'

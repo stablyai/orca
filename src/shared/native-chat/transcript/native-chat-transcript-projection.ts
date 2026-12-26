@@ -9,7 +9,7 @@ import { automationRunCoversWaitEnded } from '../../automations/automation-run-m
 import { nativeChatSavedAutomationDrawsWebhookCard } from './bot-chat/native-chat-bot-chat-rows'
 import { supersededWebhookRow, supersededWebhookRows } from './native-chat-webhook-card-supersede'
 import type { WaitEnding } from '../../automation-once'
-import type { BotAutomationFacts } from '../../bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../../bots/automations/bot-automation-rows'
 import { foldToolMessages } from '../tools/native-chat-tool-fold'
 import { foldSubagentItems } from './subagents/native-chat-subagent-items'
 import {
