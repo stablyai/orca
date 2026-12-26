@@ -1,9 +1,9 @@
 import { translate } from '@/i18n/i18n'
-import { resolveAgentTypeFromTerminalTitle } from '@/components/sidebar/workspace-card/activity/worktree-title-derived-agent-rows'
+import { resolveAgentTypeFromTerminalTitle } from '@/lib/workspace/activity/worktree-title-derived-agent-rows'
 import {
   processReadAgent,
   type TitleDerivedPaneForeground
-} from '@/components/sidebar/workspace-card/activity/title-derived-pane-agent-identity'
+} from '@/lib/workspace/activity/title-derived-pane-agent-identity'
 import { collectLeafIdsInReplayCreationOrder } from '@/lib/terminal/layout/terminal-layout-leaf-traversal'
 import { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
 import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'

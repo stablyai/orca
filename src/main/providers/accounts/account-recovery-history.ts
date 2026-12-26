@@ -8,7 +8,10 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import {
+  CLAUDE_NON_SUBSCRIPTION_ENV,
+  isNonSubscriptionEnvInUse
+} from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
 
 type RecoveryHistory = 'blocked' | 'reachable' | { projects: string }
@@ -68,7 +71,8 @@ export function initialSwitchStop(provider: string, env: NodeJS.ProcessEnv, past
   if (pastFloor) {
     return 'person_or_newer_work'
   }
-  return provider === 'claude' && CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => env[name]?.trim())
+  return provider === 'claude' &&
+    CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => isNonSubscriptionEnvInUse(name, env[name]))
     ? 'external_login'
     : 'unnamed'
 }
@@ -87,7 +91,7 @@ export async function hasClaudeNonSubscriptionSettingsEnv(configDir: string): Pr
         const value: unknown = Object.hasOwn(env, key)
           ? Object.getOwnPropertyDescriptor(env, key)?.value
           : null
-        return typeof value === 'string' ? value.trim().length > 0 : value != null
+        return isNonSubscriptionEnvInUse(key, value)
       })
     )
   } catch {

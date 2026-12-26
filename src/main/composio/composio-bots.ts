@@ -8,7 +8,7 @@ import {
   type ComposioConnections,
   type ComposioStatus
 } from '../../shared/composio/composio-apps'
-import type { BotToolsHome } from '../bots/bot-tools-host'
+import type { BotToolsHome } from '../bots/tools/bot-tools-host'
 import { removeBotTool } from '../bots/tools/bot-tools-removal'
 import { readBotToolServers } from '../bots/tools/bot-tools-file'
 import { ComposioApi } from './composio-api'
