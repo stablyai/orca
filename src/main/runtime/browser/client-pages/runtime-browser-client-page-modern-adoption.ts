@@ -76,7 +76,6 @@ export function admitModernAdoptions(
             }
             if (outcome === 'published') {
               published.push(inventory.browserPageId)
-              options.onOpenerPublished?.(inventory.browserPageId, inventory.pageHostGeneration)
             }
             if (outcome === 'published' || outcome === 'retained-clean' || outcome === 'disposed') {
               remaining.delete(inventory.browserPageId)

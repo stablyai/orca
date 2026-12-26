@@ -11,7 +11,6 @@ import {
   BrowserClientAutomationCommand,
   BrowserClientAutomationResult as BrowserClientHostCommandResult
 } from './browser-client-automation-protocol'
-import { BrowserClientPopupPageId } from './browser-client-popup-protocol'
 import {
   BrowserClientHostGeneration as Generation,
   BrowserClientHostIdentity as Identity,
@@ -106,13 +105,6 @@ const BrowserClientHostRestorePageCommand = lazyZodSchema(() =>
   })
 )
 
-const BrowserClientHostClosePopupCommand = lazyZodSchema(() =>
-  z.object({
-    type: z.literal('closePopup'),
-    popupPageId: BrowserClientPopupPageId
-  })
-)
-
 export const BrowserClientHostPageCommand = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
     BrowserClientProfileSwitchCommand,
@@ -121,7 +113,6 @@ export const BrowserClientHostPageCommand = lazyZodSchema(() =>
     BrowserClientHostReclaimPageCommand,
     BrowserClientHostClosePageCommand,
     BrowserClientHostRestorePageCommand,
-    BrowserClientHostClosePopupCommand,
     BrowserClientAutomationCommand
   ])
 )
@@ -134,8 +125,7 @@ export const BrowserClientHostCommandEvent = lazyZodSchema(() =>
     if (
       event.command.type === 'createPage' ||
       event.command.type === 'navigate' ||
-      event.command.type === 'automation' ||
-      event.command.type === 'closePopup'
+      event.command.type === 'automation'
     ) {
       return
     }

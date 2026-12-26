@@ -1,10 +1,20 @@
+import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import type { BrowserRouteViewer } from '../../routing/sessions/browser-route-session-policy'
 import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-host-keys'
 import { recordClientHostViewer } from './paired-runtime-browser-client-host-viewers'
 import { publishClientHostLost } from './paired-runtime-browser-client-host-loss'
 import path from 'node:path'
-import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { PRODUCTION_BROWSER_CLIENT_HOST_CAPABILITIES } from './browser-client-host-capabilities'
+import {
+  BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
+  BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
+  BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY
+} from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import { BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
+import {
+  BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
+  BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY,
+  type BrowserClientHostLeaseAuthority
+} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   getPreferredPairedRuntimeConnection,
@@ -79,8 +89,6 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
     viewer: BrowserRouteViewer
   }
 
-const BROWSER_CLIENT_POPUP_STATE_REQUEST_TIMEOUT_MS = 30_000
-
 const browserClientHosts =
   new PairedRuntimeBrowserClientHostRegistry<ProductionBrowserClientHostStart>({
     createComposition: (input, { onActivitySettled }) => {
@@ -89,7 +97,6 @@ const browserClientHosts =
       const stagingRoot = browserClientFileStagingRoot(input.environmentId)
       const uploadStaging = new BrowserClientUploadStaging(path.join(stagingRoot, 'uploads'))
       let executor: BrowserClientPageCommandExecutor | null = null
-      let activeHost: PairedRuntimeBrowserClientHost | null = null
       const downloadRelay = new BrowserClientDownloadRelay({
         stagingRoot: path.join(stagingRoot, 'downloads'),
         hostLabel: input.environmentLabel,
@@ -105,7 +112,6 @@ const browserClientHosts =
       const releaseViewer = recordClientHostViewer(input.environmentId, input.viewer)
       return new PairedRuntimeBrowserClientHostComposition({
         onClosing: () => {
-          activeHost = null
           releaseViewer()
           routes.release()
         },
@@ -136,35 +142,42 @@ const browserClientHosts =
             onPageUnavailable: (browserPageId, generation) =>
               whenBrowserClientPageRendererAvailable(() =>
                 onPageUnavailable(browserPageId, generation)
-              ),
-            onPopupState: (params) => {
-              if (!activeHost?.popupStateNegotiated) {
-                return
-              }
-              void activeHost
-                .sendPopupStateRequest(params, BROWSER_CLIENT_POPUP_STATE_REQUEST_TIMEOUT_MS)
-                .catch(() => undefined)
-            }
+              )
           })
           return executor
         },
-        createHost: (next, callbacks) => {
+        createHost: (
+          next,
+          { handler, getPageInventory, onAuthority, onTransportLost, onReconnected, onError }
+        ) => {
           const host = new PairedRuntimeBrowserClientHost({
             environmentId: input.environmentId,
             connection: next.connection,
             authorityRuntimeId: next.authorityRuntimeId,
             browserHostClientId: getBrowserClientHostId(),
-            hostCapabilities: PRODUCTION_BROWSER_CLIENT_HOST_CAPABILITIES,
+            hostCapabilities: [
+              'webview',
+              BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
+              BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY,
+              BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY,
+              BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
+              BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
+              BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY,
+              BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY
+            ],
+            handler,
             acquireInitialization: (event) => executor?.acquireInitialization(event),
+            getPageInventory,
             pageReconciliationProtocolVersion: 1,
             fileChannelProtocolVersion: 1,
-            ...callbacks,
+            onAuthority,
+            onTransportLost,
             onReconnected: (authority) => {
-              callbacks.onReconnected(authority)
+              onReconnected(authority)
               executor?.pageMetadata.sendUnsent()
-            }
+            },
+            onError
           })
-          activeHost = host
           fileChannel.bind(host)
           pageMetadata.bind(host)
           return host

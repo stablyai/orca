@@ -5,8 +5,7 @@ import {
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
-  BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
-  BROWSER_CLIENT_POPUP_STATE_RUNTIME_CAPABILITY
+  BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
 } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { subscribePreparedRemoteRuntimeTransport } from '../../../ipc/runtime-environments/shared-host-folder-scope'
 import type {
@@ -14,11 +13,7 @@ import type {
   RemoteRuntimeTransportSubscriptionCallbacks
 } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
-import {
-  browserHostLeaseAuthorityFromReady,
-  createBrowserClientHostAttachRequest,
-  matchesOptionalLeaseProtocol
-} from '../lifecycle/browser-client-host-attach-request'
+import { createBrowserClientHostAttachRequest } from '../lifecycle/browser-client-host-attach-request'
 import { isOrcadIdleStopClose } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import {
   browserHostLeaseIdleCapabilities,
@@ -26,7 +21,6 @@ import {
   browserHostLeaseIdleStoppedError
 } from './browser-host-lease-idle-stop'
 import { sameBrowserClientHostLeaseAuthority } from '../commands/browser-client-host-command-authority'
-import type { BrowserClientPopupStateSnapshot } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
 import type { PairedRuntimeBrowserHostLeaseOptions } from './paired-runtime-browser-host-lease-options'
 
 type PairedRuntimeBrowserHostLeaseConnectionOptions = {
@@ -34,10 +28,7 @@ type PairedRuntimeBrowserHostLeaseConnectionOptions = {
   reconnect: boolean
   timeoutMs: number
   expectedAuthority: BrowserClientHostLeaseAuthority | null
-  onReady(
-    authority: BrowserClientHostLeaseAuthority,
-    attachedPopups?: readonly BrowserClientPopupStateSnapshot[]
-  ): void
+  onReady(authority: BrowserClientHostLeaseAuthority): void
   onCommand(command: BrowserClientHostCommandEvent, rejectReady: (error: Error) => void): void
   onFailure(connection: PairedRuntimeBrowserHostLeaseConnection, error: Error): void
   onCleanupError(error: Error): void
@@ -97,7 +88,6 @@ export class PairedRuntimeBrowserHostLeaseConnection {
               ...(this.options.lease.subscription?.clientCapabilities ?? []),
               BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
               BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
-              BROWSER_CLIENT_POPUP_STATE_RUNTIME_CAPABILITY,
               ...browserHostLeaseIdleCapabilities(environmentId)
             ]
           }
@@ -211,29 +201,25 @@ export class PairedRuntimeBrowserHostLeaseConnection {
       return
     }
     if (
-      !matchesOptionalLeaseProtocol(
+      !matchesOptionalProtocol(
         ready.pageCommandProtocolVersion,
         request.pageCommandProtocolVersion
       ) ||
-      !matchesOptionalLeaseProtocol(
+      !matchesOptionalProtocol(
         ready.pageInventoryProtocolVersion,
         request.pageInventoryProtocolVersion
       ) ||
-      !matchesOptionalLeaseProtocol(
+      !matchesOptionalProtocol(
         ready.leaseReconnectProtocolVersion,
         request.leaseReconnectProtocolVersion
       ) ||
-      !matchesOptionalLeaseProtocol(
+      !matchesOptionalProtocol(
         ready.pageReconciliationProtocolVersion,
         request.pageReconciliationProtocolVersion
       ) ||
-      !matchesOptionalLeaseProtocol(
+      !matchesOptionalProtocol(
         ready.fileChannelProtocolVersion,
         request.fileChannelProtocolVersion
-      ) ||
-      !matchesOptionalLeaseProtocol(
-        ready.popupStateProtocolVersion,
-        request.popupStateProtocolVersion
       ) ||
       (ready.fileChannelProtocolVersion === 1 && ready.pageCommandProtocolVersion !== 1) ||
       (ready.leaseReconnectProtocolVersion === 1 && ready.pageInventoryProtocolVersion !== 1) ||
@@ -248,7 +234,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
       this.fail(new Error('Browser host command result transport unavailable'))
       return
     }
-    const authority = browserHostLeaseAuthorityFromReady(this.options.lease, ready)
+    const authority = browserHostLeaseAuthority(this.options.lease, ready)
     if (
       this.options.expectedAuthority &&
       !sameBrowserClientHostLeaseAuthority(this.options.expectedAuthority, authority)
@@ -257,7 +243,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
       return
     }
     try {
-      this.options.onReady(authority, request.params.popupInventory)
+      this.options.onReady(authority)
     } catch (error) {
       this.fail(asError(error))
       return
@@ -289,6 +275,37 @@ export class PairedRuntimeBrowserHostLeaseConnection {
       this.readyTimeout = null
     }
   }
+}
+
+function browserHostLeaseAuthority(
+  options: PairedRuntimeBrowserHostLeaseOptions,
+  ready: Extract<ReturnType<typeof BrowserClientHostEvent.parse>, { type: 'ready' }>
+): BrowserClientHostLeaseAuthority {
+  return Object.freeze({
+    authorityRuntimeId: options.authorityRuntimeId,
+    authorityEpoch: ready.authorityEpoch,
+    browserHostClientId: options.browserHostClientId,
+    browserHostGeneration: ready.browserHostGeneration,
+    ...(ready.pageCommandProtocolVersion
+      ? { pageCommandProtocolVersion: ready.pageCommandProtocolVersion }
+      : {}),
+    ...(ready.pageInventoryProtocolVersion
+      ? { pageInventoryProtocolVersion: ready.pageInventoryProtocolVersion }
+      : {}),
+    ...(ready.leaseReconnectProtocolVersion
+      ? { leaseReconnectProtocolVersion: ready.leaseReconnectProtocolVersion }
+      : {}),
+    ...(ready.pageReconciliationProtocolVersion
+      ? { pageReconciliationProtocolVersion: ready.pageReconciliationProtocolVersion }
+      : {}),
+    ...(ready.fileChannelProtocolVersion
+      ? { fileChannelProtocolVersion: ready.fileChannelProtocolVersion }
+      : {})
+  })
+}
+
+function matchesOptionalProtocol(actual: 1 | undefined, requested: 1 | undefined): boolean {
+  return actual === undefined || actual === requested
 }
 
 function asError(error: unknown): Error {

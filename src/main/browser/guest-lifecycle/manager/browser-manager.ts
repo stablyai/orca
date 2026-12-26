@@ -289,10 +289,6 @@ export class BrowserManager {
     this.parts.popups.reportRouteGuestPopupBlocked(input)
   }
 
-  reportRouteGuestPopupOpened(input: { openerWebContentsId: number; url: string }): void {
-    this.parts.popupWindows.reportRouteGuestPopupOpened(input)
-  }
-
   notifyPermissionDenied(args: {
     guestWebContentsId: number
     permission: string

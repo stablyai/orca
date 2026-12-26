@@ -111,10 +111,6 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
       true
   setRuntimeBrowserCommandsFactory(
     (host) => {
-      host.getRuntimeBrowserPageRegistry().setLocalPopupConflictDetector?.({
-        hasLocalEngine: engineAvailable,
-        hasLocalPopupId: () => false
-      })
       let commands: RuntimeBrowserCommands | undefined
       const target: RuntimeBrowserCommands = Object.create(null)
       return new Proxy(target, {

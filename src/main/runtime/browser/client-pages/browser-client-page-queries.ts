@@ -1,7 +1,6 @@
 import { browserUnavailableError } from '../installation/runtime-browser-commands-factory'
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
-import { clientHostedPopupSwitchError } from './browser-client-page-close'
 import { BrowserError } from '../../../browser/browser-error'
 import type {
   BrowserTabInfo,
@@ -14,10 +13,7 @@ import {
   resolveBrowserPageIdFromTabBar,
   type BrowserTabBarEntry
 } from '../tabs/browser-tab-listing'
-import type {
-  RuntimeBrowserClientPage,
-  RuntimeBrowserClientPopup
-} from './runtime-browser-page-registry'
+import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 
 type BrowserProfileLabel = { id: string; label: string }
@@ -55,14 +51,12 @@ export class BrowserClientPageQueries {
 
   /** A teammate's own list's rows (`withOwnTabList`): its client pages alone, no engine tab. */
   async browserOwnListTabs(list: string): Promise<BrowserTabListResult> {
-    const registry = this.host.getRuntimeBrowserPageRegistry()
-    const pages = registry.pagesOf(list)
-    const popups = registry.popups?.forPages(pages) ?? []
+    const pages = this.host.getRuntimeBrowserPageRegistry().pagesOf(list)
     return {
-      tabs: [
-        ...pages.map((page) => clientPageTabRow(page, this.profileFor(page.browserProfileId))),
-        ...popups.map((popup) => clientPopupTabRow(popup, this.profileFor(popup.browserProfileId)))
-      ].map((tab, index) => ({ ...tab, index }))
+      tabs: pages.map((page, index) => ({
+        ...clientPageTabRow(page, this.profileFor(page.browserProfileId)),
+        index
+      }))
     }
   }
 
@@ -81,11 +75,8 @@ export class BrowserClientPageQueries {
       params.workspaceId ??
       (params.worktree ? (await this.host.resolveBrowserWorkspace(params.worktree)).id : undefined)
     const registry = this.host.getRuntimeBrowserPageRegistry()
-    const named = params.page
-      ? (registry.getPage(params.page) ?? registry.popups?.getOpener(params.page))
-      : undefined
+    const named = params.page ? registry.getPage(params.page) : undefined
     const pages = registry.pagesNamed(named, workspaceId)
-    const popups = registry.popups?.forPages(pages) ?? []
     const clientPageActive = pages.some((page) => page.active)
     const engineTabs = this.engine
       ? (await this.engine.list({ worktree: params.worktree })).tabs.map((tab) => ({
@@ -104,8 +95,7 @@ export class BrowserClientPageQueries {
           this.profileFor(page.browserProfileId),
           barTabIds.get(page.browserPageId)
         )
-      ),
-      ...popups.map((popup) => clientPopupTabRow(popup, this.profileFor(popup.browserProfileId)))
+      )
     ]
     return { tabs: tabs.map((tab, index) => ({ ...tab, index })) }
   }
@@ -116,11 +106,9 @@ export class BrowserClientPageQueries {
     workspaceId: string | undefined
   ): { resolvedPage: string; tabBar?: readonly BrowserTabBarEntry[] } {
     const bridge = this.host.getAgentBrowserBridge()
-    const registry = this.host.getRuntimeBrowserPageRegistry()
     if (
       bridge?.getRegisteredPageWebContentsId(page, workspaceId) !== undefined ||
-      registry.getPage(page) !== undefined ||
-      registry.popups?.get(page) !== undefined
+      this.host.getRuntimeBrowserPageRegistry().getPage(page) !== undefined
     ) {
       return { resolvedPage: page }
     }
@@ -156,8 +144,7 @@ export class BrowserClientPageQueries {
       params.page,
       explicitWorkspaceId
     )
-    const registry = this.host.getRuntimeBrowserPageRegistry()
-    const page = registry.getPage(resolvedPage) ?? registry.popups?.getOpener(resolvedPage)
+    const page = this.host.getRuntimeBrowserPageRegistry().getPage(resolvedPage)
     const workspaceId =
       explicitWorkspaceId ?? (page ? toWireWorkspaceId(page.workspaceId) : undefined)
     const worktree = params.worktree ?? (workspaceId ? `id:${workspaceId}` : undefined)
@@ -220,9 +207,6 @@ export class BrowserClientPageQueries {
       : (params.index ?? -1)
     const selected = listed.tabs[switched]
     const pages = this.host.getRuntimeBrowserPageRegistry()
-    if (selected && pages.popups?.get(selected.browserPageId)) {
-      throw clientHostedPopupSwitchError(selected.browserPageId)
-    }
     const page = selected ? pages.getPage(selected.browserPageId) : undefined
     if (page) {
       pages.activatePage(page.browserPageId, page.placement, activeRpcBrowserPagePicker())
@@ -281,25 +265,6 @@ function clientPageTabRow(
     worktreeId: toWireWorkspaceId(page.workspaceId),
     profileId: profile.id,
     profileLabel: profile.label
-  }
-}
-
-function clientPopupTabRow(
-  popup: RuntimeBrowserClientPopup,
-  profile: BrowserProfileLabel
-): BrowserTabInfo {
-  return {
-    browserPageId: popup.browserPageId,
-    index: 0,
-    url: popup.url,
-    title: popup.title,
-    active: false,
-    loadError: null,
-    certificateFailure: null,
-    worktreeId: toWireWorkspaceId(popup.workspaceId),
-    profileId: profile.id,
-    profileLabel: profile.label,
-    openerBrowserPageId: popup.openerBrowserPageId
   }
 }
 

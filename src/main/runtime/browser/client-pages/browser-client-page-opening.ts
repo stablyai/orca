@@ -74,16 +74,6 @@ export async function createBrowserClientPage(
   params: BrowserClientPageCreateParams,
   context: BrowserClientPageContext
 ): Promise<{ browserPageId: string }> {
-  if (params.page) {
-    const pages = host.getRuntimeBrowserPageRegistry()
-    if (
-      pages.getPage(params.page) ||
-      pages.popups.get(params.page) ||
-      pages.hasLocalPopupId(params.page)
-    ) {
-      throw new Error('browser_page_replacement_requires_retirement')
-    }
-  }
   const start = (page = params.page) => startBrowserClientPage(host, { ...params, page }, context)
   return openClientPageTabFirst(host, params, context, start) ?? start()
 }
@@ -119,11 +109,7 @@ async function startBrowserClientPage(
   const executionHost = await host.resolveBrowserNetworkExecutionHost(worktree)
   const authority = host.getBrowserHostLeaseRegistry()
   const pages = host.getRuntimeBrowserPageRegistry()
-  if (
-    pages.getPage(browserPageId) ||
-    pages.popups.get(browserPageId) ||
-    pages.hasLocalPopupId(browserPageId)
-  ) {
+  if (pages.getPage(browserPageId)) {
     throw new Error('browser_page_replacement_requires_retirement')
   }
   let publication: Promise<void> | undefined

@@ -13,7 +13,8 @@ import {
   closeRouteGuest,
   browserRouteRegistrationMatchesGuest,
   isBlankRouteGuest,
-  isRouteGuestDestroyed
+  isRouteGuestDestroyed,
+  isValidBlankRouteGuest
 } from './browser-route-guest-guard'
 import { claimRegisteredBrowserRouteGuestLifecycle } from './browser-route-guest-lifecycle-claim'
 import {
@@ -28,14 +29,15 @@ import {
   revokeBrowserRouteGuestNavigation
 } from './browser-route-navigation-authority'
 import {
-  admitAttachedBrowserRouteGuest,
   beginBrowserRouteGuestRetirement,
   retireBrowserRouteGuestPage,
   createBrowserRouteGuestState,
+  installBrowserRouteGuestQuarantine,
   isBrowserRouteGuestNavigationAllowed,
   navigateBrowserRouteGuest
 } from './browser-route-guest-lifecycle'
 import type { BrowserRouteGuestState as GuestState } from './browser-route-webcontents-state'
+import { enforceBrowserRouteWebRtcPolicy } from '../../network/egress/browser-route-webrtc-policy'
 import {
   grantReconciledBrowserRouteGuestNavigation,
   rekeyBrowserRouteGuest,
@@ -46,14 +48,7 @@ import {
   BrowserRoutePageAvailability,
   reportBrowserRoutePageAvailabilityLoss
 } from './browser-route-page-availability'
-import {
-  BrowserRoutePopupStateNotifier,
-  createBrowserRoutePopupRegistryAccess,
-  type BrowserRoutePagePopupStateEvent
-} from './browser-route-guest-popup-tracker'
 import type { BrowserRouteWebContentsRegistryDependencies } from './browser-route-webcontents-registry-dependencies'
-
-export type { BrowserRoutePagePopupStateEvent }
 
 export class BrowserRouteWebContentsRegistry {
   private readonly maxGuests: number
@@ -61,15 +56,7 @@ export class BrowserRouteWebContentsRegistry {
   private readonly guestsByPage = new Map<string, GuestState>()
   private readonly destroyedGuests = new Map<number, DestroyedBrowserRouteGuest>()
   private readonly pageAvailability = new BrowserRoutePageAvailability()
-  private readonly popupStates = new BrowserRoutePopupStateNotifier()
-  private readonly popupAccess = createBrowserRoutePopupRegistryAccess(this.guests, (state, reg) =>
-    this.isCurrentGuest(state, reg)
-  )
   readonly watchPageAvailability = this.pageAvailability.watch
-  readonly watchPopupState = this.popupStates.watch.bind(this.popupStates)
-  readonly listPopups = this.popupAccess.listPopups
-  readonly hasPopup = this.popupAccess.hasPopup
-  readonly closePopup = this.popupAccess.closePopup
 
   constructor(private readonly dependencies: BrowserRouteWebContentsRegistryDependencies) {
     this.maxGuests = dependencies.maxGuests ?? 256
@@ -91,17 +78,29 @@ export class BrowserRouteWebContentsRegistry {
       return true
     }
     const state = this.createGuestState(guest, partition)
-    const admitted = admitAttachedBrowserRouteGuest({
-      state,
-      existing,
-      guestCount: this.guests.size,
-      maxGuests: this.maxGuests,
-      dependencies: this.dependencies,
-      isPopupNavigationAllowed: (url) => this.navigationAllowed(state, url, false),
-      onPopupState: (event) => this.popupStates.emit(state.registration, event),
-      release: (guestState) => this.releaseGuest(guestState)
-    })
-    if (!admitted) {
+    try {
+      installBrowserRouteGuestQuarantine(state, this.dependencies, (url) =>
+        this.navigationAllowed(state, url, false)
+      )
+    } catch {
+      state.popups?.dispose()
+      closeRouteGuest(guest)
+      return false
+    }
+    if (!enforceBrowserRouteWebRtcPolicy(guest, () => this.releaseGuest(state))) {
+      state.popups?.dispose()
+      return false
+    }
+    let isValid = false
+    try {
+      isValid = isValidBlankRouteGuest(guest)
+    } catch {}
+    if (existing || this.guests.size >= this.maxGuests || !isValid) {
+      state.popups?.dispose()
+      closeRouteGuest(guest)
+      if (isRouteGuestDestroyed(guest)) {
+        this.releaseGuest(state)
+      }
       return false
     }
 
@@ -205,8 +204,13 @@ export class BrowserRouteWebContentsRegistry {
     url: string,
     signal: AbortSignal
   ): Promise<string> {
-    return initializeClaimedBrowserRouteGuest(claim, url, signal, this.guests, (state) =>
-      this.isCurrentGuest(state, claim.registration)
+    return initializeClaimedBrowserRouteGuest(
+      claim,
+      url,
+      signal,
+      this.guests,
+      (state) =>
+        this.registrationMatchesGuest(state, claim.registration) && this.hasLivePageAuthority(state)
     )
   }
 
@@ -253,13 +257,10 @@ export class BrowserRouteWebContentsRegistry {
   private currentGuestState(claim: BrowserRouteGuestLifecycleClaim): GuestState | undefined {
     const state = this.guests.get(claim.registration.webContentsId)
     return state?.guestAuthority === claim.guestAuthority &&
-      this.isCurrentGuest(state, claim.registration)
+      this.registrationMatchesGuest(state, claim.registration) &&
+      this.hasLivePageAuthority(state)
       ? state
       : undefined
-  }
-
-  private isCurrentGuest(state: GuestState, registration: GuestIdentity): boolean {
-    return this.registrationMatchesGuest(state, registration) && this.hasLivePageAuthority(state)
   }
 
   private createGuestState(guest: WebContents, partition: string): GuestState {
@@ -275,7 +276,9 @@ export class BrowserRouteWebContentsRegistry {
 
   private navigationAllowed(state: GuestState, url: string, allowBlank = true): boolean {
     const isCurrent = () =>
-      state.registration !== null && this.isCurrentGuest(state, state.registration)
+      state.registration !== null &&
+      this.registrationMatchesGuest(state, state.registration) &&
+      this.hasLivePageAuthority(state)
     return isBrowserRouteGuestNavigationAllowed(state, url, isCurrent, allowBlank)
   }
 

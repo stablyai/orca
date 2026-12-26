@@ -9,7 +9,7 @@ export type BrowserRouteGuestState = {
   guestAuthority: symbol
   partition: string
   registration: BrowserRoutePageGuestIdentity | null
-  /** Client-hosted popups share the opener's lifetime and report ephemeral state over clientHost. */
+  /** Client-local popups share the opener's lifetime and have no logical page or wire surface. */
   popups: BrowserRouteGuestPopupController | null
   isNavigationAllowed: (url: string) => boolean
   pageAuthority: symbol | null

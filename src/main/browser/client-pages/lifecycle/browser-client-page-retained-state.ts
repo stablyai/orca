@@ -25,10 +25,6 @@ export type BrowserClientPageLifecycleRegistry = Pick<
       BrowserRouteWebContentsRegistry,
       | 'rekeyGuestLifecycle'
       | 'watchPageAvailability'
-      | 'watchPopupState'
-      | 'listPopups'
-      | 'hasPopup'
-      | 'closePopup'
       | 'grantReconciledNavigation'
       | 'initializeGuest'
       | 'retireObservedGuest'
@@ -51,7 +47,6 @@ export type BrowserClientRetainedPage = {
   reconciling: boolean
   pendingRestoreUrl?: string
   releaseAvailabilityWatch?: () => void
-  releasePopupWatch?: () => void
 }
 
 /** The jar a hosted page reads: its own profile on its own network host. */
@@ -90,8 +85,6 @@ export function detachPage(
 ): void {
   page.releaseAvailabilityWatch?.()
   page.releaseAvailabilityWatch = undefined
-  page.releasePopupWatch?.()
-  page.releasePopupWatch = undefined
   pages.delete(browserPageId)
   guestBinding.release(page.registration, 'guest-destroyed')
 }

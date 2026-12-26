@@ -7,7 +7,6 @@ import type { BrowserRoutePageGuestIdentity } from '../../routing/guest-authorit
 
 type AutomationPageInput = {
   browserPageId: string
-  popupPageId?: string
   pageHostGeneration: number
   browserProfileId: string
   method: BrowserClientAutomationMethod
@@ -56,7 +55,7 @@ export class BrowserClientPageAutomationRuntime {
     const { page: _page, worktree: _worktree, ...params } = input.params
     return this.dependencies.executeRpc(
       input.method,
-      { ...params, page: input.popupPageId ?? input.browserPageId },
+      { ...params, page: input.browserPageId },
       input.agent,
       signal,
       () => this.assertRegistrationCurrent(input)
