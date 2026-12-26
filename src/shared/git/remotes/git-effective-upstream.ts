@@ -1,6 +1,6 @@
 import { getPublishTargetRemoteRef } from './git-publish-target-status'
 import { readPullFastForwardOnly, type DivergedUpstreamProbe } from './git-upstream-status'
-import { isNoUpstreamError } from './git-remote-error'
+import { isNoUpstreamError, isUnmappedUpstreamError } from './git-remote-error'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import {
   getConfiguredBranchRemoteUpstream,
@@ -92,8 +92,22 @@ async function getConfiguredUpstream(
     if (isNoUpstreamError(error)) {
       return null
     }
+    // Push records the branch even in a clone that never fetches it.
+    const pushed = isUnmappedUpstreamError(error) ? await getPushedUpstream(runGit) : null
+    if (pushed) {
+      return pushed
+    }
     throw error
   }
+}
+
+async function getPushedUpstream(runGit: GitCommandRunner): Promise<EffectiveGitUpstream | null> {
+  const branch = await getGitCurrentBranchName(runGit)
+  return branch
+    ? getConfiguredBranchRemoteUpstream(runGit, branch, (remoteName, branchName) =>
+        remoteTrackingRefExists(runGit, remoteName, branchName)
+      )
+    : null
 }
 
 function stripRefPrefix(refName: string, prefix: string): string | null {
