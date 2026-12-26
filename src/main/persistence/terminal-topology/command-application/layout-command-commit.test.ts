@@ -309,20 +309,16 @@ describe('live status sleep record persistence', () => {
         ?.terminalHandle
     ).toBe('handle-9')
 
-    const withFutureField = {
+    const withFutureField: SleepingAgentSessionRecord & { futureResumeOption: string } = {
       ...withNewHandle,
       futureResumeOption: 'keep-me'
-    } as SleepingAgentSessionRecord
+    }
     await harness.store.applyLayoutCommand(liveSleepCommand(LOCAL_WS, withFutureField), [
       LOCAL_HOST
     ])
     expect(
-      (
-        harness.readDiskState().workspaceSession.sleepingAgentSessionsByPaneKey?.[paneKey] as
-          | Record<string, unknown>
-          | undefined
-      )?.futureResumeOption
-    ).toBe('keep-me')
+      harness.readDiskState().workspaceSession.sleepingAgentSessionsByPaneKey?.[paneKey]
+    ).toMatchObject({ futureResumeOption: 'keep-me' })
   })
 
   it('fully undoes a failed save-first command when a status edit follows in the same batch or a later one, on local and SSH', async () => {

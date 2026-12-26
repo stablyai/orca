@@ -122,7 +122,7 @@ export class LayoutCommandPersistence {
       ) {
         return { value: { ok: false, code: 'tab_not_found' }, persist: false }
       }
-      if (!run.durable && !run.admit && !run.onApplied && !run.stopBeforeWrite) {
+      if (!run.durable && !run.admit && !run.onApplied && !run.onEffects && !run.stopBeforeWrite) {
         const liveStatus = tryLiveStatusEdit(
           resolved,
           command,

@@ -161,11 +161,7 @@ export class SessionSnapshotOperations {
       resolved === LOCAL_EXECUTION_HOST_ID ? next : withRequiredWorkspaceSessionMaps(next)
     // Store the exact object without rewrapping or re-stamping so rollback restores exact references.
     const assign = (value: WorkspaceSessionState): void => {
-      if (resolved === LOCAL_EXECUTION_HOST_ID) {
-        this.runtime.state.workspaceSession = value
-      } else {
-        storePartitionSession(this.runtime.state, resolved, value, { stampTeammateTabList: false })
-      }
+      this.storeHostSession(resolved, value, { stampTeammateTabList: false })
     }
     const undo = writeRestorable(() => this.sessions.getWorkspaceSession(resolved), assign, stored)
     this.notifyPublishedSession(session, stored, resolved, written)
@@ -250,13 +246,23 @@ export class SessionSnapshotOperations {
       }
     }
     const scope = withStoreRewrites(written, rewrites)
-    const { runtime } = this
-    if (hostId === LOCAL_EXECUTION_HOST_ID) {
-      runtime.state.workspaceSession = session
-    } else {
-      storePartitionSession(runtime.state, hostId, withRequiredWorkspaceSessionMaps(session))
-    }
+    this.storeHostSession(
+      hostId,
+      hostId === LOCAL_EXECUTION_HOST_ID ? session : withRequiredWorkspaceSessionMaps(session)
+    )
     this.notifyPublishedSession(previous, this.sessions.getWorkspaceSession(hostId), hostId, scope)
+  }
+
+  private storeHostSession(
+    hostId: WorkspaceSessionPartitionId,
+    session: WorkspaceSessionState,
+    options?: { stampTeammateTabList?: boolean }
+  ): void {
+    if (hostId === LOCAL_EXECUTION_HOST_ID) {
+      this.runtime.state.workspaceSession = session
+    } else {
+      storePartitionSession(this.runtime.state, hostId, session, options)
+    }
   }
 
   private notifyPublishedSession(
