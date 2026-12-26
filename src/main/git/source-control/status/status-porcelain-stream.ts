@@ -1,15 +1,23 @@
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
+import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { DEFAULT_GIT_MAX_BUFFER } from '../../command-runner/git-exec-options'
 import type { GetStatusOptions } from './get-status-options'
-import { listUntrackedDirectoryFiles, readUntrackedScan } from './status-untracked-directories'
+import type { StampedGitConfig } from '../input-stamps/stamped-git-config'
+import {
+  listUntrackedDirectoryFiles,
+  readStatusStampedGitConfig,
+  resolveUntrackedScan
+} from './status-untracked-directories'
 
 /** Failed reads keep the rows parsed before Git failed; `error` carries the failure, including aborts. */
 export type StatusPorcelainRead = {
   parser: StatusPorcelainParser
   stoppedEarly: boolean
   error?: unknown
+  /** Stamped config already read for untracked expansion; undefined when this path did not read it. */
+  stampedConfig?: StampedGitConfig | null
 }
 
 // Keep non-ASCII paths readable instead of Git's octal escapes.
@@ -49,23 +57,30 @@ export async function readStatusPorcelain(
     return streamAllUntracked(worktreePath, options, limit, sharedLinks)
   }
   // -uall bypasses the untracked cache unless configured, so scan in the configured mode and list only collapsed rows.
-  const scan = await readUntrackedScan(worktreePath, options)
+  const stampedConfig = await readStatusStampedGitConfig(worktreePath, options)
+  const scan = resolveUntrackedScan(stampedConfig)
   if (scan === 'uall') {
-    return streamAllUntracked(worktreePath, options, limit, sharedLinks)
+    return {
+      ...(await streamAllUntracked(worktreePath, options, limit, sharedLinks)),
+      stampedConfig
+    }
   }
   const read = await streamStatusPorcelain(STATUS_ARGS, worktreePath, options, limit, sharedLinks)
   if (read.error !== undefined || scan === 'configured-all') {
-    return read
+    return { ...read, stampedConfig }
   }
   const expanded = await expandUntrackedDirectories(read, worktreePath, options, limit, sharedLinks)
   if (expanded) {
     expansionFallbackAtMs.delete(worktreeKey)
-    return expanded
+    return { ...expanded, stampedConfig }
   }
   if (!options.signal?.aborted) {
     expansionFallbackAtMs.set(worktreeKey, performance.now())
   }
-  return streamAllUntracked(worktreePath, options, limit, sharedLinks)
+  return {
+    ...(await streamAllUntracked(worktreePath, options, limit, sharedLinks)),
+    stampedConfig
+  }
 }
 
 /** Null asks for a `-uall` rescan. */
@@ -120,6 +135,20 @@ function streamAllUntracked(
 }
 
 async function streamStatusPorcelain(
+  args: string[],
+  worktreePath: string,
+  options: GetStatusOptions,
+  limit: number,
+  sharedLinks: readonly string[]
+): Promise<StatusPorcelainRead> {
+  const result = await collectStatusPorcelain(args, worktreePath, options, limit, sharedLinks)
+  // The next launch can use fresh pipes. Rebuild the parser so only one attempt contributes rows.
+  return isIncompleteChildOutput(result.error) && !options.signal?.aborted
+    ? collectStatusPorcelain(args, worktreePath, options, limit, sharedLinks)
+    : result
+}
+
+async function collectStatusPorcelain(
   args: string[],
   worktreePath: string,
   options: GetStatusOptions,

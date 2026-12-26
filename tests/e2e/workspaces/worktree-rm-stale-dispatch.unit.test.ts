@@ -30,6 +30,7 @@ import {
 } from '../../../src/main/persistence/persistence-test-harness'
 import { LocalPtyProvider } from '../../../src/main/providers/local-pty/local-pty-provider'
 import { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
+import { registerBoundPty } from '../../../src/main/runtime/terminal/layout/bind-first-pane.test-fixture'
 import { OrchestrationDb } from '../../../src/main/runtime/orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
 import { WORKTREE_METHODS } from '../../../src/main/runtime/rpc/methods/workspaces/worktree'
@@ -218,7 +219,7 @@ it('allows removal for dead-handle, settled, and DB-error cases without blocking
     // Unreadable/throwing orchestration DB fails open with a warning (never "Could not verify"),
     // and childless removals skip opening or querying the orchestration DB altogether.
     const childless = addWorktree('childless-no-db')
-    const getDbSpy = vi.spyOn(runtime, 'getExistingOrchestrationDb')
+    const getDbSpy = vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb')
     expect((await runRm(`id:${childless.id}`)).result.removed).toBe(true)
     expect(getDbSpy).not.toHaveBeenCalled()
     getDbSpy.mockRestore()
@@ -233,7 +234,7 @@ it('allows removal for dead-handle, settled, and DB-error cases without blocking
     runtime.registerPty('pty-db-err-child', dbErrChild.id)
     await runtime.listTerminals(`id:${dbErrChild.id}`, 10)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.spyOn(runtime, 'getExistingOrchestrationDb').mockImplementation(() => {
+    vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb').mockImplementation(() => {
       throw new Error('unable to open database file')
     })
     expect((await runRm(`id:${dbErrParent.id}`)).result.removed).toBe(true)
@@ -401,7 +402,7 @@ it('guards nested A -> B -> C before deleting any child (CLI and desktop IPC), w
     expect(existsSync(middle.path)).toBe(true)
     expect(existsSync(outer.path)).toBe(true)
 
-    // 2. Owner decision (C): removing A while grandchild C runs under a KEPT B is allowed.
+    // 2. Removing A while grandchild C runs under a KEPT B is allowed.
     const keptA = addWorktree('kept-a')
     const keptB = addWorktree('kept-b')
     const keptC = addWorktree('kept-c')
@@ -579,7 +580,7 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       LiveChildWorkerRemovalRefusalError
     )
     // Unrelated Windows workers with minted handles trigger zero orchestration DB requests on a childless target.
-    const unrelatedDbSpy = vi.spyOn(runtime, 'getExistingOrchestrationDb')
+    const unrelatedDbSpy = vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb')
     expect(() =>
       runtime.assertNoLiveChildWorker('other-repo::C:/UnrelatedTarget', 'local')
     ).not.toThrow()
@@ -622,7 +623,7 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
     const rebindPtyId = 'pty-rebind-child'
     const originalHandle = 'term_rebind_original'
     const replacementHandle = 'term_rebind_replacement'
-    runtime.registerPty(rebindPtyId, rebindChild.id, null, {
+    registerBoundPty(runtime, rebindPtyId, rebindChild.id, null, {
       tabId: 'tab-rebind',
       leafId: '11111111-1111-4111-8111-111111111111',
       incarnationId: 'inc-rebind',
@@ -656,7 +657,7 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       handle: originalHandle,
       processIncarnation: `${rebindPtyId}:inc-rebind`
     })
-    runtime.registerPty(rebindPtyId, rebindChild.id, null, {
+    registerBoundPty(runtime, rebindPtyId, rebindChild.id, null, {
       tabId: 'tab-rebind',
       leafId: '11111111-1111-4111-8111-111111111111',
       incarnationId: 'inc-rebind',
@@ -669,7 +670,7 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       LiveChildWorkerRemovalRefusalError
     )
     // A new incarnation retires the predecessor handle record and stops refusing.
-    runtime.registerPty(rebindPtyId, rebindChild.id, null, {
+    registerBoundPty(runtime, rebindPtyId, rebindChild.id, null, {
       tabId: 'tab-rebind',
       leafId: '11111111-1111-4111-8111-111111111111',
       incarnationId: 'inc-rebind-2',

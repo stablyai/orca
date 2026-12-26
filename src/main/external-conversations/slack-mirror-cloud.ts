@@ -5,7 +5,6 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { nativeChatTextAttachmentParts } from '../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
   SlackMirrorStatus,
   SLACK_MIRROR_FEATURE,
@@ -16,6 +15,7 @@ import {
   type SlackMirrorPostBody,
   type SlackMirrorTypist
 } from '../../shared/connectors/connector-slack-mirror-contract'
+import { slackHtmlUploadBytes } from '../../shared/connectors/slack-html-upload'
 import type { ConnectorConversation } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorTransport } from '../connector-cloud/connector-machine'
@@ -36,10 +36,13 @@ const NoContent = lazyZodSchema(() => z.undefined())
 const ORCA_MENTION = /\[([^\]\n]{1,200})\]\((?:bot|bot-chat):[^)\s]{1,400}\)/g
 
 /** The text and attachment paths of a person's message, as Slack gets them. */
-export function slackMirrorContent(body: AgentJournalMessageItem): {
+export async function slackMirrorContent(body: AgentJournalMessageItem): Promise<{
   text: string
   paths: string[]
-} {
+}> {
+  // Lazy: the parser shares the journal workers' chunk, which idle startup would otherwise load.
+  const { nativeChatTextAttachmentParts } =
+    await import('../../shared/native-chat/attachments/native-chat-text-attachment-references')
   const paths: string[] = []
   const words: string[] = []
   for (const block of body.blocks) {
@@ -128,7 +131,7 @@ export async function postSlackMirrorMessage(
   }
 ): Promise<ConnectorResult<unknown>> {
   const { clientMessageId, conversation } = message
-  const { text, paths } = slackMirrorContent(message.body)
+  const { text, paths } = await slackMirrorContent(message.body)
   const refuse = (error: string): ConnectorResult<unknown> => ({
     ok: false,
     status: 409,
@@ -156,6 +159,9 @@ export async function postSlackMirrorMessage(
   return slackMirrorCall(call, '', post, SlackMirrorPostResponse)
 }
 
+// Orca Cloud takes 1 MiB a request, and base64 makes a file a third larger.
+const HTML_MAX_BYTES = 768 * 1024
+
 async function stageFiles(
   call: SlackMirrorCall,
   clientMessageId: string,
@@ -174,7 +180,10 @@ async function stageFiles(
       clientMessageId,
       fileId,
       conversation,
-      file: { name: sliceAtCodeUnitLimit(basename(path), 255), data: bytes.toString('base64') }
+      file: {
+        name: sliceAtCodeUnitLimit(basename(path), 255),
+        data: slackHtmlUploadBytes(basename(path), bytes, HTML_MAX_BYTES).toString('base64')
+      }
     }
     const staged = await slackMirrorCall(call, 'files', body)
     if (!staged.ok) {

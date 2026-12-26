@@ -1,6 +1,6 @@
 /** Bot, bot Google panel and webhook methods a phone may call, run on the bot's own host; spread into the execution-host routes.
  *  The paired phone is the owner, so it calls every bot method the desktop does. bots.access.*
- *  answers are logged with the phone's device (decision D3). */
+ *  answers are logged with the phone's device. */
 export const MOBILE_BOT_RPC_METHODS = [
   'bots.access.decide',
   'bots.access.list',
@@ -41,6 +41,9 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.connect.wait',
   'bots.create',
   'bots.delete',
+  // Gated on bots.chat-app-people.v1; older hosts refuse these.
+  'bots.discord.people',
+  'bots.discord.state',
   'bots.github.setDefaultBot',
   'bots.github.state',
   'bots.github.unlink',
@@ -59,14 +62,17 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.groups.stop',
   'bots.groups.turnRows',
   'bots.groups.update',
+  'bots.imessage.setup',
   'bots.import.sources',
   'bots.items.owner.comment',
   'bots.items.owner.list',
+  'bots.items.owner.mark',
   'bots.items.owner.opened',
   'bots.items.owner.show',
   'bots.items.owner.snooze',
   'bots.items.owner.status',
   'bots.kickoff.retry',
+  'bots.lark.people',
   'bots.linear.members',
   'bots.linear.setDefaultBot',
   'bots.linear.state',
@@ -103,6 +109,7 @@ export const MOBILE_BOT_RPC_METHODS = [
   'bots.suggestions.dismiss',
   'bots.suggestions.start',
   'bots.takeOver',
+  'bots.telegram.people',
   'bots.tidyUp.get',
   'bots.tidyUp.now',
   'bots.tidyUp.undo',

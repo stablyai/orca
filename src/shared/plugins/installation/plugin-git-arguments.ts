@@ -1,5 +1,7 @@
 /** Exact Git argv for plugin downloads, shared with the real-binary compatibility matrix. */
 
+import type { PluginGitRemoteUrl } from './plugin-git-url'
+
 const PLUGIN_GIT_SETTINGS = [
   // Why per-protocol keys too: a user's `protocol.<name>.allow` outranks `protocol.allow`, and
   // an insteadOf rewrite or a redirect must not reach file, ext or plain-http transports.
@@ -29,7 +31,7 @@ export function pluginGitConfigArgs(emptyHooksPath: string): string[] {
 const BLOBLESS_FILTER = '--filter=blob:none'
 
 export function pluginGitCloneArgs(
-  url: string,
+  url: PluginGitRemoteUrl,
   ref: string,
   repository: string,
   blobless = false
@@ -51,16 +53,16 @@ export function pluginGitCloneArgs(
 }
 
 /** Branches and tags (with peeled `^{}` lines) without downloading objects. */
-export function pluginGitListRefsArgs(url: string): string[] {
+export function pluginGitListRefsArgs(url: PluginGitRemoteUrl): string[] {
   return ['ls-remote', '--tags', '--heads', '--', url]
 }
 
-export function pluginGitRemoteHeadArgs(url: string): string[] {
+export function pluginGitRemoteHeadArgs(url: PluginGitRemoteUrl): string[] {
   return ['ls-remote', '--', url, 'HEAD']
 }
 
 /** Resolves one branch, tag, full ref, or HEAD without downloading objects. */
-export function pluginGitResolveRefArgs(url: string, ref: string): string[] {
+export function pluginGitResolveRefArgs(url: PluginGitRemoteUrl, ref: string): string[] {
   if (!ref) {
     return pluginGitRemoteHeadArgs(url)
   }
@@ -71,7 +73,7 @@ export function pluginGitResolveRefArgs(url: string, ref: string): string[] {
 }
 
 /** Prints the URL after insteadOf rewrites, without contacting the remote. */
-export function pluginGitResolveUrlArgs(url: string): string[] {
+export function pluginGitResolveUrlArgs(url: PluginGitRemoteUrl): string[] {
   return ['ls-remote', '--get-url', '--', url]
 }
 
@@ -99,10 +101,14 @@ const NOOP_NEGOTIATOR_FETCH = [
   '--no-write-fetch-head'
 ]
 
-/** Fetches named blobs into a blobless repository in one request, as Git's own lazy fetch does. */
-export function pluginGitFetchObjectsArgs(objects: readonly string[]): string[] {
-  return [...NOOP_NEGOTIATOR_FETCH, BLOBLESS_FILTER, 'origin', ...objects]
-}
+/** Fetches the blobs named one per line on stdin in one request, as Git's own lazy fetch does;
+ *  stdin keeps a plugin's thousands of ids off the Windows command line. */
+export const PLUGIN_GIT_FETCH_OBJECTS_ARGS: readonly string[] = [
+  ...NOOP_NEGOTIATOR_FETCH,
+  BLOBLESS_FILTER,
+  '--stdin',
+  'origin'
+]
 
 /** Fetches every blob of `commit` up to `maxBytes`, so one request settles which of many are small enough. */
 export function pluginGitFetchBlobsUpToArgs(commit: string, maxBytes: number): string[] {
@@ -117,7 +123,7 @@ export function pluginGitFetchBlobsUpToArgs(commit: string, maxBytes: number): s
   ]
 }
 
-/** Git before 2.29 ignores the noop negotiator, so blob fetches would fail; it keeps full downloads. */
+/** Git before 2.29 ignores the noop negotiator and lacks `fetch --stdin`, so blob fetches would fail; it keeps full downloads. */
 export function pluginGitSupportsBlobFetch(versionOutput: string): boolean {
   const match = /^git version (\d+)\.(\d+)/.exec(versionOutput.trim())
   if (!match) {
@@ -127,7 +133,16 @@ export function pluginGitSupportsBlobFetch(versionOutput: string): boolean {
   return major > 2 || (major === 2 && minor >= 29)
 }
 
-/** `path` lists only that directory, with entries relative to it (`<commit>:<path>` tree-ish). */
-export function pluginGitTreeArgs(commit: string, path?: string): string[] {
-  return ['ls-tree', '-r', '-t', '-l', '-z', '--full-tree', path ? `${commit}:${path}` : commit]
+/** `path` lists only that directory, with entries relative to it (`<commit>:<path>` tree-ish).
+ *  Unsized omits `-l`, which needs every blob's size and so cannot run in a blobless clone yet. */
+export function pluginGitTreeArgs(commit: string, path?: string, sized = true): string[] {
+  return [
+    'ls-tree',
+    '-r',
+    '-t',
+    ...(sized ? ['-l'] : []),
+    '-z',
+    '--full-tree',
+    path ? `${commit}:${path}` : commit
+  ]
 }

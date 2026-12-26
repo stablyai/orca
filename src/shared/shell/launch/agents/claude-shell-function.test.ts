@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -11,7 +12,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { getPosixClaudeShellFunction } from './claude-shell-function'
+import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
+import { getFishClaudeShellFunction, getPosixClaudeShellFunction } from './claude-shell-function'
 
 function resolvePosixTool(name: string): string | null {
   if (process.platform === 'win32') {
@@ -26,17 +28,33 @@ function resolvePosixTool(name: string): string | null {
 
 const bashPath = resolvePosixTool('bash')
 const zshPath = resolvePosixTool('zsh')
+const fishPath = resolvePosixTool('fish')
 
-function runManagedLaunchCheck(shellPath: string, shellArgs: string[]): void {
+function runManagedLaunchCheck(
+  shellPath: string,
+  shellArgs: string[],
+  ostype = '',
+  shellMode = ''
+): void {
   const root = mkdtempSync(join(tmpdir(), 'orca-claude-shell-fn-'))
   try {
     const binDir = join(root, 'bin')
     mkdirSync(binDir)
-    for (const tool of ['cat', 'env', 'mkdir']) {
+    for (const tool of ['cat', 'mkdir']) {
       const toolPath = resolvePosixTool(tool)
       expect(toolPath).not.toBeNull()
       symlinkSync(toolPath!, join(binDir, tool))
     }
+    const envPath = resolvePosixTool('env')
+    expect(envPath).not.toBeNull()
+    const envCalls = join(root, 'env-calls')
+    writeFileSync(
+      join(binDir, 'env'),
+      `#!/bin/sh\nprintf "env\\n" >> "${envCalls}"\nexec "${envPath}" "$@"\n`
+    )
+    chmodSync(join(binDir, 'env'), 0o755)
+    // An MSYS env.exe orphans claude.exe from the pane's process tree (#66274).
+    const expectedUnlockedEnvCalls = ostype === 'msys' ? 0 : 1
 
     const captureFile = join(root, 'capture')
     const fakeClaude = join(binDir, 'claude')
@@ -60,7 +78,9 @@ function runManagedLaunchCheck(shellPath: string, shellArgs: string[]): void {
     const pointer = join(root, 'pointer')
     writeFileSync(pointer, `${managedHome}\n`)
 
-    const fnSource = getPosixClaudeShellFunction()
+    const fnSource = [shellMode, ostype && `OSTYPE=${ostype}`, getPosixClaudeShellFunction()].join(
+      '\n'
+    )
 
     // 1) Exported readonly OAuth token + decoy env() function + quoted args + exit code
     const script = [
@@ -109,14 +129,24 @@ function runManagedLaunchCheck(shellPath: string, shellArgs: string[]): void {
         ''
       ].join('\n')
     )
+    // A readonly token can only be stripped by env.
+    expect(readFileSync(envCalls, 'utf8')).toBe('env\n')
 
     // 2) Active set -e with no user env() function must succeed cleanly with empty stderr
     rmSync(captureFile, { force: true })
+    rmSync(envCalls, { force: true })
     const errexitRun = spawnSync(
       shellPath,
       [
         ...shellArgs,
-        ['set -e', fnSource, 'claude --ok', 'printf "AFTER_ERREXIT=ok\\n"'].join('\n')
+        [
+          'set -e',
+          fnSource,
+          'rc=0',
+          'claude --ok',
+          'claude --fail || rc=$?',
+          'printf "AFTER_ERREXIT=%s\\n" "$rc"'
+        ].join('\n')
       ],
       {
         env: {
@@ -130,12 +160,38 @@ function runManagedLaunchCheck(shellPath: string, shellArgs: string[]): void {
     )
     expect(errexitRun.status).toBe(0)
     expect(errexitRun.stderr).toBe('')
-    expect(errexitRun.stdout).toBe('AFTER_ERREXIT=ok\n')
+    expect(errexitRun.stdout).toBe('AFTER_ERREXIT=42\n')
+    expect(readFileSync(captureFile, 'utf8')).toBe(
+      [`CONFIG=${managedHome}`, `INJECTED=${managedHome}`, 'OAUTH=<unset>', 'ARG=--fail', ''].join(
+        '\n'
+      )
+    )
+    expect(existsSync(envCalls) ? readFileSync(envCalls, 'utf8') : '').toBe(
+      'env\n'.repeat(2 * expectedUnlockedEnvCalls)
+    )
+
+    // 3) A readonly config variable falls back to env instead of aborting the launch
+    rmSync(captureFile, { force: true })
+    rmSync(envCalls, { force: true })
+    const readonlyDirRun = spawnSync(
+      shellPath,
+      [
+        ...shellArgs,
+        [fnSource, 'readonly ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'claude --ok'].join('\n')
+      ],
+      {
+        env: { HOME: root, PATH: binDir, ORCA_CLAUDE_PROFILE_POINTER: pointer },
+        encoding: 'utf8'
+      }
+    )
+    expect(readonlyDirRun.status).toBe(0)
+    expect(readonlyDirRun.stderr).toBe('')
     expect(readFileSync(captureFile, 'utf8')).toBe(
       [`CONFIG=${managedHome}`, `INJECTED=${managedHome}`, 'OAUTH=<unset>', 'ARG=--ok', ''].join(
         '\n'
       )
     )
+    expect(readFileSync(envCalls, 'utf8')).toBe('env\n')
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -156,4 +212,53 @@ describe('getPosixClaudeShellFunction', () => {
       runManagedLaunchCheck(zshPath!, ['-f', '-c'])
     }
   )
+})
+
+describe('Orca hooks in the default Claude home', () => {
+  const orcaHook = { type: 'command', command: '/h/.orca/agent-hooks/claude-hook.sh' }
+
+  it.skipIf(process.platform === 'win32').each([
+    { shell: 'bash', path: bashPath, fn: getPosixClaudeShellFunction() },
+    { shell: 'zsh', path: zshPath, fn: getPosixClaudeShellFunction() },
+    { shell: 'fish', path: fishPath, fn: getFishClaudeShellFunction() }
+  ])('load exactly once in $shell when another tool drops them (#16771)', ({ path, fn }) => {
+    if (!path) {
+      return
+    }
+    const root = mkdtempSync(join(tmpdir(), 'orca-claude-default-home-'))
+    try {
+      const plugin = join(root, 'plugin')
+      const settings = join(root, '.claude', 'settings.json')
+      const pointer = join(root, 'pointer')
+      for (const dir of ['bin', '.claude', 'plugin/hooks']) {
+        mkdirSync(join(root, dir), { recursive: true })
+      }
+      writeFileSync(join(plugin, 'hooks', 'hooks.json'), '{}')
+      writeFileSync(pointer, '')
+      writeFileSync(
+        join(root, 'bin', 'claude'),
+        '#!/bin/sh\necho "${CLAUDE_CODE_PLUGIN_DIRS-none}"\n'
+      )
+      chmodSync(join(root, 'bin', 'claude'), 0o755)
+      const pluginDirs = (profilePointer: string): string =>
+        spawnSync(path, ['-c', `${fn}\nclaude`], {
+          env: {
+            HOME: root,
+            PATH: `${join(root, 'bin')}:/usr/bin:/bin`,
+            [CLAUDE_HOOK_PLUGIN_DIR_ENV]: plugin,
+            ORCA_CLAUDE_PROFILE_POINTER: profilePointer
+          },
+          encoding: 'utf8'
+        }).stdout.trim()
+
+      for (const profilePointer of ['', pointer]) {
+        writeFileSync(settings, JSON.stringify({ hooks: { Stop: [{ hooks: [orcaHook] }] } }))
+        expect(pluginDirs(profilePointer)).toBe('none')
+        writeFileSync(settings, '{}')
+        expect(pluginDirs(profilePointer)).toBe(plugin)
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
 })
